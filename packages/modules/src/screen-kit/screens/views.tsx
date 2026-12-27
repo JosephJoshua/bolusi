@@ -26,6 +26,10 @@ import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import type { QueryState } from '../live.js';
 import { useToastScope } from '../toast.js';
+import { UnreadFields, useHasUnread, useWhyUnread } from '../unread-fields.js';
+import { entryDiscardCopy } from '../discard-copy.js';
+import { useDiscardConfirm } from './discard.js';
+import { useStepInView } from './leave-step.js';
 
 /**
  * Render a read's loading, unauthorized and error states, and `ready` through `children`. A missing
@@ -62,8 +66,15 @@ export function QueryView<TData>({
         />
       );
     case 'error':
+      // Often a tapped notification whose record is still on its way: the read runs again as it lands.
       if (query.code === 'ENTITY_NOT_FOUND') {
-        return <EmptyState title={t('core.errors.ENTITY_NOT_FOUND')} testID={`${testID}.empty`} />;
+        return (
+          <EmptyState
+            title={t('core.notYetHere.title')}
+            hint={t('core.notYetHere.hint')}
+            testID={`${testID}.empty`}
+          />
+        );
       }
       // Not kept on this device and not pulled for this person yet: it fills in once online.
       if (query.code === 'NOT_ON_DEVICE') {
@@ -136,41 +147,7 @@ export interface PlaceHeader {
   readonly onBack?: (() => void) | undefined;
 }
 
-/**
- * One full-screen step of a flow (design-system §3.10: flows, not modals): a back arrow, the body,
- * the refused-action banner and one primary action at the bottom. A step whose choices are its rows
- * (picking a technician) has no primary action. A step that asks a yes/no question (did the customer
- * agree?) puts the question over both answers, the "no" beside the primary as its equal. Its header
- * keeps only the sync chip beside the title, so a long step title keeps the row: the account menu
- * waits on the record or list the step came from, unless the step asks for it (`account`).
- */
-export function FlowScreen({
-  chrome,
-  account = false,
-  title,
-  onBack,
-  hideBack = false,
-  primaryLabel,
-  onPrimary,
-  primaryDisabled,
-  primaryHint,
-  primaryVariant,
-  bottomAction,
-  secondary,
-  question,
-  busy,
-  errorCode,
-  onClearError,
-  notice,
-  onClearNotice,
-  overlay,
-  stale,
-  scrollKey,
-  wide,
-  help,
-  testID,
-  children,
-}: {
+interface FlowScreenProps {
   readonly chrome: ScreenChrome;
   /**
    * Keep the account menu in the header: a step staff hand over in the middle of (intake), where a
@@ -178,6 +155,14 @@ export function FlowScreen({
    */
   readonly account?: boolean | undefined;
   readonly title: string;
+  /**
+   * Whether leaving now loses what the person typed or chose: every back then asks first. False
+   * while a form is as it opened, prefilled or not, and on a step with nothing to fill in or whose
+   * draft is kept. `asks`: the step asks by itself (`useDiscardConfirm`, with its own words).
+   */
+  readonly dirty: boolean | 'asks';
+  /** Opened over a form in place of it, and back on it after: leaving for elsewhere asks there. */
+  readonly over?: boolean | undefined;
   readonly onBack: () => void;
   /** A page beside its list on a wide screen: the list is the way back, so no back arrow. */
   readonly hideBack?: boolean | undefined;
@@ -210,6 +195,8 @@ export function FlowScreen({
   readonly onClearError: () => void;
   /** Already-localized word on what the last action did, shown when nothing was refused. */
   readonly notice?: string | null | undefined;
+  /** What the first press of the primary asked, over it: a second press goes ahead. */
+  readonly asks?: string | null | undefined;
   readonly onClearNotice?: (() => void) | undefined;
   readonly overlay?: ReactNode;
   /**
@@ -227,12 +214,70 @@ export function FlowScreen({
   readonly help?: string | undefined;
   readonly testID: string;
   readonly children: ReactNode;
-}): React.JSX.Element {
+}
+
+/**
+ * One full-screen step of a flow (design-system §3.10: flows, not modals): a back arrow, the body,
+ * the refused-action banner and one primary action at the bottom. A step whose choices are its rows
+ * (picking a technician) has no primary action. A step that asks a yes/no question (did the customer
+ * agree?) puts the question over both answers, the "no" beside the primary as its equal. Its header
+ * keeps only the sync chip beside the title, so a long step title keeps the row: the account menu
+ * waits on the record or list the step came from, unless the step asks for it (`account`).
+ */
+export function FlowScreen(props: FlowScreenProps): React.JSX.Element {
+  return (
+    <UnreadFields>
+      <FlowFrame {...props} />
+    </UnreadFields>
+  );
+}
+
+function FlowFrame({
+  chrome,
+  account = false,
+  title,
+  dirty,
+  over = false,
+  onBack,
+  hideBack = false,
+  primaryLabel,
+  onPrimary,
+  primaryDisabled,
+  primaryHint,
+  primaryVariant,
+  bottomAction,
+  secondary,
+  question,
+  busy,
+  errorCode,
+  onClearError,
+  notice,
+  asks,
+  onClearNotice,
+  overlay,
+  stale,
+  scrollKey,
+  wide,
+  help,
+  testID,
+  children,
+}: FlowScreenProps): React.JSX.Element {
   // A step is a screen of its own: opening it drops the toast the record behind it showed, and the
   // same step opened on another record is another screen.
   const opened = useId();
   useToastScope(`step:${testID}:${opened}`, { over: true });
+  const unread = useHasUnread();
+  const why = useWhyUnread();
+  const missing = why ?? (primaryDisabled === true && !unread ? primaryHint : undefined);
   const staleNow = busy || stale === undefined ? null : stale;
+  const discard = useDiscardConfirm({
+    // A stale step cannot be finished, so there is nothing left to keep.
+    dirty: dirty === true && staleNow === null,
+    copy: entryDiscardCopy(),
+    testID,
+  });
+  const back = hideBack ? undefined : () => discard.requestLeave(onBack);
+  useStepInView(back === undefined ? null : { close: onBack, asks: dirty !== false, over });
   return (
     <AppShell
       scrollable
@@ -240,11 +285,11 @@ export function FlowScreen({
       wide={wide}
       title={title}
       titleVariant="detail"
-      onBack={hideBack ? undefined : onBack}
+      onBack={back}
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
       avatar={account ? chrome.avatar : null}
-      overlay={overlay}
+      overlay={discard.overlay ?? overlay}
       help={
         help === undefined
           ? undefined
@@ -281,9 +326,13 @@ export function FlowScreen({
         ) : primaryLabel === undefined || onPrimary === undefined ? undefined : (
           <View>
             {/* One line over the answers: what still blocks the primary, else the question. */}
-            {primaryDisabled === true && primaryHint !== undefined ? (
+            {missing !== undefined ? (
               <Text style={styles.hint} testID={`${testID}.primaryHint`}>
-                {primaryHint}
+                {missing}
+              </Text>
+            ) : asks !== null && asks !== undefined ? (
+              <Text style={styles.asks} testID={`${testID}.asks`}>
+                {asks}
               </Text>
             ) : question === undefined ? null : (
               <Text style={styles.question} testID={`${testID}.question`}>
@@ -296,7 +345,7 @@ export function FlowScreen({
                   label={secondary.label}
                   onPress={secondary.onPress}
                   variant="secondary"
-                  disabled={secondary.disabled === true || busy}
+                  disabled={secondary.disabled === true || busy || unread}
                   fill
                   testID={secondary.testID}
                 />
@@ -305,7 +354,7 @@ export function FlowScreen({
                 label={primaryLabel}
                 onPress={onPrimary}
                 variant={primaryVariant ?? 'primary'}
-                disabled={primaryDisabled === true || busy}
+                disabled={primaryDisabled === true || busy || unread}
                 busy={busy}
                 fill={secondary !== undefined}
                 testID={`${testID}.primary`}
@@ -375,6 +424,12 @@ function Answers({
 
 const styles = StyleSheet.create({
   hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm, textAlign: 'center' },
+  asks: {
+    ...type.bodyBold,
+    color: color.warning,
+    marginBottom: space.md,
+    textAlign: 'center',
+  },
   inert: { opacity: 0.45 },
   question: { ...type.bodyBold, color: color.text, marginBottom: space.md, textAlign: 'center' },
   answers: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: space.md },

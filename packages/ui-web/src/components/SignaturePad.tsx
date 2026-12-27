@@ -175,7 +175,8 @@ export function SignatureDialog({
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={up}
-        className="aspect-[2/1] w-full cursor-crosshair touch-none rounded-sm border border-border bg-white"
+        // Whole at any window height: the dialog keeps 280 px of it for its title, buttons and edges.
+        className="mx-auto block aspect-[2/1] w-full max-w-[calc((100vh-280px)*2)] cursor-crosshair touch-none rounded-sm border border-border bg-white"
       />
     </Dialog>
   );

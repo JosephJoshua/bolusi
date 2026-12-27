@@ -95,7 +95,8 @@ describe('the QR at the counter', () => {
       'Koneksi terputus. Mencoba lagi…',
     );
     await tick(3_000);
-    expect(screen.getByTestId('money.desk.qris.status').textContent).toMatch(/^Berlaku sampai/);
+    expect(screen.getByTestId('money.desk.qris.status').textContent).toBe('Menunggu pembayaran');
+    expect(screen.getByTestId('money.desk.qris.expires').textContent).toMatch(/^Berlaku sampai/);
     await tick(3_000);
     await screen.findByTestId('money.desk.qris.paid');
     expect(handlers.onPaid).toHaveBeenCalledTimes(1);
@@ -111,7 +112,7 @@ describe('the QR at the counter', () => {
       .mockResolvedValueOnce(charge('waiting'));
     const handlers = show(port({ createCharge, charge: () => new Promise(() => undefined) }));
     expect((await screen.findByTestId('money.desk.qris.failed')).textContent).toContain(
-      'Xendit belum dapat dihubungi',
+      'Xendit tidak bisa dihubungi',
     );
     fireEvent.click(screen.getByTestId('money.desk.qris.byHand'));
     expect(handlers.onTakeByHand).toHaveBeenCalledTimes(1);

@@ -5,10 +5,13 @@ import {
   faceOf,
   groupAllows,
   memberRows,
+  memberSteps,
+  peerOf,
   namesOf,
   pickPeople,
   runsGroup,
   type ChatMemberRow,
+  type ChatMemberStep,
   type ChatPick,
 } from '@bolusi/device/models/chat/rules';
 import type { ChatState } from '@bolusi/device/models/chat/state';
@@ -18,22 +21,36 @@ import {
   conversationSubtitle,
   conversationTitle,
   drawnText,
+  chosenTitles,
+  forwardTargets,
+  type ChatReaders,
+  type ChatNames,
 } from '@bolusi/device/models/chat/words';
 import { formatDayTime, t } from '@bolusi/i18n';
 import { useStaffChatPicker, type StaffChatTaskForm } from '@bolusi/modules/screen-kit';
-import { CHAT_GROUP_MEMBERS_MAX, CHAT_TITLE_MAX, type ChatConversation } from '@bolusi/schemas';
+import {
+  CHAT_FORWARD_MAX,
+  CHAT_GROUP_MEMBERS_MAX,
+  CHAT_TITLE_MAX,
+  type ChatConversation,
+} from '@bolusi/schemas';
 import {
   Avatar,
   Button,
   Chip,
   ConfirmDialog,
   Dialog,
+  Fact,
+  FactGrid,
+  IconButton,
+  Menu,
   OverflowText,
   SearchField,
   Spinner,
   StatePanel,
   TextField,
   Segmented,
+  Switch,
   Tooltip,
 } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
@@ -44,15 +61,21 @@ import {
   CircleCheck,
   ClipboardCheck,
   Clock,
+  EllipsisVertical,
+  Forward,
+  Images,
   LogOut,
   Pencil,
   ShieldCheck,
+  ShieldOff,
+  UserMinus,
   UserPlus,
   Users,
+  type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
-import { ChatFaceMark } from './parts.js';
+import { ChatFaceMark, Tick } from './parts.js';
 
 const TEST_ID = 'desktop.chat';
 const NOBODY: ReadonlySet<string> = new Set();
@@ -88,23 +111,151 @@ function PersonRow({
         <Avatar userId={pick.userId} name={pick.name} size={32} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-body font-semibold break-words text-text">{pick.name}</span>
-          {pick.stores === '' ? null : (
-            <span className="text-small break-words text-text-muted">{pick.stores}</span>
+          {pick.stores === '' && pick.about === null ? null : (
+            <span className="text-small break-words text-text-muted">
+              {pick.about ?? pick.stores}
+            </span>
           )}
         </span>
-        {checked === undefined ? null : (
-          <span
-            aria-hidden
-            className={clsx(
-              'flex size-5 shrink-0 items-center justify-center rounded-sm border',
-              checked ? 'border-primary bg-primary text-white' : 'border-border bg-surface',
-            )}
-          >
-            {checked ? <Check size={14} /> : null}
-          </span>
-        )}
+        {checked === undefined ? null : <TickBox checked={checked} />}
       </button>
     </li>
+  );
+}
+
+export function TickBox({ checked }: { readonly checked: boolean }): React.JSX.Element {
+  return (
+    <span
+      aria-hidden
+      className={clsx(
+        'flex size-5 shrink-0 items-center justify-center rounded-sm border',
+        checked ? 'border-primary bg-primary text-white' : 'border-text-muted bg-surface',
+      )}
+    >
+      {checked ? <Check size={14} /> : null}
+    </span>
+  );
+}
+
+/** Sending a message on: up to five conversations are chosen, found by name. */
+export function ForwardDialog({
+  state,
+  names,
+  now,
+  said,
+  onForward,
+  onClose,
+}: {
+  readonly state: ChatState;
+  readonly names: ChatNames;
+  readonly now: number;
+  /** What is being sent on. */
+  readonly said: string;
+  readonly onForward: (conversationIds: readonly string[]) => void;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const picker = useStaffChatPicker({
+    named: false,
+    room: CHAT_FORWARD_MAX,
+    onDone: (_, conversationIds) => onForward(conversationIds),
+  });
+  const { chosen } = picker;
+  const targets = forwardTargets(state, names, picker.query, now);
+  const conversations = conversationsOf(state);
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={t('auth.chat.forward.title')}
+      description={<OverflowText text={said.replace(/[ \t\r\n]+/g, ' ')} />}
+      closeLabel={t('core.action.close')}
+      size="md"
+      note={
+        picker.peopleMissing
+          ? { text: t('auth.chat.forward.need'), tone: 'danger' }
+          : chosen.size >= CHAT_FORWARD_MAX
+            ? { text: t('auth.chat.forward.room', { count: CHAT_FORWARD_MAX }) }
+            : null
+      }
+      footer={
+        <Button
+          label={
+            chosen.size === 0
+              ? t('auth.chat.forward.submit')
+              : t('auth.chat.forward.count', { count: chosen.size })
+          }
+          icon={Forward}
+          variant="primary"
+          onClick={picker.submit}
+          data-testid={`${TEST_ID}.forward.submit`}
+        />
+      }
+      testId={`${TEST_ID}.forward`}
+    >
+      <div className="flex flex-col gap-3">
+        <div className="sticky -top-4 z-10 bg-surface pt-1 pb-1">
+          <SearchField
+            value={picker.query}
+            onChange={picker.setQuery}
+            placeholder={t('auth.chat.forward.search')}
+            label={t('auth.chat.forward.search')}
+            clearLabel={t('core.action.clearSearch')}
+            autoFocus
+            testId={`${TEST_ID}.forward.search`}
+          />
+          {chosen.size === 0 ? null : (
+            // A search hides the ticked rows, and the button only counts them.
+            <p
+              className="pt-2 text-small break-words text-text"
+              aria-live="polite"
+              data-testid={`${TEST_ID}.forward.chosen`}
+            >
+              {t('auth.chat.forward.chosen', { names: chosenTitles(state, names, chosen, now) })}
+            </p>
+          )}
+        </div>
+        <ul className="-mx-2 flex min-h-64 flex-col">
+          {targets.length === 0 ? (
+            <li className="px-2 py-6 text-center text-body text-text-muted">
+              {t('auth.chat.forward.empty')}
+            </li>
+          ) : (
+            targets.map((target) => {
+              const checked = chosen.has(target.id);
+              return (
+                <li key={target.id}>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={checked}
+                    onClick={() => picker.toggle(target.id)}
+                    data-testid={`${TEST_ID}.forward.${target.id}`}
+                    className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-sm px-2 py-1.5 text-left transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    <ChatFaceMark
+                      face={faceOf(conversations.get(target.id)!, state.userId, target.title)}
+                      name={target.title}
+                      size={32}
+                    />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-body font-semibold break-words text-text">
+                        {target.title}
+                      </span>
+                      {target.about === null ? null : (
+                        <span className="text-small break-words text-text-muted">
+                          {target.about}
+                        </span>
+                      )}
+                    </span>
+                    <TickBox checked={checked} />
+                  </button>
+                </li>
+              );
+            })
+          )}
+        </ul>
+      </div>
+    </Dialog>
   );
 }
 
@@ -280,12 +431,54 @@ function PeopleStepDialog({
   );
 }
 
+const STEP = {
+  makeAdmin: { label: 'auth.chat.group.makeAdmin', icon: ShieldCheck },
+  takeAdmin: { label: 'auth.chat.group.takeAdmin', icon: ShieldOff },
+  remove: { label: 'auth.chat.group.remove', icon: UserMinus },
+} as const satisfies Record<ChatMemberStep, { label: string; icon: LucideIcon }>;
+
+/** What an admin can do about someone in the group; its room is kept where there is nothing. */
+function MemberMenu({
+  row,
+  steps,
+  onStep,
+}: {
+  readonly row: ChatMemberRow;
+  readonly steps: readonly ChatMemberStep[];
+  readonly onStep: (step: ChatMemberStep) => void;
+}): React.JSX.Element {
+  if (steps.length === 0) return <span className="size-8 shrink-0" />;
+  return (
+    <Menu
+      align="end"
+      trigger={
+        <IconButton
+          icon={EllipsisVertical}
+          label={t('auth.chat.group.memberMore', { name: row.name })}
+          size="sm"
+          className="shrink-0"
+          data-testid={`${TEST_ID}.member.more.${row.userId}`}
+        />
+      }
+      items={steps.map((step) => ({
+        key: step,
+        label: t(STEP[step].label),
+        icon: STEP[step].icon,
+        tone: step === 'remove' ? 'danger' : 'plain',
+        separated: step === 'remove' && steps.length > 1,
+        onSelect: () => onStep(step),
+      }))}
+    />
+  );
+}
+
 export function GroupInfoDialog({
   controller,
   state,
   conversationId,
   onClose,
   onAdd,
+  onMedia,
   onLeft,
 }: {
   readonly controller: ChatController;
@@ -293,6 +486,8 @@ export function GroupInfoDialog({
   readonly conversationId: string;
   readonly onClose: () => void;
   readonly onAdd: () => void;
+  /** Opens the photos, videos and files of this conversation. */
+  readonly onMedia: () => void;
   /** After leaving the group: no conversation is open. */
   readonly onLeft: () => void;
 }): React.JSX.Element | null {
@@ -306,7 +501,10 @@ export function GroupInfoDialog({
   const runs = runsGroup(conversation, state.userId);
   const canAdd = groupAllows(conversation, state.userId, 'add');
   const canLeave = groupAllows(conversation, state.userId, 'leave');
-  const rows = memberRows(state, conversation);
+  // One to one there is nobody to list: who it is with is said above.
+  const direct = conversation.kind === 'direct';
+  const rows = direct ? [] : memberRows(state, conversation);
+  const peer = peerOf(state, conversation);
   const saveName = (): void => {
     const next = (renaming ?? '').trim();
     if (next !== '' && next !== title) controller.renameGroup(conversationId, next);
@@ -318,7 +516,7 @@ export function GroupInfoDialog({
       <Dialog
         open
         onRequestClose={onClose}
-        title={group ? t('auth.chat.group.info') : title}
+        title={group ? t('auth.chat.group.info') : direct ? t('auth.chat.kept.info') : title}
         closeLabel={t('core.action.close')}
         size="md"
         aside={
@@ -398,7 +596,34 @@ export function GroupInfoDialog({
               />
             </form>
           )}
-          <ul className="-mx-2 flex flex-col">
+          {peer === null || (peer.roles === '' && peer.stores === '') ? null : (
+            <FactGrid>
+              {peer.roles === '' ? null : (
+                <Fact label={t('auth.chat.group.role')} value={peer.roles} />
+              )}
+              {peer.stores === '' ? null : (
+                <Fact label={t('auth.chat.group.place')} value={peer.stores} />
+              )}
+            </FactGrid>
+          )}
+          <Switch
+            label={t('auth.chat.mute.switch')}
+            caption={t('auth.chat.mute.note')}
+            checked={conversation.muted}
+            onChange={(muted) => controller.mute(conversationId, muted)}
+            testId={`${TEST_ID}.info.mute`}
+          />
+          <button
+            type="button"
+            onClick={onMedia}
+            className="-mx-2 flex min-h-12 cursor-pointer items-center gap-3 rounded-md px-2 text-left text-body font-semibold text-text hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary"
+            data-testid={`${TEST_ID}.info.media`}
+          >
+            <Images size={20} aria-hidden className="shrink-0 text-primary" />
+            <span className="flex-1">{t('auth.chat.kept.open')}</span>
+            <ChevronRight size={16} aria-hidden className="shrink-0 text-text-muted" />
+          </button>
+          <ul className="-mx-2 flex flex-col empty:hidden">
             {rows.map((row) => (
               <li
                 key={row.userId}
@@ -410,20 +635,23 @@ export function GroupInfoDialog({
                   <span className="text-body font-semibold break-words text-text">
                     {row.me ? `${row.name} (${t('auth.chat.you')})` : row.name}
                   </span>
-                  {row.stores === '' ? null : (
-                    <span className="text-small break-words text-text-muted">{row.stores}</span>
+                  {row.stores === '' && row.about === null ? null : (
+                    <span className="text-small break-words text-text-muted">
+                      {row.about ?? row.stores}
+                    </span>
                   )}
                 </span>
                 {row.admin ? (
                   <Chip label={t('auth.chat.group.admin')} icon={ShieldCheck} tone="info" />
                 ) : null}
-                {runs && !row.me ? (
-                  <Button
-                    label={t('auth.chat.group.remove')}
-                    variant="dangerText"
-                    size="sm"
-                    onClick={() => setRemoving(row)}
-                    data-testid={`${TEST_ID}.remove.${row.userId}`}
+                {runs ? (
+                  <MemberMenu
+                    row={row}
+                    steps={memberSteps(conversation, state.userId, row.userId)}
+                    onStep={(step) => {
+                      if (step === 'remove') setRemoving(row);
+                      else controller.setAdmin(conversationId, row.userId, step === 'makeAdmin');
+                    }}
                   />
                 ) : null}
               </li>
@@ -534,19 +762,24 @@ function ReaderNames({
   names,
   none,
   read,
+  seen = false,
   testId,
 }: {
   /** The group that has confirmed: marked with a green tick, the other with a clock. */
   readonly read: boolean;
+  /** Reading and not confirming: marked as the message's own ticks are. */
+  readonly seen?: boolean | undefined;
   readonly title: string;
-  readonly names: readonly string[];
+  readonly names: ChatReaders['read'];
   readonly none: string;
   readonly testId: string;
 }): React.JSX.Element {
   return (
     <section className="flex flex-col gap-1" data-testid={testId}>
       <h3 className="flex items-center gap-1.5 text-small font-bold text-text-muted">
-        {read ? (
+        {seen ? (
+          <Tick tick={read ? 'read' : 'sent'} />
+        ) : read ? (
           <CircleCheck size={14} aria-hidden className="shrink-0 text-success" />
         ) : (
           <Clock size={14} aria-hidden className="shrink-0" />
@@ -557,9 +790,10 @@ function ReaderNames({
         <p className="text-body text-text-muted">{none}</p>
       ) : (
         <ul className="flex flex-col">
-          {names.map((name, at) => (
-            <li key={at} className="py-1 text-body text-text">
-              {name}
+          {names.map(({ name, about }, at) => (
+            <li key={at} className="flex flex-col py-1">
+              <span className="text-body text-text">{name}</span>
+              {about === null ? null : <span className="text-small text-text-muted">{about}</span>}
             </li>
           ))}
         </ul>
@@ -573,7 +807,7 @@ export function ReadersDialog({
   readers,
   onClose,
 }: {
-  readonly readers: { readonly read: readonly string[]; readonly waiting: readonly string[] };
+  readonly readers: ChatReaders;
   readonly onClose: () => void;
 }): React.JSX.Element {
   return (
@@ -599,6 +833,56 @@ export function ReadersDialog({
           none={t('auth.chat.announce.nobody')}
           read
           testId={`${TEST_ID}.readers.read`}
+        />
+      </div>
+    </Dialog>
+  );
+}
+
+/** Who has read one of the person's own messages and who has not ("Info pesan"). */
+export function MessageInfoDialog({
+  title,
+  said,
+  readers,
+  onClose,
+}: {
+  readonly title: string;
+  readonly said: string;
+  readonly readers: ChatReaders;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={title}
+      closeLabel={t('core.action.close')}
+      size="sm"
+      testId={`${TEST_ID}.messageInfo`}
+    >
+      <div className="flex flex-col gap-4">
+        <div className="rounded-md bg-surface-alt px-3 py-2">
+          <OverflowText
+            text={said.replace(/[ \t\r\n]+/g, ' ')}
+            lines={2}
+            className="text-body text-text"
+          />
+        </div>
+        <ReaderNames
+          title={t('auth.chat.readers.read')}
+          names={readers.read}
+          none={t('auth.chat.readers.nobody')}
+          read
+          seen
+          testId={`${TEST_ID}.messageInfo.read`}
+        />
+        <ReaderNames
+          title={t('auth.chat.readers.waiting')}
+          names={readers.waiting}
+          none={t('auth.chat.readers.everyone')}
+          read={false}
+          seen
+          testId={`${TEST_ID}.messageInfo.waiting`}
         />
       </div>
     </Dialog>
@@ -662,8 +946,15 @@ export function TaskDialog({
                     )}
                   >
                     <Avatar userId={person.userId} name={person.name} size={32} />
-                    <span className="min-w-0 flex-1 text-body font-semibold break-words text-text">
-                      {person.me ? `${person.name} (${t('auth.chat.you')})` : person.name}
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-body font-semibold break-words text-text">
+                        {person.me ? `${person.name} (${t('auth.chat.you')})` : person.name}
+                      </span>
+                      {person.about === null ? null : (
+                        <span className="text-small break-words text-text-muted">
+                          {person.about}
+                        </span>
+                      )}
                     </span>
                     {picked ? (
                       <Check size={18} aria-hidden className="shrink-0 text-primary" />

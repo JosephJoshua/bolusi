@@ -16,6 +16,7 @@ import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { shoot } from './shoot.js';
+import { toBoard } from './sidebar.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'start');
@@ -124,8 +125,21 @@ for (const [width, height] of [
     await check(`${size}-teknisi`);
     await page.getByTestId('repair.desk.start.take').click();
     await expect(page.getByTestId('repair.desk.ticket')).toBeVisible();
+    // Its page says it was taken, with Batalkan.
+    await expect(page.getByRole('button', { name: 'Batalkan', exact: true })).toBeVisible();
+    await check(`${size}-teknisi-taken`);
     await page.getByTestId('nav.start').click();
     await expect(page.getByTestId('repair.desk.start.mine')).toBeVisible();
     await check(`${size}-teknisi-took-one`);
+
+    // They may not read payments: a servisan that went home unpaid says nothing about money owed.
+    await toBoard(page);
+    await page.getByTestId('repair.desk.board.views.returned').click();
+    await page.getByText('Yulianus Wenda').first().click();
+    await expect(page.getByTestId('repair.desk.ticket')).toBeVisible();
+    await expect(page.getByTestId('repair.desk.ticket.unpaid')).toHaveCount(0);
+    await expect(page.getByTestId('repair.desk.ticket.debt')).toHaveCount(0);
+    await expect(page.getByText('Belum lunas')).toHaveCount(0);
+    await check(`${size}-teknisi-returned`);
   });
 }

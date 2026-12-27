@@ -2,23 +2,20 @@
 // join later get their own routes (and a router, once there is more than a couple of pages). Each
 // page loads its own code, so the status page a customer opens from the slip stays small.
 import { STATUS_PATH_PREFIX } from '@bolusi/modules/repair/customer-page';
-import { lazy, Suspense } from 'react';
 
+import { PageCode } from './PageCode.js';
 import { StatusPage } from './status/StatusPage.js';
 
 // A reseller's order page loads the sales copy and its own code only when its link is opened.
-const OrderPage = lazy(async () => ({
-  default: (await import('./order/OrderPage.js')).OrderPage,
-}));
+const orderPage = async () => (await import('./order/OrderPage.js')).OrderPage;
 
 // So does a store's booking page.
-const BookingPage = lazy(async () => ({
-  default: (await import('./booking/BookingPage.js')).BookingPage,
-}));
+const bookingPage = async () => (await import('./booking/BookingPage.js')).BookingPage;
 
-const LookupPage = lazy(async () => ({
-  default: (await import('./status/LookupPage.js')).LookupPage,
-}));
+const lookupPage = async () => {
+  const { LookupPage } = await import('./status/LookupPage.js');
+  return () => <LookupPage />;
+};
 
 export function App({ path }: { readonly path: string }): React.JSX.Element {
   // The QR and the printed link open /c/<code>; the code is matched in any case, as typed.
@@ -32,17 +29,11 @@ export function App({ path }: { readonly path: string }): React.JSX.Element {
       {match !== null ? (
         <StatusPage code={decoded(match[1] ?? '')} />
       ) : order !== null ? (
-        <Suspense fallback={null}>
-          <OrderPage code={decoded(order[1] ?? '')} />
-        </Suspense>
+        <PageCode load={orderPage} code={decoded(order[1] ?? '')} />
       ) : booking !== null ? (
-        <Suspense fallback={null}>
-          <BookingPage code={decoded(booking[1] ?? '')} />
-        </Suspense>
+        <PageCode load={bookingPage} code={decoded(booking[1] ?? '')} />
       ) : (
-        <Suspense fallback={null}>
-          <LookupPage />
-        </Suspense>
+        <PageCode load={lookupPage} code="" />
       )}
     </div>
   );

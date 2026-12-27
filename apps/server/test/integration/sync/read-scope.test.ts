@@ -154,6 +154,37 @@ describe('a shared store device is sent what its store’s active staff may read
     expect(body.readSet).not.toContain(NOTES_READ);
   });
 
+  test('someone’s own phone gets nothing new from a store they left, and may still send', async () => {
+    const writer = await h.seedDevice(9731);
+    const { tenantId, storeId } = writer.world;
+    const staff = await staffOf(tenantId);
+    await pushNotes(writer, 1);
+    const phone = await h.seedDeviceIn(tenantId, storeId, 9732);
+    await h.db
+      .updateTable('devices')
+      .set({ personalUserId: staff })
+      .where('id', '=', phone.world.deviceId)
+      .execute();
+    const pull = async () =>
+      pullJson(await h.pull(phone.auth, { cursor: 0, devicesDirectoryVersion: 0 }));
+    const listed = async () => {
+      const res = await h.app.request('http://srv.test/v1/devices/me/bundle', {
+        headers: { Authorization: phone.auth },
+      });
+      const { bundle } = (await res.json()) as { bundle: { users: { id: string }[] } };
+      return bundle.users.map((user) => user.id);
+    };
+    expect((await pull()).ops.length).toBeGreaterThan(0);
+    expect((await listed()).length).toBeGreaterThan(1);
+
+    await h.db.deleteFrom('userRoles').where('userId', '=', staff).execute();
+    await h.db.deleteFrom('userStores').where('userId', '=', staff).execute();
+    expect(await pull()).toMatchObject({ ops: [], nextCursor: 0, hasMore: false, readSet: [] });
+    expect(await listed()).toEqual([staff]);
+    const sent = await h.push(phone.auth, phone.world.deviceId, [phone.builder.genesis()]);
+    expect(sent.status).toBe(200);
+  });
+
   test('a store that never had staff counts its owners', async () => {
     const writer = await h.seedDevice(9116);
     const reader = await h.seedDeviceIn(writer.world.tenantId, writer.world.storeId, 9117);

@@ -21,6 +21,7 @@ import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { useDoneNote } from '../../screen-kit/index.js';
+import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 
 import { MAX_SALE_QTY, MAX_SELL_PRICE } from '../constants.js';
 import { tsales } from '../i18n.js';
@@ -136,17 +137,28 @@ export function PaketsSettings({ onDirtyChange }: PaketsSettingsProps): React.JS
   );
 }
 
-function PaketDialog({
-  row,
-  onClose,
-  onDone,
-  onDirtyChange,
-}: {
+interface PaketDialogProps {
   readonly row: PaketRow | null;
   readonly onClose: () => void;
   readonly onDone: (notice: string) => void;
   readonly onDirtyChange: PaketsSettingsProps['onDirtyChange'];
-}): React.JSX.Element {
+}
+
+function PaketDialog(props: PaketDialogProps): React.JSX.Element {
+  return (
+    <UnreadFields>
+      <PaketDialogFrame {...props} />
+    </UnreadFields>
+  );
+}
+
+function PaketDialogFrame({
+  row,
+  onClose,
+  onDone,
+  onDirtyChange,
+}: PaketDialogProps): React.JSX.Element {
+  const unread = useHasUnread();
   const form = usePaketForm(row);
   const [archiving, setArchiving] = useState(false);
   const report = useRef(onDirtyChange);
@@ -195,7 +207,7 @@ function PaketDialog({
               label={tsales('sales.pakets.save')}
               variant="primary"
               onClick={() => form.save(onDone)}
-              disabled={!form.canSave}
+              disabled={!form.canSave || unread}
               busy={busy}
               data-testid={`${testId}.save`}
             />
@@ -206,7 +218,7 @@ function PaketDialog({
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            form.save(onDone);
+            if (!unread) form.save(onDone);
           }}
         >
           <ActionError errorCode={form.runner.errorCode} onDismiss={form.runner.clearError} />

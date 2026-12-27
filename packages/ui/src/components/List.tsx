@@ -1,11 +1,13 @@
 /** Virtualized list with shared loading, empty, error and unauthorized states.
  * Rows may have different heights; let FlatList measure them instead of supplying guessed offsets.
  */
+import { t } from '@bolusi/i18n';
 import { useCallback, type ReactElement, type RefObject } from 'react';
 import { FlatList, ScrollView, StyleSheet, View, type ListRenderItem } from 'react-native';
 
-import { useDataArriving } from '../arrival.js';
+import { useDataArriving, useDataStalled } from '../arrival.js';
 import { useCoached } from '../coach.js';
+import { pullControl, usePullRefresh } from '../shell/pull-refresh.js';
 import { RevealProvider, useRevealingList } from '../shell/keyboard.js';
 import { EmptyState, type EmptyStateProps } from './EmptyState.js';
 import { ErrorState, type ErrorStateProps } from './ErrorState.js';
@@ -78,9 +80,19 @@ export function List<TItem>({
   // A lesson brings the row it points at into sight.
   const coached = useCoached();
   const reveal = useRevealingList();
+  const refreshControl = pullControl(usePullRefresh());
   // A new device's first sync is still bringing the rows: an empty list then is loading, not news.
   const arriving = useDataArriving();
-  const shown: ListState<TItem> = state.kind === 'empty' && arriving ? { kind: 'loading' } : state;
+  const stalled = useDataStalled();
+  const shown: ListState<TItem> =
+    state.kind !== 'empty' || !arriving
+      ? state
+      : stalled
+        ? {
+            kind: 'empty',
+            empty: { title: t('sync.firstSync.stalled'), hint: t('sync.firstSync.stalledHint') },
+          }
+        : { kind: 'loading' };
   switch (shown.kind) {
     case 'loading':
       return (
@@ -95,6 +107,7 @@ export function List<TItem>({
           testID={`${testID}.empty`}
           style={styles.root}
           contentContainerStyle={styles.stateContent}
+          refreshControl={refreshControl}
         >
           {header}
           <EmptyState {...shown.empty} />
@@ -106,6 +119,7 @@ export function List<TItem>({
           testID={`${testID}.error`}
           style={styles.root}
           contentContainerStyle={styles.stateContent}
+          refreshControl={refreshControl}
         >
           {header}
           <ErrorState {...shown.error} />
@@ -117,6 +131,7 @@ export function List<TItem>({
           testID={`${testID}.unauthorized`}
           style={styles.root}
           contentContainerStyle={styles.stateContent}
+          refreshControl={refreshControl}
         >
           {header}
           <UnauthorizedState {...shown.unauthorized} />
@@ -129,6 +144,7 @@ export function List<TItem>({
           onScroll={coached ? reveal.onScroll : undefined}
           scrollEventThrottle={16}
           testID={testID}
+          refreshControl={refreshControl}
           style={[styles.root, edgeToEdge ? styles.edge : null]}
           contentContainerStyle={edgeToEdge ? styles.edgeContent : undefined}
           ListHeaderComponent={header}

@@ -78,6 +78,8 @@ export const ICON_GLYPHS = Object.freeze({
   pin: 'dialpad',
   /** Settings: how far a limited role (a manager) may go. */
   limits: 'shield-account-outline',
+  /** A group's admin made an ordinary member again. */
+  limitsOff: 'shield-off-outline',
   roles: 'account-cog-outline',
   /** Settings: the language rows. */
   language: 'translate',
@@ -117,8 +119,10 @@ export const ICON_GLYPHS = Object.freeze({
   print: 'printer-outline',
   /** The paper a device prints on. */
   paper: 'file-outline',
-  /** A chat: a document (a PDF) sent with a message. */
+  /** A chat: a document sent with a message, each kind by its own. */
   document: 'file-document-outline',
+  wordFile: 'file-word-outline',
+  slideFile: 'file-powerpoint-outline',
   /** Tanya AI: an Excel or CSV file sent with a question. */
   sheetFile: 'file-table-outline',
   /** Tanya AI: a price in a file that is above, or below, what was paid last. */
@@ -157,6 +161,8 @@ export const ICON_GLYPHS = Object.freeze({
   share: 'share-variant-outline',
   /** PhotoStrip: opens every photo at once. */
   photos: 'image-multiple-outline',
+  /** A web address in a list of them. */
+  link: 'link-variant',
   /** ReorderableList: the handle a row is dragged by, as on iOS lists; it carries an accessible
    *  label and move up/down actions, so it is never the only way to reorder. */
   dragHandle: 'drag-horizontal-variant',
@@ -218,6 +224,8 @@ export const ICON_GLYPHS = Object.freeze({
   filter: 'filter-variant',
   /** PhotoSlot: an empty slot that takes a video clip, not a photo. */
   video: 'video-outline',
+  /** A chat: a video already on the phone. */
+  videoFile: 'file-video-outline',
   /** A recorded clip: plays it, always beside a label. */
   play: 'play-circle-outline',
   /** Tanya AI: earlier conversations. */
@@ -252,6 +260,8 @@ export const ICON_GLYPHS = Object.freeze({
   /** A voice note's round button: plays it, or pauses it while it plays. */
   playSound: 'play',
   pauseSound: 'pause',
+  /** Voice notes play at the listening ear instead of the speaker. */
+  ear: 'ear-hearing',
   /** What a customer sent on WhatsApp besides words. */
   sticker: 'sticker-emoji',
   location: 'map-marker-outline',
@@ -285,6 +295,20 @@ export const ICON_GLYPHS = Object.freeze({
   read: 'check-all',
   /** Chat: answer a message. */
   reply: 'reply-outline',
+  /** A chat: sends a message on to other conversations. */
+  forward: 'share-outline',
+  /** A chat: keeps a message at the top of the conversation, or lets it go. */
+  pinned: 'pin-outline',
+  unpin: 'pin-off-outline',
+  /** Chat: a message the person starred for themselves, or its star taken back. */
+  star: 'star',
+  unstar: 'star-off-outline',
+  /** Chat: several messages ticked at once. */
+  select: 'checkbox-multiple-marked-outline',
+  /** What else can be done, beside the few steps shown. */
+  more: 'dots-horizontal',
+  /** A chat: marks a conversation as having something still to read. */
+  markUnread: 'message-badge-outline',
   /** Chat: copy a message's text. */
   copy: 'content-copy',
   /** Chat: leave a group. */

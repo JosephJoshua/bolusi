@@ -4,7 +4,14 @@
 // already resized the picture into the cache; a PNG stays a PNG so a logo keeps its transparency.
 // A recorded video clip enters the same way: the recorder has written it to the cache, and this keeps
 // it (sealed, hashed, queued) as it is. Nothing transcodes a clip.
-import { isCaptureRefused, type ClockPort, type IdSource, type LocationPort } from '@bolusi/core';
+import {
+  isCaptureRefused,
+  isDocumentContent,
+  type ClockPort,
+  type IdSource,
+  type LocationPort,
+  type ScratchFilePort,
+} from '@bolusi/core';
 import {
   AUDIO_MAX_SIZE_BYTES,
   DOCUMENT_MAX_SIZE_BYTES,
@@ -31,9 +38,13 @@ export interface PickedImage {
 /** The gallery seam: resolves null when the person backs out of the picker. */
 export interface GalleryPort {
   pick(use: 'logo' | 'photo'): Promise<PickedImage | null>;
+  /** Photos picked together, in the order picked; each is resized only when it is asked for. */
+  pickSeveral(most: number): Promise<readonly (() => Promise<PickedImage>)[]>;
 }
 
 export interface ImportDeps<DB> extends FinalizeMediaDeps<DB> {
+  /** Reads what was picked or recorded, which is not sealed yet. */
+  readonly scratch: ScratchFilePort;
   readonly location: LocationPort;
   readonly clock: ClockPort;
   readonly newId: IdSource;
@@ -83,7 +94,7 @@ async function importRecording<DB, R extends VideoRef | VoiceRef | DocumentRef>(
     return { kind: 'refused_low_storage', freeBytes };
   }
   // A recorder that ignored the bitrate asked for: the server would refuse it for good.
-  const sizeBytes = await deps.files.sizeOf(recorded.uri);
+  const sizeBytes = await deps.scratch.size(recorded.uri);
   if (sizeBytes > maxSizeBytes) {
     await drop();
     return { kind: 'refused_too_large', sizeBytes };
@@ -131,9 +142,21 @@ export interface PickedDocument {
   readonly mime: DocumentMime;
 }
 
-export function importDocument<DB>(
+/**
+ * Keeps a document, once its bytes say it is the kind its name does and holds no program. The
+ * server asks the very same again, of all of it; asked here first, the person hears it while they still have the file.
+ */
+export async function importDocument<DB>(
   deps: ImportDeps<DB>,
   picked: PickedDocument,
-): Promise<RecordingOutcome<DocumentRef>> {
+): Promise<RecordingOutcome<DocumentRef> | { kind: 'refused_content' }> {
+  const sizeBytes = await deps.scratch.size(picked.uri);
+  if (sizeBytes <= DOCUMENT_MAX_SIZE_BYTES) {
+    const bytes = await deps.scratch.read(picked.uri, 0, sizeBytes);
+    if (!isDocumentContent(bytes, picked.mime)) {
+      await deps.files.deleteFile(picked.uri).catch(() => undefined);
+      return { kind: 'refused_content' };
+    }
+  }
   return importRecording<DB, DocumentRef>(deps, picked, 'document', DOCUMENT_MAX_SIZE_BYTES);
 }

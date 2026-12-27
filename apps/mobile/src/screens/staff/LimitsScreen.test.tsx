@@ -3,6 +3,7 @@
 // Rp 0, that offline never looks like success, and that nobody is offered their own role's limits.
 import {
   StaffAdminError,
+  type LimitAmounts,
   type StaffDirectory,
   type StaffMember,
   type StaffRole,
@@ -61,7 +62,12 @@ async function flush(): Promise<void> {
   });
 }
 
-function setup(over: Partial<LimitsScreenProps> = {}, roles: StaffRole[] = ROLES) {
+function setup(
+  over: Partial<LimitsScreenProps> = {},
+  roles: StaffRole[] = ROLES,
+  /** What another owner set meanwhile, read back with this one's save. */
+  theirs: Partial<LimitAmounts> = {},
+) {
   let directory: StaffDirectory = { roles, members: [person('u-me', ['r-store'])] };
   const props: LimitsScreenProps = {
     actor: { userId: 'u-me', tenantAdmin: false },
@@ -69,7 +75,11 @@ function setup(over: Partial<LimitsScreenProps> = {}, roles: StaffRole[] = ROLES
     onSave: vi.fn((roleId, limits) => {
       directory = {
         ...directory,
-        roles: directory.roles.map((role) => (role.id === roleId ? { ...role, limits } : role)),
+        roles: directory.roles.map((role) =>
+          role.id === roleId && role.limits !== null
+            ? { ...role, limits: { ...role.limits, ...theirs, ...limits } }
+            : role,
+        ),
       };
       return Promise.resolve();
     }),
@@ -93,16 +103,23 @@ describe('one limited role', () => {
     type('limits-refund.field', 'Rp 25.000');
     press('limits-save');
     await flush();
-    expect(props.onSave).toHaveBeenCalledWith('r-manager', {
-      priceDrop: 50_000,
-      refund: 25_000,
-      credit: 100_000,
-      stockLoss: 0,
-      advance: 0,
-    });
+    expect(props.onSave).toHaveBeenCalledWith('r-manager', { refund: 25_000 });
     expect(textsIn(screen.get('limits-notice')).join(' ')).toContain(
       t('auth.limits.saved', { role: t('role.manager.name') }),
     );
+  });
+
+  test('what another owner set meanwhile shows after a save, and the next save leaves it', async () => {
+    const { screen, props, press, type } = setup({}, ROLES, { priceDrop: 70_000 });
+    await flush();
+    type('limits-refund.field', '25000');
+    press('limits-save');
+    await flush();
+    expect(String(screen.get('limits-priceDrop.field').props['value'])).toContain('70.000');
+    type('limits-credit.field', '1000');
+    press('limits-save');
+    await flush();
+    expect(props.onSave).toHaveBeenLastCalledWith('r-manager', { credit: 1_000 });
   });
 
   test('an emptied field is not Rp 0: it says so and sends nothing', async () => {

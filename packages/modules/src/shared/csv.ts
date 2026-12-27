@@ -74,10 +74,31 @@ export function readCsvRows(text: string): string[][] {
 }
 
 /**
- * A CSV file's bytes as text: UTF-8 when they are, else one byte per letter, as Excel on Windows
+ * Two bytes a letter, as Excel's "Unicode Text" and some banks save it: which of the two comes
+ * first. Without a mark for it, the first letters say so by the empty byte of each.
+ */
+function utf16Low(bytes: Uint8Array): 0 | 1 | null {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return 0;
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return 1;
+  const letters = [0, 2, 4, 6];
+  if (bytes.length < 8) return null;
+  if (letters.every((at) => bytes[at] !== 0 && bytes[at + 1] === 0)) return 0;
+  return letters.every((at) => bytes[at] === 0 && bytes[at + 1] !== 0) ? 1 : null;
+}
+
+/**
+ * A CSV file's bytes as text: UTF-16 or UTF-8 when they are, else one byte per letter, as Excel on Windows
  * saves a plain "CSV" (its accents and the like come through; nothing is refused for them).
  */
 export function csvText(bytes: Uint8Array): string {
+  const low = utf16Low(bytes);
+  if (low !== null) {
+    let text = '';
+    for (let at = 0; at + 1 < bytes.length; at += 2) {
+      text += String.fromCharCode(bytes[at + low]! | (bytes[at + 1 - low]! << 8));
+    }
+    return text;
+  }
   try {
     return bytesToUtf8(bytes);
   } catch {

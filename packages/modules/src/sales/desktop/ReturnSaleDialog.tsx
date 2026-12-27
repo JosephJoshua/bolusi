@@ -8,6 +8,7 @@ import { QtyField } from '../../inventory/desktop/fields.js';
 import { RusakCausePicker } from '../../inventory/desktop/RusakCausePicker.js';
 import { ActionError } from '../../screen-kit/desktop/index.js';
 import { useToastScope } from '../../screen-kit/index.js';
+import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 import { tsales } from '../i18n.js';
 import {
   pickedLine,
@@ -19,15 +20,26 @@ import {
 } from '../sale-return.js';
 import { ReturnStatus } from './CancelStatus.js';
 
-export function ReturnSaleDialog({
-  sale,
-  onClose,
-  testId,
-}: {
+interface ReturnSaleDialogProps {
   readonly sale: SaleReturn;
   readonly onClose: () => void;
   readonly testId: string;
-}): React.JSX.Element {
+}
+
+export function ReturnSaleDialog(props: ReturnSaleDialogProps): React.JSX.Element {
+  return (
+    <UnreadFields>
+      <ReturnSaleDialogFrame {...props} />
+    </UnreadFields>
+  );
+}
+
+function ReturnSaleDialogFrame({
+  sale,
+  onClose,
+  testId,
+}: ReturnSaleDialogProps): React.JSX.Element {
+  const unread = useHasUnread();
   const waiting = sale.status === 'waiting';
   // Another's ask is this person's to answer first: the pieces can be picked, not asked for.
   const held = waiting || sale.status === 'answerFirst';
@@ -69,7 +81,7 @@ export function ReturnSaleDialog({
             <Button
               label={returnActionLabel(sale)}
               variant="primary"
-              disabled={!sale.ready}
+              disabled={!sale.ready || unread}
               busy={sale.runner.busy}
               onClick={() => sale.run(onClose)}
               data-testid={`${testId}.primary`}
@@ -237,9 +249,12 @@ export function PieceSums({
 /** How money taken off a sale goes back, by way, as a return or a cancel says it beforehand. */
 export function BackByList({
   lines,
+  lead = false,
   testId,
 }: {
   readonly lines: readonly ReturnBackLine[];
+  /** No sum stands above it: these amounts are the ones to read. */
+  readonly lead?: boolean;
   readonly testId: string;
 }): React.JSX.Element | null {
   if (lines.length === 0) return null;
@@ -249,11 +264,13 @@ export function BackByList({
       {lines.map((line) => (
         <p
           key={line.key}
-          className="flex flex-wrap justify-between gap-x-3 text-body"
+          className="flex flex-wrap items-baseline justify-between gap-x-3 text-body"
           data-testid={`${testId}.${line.key}`}
         >
-          <span className="text-text-muted">{line.label}</span>
-          <span className="tabular text-text">{formatMoney(line.amount)}</span>
+          <span className={lead ? 'font-semibold text-text' : 'text-text-muted'}>{line.label}</span>
+          <span className={`tabular text-text ${lead ? 'text-heading font-semibold' : ''}`}>
+            {formatMoney(line.amount)}
+          </span>
         </p>
       ))}
     </div>

@@ -132,5 +132,32 @@ for (const [width, height] of [
     await expect(page.getByTestId(`${sale}.returns`)).toContainText('Ditukar');
     await page.getByTestId(`${sale}.exchangeTo`).scrollIntoViewIfNeeded();
     await check(`old-sale-${size}`);
+
+    // ── A paket's piece swapped for another colour keeps the paket's saving ───────────────────
+    await navButton(page, 'Jual').first().click();
+    await page.getByTestId('sales.desk.sell.paketsOpen').click();
+    await page.getByTestId('sales.desk.sell.pakets.paket-hp-baru').click();
+    await page.getByTestId(`${cart}.pay.line0.methods.cash`).click();
+    await page.getByTestId(`${cart}.save`).click();
+    await page.getByTestId(`${cart}.new`).click();
+    await navButton(page, 'Riwayat penjualan').first().click();
+    await page.getByTestId('sales.desk.history.table').getByRole('row').nth(1).click();
+    await page.getByTestId(`${sale}.more`).click();
+    await page.getByRole('menuitem', { name: 'Tukar barang' }).click();
+    // The paket's second item, the softcase.
+    await page
+      .locator(`[data-testid^="${sale}.exchange.line."][data-testid$=".qty.increase"]`)
+      .nth(1)
+      .click();
+    await page.getByTestId(`${sale}.exchange.reason`).fill('Ganti warna');
+    await expect(page.getByTestId(`${sale}.exchange.paketBroken`)).toContainText('kecuali ditukar');
+    await check(`paket-form-${size}`);
+    await page.getByTestId(`${sale}.exchange.primary`).click();
+    await page.getByTestId('sales.desk.sell.search').fill('softcase iphone 13 biru');
+    await page.getByTestId('sales.desk.sell.table').getByRole('button', { name: /Biru/ }).click();
+    await expect(page.getByTestId(`${cart}.pay.line0.methods.cash`)).toHaveCount(0);
+    await check(`paket-cart-${size}`);
+    await page.getByTestId(`${cart}.save`).click();
+    await expect(page.getByTestId(`${cart}.exchange`)).toBeVisible();
   });
 }

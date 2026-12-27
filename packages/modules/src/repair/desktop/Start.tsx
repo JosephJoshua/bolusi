@@ -161,7 +161,6 @@ function Work({
             <StatePanel
               icon={Wrench}
               title={tn('repair.start.noWork')}
-              hint={tn('repair.start.noWorkHint')}
               testId={`${TEST_ID}.empty`}
             />
           );

@@ -13,6 +13,15 @@ import {
   setLocale,
   type Locale,
 } from '@bolusi/i18n';
+import { registerInventoryCatalog } from '@bolusi/modules/inventory';
+import enInventoryCatalog from '@bolusi/modules/inventory/i18n/en.json' with { type: 'json' };
+import idInventoryCatalog from '@bolusi/modules/inventory/i18n/id.json' with { type: 'json' };
+import { registerMoneyCatalog } from '@bolusi/modules/money';
+import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json' with { type: 'json' };
+import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
+import { registerPurchasingCatalog } from '@bolusi/modules/purchasing';
+import enPurchasingCatalog from '@bolusi/modules/purchasing/i18n/en.json' with { type: 'json' };
+import idPurchasingCatalog from '@bolusi/modules/purchasing/i18n/id.json' with { type: 'json' };
 import { registerRepairCatalog } from '@bolusi/modules/repair';
 import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json' with { type: 'json' };
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json' with { type: 'json' };
@@ -29,6 +38,11 @@ export function initCoreI18n(): void {
   registerRepairCatalog({ id: idRepairCatalog, en: enRepairCatalog });
   // A refused sale or deposit names itself the same way ("Penjualan J-…").
   registerSalesCatalog({ id: idSalesCatalog, en: enSalesCatalog });
+  // So does a refused Kiriman, opname, order, bill or return ("Kiriman TR-…").
+  registerInventoryCatalog({ id: idInventoryCatalog, en: enInventoryCatalog });
+  // Laporan names the store's built-in cost categories here ("Bensin & transportasi").
+  registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
+  registerPurchasingCatalog({ id: idPurchasingCatalog, en: enPurchasingCatalog });
 }
 
 /** A locale someone may pick here; anything else (`zh` has no catalog yet) is not one. */

@@ -7,7 +7,8 @@
 // apart; restock with and without a nota; supplier returns; a supplier's Titip jual counted in,
 // sold, lost, taken back, repriced and paid; store costs, owner's draws and their
 // voids; bank deposits found or missing on the statement; blind drawer counts that come out short
-// or over; kasbon, pay), and a Gudang on its own PC that sends the store parts at harga kirim, has
+// or over; phones repaired by someone outside; bank money moved to the drawer; loans and equipment;
+// kasbon, pay), and a Gudang on its own PC that sends the store parts at harga kirim, has
 // them counted in, short or whole, settles what never came, and is paid. Whatever the walk, the
 // books must hold together:
 //
@@ -24,8 +25,10 @@
 // `SHOP_FUZZ_SEED` replays one walk; `SHOP_FUZZ_STEPS` makes it longer.
 import { appendFileSync } from 'node:fs';
 import { HARNESS_XENDIT_KEY } from '@bolusi/harness';
-import { abilitiesOf, permissionsFor } from '@bolusi/modules';
+import { initI18n, t, type TranslationKey } from '@bolusi/i18n';
+import { abilitiesOf } from '@bolusi/modules';
 import { costedItems } from '@bolusi/modules/inventory';
+import type { JournalBook } from '@bolusi/modules/screen-kit';
 import { storeDayBounds } from '@bolusi/schemas';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -96,9 +99,27 @@ function witDay(at = Date.now()): string {
 interface ReportTable {
   readonly id: string;
   readonly columns: readonly { readonly id: string }[];
-  readonly rows: readonly { readonly key: string; readonly cells: readonly { value: number }[] }[];
+  readonly rows: readonly {
+    readonly key: string;
+    readonly label: string;
+    readonly cells: readonly { value: number }[];
+  }[];
   readonly total: { readonly cells: readonly { value: number }[] } | null;
 }
+
+/** The Neraca saldo rows the jurnal keeps as one account. */
+const JOURNAL_NET: Readonly<Record<string, TranslationKey>> = {
+  receivable: 'auth.reports.row.acct.customerNet',
+  deposits: 'auth.reports.row.acct.customerNet',
+  suppliers: 'auth.reports.row.acct.supplierNet',
+  unbilled: 'auth.reports.row.acct.supplierNet',
+  supplierCredit: 'auth.reports.row.acct.supplierNet',
+  awaited: 'auth.reports.row.acct.supplierNet',
+  gudang: 'auth.reports.row.acct.gudangNet',
+  gudangOwed: 'auth.reports.row.acct.gudangNet',
+  stock: 'auth.reports.row.acct.shelf',
+  rusak: 'auth.reports.row.acct.shelf',
+};
 
 interface Item {
   readonly id: string;
@@ -138,6 +159,8 @@ interface Ticket {
   /** How the DP was paid: cash, or the customer's Titipan, where a cancel gives it back. */
   readonly dpFrom: 'cash' | 'customer_deposits';
   stage: 'received' | 'repaired' | 'cancelled' | 'done';
+  /** Repaired elsewhere first, which started the work. */
+  started: boolean;
   /** How it ended before it went home: what a handover taken back returns it to. */
   outcome: 'repaired' | 'cancelled';
   /** A handover taken back once: the next one charges nothing more. */
@@ -466,6 +489,9 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   /** Cash moves an owner may void, and bank deposits still to be found on the statement. */
   const moves: { id: string; kind: 'expense' | 'income' | 'withdrawal'; amount: number }[] = [];
   const banked: { id: string; amount: number }[] = [];
+  /** Bank money put in the drawer, which the owner may take back, and loans with what is still owed. */
+  const bankMoves: { id: string; amount: number; fee: number }[] = [];
+  const loans: { id: string; left: number }[] = [];
   let costsToday = 0;
   let receipts = 0;
   /** Who is signed in at the counter; nobody once the owner changed the Kasir's role there. */
@@ -549,10 +575,8 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     if (how === 'person') {
       await ownerPhone.call('staff.update', owner, person, { roleIds: [roleId(otherKey)] });
     } else {
-      const on = new Set(abilitiesOf(role.permissionIds));
-      for (const ability of abilities) on.delete(ability);
       await ownerPhone.call('staff.updateRole', owner, role.id, {
-        permissionIds: permissionsFor(on),
+        switchOff: abilities,
       });
     }
     await settle(ownerPhone);
@@ -584,7 +608,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       await ownerPhone.call('staff.update', owner, person, { roleIds: [role.id] });
     } else {
       await ownerPhone.call('staff.updateRole', owner, role.id, {
-        permissionIds: permissionsFor(abilitiesOf(role.permissionIds)),
+        switchOn: [...abilitiesOf(role.permissionIds)],
       });
     }
     await settle(ownerPhone);
@@ -1325,6 +1349,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           customerId,
           dpFrom,
           stage: 'received',
+          started: false,
           outcome: 'repaired',
           undone: false,
         });
@@ -1355,10 +1380,13 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           benchOnline = false;
         }
         await tech('repair')('claimTicket', { ticketId: ticket.id });
-        await tech('repair')('startWork', {
-          ticketId: ticket.id,
-          beforePhotos: [await photo(bench)],
-        });
+        const wasStarted = ticket.started;
+        if (!wasStarted) {
+          await tech('repair')('startWork', {
+            ticketId: ticket.id,
+            beforePhotos: [await photo(bench)],
+          });
+        }
         const part = rnd.pick(partItems);
         await tech('inventory')('takePart', {
           itemId: part.id,
@@ -1386,10 +1414,67 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           await bench.call('session.lock');
           await signIn(bench, technician, TECH_PIN);
           note(`  ${ticket.number} repaired${where}, role changed by ${how}, ${decision}`);
-          if (decision === 'decline') return true;
+          if (decision === 'decline') {
+            // The counter may take parts for a servisan in work, so the part stands on its own there.
+            if (wasStarted && how === 'person') stock.set(part.id, stock.get(part.id)! - 1);
+            return true;
+          }
         } else note(`  ${ticket.number} repaired with ${part.name}${where}`);
         stock.set(part.id, stock.get(part.id)! - 1);
         ticket.stage = 'repaired';
+        return true;
+      },
+    },
+    {
+      // Servis di luar: someone else repairs it, for a price said when it comes back or later, paid
+      // from the drawer in one go, in part or not yet.
+      name: 'send a phone out',
+      weight: 1.5,
+      async run() {
+        const here = tickets.filter((one) => one.stage === 'received');
+        if (here.length === 0) return false;
+        const ticket = rnd.pick(here);
+        await asCashier();
+        const repair = kasir('repair');
+        await repair('sendDeviceOut', {
+          ticketId: ticket.id,
+          to: 'Pak Budi',
+          note: 'IC power',
+          photo: await photo(counter),
+        });
+        ticket.started = true;
+        const price = rnd.int(1, 6) * 10_000;
+        const said = rnd.chance(0.5);
+        await repair('takeDeviceBack', { ticketId: ticket.id, price: said ? price : null });
+        const jobs = async () =>
+          (await read(counter, 'repair', 'outsideJobs', { ticketId: ticket.id })) as unknown as {
+            id: string;
+            price: number | null;
+            paid: number;
+          }[];
+        const job = (await jobs()).at(-1)!;
+        if (!said) {
+          await repair('priceOutsideJob', { ticketId: ticket.id, jobId: job.id, price });
+        }
+        const paid = rnd.pick([0, price / 2, price]);
+        if (paid > 0 && costsToday + paid <= 300_000 && cash >= paid) {
+          const { entryId } = (await kasir('money')('moveCash', {
+            kind: 'expense',
+            amount: paid,
+            reason: 'Servis luar Pak Budi',
+            account: null,
+            receipt: await photo(counter, (receipts += 1)),
+            outsideJob: job.id,
+          })) as { entryId: string };
+          moves.push({ id: entryId, kind: 'expense', amount: paid });
+          costsToday += paid;
+          cash -= paid;
+          const after = (await jobs()).find((one) => one.id === job.id)!;
+          if (after.price !== price || after.paid !== paid) {
+            surprises.push(`outside job ${JSON.stringify(after)}, not ${price} with ${paid} paid`);
+          }
+        }
+        note(`  ${ticket.number} out and back for ${String(price)}, paid ${String(paid)}`);
         return true;
       },
     },
@@ -1703,17 +1788,21 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         const amount = rnd.int(1, 8) * 5_000;
         if (costsToday + amount > 300_000 || cash < amount) return false;
         await asCashier();
+        // Some pay for months ahead: a cost of each, and until then the store's own.
+        const months =
+          rnd.int(0, 2) === 0 ? { from: witDay().slice(0, 7), count: rnd.pick([3, 6, 12]) } : null;
         const { entryId } = (await kasir('money')('moveCash', {
           kind: 'expense',
           amount,
           reason: 'Beli lakban dan tisu',
           account: null,
+          months,
           receipt: await photo(counter, (receipts += 1)),
         })) as { entryId: string };
         moves.push({ id: entryId, kind: 'expense', amount });
         costsToday += amount;
         cash -= amount;
-        note(`  cost ${amount}`);
+        note(`  cost ${amount}${months === null ? '' : ` for ${String(months.count)} months`}`);
         return true;
       },
     },
@@ -2018,6 +2107,88 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       },
     },
     {
+      // The owner's money in the bank: into the drawer, or taken back out of it, with the bank's fee.
+      name: 'move bank money',
+      weight: 1,
+      async run() {
+        const last = bankMoves.pop();
+        await asOwner();
+        if (last !== undefined && cash >= last.amount && rnd.chance(0.4)) {
+          await ownerAt('money')('voidBankMove', { entryId: last.id, reason: 'Salah catat' });
+          cash -= last.amount;
+          inBank += last.amount + last.fee;
+          note(`  bank move ${String(last.amount)} voided`);
+          return true;
+        }
+        const amount = rnd.int(1, 5) * 100_000;
+        const fee = rnd.pick([0, 2_500, 6_500]);
+        const { id } = (await ownerAt('money')('moveBankMoney', {
+          from: bank,
+          to: 'cash',
+          amount,
+          fee,
+        })) as { id: string };
+        bankMoves.push({ id, amount, fee });
+        cash += amount;
+        inBank -= amount + fee;
+        note(`  ${String(amount)} from bank to drawer, fee ${String(fee)}`);
+        return true;
+      },
+    },
+    {
+      // Pinjaman and peralatan, entered in the owners' book and never on a store device.
+      name: 'loan or equipment',
+      weight: 0.7,
+      async run() {
+        await asOwner();
+        const record = async (entry: object) =>
+          (await ownerAt('money')('recordBookEntry', { entry })) as { id: string };
+        const loan = loans.find((one) => one.left > 0);
+        if (loan !== undefined && rnd.chance(0.7)) {
+          const amount = Math.min(loan.left, rnd.int(1, 4) * 250_000);
+          const interest = rnd.int(0, 3) * 10_000;
+          const own = rnd.chance(0.3);
+          await record({
+            kind: 'loan_paid',
+            loanId: loan.id,
+            amount,
+            interest,
+            source: own ? 'owner' : bank,
+          });
+          loan.left -= amount;
+          if (!own) inBank -= amount + interest;
+          note(
+            `  loan paid ${String(amount)} and ${String(interest)}${own ? ' by the owner' : ''}`,
+          );
+          return true;
+        }
+        if (rnd.chance(0.5)) {
+          const amount = rnd.int(2, 8) * 500_000;
+          const { id } = await record({
+            kind: 'loan_received',
+            name: 'KUR BRI',
+            amount,
+            source: bank,
+          });
+          loans.push({ id, left: amount });
+          inBank += amount;
+          note(`  borrowed ${String(amount)}`);
+          return true;
+        }
+        const amount = rnd.int(2, 9) * 100_000;
+        await record({
+          kind: 'equipment_bought',
+          name: 'Solder',
+          amount,
+          source: bank,
+          lifeMonths: 12,
+        });
+        inBank -= amount;
+        note(`  equipment ${String(amount)}`);
+        return true;
+      },
+    },
+    {
       name: 'void a cash move',
       weight: 1,
       async run() {
@@ -2072,6 +2243,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         // A void of a move from before the count would change what the count found: the walk
         // voids only moves the drawer has not been counted since.
         moves.length = 0;
+        bankMoves.length = 0;
         for (const sale of sales) sale.counted = true;
         note(`  counted ${String(counted)} (${String(off)})`);
         return true;
@@ -2703,18 +2875,13 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   const range = { from: startedDay, to: witDay() };
   // Read again when the device's requests-per-minute cap answered instead of the report.
   // Every store the owner reads, as one business, unless one store is named.
-  const report = async (id: string, storeId: string | null = null) =>
+  const overview = async (id: string, storeId: string | null, open: 'journal' | null) =>
     (
       await until(
         async () => {
-          const answer = await counter.call<{ overview?: { tables: ReportTable[] } }>(
-            'assistant.report',
-            owner,
-            id,
-            range,
-            storeId,
-            null,
-          );
+          const answer = await counter.call<{
+            overview?: { tables: ReportTable[]; journal: JournalBook | null };
+          }>('assistant.report', owner, id, range, storeId, open);
           if (answer.overview === undefined) await new Promise((done) => setTimeout(done, 2_000));
           return answer;
         },
@@ -2722,7 +2889,9 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         `the ${id} report`,
         90_000,
       )
-    ).overview!.tables;
+    ).overview!;
+  const report = async (id: string, storeId: string | null = null) =>
+    (await overview(id, storeId, null)).tables;
   const rowsOf = (table: ReportTable | undefined) =>
     Object.fromEntries((table?.rows ?? []).map((row) => [row.key, row.cells[0]?.value ?? 0]));
   const profitTables = await report('profit');
@@ -2738,9 +2907,11 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   const debts = rowsOf(balance.find((table) => table.id === 'debts'));
   const flowTable = (await report('cashflow'))[0]!;
   const flows = rowsOf(flowTable);
-  // No Gudang keeps a drawer: what the store paid it went to the owner, as a draw.
-  const toGudang = flows['flow.gudang'] ?? 0;
-  const ownerFlows = (flows['flow.ownerIn'] ?? 0) + (flows['flow.ownerOut'] ?? 0) + toGudang;
+  const ownerFlows =
+    (flows['flow.ownerIn'] ?? 0) + (flows['flow.ownerOut'] ?? 0) + (flows['flow.gudang'] ?? 0);
+  // No Gudang keeps a drawer: what the store paid it went to the owner, as a draw. The business as
+  // one counts it under the owner, so the amount is read from the store's own report.
+  const toGudang = rowsOf((await report('cashflow', lane.storeId))[0])['flow.gudang'] ?? 0;
   const breakdown = JSON.stringify({ profit: rowsOf(profit), assets, debts, flows }, null, 1);
   // Neraca moves by exactly Laba rugi and the owner's money: for the business as one, and for the
   // store and the Gudang each on its own. All three are read before any is judged, so a gap shows
@@ -2759,11 +2930,31 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       breakdown,
     },
   ];
+  initI18n({ locale: 'id' });
   // Untuk akuntan meets on its own, with nothing left to explain.
   for (const storeId of [null, lane.storeId, gudangId]) {
-    const trial = rowsOf((await report('accountant', storeId))[0]);
+    const { tables, journal } = await overview('accountant', storeId, 'journal');
+    const trial = rowsOf(tables[0]);
     expect(trial['unexplained'], `${why} ${JSON.stringify(trial, null, 1)}`).toBeUndefined();
     expect(trial['transfers'], `${why} ${JSON.stringify(trial, null, 1)}`).toBeUndefined();
+    // Its jurnal comes to the same, account by account.
+    const closing = journal!.accounts.map((account) => account.opening);
+    for (const entry of journal!.entries) {
+      for (const [at, amount] of entry.lines) closing[at]! += amount;
+    }
+    const sums = (rows: readonly (readonly [string, number])[]) => {
+      const all = new Map<string, number>();
+      for (const [name, amount] of rows) all.set(name, (all.get(name) ?? 0) + amount);
+      return Object.fromEntries([...all].filter(([, amount]) => amount !== 0).sort());
+    };
+    expect(sums(journal!.accounts.map(({ name }, at) => [name, closing[at]!])), why).toEqual(
+      sums(
+        tables[0]!.rows.map(({ key, label, cells }) => [
+          JOURNAL_NET[key] === undefined ? label : t(JOURNAL_NET[key]),
+          (cells[0]?.value ?? 0) - (cells[1]?.value ?? 0),
+        ]),
+      ),
+    );
   }
   // Each on its own: the store's Neraca moves by its own Laba rugi and owner's money; the Gudang's
   // by its harga kirim margins and losses, less what it was paid (the owner's).
@@ -2877,4 +3068,5 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     Number(supplierBook['owed']) + titip.money.owed,
   );
   expect(assets['asset.advances'] ?? 0, breakdown).toBe(kasbon);
+  expect(debts['debt.loans'] ?? 0, breakdown).toBe(loans.reduce((sum, one) => sum + one.left, 0));
 }, 900_000);

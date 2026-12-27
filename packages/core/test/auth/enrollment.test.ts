@@ -41,6 +41,9 @@ import {
   readStoreId,
   readTenantId,
   runEnrollment,
+  readStaffWhereabouts,
+  STAFF_OTHER_STORES_META_KEY,
+  STAFF_WHEREABOUTS_META_KEY,
   STORE_ID_META_KEY,
   STORE_NAME_META_KEY,
   STORES_META_KEY,
@@ -418,6 +421,97 @@ describe('enrollment crash-retry (api/02-auth §4.3)', () => {
   });
 });
 
+/** The server's rule for one registration whose answer was lost: that exact request, or a refusal. */
+function serverThatRegistered(f: Fixture, refusal: string) {
+  const real = f.transport.enroll.bind(f.transport);
+  const registered = new Map<string, string>();
+  let losing = true;
+  f.deps.transport.enroll = async (session, key, body) => {
+    const kept = registered.get(key);
+    const asked = JSON.stringify(body);
+    if (kept !== undefined && kept !== asked) {
+      throw Object.assign(new Error('refused'), { code: refusal, status: 409 });
+    }
+    registered.set(key, asked);
+    const answer = await real(session, key, body);
+    if (losing) throw new TypeError('the line dropped');
+    return answer;
+  };
+  return { answer: () => (losing = false) };
+}
+
+describe('an earlier registration whose answer was lost', () => {
+  it.each(['IDEMPOTENCY_CONFLICT', 'ENROLL_DEVICE_ID_TAKEN'])(
+    'registers as a new device that replaces it once the form changed (%s)',
+    async (refusal) => {
+      fx = await fixture(5);
+      const server = serverThatRegistered(fx, refusal);
+      await expect(runEnrollment(fx.deps, fx.params)).rejects.toThrow('dropped');
+      server.answer();
+
+      const result = await runEnrollment(fx.deps, { ...fx.params, deviceName: 'Kasir Depan' });
+
+      const [lost, made] = fx.transport.calls;
+      expect(made!.body.replacesDeviceId).toBe(lost!.body.deviceId);
+      expect(made!.body.deviceId).not.toBe(lost!.body.deviceId);
+      expect(made!.body.devicePublicKeyB64).not.toBe(lost!.body.devicePublicKeyB64);
+      expect(made!.idempotencyKey).not.toBe(lost!.idempotencyKey);
+      expect(result.deviceId).toBe(made!.body.deviceId);
+      expect(await readMeta(fx.db, DEVICE_ID_META_KEY)).toBe(result.deviceId);
+    },
+  );
+
+  it.each([true, false])(
+    'takes back what it asked an owner with the spent draft (answered: %s)',
+    async (answered) => {
+      fx = await fixture(8);
+      const server = serverThatRegistered(fx, 'IDEMPOTENCY_CONFLICT');
+      const takenBack: string[][] = [];
+      fx.deps.transport.withdraw = (key, deviceId) => {
+        takenBack.push([key, deviceId]);
+        return answered ? Promise.resolve() : Promise.reject(new TypeError('the line dropped'));
+      };
+      await expect(runEnrollment(fx.deps, fx.params)).rejects.toThrow('dropped');
+      expect(takenBack).toEqual([]);
+      server.answer();
+
+      const result = await runEnrollment(fx.deps, { ...fx.params, deviceName: 'Kasir Depan' });
+      const [lost, made] = fx.transport.calls;
+      expect(takenBack).toEqual([[lost!.idempotencyKey, lost!.body.deviceId]]);
+      expect(result.deviceId).toBe(made!.body.deviceId);
+    },
+  );
+
+  it('registers all the same when it may not end the lost one', async () => {
+    fx = await fixture(6);
+    const server = serverThatRegistered(fx, 'IDEMPOTENCY_CONFLICT');
+    await expect(runEnrollment(fx.deps, fx.params)).rejects.toThrow('dropped');
+    server.answer();
+    const inner = fx.deps.transport.enroll;
+    fx.deps.transport.enroll = (session, key, body) =>
+      body.replacesDeviceId === undefined
+        ? inner(session, key, body)
+        : Promise.reject(
+            Object.assign(new Error('no'), { code: 'PERMISSION_DENIED', status: 403 }),
+          );
+
+    const result = await runEnrollment(fx.deps, { ...fx.params, deviceName: 'Kasir Depan' });
+    expect(fx.transport.calls.at(-1)!.body).not.toHaveProperty('replacesDeviceId');
+    expect(result.deviceId).toBe(fx.transport.calls.at(-1)!.body.deviceId);
+  });
+
+  it('a refusal it cannot get past is told once, not asked forever', async () => {
+    fx = await fixture(7);
+    let asked = 0;
+    fx.deps.transport.enroll = () => {
+      asked += 1;
+      return Promise.reject(Object.assign(new Error('no'), { code: 'IDEMPOTENCY_CONFLICT' }));
+    };
+    await expect(runEnrollment(fx.deps, fx.params)).rejects.toThrow('no');
+    expect(asked).toBe(2);
+  });
+});
+
 /** A fresh Kysely over an already-open driver — the "restart" read that proves persistence, not a
  *  handle-local cache (T-14b: "a test that only reads back in-process proves nothing"). */
 function freshHandle(driver: DbDriver): Kysely<ClientDatabase> {
@@ -468,7 +562,7 @@ describe('device identity persistence (task 88; 10-db §9; api/02-auth §4.1/§7
     expect(await readStoreId(restarted)).toBe(fx.params.storeId);
   });
 
-  it('after enrollment meta_kv holds EXACTLY {deviceSetup, firstPinUserId, idleLockSeconds, storeName, stores, tenantName, deviceId, storeId, tenantId} — the draft is spent (T-14)', async () => {
+  it('after enrollment meta_kv holds EXACTLY {deviceSetup, firstPinUserId, idleLockSeconds, staffOtherStores, staffWhereabouts, storeName, stores, tenantName, deviceId, storeId, tenantId} — the draft is spent (T-14)', async () => {
     // A presence spot-check would pass on a row that also wrote keys nobody declared; assert the whole
     // set. deviceId/storeId are task 88's; tenantId, the store/tenant DISPLAY NAMES and (task 133) the
     // tenant's idleLockSeconds are applyBundle's — every one of them re-delivered on each refresh, so
@@ -480,6 +574,8 @@ describe('device identity persistence (task 88; 10-db §9; api/02-auth §4.1/§7
       DEVICE_SETUP_META_KEY,
       FIRST_PIN_USER_META_KEY,
       IDLE_LOCK_SECONDS_META_KEY,
+      STAFF_OTHER_STORES_META_KEY,
+      STAFF_WHEREABOUTS_META_KEY,
       STORE_NAME_META_KEY,
       STORES_META_KEY,
       TENANT_NAME_META_KEY,
@@ -522,12 +618,50 @@ describe('device identity persistence (task 88; 10-db §9; api/02-auth §4.1/§7
       'auth.enrollment_draft',
       FIRST_PIN_USER_META_KEY,
       IDLE_LOCK_SECONDS_META_KEY,
+      STAFF_OTHER_STORES_META_KEY,
+      STAFF_WHEREABOUTS_META_KEY,
       STORE_NAME_META_KEY,
       STORES_META_KEY,
       TENANT_NAME_META_KEY,
       DEVICE_ID_META_KEY,
       STORE_ID_META_KEY,
       'tenantId',
+    ]);
+  });
+
+  it('keeps when people were not expected here, reading an older server’s end as no start known', async () => {
+    const { db, deps, params, tenantId } = (fx = await fixture(15));
+    await runEnrollment(deps, params);
+    const person = (name: string, over: object) => ({
+      id: deps.idSource(),
+      name,
+      photoMediaId: null,
+      status: 'active' as const,
+      grants: [],
+      pinVerifier: null,
+      ...over,
+    });
+    const period = { from: 5, to: 9 };
+    const users = [
+      person('Baru', { away: [period], excused: [period] }),
+      person('Lama', { elsewhereUntil: 7 }),
+      person('Masih', { elsewhereUntil: null }),
+      person('Tetap', {}),
+    ];
+    await applyBundle(db, {
+      tenant: { id: tenantId, name: 'Bolusi Papua' },
+      store: { id: params.storeId, name: 'Toko' },
+      settings: { idleLockSeconds: 300 },
+      users,
+      rolesSnapshot: [],
+      permissionsSnapshot: [],
+    });
+    const kept = await readStaffWhereabouts(db);
+    expect(users.map((user) => kept.get(user.id))).toEqual([
+      { away: [period], excused: [period] },
+      { away: undefined, excused: [{ from: 0, to: 7 }] },
+      { away: undefined, excused: [{ from: 0, to: null }] },
+      undefined,
     ]);
   });
 
@@ -828,12 +962,13 @@ describe('re-enrolling a phone that still holds unsynced changes', () => {
     expect(await readHeldPhone(f.db)).toEqual({
       storeId: f.params.storeId,
       storeName: 'Toko Jayapura',
-      // Sync is off (the server forgot the phone), so there is no registration to replace.
-      replacesDeviceId: null,
+      // The server stopped recognising the phone, but its old registration may still stand there.
+      replacesDeviceId: oldDeviceId,
       unsynced: [{ userId: f.ownerId, name: 'Ocep', count: 1, types: ['auth.pin_locked_out'] }],
+      pendingMedia: 0,
     });
-    await sql`UPDATE sync_state SET sync_disabled = 0, sync_disabled_reason = NULL`.execute(f.db);
-    expect((await readHeldPhone(f.db))?.replacesDeviceId).toBe(oldDeviceId);
+    await sql`UPDATE sync_state SET sync_disabled_reason = 'device_revoked'`.execute(f.db);
+    expect((await readHeldPhone(f.db))?.replacesDeviceId).toBeNull();
   });
 
   it('moves media refs and not-yet-uploaded photos to the new device', async () => {
@@ -957,4 +1092,22 @@ describe('re-enrolling a phone that still holds unsynced changes', () => {
     expect(f.transport.calls.at(-1)!.body.replacesDeviceId).toBe(oldDeviceId);
     expect(f.transport.calls[0]!.body).not.toHaveProperty('replacesDeviceId');
   });
+
+  it.each(['NOT_FOUND', 'PERMISSION_DENIED'])(
+    'registers a phone the server forgot even when the old registration cannot be ended (%s)',
+    async (code) => {
+      const { f, oldDeviceId } = await enrolledWithBacklog(48);
+      fx = f;
+      const real = f.transport.enroll.bind(f.transport);
+      f.deps.transport.enroll = (session, key, body) =>
+        body.replacesDeviceId === undefined
+          ? real(session, key, body)
+          : Promise.reject(Object.assign(new Error('no'), { code }));
+      const params = { ...f.params, replacesDeviceId: oldDeviceId };
+      // A working registration is never left standing beside the new one.
+      await expect(runEnrollment(f.deps, params)).rejects.toMatchObject({ code });
+      const again = await runEnrollment(f.deps, { ...params, oldRegistrationLost: true });
+      expect(again.deviceId).not.toBe(oldDeviceId);
+    },
+  );
 });

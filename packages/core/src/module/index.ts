@@ -34,7 +34,10 @@ export { checkOpType, type OpTypeRejection } from './op-type.js';
 export {
   entityUnit,
   findUnits,
+  ledSpan,
   sameCommand,
+  type Led,
+  type LedSpan,
   type OperationUnit,
   type UnitSpan,
 } from './op-units.js';
@@ -46,6 +49,8 @@ export {
   refusalKeyOf,
   isUnheard,
   knownFrom,
+  refuseUnlessHappened,
+  refuseUnlessLeftUnheard,
   refuseUnlessUnheard,
   RuleRefusal,
   type OpRule,
@@ -74,7 +79,6 @@ export {
   type DecisionAbout,
   type DecisionPrompt,
   retryAfterDecision,
-  limitOfAllowance,
   type CommandFrom,
   type CommandName,
   type ModuleOperations,

@@ -71,7 +71,9 @@ export async function addSupplierHandler(
 ): Promise<CommandHandlerResult<{ supplierId: string }>> {
   // The same shop typed twice would split its orders over two names.
   if ((await suppliers(ctx)).some((row) => !row.archived && sameName(row.name, input.name))) {
-    throw invalid('name', 'already on the list');
+    throw PURCHASING_REFUSALS.refuseOnDevice('supplierNameUsed', {
+      code: 'VALIDATION_FAILED',
+    });
   }
   const supplierId = ctx.newId();
   return {
@@ -116,7 +118,9 @@ export async function editSupplierHandler(
     !details.archived &&
     all.some((row) => row.id !== supplierId && !row.archived && sameName(row.name, details.name))
   ) {
-    throw invalid('name', 'already on the list');
+    throw PURCHASING_REFUSALS.refuseOnDevice('supplierNameUsed', {
+      code: 'VALIDATION_FAILED',
+    });
   }
   return {
     ops: [
@@ -348,7 +352,16 @@ export async function editOrderHandler(
     order.supplierId === input.supplierId &&
     order.note === input.note &&
     order.lines.length === lines.length &&
-    order.lines.every((line, i) => line.itemId === lines[i]!.itemId && line.qty === lines[i]!.qty);
+    order.lines.every((line, i) => {
+      const next = lines[i]!;
+      return (
+        line.itemId === next.itemId &&
+        line.qty === next.qty &&
+        // The same pieces in packs or one by one read differently to the supplier.
+        line.inPack?.name === next.inPack?.name &&
+        line.inPack?.size === next.inPack?.size
+      );
+    });
   if (unchanged && !input.place) throw invalid('lines', 'nothing changed');
   // A supplier archived since the draft was written is not ordered from.
   if (order.supplierId !== input.supplierId || input.place) {
@@ -445,7 +458,8 @@ export const receiveOrderInput = z
 
 /**
  * Record what arrived on a placed order: the receipt, and each part into this store's stock. More
- * than was ordered is allowed (the supplier sent extra); the order then reads "Diterima lebih".
+ * than was ordered is allowed (the supplier sent extra); the order then reads "Diterima lebih". So
+ * is a part that was never ordered, which the order lists apart (`OrderDetailRow.unordered`).
  */
 export async function receiveOrderHandler(
   input: z.output<typeof receiveOrderInput>,
@@ -466,8 +480,6 @@ export async function receiveOrderHandler(
   if (new Set(arrived.map((line) => line.itemId)).size !== arrived.length) {
     throw invalid('lines', 'a part twice');
   }
-  const onOrder = new Set(order.lines.map((line) => line.itemId));
-  if (arrived.some((line) => !onOrder.has(line.itemId))) throw invalid('lines', 'not on the order');
   const receiptId = ctx.newId();
   const source = { kind: 'purchase_receipt' as const, id: receiptId, label: order.orderNumber };
   // A part its bills already priced comes in at that price, unless one was typed here.

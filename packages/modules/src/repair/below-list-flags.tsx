@@ -3,7 +3,7 @@
 // finished with no repair type, which the list never judged; "Kelengkapan dihapus", an accessory
 // taken off intake's list; "Biaya pembatalan lebih rendah", a cancel charging less than the
 // servisan should have cost while its record does not show it. The owner looks at each and marks it
-// checked. Shared by Perlu dicek on the phone and the PC.
+// checked; and a servisan two devices changed without knowing of each other. Shared by Perlu dicek on the phone and the PC.
 import {
   PLATFORM_PERMISSION,
   mayCheckConflict,
@@ -29,6 +29,7 @@ import {
   cancelBase,
   NO_CANCEL_FEES,
   standardCancelFee,
+  type TicketEventRow,
   type TicketPhotoRow,
   type TicketSummaryRow,
 } from './queries.js';
@@ -46,12 +47,15 @@ export interface BelowListTicket {
 /**
  * The servisan flagged under `conflictKey` still to be checked, newest first, each with its flag, but
  * for one about this person's own change, which someone else checks. Null for someone who cannot
- * check them: their Perlu dicek leaves it out.
+ * check them: their Perlu dicek leaves it out. `ticketsOf` names the servisan of flags put on
+ * something else.
  */
 export async function flaggedTickets(
   rt: RepairRuntime,
   conflicts: ModulePort<typeof platformModule> | undefined,
   conflictKey: string,
+  ticketsOf: (ids: readonly string[]) => Promise<ReadonlyMap<string, string>> = async (ids) =>
+    new Map(ids.map((id) => [id, id])),
 ): Promise<
   readonly { readonly conflict: ConflictRow; readonly ticket: TicketSummaryRow }[] | null
 > {
@@ -70,14 +74,16 @@ export async function flaggedTickets(
     })
   ).rows.filter((row) => mayCheckConflict(row, conflicts));
   if (flagged.length === 0) return [];
+  const ticketIds = await ticketsOf(flagged.map((row) => row.entityId));
+  if (ticketIds.size === 0) return [];
   const page = await rt.query('listTickets', {
-    filter: { ids: [...new Set(flagged.map((row) => row.entityId))] },
+    filter: { ids: [...new Set(ticketIds.values())] },
     sort: 'createdAt.desc',
     limit: APPROVALS_VIEW_MAX,
   });
   const byId = new Map(page.rows.map((ticket) => [ticket.id, ticket]));
   return flagged.flatMap((conflict) => {
-    const ticket = byId.get(conflict.entityId);
+    const ticket = byId.get(ticketIds.get(conflict.entityId) ?? '');
     return ticket === undefined ? [] : [{ conflict, ticket }];
   });
 }
@@ -116,6 +122,81 @@ export async function readBelowList(
         listed: lines.length === 0 ? null : listFloor(lines),
       };
     }),
+  );
+}
+
+/** A servisan changed on two devices, neither having heard of the other's change. */
+export interface TwoDeviceChange {
+  readonly conflictId: string;
+  readonly ticket: TicketSummaryRow;
+  /** The two changes, the earlier first; empty when this device cannot read them. */
+  readonly changes: readonly TicketEventRow[];
+  readonly at: number;
+}
+
+/** What two devices may change at once that needs an owner's look: its work, its place, its DP. */
+export const TWO_DEVICE_KEYS = [
+  REPAIR_CONFLICT_KEY.outcome,
+  REPAIR_CONFLICT_KEY.location,
+  REPAIR_CONFLICT_KEY.downPayment,
+] as const;
+
+/** Each pair of changes made on two devices at once, for an owner to see where it ended up. */
+export async function readTwoDeviceChanges(
+  rt: RepairRuntime,
+  conflicts: ModulePort<typeof platformModule> | undefined,
+): Promise<readonly TwoDeviceChange[] | null> {
+  const read = await Promise.all(TWO_DEVICE_KEYS.map((key) => flaggedTickets(rt, conflicts, key)));
+  if (read.some((rows) => rows === null)) return null;
+  return Promise.all(
+    read
+      .flatMap((rows) => rows ?? [])
+      .map(async ({ conflict, ticket }) => {
+        const events = (await rt.query('getTicket', { ticketId: ticket.id })).rows[0]?.events ?? [];
+        const changes = [conflict.opAId, conflict.opBId].flatMap(
+          (id) => events.find((row) => row.id === id) ?? [],
+        );
+        return {
+          conflictId: conflict.id,
+          ticket,
+          changes,
+          at: changes.at(-1)?.at ?? conflict.detectedAt,
+        };
+      }),
+  );
+}
+
+/** Another store's phone, taken in here offline after that store recorded it back or lost. */
+export interface TakenBackStoreJob {
+  readonly conflictId: string;
+  /** The servisan opened here; its customer is the store that sent the phone. */
+  readonly ticket: TicketSummaryRow;
+  /** When that store recorded the phone back or lost. */
+  readonly closedAt: number | null;
+}
+
+/** The take-ins that stood though the sending store had closed them, for an owner to check. */
+export async function readTakenBackStoreJobs(
+  rt: RepairRuntime,
+  conflicts: ModulePort<typeof platformModule> | undefined,
+): Promise<readonly TakenBackStoreJob[] | null> {
+  const closed = new Map<string, number | null>();
+  const flagged = await flaggedTickets(
+    rt,
+    conflicts,
+    REPAIR_CONFLICT_KEY.storeJobTakenBack,
+    async (ids) => {
+      const jobs = (await rt.query('takenStoreJobs', { ids: [...ids] })).rows;
+      for (const job of jobs) closed.set(job.ticketId, job.closedAt);
+      return new Map(jobs.map((job) => [job.id, job.ticketId]));
+    },
+  );
+  return (
+    flagged?.map(({ conflict, ticket }) => ({
+      conflictId: conflict.id,
+      ticket,
+      closedAt: closed.get(ticket.id) ?? null,
+    })) ?? null
   );
 }
 
@@ -264,7 +345,9 @@ export async function readCancelFeesLow(
     flagged.map(async ({ conflict, ticket }) => {
       const detail = (await rt.query('getTicket', { ticketId: ticket.id })).rows[0];
       const event = detail?.events.find((row) => row.id === conflict.opAId);
-      const finished = detail !== undefined && finishedRepair(detail);
+      // Beyond repair it costs the store's fee, finished once before or not.
+      const finished =
+        detail !== undefined && detail.unrepairableReason === null && finishedRepair(detail);
       const standard = detail === undefined ? 0 : standardCancelFee(detail, fees);
       return {
         conflictId: conflict.id,

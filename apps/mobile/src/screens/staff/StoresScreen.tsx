@@ -118,7 +118,11 @@ export function StoresScreen({
         stores={business.stores}
         store={null}
         onRegisterBack={setStepBack}
-        onLeave={() => toList(null)}
+        onLeave={() => {
+          toList(null);
+          // A store whose answer was lost was added all the same.
+          void reload();
+        }}
         onSave={async (name, kind) => {
           await onAdd(name, kind);
           await reload();

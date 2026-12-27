@@ -11,6 +11,7 @@ import { requirePermission } from '../auth/permissions.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
+import { whereaboutsAt } from '../identity/departures.js';
 import { withIdentityErrors } from '../identity/errors.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
 
@@ -38,11 +39,13 @@ export function createPayRouter(deps: ServerDeps) {
           storeId: acting.deviceStoreId,
           permissionId: PAY_PERMISSION.own,
         });
+        const whereabouts = await whereaboutsAt(db, acting.deviceStoreId, [acting.userId]);
         return ownStatement(
           db,
           { tenantId, storeId: acting.deviceStoreId, userId: acting.userId },
           // Never ahead of the server's clock: the figures are what has happened.
           Math.min(query.data.at, deps.now()),
+          whereabouts.get(acting.userId)?.away,
         );
       });
       const body: OwnPayResponse = { statement };

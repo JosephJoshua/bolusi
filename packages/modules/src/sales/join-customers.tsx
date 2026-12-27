@@ -2,6 +2,7 @@
 // and it is read under this one from then on, until separated. Each app only draws it.
 import { useMemo, useState } from 'react';
 
+import type { Synonyms } from '@bolusi/core';
 import { formatMoney, formatPhone, joinFactsWhole } from '@bolusi/i18n';
 
 import { REPAIR_PERMISSION } from '../repair/constants.js';
@@ -9,8 +10,9 @@ import { normalizePhone } from '../repair/contact.js';
 import type { JoinedRecord } from '../repair/queries.js';
 import { useRepairRuntime } from '../repair/runtime.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
+import { useShopSynonyms } from '../screen-kit/shop-words.js';
 
-import { customerRowFacts, useCustomers } from './customer-page.js';
+import { customerRowFacts, customersFound, useCustomers } from './customer-page.js';
 import type { CustomerListRow, CustomerRow } from './customers.js';
 import { tsales } from './i18n.js';
 import type { PriceCategoryRow } from './queries.js';
@@ -28,25 +30,16 @@ const TITLES: ReadonlySet<string> = new Set(['pak', 'bapak', 'ibu', 'kak', 'mas'
 
 /**
  * The records that may be this customer again. Nothing typed: those with the same number, then those
- * sharing the name. Typed: whoever's name or number holds it.
+ * sharing the name. Typed: whoever the customer list finds by it.
  */
-export function joinCandidates<T extends Pick<CustomerListRow, 'id' | 'name' | 'phone'>>(
+export function joinCandidates<T extends Pick<CustomerListRow, 'id' | 'name' | 'phone' | 'joined'>>(
   rows: readonly T[],
   customer: Pick<CustomerRow, 'id' | 'name' | 'phone'>,
   text: string,
+  synonyms: Synonyms,
 ): readonly T[] {
   const others = rows.filter((row) => row.id !== customer.id);
-  const typed = text.trim().toLocaleLowerCase('id');
-  if (typed !== '') {
-    const digits = /[^\d\s+()-]/.test(typed) ? '' : typed.replace(/\D/g, '');
-    return others
-      .filter(
-        (row) =>
-          row.name.toLocaleLowerCase('id').includes(typed) ||
-          (digits !== '' && (row.phone ?? '').replace(/\D/g, '').includes(digits)),
-      )
-      .slice(0, CANDIDATES_MAX);
-  }
+  if (text.trim() !== '') return customersFound(others, text, synonyms, CANDIDATES_MAX);
   const phone = customer.phone === null ? null : normalizePhone(customer.phone);
   const samePhone = (row: T): boolean =>
     phone !== null && row.phone !== null && normalizePhone(row.phone) === phone;
@@ -111,17 +104,22 @@ export interface JoinPicker {
   readonly retry: () => void;
 }
 
-export function useJoinPicker(customer: Pick<CustomerRow, 'id' | 'name' | 'phone'>): JoinPicker {
-  const [text, setText] = useState('');
+/** `find`: what to open the search on, when the other record is already known. */
+export function useJoinPicker(
+  customer: Pick<CustomerRow, 'id' | 'name' | 'phone'>,
+  find = '',
+): JoinPicker {
+  const [text, setText] = useState(find);
   const [tries, setTries] = useState(0);
   const query = useCustomers(tries);
+  const synonyms = useShopSynonyms();
   const { id, name, phone } = customer;
   const found = useMemo(
     (): QueryState<readonly CustomerListRow[]> =>
       query.status === 'ready'
-        ? { ...query, data: joinCandidates(query.data, { id, name, phone }, text) }
+        ? { ...query, data: joinCandidates(query.data, { id, name, phone }, text, synonyms) }
         : query,
-    [query, id, name, phone, text],
+    [query, id, name, phone, text, synonyms],
   );
   return {
     text,
@@ -153,14 +151,27 @@ export function joinOptionFacts(
   return joinFactsWhole([...customerRowFacts(row, categories), ...moneyFacts(row)]);
 }
 
+/** The bon limit that holds once joined; nothing when neither had one. */
+function limitAsk(mine: CustomerListRow, other: CustomerListRow): string[] {
+  if (mine.bonLimit > 0) {
+    return [tsales('sales.join.askLimit', { name: mine.name, amount: formatMoney(mine.bonLimit) })];
+  }
+  return other.bonLimit > 0 ? [tsales('sales.join.askNoLimit', { name: mine.name })] : [];
+}
+
 /**
  * What is asked before two records are joined: both people by number and money, so a namesake
- * shows, then what happens, and whose price, bon limit and order link hold.
+ * shows, then what happens, each fact on its own line, with the bon limit that holds.
  */
 export function joinAsk(
   mine: CustomerListRow,
   other: CustomerListRow,
-): { readonly title: string; readonly people: string; readonly effect: string } {
+): {
+  readonly title: string;
+  readonly people: string;
+  readonly kept: string;
+  readonly effect: string;
+} {
   const person = (row: CustomerListRow): string =>
     [
       row.name,
@@ -171,11 +182,13 @@ export function joinAsk(
   return {
     title: tsales('sales.join.askTitle', { other: other.name, name: mine.name }),
     people: `${person(other)}\n\n${person(mine)}`,
+    /** The one kept alone, where the other stands in a list above. */
+    kept: person(mine),
     effect: [
       tsales('sales.join.askHint', { name: mine.name }),
-      tsales('sales.join.askTerms', { name: mine.name }),
+      ...limitAsk(mine, other),
       tsales('sales.join.askUndo'),
-    ].join(' '),
+    ].join('\n'),
   };
 }
 

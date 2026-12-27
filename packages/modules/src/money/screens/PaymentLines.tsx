@@ -29,9 +29,8 @@ import { changeCheckCopy, type ChangeCheck } from '../change-check.js';
 import { referenceRequired } from '../constants.js';
 import { tm } from '../i18n.js';
 import {
+  cashShortcuts,
   changeLooksWrong,
-  digitsOf,
-  digitsText,
   lineKind,
   methodOffered,
   newPaymentLine,
@@ -48,6 +47,8 @@ import {
 import type { PaymentAccountRow } from '../queries.js';
 import { qrAmountOk, unresolvedText, type QrisCheckout } from '../qris-hooks.js';
 
+import { AmountField } from './AmountField.js';
+
 export interface PaymentLinesProps {
   readonly lines: readonly PaymentLine[];
   readonly entry: PaymentEntry;
@@ -60,40 +61,29 @@ export interface PaymentLinesProps {
   readonly qris?: QrisCheckout | undefined;
   /** The customer's deposit, offered as "Titipan" while something is left; absent elsewhere. */
   readonly deposit?: PaymentDeposit | null | undefined;
+  /** Paying less than what is due is fine here (a debt paid in part), so its change is final. */
+  readonly partial?: boolean | undefined;
+  /** Nothing has to be paid here at all, so the last line can be taken back too. */
+  readonly optional?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
-export function PaymentLines({
-  lines,
-  entry,
-  accounts,
-  onChange,
-  newKey,
+/** What came in by QR, and the QRs the customer can still pay: each shown again or cancelled. */
+export function QrisNotes({
   qris,
-  deposit = null,
-  testID = 'money.payment',
-}: PaymentLinesProps): React.JSX.Element {
-  const methods = paymentMethods(accounts, deposit);
-  const labelOf = (account: string) =>
-    methods.find((method) => method.account === account)?.label ?? tm('money.method.cash');
-  // Another method is offered once every line has its own.
-  const anyUnpicked = lines.some((line) => pickedAccount(line.account, accounts) === NO_METHOD);
-  const overDeposit = Object.values(entry.problems).includes('deposit');
-  const set = (key: string, patch: Partial<PaymentLine>) =>
-    onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
-  const digits = (key: string, field: 'amount' | 'tendered') => (text: string) => {
-    const typed = digitsOf(text);
-    if (typed !== null) set(key, { [field]: typed });
-  };
-
+  testID,
+}: {
+  readonly qris: QrisCheckout;
+  readonly testID: string;
+}): React.JSX.Element {
   return (
-    <View style={styles.lines} testID={testID}>
-      {qris !== undefined && qris.received > 0 ? (
+    <>
+      {qris.received > 0 ? (
         <Text style={styles.received} testID={`${testID}.qrisReceived`}>
           {tm('money.qris.received', { amount: formatMoney(qris.received) })}
         </Text>
       ) : null}
-      {qris?.unresolved.map((stray, index) => (
+      {qris.unresolved.map((stray, index) => (
         <View
           key={stray.charge.id}
           style={styles.stray}
@@ -104,6 +94,12 @@ export function PaymentLines({
             <Text style={styles.problem}>{tm('money.qris.cancelFailed')}</Text>
           ) : null}
           <View style={styles.strayActions}>
+            <TextButton
+              label={tm('money.qris.show')}
+              disabled={stray.cancelling}
+              onPress={() => qris.showAgain(stray.charge.id)}
+              testID={`${testID}.showAgain${index === 0 ? '' : String(index)}`}
+            />
             <TextButton
               label={tm(
                 stray.cancelling
@@ -127,6 +123,34 @@ export function PaymentLines({
           </View>
         </View>
       ))}
+    </>
+  );
+}
+
+export function PaymentLines({
+  lines,
+  entry,
+  accounts,
+  onChange,
+  newKey,
+  qris,
+  deposit = null,
+  partial = false,
+  optional = false,
+  testID = 'money.payment',
+}: PaymentLinesProps): React.JSX.Element {
+  const methods = paymentMethods(accounts, deposit);
+  const labelOf = (account: string) =>
+    methods.find((method) => method.account === account)?.label ?? tm('money.method.cash');
+  // Another method is offered once every line has its own.
+  const anyUnpicked = lines.some((line) => pickedAccount(line.account, accounts) === NO_METHOD);
+  const overDeposit = Object.values(entry.problems).includes('deposit');
+  const set = (key: string, patch: Partial<PaymentLine>) =>
+    onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
+
+  return (
+    <View style={styles.lines} testID={testID}>
+      {qris === undefined ? null : <QrisNotes qris={qris} testID={testID} />}
       {lines.map((line, index) => {
         const id = `${testID}.line${String(index)}`;
         const account = pickedAccount(line.account, accounts);
@@ -172,13 +196,10 @@ export function PaymentLines({
             )}
             {/* Until a method is picked there is nothing to fill in; the bottom bar asks for it. */}
             {unpicked ? null : (
-              <TextInput
+              <AmountField
                 label={tm('money.pay.amount')}
-                prefix={tm('money.pay.currency')}
-                value={digitsText(line.amount)}
-                onChangeText={digits(line.key, 'amount')}
-                keyboardType="number-pad"
-                selectTextOnFocus
+                digits={line.amount}
+                onChange={(amount) => set(line.key, { amount, amountTyped: true })}
                 testID={`${id}.amount`}
               />
             )}
@@ -197,20 +218,33 @@ export function PaymentLines({
               </Text>
             ) : kind === 'deposit' ? null : kind === 'cash' ? (
               <View style={styles.field}>
-                <TextInput
+                <AmountField
                   label={tm('money.pay.tendered')}
-                  prefix={tm('money.pay.currency')}
-                  value={digitsText(line.tendered)}
-                  onChangeText={digits(line.key, 'tendered')}
-                  keyboardType="number-pad"
-                  selectTextOnFocus
+                  digits={line.tendered}
+                  onChange={(typed) => set(line.key, { tendered: typed })}
                   errorMessage={
                     problem === 'tendered' ? tm('money.pay.problem.tendered') : undefined
                   }
                   testID={`${id}.tendered`}
                 />
-                {/* Handed over exactly: no change to give, so nothing to say. */}
-                {line.tendered !== '' && tendered > amount && amount > 0 ? (
+                {amount > 0 ? (
+                  <SegmentedControl
+                    size="compact"
+                    options={cashShortcuts(amount).map((shortcut) => ({
+                      value: shortcut.tendered,
+                      label: shortcut.label,
+                    }))}
+                    value={line.tendered}
+                    onChange={(typed) => set(line.key, { tendered: typed })}
+                    testID={`${id}.handed`}
+                  />
+                ) : null}
+                {/* Handed over exactly: no change to give, so nothing to say. Nor while the payment is short:
+                    what is over goes to the rest first. */}
+                {(partial || entry.remaining === 0) &&
+                line.tendered !== '' &&
+                tendered > amount &&
+                amount > 0 ? (
                   <View>
                     <CoachedView style={styles.changeRow} testID={`${id}.changeRow`}>
                       <Text style={[styles.changeLabel, big && styles.changeWarn]}>
@@ -270,7 +304,7 @@ export function PaymentLines({
                 ) : null}
               </View>
             )}
-            {lines.length > 1 ? (
+            {lines.length > 1 || optional ? (
               <View style={styles.lineAction}>
                 <TextButton
                   label={tm('money.pay.remove')}

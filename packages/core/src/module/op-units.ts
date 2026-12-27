@@ -11,6 +11,11 @@
 // parts) are carried in the run: judged on their own, never ending the unit. A command must emit
 // complete units (runtime/execute.ts), and the server refuses an incomplete one, or one its close's
 // `whole` check finds short (a delivery missing one of its lines in stock).
+//
+// A `lead` is the other kind: an op written first, whose decision the same command records after it
+// as ops of any module (an approval, then the cancel it allows). Those ops, and any units among
+// them, stand or fall with it. Which of them are its decision is read from the records (`led`), so
+// an op that is not is never taken along with it.
 import type { Kysely } from 'kysely';
 
 import type { SignedOperation } from '@bolusi/schemas';
@@ -21,8 +26,8 @@ export interface OperationUnit {
    * payload names). Null when the payload holds none, which leaves the op outside any unit.
    */
   key(op: { readonly entityId: string; readonly payload: unknown }): string | null;
-  /** A unit needs at least one `part` and one `close`. */
-  readonly role: 'part' | 'close';
+  /** A unit needs at least one `part` and one `close`; a `lead` takes along what `led` names. */
+  readonly role: 'part' | 'close' | 'lead';
   /**
    * On a close: whether its unit holds every part it needs, judged by the server once each op of
    * the unit passed its own rule and was folded (a delivery has each of its lines in stock). Throws
@@ -33,6 +38,21 @@ export interface OperationUnit {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the judging side's projection
     db: Kysely<any>,
   ): Promise<void>;
+  /**
+   * On a lead: how many of `rest`, the ops its command wrote after it, are its decision, counted
+   * from the first, and whether that is all of it. Asked before any of them is judged.
+   */
+  led?(
+    lead: SignedOperation,
+    rest: readonly SignedOperation[],
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the judging side's projection
+    db: Kysely<any>,
+  ): Promise<Led>;
+}
+
+export interface Led {
+  readonly count: number;
+  readonly whole: boolean;
 }
 
 /**
@@ -88,6 +108,11 @@ export function findUnits<Op extends UnitOp>(
     const previous = ops[index - 1];
     if (open !== null && (previous === undefined || !adjacent(previous, op))) shut();
     const unit = unitFor(op.type);
+    // A lead starts something new: nothing before it is one unit with what follows.
+    if (unit?.role === 'lead') {
+      shut();
+      return;
+    }
     const key = unit === undefined ? null : keyOf(unit, op);
     if (unit === undefined || key === null) {
       // Kept only if more of the open unit follows it in the same command.
@@ -123,7 +148,47 @@ export function sameCommand(
   );
 }
 
+/** What a lead takes along: the ops up to `end`, inclusive. */
+export interface LedSpan {
+  readonly start: number;
+  readonly end: number;
+  /** All of its decision is there, with every unit among it. */
+  readonly complete: boolean;
+}
+
+/**
+ * The lead at `ops[start]` with the ops of its command that are its decision; null when the op is no
+ * lead.
+ */
+export async function ledSpan(
+  ops: readonly SignedOperation[],
+  start: number,
+  unitFor: (type: string) => OperationUnit | undefined,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the judging side's projection
+  db: Kysely<any>,
+): Promise<LedSpan | null> {
+  const lead = ops[start]!;
+  const unit = unitFor(lead.type);
+  if (unit?.role !== 'lead' || unit.led === undefined) return null;
+  let last = start;
+  // Its author's, in its store: a decision is never made for someone else or anywhere else.
+  const follows = (previous: SignedOperation, next: SignedOperation | undefined): boolean =>
+    next !== undefined &&
+    sameCommand(previous, next) &&
+    next.userId === lead.userId &&
+    next.storeId === lead.storeId &&
+    unitFor(next.type)?.role !== 'lead';
+  while (follows(ops[last]!, ops[last + 1])) last += 1;
+  const { count, whole } = await unit.led(lead, ops.slice(start + 1, last + 1), db);
+  const taken = ops.slice(start + 1, start + 1 + count);
+  return {
+    start,
+    end: start + count,
+    complete: whole && findUnits(taken, unitFor).every((one) => one.complete),
+  };
+}
+
 /** A unit whose ops all share their own entity id: a money entry is filed under its record's id. */
-export function entityUnit(role: OperationUnit['role']): OperationUnit {
+export function entityUnit(role: 'part' | 'close'): OperationUnit {
   return { key: (op) => op.entityId, role };
 }

@@ -172,11 +172,13 @@ import {
   messagesAgreedSetRule,
   priceChangeAskedRule,
   bookingArrivedRule,
+  bookingCancelledRule,
   storeClosureCancelledRule,
   storeJobClosedRule,
   storeJobReturnedRule,
   storeJobSentRule,
   storeJobTakenRule,
+  storeJobWithdrawnRule,
   bookingRequestedRule,
   bookingAnsweredRule,
   bookingPartSetRule,
@@ -217,6 +219,7 @@ import {
   storeJobReturnedApplier,
   storeJobSentApplier,
   storeJobTakenApplier,
+  storeJobWithdrawnApplier,
 } from './store-jobs.js';
 import { INVENTORY_PERMISSION, MAX_PART_FITS } from '../inventory/constants.js';
 import { MAX_PART_NAME, zPartFit } from '../inventory/operations.js';
@@ -342,7 +345,14 @@ export const customerRegisteredPayload = z
   .object({ name: zName, phone: z.string().max(40).nullable() })
   .strict();
 
-export const customerDetailsCorrectedPayload = customerRegisteredPayload;
+/** v1: name and number together, whichever was corrected. */
+export const customerDetailsCorrectedPayloadV1 = customerRegisteredPayload;
+/** v2: only what was corrected, so it undoes nothing another device put right meanwhile. */
+export const customerDetailsCorrectedPayload = customerRegisteredPayload
+  .partial()
+  .refine((change) => change.name !== undefined || change.phone !== undefined, {
+    message: 'names what it corrects',
+  });
 /** The customer is the one recorded twice; `into` is their record that is kept. */
 export const customerJoinedPayload = z.object({ into: zUuid }).strict();
 export const customerSeparatedPayload = z.object({}).strict();
@@ -436,27 +446,31 @@ export const intakeOptionsChangedPayloadV3 = z
   .object({ list: z.enum(V3_LISTS), items: z.array(zListItemV3).max(MAX_OPTIONS) })
   .strict();
 
+const zListItems = z
+  .array(
+    zListItemV3
+      .extend({
+        grades: z
+          .array(z.object({ id: zOptionId, warrantyDays: zWarrantyDays }).strict())
+          .max(MAX_OPTIONS)
+          .optional(),
+      })
+      .strict(),
+  )
+  .max(MAX_OPTIONS);
+
+export const intakeOptionsChangedPayloadV4 = z
+  .object({ list: z.enum(INTAKE_OPTION_LISTS), items: zListItems })
+  .strict();
+
 /**
- * The whole of one franchise list, replacing the previous one (last save wins). v2: repair types,
- * whose items carry their warranty and whether they need an ownership video. v3: handover checks.
- * v4: part grades, and the grades each repair type offers with their warranty.
+ * The whole of one franchise list. v1 to v4 replace the previous one. v2: repair types, whose items
+ * carry their warranty and whether they need an ownership video. v3: handover checks. v4: part
+ * grades, and the grades each repair type offers with their warranty. v5: the list it was changed
+ * from too (`before`), so a list saved on two PCs that had not synced keeps what each of them did.
  */
-export const intakeOptionsChangedPayload = z
-  .object({
-    list: z.enum(INTAKE_OPTION_LISTS),
-    items: z
-      .array(
-        zListItemV3
-          .extend({
-            grades: z
-              .array(z.object({ id: zOptionId, warrantyDays: zWarrantyDays }).strict())
-              .max(MAX_OPTIONS)
-              .optional(),
-          })
-          .strict(),
-      )
-      .max(MAX_OPTIONS),
-  })
+export const intakeOptionsChangedPayload = intakeOptionsChangedPayloadV4
+  .extend({ before: zListItems })
   .strict();
 
 export const storeIntakeOptionsChangedPayloadV1 = z
@@ -471,15 +485,20 @@ export const storeIntakeOptionsChangedPayloadV3 = z
   .object({ list: z.enum(V3_LISTS), hidden: z.array(zOptionId).max(MAX_OPTIONS) })
   .strict();
 
-/**
- * The whole set of one list's items a store hides, replacing the previous set. v2: repair types;
- * v3: handover checks; v4: part grades.
- */
-export const storeIntakeOptionsChangedPayload = z
+export const storeIntakeOptionsChangedPayloadV4 = z
   .object({
     list: z.enum(INTAKE_OPTION_LISTS),
     hidden: z.array(zOptionId).max(MAX_OPTIONS),
   })
+  .strict();
+
+/**
+ * The whole set of one list's items a store hides. v1 to v4 replace the previous set. v2: repair
+ * types; v3: handover checks; v4: part grades; v5: the set it was changed from too (`before`). That
+ * one may name items the owner has taken off the list since, so it is not held to a list's length.
+ */
+export const storeIntakeOptionsChangedPayload = storeIntakeOptionsChangedPayloadV4
+  .extend({ before: z.array(zOptionId) })
   .strict();
 
 export const intakeOptionsChangedPayloadV2 = intakeOptionsChangedPayloadV3
@@ -679,6 +698,9 @@ export const bookingLinkSetPayload = z
     path: ['code'],
   });
 
+/** `declines`: "Tolak" on a request, made by someone who saw no answer to it yet. */
+export const bookingCancelledPayload = z.object({ declines: z.boolean() }).strict();
+
 /** The servisan a booking became. */
 export const bookingArrivedPayload = z.object({ ticketId: zUuid }).strict();
 
@@ -819,12 +841,18 @@ export const deviceCameBackPayloadV2 = z
   .strict();
 
 /** v3: which repair by another of the business's stores it comes back from; null for anyone else. */
-export const deviceCameBackPayload = deviceCameBackPayloadV2
+export const deviceCameBackPayloadV3 = deviceCameBackPayloadV2
   .extend({ storeJobId: zUuid.nullable() })
   .strict();
 
-/** What the other store needs to know of a phone sent to it. Its owner stays the first store's. */
-export const storeJobSentPayload = z
+/**
+ * v4: the trip out it ends (its `repair.device_sent_out`), so two devices that both recorded one
+ * return offline said it of one repair (outside-jobs.ts).
+ */
+export const deviceCameBackPayload = deviceCameBackPayloadV3.extend({ trip: zUuid }).strict();
+
+/** v1: a repair sent before claims named the servisan they come from. */
+export const storeJobSentPayloadV1 = z
   .object({
     toStoreId: zUuid,
     ticketId: zUuid,
@@ -835,12 +863,26 @@ export const storeJobSentPayload = z
   })
   .strict();
 
+/**
+ * What the other store needs to know of a phone sent to it. Its owner stays the first store's.
+ * `claimOf` is the first store's servisan whose warranty it comes back under, null for a new repair:
+ * the other store, if it did that repair, takes it in as a claim on its own.
+ */
+export const storeJobSentPayload = storeJobSentPayloadV1
+  .extend({ claimOf: zUuid.nullable() })
+  .strict();
+
 /** The other store's own servisan for it. */
 export const storeJobTakenPayload = z.object({ fromStoreId: zUuid, ticketId: zUuid }).strict();
 
 /** Integer IDR the other store's servisan came to, and whether the phone was repaired. */
 export const storeJobReturnedPayload = z
   .object({ fromStoreId: zUuid, price: zOutsidePrice, repaired: z.boolean() })
+  .strict();
+
+/** The other store has the phone again after giving it back, or lost it: nothing is billed. */
+export const storeJobWithdrawnPayload = z
+  .object({ fromStoreId: zUuid, lost: z.boolean() })
   .strict();
 
 export const storeJobClosedPayload = z.object({ toStoreId: zUuid }).strict();
@@ -864,7 +906,7 @@ export const ticketReopenedPayload = z
  * person, or a shared record must not be renamed); without it the servisan's own customer, named
  * by no other servisan, is renamed to it.
  */
-export const ticketDetailsCorrectedPayload = z
+export const ticketDetailsCorrectedPayloadV1 = z
   .object({
     customer: customerRegisteredPayload.optional(),
     customerId: z.string().min(1).optional(),
@@ -875,6 +917,41 @@ export const ticketDetailsCorrectedPayload = z
     reason: z.string().trim().max(500),
   })
   .strict();
+
+/**
+ * v2: a customer renamed in place by only the name or the number that was corrected, with what each
+ * read before (`customerWas`); a move (`customerId`) still names the customer whole.
+ */
+export const ticketDetailsCorrectedPayloadV2 = ticketDetailsCorrectedPayloadV1
+  .extend({
+    customer: customerDetailsCorrectedPayload.optional(),
+    customerWas: customerDetailsCorrectedPayload.optional(),
+  })
+  .strict()
+  .refine(
+    ({ customer, customerId, customerWas }) =>
+      (customer !== undefined && customerId === undefined) === (customerWas !== undefined),
+    { message: 'a rename in place says what it was before', path: ['customerWas'] },
+  );
+
+/**
+ * v3: every change of the customer names whose details they were (`customerOf`) and says what each
+ * read before, a move too: another device may have moved the servisan or renamed them meanwhile.
+ */
+export const ticketDetailsCorrectedPayload = ticketDetailsCorrectedPayloadV1
+  .extend({
+    customer: customerDetailsCorrectedPayload.optional(),
+    customerWas: customerDetailsCorrectedPayload.optional(),
+    customerOf: zUuid.optional(),
+  })
+  .strict()
+  .refine(
+    ({ customer, customerId, customerWas, customerOf }) =>
+      (customer === undefined) === (customerWas === undefined) &&
+      (customer === undefined) === (customerOf === undefined) &&
+      (customerId === undefined || customer !== undefined),
+    { message: 'a change of the customer says whose and what it was', path: ['customerOf'] },
+  );
 
 /** Money the customer paid up front: a positive amount when received. */
 export const downPaymentReceivedPayload = z.object({ amount: zFee.min(1) }).strict();
@@ -1007,8 +1084,10 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     entityType: REPAIR_CUSTOMER_ENTITY,
   },
   [REPAIR_OP.customerDetailsCorrected]: {
-    schemaVersion: 1,
+    // v2 says only what was corrected.
+    schemaVersion: 2,
     payload: customerDetailsCorrectedPayload,
+    payloadByVersion: { 1: customerDetailsCorrectedPayloadV1 },
     reversal: 'Reversed by another repair.customer_details_corrected with the previous details.',
     apply: customerDetailsCorrectedApplier,
     rule: customerDetailsCorrectedRule,
@@ -1020,8 +1099,10 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.customer, severity: 'minor' },
   },
   [REPAIR_OP.customerEdited]: {
-    schemaVersion: 1,
+    // v2 says only what was corrected.
+    schemaVersion: 2,
     payload: customerDetailsCorrectedPayload,
+    payloadByVersion: { 1: customerDetailsCorrectedPayloadV1 },
     reversal: 'Reversed by another repair.customer_edited with the previous details.',
     // The same change as a correction at the counter; only who may make it differs.
     apply: customerDetailsCorrectedApplier,
@@ -1315,10 +1396,15 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.location, severity: 'significant' },
   },
   [REPAIR_OP.deviceCameBack]: {
-    // v2 says who it came back from and their price, v3 which other store's repair it was.
-    schemaVersion: 3,
+    // v2 says who it came back from and their price, v3 which other store's repair it was, v4 which
+    // trip out it ends.
+    schemaVersion: 4,
     payload: deviceCameBackPayload,
-    payloadByVersion: { 1: deviceCameBackPayloadV1, 2: deviceCameBackPayloadV2 },
+    payloadByVersion: {
+      1: deviceCameBackPayloadV1,
+      2: deviceCameBackPayloadV2,
+      3: deviceCameBackPayloadV3,
+    },
     reversal: 'Reversed by sending the phone out again (repair.device_sent_out).',
     apply: deviceCameBackApplier,
     rule: deviceCameBackRule,
@@ -1339,8 +1425,10 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     entityType: REPAIR_TICKET_ENTITY,
   },
   [REPAIR_OP.storeJobSent]: {
-    schemaVersion: 1,
+    // v2 names the first store's servisan whose warranty is claimed.
+    schemaVersion: 2,
     payload: storeJobSentPayload,
+    payloadByVersion: { 1: storeJobSentPayloadV1 },
     otherStore: storeNamed('toStoreId'),
     reversal: 'Reversed by repair.store_job_closed: the first store has the phone again.',
     apply: storeJobSentApplier,
@@ -1368,7 +1456,18 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     reversal: 'Replaced by the next handover of the same servisan, once an owner takes one back.',
     apply: storeJobReturnedApplier,
     rule: storeJobReturnedRule,
-    permission: REPAIR_PERMISSION.intake,
+    permission: REPAIR_PERMISSION.handover,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_STORE_JOB_ENTITY,
+  },
+  [REPAIR_OP.storeJobWithdrawn]: {
+    schemaVersion: 1,
+    payload: storeJobWithdrawnPayload,
+    otherStore: storeNamed('fromStoreId'),
+    reversal: 'Replaced by the next handover of the same servisan (repair.store_job_returned).',
+    apply: storeJobWithdrawnApplier,
+    rule: storeJobWithdrawnRule,
+    permission: REPAIR_PERMISSION.read,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_STORE_JOB_ENTITY,
   },
@@ -1421,8 +1520,13 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     },
   },
   [REPAIR_OP.ticketDetailsCorrected]: {
-    schemaVersion: 1,
+    // v2 says only which of the customer's name and number was corrected; v3 also whose they were.
+    schemaVersion: 3,
     payload: ticketDetailsCorrectedPayload,
+    payloadByVersion: {
+      1: ticketDetailsCorrectedPayloadV1,
+      2: ticketDetailsCorrectedPayloadV2,
+    },
     reversal: 'Reversed by another repair.ticket_details_corrected with the earlier details.',
     apply: ticketDetailsCorrectedApplier,
     rule: ticketDetailsCorrectedRule,
@@ -1432,12 +1536,13 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.details, severity: 'minor' },
   },
   [REPAIR_OP.intakeOptionsChanged]: {
-    schemaVersion: 4,
+    schemaVersion: 5,
     payload: intakeOptionsChangedPayload,
     payloadByVersion: {
       1: intakeOptionsChangedPayloadV1,
       2: intakeOptionsChangedPayloadV2,
       3: intakeOptionsChangedPayloadV3,
+      4: intakeOptionsChangedPayloadV4,
     },
     // An older list's items lack what later versions added, so saving it would drop that.
     minPushVersion: 4,
@@ -1448,17 +1553,18 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_INTAKE_OPTIONS_ENTITY,
     // One list for the whole franchise, on every device, whichever store edited it. No conflict
-    // key: the entity holds all five lists, so saving two different lists would read as a clash,
-    // and two owners saving the same list is settled by the later save, as for a locale.
+    // key: the entity holds every list, so saving two different lists would read as a clash, and
+    // two owners saving the same list keeps what each of them changed (`listAfterSave`).
     scope: 'tenant',
   },
   [REPAIR_OP.storeIntakeOptionsChanged]: {
-    schemaVersion: 4,
+    schemaVersion: 5,
     payload: storeIntakeOptionsChangedPayload,
     payloadByVersion: {
       1: storeIntakeOptionsChangedPayloadV1,
       2: storeIntakeOptionsChangedPayloadV2,
       3: storeIntakeOptionsChangedPayloadV3,
+      4: storeIntakeOptionsChangedPayloadV4,
     },
     reversal: 'Reversed by showing the items again (another store_intake_options_changed).',
     apply: storeIntakeOptionsChangedApplier,
@@ -1806,11 +1912,13 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     entityType: REPAIR_BOOKING_ENTITY,
   },
   [REPAIR_OP.bookingCancelled]: {
-    schemaVersion: 1,
-    payload: emptyPayload,
+    // v1 does not say whether a request was turned down.
+    schemaVersion: 2,
+    payload: bookingCancelledPayload,
+    payloadByVersion: { 1: emptyPayload },
     reversal: 'Final: the customer is booked again with a new repair.booking_made.',
     apply: bookingCancelledApplier,
-    rule: bookingStepRule('cancel'),
+    rule: bookingCancelledRule,
     permission: REPAIR_PERMISSION.intake,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_BOOKING_ENTITY,

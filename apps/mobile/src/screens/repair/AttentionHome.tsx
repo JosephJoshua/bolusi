@@ -9,14 +9,14 @@
 import type { ItemsOpenTarget } from '../inventory/ItemsHome.js';
 import type { RepairOpenTarget } from './RepairHome.js';
 import { ApprovalStep } from '@bolusi/modules/approvals/screens';
-import { recordsCosts, type CostPrefill } from '@bolusi/modules/money';
+import { recordsCosts, type CostPrefill, type MoneyEntryRow } from '@bolusi/modules/money';
+import { useDoneNote } from '@bolusi/modules/screen-kit';
 import { ShellTabsProvider } from '@bolusi/ui';
 import {
   answersInPlace,
   AttentionList,
   attentionTime,
   describeAttentionRequest,
-  readAttention,
   RepairRuntimeProvider,
   type AttentionCount,
   type AttentionRequest,
@@ -32,8 +32,15 @@ import { useEffect, useState, type ReactNode } from 'react';
 export type AttentionTarget =
   | { readonly place: 'repair'; readonly open: RepairOpenTarget }
   | { readonly place: 'items'; readonly open: ItemsOpenTarget }
-  /** Kas; with `cost`, its store-cost form filled in for a month of a monthly cost. */
-  | { readonly place: 'kas'; readonly cost?: CostPrefill | undefined }
+  /**
+   * Kas; with `cost`, its store-cost form filled in for a month of a monthly cost; with `entry`, that
+   * record, to cancel it.
+   */
+  | {
+      readonly place: 'kas';
+      readonly cost?: CostPrefill | undefined;
+      readonly entry?: MoneyEntryRow | undefined;
+    }
   | { readonly place: 'sell' }
   /** Someone's pay, in Gaji under Tim. */
   | { readonly place: 'pay'; readonly userId: string }
@@ -50,6 +57,7 @@ const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
   ordersOverdue: { place: 'items', open: { section: 'orders', orders: 'open' } },
   partlyReceived: { place: 'items', open: { section: 'orders', orders: 'open' } },
   transfersOver: { place: 'items', open: { section: 'transfers' } },
+  transfersBroken: { place: 'items', open: { section: 'transfers' } },
   transfersLate: { place: 'items', open: { section: 'transfers' } },
   opnameWaiting: { place: 'items', open: { section: 'opname', show: 'waiting' } },
   opnameUnapplied: { place: 'items', open: { section: 'opname', show: 'unapplied' } },
@@ -57,6 +65,7 @@ const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
   lostCarts: { place: 'sell' },
   // Kas shows the count and settles it.
   kasDifference: { place: 'kas' },
+  kasOpening: { place: 'kas' },
   refused: { place: 'syncStatus' },
 };
 
@@ -69,8 +78,8 @@ export interface AttentionHomeProps {
   readonly onOpen: (target: AttentionTarget) => void;
   readonly onOpenSyncStatus: () => void;
   /**
-   * A request to open as its row would (a tapped notification). Taken once Perlu dicek has read it:
-   * one no longer waiting for this person leaves the list showing.
+   * A request, or the flag on a record, to open as its row would (a tapped notification). One no
+   * longer waiting for this person leaves the list showing; one still arriving opens when it does.
    */
   readonly openRequestId?: string | undefined;
   readonly onOpenedRequest?: () => void;
@@ -116,6 +125,7 @@ export function AttentionHome({
   opensReports = false,
 }: AttentionHomeProps): React.JSX.Element {
   const [deciding, setDeciding] = useState<AttentionRequest | null>(null);
+  const done = useDoneNote();
   const openRequest = (item: AttentionRequest): void => {
     const { request } = item;
     if (visiting || answersInPlace(request)) {
@@ -127,25 +137,14 @@ export function AttentionHome({
       open: { kind: 'request', ticketId: request.targetId, requestId: request.id },
     });
   };
+  // What a tapped notification asked for: the list opens it, over whatever was being answered.
+  const [asked, setAsked] = useState<string | undefined>(undefined);
   useEffect(() => {
     if (openRequestId === undefined) return;
-    let live = true;
-    void readAttention(runtime, now()).then(
-      (attention) => {
-        if (!live) return;
-        onOpenedRequest?.();
-        const item = attention.requests.find((one) => one.request.id === openRequestId);
-        if (item !== undefined) openRequest(item);
-      },
-      () => {
-        if (live) onOpenedRequest?.();
-      },
-    );
-    return () => {
-      live = false;
-    };
-    // Once per request asked to open; the runtime and handlers of that moment open it.
-  }, [openRequestId]);
+    setDeciding(null);
+    setAsked(openRequestId);
+    onOpenedRequest?.();
+  }, [openRequestId, onOpenedRequest]);
   if (deciding !== null) {
     return (
       // A step with a back arrow owns the bottom: the place tabs make way as in every other flow.
@@ -157,7 +156,10 @@ export function AttentionHome({
           description={describeAttentionRequest(deciding, { namesTicket: visiting })}
           now={now()}
           askedAt={attentionTime(deciding.request.requestedAt, now())}
-          onDone={() => setDeciding(null)}
+          onDone={(notice) => {
+            done.say(notice);
+            setDeciding(null);
+          }}
           onCancel={() => setDeciding(null)}
         />
       </ShellTabsProvider>
@@ -170,6 +172,8 @@ export function AttentionHome({
         now={now}
         refused={visiting ? 0 : refused}
         onOpenRequest={openRequest}
+        openId={asked}
+        onOpened={() => setAsked(undefined)}
         onOpenTicket={
           visiting
             ? undefined
@@ -186,6 +190,7 @@ export function AttentionHome({
         onOpenPay={
           visiting || opensPay !== true ? undefined : (userId) => onOpen({ place: 'pay', userId })
         }
+        onOpenEntry={visiting ? undefined : (entry) => onOpen({ place: 'kas', entry })}
         onOpenReport={
           visiting || !opensReports ? undefined : (report) => onOpen({ place: 'reports', report })
         }
@@ -200,8 +205,11 @@ export function AttentionHome({
         onOpenReturns={
           visiting
             ? undefined
-            : (returnId) =>
-                onOpen({ place: 'items', open: { section: 'orders', orders: 'returns', returnId } })
+            : (opened) =>
+                onOpen({
+                  place: 'items',
+                  open: { section: 'orders', orders: 'returns', ...opened },
+                })
         }
         onOpenSyncStatus={onOpenSyncStatus}
         heldWork={heldWork}

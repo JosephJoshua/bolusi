@@ -8,7 +8,8 @@ import {
   createDemoVoiceRecorder,
 } from '@bolusi/device/models/assistant/demo';
 import type { DemoAhead } from '@bolusi/device/models/assistant/demo-ahead';
-import type { ReportId } from '@bolusi/schemas';
+import { DownloadProvider } from '@bolusi/modules/screen-kit';
+import { REPORTS, type ReportId } from '@bolusi/schemas';
 import { useMemo, useState } from 'react';
 
 import { DEMO_ASK_PHOTOS } from './chat-demo.js';
@@ -78,6 +79,7 @@ export function BerandaDemo({
   return (
     <BerandaScreen
       controls={controls}
+      live={{ changes: undefined, offline }}
       assistant={ai ? controls : undefined}
       syncChip={null}
       avatar={null}
@@ -104,9 +106,12 @@ export function AheadDemo({
   return (
     <AheadScreen
       controls={controls}
+      live={{ changes: undefined, offline }}
       syncChip={null}
       avatar={null}
-      sections={<BerandaSections value="ahead" ahead onChange={() => undefined} />}
+      sections={
+        <BerandaSections value="ahead" ahead reports={REPORTS} onChange={() => undefined} />
+      }
       onOpen={() => undefined}
     />
   );
@@ -127,22 +132,28 @@ export function ReportsDemo({
       ? { ...demo, report: () => Promise.resolve({ kind: 'offline' as const }) }
       : demo;
   }, [offline]);
+  // An owner's: each table is offered as Excel.
   return (
-    <ReportsScreen
-      controls={controls}
-      report={report}
-      syncChip={null}
-      avatar={null}
-      sections={
-        <BerandaSections
-          value={report}
-          onChange={(section) => {
-            if (section !== 'summary' && section !== 'attention' && section !== 'ahead') {
-              setReport(section);
-            }
-          }}
-        />
-      }
-    />
+    <DownloadProvider save={() => Promise.resolve('saved')}>
+      <ReportsScreen
+        controls={controls}
+        report={report}
+        saveFile={undefined}
+        hasPermission={() => true}
+        syncChip={null}
+        avatar={null}
+        sections={
+          <BerandaSections
+            value={report}
+            reports={REPORTS}
+            onChange={(section) => {
+              if (section !== 'summary' && section !== 'attention' && section !== 'ahead') {
+                setReport(section);
+              }
+            }}
+          />
+        }
+      />
+    </DownloadProvider>
   );
 }

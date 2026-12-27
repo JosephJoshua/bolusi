@@ -5,7 +5,6 @@
  */
 import {
   Button,
-  QuantityStepper,
   SegmentedControl,
   TextButton,
   TextInput,
@@ -20,8 +19,9 @@ import { StyleSheet, View } from 'react-native';
 
 import { SpendWarningNote } from '../../money/screens/SpendWarningNote.js';
 import { draftOrders, useOrderSpendWarning } from '../order-spend.js';
-import { type DiscardGuard } from '../../screen-kit/index.js';
+import type { DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
   QueryView,
@@ -118,6 +118,7 @@ export function OrderForm({
     <FlowScreen
       chrome={chrome}
       title={tp(orderId === undefined ? 'purchasing.form.newTitle' : 'purchasing.form.editTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       // Goods on a nota are already here: the order is placed and goes straight to Terima barang.

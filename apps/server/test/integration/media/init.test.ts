@@ -7,6 +7,7 @@ import { readError } from '../../helpers/http.js';
 import {
   buildImage,
   detUuidV7,
+  downloadReq,
   initBodyFor,
   initReq,
   makeMediaHarness,
@@ -90,6 +91,29 @@ describe('init idempotency & mismatch (api/03 §3.1)', () => {
     );
     expect(res.status).toBe(409);
     expect((await readError(res)).error.code).toBe('MEDIA_IMMUTABLE');
+  });
+
+  test('the uploader whose last reply was lost is told its photo is complete, even one it may not read back', async () => {
+    const ctx = await h.seedDevice('init-replay');
+    const bytes = buildImage(400, 'image/jpeg', 'init-replay');
+    const { mediaId } = await uploadFull(h, ctx, bytes, 'image/jpeg', 'init-replay');
+    // A cost's nota photo: the counter phone that took it does not open it again.
+    await h.db
+      .insertInto('mediaReads')
+      .values({
+        tenantId: ctx.tenantId,
+        mediaId,
+        opType: 'money.cash_moved',
+        deviceId: ctx.deviceId,
+      })
+      .execute();
+    expect((await h.app.request(downloadReq(mediaId, ctx.auth))).status).toBe(404);
+
+    const res = await h.app.request(
+      initReq(mediaId, initBodyFor(ctx, bytes, 'image/jpeg'), ctx.auth),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ totalChunks: 1, status: 'complete' });
   });
 });
 

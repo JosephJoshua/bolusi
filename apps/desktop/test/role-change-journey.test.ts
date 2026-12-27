@@ -5,7 +5,7 @@
 // in Perlu dicek, like a leaver's work, and once taken in the drawer and the shelf read true. The
 // same holds when the owner, instead, takes selling away from the Kasir role itself.
 import { sql } from 'kysely';
-import { abilitiesOf, permissionsFor } from '@bolusi/modules';
+import { abilitiesOf } from '@bolusi/modules';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import {
@@ -150,11 +150,8 @@ test('a sale made offline before the owner took selling from the Kasir role wait
   await sellOffline(shop);
   // Meanwhile the owner edits the Kasir role itself: it may no longer sell.
   const role = shop.roles.find((r) => r.key === 'cashier')!;
-  const on = new Set(abilitiesOf(role.permissionIds));
-  on.delete('salesSell');
-  on.delete('salesDiscount');
   await shop.phone.call('staff.updateRole', owner, role.id, {
-    permissionIds: permissionsFor(on),
+    switchOff: ['salesSell'],
   });
   await settle(shop.phone);
   await shop.counter.setOnline(true);
@@ -171,7 +168,7 @@ test('a sale made offline before the owner took selling from the Kasir role wait
 
   // Put the role back as it was for any later test.
   await shop.phone.call('staff.updateRole', owner, role.id, {
-    permissionIds: permissionsFor(abilitiesOf(role.permissionIds)),
+    switchOn: [...abilitiesOf(role.permissionIds)],
   });
 }, 300_000);
 

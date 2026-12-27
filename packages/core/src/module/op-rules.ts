@@ -57,6 +57,18 @@ export interface OpRuleContext<DB> {
    */
   rolesOf(userId: string): Promise<readonly string[]>;
   /**
+   * Whether `userId` held `permissionId` in the op's store until they stopped working there, when
+   * the op's device cannot have heard that they did: for what was already handed to them (a kasbon
+   * in cash). Absent on a device, which knows only its own directory. Rules ask through
+   * {@link refuseUnlessLeftUnheard}.
+   */
+  heldUntilLeaving?(userId: string, permissionId: string): Promise<boolean>;
+  /**
+   * Whether `userId` had stopped working in the op's store before `at` and has not come back.
+   * Absent on a device, whose screens go by the same dates from its staff list.
+   */
+  goneSince?(userId: string, at: number): Promise<boolean>;
+  /**
    * SHA-256 from the judging side's crypto port, for a value an op must have derived by hash (a
    * customer's status link code) rather than chosen.
    */
@@ -99,12 +111,33 @@ export interface OpRuleContext<DB> {
    */
   unheard?(entityIds: readonly string[]): Promise<ReadonlySet<string>>;
   /**
+   * Whether the op's device had already pulled every change others made to these records when it
+   * sent the op, whatever time the op says. Absent on a device. For a record a wrong clock could
+   * slip past {@link unheard}: a device sends all it recorded before each pull, so what it sends
+   * after a pull it recorded after it, but for one made while a long pull was running. With
+   * `types`, only changes of those types count.
+   */
+  pulled?(entityIds: readonly string[], types?: readonly string[]): Promise<boolean>;
+  /**
    * When the first change of these types to these records that {@link unheard} would name was made,
    * by its own device's clock; null when there is none. Absent on a device. See {@link knownFrom}.
    */
   unheardFrom?(types: readonly string[], entityIds: readonly string[]): Promise<number | null>;
+  /**
+   * The ops of `type` the op's device made before this one and the server refused by a rule in this
+   * very push, so its people had not heard: goods they took back, whose money they then handed over.
+   * Each author's right to decide it is proven, not their limit. Absent on a device.
+   */
+  refusedBefore?(type: string): Promise<readonly SignedOperation[]>;
+  /**
+   * Whether the business's books still take records in this store month (`2026-11`): not one the
+   * owner closed, nor one before the business began. A device answers from what it last heard.
+   */
+  monthOpen?(month: string): Promise<boolean>;
   /** Told the reason an op stands despite a rule ({@link refuseUnlessUnheard}), for its flag. */
   stands?(refusal: string): void;
+  /** Told the reason an op stands without a record it names ({@link refuseUnlessHappened}). */
+  standsWithout?(refusal: string): void;
   /**
    * Whether the judging side holds the ops read with `permissionId`: a device holds only what its
    * people may read (least-privilege sync). Absent on the server, which holds everything. A rule
@@ -159,6 +192,42 @@ export async function refuseUnlessUnheard(
     return;
   }
   throw refusal;
+}
+
+/**
+ * Refuse an op that hands something to `userId`, who does not hold `permissionId` here, unless they
+ * did until they stopped working here and the op's device had not heard. The cash is with them all
+ * the same: the op stands and is flagged, as with {@link refuseUnlessUnheard}. Someone who then also
+ * held `without` (an owner) is refused as before they left.
+ */
+export async function refuseUnlessLeftUnheard(
+  ctx: Pick<OpRuleContext<never>, 'heldUntilLeaving' | 'stands'>,
+  refusal: RuleRefusal,
+  who: { readonly userId: string; readonly permissionId: string; readonly without: string },
+): Promise<void> {
+  if (
+    (await ctx.heldUntilLeaving?.(who.userId, who.permissionId)) === true &&
+    (await ctx.heldUntilLeaving?.(who.userId, who.without)) === false
+  ) {
+    ctx.stands?.(refusal.refusal);
+    return;
+  }
+  throw refusal;
+}
+
+/**
+ * Refuse an op naming a record that is not here, on the device, which offers only what it holds.
+ * The server takes it, since what it records already happened (cash handed over) whatever became
+ * of the other record, and flags it for an owner unless something else about it is flagged. While
+ * the record may still come (held for an owner, or lost with a restored backup) the op waits, as a
+ * refused one does (the server's oplog/pipeline.ts).
+ */
+export function refuseUnlessHappened(
+  ctx: Pick<OpRuleContext<never>, 'standsWithout'>,
+  refusal: RuleRefusal,
+): void {
+  if (ctx.standsWithout === undefined) throw refusal;
+  ctx.standsWithout(refusal.refusal);
 }
 
 /**

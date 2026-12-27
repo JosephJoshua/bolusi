@@ -24,6 +24,8 @@ export interface AppUpdaterDeps {
   readonly updates: UpdatesPort;
   readonly appState: AppStatePort;
   readonly now: () => number;
+  /** Something a restart would lose waits for the person, as what another app just shared in. */
+  readonly holds?: () => boolean;
   readonly onError?: (error: unknown) => void;
 }
 
@@ -65,6 +67,7 @@ export function startAppUpdates(deps: AppUpdaterDeps): () => void {
     const away = leftAt === null ? 0 : deps.now() - leftAt;
     leftAt = null;
     if (away < BREAK_MS) return;
+    if (deps.holds?.() === true) return;
     // Restart before anyone has touched anything; a download started now waits for the next break.
     if (deps.updates.pending()) {
       deps.updates.reload().catch((error: unknown) => deps.onError?.(error));

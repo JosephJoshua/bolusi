@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
-import { toServisan } from './shell';
+import { addDrawer, toServisan } from './shell';
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 const fill = (page: Page, testID: string, text: string) =>
@@ -98,4 +98,24 @@ test('the owner reads in Riwayat how far a count was off, the count read plain',
   // On a line of its own, not among the grey facts.
   await expect(history.locator('[data-testid$=".flag"]').first()).toHaveText(/^Kurang Rp/);
   await shoot(page, 'history-owner-difference');
+});
+
+test('the first count of a new drawer is its opening money, with no reason and nothing to settle', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await addDrawer(page, 'Laci aksesoris');
+  await page.getByTestId('money.kas.drawers').getByText('Laci aksesoris').click();
+  await tap(page, 'money.kas.count');
+  await fill(page, 'money.count.counted', '500000');
+  await expect(page.getByTestId('money.count')).toContainText('Uang awal laci');
+  await shoot(page, 'count-opening');
+  await tap(page, 'money.count.primary');
+  await expect(page.getByTestId('money.kas.expected')).toContainText('500.000');
+  const moves = page.getByTestId('money.kas.moves');
+  await expect(moves).toContainText('Uang awal laci');
+  await expect(page.getByTestId('money.kas.differences')).not.toContainText('Laci aksesoris');
+  await moves.scrollIntoViewIfNeeded();
+  await shoot(page, 'kas-opening');
 });

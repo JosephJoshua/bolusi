@@ -57,6 +57,7 @@ export function TrackingStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.tracking.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.tracking.save')}
       onPrimary={form.save}

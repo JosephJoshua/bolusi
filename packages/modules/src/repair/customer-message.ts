@@ -8,9 +8,11 @@ import { unrepairableReasonLabel } from './labels.js';
 import { formatMoney } from '@bolusi/i18n';
 
 import { amountOwed, balanceAfterDownPayment, type RepairAbilities } from './flows.js';
+import { greetingName } from './greeting.js';
 import { tn, type RepairKey } from './i18n.js';
 import type { QuoteLineRow, TicketDetailRow } from './queries.js';
 import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
+import { flaggedMissing } from './phone-check.js';
 import { statusLink } from './status-link.js';
 import { reviewAsked } from './reminders.js';
 
@@ -37,9 +39,10 @@ function linkOf(ticket: Pick<TicketDetailRow, 'statusCode'>, site: string | null
 
 /**
  * The message the counter can send now, or null. A finished phone still in the store with no price
- * waiting is ready to collect; an open one with changes waiting needs the customer's answer; any
- * other phone in the store can have its status link sent (right after intake, mostly). Mirrors who
- * talks to the customer: whoever takes in phones and records the customer's yes.
+ * waiting is ready to collect, unless the latest Cek HP did not find it; an open one with changes
+ * waiting needs the customer's answer; any other phone in the store can have its status link sent
+ * (right after intake, mostly). Mirrors who talks to the customer: whoever takes in phones and
+ * records the customer's yes.
  */
 export function customerMessageKind(
   ticket: Pick<
@@ -51,6 +54,8 @@ export function customerMessageKind(
     | 'statusCode'
     | 'claimOfTicketId'
     | 'events'
+    | 'outAt'
+    | 'missingSince'
   >,
   can: Pick<RepairAbilities, 'intake' | 'quoteChange'>,
   site: string | null = null,
@@ -68,9 +73,11 @@ export function customerMessageKind(
       ? 'review'
       : null;
   }
-  if (ticket.outcome === 'cancelled') return can.intake ? 'ready' : null;
+  // Not on its shelf at the latest Cek HP: nobody is told to come for it until it is found.
+  const ready = can.intake && !flaggedMissing(ticket) ? 'ready' : null;
+  if (ticket.outcome === 'cancelled') return ready;
   if (ticket.pendingProposals > 0) return can.quoteChange ? 'priceChange' : null;
-  if (ticket.outcome === 'repaired') return can.intake ? 'ready' : null;
+  if (ticket.outcome === 'repaired') return ready;
   return can.intake && linkOf(ticket, site) !== null ? 'statusLink' : null;
 }
 
@@ -170,17 +177,29 @@ export function customerMessage(
   reviewLink: string | null = null,
 ): string {
   // "Kak Yakobus", not "Kak Yakobus Mandowen": the first name is how the counter greets them.
-  const name = ticket.customerName.trim().split(/\s+/)[0] ?? '';
+  const name = greetingName(ticket.customerName);
   const phone = device(ticket);
   const number = tn('repair.message.number', { number: ticket.ticketNumber });
   const link = linkOf(ticket, site);
   const track = link === null ? [] : [tn('repair.message.track', { link })];
   if (kind === 'statusLink') {
+    const waits = ticket.outcome === 'waiting_for_parts';
+    const values = { name, device: phone };
     return [
       storeName === null
-        ? tn('repair.message.received', { name, device: phone })
-        : tn('repair.message.receivedAt', { name, device: phone, store: storeName }),
+        ? tn(waits ? 'repair.message.update' : 'repair.message.received', values)
+        : tn(waits ? 'repair.message.updateAt' : 'repair.message.receivedAt', {
+            ...values,
+            store: storeName,
+          }),
       number,
+      ...(waits
+        ? [
+            tn('repair.message.status', {
+              status: tn('repair.customerPage.step.waitingForParts'),
+            }),
+          ]
+        : []),
       ...depositLines(ticket),
       ...track,
       tn('repair.message.thanks'),
@@ -248,7 +267,7 @@ export function customerNote(
   storeName: string | null,
   site: string | null = null,
 ): string {
-  const name = ticket.customerName.trim().split(/\s+/)[0] ?? '';
+  const name = greetingName(ticket.customerName);
   const phone = device(ticket);
   const link = linkOf(ticket, site);
   return [

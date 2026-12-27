@@ -62,15 +62,28 @@ interface Subject {
   readonly template: SignedOperation;
 }
 
+/** The latest any op on this record says it was made; 0 for a new one. */
+async function newestOn(db: TenantDb, tenantId: string, entityId: string): Promise<number> {
+  const row = await db
+    .selectFrom('operations')
+    .select((eb) => eb.fn.max('timestampMs').as('at'))
+    .where('tenantId', '=', tenantId)
+    .where('entityId', '=', entityId)
+    .executeTakeFirst();
+  return Number(row?.at ?? 0);
+}
+
 export function buildSystemWrites(deps: SystemWritesDeps): SystemWritesFn {
   return async (db, tenantId, accepted, fold) => {
     let identity: SystemIdentity | undefined;
     const read = db as unknown as Kysely<never>;
+    // What one follow-up wrote is named to the ones after it as the push's own ops are.
+    const all = [...accepted];
     for (const followUp of deps.followUps) {
       // A write can leave another record needing one (a delivery priced from its bill, then the
       // Kiriman that took its parts on), so the follow-up is asked again of what it wrote, until it
       // writes nothing more. Each write fills something missing, so this ends.
-      let named: readonly SignedOperation[] = accepted;
+      let named: readonly SignedOperation[] = [...all];
       while (named.length > 0) {
         const subjects = new Map<string, Subject>();
         for (const op of named) {
@@ -92,15 +105,17 @@ export function buildSystemWrites(deps: SystemWritesDeps): SystemWritesFn {
           if (write === null) continue;
           identity ??= await loadSystemIdentity(db, tenantId, deps.keyStore);
           const now = deps.now();
+          const entityId = write.entityId ?? deps.newId();
           const content = {
             storeId,
             type: write.type,
             entityType: write.entityType,
-            entityId: write.entityId ?? deps.newId(),
+            entityId,
             schemaVersion: write.schemaVersion,
             payload: write.payload,
-            // Never before the record it follows, whatever the phone's clock said.
-            timestamp: Math.max(now, timestamp),
+            // After the record it follows and all that stands on the one it changes, whatever the
+            // phones' clocks said: it is the latest word.
+            timestamp: Math.max(now, timestamp, (await newestOn(db, tenantId, entityId)) + 1),
           };
           const candidate = {
             ...template,
@@ -125,11 +140,17 @@ export function buildSystemWrites(deps: SystemWritesDeps): SystemWritesFn {
           const { op } = await appendSystemOp(
             db,
             { crypto: deps.crypto, now: deps.now, newId: deps.newId },
-            { tenantId, ...identity, ...content },
+            {
+              tenantId,
+              ...identity,
+              ...content,
+              otherStoreId: deps.registry.otherStoreOf(content.type, content.payload),
+            },
           );
           await fold(op);
           written.push(op);
         }
+        all.push(...written);
         named = written;
       }
     }

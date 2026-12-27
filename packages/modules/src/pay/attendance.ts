@@ -105,6 +105,29 @@ export function clockDistance(
   return { meters, far: meters - place.accuracyMeters > FAR_METERS };
 }
 
+/** A spot the store was given, from when; null when it was taken away. */
+export interface SpotSet {
+  readonly from: number;
+  readonly spot: Spot | null;
+}
+
+/**
+ * How far a clock was from the store as it stood when it was made at `at`, so moving the store
+ * leaves its old clocks as they were; or from the spot now where that is nearer, so a spot typed
+ * wrong and corrected clears them. A clock from before any spot was set is never far.
+ */
+export function clockDistanceThen(
+  place: ClockPlace | null,
+  spots: readonly SpotSet[],
+  at: number,
+): ReturnType<typeof clockDistance> {
+  const then = clockDistance(place, spots.filter((set) => set.from <= at).at(-1)?.spot ?? null);
+  const now = clockDistance(place, spots.at(-1)?.spot ?? null);
+  if (now === null) return then;
+  if (then === null) return now.far ? null : now;
+  return now.meters < then.meters ? now : then;
+}
+
 /** A start time and the grace given with it. */
 export interface StartTime {
   readonly startMinutes: number;

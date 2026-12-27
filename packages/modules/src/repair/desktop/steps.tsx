@@ -32,6 +32,7 @@ import {
   LockKeyhole,
   PackageX,
   Pencil,
+  Plus,
 } from 'lucide-react';
 import {
   Fragment,
@@ -43,7 +44,8 @@ import {
   type SetStateAction,
 } from 'react';
 
-import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
+import { ChangeCheckDialog, PaymentLines, QrisNotes } from '../../money/desktop/PaymentLines.js';
+import { tm } from '../../money/i18n.js';
 import { QrisDialog } from '../../money/desktop/QrisDialog.js';
 import { canSimulateQris } from '../../money/qris.js';
 import { PaymentMethodField } from '../../money/desktop/PaymentMethodField.js';
@@ -55,9 +57,11 @@ import { bonNotice, payLaterLines } from '../handover-payment.js';
 import {
   useActionRunner,
   useCapture,
+  useLive,
   type ActionRunner,
   type BulkOutcome,
   type BulkRow,
+  useToast,
   useToastScope,
 } from '../../screen-kit/index.js';
 import {
@@ -68,14 +72,15 @@ import {
   type UnrepairableReason,
 } from '../constants.js';
 import { useChangeCancelFee, type CancelFeeTicket } from '../cancel-fee-ask.js';
+import { PRINTER_PROBLEM_KEY } from '../document-printer.js';
 import { useDownPaymentForm } from '../down-payment-form.js';
 import {
   amountOwed,
   balanceLabelKey,
   capturedThumbnailRef,
   printableSlips,
-  signedAmount,
   toggled,
+  type DownPaymentMode,
   type PriceKind,
   type StaleStep,
 } from '../flows.js';
@@ -87,6 +92,7 @@ import { useCancelTicket } from '../cancel-ticket.js';
 import { useCorrectDetails } from '../correct-details.js';
 import {
   useMarkLost,
+  type LostFacts,
   useMarkUnrepairable,
   useReleaseDevice,
   useSendDeviceOut,
@@ -95,6 +101,7 @@ import {
   useUndoHandover,
   useWaitForParts,
   useWorkPhotos,
+  withPhotoAt,
 } from '../work-steps.js';
 import type { OutsideJob } from '../outside-jobs.js';
 import type { StoreJobOut } from '../store-jobs.js';
@@ -109,6 +116,7 @@ import { useDecideProposal, usePriceChange, type PriceChangeDone } from '../pric
 import { tn, type RepairKey } from '../i18n.js';
 import {
   cancelFeeText,
+  DOWN_PAYMENT_AMOUNT_KEY,
   INTAKE_STEP_KEY,
   PRICE_KIND_KEY,
   optionLabel,
@@ -117,15 +125,17 @@ import {
   unrepairableReasonLabel,
   endFeeLabel,
 } from '../labels.js';
-import { useRepairRuntime, type RepairPrinting } from '../runtime.js';
+import { PrinterProblem, useRepairRuntime, type RepairPrinting } from '../runtime.js';
 import { PartSearchList } from '../../inventory/desktop/UsedParts.js';
 import type { ItemRow } from '../../inventory/queries.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { usePartSearch } from '../../inventory/take-part.js';
 import { deskPapers, paperLabel, useDevicePaper, useDevicePrinters } from '../paper.js';
-import { logSlipPrinted, outputSlip } from '../slip-output.js';
+import type { SmallPriceQuestion } from '../small-price-check.js';
+import { logSlipPrinted, outputSlip, type SlipOutcome } from '../slip-output.js';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 import { AccessoryChips, CustomerFields, DeviceFields } from './Intake.js';
 import {
   MoneyField,
@@ -200,6 +210,39 @@ function StepDialog({
 /** "Kembali", never "Batal": beside "Batalkan servisan" a "Batal" reads as the same thing. */
 function CancelButton({ onClick }: { readonly onClick: () => void }): React.JSX.Element {
   return <Button label={t('core.action.back')} onClick={onClick} />;
+}
+
+/** A very small price's own two answers, in place of the step's: back to it, or yes, that much. */
+function SmallPriceAnswers({
+  small,
+  busy,
+  disabled,
+  testId,
+}: {
+  readonly small: SmallPriceQuestion;
+  readonly busy: boolean;
+  readonly disabled: boolean;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <>
+      <Button
+        label={t('core.action.back')}
+        onClick={small.back}
+        disabled={busy}
+        data-testid={`${testId}.small.back`}
+      />
+      <Button
+        label={small.keepLabel}
+        variant="primary"
+        onClick={small.keep}
+        aria-describedby={`${testId}.question`}
+        busy={busy}
+        disabled={disabled}
+        data-testid={`${testId}.small.keep`}
+      />
+    </>
+  );
 }
 
 /** Leaving a step that holds photos or notes asks first, so a mis-click does not lose them. */
@@ -341,11 +384,7 @@ function WorkPhotoGrid({
       .capture(() => runtime.capturePhoto({ title: tn(shot, { n: index + 1 }) }))
       .then((captured) => {
         if (captured === undefined || captured === null) return;
-        setPhotos((current) =>
-          index < current.length
-            ? current.map((photo, i) => (i === index ? captured.mediaRef : photo))
-            : [...current, captured.mediaRef],
-        );
+        setPhotos((current) => withPhotoAt(current, index, captured.mediaRef));
       });
   };
   return (
@@ -383,7 +422,7 @@ const UNREPAIRABLE_ICON: Readonly<Record<UnrepairableReason, LucideIcon>> = {
   other: Pencil,
 };
 
-/** Tidak dapat diperbaiki: why, a photo of it, and what the customer pays. */
+/** Tidak bisa diperbaiki: why, a photo of it, and what the customer pays. */
 export function UnrepairableDialog({
   ticket,
   stale,
@@ -607,8 +646,13 @@ export function RepairTypesDialog({
   stale,
   current,
   onDone,
+  onSkip,
   onClose,
-}: StepDialogProps & { readonly current: TicketDetailRow['repairTypes'] }): React.JSX.Element {
+}: StepDialogProps & {
+  readonly current: TicketDetailRow['repairTypes'];
+  /** Asked before Selesai or the handover: goes on to it with none picked. */
+  readonly onSkip?: (() => void) | undefined;
+}): React.JSX.Element {
   const {
     runner,
     settings,
@@ -620,7 +664,10 @@ export function RepairTypesDialog({
     pickGrade,
     gradeError,
     submit,
-  } = useRepairTypesPick({ ticketId, current }, { onDone, onUnchanged: onClose });
+    skip,
+    saveLabel,
+    hint,
+  } = useRepairTypesPick({ ticketId, current }, { onDone, onUnchanged: onClose, onSkip });
   return (
     <StepDialog
       title={tn('repair.repairTypes.title')}
@@ -629,15 +676,25 @@ export function RepairTypesDialog({
       onRequestClose={onClose}
       size="sm"
       testId="repair.desk.repairTypes"
+      note={hint}
       footer={
         <>
-          <CancelButton onClick={onClose} />
+          {skip === null ? (
+            <CancelButton onClick={onClose} />
+          ) : (
+            <Button
+              label={tn('repair.repairTypes.skip')}
+              onClick={skip}
+              disabled={runner.busy || stale !== null}
+              data-testid="repair.desk.repairTypes.skip"
+            />
+          )}
           <Button
-            label={tn('repair.repairTypes.save')}
+            label={saveLabel}
             variant="primary"
             onClick={submit}
             busy={runner.busy}
-            disabled={stale !== null}
+            disabled={hint !== null || stale !== null}
             data-testid="repair.desk.repairTypes.submit"
           />
         </>
@@ -787,41 +844,51 @@ export function CancelDialog({
           </>
         }
       >
+        {cancel.partsOut === null ? null : (
+          <div className="mb-4" data-testid="repair.desk.cancel.partsOut">
+            <Banner tone="warning" message={cancel.partsOut} />
+          </div>
+        )}
         <QueryPanel query={fees} onRetry={cancel.retry}>
           {() => (
             <div className="rounded-sm bg-surface-alt p-4" data-testid="repair.desk.cancel.fee">
-              <div className="flex items-center justify-between gap-4">
-                <p className="text-small text-text-muted">{tn('repair.cancel.fee')}</p>
-                {changing ? null : (
-                  <Button
-                    label={tn('repair.cancel.changeFee')}
-                    aria-label={tn('repair.cancel.changeFeeLabel')}
-                    variant="text"
-                    size="sm"
-                    className="-my-1 -mr-2"
-                    onClick={() => setFee(standard ?? 0)}
-                    data-testid="repair.desk.cancel.changeFee"
-                  />
-                )}
-              </div>
+              {/* One row, so the reason under it stays in view in the smallest window. */}
               {changing ? (
-                <MoneyField
-                  className="mt-2"
-                  label={tn('repair.cancel.feeInput')}
-                  value={fee}
-                  onChange={setFee}
-                  autoFocus
-                  data-testid="repair.desk.cancel.feeInput"
-                />
+                <>
+                  <MoneyField
+                    label={tn('repair.cancel.feeInput')}
+                    value={fee}
+                    onChange={setFee}
+                    autoFocus
+                    data-testid="repair.desk.cancel.feeInput"
+                  />
+                  <p className="mt-1 text-small text-text-muted">{cancel.feeBasis}</p>
+                </>
               ) : (
-                <p
-                  className="tabular text-title font-bold text-text"
-                  data-testid="repair.desk.cancel.feeAmount"
-                >
-                  {charged === null ? '–' : formatMoney(charged)}
-                </p>
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="text-body font-semibold text-text">{tn('repair.cancel.fee')}</p>
+                    <p className="text-small text-text-muted">{cancel.feeBasis}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <p
+                      className="tabular text-title font-bold text-text"
+                      data-testid="repair.desk.cancel.feeAmount"
+                    >
+                      {charged === null ? '–' : formatMoney(charged)}
+                    </p>
+                    <Button
+                      label={tn('repair.cancel.changeFee')}
+                      aria-label={tn('repair.cancel.changeFeeLabel')}
+                      variant="text"
+                      size="sm"
+                      className="-mr-2"
+                      onClick={() => setFee(standard ?? 0)}
+                      data-testid="repair.desk.cancel.changeFee"
+                    />
+                  </div>
+                </div>
               )}
-              <p className="mt-1 text-small text-text-muted">{cancel.feeBasis}</p>
               {!changing || room === null ? null : (
                 <p
                   className="mt-1 text-small text-text-muted"
@@ -1276,15 +1343,14 @@ export function OutsidePriceDialog({
 /** Close a servisan whose phone is gone: why, and how the customer was settled. Final, so it says so. */
 export function MarkLostDialog({
   ticketId,
-  downPayment,
+  facts,
   stale,
   onDone,
   onClose,
 }: StepDialogProps & {
-  /** The DP the servisan holds, which goes back through Kas; null when none. */
-  readonly downPayment: number | null;
+  readonly facts: LostFacts;
 }): React.JSX.Element {
-  const lost = useMarkLost(ticketId, downPayment, onDone);
+  const lost = useMarkLost(ticketId, facts, onDone);
   const { runner, reason, setReason, settlement, setSettlement, complete, submit } = lost;
   const leave = useLeaveGuard(stale === null && lost.dirty, onClose);
   return (
@@ -1297,6 +1363,7 @@ export function MarkLostDialog({
         onRequestClose={leave.requestClose}
         size="sm"
         testId="repair.desk.lost"
+        note={complete ? null : tn('repair.hint.reason')}
         footer={
           <>
             <CancelButton onClick={leave.requestClose} />
@@ -1312,10 +1379,10 @@ export function MarkLostDialog({
         }
       >
         <div className="flex flex-col gap-4">
-          {lost.downPaymentNote === null ? null : (
-            <p className="text-body text-text" data-testid="repair.desk.lost.downPayment">
-              {lost.downPaymentNote}
-            </p>
+          {lost.outside === null ? null : (
+            <div data-testid="repair.desk.lost.outside">
+              <Banner tone="warning" message={lost.outside} />
+            </div>
           )}
           <TextArea
             label={tn('repair.lost.reason')}
@@ -1328,6 +1395,7 @@ export function MarkLostDialog({
           <TextArea
             label={tn('repair.lost.settlement')}
             placeholder={tn('repair.lost.settlementHint')}
+            hint={lost.owed ?? undefined}
             value={settlement}
             onChange={(event) => setSettlement(event.target.value)}
             data-testid="repair.desk.lost.settlement"
@@ -1423,7 +1491,7 @@ export function ChangeCancelFeeDialog({
   return (
     <>
       <StepDialog
-        title={tn('repair.cancelFee.title')}
+        title={endFeeLabel(ticket)}
         description={form.explain}
         runner={form.runner}
         stale={stale}
@@ -1505,7 +1573,6 @@ export function CorrectDetailsDialog({
     <>
       <StepDialog
         title={tn('repair.correct.title')}
-        description={tn('repair.correct.about')}
         runner={runner}
         stale={stale}
         onRequestClose={leave.requestClose}
@@ -1757,6 +1824,7 @@ export function PriceChangeDialog({
   stale,
   mode,
   discounted,
+  total,
   onDone,
   onAsked,
   onReduce,
@@ -1766,6 +1834,8 @@ export function PriceChangeDialog({
   readonly mode: 'change' | 'propose';
   /** What the discounts already on the servisan take off; a limit counts them too. */
   readonly discounted: number;
+  /** The agreed total now, which the line is added to. */
+  readonly total: number;
   /** Set where a discount may be asked of an owner (changing the price, not proposing it). */
   readonly onAsked?: (() => void) | undefined;
   /** Opens "Kurangi tagihan" for this servisan, offered when the new total is below its bill. */
@@ -1776,7 +1846,7 @@ export function PriceChangeDialog({
   const [amount, setAmount] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const form = usePriceChange(
-    { ticketId, mode, discounted },
+    { ticketId, mode, discounted, total },
     { kind, description, amount, reason },
     { onDone, onAsked, onReduce },
   );
@@ -1798,13 +1868,15 @@ export function PriceChangeDialog({
         note={
           form.reduce !== null
             ? null
-            : form.deciding
-              ? {
-                  id: `${testId}.question`,
-                  text: tn('repair.price.alreadyAgreed'),
-                  tone: 'question',
-                }
-              : form.hint
+            : form.small !== null
+              ? { id: `${testId}.question`, text: form.small.text, tone: 'question' }
+              : form.deciding
+                ? {
+                    id: `${testId}.question`,
+                    text: tn('repair.price.alreadyAgreed'),
+                    tone: 'question',
+                  }
+                : form.hint
         }
         footer={
           form.reduce !== null ? (
@@ -1818,6 +1890,13 @@ export function PriceChangeDialog({
                 data-testid={`${testId}.reduce`}
               />
             </>
+          ) : form.small !== null ? (
+            <SmallPriceAnswers
+              small={form.small}
+              busy={form.runner.busy}
+              disabled={blocked}
+              testId={testId}
+            />
           ) : form.deciding ? (
             <>
               <Button
@@ -1911,18 +1990,17 @@ export function PriceChangeDialog({
               data-testid={`${testId}.description`}
             />
             <MoneyField
-              // The field already shows "Rp", so the label does not repeat it.
-              label={tn(kind === 'discount' ? 'repair.price.kind.discount' : 'repair.desk.price')}
-              hint={
-                amount === null || kind !== 'discount'
-                  ? undefined
-                  : formatMoney(signedAmount(kind, amount))
-              }
+              label={form.amountLabel}
               value={amount}
               onChange={setAmount}
               data-testid={`${testId}.amount`}
             />
           </div>
+          {form.totalLine === null ? null : (
+            <p className="tabular font-semibold text-text" data-testid={`${testId}.newTotal`}>
+              {form.totalLine}
+            </p>
+          )}
           <TextArea
             label={tn('repair.price.reason')}
             rows={2}
@@ -1948,7 +2026,7 @@ export function PriceChangeDialog({
             <p className="text-small text-text-muted" data-testid={`${testId}.asks`}>
               {form.askedBecause}
             </p>
-          ) : mode === 'change' && form.belowBillLine === null ? (
+          ) : mode === 'change' && form.belowBillLine === null && form.small === null ? (
             <p className="text-small text-text-muted">{tn('repair.price.waitsHint')}</p>
           ) : null}
         </div>
@@ -1975,7 +2053,7 @@ export function ProposalDialog({
   readonly total: number;
 }): React.JSX.Element {
   const [note, setNote] = useState('');
-  const { runner, mayApply, decide } = useDecideProposal({ ticketId, line }, note, onDone);
+  const { runner, small, mayApply, decide } = useDecideProposal({ ticketId, line }, note, onDone);
   const leave = useLeaveGuard(stale === null && note.trim() !== '', onClose);
   return (
     <>
@@ -1987,28 +2065,37 @@ export function ProposalDialog({
         testId="repair.desk.proposal"
         note={{
           id: 'repair.desk.proposal.question',
-          text: tn('repair.price.customerAgrees'),
+          text: small?.text ?? tn('repair.price.customerAgrees'),
           tone: 'question',
         }}
         footer={
-          <>
-            <Button
-              label={tn('repair.action.declinePrice')}
-              onClick={() => decide('declined')}
-              aria-describedby="repair.desk.proposal.question"
-              disabled={runner.busy || stale !== null}
-              data-testid="repair.desk.proposal.decline"
-            />
-            <Button
-              label={tn('repair.action.agreeApply')}
-              variant="primary"
-              onClick={() => decide('agreed')}
-              aria-describedby="repair.desk.proposal.question"
+          small !== null ? (
+            <SmallPriceAnswers
+              small={small}
               busy={runner.busy}
-              disabled={!mayApply || stale !== null}
-              data-testid="repair.desk.proposal.agree"
+              disabled={stale !== null}
+              testId="repair.desk.proposal"
             />
-          </>
+          ) : (
+            <>
+              <Button
+                label={tn('repair.action.declinePrice')}
+                onClick={() => decide('declined')}
+                aria-describedby="repair.desk.proposal.question"
+                disabled={runner.busy || stale !== null}
+                data-testid="repair.desk.proposal.decline"
+              />
+              <Button
+                label={tn('repair.action.agreeApply')}
+                variant="primary"
+                onClick={() => decide('agreed')}
+                aria-describedby="repair.desk.proposal.question"
+                busy={runner.busy}
+                disabled={!mayApply || stale !== null}
+                data-testid="repair.desk.proposal.agree"
+              />
+            </>
+          )
         }
       >
         <div className="rounded-sm bg-surface-alt p-4">
@@ -2057,21 +2144,7 @@ export function ProposalDialog({
 
 // ── handover ────────────────────────────────────────────────────────────────────────────────
 
-/**
- * Giving the device back: the checklist gone through with the customer (anything not ticked needs a
- * note), the payment, then a photo of the handover and the customer's signature, both required.
- * The amount shown is what the customer owes and signs for: the price on a repaired phone, the
- * cancellation fee on a cancelled one.
- */
-export function HandoverDialog({
-  now,
-  ticket,
-  ticketId,
-  stale,
-  customerName,
-  onDone,
-  onClose,
-}: StepDialogProps & {
+type HandoverDialogProps = StepDialogProps & {
   readonly now: () => number;
   /**
    * What the checklist is made of (whether it was repaired, what was left with it), and what the
@@ -2079,13 +2152,16 @@ export function HandoverDialog({
    */
   readonly ticket: Pick<
     TicketDetailRow,
+    | 'location'
     | 'outcome'
     | 'peripherals'
     | 'unrepairableReason'
+    | 'location'
     | 'quoteTotal'
     | 'cancelFee'
     | 'reduced'
     | 'downPayment'
+    | 'paymentsReadable'
     | 'customerId'
     | 'customerPhone'
     | 'refunds'
@@ -2097,8 +2173,33 @@ export function HandoverDialog({
     | 'forStore'
   >;
   readonly customerName: string;
-}): React.JSX.Element {
+};
+
+/**
+ * Giving the device back: the checklist gone through with the customer (anything not ticked needs a
+ * note), the payment, then a photo of the handover and the customer's signature, both required.
+ * The amount shown is what the customer owes and signs for: the price on a repaired phone, the
+ * cancellation fee on a cancelled one.
+ */
+export function HandoverDialog(props: HandoverDialogProps): React.JSX.Element {
+  return (
+    <UnreadFields>
+      <HandoverStep {...props} />
+    </UnreadFields>
+  );
+}
+
+function HandoverStep({
+  now,
+  ticket,
+  ticketId,
+  stale,
+  customerName,
+  onDone,
+  onClose,
+}: HandoverDialogProps): React.JSX.Element {
   const runtime = useRepairRuntime();
+  const unread = useHasUnread();
   const [photo, setPhoto] = useState<MediaRef | null>(null);
   const [signature, setSignature] = useState<MediaRef | null>(null);
   const [note, setNote] = useState('');
@@ -2110,13 +2211,13 @@ export function HandoverDialog({
     if (photoWarning !== null) warningRef.current?.scrollIntoView({ block: 'nearest' });
   }, [photoWarning]);
   const { runner, accounts, balance, due, qris, payment, checks, changeCheck } = handover;
-  const bon = bonNotice(payment, due);
+  const bon = bonNotice(payment);
   const cancelled = ticket.outcome === 'cancelled';
   const { downPayment, reduced } = ticket;
   /** The price, or a cancelled servisan's fee, before any reduction (shown beneath it). */
   const amount = amountOwed(ticket) + reduced;
   const split = balance.kind === 'refund' ? ticket.refunds : [];
-  const leave = useLeaveGuard(stale === null && handover.touched, onClose);
+  const leave = useLeaveGuard(stale === null && (handover.touched || unread), onClose);
   const photoState = usePhotoState(photo === null ? null : capturedThumbnailRef(photo));
   const signatureState = usePhotoState(signature === null ? null : capturedThumbnailRef(signature));
 
@@ -2129,7 +2230,7 @@ export function HandoverDialog({
       if (captured !== undefined && captured !== null) keep(captured.mediaRef);
     });
   };
-  const complete = handover.ready;
+  const complete = handover.ready && !unread;
   const submit = handover.submit;
 
   return (
@@ -2146,7 +2247,7 @@ export function HandoverDialog({
         stale={stale}
         onRequestClose={leave.requestClose}
         testId="repair.desk.handover"
-        note={complete ? null : tn(handover.hint)}
+        note={complete || unread ? null : tn(handover.hint)}
         footer={
           <>
             <CancelButton onClick={leave.requestClose} />
@@ -2296,7 +2397,7 @@ export function HandoverDialog({
           <section className="mt-4" data-testid="repair.desk.handover.payment">
             <div className="mb-2 flex items-center justify-between gap-3">
               <h3 className="text-body font-semibold text-text">{tn('repair.handover.payment')}</h3>
-              {payment.access.kind === 'none' ? null : (
+              {!payment.canPayLater ? null : (
                 <Button
                   edge="end"
                   label={tn(payment.unpaid ? 'repair.handover.payNow' : 'repair.handover.payLater')}
@@ -2311,11 +2412,38 @@ export function HandoverDialog({
                 />
               )}
             </div>
+            {payment.unpaid && !payment.payingPart ? null : (
+              <PaymentLines
+                lines={payment.lines}
+                entry={payment.entry}
+                partial={payment.unpaid}
+                optional={payment.unpaid}
+                deposit={payment.deposit}
+                accounts={accounts}
+                onChange={payment.setLines}
+                newKey={payment.newKey}
+                qris={payment.qris}
+                testId="repair.desk.handover.pay"
+              />
+            )}
             {payment.unpaid ? (
-              <div>
+              <div className={payment.payingPart ? 'mt-4' : undefined}>
                 {bon === null ? null : (
                   <div className="mb-3" data-testid="repair.desk.handover.bon">
                     <Banner tone={bon.tone} message={bon.text} />
+                  </div>
+                )}
+                {payment.payingPart ? null : (
+                  <div className="mb-2 flex">
+                    <Button
+                      edge="start"
+                      label={tn('repair.handover.payPart')}
+                      icon={Plus}
+                      variant="text"
+                      size="sm"
+                      onClick={payment.payPart}
+                      data-testid="repair.desk.handover.payPart"
+                    />
                   </div>
                 )}
                 {payment.needsReason ? (
@@ -2327,7 +2455,7 @@ export function HandoverDialog({
                     data-testid="repair.desk.handover.unpaidReason"
                   />
                 ) : null}
-                {payLaterLines(payment, due).map((line) => (
+                {payLaterLines(payment).map((line) => (
                   <p
                     key={line.id}
                     className="mt-2 text-small text-text-muted"
@@ -2348,18 +2476,7 @@ export function HandoverDialog({
                   />
                 ) : null}
               </div>
-            ) : (
-              <PaymentLines
-                lines={payment.lines}
-                entry={payment.entry}
-                deposit={payment.deposit}
-                accounts={accounts}
-                onChange={payment.setLines}
-                newKey={payment.newKey}
-                qris={payment.qris}
-                testId="repair.desk.handover.pay"
-              />
-            )}
+            ) : null}
           </section>
         ) : null}
         <div className="mt-4 grid grid-cols-2 gap-4">
@@ -2432,6 +2549,7 @@ export function HandoverDialog({
  */
 export function DownPaymentDialog({
   ticketId,
+  ticketNumber,
   stale,
   customerId,
   mode,
@@ -2441,8 +2559,9 @@ export function DownPaymentDialog({
   onAsked,
   onClose,
 }: StepDialogProps & {
+  readonly ticketNumber: string;
   readonly customerId: string | null;
-  readonly mode: 'record' | 'correct';
+  readonly mode: DownPaymentMode;
   /** The down payment recorded now; null when none is. */
   readonly current: number | null;
   readonly total: number;
@@ -2452,19 +2571,24 @@ export function DownPaymentDialog({
   const [typed, setTyped] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const form = useDownPaymentForm(
-    { ticketId, customerId, mode, current, total },
+    { ticketId, ticketNumber, customerId, mode, current, total },
     { typed, reason },
     { onDone, onAsked },
   );
-  const { correcting } = form;
+  const { correcting, qris } = form;
+  // A DP just paid by QR closes the form by itself; it is not out of date.
+  const outdated = form.paid ? null : stale;
   const testId = `repair.desk.downPayment.${mode}`;
-  const leave = useLeaveGuard(stale === null && (typed !== null || reason.trim() !== ''), onClose);
+  const leave = useLeaveGuard(
+    outdated === null && (typed !== null || reason.trim() !== ''),
+    onClose,
+  );
   return (
     <>
       <StepDialog
         title={form.title}
         runner={form.runner}
-        stale={stale}
+        stale={outdated}
         onRequestClose={leave.requestClose}
         size="sm"
         testId={testId}
@@ -2480,7 +2604,7 @@ export function DownPaymentDialog({
               variant="primary"
               onClick={form.submit}
               busy={form.runner.busy}
-              disabled={!form.complete || stale !== null}
+              disabled={!form.complete || outdated !== null}
               data-testid={`${testId}.submit`}
             />
           </>
@@ -2493,7 +2617,7 @@ export function DownPaymentDialog({
             form.submit();
           }}
         >
-          {correcting && current !== null ? (
+          {mode !== 'record' && current !== null ? (
             <div className="flex items-baseline justify-between gap-4 rounded-sm bg-surface-alt px-4 py-3">
               <span className="text-body text-text-muted">{tn('repair.downPayment.current')}</span>
               <span className="tabular text-body font-semibold text-text">
@@ -2502,7 +2626,7 @@ export function DownPaymentDialog({
             </div>
           ) : null}
           <MoneyField
-            label={tn(correcting ? 'repair.downPayment.newAmount' : 'repair.downPayment.amount')}
+            label={tn(DOWN_PAYMENT_AMOUNT_KEY[mode])}
             hint={
               form.amountError !== undefined
                 ? undefined
@@ -2519,6 +2643,7 @@ export function DownPaymentDialog({
             autoFocus
             data-testid={`${testId}.amount`}
           />
+          <QrisNotes qris={qris} testId={testId} />
           {form.asksMethod ? (
             <PaymentMethodField
               accounts={form.accounts}
@@ -2526,9 +2651,36 @@ export function DownPaymentDialog({
               account={form.method.account}
               reference={form.method.reference}
               onChange={form.setMethod}
+              byQr={form.byQr}
+              note={form.methodNote}
               testId={`${testId}.method`}
             />
           ) : null}
+          {form.useQr === null ? null : (
+            <Button
+              label={tm('money.qris.useQr')}
+              variant="text"
+              size="sm"
+              edge="start"
+              className="self-start"
+              onClick={form.useQr}
+              data-testid={`${testId}.useQr`}
+            />
+          )}
+          {form.wrongPayment === null ? null : (
+            <div className="flex flex-col gap-1">
+              <p aria-hidden className="text-small font-semibold text-text">
+                {form.wrongPayment.label}
+              </p>
+              <Segmented
+                label={form.wrongPayment.label}
+                options={form.wrongPayment.options}
+                value={form.wrongPayment.value}
+                onChange={form.wrongPayment.onChange}
+                testId={`${testId}.wrongPayment`}
+              />
+            </div>
+          )}
           {form.changeLine === null ? null : (
             <p className="text-small text-text-muted" data-testid={`${testId}.change`}>
               {form.changeLine}
@@ -2560,6 +2712,19 @@ export function DownPaymentDialog({
           )}
         </form>
       </StepDialog>
+      {qris.open !== null && form.qrisPort !== undefined ? (
+        <QrisDialog
+          open={qris.open}
+          port={form.qrisPort}
+          canSimulate={form.canSimulate}
+          onPaid={qris.paid}
+          onRenew={qris.renew}
+          onTakeByHand={qris.takeByHand}
+          onCancel={qris.cancelOpen}
+          onClose={qris.close}
+          testId={`${testId}.qris`}
+        />
+      ) : null}
       {leave.confirm}
     </>
   );
@@ -2567,9 +2732,9 @@ export function DownPaymentDialog({
 
 // ── print ───────────────────────────────────────────────────────────────────────────────────
 
-const SLIP_KEY: Readonly<Record<SlipKind, { title: RepairKey; about: RepairKey }>> = {
-  intake: { title: 'repair.print.intake', about: 'repair.print.intakeAbout' },
-  handover: { title: 'repair.print.handover', about: 'repair.print.handoverAbout' },
+const SLIP_KEY: Readonly<Record<SlipKind, RepairKey>> = {
+  intake: 'repair.print.intake',
+  handover: 'repair.print.handover',
 };
 
 /**
@@ -2609,14 +2774,37 @@ export function PrintDialog({
   const missing = listed && printers.chosen !== null && printer === null;
   // Nothing installed at all: there is nothing to pick here, so the dialog says what to do instead.
   const noneInstalled = listed && printers.printers.length === 0;
+  // The paper comes out by itself once the printer is ready, so closing leads, not another print.
+  const waiting = problem === 'waiting';
   const shownProblem =
     problem ?? (unpicked && !noneInstalled ? 'noPrinter' : missing ? 'printerMissing' : null);
 
+  // A printer can take a while to answer, so the dialog may be closed first: how it went is then
+  // said as a toast, and whatever step is open by now stays open.
+  const say = useToast();
+  const open = useLive();
+
   const print = (): void => {
+    const output = (): Promise<SlipOutcome> =>
+      outputSlip(runtime, printing, ticket, slip, papers, 'print').catch((error: unknown) => {
+        if (!open.current) {
+          const reason = error instanceof PrinterProblem ? error.reason : 'failed';
+          say?.({
+            message: tn(
+              reason === 'waiting' ? 'repair.print.waitingNote' : PRINTER_PROBLEM_KEY[reason],
+            ),
+            tone: 'neutral',
+            long: true,
+          });
+        }
+        throw error;
+      });
     void runner
-      .run(() => catchProblem(outputSlip(runtime, printing, ticket, slip, papers, 'print')))
+      .run(() => catchProblem(output()))
       .then((outcome) => {
-        if (outcome === 'unconfirmed') setAsking(true);
+        if (!open.current) {
+          if (outcome === 'done') say?.({ message: tn('repair.done.printed') });
+        } else if (outcome === 'unconfirmed') setAsking(true);
         else if (outcome === 'done') onDone();
       });
   };
@@ -2640,18 +2828,35 @@ export function PrintDialog({
         size="sm"
         testId={testId}
         footer={
-          <>
-            <CancelButton onClick={onClose} />
-            <Button
-              label={tn('repair.print.print')}
-              icon={Printer}
-              variant="primary"
-              onClick={print}
-              busy={runner.busy}
-              disabled={unpicked}
-              data-testid={`${testId}.submit`}
-            />
-          </>
+          waiting ? (
+            <>
+              <Button
+                label={tn('repair.print.again')}
+                variant="text"
+                onClick={print}
+                data-testid={`${testId}.again`}
+              />
+              <Button
+                label={t('core.action.close')}
+                variant="primary"
+                onClick={onClose}
+                data-testid={`${testId}.close`}
+              />
+            </>
+          ) : (
+            <>
+              <CancelButton onClick={onClose} />
+              <Button
+                label={tn('repair.print.print')}
+                icon={Printer}
+                variant="primary"
+                onClick={print}
+                busy={runner.busy}
+                disabled={unpicked}
+                data-testid={`${testId}.submit`}
+              />
+            </>
+          )
         }
       >
         <div className="flex flex-col gap-4">
@@ -2659,18 +2864,19 @@ export function PrintDialog({
             {slips.length > 1 ? (
               <Segmented
                 label={tn('repair.print.slip')}
-                options={slips.map((value) => ({ value, label: tn(SLIP_KEY[value].title) }))}
+                options={slips.map((value) => ({ value, label: tn(SLIP_KEY[value]) }))}
                 value={slip}
                 onChange={setSlip}
                 testId={`${testId}.slip`}
               />
             ) : (
-              <p className="text-body font-semibold text-text">{tn(SLIP_KEY[slip].title)}</p>
+              <p className="text-body font-semibold text-text">{tn(SLIP_KEY[slip])}</p>
             )}
-            <p className="mt-2 text-small text-text-muted" data-testid={`${testId}.about`}>
-              {tn(SLIP_KEY[slip].about)}
-              {printed === 0 ? null : <> {tn('repair.print.reprint', { count: printed })}</>}
-            </p>
+            {printed === 0 ? null : (
+              <p className="mt-2 text-small text-text-muted" data-testid={`${testId}.reprint`}>
+                {tn('repair.print.reprint', { count: printed })}
+              </p>
+            )}
             {paper === null ? null : (
               <p className="mt-1 text-small text-text-muted" data-testid={`${testId}.paper`}>
                 {printer === null
@@ -2682,10 +2888,14 @@ export function PrintDialog({
               </p>
             )}
           </div>
-          <PrinterProblemBanner
-            problem={shownProblem}
-            onDismiss={problem === null ? undefined : clearProblem}
-          />
+          {waiting ? (
+            <Banner tone="warning" message={tn('repair.print.waiting')} />
+          ) : (
+            <PrinterProblemBanner
+              problem={shownProblem}
+              onDismiss={problem === null ? undefined : clearProblem}
+            />
+          )}
           {/* No printer yet, or the one picked is gone: picked right here, and kept for next time
               as in Settings, so the customer is not kept waiting on a trip there. */}
           {!(unpicked || missing) || printers.kind !== 'ready' ? null : noneInstalled ? (

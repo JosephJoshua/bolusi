@@ -5,11 +5,8 @@
 // counts and prices against the same nota. Each app only draws it.
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import type { MediaRef, ReadNotaRes } from '@bolusi/schemas';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { itemOwnership, ownershipAllows } from '../inventory/ownership-machine.js';
-import { OWN_GOODS, type ItemRow } from '../inventory/queries.js';
-import { useInventoryRuntime } from '../inventory/runtime.js';
 import {
   useActionRunner,
   useCapture,
@@ -20,7 +17,7 @@ import {
 
 import { MAX_NOTA_PAGES, MAX_ORDER_LINES, buysParts } from './constants.js';
 import { tp } from './i18n.js';
-import { MAX_NOTA_WORD, notaWord } from './nota-match.js';
+import { MAX_NOTA_WORD } from './nota-match.js';
 import {
   chooseNotaOrderItem,
   matchNotaOrder,
@@ -29,12 +26,17 @@ import {
   type NotaOrderItem,
   type NotaOrderLine,
 } from './nota-order.js';
+import { useNotaSources } from './nota-sources.js';
 import type { DraftLine, OrderDraft } from './order-form.js';
 import type { SupplierRow } from './queries.js';
+import {
+  notaEmptyText,
+  notaPoorText,
+  notaRepeat,
+  poorNota,
+  type NotaRepeat,
+} from './receive-form.js';
 import { usePurchasingRuntime } from './runtime.js';
-
-/** Parts the search offers for a nota line; the best is taken, the rest are there to change to. */
-export const NOTA_SEARCH_LIMIT = 8;
 
 /** What the reviewed nota gives the order form. */
 export interface NotaOrderResult {
@@ -56,6 +58,8 @@ export interface NotaOrderFill {
   readonly take: () => void;
   readonly remove: (mediaId: string) => void;
   readonly again: () => void;
+  /** The first page that repeats another; null while none does. */
+  readonly repeat: NotaRepeat | null;
   /** The lines read so far, matched; the person checks each. */
   readonly lines: readonly NotaOrderLine[];
   /** A page is still being read, or its lines matched. */
@@ -82,39 +86,15 @@ export function useNotaOrderOffered(): boolean {
   );
 }
 
-const ofRow = (row: ItemRow): NotaOrderItem => ({ id: row.id, name: row.name, pack: row.pack });
-
-/** Parts to change a nota line to, as the person types: the parts list's own search. */
-export function useNotaPartSearch(): (typed: string) => Promise<readonly NotaOrderItem[]> {
-  const inventory = useInventoryRuntime();
-  return useCallback(
-    async (typed: string) =>
-      typed.trim() === ''
-        ? []
-        : (
-            await inventory.query('listItems', {
-              text: typed,
-              filter: 'active',
-              stockOnly: true,
-              // Titip jual is never ordered: its supplier leaves it at the store.
-              owner: OWN_GOODS,
-              limit: NOTA_SEARCH_LIMIT,
-            })
-          ).rows.map(ofRow),
-    [inventory],
-  );
-}
-
 /**
  * `supplierId` is the order's supplier when it already has one: the nota's lines are then matched
  * by that supplier's own words first.
  */
 export function useNotaOrderFill(supplierId: string | null): NotaOrderFill {
   const runtime = usePurchasingRuntime();
-  const inventory = useInventoryRuntime();
+  const sources = useNotaSources();
   const runner = useActionRunner();
   const { capture } = useCapture(runner);
-  const search = useNotaPartSearch();
   const { capturePhoto, readNota } = runtime;
   const paper = usePaperPages(readNota, (result) => result.reading.lines.length === 0);
   const photos = useRef(new Map<string, MediaRef>());
@@ -122,7 +102,9 @@ export function useNotaOrderFill(supplierId: string | null): NotaOrderFill {
   const [matching, setMatching] = useState(false);
   const [named, setNamed] = useState<Pick<SupplierRow, 'id' | 'name'> | null>(null);
   // The person's own changes, laid again over the match when another page comes in.
-  const [picks, setPicks] = useState<readonly (readonly [string, NotaOrderItem | null])[]>([]);
+  const [picks, setPicks] = useState<
+    readonly (readonly [key: string, item: NotaOrderItem | null, bothCame: boolean])[]
+  >([]);
 
   const read = paper.pages.filter((page) => page.result !== null);
   const readKey = read.map((page) => page.mediaId).join(',');
@@ -144,33 +126,13 @@ export function useNotaOrderFill(supplierId: string | null): NotaOrderFill {
       const suppliers = (await runtime.query('listSuppliers', {})).rows;
       const supplier = supplierId === null ? notaSupplier(results, suppliers) : null;
       const from = supplierId ?? supplier?.id ?? null;
-      const words =
-        from === null
-          ? []
-          : (
-              await runtime.query('supplierWords', {
-                supplierId: from,
-                words: [
-                  ...new Set(
-                    results.flatMap((page) =>
-                      page.reading.lines
-                        .map((line) => notaWord(line.text))
-                        .filter((word) => word !== ''),
-                    ),
-                  ),
-                ],
-              })
-            ).rows;
-      const lines = await matchNotaOrder(results, {
-        words: new Map(words.map((row) => [row.word, row.itemId])),
-        item: async (itemId) => {
-          const row = (await inventory.query('getItem', { itemId })).rows[0];
-          return row === undefined || row.archived || !ownershipAllows(itemOwnership(row), 'buy')
-            ? null
-            : ofRow(row);
-        },
-        search,
-      });
+      const lines = await matchNotaOrder(
+        results,
+        await sources(
+          from,
+          results.flatMap((page) => page.reading.lines.map((line) => line.text)),
+        ),
+      );
       if (!live) return;
       // A line is known by its photo, so taking a page away never renames the others.
       setMatched(
@@ -189,12 +151,12 @@ export function useNotaOrderFill(supplierId: string | null): NotaOrderFill {
       live = false;
     };
     // `pagesRef` follows `readKey`: a new reading, not a stage change, matches again.
-  }, [readKey, supplierId, runtime, inventory, search]);
+  }, [readKey, supplierId, runtime, sources]);
 
   // In the nota's order, as the order's lines are written.
   const inOrder = picks.reduce(
-    (now, [key, item]) =>
-      now.some((line) => line.key === key) ? chooseNotaOrderItem(now, key, item) : now,
+    (now, [key, item, bothCame]) =>
+      now.some((line) => line.key === key) ? chooseNotaOrderItem(now, key, item, bothCame) : now,
     [...matched],
   );
   const ordered = notaOrderLines(inOrder);
@@ -225,12 +187,16 @@ export function useNotaOrderFill(supplierId: string | null): NotaOrderFill {
       setPicks((now) => now.filter(([key]) => !key.startsWith(`${mediaId}:`)));
     },
     again: paper.again,
+    repeat: notaRepeat(paper.pages),
     lines,
     busy: matching || paper.pages.some((page) => page.stage === 'reading'),
     supplier: supplierId === null ? named : null,
-    choose: (key, item) => setPicks((now) => [...now.filter(([at]) => at !== key), [key, item]]),
+    choose: (key, item) => {
+      const bothCame = lines.some((line) => line.key === key && line.repeats);
+      setPicks((now) => [...now.filter(([at]) => at !== key), [key, item, bothCame]]);
+    },
     ready: ordered.length,
-    skipped: lines.length - ordered.length,
+    skipped: lines.filter((line) => !ordered.some((one) => one.itemId === line.item?.id)).length,
     result: () => ({
       lines: ordered,
       supplierId: supplierId === null ? (named?.id ?? null) : null,
@@ -302,8 +268,13 @@ export function notaOrderStatus(fill: Pick<NotaOrderFill, 'pages' | 'again'>): N
   if (has('unavailable')) {
     return { text: tp('purchasing.notaOrder.unavailable'), problem: true, again: fill.again };
   }
-  if (has('empty'))
+  const stages = fill.pages.map((page) => page.stage);
+  const empty = notaEmptyText(stages);
+  if (empty === null && has('empty')) {
     return { text: tp('purchasing.receive.nota.empty'), problem: true, again: null };
+  }
+  const retake = [empty, notaPoorText(fill.pages.map(poorNota))].filter((one) => one !== null);
+  if (retake.length > 0) return { text: retake.join(' '), problem: true, again: null };
   return { text: null, problem: false, again: null };
 }
 
@@ -312,8 +283,10 @@ export function notaOrderLineName(line: NotaOrderLine): string {
   return line.item?.name ?? line.text;
 }
 
-/** Under a line with a part: the nota's words and how many it says came. */
+/** Under a line with a part: the nota's words and how many pieces it says came. */
 export function notaOrderLineSaid(line: NotaOrderLine): string {
+  // A count of packs is no count of pieces.
+  if (line.packs) return tp('purchasing.receive.nota.lineOnNota', { text: line.text });
   return tp('purchasing.notaOrder.lineQty', { text: line.text, qty: line.qty });
 }
 
@@ -328,6 +301,9 @@ export function notaOrderLineMissing(line: NotaOrderLine): string | null {
 /** Why a line with a part still wants a look; null when it needs none. */
 export function notaOrderLineWhy(line: NotaOrderLine): string | null {
   if (!line.check || line.item === null) return null;
+  if (line.repeats) return tp('purchasing.receive.nota.whyRepeats');
+  // An order holds no price: the pieces are typed on it, and the price as the goods are received.
+  if (line.packs) return tp('purchasing.notaOrder.whyPack');
   return tp(
     line.unclear ? 'purchasing.receive.nota.whyUnclear' : 'purchasing.receive.nota.whyLoose',
   );

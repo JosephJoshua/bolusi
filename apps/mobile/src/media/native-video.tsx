@@ -17,8 +17,10 @@ const CODEC = Platform.OS === 'ios' ? ({ codec: 'avc1' } as const) : {};
 
 function Recorder({
   publish,
+  failed,
 }: {
   readonly publish: (recorder: VideoRecorderPort | null) => void;
+  readonly failed: () => void;
 }): React.JSX.Element {
   const view = useRef<CameraView | null>(null);
   useEffect(() => () => publish(null), [publish]);
@@ -48,7 +50,7 @@ function Recorder({
           stop: () => instance.stopRecording(),
         });
       }}
-      onMountError={() => publish(null)}
+      onMountError={failed}
     />
   );
 }
@@ -67,7 +69,7 @@ export function createExpoVideoPlatform(): VideoPlatform {
       if (!camera.granted) return false;
       return (await Camera.requestMicrophonePermissionsAsync()).granted;
     },
-    renderPreview: (publish) => <Recorder publish={publish} />,
+    renderPreview: (publish, failed) => <Recorder publish={publish} failed={failed} />,
     renderPlayer: (uri) => <Player uri={uri} />,
     discard(uri) {
       try {

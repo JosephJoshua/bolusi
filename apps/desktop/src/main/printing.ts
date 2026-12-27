@@ -14,6 +14,8 @@ import { sendRaw } from './raw-print.js';
 // A slip is a few kilobytes of text, or a page with a logo and a signature; anything far past
 // that is not a slip.
 const MAX_RAW_BYTES = 2 * 1024 * 1024;
+/** A drawer's pulse is a few bytes. */
+const MAX_DRAWER_BYTES = 64;
 const MAX_HTML_CHARS = 16 * 1024 * 1024;
 const MAX_JOB_NAME = 200;
 const MAX_PAPER_JSON = 1024;
@@ -51,12 +53,8 @@ function paperSizeOf(value: unknown): { widthMm: number; heightMm: number } | nu
   return ok(widthMm) && ok(heightMm) ? { widthMm, heightMm } : null;
 }
 
-/** Draws the page in a window nobody sees, with scripts off, and prints it on `printer`. */
-async function printPage(
-  html: string,
-  printer: string,
-  size: { widthMm: number; heightMm: number },
-): Promise<PrintResult> {
+/** Draws the page in a window nobody sees, with scripts off, and hands it to `use`. */
+async function withPage<T>(html: string, use: (page: WebContents) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'bolusi-page-'));
   const window = new BrowserWindow({
     show: false,
@@ -74,28 +72,53 @@ async function printPage(
     const file = join(dir, 'page.html');
     await writeFile(file, html, 'utf8');
     await window.loadFile(file);
-    return await new Promise<PrintResult>((resolve) => {
-      // A driver that never answers leaves the job for lost rather than the counter waiting.
-      const timer = setTimeout(() => resolve({ ok: false, problem: 'failed' }), PAGE_TIMEOUT_MS);
-      window.webContents.print(
-        {
-          silent: true,
-          deviceName: printer,
-          printBackground: true,
-          // Microns. The page's own @page rule sets the margins.
-          pageSize: { width: size.widthMm * 1000, height: size.heightMm * 1000 },
-        },
-        (success, reason) => {
-          clearTimeout(timer);
-          if (!success) console.warn('page print:', reason);
-          resolve(success ? { ok: true } : { ok: false, problem: 'failed' });
-        },
-      );
-    });
+    return await use(window.webContents);
   } finally {
     window.destroy();
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
+}
+
+/** Prints the page on `printer`. */
+function printPage(
+  html: string,
+  printer: string,
+  size: { widthMm: number; heightMm: number },
+): Promise<PrintResult> {
+  return withPage(
+    html,
+    (page) =>
+      new Promise<PrintResult>((resolve) => {
+        // A driver that never answers leaves the job for lost rather than the counter waiting.
+        const timer = setTimeout(() => resolve({ ok: false, problem: 'failed' }), PAGE_TIMEOUT_MS);
+        page.print(
+          {
+            silent: true,
+            deviceName: printer,
+            printBackground: true,
+            // Microns. The page's own @page rule sets the margins.
+            pageSize: { width: size.widthMm * 1000, height: size.heightMm * 1000 },
+          },
+          (success, reason) => {
+            clearTimeout(timer);
+            if (!success) console.warn('page print:', reason);
+            resolve(success ? { ok: true } : { ok: false, problem: 'failed' });
+          },
+        );
+      }),
+  );
+}
+
+/** The page as a PDF's bytes; the counter page saves them itself. */
+function pagePdf(html: string, size: { widthMm: number; heightMm: number }): Promise<Uint8Array> {
+  return withPage(html, (page) =>
+    page.printToPDF({
+      printBackground: true,
+      preferCSSPageSize: true,
+      // Inches.
+      pageSize: { width: size.widthMm / 25.4, height: size.heightMm / 25.4 },
+    }),
+  );
 }
 
 export interface Printing {
@@ -170,6 +193,10 @@ export function registerPrinting(
     if (typeof on !== 'boolean') throw new Error('printers:opens-drawer: bad value');
     await settings.update({ opensDrawer: on });
   });
+  handle('printers:receipt-prints-alone', async (_event, on) => {
+    if (typeof on !== 'boolean') throw new Error('printers:receipt-prints-alone: bad value');
+    await settings.update({ receiptPrintsAlone: on });
+  });
   // A sale receipt as ESC/POS, on the receipt printer: never the slip printer, which would print
   // the commands as text.
   handle('printers:receipt', async (event, bytes, jobName): Promise<PrintResult> => {
@@ -180,6 +207,16 @@ export function registerPrinting(
       const to = await target(event.sender, settings, 'receiptPrinter');
       if ('problem' in to) return { ok: false, problem: to.problem };
       return sendRaw(to.name, bytes, jobNameOf(jobName));
+    });
+  });
+  handle('printers:drawer', async (event, bytes, jobName): Promise<PrintResult> => {
+    if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_DRAWER_BYTES) {
+      throw new Error('printers:drawer: bad job');
+    }
+    return job(async () => {
+      const to = await target(event.sender, settings, 'receiptPrinter');
+      if ('problem' in to) return { ok: false, problem: to.problem };
+      return sendRaw(to.name, bytes, jobNameOf(jobName), { keepWaiting: false });
     });
   });
   handle('printers:raw', async (event, bytes, jobName): Promise<PrintResult> => {
@@ -202,6 +239,13 @@ export function registerPrinting(
       if ('problem' in to) return { ok: false, problem: to.problem };
       return printPage(html, to.name, size);
     });
+  });
+  handle('printers:pdf', async (_event, html, paper): Promise<Uint8Array> => {
+    const size = paperSizeOf(paper);
+    if (typeof html !== 'string' || html.length > MAX_HTML_CHARS || size === null) {
+      throw new Error('printers:pdf: bad page');
+    }
+    return pagePdf(html, size);
   });
   return { busy: () => printing > 0 };
 }

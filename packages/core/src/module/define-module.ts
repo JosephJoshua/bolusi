@@ -195,7 +195,8 @@ export interface OperationDeclaration<DB> {
    * May be written into another store the author works at, from a device of their own store (a
    * store visit, owner decision 2026-12-09): the decisions an owner makes from one phone for all
    * their stores. Everything else belongs to the store's own devices (numbers, drawers, printers),
-   * so the server refuses it from any other store's device and a visiting runtime never appends it.
+   * so the server refuses it from any other store's device and a visiting runtime never appends it,
+   * but for the decision such a type leads (`unit`, an approval's).
    */
   readonly anyStore?: true;
   /**
@@ -225,6 +226,12 @@ export interface OperationDeclaration<DB> {
    * have different readers is written as separate op types, one per reader.
    */
   readonly read: string | null;
+  /**
+   * The permission needed to open the photos and files ops of this type name, where that is
+   * narrower than seeing the op: a supplier's nota shows buy prices, though whoever counts the
+   * delivery in sees the order it belongs to. Absent: `read`.
+   */
+  readonly mediaRead?: string;
   /**
    * The kind of record every op of this type is about (`repair_ticket`, `note`, …). Fixed per type:
    * the projection engine re-folds a record by its entity type and id, so an op claiming another
@@ -330,11 +337,6 @@ export interface ModuleManifest<DB> {
    * store-scoped op of this module written in any other kind of store; every kind when absent.
    */
   readonly places?: readonly StoreKind[];
-  /**
-   * Permissions a store visit still offers though their own ops are the store's (the decisions an
-   * approval makes on another's behalf): a visiting owner answers those requests in place.
-   */
-  readonly decides?: readonly string[];
 }
 
 /**

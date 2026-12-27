@@ -10,9 +10,9 @@
 import { useCoachTarget } from '../coach.js';
 import type { ReactNode } from 'react';
 import { Text } from '../text.js';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { color, size, space, type } from '../tokens.js';
+import { color, size, space, touch, type } from '../tokens.js';
 import { useViewport } from '../viewport.js';
 
 /**
@@ -39,6 +39,10 @@ export interface FactProps {
   readonly label: string;
   readonly value: string;
   readonly action?: ReactNode;
+  /** The value stands for a record: it reads as a link, and pressing it opens the record. */
+  readonly opens?:
+    | { readonly label: string; readonly onPress: () => void; readonly testID?: string | undefined }
+    | undefined;
   readonly wide?: boolean | undefined;
   /** Drawn under the value, e.g. a note that belongs to this fact. */
   readonly children?: ReactNode;
@@ -60,12 +64,15 @@ const styles = StyleSheet.create({
   // A wide fact has no column gap to keep: the TextButton's padding hangs past the edge instead.
   labelActionWide: { marginRight: -space.sm },
   value: { ...type.bodySm, fontWeight: '600', color: color.text, flexShrink: 1 },
+  link: { color: color.primary },
+  opens: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: touch.min },
 });
 
 export function Fact({
   label,
   value,
   action,
+  opens,
   wide = false,
   children,
   testID,
@@ -84,9 +91,23 @@ export function Fact({
           <View style={[styles.labelAction, whole ? styles.labelActionWide : null]}>{action}</View>
         </View>
       )}
-      <Text style={styles.value} testID={testID} selectable>
-        {value}
-      </Text>
+      {opens === undefined ? (
+        <Text style={styles.value} testID={testID} selectable>
+          {value}
+        </Text>
+      ) : (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={opens.label}
+          onPress={opens.onPress}
+          style={styles.opens}
+          testID={opens.testID}
+        >
+          <Text style={[styles.value, styles.link]} testID={testID}>
+            {value}
+          </Text>
+        </Pressable>
+      )}
       {children}
     </View>
   );

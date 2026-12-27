@@ -27,7 +27,8 @@ import {
 } from '@bolusi/schemas';
 import { sql, type RawBuilder } from 'kysely';
 
-import { deviceReadSet, personalDeviceReadSet, personExtraReadSet } from './read-set.js';
+import { storePeople } from '../identity/bundle.js';
+import { deviceReadSet, ownerLeft, personalDeviceReadSet, personExtraReadSet } from './read-set.js';
 
 /** The token-authenticated device pulling (api/00 §3; store null = system/tenant-scoped device). */
 export interface PullIdentity {
@@ -267,6 +268,16 @@ export async function runPull(
       storeId: identity.storeId,
       personalUserId: device?.personalUserId ?? null,
     };
+    // The cursor stays where it is, so if they come back the phone goes on from there.
+    if (pulling !== undefined && (await ownerLeft(db, identity.tenantId, readDevice))) {
+      return {
+        ops: [],
+        nextCursor: request.cursor,
+        hasMore: false,
+        serverTime: deps.now(),
+        readSet: [],
+      };
+    }
     const person = pulling?.personUserId;
     const visit = person === undefined ? undefined : pulling?.visitStoreId;
     const storeId = visit ?? identity.storeId;
@@ -413,6 +424,11 @@ export async function runPull(
       serverTime: deps.now(),
       readSet: [...readSet],
     };
+
+    // The device visiting knows its own store's people only; the visit names the others.
+    if (visit !== undefined && request.cursor === 0) {
+      response.people = await storePeople(db, identity.tenantId, visit);
+    }
 
     // The device's own pull carries back its held changes the owner decided against.
     if (pulling !== undefined && person === undefined && backfill === undefined) {

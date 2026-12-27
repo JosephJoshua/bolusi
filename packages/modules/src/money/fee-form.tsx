@@ -1,11 +1,12 @@
-// "Potongan bank" on a QRIS or card machine's form ("Metode pembayaran"), shared by the phone and the
+// "Biaya bank" on a QRIS or card machine's form ("Metode pembayaran"), shared by the phone and the
 // PC: a QRIS takes one of the official fees by the size of the business, or one typed; a card
-// machine's is typed. Changed, it asks from which day it counts. Only for whoever keeps the fees:
-// the server counts them every night (bank-fees.ts).
+// machine's is typed. The day it counts from is always shown and may be corrected on its own. Only for
+// whoever keeps the fees: the server counts them every night (bank-fees.ts).
 import { formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { dayOf, dayStart } from '../screen-kit/days.js';
+import { useTick } from '../screen-kit/tick.js';
 import { hundredthsFromText, hundredthsText } from '../shared/percent.js';
 
 import {
@@ -14,6 +15,7 @@ import {
   QRIS_FEES,
   feeOn,
   feeStartDays,
+  sameFee,
   type Fee,
   type MethodFee,
 } from './bank-fees.js';
@@ -31,14 +33,11 @@ export function feeChoiceLabel(choice: FeeChoice): string {
   return tm(choice === 'micro' ? 'money.fee.micro' : 'money.fee.regular', { percent });
 }
 
-const same = (a: Fee, b: Fee): boolean =>
-  a.percent === b.percent && (a.percent === 0 || a.freeUpTo === b.freeUpTo);
-
 function choiceOf(kind: PaymentAccountKind, fee: Fee): FeeChoice {
   if (fee.percent === 0) return 'none';
   if (kind !== 'qris') return 'own';
-  if (same(fee, QRIS_FEES.micro)) return 'micro';
-  return same(fee, QRIS_FEES.regular) ? 'regular' : 'own';
+  if (sameFee(fee, QRIS_FEES.micro)) return 'micro';
+  return sameFee(fee, QRIS_FEES.regular) ? 'regular' : 'own';
 }
 
 /** The fees that count now, by method; empty for whoever does not keep them. */
@@ -53,10 +52,10 @@ export function useMethodFees(nonce = 0): ReadonlyMap<string, MethodFee> | null 
   return new Map(fees.data.map((fee) => [fee.accountId, fee]));
 }
 
-/** A method's fee in the list: "Potongan 0,7%", or that none is set yet. Null where none applies. */
+/** A method's fee in the list: "Biaya bank 0,7%", or that none is set yet. Null where none applies. */
 export function feeSummary(
   account: { readonly id: string; readonly kind: PaymentAccountKind; readonly active: boolean },
-  fees: ReadonlyMap<string, MethodFee> | null,
+  fees: ReadonlyMap<string, Fee> | null,
 ): string | null {
   if (fees === null || !account.active || !FEE_KINDS.includes(account.kind)) return null;
   const fee = fees.get(account.id);
@@ -86,7 +85,8 @@ export interface FeeForm {
   /** What the fee takes, with an example in rupiah; null until there is one. */
   readonly explained: string | null;
   readonly dirty: boolean;
-  readonly from: {
+  /** The day it counts from: a saved fee's own, today for a new one. Null until a fee is picked. */
+  readonly from: null | {
     readonly value: number;
     readonly set: (at: number) => void;
     readonly now: number;
@@ -114,9 +114,10 @@ export function useFeeForm(
   const [picked, setPicked] = useState<FeeChoice | null>(null);
   const [percentTyped, setPercent] = useState<string | null>(null);
   const [freeTyped, setFreeUpTo] = useState<string | null>(null);
-  const [now] = useState(() => Date.now());
+  useTick(60_000);
+  const now = Date.now();
   const today = dayOf(now);
-  const [from, setFrom] = useState(today);
+  const [fromPicked, setFrom] = useState<string | null>(null);
 
   const shown =
     fees !== null &&
@@ -140,8 +141,9 @@ export function useFeeForm(
           : typedPercent === null || typedPercent === 0
             ? null
             : { percent: typedPercent, freeUpTo: asksFreeUpTo ? Number(freeUpTo || '0') : 0 };
-  const dirty =
-    shown && (fee === null ? choice !== null : saved === undefined || !same(fee, saved));
+  const kept = saved !== undefined && fee !== null && sameFee(fee, saved);
+  const from = fromPicked ?? (kept ? saved.fromDay : today);
+  const dirty = shown && choice !== null && !(kept && from === saved.fromDay);
   const valid = !shown || !dirty || fee !== null;
 
   let explained: string | null = null;
@@ -171,12 +173,15 @@ export function useFeeForm(
     asksFreeUpTo,
     explained,
     dirty,
-    from: {
-      value: dayStart(from),
-      set: (at) => setFrom(dayOf(at)),
-      now,
-      min: dayStart(feeStartDays(today).first),
-    },
+    from:
+      choice === null
+        ? null
+        : {
+            value: dayStart(from),
+            set: (at) => setFrom(dayOf(at)),
+            now,
+            min: dayStart(feeStartDays(today).first),
+          },
     valid,
     save: async (id) => {
       if (!dirty || fee === null) return;

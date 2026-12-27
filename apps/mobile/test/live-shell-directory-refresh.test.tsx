@@ -31,16 +31,22 @@ vi.mock('expo-location', () => ({
 
 import * as SecureStore from 'expo-secure-store';
 
+import { sql } from 'kysely';
+
 import { __resetHardwareBack } from './doubles/react-native.js';
 import {
   bootFixture,
   closeClientDb,
   enrolledDevice,
+  fireOn,
+  homeShown,
   mountRoot,
   SECOND_USER_ID,
   seedDirectory,
   seedTwoUsers,
   settle,
+  submitPin,
+  TEST_PIN,
   waitUntil,
   type Fixture,
 } from './live-shell-support.js';
@@ -95,4 +101,45 @@ test('a colleague brought by a bundle refresh shows on the switcher without a re
   await settle();
 
   expect(screen.query(`switcher-user-${SECOND_USER_ID}`)).not.toBeNull();
+});
+
+test('someone deactivated elsewhere while signed in here is signed out by the next refresh', async () => {
+  let onBundleRefreshed: (() => void | Promise<void>) | undefined;
+  fixture = await bootFixture();
+  await enrolledDevice(fixture);
+  await seedTwoUsers(fixture);
+  const screen = await mountRoot(fixture, {
+    createSync: (_booted, refresh) => {
+      onBundleRefreshed = refresh;
+      return null;
+    },
+  });
+  const { userId } = fixture;
+  await waitUntil(() => screen.query(`switcher-user-${userId}`) !== null);
+  fireOn(screen, `switcher-user-${userId}`);
+  await settle();
+  expect(await submitPin(screen, TEST_PIN)).toBe(true);
+  expect(homeShown(screen)).toBe(true);
+
+  // A colleague leaving changes nothing for whoever is signed in.
+  const leave = (id: string) =>
+    sql`UPDATE users_directory SET status = 'deactivated' WHERE id = ${id}`.execute(
+      fixture!.app.db.db,
+    );
+  await leave(SECOND_USER_ID);
+  await onBundleRefreshed?.();
+  await settle();
+  expect(homeShown(screen)).toBe(true);
+
+  await leave(userId);
+  await onBundleRefreshed?.();
+  await settle();
+  // Signed out for good, not only hidden: the session is ended in the log and the picker shows.
+  expect(screen.query('switcher-screen')).not.toBeNull();
+  expect(screen.query('switcher-lock-banner')).not.toBeNull();
+  expect(screen.query(`switcher-user-${userId}`)).toBeNull();
+  const open = await sql<{ n: number }>`
+    SELECT COUNT(*) AS n FROM auth_sessions WHERE user_id = ${userId} AND ended_at IS NULL
+  `.execute(fixture.app.db.db);
+  expect(Number(open.rows[0]!.n)).toBe(0);
 });

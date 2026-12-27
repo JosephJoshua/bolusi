@@ -167,3 +167,50 @@ test('one card at a time: what else was asked is said, also where its person is 
   expect(await both({ who: 'Budi' })).toContain('Tugas lainnya belum saya siapkan');
   expect(await both({ text: 'Mohon bersihkan etalase.' })).toContain('Tugas lainnya belum');
 });
+
+test('work of another kind asked in the same breath is said, by what tells it apart', async () => {
+  await colleague('Ani');
+  model.script.push([
+    ['draft_task', { who: 'Ani', text: 'Tolong hitung stok LCD.', corrects: false }],
+    ['draft_cost', { amountRp: 20_000, reason: 'Beli galon', corrects: false }],
+    [
+      'draft_reminder',
+      { title: 'Cek kas', when: 'daily', question: 'Berapa kas?', corrects: false },
+    ],
+  ]);
+  const { body } = await askIn(
+    h,
+    shop.device.token,
+    shop.manager,
+    'suruh Ani, catat galon, ingatkan',
+  );
+  expect(body.drafts).toHaveLength(1);
+  expect(body.answer).toContain(
+    'Biaya "Beli galon" dan pengingat "Cek kas" belum saya siapkan. Minta setelah yang ini.',
+  );
+
+  // Two of a kind that share a word are still two; one filled in twice is one.
+  const costs = async (...asked: [string, number][]) => {
+    model.script.push(
+      asked.map(([reason, amount]) => [
+        'draft_cost',
+        { amountRp: amount, reason, corrects: false },
+      ]),
+    );
+    const words = asked.map(([reason, amount]) => `${reason} ${String(amount)}`).join(', ');
+    return (await askIn(h, shop.device.token, shop.manager, `catat ${words}`)).body.answer;
+  };
+  expect(await costs(['Listrik Sorong', 200_000], ['Listrik Manokwari', 300_000])).toContain(
+    'Biaya "Listrik Manokwari" belum saya siapkan',
+  );
+  expect(await costs(['Es', 5_000], ['Es', 5_000])).not.toContain('belum saya siapkan');
+});
+
+test('a cost of an earlier day is prepared for today, and says so', async () => {
+  const said = async (question: string) => {
+    model.script.push([['draft_cost', { amountRp: 20_000, reason: 'Galon', corrects: false }]]);
+    return (await askIn(h, shop.device.token, shop.manager, question)).body.answer;
+  };
+  expect(await said('catat galon kemaren 20 ribu')).toContain('dicatat dengan tanggal hari ini');
+  expect(await said('catat galon 20 ribu')).not.toContain('tanggal hari ini');
+});

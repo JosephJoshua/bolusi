@@ -143,6 +143,35 @@ export class RealtimeController {
     this.#connected = false;
   }
 
+  /**
+   * The server answered again after it could not be reached: connect now rather than at the end of a
+   * backoff that grew while the line was dead. An open WS is replaced too, since it has no heartbeat
+   * and may have died with the line unnoticed; an open SSE leg is left to its watchdog.
+   */
+  reconnect(): void {
+    if (!this.#started || this.#stopped) return;
+    if (this.#connected && this.#rung === 'sse') return;
+    if (this.#primaryConn !== null && !this.#primaryConn.opened) return;
+    this.#closeHandle(this.#primaryHandle);
+    this.#closeHandle(this.#recoveryHandle);
+    this.#clearWatchdog(this.#primaryConn);
+    this.#clearWatchdog(this.#recoveryConn);
+    this.#primaryConn = null;
+    this.#primaryHandle = null;
+    this.#recoveryConn = null;
+    this.#recoveryHandle = null;
+    this.#clearWsRetryTimer();
+    this.#connected = false;
+    this.#backoffAttempt = 0;
+    this.#wsConnectFailures = 0;
+    this.#sseConnectFailures = 0;
+    if (this.#rung !== this.#topRung()) {
+      this.#rung = this.#topRung();
+      this.#notifyRungChange();
+    }
+    this.#connectPrimary();
+  }
+
   // ── connection management ────────────────────────────────────────────────────────────────────
 
   #connectPrimary(): void {

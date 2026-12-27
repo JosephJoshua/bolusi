@@ -43,6 +43,7 @@ export function WarrantiesSurface({
       chrome={chrome}
       title={tsales('sales.warranty.title')}
       help={tsales('sales.warranty.hint')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onClose)}
       overlay={discard.overlay}
       notice={note}

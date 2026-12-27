@@ -3,10 +3,10 @@
 // Said on the screen, one at a time, until the person has read it. A refused message in a chat they
 // see says so on its own line (view.ts).
 import { t } from '@bolusi/i18n';
-import type { ChatChange, ChatRefusal } from '@bolusi/schemas';
+import { CHAT_TOPS_MAX, type ChatChange, type ChatRefusal } from '@bolusi/schemas';
 
 import type { ChatState } from './state.js';
-import { conversationsOf } from './view.js';
+import { conversationsOf, heldMessage } from './view.js';
 import { conversationTitle, refusalText, saidOf, type ChatNames } from './words.js';
 
 export interface ChatRefusedNotice {
@@ -15,10 +15,12 @@ export interface ChatRefusedNotice {
   /** The chat it is about, where the device knows it. */
   readonly conversationId: string | null;
   readonly text: string;
+  /** The words the person wrote, whole, for them to copy before this is gone; null when none. */
+  readonly copy: string | null;
 }
 
 /** The longest stretch of a message a notice quotes. */
-const QUOTE_MAX = 24;
+const QUOTE_MAX = 60;
 
 function quoted(text: string): string {
   const line = text.replace(/\s+/g, ' ').trim();
@@ -36,18 +38,26 @@ function noticeOf(
   names: ChatNames,
   change: ChatChange,
   refused: ChatRefusal,
-): Omit<ChatRefusedNotice, 'changeId'> | null {
+  title: string | null,
+): Omit<ChatRefusedNotice, 'changeId' | 'copy'> | null {
   const conversations = conversationsOf(state);
   const person = (userId: string): string => names.person(userId) ?? '…';
   const titleOf = (id: string): string => {
     const conversation = conversations.get(id);
-    return conversation === undefined ? '…' : conversationTitle(conversation, state.userId, names);
+    return conversation === undefined
+      ? (title ?? '…')
+      : conversationTitle(conversation, state.userId, names);
   };
-  const reason = refusalText(refused);
-  const about = (conversationId: string, what: string) => ({
+  const about = (
+    conversationId: string | null,
+    what: string,
+    reason: string = refusalText(refused),
+  ) => ({
     conversationId,
     text: `${what} ${reason}`,
   });
+  // Of a message named by the change, not of one that was answered.
+  const goneText = refusalText(refused === 'notFound' ? 'deleted' : refused);
   switch (change.type) {
     case 'message.edit':
     case 'message.delete': {
@@ -67,6 +77,7 @@ function noticeOf(
                 message.media.some((item) => item.kind === 'video'),
                 file?.kind === 'file' ? file.name : null,
                 message.card,
+                message.location !== null,
               );
       const what =
         change.type === 'message.edit'
@@ -76,7 +87,7 @@ function noticeOf(
             : t('auth.chat.notDone.delete', { text: quoted(said) });
       return {
         conversationId: message?.conversationId ?? null,
-        text: `${what} ${refused === 'notFound' ? t('auth.chat.refused.deleted') : reason}`,
+        text: `${what} ${goneText}`,
       };
     }
     case 'group.create':
@@ -101,10 +112,30 @@ function noticeOf(
               title: titleOf(change.conversationId),
             }),
       );
+    case 'members.admin': {
+      const title = titleOf(change.conversationId);
+      const mayChange = conversations
+        .get(change.conversationId)
+        ?.members.some((member) => member.userId === state.userId && member.admin);
+      // An admin still, so they may: this was the group's last one, another having gone meanwhile.
+      if (refused === 'notAllowed' && !change.admin && mayChange === true) {
+        return about(
+          change.conversationId,
+          change.userId === state.userId
+            ? t('auth.chat.notDone.stillAdmin', { title })
+            : t('auth.chat.notDone.admin', { name: person(change.userId), title }),
+          t('auth.chat.notDone.lastAdmin'),
+        );
+      }
+      return about(
+        change.conversationId,
+        t('auth.chat.notDone.admin', { name: person(change.userId), title }),
+      );
+    }
     case 'direct.open':
       return {
         conversationId: null,
-        text: `${t('auth.chat.notDone.open', { name: person(change.peerId) })} ${reason}`,
+        text: `${t('auth.chat.notDone.open', { name: person(change.peerId) })} ${refusalText(refused)}`,
       };
     case 'message.send': {
       if (conversations.has(change.conversationId)) return null;
@@ -116,16 +147,43 @@ function noticeOf(
         change.media.some((item) => item.kind === 'video'),
         file?.kind === 'file' ? file.name : null,
         change.card === null ? null : { ...change.card, storeId: null },
+        change.location !== null,
       );
       return {
         conversationId: change.conversationId,
-        text: t('auth.chat.notDone.send', { text: quoted(said) }),
+        text:
+          title === null
+            ? t('auth.chat.notDone.sendPlain', { text: quoted(said) })
+            : t('auth.chat.notDone.send', { text: quoted(said), title }),
       };
     }
+    case 'task.set': {
+      const message = heldMessage(state, change.messageId);
+      const task = message?.task ?? null;
+      return about(
+        message?.conversationId ?? null,
+        t('auth.chat.notDone.task', { name: person(change.assigneeId) }),
+        // Someone else was first: one message is one task, theirs to change.
+        refused === 'notAllowed' && task !== null && task.createdBy !== state.userId
+          ? t('auth.chat.notDone.taskTaken', { name: person(task.createdBy) })
+          : goneText,
+      );
+    }
+    // Another device of the person's filled the last place meanwhile.
+    case 'top':
+      return {
+        conversationId: change.conversationId,
+        text: t('auth.chat.notDone.top', {
+          title: titleOf(change.conversationId),
+          count: CHAT_TOPS_MAX,
+        }),
+      };
     // Nobody needs to know these were refused: they leave the outbox by themselves (state.ts).
     case 'message.ack':
     case 'message.react':
-    case 'task.set':
+    case 'message.pin':
+    case 'message.star':
+    case 'unread':
     case 'task.done':
     case 'task.remove':
     case 'mute':
@@ -134,17 +192,60 @@ function noticeOf(
   }
 }
 
-/** The refused changes to tell the person of, oldest first; of one chat only when it is given. */
+/** A sentence that ends in quoted words with a stop of their own takes no second one. */
+const oneStop = (text: string): string => text.replace(/([.!?…]”)\./g, '$1');
+
+/**
+ * The refused changes to tell the person of, oldest first, then the chats that closed for them; of
+ * one chat only when it is given.
+ */
 export function refusedNotices(
   state: ChatState,
   names: ChatNames,
   conversationId?: string,
 ): readonly ChatRefusedNotice[] {
-  return state.outbox.flatMap(({ change, refused }) => {
+  const refusals = state.outbox.flatMap(({ change, refused, title }) => {
     if (refused === null) return [];
-    const notice = noticeOf(state, names, change, refused);
+    const notice = noticeOf(state, names, change, refused, title);
     if (notice === null) return [];
     if (conversationId !== undefined && notice.conversationId !== conversationId) return [];
-    return [{ changeId: change.changeId, ...notice }];
+    const wrote = change.type === 'message.send' || change.type === 'message.edit';
+    const copy = wrote && change.body.trim() !== '' ? change.body : null;
+    return [{ changeId: change.changeId, copy, ...notice, text: oneStop(notice.text) }];
   });
+  const closed = state.closed.flatMap(({ conversationId: id, title, draft, files }) =>
+    conversationId !== undefined && id !== conversationId
+      ? []
+      : [
+          {
+            changeId: id,
+            conversationId: id,
+            copy: draft,
+            text: [
+              title === null
+                ? t('auth.chat.notDone.closedPlain')
+                : t('auth.chat.notDone.closed', { title }),
+              draft === null
+                ? null
+                : oneStop(t('auth.chat.notDone.closedDraft', { text: quoted(draft) })),
+              files === null
+                ? null
+                : t('auth.chat.notDone.closedFiles', {
+                    what: saidOf(
+                      '',
+                      files.photos.length,
+                      false,
+                      files.video !== null,
+                      files.file?.name ?? null,
+                      null,
+                      false,
+                    ),
+                  }),
+            ]
+              .filter((part) => part !== null)
+              .join(' '),
+          },
+        ],
+  );
+  return [...refusals, ...closed];
 }

@@ -51,6 +51,23 @@ const StoredTrace = AskTrace.nullable();
 const StoredFollowUps = z.array(z.string());
 const StoredChoices = z.array(AskChoice);
 const StoredDrafts = z.array(AiDraft);
+/** On the stored work once the person let go of it: kept apart from the work itself. */
+const StoredDrop = z.array(z.object({ dropped: z.literal(true) })).nonempty();
+
+/** An answer's filled-in work, and whether the person let go of it. */
+export function readDrafts(raw: unknown): {
+  readonly drafts: AiDraft[];
+  readonly dropped: boolean;
+} {
+  const dropped = StoredDrop.safeParse(raw).success;
+  // A draft's own shape is strict, so the mark comes off before it is read.
+  const plain = dropped
+    ? (raw as object[]).map((one) =>
+        Object.fromEntries(Object.entries(one).filter(([key]) => key !== 'dropped')),
+      )
+    : raw;
+  return { drafts: StoredDrafts.catch([]).parse(plain), dropped };
+}
 const StoredSummary = SummaryRes.nullable();
 
 function titleOf(question: string): string {
@@ -173,7 +190,7 @@ export async function conversationHistory(
       turnId: row.id,
       photoIds: photos.get(row.id) ?? [],
       files: files.get(row.id) ?? [],
-      drafts: StoredDrafts.catch([]).parse(row.drafts),
+      ...readDrafts(row.drafts),
     });
   }
   return turns;
@@ -196,6 +213,8 @@ export interface NewTurn {
   readonly followUps: readonly string[];
   readonly choices?: readonly AskChoice[];
   readonly drafts: readonly AiDraft[];
+  /** The answers whose work the person let go of with this. */
+  readonly dropped?: readonly string[];
   readonly memory: readonly MemoryChange[];
   /** The stored photos it came with (ask-photos.ts). */
   readonly photoIds?: readonly string[];
@@ -237,6 +256,9 @@ export async function keepTurn(
       .where('id', '=', conversationId)
       .where('userId', '=', turn.keeper.userId)
       .execute();
+  }
+  if (turn.dropped !== undefined && turn.conversationId !== undefined) {
+    await dropDrafts(db, turn.keeper.userId, turn.conversationId, turn.dropped);
   }
   const turnId = uuidv7(turn.now);
   await db
@@ -389,20 +411,19 @@ export async function readConversation(
   const turnIds = rows.map((row) => row.id);
   const photos = await photosOf(db, turnIds);
   const files = await filesOf(db, turnIds);
-  const draftsOf = new Map(
-    rows.map((row) => [row.id, StoredDrafts.catch([]).parse(row.drafts)] as const),
-  );
+  const draftsOf = new Map(rows.map((row) => [row.id, readDrafts(row.drafts)] as const));
   const sent = await sentTasks(
     db,
     person.userId,
-    [...draftsOf].flatMap(([turnId, drafts]) =>
+    [...draftsOf].flatMap(([turnId, { drafts }]) =>
       drafts.some((draft) => draft.kind === 'chat.task') ? [turnId] : [],
     ),
   );
   const turns: ConversationTurn[] = [];
   for (const row of rows) {
     const sources = StoredSources.catch([]).parse(row.sources);
-    const drafts = (draftsOf.get(row.id) ?? [])
+    const filledIn = draftsOf.get(row.id);
+    const drafts = (filledIn?.drafts ?? [])
       .map((draft) => (draft.kind === 'chat.task' ? taskAsSent(draft, row.id, sent) : draft))
       .map((draft) =>
         draft.kind === 'repair.message' ||
@@ -427,6 +448,7 @@ export async function readConversation(
       followUps: hidden ? [] : StoredFollowUps.catch([]).parse(row.followUps),
       ...(choices.length === 0 || hidden ? {} : { choices }),
       ...(drafts.length === 0 || hidden ? {} : { drafts }),
+      ...(filledIn?.dropped === true ? { dropped: [row.id] } : {}),
       ...(!hidden && remembered.has(row.id) ? { remembered: remembered.get(row.id)! } : {}),
       ...(summary === null || hidden ? {} : { summary }),
       helpful: row.helpful,
@@ -476,6 +498,29 @@ export async function rateTurn(
     .where('conversationId', '=', conversationId)
     .executeTakeFirst();
   return Number(updated.numUpdatedRows) > 0;
+}
+
+/**
+ * Lets go of the work these answers of the person's own conversation filled in, so it is not saved
+ * from its card any more. What was saved already stays. The number that held any.
+ */
+export async function dropDrafts(
+  db: TenantDb,
+  userId: string,
+  conversationId: string,
+  turnIds: readonly string[],
+): Promise<number> {
+  if (turnIds.length === 0 || !(await owns(db, userId, conversationId))) return 0;
+  const updated = await db
+    .updateTable('aiTurns')
+    .set({
+      drafts: sql`(SELECT jsonb_agg(one || '{"dropped": true}'::jsonb) FROM jsonb_array_elements(drafts) AS one)`,
+    })
+    .where('conversationId', '=', conversationId)
+    .where('id', 'in', [...turnIds])
+    .where(sql<boolean>`jsonb_array_length(drafts) > 0`)
+    .executeTakeFirst();
+  return Number(updated.numUpdatedRows);
 }
 
 /**

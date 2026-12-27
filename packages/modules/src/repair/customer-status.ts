@@ -20,11 +20,12 @@ import {
   type RepairOutcome,
   type UnrepairableReason,
 } from './constants.js';
-import { customerTicketStatus } from './flows.js';
+import { customerTicketStatus, pricesOpen } from './flows.js';
 import { warrantyUntil, type RecordedRepairType } from './intake-options.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
 import type { RepairDatabase } from './schema.js';
-import { standingOf, stepAllowed } from './machine.js';
+import { readyToCollect, standingOf, stepAllowed } from './machine.js';
+import { notFoundCheck } from './queries.js';
 
 type Db = Kysely<RepairDatabase & MoneyDatabase>;
 
@@ -167,6 +168,7 @@ export async function readCustomerStatus(
     .selectFrom('repairTickets')
     .select([
       'ticketNumber',
+      'customerId',
       'deviceBrand',
       'deviceModel',
       'outcome',
@@ -201,7 +203,7 @@ export async function readCustomerStatus(
   const endsAt = statusPageEndsAt(ticket.outcome === 'repaired' ? repairTypes : [], returnedAt);
   if (endsAt !== null && now > endsAt) return { kind: 'ended' };
 
-  const [events, proposals, settings] = await Promise.all([
+  const [events, proposals, settings, check, claim] = await Promise.all([
     db
       .selectFrom('repairTicketEvents')
       .select(['id', 'kind', 'at', 'detailJson'])
@@ -223,6 +225,25 @@ export async function readCustomerStatus(
       .selectFrom('repairStorePrintSettings')
       .select(['name', 'address', 'phone'])
       .where('storeId', '=', lookup.storeId)
+      .executeTakeFirst(),
+    db
+      .selectFrom('repairTickets as t')
+      .select((eb) => notFoundCheck(eb, lookup.storeId).as('missingSince'))
+      .where('t.id', '=', lookup.ticketId)
+      .executeTakeFirst(),
+    // The same phone, back under this servisan's warranty: the customer's own claim, so its page
+    // shows nothing of anyone else's.
+    db
+      .selectFrom('repairTickets')
+      .select('statusCode')
+      .where('claimOfTicketId', '=', lookup.ticketId)
+      .where('tenantId', '=', lookup.tenantId)
+      .where('storeId', '=', lookup.storeId)
+      .where('customerId', '=', ticket.customerId)
+      .where('location', '=', 'in_store')
+      .where('statusCode', 'is not', null)
+      .orderBy('createdAt', 'desc')
+      .orderBy('id', 'desc')
       .executeTakeFirst(),
   ]);
 
@@ -273,12 +294,22 @@ export async function readCustomerStatus(
       unrepairableReason: ticket.unrepairableReason as UnrepairableReason | null,
     }),
     steps,
+    unrepairableReason: ticket.unrepairableReason as UnrepairableReason | null,
+    warrantyClaim: ticket.claimOfTicketId !== null,
+    contactFirst: readyToCollect(standingOf(ticket)) && check?.missingSince != null,
+    claimCode: ticket.location === 'returned' ? (claim?.statusCode ?? null) : null,
     estimatedReadyAt: numOrNull(ticket.estimatedReadyAt),
     money: {
       total: bill,
       paid: num(ticket.paid ?? 0),
     },
-    pendingPrices: proposals.map((line) => ({
+    pendingPrices: (pricesOpen({
+      outcome: ticket.outcome as RepairOutcome,
+      location: ticket.location as DeviceLocation,
+    })
+      ? proposals
+      : []
+    ).map((line) => ({
       lineId: line.id,
       description: line.description,
       amount: num(line.amount),

@@ -21,21 +21,25 @@
  * counted. `selectBanner` (components/Banner) is what turns many causes into that one node — the
  * shell just renders whatever won.
  *
- * Android hardware back must equal `onBack` (§8.1). That binding is navigation's job (task 24);
- * this component only surfaces the affordance.
+ * Android hardware back equals `onBack` (§8.1): the shell registers it (back.tsx), and the app's back
+ * handler presses the one in front.
  */
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { AnimatedText, Text } from '../text.js';
+import { ActionSlotContext } from '../fresh-action.js';
+import { AnimatedText, Text, ValueText } from '../text.js';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
 
+import { useScreenBack } from '../back.js';
 import { Icon } from '../components/Icon.js';
 import { Sheet } from '../components/Sheet.js';
 import { useCoachTarget } from '../coach.js';
 import { useStamp } from '../motion.js';
 import { border, color, size, space, touch, type } from '../tokens.js';
 import { RevealProvider, useKeyboardLift, useRevealingScroll } from './keyboard.js';
+import { useKeptScroll, type PageScroll } from './kept-scroll.js';
 import { ScrollLockContext } from './scroll-lock.js';
 import { useViewport } from '../viewport.js';
+import { PullRefreshProvider, pullControl, usePullRefresh } from './pull-refresh.js';
 import {
   ShellBannerProvider,
   ShellTabsProvider,
@@ -71,6 +75,12 @@ interface AppShellBase {
    * bar has no room for both.
    */
   readonly titleChip?: ReactNode;
+  /** What tells this title apart from another that reads the same, on its own line under it. */
+  readonly subtitleAbout?: string | undefined;
+  /** One quiet line under a plain title that changes while the screen is open ("Sedang aktif"). */
+  readonly subtitle?: string | undefined;
+  /** The subtitle is happening now ("mengetik…"): in the colour of what is live. */
+  readonly subtitleLive?: boolean | undefined;
   /** The title lands like a stamp: the number of a servisan that was just opened. */
   readonly stampTitle?: boolean | undefined;
   /** §8.1: always present. Supply a `<SyncChip />`. */
@@ -118,6 +128,8 @@ interface AppShellBase {
    * scrolled out of view.
    */
   readonly scrollKey?: string | number | undefined;
+  /** With `scrollable`: where the page was left, to open there again (kept-scroll.ts). */
+  readonly pageScroll?: PageScroll | undefined;
   /**
    * The content may grow past `size.contentMax`, up to `size.wideMax`, for a screen that lays its
    * halves out in `Columns`. The bottom action keeps its readable width.
@@ -195,6 +207,8 @@ const styles = StyleSheet.create({
   stampDetail: { ...type.heading, color: color.text, transformOrigin: 'left center' },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: touch.gap },
   help: { width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' },
+  subtitle: { ...type.caption, color: color.textMuted },
+  subtitleLive: { color: color.primary },
   helpText: { ...type.body, color: color.text, paddingBottom: space.xl },
   content: { flex: 1 },
   /**
@@ -295,6 +309,9 @@ export function AppShell({
   titleVariant: titleVariantProp,
   stampTitle = false,
   titleChip,
+  subtitle,
+  subtitleAbout,
+  subtitleLive = false,
   onBack,
   backLabel,
   syncChip,
@@ -305,11 +322,13 @@ export function AppShell({
   bottomAction,
   scrollable = false,
   scrollKey,
+  pageScroll,
   wide = false,
   overlay,
   help,
   testID = 'ui.appShell',
 }: AppShellProps): React.JSX.Element {
+  useScreenBack(onBack);
   // A screen whose state has no action passes `null`: no empty bar is drawn for it.
   const hasAction = bottomAction !== undefined && bottomAction !== null && bottomAction !== false;
   const titleVariant = titleVariantProp ?? (onBack === undefined ? 'root' : 'detail');
@@ -339,6 +358,7 @@ export function AppShell({
     [],
   );
   const reveal = useRevealingScroll();
+  const kept = useKeptScroll(pageScroll, reveal.scroll);
   const keyboard = useKeyboardLift();
   // Over an open keyboard the tabs would only squeeze the screen: they come back when it closes.
   const placeTabs = useShellTabs();
@@ -347,6 +367,9 @@ export function AppShell({
   const banner = ownBanner ?? lastingBanner;
   const tabs = keyboard.lift === 0 ? placeTabs : null;
   const toast = useShellToast();
+  const pull = usePullRefresh();
+  // Only a place's top level is pulled down: its own page, or the list inside it.
+  const pagePull = onBack === undefined ? pull : null;
   // A sheet open over the screen covers the dock: it takes the toast and shows it above its own
   // action, and gives it back to the dock when it closes.
   const [sheets, setSheets] = useState(0);
@@ -406,6 +429,20 @@ export function AppShell({
                     >
                       {title}
                     </Text>
+                    {subtitleAbout === undefined ? null : (
+                      <ValueText lines={1} style={styles.subtitle} testID={`${testID}.about`}>
+                        {subtitleAbout}
+                      </ValueText>
+                    )}
+                    {subtitle === undefined ? null : (
+                      <ValueText
+                        lines={1}
+                        style={[styles.subtitle, subtitleLive ? styles.subtitleLive : null]}
+                        testID={`${testID}.subtitle`}
+                      >
+                        {subtitle}
+                      </ValueText>
+                    )}
                   </View>
                 ) : (
                   <View style={[styles.titleWithChip, ...titleEdges]}>
@@ -457,13 +494,23 @@ export function AppShell({
                   style={styles.content}
                   contentContainerStyle={styles.scrollContainer}
                   // The header/action bar are fixed chrome; only this slot scrolls, so a bounce at the edges
-                  // would read as the whole screen coming loose.
-                  bounces={false}
+                  // would read as the whole screen coming loose, except to pull it down.
+                  bounces={pagePull !== null}
+                  refreshControl={pullControl(pagePull)}
                   keyboardShouldPersistTaps="handled"
                   // A drag inside the content (reordering a list) holds the page still until it ends.
                   scrollEnabled={locks === 0}
-                  onLayout={reveal.onLayout}
-                  onScroll={reveal.onScroll}
+                  onLayout={(event) => {
+                    reveal.onLayout(event);
+                    kept.onViewport(event.nativeEvent.layout.height);
+                  }}
+                  onContentSizeChange={kept.onContentSizeChange}
+                  onScroll={(event) => {
+                    reveal.onScroll(event);
+                    kept.onScroll(event);
+                  }}
+                  onTouchStart={kept.onTouch}
+                  onScrollBeginDrag={kept.onTouch}
                   scrollEventThrottle={16}
                 >
                   {pageBanner === undefined ? null : (
@@ -482,7 +529,7 @@ export function AppShell({
               ) : (
                 <View testID={`${testID}.content`} style={styles.contentFixed}>
                   <View style={[styles.column, styles.columnFill, wide ? styles.columnWide : null]}>
-                    {children}
+                    <PullRefreshProvider value={pagePull}>{children}</PullRefreshProvider>
                   </View>
                 </View>
               )}
@@ -502,7 +549,11 @@ export function AppShell({
                       testID={`${testID}.actionBar`}
                       style={[styles.actionBar, tabs === null ? null : styles.actionBarAboveTabs]}
                     >
-                      <View style={styles.column}>{bottomAction}</View>
+                      <View style={styles.column}>
+                        <ActionSlotContext.Provider value={String(scrollKey ?? '')}>
+                          {bottomAction}
+                        </ActionSlotContext.Provider>
+                      </View>
                     </View>
                   )}
                   {tabs}
@@ -511,7 +562,9 @@ export function AppShell({
 
               {/* Outside the content slot on purpose — see the `overlay` prop docs. Last, so it paints over
           the header, the action bar and the tabs the way a modal must. */}
-              <OverlayToastProvider value={overlayToast}>{overlay}</OverlayToastProvider>
+              <OverlayToastProvider value={overlayToast}>
+                <PullRefreshProvider value={null}>{overlay}</PullRefreshProvider>
+              </OverlayToastProvider>
               {help === undefined || !helpOpen ? null : (
                 <Sheet
                   title={title}

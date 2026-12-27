@@ -4,7 +4,7 @@
 import type { Kysely } from 'kysely';
 
 import type { StockPlace } from '../../inventory/constants.js';
-import type { ReturnOutcome } from '../constants.js';
+import type { ReturnOutcome, StockOutcome } from '../constants.js';
 import type { PurchasingDatabase } from '../schema.js';
 
 export interface ReturnLineState {
@@ -16,6 +16,8 @@ export interface ReturnLineState {
   readonly replaced: number;
   readonly refused: number;
   readonly credited: number;
+  /** The supplier has them and no bill counts them. */
+  readonly unbilled: number;
   /** Still with the supplier, waiting on an outcome. */
   readonly open: number;
 }
@@ -33,6 +35,16 @@ export interface ReturnState {
   /** Every part has an outcome. */
   readonly settled: boolean;
 }
+
+const NO_ANSWERS: Readonly<Record<ReturnOutcome, number>> = {
+  replaced: 0,
+  refused: 0,
+  credited: 0,
+  unbilled: 0,
+};
+/** The pieces of a part that have an answer. */
+export const answeredPieces = (counts: Readonly<Record<ReturnOutcome, number>>): number =>
+  counts.replaced + counts.refused + counts.credited + counts.unbilled;
 
 /** One return's parts and what came of them, or undefined when it is not this tenant's. */
 export async function loadReturnState(
@@ -66,12 +78,12 @@ export async function loadReturnState(
   ]);
   const outcomes = new Map<string, Record<ReturnOutcome, number>>();
   for (const row of settled) {
-    const counts = outcomes.get(row.itemId) ?? { replaced: 0, refused: 0, credited: 0 };
+    const counts = outcomes.get(row.itemId) ?? { ...NO_ANSWERS };
     counts[row.outcome as ReturnOutcome] += Number(row.qty);
     outcomes.set(row.itemId, counts);
   }
   const states = lines.map((line): ReturnLineState => {
-    const counts = outcomes.get(line.itemId) ?? { replaced: 0, refused: 0, credited: 0 };
+    const counts = outcomes.get(line.itemId) ?? { ...NO_ANSWERS };
     const sent = Number(line.qty);
     return {
       itemId: line.itemId,
@@ -79,7 +91,7 @@ export async function loadReturnState(
       place: line.place as StockPlace,
       sent,
       ...counts,
-      open: sent - counts.replaced - counts.refused - counts.credited,
+      open: sent - answeredPieces(counts),
     };
   });
   return {
@@ -94,4 +106,25 @@ export async function loadReturnState(
     lines: states,
     settled: states.every((line) => line.open <= 0),
   };
+}
+
+/**
+ * What an answer brings into the store, part by part: a replacement is good stock; refused parts go
+ * back where they were kept, so those kept in Rusak go back there.
+ */
+export function answerStock(
+  outcome: StockOutcome,
+  answered: readonly { readonly itemId: string; readonly qty: number }[],
+  sent: readonly Pick<ReturnLineState, 'itemId' | 'place'>[],
+) {
+  const kind =
+    outcome === 'replaced' ? ('return_replacement' as const) : ('return_refused' as const);
+  return answered.map(({ itemId, qty }) => ({
+    kind,
+    itemId,
+    qty,
+    ...(outcome === 'refused' && sent.find((line) => line.itemId === itemId)?.place === 'rusak'
+      ? { place: 'rusak' as const }
+      : {}),
+  }));
 }

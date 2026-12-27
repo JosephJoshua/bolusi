@@ -94,6 +94,7 @@ function SettingsForm({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.printSettings.title')}
+      dirty="asks"
       onBack={() => (dirty ? setPendingLeave(() => onClose) : onClose())}
       primaryLabel={tn('repair.printSettings.save')}
       onPrimary={() => settings.save(onClose)}
@@ -175,6 +176,7 @@ function SettingsForm({
             label={tn('repair.printSettings.phone')}
             value={form.phone}
             onChangeText={(phone) => edit({ phone })}
+            errorMessage={settings.phoneError}
             maxLength={100}
             keyboardType="phone-pad"
             testID={`${testID}.phone`}

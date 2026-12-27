@@ -4,7 +4,8 @@
 // blob write only after BOTH the hash and the magic-byte check pass (§3.4 step 5).
 import { createHash } from 'node:crypto';
 
-import { MEDIA_MIMES, type MediaMime } from '@bolusi/schemas';
+import { isDocumentContent } from '@bolusi/core';
+import { isDocumentMime, MEDIA_MIMES, type DocumentMime, type MediaMime } from '@bolusi/schemas';
 
 /** The mime allowlist (api/03-media §3.1): the photos', and since v1 the video clips'. */
 export const ALLOWED_MIME_TYPES = MEDIA_MIMES;
@@ -19,7 +20,10 @@ export function isAllowedMime(mime: string): mime is AllowedMime {
 //   image/png  → 89 50 4E 47 0D 0A 1A 0A
 //   video/mp4  → "ftyp" at byte 4 (the ISO base media file's first box, after its size)
 //   video/webm → 1A 45 DF A3 (the EBML header)
-const MAGIC: Record<AllowedMime, { readonly at: number; readonly bytes: readonly number[] }> = {
+const MAGIC: Record<
+  Exclude<AllowedMime, DocumentMime>,
+  { readonly at: number; readonly bytes: readonly number[] }
+> = {
   'image/jpeg': { at: 0, bytes: [0xff, 0xd8, 0xff] },
   'image/png': { at: 0, bytes: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
   'video/mp4': { at: 4, bytes: [0x66, 0x74, 0x79, 0x70] },
@@ -27,8 +31,6 @@ const MAGIC: Record<AllowedMime, { readonly at: number; readonly bytes: readonly
   // A voice note is the same two containers with sound alone in them.
   'audio/mp4': { at: 4, bytes: [0x66, 0x74, 0x79, 0x70] },
   'audio/webm': { at: 0, bytes: [0x1a, 0x45, 0xdf, 0xa3] },
-  // "%PDF-"
-  'application/pdf': { at: 0, bytes: [0x25, 0x50, 0x44, 0x46, 0x2d] },
 };
 
 /**
@@ -36,9 +38,11 @@ const MAGIC: Record<AllowedMime, { readonly at: number; readonly bytes: readonly
  *
  * Only the declared mime's signature is checked — the assembled file must actually be what init
  * claimed (a PNG uploaded as `image/jpeg` fails), which is the SEC-MEDIA-05 assertion. A file
- * shorter than the signature cannot match.
+ * shorter than the signature cannot match. A document is read further, since one file format holds
+ * sheets, programs and archives alike.
  */
 export function magicBytesMatch(bytes: Uint8Array, declaredMime: AllowedMime): boolean {
+  if (isDocumentMime(declaredMime)) return isDocumentContent(bytes, declaredMime);
   const { at, bytes: signature } = MAGIC[declaredMime];
   if (bytes.length < at + signature.length) return false;
   for (let i = 0; i < signature.length; i += 1) {

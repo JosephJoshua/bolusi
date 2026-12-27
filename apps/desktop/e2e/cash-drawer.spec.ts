@@ -46,11 +46,13 @@ async function launch(): Promise<Page> {
     (globalThis as { receiptJobs?: string[] }).receiptJobs = jobs;
     ipcMain.removeHandler('printers:list');
     ipcMain.handle('printers:list', () => [{ name: 'XP-Q80A', displayName: 'Xprinter XP-Q80A' }]);
-    ipcMain.removeHandler('printers:receipt');
-    ipcMain.handle('printers:receipt', (_event, _bytes, jobName: string) => {
-      jobs.push(jobName);
-      return { ok: true };
-    });
+    for (const channel of ['printers:receipt', 'printers:drawer']) {
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (_event, _bytes, jobName: string) => {
+        jobs.push(jobName);
+        return { ok: true };
+      });
+    }
   });
   await page.setViewportSize({ width: 1366, height: 768 });
   await toBoard(page);
@@ -184,6 +186,7 @@ test('the drawer opens when Titipan is left and given back in cash, not by trans
       .click();
     await page.getByTestId('sales.desk.deposit.pay.line0.amount').fill('200000');
     await page.getByRole('button', { name: 'Simpan titipan Rp 200.000' }).click();
+    await page.getByTestId('sales.desk.proof.done').click();
     await expect(page.getByTestId('sales.desk.deposit')).toHaveCount(0);
     await page.getByTestId('sales.desk.customers.pane.deposit.back').click();
     const refund = page.getByTestId('money.desk.refund');
@@ -193,6 +196,7 @@ test('the drawer opens when Titipan is left and given back in cash, not by trans
     await page.getByTestId('money.desk.refund.submit').click();
     await page.getByTestId('money.desk.refund.confirm.confirm').click();
     await expect(refund).toHaveCount(0);
+    await page.getByTestId('sales.desk.proof.done').click();
   };
 
   await page.keyboard.press('Alt+2');

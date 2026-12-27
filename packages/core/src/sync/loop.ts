@@ -27,7 +27,8 @@ import { runTransition } from '../state-machines/executor.js';
 import type { SignedOperation } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
-import { syncBackoffDelayMs } from './backoff.js';
+import { SYNC_UNREACHED_DELAY_CAP_MS, syncBackoffDelayMs } from './backoff.js';
+import { clockSetBack } from './clock-guard.js';
 import { runCopyPhase, type CopyPhaseDeps } from './copy.js';
 import { SYNC_LOOP_MACHINE, type SyncLoopEvent, type SyncLoopState } from './loop-machine.js';
 import {
@@ -320,6 +321,7 @@ export class SyncLoop<DB> {
     this.stats = { ...this.stats, cycles: this.stats.cycles + 1 };
 
     try {
+      await this.dropVoidClockReading();
       // ── push ────────────────────────────────────────────────────────────────────────────
       // 03 §10: `pushHalted` ⇒ the push phase is SKIPPED and we proceed straight to pulling.
       // Pull must keep draining — a device with a broken chain still needs the rest of the
@@ -458,6 +460,21 @@ export class SyncLoop<DB> {
     }
   }
 
+  /**
+   * A clock that ran ahead and was set back: until a pull measures it again it is taken as right, so
+   * the last sync was when the server said.
+   */
+  private async dropVoidClockReading(): Promise<void> {
+    const state = await readSyncState(this.options.db);
+    if (!clockSetBack(state, this.options.clock.now())) return;
+    await this.persist({
+      lastServerTimeReceivedAt: state.lastServerTime,
+      ...(state.lastSuccessfulSyncAt === null
+        ? {}
+        : { lastSuccessfulSyncAt: state.lastServerTime }),
+    });
+  }
+
   /** The bundle refresh, at most once per BUNDLE_REFRESH_INTERVAL_MS unless a person asked for it. */
   private async refreshBundleIfDue(): Promise<void> {
     const refreshStartedAt = this.options.clock.now();
@@ -533,7 +550,8 @@ export class SyncLoop<DB> {
     // results inside a resolved response, not thrown (push.ts).
     this.transition('transport_failure');
     this.failureCount += 1;
-    const delay = syncBackoffDelayMs(this.failureCount);
+    const scheduled = syncBackoffDelayMs(this.failureCount);
+    const delay = isUnreached(error) ? Math.min(scheduled, SYNC_UNREACHED_DELAY_CAP_MS) : scheduled;
     const until = this.options.clock.now() + delay;
     await this.persist({
       lastSyncError: errorCode(error),
@@ -625,6 +643,15 @@ function isTokenRejected(error: unknown): boolean {
     error.code === TOKEN_INVALID_ERROR_CODE &&
     error.status === 401
   );
+}
+
+/**
+ * Did the request end without any answer from the server? `fetch` rejects a dead line with a
+ * `TypeError`; past its deadline a request fails with neither status nor code.
+ */
+function isUnreached(error: unknown): boolean {
+  if (error instanceof SyncTransportError) return error.status === null && error.code === null;
+  return error instanceof TypeError;
 }
 
 /** The label-catalog code for `lastSyncError` (01 §5.2: "last failure, label-catalog code"). */

@@ -3,8 +3,9 @@
 // screens show never leads to a refusal the commands would give.
 import { storeTime } from '@bolusi/schemas';
 import { limitOfAllowance } from '@bolusi/core';
+import type { ApprovalRow } from '../src/approvals/queries.js';
 import { holdsStep } from '../src/approvals/standing.js';
-import { initI18n } from '@bolusi/i18n';
+import { formatMoney, initI18n } from '@bolusi/i18n';
 import { mulberry32 } from '@bolusi/test-support';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
@@ -12,6 +13,12 @@ import { PAY_PERMISSION } from '../src/pay/constants.js';
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import { registerRepairCatalog, tn } from '../src/repair/i18n.js';
+import type { TicketDetailRow } from '../src/repair/queries.js';
+import { REPAIR_OP } from '../src/repair/constants.js';
+import { eventNote } from '../src/repair/labels.js';
+import { priceSmall } from '../src/repair/small-price-check.js';
+import { asksRepairTypes } from '../src/repair/ticket-view.js';
+import { stepBesideCancel, ticketMainStep } from '../src/repair/ticket-page.js';
 import { openStepStale, ticketMove, ticketPageActions } from '../src/repair/ticket-view.js';
 
 import {
@@ -23,14 +30,18 @@ import {
   balanceLabelKey,
   discountsStanding,
   finishedRepair,
-  downPaymentAction,
+  downPaymentActions,
   downPaymentEntry,
   printableSlips,
   boardFilter,
   boardSort,
   boardViews,
   emptyIntakeDraft,
+  intakeBalance,
   intakeDirty,
+  intakeDownPayment,
+  rowBalance,
+  ticketBalance,
   intakeTotal,
   nextMissingPhoto,
   keptIntakeDraft,
@@ -431,6 +442,7 @@ describe('ticket actions', () => {
       returnedAt: null,
       readyAt: null,
       claims: [],
+      forStore: null,
       reduced: 0,
       ...ticket,
     });
@@ -527,6 +539,7 @@ describe('ticket actions', () => {
         returnedAt: null,
         readyAt: null,
         claims: [],
+        forStore: null,
         reduced: 0,
         ...ticket,
       };
@@ -793,7 +806,7 @@ describe('down payment and slips', () => {
     for (const state of ['received', 'repaired', 'returned', 'cancelled'] as const) {
       const ticketId = await ticketIn(h, state);
       const ticket = (await h.query('getTicket', { ticketId }, h.cashierId)).rows[0];
-      const offered = downPaymentAction(ticket, abilitiesOf(h, h.cashierId)) === 'record';
+      const offered = downPaymentActions(ticket, abilitiesOf(h, h.cashierId)).take === 'record';
       const run = h.run('recordDownPayment', { ticketId, amount: 20_000 }, h.cashierId);
       if (offered) await expect(run).resolves.toBeDefined();
       else await expect(run).rejects.toThrow();
@@ -815,6 +828,38 @@ describe('down payment and slips', () => {
     ]);
     expect(balanceAfterDownPayment(50_000, 100_000)).toEqual({ kind: 'refund', amount: 50_000 });
     expect(balanceAfterDownPayment(50_000, 50_000)).toEqual({ kind: 'due', amount: 0 });
+    // Nothing is charged or handed back for a phone lost, or let go of after it was not collected.
+    for (const location of ['lost', 'released'] as const) {
+      expect(printableSlips({ outcome: 'repaired', location, outAt: null })).toEqual(['intake']);
+    }
+  });
+
+  test('a DP waits for a price: nothing is due or goes back until there is one', () => {
+    const ticket = {
+      outcome: 'in_repair' as const,
+      location: 'in_store' as const,
+      cancelFee: null,
+      quoteTotal: 0,
+      reduced: 0,
+      paymentsReadable: true,
+      downPayment: 500_000,
+    };
+    expect(ticketBalance(ticket)).toBeNull();
+    expect(ticketBalance({ ...ticket, quoteTotal: 700_000 })).toEqual({
+      kind: 'due',
+      amount: 200_000,
+    });
+    expect(ticketBalance({ ...ticket, outcome: 'cancelled', cancelFee: 0 })).toEqual({
+      kind: 'refund',
+      amount: 500_000,
+    });
+    // A finished phone's row says what is left to collect; one not paid ahead says it by its total.
+    const ready = { ...ticket, outcome: 'repaired' as const, quoteTotal: 700_000 };
+    expect(rowBalance(ready)).toEqual({ kind: 'collect', amount: 200_000 });
+    expect(rowBalance({ ...ready, downPayment: null })).toBeNull();
+    const draft = { ...emptyIntakeDraft(), downPayment: '500.000' };
+    expect(intakeBalance(draft)).toBeNull();
+    expect(intakeDownPayment(draft)).toBe(500_000);
   });
 
   test('money to give back on a phone that went home reads as still owed', () => {
@@ -842,6 +887,7 @@ describe('an open step after the ticket changed elsewhere', () => {
     decidedBy: status === 'proposed' ? null : 'cashier',
     decidedAt: status === 'proposed' ? null : 2,
     decisionNote: null,
+    approved: false,
   });
   const row = (ticket: Partial<StepTicket> = {}): StepTicket => ({
     outcome: 'received',
@@ -853,6 +899,7 @@ describe('an open step after the ticket changed elsewhere', () => {
     returnedAt: null,
     readyAt: null,
     claims: [],
+    forStore: null,
     ...ticket,
   });
 
@@ -1182,10 +1229,22 @@ describe('intake draft', () => {
       kind: 'due',
       amount: 500_000,
     });
-    // Recorded once: after that only an owner changes it, and the counter asks one to.
-    expect(downPaymentAction(ticket, abilitiesOf(h, h.cashierId))).toBe('correct');
-    expect(downPaymentAction(ticket, abilitiesOf(h, h.ownerId))).toBe('correct');
-    expect(downPaymentAction(ticket, abilitiesOf(h, h.technicianId))).toBeNull();
+    // More of it is taken like the first; only an owner changes what is recorded, and the counter
+    // asks one to.
+    expect(downPaymentActions(ticket, abilitiesOf(h, h.cashierId))).toEqual({
+      take: 'add',
+      fix: 'correct',
+    });
+    expect(downPaymentActions(ticket, abilitiesOf(h, h.ownerId)).fix).toBe('correct');
+    expect(downPaymentActions(ticket, abilitiesOf(h, h.technicianId))).toEqual({
+      take: null,
+      fix: null,
+    });
+    // Paid up to the price, there is nothing more to take ahead.
+    expect(
+      downPaymentActions({ ...ticket, downPayment: ticket.quoteTotal }, abilitiesOf(h, h.cashierId))
+        .take,
+    ).toBeNull();
   });
 
   test('a DP through EDC needs its approval code, and goes through that account', async () => {
@@ -1411,14 +1470,18 @@ describe('downPaymentChangeLine', () => {
   });
 
   test('a correction says whether it adds the difference or replaces what was taken', () => {
-    expect(downPaymentChangeLine(200_000, 500_000, 'QRIS')).toBe(
-      'Tambahan Rp\u00A0300.000 dicatat melalui QRIS. DP Rp\u00A0200.000 tetap.',
+    const change = { paid: 200_000, method: 'QRIS', deposit: false, moved: false };
+    expect(downPaymentChangeLine({ ...change, amount: 500_000 })).toBe(
+      'Tambahan Rp\u00A0300.000 dicatat lewat QRIS. DP Rp\u00A0200.000 tetap.',
     );
-    expect(downPaymentChangeLine(200_000, 150_000, 'QRIS')).toBe(
-      'DP Rp\u00A0200.000 dibatalkan, lalu Rp\u00A0150.000 dicatat melalui QRIS.',
+    expect(downPaymentChangeLine({ ...change, amount: 150_000, moved: true })).toBe(
+      'DP Rp\u00A0200.000 dibatalkan, lalu Rp\u00A0150.000 dicatat lewat QRIS.',
     );
-    expect(downPaymentChangeLine(200_000, 0, 'QRIS')).toBeNull();
-    expect(downPaymentChangeLine(200_000, null, 'QRIS')).toBeNull();
+    expect(downPaymentChangeLine({ ...change, amount: 150_000 })).toBe(
+      'Rp\u00A050.000 dikurangi dari QRIS.',
+    );
+    expect(downPaymentChangeLine({ ...change, amount: 0 })).toBeNull();
+    expect(downPaymentChangeLine({ ...change, amount: null })).toBeNull();
   });
 });
 
@@ -1457,6 +1520,7 @@ describe('asking an owner instead', () => {
     expect(payLaterAccess({ ...base, requests: [row('approved', 100_000)] })).toEqual({
       kind: 'permitted',
       by: 'Bu Maria',
+      payNow: 0,
     });
     // Approved for less than is due now (the price went up): asked again.
     expect(payLaterAccess({ ...base, requests: [row('approved', 90_000)] }).kind).toBe('ask');
@@ -1466,12 +1530,41 @@ describe('asking an owner instead', () => {
     ).toBe('ask');
     expect(payLaterAccess({ ...base, requests: [row('waiting', 100_000)] })).toEqual({
       kind: 'waiting',
+      payNow: 0,
+      short: false,
+    });
+    // Asked with part paid now: it covers the rest only while that part is paid.
+    const total = 150_000;
+    const asked = row('waiting', 100_000, { mine: true });
+    expect(payLaterAccess({ ...base, total, requests: [asked] })).toMatchObject({
+      kind: 'waiting',
+      payNow: 50_000,
+    });
+    expect(payLaterAccess({ ...base, due: 120_000, total, requests: [asked] })).toMatchObject({
+      kind: 'ask',
+      asked,
+      payNow: 50_000,
+    });
+    const approved = row('approved', 100_000);
+    expect(payLaterAccess({ ...base, due: 120_000, total, requests: [approved] })).toMatchObject({
+      kind: 'ask',
+      asked: null,
+      payNow: 50_000,
+    });
+    // A colleague's is not theirs to take back, so there is nothing new to ask.
+    const others = row('waiting', 100_000, { mine: false });
+    expect(payLaterAccess({ ...base, due: 120_000, total, requests: [others] })).toEqual({
+      kind: 'waiting',
+      payNow: 50_000,
+      short: true,
     });
     const no = row('rejected', 100_000, { note: 'Telepon dulu' });
     expect(payLaterAccess({ ...base, requests: [no] })).toEqual({
       kind: 'ask',
       because: 'repair.approval.needsApproval',
       rejected: no,
+      asked: null,
+      payNow: 0,
     });
     expect(payLaterAccess({ ...base, canAsk: false })).toEqual({ kind: 'none' });
   });
@@ -1543,4 +1636,114 @@ describe('a price change below a charged bill', () => {
     expect(belowBillBy(null, 'discount', 100_000)).toBe(0);
     expect(belowBillBy(bill, 'discount', null)).toBe(0);
   });
+});
+
+describe('the one step a servisan’s page leads with', () => {
+  const none = { refund: null, reduce: false, receive: false } as const;
+  const free = () => null;
+  const request = (more: Partial<ApprovalRow> = {}): ApprovalRow => ({
+    id: 'r-1',
+    kind: 'repair.cancel',
+    targetType: 'repair_ticket',
+    targetId: 't-1',
+    targetName: null,
+    subject: null,
+    input: {},
+    amount: 0,
+    reason: 'Pelanggan batal',
+    requestedBy: 'u-budi',
+    requestedByName: 'Budi',
+    requestedAt: 0,
+    status: 'waiting',
+    decidedBy: null,
+    decidedByName: null,
+    decidedAt: null,
+    note: null,
+    mine: false,
+    openPermit: false,
+    canDecide: true,
+    held: null,
+    counted: 0,
+    limitedBy: null,
+    aiDrafted: false,
+    ...more,
+  });
+  const kind = (...args: Parameters<typeof ticketMainStep>) => ticketMainStep(...args)?.kind;
+
+  test('a request this person may answer comes before the next step', () => {
+    expect(kind([request()], 'handover', none, free)).toBe('answer');
+    // Their own ask, another's to answer, or one already answered leaves the next step.
+    for (const other of [{ mine: true }, { canDecide: false }, { status: 'rejected' as const }]) {
+      expect(kind([request(other)], 'handover', none, free)).toBe('action');
+    }
+    // Beyond a Manajer's limit it is an owner's to answer.
+    const beyond = request({ counted: 300_000, limitedBy: 'repair.cancel' });
+    expect(kind([beyond], 'handover', none, () => 100_000)).toBe('action');
+  });
+
+  test('a cancel that waits for the phone to come back leads with taking it back', () => {
+    const held = request({ held: 'repair.refusal.approvalOutside' });
+    expect(stepBesideCancel(held, 'takeBack')).toBe('takeBack');
+    expect(stepBesideCancel(request(), 'takeBack')).toBeNull();
+    expect(kind([held], 'takeBack', none, free)).toBe('action');
+    expect(kind([held], null, none, free)).toBe('answer');
+  });
+
+  test('after pickup or a loss it is the money still to change hands', () => {
+    expect(kind([], null, { ...none, receive: true }, free)).toBe('receive');
+    expect(kind([], null, { ...none, refund: 'due' }, free)).toBe('refund');
+    // Correcting a settled bill is rare: it never leads.
+    expect(kind([], null, { ...none, refund: 'correction' }, free)).toBeUndefined();
+    expect(kind([], null, none, free)).toBeUndefined();
+  });
+});
+
+describe('asksRepairTypes', () => {
+  test('Selesai asks for the repair types first, and the handover of a repair still without them', async () => {
+    h = await openRepairHarness(4131);
+    const read = async (id: string) =>
+      (await h!.query('getTicket', { ticketId: id }, h!.cashierId)).rows[0] as TicketDetailRow;
+    const benchId = await ticketIn(h, 'in_repair');
+    const bench = { ...(await read(benchId)), repairTypes: [] };
+    const technician = abilitiesOf(h, h.technicianId);
+    expect(asksRepairTypes('after', bench, technician)).toBe('after');
+    // Picked already, it goes straight on; so does a claim, whose servisan holds the types.
+    const typed = { ...bench, repairTypes: [{ item: 'battery' }] as never };
+    expect(asksRepairTypes('after', typed, technician)).toBeNull();
+    expect(asksRepairTypes('after', { ...bench, claimOfTicketId: 'x' }, technician)).toBeNull();
+    // An older app finished it without: whoever hands it over is asked.
+    const ready = { ...bench, outcome: 'repaired' as const };
+    expect(asksRepairTypes('handover', ready, abilitiesOf(h, h.cashierId))).toBe('handover');
+    expect(
+      asksRepairTypes('handover', { ...ready, outcome: 'cancelled' }, abilitiesOf(h, h.cashierId)),
+    ).toBeNull();
+    expect(asksRepairTypes('waitForParts', bench, technician)).toBeNull();
+  });
+});
+
+test('a price under Rp\u00A01.000 is a typing slip to ask about; Rp\u00A00 is a price', () => {
+  expect([150, -150, 999].map(priceSmall)).toEqual([true, true, true]);
+  expect([0, null, 1_000, 150_000].map(priceSmall)).toEqual([false, false, false, false]);
+});
+
+test('once the bill is recorded or part was given back, a DP is put right in Kas', async () => {
+  h = await openRepairHarness(4132);
+  const ticketId = await ticketIn(h, 'in_repair');
+  const read = (await h.query('getTicket', { ticketId }, h.cashierId)).rows[0] as TicketDetailRow;
+  const paid = { ...read, downPayment: 50_000, quoteTotal: 200_000 };
+  const owner = abilitiesOf(h, h.storeOwnerId);
+  expect(downPaymentActions({ ...paid, downPaymentSettled: false }, owner).fix).toBe('correct');
+  expect(downPaymentActions({ ...paid, downPaymentSettled: true }, owner)).toEqual({
+    take: 'add',
+    fix: 'kas',
+  });
+});
+
+test('one fee of an unrepairable servisan is "Biaya cek" in its history too', () => {
+  expect(eventNote({ fee: 50_000 }, REPAIR_OP.unrepairableMarked)).toBe(
+    tn('repair.message.checkFee', { amount: formatMoney(50_000) }),
+  );
+  expect(eventNote({ fee: 50_000 }, REPAIR_OP.cancelFeeChanged)).toBe(
+    tn('repair.history.newFee', { amount: formatMoney(50_000) }),
+  );
 });

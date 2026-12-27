@@ -48,6 +48,7 @@ export function PricePartsStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.prices.margin.parts')}
+      dirty={false}
       onBack={onBack}
       help={tn('repair.prices.margin.partsHint')}
       busy={false}

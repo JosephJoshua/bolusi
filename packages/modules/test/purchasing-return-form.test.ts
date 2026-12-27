@@ -84,6 +84,7 @@ const row: ReturnDetailRow = {
   open: 2,
   sentBy: 'u-1',
   sentByName: 'Yosef',
+  undone: [],
   lines: [
     {
       itemId: 'it-1',
@@ -93,6 +94,7 @@ const row: ReturnDetailRow = {
       replaced: 0,
       refused: 0,
       credited: 0,
+      unbilled: 0,
       open: 1,
     },
     {
@@ -103,6 +105,7 @@ const row: ReturnDetailRow = {
       replaced: 1,
       refused: 0,
       credited: 0,
+      unbilled: 0,
       open: 1,
     },
   ],
@@ -155,16 +158,33 @@ describe('sending back what came in over an order', () => {
     orderNumber: 'PO-A1-0007',
     supplierId: 'sup-1',
     lines: [
-      { itemId: 'it-1', name: 'LCD Oppo A5s', qty: 2, received: 5, inPack: null, itemPack: null },
+      {
+        itemId: 'it-1',
+        name: 'LCD Oppo A5s',
+        qty: 2,
+        received: 5,
+        returned: 0,
+        inPack: null,
+        itemPack: null,
+      },
       {
         itemId: 'it-2',
         name: 'Kabel fleksibel',
         qty: 3,
         received: 3,
+        returned: 0,
         inPack: null,
         itemPack: null,
       },
-      { itemId: 'it-3', name: 'Baterai', qty: 1, received: 2, inPack: null, itemPack: null },
+      {
+        itemId: 'it-3',
+        name: 'Baterai',
+        qty: 1,
+        received: 2,
+        returned: 0,
+        inPack: null,
+        itemPack: null,
+      },
     ],
   };
 

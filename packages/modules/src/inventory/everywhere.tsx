@@ -2,7 +2,8 @@
 // store's stock (a Jasa says so instead), opened on the item's page.
 import { formatDay, joinFactsWhole } from '@bolusi/i18n';
 
-import type { SearchHit, SearchSource } from '../screen-kit/everywhere.js';
+import { byNumber, type SearchHit, type SearchSource } from '../screen-kit/everywhere.js';
+import { plainNumber } from '../shared/record-number.js';
 import { ti } from './i18n.js';
 import { stockText } from './labels.js';
 import type { ItemRow } from './queries.js';
@@ -80,25 +81,19 @@ export async function transferCardHit(
   return row === undefined ? null : transferHit(row, await storeNames(runtime));
 }
 
-/** Where the chat finds a Kiriman to send: this store's, newest first, by a part of its number. */
+/** This store's Kiriman, newest first, by a part of their number. */
 export function transferCardSources(runtime: InventoryRuntime): readonly SearchSource[] {
   return [
     {
       key: 'inventory.transfers',
       title: ti('inventory.everywhere.transfers'),
-      find: async (text) => {
-        const typed = text.toLowerCase().replace(/[^a-z0-9]/g, '');
+      find: byNumber(async (typed) => {
         const stores = await storeNames(runtime);
         return (await runtime.query('listTransfers', { filter: 'all' })).rows
-          .filter((row) =>
-            row.transferNumber
-              .toLowerCase()
-              .replace(/[^a-z0-9]/g, '')
-              .includes(typed),
-          )
+          .filter((row) => plainNumber(row.transferNumber).includes(typed))
           .slice(0, 5)
           .map((row) => transferHit(row, stores));
-      },
+      }),
     },
   ];
 }

@@ -218,14 +218,27 @@ fails a build, a boot or a test rather than waiting for review:
   `qctx.hasPermission` before selecting it, as for any gated field. Each projection table must be read with one permission, so a record with
   fields for different readers is split into separate op types and tables, one per
   reader (part costs live apart from stock moves; `projectionTableReads` throws otherwise).
+- An idle lock keeps the person's open screens in memory, never on disk, so a half-typed form is
+  there when their own PIN brings them back. Nobody else reaches them: they are out of sight, of
+  the keyboard and of a screen reader, and are let go when anyone else signs in and when the
+  device is blocked, on the PC also at "Kunci layar" and a switch. What is recorded or played stops. A typed PIN or
+  password and the person's own pay go at the lock on any device; chats, Tanya AI and the business
+  figures go on a shared one, and are read again from the server.
+  - Phone (`apps/mobile/src/bootstrap/HeldApp.tsx`): what else only the server answers goes on a
+    shared phone too, and someone who has read more than the device holds since they signed in
+    keeps no screens at all.
+  - PC and web (`openCounter` in `apps/desktop/src/renderer/App.tsx`): the page stays with the rows
+    it shows, also rows this PC does not store. Its reads do not: the person store above is gone,
+    and the page reads nothing until the PIN.
 - A person who works at several stores can visit another one from any device (2026-12-09):
   the signed-in pull sends `store`, and the server serves everything the person reads at
   that store (`personalDeviceReadSet`) into the same in-memory store, which then holds
   that store only. While visiting, the runtime acts as that store and writes only op
   types declared `anyStore: true` (decisions: approvals, Perlu dicek checks, Cocokkan
-  mutasi, price-list keeps and prices); anything else throws `HOME_STORE_ONLY`, since numbers,
-  drawers and printers belong to a store's own devices. The server takes an op whose
-  `storeId` is not the device's only of such a type and from a member of that store
+  mutasi, price-list keeps and prices), and what an approval decides, right behind it; anything
+  else throws `HOME_STORE_ONLY`, since numbers, drawers and printers belong to a store's own
+  devices. The server takes an op whose
+  `storeId` is not the device's only of such a type (or led by its approval) and from a member of that store
   (`user_stores`), judges its
   permission and rules at that store (`actingStoreOf`), and on a shared device only with
   the author's approval-PIN session, judged as the decision was made (its seq and time
@@ -239,7 +252,7 @@ fails a build, a boot or a test rather than waiting for review:
   Beranda, settings, intake and the sale cart stay home. Screens hide what a visit refuses
   without knowing about visits: `hasPermission` (module port) answers false for a permission
   whose every op is home-store-only (`OperationRegistry.homeStoreOnly`). A permission an op
-  type reads with, or one a module `decides` (approval kinds), stays offered.
+  type reads with stays offered. Approving asks the approval's own permission, so it stays too.
 - An op that records what already happened (cash handed over) must not be refused for a
   record its device had not heard of: the money is gone either way. Its rule throws
   through `refuseUnlessUnheard(ctx, refusal, because)` (core `module/op-rules.ts`),
@@ -314,6 +327,10 @@ record never says money moved that did not (`money/payouts.ts`). The money and
 its record form a unit (`core module/op-units.ts`): ops whose types declare
 `unit` and share its id, pushed next to each other, are accepted whole or
 refused together (`oplog/pipeline.ts`), so no money stands without its record.
+An approval leads its decision the same way: its kind's `records` names the ops
+the approving command writes after it, each once and with its amount and account,
+and a kind without them does not compile. Only a waiting request, approved in the
+same push, takes a decision along.
 A voided delivery or Kiriman arrival is the same: its parts leave stock only
 with the void. A device's push batch never ends inside a command that holds a unit
 (core `sync/push.ts`): a full batch leaves that trailing command for the next one,
@@ -344,8 +361,8 @@ mark; a QR paid after it is still recorded and shows as an overpayment to give
 back. The server also sweeps every unpaid QR with Xendit every 30 seconds (a
 definer lookup across tenants, like token auth), so a payment is recorded even
 with no webhook and no device asking. One it could not ask about in time (an outage)
-is still asked about for three days. Where a connected QRIS method exists it is
-the default on a new payment line. `test/integration/xendit-live.test.ts` runs
+is still asked about for three days. Connecting a method is
+optional, and no payment line starts on it by itself. `test/integration/xendit-live.test.ts` runs
 the flow against Xendit's test mode when `XENDIT_TEST_SECRET_KEY` holds a test
 key.
 
@@ -461,14 +478,35 @@ person is no longer a main owner is unlinked then, and its stores' messages are 
 
 The server composes every push in `apps/server/src/push/payload.ts` and chooses
 recipients in `fanout.ts`. A payload carries a category and ids (or a store day)
-only, never amounts, names or reasons, since it shows on a lock screen. Each
-visible category has its own Android channel, `bolusi.<category>`, which the phone
-creates at boot and lists in Settings, Notifikasi; muting is the phone's own setting.
+only, never amounts, names or reasons, since it shows on a lock screen. The one
+exception is `chat` on someone's own phone, decided by `wordsPhoneOf` in `fanout.ts`.
+Each visible category has its own Android channel, which the phone creates at boot
+and lists in Settings, Notifikasi; muting is the phone's own setting. Android fixes a
+channel's importance and sound when it is made, so what pops up (`chat`, `approval`,
+`reminder`) and each chat tone has its own id (`phoneChannelId` in `@bolusi/schemas`).
+A phone reports its platform and tone when it registers (`push_tokens`); until it has,
+the server sends to the older `bolusi.<category>`, and only then does the phone drop
+those (`apps/mobile/src/push/channels.ts`), since a push naming a channel the phone
+does not have is not shown.
 
-- `sync`: data-only wake for devices with no live connection, at most one a minute.
-- `conflict`: every device of the conflict's store that may read the changes it names.
+- `sync`: data-only wake for devices with no live connection, at most one a minute. Own
+  Android phones get none: a data-only push starts their app, for `chatWake`.
+- `chat`: `sendChatMessage`; the rules are in product-scope.md, "Internal chat". Android
+  draws a sent notification without buttons, so an own Android phone also gets a
+  data-only `chatWake`, on which the app puts the same notification up again with "Balas"
+  and "Tandai dibaca" (`apps/mobile/src/push/notices.ts`), or takes it away once the chat
+  was read elsewhere up to that message, or the message deleted. `ChatPacer`
+  (`apps/server/src/push/chat-pace.ts`) keeps chats within Google's allowance per phone;
+  it lives in memory, so a restart drops what waited there (the app fetches it anyway). If the system holds that push back, only the
+  buttons are missing.
+- `conflict`: whoever may check the flagged record in Perlu dicek (`mayCheckFlag` in
+  repair, and nobody checks their own change but the main owner); a tap opens it there.
+  A flag Perlu dicek does not list is told to nobody.
 - `device` and `summary`: devices whose current person holds `auth.device_read`, or
-  asks Tanya AI and reads supplier bills (the evening summary, docs/ai.md).
+  asks Tanya AI and reads supplier bills (the evening summary, docs/ai.md). A person's
+  own sign-out tells nobody, nor does a registration replaced by whoever made it or one
+  never used; a block, and replacing a registration someone else made, tell everyone but
+  whoever did it.
 - `approval` (2026-12-08): a request that waits, 30 s after the server accepts it,
   to devices of its store whose current person can decide it as Perlu dicek reads
   it (approvals `decisionNeeds`: the decision's and command's permission, within
@@ -481,11 +519,18 @@ creates at boot and lists in Settings, Notifikasi; muting is the phone's own set
   30 s tells any request from the last day whose timer a restart dropped, so it is
   told once. A claim is a 2-minute lease, and it counts as told only once the push went
   out, so the sweep tries again a send that failed. The PC has no push.
+  Its answer (2026-12-25) goes to whoever asked, on that store's devices where they are the
+  current person, once the approval or refusal syncs. The push says only that it was answered;
+  a tap opens the servisan or sale, or shows the answer in the app (`AnsweredRequests`).
 - `part` (2026-12-09): a part a servisan waits for (Tunggu sparepart names it) comes
   into its store's stock from a supplier delivery or a Kiriman's arrival; the
-  technician holding the servisan is told on that store's devices where they are
-  the current person, once per servisan and delivery. The text names no servisan
+  technician holding the servisan is told once per servisan and delivery. The text names no servisan
   number (lock screen); a tap opens the servisan.
+
+News of one store (`conflict`, `part`, `price`, `order`, `booking`, `reorder`,
+`messages`) goes to that store's devices and, wherever it is kept, to the own phone or
+browser of someone who works there and may read it. It names the store, so a tap opens
+that store first.
 
 A device's current person is the owner of a personal phone, or on a shared device
 whoever holds a live person session there (signed in, online). A push token's

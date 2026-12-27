@@ -1,11 +1,15 @@
 // One choice among a few equals, as a row of joined buttons (a condition check's state, the kind
 // of a price line). Arrow keys move between options, as in any radio group. The row never wraps:
-// when the options do not fit on one line beside each other, they stand as a `ChoiceList`.
+// when the options do not fit on one line beside each other, they stand as a `ChoiceList`, or for a
+// page's filter fold into one button that opens them (`crowded="menu"`).
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import { clsx } from 'clsx';
+import { Check, ChevronDown } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 
+import { Button } from './Button.js';
 import { ChoiceList } from './ChoiceList.js';
+import { Menu } from './Menu.js';
 
 export interface SegmentedOption<T extends string> {
   readonly value: T;
@@ -47,6 +51,7 @@ export function Segmented<T extends string>({
   size = 'md',
   keepWidth = false,
   fill = false,
+  crowded = 'list',
   testId,
 }: {
   readonly options: readonly SegmentedOption<T>[];
@@ -59,6 +64,11 @@ export function Segmented<T extends string>({
   readonly keepWidth?: boolean | undefined;
   /** A question of a form: equal outlined cells across its width, neither looking chosen yet. */
   readonly fill?: boolean | undefined;
+  /**
+   * What options that do not fit beside each other become: rows to read and choose from in a form,
+   * or for a filter over a page (its store, of many) one button, so the page stays in sight.
+   */
+  readonly crowded?: 'list' | 'menu' | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null);
@@ -94,7 +104,7 @@ export function Segmented<T extends string>({
       className={clsx(
         'relative',
         keepWidth ? 'shrink-0' : 'min-w-0',
-        stacked || fill ? 'w-full' : 'self-start',
+        (stacked && crowded === 'list') || fill ? 'w-full' : 'self-start',
       )}
     >
       {/* The row at its natural width, unseen, so a narrower space can be told from a wider one. */}
@@ -114,7 +124,28 @@ export function Segmented<T extends string>({
           ))}
         </div>
       </div>
-      {stacked ? (
+      {stacked && crowded === 'menu' ? (
+        <Menu
+          align="start"
+          items={options.map((option) => ({
+            key: option.value,
+            label: option.label,
+            icon: option.value === value ? Check : undefined,
+            inset: true,
+            onSelect: () => onChange(option.value),
+            testId: testId === undefined ? undefined : `${testId}.${option.value}`,
+          }))}
+          trigger={
+            <Button
+              variant="secondary"
+              label={options.find((option) => option.value === value)?.label ?? label}
+              aria-label={`${label}: ${options.find((option) => option.value === value)?.label ?? ''}`}
+              trailing={<ChevronDown size={16} aria-hidden className="shrink-0" />}
+              data-testid={testId}
+            />
+          }
+        />
+      ) : stacked ? (
         // Too many or too long to stand side by side: the same answer as the shared list of radio
         // rows every many-option choice on the PC uses.
         <ChoiceList

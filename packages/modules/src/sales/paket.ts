@@ -93,6 +93,8 @@ export interface Paket {
   readonly name: string;
   readonly items: readonly PaketItem[];
   readonly price: number;
+  /** The most times a sale may apply it, for one a quote holds; absent: no limit. */
+  readonly max?: number;
 }
 
 /**
@@ -112,6 +114,100 @@ export function paketSaving(
   return sum >= paket.price ? sum - paket.price : null;
 }
 
+/**
+ * What a quote lends a cart: its price for its items and its pakets as they stood when it was
+ * written, for as many as it quoted. Of an item the cart has more of, every piece is at the list and
+ * the quoted ones take the difference off as a paket of one piece, under the item's own id: a quote
+ * for one does not sell forty at an old price, and buying more never takes back what was promised.
+ */
+export function lentByQuote(
+  quote: {
+    readonly pakets: readonly SalePaketWithItems[];
+    readonly lines: readonly {
+      readonly itemId: string;
+      readonly name: string;
+      readonly qty: number;
+      readonly unitPrice: number;
+    }[];
+  },
+  cart: readonly { readonly itemId: string; readonly qty: number }[],
+): { readonly prices: ReadonlyMap<string, number>; readonly pakets: readonly Paket[] } {
+  const over = quote.lines.filter(
+    ({ itemId, qty }) =>
+      cart.reduce((sum, line) => sum + (line.itemId === itemId ? line.qty : 0), 0) > qty,
+  );
+  const isOver = (itemId: string): boolean => over.some((line) => line.itemId === itemId);
+  const pakets = quotedPakets(quote);
+  // Those its pakets hold are paid for there.
+  const loose = ({ itemId, qty }: PaketItem): number =>
+    pakets.reduce((left, paket) => {
+      const held = paket.items.find((item) => item.itemId === itemId)?.qty ?? 0;
+      return left - held * paket.max;
+    }, qty);
+  return {
+    prices: new Map(
+      quote.lines
+        .filter((line) => !isOver(line.itemId))
+        .map((line) => [line.itemId, line.unitPrice]),
+    ),
+    pakets: [
+      ...pakets.map(({ max, ...paket }) =>
+        paket.items.some((item) => isOver(item.itemId)) ? { ...paket, max } : paket,
+      ),
+      ...over
+        .map((line) => ({
+          id: line.itemId,
+          name: line.name.slice(0, MAX_PAKET_NAME).trim(),
+          items: [{ itemId: line.itemId, qty: 1 }],
+          price: line.unitPrice,
+          max: loose(line),
+        }))
+        .filter((paket) => paket.max > 0),
+    ],
+  };
+}
+
+function quotedPakets(quote: {
+  readonly pakets: readonly SalePaketWithItems[];
+  readonly lines: readonly { readonly itemId: string; readonly unitPrice: number }[];
+}): (Paket & { readonly max: number })[] {
+  const priceOf = (itemId: string): number =>
+    quote.lines.find((line) => line.itemId === itemId)?.unitPrice ?? 0;
+  return quote.pakets
+    .filter((paket) => paket.items.length > 0)
+    .map(({ paketId, name, count, saving, items }) => ({
+      id: paketId,
+      name,
+      items,
+      price: items.reduce((sum, item) => sum + item.qty * priceOf(item.itemId), 0) - saving,
+      max: count,
+    }));
+}
+
+/**
+ * The list's pakets with those a quote holds, in place of their own; beside their own when the
+ * quote holds fewer than the cart may make up, and `applyPakets` takes the better of the two.
+ */
+export function withQuoted<T extends Paket>(
+  list: readonly T[],
+  quoted: readonly Paket[],
+): readonly Paket[] {
+  if (quoted.length === 0) return list;
+  const held = new Set(quoted.filter((paket) => paket.max === undefined).map((paket) => paket.id));
+  return [...quoted, ...list.filter((paket) => !held.has(paket.id))];
+}
+
+/** Of the pakets with this id, the one a cart applied `count` times: the one saving most. */
+export function paketApplied<T extends Paket>(
+  pakets: readonly T[],
+  { paketId, count }: { readonly paketId: string; readonly count: number },
+  priceOf: (itemId: string) => number | null,
+): T | undefined {
+  return pakets
+    .filter((paket) => paket.id === paketId && count <= (paket.max ?? count))
+    .sort((a, b) => (paketSaving(b, priceOf) ?? -1) - (paketSaving(a, priceOf) ?? -1))[0];
+}
+
 /** Whether the lines hold every paket's items, as many times as each is applied. */
 export function linesHoldPakets(
   lines: readonly { readonly itemId: string; readonly qty: number }[],
@@ -126,6 +222,21 @@ export function linesHoldPakets(
   return [...need].every(
     ([itemId, qty]) => (lines.find((line) => line.itemId === itemId)?.qty ?? 0) >= qty,
   );
+}
+
+/** The lines without the pieces these pakets hold. */
+export function outsidePakets<T extends { readonly itemId: string; readonly qty: number }>(
+  lines: readonly T[],
+  pakets: readonly { readonly items: readonly PaketItem[]; readonly count: number }[],
+): T[] {
+  return lines.map((line) => ({
+    ...line,
+    qty: pakets.reduce(
+      (left, { items, count }) =>
+        left - count * (items.find((item) => item.itemId === line.itemId)?.qty ?? 0),
+      line.qty,
+    ),
+  }));
 }
 
 /** What the pakets take off a sale in all. */
@@ -152,12 +263,20 @@ export function applyPakets(
     .map((paket) => ({ paket, saving: paketSaving(paket, priceOf) }))
     .filter((one): one is { paket: Paket; saving: number } => one.saving !== null && one.saving > 0)
     .sort((a, b) => b.saving - a.saving || a.paket.id.localeCompare(b.paket.id));
-  const applied: SalePaket[] = [];
-  for (const { paket, saving } of offered) {
-    const count = Math.min(
+  const timesOf = (paket: Paket): number =>
+    Math.min(
+      paket.max ?? Infinity,
       ...paket.items.map((item) => Math.floor((left.get(item.itemId) ?? 0) / item.qty)),
     );
-    if (count < 1) continue;
+  const applied: SalePaket[] = [];
+  for (const { paket, saving } of offered) {
+    const count = timesOf(paket);
+    if (count < 1 || applied.some((one) => one.paketId === paket.id)) continue;
+    // Quoted for fewer than the cart holds, and the list's own saves more on all of them.
+    const better = offered.some(
+      (one) => one.paket.id === paket.id && timesOf(one.paket) * one.saving > count * saving,
+    );
+    if (better) continue;
     for (const item of paket.items) {
       left.set(item.itemId, (left.get(item.itemId) ?? 0) - item.qty * count);
     }
@@ -340,18 +459,17 @@ export function paketDeclaration(
   };
 }
 
-/**
- * The pakets a sale applied, each with its items as they stood when it sold: of the paket's settings
- * up to then, the newest that has the name and saving the sale recorded at its line prices, else the
- * newest then. Read the same on the phone and the server, so a return is judged alike on both.
- */
+/** An applied paket with its items; none when they are not known any more. */
+export type SalePaketWithItems = SalePaket & { readonly items: readonly PaketItem[] };
+
+/** The pakets a sale applied, each with its items as they stood when it sold (`paketsWithItems`). */
 export async function salePaketsWithItems(
   db: Pick<Kysely<SalesDatabase>, 'selectFrom'>,
   tenantId: string,
   saleId: string,
   soldAt: number,
   lines: readonly { readonly itemId: string; readonly unitPrice: number }[],
-): Promise<(SalePaket & { readonly items: readonly PaketItem[] })[]> {
+): Promise<SalePaketWithItems[]> {
   const applied = await db
     .selectFrom('salesSalePakets')
     .select(['paketId', 'name', 'count', 'saving'])
@@ -359,6 +477,29 @@ export async function salePaketsWithItems(
     .where('tenantId', '=', tenantId)
     .orderBy('position')
     .execute();
+  return paketsWithItems(
+    db,
+    tenantId,
+    applied.map((one) => ({ ...one, count: Number(one.count), saving: Number(one.saving) })),
+    soldAt,
+    lines,
+  );
+}
+
+/**
+ * Pakets as a sale or a quote recorded them, each with its items as they stood at `at`: of the
+ * paket's settings up to then, the newest that has the name and saving recorded at these line prices,
+ * else the newest then. One under an item's own id is that item at a quoted price (`lentByQuote`),
+ * and one no paket was ever set for holds nothing (`swapSaving`). Read the same on the phone and the
+ * server, so both judge alike.
+ */
+export async function paketsWithItems(
+  db: Pick<Kysely<SalesDatabase>, 'selectFrom'>,
+  tenantId: string,
+  applied: readonly SalePaket[],
+  at: number,
+  lines: readonly { readonly itemId: string; readonly unitPrice: number }[],
+): Promise<SalePaketWithItems[]> {
   if (applied.length === 0) return [];
   const rows = await db
     .selectFrom('salesPaketVersions')
@@ -369,14 +510,14 @@ export async function salePaketsWithItems(
       'in',
       applied.map((one) => one.paketId),
     )
-    .where('setAt', '<=', soldAt)
+    .where('setAt', '<=', at)
     .orderBy('setAt', 'desc')
     .orderBy('id', 'desc')
     .execute();
   const priceOf = (itemId: string): number | null =>
     lines.find((line) => line.itemId === itemId)?.unitPrice ?? null;
   return applied.map((one) => {
-    const saving = Number(one.saving);
+    const { saving } = one;
     const versions = rows.filter((row) => row.paketId === one.paketId).map(paketOf);
     const match =
       versions.find(
@@ -385,9 +526,13 @@ export async function salePaketsWithItems(
     return {
       paketId: one.paketId,
       name: one.name,
-      count: Number(one.count),
+      count: one.count,
       saving,
-      items: match?.items ?? [],
+      items:
+        match?.items ??
+        (lines.some((line) => line.itemId === one.paketId)
+          ? [{ itemId: one.paketId, qty: 1 }]
+          : []),
     };
   });
 }

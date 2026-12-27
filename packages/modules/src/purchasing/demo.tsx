@@ -6,13 +6,14 @@
  */
 import { DomainError, tablePage, type CommandFrom } from '@bolusi/core';
 import type { ReadNotaRes, ThumbnailRef } from '@bolusi/schemas';
-import { storeDayBounds } from '@bolusi/schemas';
+import { keepsCounter, storeDayBounds } from '@bolusi/schemas';
 
 import { demoSpendCheck } from '../money/demo-spend.js';
 import { opensAhead } from '../repair/ahead-access.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import {
+  demoStoreKind,
   DEMO_BOOKED_PART,
   DEMO_LESSON_PART,
   DEMO_CONSIGNOR,
@@ -31,11 +32,20 @@ import {
   type BillStatus,
   type OrderStatus,
 } from './constants.js';
-import { allocate, consignmentBalance } from './payments/balances.js';
+import { allocate, consignmentBalance, takesCreditGivenBack } from './payments/balances.js';
 import { demoClaims } from './claims/demo.js';
-import type { ConsignmentVisitRow, SupplierConsignmentRow } from './consignment/queries.js';
+import {
+  CONSIGNMENT_PAYMENTS_SHOWN,
+  type ConsignmentVisitRow,
+  type SupplierConsignmentRow,
+  lastSettledAt,
+} from './consignment/queries.js';
 import { demoReturns } from './returns/demo.js';
-import type { PaymentRow, PaymentSourceRow } from './payments/queries.js';
+import {
+  SUPPLIER_REFUNDS_SHOWN,
+  type PaymentRow,
+  type PaymentSourceRow,
+} from './payments/queries.js';
 import type {
   GudangAccountDetailRow,
   GudangArrivalRow,
@@ -53,8 +63,10 @@ import {
   listOrdersInput,
   ORDER_TABLE,
   orderKept,
+  orderGoods,
   overdueFirst,
   orderStage,
+  voidCoversReturned,
   stillToCome,
   supplierMatches,
   type OrderDetailRow,
@@ -142,6 +154,7 @@ interface DemoBill {
   status: BillStatus;
   by: Person;
   createdAt: number;
+  updatedAt: number;
   voidedAt: number | null;
   voidedBy: Person | null;
   voidReason: string | null;
@@ -339,7 +352,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     };
   };
   /** Money suppliers gave back, off their credit. */
-  const refunds: { supplierId: string; amount: number }[] = [];
+  const refunds: {
+    id: string;
+    supplierId: string;
+    amount: number;
+    account: string;
+    reference: string | null;
+    by: string;
+    createdAt: number;
+  }[] = [];
   let billCounter = 0;
   const nextBillNumber = (): string => `TG-W4M-${String((billCounter += 1)).padStart(4, '0')}`;
 
@@ -358,6 +379,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     requireBill: (billId, supplierId) => requireOpenBill(billId, supplierId),
     creditWith: (supplierId) => balances().creditLeft.get(supplierId) ?? 0,
     moveStock: inventory.returnDemoStock,
+    undoStock: inventory.reverseDemoReturn,
+    reversible: inventory.demoReversible,
   });
 
   const claims = demoClaims({
@@ -415,17 +438,31 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   });
 
   const itemPack = (itemId: string): ItemPack | null => inventory.demoItem(itemId)?.pack ?? null;
+  const cameOn = (order: DemoOrder): readonly DemoReceiptLine[] =>
+    receipts
+      .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
+      .flatMap((receipt) => receipt.lines);
+  const lineOf = (order: DemoOrder, line: DemoOrder['lines'][number]): OrderLineRow => ({
+    ...line,
+    inPack: line.inPack ?? null,
+    itemPack: itemPack(line.itemId),
+    received: cameOn(order)
+      .filter((got) => got.itemId === line.itemId)
+      .reduce((sum, got) => sum + got.qty, 0),
+    returned: returns.sentBack(order.id, line.itemId),
+  });
   const linesOf = (order: DemoOrder): OrderLineRow[] =>
-    order.lines.map((line) => ({
-      ...line,
-      inPack: line.inPack ?? null,
-      itemPack: itemPack(line.itemId),
-      received: receipts
-        .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
-        .flatMap((receipt) => receipt.lines)
-        .filter((got) => got.itemId === line.itemId)
-        .reduce((sum, got) => sum + got.qty, 0),
-    }));
+    order.lines.map((line) => lineOf(order, line));
+  /** What its deliveries brought that it never asked for, as `goodsOf` lists it. */
+  const unorderedOf = (order: DemoOrder): OrderLineRow[] => {
+    const names = new Map(cameOn(order).map((line) => [line.itemId, line.name]));
+    for (const line of order.lines) names.delete(line.itemId);
+    return [...names]
+      .map(([itemId, name]) => lineOf(order, { itemId, name, qty: 0 }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'id'));
+  };
+  const goodsOf = (order: DemoOrder): readonly OrderLineRow[] =>
+    orderGoods({ lines: linesOf(order), unordered: unorderedOf(order) });
   /** How many days each supplier takes to deliver, as Perlu dipesan counts them at `at`. */
   const arrivalsAt = async (at: number | null): Promise<ReadonlyMap<string, ArrivalDays>> => {
     if (at === null || !inventory.hasPermission(INVENTORY_PERMISSION.read)) return new Map();
@@ -476,6 +513,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     cancelledAt: order.cancelledAt,
     cancelReason: order.cancelReason,
     lines: linesOf(order),
+    unordered: unorderedOf(order),
     receipts: receipts
       .filter((r) => r.orderId === order.id)
       .sort((a, b) => b.at - a.at)
@@ -489,10 +527,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         voidedByName: receipt.voidedByName,
         voidReason: receipt.voidReason,
         lines: receipt.lines.map(({ itemId, name, qty }) => ({ itemId, name, qty })),
-        // As `requireReversible`: while all its parts are still here.
         reversible:
           receipt.voidedAt === null &&
-          receipt.lines.every((line) => (inventory.demoItem(line.itemId)?.onHand ?? 0) >= line.qty),
+          voidCoversReturned(receipt.lines, goodsOf(order)) &&
+          inventory.demoReversible(receipt.id, receipt.lines),
       })),
     notaPhotos: notaPhotos
       .filter((photo) => photo.orderId === order.id)
@@ -535,13 +573,13 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     payments
       .filter((p) => p.consignment && p.supplierId === supplierId && p.voidedAt === null)
       .reduce((sum, p) => sum + p.amount, 0);
-  const balances = () =>
+  const balances = (withoutPayment?: string) =>
     allocate(
       bills
         .filter((b) => b.status === 'open')
         .map((b) => ({ ...b, total: billTotal(b.lines, b.charges - b.discount) })),
       [
-        ...payments.filter((p) => p.voidedAt === null && !p.consignment),
+        ...payments.filter((p) => p.voidedAt === null && !p.consignment && p.id !== withoutPayment),
         ...returns.creditParts(),
         ...refunds.map((r) => ({ supplierId: r.supplierId, billId: null, amount: -r.amount })),
       ],
@@ -573,6 +611,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     id: payment.id,
     supplierId: payment.supplierId,
     billId: payment.billId,
+    consignment: payment.consignment,
     amount: payment.amount,
     source: payment.source,
     ...accountOf(payment.source),
@@ -608,6 +647,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     billedOn: bill.billedOn,
     dueOn: bill.dueOn,
     status: bill.status,
+    createdAt: bill.createdAt,
+    updatedAt: bill.updatedAt,
   });
   const requireSupplier = (supplierId: unknown): void => {
     if (suppliers.some((s) => s.id === supplierId)) return;
@@ -781,13 +822,16 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         b.supplierRef?.toLowerCase() === fields.supplierRef?.toLowerCase(),
     );
 
-  /** The deliveries of an order that stand, newest first, each part in the order's own order. */
+  /**
+   * The deliveries of an order that stand, newest first, each part in the order's own order and what
+   * was never ordered after them.
+   */
   const deliveriesOf = (order: DemoOrder) =>
     receipts
       .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
       .sort((a, b) => b.at - a.at)
       .flatMap((receipt) =>
-        order.lines.flatMap((ordered) =>
+        goodsOf(order).flatMap((ordered) =>
           receipt.lines
             .filter((line) => line.itemId === ordered.itemId)
             .map((line) => ({ ...line, receiptId: receipt.id, at: receipt.at })),
@@ -795,6 +839,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       );
   const landedOf = (orderId: string) =>
     storableCosts(bills.filter((bill) => bill.orderId === orderId && bill.status === 'open'));
+  /** Deliveries whose price a bill set after they came in, with when a bill last changed. */
+  const pricedByBills = new Map<string, number>();
   /** What the order's standing bills say its deliveries cost, as `priceDeliveriesOps` writes it. */
   const bringToBills = (orderId: string | null, wanted?: ReadonlySet<string>): void => {
     const order = orders.find((one) => one.id === orderId);
@@ -805,6 +851,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       const was = inventory.demoCostOf(movementId);
       if (was?.unitCost === priced.unitCost && was.totalCost === priced.totalCost) continue;
       inventory.priceDemoStock(movementId, priced);
+      // Named deliveries are priced as they are counted in.
+      if (wanted === undefined)
+        pricedByBills.set(movementId, Math.max(...bills.map((bill) => bill.updatedAt)));
     }
   };
   const priceDeliveries: typeof bringToBills = (orderId, wanted) => {
@@ -836,7 +885,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       lines: lines.map((line, index) => ({
         itemId: line.itemId,
         qty: line.qty,
-        name: order.lines.find((l) => l.itemId === line.itemId)?.name ?? '',
+        name:
+          order.lines.find((l) => l.itemId === line.itemId)?.name ??
+          inventory.demoItem(line.itemId)?.name ??
+          '',
         movementId: inventory.receiveDemoStock(
           line.itemId,
           line.qty,
@@ -854,31 +906,50 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     return id;
   };
 
+  /** The same shop twice on the list is refused, as `addSupplier` and `editSupplier` do. */
+  const requireNewName = (name: string, except?: string): void => {
+    if (
+      suppliers.some(
+        (s) => s.id !== except && !s.archived && s.name.toLowerCase() === name.toLowerCase(),
+      )
+    ) {
+      throw PURCHASING_REFUSALS.refuseOnDevice('supplierNameUsed');
+    }
+  };
+
   // Perlu dipesan reads these orders as restock-supplies.ts reads them on a device.
-  inventory.setDemoReorderSupplies(() =>
-    orders
-      .filter((order) => order.status !== 'cancelled')
-      .map((order) => {
-        const supplier = suppliers.find((one) => one.id === order.supplierId);
-        const draft = order.status === 'draft';
-        const firstIn = receipts
-          .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
-          .map((receipt) => receipt.at)
-          .sort((a, b) => a - b)[0];
-        return {
-          source: { kind: 'supplier' as const, id: order.supplierId },
-          name: supplier?.name ?? null,
-          retired: supplier?.archived ?? true,
-          asked: !draft,
-          askedAt: order.orderedAt ?? order.createdAt,
-          arrivedAt: draft ? null : (firstIn ?? null),
-          lines: linesOf(order).map((line) => ({
-            itemId: line.itemId,
-            coming: draft ? 0 : Math.max(0, line.qty - line.received),
-            drafted: draft ? line.qty : 0,
-          })),
-        };
-      }),
+  inventory.setDemoReorderSupplies(
+    () =>
+      orders
+        .filter((order) => order.status !== 'cancelled')
+        .map((order) => {
+          const supplier = suppliers.find((one) => one.id === order.supplierId);
+          const draft = order.status === 'draft';
+          const firstIn = receipts
+            .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
+            .map((receipt) => receipt.at)
+            .sort((a, b) => a - b)[0];
+          return {
+            source: { kind: 'supplier' as const, id: order.supplierId },
+            name: supplier?.name ?? null,
+            retired: supplier?.archived ?? true,
+            asked: !draft,
+            askedAt: order.orderedAt ?? order.createdAt,
+            arrivedAt: draft ? null : (firstIn ?? null),
+            lines: linesOf(order).map((line) => ({
+              itemId: line.itemId,
+              coming: draft ? 0 : Math.max(0, line.qty - line.received),
+              drafted: draft ? line.qty : 0,
+            })),
+          };
+        }),
+    () =>
+      suppliers.map(({ id, name, archived }) => ({
+        kind: 'supplier' as const,
+        id,
+        name,
+        retired: archived,
+      })),
   );
 
   const recordVisit = (direction: 'in' | 'out', input: Input): { moveId: string } => {
@@ -926,6 +997,35 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         rows: gudangPayments.filter((p) => p.id === input['paymentId']),
         nextCursor: null,
       }),
+    paymentParties: (input) => {
+      const ids = input['ids'] as readonly string[];
+      return Promise.resolve({
+        rows: [
+          ...[...payments, ...refunds]
+            .filter((row) => ids.includes(row.id))
+            .map((row) => ({
+              id: row.id,
+              kind: 'supplier',
+              partyId: row.supplierId,
+              name: suppliers.find((one) => one.id === row.supplierId)?.name ?? null,
+            })),
+          ...gudangPayments
+            .filter((row) => ids.includes(row.id))
+            .map((row) => ({ id: row.id, kind: 'gudang', partyId: row.gudangId, name: null })),
+        ],
+        nextCursor: null,
+      });
+    },
+    supplierPaymentGivenBack: (input) => {
+      const payment = payments.find((p) => p.id === input['paymentId']);
+      if (payment === undefined || payment.consignment) {
+        return Promise.resolve({ rows: [], nextCursor: null });
+      }
+      const left = (withoutPayment?: string) =>
+        balances(withoutPayment).creditLeft.get(payment.supplierId) ?? 0;
+      const givenBack = takesCreditGivenBack(left(), left(payment.id));
+      return Promise.resolve({ rows: [{ givenBack }], nextCursor: null });
+    },
     supplierPayment: (input) =>
       Promise.resolve({
         rows: payments.filter((p) => p.id === input['paymentId']).map(paymentRow),
@@ -939,16 +1039,6 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     nextBillNumber: () =>
       Promise.resolve({
         rows: [{ billNumber: `TG-W4M-${String(billCounter + 1).padStart(4, '0')}` }],
-        nextCursor: null,
-      }),
-    billsWithRef: (input) =>
-      Promise.resolve({
-        rows: bills
-          .filter((b) => b.status === 'open' && b.supplierId === input['supplierId'])
-          .filter(
-            (b) => b.supplierRef?.toLowerCase() === String(input['supplierRef']).toLowerCase(),
-          )
-          .map((b) => ({ id: b.id, billNumber: b.billNumber })),
         nextCursor: null,
       }),
     orderItems: (input) => queries['billItems']!(input),
@@ -1041,7 +1131,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         rows: [
           ...money
             .payoutAccounts()
-            .filter((row) => row.usable)
+            .filter((row) => row.usable && (row.kind !== 'cash' || keepsCounter(demoStoreKind())))
             .map(({ ref, kind, name, balance }) => ({ source: ref, kind, name, balance })),
           { source: OWNER_FUNDS, kind: 'owner', name: null, balance: null },
         ] satisfies PaymentSourceRow[],
@@ -1057,10 +1147,23 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         .reduce<number | null>((last, p) => Math.max(last ?? 0, p.createdAt), null);
       const lastPaidAt = readsMoney ? paidAt : null;
       const asked =
-        (input['since'] as number | 'lastPayment' | 'start' | undefined) ?? 'lastPayment';
-      const since = asked === 'lastPayment' ? lastPaidAt : asked === 'start' ? null : asked;
-      const from = since ?? Number.NEGATIVE_INFINITY;
+        (input['since'] as number | 'lastPayment' | 'unpaid' | 'start' | undefined) ??
+        'lastPayment';
       const entries = inventory.demoConsignment.entries(supplierId);
+      const paid = payments
+        .filter((p) => p.consignment && p.supplierId === supplierId && p.voidedAt === null)
+        .map((p) => ({ at: p.createdAt, amount: p.amount }));
+      const since =
+        asked === 'lastPayment'
+          ? lastPaidAt
+          : asked === 'unpaid'
+            ? readsMoney
+              ? lastSettledAt(entries, paid)
+              : null
+            : asked === 'start'
+              ? null
+              : asked;
+      const from = since ?? Number.NEGATIVE_INFINITY;
       const own = visits.filter((v) => v.supplierId === supplierId);
       const moved = (itemId: string, direction: 'in' | 'out'): number =>
         own
@@ -1076,11 +1179,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           return {
             itemId: item.itemId,
             name: item.name,
+            theirs: true,
             onHand: item.onHand,
             rusak: item.rusak,
             received: moved(item.itemId, 'in'),
             takenBack: moved(item.itemId, 'out'),
             gone: readsMoney ? gone.reduce((sum, e) => sum + e.pieces, 0) : null,
+            missing: readsMoney
+              ? gone.reduce((sum, e) => sum + (e.missing ? e.pieces : 0), 0)
+              : null,
             amount: readsMoney ? gone.reduce((sum, e) => sum + e.amount, 0) : null,
             payout: readsMoney ? item.payout : null,
           };
@@ -1093,6 +1200,13 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           note: visit.note,
           pieces: visit.pieces,
         })),
+        payments: readsMoney
+          ? payments
+              .filter((p) => p.consignment && p.supplierId === supplierId)
+              .map(paymentRow)
+              .reverse()
+              .slice(0, CONSIGNMENT_PAYMENTS_SHOWN)
+          : [],
         since,
         lastPaidAt,
         money: readsMoney
@@ -1101,6 +1215,38 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       };
       return Promise.resolve({ rows: [page], nextCursor: null });
     },
+    consignmentDebts: () => {
+      const who = actor().permissions;
+      return Promise.resolve({
+        rows: who.includes(INVENTORY_PERMISSION.readCost)
+          ? suppliers
+              .map((s) => ({
+                supplierId: s.id,
+                supplierName: s.name,
+                owed: consignmentBalance(consignmentTotal(s.id), consignmentPaid(s.id)).owed,
+              }))
+              .filter((row) => row.owed > 0)
+              .sort((a, b) => a.supplierName.localeCompare(b.supplierName))
+          : [],
+        nextCursor: null,
+      });
+    },
+    supplierRefunds: (input) =>
+      Promise.resolve({
+        rows: refunds
+          .filter((r) => r.supplierId === input['supplierId'])
+          .reverse()
+          .slice(0, SUPPLIER_REFUNDS_SHOWN)
+          .map((r) => ({
+            id: r.id,
+            amount: r.amount,
+            ...accountOf(r.account),
+            reference: r.reference,
+            createdByName: r.by,
+            createdAt: r.createdAt,
+          })),
+        nextCursor: null,
+      }),
     supplierCredit: (input) => {
       const all = balances();
       const owed = bills
@@ -1150,6 +1296,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           qty: line.qty,
           unitCost: inventory.demoCostOf(line.movementId)?.unitCost ?? null,
           totalCost: inventory.demoCostOf(line.movementId)?.totalCost ?? null,
+          pricedAt:
+            pricedByBills.get(line.movementId) ?? inventory.demoCostOf(line.movementId)?.at ?? null,
         }),
       );
       return Promise.resolve({ rows, nextCursor: null });
@@ -1202,9 +1350,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     ...claims.commands,
     addSupplier: (input) => {
       const name = String(input['name']).trim();
-      if (suppliers.some((s) => !s.archived && s.name.toLowerCase() === name.toLowerCase())) {
-        throw invalid('name', 'already on the list');
-      }
+      requireNewName(name);
       const id = newId('sup');
       suppliers.push({
         id,
@@ -1219,6 +1365,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     editSupplier: (input) => {
       const supplier = suppliers.find((s) => s.id === input['supplierId']);
       if (supplier === undefined) throw new DomainError('ENTITY_NOT_FOUND', {});
+      if (input['archived'] !== true) requireNewName(String(input['name']).trim(), supplier.id);
       Object.assign(supplier, {
         name: String(input['name']).trim(),
         phone: input['phone'] ?? null,
@@ -1257,7 +1404,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         itemId: string;
         text: string;
       }[]) {
-        if (order.lines.some((line) => line.itemId === itemId)) kept.set(notaWord(text), itemId);
+        const word = notaWord(text);
+        if (word !== '' && order.lines.some((line) => line.itemId === itemId))
+          kept.set(word, itemId);
       }
       supplierWords.set(order.supplierId, kept);
       return { orderId: id, orderNumber: order.orderNumber };
@@ -1284,14 +1433,17 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     },
     recordBill: async (input) => {
       const fields = await billFields(input);
-      if (notaTwice(fields, null)) throw invalid('supplierRef', 'already recorded');
+      if (notaTwice(fields, null))
+        throw PURCHASING_REFUSALS.refuse('notaUsed', { code: 'VALIDATION_FAILED' });
+      const at = clock();
       const bill: DemoBill = {
         id: newId('bill'),
         billNumber: nextBillNumber(),
         ...fields,
         status: 'open',
         by: person(),
-        createdAt: clock(),
+        createdAt: at,
+        updatedAt: at,
         voidedAt: null,
         voidedBy: null,
         voidReason: null,
@@ -1304,6 +1456,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       requireSupplier(input['supplierId']);
       const ref = typeof input['supplierRef'] === 'string' ? input['supplierRef'].trim() : '';
       const note = typeof input['note'] === 'string' ? input['note'].trim() : '';
+      const at = clock();
       const bill: DemoBill = {
         id: newId('bill'),
         billNumber: nextBillNumber(),
@@ -1317,7 +1470,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         note: note === '' ? null : note,
         status: 'open',
         by: person(),
-        createdAt: clock(),
+        createdAt: at,
+        updatedAt: at,
         voidedAt: null,
         voidedBy: null,
         voidReason: null,
@@ -1333,9 +1487,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         throw PURCHASING_REFUSALS.refuse('openingBillFixed', { code: 'INVALID_TRANSITION' });
       }
       const fields = await billFields(input, bill.lines);
-      if (notaTwice(fields, bill.id)) throw invalid('supplierRef', 'already recorded');
+      if (notaTwice(fields, bill.id))
+        throw PURCHASING_REFUSALS.refuse('notaUsed', { code: 'VALIDATION_FAILED' });
       const before = bill.orderId;
-      Object.assign(bill, fields);
+      Object.assign(bill, fields, { updatedAt: clock() });
       priceDeliveries(bill.orderId);
       if (before !== bill.orderId) priceDeliveries(before);
       return { billId: bill.id };
@@ -1433,7 +1588,16 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         account: String(input['account']),
         own: false,
       });
-      refunds.push({ supplierId, amount });
+      const reference = typeof input['reference'] === 'string' ? input['reference'].trim() : '';
+      refunds.push({
+        id: refundId,
+        supplierId,
+        amount,
+        account: String(input['account']),
+        reference: reference === '' ? null : reference,
+        by: actor().name,
+        createdAt: clock(),
+      });
       return Promise.resolve({ refundId });
     },
     voidSupplierPayment: (input) => {
@@ -1460,6 +1624,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       }
       bill.status = 'void';
       bill.voidedAt = clock();
+      bill.updatedAt = bill.voidedAt;
       bill.voidedBy = person();
       bill.voidReason = String(input['reason']).trim();
       priceDeliveries(bill.orderId);
@@ -1477,12 +1642,20 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (order.status !== 'ordered') throw invalid('orderId', `order is ${order.status}`);
       const lines = (input['lines'] as Line[]).filter((line) => line.qty > 0);
       if (lines.length === 0) throw invalid('lines', 'nothing arrived');
+      if (lines.some((line) => inventory.demoItem(line.itemId) === null)) {
+        throw PURCHASING_REFUSALS.refuse('itemNotFound', { code: 'ENTITY_NOT_FOUND' });
+      }
+      const unordered = lines
+        .map((line) => line.itemId)
+        .filter((id) => order.lines.every((line) => line.itemId !== id));
+      requireOwnGoods(unordered);
       const words = supplierWords.get(order.supplierId) ?? new Map<string, string>();
       for (const { itemId, text } of (input['notaWords'] ?? []) as {
         itemId: string;
         text: string;
       }[]) {
-        if (lines.some((line) => line.itemId === itemId)) words.set(notaWord(text), itemId);
+        const word = notaWord(text);
+        if (word !== '' && lines.some((line) => line.itemId === itemId)) words.set(word, itemId);
       }
       supplierWords.set(order.supplierId, words);
       const receiptId = receive(order, lines, clock(), (input['note'] as string | null) ?? null);
@@ -1512,6 +1685,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (receipt === undefined) throw invalid('receiptId', 'unknown');
       if (receipt.voidedAt !== null) {
         throw PURCHASING_REFUSALS.refuse('receiptVoided', { code: 'VALIDATION_FAILED' });
+      }
+      if (!voidCoversReturned(receipt.lines, goodsOf(order))) {
+        throw PURCHASING_REFUSALS.refuse('receiptReturned', { code: 'VALIDATION_FAILED' });
       }
       for (const line of receipt.lines) {
         inventory.reverseDemoStock(line.itemId, line.qty, {
@@ -1635,7 +1811,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     const bill = (
       fields: Omit<
         DemoBill,
-        'id' | 'billNumber' | 'by' | 'createdAt' | 'voidedAt' | 'voidedBy' | 'voidReason' | 'status'
+        | 'id'
+        | 'billNumber'
+        | 'by'
+        | 'createdAt'
+        | 'updatedAt'
+        | 'voidedAt'
+        | 'voidedBy'
+        | 'voidReason'
+        | 'status'
       >,
       status: BillStatus = 'open',
     ): void => {
@@ -1646,6 +1830,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         status,
         by: DEMO_OWNER,
         createdAt: fields.billedOn + 10 * 3_600_000,
+        updatedAt: fields.billedOn + (status === 'void' ? 11 : 10) * 3_600_000,
         voidedBy: status === 'void' ? DEMO_OWNER : null,
         voidedAt: status === 'void' ? fields.billedOn + 11 * 3_600_000 : null,
         voidReason: status === 'void' ? 'Nota dicatat dua kali' : null,
@@ -1872,8 +2057,8 @@ const DEMO_NOTA_DISCOUNT_RP = 50_000;
 
 /**
  * What the demo's AI reads off a nota for an order, page by page: each part still to come in a
- * supplier's shorthand, the second one by the supplier's own code and smudged, a line that is on no
- * order, and the total on the last page. The second matches no part until a receipt keeps the code
+ * supplier's shorthand, the second one by the supplier's own code and smudged, a part of Barang nobody
+ * ordered, and the total on the last page. The second matches no part until a receipt keeps the code
  * as that part.
  */
 function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
@@ -1888,7 +2073,7 @@ function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
     });
   const all = [
     ...read,
-    { text: 'tempered glass 9d', qty: 5, unitRp: 10_000, lineRp: 50_000, sure: true },
+    { text: 'softcase iphone 13 hitam', qty: 5, unitRp: 10_000, lineRp: 50_000, sure: true },
   ];
   // The supplier took a little off the whole nota, as they do for a regular.
   const totalRp = all.reduce((sum, line) => sum + line.lineRp, 0) - DEMO_NOTA_DISCOUNT_RP;

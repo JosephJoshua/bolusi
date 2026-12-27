@@ -4,6 +4,9 @@
  * list shows if the owner may do either, and each action is offered only if they may do that one.
  * An owner who may only unlock sees only locked colleagues: nobody else has anything to offer.
  */
+import { t } from '@bolusi/i18n';
+
+import { listed } from '../staff/listed.js';
 import { ownerListState, type OwnerListState, type PinTargetUser } from './pin-target.js';
 
 export interface StaffListInput {
@@ -37,6 +40,7 @@ export function staffPinActions(
   user: PinTargetUser,
   can: { readonly canUnlock: boolean; readonly canReset: boolean },
 ): readonly StaffPinAction[] {
+  if (user.alsoAt !== undefined) return [];
   const actions: StaffPinAction[] = [];
   if (user.lockedOut && can.canUnlock) actions.push('unlock');
   if (can.canReset) actions.push('reset');
@@ -54,6 +58,13 @@ export function staffPinBodyKey(
   return user.lockedOut && actions.includes('unlock') && actions.includes('reset')
     ? 'auth.pin.staff.lockedBody'
     : null;
+}
+
+/** Who can, for someone this owner may not unlock or make a PIN for: they work at other stores too. */
+export function staffPinAlsoAtText(user: PinTargetUser): string | null {
+  return user.alsoAt === undefined
+    ? null
+    : t('auth.pin.staff.alsoAt', { name: user.name, stores: listed(user.alsoAt) });
 }
 
 /** A person with no PIN yet gets one made ("Buat PIN"); a PIN that exists is replaced ("Buat PIN baru"). */

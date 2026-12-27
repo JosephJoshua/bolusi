@@ -214,8 +214,8 @@ export interface MediaTransportPort {
    *
    * Filed as a spec finding: §8's row should say HOW the comparison is made, because "compare to
    * the server's hash" reads as though an endpoint returns it, and the next implementer will look
-   * for one. Fails CLOSED at the call site: a rejection here is treated as "cannot confirm" ⇒
-   * LOCAL_CORRUPT-class, never as a match — the one thing that must never happen is marking an
+   * for one. Fails CLOSED at the call site: a rejection here is treated as "cannot confirm" and
+   * asked again later, never as a match — the one thing that must never happen is marking an
    * item `uploaded` on an unverified assumption.
    */
   matchesServerHash(mediaId: string, sha256: string): Promise<boolean>;
@@ -251,4 +251,15 @@ export interface MediaFilePort {
   exists(path: string): Promise<boolean>;
   /** Deletes the file. A missing file is NOT an error — pruning must be idempotent (06 §7). */
   deleteFile(path: string): Promise<void>;
+}
+
+/**
+ * What was just picked or recorded, before it is kept: a plain copy in the scratch folder, which
+ * `MediaFilePort` cannot read, since everything it reads is sealed.
+ */
+export interface ScratchFilePort {
+  /** Bytes `[offset, offset+length)`. Returns fewer bytes only at EOF. */
+  read(path: string, offset: number, length: number): Promise<Uint8Array>;
+  /** Size in bytes; rejects if absent. */
+  size(path: string): Promise<number>;
 }

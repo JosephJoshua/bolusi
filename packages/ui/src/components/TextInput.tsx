@@ -110,6 +110,7 @@ export interface TextInputProps {
    * just into sight (default), or to the top when something opens below it as the user types.
    */
   readonly revealOnFocus?: RevealMode | undefined;
+  readonly onFocus?: (() => void) | undefined;
   readonly onBlur?: (() => void) | undefined;
   /**
    * The keyboard's enter key, for a field that adds what was typed and stays open for the next one
@@ -130,6 +131,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     ...type.body,
     color: color.text,
+    // The border shows focus, and an error over it: a browser's own ring would cover the red
+    // (solid at zero width, as in SearchField).
+    outlineStyle: 'solid',
+    outlineWidth: 0,
   },
   /**
    * Layered OVER `field` only when `multiline` is set, so the single-line geometry is untouched.
@@ -174,7 +179,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  errorRow: { flexDirection: 'row', alignItems: 'center', marginTop: space.xs },
+  errorRow: { flexDirection: 'row', alignItems: 'flex-start', marginTop: space.xs },
+  // Level with the message's first line, however far it wraps.
+  errorIcon: { height: type.bodySm.lineHeight, justifyContent: 'center' },
   errorText: { ...type.bodySm, color: color.danger, marginLeft: space.xs, flex: 1 },
 });
 
@@ -286,6 +293,7 @@ export function TextInput({
   prefix,
   suffix,
   revealOnFocus = 'into-view',
+  onFocus,
   onBlur,
   onSubmitEditing,
   testID = 'ui.textInput',
@@ -370,6 +378,7 @@ export function TextInput({
           onFocus={() => {
             setFocused(true);
             reveal.onFocus();
+            onFocus?.();
           }}
           onBlur={() => {
             setFocused(false);
@@ -442,7 +451,9 @@ export function TextInput({
 
       {hasError ? (
         <View testID={`${testID}.error`} style={styles.errorRow}>
-          <Icon name="warning" size={size.iconChip} color={color.danger} />
+          <View style={styles.errorIcon}>
+            <Icon name="warning" size={size.iconChip} color={color.danger} />
+          </View>
           <Text style={styles.errorText}>{errorMessage}</Text>
         </View>
       ) : null}

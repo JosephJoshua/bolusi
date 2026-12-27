@@ -16,6 +16,7 @@
   "dependencies": {
     "@bolusi/schemas": "workspace:*",
     "canonicalize": "catalog:",
+    "fflate": "catalog:",
     "kysely": "catalog:",
     "zod": "catalog:"
   },

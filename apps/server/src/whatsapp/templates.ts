@@ -3,7 +3,7 @@
 // cost more, and none begins or ends with a value. The values are filled in the order they are
 // numbered. Indonesian only, as the customer-facing slips are.
 import { formatMoney } from '@bolusi/i18n';
-import { statusLink, type DueMessage } from '@bolusi/modules/repair';
+import { greetingName, statusLink, type DueMessage } from '@bolusi/modules/repair';
 import type { PublicRepairStatus } from '@bolusi/schemas';
 
 const STOP = 'Balas BERHENTI jika tidak ingin menerima kabar otomatis.';
@@ -52,14 +52,20 @@ export function automaticMessage(
     due.about === 'price'
       ? total + status.pendingPrices.reduce((sum, line) => sum + line.amount, 0)
       : Math.max(0, total - paid);
+  // A deposit above the bill: the customer collects money too.
+  const back = due.about === 'pickup' && paid > total ? paid - total : 0;
   return {
     template: templateOf(due, status),
     values: [
       // "Halo Yakobus", as the counter greets them.
-      value(due.customerName.trim().split(/\s+/)[0] ?? ''),
+      value(greetingName(due.customerName)),
       value(status.device),
       value(status.store.name),
-      value(formatMoney(amount)),
+      value(
+        back === 0
+          ? formatMoney(amount)
+          : `${formatMoney(amount)} (dikembalikan ke Anda ${formatMoney(back)})`,
+      ),
       statusLink(site, due.statusCode),
     ],
   };

@@ -32,6 +32,7 @@ export function DeclineRequestStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.request.decline.title')}
+      dirty={form.reason.trim() !== ''}
       onBack={onCancel}
       primaryLabel={ti('inventory.request.decline.confirm')}
       primaryVariant="destructive"

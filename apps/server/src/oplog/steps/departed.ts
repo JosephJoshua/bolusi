@@ -5,10 +5,12 @@
 //
 // Such an op is still refused, but kept for the owner (`held_operations`) when:
 //   - it was refused on a permission (its author left, or the owner changed their roles or edited
-//     what one of those roles may do),
+//     what one of those roles may do), its type's own or one its rules ask of its author (a
+//     discount, an undo: `rulesPassedThen`),
 //   - it is stamped inside the membership a departure ended (identity/departures.ts), never while
 //     they were out, and
-//   - its author, as they were at the store then, holds the permission it needs.
+//   - its author, as they were at the store then, holds the permission it needs, and passes its
+//     rules when it was those that refused it.
 // The owner may take it in from Perlu dicek. The server then judges it again in full, with its
 // author as they were at the store (`asTheyWere`), and logs it only when every other rule passes
 // (pipeline.ts `judgeHeldOps`). It stays signed by its device and its person.
@@ -26,6 +28,7 @@ import { loadUserDirectory } from '../../auth/permissions.js';
 import { departureEnding, departuresOf, type Departure } from '../../identity/departures.js';
 import type { DeviceRecord, OpRegistry } from '../types.js';
 import { checkPermission, type AuthorLookup } from './permission.js';
+import type { RuleOutcome } from './rules.js';
 import { actingStoreOf } from './scope.js';
 
 /**
@@ -59,8 +62,8 @@ export function asTheyWere(
 }
 
 /**
- * The departure that makes `op` the owner's to take in, or null. Asked of an op the permission
- * step refused.
+ * The departure that makes `op` the owner's to take in, or null: the one that ended the membership
+ * it was made in, when its author then held its type's permission.
  */
 export async function departureHolding(
   db: TenantDb,
@@ -76,6 +79,25 @@ export async function departureHolding(
   if (departure === null) return null;
   const restored = asTheyWere(db, device.tenantId, base, departure);
   return (await checkPermission(op, device, registry, restored)) === null ? departure : null;
+}
+
+/**
+ * Whether `op`, refused by its type's rules, passes them with its author as they were at the store:
+ * the rules see the same records, so only a right they have since lost there refused it. A limit is
+ * not kept with a departure, so one the owner lowered counts as it is now. What another person named
+ * in the op may do, and everything else a rule weighs, is judged as it stands.
+ */
+export async function rulesPassedThen(
+  db: TenantDb,
+  op: SignedOperation,
+  device: DeviceRecord,
+  registry: OpRegistry,
+  base: AuthorLookup,
+  judge: (author: AuthorLookup) => Promise<RuleOutcome>,
+): Promise<boolean> {
+  const departure = await departureHolding(db, op, device, registry, base);
+  if (departure === null) return false;
+  return (await judge(asTheyWere(db, device.tenantId, base, departure))).refused === null;
 }
 
 /** Who made `op` and where: the key of the owner's group it would wait in. */

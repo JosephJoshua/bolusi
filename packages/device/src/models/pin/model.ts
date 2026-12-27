@@ -115,6 +115,27 @@ export const PIN_MESSAGE_KEY = {
   lockedOut: 'auth.pin.lockedOut',
 } as const satisfies Record<PinView['kind'], string | null>;
 
+export type LockedOutKey =
+  'auth.pin.lockedOut' | 'auth.pin.lockedOutOwner' | 'auth.pin.lockedOutMainOwner';
+
+/**
+ * Who can help with a locked or forgotten PIN: an owner of the store for staff, but only a main
+ * owner for an owner (core `mayManageOwnerPin`). A lock counts on one device alone, so a main owner
+ * still signs in with the same PIN on another one.
+ */
+export function pinHelpKeys(roleKeys: readonly string[]): {
+  readonly lockedOut: LockedOutKey;
+  readonly forgot: 'auth.pin.forgot' | 'auth.pin.forgotOwner' | 'auth.pin.forgotMainOwner';
+} {
+  if (roleKeys.includes('main_owner')) {
+    return { lockedOut: 'auth.pin.lockedOutMainOwner', forgot: 'auth.pin.forgotMainOwner' };
+  }
+  if (roleKeys.includes('store_owner')) {
+    return { lockedOut: 'auth.pin.lockedOutOwner', forgot: 'auth.pin.forgotOwner' };
+  }
+  return { lockedOut: PIN_MESSAGE_KEY.lockedOut, forgot: 'auth.pin.forgot' };
+}
+
 /**
  * design-system §3.3: the PinPad's own state. `delayed` and `lockedOut` both disable the keys.
  *

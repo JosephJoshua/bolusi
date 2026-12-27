@@ -39,6 +39,7 @@ export function CorrectDetailsStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.correct.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.correct.save')}
       onPrimary={submit}
@@ -50,7 +51,6 @@ export function CorrectDetailsStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={repairStyles.muted}>{tn('repair.correct.about')}</Text>
       <QueryView
         query={settings}
         onBack={onCancel}

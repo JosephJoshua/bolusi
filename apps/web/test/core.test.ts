@@ -145,6 +145,9 @@ describe('the file store', () => {
     const photo = bytes(300_000, 9);
     for (const files of [web, pc]) {
       const scratch = files.writeToCache(photo, 'm1', 'jpg');
+      // A picked file is read as it lies there, before it is sealed (a document's own check).
+      expect(await files.scratch.size(scratch)).toBe(photo.length);
+      expect(await files.scratch.read(scratch, 5, 9)).toEqual(photo.slice(5, 14));
       const kept = await files.moveToDocuments(scratch, 'm1', 'jpg');
       expect(kept).toBe('media/m1.jpg');
       expect(await files.files.sizeOf(kept)).toBe(photo.length);

@@ -68,6 +68,35 @@ export function kasbonLeft(
     : { balance, installment: Math.min(installment, balance) };
 }
 
+export interface KasbonPlan extends AdvanceBalance {
+  /** Months of pay until nothing is owed; the cut shrinks as the older kasbon are paid off. */
+  readonly months: number;
+}
+
+/**
+ * What is owed, what comes off each month and for how many months, for kasbon still standing (oldest
+ * first) once `repaid` came back. The monthly cut shrinks as the older ones are paid off, so the
+ * months are counted one kasbon at a time rather than divided.
+ */
+export function kasbonPlan(
+  advances: readonly { readonly amount: number; readonly installment: number }[],
+  repaid: number,
+): KasbonPlan {
+  const now = kasbonLeft(advances, repaid);
+  let back = repaid;
+  let months = 0;
+  for (;;) {
+    const { balance, installment } = kasbonLeft(advances, back);
+    if (balance <= 0 || installment <= 0) return { ...now, months };
+    // The cut stays as it is while the oldest open kasbon still owes a whole installment.
+    let before = 0;
+    const oldest = advances.find((advance) => (before += advance.amount) > back)!;
+    const steps = Math.max(1, Math.floor((before - back - oldest.installment) / installment));
+    back += installment * steps;
+    months += steps;
+  }
+}
+
 /**
  * Whether a repayment left the person's kasbon below zero once it was accepted: more came back than
  * was handed out (`pay_kasbon.overpaid`). Read after the op is applied, as the server's checks are.

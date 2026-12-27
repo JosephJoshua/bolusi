@@ -19,6 +19,7 @@ import {
   cashAdvice,
   cashForecast,
   paymentAccountRef,
+  loanInstallments,
   recurringUntil,
   suggestedSafe,
   type AdviceFacts,
@@ -30,24 +31,29 @@ import {
 } from '@bolusi/modules/money';
 import {
   monthPaidOn,
-  monthsById,
   openExtras,
   PAYDAY_MONTH_END,
   payoutFigures,
   paydaysToCome,
+  monthPays,
+  NO_MONTH_PAY,
+  taxContextAt,
+  taxMethodOf,
 } from '@bolusi/modules/pay';
 import { AHEAD_PERMISSIONS, outsideJobsMoney } from '@bolusi/modules/repair';
-import { storeDayOf } from '@bolusi/schemas';
+import { monthBefore, storeDayOf } from '@bolusi/schemas';
 import { sql } from 'kysely';
 
 import { readQuery, staffOf } from '../ai/app-reads.js';
 import { dayStart, standingBills } from '../ai/catalog.js';
 import { heldPartsAt } from '../ai/profit.js';
 
+import { whereaboutsAt } from '../identity/departures.js';
 import { dayFlows, moneyByAccount } from './cashflow.js';
 import { ledgerLines } from './ledger.js';
 import { customersOwing } from './reports.js';
 import { DAY_MS } from './tables.js';
+import { taxPayments } from './tax.js';
 
 /** A bill with no due date is expected this long after it was billed. */
 const NO_DUE_DAYS = 30;
@@ -108,7 +114,8 @@ const monthOfDay = (day: string): string => day.slice(0, 7);
 
 /** A known payment, with what the page says of it. */
 interface Coming extends KnownOut {
-  readonly storeId: string;
+  /** Null for what the business pays as one. */
+  readonly storeId: string | null;
   readonly name: string | null;
 }
 
@@ -138,7 +145,7 @@ async function pastDays(db: TenantDb, { storeIds, now }: Scope): Promise<PastDay
     beforeMs: dayStart(today),
   });
   const days = new Map<string, { income: number; costs: number; stock: number; owner: number }>();
-  for (const { day, flow, amount, recurring } of flows) {
+  for (const { day, flow, amount, known } of flows) {
     const sums = days.get(day) ?? { income: 0, costs: 0, stock: 0, owner: 0 };
     days.set(day, sums);
     switch (flow) {
@@ -147,14 +154,14 @@ async function pastDays(db: TenantDb, { storeIds, now }: Scope): Promise<PastDay
         sums.income += amount;
         break;
       case 'flow.costs':
-        if (!recurring) sums.costs -= amount;
+        if (!known) sums.costs -= amount;
         break;
       case 'flow.advances':
         sums.costs -= amount;
         break;
-      // Paying a loan off goes on; a new loan is nothing to count on.
+      // Paying a loan off goes on, by its instalments when it has a day for them; a new loan is nothing to count on.
       case 'flow.loans':
-        sums.costs += Math.max(0, -amount);
+        if (!known) sums.costs += Math.max(0, -amount);
         break;
       // One store's payments to its Gudang; over the whole business the two sides meet at nothing.
       case 'flow.suppliers':
@@ -164,7 +171,7 @@ async function pastDays(db: TenantDb, { storeIds, now }: Scope): Promise<PastDay
       case 'flow.ownerOut':
         sums.owner -= amount;
         break;
-      // Pay and Biaya rutin are known by their own days; the rest happens once.
+      // Pay, Biaya rutin and outside repairs are known by their own days; the rest happens once.
       default:
         break;
     }
@@ -172,11 +179,33 @@ async function pastDays(db: TenantDb, { storeIds, now }: Scope): Promise<PastDay
   return [...days].map(([day, sums]) => ({ day, ...sums }));
 }
 
+/**
+ * The first day the stores kept their records. One written down late stands on an earlier day
+ * (money/late.ts), which says nothing of the days between.
+ */
 async function recordsFrom(db: TenantDb, storeIds: readonly string[]): Promise<string | null> {
   const row = await db
     .selectFrom(ledgerLines(db))
     .select(sql<string | null>`MIN(at)`.as('at'))
     .where('storeId', 'in', [...storeIds])
+    .where(({ not, exists, or, selectFrom }) =>
+      not(
+        or([
+          exists(
+            selectFrom('moneyEntries as e')
+              .select('e.id')
+              .whereRef('e.id', '=', 'l.entryId')
+              .where('e.recordedAt', 'is not', null),
+          ),
+          exists(
+            selectFrom('moneyOwnerEntries as o')
+              .select('o.id')
+              .whereRef('o.id', '=', 'l.entryId')
+              .where('o.recordedAt', 'is not', null),
+          ),
+        ]),
+      ),
+    )
     .executeTakeFirst();
   return row?.at == null ? null : storeDayOf(Number(row.at));
 }
@@ -222,21 +251,12 @@ async function payToCome(
       // The server's own reading: nobody is named by it, and its reader was checked above.
       userId: '',
       hasPermission: () => true,
+      limitOf: () => null,
       rolesHeld: () => [],
     };
-    const { payMonthDue, payPeople } = payModule.queries;
+    const { payPeople } = payModule.queries;
     const asked = { userIds: staff, at: now };
     const { people } = (await readQuery(db, payPeople, asked, reader)).rows[0]!;
-    // Last month's pay may still be to come: its tax is that month's, as Bayar gaji holds it back.
-    const months = monthsById(
-      (await readQuery(db, payMonthDue, { ...asked, former: [] }, reader)).rows[0]!,
-    );
-    const due = new Map(
-      (await readQuery(db, payPeople, { ...asked, months }, reader)).rows[0]!.people.map((one) => [
-        one.userId,
-        one,
-      ]),
-    );
     // The newest first: a month may be paid up to two months late.
     const payouts = await db
       .selectFrom('payPayouts')
@@ -253,6 +273,7 @@ async function payToCome(
       .where('userId', 'in', staff)
       .groupBy('userId')
       .execute();
+    const whereabouts = await whereaboutsAt(db, storeId, staff);
     const since = new Map(first.map((one) => [one.userId, storeDayOf(Number(one.setAt))]));
     for (const person of people) {
       const { userId, terms, thrDue } = person;
@@ -275,14 +296,14 @@ async function payToCome(
         until: addDays(today, FORECAST_DAYS),
         paidMonths: paid.map((one) => one.month),
         since: since.get(userId) ?? today,
+        away: whereabouts.get(userId)?.away,
       });
       const usualCommission = Math.max(0, Number(paid[0]?.commission ?? 0));
       let kasbon = person.kasbon?.balance ?? 0;
       let owed = person.commissionOwed;
-      const next = due.get(userId);
       // The THR and bonus the paydays before took with them.
       const taken = { bonus: 0, handed: 0 };
-      for (const [index, day] of days.entries()) {
+      for (const day of days) {
         const month = monthPaidOn(day);
         const open = await openExtras(db as never, { tenantId, storeId }, userId, now, month);
         const extras = {
@@ -292,13 +313,29 @@ async function payToCome(
         };
         taken.bonus = open.bonus;
         taken.handed = open.handed;
+        const pay =
+          (
+            await monthPays(db as never, { tenantId, storeId }, userId, {
+              month,
+              at: now,
+              away: whereabouts.get(userId)?.away,
+            })
+          )[0] ?? NO_MONTH_PAY;
         const { paid: amount, deduction } = payoutFigures({
-          salary: terms.salary,
+          salary: pay.salary,
           owed: day <= today ? owed : Math.max(owed, usualCommission),
           deduction: person.kasbon?.installment ?? 0,
           kasbon,
-          bpjs: person.bpjs,
-          tax: index === 0 && next?.paidThisMonth === false ? next.tax : person.tax,
+          bpjs: pay.bpjs,
+          // The payday's own month's: December settles its year, whenever it is looked at.
+          tax: await taxContextAt(
+            db as never,
+            { tenantId, storeId },
+            userId,
+            now,
+            month,
+            taxMethodOf(month, false),
+          ),
           extras:
             // The tax on a THR to come is held back from its month's pay.
             thr !== null && monthOfDay(thr.deadline > today ? thr.deadline : today) === month
@@ -339,6 +376,7 @@ async function recurringToCome(
         kind: 'recurring',
         dueOn,
         amount: cost.amount,
+        months: cost.everyMonths,
         storeId,
         name: cost.name,
       });
@@ -347,12 +385,74 @@ async function recurringToCome(
   return coming;
 }
 
-/** What outside technicians are still owed for repairs that came back: due now. */
-async function outsideToPay(db: TenantDb, { tenantId, storeIds, now }: Scope): Promise<Coming[]> {
+/** The loans' instalments, those already late included. */
+async function loansToCome(db: TenantDb, { storeIds, now }: Scope): Promise<Coming[]> {
+  const until = addDays(storeDayOf(now), FORECAST_DAYS);
+  const coming: Coming[] = [];
+  for (const storeId of storeIds) {
+    for (const one of await loanInstallments(db as never, storeId, now, until)) {
+      coming.push({
+        id: `${one.loanId}:${one.dueOn}`,
+        kind: 'loan',
+        dueOn: one.dueOn,
+        amount: one.amount,
+        storeId,
+        name: one.name,
+      });
+    }
+  }
+  return coming;
+}
+
+/**
+ * The PPh final to pay by the days to come, the last month's late one included. The month still
+ * running owes what it comes to so far. It is the business's, so one store alone has none.
+ */
+async function taxToCome(db: TenantDb, { storeIds, now, whole }: Scope): Promise<Coming[]> {
+  if (!whole) return [];
+  const today = storeDayOf(now);
+  const until = addDays(today, FORECAST_DAYS);
+  // Older ones left unpaid stay on Pajak: they are no news of the coming days.
+  const from = monthBefore(monthOfDay(today));
+  return (await taxPayments(db, storeIds, today, from))
+    .filter((one) => one.paid === null && one.dueOn <= until)
+    .map((one) => ({
+      id: `tax:${one.month}`,
+      kind: 'tax',
+      dueOn: one.dueOn,
+      amount: one.amount,
+      storeId: null,
+      name: null,
+    }));
+}
+
+/**
+ * Repairs these stores did for each other: what one owes another stays in the business. The
+ * `outside` jobs it is owed on, and the `servisan` it is owed for.
+ */
+async function betweenStores(db: TenantDb, { tenantId, storeIds }: Scope) {
+  const rows = await db
+    .selectFrom('repairStoreJobs as j')
+    .leftJoin('repairOutsideJobs as o', 'o.storeJobId', 'j.id')
+    .select(['j.takenTicketId', 'o.id as outsideId'])
+    .where('j.tenantId', '=', tenantId)
+    .where('j.storeId', 'in', [...storeIds])
+    .where('j.toStoreId', 'in', [...storeIds])
+    .execute();
+  return {
+    outside: new Set(rows.map((row) => row.outsideId)),
+    servisan: new Set(rows.map((row) => row.takenTicketId)),
+  };
+}
+
+/** What others are still owed for repairs that came back: due now. */
+async function outsideToPay(db: TenantDb, scope: Scope): Promise<Coming[]> {
+  const { tenantId, storeIds, now } = scope;
+  const { outside } = await betweenStores(db, scope);
   const coming: Coming[] = [];
   for (const storeId of storeIds) {
     for (const job of await outsideJobsMoney(db as never, { tenantId, storeId })) {
-      if (job.stage !== 'owed' || job.price === null) continue;
+      if (job.stage !== 'owed' || job.price === null || outside.has(job.id)) continue;
       coming.push({
         id: job.id,
         kind: 'outside',
@@ -384,8 +484,12 @@ function lyingOf(parts: readonly { readonly storeId: string; readonly amount: nu
 }
 
 /** What could become money: phones to collect, what customers owe, and parts lying still. */
-async function lyingStill(db: TenantDb, { tenantId, storeIds, now }: Scope) {
-  const owing = await customersOwing(db, storeIds, now + 1);
+async function lyingStill(db: TenantDb, scope: Scope) {
+  const { tenantId, storeIds, now } = scope;
+  const { servisan } = await betweenStores(db, scope);
+  const owing = (await customersOwing(db, storeIds, now + 1)).filter(
+    (one) => !servisan.has(one.key),
+  );
   const inStore = new Map(
     owing.length === 0
       ? []
@@ -442,7 +546,10 @@ function comingLines(known: readonly Coming[], today: string): AheadRes['coming'
   const lines = new Map<string, AheadRes['coming'][number]>();
   for (const { kind, dueOn, amount, name, storeId, id } of known) {
     if (dueOn > until) continue;
-    const key = kind === 'recurring' ? id : `${kind}:${dueOn}:${storeId}:${name ?? ''}`;
+    const key =
+      kind === 'recurring' || kind === 'loan'
+        ? id
+        : `${kind}:${dueOn}:${storeId ?? ''}:${name ?? ''}`;
     const line = lines.get(key);
     lines.set(key, {
       kind,
@@ -465,6 +572,8 @@ export async function countAhead(db: TenantDb, scope: Scope): Promise<Ahead> {
     ...(await billsToPay(db, scope)),
     ...(await payToCome(db, scope, settings.payday ?? PAYDAY_MONTH_END)),
     ...(await recurringToCome(db, scope)),
+    ...(await loansToCome(db, scope)),
+    ...(await taxToCome(db, scope)),
     ...(await outsideToPay(db, scope)),
   ];
   const input: ForecastInput = {
@@ -519,7 +628,7 @@ export async function countAhead(db: TenantDb, scope: Scope): Promise<Ahead> {
           ...(bill?.name == null ? {} : { name: bill.name }),
           ...(step.until === undefined ? {} : { until: step.until }),
           storeIds:
-            bill !== undefined
+            bill !== undefined && bill.storeId !== null
               ? [bill.storeId]
               : step.kind === 'pickup' || step.kind === 'owing' || step.kind === 'idle'
                 ? largestFirst(lying[step.kind].byStore)
@@ -528,7 +637,7 @@ export async function countAhead(db: TenantDb, scope: Scope): Promise<Ahead> {
       }),
       settings,
       whole: scope.whole,
-      suggestedSafe: scope.whole ? suggestedSafe(forecast) : null,
+      suggestedSafe: scope.whole ? suggestedSafe(forecast, known) : null,
     },
   };
 }

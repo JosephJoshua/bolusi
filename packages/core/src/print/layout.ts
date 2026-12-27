@@ -53,10 +53,16 @@ interface Group {
   readonly keepTogether: boolean;
   /** A heading: never last on a page, so it moves with the start of what it names. */
   readonly keepWithNext: boolean;
+  /** Said again at the top when this starts a new form: a table's column labels. */
+  readonly labels?: readonly GridRow[];
 }
 
-/** In 1/216 inch, ESC/P's finest line-feed unit: an image band is 8 dots at 72 dpi. */
-const IMAGE_BAND_UNITS = 24;
+/**
+ * The room an 8-dot image band is given, in 1/216 inch. Its feed is 24 of the printer's own units
+ * (`escp.ts`): 24/216 inch on a 9-pin head, 24/180 on a 24-pin one, whose dots are further apart.
+ * The printer's kind is unknown, so the taller is reserved and the slip ends on its form on both.
+ */
+const IMAGE_BAND_UNITS = (24 / 180) * 216;
 /** A blank line at the top of each form, so the first line never prints on the perforation. */
 const TOP_LINES = 1;
 /** A line left blank above each perforation, so nothing prints across the tear. */
@@ -74,8 +80,11 @@ const BODY_SHARE = 0.56;
  * the next band it would run into the line below.
  */
 const BANDS_PER_TEXT_LINE = 2;
-/** Bands left blank between a signer's name above and the line they sign on: about half an inch. */
-const SIGNING_BANDS = 5;
+/**
+ * Bands left blank between a signer's role and the line they sign on: about half an inch, or a third
+ * once blank lines are given up to stay on one form.
+ */
+const signingBands = (spacing: Spacing): number => (spacing === 'roomy' ? 5 : 3);
 /** The narrowest signature slot beside a QR code; narrower and the signatures go above it. */
 const MIN_SIGNATURE_SLOT = 14;
 
@@ -242,7 +251,8 @@ function termRows(items: readonly string[], width: number): TextRow[] {
   );
 }
 
-function amountRows(block: Extract<PrintBlock, { kind: 'amounts' }>, width: number): TextRow[] {
+/** Each amount with its whole label, and the totals as one: a page break falls between them. */
+function amountGroups(block: Extract<PrintBlock, { kind: 'amounts' }>, width: number): Group[] {
   // An amount keeps to one line where it can: it is what the customer pays. Its label wraps.
   const amountWidth = Math.min(
     width - 8,
@@ -268,16 +278,18 @@ function amountRows(block: Extract<PrintBlock, { kind: 'amounts' }>, width: numb
       );
     });
   };
-  const rows: TextRow[] = block.rows.flatMap((row) =>
-    priced(row.label, row.amount, row.strong === true, false),
+  const totals = block.totals.flatMap((total) =>
+    priced(total.label, total.amount, total.strong === true, true),
   );
-  if (block.totals.length > 0) {
-    if (block.rows.length > 0) rows.push(text(padLeft('-'.repeat(amountWidth + 2), width)));
-    for (const total of block.totals) {
-      rows.push(...priced(total.label, total.amount, total.strong === true, true));
-    }
+  if (totals.length > 0 && block.rows.length > 0) {
+    totals.unshift(text(padLeft('-'.repeat(amountWidth + 2), width)));
   }
-  return rows;
+  return [
+    ...block.rows.map((row) => priced(row.label, row.amount, row.strong === true, false)),
+    totals,
+  ]
+    .filter((rows) => rows.length > 0)
+    .map((rows) => ({ rows, keepTogether: true, keepWithNext: false }));
 }
 
 type TableBlock = Extract<PrintBlock, { kind: 'table' }>;
@@ -395,9 +407,15 @@ function tableGroups(block: TableBlock, width: number): Group[] {
       rows: [...(i === 0 ? head : []), ...title, ...(first === undefined ? [] : rowsOf(first))],
       keepTogether: true,
       keepWithNext: false,
+      ...(i === 0 ? {} : { labels: head }),
     });
     for (const cells of rest) {
-      groups.push({ rows: rowsOf(cells), keepTogether: true, keepWithNext: false });
+      groups.push({
+        rows: rowsOf(cells),
+        keepTogether: true,
+        keepWithNext: false,
+        labels: head,
+      });
     }
   });
   return groups;
@@ -475,6 +493,7 @@ function linkGroup(
   link: PrintLink,
   signatures: SignaturesBlock | null,
   geometry: TextGeometry,
+  spacing: Spacing,
 ): Group {
   const width = geometry.columns;
   const bitmap = qrBitmap(link.modules);
@@ -514,7 +533,7 @@ function linkGroup(
       left[band] = row;
       band += BANDS_PER_TEXT_LINE;
     }
-    band += SIGNING_BANDS - BANDS_PER_TEXT_LINE + 1;
+    band += signingBands(spacing) - BANDS_PER_TEXT_LINE + 1;
     for (const row of [rule, ...names]) {
       left[band] = row;
       band += BANDS_PER_TEXT_LINE;
@@ -553,11 +572,12 @@ function rulerRows(caption: string, width: number): TextRow[] {
 
 function blockGroup(block: PrintBlock, width: number, spacing: Spacing): Group[] {
   if (block.kind === 'table') return tableGroups(block, width);
+  if (block.kind === 'amounts') return amountGroups(block, width);
   return [singleGroup(block, width, spacing)];
 }
 
 function singleGroup(
-  block: Exclude<PrintBlock, TableBlock>,
+  block: Exclude<PrintBlock, { readonly kind: 'table' | 'amounts' }>,
   width: number,
   spacing: Spacing,
 ): Group {
@@ -577,8 +597,6 @@ function singleGroup(
       return flowing(listRows(block.items, width));
     case 'terms':
       return flowing(termRows(block.items, width));
-    case 'amounts':
-      return flowing(amountRows(block, width));
     case 'signatures':
       return {
         rows: signatureRows(block, width, spacing),
@@ -745,6 +763,7 @@ function fillPages(
     const limit = group.keepTogether && needed > fill - fresh ? capacity : fill;
     if (used + needed > limit && needed <= capacity - fresh && used > TOP_LINES * line) {
       newPage();
+      for (const row of group.labels ?? []) place(row, limit);
     }
     for (const row of group.rows) place(row, limit);
   });
@@ -807,7 +826,7 @@ function closingGroups(doc: PrintDocument, geometry: TextGeometry, spacing: Spac
   const groups = blockGroups(doc.closing, width, spacing);
   if (link !== null) {
     const signatures = (doc.closing[signatureAt] as SignaturesBlock | undefined) ?? null;
-    const group = linkGroup(link, signatures, geometry);
+    const group = linkGroup(link, signatures, geometry, spacing);
     if (signatureAt >= 0) groups[signatureAt] = group;
     else groups.push(group);
   }

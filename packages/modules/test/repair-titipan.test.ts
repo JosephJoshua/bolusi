@@ -187,6 +187,36 @@ describe('Titipan pays a servisan', () => {
     expect(await left(customerId)).toBe(0);
   });
 
+  test('one payment over two bills is recorded whole or not at all', async () => {
+    h = await openRepairHarness(7315);
+    const first = await open();
+    const { customerId } = first;
+    const second = await open({ customer: { customerId } });
+    const bills = [first.ticketId, second.ticketId];
+    for (const ticketId of bills) {
+      await repair(ticketId);
+      await handBack(ticketId, { unpaidReason: 'Bayar Jumat' }, h.ownerId);
+    }
+    await leave(customerId, TOTAL);
+    const pay = (amounts: readonly number[]) =>
+      h.money(
+        'receiveDebts',
+        {
+          receipts: bills.map((id, index) => ({
+            document: { kind: 'repair.ticket', id, label: 'x' },
+            payments: [{ account: TITIPAN, amount: amounts[index], depositOf: customerId }],
+          })),
+        },
+        h.cashierId,
+      );
+    // The second bill's part is past what is left once the first is paid: neither is taken.
+    await expectRefused(pay([TOTAL, 1_000]), 'money.refusal.aboveDeposit');
+    expect([await paid(bills[0]!), await left(customerId)]).toEqual([0, TOTAL]);
+    await pay([TOTAL - 1_000, 1_000]);
+    expect([await paid(bills[0]!), await paid(bills[1]!)]).toEqual([TOTAL - 1_000, 1_000]);
+    expect(await left(customerId)).toBe(0);
+  });
+
   test('bills of two customers together offer nobody’s deposit', async () => {
     h = await openRepairHarness(7305);
     const one = await open();

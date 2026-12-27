@@ -121,6 +121,8 @@ export const zAuditEntry = z.object({
   subject: z.string().nullable(),
   /** Rupiah, as recorded. */
   amount: z.number().int().nullable(),
+  /** Which of its type's kinds it is, where the title says so: kasbon paid back or forgiven. */
+  variant: z.string().nullable().default(null),
   part: z.object({ name: z.string(), qty: z.number().int() }).nullable(),
   /** The reason or note the person wrote. */
   note: z.string().nullable(),

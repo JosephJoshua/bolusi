@@ -12,6 +12,7 @@ import { Button } from '../src/components/Button.js';
 import { EmptyState } from '../src/components/EmptyState.js';
 import { ErrorState } from '../src/components/ErrorState.js';
 import { FreshnessCell } from '../src/components/FreshnessCell.js';
+import { initI18n } from '@bolusi/i18n';
 import { setDataArriving } from '../src/arrival.js';
 import { SignInAgainContext } from '../src/sign-in-again.js';
 import { List } from '../src/components/List.js';
@@ -410,7 +411,7 @@ describe('empty / error / unauthorized are three distinct components (§3.8, §5
     const r = render(
       <UnauthorizedState
         title="Tidak diizinkan"
-        hint="Kamu tidak punya akses ke catatan ini. Minta pemilik toko untuk memberi akses."
+        hint="Kamu tidak punya akses ke catatan ini. Minta akses ke pemilik toko."
         backLabel="Kembali"
         onBack={vi.fn()}
       />,
@@ -615,6 +616,7 @@ describe('List (§3.13) — virtualization and the four mandatory states', () =>
   });
 
   test('while a new device brings in its data, an empty list shows loading rows, not "Belum ada"', () => {
+    initI18n({ locale: 'id' });
     const empty = { kind: 'empty' as const, empty: { title: 'Kosong' } };
     const r = render(<List state={empty} renderRow={row} keyExtractor={(i: string) => i} />);
     expect(r.query('ui.list.empty')).not.toBeNull();
@@ -622,6 +624,11 @@ describe('List (§3.13) — virtualization and the four mandatory states', () =>
     try {
       expect(r.query('ui.list.loading')).not.toBeNull();
       expect(r.query('ui.list.empty')).toBeNull();
+      // Its first syncs fail: said in words, not loading rows without end.
+      act(() => setDataArriving(true, true));
+      expect(r.query('ui.list.loading')).toBeNull();
+      expect(r.query('ui.list.empty')).not.toBeNull();
+      expect(r.query('ui.emptyState.hint')).not.toBeNull();
     } finally {
       act(() => setDataArriving(false));
     }

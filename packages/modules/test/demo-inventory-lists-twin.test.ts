@@ -7,6 +7,7 @@ import { storeDayBounds } from '@bolusi/schemas';
 import { beforeAll, expect, test } from 'vitest';
 
 import { inventoryModule } from '../src/index.js';
+import { SLOW_DAYS } from '../src/inventory/slow-items.js';
 import {
   madeUpInventory,
   PARTS,
@@ -56,7 +57,10 @@ const STEPS: Steps<World> = {
   'battery minimum': (w, s) =>
     owner(w).run('setMinimum', { itemId: s['battery'].itemId, minimum: 9 }),
   'black never ordered': (w) => owner(w).run('setMinimum', { itemId: w.black, minimum: 0 }),
-  'screen cost': (w) => owner(w).run('setOpeningCost', { itemId: w.screen, unitCost: 300_000 }),
+  'screen cost': async (w) => {
+    await owner(w).run('setOpeningCost', { itemId: w.screen, unitCost: 3_000_000 });
+    return owner(w).run('setOpeningCost', { itemId: w.screen, unitCost: 300_000 });
+  },
   order: (w, s) =>
     w.purchasing('owner').run('draftOrder', {
       supplierId: s['supplier'].supplierId,
@@ -80,7 +84,7 @@ const STEPS: Steps<World> = {
   'battery priced': async (w, s) =>
     owner(w).run('priceStock', {
       movementId: await newest(w, s['battery'].itemId),
-      unitCost: 90_000,
+      unitCost: 200_000,
     }),
   servisan: (w) =>
     w.repair('counter').run('openTicket', {
@@ -384,6 +388,9 @@ const during = (query: string, step: string, more: Readonly<Record<string, unkno
   }) as const;
 const battery = (_: World, s: Said) => s['battery']?.itemId;
 
+/** Long enough after for what nobody touched since to be slow. */
+const longAfter = (w: World): number => soon(w) + (SLOW_DAYS + 1) * DAY;
+
 const WATCHED: Readonly<Record<string, Watched<World>>> = {
   listItems: listed(() => ({})),
   'listItems, by the counter': { ...listed(() => ({})), by: 'counter' },
@@ -406,14 +413,40 @@ const WATCHED: Readonly<Record<string, Watched<World>>> = {
   'getItem, too many': about('getItem', (w) => w.over.itemId),
   'itemCost, the screen': about('itemCost', (w) => w.screen),
   'itemCost, the battery': about('itemCost', battery),
+  averageCosts: { of, query: 'averageCosts', input: (w, s) => ({ itemIds: ours(w, s) }) },
+  // Not the parts on their way here: made up, they come with a price of their own.
+  lastCosts: {
+    of,
+    query: 'lastCosts',
+    input: (w, s) => ({
+      itemIds: ours(w, s).filter((itemId) => itemId !== w.first && itemId !== w.second),
+    }),
+  },
+  oddCosts: {
+    of,
+    query: 'oddCosts',
+    input: (_, s) => {
+      const ids = [s['its movement']?.movementId].filter((id) => id !== undefined);
+      return ids.length === 0 ? null : { movementIds: ids };
+    },
+  },
   productOptions: { of, query: 'productOptions', input: (w) => ({ productIds: [w.productId] }) },
   importMatches: { of, query: 'importMatches' },
+  sameItems: {
+    of,
+    query: 'sameItems',
+    input: () => ({ names: ['BATERAI UJI'], barcodes: ['8991234500017', 'tidak ada'] }),
+  },
   itemReorders: {
     of,
     query: 'itemReorders',
     input: (w, s) => ({ itemIds: ours(w, s), now: soon(w) }),
   },
-  slowParts: { of, query: 'slowParts', input: (w, s) => ({ itemIds: ours(w, s), now: soon(w) }) },
+  slowParts: {
+    of,
+    query: 'slowParts',
+    input: (w, s) => ({ itemIds: ours(w, s), now: longAfter(w) }),
+  },
   reorderSources: { of, query: 'reorderSources', input: (w) => ({ now: soon(w) }) },
   waitedItems: { of, query: 'waitedItems', input: (w) => ({ now: soon(w) }) },
   receivedStock: {

@@ -12,6 +12,7 @@ import {
   whatsAppNumber,
   whatsAppUrl,
 } from '../src/repair/customer-message.js';
+import { greetingName } from '../src/repair/greeting.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { whatsAppAppUrl } from '../src/shared/whatsapp.js';
 
@@ -72,7 +73,26 @@ describe('the number WhatsApp opens', () => {
   });
 });
 
+describe('the name a message greets', () => {
+  it('is the first name, with the title before it kept', () => {
+    expect(greetingName('Yakobus Mandowen')).toBe('Yakobus');
+    expect(greetingName('Ibu Ana')).toBe('Ibu Ana');
+    expect(greetingName(' pak  Yohanis Wenda')).toBe('pak Yohanis');
+    expect(greetingName('Bpk. H. Rusli Amir')).toBe('Bpk. H. Rusli');
+    expect(greetingName('Ibu')).toBe('Ibu');
+    expect(greetingName('')).toBe('');
+  });
+});
+
 describe('which message the counter can send', () => {
+  it('tells nobody to come for a phone the latest check did not find', () => {
+    const missing = { ...repaired, missingSince: 1 };
+    expect(customerMessageKind(missing, COUNTER)).toBeNull();
+    expect(customerMessageKind({ ...missing, outcome: 'cancelled' }, COUNTER)).toBeNull();
+    // A price still waits for their answer, wherever the phone is.
+    expect(customerMessageKind({ ...missing, pendingProposals: 1 }, COUNTER)).toBe('priceChange');
+  });
+
   it('tells the customer a repaired or cancelled phone can be collected', () => {
     expect(customerMessageKind(repaired, COUNTER)).toBe('ready');
     expect(customerMessageKind({ ...repaired, outcome: 'cancelled' }, COUNTER)).toBe('ready');
@@ -98,7 +118,7 @@ describe('the words', () => {
   it('says the phone is ready, where, its number and the total', () => {
     expect(customerMessage('ready', repaired, 'Bolusi Cell Sorong')).toBe(
       [
-        'Halo Yohanes, HP Samsung Galaxy A15 sudah selesai diperbaiki dan dapat diambil di Bolusi Cell Sorong.',
+        'Halo Yohanes, HP Samsung Galaxy A15 sudah selesai diperbaiki dan bisa diambil di Bolusi Cell Sorong.',
         'No. servisan: K7Q-0042',
         'Total: Rp\u00A0950.000',
         'Terima kasih.',
@@ -108,7 +128,7 @@ describe('the words', () => {
 
   it('takes a down payment off what is left to pay', () => {
     const text = customerMessage('ready', { ...repaired, downPayment: 200_000 }, null);
-    expect(text).toContain('dapat diambil.');
+    expect(text).toContain('bisa diambil.');
     expect(text).toContain('DP: Rp\u00A0200.000\nSisa bayar: Rp\u00A0750.000');
   });
 
@@ -199,6 +219,18 @@ describe('the status link', () => {
       'Pantau status servisan di sini: https://bolusi.id/c/K7M2Q9XA4BRS',
     );
     expect(customerMessage('ready', repaired, null)).not.toContain('/c/');
+  });
+});
+
+describe('the status link sent again', () => {
+  it('says a part is awaited, instead of that the phone just arrived', () => {
+    const waiting = customerMessage(
+      'statusLink',
+      { ...repaired, outcome: 'waiting_for_parts' as const },
+      'Bolusi Cell Sorong',
+    );
+    expect(waiting).toContain('Status: Menunggu sparepart');
+    expect(waiting).not.toContain('kami terima');
   });
 });
 

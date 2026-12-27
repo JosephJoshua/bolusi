@@ -4,7 +4,7 @@
 import { formatMoney, t } from '@bolusi/i18n';
 import { useState } from 'react';
 
-import type { DraftStanding } from './draft.js';
+import { draftEndSaid, type DraftStanding } from './draft.js';
 import type { ActionRunner } from './index.js';
 
 /** Whose price changes: the business's list, or what the draft's store charges apart from it. */
@@ -48,8 +48,12 @@ export function priceChangeState(
   }
   const priceOf = (step: PriceStep): number | null => now.get(step.key) ?? null;
   if (steps.every((step) => priceOf(step) === step.afterRp)) return { kind: 'saved' };
-  if (draft.corrected === true) {
-    return { kind: 'closed', said: t('auth.assistant.prices.corrected'), tone: 'muted' };
+  if (draft.corrected !== undefined) {
+    return {
+      kind: 'closed',
+      said: draftEndSaid(draft.corrected, t('auth.assistant.prices.corrected')),
+      tone: 'muted',
+    };
   }
   const waiting = steps.filter((step) => priceOf(step) !== step.afterRp);
   if (waiting.some((step) => priceOf(step) !== step.beforeRp)) {

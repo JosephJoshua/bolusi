@@ -50,11 +50,13 @@ import {
 import {
   paymentSourcesQuery,
   supplierCreditQuery,
+  paymentPartiesQuery,
+  supplierRefundsQuery,
+  supplierPaymentGivenBackQuery,
   supplierPaymentQuery,
 } from './payments/queries.js';
 import {
   billItemsQuery,
-  billsWithRefQuery,
   getBillQuery,
   listBillsQuery,
   nextBillNumberQuery,
@@ -84,6 +86,7 @@ import {
   purchasingReturnLinesTable,
   purchasingReturnSettlementLinesTable,
   purchasingReturnSettlementsTable,
+  purchasingReturnUndoneTable,
   purchasingReturnsTable,
 } from './returns/applier.js';
 import {
@@ -91,6 +94,8 @@ import {
   sendReturnInput,
   settleReturnHandler,
   settleReturnInput,
+  undoReturnAnswerHandler,
+  undoReturnAnswerInput,
   voidSupplierCreditHandler,
   voidSupplierCreditInput,
 } from './returns/commands.js';
@@ -126,8 +131,9 @@ import {
   purchasingConsignmentMoveLinesTable,
   purchasingConsignmentMovesTable,
 } from './consignment/operations.js';
-import { supplierConsignmentQuery } from './consignment/queries.js';
+import { consignmentDebtsQuery, supplierConsignmentQuery } from './consignment/queries.js';
 import {
+  answeredReturnQuery,
   getReturnQuery,
   listReturnsQuery,
   nextReturnNumberQuery,
@@ -205,6 +211,7 @@ export const purchasingModuleManifest = {
       [PURCHASING_TABLE.returnLines]: purchasingReturnLinesTable,
       [PURCHASING_TABLE.returnSettlements]: purchasingReturnSettlementsTable,
       [PURCHASING_TABLE.returnSettlementLines]: purchasingReturnSettlementLinesTable,
+      [PURCHASING_TABLE.returnUndone]: purchasingReturnUndoneTable,
       [PURCHASING_TABLE.credits]: purchasingCreditsTable,
       [PURCHASING_TABLE.refunds]: purchasingRefundsTable,
       [PURCHASING_TABLE.notaPhotos]: purchasingNotaPhotosTable,
@@ -301,6 +308,11 @@ export const purchasingModuleManifest = {
       input: noteReturnShippingInput,
       handler: noteReturnShippingHandler,
     },
+    undoReturnAnswer: {
+      permission: INVENTORY_PERMISSION.voidReceipt,
+      input: undoReturnAnswerInput,
+      handler: undoReturnAnswerHandler,
+    },
     voidSupplierCredit: {
       permission: P.bills,
       input: voidSupplierCreditInput,
@@ -321,15 +333,19 @@ export const purchasingModuleManifest = {
     listBills: listBillsQuery,
     getBill: getBillQuery,
     nextBillNumber: nextBillNumberQuery,
-    billsWithRef: billsWithRefQuery,
     billItems: billItemsQuery,
     orderBills: orderBillsQuery,
     supplierPayment: supplierPaymentQuery,
+    supplierPaymentGivenBack: supplierPaymentGivenBackQuery,
+    paymentParties: paymentPartiesQuery,
     supplierCredit: supplierCreditQuery,
+    supplierRefunds: supplierRefundsQuery,
     supplierConsignment: supplierConsignmentQuery,
+    consignmentDebts: consignmentDebtsQuery,
     paymentSources: paymentSourcesQuery,
     listReturns: listReturnsQuery,
     getReturn: getReturnQuery,
+    answeredReturn: answeredReturnQuery,
     returnCredits: returnCreditsQuery,
     nextReturnNumber: nextReturnNumberQuery,
     claimable: claimableQuery,

@@ -66,7 +66,7 @@ test('an owner orders a part from a supplier and places it', async ({ page }) =>
 
   await tap(page, 'purchasing.orders.new');
   // Nothing to save until there is a supplier and a part.
-  await expect(page.getByText('Pilih supplier dan barang terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Pilih supplier dan barang dulu.')).toBeVisible();
   await tap(page, 'purchasing.form.supplier.open');
   await tap(page, 'purchasing.supplierPick.sup-2');
   await tap(page, 'purchasing.form.addPart');
@@ -200,7 +200,7 @@ test('an owner voids a delivery recorded by mistake, with a reason', async ({ pa
   );
   await expect(page.getByTestId('ui.avatarButton').filter({ visible: true })).toHaveCount(0);
   // Nothing is voided without a reason.
-  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
   await page.getByTestId('purchasing.voidReceipt.reason.field').first().fill('Salah pesanan');
   await expect(page.getByTestId('purchasing.voidReceipt.reference').first()).toBeInViewport();
   await shoot(page, 'void-receipt-step');
@@ -220,6 +220,36 @@ test('an owner voids a delivery recorded by mistake, with a reason', async ({ pa
   await expect(timeline).toContainText(/Diterima: \d+\u00a0barang/);
   await expect(timeline).toContainText('Dibatalkan');
   await shoot(page, 'void-receipt-done');
+});
+
+test('a delivery whose parts already left says why it cannot be voided', async ({ page }) => {
+  // Every battery it brought leaves the shelf.
+  await openItems(page, 'owner');
+  await tap(page, 'items.sections.stock');
+  await page.getByTestId('inventory.list.search.field').first().fill('Baterai Redmi 9');
+  await page.getByText('Baterai Xiaomi Redmi 9/Note 9 Original').first().click();
+  await tap(page, 'inventory.part.toRusak');
+  const more = page.getByTestId('inventory.rusakStep.qty.increase').first();
+  while (await more.isEnabled()) await more.click();
+  await tap(page, 'inventory.rusakStep.cause.store');
+  await page.getByTestId('inventory.rusakStep.note.field').first().fill('Terendam air');
+  await page.getByTestId('inventory.rusakStep.primary').last().click();
+  await expect(page.getByTestId('inventory.rusakStep.cause')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Kembali', exact: true }).last().click();
+  await tap(page, 'items.sections.orders');
+  await page.getByTestId('purchasing.orders.filter').getByText('Selesai', { exact: true }).click();
+  await rowWith(page, 'Mitra Ponsel Jayapura').click();
+  // Its bill sets what its parts cost, so a price is changed there.
+  const onBill = page.getByRole('button', { name: /^Ubah lewat tagihan/ }).first();
+  await onBill.scrollIntoViewIfNeeded();
+  await shoot(page, 'cost-from-bill');
+  // Nothing else is left to do on it, so the action stands at the end of the page.
+  await tap(page, 'purchasing.order.voidReceipt');
+  // The reason, and nothing to press: what cannot be done has no button.
+  await expect(page.getByTestId('purchasing.voidReceipt.blocked')).toBeVisible();
+  await expect(page.getByTestId('purchasing.voidReceipt.reason.field')).toHaveCount(0);
+  await expect(page.getByTestId('purchasing.voidReceipt.primary')).toHaveCount(0);
+  await shoot(page, 'void-receipt-blocked');
 });
 
 test('with two deliveries standing, the owner picks which one to void', async ({ page }) => {
@@ -243,12 +273,14 @@ test('with two deliveries standing, the owner picks which one to void', async ({
   await tap(page, 'purchasing.order.more.open');
   await expect(page.getByTestId('purchasing.order.more.voidReceipt')).toHaveCount(1);
   await tap(page, 'purchasing.order.more.voidReceipt');
-  // Each delivery named by when it came and how many, newest first, what it brought under it.
+  // Each delivery named by when it came, how many and who received it, newest first, what it brought under it.
   const sheet = page.getByTestId('purchasing.order.voidChoice.sheet');
   const choices = sheet.locator('[data-testid$=".primary"]');
   await expect(choices).toHaveCount(2);
-  await expect(choices.first()).toHaveText(/^[^ ]+\u00a0\d\d\.\d\d\u00a0· 1\u00a0barang$/);
-  await expect(choices.nth(1)).toHaveText(/\s· 2\u00a0barang$/);
+  await expect(choices.first()).toHaveText(
+    /^[^ ]+\u00a0\d\d\.\d\d\u00a0· 1\u00a0barang\u00a0· .+$/,
+  );
+  await expect(choices.nth(1)).toHaveText(/\s· 2\u00a0barang\u00a0· .+$/);
   await expect(sheet.locator('[data-testid$=".secondary"]').nth(1)).toHaveText(/×\u00a02$/);
   await shoot(page, 'void-receipt-choice');
   await choices.nth(1).click();
@@ -284,6 +316,21 @@ test('a technician sees the stock in Barang but is not offered Belanja', async (
   await expect(page.getByTestId('items.sections')).toHaveCount(0);
 });
 
+test('orders narrow to a stage, and bills keep the days but not the stage', async ({ page }) => {
+  await openBuying(page);
+  await tap(page, 'purchasing.orders.filterOpen');
+  const step = page.getByTestId('purchasing.orders.filterStep');
+  await step.getByText('Draf', { exact: true }).first().click();
+  await step.getByText('30 hari terakhir', { exact: true }).first().scrollIntoViewIfNeeded();
+  await shoot(page, '12-filter');
+  await page.getByText('Terapkan', { exact: true }).last().click();
+  await expect(rowWith(page, 'Draf')).toBeVisible();
+  await expect(rowWith(page, 'Dipesan')).toHaveCount(0);
+  await expect(page.getByTestId('purchasing.orders.filterOpen.badge')).toHaveText('1');
+  await page.getByTestId('purchasing.orders.filter').getByText('Selesai', { exact: true }).click();
+  await expect(page.getByTestId('purchasing.orders.filterOpen.badge')).toHaveCount(0);
+});
+
 test('after Pesan the order is sent to the supplier first, and a double tap sends nothing', async ({
   page,
 }) => {
@@ -293,8 +340,9 @@ test('after Pesan the order is sent to the supplier first, and a double tap send
   // Placed just now: sending it leads, where Pesan was.
   const send = page.getByTestId('purchasing.order.sendPrimary').first();
   await expect(send).toBeVisible();
-  // The double tap's second press lands on it: nothing is sent.
-  await send.click();
+  // The double tap's second press lands on it: nothing is sent. Forced, as a finger does not wait
+  // for the button to listen the way a plain click does.
+  await send.click({ force: true });
   await expect(page.getByTestId('purchasing.order.receive')).toHaveCount(0);
   // A deliberate press a moment later writes the order to the supplier (this browser has no
   // WhatsApp, and says so).
@@ -325,10 +373,11 @@ test('a two-page nota is checked line by line beside its page', async ({ page })
   // The demo reads each page at once: the parts in a supplier's shorthand, one by the supplier's own
   // code and smudged, a line on no part, and the total on the last page.
   const filter = page.getByTestId('purchasing.receive.nota.filter').first();
-  await expect(filter).toContainText('Semua (12)');
+  // The page's 12 lines, and the 11 ordered parts not on a page yet.
+  await expect(filter).toContainText('Semua (23)');
   await tap(page, 'purchasing.receive.nota.add');
   // Two lines marked, and the part the smudged line is: on no line yet, so it may not have come.
-  await expect(filter).toContainText('Semua (23)');
+  await expect(filter).toContainText('Semua (24)');
   await expect(filter).toContainText('Perlu dicek (3)');
   await expect(page.getByTestId('purchasing.receive.nota.totals').first()).toContainText(
     'Sesuai jumlah baris',
@@ -373,10 +422,119 @@ test('a two-page nota is checked line by line beside its page', async ({ page })
   await shoot(page, '08-nota-picked');
 
   await page.getByTestId('purchasing.receive.primary').last().click();
+  // A nota price far from the item's last one is asked about once.
+  await expect(page.getByTestId('purchasing.receive.asks').last()).toBeVisible();
+  await shoot(page, 'odd-price-asked');
+  await page.getByTestId('purchasing.receive.primary').last().click();
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'Barang masuk ke stok.',
   );
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Diterima');
+});
+
+test('goods nobody ordered are added from their nota line or by hand, and marked on the order', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openBuying(page);
+  await page
+    .locator('[data-testid^="purchasing.orders.row."]')
+    .filter({ hasText: 'Mitra Ponsel' })
+    .filter({ hasText: 'Dipesan' })
+    .first()
+    .click();
+  await tap(page, 'purchasing.order.receive');
+
+  // By hand, under the ordered lines; taken out again.
+  await page.getByTestId('purchasing.receive.addOther').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'extra-add-other');
+  await tap(page, 'purchasing.receive.addOther');
+  await page.getByTestId('purchasing.receive.add.search').first().locator('input').fill('softcase');
+  const choice = page.locator('[data-testid^="purchasing.receive.add.choice."]').first();
+  await expect(choice).toBeVisible();
+  await page.waitForTimeout(500);
+  await shoot(page, 'extra-pick');
+  await choice.click();
+  const byHand = page
+    .locator('[data-testid^="purchasing.receive.line."][data-testid$=".remove"]')
+    .first();
+  await byHand.scrollIntoViewIfNeeded();
+  await shoot(page, 'extra-by-hand');
+  await byHand.click();
+  await expect(byHand).toHaveCount(0);
+
+  // The nota's last line is a part of Barang nobody ordered: one tap counts it in.
+  await page.getByTestId('purchasing.receive.nota.take').first().scrollIntoViewIfNeeded();
+  await tap(page, 'purchasing.receive.nota.take');
+  await tap(page, 'purchasing.receive.nota.add');
+  await page
+    .getByTestId('purchasing.receive.nota.filter')
+    .first()
+    .getByText(/^Perlu dicek/)
+    .click();
+  const add = page.getByTestId('purchasing.receive.nota.row.23.add').first();
+  await expect(add).toContainText('Tambah: Softcase Apple iPhone 13 Hitam');
+  await add.scrollIntoViewIfNeeded();
+  await shoot(page, 'extra-offered');
+  await add.click();
+  await page
+    .getByTestId('purchasing.receive.nota.filter')
+    .first()
+    .getByText(/^Semua/)
+    .click();
+  const row = page.getByTestId('purchasing.receive.nota.row.23').first();
+  await expect(row).toContainText('Tidak dipesan');
+  await row.scrollIntoViewIfNeeded();
+  await shoot(page, 'extra-added');
+
+  await page.getByTestId('purchasing.receive.primary').last().click();
+  await expect(page.getByTestId('purchasing.receive.asks').last()).toBeVisible();
+  await page.getByTestId('purchasing.receive.primary').last().click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Barang masuk ke stok.',
+  );
+  await shoot(page, 'extra-order-top');
+  const extra = page
+    .locator('[data-testid^="purchasing.order.line."]')
+    .filter({ hasText: 'Softcase Apple iPhone 13 Hitam' })
+    .first();
+  await expect(extra).toContainText('Tidak dipesan');
+  await extra.scrollIntoViewIfNeeded();
+  await shoot(page, 'extra-order-line');
+  await page.getByTestId('purchasing.order.receipts').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'extra-order-history');
+
+  // Sent back before any bill counted it, so nothing is owed and nothing is credited.
+  await tap(page, 'purchasing.order.overHint.action');
+  await expect(page.getByTestId('purchasing.returnForm.lines').first()).toContainText('Softcase');
+  await page.getByTestId('purchasing.returnForm.primary').last().click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText('Retur dikirim.');
+  await shoot(page, 'extra-returned');
+  await tap(page, 'purchasing.return.settle');
+  await tap(page, 'purchasing.returnSettle.outcome.unbilled');
+  await expect(page.getByTestId('purchasing.returnSettle.credit')).toHaveCount(0);
+  await shoot(page, 'extra-unbilled');
+  await page.getByTestId('purchasing.returnSettle.primary').last().click();
+  await expect(page.getByTestId('purchasing.return.settle')).toHaveCount(0);
+  await shoot(page, 'extra-unbilled-done');
+});
+
+test('an item added while its goods arrive asks for no stock, which the delivery brings', async ({
+  page,
+}) => {
+  await openBuying(page);
+  await rowWith(page, 'Dipesan').click();
+  await tap(page, 'purchasing.order.receive');
+  await tap(page, 'purchasing.receive.addOther');
+  await page
+    .getByTestId('purchasing.receive.add.search')
+    .first()
+    .locator('input')
+    .fill('Baut Pentalobe');
+  await tap(page, 'purchasing.receive.add.addNew');
+  await expect(page.getByText('Barang baru').last()).toBeVisible();
+  await expect(page.getByText('Stok sekarang')).toHaveCount(0);
+  await shoot(page, 'extra-new-item');
 });
 
 test('an owner archives a supplier after a confirm that names it', async ({ page }) => {
@@ -392,7 +550,7 @@ test('an owner archives a supplier after a confirm that names it', async ({ page
   await tap(page, 'purchasing.supplierForm.archive');
   const sheet = page.getByTestId('purchasing.supplierForm.archiveSheet.sheet');
   await expect(sheet).toContainText('Arsipkan Cahaya Cell Sorong?');
-  await expect(sheet).toContainText('Riwayat pesanan tetap tersimpan.');
+  await expect(sheet).toContainText('Riwayat pesanan tetap ada.');
   await sheetUp(page, 'purchasing.supplierForm.archiveSheet');
   await shoot(page, 'supplier-form-after');
   await tap(page, 'purchasing.supplierForm.archiveSheet.confirm');
@@ -450,7 +608,7 @@ test('a part bought in packs is ordered in packs, and the order says so', async 
   const at = ((await unit.first().getAttribute('data-testid')) ?? '').replace(/\.unit$/, '');
   await tap(page, `${at}.qty.increase`);
   await tap(page, `${at}.qty.increase`);
-  await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 satuan');
+  await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 pcs');
   await shoot(page, '20-order-packs');
   await page.getByText('Pesan', { exact: true }).last().click();
 
@@ -459,6 +617,34 @@ test('a part bought in packs is ordered in packs, and the order says so', async 
   );
   await expect(page.getByText('3 Pak (30 pcs)').first()).toBeVisible();
   await shoot(page, '21-order-placed-packs');
+});
+
+test('nine nota pages stay on one row, and one taken away asks first', async ({ page }) => {
+  await openBuying(page);
+  await page
+    .locator('[data-testid^="purchasing.orders.row."]')
+    .filter({ hasText: 'Mitra Ponsel' })
+    .filter({ hasText: 'Dipesan' })
+    .first()
+    .click();
+  await tap(page, 'purchasing.order.receive');
+  await tap(page, 'purchasing.receive.nota.take');
+  for (let number = 2; number <= 9; number += 1) {
+    await tap(page, 'purchasing.receive.nota.add');
+    await expect(page.getByTestId(`purchasing.receive.nota.page.${String(number)}`)).toHaveCount(1);
+  }
+  const bar = page.getByTestId('purchasing.receive.nota.pages').first();
+  expect((await bar.boundingBox())!.height).toBeLessThan(60);
+  await shoot(page, '14-nota-nine-pages');
+  const first = page.getByTestId('purchasing.receive.nota.page.1.remove').first();
+  await first.scrollIntoViewIfNeeded();
+  await first.click();
+  await expect(page.getByTestId('purchasing.receive.nota.removePage.title')).toHaveText(
+    'Hapus halaman 1?',
+  );
+  await shoot(page, '15-nota-remove-page');
+  await tap(page, 'purchasing.receive.nota.removePage.confirm');
+  await expect(page.getByTestId('purchasing.receive.nota.page.9')).toHaveCount(0);
 });
 
 test('a nota for goods bought on the spot fills a new order and goes straight on to Terima barang', async ({
@@ -500,7 +686,7 @@ test('a nota for goods bought on the spot fills a new order and goes straight on
   await page.locator('[data-testid^="purchasing.notaOrder.pick.item."]').first().click();
   await expect(lines.first()).not.toHaveText('kabel data type c 1m');
 
-  await page.getByText('Isi 4 barang ke pesanan', { exact: true }).last().click();
+  await page.getByText('Masukkan 4 barang ke pesanan', { exact: true }).last().click();
   // The order form, filled: the supplier the nota names, its parts, and the page kept with it.
   await expect(page.locator('[data-testid^="purchasing.form.line."]')).not.toHaveCount(0);
   await expect(page.getByTestId('purchasing.form.notaKept').first()).toContainText(

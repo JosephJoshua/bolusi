@@ -89,8 +89,10 @@ export type BookingStep =
   | 'confirm'
   /** Usulkan jam lain: they are asked whether another time suits them. */
   | 'propose'
-  /** Batalkan janji, or Tolak on a request. */
+  /** Batalkan janji. */
   | 'cancel'
+  /** Tolak: only while the request waits, so an agreement its author had not seen stands. */
+  | 'decline'
   /** Ingatkan: a WhatsApp message before the day, or after a missed one. */
   | 'remind'
   /** Sparepart: the part its repair needs, looked up before a request is agreed to as well. */
@@ -114,7 +116,9 @@ export function bookingStepRefusal(
   if (booking.arrivedAt !== null) return 'bookingArrived';
   if (step !== 'arrive' && booking.cancelledAt !== null) return 'bookingCancelled';
   const request = isRequest(booking);
-  if ((step === 'confirm' || step === 'propose') && !request) return 'bookingAgreed';
+  if ((step === 'confirm' || step === 'propose' || step === 'decline') && !request) {
+    return 'bookingAgreed';
+  }
   if ((step === 'change' || step === 'remind') && request) return 'bookingUnanswered';
   return null;
 }

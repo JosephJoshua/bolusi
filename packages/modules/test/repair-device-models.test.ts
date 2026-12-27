@@ -1,8 +1,13 @@
 // Model suggestions at intake: the downloaded catalog found with typos and maker codes, models
 // learned from this store's intakes, and the warm index following both kinds of change.
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+
 import { afterEach, expect, test } from 'vitest';
 
-import { samePhone } from '../src/repair/device-models.js';
+import { writtenPhoneKey } from '../src/shared/model-key.js';
+import { PHONES_WITH_4G } from '../src/shared/phones-with-4g.js';
+import { catalogKeys, phoneKey, samePhone } from '../src/repair/device-models.js';
 import { PHONE_MODELS_TABLE } from '../src/repair/index.js';
 
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -216,6 +221,15 @@ test('a phone is itself however it is written, and never a phone with a name lik
     [phone('Apple', 'iPhone 13'), phone('', 'iphone 13')],
     [phone('Xiaomi', 'Redmi Note 10'), phone('', 'Redmi Note 10')],
     [phone('Xiaomi', 'Redmi Note 10'), phone('Redmi', 'Note 10')],
+    [phone('Samsung', 'Galaxy S10+'), phone('Samsung', 's10 plus')],
+    [phone('Samsung', 'Galaxy S10+'), phone('Samsung', 'S10plus')],
+    [phone('Xiaomi', 'Redmi Note 13 Pro+ 5G'), phone('Redmi', 'Note 13 Pro+5G')],
+    [phone('Vivo', 'Y3 4GB+64GB'), phone('Vivo', 'Y3 (4GB 64GB)')],
+    [phone('Samsung', 'Galaxy A13'), phone('Samsung', 'A13 4G')],
+    [phone('Apple', 'iPhone 11'), phone('iPhone', '11')],
+    [phone('Apple', 'iPhone 11'), phone('iPhone', 'iPhone 11')],
+    [phone('Apple', 'iPhone 11'), phone('Apple', 'ip11')],
+    [phone('Apple', 'iPhone 11 Pro Max'), phone('iPhone', '11 promax')],
   ] as const) {
     expect(samePhone(one, same), same.model).toBe(true);
   }
@@ -224,6 +238,14 @@ test('a phone is itself however it is written, and never a phone with a name lik
     [phone('Xiaomi', 'Redmi Note 12'), phone('Xiaomi', 'Poco Note 12')],
     [phone('Samsung', 'A5'), phone('Oppo', 'A5')],
     [phone('Samsung', 'Galaxy Tab A8'), phone('Samsung', 'Galaxy A8')],
+    [phone('Samsung', 'Galaxy S10+'), phone('Samsung', 'Galaxy S10')],
+    [phone('Xiaomi', 'Redmi Note 13 Pro+'), phone('Xiaomi', 'Redmi Note 13 Pro')],
+    [phone('Samsung', 'Galaxy A13 5G'), phone('Samsung', 'Galaxy A13')],
+    [phone('Samsung', 'Galaxy A13 5G'), phone('Samsung', 'A13 4G')],
+    [phone('Apple', 'iPhone 11 Pro Max'), phone('Apple', 'iPhone 11 Pro')],
+    // Makers with a 4G model of its own beside the other one.
+    [phone('Oppo', 'A57 4G'), phone('Oppo', 'A57')],
+    [phone('Xiaomi', 'Redmi Note 13 4G'), phone('Xiaomi', 'Redmi Note 13')],
     [phone('', ''), phone('', '')],
   ] as const) {
     expect(samePhone(one, other), other.model).toBe(false);
@@ -239,4 +261,137 @@ test('the model that is exactly the name wins over one that only ends like it', 
   ]);
   const found = await h.query('findDeviceModel', { brand: 'Xiaomi', model: '12' }, h.cashierId);
   expect(found.rows).toMatchObject([{ model: '12' }]);
+});
+
+const PLUS: CatalogEntry[] = [
+  { id: 1, brand: 'Samsung', name: 'Galaxy S10', announcedYear: 2019, photoSha256: 'a'.repeat(64) },
+  {
+    id: 2,
+    brand: 'Samsung',
+    name: 'Galaxy S10+',
+    announcedYear: 2019,
+    photoSha256: 'b'.repeat(64),
+  },
+];
+
+test('the picker offers the S10 and the S10+ apart, each with its own photo', async () => {
+  const h = await openRepairHarness(432);
+  open.push(h);
+  await download(h, PLUS);
+  const names = async (text: string) => (await suggest(h, text)).map((row) => row.model);
+  // Searching stays forgiving: "s10" finds both, and the Plus is found however it is typed.
+  expect([...(await names('samsung s10'))].sort()).toEqual(['Galaxy S10', 'Galaxy S10+']);
+  for (const text of ['s10+', 's10 plus', 's10plus', 'galaxy s10+']) {
+    expect((await names(text))[0], text).toBe('Galaxy S10+');
+  }
+  const photo = async (model: string) =>
+    (await h.query('findDeviceModel', { brand: 'Samsung', model }, h.cashierId)).rows[0]?.photo
+      ?.modelId;
+  expect(await photo('Galaxy S10')).toBe(1);
+  expect(await photo('Galaxy S10+')).toBe(2);
+  expect(await photo('s10 plus')).toBe(2);
+});
+
+/** Every phone of the catalog the app ships with. */
+function shippedCatalog(): { type: string; brand: string; name: string }[] {
+  const file = new URL('../../../apps/server/seed/phone-catalog.ndjson.gz', import.meta.url);
+  return gunzipSync(readFileSync(file))
+    .toString()
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as { type: string; brand: string; name: string })
+    .filter((row) => row.type !== 'brand');
+}
+
+test('every phone of the shipped catalog with a 4G model of its own keeps its "4G"', () => {
+  const of4g = shippedCatalog()
+    .filter((row) => / 4g$/i.test(row.name))
+    .map((row) => writtenPhoneKey(row.brand, row.name));
+  expect([...PHONES_WITH_4G].sort()).toEqual([...new Set(of4g)].sort());
+});
+
+test('no "+" in the shipped phone catalog makes two phones one', () => {
+  const phones = shippedCatalog();
+  const plus = phones.filter((row) => /\+|plus/i.test(row.name));
+  expect(plus.length).toBeGreaterThan(400);
+  for (const key of [
+    (row: { brand: string; name: string }) => phoneKey(row.brand, row.name),
+    (row: { brand: string; name: string }) => catalogKeys(row.brand, row.name)[0]!,
+  ]) {
+    const byKey = new Map<string, Set<string>>();
+    for (const row of phones) {
+      byKey.set(key(row), (byKey.get(key(row)) ?? new Set()).add(row.name));
+    }
+    const shared = plus.map((row) => [...byKey.get(key(row))!]).filter((names) => names.length > 1);
+    expect(shared).toEqual([]);
+  }
+});
+
+const LIKE_NAMES: CatalogEntry[] = [
+  { id: 1, brand: 'Samsung', name: 'Galaxy A13', announcedYear: 2022 },
+  { id: 2, brand: 'Samsung', name: 'Galaxy A13 5G', announcedYear: 2021 },
+  { id: 3, brand: 'Samsung', name: 'Galaxy A15', announcedYear: 2023 },
+  { id: 4, brand: 'Apple', name: 'iPhone 11', announcedYear: 2019 },
+  { id: 5, brand: 'Apple', name: 'iPhone 11 Pro', announcedYear: 2019 },
+  { id: 6, brand: 'Apple', name: 'iPhone 11 Pro Max', announcedYear: 2019 },
+  { id: 7, brand: 'Oppo', name: 'A57', announcedYear: 2016 },
+  { id: 8, brand: 'Oppo', name: 'A57 4G', announcedYear: 2022 },
+];
+
+test('names as staff shorten them find their phone first', async () => {
+  const h = await openRepairHarness(433);
+  open.push(h);
+  await download(h, LIKE_NAMES);
+  for (const [typed, found] of [
+    ['A13 4G', 'Galaxy A13'],
+    ['samsung a13 4g', 'Galaxy A13'],
+    ['a 15', 'Galaxy A15'],
+    ['ip11', 'iPhone 11'],
+    ['iphone 11 promax', 'iPhone 11 Pro Max'],
+    ['ip 11 pro max', 'iPhone 11 Pro Max'],
+    ['a57 4g', 'A57 4G'],
+    ['a13 5g', 'Galaxy A13 5G'],
+  ] as const) {
+    expect((await suggest(h, typed))[0]?.model, typed).toBe(found);
+  }
+});
+
+test('a brand staff call by its phones, and a "4G" that says nothing, still name the catalog model', async () => {
+  const h = await openRepairHarness(434);
+  open.push(h);
+  await download(h, LIKE_NAMES);
+  const find = async (brand: string, model: string) =>
+    (await h.query('findDeviceModel', { brand, model }, h.cashierId)).rows.map((r) => r.model);
+  for (const [brand, model, found] of [
+    ['iPhone', '11', 'iPhone 11'],
+    ['iPhone', 'iPhone 11', 'iPhone 11'],
+    ['iPhone', '11 pro max', 'iPhone 11 Pro Max'],
+    ['Samsung', 'A13 4G', 'Galaxy A13'],
+    ['', 'Samsung A13 4G', 'Galaxy A13'],
+    ['Samsung', 'A13 5G', 'Galaxy A13 5G'],
+    ['Oppo', 'A57 4G', 'A57 4G'],
+    ['Oppo', 'A57', 'A57'],
+  ] as const) {
+    expect(await find(brand, model), `${brand} ${model}`).toEqual([found]);
+  }
+  expect(await find('Samsung', 'A15 5G')).toEqual([]);
+
+  // Taken in so, it is kept the catalog's way, where the price list and its floor find it.
+  const { ticketId } = (await h.run(
+    'openTicket',
+    intake(h, { device: { brand: 'Samsung', model: 'A13 4G', color: '', imei: null } }),
+    h.cashierId,
+  )) as { ticketId: string };
+  const row = (await h.query('getTicket', { ticketId }, h.cashierId)).rows[0]!;
+  expect(row).toMatchObject({ deviceBrand: 'Samsung', deviceModel: 'Galaxy A13' });
+});
+
+test('the shipped catalog keeps the phones it tells apart apart', () => {
+  const byKey = new Map<string, string[]>();
+  for (const row of shippedCatalog()) {
+    if (!/^(samsung|apple|xiaomi|oppo|vivo|realme|infinix|tecno)$/i.test(row.brand)) continue;
+    const key = phoneKey(row.brand, row.name);
+    byKey.set(key, [...new Set([...(byKey.get(key) ?? []), `${row.brand} ${row.name}`])]);
+  }
+  expect([...byKey.values()].filter((names) => names.length > 1)).toEqual([]);
 });

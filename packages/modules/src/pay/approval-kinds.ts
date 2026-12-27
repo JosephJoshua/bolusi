@@ -8,33 +8,94 @@
 // adds the clock at the time asked, beside the ones made with a photo.
 import type { Kysely } from 'kysely';
 
-import { storeDayBounds, storeDayOf } from '@bolusi/schemas';
+import { ReadNotHereError } from '@bolusi/core';
+import { addStoreDays, storeDayBounds, storeDayOf } from '@bolusi/schemas';
 
-import { approvalKind, type ApprovalKinds } from '../approvals/kinds.js';
+import {
+  approvalKind,
+  type ApprovalKinds,
+  type ApprovalScope,
+  type DecisionBlock,
+} from '../approvals/kinds.js';
+import { MONEY_OP } from '../money/constants.js';
 import { advanceBalance } from './advances.js';
+import { clocksBeside } from './approval-copy.js';
 import { correctableAt, type AttendanceKind } from './attendance.js';
+import { clocksAround } from './clock-records.js';
 import {
   correctClockHandler,
   correctClockInput,
   giveAdvanceHandler,
   giveAdvanceInput,
 } from './commands.js';
-import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from './constants.js';
+import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_OP, PAY_PERMISSION } from './constants.js';
+import { PAY_REFUSALS } from './rules.js';
 import type { PayDatabase } from './schema.js';
+import { clockProblem, inNight, shiftRange, type ShiftClock } from './shifts.js';
 
-/** What an ask for a forgotten clock stands on, with how many such clocks the day already had added. */
+/**
+ * What an ask for a forgotten clock stands on, with how many such clocks the day already had added.
+ * Told by its own time alone, so another clock added meanwhile never moves it: going home in the
+ * small hours is the evening before, and going home the evening after another ask.
+ */
 export function clockCorrectionBasis(
   input: { readonly userId: string; readonly kind: AttendanceKind; readonly at: number },
-  added: number,
+  added: readonly number[],
 ): string {
-  return `${input.userId}|${storeDayOf(input.at)}|${input.kind}|${String(added)}`;
+  const dayOf = (at: number): string =>
+    input.kind === 'out' && inNight(at) ? addStoreDays(storeDayOf(at), -1) : storeDayOf(at);
+  const day = dayOf(input.at);
+  const counted = added.filter((at) => dayOf(at) === day).length;
+  return `${input.userId}|${day}|${input.kind}|${String(counted)}`;
 }
+
+/**
+ * Why the clock asked for cannot be added at `now` beside the person's others; null when it can. One
+ * still ahead only waits; too long ago, or not fitting that day's clocks, is for good.
+ */
+export function clockBlocked(
+  input: { readonly kind: AttendanceKind; readonly at: number },
+  clocks: readonly ShiftClock[],
+  now: number,
+): DecisionBlock | null {
+  const problem = correctableAt(input.at, now) ? clockProblem(clocks, input) : 'clockTime';
+  if (problem === null) return null;
+  const refusal = PAY_REFUSALS.refuse(problem, { code: 'VALIDATION_FAILED' });
+  return { refusal, forGood: input.at <= now };
+}
+
+const clocksOf = (
+  db: Kysely<never>,
+  scope: ApprovalScope,
+  input: { readonly userId: string; readonly at: number },
+): Promise<readonly ShiftClock[]> =>
+  clocksAround(db as unknown as Kysely<PayDatabase>, scope, input.userId, input.at);
 
 export const payApprovalKinds: ApprovalKinds = {
   [PAY_APPROVAL_KIND.advance]: approvalKind({
     id: PAY_APPROVAL_KIND.advance,
     input: giveAdvanceInput,
     handler: giveAdvanceHandler,
+    records: (_db, _scope, input, request) => ({
+      decision: [
+        {
+          type: PAY_OP.advanceGranted,
+          entityId: request.id,
+          payload: {
+            userId: input.userId,
+            amount: input.amount,
+            account: input.account,
+            reason: input.reason,
+            installment: input.installment,
+          },
+        },
+        {
+          type: MONEY_OP.kasbonGranted,
+          entityId: request.id,
+          payload: { amount: input.amount, account: input.account },
+        },
+      ],
+    }),
     commandPermission: PAY_PERMISSION.advances,
     permission: PAY_PERMISSION.advances,
     askPermission: PAY_PERMISSION.advances,
@@ -59,6 +120,15 @@ export const payApprovalKinds: ApprovalKinds = {
     id: PAY_APPROVAL_KIND.clockCorrection,
     input: correctClockInput,
     handler: correctClockHandler,
+    records: (_db, _scope, input, request) => ({
+      decision: [
+        {
+          type: PAY_OP.clockCorrected,
+          entityId: request.id,
+          payload: { userId: input.userId, kind: input.kind, at: input.at },
+        },
+      ],
+    }),
     commandPermission: PAY_PERMISSION.attendance,
     permission: PAY_PERMISSION.attendance,
     askPermission: PAY_PERMISSION.clock,
@@ -70,19 +140,34 @@ export const payApprovalKinds: ApprovalKinds = {
     // One ask per day for coming in and one for going home, until such a clock was added.
     basis: async (db, scope, input) => {
       const day = storeDayBounds(input.at);
+      const { from, to } = shiftRange({ from: day.start, to: day.end });
       const added = await (db as unknown as Kysely<PayDatabase>)
         .selectFrom('payClockCorrections')
-        .select('id')
+        .select('at')
         .where('tenantId', '=', scope.tenantId)
         .where('storeId', '=', scope.storeId)
         .where('userId', '=', input.userId)
         .where('kind', '=', input.kind)
         .where('voidedAt', 'is', null)
-        .where('at', '>=', day.start)
-        .where('at', '<', day.end)
+        .where('at', '>=', from)
+        .where('at', '<', to)
         .execute();
-      return clockCorrectionBasis(input, added.length);
+      return clockCorrectionBasis(
+        input,
+        added.map((clock) => Number(clock.at)),
+      );
     },
-    open: async (_db, _scope, input, at) => correctableAt(input.at, at),
+    // The clocks that day has already, which say whether the time asked for can be right.
+    subject: async (db, scope, input) => {
+      try {
+        return { label: clocksBeside(await clocksOf(db, scope, input), input), lines: [] };
+      } catch (cause) {
+        if (cause instanceof ReadNotHereError) return null;
+        throw cause;
+      }
+    },
+    // Too long ago, or beside clocks it cannot be right with, a clock is never added.
+    blocked: async (db, scope, input, at) =>
+      clockBlocked(input, await clocksOf(db, scope, input), at),
   }),
 };

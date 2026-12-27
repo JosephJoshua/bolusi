@@ -68,7 +68,7 @@ test('the Tagihan list, and a bill billed ahead of its parts', async ({ page }) 
 test('an owner records a bill on its own, with terms and ongkir', async ({ page }) => {
   await openBills(page);
   await tap(page, 'purchasing.orders.newBill');
-  await expect(page.getByText('Pilih supplier terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Pilih supplier dulu.')).toBeVisible();
   // Seven suppliers: the form shows only the pick, and the step finds one by name, typos and all.
   await shoot(page, '03a-supplier-unpicked');
   await tap(page, 'purchasing.billForm.supplier.open');
@@ -98,6 +98,10 @@ test('an owner records a bill on its own, with terms and ongkir', async ({ page 
   // The end of the form: the discount typed, and the total it comes off.
   await page.getByTestId('purchasing.billForm.total').first().scrollIntoViewIfNeeded();
   await shoot(page, '03f-form-total');
+  await page.getByText('Simpan tagihan', { exact: true }).last().click();
+  // A price far from the item's last one is asked about once, over the button.
+  await expect(page.getByTestId('purchasing.billForm.asks').last()).toBeVisible();
+  await shoot(page, 'odd-price-asked');
   await page.getByText('Simpan tagihan', { exact: true }).last().click();
 
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
@@ -131,12 +135,27 @@ test('a bill for an order starts from its parts', async ({ page }) => {
   await shoot(page, '06-order-form');
 });
 
+test('a second bill for an order says its parts are billed already', async ({ page }) => {
+  await openBills(page);
+  await tap(page, 'purchasing.orders.filter.open');
+  await page
+    .locator('[data-testid^="purchasing.orders.row."]')
+    .filter({ hasText: 'Diterima sebagian' })
+    .first()
+    .click();
+  await tap(page, 'purchasing.order.bills.new');
+  const warning = page.getByTestId('purchasing.billForm.billedBefore');
+  await expect(warning).toContainText(/Semua\sbarang\spesanan\sini\ssudah/);
+  await warning.scrollIntoViewIfNeeded();
+  await shoot(page, '06b-second-bill');
+});
+
 test('voiding a bill asks why, and keeps it in the history', async ({ page }) => {
   await openBills(page);
   await showBills(page, 'all');
   await billWith(page, 'Toko Abadi').click();
   await tap(page, 'purchasing.bill.void');
-  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
   await page.getByTestId('purchasing.voidBill.reason.field').first().fill('Salah supplier');
   await shoot(page, '07-void');
   await page.getByText('Batalkan tagihan', { exact: true }).last().click();
@@ -147,6 +166,31 @@ test('voiding a bill asks why, and keeps it in the history', async ({ page }) =>
   await expect(page.getByTestId('purchasing.bill.voided')).toContainText('Salah supplier');
   await expect(page.getByTestId('purchasing.bill.edit')).toHaveCount(0);
   await shoot(page, '08-voided');
+});
+
+test('voiding a bill that was paid says where the money goes, and leaves the payment to cancel', async ({
+  page,
+}) => {
+  await openBills(page, 'Laci aksesoris');
+  await showBills(page, 'overdue');
+  await billWith(page, /INV\/\u2060?MP\/\u2060?2611(?!-)/).click();
+  await tap(page, 'purchasing.bill.void');
+  await expect(page.getByText(/menjadi kredit supplier/)).toBeVisible();
+  const reason = page.getByTestId('purchasing.voidBill.reason.field').first();
+  await reason.fill('Salah supplier');
+  await shoot(page, '07b-void-paid');
+  // A reason written is not dropped unasked.
+  await tap(page, 'purchasing.voidBill.back');
+  await expect(page.getByTestId('purchasing.voidBill.discard.sheet')).toBeVisible();
+  await shoot(page, '07c-void-leave');
+  await tap(page, 'purchasing.voidBill.discard.cancel');
+  await expect(reason).toHaveValue('Salah supplier');
+  await page.getByText('Batalkan tagihan', { exact: true }).last().click();
+  await expect(page.getByTestId('purchasing.bill.voided')).toBeVisible();
+  const cancel = page.locator('[data-testid^="purchasing.bill.payment."][data-testid$=".void"]');
+  await cancel.first().scrollIntoViewIfNeeded();
+  await expect(cancel.first()).toBeVisible();
+  await shoot(page, '08b-voided-paid');
 });
 
 test('paying what is left on an overdue bill, then cancelling that payment', async ({ page }) => {
@@ -173,6 +217,9 @@ test('paying what is left on an overdue bill, then cancelling that payment', asy
   await page.getByTestId('purchasing.pay.source').getByText('Laci aksesoris').click();
   await expect(page.getByTestId('purchasing.pay.reference')).toHaveCount(0);
   await shoot(page, '11-pay-other-drawer');
+  // More than that drawer holds: said under it with what to do, and not saved.
+  await expect(page.getByTestId('purchasing.pay.short')).toContainText('Pilih sumber lain');
+  await expect(page.getByTestId('purchasing.pay.primary')).toBeDisabled();
   await amount.fill('540000');
   await tap(page, 'purchasing.pay.source.cash');
   await expect(page.getByTestId('purchasing.pay.reference')).toHaveCount(0);
@@ -190,7 +237,7 @@ test('paying what is left on an overdue bill, then cancelling that payment', asy
     .locator('[data-testid^="purchasing.bill.payment."][data-testid$=".void"]')
     .last()
     .click();
-  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
   await page.getByTestId('purchasing.voidPayment.reason.field').first().fill('Salah tagihan');
   await shoot(page, '14-void-payment');
   await page.getByText('Batalkan pembayaran', { exact: true }).last().click();
@@ -260,7 +307,7 @@ test('a part bought in packs: its Satuan beli, and a bill written in packs', asy
   await tap(page, `${at}.qty.increase`);
   await tap(page, `${at}.qty.increase`);
   await page.getByTestId(`${at}.price.field`).first().fill('50000');
-  await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 satuan');
+  await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 pcs');
   await expect(page.getByTestId('purchasing.billForm.total')).toContainText('150.000');
   await page.getByTestId(`${at}.price.field`).first().scrollIntoViewIfNeeded();
   await shoot(page, '11-bill-in-packs');
@@ -269,6 +316,6 @@ test('a part bought in packs: its Satuan beli, and a bill written in packs', asy
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'Tagihan dicatat.',
   );
-  await expect(page.getByText('3 Pak × Rp 50.000 · 30 satuan').first()).toBeVisible();
+  await expect(page.getByText('3 Pak × Rp 50.000 · 30 pcs').first()).toBeVisible();
   await shoot(page, '12-bill-recorded');
 });

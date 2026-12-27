@@ -26,9 +26,14 @@ import { RUSAK_CAUSES, type RusakCause } from '../inventory/constants.js';
 import { ti } from '../inventory/i18n.js';
 import type { SaleReturnRow, SaleRow } from './queries.js';
 import { paketsBroken, returnAmount, returnSplit, withinReturnDays } from './returns.js';
-import { tsales } from './i18n.js';
+import { tsales, type SalesKey } from './i18n.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
-import { cashBackAfter, useMoneyBack, type ReturnBackLine } from './sale-cancel.js';
+import {
+  cashBackAfter,
+  useMoneyBack,
+  type ReturnBackLine,
+  type SaleCancel,
+} from './sale-cancel.js';
 import { saleAllows, saleStage } from './machine.js';
 
 /**
@@ -74,6 +79,10 @@ export interface PiecesForm {
   readonly late: boolean;
   readonly reason: string;
   readonly setReason: (reason: string) => void;
+  /** Pieces or a reason were filled in, beyond what the form started from. */
+  readonly dirty: boolean;
+  /** Back to what the form started from. */
+  readonly clear: () => void;
   /** Some pieces and a reason. */
   readonly ready: boolean;
 }
@@ -121,6 +130,8 @@ export interface ReturnTotal {
 export interface ReturnTotalNames {
   readonly worth: string;
   readonly left: string;
+  /** Why a paket's saving is lost, where a return's own words do not fit. */
+  readonly broken?: SalesKey;
 }
 
 /** A return's amount as its form shows it: split when part of it only lowers the bon. */
@@ -194,6 +205,23 @@ interface ReturnPick {
   readonly cause: RusakCause | null;
 }
 
+const NOTHING_PICKED: ReadonlyMap<string, ReturnPick> = new Map();
+
+/** The same pieces: one put back to 0 is not picked. */
+function samePicks(
+  a: ReadonlyMap<string, ReturnPick>,
+  b: ReadonlyMap<string, ReturnPick>,
+): boolean {
+  const picked = (picks: ReadonlyMap<string, ReturnPick>): string =>
+    JSON.stringify(
+      [...picks]
+        .filter(([, pick]) => pick.qty > 0)
+        .map(([itemId, pick]) => [itemId, pick.qty, pick.damaged, pick.cause])
+        .sort(([x], [y]) => String(x).localeCompare(String(y))),
+    );
+  return picked(a) === picked(b);
+}
+
 /** The pieces and reason an ask named, as its stored input holds them. */
 function askedPicks(input: Readonly<Record<string, unknown>>): {
   picks: Map<string, ReturnPick>;
@@ -219,6 +247,32 @@ export function returnsTitle(rows: readonly Pick<SaleReturnRow, 'exchange'>[]): 
   const swaps = rows.filter((row) => row.exchange !== null).length;
   if (swaps === 0) return tsales('sales.return.title');
   return tsales(swaps === rows.length ? 'sales.exchange.title' : 'sales.exchange.titleBoth');
+}
+
+/** What came back of an opened sale and what is left of it, the same on every screen. */
+export interface SaleAfterReturns {
+  /** "Retur barang", "Tukar barang" or both. */
+  readonly label: string;
+  readonly returned: number;
+  /** What is still billed: the total less what came back and what an owner took off. */
+  readonly left: number;
+  /** Paid for what came back and still to be given to the customer; 0 when nothing waits. */
+  readonly toGiveBack: number;
+}
+
+/** Null for a sale nothing came back from, and for a cancelled one, which stands for nothing. */
+export function saleAfterReturns(
+  returns: readonly Pick<SaleReturnRow, 'exchange' | 'amount'>[],
+  { cancelled, giveBack, left }: Pick<SaleCancel, 'cancelled' | 'giveBack' | 'left'>,
+): SaleAfterReturns | null {
+  if (returns.length === 0 || cancelled !== null) return null;
+  const returned = returns.reduce((sum, row) => sum + row.amount, 0);
+  return {
+    label: returnsTitle(returns),
+    returned,
+    left,
+    toGiveBack: giveBack === null ? 0 : giveBack.cashTotal + giveBack.other,
+  };
 }
 
 /** Who took a return, and who asked for it when an approver took it: the same on every screen. */
@@ -299,7 +353,10 @@ export function usePiecesBack(saleId: string, now: number, names?: ReturnTotalNa
       next.set(itemId, { ...was, ...change });
       return next;
     });
+  // What the form started from: an ask turned down or taken back, else nothing.
+  const [from, setFrom] = useState({ picks: NOTHING_PICKED, reason: '' });
   const start = (picks: ReadonlyMap<string, ReturnPick>, why: string): void => {
+    setFrom({ picks, reason: why });
     setPicked(picks);
     setReason(why);
   };
@@ -343,13 +400,15 @@ export function usePiecesBack(saleId: string, now: number, names?: ReturnTotalNa
       paketNote:
         broken.saving === 0
           ? null
-          : tsales('sales.return.paketBroken', {
+          : tsales(names?.broken ?? 'sales.return.paketBroken', {
               name: broken.names.join(', '),
               amount: formatMoney(broken.saving),
             }),
-      late: sale !== null && !withinReturnDays(sale.soldAt, now, RETURN_DAYS),
+      late: sale !== null && !withinReturnDays(sale.returnDaysFrom, now, RETURN_DAYS),
       reason: shown?.reason ?? reason,
       setReason: (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON)),
+      dirty: shown === null && (reason !== from.reason || !samePicks(picked, from.picks)),
+      clear: () => start(from.picks, from.reason),
       ready:
         chosen.length > 0 &&
         reason.trim() !== '' &&

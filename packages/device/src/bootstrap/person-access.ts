@@ -174,8 +174,9 @@ export interface PersonAccess {
   /** Read back the decision sessions an earlier run kept for its unsent decisions (boot). */
   restore(): Promise<void>;
   /**
-   * Whether a decision session proves `userId` right now: opened here on their approval PIN, while
-   * signed in or just after they left with work unsent (server oplog/steps/decision.ts).
+   * Whether `userId` may decide right now: signed in, with a decision session opened on their
+   * approval PIN since they signed in. A lock, a switch or a restart ends that, though the session
+   * itself is kept to send what it covers (`proofs`).
    */
   canProve(userId: string): boolean;
   /**
@@ -184,6 +185,8 @@ export interface PersonAccess {
    * DECISION_LIVE_MS, or until they leave.
    */
   openDecision(userId: string, approvalPin: string): Promise<DecisionOpening>;
+  /** Run `reload` whenever the people of a visited store arrive, or their visit ends. */
+  onVisitPeople(reload: () => Promise<void>): void;
   status(): PersonAccessStatus;
   /** The signed-in person this access is for, or null. */
   userId(): string | null;
@@ -242,7 +245,7 @@ interface Leaving {
 interface HeldDecision {
   readonly userId: string;
   readonly token: string;
-  /** Until when it proves new decisions here (`DECISION_LIVE_MS`). */
+  /** Until when it proves new decisions here (`DECISION_LIVE_MS`), while they stay signed in. */
   readonly until: number;
 }
 
@@ -413,6 +416,11 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
       return rows.rows.length > 0;
     });
 
+  const peopleReloads: (() => Promise<void>)[] = [];
+  const reloadPeople = async (): Promise<void> => {
+    for (const reload of peopleReloads) await reload();
+  };
+
   const storeDeps = {
     db: deps.db.db as never,
     transaction: <T>(fn: () => Promise<T>) => deps.db.transaction(() => fn()),
@@ -423,6 +431,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     invalidation: deps.invalidation,
     knowsOp: deps.knowsOp,
     deviceHolds: (read: string) => deps.deviceReads.holdsRead(read),
+    onPeople: () => reloadPeople(),
   };
 
   /**
@@ -445,7 +454,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
   };
 
   const drop = async (target: Person): Promise<void> => {
-    const { store, token } = target;
+    const { store, token, visiting } = target;
     target.store = null;
     target.complete = false;
     target.reopen = null;
@@ -457,6 +466,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     if (token !== null && transport !== null) {
       void transport.end(token).catch(() => undefined);
     }
+    if (visiting !== null) await reloadPeople();
   };
 
   /**
@@ -770,8 +780,9 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     },
 
     canProve(userId) {
-      const now = deps.clock.now();
-      return held.some((entry) => entry.userId === userId && entry.until > now);
+      // Never by a session `held` for a push: that one covers only what was decided before they left.
+      const decision = person?.userId === userId ? person.decision : null;
+      return decision !== null && decision.until > deps.clock.now();
     },
 
     async openDecision(userId, approvalPin) {
@@ -976,6 +987,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
         target.homeReads !== null && target.homeReads.length > 0 ? target.homeReads : null;
       target.homeReads = null;
       await store?.close();
+      await reloadPeople();
       notify();
       void access.sync();
     },
@@ -1033,6 +1045,10 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
         return;
       }
       person.nextPin = newPin;
+    },
+
+    onVisitPeople(reload) {
+      peopleReloads.push(reload);
     },
 
     status: () => person?.status ?? 'none',

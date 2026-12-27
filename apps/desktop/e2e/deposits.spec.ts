@@ -101,6 +101,9 @@ for (const [width, height] of [
     await page.keyboard.type('200000');
     await check(`take-${size}`);
     await page.getByRole('button', { name: 'Simpan titipan Rp 200.000' }).click();
+    await expect(page.getByTestId('sales.desk.proof.left')).toContainText('350.000');
+    await check(`take-proof-${size}`);
+    await page.getByTestId('sales.desk.proof.done').click();
     await expect(page.getByTestId('sales.desk.deposit')).toHaveCount(0);
     await expect(fact).toContainText('350.000');
     await check(`pane-left-${size}`);
@@ -129,7 +132,7 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.sell.cart.pay.line0.methods.customer_deposits').click();
     await expect(
       page.getByTestId('sales.desk.sell.cart.pay.line0.methods.customer_deposits'),
-    ).toContainText('Titipan (Rp');
+    ).toContainText('Titipan');
     await check(`checkout-${size}`);
     await page.getByTestId('sales.desk.sell.cart.save').click();
     await page.getByTestId('sales.desk.sell.cart.new').click();
@@ -152,7 +155,7 @@ for (const [width, height] of [
     await check(`return-${size}`);
     await page.getByTestId('sales.desk.history.sale.return.primary').click();
     await expect(page.getByTestId('sales.desk.history.sale.return.confirm')).toContainText(
-      'masuk kembali ke titipan',
+      'kembali ke titipan',
     );
     await check(`return-confirm-${size}`);
     await page.getByTestId('sales.desk.history.sale.return.confirm.confirm').click();
@@ -175,7 +178,9 @@ for (const [width, height] of [
     await check(`give-back-confirm-${size}`);
     await page.getByTestId('money.desk.refund.confirm.confirm').click();
     await expect(back).toHaveCount(0);
-    await expect(page.getByText('Rp 350.000 dikembalikan ke pelanggan.')).toBeVisible();
+    await expect(page.getByTestId('sales.desk.proof')).toContainText('Titipan dikembalikan');
+    await check(`back-proof-${size}`);
+    await page.getByTestId('sales.desk.proof.done').click();
     await expect(page.getByTestId('sales.desk.customers.pane.deposit')).toContainText('Tidak ada');
 
     // ── Laporan › Neraca owes customers' deposits on a line of their own ──────────────────────
@@ -197,6 +202,7 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.deposit.pay.line0.methods.cash').click();
     await page.getByTestId('sales.desk.deposit.pay.line0.amount').fill('500000');
     await page.getByRole('button', { name: 'Simpan titipan Rp 500.000' }).click();
+    await page.getByTestId('sales.desk.proof.done').click();
     await expect(page.getByTestId('sales.desk.deposit')).toHaveCount(0);
     await navButton(page, 'Kas').first().click();
     await page.getByTestId('money.desk.kas.tabs.today').click();

@@ -16,6 +16,7 @@ import {
 import { awaitedPart } from './awaited-part.js';
 import { FOLLOW_UP_OP, followUpDue, type FollowUpRow } from './follow-ups.js';
 import { warrantyUntil } from './intake-options.js';
+import { phoneOf } from '../shared/same-customer.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { standsKey } from '../pay/stands-flags.js';
 import {
@@ -81,6 +82,7 @@ import {
 } from '../money/constants.js';
 import {
   DEMO_CLOSED_ACCOUNT_ENTRY_ID,
+  DEMO_REFUNDED_FOR_REFUSED_ID,
   DEMO_REFUNDED_UNHEARD_ID,
   DEMO_CLOSED_ACCOUNT_ID,
   DEMO_COST_ENTRY_ID,
@@ -114,8 +116,9 @@ import {
   type UnrepairableReason,
 } from './constants.js';
 import type { ClaimReason } from './claim-reason.js';
-import { replacedPayment, sortedSkills } from './commands.js';
-import { normalizePhone, recordedAs } from './contact.js';
+import { sortedSkills } from './commands.js';
+import { downPaymentFix, downPaymentFixRefusal } from './down-payment-fix.js';
+import { imeiInvalid, normalizePhone, recordedAs } from './contact.js';
 import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
 import { demoApprovalKinds } from './demo-approval-kinds.js';
@@ -152,6 +155,7 @@ import {
   DEMO_OFFLINE_PAYOUT_ID,
   DEMO_OVERPAID_PAYOUT_ID,
   DEMO_OVERPAID_REPAYMENT_ID,
+  DEMO_PAST_SERVISAN,
   DEMO_TIME_OFF_CLOCK_ID,
   demoPayRuntime,
   demoTimeOffReached,
@@ -165,6 +169,7 @@ import {
   SALES_PERMISSION,
   SALES_RETURN_ENTITY,
 } from '../sales/constants.js';
+import { bonDueAt } from '../sales/bon-due.js';
 import { customerDocument } from './search.js';
 import { DEMO_LATE_RETURN_ID, demoSalesPort, type DemoCustomer } from '../sales/demo.js';
 import { openingBonDocument } from '../sales/commands.js';
@@ -193,12 +198,12 @@ import type {
   TicketPhotoRow,
 } from './queries.js';
 import { outsideJobStage } from './outside-jobs.js';
-import type { StoreJobRow } from './store-jobs.js';
+import { takenBackPrice, type StoreJobRow } from './store-jobs.js';
 import { outsideNames, standardCancelFee, unrepairableFee } from './queries.js';
 import type { RepairPrinting, RepairRuntime } from './runtime.js';
 import type { WhatsAppNumberPort } from './whatsapp-number.js';
 import { refundsFor } from './commands.js';
-import { amountOwed } from './flows.js';
+import { amountOwed, pricesOpen } from './flows.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import {
   demoStep,
@@ -292,6 +297,7 @@ export const DEMO_REPAIR_ROLES = {
       AUTH_PERMISSION.roleManage,
       AUTH_PERMISSION.limitManage,
       PLATFORM_PERMISSION.viewOverview,
+      PLATFORM_PERMISSION.readBooks,
     ],
   },
   counter: {
@@ -322,6 +328,12 @@ export const DEMO_REPAIR_ROLES = {
       [INVENTORY_PERMISSION.approveOpname]: 200_000,
       [PAY_PERMISSION.advances]: 1_000_000,
     },
+  },
+  /** The business's accountant: Laporan's bookkeeping, and nothing else of the store. */
+  accountant: {
+    userId: 'u-rut',
+    name: 'Rut Mandacan',
+    permissions: presetPermissions('accountant'),
   },
   /** A store owner: may choose what this store uses, not change the franchise's lists. */
   storeOwner: {
@@ -355,24 +367,30 @@ export const DEMO_REPAIR_ROLES = {
       AUTH_PERMISSION.limitManage,
       PLATFORM_PERMISSION.conflictView,
       PLATFORM_PERMISSION.conflictAcknowledge,
+      PLATFORM_PERMISSION.chatAnnounce,
+      PLATFORM_PERMISSION.chatReadAll,
       PLATFORM_PERMISSION.viewOverview,
+      PLATFORM_PERMISSION.readBooks,
       // Price categories are the business owner's alone.
       ...Object.values(SALES_PERMISSION).filter((id) => id !== SALES_PERMISSION.manageCategories),
     ],
   },
 } as const;
 
-/** A reseller's WhatsApp order ("Isi dari pesan"): one line the shop does not stock. */
+/**
+ * A reseller's WhatsApp order ("Isi dari pesan"): one line that says less than the item it may be,
+ * and one the shop does not stock.
+ */
 const DEMO_ORDER: OrderReading = {
   lines: [
     { said: 'tg a14', qty: 2, colour: null },
     { said: 'softcase iphone 13', qty: 3, colour: 'biru' },
-    { said: 'cas xiaomi 33w', qty: 1, colour: null },
+    { said: 'cas xiaomi 33w type c', qty: 1, colour: null },
     { said: 'kabel lightning 1m', qty: 2, colour: null },
   ],
 };
 
-/** The demo store's payment methods besides cash. */
+/** The demo store's payment methods besides cash. Its own QRIS is recorded by hand. */
 const DEMO_ACCOUNTS = [
   {
     id: '01920000-0000-7000-8000-00000000a001',
@@ -397,6 +415,7 @@ const DEMO_ACCOUNTS = [
     active: true,
     central: true,
     storeIds: [DEMO_STORE_ID],
+    bank: { bank: 'BRI', number: '003201009876543', holder: 'Bolusi Cell' },
   },
   {
     id: DEMO_CLOSED_ACCOUNT_ID,
@@ -407,6 +426,17 @@ const DEMO_ACCOUNTS = [
     storeIds: [],
   },
 ] as const;
+
+/** The option of a QRIS through Xendit: in previews and tests, not in Latihan (few stores have it). */
+const DEMO_XENDIT_ACCOUNT = {
+  id: '01920000-0000-7000-8000-00000000a005',
+  kind: 'qris',
+  name: 'QRIS Xendit',
+  active: true,
+  central: false,
+  storeIds: [],
+} as const;
+
 export type DemoRepairRole = keyof typeof DEMO_REPAIR_ROLES;
 
 /** Someone of the made-up store, with what they may do there and up to how much. */
@@ -418,8 +448,8 @@ interface DemoPerson {
 }
 
 /** `ModulePort.limitOf` for a demo actor: their limit when they have one, else none if held. */
-function demoLimitOf(actor: DemoPerson, permitted: ReadonlySet<string>, id: string): number | null {
-  if (!permitted.has(id)) return 0;
+function demoLimitOf(actor: DemoPerson, id: string): number | null {
+  if (!actor.permissions.includes(id)) return 0;
   return actor.limits?.[id] ?? null;
 }
 
@@ -532,8 +562,16 @@ function line(
     decidedBy: null,
     decidedAt: null,
     decisionNote: null,
+    approved: false,
     ...extra,
   };
+}
+
+/** Each demo phone's own valid IMEI, made from its servisan's number. */
+function demoImei(ticketNumber: string): string {
+  const body = `35678910${ticketNumber.replace(/\D/g, '').slice(-6).padStart(6, '0')}`;
+  const check = [...'0123456789'].find((digit) => !imeiInvalid(body + digit));
+  return `${body}${check ?? '0'}`;
 }
 
 function ticket(spec: {
@@ -586,7 +624,7 @@ function ticket(spec: {
     deviceBrand: spec.brand,
     deviceModel: spec.model,
     deviceColor: spec.color,
-    deviceImei: '356789104455660',
+    deviceImei: demoImei(spec.number),
     complaint: spec.complaint,
     outcome: spec.outcome,
     location: spec.location ?? 'in_store',
@@ -658,14 +696,20 @@ function ticket(spec: {
         : spec.returnedHoursAgo === undefined
           ? createdAt + 40 * HOUR
           : HARNESS_NOW - spec.returnedHoursAgo * HOUR,
+    keptCustomerId: spec.customerId ?? `c-${spec.id}`,
+    handedOverAt: null,
+    paymentsReadable: true,
     downPayment: spec.downPayment ?? null,
     reduced: 0,
     slipPrints: { intake: 1, handover: 0 },
     outsideJobs: [],
     storeJob: null,
+    strayStoreJob: null,
     forStore: null,
     refunds: spec.refunds ?? [],
     deposit: null,
+    bill: null,
+    downPaymentSettled: false,
     givenBack: [],
     quoteLines: spec.lines,
     photos: [...INTAKE_SLOTS.map((slot) => photoRow(slot)), ...(spec.extraPhotos ?? [])],
@@ -702,6 +746,7 @@ function demoRepairTypes(
 export const DEMO_FINISHED_UNTYPED_EVENT = 'ev-t-9-done';
 export const DEMO_ACCESSORY_REMOVED_EVENT = 'ev-t-2-corrected';
 export const DEMO_CANCEL_FEE_LOW_EVENT = 'ev-t-6-cancelled';
+export const DEMO_STARTED_UNHEARD_EVENT = 'ev-t-6-started';
 export const DEMO_UNREPAIRABLE_EVENT = 'ev-t-14-unrepairable';
 
 /**
@@ -724,6 +769,16 @@ function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
             technicianName: null,
             at: t.cancelledAt,
             detail: { reason: t.outcomeNote ?? '', fee: t.cancelFee ?? 0 },
+          },
+          // Its technician's phone, offline, had not heard of the cancel.
+          {
+            id: DEMO_STARTED_UNHEARD_EVENT,
+            kind: 'repair.work_started',
+            actorId: 'u-budi',
+            actorName: DEMO_NAMES.get('u-budi') ?? null,
+            technicianName: null,
+            at: t.cancelledAt + HOUR / 4,
+            detail: {},
           },
         ],
       };
@@ -1368,16 +1423,46 @@ function historyTickets(count: number): TicketDetailRow[] {
   });
 }
 
+/** The servisan Gaji pays past commission for: opened from there, kept out of the store's lists. */
+function pastServisan(): TicketDetailRow[] {
+  return DEMO_PAST_SERVISAN.map(([id, number, device, customer, days, charge, partCost]) => {
+    const [brand = '', ...model] = device.split(' ');
+    return withTotals(
+      ticket({
+        id,
+        number,
+        customer,
+        phone: null,
+        brand,
+        model: model.join(' '),
+        color: 'Hitam',
+        complaint: 'Layar retak',
+        outcome: 'repaired',
+        technicianId: 'u-budi',
+        lines:
+          partCost === 0
+            ? [line('labour', 'Servis layar', charge)]
+            : [line('part', 'Layar', charge - 50_000), line('labour', 'Pasang layar', 50_000)],
+        repairTypes: ['screen'],
+        hoursAgo: (days + 1) * 24,
+        readyHoursAgo: days * 24 + 2,
+        location: 'returned',
+        returnedBy: 'u-siti',
+        returnedHoursAgo: days * 24,
+      }),
+    );
+  });
+}
+
 function withTotals(row: TicketDetailRow): TicketDetailRow {
   const counted = row.quoteLines.filter((l) => l.status === 'intake' || l.status === 'applied');
   const reminded = reminderSummary(row.events, row.readyAt);
   return {
     ...row,
     quoteTotal: counted.reduce((sum, l) => sum + l.amount, 0),
-    pendingProposals:
-      row.outcome === 'cancelled'
-        ? 0
-        : row.quoteLines.filter((l) => l.status === 'proposed').length,
+    pendingProposals: pricesOpen(row)
+      ? row.quoteLines.filter((l) => l.status === 'proposed').length
+      : 0,
     reminders: reminded?.count ?? 0,
     remindedAt: reminded?.lastAt ?? null,
   };
@@ -1624,6 +1709,7 @@ export function demoRepairRuntime(
 ): DemoRepairRuntime {
   HARNESS_NOW = now;
   const clock = demoClock(now);
+  const withXendit = practising === undefined;
   let actor: DemoPerson = { ...DEMO_REPAIR_ROLES[role], ...practising };
   /** What anyone here may do: whoever acts by their own permissions, a colleague by their role's. */
   const may = (userId: string, permission: string): boolean =>
@@ -1659,12 +1745,15 @@ export function demoRepairRuntime(
               id: 'job-0',
               fromStoreId: DEMO_OTHER_STORES[0].id,
               ticketNumber: 'M2K-0031',
+              // Fetched by its store before the handover was recorded.
+              closedAt: now - 2 * HOUR,
             },
           }
         : t,
     );
   }
   let tickets = [...seeded, ...historyTickets(Math.max(0, ticketCount - seeded.length))];
+  const past = pastServisan();
   let counter = 14;
   let options: IntakeOptionSettings = { lists: DEFAULT_INTAKE_OPTIONS, hidden: NOTHING_HIDDEN };
   let optionIds = 0;
@@ -1733,7 +1822,35 @@ export function demoRepairRuntime(
           note: 'Pelanggan minta data tidak dihapus',
           sentAt: now - 5 * HOUR,
           customerId: null,
+          claimOf: null,
         },
+        // One repaired here before, back while its warranty runs.
+        ...tickets
+          .flatMap((t) => {
+            const until = warrantyUntil(t.repairTypes, t.returnedAt);
+            return t.outcome === 'repaired' && until !== null && until > now ? [{ t, until }] : [];
+          })
+          .slice(0, 1)
+          .map(({ t, until }) => ({
+            id: 'job-2',
+            fromStoreId: DEMO_OTHER_STORES[0].id,
+            ticketNumber: 'M2K-0044',
+            deviceBrand: t.deviceBrand,
+            deviceModel: t.deviceModel,
+            deviceColor: t.deviceColor,
+            deviceImei: t.deviceImei,
+            devicePasscode: null,
+            complaint: 'Layar kembali bergaris',
+            note: '',
+            sentAt: now - 2 * HOUR,
+            customerId: t.customerId,
+            claimOf: {
+              ticketId: t.id,
+              customerId: t.customerId,
+              ticketNumber: t.ticketNumber,
+              warrantyUntil: until,
+            },
+          })),
       ]
     : [];
   const storeHours = demoStoreHours({ now: () => now, notify });
@@ -1765,7 +1882,7 @@ export function demoRepairRuntime(
   };
 
   const find = (ticketId: string): TicketDetailRow => {
-    const found = tickets.find((t) => t.id === ticketId);
+    const found = [...tickets, ...past].find((t) => t.id === ticketId);
     if (found === undefined) throw new DomainError('ENTITY_NOT_FOUND');
     return found;
   };
@@ -1781,6 +1898,26 @@ export function demoRepairRuntime(
       )
       .reduce((sum, e) => sum + e.amount, 0);
     return paid === 0 ? null : { paid, left: Math.max(0, ledger.depositLeft(t.customerId)) };
+  };
+  /** As getTicket reads it: when the phone last went home. */
+  const handedOverAt = (t: TicketDetailRow): number | null =>
+    t.location === 'returned'
+      ? (t.events.filter((e) => e.kind === REPAIR_OP.deviceReturned).at(-1)?.at ?? t.returnedAt)
+      : null;
+  /** As getTicket reads it: when a phone taken home on bon is to be paid. */
+  const ticketBill = (t: TicketDetailRow): TicketDetailRow['bill'] => {
+    if (!permitted.has(M.read)) return null;
+    const charged = ledger.documentMoney(t.id)?.entries.some((e) => e.kind === 'charge_recorded');
+    const terms = salesDemo?.handoverBon(t.customerId, t.id);
+    const since = handedOverAt(t);
+    const onBon =
+      t.location === 'returned' &&
+      amountOwed(t) > (t.downPayment ?? 0) &&
+      charged &&
+      since !== null &&
+      terms !== undefined &&
+      terms.bonLimit > 0;
+    return { dueAt: onBon ? bonDueAt(since, terms.bonDays) : null };
   };
   /** Whether a part was taken for the servisan a claim is on, or for any claim on it. */
   const claimPartTaken =
@@ -1798,8 +1935,16 @@ export function demoRepairRuntime(
     return {
       ...t,
       ...summary(t),
+      keptCustomerId: keptOf(t.customerId),
       photos: [...t.photos].sort((a, b) => (a.slot < b.slot ? -1 : 1)),
       deposit: ticketDeposit(t),
+      bill: ticketBill(t),
+      handedOverAt: handedOverAt(t),
+      downPaymentSettled:
+        permitted.has(M.read) &&
+        (ledger.documentMoney(t.id)?.entries ?? []).some(
+          (e) => e.kind === 'charge_recorded' || e.kind === 'refund_paid',
+        ),
       claimOf:
         claimed === undefined
           ? null
@@ -1892,7 +2037,7 @@ export function demoRepairRuntime(
     return {
       userId: actor.userId,
       holds: (id) => held.has(id),
-      limitOf: (id) => demoLimitOf(actor, held, id),
+      limitOf: (id) => demoLimitOf(actor, id),
     };
   };
   const claimed = (ticketId: string): boolean =>
@@ -1920,13 +2065,24 @@ export function demoRepairRuntime(
             text: [t.customerName, t.deviceBrand, t.deviceModel, t.complaint],
             phones: [t.customerPhone],
             numbers: [t.deviceImei],
-            codes: [t.ticketNumber],
+            codes: [t.ticketNumber, t.forStore?.ticketNumber ?? null],
             rank: t.createdAt,
           })),
         ),
       };
     }
     return ticketIndex.index;
+  };
+  /** Its customer as the record they are kept under names them, with a number of any of theirs. */
+  const contactOf = (
+    t: TicketDetailRow,
+  ): Pick<TicketDetailRow, 'customerName' | 'customerPhone'> => {
+    const { customerName, customerPhone } = t;
+    const records = recordsOf(t.customerId);
+    if (records.length === 1) return { customerName, customerPhone };
+    const known = people();
+    const mine = records.flatMap((id) => known.get(id) ?? []);
+    return { customerName: mine[0]?.name ?? customerName, customerPhone: phoneOf(mine) };
   };
   /** A servisan as a list shows it, without what only its page reads. */
   const summary = (t: TicketDetailRow): TicketSummaryRow => {
@@ -1935,8 +2091,7 @@ export function demoRepairRuntime(
       id: t.id,
       ticketNumber: t.ticketNumber,
       customerId: t.customerId,
-      customerName: t.customerName,
-      customerPhone: t.customerPhone,
+      ...contactOf(t),
       deviceBrand: t.deviceBrand,
       deviceModel: t.deviceModel,
       deviceColor: t.deviceColor,
@@ -1962,6 +2117,7 @@ export function demoRepairRuntime(
       cancelledBy: t.cancelledBy,
       cancelledByName: t.cancelledByName,
       cancelledAt: t.cancelledAt,
+      paymentsReadable: seesMoney,
       downPayment: seesMoney ? t.downPayment : null,
       reduced: seesMoney ? t.reduced : 0,
       readyAt: t.readyAt,
@@ -2003,12 +2159,15 @@ export function demoRepairRuntime(
       const day = storeDay(t.returnedAt, reviewDue.offsetMs) + reviewDue.days;
       return (
         t.claimOfTicketId === null &&
+        !claimed(t.id) &&
         t.customerPhone !== null &&
         !askedCustomers.has(keptOf(t.customerId)) &&
         day <= reviewDue.today &&
         day + REVIEW_WINDOW_DAYS > reviewDue.today
       );
     };
+    const heldByNobody = (t: TicketDetailRow): boolean =>
+      t.technicianId === null || !TECHNICIANS.includes(t.technicianId);
     return tickets.filter(
       (t) =>
         (outcomes === undefined || outcomes.includes(t.outcome)) &&
@@ -2020,9 +2179,9 @@ export function demoRepairRuntime(
           keptOf(t.customerId) === keptOf(String(f['customerId']))) &&
         (f['technicianId'] === undefined || t.technicianId === f['technicianId']) &&
         (technicianIds === undefined
-          ? f['unassigned'] !== true || t.technicianId === null
+          ? f['unassigned'] !== true || heldByNobody(t)
           : (t.technicianId !== null && technicianIds.includes(t.technicianId)) ||
-            (f['unassigned'] === true && t.technicianId === null)) &&
+            (f['unassigned'] === true && heldByNobody(t))) &&
         (f['hasPendingProposals'] !== true || t.pendingProposals > 0) &&
         (from === undefined || t.createdAt >= from) &&
         (before === undefined || t.createdAt < before) &&
@@ -2032,6 +2191,7 @@ export function demoRepairRuntime(
           (t.customerPhone !== null &&
             ((t.failedMessage !== null && t.readyAt === null) ||
               (t.readyAt !== null &&
+                t.missingSince === null &&
                 t.readyAt >= pickupDue.readyFrom &&
                 t.readyAt < pickupDue.readyBefore &&
                 (t.failedMessage !== null ||
@@ -2194,6 +2354,7 @@ export function demoRepairRuntime(
     intakeOptionSettings: () => page([options]),
     cancelFees: () => page([cancelFees]),
     storeJobs: () => page(incoming),
+    takenStoreJobs: () => page([]),
     outsideTechnicians: () =>
       page(
         outsideNames(
@@ -2209,7 +2370,7 @@ export function demoRepairRuntime(
         tickets
           .filter((t) => input['ticketId'] == null || t.id === input['ticketId'])
           .flatMap((t) =>
-            t.outsideJobs.map(({ id, technician, backAt, price }) => {
+            t.outsideJobs.map(({ id, technician, backAt, price, theirBill, lost }) => {
               const money = { price, paid: ledger.paidOnOutsideJob(id) };
               return {
                 id,
@@ -2221,11 +2382,29 @@ export function demoRepairRuntime(
                 deviceBrand: t.deviceBrand,
                 deviceModel: t.deviceModel,
                 stage: outsideJobStage(money),
+                theirBill,
+                lost,
               };
             }),
           )
           .filter((job) => input['ticketId'] != null || job.stage !== 'settled')
           .sort((a, b) => a.backAt - b.backAt),
+      ),
+    outsidePayments: (input) =>
+      page(
+        (input['entryIds'] as readonly string[]).flatMap((entryId) => {
+          const jobId = ledger.outsideJobOf(entryId);
+          return tickets.flatMap((t) =>
+            t.outsideJobs
+              .filter((job) => job.id === jobId)
+              .map(({ technician }) => ({
+                entryId,
+                technician,
+                ticketId: t.id,
+                ticketNumber: t.ticketNumber,
+              })),
+          );
+        }),
       ),
     unrepairableCounts: (input) => {
       const counts = new Map<string, number>();
@@ -2291,6 +2470,7 @@ export function demoRepairRuntime(
           t.location !== 'returned' ||
           t.outcome !== 'repaired' ||
           t.claimOfTicketId !== null ||
+          claimed(t.id) ||
           t.returnedAt === null ||
           phone === null ||
           whatsAppNumber(phone) === null
@@ -2500,6 +2680,7 @@ export function demoRepairRuntime(
                 id: sentHere.id,
                 fromStoreId: sentHere.fromStoreId,
                 ticketNumber: sentHere.ticketNumber,
+                closedAt: null,
               },
         intakePhotos: photos.map(({ slot, label }) => ({ slot, label })),
         estimatedReadyAt: input['estimatedReadyAt'] as number | null,
@@ -2511,6 +2692,8 @@ export function demoRepairRuntime(
         refunds: [],
         givenBack: [],
         deposit: null,
+        bill: null,
+        downPaymentSettled: false,
         quoteLines: lines.map((l) =>
           line(l.kind, l.description, l.amount, { createdAt: clock.tick() }),
         ),
@@ -2894,11 +3077,15 @@ export function demoRepairRuntime(
       const proposal = t.quoteLines.find((l) => l.id === lineId);
       requireProposal(t, proposal, lineId, 'repair.quote_changed');
       const amount = Number(input['amount'] ?? proposal!.amount);
+      const description = String(input['description'] ?? proposal!.description);
       judgePrice(judged(), t, { kind: proposal!.kind, amount }, ledger.documentMoney(t.id), {
         applies: true,
         lineId,
+        approved:
+          proposal!.approved &&
+          amount === proposal!.amount &&
+          description === proposal!.description,
       });
-      const description = String(input['description'] ?? proposal!.description);
       const given = String(input['note'] ?? '');
       const reason = given === '' ? (proposal!.reason ?? proposal!.description) : given;
       return decide(
@@ -2986,38 +3173,51 @@ export function demoRepairRuntime(
       demoStep('correctDownPayment', t);
       const amount = Number(input['amount']);
       const recorded = t.downPayment ?? 0;
-      const live = (ledger.documentMoney(t.id)?.entries ?? []).filter(
-        (e) => e.kind === 'payment_received' && e.voidedAt === null,
-      );
-      const account = String(input['account'] ?? live[0]?.account ?? CASH_ACCOUNT);
-      const reference = (input['reference'] ?? live[0]?.reference ?? null) as string | null;
-      const taken = amount > recorded ? amount - recorded : amount;
+      const entries = ledger.documentMoney(t.id)?.entries ?? [];
+      const live = entries.filter((e) => e.kind === 'payment_received' && e.voidedAt === null);
+      const said = input['account'] as string | undefined;
+      const fix = downPaymentFix(live, { amount, account: said });
+      const refused = downPaymentFixRefusal(fix, {
+        charged: ledger.documentMoney(t.id)?.charged ?? 0,
+        refunded: entries.some((e) => e.kind === 'refund_paid'),
+      });
+      if (refused !== null) throw REPAIR_REFUSALS.refuse(refused);
+      const paying =
+        fix.kind === 'add'
+          ? { ...fix, replaces: null }
+          : fix.kind === 'replace'
+            ? fix.paying
+            : null;
+      const voiding = fix.kind === 'replace' ? fix.voiding : [];
       // Recorded again in place of what was taken, which goes back to the Titipan it came from.
-      const freed =
-        amount > recorded
-          ? 0
-          : live
-              .filter((e) => e.account === SYSTEM_ACCOUNT.customerDeposits)
-              .reduce((sum, e) => sum + e.amount, 0);
-      if (taken > 0) {
-        ledger.judgePayments([{ account, amount: taken, reference }], t.customerId, freed);
+      const freed = voiding
+        .filter((e) => e.account === SYSTEM_ACCOUNT.customerDeposits)
+        .reduce((sum, e) => sum + e.amount, 0);
+      const account = paying?.account ?? CASH_ACCOUNT;
+      const reference = (
+        live.length > 1 && paying?.replaces != null
+          ? paying.replaces.reference
+          : (input['reference'] ?? live[0]?.reference ?? null)
+      ) as string | null;
+      if (paying !== null) {
+        ledger.judgePayments([{ account, amount: paying.amount, reference }], t.customerId, freed);
       }
       if (t.quoteTotal > 0 && amount > t.quoteTotal) {
         throw MONEY_REFUSALS.refuse('aboveOwed', { code: 'VALIDATION_FAILED' });
       }
       if (amount < recorded) {
-        const replaces = amount > 0 ? replacedPayment(live, account)?.id : undefined;
+        const replaces = paying?.replaces?.id;
         ledger.voidPayments({
           documentId: t.id,
-          ids: live.map((entry) => entry.id),
+          ids: voiding.map((entry) => entry.id),
           reason: String(input['reason']),
-          ...(replaces === undefined ? {} : { paying: { replaces, amount } }),
+          ...(replaces === undefined ? {} : { paying: { replaces, amount: paying!.amount } }),
           pay: () => {
-            if (amount > 0) takePayment(t, account, amount, replaces);
+            if (paying !== null) takePayment(t, account, paying.amount, replaces);
           },
         });
-      } else {
-        takePayment(t, account, taken);
+      } else if (paying !== null) {
+        takePayment(t, account, paying.amount);
       }
       return paid(t.id, amount > 0 ? amount : null);
     },
@@ -3076,8 +3276,7 @@ export function demoRepairRuntime(
       const payments = (input['payments'] as DemoPayment[] | undefined) ?? [];
       ledger.judgePayments(payments, t.customerId);
       const money = ledger.documentMoney(t.id);
-      const bonLimit =
-        t.customerPhone === null ? 0 : (salesDemo?.handoverBon(t.customerId, t.id).bonLimit ?? 0);
+      const bonLimit = salesDemo?.handoverBon(t.customerId, t.id).bonLimit ?? 0;
       const permit = (kind: string) =>
         asked.rows.find((row) => row.kind === kind && row.openPermit)?.amount;
       judgeHandover(who, t, {
@@ -3189,10 +3388,17 @@ export function demoRepairRuntime(
                     ? {
                         takenAt: clock.tick(),
                         returnedAt: clock.tick(),
+                        lostAt: null,
                         price: 350_000,
                         repaired: true,
                       }
-                    : { takenAt: null, returnedAt: null, price: null, repaired: null }),
+                    : {
+                        takenAt: null,
+                        returnedAt: null,
+                        lostAt: null,
+                        price: null,
+                        repaired: null,
+                      }),
                 },
           photos: [...t.photos, photoRow(sentOutPhotoSlot(photo.mediaId), photo)],
         },
@@ -3208,7 +3414,7 @@ export function demoRepairRuntime(
       const t = find(String(input['ticketId']));
       demoStep('takeBack', t);
       const price =
-        t.storeJob === null ? ((input['price'] ?? null) as number | null) : t.storeJob.price;
+        t.storeJob?.price ?? takenBackPrice(t.storeJob, (input['price'] ?? null) as number | null);
       const from = t.outTo ?? '';
       return update(
         t.id,
@@ -3226,7 +3432,8 @@ export function demoRepairRuntime(
               technician: from,
               backAt: clock.tick(),
               price,
-              theirBill: t.storeJob !== null && price !== null,
+              theirBill: t.storeJob !== null && t.storeJob.price !== null,
+              lost: false,
             },
           ],
         },
@@ -3261,7 +3468,25 @@ export function demoRepairRuntime(
       return update(
         t.id,
         'repair.device_lost',
-        { location: 'lost', storeJob: null },
+        {
+          location: 'lost',
+          storeJob: null,
+          // What the other store billed stays owed, though the phone never comes back.
+          outsideJobs:
+            t.storeJob === null || t.storeJob.price === null
+              ? t.outsideJobs
+              : [
+                  ...t.outsideJobs,
+                  {
+                    id: t.storeJob.id,
+                    technician: t.outTo ?? '',
+                    backAt: t.storeJob.returnedAt ?? clock.tick(),
+                    price: t.storeJob.price,
+                    theirBill: true,
+                    lost: true,
+                  },
+                ],
+        },
         typeof settlement === 'string'
           ? { reason: String(input['reason']), settlement }
           : { reason: String(input['reason']) },
@@ -3459,7 +3684,12 @@ export function demoRepairRuntime(
     update(
       t.id,
       kind,
-      { quoteLines: [...t.quoteLines, { ...added, id: lineId }] },
+      {
+        quoteLines: [
+          ...t.quoteLines,
+          { ...added, id: lineId, approved: input['lineId'] !== undefined },
+        ],
+      },
       {
         lineId,
         description,
@@ -3502,13 +3732,29 @@ export function demoRepairRuntime(
     return result;
   };
   if (browser.window !== undefined) {
-    browser.window[DEMO_COLLEAGUE_HOOK] = { run: colleague };
+    browser.window[DEMO_COLLEAGUE_HOOK] = {
+      run: colleague,
+      /** The owner answers the latest waiting request from their own phone. */
+      answer: async (approve: boolean, note?: string): Promise<void> => {
+        const self = actor;
+        actor = DEMO_REPAIR_ROLES.owner;
+        try {
+          const { rows } = await approvals.query('approvalRequests', {});
+          const requestId = (rows as readonly ApprovalRow[]).find((row) => row.canDecide)!.id;
+          await approvals.run(approve ? 'approveRequest' : 'rejectRequest', { requestId, note });
+        } finally {
+          actor = self;
+          notify();
+        }
+      },
+    };
   }
 
   // The browser stand-in for the print dialog: the slip opens in a new tab, ready for Ctrl+P, so a
   // reviewer sees the very page a phone would print. "Share" downloads the same page.
   let receiptPrinterId: string | null = null;
   let opensDrawer = false;
+  let printsAlone = false;
   let receiptWidth: 58 | 80 = 58;
   const labelSheets: LabelPrinter = {
     kind: 'sheet',
@@ -3542,7 +3788,7 @@ export function demoRepairRuntime(
       link.href = url;
       link.download = `${slip.jobName}.html`;
       link.click();
-      return Promise.resolve('done');
+      return Promise.resolve('unconfirmed');
     },
     imageDataUri: (ref) => Promise.resolve(placeholderUri(ref.mediaId)),
     // A receipt opens as the page a 58 mm roll would print, like a slip; once a Bluetooth printer
@@ -3576,6 +3822,11 @@ export function demoRepairRuntime(
           opensDrawer = on;
           return Promise.resolve();
         },
+        printsAlone: () => Promise.resolve(printsAlone),
+        setPrintsAlone: (on) => {
+          printsAlone = on;
+          return Promise.resolve();
+        },
         pulseDrawer: () => Promise.resolve(),
       },
     },
@@ -3596,12 +3847,16 @@ export function demoRepairRuntime(
     now: HARNESS_NOW,
     clock,
     labelPrinter: onSheets ? labelSheets : undefined,
-    limitOf: (id) => demoLimitOf(actor, new Set(actor.permissions), id),
+    limitOf: (id) => demoLimitOf(actor, id),
     openingSheet: demoOpeningSheet,
-    statementFile: () => demoStatement(ledger as unknown as Pick<MoneyPort, 'query'>, HARNESS_NOW),
+    statementFile: () =>
+      demoStatement(ledger as unknown as Pick<MoneyPort, 'query'>, ledger.bankLedger, HARNESS_NOW),
     actor: offeredActor,
     capturePhoto: () => Promise.resolve({ mediaRef: demoTaken() }),
+    photoUri: placeholderUri,
     takePrices: (prices) => salesDemo?.takePrices(prices),
+    productPrices: (productId, own) => salesDemo?.productPrices(productId, own) ?? [],
+    priced: (itemId) => salesDemo?.priced(itemId) ?? true,
     waited: () => ({
       tickets: [...tickets]
         .filter((t) => t.location === 'in_store')
@@ -3643,15 +3898,31 @@ export function demoRepairRuntime(
   // A repaired phone that went home unpaid: the Kas unpaid list names its customer.
   const unpaid = tickets.find((t) => t.id === 't-9');
   const drawerChoice = memoryDrawerChoice();
+  let qrisPaidInto: string | null = null;
+  const statementQris = {
+    read: () => Promise.resolve(qrisPaidInto),
+    write: (paidInto: string) => {
+      qrisPaidInto = paidInto;
+      return Promise.resolve();
+    },
+  };
+  /** Since when a servisan is owed on, as its money document says; null while it is in the store. */
+  const owedSince = (documentId: string, chargedAt: number): number | null => {
+    const t = tickets.find((one) => one.id === documentId);
+    if (t === undefined) return chargedAt;
+    if (t.location === 'in_store') return null;
+    const handed = t.events.filter((event) => event.kind === REPAIR_OP.deviceReturned);
+    return handed.length === 0 ? chargedAt : Math.max(...handed.map((event) => event.at));
+  };
   const ledger = demoMoneyLedger(
     {
       now,
       clock,
-      accounts: DEMO_ACCOUNTS,
+      accounts: withXendit ? [...DEMO_ACCOUNTS, DEMO_XENDIT_ACCOUNT] : DEMO_ACCOUNTS,
       actor: () => actor.userId,
       nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
       holds: (permission) => actor.permissions.includes(permission),
-      limitOf: (permission) => demoLimitOf(actor, new Set(actor.permissions), permission),
+      limitOf: (permission) => demoLimitOf(actor, permission),
       rolesHeld: () => DEMO_ROLES.filter((row) => row.heldBy === actor.userId).map((row) => row.id),
       priceOf: ({ kind, id }) => {
         const ticket = tickets.find((t) => t.id === id);
@@ -3665,6 +3936,7 @@ export function demoRepairRuntime(
         kind !== OPENING_BON_DOCUMENT_KIND || salesDemo?.openingBonStands(id) !== true,
       depositorsWith: (customerId) => salesDemo?.depositorsWith(customerId) ?? [],
       recordsOf,
+      owedSince,
       storeId: DEMO_STORE_ID,
       isOwner: holdsOwnerPower,
       approvedCashOut: ({ entryId, kind, drawer }) =>
@@ -3689,11 +3961,11 @@ export function demoRepairRuntime(
     },
     notify,
   );
-  // The QRIS method is connected to a Xendit test account; a paid QR lands as the server would
+  // Its "QRIS Xendit" is connected to a Xendit test account; a paid QR lands as the server would
   // record it, lowering what the servisan or the debt still owes.
   const qris = demoQris({
     now: () => Date.now(),
-    connectedAccounts: DEMO_ACCOUNTS.filter((row) => row.kind === 'qris').map((row) => row.id),
+    connectedAccounts: withXendit ? [DEMO_XENDIT_ACCOUNT.id] : [],
     onPaid: (body) => {
       ledger.recordPayment({
         id: body.id,
@@ -3792,7 +4064,9 @@ export function demoRepairRuntime(
     const result = await ledger.run(name, input);
     const document = input['document'] as { readonly id: string } | undefined;
     if (document !== undefined) syncTicketMoney(document.id);
-    else if (name === 'voidPayment') tickets.forEach((t) => syncTicketMoney(t.id));
+    // Voiding names the payment, and paying several debts names each inside its receipts.
+    else if (name === 'voidPayment' || name === 'receiveDebts')
+      tickets.forEach((t) => syncTicketMoney(t.id));
     notify();
     return result;
   }
@@ -3881,6 +4155,13 @@ export function demoRepairRuntime(
         entryId: DEMO_REFUNDED_UNHEARD_ID,
         detectedAt: now - 15 * 60 * 60 * 1000,
         conflictKey: MONEY_CONFLICT_KEY.refundedUnheard,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      },
+      // A DP handed back for a cancel the server refused.
+      {
+        entryId: DEMO_REFUNDED_FOR_REFUSED_ID,
+        detectedAt: now - 14 * 60 * 60 * 1000,
+        conflictKey: MONEY_CONFLICT_KEY.refundedForRefused,
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       },
       // Today's fuel was recorded above what its nota says.
@@ -3992,6 +4273,16 @@ export function demoRepairRuntime(
         entityType: REPAIR_TICKET_ENTITY,
         authors: ['u-yosua'],
       },
+      // The same servisan started on its technician's phone, offline, after that cancel.
+      {
+        entryId: 't-6',
+        opAId: DEMO_CANCEL_FEE_LOW_EVENT,
+        opBId: DEMO_STARTED_UNHEARD_EVENT,
+        detectedAt: now - 99 * 60 * 60 * 1000,
+        conflictKey: REPAIR_CONFLICT_KEY.outcome,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: ['u-yosua', 'u-budi'],
+      },
       // A phone its technician gave back unrepaired.
       {
         entryId: 't-14',
@@ -4030,7 +4321,8 @@ export function demoRepairRuntime(
       sales: () => salesDemo!,
       kasbon: (userId) => pay!.owed(userId),
       // The requests the store starts with are asked before its pay is made: none is added yet.
-      clocksAdded: (userId, kind, at) => pay?.clocksAdded(userId, kind, at) ?? 0,
+      clocksAdded: (userId, kind) => pay?.clocksAdded(userId, kind) ?? [],
+      clocksOf: (userId) => pay?.clocksOf(userId) ?? [],
       run: {
         repair: (name, input) => commands[name]!(input),
         money: runMoney,
@@ -4096,17 +4388,27 @@ export function demoRepairRuntime(
     },
     notify,
   });
-  // What a bill came to and when it was paid, as commission reads it.
+  // What a bill came to and when it was paid off, as commission reads it.
   const settlementOf = (documentId: string): DocumentSettlement | undefined => {
     const recorded = ledger.documentMoney(documentId);
     if (recorded === null) return undefined;
-    const paid = recorded.entries.filter(
-      (entry) => entry.kind === 'payment_received' && entry.voidedAt === null,
-    );
+    let owed = 0;
+    let settledAt: number | null = null;
+    // The entries that stand, in the order made: the last one that brought the debt to nothing.
+    for (const entry of recorded.entries
+      .filter((one) => one.voidedAt === null)
+      .sort((a, b) => a.createdAt - b.createdAt)) {
+      const before = owed;
+      owed +=
+        entry.kind === 'charge_recorded' || entry.kind === 'refund_paid'
+          ? entry.amount
+          : -entry.amount;
+      if (before > 0 && owed <= 0) settledAt = entry.createdAt;
+    }
     return {
       balance: recorded.balance,
       revenue: recorded.charged - recorded.reduced,
-      lastPaidAt: paid.length === 0 ? null : Math.max(...paid.map((entry) => entry.createdAt)),
+      settledAt,
     };
   };
   /** What a repair cost: its parts and its outside technicians; null while one of them is unknown. */
@@ -4122,6 +4424,7 @@ export function demoRepairRuntime(
   const opened = HARNESS_NOW;
   pay = demoPayRuntime({
     storeHours: storeHours.record,
+    practising: practising !== undefined,
     now: HARNESS_NOW,
     clock,
     paysOnSales: busyAttention,
@@ -4206,7 +4509,7 @@ export function demoRepairRuntime(
       }
     },
     hasPermission: (id: string) => permitted.has(id),
-    limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+    limitOf: (id: string) => demoLimitOf(actor, id),
     newId: () => `t-new-${String(counter)}-${String(Math.random()).slice(2, 8)}`,
     colleagueHasPermission: may,
     subscribe: (listener: () => void) => {
@@ -4260,11 +4563,12 @@ export function demoRepairRuntime(
         return ledger.query(name, input);
       },
       qris,
-      statementElsewhere: demoStatementElsewhere,
+      statementElsewhere: demoStatementElsewhere(sharedBank, ledger.bankLedger),
+      statementQris,
       run: runMoney,
       hasPermission: (id: string) => permitted.has(id),
-      colleagueHasPermission: () => false,
-      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      colleagueHasPermission: may,
+      limitOf: (id: string) => demoLimitOf(actor, id),
       newId: () => `m-new-${String(Math.random()).slice(2, 10)}`,
       stores: () => Promise.resolve(DEMO_STORES),
       roles: () => Promise.resolve(DEMO_ROLES),
@@ -4302,7 +4606,7 @@ export function demoRepairRuntime(
       run: approvals.run,
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
-      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      limitOf: (id: string) => demoLimitOf(actor, id),
       newId: () => `a-new-${String(Math.random()).slice(2, 10)}`,
       get userId() {
         return actor.userId;
@@ -4317,7 +4621,7 @@ export function demoRepairRuntime(
       ...(salesDemo = demoSalesPort({
         tenantId: DEMO_TENANT_ID,
         hasPermission: (id) => permitted.has(id),
-        limitOf: (id) => demoLimitOf(actor, permitted, id),
+        limitOf: (id) => demoLimitOf(actor, id),
         item: inventory.demoItem,
         listed: inventory.demoListed,
         itemDocuments: inventory.demoItemDocuments,
@@ -4343,7 +4647,7 @@ export function demoRepairRuntime(
           ledger.recordPayment({
             id: `m-${cart.id}`,
             document: { kind: SALES_DOCUMENT_KIND, id: cart.id, label: cart.saleNumber },
-            account: ledger.qrisAccount(),
+            account: withXendit ? `account:${DEMO_XENDIT_ACCOUNT.id}` : ledger.qrisAccount(),
             amount: cart.total,
             at: cart.paidAt,
             provider: 'xendit',
@@ -4380,13 +4684,34 @@ export function demoRepairRuntime(
           });
         },
         owedOn: (saleId) => ledger.documentMoney(saleId)?.balance ?? 0,
+        billedOn: (saleId) => {
+          const money = ledger.documentMoney(saleId);
+          return money === null ? 0 : money.charged - money.reduced;
+        },
         paidOn: (id) => {
           const money = ledger.documentMoney(id);
           return money === null
             ? null
-            : { amount: -money.balance, since: Math.min(...money.entries.map((e) => e.createdAt)) };
+            : {
+                amount: -money.balance,
+                confirmed: money.entries
+                  .filter((e) => e.kind === 'payment_received' && e.provider !== null)
+                  .reduce((sum, e) => sum + (e.voidedBy === null ? e.amount : 0), 0),
+                since: Math.min(...money.entries.map((e) => e.createdAt)),
+              };
         },
         depositOf: ledger.depositOf,
+        takeDeposit: async (customerId, payments) => {
+          const { entryIds } = (await ledger.run('receivePayments', {
+            document: depositDocument(customerId),
+            payments,
+          })) as { readonly entryIds: readonly string[] };
+          return entryIds;
+        },
+        downPaid: (customerId, entryIds) =>
+          (ledger.documentMoney(customerId)?.entries ?? [])
+            .filter((entry) => entryIds.includes(entry.id) && entry.voidedBy === null)
+            .reduce((sum, entry) => sum + entry.amount, 0),
         bonLimits: konterBon === null ? [] : [[find('t-4').customerId, konterBon]],
         openedDeposits: () => ledger.openedDeposits(),
         openingBonCharge: ({ id, amount, cancelled }) => {
@@ -4411,13 +4736,15 @@ export function demoRepairRuntime(
             const money = t.customerId === customerId ? ledger.documentMoney(t.id) : null;
             if (money === null || money.balance <= 0) return [];
             const charge = money.entries.filter((entry) => entry.kind === 'charge_recorded');
-            const since = Math.min(
-              ...(charge.length > 0 ? charge : money.entries).map((entry) => entry.createdAt),
+            const since = owedSince(
+              t.id,
+              Math.min(
+                ...(charge.length > 0 ? charge : money.entries).map((entry) => entry.createdAt),
+              ),
             );
+            if (since === null) return [];
             return [{ id: t.id, owed: money.balance, since }];
           }),
-        repairsOf: (customerId) =>
-          tickets.filter((t) => t.customerId === customerId).map((t) => t.id),
         openBon: (bon) => {
           ledger.recordCharge({
             document: { kind: SALES_DOCUMENT_KIND, id: bon.id, label: bon.saleNumber },
@@ -4453,7 +4780,7 @@ export function demoRepairRuntime(
       })),
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
-      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      limitOf: (id: string) => demoLimitOf(actor, id),
       newId: () => `s-new-${String(Math.random()).slice(2, 10)}`,
       get userId() {
         return actor.userId;
@@ -4476,7 +4803,7 @@ export function demoRepairRuntime(
       },
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
-      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      limitOf: (id: string) => demoLimitOf(actor, id),
       newId: () => `w-new-${String(Math.random()).slice(2, 10)}`,
       subscribe: (listener: () => void) => {
         listeners.add(listener);
@@ -4582,6 +4909,7 @@ export function demoRepairRuntime(
       storeId: DEMO_STORE_ID,
       deviceId: 'd-demo',
       userId: actor.userId,
+      limitOf: (permission) => demoLimitOf(actor, permission),
     }),
     holds: may,
     permissionOf: (opType) =>
@@ -4628,7 +4956,11 @@ const BUSY_REASONS = [
 /** A busy store's requests: discounts on its open servisan, and a store cost above the limit. */
 function busyRequests(tickets: readonly TicketDetailRow[]): DemoApprovalSeed[] {
   const discounts = tickets
-    .filter((ticket) => ticket.returnedAt === null && ticket.cancelledAt === null)
+    // With a bill each of these discounts fits in.
+    .filter(
+      (ticket) =>
+        ticket.returnedAt === null && ticket.cancelledAt === null && ticket.quoteTotal >= 65_000,
+    )
     .slice(1, 13)
     .map((ticket, i) => ({
       kind: 'repair.discount',
@@ -4696,7 +5028,7 @@ const DEMO_HINT_TICKETS: readonly HintTicket[] = [
   ...hintTickets('Mati total', ['noPower'], [150_000, 200_000, 150_000, 175_000]),
   ...hintTickets('Mati total setelah kena air', ['noPower', 'waterDamage'], [350_000, 300_000]),
   ...hintTickets('Mati total, tidak dapat dicas', ['battery'], [180_000, 180_000, 200_000]),
-  ...hintTickets('Tidak dapat dicas', ['chargingPort'], [120_000, 120_000, 150_000, 120_000]),
+  ...hintTickets('Tidak bisa dicas', ['chargingPort'], [120_000, 120_000, 150_000, 120_000]),
   ...hintTickets('Dicas lama penuh', ['battery'], [180_000, 200_000]),
 ];
 

@@ -1,11 +1,12 @@
 import { registerRootComponent } from 'expo';
-import { createElement } from 'react';
+import { createElement, useMemo } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 
-import { createUuidV7Generator, type CommandIdentity } from '@bolusi/core';
+import { createUuidV7Generator, readPersonalUserId, type CommandIdentity } from '@bolusi/core';
+import { t } from '@bolusi/i18n';
 import { FontScaleProvider } from '@bolusi/ui';
 import type { NotesRuntime } from '@bolusi/modules/notes/screens';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
@@ -34,11 +35,16 @@ import {
   type RepairMediaSeams,
 } from '@bolusi/device/bootstrap/repair';
 import type { NotificationPermissionPort } from './src/push/permission.js';
-import type { PushRegistrationPorts } from './src/push/registration.js';
+import { registeredTone, type PushRegistrationPorts } from './src/push/registration.js';
 import { createFetchPushTransport } from './src/push/transport.js';
 import { MeasuredBottomInset } from './src/bottom-inset.js';
 import { createChatController } from '@bolusi/device/bootstrap/chat';
-import { createChatCache } from '@bolusi/device/bootstrap/chat-cache';
+import { createPersonPhotoStore } from '@bolusi/device/bootstrap/person-photos';
+import { createPersonPhotos } from '@bolusi/device/models/person-photos';
+import { emptyChatState } from '@bolusi/device/models/chat/state';
+import { isOwnNotice } from '@bolusi/device/push/chat-notices';
+import { sendWaitingChats } from '@bolusi/device/bootstrap/chat-background';
+import { createChatCache, type KeptChatCache } from '@bolusi/device/bootstrap/chat-cache';
 import { createChatTransport } from '@bolusi/device/bootstrap/chat-transport';
 import { createFetchPinVerifierUpload } from '@bolusi/device/bootstrap/pin-verifier-transport';
 import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
@@ -65,8 +71,16 @@ import {
 } from '@bolusi/device/bootstrap/whatsapp-transport';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
-import type { PushResponse, PushRouterPort } from './src/push/router.js';
+import {
+  createPhoneNotices,
+  unlockedChats,
+  unlockedUser,
+  type OpenChats,
+} from './src/push/notices.js';
+import { expoNotices, hearNotices, tick } from './src/push/notices-native.js';
+import { createPushRouter, showsInFront, ticksInFront } from './src/push/tap-source.js';
 import { Root, type RootProps } from './src/bootstrap/Root.js';
+import { bootstrapI18n, isI18nReady } from './src/i18n.js';
 import { lockPhonesToPortrait } from './src/ports/orientation.js';
 import type { AppRuntime } from '@bolusi/device/bootstrap/runtime';
 import { createAppSession, type AppSessionController } from '@bolusi/device/bootstrap/session';
@@ -87,14 +101,17 @@ import {
   readPrintedLines,
 } from './src/media/native-capture.js';
 import { createExpoVideoPlatform } from './src/media/native-video.js';
-import { createNativeVoiceDeck, useNativeVoiceRecorder } from './src/media/native-voice.js';
-import { lessonVoice } from './src/practice/lesson-recordings.js';
-import { expoGallery } from './src/media/native-gallery.js';
+import { createVoiceTuning, hushable, type VoiceRecorder } from '@bolusi/modules/screen-kit';
 import {
-  expoChatDocuments,
-  pickQuestionFile,
-  pickSpreadsheet,
-} from './src/media/native-documents.js';
+  clearHeldVoice,
+  createNativeVoiceDeck,
+  useNativeVoiceRecorder,
+} from './src/media/native-voice.js';
+import { lessonVoice } from './src/practice/lesson-recordings.js';
+import { expoGallery, expoPersonPhotoPicker } from './src/media/native-gallery.js';
+import { pickQuestionFile, pickSpreadsheet } from './src/media/native-documents.js';
+import { clearSentFiles, expoChatFiles } from './src/media/native-sent-files.js';
+import { expoShareIn, shareWaits } from './src/share-in/native-share-in.js';
 import { expoSaveFile, expoSharePlatform } from './src/media/native-share.js';
 import { createKtpTextReader } from '@bolusi/device/media/ktp-reader';
 import { createFetchMediaTransport } from '@bolusi/device/media/transport';
@@ -227,6 +244,9 @@ const boot = bootOncePerRealm(bootDataLayer);
  * The language choice (bolusi-prefs.json) is not data and stays.
  */
 async function eraseThisPhone(): Promise<void> {
+  // First: a chat message still on the screen is the last person's too.
+  await notices.forget();
+  await fileLocaleStore.write(PUSH_LAST_REGISTERED_KEY, '');
   eraseAppFiles();
   await new SecureStoreKeyStore().wipe();
   deleteOpSqliteDatabase({ name: DEFAULT_DATABASE_NAME });
@@ -314,7 +334,10 @@ const backgroundMedia: BackgroundHost = createBackgroundHost({
   startHeadless: headlessPass(backgroundBoot, (app) => buildMedia(app, { background: false })),
   onError: reportBackgroundError(MEDIA_DRAIN_TASK),
 });
-expoBackgroundTaskPlatform.defineTask(SYNC_BACKGROUND_TASK, () => backgroundSync.runPass());
+expoBackgroundTaskPlatform.defineTask(SYNC_BACKGROUND_TASK, async () => {
+  await backgroundSync.runPass();
+  await sendWaitingInBackground().catch(reportBackgroundError(SYNC_BACKGROUND_TASK));
+});
 expoBackgroundTaskPlatform.defineTask(MEDIA_DRAIN_TASK, () => backgroundMedia.runPass());
 
 /**
@@ -325,6 +348,73 @@ expoBackgroundTaskPlatform.defineTask(MEDIA_DRAIN_TASK, () => backgroundMedia.ru
 let foregroundApp: Bootstrapped | null = null;
 const personSession = (userId: string): Promise<string | null> =>
   foregroundApp?.person.sessionFor(userId) ?? Promise.resolve(null);
+
+/** The signed-in person's session, once Root has made it: says whether the app is unlocked. */
+let foregroundSession: AppSessionController | null = null;
+
+function chatCacheOf(app: Bootstrapped, keepConversations: boolean): KeptChatCache {
+  return createChatCache(app.db.db, {
+    keepConversations,
+    now: () => systemClock.now(),
+    transaction: (fn) => app.db.transaction(() => fn()),
+  });
+}
+
+const PUSH_LAST_REGISTERED_KEY = 'bolusi.push_last_registered';
+
+/** The open chats of whoever has the app unlocked, for a reply typed into a notification. */
+let openChats: OpenChats | null = null;
+
+/** This phone's notifications (src/push/notices.ts). Heard from here on, also with no screen up. */
+const notices = createPhoneNotices({
+  platform: expoNotices,
+  prefs: fileLocaleStore,
+  say: (key) => t(key),
+  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  newId: createUuidV7Generator({
+    now: () => systemClock.now(),
+    randomBytes: (n) => quickCryptoPort.randomBytes(n),
+  }),
+  personalUserId: async () => readPersonalUserId((await backgroundBoot()).db.db),
+  open: () =>
+    unlockedChats(
+      () => foregroundSession,
+      () => openChats,
+    ),
+  keep: async (userId, change) => {
+    const cache = chatCacheOf(await backgroundBoot(), true);
+    if ((await cache.change(userId, change)) === null) {
+      await cache.save(change(emptyChatState(userId)));
+    }
+  },
+  sendWaiting: () => sendWaitingInBackground(),
+  registeredTone: async () => registeredTone(await fileLocaleStore.read(PUSH_LAST_REGISTERED_KEY)),
+  onError: (where) => consoleDiagnostics.warn('notification call failed', { where }),
+});
+// The words it shows and says are in the phone's language, also when no screen ever asks for them.
+const inWords = async (work: () => Promise<void>): Promise<void> => {
+  if (!isI18nReady()) await bootstrapI18n(fileLocaleStore);
+  await work();
+};
+hearNotices({
+  acted: (action) => inWords(() => notices.acted(action)),
+  woken: (data) => inWords(() => notices.woken(data)),
+});
+
+/** Chat messages written with no connection, sent as the owner of this phone (chat-background.ts). */
+async function sendWaitingInBackground(): Promise<void> {
+  const app = await backgroundBoot();
+  if (app.deviceId === null) return;
+  await sendWaitingChats({
+    personalUserId: () => readPersonalUserId(app.db.db),
+    cache: chatCacheOf(app, true),
+    transport: createChatTransport({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
+    }),
+    open: () => unlockedUser(foregroundSession) !== null,
+  });
+}
 
 function createSync(
   app: Bootstrapped,
@@ -489,11 +579,11 @@ function createEnrollment(
  * `null` for an unenrolled device (`createAppSession` reads the identity and answers null): there is
  * nobody to sign in as before enrollment, and the gate routes such a device to the wizard anyway.
  */
-function createSession(
+async function createSession(
   app: Bootstrapped,
   runtime: AppRuntime,
 ): Promise<AppSessionController | null> {
-  return createAppSession({
+  foregroundSession = await createAppSession({
     app,
     runtime,
     crypto: quickCryptoPort,
@@ -503,6 +593,7 @@ function createSession(
       randomBytes: (n) => quickCryptoPort.randomBytes(n),
     }),
   });
+  return foregroundSession;
 }
 
 /**
@@ -558,6 +649,8 @@ function createRepair(
   visitStoreId?: string,
 ): RepairRuntime {
   const { scanCode, ...photos } = capture;
+  const sendPhoto = (mediaId: string): Promise<void> =>
+    media?.sendForReading(mediaId) ?? Promise.resolve();
   const keystore = new SecureStoreKeyStore();
   const loadModelPhoto = createPhonePhotoLoader({
     baseUrl: apiBaseUrl(),
@@ -600,12 +693,14 @@ function createRepair(
     }),
     // Reading a supplier's nota with AI: the photo rides its op, the server reads it.
     readNota: createFetchNotaReader({
+      sendPhoto,
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),
     }),
     // And a filled opname count sheet, from a photo uploaded through the media queue.
     readCountSheet: createFetchCountSheetReader({
+      sendPhoto,
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),
@@ -636,12 +731,14 @@ function createRepair(
     }),
     // And a store cost's receipt, with the categories it may suggest.
     readReceipt: createFetchReceiptReader({
+      sendPhoto,
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),
     }),
     // And the shop's own price list, into the price list's rows.
     readPriceList: createFetchPriceListReader({
+      sendPhoto,
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),
@@ -665,11 +762,13 @@ function createRepair(
     }),
     // A handover photo held against the intake photo, before the phone leaves.
     checkHandoverPhoto: createFetchHandoverPhotoCheck({
+      sendPhoto,
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),
     }),
     readOrder: createFetchOrderReader({
+      sendPhoto,
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),
@@ -692,8 +791,6 @@ function createRepair(
  * absent EAS project id (`pushProjectId` is `null` without `EXPO_PUBLIC_PROJECT_ID`) — either way `Root`
  * simply does not register, and the boot is unaffected (push is best-effort, §1).
  */
-const PUSH_LAST_REGISTERED_KEY = 'bolusi.push_last_registered';
-
 function createPushRegistration(
   app: Bootstrapped,
   actingUserId: string | null,
@@ -711,7 +808,15 @@ function createPushRegistration(
     projectId,
     readLastRegistered: () => fileLocaleStore.read(PUSH_LAST_REGISTERED_KEY),
     writeLastRegistered: (token) => fileLocaleStore.write(PUSH_LAST_REGISTERED_KEY, token),
-    postToken: (expoPushToken) => postToken(expoPushToken, actingUserId),
+    now: systemClock.now,
+    postToken: (expoPushToken, phone) => postToken(expoPushToken, actingUserId, phone),
+    phone: async () => ({
+      platform: expoNotices.os,
+      chatTone: await notices.tone(),
+      personalUserId: await readPersonalUserId(app.db.db),
+    }),
+    // The server sends to the new tone's channel now, so the older ones can go.
+    onRegistered: () => void notices.prepare(),
     // Best-effort diagnostics through the app's ONE client channel (§2.8), never a bare console: a
     // token that could not be acquired or POSTed is expected offline, and must not surface as an error.
     onError: (error) =>
@@ -721,30 +826,26 @@ function createPushRegistration(
   };
 }
 
-/**
- * THE NOTIFICATION-TAP SEAM (api/04-push §4/§6) — bound over `expo-notifications` (native, so bound
- * HERE like the other native modules). Warm taps via `addNotificationResponseReceivedListener`; the
- * cold-start tap (killed-app delivery, §6) via `getLastNotificationResponseAsync`. Each yields the
- * payload's `content.data`, which `Root` resolves to a reachable route — verified against SDK 57's API
- * (Context7). No permission is needed to LISTEN for a tap; token acquisition handles denial by skipping.
- */
-function pushResponseData(
-  response: Notifications.NotificationResponse | null,
-): PushResponse | null {
-  return response === null ? null : { data: response.notification.request.content.data };
-}
+/** THE NOTIFICATION-TAP SEAM (api/04-push §4/§6): `src/push/tap-source.ts` over the native module. */
+const expoPushRouter = createPushRouter(Notifications);
 
-const expoPushRouter: PushRouterPort = {
-  subscribeToResponses(handler) {
-    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      handler({ data: response.notification.request.content.data });
+// Without a handler the system shows nothing while the app is in front.
+Notifications.setNotificationHandler({
+  handleNotification: (notification) => {
+    const { identifier, content } = notification.request;
+    const shown = showsInFront(content.data);
+    // Put up by the app itself: the same message again, or a note, which made its sound already.
+    const own = isOwnNotice(identifier);
+    if (!own && ticksInFront(content.data)) tick();
+    return Promise.resolve({
+      shouldShowBanner: shown && !own,
+      shouldShowList: shown,
+      shouldPlaySound: shown && !own,
+      // Read as it came, its number is out of date.
+      shouldSetBadge: Platform.OS === 'ios' && !ticksInFront(content.data),
     });
-    return () => subscription.remove();
   },
-  async getInitialResponse() {
-    return pushResponseData(await Notifications.getLastNotificationResponseAsync());
-  },
-};
+});
 
 /**
  * THE NOTIFICATION PERMISSION SEAM (`src/push/permission.ts`), bound over `expo-notifications` here
@@ -777,8 +878,19 @@ const expoNotificationPermission: NotificationPermissionPort = {
  */
 let rootProps: RootProps | null = null;
 
+/** How fast voice notes play on this phone, whoever holds it. */
+const VOICE_RATE_KEY = 'voiceRate';
+
 function buildRootProps(): RootProps {
-  const voiceDeck = createNativeVoiceDeck();
+  clearHeldVoice();
+  const voiceDeck = hushable(createNativeVoiceDeck());
+  const useVoiceRecorder = (): VoiceRecorder | undefined => {
+    const recorder = useNativeVoiceRecorder();
+    return useMemo(
+      () => (recorder === undefined ? undefined : voiceDeck.quietFor(recorder)),
+      [recorder],
+    );
+  };
   return {
     checkForUpdate: expoUpdatesPort.isEnabled ? () => updateNow(expoUpdatesPort) : undefined,
     onDeviceBlocked: restartAfterBlock,
@@ -796,8 +908,8 @@ function buildRootProps(): RootProps {
     createPushRegistration,
     // The staff chat as the signed-in person: the server keeps every conversation, this phone a
     // cache of them (sealed, and only on a phone that is one person's own) and what waits to be sent.
-    createChat: (app, userId, keepConversations, holdMedia) =>
-      createChatController({
+    createChat: (app, userId, keepConversations, holdMedia) => {
+      const chat = createChatController({
         userId,
         holdMedia,
         transport: createChatTransport({
@@ -805,17 +917,44 @@ function buildRootProps(): RootProps {
           deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
           personSession,
         })(userId),
-        cache: createChatCache(app.db.db, {
-          keepConversations,
-          now: () => systemClock.now(),
-          transaction: (fn) => app.db.transaction(() => fn()),
-        }),
+        cache: chatCacheOf(app, keepConversations),
         now: () => systemClock.now(),
         newId: createUuidV7Generator({
           now: () => systemClock.now(),
           randomBytes: (n) => quickCryptoPort.randomBytes(n),
         }),
+      });
+      openChats = {
+        userId,
+        send: (conversationId, text) => {
+          chat.send(conversationId, text);
+          return chat.sync();
+        },
+        read: (conversationId, throughSeq) => {
+          chat.markRead(conversationId, throughSeq ?? undefined);
+          return chat.sync();
+        },
+      };
+      return chat;
+    },
+    // Profile photos, fetched as the signed-in person and kept small and sealed on this phone.
+    createPersonPhotos: (app, userId, chat) =>
+      createPersonPhotos({
+        userId,
+        store: createPersonPhotoStore(
+          {
+            baseUrl: apiBaseUrl(),
+            deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
+            personSession,
+          },
+          userId,
+          app.db.db,
+        ),
+        people: chat,
+        now: () => systemClock.now(),
       }),
+    personPhotoPicker: expoPersonPhotoPicker,
+    notices,
     pushRouter: expoPushRouter,
     notificationPermission: expoNotificationPermission,
     // THE PIN-VERIFIER POST TRANSPORT (api/02-auth §5.4; task 186a-2). Bound here for the same reason
@@ -872,12 +1011,21 @@ function buildRootProps(): RootProps {
     capturePlatform: createExpoCapturePlatform(),
     scanPlatform: createExpoScanPlatform(),
     videoPlatform: createExpoVideoPlatform(),
-    useVoiceRecorder: useNativeVoiceRecorder,
+    useVoiceRecorder,
     fileBase64,
     pickQuestionFile,
     voiceDeck,
+    voiceTuning: createVoiceTuning({
+      store: {
+        read: () => fileLocaleStore.read(VOICE_RATE_KEY),
+        write: (value) => fileLocaleStore.write(VOICE_RATE_KEY, value),
+      },
+      ear: true,
+    }),
     lessonVoice: lessonVoice(voiceDeck),
-    chatDocuments: expoChatDocuments,
+    chatFiles: expoChatFiles,
+    chatLocation: expoLocationAccess,
+    shareIn: expoShareIn,
     cameraPermission: expoCameraPermission,
     localeStore: fileLocaleStore,
     // Synchronous, so the splash lets go on this frame even while loading keeps the JS thread busy.
@@ -922,11 +1070,14 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 // The cover is the splash's exact twin, so the splash goes at once rather than with its default
 // 400 ms fade, which kept it on top of the cover's whole intro on Android.
 SplashScreen.setOptions({ duration: 0, fade: false });
+// A file opened from the chat before leaves no copy behind.
+clearSentFiles();
 // Over-the-air updates apply on a fresh start or after a long break (src/bootstrap/app-updates.ts).
 startAppUpdates({
   updates: expoUpdatesPort,
   appState: appStatePort,
   now: () => Date.now(),
+  holds: shareWaits,
   onError: (error) => consoleDiagnostics.warn('app update check failed', { error: String(error) }),
 });
 registerRootComponent(Bootstrapped);

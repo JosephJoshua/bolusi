@@ -4,8 +4,16 @@
 import { afterEach, expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
 
+import { bankLedger } from '../src/money/bank-ledger.js';
+import { DEFAULT_CASH_OUT_LIMIT, MONEY_PERMISSION } from '../src/money/constants.js';
+import type { MoneyEntryRow } from '../src/money/queries.js';
+import { BUILT_IN_CATEGORY_LISTS, historyLine } from '../src/money/kas.js';
+import { storeMoneyIn, type StatementReads } from '../src/money/statement-claims.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+
+initI18n({ locale: 'id' });
 
 let h: RepairHarness | null = null;
 afterEach(async () => {
@@ -13,8 +21,8 @@ afterEach(async () => {
   h = null;
 });
 
-async function world(seed: number) {
-  const harness = await openRepairHarness(seed);
+async function world(seed: number, options?: Parameters<typeof openRepairHarness>[2]) {
+  const harness = await openRepairHarness(seed, undefined, options);
   h = harness;
   const bank = async (name: string): Promise<string> => {
     const saved = await harness.money('saveAccount', { kind: 'transfer', name }, harness.ownerId);
@@ -62,6 +70,22 @@ test('between accounts: only the owners’ book has it, and a cancel takes both 
   ).rejects.toBeInstanceOf(DomainError);
 });
 
+test('money left in an account since switched off can still be moved out, never in', async () => {
+  const w = await world(8405);
+  await w.move({ from: w.bca, to: w.bri, amount: 300_000 });
+  await w.harness.money(
+    'saveAccount',
+    { accountId: w.bri.slice('account:'.length), kind: 'transfer', name: 'BRI', active: false },
+    w.harness.ownerId,
+  );
+  await w.move({ from: w.bri, to: w.bca, amount: 200_000 });
+  await w.move({ from: w.bri, to: 'cash', amount: 100_000 });
+  expect(await w.held('cash', w.bca, w.bri)).toStrictEqual([100_000, -100_000, 0]);
+  await expect(w.move({ from: w.bca, to: w.bri, amount: 1_000 })).rejects.toBeInstanceOf(
+    DomainError,
+  );
+});
+
 test('a charge alone taken back leaves the move', async () => {
   const w = await world(8403);
   await w.move({ from: w.bca, to: w.bri, amount: 100_000, fee: 6_500 });
@@ -82,4 +106,101 @@ test('only an owner moves it', async () => {
     );
   }
   expect(await w.held('cash', w.bca)).toStrictEqual([0, 0]);
+});
+
+test('the owner’s own money through a bank: Riwayat names it, the statement finds it, a cancel empties it', async () => {
+  const w = await world(8406);
+  const own = (kind: string, amount: number) =>
+    w.harness.money(
+      'moveCash',
+      { kind, amount, reason: 'Keluarga', drawer: w.bca },
+      w.harness.ownerId,
+    ) as Promise<{ entryId: string }>;
+  const into = await own('float', 900_000);
+  const out = await own('withdrawal', 400_000);
+  expect(await w.held(w.bca, 'owner_capital', 'owner_draw')).toStrictEqual([
+    500_000, -900_000, 400_000,
+  ]);
+
+  const days = { from: 0, to: w.harness.now() + 1 };
+  const { rows } = await w.harness.moneyQuery('moneyEntries', days, w.harness.ownerId);
+  const lines = (rows as MoneyEntryRow[]).map((row) => {
+    const line = historyLine(row, [], [], BUILT_IN_CATEGORY_LISTS);
+    return [row.id, line.label, line.signed, line.neutral, line.details.includes('Keluarga')];
+  });
+  expect(lines).toHaveLength(2);
+  expect(lines).toContainEqual([into.entryId, 'money.moveKind.ownerIn', 900_000, false, true]);
+  expect(lines).toContainEqual([out.entryId, 'money.moveKind.ownerOut', -400_000, false, true]);
+  // No one below an owner is shown either.
+  expect(
+    (await w.harness.moneyQuery('moneyEntries', days, w.harness.managerId)).rows,
+  ).toStrictEqual([]);
+
+  const reads = {
+    query: (name: string, input: object) =>
+      w.harness.moneyQuery(name as never, input as never, w.harness.ownerId),
+    hasPermission: () => true,
+  } as unknown as StatementReads;
+  const { others } = await storeMoneyIn(reads, {
+    bankId: w.bca.slice('account:'.length),
+    qrisIds: [],
+    from: 0,
+    before: days.to,
+  });
+  expect(others.map(({ id }) => id)).toStrictEqual([into.entryId]);
+  // The store's records begin with it, so a bank file asks about the days since.
+  const ledger = await bankLedger(w.harness.db, [w.harness.storeId], {
+    bankId: w.bca.slice('account:'.length),
+    qrisIds: [],
+    from: 0,
+    before: days.to,
+  });
+  expect(ledger.since).not.toBeNull();
+
+  for (const { entryId } of [into, out]) {
+    await w.harness.money('voidBankMove', { entryId, reason: 'Salah' }, w.harness.ownerId);
+  }
+  expect(await w.held(w.bca, 'owner_capital', 'owner_draw')).toStrictEqual([0, 0, 0]);
+});
+
+test('from a statement line: the bank’s words stay with the owner’s own', async () => {
+  const w = await world(8407);
+  const from = (reason: string) =>
+    w.harness.money(
+      'moveCash',
+      {
+        kind: 'withdrawal',
+        amount: 1_000,
+        reason,
+        drawer: w.bca,
+        bankLine: 'TRSF E-BANKING DB 1234',
+      },
+      w.harness.ownerId,
+    );
+  await from('Uang sekolah');
+  await from('TRSF E-BANKING DB 1234');
+  const rows = await w.harness.db.selectFrom('moneyOwnerEntries').select('name').execute();
+  expect(rows.map(({ name }) => name).sort()).toStrictEqual([
+    'TRSF E-BANKING DB 1234',
+    'Uang sekolah · TRSF E-BANKING DB 1234',
+  ]);
+});
+
+test('a Manajer who keeps the accounts takes the owner’s money out of a bank only within the day’s limit', async () => {
+  const w = await world(8408, { managerAlso: [MONEY_PERMISSION.recordAccountMoney] });
+  const take = (amount: number) =>
+    w.harness.money(
+      'moveCash',
+      { kind: 'withdrawal', amount, reason: 'Untuk pemilik', drawer: w.bca },
+      w.harness.managerId,
+    );
+  await take(DEFAULT_CASH_OUT_LIMIT - 100_000);
+  await expect(take(100_001)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  await take(100_000);
+  const today = await w.harness.moneyQuery(
+    'cashedOutToday',
+    { drawer: w.bca, at: w.harness.now() },
+    w.harness.managerId,
+  );
+  expect(today.rows).toStrictEqual([{ total: DEFAULT_CASH_OUT_LIMIT }]);
 });

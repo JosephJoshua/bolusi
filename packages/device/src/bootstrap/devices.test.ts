@@ -46,7 +46,8 @@ function port(): StaffAdminPort {
     approvalPinSet: vi.fn(() => Promise.resolve({ set: false, ownPhone: false })),
     clearApprovalPin: vi.fn(() => Promise.resolve()),
     changePassword: vi.fn(() => Promise.resolve()),
-    unsyncedDevices: vi.fn(() => Promise.resolve([])),
+    beforeLeaving: vi.fn(() => Promise.resolve({ devices: [], holds: [] })),
+    workplaces: vi.fn(() => Promise.resolve({ stores: [], people: [] })),
     heldWork: vi.fn(() => Promise.resolve([])),
     decideHeldWork: vi.fn(() => Promise.resolve({ accepted: 0, declined: 0, refused: [] })),
     auditLog: vi.fn(() => Promise.resolve({ entries: [], next: null, stores: [], people: [] })),
@@ -67,6 +68,22 @@ function session(context: typeof CONTEXT | null) {
 }
 
 describe('createDeviceControls', () => {
+  test('tells what the server calls the device in hand', async () => {
+    const onOwnName = vi.fn(() => Promise.resolve());
+    const load = (thisDeviceId: string) =>
+      createDeviceControls({
+        port: port(),
+        session: session(CONTEXT),
+        thisDeviceId,
+        onOwnName,
+        now: () => 2,
+      }).load();
+    await load('d-elsewhere');
+    expect(onOwnName).not.toHaveBeenCalled();
+    await load('d-1');
+    expect(onOwnName).toHaveBeenCalledWith('HP Ani');
+  });
+
   test('loads as the owner and names the personal phones', async () => {
     const admin = port();
     const controls = createDeviceControls({
@@ -77,7 +94,7 @@ describe('createDeviceControls', () => {
     });
     const list = await controls.load();
     expect(admin.listDevices).toHaveBeenCalledWith({ actingUserId: 'u-owner' });
-    expect(list.active[0]?.detail).toMatch(/^HP pribadi Ani/);
+    expect(list.active[0]?.detail).toMatch(/^Perangkat pribadi Ani/);
   });
 
   test('lists browsers waiting at this store, and decides them as the owner', async () => {

@@ -7,8 +7,12 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/** Why a job did not reach the spooler: no such printer here, or Windows refused it. */
-export type RawPrintProblem = 'printerMissing' | 'failed';
+/**
+ * Why a job is not known to be printed: no such printer here, Windows refused it, or it is in the
+ * queue and the printer has not taken it yet (off, out of paper, slow), where it stays and prints
+ * once the printer can.
+ */
+export type RawPrintProblem = 'printerMissing' | 'failed' | 'waiting';
 
 export type RawPrintResult =
   { readonly ok: true } | { readonly ok: false; readonly problem: RawPrintProblem };
@@ -17,9 +21,19 @@ export type RawPrintResult =
 const INVALID_PRINTER_NAME = 1801;
 // Compiling the helper takes a second or two on a slow PC; a spooler that hangs past this is stuck.
 const TIMEOUT_MS = 60_000;
+/** How long a queued job is watched for the printer to take it: a slip takes a second or two. */
+const WATCH_MS = 10_000;
+/** The script's exit code for a job still in the queue after that; no Win32 error has this number. */
+const STILL_WAITING = 250;
+/** What the script prints once Windows holds the whole job, before it watches it. */
+const QUEUED = 'queued';
 
 // The names and the file arrive in environment variables, never inside the script text, so a printer
-// or job name cannot change what runs. Exit code: 0 sent, else the Win32 error that stopped it.
+// or job name cannot change what runs. Exit code: 0 once the
+// job left the queue, STILL_WAITING when it did not in time, else the Win32 error that stopped it.
+// JOB_INFO_1 is a DWORD, six string pointers, then the status, so with the DWORD padded to a pointer
+// the status is seven pointers in. A job GetJob no longer finds was handed over, and so was one
+// marked PRINTED (0x80) or COMPLETE (0x1000), which a printer set to keep its documents leaves there.
 const SCRIPT = `
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
@@ -46,15 +60,45 @@ public static class BolusiRawPrinter {
   static extern bool EndPagePrinter(IntPtr printer);
   [DllImport("winspool.drv", SetLastError = true)]
   static extern bool WritePrinter(IntPtr printer, byte[] bytes, int count, out int written);
+  [DllImport("winspool.drv", EntryPoint = "GetJobW", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern bool GetJob(IntPtr printer, int job, int level, IntPtr info, int size, out int needed);
+  [DllImport("winspool.drv", EntryPoint = "SetJobW", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern bool SetJob(IntPtr printer, int job, int level, IntPtr info, int command);
 
-  public static int Send(string name, string job, byte[] bytes) {
+  static bool Waiting(IntPtr printer, int job) {
+    int needed = 0;
+    GetJob(printer, job, 1, IntPtr.Zero, 0, out needed);
+    if (needed == 0) return false;
+    IntPtr info = Marshal.AllocHGlobal(needed);
+    try {
+      if (!GetJob(printer, job, 1, info, needed, out needed)) return false;
+      return (Marshal.ReadInt32(info, 7 * IntPtr.Size) & 0x1080) == 0;
+    } finally {
+      Marshal.FreeHGlobal(info);
+    }
+  }
+
+  static int Watch(IntPtr printer, int job, int milliseconds, bool keep) {
+    System.Diagnostics.Stopwatch watched = System.Diagnostics.Stopwatch.StartNew();
+    while (Waiting(printer, job)) {
+      if (watched.ElapsedMilliseconds >= milliseconds) {
+        if (!keep) SetJob(printer, job, 0, IntPtr.Zero, 5); // JOB_CONTROL_DELETE
+        return ${String(STILL_WAITING)};
+      }
+      System.Threading.Thread.Sleep(200);
+    }
+    return 0;
+  }
+
+  public static int Send(string name, string job, byte[] bytes, int milliseconds, bool keep) {
     IntPtr printer;
     if (!OpenPrinter(name, out printer, IntPtr.Zero)) return Marshal.GetLastWin32Error();
     try {
       DocInfo doc = new DocInfo();
       doc.DocName = job;
       doc.DataType = "RAW";
-      if (StartDocPrinter(printer, 1, doc) == 0) return Marshal.GetLastWin32Error();
+      int id = StartDocPrinter(printer, 1, doc);
+      if (id == 0) return Marshal.GetLastWin32Error();
       try {
         if (!StartPagePrinter(printer)) return Marshal.GetLastWin32Error();
         int written;
@@ -63,10 +107,11 @@ public static class BolusiRawPrinter {
         EndPagePrinter(printer);
         if (!sent) return error;
         if (written != bytes.Length) return 29; // ERROR_WRITE_FAULT
-        return 0;
       } finally {
         EndDocPrinter(printer);
       }
+      Console.WriteLine("${QUEUED}");
+      return Watch(printer, id, milliseconds, keep);
     } finally {
       ClosePrinter(printer);
     }
@@ -74,7 +119,7 @@ public static class BolusiRawPrinter {
 }
 '@
 $bytes = [System.IO.File]::ReadAllBytes($env:BOLUSI_RAW_FILE)
-exit ([BolusiRawPrinter]::Send($env:BOLUSI_RAW_PRINTER, $env:BOLUSI_RAW_JOB, $bytes))
+exit ([BolusiRawPrinter]::Send($env:BOLUSI_RAW_PRINTER, $env:BOLUSI_RAW_JOB, $bytes, [int]$env:BOLUSI_RAW_WATCH_MS, ($env:BOLUSI_RAW_KEEP -eq '1')))
 `;
 
 // -EncodedCommand takes the script whole (UTF-16LE, base64); piping it to stdin runs it line by line.
@@ -84,9 +129,18 @@ export interface RawPrintOptions {
   /** Where PowerShell is; tests point it elsewhere. */
   readonly powershell?: string;
   readonly timeoutMs?: number;
+  readonly watchMs?: number;
+  /** False takes a job the printer did not take in time off the queue again: it failed. */
+  readonly keepWaiting?: boolean;
 }
 
-function runScript(env: NodeJS.ProcessEnv, options: RawPrintOptions): Promise<number | null> {
+/** The script's exit code, null when it did not end by itself, and whether the job was queued. */
+interface ScriptEnd {
+  readonly code: number | null;
+  readonly queued: boolean;
+}
+
+function runScript(env: NodeJS.ProcessEnv, options: RawPrintOptions): Promise<ScriptEnd> {
   return new Promise((resolve) => {
     const child = spawn(
       options.powershell ?? 'powershell.exe',
@@ -99,12 +153,18 @@ function runScript(env: NodeJS.ProcessEnv, options: RawPrintOptions): Promise<nu
         '-EncodedCommand',
         ENCODED_SCRIPT,
       ],
-      { env: { ...process.env, ...env }, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
+      { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
     );
+    let stdout = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      if (stdout.length < 100) stdout += chunk;
+    });
+    const end = (code: number | null): void => resolve({ code, queued: stdout.includes(QUEUED) });
     // A stuck spooler call is given up on at once, whatever is still holding its output open.
     const timer = setTimeout(() => {
       child.kill();
-      resolve(null);
+      end(null);
     }, options.timeoutMs ?? TIMEOUT_MS);
     let stderr = '';
     child.stderr.setEncoding('utf8');
@@ -113,17 +173,19 @@ function runScript(env: NodeJS.ProcessEnv, options: RawPrintOptions): Promise<nu
     });
     child.on('error', () => {
       clearTimeout(timer);
-      resolve(null);
+      end(null);
     });
     child.on('close', (code) => {
       clearTimeout(timer);
       if (code !== 0 && stderr !== '') console.warn('raw print:', stderr.trim());
-      resolve(code);
+      end(code);
     });
   });
 }
 
-/** Spool `bytes` to the named printer as one RAW job. Resolves once Windows has queued it. */
+/**
+ * Spool `bytes` to the named printer as one RAW job. Resolves once the printer has taken it, or
+ * after `WATCH_MS` with it still in the queue. */
 export async function sendRaw(
   printer: string,
   bytes: Uint8Array,
@@ -134,11 +196,21 @@ export async function sendRaw(
   try {
     const file = join(dir, 'job.prn');
     await writeFile(file, bytes);
-    const code = await runScript(
-      { BOLUSI_RAW_PRINTER: printer, BOLUSI_RAW_JOB: jobName, BOLUSI_RAW_FILE: file },
+    const keep = options.keepWaiting !== false;
+    const { code, queued } = await runScript(
+      {
+        BOLUSI_RAW_PRINTER: printer,
+        BOLUSI_RAW_JOB: jobName,
+        BOLUSI_RAW_FILE: file,
+        BOLUSI_RAW_WATCH_MS: String(options.watchMs ?? WATCH_MS),
+        BOLUSI_RAW_KEEP: keep ? '1' : '0',
+      },
       options,
     );
     if (code === 0) return { ok: true };
+    // Windows holds the job, though the script was cut off or stopped watching: never a failure to
+    // press Cetak again for, which would print it twice.
+    if (queued && keep) return { ok: false, problem: 'waiting' };
     return { ok: false, problem: code === INVALID_PRINTER_NAME ? 'printerMissing' : 'failed' };
   } finally {
     // A killed PowerShell may still hold the file on Windows; the temp folder is cleaned up later.

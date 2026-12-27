@@ -3,7 +3,6 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 
 import { initI18n } from '@bolusi/i18n';
-import { DEFAULT_STORE_WEEK } from '@bolusi/schemas';
 
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
@@ -15,6 +14,7 @@ import {
 } from '../src/repair/booking-message.js';
 import type { BookingRow } from '../src/repair/bookings.queries.js';
 import {
+  bookingCancelAsk,
   bookingDays,
   bookingFlag,
   bookingLog,
@@ -22,7 +22,10 @@ import {
   bookingMoveLabel,
   bookingTimeInText,
   bookingsCount,
+  customerBookings,
   listedBooking,
+  owesMovedNews,
+  proposeHint,
 } from '../src/repair/bookings-view.js';
 import {
   bookedHour,
@@ -31,6 +34,7 @@ import {
   sameIntakeSource,
 } from '../src/repair/flows.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
+import { NO_HOURS_SET, type StoreHoursRecord } from '../src/repair/store-hours.js';
 
 beforeAll(async () => {
   await initI18n({ locale: 'id' });
@@ -39,7 +43,7 @@ beforeAll(async () => {
 
 const HOUR = 3_600_000;
 /** Open every day from 08.00 to 22.00. */
-const HOURS = { week: DEFAULT_STORE_WEEK, closures: [] };
+const HOURS = NO_HOURS_SET;
 const DAY = 24 * HOUR;
 /** Plain spaces for the no-break ones a date keeps. */
 const plain = (text: string) => text.replaceAll('\u00a0', ' ');
@@ -89,6 +93,21 @@ describe('the step a row offers', () => {
     expect(next({ at: tomorrow, remindedAt: NOON })).toBeNull();
     expect(next({ at: tomorrow, customerPhone: null })).toBeNull();
     expect(next({ at: NOON + 2 * DAY })).toBeNull();
+  });
+
+  test('after closed days: the reminder is due on the last day the store is open before them', () => {
+    // NOON is a Tuesday; Wednesday and Thursday are closed.
+    const closed: StoreHoursRecord = {
+      ...HOURS,
+      closures: [{ id: 'c', note: null, addedAt: 0, fromDay: '2026-07-22', toDay: '2026-07-23' }],
+    };
+    const due = (at: number, now: number) => listedBooking(booking({ at }), now, closed).next;
+    const friday = NOON + 3 * DAY;
+    expect(due(friday, NOON)).toBe('remind');
+    expect(due(friday, NOON - DAY)).toBeNull();
+    expect(due(friday + DAY, NOON)).toBeNull();
+    // Somebody there on a closed day may still send it.
+    expect(due(friday, NOON + DAY)).toBe('remind');
   });
 
   test('not come: a message until someone wrote after the missed hour', () => {
@@ -174,6 +193,24 @@ test('rows group under their day, said as people say it', () => {
   expect(plain(bookingTimeInText(NOON + 3 * DAY, NOON))).toBe('Jumat, 24 Jul jam 12.00');
 });
 
+test('a customer’s page lists what they still come for, by any number they are known under', () => {
+  const rows = [
+    booking({ id: 'theirs', customerPhone: '+6281344556601', customerName: 'Yo' }),
+    booking({ id: 'joined', customerPhone: '0821-3344-5566', at: NOON + DAY }),
+    booking({ id: 'gone', customerPhone: '+6281344556601', cancelledAt: NOON }),
+    booking({ id: 'missed', customerPhone: '+6281344556601', at: NOON - DAY }),
+    booking({ id: 'namesake', customerPhone: '+6285200001111' }),
+    booking({ id: 'numberless', customerPhone: null }),
+  ].map((row) => listedBooking(row, NOON, HOURS));
+  const shown = (...phones: (string | null)[]): string[] =>
+    customerBookings(
+      phones.map((phone) => ({ phone })),
+      rows,
+    ).map((row) => row.id);
+  expect(shown('0813-4455-6601', '+6282133445566', null)).toEqual(['theirs', 'joined']);
+  expect(shown(null)).toEqual([]);
+});
+
 describe('the WhatsApp message', () => {
   test('before the day it reminds, with the store, the day and the hour', () => {
     const text = bookingMessage(booking({ at: NOON + DAY }), 'Toko Sorong', NOON);
@@ -250,9 +287,19 @@ describe('a request from the store page', () => {
     expect(say({ kind: 'agreed' }, 'Toko Sorong')).toContain('Halo Yohana, kami dari Toko Sorong.');
     expect(say({ kind: 'agreed' })).toMatch(/pada Rabu, 22.* jam 12\.00 sudah kami setujui/);
     const proposed = say({ kind: 'proposed', at: NOON + 2 * DAY });
-    expect(proposed).toMatch(/belum dapat menerima HP Samsung Galaxy A14 pada Rabu, 22/);
-    expect(proposed).toMatch(/dapat datang pada Kamis, 23.* jam 12\.00\?/);
-    expect(say({ kind: 'declined' })).toContain('tidak dapat menerima permintaan');
+    expect(proposed).toMatch(/belum bisa menerima HP Samsung Galaxy A14 pada Rabu, 22/);
+    expect(proposed).toMatch(/bisa datang pada Kamis, 23.* jam 12\.00\?/);
+    expect(say({ kind: 'declined' })).toContain('tidak bisa menerima permintaan');
+  });
+
+  test('proposed their own hour after all, they are not told it cannot be', () => {
+    const again = booking({ ...asked, requestedSlotAt: NOON + DAY, at: NOON + 2 * DAY });
+    const text = plain(bookingAnswerMessage(again, { kind: 'proposed', at: NOON + DAY }, null));
+    expect(text).not.toContain('belum bisa menerima');
+    expect(text).toMatch(/bisa datang pada Rabu, 22.* jam 12\.00\?/);
+    // Asking for one more time says what they asked for, not the store's own proposal.
+    expect(plain(proposeHint(again, NOON))).toContain('Yohana Wenda meminta besok jam 12.00');
+    expect(plain(bookingCancelAsk(row(again), NOON).message)).toContain('besok jam 12.00');
   });
 
   test('an answer they never got is sent again as it was given', () => {
@@ -262,12 +309,12 @@ describe('a request from the store page', () => {
     expect(lastAnswer(proposed)).toEqual({ kind: 'proposed', at });
     // The hour turned down is still the one they asked for.
     const again = plain(bookingAnswerMessage(proposed, lastAnswer(proposed)!, null));
-    expect(again).toMatch(/belum dapat menerima HP .* pada Rabu, 22/);
-    expect(again).toMatch(/dapat datang pada Kamis, 23/);
+    expect(again).toMatch(/belum bisa menerima HP .* pada Rabu, 22/);
+    expect(again).toMatch(/bisa datang pada Kamis, 23/);
     expect(lastAnswer(booking({ ...asked, cancelledAt: NOON }))).toEqual({ kind: 'declined' });
     const agreed = { ...asked, confirmedAt: NOON };
     expect(lastAnswer(booking(agreed))).toEqual({ kind: 'agreed' });
-    expect(lastAnswer(booking({ ...agreed, cancelledAt: NOON }))).toBeNull();
+    expect(lastAnswer(booking({ ...agreed, cancelledAt: NOON }))).toEqual({ kind: 'cancelled' });
     expect(lastAnswer(booking({ ...agreed, remindedAt: NOON }))).toBeNull();
     // Declined, telling them is all that is left; the phone may still be taken in.
     expect(
@@ -283,6 +330,35 @@ describe('a request from the store page', () => {
     });
     const text = bookingAnswerMessage(typed, { kind: 'agreed' }, null);
     expect(text).not.toMatch(/:\/\/|\.\p{L}/u);
+  });
+});
+
+describe('a booking moved or cancelled', () => {
+  const at = NOON + 2 * DAY;
+  const listed = (more: Partial<BookingRow> = {}) =>
+    listedBooking(booking({ at, ...more }), NOON, HOURS);
+
+  test('the customer still to come is told of a cancel, whoever made the booking', () => {
+    expect(bookingCancelAsk(listed(), NOON).message).toContain('WhatsApp akan terbuka');
+    // Nobody to write to, or nobody still coming: it says nothing of WhatsApp.
+    for (const more of [{ customerPhone: null }, { at: NOON - DAY }]) {
+      expect(bookingCancelAsk(listed(more), NOON).message).not.toContain('WhatsApp');
+    }
+    const cancelled = listed({ cancelledAt: NOON });
+    expect(lastAnswer(cancelled)).toEqual({ kind: 'cancelled' });
+    expect(bookingMoveLabel('resend', cancelled)).toBe('Kabari pelanggan');
+    const text = plain(bookingAnswerMessage(cancelled, { kind: 'cancelled' }, 'Toko Sorong'));
+    expect(text).toMatch(/pada Kamis, 23.* jam 12\.00 dibatalkan/);
+  });
+
+  test('just moved, telling the customer the new time comes first', () => {
+    const may = { answer: false, arrive: true, change: true, remind: true, resend: false };
+    expect(bookingMoves(listed(), { ...may, tellMoved: true }).lead).toEqual({
+      move: 'tellMoved',
+      next: true,
+    });
+    const text = plain(bookingAnswerMessage(listed(), { kind: 'moved' }, null));
+    expect(text).toMatch(/diubah ke Kamis, 23.* jam 12\.00/);
   });
 });
 
@@ -332,4 +408,14 @@ test('the board says the booked hour while the phone is worked on, on the day it
   expect(hour({ bookedAt: null })).toBeNull();
   expect(hour({ bookedAt: NOON - DAY })).toBeNull();
   expect(hour({ outcome: 'repaired' })).toBeNull();
+});
+
+test('the customer of a moved booking is still to be told of that time, when they can be', () => {
+  const moved = { at: NOON, status: 'booked', customerPhone: '+6281344556601' } as const;
+  expect(owesMovedNews(moved, NOON)).toBe(true);
+  // Never moved, moved again since, cancelled, or without a number to write to.
+  expect(owesMovedNews(moved, null)).toBe(false);
+  expect(owesMovedNews(moved, NOON + DAY)).toBe(false);
+  expect(owesMovedNews({ ...moved, status: 'cancelled' }, NOON)).toBe(false);
+  expect(owesMovedNews({ ...moved, customerPhone: null }, NOON)).toBe(false);
 });

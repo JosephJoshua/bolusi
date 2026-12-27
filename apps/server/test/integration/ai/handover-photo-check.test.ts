@@ -15,7 +15,7 @@ import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, expect, inject, test } from 'vitest';
 
 import { AiBudgetError, type AiCaller } from '../../../src/ai/budget.js';
-import type { AiGateway } from '../../../src/ai/gateway.js';
+import { AiUnavailableError, type AiGateway } from '../../../src/ai/gateway.js';
 import { checkHandoverPhotos } from '../../../src/ai/handover-photo-check.js';
 import { handoverPhotoVerdict } from '../../../src/ai/handover-photo.js';
 import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
@@ -101,7 +101,8 @@ async function store(seed: number) {
       return { value: (await model.answer()) as never, model: 'scan-model', costMilliRp: 6_000 };
     },
   };
-  const base = resolveDeps({ forTenant: forTenantOn(db), now: () => NOW });
+  const clock = { now: NOW };
+  const base = resolveDeps({ forTenant: forTenantOn(db), now: () => clock.now });
   const surfaced: SurfacedConflict[] = [];
   const deps = {
     ...base,
@@ -174,7 +175,7 @@ async function store(seed: number) {
   /** Servisan `n` taken in, repaired, paid and handed back with its photos. */
   const servisan = async (
     n: number,
-    photos: { intake?: 'uploaded' | 'pending' | 'none'; handover?: 'uploaded' | 'pending' } = {},
+    photos: { intake?: 'uploaded' | 'pending'; handover?: 'uploaded' | 'pending' } = {},
   ) => {
     const ticketId = id(n * 0x10);
     const ticketNumber = formatTicketNumber(world.deviceId, n);
@@ -251,7 +252,7 @@ async function store(seed: number) {
         3,
       ),
     ]);
-    if (photos.intake !== 'none') await upload(intake[0]!.ref, photos.intake ?? 'uploaded');
+    await upload(intake[0]!.ref, photos.intake ?? 'uploaded');
     await upload(handover, photos.handover ?? 'uploaded');
     return { ticketId, handover, front: intake[0]!.ref, onTicket };
   };
@@ -275,6 +276,7 @@ async function store(seed: number) {
 
   return {
     world,
+    clock,
     calls,
     surfaced,
     model,
@@ -336,19 +338,29 @@ test('another phone and new damage are flagged on the servisan; the same phone i
   expect(await s.flags()).toHaveLength(2);
 });
 
-test('a handover whose photos are still uploading waits; one with no intake photo is left', async () => {
+test('a handover whose photo is still uploading waits', async () => {
   const s = await store(5102);
   const waiting = await s.servisan(1, { handover: 'pending' });
-  const bare = await s.servisan(2, { intake: 'none' });
 
   await s.run();
   expect(s.calls).toHaveLength(0);
-  expect(await s.outcomes()).toEqual({ [bare.ticketId]: 'unread' });
+  expect(await s.outcomes()).toEqual({});
 
   await s.finish(waiting.handover);
   await s.run();
   expect(s.calls).toHaveLength(1);
-  expect(await s.outcomes()).toEqual({ [bare.ticketId]: 'unread', [waiting.ticketId]: 'fine' });
+  expect(await s.outcomes()).toEqual({ [waiting.ticketId]: 'fine' });
+});
+
+test('a handover whose intake photo is still on its way from another device waits for it', async () => {
+  const s = await store(5108);
+  const one = await s.servisan(1, { intake: 'pending' });
+  await s.run();
+  expect(await s.outcomes()).toEqual({});
+  await s.finish(one.front);
+  await s.run();
+  expect(s.calls).toHaveLength(1);
+  expect(await s.outcomes()).toEqual({ [one.ticketId]: 'fine' });
 });
 
 test('a spent budget leaves the handover for a later run', async () => {
@@ -356,11 +368,24 @@ test('a spent budget leaves the handover for a later run', async () => {
   const one = await s.servisan(1);
   s.model.answer = () => Promise.reject(new AiBudgetError('store', s.world.storeId));
   await s.run();
-  expect(await s.outcomes()).toEqual({});
+  expect(await s.outcomes()).toEqual({ [one.ticketId]: 'again' });
 
   s.model.answer = () => Promise.resolve({ samePhone: 'no', newDamage: 'no' });
   await s.run();
   expect(await s.outcomes()).toEqual({ [one.ticketId]: 'flagged' });
+});
+
+test('a pair no model can judge is asked about three times, then left', async () => {
+  const s = await store(5104);
+  const one = await s.servisan(1);
+  s.model.answer = () => Promise.reject(new AiUnavailableError('no look', true));
+  for (let n = 0; n < 5; n += 1) {
+    await s.run();
+    s.clock.now += 11 * 60_000;
+  }
+  expect(s.calls).toHaveLength(3);
+  expect(await s.outcomes()).toEqual({ [one.ticketId]: 'unread' });
+  expect(await s.flags()).toEqual([]);
 });
 
 test('only a clear answer raises anything, and another phone outranks damage', () => {

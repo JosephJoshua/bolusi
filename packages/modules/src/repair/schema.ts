@@ -20,6 +20,8 @@ export interface RepairCustomersTable {
   updatedAt: number;
   /** The record this one was joined into: the same customer, recorded twice. Null when it stands. */
   joinedInto: string | null;
+  /** The record it was joined into before the two were separated again. */
+  separatedFrom: string | null;
 }
 
 export interface RepairTicketsTable {
@@ -268,7 +270,7 @@ export interface RepairPricesTable {
 }
 
 /**
- * The ways a price row's phones may be written (`catalogKeys`), one row each, so a servisan's
+ * The ways a price row's phones may be written (`storedCatalogKeys`), one row each, so a servisan's
  * phone finds its prices by an index instead of reading the whole list.
  */
 export interface RepairPriceModelsTable {
@@ -503,6 +505,8 @@ export interface RepairStoreJobsTable {
   note: string | null;
   sentBy: string | null;
   sentAt: number | null;
+  /** The first store's earlier servisan this one claims the warranty of; null for a new repair. */
+  claimOf: string | null;
   /** The servisan the other store opened for it. */
   takenTicketId: string | null;
   takenBy: string | null;
@@ -513,6 +517,8 @@ export interface RepairStoreJobsTable {
   repaired: number | null;
   returnedBy: string | null;
   returnedAt: number | null;
+  /** When the other store recorded the phone lost (HP hilang); null while it did not. */
+  lostAt: number | null;
   /** When the first store had it again. */
   closedBy: string | null;
   closedAt: number | null;

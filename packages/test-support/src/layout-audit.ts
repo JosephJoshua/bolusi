@@ -381,6 +381,8 @@ export function auditLayout(
     if (el.parentElement?.closest('button, [role=button], a[href]') !== null) continue;
     // React Native Web draws a switch smaller than the phone does; its row is the target there.
     if (el.matches('[role=switch]')) continue;
+    // A link among a message's words is as high as its line (WCAG 2.5.8, inline targets).
+    if (el.matches('[data-testid="chat-link"]')) continue;
     const box = el.getBoundingClientRect();
     if (!onTop(el, box)) continue;
     if (box.width < options.minTarget - 0.5 || box.height < options.minTarget - 0.5) {
@@ -442,7 +444,8 @@ export function auditLayout(
     const prev = before.at(-1);
     if (prev === undefined || textOf(prev) === '' || prev.matches('button, [role=button]'))
       continue;
-    if (prev.querySelector('button, [role=button], input, textarea') !== null) continue;
+    if (prev.querySelector('button, [role=button], [role=radio], input, textarea') !== null)
+      continue;
     // A list row's description column (a payment line with its amount beside it) carries its own
     // row action under the description; the row is as tall as its two lines either way.
     const outer = parent.parentElement;
@@ -694,7 +697,14 @@ export function auditLayout(
       panel = panel.parentElement;
     if (panel !== null && panel !== document.body) {
       const edge = panel.getBoundingClientRect();
-      const room = [box.top - edge.top, edge.bottom - box.bottom];
+      const room: number[] = [];
+      // Where a list happens to be cut by its scrolling region is no edge the button was given.
+      const scroller = scrollerOf(el);
+      const cut = scroller !== null && panel.contains(scroller) ? scroller : null;
+      if (cut === null || cut.scrollTop < 1) room.push(box.top - edge.top);
+      if (cut === null || cut.scrollTop + cut.clientHeight >= cut.scrollHeight - 1) {
+        room.push(edge.bottom - box.bottom);
+      }
       if (box.width < edge.width - 1) room.push(box.left - edge.left, edge.right - box.right);
       if (room.some((d) => d >= -0.5 && d < 4)) {
         report('cramped-edge', name(el), 'touches the edge of its panel');

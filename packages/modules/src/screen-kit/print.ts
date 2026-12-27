@@ -13,6 +13,14 @@ export type PrintResult =
 
 export interface DocumentPrinter {
   print(build: (header: PrintHeader) => PrintDocument): Promise<PrintResult>;
+  /**
+   * The page as an A4 PDF for the customer: a phone opens its share sheet, where WhatsApp is; a PC
+   * keeps the file in Unduhan, to attach by hand (a browser through its print dialog).
+   */
+  readonly pdf: {
+    readonly goes: 'shared' | 'saved';
+    make(build: (header: PrintHeader) => PrintDocument): Promise<PrintResult>;
+  };
 }
 
 /**
@@ -28,6 +36,8 @@ export interface ReceiptStore {
 export interface ReceiptPrinter {
   /** The store as its receipts name it and their closing text, for a message that goes with one. */
   store(): Promise<ReceiptStore>;
+  /** "Cetak struk otomatis": a sale's receipt goes to the picked printer once it is saved. */
+  printsAlone(): Promise<boolean>;
   print(
     build: (header: PrintHeader, receiptNote: string | null) => ReceiptDocument,
   ): Promise<PrintResult>;

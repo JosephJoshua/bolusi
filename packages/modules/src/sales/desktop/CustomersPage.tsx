@@ -31,9 +31,11 @@ import {
   type ColumnDef,
   type Crumb,
 } from '@bolusi/ui-web';
-import { CalendarClock, MessageCircle, SearchX, Users, Wrench, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { CalendarClock, MessageCircle, Plus, SearchX, Undo2, Users, Wrench, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { CopyablePhone } from '../../repair/desktop/parts.js';
+import { ComingBookings } from '../../repair/desktop/ComingBookings.js';
 import { PastRepairs } from '../../repair/desktop/PastRepairs.js';
 import {
   ActionError,
@@ -64,8 +66,11 @@ import {
   categoryBonOption,
   categoryBonText,
   joinedFacts,
+  buyerOf,
   customerSaleLine,
   customerSearch,
+  foundOutside,
+  useCustomerQuotes,
   customerSheet,
   customersShown,
   BON_MODES,
@@ -82,6 +87,9 @@ import {
   type CustomerColumn,
   type CustomersShown,
 } from '../customer-page.js';
+import { QUOTE_RECORD_KIND } from '../everywhere.js';
+import { quoteRowDetail } from '../quote-list.js';
+import { useRecordPress } from '../../screen-kit/record-links.js';
 import type { CustomerListRow, CustomerRow } from '../customers.js';
 import {
   bonOver,
@@ -90,15 +98,23 @@ import {
   takesPayments,
   useCustomerMoneyRuntime,
   useCustomerBill,
-  useCustomerOwed,
+  owedBackLine,
+  useCustomerBalances,
   type CustomerDebt,
 } from '../customer-owed.js';
+import { tm } from '../../money/i18n.js';
+import type { KasOpenTarget } from '../../money/kas.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';
 import { reachable } from '../../repair/contact.js';
 import { depositAccess } from '../customer-deposit.js';
+import type { MoneyDone } from '../../money/receive-debt.js';
 import { DepositDialog } from './CustomerDeposit.js';
+import { ProofDialog } from './ProofDialog.js';
 import { KtpDialog, KtpFact, KtpViewDialog } from './CustomerKtp.js';
+import { useCanAddCustomer, useNewCustomer } from '../sale.js';
+import { NewCustomerFields } from './NewCustomerFields.js';
+import { SameNumber } from './SameNumber.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import type { FollowUpRow } from '../../repair/follow-ups.js';
 import { useFollowUps } from '../../repair/follow-ups-view.js';
@@ -132,8 +148,14 @@ export interface CustomersPageProps {
   readonly onOpenSale?: ((saleId: string, soldAt: number) => void) | undefined;
   /** The customer shown as the page opens (a sale's buyer). */
   readonly openCustomerId?: string | undefined;
+  /** The list the page opens on: those who have not paid, from "Tagih bon pelanggan". */
+  readonly openList?: CustomersShown | undefined;
   /** Starts a sale to the customer at Jual; absent where this PC does not sell. */
   readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Takes in a phone of theirs; absent where this person takes none in. */
+  readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Opens Kas, on giving back money or on its board; absent where this PC shows no Kas. */
+  readonly onOpenKas?: ((target: KasOpenTarget | null) => void) | undefined;
 }
 
 function nameOf(categories: readonly PriceCategoryRow[], categoryId: string): string {
@@ -146,7 +168,10 @@ export function CustomersPage({
   onOpenTicket,
   onOpenSale,
   openCustomerId,
+  openList = 'all',
   onSell,
+  onNewServisan,
+  onOpenKas,
 }: CustomersPageProps): React.JSX.Element {
   const synonyms = useShopSynonyms();
   const [retry, setRetry] = useState(0);
@@ -157,8 +182,16 @@ export function CustomersPage({
     tableView<Readonly<Record<string, never>>, CustomerColumn>(NO_FACETS),
   );
   const [selectedId, setSelectedId] = useState<string | null>(openCustomerId ?? null);
+  // Once, as another place opens a customer or a list here: what was searched before is not theirs.
+  useEffect(() => {
+    if ((openCustomerId !== undefined || openList !== 'all') && view.text !== '') {
+      setView(changeView(view, { text: '' }));
+    }
+  }, []);
+  const canAdd = useCanAddCustomer();
+  const [adding, setAdding] = useState(false);
   const how = useMemo(() => customerSearch(), []);
-  const [which, setWhich] = useState<CustomersShown>('all');
+  const [which, setWhich] = useState<CustomersShown>(openList);
   const everyone = query.status === 'ready' ? query.data : null;
   const all = useMemo(
     () => (everyone === null ? null : customersShown(everyone, which)),
@@ -170,7 +203,10 @@ export function CustomersPage({
   const [followUpView, setFollowUpView] = useTableView('sales.followUps', () =>
     tableView<Readonly<Record<string, never>>, string>(NO_FACETS),
   );
-  const dueShown = useMemo(() => followUpsMatching(dueRows, view.text), [dueRows, view.text]);
+  const dueShown = useMemo(
+    () => followUpsMatching(dueRows, everyone, view.text, synonyms),
+    [dueRows, everyone, view.text, synonyms],
+  );
   const lead =
     choices.length > 1 ? (
       <Segmented
@@ -259,6 +295,27 @@ export function CustomersPage({
     () => (all === null ? { rows: [], total: 0 } : viewRows(all, view, how, synonyms)),
     [all, view, how, synonyms],
   );
+
+  // Searched inside a narrowed list that has no match, while other customers do match.
+  const outside = useMemo(
+    () => foundOutside(everyone, which, view.text, synonyms),
+    [everyone, which, view.text, synonyms],
+  );
+  const searchAll =
+    outside === null ? undefined : (
+      <StatePanel
+        icon={SearchX}
+        title={outside}
+        action={
+          <Button
+            label={tsales('sales.customerList.searchAll')}
+            onClick={() => setWhich('all')}
+            data-testid={`${testId}.searchAll`}
+          />
+        }
+        testId={`${testId}.outside`}
+      />
+    );
 
   const columns = useMemo(
     (): ColumnDef<CustomerListRow, unknown>[] => [
@@ -349,7 +406,22 @@ export function CustomersPage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
-      <PageHeader title={place.title} trail={place.trail} trailLabel={t('core.nav.trail')}>
+      <PageHeader
+        title={place.title}
+        trail={place.trail}
+        trailLabel={t('core.nav.trail')}
+        actions={
+          canAdd ? (
+            <Button
+              label={tsales('sales.customers.add')}
+              variant="secondary"
+              icon={Plus}
+              onClick={() => setAdding(true)}
+              data-testid={`${testId}.add`}
+            />
+          ) : undefined
+        }
+      >
         <SearchField
           value={view.text}
           onChange={(text) => setView(changeView(view, { text }))}
@@ -361,6 +433,16 @@ export function CustomersPage({
           testId={`${testId}.search`}
         />
       </PageHeader>
+      {adding ? (
+        <NewDialog
+          searched={view.text}
+          onClose={() => setAdding(false)}
+          onDone={(id) => {
+            setAdding(false);
+            setSelectedId(id);
+          }}
+        />
+      ) : null}
       <div className="flex min-h-0 flex-1 flex-col @container">
         <div className={listPaneGrid(selectedId !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
@@ -413,6 +495,8 @@ export function CustomersPage({
                       tone="danger"
                       message={translateErrorCode(followUps.runner.errorCode)}
                     />
+                  ) : dueShown.length === 0 ? (
+                    searchAll
                   ) : undefined
                 }
                 label={tsales('sales.customerList.showFollowUp')}
@@ -467,6 +551,8 @@ export function CustomersPage({
                         />
                       }
                     />
+                  ) : shown.total === 0 ? (
+                    searchAll
                   ) : undefined
                 }
                 label={place.title}
@@ -484,6 +570,8 @@ export function CustomersPage({
                 onOpenTicket={onOpenTicket}
                 onOpenSale={onOpenSale}
                 onSell={onSell}
+                onNewServisan={onNewServisan}
+                onOpenKas={onOpenKas}
               />
             </div>
           )}
@@ -500,6 +588,8 @@ function CustomerPane({
   onOpenTicket,
   onOpenSale,
   onSell,
+  onNewServisan,
+  onOpenKas,
 }: {
   readonly customerId: string;
   readonly categories: readonly PriceCategoryRow[];
@@ -507,20 +597,29 @@ function CustomerPane({
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale?: ((saleId: string, soldAt: number) => void) | undefined;
   readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Takes in a phone of theirs; absent where this person takes none in. */
+  readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
+  readonly onOpenKas?: ((target: KasOpenTarget | null) => void) | undefined;
 }): React.JSX.Element {
   const [retry, setRetry] = useState(0);
   const query = useCustomer(customerId, retry);
   const form = useCustomerTermsForm(customerId);
   const edit = useCustomerEditForm();
   const sales = useCustomerSales(customerId);
+  const quotes = useCustomerQuotes(query.status === 'ready' ? query.data : null, Date.now);
+  const pressRecord = useRecordPress();
   const name = query.status === 'ready' && query.data !== null ? query.data.name : '';
-  const owed = useCustomerOwed(customerId, name);
-  const owedRows = owed.status === 'ready' ? owed.data : NO_DEBTS;
-  const canTake = takesPayments(useRepairRuntime().hasPermission);
+  const balances = useCustomerBalances(customerId, name);
+  const owedRows = balances.status === 'ready' ? balances.data.owed : NO_DEBTS;
+  const owedBack = balances.status === 'ready' ? balances.data.owedBack : NO_DEBTS;
+  const { hasPermission } = useRepairRuntime();
+  const canTake = takesPayments(hasPermission);
   const bill = useCustomerBill(query.status === 'ready' ? query.data : null, owedRows);
   const now = Date.now();
+  const owes = canTake && owedRows.length > 0;
   const money = useCustomerMoneyRuntime();
-  // The debts as the payment opened on them: a payment saved drops what it paid off the list.
+  // Which debts the payment opened on; what each still owes stays live in it.
+  const [paid, setPaid] = useState<MoneyDone | null>(null);
   const [paying, setPaying] = useState<readonly CustomerDebt[] | null>(null);
   const [task, setTask] = useState<
     | 'none'
@@ -533,11 +632,18 @@ function CustomerPane({
     | 'ktp'
     | 'ktpView'
   >('none');
-  const deposits = depositAccess(useRepairRuntime().hasPermission);
+  const deposits = depositAccess(hasPermission);
   const { note, say } = useDoneNote<string>((text) => text);
   const link = useOrderLinkForm(query.status === 'ready' ? query.data : null);
   const [linkAsk, setLinkAsk] = useState<'replace' | 'off' | null>(null);
   const joining = useJoinCustomers();
+  const [joinFind, setJoinFind] = useState('');
+  const openJoin = (find: string): void => {
+    joining.runner.clearError();
+    say(null);
+    setJoinFind(find);
+    setTask('join');
+  };
   // The joined record asked to stand on its own again.
   const [parting, setParting] = useState<JoinedRecord | null>(null);
   const pane = `${testId}.pane`;
@@ -571,9 +677,14 @@ function CustomerPane({
                     {row.phone === null ? (
                       <p className="text-body text-text-muted">
                         {tsales('sales.customerList.noPhone')}
+                        {!edit.canEdit && deposits.take ? (
+                          <span className="block text-small" data-testid={`${pane}.noPhoneAsk`}>
+                            {tsales('sales.customerList.noPhoneAsk')}
+                          </span>
+                        ) : null}
                       </p>
                     ) : (
-                      <p className="text-body font-semibold text-text">{formatPhone(row.phone)}</p>
+                      <CopyablePhone phone={row.phone} testId={`${pane}.phone`} />
                     )}
                   </div>
                   {edit.canEdit ? (
@@ -601,29 +712,47 @@ function CustomerPane({
                     data-testid={`${pane}.close`}
                   />
                 </div>
-                {/* Money they owe is taken below; otherwise the likeliest next step is selling, at
+                {/* Selling to them, the likeliest next step unless they owe, which is taken first: at
                     the end of the line that says how long they have been a customer, across the
                     pane's whole width so it lines up with the pane's right edge. */}
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   <p className="text-small text-text-muted">
                     {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
                   </p>
-                  {onSell !== undefined && !(canTake && owedRows.length > 0) ? (
-                    <Button
-                      variant="primary"
-                      className="ml-auto"
-                      label={tsales('sales.customerList.sell')}
-                      onClick={() =>
-                        onSell({
-                          id: row.id,
-                          name: row.name,
-                          phone: row.phone,
-                          categoryId: row.categoryId,
-                        })
-                      }
-                      data-testid={`${pane}.sell`}
-                    />
-                  ) : null}
+                  {/* Several buttons are small, so they stay on one line in the narrow pane; a wider
+                      system font wraps them rather than widening the page. */}
+                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                    {owes ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        label={tsales('sales.customerList.pay')}
+                        onClick={() => {
+                          say(null);
+                          setPaying(owedRows);
+                        }}
+                        data-testid={`${pane}.pay`}
+                      />
+                    ) : null}
+                    {onNewServisan === undefined ? null : (
+                      <Button
+                        size={owes ? 'sm' : 'md'}
+                        label={tn('repair.action.newIntake')}
+                        onClick={() => onNewServisan(buyerOf(row))}
+                        data-testid={`${pane}.newServisan`}
+                      />
+                    )}
+                    {onSell === undefined ? null : (
+                      <Button
+                        variant={owes ? 'secondary' : 'primary'}
+                        size={owes ? 'sm' : 'md'}
+                        label={tsales('sales.sell.title')}
+                        aria-label={tsales('sales.customerList.sell')}
+                        onClick={() => onSell(buyerOf(row))}
+                        data-testid={`${pane}.sell`}
+                      />
+                    )}
+                  </div>
                 </div>
               </header>
               <div className="min-h-0 flex-1 scroll-pane-6">
@@ -636,149 +765,6 @@ function CustomerPane({
                       dismissLabel={t('core.action.close')}
                     />
                   )}
-                  <FactGrid>
-                    {row.joined.map((record) => (
-                      <Fact
-                        key={record.id}
-                        label={tsales('sales.join.alsoAs')}
-                        value={joinedLine(record)}
-                        action={
-                          joining.canJoin ? (
-                            <Button
-                              variant="text"
-                              label={tsales('sales.join.separate')}
-                              aria-label={tsales('sales.join.separateTitle', { name: record.name })}
-                              onClick={() => {
-                                say(null);
-                                setParting(record);
-                              }}
-                              data-testid={`${pane}.joined.${record.id}.separate`}
-                            />
-                          ) : undefined
-                        }
-                        wide
-                        testId={`${pane}.joined.${record.id}`}
-                      />
-                    ))}
-                    <Fact
-                      label={tsales('sales.customerList.category')}
-                      value={nameOf(categories, row.categoryId)}
-                      action={
-                        form.canSetCategory ? (
-                          <Button
-                            variant="text"
-                            label={tsales('sales.customerList.change')}
-                            onClick={() => {
-                              say(null);
-                              setTask('category');
-                            }}
-                            data-testid={`${pane}.category.change`}
-                          />
-                        ) : undefined
-                      }
-                      wide
-                      testId={`${pane}.category`}
-                    />
-                    <Fact
-                      label={tsales('sales.customerList.bon')}
-                      value={
-                        <>
-                          {bonLimitText(row)}
-                          {/* Under the limit it is over, not far below at the debts. */}
-                          {bonOver(row) === null ? null : (
-                            <span
-                              className="mt-1 block text-small font-semibold text-warning"
-                              data-testid={`${pane}.owes`}
-                            >
-                              {bonOver(row)}
-                            </span>
-                          )}
-                        </>
-                      }
-                      action={
-                        form.canSetBon ? (
-                          <Button
-                            variant="text"
-                            label={tsales('sales.customerList.change')}
-                            onClick={() => {
-                              form.startBon(row);
-                              say(null);
-                              setTask('bon');
-                            }}
-                            data-testid={`${pane}.bon.change`}
-                          />
-                        ) : undefined
-                      }
-                      wide
-                      testId={`${pane}.bon`}
-                    />
-                    {/* Money is left only by someone the store can reach. */}
-                    {reachable([row, ...row.joined]) && (row.deposit > 0 || deposits.take) ? (
-                      <Fact
-                        label={tsales('sales.deposit.label')}
-                        value={
-                          row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')
-                        }
-                        action={
-                          <span className="flex flex-wrap justify-end gap-x-5">
-                            {row.deposit > 0 && deposits.giveBack ? (
-                              <Button
-                                variant="text"
-                                edge="end"
-                                label={tsales('sales.deposit.giveBack')}
-                                onClick={() => {
-                                  say(null);
-                                  setTask('depositBack');
-                                }}
-                                data-testid={`${pane}.deposit.back`}
-                              />
-                            ) : null}
-                            {deposits.take ? (
-                              <Button
-                                edge="end"
-                                variant="text"
-                                label={tsales(
-                                  row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take',
-                                )}
-                                onClick={() => {
-                                  say(null);
-                                  setTask('depositTake');
-                                }}
-                                data-testid={`${pane}.deposit.take`}
-                              />
-                            ) : null}
-                          </span>
-                        }
-                        wide
-                        testId={`${pane}.deposit`}
-                      />
-                    ) : null}
-                    <KtpFact
-                      row={row}
-                      onRead={() => {
-                        say(null);
-                        setTask('ktp');
-                      }}
-                      onSee={() => {
-                        say(null);
-                        setTask('ktpView');
-                      }}
-                      testId={`${pane}.ktp`}
-                    />
-                    <OrderLinkFact
-                      link={link}
-                      onAsk={(ask) => {
-                        say(null);
-                        setLinkAsk(ask);
-                      }}
-                      onMake={() => {
-                        say(null);
-                        link.make(() => say(tsales('sales.orderLink.made')));
-                      }}
-                      onCopied={() => say(tsales('sales.orderLink.copied'))}
-                      testId={`${pane}.link`}
-                    />
-                  </FactGrid>
                   <ActionError
                     errorCode={joining.runner.errorCode}
                     onDismiss={joining.runner.clearError}
@@ -803,6 +789,14 @@ function CustomerPane({
                       }
                       testId={`${pane}.owed`}
                     >
+                      {bonOver(row) === null ? null : (
+                        <span
+                          className="mt-1 block text-small font-semibold text-warning"
+                          data-testid={`${pane}.owes`}
+                        >
+                          {bonOver(row)}
+                        </span>
+                      )}
                       <ul className="divide-y divide-border">
                         {owedRows.length > 1 ? (
                           <li className="flex items-start gap-4 py-2">
@@ -860,20 +854,136 @@ function CustomerPane({
                           );
                         })}
                       </ul>
-                      {canTake ? (
-                        <Button
-                          label={tsales('sales.customerList.pay')}
-                          variant="primary"
-                          className="self-end"
-                          onClick={() => {
-                            say(null);
-                            setPaying(owedRows);
-                          }}
-                          data-testid={`${pane}.pay`}
-                        />
-                      ) : null}
                     </Section>
                   )}
+                  {owedBack.length === 0 ? null : (
+                    <Section title={tm('money.kas.owedBack')} testId={`${pane}.owedBack`}>
+                      <ul className="divide-y divide-border">
+                        {owedBack.map((credit) => {
+                          const line = owedBackLine(credit, hasPermission);
+                          const body = (
+                            <>
+                              <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="break-words text-body text-text">
+                                  {line.label}
+                                </span>
+                                <span
+                                  className={`text-small font-semibold ${line.note !== null ? 'text-warning' : line.inKas === null ? 'text-text-muted' : 'text-primary'}`}
+                                >
+                                  {line.note ?? line.detail}
+                                </span>
+                              </span>
+                              <span className="tabular whitespace-nowrap text-body font-semibold text-text">
+                                {formatMoney(line.amount)}
+                              </span>
+                            </>
+                          );
+                          return (
+                            <li key={line.id} data-testid={`${pane}.owedBack.row.${line.id}`}>
+                              {onOpenKas === undefined ? (
+                                <div className="flex items-start gap-4 py-2">{body}</div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenKas(line.inKas)}
+                                  className={ROW_BUTTON}
+                                >
+                                  {body}
+                                </button>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </Section>
+                  )}
+                  {quotes.length === 0 ? null : (
+                    <Section title={tsales('sales.quotes.title')} testId={`${pane}.quotes`}>
+                      <ul className="divide-y divide-border">
+                        {quotes.map((quote) => {
+                          const body = (
+                            <>
+                              <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="break-words text-body text-text">
+                                  {quote.quoteNumber}
+                                </span>
+                                <span className="text-small text-text-muted">
+                                  {quoteRowDetail(quote)}
+                                </span>
+                              </span>
+                              <span className="tabular whitespace-nowrap text-body font-semibold text-text">
+                                {formatMoney(quote.total)}
+                              </span>
+                            </>
+                          );
+                          const opens = pressRecord({
+                            kind: QUOTE_RECORD_KIND,
+                            id: quote.id,
+                            at: quote.writtenAt,
+                          });
+                          return (
+                            <li key={quote.id} data-testid={`${pane}.quotes.row.${quote.id}`}>
+                              {opens === undefined ? (
+                                <div className="flex items-start gap-4 py-2">{body}</div>
+                              ) : (
+                                <button type="button" onClick={opens} className={ROW_BUTTON}>
+                                  {body}
+                                </button>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </Section>
+                  )}
+                  {/* Money is left only by someone the store can reach. */}
+                  {reachable([row, ...row.joined]) && (row.deposit > 0 || deposits.take) ? (
+                    <FactGrid>
+                      <Fact
+                        label={tsales('sales.deposit.label')}
+                        value={
+                          row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')
+                        }
+                        action={
+                          <span className="flex flex-wrap justify-end gap-x-5">
+                            {row.deposit > 0 && deposits.giveBack ? (
+                              <Button
+                                variant="text"
+                                edge="end"
+                                label={tsales('sales.deposit.giveBack')}
+                                onClick={() => {
+                                  say(null);
+                                  setTask('depositBack');
+                                }}
+                                data-testid={`${pane}.deposit.back`}
+                              />
+                            ) : null}
+                            {deposits.take ? (
+                              <Button
+                                edge="end"
+                                variant="text"
+                                label={tsales(
+                                  row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take',
+                                )}
+                                onClick={() => {
+                                  say(null);
+                                  setTask('depositTake');
+                                }}
+                                data-testid={`${pane}.deposit.take`}
+                              />
+                            ) : null}
+                          </span>
+                        }
+                        wide
+                        testId={`${pane}.deposit`}
+                      />
+                    </FactGrid>
+                  ) : null}
+                  <ComingBookings
+                    records={[row, ...row.joined]}
+                    now={Date.now}
+                    testId={`${pane}.bookings`}
+                  />
                   <PastRepairs
                     customerId={row.id}
                     ticketId=""
@@ -894,8 +1004,18 @@ function CustomerPane({
                                 </span>
                                 <span className="text-small text-text-muted">{line.detail}</span>
                               </span>
-                              <span className="tabular whitespace-nowrap text-body font-semibold text-text">
-                                {formatMoney(line.amount)}
+                              <span className="flex flex-col items-end gap-1">
+                                <span className="tabular whitespace-nowrap text-body font-semibold text-text">
+                                  {formatMoney(line.amount)}
+                                </span>
+                                {line.flag === null ? null : (
+                                  <Chip label={line.flag.text} icon={Undo2} tone={line.flag.tone} />
+                                )}
+                                {line.now === null ? null : (
+                                  <span className="tabular whitespace-nowrap text-small text-text-muted">
+                                    {line.now}
+                                  </span>
+                                )}
                               </span>
                             </>
                           );
@@ -918,6 +1038,102 @@ function CustomerPane({
                       </ul>
                     </Section>
                   ) : null}
+                  <Section
+                    title={tsales('sales.customerList.settings')}
+                    testId={`${pane}.settings`}
+                  >
+                    <FactGrid>
+                      {row.joined.map((record) => (
+                        <Fact
+                          key={record.id}
+                          label={tsales('sales.join.alsoAs')}
+                          value={joinedLine(record)}
+                          action={
+                            joining.canJoin ? (
+                              <Button
+                                variant="text"
+                                label={tsales('sales.join.separate')}
+                                aria-label={tsales('sales.join.separateTitle', {
+                                  name: record.name,
+                                })}
+                                onClick={() => {
+                                  say(null);
+                                  setParting(record);
+                                }}
+                                data-testid={`${pane}.joined.${record.id}.separate`}
+                              />
+                            ) : undefined
+                          }
+                          wide
+                          testId={`${pane}.joined.${record.id}`}
+                        />
+                      ))}
+                      <Fact
+                        label={tsales('sales.customerList.category')}
+                        value={nameOf(categories, row.categoryId)}
+                        action={
+                          form.canSetCategory ? (
+                            <Button
+                              variant="text"
+                              label={tsales('sales.customerList.change')}
+                              onClick={() => {
+                                say(null);
+                                setTask('category');
+                              }}
+                              data-testid={`${pane}.category.change`}
+                            />
+                          ) : undefined
+                        }
+                        wide
+                        testId={`${pane}.category`}
+                      />
+                      <Fact
+                        label={tsales('sales.customerList.bon')}
+                        value={bonLimitText(row)}
+                        action={
+                          form.canSetBon ? (
+                            <Button
+                              variant="text"
+                              label={tsales('sales.customerList.change')}
+                              onClick={() => {
+                                form.startBon(row);
+                                say(null);
+                                setTask('bon');
+                              }}
+                              data-testid={`${pane}.bon.change`}
+                            />
+                          ) : undefined
+                        }
+                        wide
+                        testId={`${pane}.bon`}
+                      />
+                      <KtpFact
+                        row={row}
+                        onRead={() => {
+                          say(null);
+                          setTask('ktp');
+                        }}
+                        onSee={() => {
+                          say(null);
+                          setTask('ktpView');
+                        }}
+                        testId={`${pane}.ktp`}
+                      />
+                      <OrderLinkFact
+                        link={link}
+                        onAsk={(ask) => {
+                          say(null);
+                          setLinkAsk(ask);
+                        }}
+                        onMake={() => {
+                          say(null);
+                          link.make(() => say(tsales('sales.orderLink.made')));
+                        }}
+                        onCopied={() => say(tsales('sales.orderLink.copied'))}
+                        testId={`${pane}.link`}
+                      />
+                    </FactGrid>
+                  </Section>
                   {joining.canJoin ? (
                     <Button
                       variant="text"
@@ -925,9 +1141,7 @@ function CustomerPane({
                       className="self-start"
                       label={tsales('sales.join.action')}
                       onClick={() => {
-                        joining.runner.clearError();
-                        say(null);
-                        setTask('join');
+                        openJoin('');
                       }}
                       data-testid={`${pane}.join`}
                     />
@@ -938,6 +1152,7 @@ function CustomerPane({
                 <JoinDialog
                   row={row}
                   categories={categories}
+                  find={joinFind}
                   onClose={() => setTask('none')}
                   onDone={(other) => {
                     setTask('none');
@@ -979,35 +1194,33 @@ function CustomerPane({
                   }}
                 />
               ) : null}
-              {paying === null ? null : (
+              {paying === null && paid === null ? null : (
                 <MoneyRuntimeProvider runtime={money}>
-                  <ReceiveDebtDialog
-                    balances={paying}
-                    onDone={() => {
-                      setPaying(null);
-                      say(tsales('sales.customerList.paid'));
-                    }}
-                    onClose={() => setPaying(null)}
-                  />
+                  {paid !== null ? (
+                    <ProofDialog
+                      kind="debtPaid"
+                      done={paid}
+                      customerId={row.id}
+                      onClose={() => setPaid(null)}
+                    />
+                  ) : paying !== null ? (
+                    <ReceiveDebtDialog
+                      balances={paying}
+                      onDone={() => setPaying(null)}
+                      onPaid={(done) => {
+                        setPaying(null);
+                        setPaid(done);
+                      }}
+                      onClose={() => setPaying(null)}
+                    />
+                  ) : null}
                 </MoneyRuntimeProvider>
               )}
               {task === 'depositTake' || task === 'depositBack' ? (
                 <DepositDialog
                   mode={task === 'depositTake' ? 'take' : 'back'}
                   customer={row}
-                  left={row.deposit}
                   onClose={() => setTask('none')}
-                  onDone={(amount) => {
-                    say(
-                      tsales(
-                        task === 'depositTake' ? 'sales.deposit.taken' : 'sales.deposit.givenBack',
-                        {
-                          amount: formatMoney(amount),
-                        },
-                      ),
-                    );
-                    setTask('none');
-                  }}
                 />
               ) : null}
               {task === 'ktp' ? (
@@ -1027,6 +1240,7 @@ function CustomerPane({
                 <EditDialog
                   row={row}
                   form={edit}
+                  onJoin={joining.canJoin ? openJoin : undefined}
                   onClose={() => setTask('none')}
                   onDone={() => {
                     setTask('none');
@@ -1188,24 +1402,35 @@ const discard = (): DiscardCopy => ({
 function JoinDialog({
   row,
   categories,
+  find,
   onClose,
   onDone,
 }: {
   readonly row: CustomerRow;
   readonly categories: readonly PriceCategoryRow[];
+  /** What the search opens on: a number typed that another record already has. */
+  readonly find: string;
   readonly onClose: () => void;
   readonly onDone: (other: string) => void;
 }): React.JSX.Element {
   const joining = useJoinCustomers();
-  const picker = useJoinPicker(row);
-  const [picked, setPicked] = useState<CustomerListRow | null>(null);
+  const picker = useJoinPicker(row, find);
+  const [chosen, setChosen] = useState<CustomerListRow | null | undefined>(undefined);
+  // Come from a number typed that one other record has: that record is the one meant.
+  const [only, ...more] = find !== '' && picker.found.status === 'ready' ? picker.found.data : [];
+  const picked = chosen !== undefined ? chosen : more.length === 0 ? (only ?? null) : null;
   const ask = picked === null || picker.mine === null ? null : joinAsk(picker.mine, picked);
+  // What joining means stands under the list: a pick brings it into sight in a small window.
+  const facts = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (picked !== null) facts.current?.scrollIntoView({ block: 'nearest' });
+  }, [picked]);
   return (
     <TaskDialog
       title={tsales('sales.join.action')}
       description={tsales('sales.join.pickHint', { name: row.name })}
       runner={joining.runner}
-      dirty={picked !== null}
+      dirty={chosen !== undefined && chosen !== null}
       discard={discard()}
       onClose={onClose}
       submitLabel={tsales('sales.join.confirm')}
@@ -1213,14 +1438,7 @@ function JoinDialog({
         if (picked !== null) joining.join(picked.id, row.id, () => onDone(picked.name));
       }}
       submitDisabled={picked === null}
-      summary={
-        ask === null ? undefined : (
-          <div className="flex flex-col gap-1" data-testid={`${testId}.join.summary`}>
-            <p className="text-body font-semibold text-text">{ask.title}</p>
-            <p className="text-small text-text-muted">{ask.effect}</p>
-          </div>
-        )
-      }
+      size="md"
       testId={`${testId}.join`}
     >
       <div className="flex flex-col gap-3">
@@ -1228,7 +1446,7 @@ function JoinDialog({
           value={picker.text}
           onChange={(text) => {
             picker.setText(text);
-            setPicked(null);
+            setChosen(null);
           }}
           placeholder={tsales('sales.customerList.search')}
           label={t('core.action.search')}
@@ -1254,11 +1472,22 @@ function JoinDialog({
                     detail: joinOptionFacts(one, categories),
                   }))}
                   value={picked?.id ?? null}
-                  onChange={(id) => setPicked(rows.find((one) => one.id === id) ?? null)}
-                  visibleRows={6}
+                  onChange={(id) => setChosen(rows.find((one) => one.id === id) ?? null)}
+                  visibleRows={4}
                   testIdPerOption
                   testId={`${testId}.join.option`}
                 />
+                {ask === null ? null : (
+                  <div
+                    ref={facts}
+                    className="flex flex-col gap-1"
+                    data-testid={`${testId}.join.summary`}
+                  >
+                    <p className="text-body font-semibold text-text">{ask.title}</p>
+                    <p className="whitespace-pre-line text-small text-text">{ask.kept}</p>
+                    <p className="whitespace-pre-line text-small text-text-muted">{ask.effect}</p>
+                  </div>
+                )}
               </>
             )
           }
@@ -1268,49 +1497,114 @@ function JoinDialog({
   );
 }
 
+/** "Tambah pelanggan": the till's own form, opening the customer beside the list once saved. */
+function NewDialog({
+  searched,
+  onClose,
+  onDone,
+}: {
+  readonly searched: string;
+  readonly onClose: () => void;
+  readonly onDone: (customerId: string) => void;
+}): React.JSX.Element {
+  const { say } = useDoneNote<string>((text) => text);
+  const form = useNewCustomer(
+    (customer) => onDone(customer.id),
+    () => say(tsales('sales.customers.added')),
+    searched,
+  );
+  return (
+    <TaskDialog
+      title={tsales('sales.customers.newTitle')}
+      runner={form.runner}
+      dirty={form.dirty}
+      discard={discard()}
+      onClose={onClose}
+      submitLabel={tsales('sales.customerList.save')}
+      onSubmit={form.save}
+      submitDisabled={!form.ready}
+      testId={`${testId}.new`}
+    >
+      <div className="flex flex-col gap-4">
+        <NewCustomerFields
+          form={form}
+          holderAction={(name) => tsales('sales.customers.openHolder', { name })}
+          testId={`${testId}.new`}
+        />
+      </div>
+    </TaskDialog>
+  );
+}
+
 function EditDialog({
   row,
   form,
+  onJoin,
   onClose,
   onDone,
 }: {
   readonly row: CustomerRow;
   readonly form: ReturnType<typeof useCustomerEditForm>;
+  /** "Gabungkan" with whoever has the number typed, found by it; absent for who may not join. */
+  readonly onJoin: ((find: string) => void) | undefined;
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
+  const [joinAsked, setJoinAsked] = useState(false);
   return (
-    <TaskDialog
-      title={tsales('sales.customerList.editTitle')}
-      runner={form.runner}
-      dirty={form.changed}
-      discard={discard()}
-      onClose={onClose}
-      submitLabel={tsales('sales.customerList.save')}
-      onSubmit={() => form.save(row, onDone)}
-      submitDisabled={!form.ready}
-      testId={`${testId}.edit`}
-    >
-      <div className="flex flex-col gap-4">
-        <TextField
-          label={tsales('sales.customers.name')}
-          value={form.name}
-          onChange={(event) => form.setName(event.target.value)}
-          maxLength={200}
-          autoFocus
-          data-testid={`${testId}.edit.name`}
-        />
-        <TextField
-          label={tsales('sales.customers.phone')}
-          error={form.phoneProblem ?? undefined}
-          value={form.phone}
-          onChange={(event) => form.setPhone(event.target.value)}
-          inputMode="tel"
-          maxLength={40}
-          data-testid={`${testId}.edit.phone`}
-        />
-      </div>
-    </TaskDialog>
+    <>
+      <TaskDialog
+        title={tsales('sales.customerList.editTitle')}
+        runner={form.runner}
+        dirty={form.changed}
+        discard={discard()}
+        onClose={onClose}
+        submitLabel={tsales('sales.customerList.save')}
+        onSubmit={() => form.save(row, onDone)}
+        submitDisabled={!form.ready}
+        testId={`${testId}.edit`}
+      >
+        <div className="flex flex-col gap-4">
+          <TextField
+            label={tsales('sales.customers.name')}
+            value={form.name}
+            onChange={(event) => form.setName(event.target.value)}
+            maxLength={200}
+            autoFocus
+            data-testid={`${testId}.edit.name`}
+          />
+          <TextField
+            label={tsales('sales.customers.phone')}
+            error={form.phoneProblem ?? undefined}
+            value={form.phone}
+            onChange={(event) => form.setPhone(event.target.value)}
+            inputMode="tel"
+            maxLength={40}
+            data-testid={`${testId}.edit.phone`}
+          />
+          {form.holders.length === 0 ? null : (
+            <SameNumber
+              name={form.holders.map((one) => one.name).join(', ')}
+              action={tsales('sales.join.confirm')}
+              onAct={onJoin === undefined ? undefined : () => setJoinAsked(true)}
+              testId={`${testId}.edit.sameNumber`}
+            />
+          )}
+        </div>
+      </TaskDialog>
+      {/* Joining leaves this form, and what was typed with it. */}
+      <ConfirmDialog
+        open={joinAsked}
+        title={tsales('sales.join.leaveTitle')}
+        message={tsales('sales.join.leaveHint')}
+        confirmLabel={tsales('sales.join.leaveConfirm')}
+        cancelLabel={tsales('sales.customerList.discard.keep')}
+        closeLabel={t('core.action.close')}
+        onConfirm={() => onJoin?.(form.phone.trim())}
+        onCancel={() => setJoinAsked(false)}
+        testId={`${testId}.edit.join.confirm`}
+      />
+    </>
   );
 }
 

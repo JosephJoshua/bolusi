@@ -3,13 +3,16 @@
  * list, ranked as the PC ranks it (`rankedAttention`): what waits on this person, then money and
  * stock that may be lost, then the rest. Each row names its kind over what happened and is drawn one
  * way (`AttentionRow`); a list worked off in its own place is a row that opens it. The pills over
- * the list read one kind at a time, where flagged records can be marked checked together. With
- * nothing waiting the screen says so.
+ * the list read one kind at a time, where flagged records are ticked and marked checked together,
+ * and a search reads across them. With nothing waiting the screen says so.
  */
+import type { MoneyEntryRow } from '../../money/queries.js';
+import type { OpenedReturn } from '../../purchasing/claims/claim-list.js';
 import { formatMoney, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
+  BulkBar,
   Button,
   ButtonRow,
   Chip,
@@ -22,6 +25,7 @@ import {
   LoadingState,
   PhotoViewer,
   Rows,
+  SearchField,
   SegmentedControl,
   Sheet,
   ShellTabsProvider,
@@ -37,6 +41,7 @@ import {
   type,
   useBleed,
   useDataArriving,
+  useDataStalled,
   CoachedPressable,
   Icon,
   size,
@@ -44,9 +49,24 @@ import {
 import {
   capturedThumbnailRef,
   refusedMessage,
+  useDoneNote,
+  useLeftAs,
+  useScrollLeftAs,
+  useSettledValue,
+  useShopSynonyms,
+  useTicked,
   useTick,
+  useToastScope,
   type ThumbnailRef,
 } from '../../screen-kit/index.js';
+import { appFront } from '../../screen-kit/screens/front.js';
+import { everyRow, tableView, viewRows } from '../../screen-kit/table-view.js';
+import {
+  TickMark,
+  tickPressProps,
+  useListTicking,
+  type RowTick,
+} from '../../screen-kit/screens/ticking.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import {
   ActionErrorBanner,
@@ -59,6 +79,7 @@ import {
   ATTENTION_SECTION_COPY,
   VISIT_DECIDES,
   attentionEmpty,
+  askedItem,
   attentionGroups,
   comparePhotos,
   flaggedPhotoCopy,
@@ -74,14 +95,18 @@ import {
   type AttentionRequest,
   type AttentionSection,
   recordLeads,
+  useOpenRecord,
   type ReportSpot,
   type FlaggedRow,
 } from '../attention.js';
 import {
   ATTENTION_BAND_TITLE,
+  RANKED_SEARCH,
   attentionLists,
+  kindTitle,
   rankedAttention,
   rankedKinds,
+  rankedRowId,
   type AttentionBand,
   type RankedRow,
 } from '../attention-rank.js';
@@ -97,7 +122,7 @@ import {
 import type { HeldWorkGroup } from '@bolusi/schemas';
 import { tn } from '../i18n.js';
 import { marginFacts, partSource, useMarginAnswers, type MarginFlag } from '../price-margins.js';
-import { useRepairRuntime, useRepairThumbnail } from '../runtime.js';
+import { moneyRuntimeOf, useRepairRuntime, useRepairThumbnail } from '../runtime.js';
 import type { CostPrefill } from '../../money/kas.js';
 import {
   keepsRecurringCosts,
@@ -106,12 +131,21 @@ import {
   useSkipRecurringMonth,
   type RecurringDue,
 } from '../../money/recurring-forms.js';
+import {
+  HANDOVER_ANSWER_KEY,
+  handoverAnswers,
+  handoverCopy,
+  useHandoverAnswer,
+} from '../../money/handovers.js';
+import type { PaymentCheckOutcome } from '../../money/constants.js';
+import { MoneyRuntimeProvider } from '../../money/runtime.js';
+import { SettleDepositStep } from '../../money/screens/PaymentChecks.js';
 import { tm } from '../../money/i18n.js';
 import type { MediaRef } from '@bolusi/schemas';
 import { useStoreSetup, type StoreSetup } from '../store-setup.js';
 import { PricePartStep } from './PricePartStep.js';
 import { StoreSetupRows } from './StoreBasicsList.js';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 export interface AttentionListProps {
@@ -121,6 +155,13 @@ export interface AttentionListProps {
   /** This person's own changes the server refused, still to be looked at (the shell knows them). */
   readonly refused: number;
   readonly onOpenRequest: (row: AttentionRequest) => void;
+  /**
+   * A request or a flag to open as its row would (a tapped notification), once Perlu dicek has it:
+   * one still on its way opens when it arrives, unless this person opened something else first.
+   */
+  readonly openId?: string | undefined;
+  /** It was opened, or something else was: it is not asked for again. */
+  readonly onOpened?: (() => void) | undefined;
   /** A servisan holding parts in another Kualitas than agreed, opened on its notice. */
   /** Absent where the servisan is not open from here (another store's): its row only reads. */
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
@@ -135,6 +176,8 @@ export interface AttentionListProps {
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   /** Opens someone's pay in Gaji; absent where this person does not run it. */
   readonly onOpenPay?: ((userId: string) => void) | undefined;
+  /** A cash record opened in Kas to cancel it; absent where Kas does not open from here. */
+  readonly onOpenEntry?: ((entry: MoneyEntryRow) => void) | undefined;
   /** The report behind a flagged record; absent where Laporan does not open. */
   readonly onOpenReport?: ((report: ReportSpot) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
@@ -145,10 +188,10 @@ export interface AttentionListProps {
    */
   readonly onRecordCost?: ((prefill: CostPrefill) => void) | undefined;
   /**
-   * Belanja's Retur list, where "Siap diklaim" sits, or one return opened there; absent where
+   * Belanja's Retur with one return open, or one supplier's parts of "Siap diklaim"; absent where
    * Belanja does not open.
    */
-  readonly onOpenReturns?: ((returnId?: string) => void) | undefined;
+  readonly onOpenReturns?: ((open: OpenedReturn) => void) | undefined;
   readonly onOpenSyncStatus: () => void;
   /** Work of staff who have since left, for an owner who may take it in; online only. */
   readonly heldWork?: HeldWorkPort | undefined;
@@ -161,16 +204,21 @@ export interface AttentionListProps {
   readonly testID?: string | undefined;
 }
 
+const NOTHING_OPEN: ReadonlySet<string> = new Set();
+
 export function AttentionList({
   chrome,
   now,
   refused,
   onOpenRequest,
+  openId,
+  onOpened,
   onOpenTicket,
   onOpenList,
   visiting = false,
   onOpenOrder,
   onOpenPay,
+  onOpenEntry,
   onOpenReport,
   onOpenCustomer,
   onRecordCost,
@@ -184,10 +232,11 @@ export function AttentionList({
 }: AttentionListProps): React.JSX.Element {
   const held = useHeldWork(heldWork);
   const arriving = useDataArriving();
-  const setupSteps = useStoreSetup(setup?.port, now);
+  const stalled = useDataStalled();
+  const { steps: setupSteps, limitRoles } = useStoreSetup(setup?.port, now);
   // A first sync still bringing the store's records would list them as missing.
   const setupShown = !arriving && setup !== undefined && setupSteps.length > 0;
-  const waiting = useWaitingBrowsers(browsers);
+  const waiting = useWaitingBrowsers(browsers, appFront);
   const heldEmpty = held.groups.length === 0 && !held.failed && held.stillRefused === 0;
   // A held person's changes open in a sheet; turning them down asks first.
   const [heldOpen, setHeldOpen] = useState<HeldWorkGroup | null>(null);
@@ -199,14 +248,29 @@ export function AttentionList({
   const bleed = useBleed();
   const readAt = now();
   // The flagged record open, and the section it was opened from, which names its sheet.
-  const [opened, setOpened] = useState<{ section: string; row: FlaggedRow } | null>(null);
+  const [opened, setOpened] = useState<{
+    readonly section: string;
+    /** Why it waits, which names the opened record. */
+    readonly why: string;
+    readonly row: FlaggedRow;
+  } | null>(null);
+  // What was said of the row before goes when another opens: it would read as said of this one.
+  useToastScope(opened === null ? null : `flagged:${opened.row.conflictId}`, { over: true });
+  const openRecord = useOpenRecord();
+  const recordOpened = opened === null ? null : openRecord(opened.row);
   const recordFirst =
     opened !== null &&
     (opened.row.report !== undefined
       ? onOpenReport
       : opened.row.payUserId !== undefined
         ? onOpenPay
-        : onOpenTicket) !== undefined &&
+        : opened.row.kasEntry !== undefined
+          ? onOpenEntry
+          : opened.row.ticketId !== undefined
+            ? onOpenTicket
+            : visiting || recordOpened === null
+              ? undefined
+              : recordOpened.open) !== undefined &&
     recordLeads(opened.row);
   // Its photo full screen, to zoom into the figures; closing it lands back on the sheet.
   const [zoomed, setZoomed] = useState(false);
@@ -214,16 +278,23 @@ export function AttentionList({
   const [zoomAt, setZoomAt] = useState(0);
   const check = useMarkCountChecked(() => setReloadNonce((n) => n + 1));
   const rusakCause = useChangeRusakCause(() => setReloadNonce((n) => n + 1));
-  const checkAll = useMarkAllCountsChecked(() => setReloadNonce((n) => n + 1));
+  const ticks = useTicked();
+  const checkAll = useMarkAllCountsChecked(() => {
+    ticks.clear();
+    setReloadNonce((n) => n + 1);
+  });
   const [askingAll, setAskingAll] = useState<{
     section: string;
     rows: readonly FlaggedRow[];
   } | null>(null);
-  const [refusedIn, setRefusedIn] = useState<string | null>(null);
-  // The one kind being read, or null for all of them ranked.
-  const [kind, setKind] = useState<AttentionSection | null>(null);
-  // The sections opened past their first rows, so a long one does not bury the ones under it.
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  // How the list was left, for the way back from a row: the kind read, or null for all of them
+  // ranked, the sections opened past their first rows, and how far down.
+  const page = visiting ? 'attention.visit' : 'attention';
+  const [kind, setKind] = useLeftAs<AttentionSection | null>(`${page}.kind`, null);
+  const [text, setText] = useLeftAs(`${page}.text`, '');
+  // A long section shows its first rows, so it does not bury the ones under it.
+  const [expanded, setExpanded] = useLeftAs<ReadonlySet<string>>(`${page}.expanded`, NOTHING_OPEN);
+  const pageScroll = useScrollLeftAs(`${page}.scroll`);
 
   // A price under the margin open in its sheet, and the one whose part is being named.
   const [pricing, setPricing] = useState<MarginFlag | null>(null);
@@ -235,8 +306,16 @@ export function AttentionList({
   const money = useRepairRuntime().money;
   const skipper = useSkipRecurringMonth(money, () => setReloadNonce((n) => n + 1));
   const skips = !visiting && keepsRecurringCosts(money);
+  // Cash handed to the owner: open in its sheet to answer, and the one that never came being settled.
+  const [handed, setHanded] = useState<MoneyEntryRow | null>(null);
+  const [settling, setSettling] = useState<MoneyEntryRow | null>(null);
+  const handover = useHandoverAnswer(money, () => setReloadNonce((n) => n + 1));
+  const repair = useRepairRuntime();
+  const settleRuntime = useMemo(() => moneyRuntimeOf(repair, () => null), [repair]);
+  const settleNote = useDoneNote();
 
   const open = (item: RankedRow): void => {
+    onOpened?.();
     const section = sectionId(item, testID);
     if (item.section === 'list') onOpenList?.(item.id);
     else if (item.section === 'requests') onOpenRequest(item.request);
@@ -245,14 +324,67 @@ export function AttentionList({
     else if (item.section === 'margins') setPricing(item.margin);
     else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
     else if (item.section === 'recurring') setDueOpen(item.due);
+    else if (item.section === 'handover' || item.section === 'handoverMissing')
+      setHanded(item.entry);
     else if (item.section === 'thr') onOpenPay?.(item.thr.userId);
-    else if (item.section === 'claimSoon') onOpenReturns?.();
-    else if (item.section === 'unanswered') onOpenReturns?.(item.waiting.id);
+    else if (item.section === 'claimSoon') onOpenReturns?.({ claimsOf: item.claim.key });
+    else if (item.section === 'unanswered') onOpenReturns?.({ returnId: item.waiting.id });
     else {
       setZoomed(false);
-      setOpened({ section, row: item.flagged });
+      setOpened({
+        section,
+        why: tn(ATTENTION_SECTION_COPY[item.section].title),
+        row: item.flagged,
+      });
     }
   };
+
+  const read = query.status === 'ready' ? query.data : null;
+  const groups = read === null ? [] : rankedKinds(attentionGroups(read, readAt));
+  const lists = read === null ? [] : attentionLists(read, refused);
+  // On a store visit the owner's decisions open; the rest stay with the store's devices.
+  const opens = lists.filter((list) => !visiting || VISIT_DECIDES.has(list.id));
+  const bands = rankedAttention(groups, opens);
+  const total = bands.reduce((sum, band) => sum + band.rows.length, 0);
+  // The kind picked, or all of them once it has emptied.
+  const picked = groups.find((group) => group.section === kind) ?? null;
+  // A search reads the kind picked, or every kind, and shows only what it found.
+  const synonyms = useShopSynonyms();
+  const wanted = useSettledValue(text.trim());
+  const searching = text.trim() !== '' && wanted !== '';
+  const readable: readonly RankedRow[] = picked?.items ?? bands.flatMap((band) => band.rows);
+  const found = <Row extends RankedRow>(rows: readonly Row[]): readonly Row[] =>
+    searching
+      ? viewRows(rows, everyRow(tableView({}, { text: wanted })), RANKED_SEARCH, synonyms).rows
+      : rows;
+  const shownRows = found(readable);
+  // Flagged records of the kind picked, among the rows in view: nothing out of sight is marked.
+  const flagged =
+    picked === null ? [] : shownRows.flatMap((item) => (isFlagged(item) ? [item.flagged] : []));
+  const ticking = useListTicking(
+    {
+      ticked: ticks.ids,
+      onTickedChange: ticks.set,
+      refused: checkAll.bulk.refused,
+      onClearRefused: checkAll.bulk.clear,
+    },
+    {
+      enabled: flagged.length > 0 && !check.runner.busy,
+      rows: flagged,
+      scope: picked?.section ?? 'all',
+      idOf: (row) => row.conflictId,
+      nameOf: (row) => row.label,
+    },
+  );
+  const tickedRows = flagged.filter((row) => ticks.ids.has(row.conflictId));
+  const pickedSection =
+    picked === null ? '' : `${testID}.${ATTENTION_SECTION_COPY[picked.section].id}s`;
+  useEffect(() => {
+    if (openId === undefined || read === null) return;
+    const item = askedItem(read, readAt, openId);
+    if (item !== undefined) open(item);
+    // Looked up again each time the list is read; the handlers of that moment open it.
+  }, [openId, read]);
 
   /** What opens a row, or nothing while a step is being saved or where its place is not open. */
   const opener = (item: RankedRow): (() => void) | undefined =>
@@ -268,6 +400,48 @@ export function AttentionList({
       ? undefined
       : () => open(item);
 
+  /** A row among other kinds, named by its own. */
+  const rankedRow = (row: RankedRow): React.JSX.Element =>
+    row.section === 'list' ? (
+      <CountRow
+        key={row.id}
+        label={row.line.what}
+        count={row.counted}
+        onPress={opener(row)}
+        testID={`${testID}.list.${row.id}`}
+      />
+    ) : (
+      <AttentionRow
+        key={rankedRowId(row)}
+        kind={kindTitle(row)}
+        line={row.line}
+        freshId={isFlagged(row) ? row.flagged.conflictId : row.id}
+        onPress={opener(row)}
+        testID={rowId(row, testID)}
+      />
+    );
+
+  if (settling !== null) {
+    return (
+      // A step of its own, as every other flow.
+      <MoneyRuntimeProvider runtime={settleRuntime}>
+        <ShellTabsProvider tabs={null}>
+          <SettleDepositStep
+            chrome={chrome}
+            entry={settling}
+            accounts={[]}
+            onBack={() => setSettling(null)}
+            onDone={(note) => {
+              setSettling(null);
+              settleNote.say(note);
+              setReloadNonce((n) => n + 1);
+            }}
+            testID={`${testID}.handover.settling`}
+          />
+        </ShellTabsProvider>
+      </MoneyRuntimeProvider>
+    );
+  }
   if (picking !== null) {
     return (
       // A step of its own, so the place tabs make way as they do in every other flow.
@@ -293,6 +467,24 @@ export function AttentionList({
       banner={chrome.banner}
       // Requests, flagged records and the counts can outgrow the screen at a large font.
       scrollable
+      pageScroll={pageScroll}
+      bottomAction={
+        !ticking.selecting ? undefined : (
+          <BulkBar
+            countLabel={t('core.bulk.selected', { count: tickedRows.length })}
+            clearLabel={t('core.bulk.clear')}
+            onClear={ticking.clear}
+            testID={`${testID}.bulk`}
+          >
+            <Button
+              label={tn('repair.attention.countChanges.check')}
+              onPress={() => setAskingAll({ section: pickedSection, rows: tickedRows })}
+              busy={checkAll.bulk.busy}
+              testID={`${testID}.bulk.check`}
+            />
+          </BulkBar>
+        )
+      }
       overlay={
         declining !== null ? (
           // Turning them down cannot be taken back: the records never reach the store's data.
@@ -370,6 +562,21 @@ export function AttentionList({
             onCancel={() => setSkipping(null)}
             testID={`${testID}.recurringCost.skipAsk`}
           />
+        ) : handed !== null ? (
+          <HandoverSheet
+            entry={handed}
+            onAnswer={(outcome) => {
+              const entry = handed;
+              setHanded(null);
+              handover.answer(entry, outcome);
+            }}
+            onSettle={() => {
+              setSettling(handed);
+              setHanded(null);
+            }}
+            onClose={() => setHanded(null)}
+            testID={`${testID}.handover.open`}
+          />
         ) : dueOpen !== null ? (
           <RecurringSheet
             due={dueOpen}
@@ -400,12 +607,11 @@ export function AttentionList({
               count: askingAll.rows.length,
             })}
             message={tn('repair.attention.countChanges.checkAllBody')}
-            confirmLabel={tn('repair.attention.countChanges.checkAll')}
+            confirmLabel={tn('repair.attention.countChanges.check')}
             tone="primary"
             onConfirm={() => {
               const asked = askingAll;
               setAskingAll(null);
-              setRefusedIn(asked.section);
               checkAll.markAll(asked.rows);
             }}
             cancelLabel={t('core.action.back')}
@@ -507,7 +713,7 @@ export function AttentionList({
           />
         ) : (
           <Sheet
-            title={opened.row.line.what}
+            title={opened.why}
             closeLabel={t('core.action.close')}
             onClose={() => setOpened(null)}
             footer={
@@ -543,6 +749,15 @@ export function AttentionList({
                         if (userId !== undefined) onOpenPay(userId);
                       }
                 }
+                openEntry={
+                  onOpenEntry === undefined || opened.row.kasEntry === undefined
+                    ? null
+                    : () => {
+                        const entry = opened.row.kasEntry;
+                        setOpened(null);
+                        if (entry !== undefined) onOpenEntry(entry);
+                      }
+                }
                 openReport={
                   onOpenReport === undefined || opened.row.report === undefined
                     ? null
@@ -559,6 +774,17 @@ export function AttentionList({
                         const ticketId = opened.row.ticketId;
                         setOpened(null);
                         if (ticketId !== undefined) onOpenTicket(ticketId);
+                      }
+                }
+                openRecord={
+                  visiting || recordOpened === null
+                    ? null
+                    : {
+                        label: recordOpened.label,
+                        open: () => {
+                          setOpened(null);
+                          recordOpened.open();
+                        },
                       }
                 }
                 openLeads={recordFirst}
@@ -606,6 +832,19 @@ export function AttentionList({
             waiting.length === 0 &&
             !setupShown
           ) {
+            // Its first syncs fail: said in words, with the way to what stopped them.
+            if (arriving && stalled) {
+              return (
+                <EmptyState
+                  title={t('sync.firstSync.stalled')}
+                  hint={t('sync.firstSync.stalledHint')}
+                  createLabel={t('sync.status.screenTitle')}
+                  onCreate={onOpenSyncStatus}
+                  ctaVariant="secondary"
+                  testID={`${testID}.stalled`}
+                />
+              );
+            }
             // A new phone's first sync is still bringing the store's records: not news yet.
             if (arriving) return <LoadingState variant="spinner" testID={`${testID}.arriving`} />;
             // Nor before the prices are looked at.
@@ -621,20 +860,9 @@ export function AttentionList({
                 </QueryView>
               );
             }
-            return (
-              <EmptyState
-                title={tn('repair.attention.empty')}
-                hint={tn('repair.attention.emptyHint')}
-                testID={`${testID}.empty`}
-              />
-            );
+            return <EmptyState title={tn('repair.attention.empty')} testID={`${testID}.empty`} />;
           }
-          const groups = rankedKinds(attentionGroups(attention, readAt));
-          const lists = attentionLists(attention, refused);
-          // On a store visit the owner's decisions open; the rest stay with the store's devices.
-          const opens = lists.filter((list) => !visiting || VISIT_DECIDES.has(list.id));
           const atStore = lists.filter((list) => visiting && !VISIT_DECIDES.has(list.id));
-          const bands = rankedAttention(groups, opens);
           // Work that waits stays in reach under the first steps.
           const setupRows =
             bands.length === 0 || expanded.has('setup')
@@ -645,26 +873,29 @@ export function AttentionList({
           const asked = leading !== undefined;
           const setupSection = !setupShown ? null : (
             <Section first={!asked} title={tn('repair.setup.title')} testID={`${testID}.setup`}>
-              <StoreSetupRows steps={setupRows} onOpen={setup.onOpen} testID={`${testID}.setup`} />
+              <StoreSetupRows
+                steps={setupRows}
+                limitRoles={limitRoles}
+                onOpen={setup.onOpen}
+                testID={`${testID}.setup`}
+              />
               {setupRows.length === setupSteps.length ? null : (
                 <View style={styles.sectionActions}>
                   <TextButton
                     label={tn('repair.attention.seeAll', { count: setupSteps.length })}
-                    onPress={() => setExpanded((open) => new Set(open).add('setup'))}
+                    onPress={() => setExpanded(new Set(expanded).add('setup'))}
                     testID={`${testID}.setup.seeAll`}
                   />
                 </View>
               )}
             </Section>
           );
-          const alone = heldEmpty && waiting.length === 0 && (asked || !setupShown);
-          // The kind picked, or all of them once it has emptied.
-          const picked = groups.find((group) => group.section === kind) ?? null;
-          const total = bands.reduce((sum, band) => sum + band.rows.length, 0);
+          const alone = searching || (heldEmpty && waiting.length === 0 && (asked || !setupShown));
           // One kind and nothing else needs no choice, unless its rows can be marked together there.
           const picks =
             groups.length > 1 ||
             groups.some((group) => group.items.length > 1 && group.items.some(isFlagged));
+          const searches = total >= SEARCH_FROM || text !== '';
           return (
             <>
               <ActionErrorBanner
@@ -677,8 +908,8 @@ export function AttentionList({
                 onDismiss={answers.runner.clearError}
                 testID={`${testID}.margins.error`}
               />
-              {asked ? null : setupSection}
-              {waiting.length === 0 || browsers === undefined ? null : (
+              {asked || searching ? null : setupSection}
+              {searching || waiting.length === 0 || browsers === undefined ? null : (
                 <Section
                   first={asked || !setupShown}
                   title={t('auth.devices.attentionSection')}
@@ -698,7 +929,7 @@ export function AttentionList({
                   </Rows>
                 </Section>
               )}
-              {heldEmpty ? null : (
+              {searching || heldEmpty ? null : (
                 <Section
                   first={waiting.length === 0 && (asked || !setupShown)}
                   title={tn('repair.attention.heldWork.title')}
@@ -737,15 +968,31 @@ export function AttentionList({
                   </Rows>
                 </Section>
               )}
+              {!searches ? null : (
+                <View style={[styles.search, alone ? null : styles.kindsUnder]}>
+                  <SearchField
+                    value={text}
+                    onChangeText={setText}
+                    placeholder={tn('repair.attention.search')}
+                    accessibilityLabel={t('core.action.search')}
+                    clearLabel={t('core.action.clearSearch')}
+                    testID={`${testID}.search`}
+                  />
+                </View>
+              )}
               {!picks ? null : (
-                <View style={[styles.kinds, alone ? null : styles.kindsUnder]}>
+                <View style={[styles.kinds, alone || searches ? null : styles.kindsUnder]}>
                   <SegmentedControl
                     options={[
-                      { value: 'all', label: tn('repair.attention.all'), count: total },
+                      {
+                        value: 'all',
+                        label: tn('repair.attention.all'),
+                        count: found(bands.flatMap((band) => band.rows)).length,
+                      },
                       ...groups.map((group) => ({
                         value: group.section,
                         label: tn(ATTENTION_SECTION_COPY[group.section].title),
-                        count: group.items.length,
+                        count: found(group.items).length,
                       })),
                     ]}
                     value={picked?.section ?? 'all'}
@@ -757,101 +1004,85 @@ export function AttentionList({
                   />
                 </View>
               )}
-              {picked === null
-                ? bands.map(({ band, rows }, n) => {
-                    const section = `${testID}.band.${band}`;
-                    const shown = expanded.has(section) ? rows : rows.slice(0, BAND_ROWS[band]);
-                    return (
-                      <Fragment key={band}>
-                        <Section
-                          first={n === 0 && (alone || picks)}
-                          title={tn(ATTENTION_BAND_TITLE[band])}
-                          count={rows.length}
-                          testID={section}
-                        >
-                          <Rows style={bleedMargins(bleed)}>
-                            {shown.map((row) =>
-                              row.section === 'list' ? (
-                                <CountRow
-                                  key={row.id}
-                                  label={row.line.what}
-                                  count={row.counted}
-                                  onPress={opener(row)}
-                                  testID={`${testID}.list.${row.id}`}
-                                />
-                              ) : (
-                                <AttentionRow
-                                  key={`${row.section}.${row.id}`}
-                                  kind={tn(ATTENTION_SECTION_COPY[row.section].title)}
-                                  line={row.line}
-                                  freshId={isFlagged(row) ? row.flagged.conflictId : row.id}
-                                  onPress={opener(row)}
-                                  testID={rowId(row, testID)}
-                                />
-                              ),
-                            )}
-                          </Rows>
-                          {shown.length === rows.length ? null : (
-                            <View style={styles.sectionActions}>
-                              <TextButton
-                                label={tn('repair.attention.seeAll', { count: rows.length })}
-                                onPress={() => setExpanded((was) => new Set(was).add(section))}
-                                testID={`${section}.seeAll`}
-                              />
-                            </View>
-                          )}
-                        </Section>
-                        {band === leading ? setupSection : null}
-                      </Fragment>
-                    );
-                  })
-                : [picked].map((group) => {
-                    const section = `${testID}.${ATTENTION_SECTION_COPY[group.section].id}s`;
-                    const flagged = group.items.flatMap((item) =>
-                      isFlagged(item) ? [item.flagged] : [],
-                    );
-                    return (
-                      <View key={group.section} style={styles.kind} testID={section}>
-                        {checkAll.bulk.refused.length === 0 || refusedIn !== section ? null : (
-                          <Banner
-                            variant="danger"
-                            message={refusedMessage(checkAll.bulk.refused)}
-                            actionLabel={t('core.action.close')}
-                            onAction={checkAll.bulk.clear}
-                            testID={`${section}.refused`}
-                          />
-                        )}
-                        <Rows style={bleedMargins(bleed)}>
-                          {group.items.map((item) => (
-                            <AttentionRow
-                              key={item.id}
-                              line={item.line}
-                              freshId={isFlagged(item) ? item.flagged.conflictId : item.id}
-                              onPress={opener(item)}
-                              testID={rowId(item, testID)}
-                            />
-                          ))}
-                        </Rows>
-                        {flagged.length < 2 ? null : (
+              {searching && shownRows.length === 0 ? (
+                <EmptyState title={t('core.status.noMatches')} testID={`${testID}.noMatches`} />
+              ) : picked === null && searching ? (
+                <Rows style={bleedMargins(bleed)}>{shownRows.map(rankedRow)}</Rows>
+              ) : picked === null ? (
+                bands.map(({ band, rows }, n) => {
+                  const section = `${testID}.band.${band}`;
+                  const shown = expanded.has(section) ? rows : rows.slice(0, BAND_ROWS[band]);
+                  return (
+                    <Fragment key={band}>
+                      <Section
+                        first={n === 0 && (alone || picks)}
+                        title={tn(ATTENTION_BAND_TITLE[band])}
+                        count={rows.length}
+                        testID={section}
+                      >
+                        <Rows style={bleedMargins(bleed)}>{shown.map(rankedRow)}</Rows>
+                        {shown.length === rows.length ? null : (
                           <View style={styles.sectionActions}>
-                            <View style={styles.end}>
-                              <TextButton
-                                label={tn('repair.attention.countChanges.checkAll')}
-                                accessibilityLabel={tn(
-                                  'repair.attention.countChanges.checkAllAsk',
-                                  { count: flagged.length },
-                                )}
-                                onPress={() => setAskingAll({ section, rows: flagged })}
-                                disabled={check.runner.busy || checkAll.bulk.busy}
-                                testID={`${section}.checkAll`}
-                              />
-                            </View>
+                            <TextButton
+                              label={tn('repair.attention.seeAll', { count: rows.length })}
+                              onPress={() => setExpanded(new Set(expanded).add(section))}
+                              testID={`${section}.seeAll`}
+                            />
                           </View>
                         )}
+                      </Section>
+                      {band === leading ? setupSection : null}
+                    </Fragment>
+                  );
+                })
+              ) : (
+                <View style={styles.kind} testID={pickedSection}>
+                  {checkAll.bulk.refused.length === 0 ? null : (
+                    <Banner
+                      variant="danger"
+                      message={refusedMessage(checkAll.bulk.refused)}
+                      actionLabel={t('core.action.close')}
+                      onAction={checkAll.bulk.clear}
+                      testID={`${pickedSection}.refused`}
+                    />
+                  )}
+                  <Rows style={bleedMargins(bleed)}>
+                    {shownRows.map((item) =>
+                      item.section === 'list' ? null : (
+                        <AttentionRow
+                          key={rankedRowId(item)}
+                          line={item.line}
+                          freshId={isFlagged(item) ? item.flagged.conflictId : item.id}
+                          onPress={opener(item)}
+                          {...(isFlagged(item)
+                            ? {
+                                tick: ticking.tickOf(item.flagged.conflictId),
+                                onTick: () => ticking.toggle(item.flagged.conflictId),
+                              }
+                            : {})}
+                          testID={rowId(item, testID)}
+                        />
+                      ),
+                    )}
+                  </Rows>
+                  {flagged.length < 2 || ticking.selecting ? null : (
+                    <View style={styles.sectionActions}>
+                      <View style={styles.end}>
+                        <TextButton
+                          label={tn('repair.attention.countChanges.checkAll')}
+                          accessibilityLabel={tn('repair.attention.countChanges.checkAllAsk', {
+                            count: flagged.length,
+                          })}
+                          onPress={() => setAskingAll({ section: pickedSection, rows: flagged })}
+                          disabled={check.runner.busy || checkAll.bulk.busy}
+                          testID={`${pickedSection}.checkAll`}
+                        />
                       </View>
-                    );
-                  })}
-              {atStore.length === 0 ? null : (
+                    </View>
+                  )}
+                </View>
+              )}
+              {searching || atStore.length === 0 ? null : (
                 // Worked on with hands at that store: said once, the rows muted and counted only.
                 <Section
                   first={bands.length === 0 && alone}
@@ -917,6 +1148,8 @@ function AttentionRow({
   line,
   freshId,
   onPress,
+  tick = null,
+  onTick,
   testID,
 }: {
   /** Which kind of record it is, where rows of several kinds stand together. */
@@ -924,27 +1157,40 @@ function AttentionRow({
   readonly line: AttentionLine;
   readonly freshId: string;
   readonly onPress: (() => void) | undefined;
+  /** Ticked for a step on several rows; null where that is not offered. */
+  readonly tick?: RowTick | undefined;
+  readonly onTick?: (() => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   const bleed = useBleed();
   return (
     <CoachedPressable
       testID={testID}
-      accessibilityRole="button"
       accessibilityLabel={[kind ?? null, line.what, line.value, line.on, line.note, line.meta]
         .filter((part) => part !== null)
         .join(', ')}
-      onPress={onPress}
+      {...(onTick === undefined
+        ? { accessibilityRole: 'button' as const, onPress }
+        : tickPressProps(tick, line.what, onTick, () => onPress?.(), false))}
       android_ripple={{ color: color.surfaceAlt }}
       style={({ pressed }) => [
         styles.row,
         bleedPadding(bleed),
-        { backgroundColor: pressed ? color.surfaceAlt : color.surface },
+        {
+          backgroundColor: pressed
+            ? color.surfaceAlt
+            : tick === 'on'
+              ? color.infoBg
+              : color.surface,
+        },
       ]}
     >
       <FreshGlow id={freshId} testID={`${testID}.fresh`} />
-      {kind === undefined ? null : <Text style={styles.meta}>{kind}</Text>}
-      <LineText line={line} testID={testID} />
+      <TickMark tick={tick} testID={`${testID}.tick`} />
+      <View style={styles.rowBody}>
+        {kind === undefined ? null : <Text style={styles.meta}>{kind}</Text>}
+        <LineText line={line} testID={testID} />
+      </View>
     </CoachedPressable>
   );
 }
@@ -972,7 +1218,6 @@ function LineText({
             styles.what,
             line.what.length > LONG_NAME ? styles.whatLong : null,
             line.tone === 'warning' ? styles.warning : null,
-            line.tone === 'struck' ? styles.struck : null,
           ]}
         >
           {line.what}
@@ -1037,7 +1282,7 @@ function HeldDetail({
 }
 
 /**
- * A flagged record opened: its value, what it is on and why, then the facts the row has no room
+ * A flagged record opened, under why it waits: what it is, its value, what it is on and why, then the facts the row has no room
  * for (when it was made against when it came in, or the count against what it should have been),
  * before it is marked checked.
  */
@@ -1061,7 +1306,12 @@ function FlaggedDetail({
   return (
     <View style={styles.detail}>
       <View style={styles.detailLines}>
-        {line.value === null ? null : <Text style={styles.detailValue}>{line.value}</Text>}
+        <Text style={styles.part}>{line.what}</Text>
+        {line.value === null ? null : (
+          <Text style={[styles.detailValue, line.tone === 'struck' ? styles.struck : null]}>
+            {line.value}
+          </Text>
+        )}
         {line.on === null ? null : <Text style={styles.on}>{line.on}</Text>}
         {line.note === null ? null : (
           <Text style={[styles.note, line.noteWarns === true && styles.noteWarns]}>
@@ -1179,6 +1429,8 @@ function FlaggedActions({
   check,
   openOrder,
   openPay,
+  openEntry,
+  openRecord,
   openReport,
   openTicket,
   openLeads,
@@ -1188,6 +1440,8 @@ function FlaggedActions({
   readonly openLeads: boolean;
   readonly openOrder: (() => void) | null;
   readonly openPay: (() => void) | null;
+  readonly openEntry: (() => void) | null;
+  readonly openRecord: { readonly label: string; readonly open: () => void } | null;
   readonly openReport: (() => void) | null;
   readonly openTicket: (() => void) | null;
   readonly testID: string;
@@ -1199,13 +1453,17 @@ function FlaggedActions({
         ? { label: tn('repair.attention.orderOver.open'), onPress: openOrder, id: 'openOrder' }
         : openPay !== null
           ? { label: tn('repair.attention.openPay'), onPress: openPay, id: 'openPay' }
-          : openReport !== null
-            ? {
-                label: tn('repair.attention.oftenFaulty.open'),
-                onPress: openReport,
-                id: 'openReport',
-              }
-            : null;
+          : openEntry !== null
+            ? { label: tn('repair.attention.openEntry'), onPress: openEntry, id: 'openEntry' }
+            : openReport !== null
+              ? {
+                  label: tn('repair.attention.oftenFaulty.open'),
+                  onPress: openReport,
+                  id: 'openReport',
+                }
+              : openRecord !== null
+                ? { label: openRecord.label, onPress: openRecord.open, id: 'openRecord' }
+                : null;
   if (open === null) return check;
   const opens = (
     <Button
@@ -1293,6 +1551,8 @@ function CountRow({
  * requests do not push the largest loss off the first screens.
  */
 const BAND_ROWS: Readonly<Record<AttentionBand, number>> = { waiting: 3, loss: 5, other: 5 };
+/** From this many rows a search saves scrolling. */
+const SEARCH_FROM = 6;
 /** The steps of "Siapkan toko" shown while requests or records wait under them. */
 const SETUP_ROWS = 3;
 
@@ -1351,7 +1611,62 @@ function RecurringSheet({
         <Fact label={tm('money.recurring.amount')} value={copy.amount} />
         <Fact label={tm('money.recurring.dueLabel')} value={copy.dueDate} />
       </FactGrid>
-      <Text style={styles.recurringHint}>{tm('money.recurring.recordHint')}</Text>
+    </Sheet>
+  );
+}
+
+/**
+ * Cash someone handed to the owner: how much, from whom and when, with the owner's answer. One
+ * already answered "Belum" can still come, or be settled.
+ */
+function HandoverSheet({
+  entry,
+  onAnswer,
+  onSettle,
+  onClose,
+  testID,
+}: {
+  readonly entry: MoneyEntryRow;
+  readonly onAnswer: (outcome: PaymentCheckOutcome) => void;
+  readonly onSettle: () => void;
+  readonly onClose: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const copy = handoverCopy(entry);
+  return (
+    <Sheet
+      title={copy.title}
+      subtitle={copy.status}
+      closeLabel={t('core.action.close')}
+      onClose={onClose}
+      footer={
+        <ButtonRow>
+          {copy.settles ? (
+            <Button
+              label={tm('money.handover.settle')}
+              variant="secondary"
+              onPress={onSettle}
+              testID={`${testID}.settle`}
+            />
+          ) : null}
+          {handoverAnswers(entry).map((outcome) => (
+            <Button
+              key={outcome}
+              label={tm(HANDOVER_ANSWER_KEY[outcome])}
+              variant={outcome === 'matched' ? 'primary' : 'secondary'}
+              onPress={() => onAnswer(outcome)}
+              testID={`${testID}.${outcome}`}
+            />
+          ))}
+        </ButtonRow>
+      }
+      testID={testID}
+    >
+      <FactGrid>
+        {copy.facts.map((fact) => (
+          <Fact key={fact.label} label={fact.label} value={fact.value} />
+        ))}
+      </FactGrid>
     </Sheet>
   );
 }
@@ -1362,15 +1677,16 @@ const LONG_NAME = 20;
 const styles = StyleSheet.create({
   skip: { alignItems: 'center' },
   kinds: { marginBottom: space.md },
+  search: { marginBottom: space.md },
   kindsUnder: { marginTop: space.lg },
   kind: { paddingTop: space.sm },
-  recurringHint: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
   placeSections: { paddingTop: space.md, paddingBottom: space.md },
   row: {
+    flexDirection: 'row',
     minHeight: touch.rowMin,
     paddingVertical: space.md,
-    gap: space.xs,
   },
+  rowBody: { flex: 1, gap: space.xs },
   first: {
     flexDirection: 'row',
     flexWrap: 'wrap',

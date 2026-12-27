@@ -3,6 +3,8 @@
 // lives. The screens only draw the groups; which sources run is the app's choice, by the places shown.
 import { useEffect, useRef, useState } from 'react';
 
+import { plainNumber } from '../shared/record-number.js';
+
 /** One thing found: the record it opens (by kind and id) and its lines. */
 export interface SearchHit {
   /** The record kind the app opens it by ("repair.ticket", "sales.sale", ...). */
@@ -21,6 +23,20 @@ export interface SearchSource {
   readonly key: string;
   readonly title: string;
   readonly find: (text: string) => Promise<readonly SearchHit[]>;
+}
+
+/**
+ * A search by a record's number, whole or in part ("0012"): `find` gets it as `plainNumber` writes
+ * it. Words, and names with a space in them, are never asked of it.
+ */
+export function byNumber(
+  find: (typed: string) => Promise<readonly SearchHit[]>,
+): SearchSource['find'] {
+  return (text) => {
+    const typed = plainNumber(text);
+    const number = typed.length >= EVERYWHERE_MIN && /\d/.test(typed) && !/\s/.test(text.trim());
+    return number ? find(typed) : Promise.resolve([]);
+  };
 }
 
 export interface SearchGroup {

@@ -15,11 +15,13 @@ import {
   InMemorySyncCoalescer,
   NO_LIVE_CONNECTIONS,
   scheduleApprovalPush,
+  sendApprovalAnswered,
   sendApprovalRequested,
   sendDueApprovalPushes,
   sendSummaryReady,
   type PushDeliveryDeps,
 } from '../../../src/push/fanout.js';
+import { ChatPacer } from '../../../src/push/chat-pace.js';
 import { validateComposedPush } from '../../../src/push/payload.js';
 import { FakePushPort } from '../../../src/push/port.js';
 import type { ReceiptScheduler } from '../../../src/push/receipts.js';
@@ -52,6 +54,7 @@ function deps(): PushDeliveryDeps {
     pushPort: port,
     liveConnections: NO_LIVE_CONNECTIONS,
     coalescer: new InMemorySyncCoalescer(),
+    chatPacer: new ChatPacer(),
     receiptScheduler: scheduler,
     now: () => h.clock.now(),
   };
@@ -576,9 +579,40 @@ test('a request whose send failed is told by a later sweep once its claim lapses
   await sendDueApprovalPushes(sweepAt(now + APPROVAL_PUSH_LEASE_MS - 1));
   expect(port.allSent).toHaveLength(0);
 
+  // A push service that cannot be reached answers with error tickets, not a throw.
+  port.ticketErrors.set(tOwner, 'RequestFailed');
   await sendDueApprovalPushes(sweepAt(now + APPROVAL_PUSH_LEASE_MS));
-  expect(port.allSent.map((m) => m.to)).toEqual([tOwner]);
-  await sendDueApprovalPushes(sweepAt(now + 3 * APPROVAL_PUSH_LEASE_MS));
+  expect(port.allSent).toHaveLength(1);
+  port.ticketErrors.delete(tOwner);
+
+  await sendDueApprovalPushes(sweepAt(now + 2 * APPROVAL_PUSH_LEASE_MS));
+  expect(port.allSent.map((m) => m.to)).toEqual([tOwner, tOwner]);
+  await sendDueApprovalPushes(sweepAt(now + 5 * APPROVAL_PUSH_LEASE_MS));
+  expect(port.allSent).toHaveLength(2);
+});
+
+test('an approval push the service will never deliver is tried once', async () => {
+  const asker = await h.seedDevice('ap8-asker');
+  const at = { tenantId: asker.tenantId, storeId: asker.storeId };
+  const owner = await h.seedDeviceInTenant('ap8-owner', at);
+  await h.grantPermissions({ ...at, userId: owner.userId }, [PAY_PERMISSION.advances]);
+  await personal(owner);
+  const tOwner = await token(owner);
+  const now = h.clock.now();
+  const request = await askKasbon(asker, {
+    seed: 'ap8-req',
+    asker: asker.userId,
+    employee: owner.userId,
+    amount: 50_000,
+  });
+  await took(asker, request, now - APPROVAL_PUSH_DELAY_MS - 1);
+  const sweepAt = (time: number) => ({
+    authDirectory: { findEveningTenants: () => Promise.resolve([asker.tenantId]) },
+    pushDelivery: { ...deps(), now: () => time },
+  });
+  port.ticketErrors.set(tOwner, 'InvalidCredentials');
+  await sendDueApprovalPushes(sweepAt(now));
+  await sendDueApprovalPushes(sweepAt(now + APPROVAL_PUSH_LEASE_MS));
   expect(port.allSent).toHaveLength(1);
 });
 
@@ -603,4 +637,77 @@ test('an owner who signed out of a shared phone is not told the evening summary 
   await sendSummaryReady(deps(), { tenantId: owner.tenantId, day: '2026-12-08' });
 
   expect(sentTokens()).toEqual([tOwner, tCounter].sort());
+});
+
+test('an answer is told to whoever asked, on their own phone wherever it is kept', async () => {
+  const asker = await h.seedDevice('an-asker');
+  const at = { tenantId: asker.tenantId, storeId: asker.storeId };
+  const owner = await h.seedDeviceInTenant('an-owner', at);
+  const colleague = await h.seedDeviceInTenant('an-colleague', at);
+  const { tenantId } = asker;
+  await h.db
+    .insertInto('userStores')
+    .values({ tenantId, userId: asker.userId, storeId: asker.storeId! })
+    .execute();
+  for (const device of [asker, owner, colleague]) await personal(device);
+  // Their own phone is kept at the other store they work at.
+  const otherStore = await h.seedStore(tenantId, 'an-other');
+  await h.db
+    .updateTable('devices')
+    .set({ storeId: otherStore })
+    .where('id', '=', asker.deviceId)
+    .execute();
+  const tAsker = await token(asker);
+  await token(owner);
+  await token(colleague);
+  const requestId = await askKasbon(asker, {
+    seed: 'told-answer',
+    asker: asker.userId,
+    employee: colleague.userId,
+    amount: 500_000,
+  });
+
+  // Nothing to tell while it waits.
+  await sendApprovalAnswered(deps(), { tenantId, requestId });
+  expect(port.allSent).toEqual([]);
+
+  await h.db
+    .updateTable('approvalRequests')
+    .set({ status: 'rejected', decidedBy: owner.userId, decidedAt: h.clock.now(), note: 'Nanti' })
+    .where('id', '=', requestId)
+    .execute();
+  await sendApprovalAnswered(deps(), { tenantId, requestId });
+  expect(sentTokens()).toEqual([tAsker]);
+  const { push } = port.allSent[0]!;
+  expect(validateComposedPush(push).success).toBe(true);
+  expect(push).toMatchObject({
+    data: {
+      category: 'approval',
+      route: 'answers',
+      params: { requestId, storeId: asker.storeId },
+    },
+    title: 'Permintaan Anda sudah dijawab',
+    channelId: 'bolusi.approval',
+  });
+  expect(JSON.stringify(push)).not.toContain('Nanti');
+});
+
+test('someone who no longer works at the store is not told', async () => {
+  const asker = await h.seedDevice('an-left');
+  const { tenantId } = asker;
+  await personal(asker);
+  await token(asker);
+  const requestId = await askKasbon(asker, {
+    seed: 'told-left',
+    asker: asker.userId,
+    employee: asker.userId,
+    amount: 500_000,
+  });
+  await h.db
+    .updateTable('approvalRequests')
+    .set({ status: 'approved', decidedBy: detUuid('an-someone'), decidedAt: h.clock.now() })
+    .where('id', '=', requestId)
+    .execute();
+  await sendApprovalAnswered(deps(), { tenantId, requestId });
+  expect(port.allSent).toEqual([]);
 });

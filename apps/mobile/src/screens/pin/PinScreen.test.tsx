@@ -65,7 +65,6 @@ function renderPin(over: { row: PinAttemptRow | null; now?: number }) {
       onSwitchUser={vi.fn()}
       syncChip="synced"
       pendingCount={0}
-      onOpenSync={vi.fn()}
     />,
   );
 }
@@ -149,7 +148,6 @@ describe("the pending chip announces THIS screen's unsent-op count (task 144 rev
         onSwitchUser={vi.fn()}
         syncChip="pending"
         pendingCount={pendingCount}
-        onOpenSync={vi.fn()}
       />,
     );
     return screen.get('ui.syncChip').props['accessibilityLabel'];

@@ -29,6 +29,7 @@ import {
   transferSentApplier,
   transferSettledApplier,
 } from './applier.js';
+import { TRANSFER_DAMAGE_OPERATIONS } from './damage.js';
 import {
   transferArrivalVoidedRule,
   transferCancelledRule,
@@ -64,6 +65,8 @@ export const transferSentPayload = z
       .min(1)
       .max(MAX_TRANSFER_LINES)
       .refine(onePerPart, { message: 'a part twice' }),
+    /** Broken parts sent back to a Gudang: from Rusak into its Rusak. */
+    place: z.literal('rusak').optional(),
     /** The transfers this one was sent in place of, which must be back first (Tanya AI). */
     replaces: z.array(zUuidV7).min(1).max(AI_DRAFT_MAX_REPLACED).optional(),
   })
@@ -81,6 +84,8 @@ export const transferReceivedPayload = z
     /** The sending store, so it sees what arrived. */
     fromStoreId: zUuidV7,
     note: zOptionalPayloadText(MAX_TRANSFER_NOTE),
+    /** Written by the server: broken pieces the sending owner decided this store pays for. */
+    settlementId: zUuidV7.optional(),
     lines: zQtyLines,
   })
   .strict();
@@ -141,8 +146,11 @@ function field<K extends string>(key: K) {
 export const TRANSFER_OPERATIONS: Readonly<
   Record<string, OperationDeclaration<InventoryDatabase>>
 > = {
+  ...TRANSFER_DAMAGE_OPERATIONS,
   [INVENTORY_OP.transferSent]: {
-    schemaVersion: 1,
+    // v2: may be of Rusak pieces, which a v1 app would read as usable stock.
+    schemaVersion: 2,
+    payloadByVersion: { 1: transferSentPayload },
     payload: transferSentPayload,
     otherStore: field('toStoreId'),
     reversal: 'Withdrawn by inventory.transfer_cancelled while nothing has arrived.',
@@ -153,7 +161,9 @@ export const TRANSFER_OPERATIONS: Readonly<
     entityType: INVENTORY_TRANSFER_ENTITY,
   },
   [INVENTORY_OP.transferReceived]: {
-    schemaVersion: 1,
+    // v2: may be broken pieces charged to this store, which a v1 app would count as whole.
+    schemaVersion: 2,
+    payloadByVersion: { 1: transferReceivedPayload },
     // Closes its parts coming into stock (inventory.stock_received), and stands only with each line.
     unit: inStockUnit('transfer_arrival', payloadLines),
     payload: transferReceivedPayload,

@@ -25,7 +25,6 @@ export interface PushTicket {
   readonly receiptId?: string;
   /** Present iff `status === 'error'` — Expo's `details.error` code. */
   readonly error?: string;
-  readonly message?: string;
 }
 
 /** A delayed delivery receipt (api/04-push §8; Expo's `push/getReceipts` `data[receiptId]`). */

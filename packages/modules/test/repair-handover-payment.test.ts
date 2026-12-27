@@ -17,15 +17,17 @@ import type { DocumentMoney } from '../src/money/queries.js';
 import { refundMethods } from '../src/money/refund.js';
 import {
   amountOwed,
-  downPaymentAction,
+  downPaymentActions,
   paidLabelKey,
   repairAbilities,
   ticketBalance,
+  owedAfterPickup,
+  rowBalance,
   ticketMoneyActions,
 } from '../src/repair/flows.js';
 import { readCustomerStatus } from '../src/repair/customer-status.js';
 import { handoverSlip } from '../src/repair/print.js';
-import type { TicketDetailRow } from '../src/repair/queries.js';
+import type { TicketDetailRow, TicketSummaryRow } from '../src/repair/queries.js';
 import {
   accessoriesBack,
   openRepairHarness,
@@ -352,6 +354,89 @@ describe('a free repair', () => {
     expect(await location(h, ticketId)).toBe('returned');
   });
 
+  /** A phone repaired at Rp 0 (its software), with the list price and an owner's yes to letting it go free. */
+  async function approvedFree(harness: RepairHarness) {
+    const list = async (repairType: string, amount: number, id?: string) =>
+      (
+        (await harness.run(
+          'savePrices',
+          {
+            rows: [
+              {
+                ...(id === undefined ? {} : { priceId: id }),
+                repairType,
+                models: [{ brand: 'Samsung', model: 'Galaxy A14' }],
+                grade: null,
+                amount,
+              },
+            ],
+          },
+          harness.ownerId,
+        )) as { priceIds: string[] }
+      ).priceIds[0]!;
+    const free = () =>
+      repaired(harness, {
+        device: { brand: 'Samsung', model: 'Galaxy A14' },
+        repairTypes: ['software'],
+        quoteLines: [{ kind: 'labour', description: 'Cek dulu', amount: 0 }],
+      });
+    const software = await list('software', 200_000);
+    const ticketId = await free();
+    const { requestId } = (await harness.approvals(
+      'requestApproval',
+      { kind: 'repair.freeHandover', input: { ticketId }, reason: 'Pelanggan tetap' },
+      harness.cashierId,
+    )) as { requestId: string };
+    await harness.approvals('approveRequest', { requestId }, harness.storeOwnerId);
+    return { ticketId, software, list, free };
+  }
+
+  test('a free handover approved for one repair does not cover one added after', async () => {
+    h = await openRepairHarness(7254);
+    const { ticketId, list } = await approvedFree(h);
+    await list('waterDamage', 650_000);
+    await h.run(
+      'setRepairTypes',
+      { ticketId, repairTypes: ['software', 'waterDamage'] },
+      h.storeOwnerId,
+    );
+    await expectRefused(
+      h.run('returnDevice', handover(h, ticketId), h.cashierId),
+      'PERMISSION_DENIED',
+      'repair.refusal.freeHandoverOwnerOnly',
+    );
+    // Back to what was approved, it covers it again.
+    await h.run('setRepairTypes', { ticketId, repairTypes: ['software'] }, h.storeOwnerId);
+    await h.run('returnDevice', handover(h, ticketId), h.cashierId);
+    expect(await location(h, ticketId)).toBe('returned');
+  });
+
+  test('a price raised unheard does not undo an approved free handover', async () => {
+    h = await openRepairHarness(7255);
+    const { ticketId, software, list, free } = await approvedFree(h);
+    const heard = h.now();
+    const other = await free();
+    await list('software', 300_000, software);
+    await h.run('returnDevice', handover(h, other), h.ownerId);
+    // The same handover, of the approved servisan.
+    const op = {
+      ...(await h.ownOps()).filter((one) => one.type === 'repair.device_returned').at(-1)!,
+      entityId: ticketId,
+    };
+    const judged = (deviceSyncedAt: number) =>
+      h!
+        .checkRule(op, undefined, {
+          holdsPermission: () => Promise.resolve(false),
+          deviceSyncedAt,
+        })
+        .then(
+          () => 'accepted',
+          (e: unknown) => refusalKeyOf(e),
+        );
+    expect(await judged(heard)).toBe('accepted');
+    expect(await judged(h.now())).toBe('repair.refusal.freeHandoverOwnerOnly');
+  });
+
   test('a cancelled phone at no fee still goes home with the counter', async () => {
     h = await openRepairHarness(7252);
     const ticketId = await openTicket(h, {
@@ -527,7 +612,9 @@ describe('the DP once the phone went home', () => {
       outcome: 'repaired';
       outAt: null;
       downPayment: number;
+      paymentsReadable: boolean;
       deposit: null;
+      quoteTotal: number;
     };
     expect(ticket.downPayment).toBe(TOTAL);
     expect(paidLabelKey(ticket)).toBe('repair.price.paid');
@@ -540,7 +627,7 @@ describe('the DP once the phone went home', () => {
     const owner = repairAbilities((id) =>
       h!.runtime.commands.enforcementPoint.hasPermission(identity, id),
     );
-    expect(downPaymentAction(ticket, owner)).toBeNull();
+    expect(downPaymentActions(ticket, owner)).toEqual({ take: null, fix: null });
     // Correcting it would void the pickup payment too and turn a paid phone into a debt.
     await expectRefused(
       h.run('correctDownPayment', { ticketId, amount: 50_000, reason: 'x' }, h.storeOwnerId),
@@ -632,6 +719,32 @@ describe('money after the phone went home', () => {
   const may = (harness: RepairHarness, userId: string) => (permission: string) =>
     harness.hasPermission(userId, permission);
 
+  test('a paid servisan is no debt to a technician, who may not read what was paid', async () => {
+    h = await openRepairHarness(7609);
+    const ticketId = await repaired(h);
+    await h.run(
+      'returnDevice',
+      handover(h, ticketId, { payments: [{ account: 'cash', amount: TOTAL }] }),
+      h.cashierId,
+    );
+    const seenBy = async (userId: string) => {
+      const [listed] = (await h!.query('listTickets', { filter: { ids: [ticketId] } }, userId))
+        .rows as TicketSummaryRow[];
+      const [read] = (await h!.query('getTicket', { ticketId }, userId)).rows as TicketDetailRow[];
+      return [listed!, read!];
+    };
+    for (const row of await seenBy(h.cashierId)) {
+      expect(row).toMatchObject({ paymentsReadable: true, downPayment: TOTAL });
+      expect(ticketBalance(row)).toEqual({ kind: 'due', amount: 0 });
+    }
+    for (const row of await seenBy(h.technicianId)) {
+      expect(row).toMatchObject({ paymentsReadable: false, downPayment: null });
+      expect(ticketBalance(row)).toBeNull();
+      expect(owedAfterPickup(row)).toBe(0);
+      expect(rowBalance(row)).toBeNull();
+    }
+  });
+
   test('the counter gives back an overpayment, and the servisan reads paid in full again', async () => {
     h = await openRepairHarness(7601);
     const ticketId = await repaired(h);
@@ -650,6 +763,7 @@ describe('money after the phone went home', () => {
     expect(ticketMoneyActions(overpaid, may(h, h.cashierId))).toEqual({
       refund: 'due',
       reduce: false,
+      receive: false,
     });
     const methods = refundMethods(await documentMoney(h, ticketId), [], [], false);
     expect(methods).toMatchObject([{ account: 'cash', limit: 100_000 }]);
@@ -673,6 +787,7 @@ describe('money after the phone went home', () => {
     expect(ticketMoneyActions(settled, may(h, h.cashierId))).toEqual({
       refund: null,
       reduce: false,
+      receive: false,
     });
     expect((await h.moneyQuery('openBalances', {}, h.storeOwnerId)).rows).toEqual([]);
     await expectBalancedBooks(h);
@@ -690,11 +805,16 @@ describe('money after the phone went home', () => {
     expect(ticketMoneyActions(paid, may(h, h.ownerId))).toEqual({
       refund: 'correction',
       reduce: false,
+      receive: false,
     });
     // Money goes back through the counter's command, which an owner without it cannot run.
     const without = (permission: string) =>
       permission !== 'money.receive' && h!.hasPermission(h!.ownerId, permission);
-    expect(ticketMoneyActions(paid, without)).toEqual({ refund: null, reduce: false });
+    expect(ticketMoneyActions(paid, without)).toEqual({
+      refund: null,
+      reduce: false,
+      receive: false,
+    });
     expect(refundMethods(await documentMoney(h, ticketId), [], [], true)).toMatchObject([
       { account: 'cash', limit: TOTAL },
     ]);
@@ -716,11 +836,19 @@ describe('money after the phone went home', () => {
     const ticketId = await repaired(h);
     await h.run('returnDevice', handover(h, ticketId, { unpaidReason: 'Bayar Jumat' }), h.ownerId);
     const owing = await ticket(h, ticketId);
-    expect(ticketMoneyActions(owing, may(h, h.ownerId))).toEqual({ refund: null, reduce: true });
+    expect(ticketMoneyActions(owing, may(h, h.ownerId))).toEqual({
+      refund: null,
+      reduce: true,
+      receive: h.hasPermission(h.ownerId, 'money.receive'),
+    });
+    // The counter takes the payment from the servisan, as from Kas.
     expect(ticketMoneyActions(owing, may(h, h.cashierId))).toEqual({
       refund: null,
       reduce: false,
+      receive: true,
     });
+    expect(owedAfterPickup(owing)).toBe(TOTAL);
+    expect(rowBalance(owing)).toEqual({ kind: 'owed', amount: TOTAL });
 
     await expectRefused(
       h.money(

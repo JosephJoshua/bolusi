@@ -4,7 +4,7 @@
  * switch over the built-in cards (money in, servisan, cash, costs, parts, supplier debts), each said
  * against the period before, then the charts they kept from Tanya AI. With Tanya AI off for this
  * person only the cards show. Every figure is counted on
- * the server as it opens. ONLINE ONLY: no figure is kept on the phone, so with no connection the
+ * the server as it opens and again while it stays open. ONLINE ONLY: no figure is kept on the phone, so with no connection the
  * screen says so and offers to try again.
  */
 import {
@@ -24,12 +24,17 @@ import type { SavedChart } from '@bolusi/device/models/assistant/charts';
 import { formatTime, t } from '@bolusi/i18n';
 import {
   useAheadHeadline,
+  useKeepFresh,
   useLoaded,
+  useLeftAs,
   useOverview,
   useSavedCharts,
+  type PageLive,
+  useScrollLeftAs,
   type StoreSwitch,
   type VisitStore,
 } from '@bolusi/modules/screen-kit';
+import { appFront } from '@bolusi/modules/screen-kit/screens/front';
 import { OVERVIEW_PERIODS, type OverviewPeriod } from '@bolusi/schemas';
 import {
   AppShell,
@@ -54,9 +59,12 @@ import { StyleSheet, View } from 'react-native';
 
 import { AheadCard } from './AheadScreen.js';
 import { FigureCard } from './FigureCard.js';
+import { useStoreChoice } from './store-choice.js';
 
 export interface BerandaScreenProps {
   readonly controls: OverviewControls;
+  /** What tells the open page to count again (keep-fresh.tsx). */
+  readonly live: PageLive;
   /** Tanya AI's parts (Ask, evening summary, saved charts), absent when it is off for this person. */
   readonly assistant?: AssistantControls | undefined;
   readonly syncChip: ReactNode;
@@ -83,6 +91,7 @@ const SUMMARY_LOOKS = 3;
 
 export function BerandaScreen({
   controls,
+  live,
   assistant,
   syncChip,
   avatar,
@@ -100,24 +109,39 @@ export function BerandaScreen({
   const overview = useOverview<OverviewModel, OverviewPeriod, ChartsFailure>(
     controls.overview,
     'today',
+    'overview',
   );
+  const pageScroll = useScrollLeftAs('overview.scroll');
   const [removing, setRemoving] = useState<SavedChart | null>(null);
   // The store switch offers what the cards for every store covered, kept while one store is shown.
-  const [stores, setStores] = useState<OverviewModel['stores']>([]);
+  const [stores, setStores] = useLeftAs<OverviewModel['stores']>('overview.stores', []);
   useEffect(() => {
     if (overview.storeId === null && overview.state.kind === 'listed') {
       setStores(overview.state.overview.stores);
     }
-  }, [overview.state, overview.storeId]);
+  }, [overview.state, overview.storeId, setStores]);
+  const storeChoice = useStoreChoice({ ...overview, stores, testID: 'beranda' });
   const shown = 'overview' in overview.state ? overview.state.overview : overview.state.last;
   const overviewFailed =
     overview.state.kind === 'listed' || overview.state.kind === 'loading'
       ? null
       : overview.state.kind;
-  const failure = overviewFailed ?? chartsFailure(charts.state) ?? charts.removeFailed;
+  const readFailure = overviewFailed ?? chartsFailure(charts.state);
+  const failure = readFailure ?? charts.removeFailed;
+  useKeepFresh(live, appFront, {
+    failure: readFailure,
+    refresh: () => {
+      summary.refresh();
+      ahead.reload();
+      overview.refresh();
+      charts.refresh();
+    },
+    changed: overview.refresh,
+  });
   return (
     <AppShell
       scrollable
+      pageScroll={pageScroll}
       title={t('auth.charts.title')}
       syncChip={syncChip}
       avatar={avatar}
@@ -161,7 +185,9 @@ export function BerandaScreen({
         )
       }
       overlay={
-        removing === null ? null : (
+        removing === null ? (
+          storeChoice.sheet
+        ) : (
           <ConfirmSheet
             title={t('auth.charts.removeTitle')}
             message={t('auth.charts.removeBody', { title: removing.title })}
@@ -181,7 +207,7 @@ export function BerandaScreen({
     >
       <View style={styles.page}>
         {sections}
-        {'summary' in summary.state ? (
+        {'summary' in summary.state && !summary.state.summary.blank ? (
           <SummaryCard latest={summary.state} onOpen={onOpenSummary} />
         ) : null}
         {ahead.headline === null || onOpenAhead === undefined ? null : (
@@ -198,23 +224,16 @@ export function BerandaScreen({
           size="compact"
           testID="beranda-period"
         />
-        {stores.length > 1 ? (
-          <SegmentedControl
-            options={[
-              { value: '', label: t('auth.overview.allStores') },
-              ...stores.map((store) => ({ value: store.id, label: store.name })),
-            ]}
-            value={overview.storeId ?? ''}
-            onChange={(id) => overview.setStoreId(id === '' ? null : id)}
-            layout="scroll"
-            size="compact"
-            testID="beranda-store"
-          />
-        ) : null}
+        {storeChoice.control}
         {shown === null ? (
           overview.state.kind === 'loading' ? (
             <LoadingState variant="skeleton" testID="beranda-loading" />
-          ) : null
+          ) : (
+            // In the cards' place, so a saved chart's figure is not read as the period's.
+            <View style={styles.noFigures} testID="beranda-no-figures">
+              <Text style={styles.noFiguresText}>{t(`auth.overview.none.${overview.period}`)}</Text>
+            </View>
+          )
         ) : shown.cards.length === 0 ? (
           <EmptyState title={t('auth.overview.empty')} testID="beranda-cards-empty" />
         ) : (
@@ -255,7 +274,7 @@ export function BerandaScreen({
             ))}
           </View>
         )}
-        {overview.state.kind === 'listed' ? (
+        {overview.state.kind !== 'loading' && overview.state.at !== null ? (
           <Text style={styles.updated} testID="beranda-updated">
             {t('auth.overview.updated', { time: formatTime(overview.state.at) })}
           </Text>
@@ -423,6 +442,14 @@ const styles = StyleSheet.create({
   // A readable column on a tablet; the phone fills it.
   page: { paddingTop: space.md, gap: space.md, width: '100%', maxWidth: 720, alignSelf: 'center' },
   cards: { gap: space.md },
+  noFigures: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.xl,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.border,
+  },
+  noFiguresText: { ...type.bodySm, color: color.textMuted, textAlign: 'center' },
   // The cards of the last switch stay, quieter, until the new ones arrive.
   stale: { opacity: 0.5 },
   updated: { ...type.caption, color: color.textMuted },

@@ -19,6 +19,7 @@ import { createPortal } from 'react-dom';
 
 import { desktopType } from '../theme.js';
 import { LessonHand } from './LessonArt.js';
+import { usePortalHost } from './PortalHost.js';
 
 export interface CoachRect {
   readonly x: number;
@@ -306,6 +307,7 @@ export function CoachPointer({
   readonly action?: ReactNode;
 }): React.JSX.Element {
   const bubble = useRef<HTMLDivElement | null>(null);
+  const portalHost = usePortalHost();
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
     const box = bubble.current;
@@ -426,6 +428,6 @@ export function CoachPointer({
         turn={resting?.turn ?? 0}
       />
     </div>,
-    document.body,
+    portalHost ?? document.body,
   );
 }

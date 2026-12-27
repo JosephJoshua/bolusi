@@ -1,8 +1,9 @@
 import { clsx } from 'clsx';
 import { Search, X } from 'lucide-react';
-import { forwardRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 
 import { Kbd } from './Kbd.js';
+import { overlayOpen, typingInField } from './page-keys.js';
 import { Tooltip } from './Tooltip.js';
 
 /** The page's search. The placeholder says what it finds, so there is no label above it. */
@@ -15,7 +16,8 @@ export const SearchField = forwardRef<
     /** The accessible name, such as "Cari". */
     readonly label: string;
     readonly clearLabel: string;
-    readonly shortcut?: string | undefined;
+    /** Drawn in the empty field; pressed anywhere on the page, it goes to the field. */
+    readonly shortcut?: '/' | undefined;
     /** Enter or ArrowDown: go on to the results, such as the first row of the table under it. */
     readonly onPick?: (() => void) | undefined;
     /** Enter only, such as a barcode scanner that types a code and presses Enter. */
@@ -41,6 +43,20 @@ export const SearchField = forwardRef<
   },
   ref,
 ) {
+  const input = useRef<HTMLInputElement>(null);
+  useImperativeHandle(ref, () => input.current!, []);
+  useEffect(() => {
+    if (shortcut === undefined) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || overlayOpen() || typingInField(event.target)) return;
+      if (event.key !== shortcut) return;
+      event.preventDefault();
+      input.current?.focus();
+    };
+    // In the capture phase, before a table or a tab row takes the key.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [shortcut]);
   return (
     <div className={clsx('@container relative', className)}>
       <Search
@@ -49,7 +65,7 @@ export const SearchField = forwardRef<
         className="pointer-events-none absolute inset-y-0 left-3 my-auto text-text-muted"
       />
       <input
-        ref={ref}
+        ref={input}
         type="search"
         autoFocus={autoFocus}
         aria-label={label}

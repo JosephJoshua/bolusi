@@ -15,9 +15,11 @@ import {
   zWhatsAppNumber,
   zWhatsAppNumberRes,
 } from '@bolusi/schemas';
+import { SyncTransportError } from '@bolusi/core';
 
 import type { AiTransportConfig } from './ai-transport.js';
 import { decisionRefusal } from './decision-refusal.js';
+import { fetchWhole } from './transport.js';
 
 const TIMEOUT_MS = 15_000;
 
@@ -39,22 +41,22 @@ async function ask<T>(
   const token = await config.deviceToken();
   if (token === null) return { kind: 'denied' };
   const proof = (await config.personSession?.(actingUserId)) ?? null;
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   let response: Response;
   try {
-    response = await (config.fetchImpl ?? fetch)(`${config.baseUrl}/v1/whatsapp/${path}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'X-Acting-User': actingUserId,
-        ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+    response = await fetchWhole(
+      config.fetchImpl ?? fetch,
+      `${config.baseUrl}/v1/whatsapp/${path}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'X-Acting-User': actingUserId,
+          ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+        },
       },
-      signal: abort.signal,
-    });
+      TIMEOUT_MS,
+    );
   } catch {
     return { kind: 'offline' };
-  } finally {
-    clearTimeout(timer);
   }
   if (response.status === 401 || response.status === 403) return { kind: 'denied' };
   if (!response.ok) return { kind: 'unavailable' };
@@ -118,11 +120,10 @@ export function createFetchWhatsAppNumber(
       const token = await config.deviceToken();
       if (token === null) return { kind: 'failed', reason: 'denied' };
       const proof = (await config.personSession?.(actingUserId)) ?? null;
-      const abort = new AbortController();
-      const timer = setTimeout(() => abort.abort(), NUMBER_TIMEOUT_MS);
       let response: Response;
       try {
-        response = await (config.fetchImpl ?? fetch)(
+        response = await fetchWhole(
+          config.fetchImpl ?? fetch,
           `${config.baseUrl}/v1/whatsapp/number${path}`,
           {
             method,
@@ -133,13 +134,14 @@ export function createFetchWhatsAppNumber(
               ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
             },
             ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-            signal: abort.signal,
           },
+          NUMBER_TIMEOUT_MS,
         );
-      } catch {
-        return { kind: 'failed', reason: abort.signal.aborted ? 'slow' : 'offline' };
-      } finally {
-        clearTimeout(timer);
+      } catch (error) {
+        return {
+          kind: 'failed',
+          reason: error instanceof SyncTransportError ? 'slow' : 'offline',
+        };
       }
       if (response.ok) {
         try {

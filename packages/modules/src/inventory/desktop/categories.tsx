@@ -357,11 +357,20 @@ export function CategoryDialog({
           />
         )}
         <section aria-labelledby={`${testId}.fieldsTitle`} className="flex flex-col gap-2">
-          <div>
+          <div className="flex items-center justify-between gap-4">
             <h3 id={`${testId}.fieldsTitle`} className="text-body font-semibold text-text">
               {ti('inventory.category.fields')}
             </h3>
-            <p className="text-small text-text-muted">{ti('inventory.category.fieldsHint')}</p>
+            {draft.fields.length >= MAX_CATEGORY_FIELDS ? null : (
+              <Button
+                label={ti('inventory.category.addField')}
+                icon={Plus}
+                variant="text"
+                className="-mr-2"
+                onClick={() => setFocusField(form.addField())}
+                data-testid={`${testId}.addField`}
+              />
+            )}
           </div>
           {draft.fields.length === 0 ? null : (
             <div className="rounded-md border border-border" data-testid={`${testId}.fields`}>
@@ -442,17 +451,6 @@ export function CategoryDialog({
                     </div>
                   );
                 }}
-              />
-            </div>
-          )}
-          {draft.fields.length >= MAX_CATEGORY_FIELDS ? null : (
-            <div className="-ml-2">
-              <Button
-                label={ti('inventory.category.addField')}
-                icon={Plus}
-                variant="text"
-                onClick={() => setFocusField(form.addField())}
-                data-testid={`${testId}.addField`}
               />
             </div>
           )}

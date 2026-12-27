@@ -127,6 +127,20 @@ import { moneyBankMovesMigration } from './131-money-bank-moves.js';
 import { repairSentOutMigration } from './132-repair-sent-out.js';
 import { repairOutsideJobsMigration } from './133-repair-outside-jobs.js';
 import { repairStoreJobsMigration } from './134-repair-store-jobs.js';
+import { repairStoreJobOutcomesMigration } from './135-repair-store-job-outcomes.js';
+import { repairSeparatedCustomersMigration } from './136-repair-separated-customers.js';
+import { mediaReadingAskedMigration } from './137-media-reading-asked.js';
+import { purchasingReturnUndoneMigration } from './138-purchasing-return-undone.js';
+import { inventoryTransferDamageMigration } from './139-inventory-transfer-damage.js';
+import { moneyLoanDueMigration } from './140-money-loan-due.js';
+import { moneyLateRecordsMigration } from './141-money-late-records.js';
+import { salesOpeningAnswersMigration } from './142-sales-opening-answers.js';
+import { moneyCostMonthsMigration } from './143-money-cost-months.js';
+import { moneyTaxPaidMigration } from './144-money-tax-paid.js';
+import { moneyBankAccountsMigration } from './145-money-bank-accounts.js';
+import { salesQuoteDownPaymentsMigration } from './146-sales-quote-down-payments.js';
+import { visitedPeopleMigration } from './147-visited-people.js';
+import { personPhotosMigration } from './148-person-photos.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -258,6 +272,20 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   repairSentOutMigration,
   repairOutsideJobsMigration,
   repairStoreJobsMigration,
+  repairStoreJobOutcomesMigration,
+  repairSeparatedCustomersMigration,
+  mediaReadingAskedMigration,
+  purchasingReturnUndoneMigration,
+  inventoryTransferDamageMigration,
+  moneyLoanDueMigration,
+  moneyLateRecordsMigration,
+  salesOpeningAnswersMigration,
+  moneyCostMonthsMigration,
+  moneyTaxPaidMigration,
+  moneyBankAccountsMigration,
+  salesQuoteDownPaymentsMigration,
+  visitedPeopleMigration,
+  personPhotosMigration,
 ];
 
 export interface RunMigrationsOptions {

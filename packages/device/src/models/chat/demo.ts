@@ -6,20 +6,29 @@ import {
   directConversationId,
   storeConversationId,
   storeDayOf,
+  storeDayStart,
   type ChatConversation,
   type ChatAttachment,
   type ChatCard,
   type ChatChange,
+  type ChatLocation,
   type ChatMessage,
   type ChatOverseenConversation,
   type ChatOverseenMessage,
+  type ChatPin,
+  type ChatPresence,
 } from '@bolusi/schemas';
 
 import type { ChatController } from '../../bootstrap/chat.js';
 
+import { heldDay } from './day.js';
 import {
   emptyChatState,
+  forwardsOf,
   withChange,
+  stagedIn,
+  withDraft,
+  withStaged,
   withoutPending,
   withoutSearches,
   withRetry,
@@ -27,6 +36,7 @@ import {
   type ChatState,
 } from './state.js';
 import { heldFinds } from './search.js';
+import { conversationsOf } from './view.js';
 
 const id = (n: number): string => `018f0000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 
@@ -35,10 +45,13 @@ export const DEMO_CHAT_ME = id(1);
 export const DEMO_CHAT_ANI = id(2);
 const ANI = DEMO_CHAT_ANI;
 const CITRA = id(3);
-const JOSEPH = id(4);
+export const DEMO_CHAT_JOSEPH = id(4);
+const JOSEPH = DEMO_CHAT_JOSEPH;
 const DEWI = id(5);
 const EKO = id(6);
 const FITRI = id(7);
+/** Someone who worked here and whose account is closed. */
+const GITA = id(8);
 const SORONG = id(101);
 const MANOKWARI = id(102);
 const GUDANG = id(103);
@@ -93,6 +106,23 @@ export const DEMO_CHAT_FILE: ChatAttachment = {
   name: 'Daftar harga LCD Desember.pdf',
 };
 
+/** An Excel file that stands in for a sent one. */
+export const DEMO_CHAT_SHEET: ChatAttachment = {
+  kind: 'file',
+  mediaId: '01920000-0000-7000-8000-0000000000c2',
+  sha256: 'c2'.padStart(64, 'd'),
+  mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  sizeBytes: 86_000,
+  name: 'Isi kiriman Desember.xlsx',
+};
+
+/** The harbour of Sorong, where a colleague waits for a kiriman. */
+export const DEMO_CHAT_PLACE: ChatLocation = {
+  lat: -0.876_31,
+  lng: 131.247_82,
+  accuracyMeters: 14,
+};
+
 /**
  * Two records sent as cards, named as the demo shop's own servisan and Barang name them, so the
  * card reads and opens there as a real one does.
@@ -127,15 +157,49 @@ export const DEMO_CHAT_CARDS = {
   },
 } as const satisfies Record<string, ChatCard>;
 
+/** The demo person's one-to-one chat with a colleague who has left: read, and no longer written in. */
+export const DEMO_CHAT_LEFT = directConversationId(DEMO_CHAT_ME, GITA);
+
 export function demoChatState(now: number, size: 'some' | 'none' = 'some'): ChatState {
   const people = [
-    { userId: DEMO_CHAT_ME, name: 'Budi Santoso', storeIds: [SORONG], active: true },
-    { userId: ANI, name: 'Ani Wijayanti', storeIds: [SORONG], active: true },
-    { userId: CITRA, name: 'Citra Rumbiak', storeIds: [MANOKWARI], active: true },
-    { userId: JOSEPH, name: 'Joseph', storeIds: [SORONG, MANOKWARI, GUDANG], active: true },
-    { userId: DEWI, name: 'Dewi Lestari', storeIds: [GUDANG], active: true },
-    { userId: EKO, name: 'Eko Prasetyo', storeIds: [MANOKWARI], active: true },
-    { userId: FITRI, name: 'Fitri Handayani', storeIds: [SORONG], active: true },
+    {
+      userId: DEMO_CHAT_ME,
+      name: 'Budi Santoso',
+      storeIds: [SORONG],
+      active: true,
+      roles: ['technician'],
+    },
+    { userId: ANI, name: 'Ani Wijayanti', storeIds: [SORONG], active: true, roles: ['cashier'] },
+    {
+      userId: CITRA,
+      name: 'Citra Rumbiak',
+      storeIds: [MANOKWARI],
+      active: true,
+      roles: ['technician'],
+    },
+    {
+      userId: JOSEPH,
+      name: 'Joseph',
+      storeIds: [SORONG, MANOKWARI, GUDANG],
+      active: true,
+      roles: ['main_owner'],
+    },
+    { userId: DEWI, name: 'Dewi Lestari', storeIds: [GUDANG], active: true, roles: ['cashier'] },
+    {
+      userId: EKO,
+      name: 'Eko Prasetyo',
+      storeIds: [MANOKWARI],
+      active: true,
+      roles: ['technician'],
+    },
+    {
+      userId: FITRI,
+      name: 'Fitri Handayani',
+      storeIds: [SORONG],
+      active: true,
+      roles: ['cashier'],
+    },
+    { userId: GITA, name: 'Gita Maharani', storeIds: [SORONG], active: false, roles: ['cashier'] },
   ];
   const base: ChatState = {
     ...emptyChatState(DEMO_CHAT_ME),
@@ -166,15 +230,20 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       authorId,
       body,
       media: [],
+      arriving: [],
       card: null,
+      location: null,
       event: null,
       reactions: [],
       mentions: [],
       announcement: false,
+      forwarded: false,
       acks: [],
       task: null,
       replyTo: null,
+      quote: null,
       sentAt: now - ago,
+      receivedAt: now - ago,
       editedAt: null,
       deletedAt: null,
       ...more,
@@ -186,6 +255,15 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
   const direct2 = directConversationId(DEMO_CHAT_ME, JOSEPH);
   const direct3 = directConversationId(DEMO_CHAT_ME, DEWI);
 
+  say(DEMO_CHAT_LEFT, GITA, 56 * HOUR, 'Kunci lemari sudah saya titipkan ke Ani.');
+  // Written on a phone with no connection, and with the server only much later.
+  say(DEMO_CHAT_LEFT, GITA, 74 * HOUR, 'Hari ini hari terakhir saya di toko.', {
+    receivedAt: now - 55 * HOUR,
+  });
+  say(DEMO_CHAT_LEFT, DEMO_CHAT_ME, 54 * HOUR, '', {
+    media: [demoChatPhoto(7)],
+    arriving: [demoChatPhoto(7).mediaId],
+  });
   say(DEMO_CHAT_GROUP, CITRA, 50 * HOUR, '', { event: { event: 'created' } });
   say(DEMO_CHAT_GROUP, CITRA, 50 * HOUR, '', {
     event: { event: 'added', userIds: [DEMO_CHAT_ME, EKO] },
@@ -204,11 +282,12 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       },
     },
   );
-  say(
+  const jumper = say(
     DEMO_CHAT_GROUP,
     DEMO_CHAT_ME,
     25 * HOUR,
     'Pernah. Jumper dari kapasitor di sebelahnya, nanti saya kirim fotonya.',
+    { starred: true },
   );
   say(DEMO_CHAT_GROUP, DEMO_CHAT_ME, 24 * HOUR, 'Ini jalurnya.', { media: [demoChatPhoto(1)] });
   say(DEMO_CHAT_GROUP, EKO, 23 * HOUR, '', {
@@ -219,7 +298,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
   say(DEMO_CHAT_GROUP, CITRA, 100 * MIN, 'Speakernya berbunyi seperti ini.', {
     media: [DEMO_CHAT_VIDEO],
   });
-  say(DEMO_CHAT_GROUP, EKO, 95 * MIN, '', { media: [DEMO_CHAT_FILE] });
+  say(DEMO_CHAT_GROUP, EKO, 95 * MIN, '', { media: [DEMO_CHAT_FILE], forwarded: true });
 
   say(direct3, DEWI, 28 * HOUR, 'Kiriman LCD untuk Sorong berangkat besok pagi.', {
     task: { assigneeId: DEWI, createdBy: DEMO_CHAT_ME, dueDay: null, doneAt: null },
@@ -227,10 +306,15 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
   say(direct3, DEMO_CHAT_ME, 27 * HOUR, 'Baik, terima kasih.');
   say(direct3, DEWI, 27 * HOUR - 20 * MIN, 'Ini kirimannya.', { card: DEMO_CHAT_CARDS.transfer });
   say(direct3, DEWI, 27 * HOUR - 25 * MIN, 'Pelanggan Manokwari ini menunggu barang yang sama.', {
+    forwarded: true,
     card: DEMO_CHAT_CARDS.customerElsewhere,
   });
   say(direct3, DEWI, 27 * HOUR - 30 * MIN, 'Tagihannya sudah masuk ke Pak Joseph.', {
     card: DEMO_CHAT_CARDS.bill,
+  });
+  say(direct3, DEWI, 27 * HOUR - 32 * MIN, '', { media: [DEMO_CHAT_SHEET] });
+  say(direct3, DEWI, 27 * HOUR - 34 * MIN, 'Kirimannya dijemput di sini.', {
+    location: DEMO_CHAT_PLACE,
   });
   say(direct3, DEWI, 26 * HOUR, '', { card: DEMO_CHAT_CARDS.item });
 
@@ -243,7 +327,12 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     },
   });
   say(direct2, DEMO_CHAT_ME, 5 * HOUR - 4 * MIN, 'Siap, Pak. Hari ini selesai.');
-  say(direct2, JOSEPH, 30 * MIN, 'Terima kasih. Kabari saya setelah diserahkan.');
+  const seenOfJoseph = say(
+    direct2,
+    JOSEPH,
+    30 * MIN,
+    'Terima kasih. Kabari saya setelah diserahkan.',
+  );
   say(direct2, JOSEPH, 28 * MIN, 'Yang ini masih menunggu sparepart dari Anda.', {
     card: DEMO_CHAT_CARDS.elsewhere,
   });
@@ -267,7 +356,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     body: '',
     deletedAt: now - 29 * HOUR + MIN,
   });
-  say(
+  const opening = say(
     DEMO_CHAT_STORE,
     JOSEPH,
     5 * HOUR,
@@ -299,6 +388,18 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
   say(DEMO_CHAT_STORE, FITRI, 55 * MIN, 'Mohon cetak ulang notanya.', {
     card: DEMO_CHAT_CARDS.sale,
   });
+  const customer = say(
+    DEMO_CHAT_STORE,
+    ANI,
+    50 * MIN,
+    'Baterai A12 dibeli di mana? Nomor Pak Yance 0812-3456-7890.',
+  );
+  const seenInStore = say(
+    DEMO_CHAT_STORE,
+    DEMO_CHAT_ME,
+    46 * MIN,
+    'Di https://www.sumberjaya.example/katalog/baterai/a12-original, Rp 85.000 sebuah.',
+  );
   say(
     DEMO_CHAT_STORE,
     FITRI,
@@ -321,7 +422,28 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
   say(DEMO_CHAT_DIRECT, DEMO_CHAT_ME, 6 * MIN, 'Sudah selesai, silakan diserahkan.');
   say(DEMO_CHAT_DIRECT, ANI, 2 * MIN, 'Baik, terima kasih. Pelanggan membayar dengan QRIS.');
 
-  const member = (userId: string, admin: boolean, readSeq: number) => ({ userId, admin, readSeq });
+  const member = (userId: string, admin: boolean, readSeq: number) => ({
+    userId,
+    admin,
+    readSeq,
+    startSeq: 0,
+    active: true,
+  });
+  const pin = (message: ChatMessage): ChatPin => ({
+    seq: message.seq,
+    message: {
+      id: message.id,
+      authorId: message.authorId,
+      body: message.body,
+      photos: 0,
+      voice: false,
+      video: false,
+      file: null,
+      card: message.card,
+      location: false,
+      deleted: false,
+    },
+  });
   const conversation = (
     conversationId: string,
     kind: ChatConversation['kind'],
@@ -340,6 +462,8 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       unread: 0,
       muted: false,
       mentioned: 0,
+      marked: false,
+      pins: [],
       ...more,
     };
   };
@@ -347,8 +471,20 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     conversation(
       DEMO_CHAT_STORE,
       'store',
-      [DEMO_CHAT_ME, ANI, FITRI, JOSEPH].map((userId) => member(userId, false, 0)),
-      { storeId: SORONG, unread: 2, mentioned: 1 },
+      [
+        member(DEMO_CHAT_ME, false, seenInStore.seq),
+        member(ANI, false, seq),
+        member(FITRI, false, seq),
+        member(JOSEPH, false, opening.seq),
+      ],
+      {
+        storeId: SORONG,
+        unread: 2,
+        mentioned: 1,
+        top: true,
+        // As many as a chat keeps: one more asks to take the oldest's place.
+        pins: [pin(customer), pin(opening), pin(asked)],
+      },
     ),
     conversation(DEMO_CHAT_DIRECT, 'direct', [
       member(DEMO_CHAT_ME, false, seq),
@@ -357,18 +493,24 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     conversation(
       DEMO_CHAT_GROUP,
       'group',
-      [member(CITRA, true, seq), member(DEMO_CHAT_ME, false, seq), member(EKO, false, seq)],
-      { title: 'Teknisi Papua Barat' },
+      [member(CITRA, true, seq), member(DEMO_CHAT_ME, true, seq), member(EKO, false, seq)],
+      { title: 'Teknisi Papua Barat', pins: [pin(jumper)] },
     ),
     conversation(
       direct2,
       'direct',
-      [member(DEMO_CHAT_ME, false, seq), member(JOSEPH, false, seq)],
+      [member(DEMO_CHAT_ME, false, seenOfJoseph.seq), member(JOSEPH, false, seq)],
       {
         unread: 1,
       },
     ),
-    conversation(direct3, 'direct', [member(DEMO_CHAT_ME, false, seq), member(DEWI, false, 0)]),
+    conversation(direct3, 'direct', [member(DEMO_CHAT_ME, false, seq), member(DEWI, false, 0)], {
+      marked: true,
+    }),
+    conversation(DEMO_CHAT_LEFT, 'direct', [
+      member(DEMO_CHAT_ME, false, seq),
+      { ...member(GITA, false, 0), active: false },
+    ]),
   ];
 
   let state: ChatState = {
@@ -377,6 +519,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     conversations: new Map(conversations.map((one) => [one.id, one])),
     messages,
     loaded: new Map(conversations.map((one) => [one.id, { from: 1, hasOlder: false }])),
+    drafts: new Map([[direct2, 'Laporan minggu ini saya kirim besok pagi.']]),
     tasks: [...messages.values()].flat().flatMap((message) =>
       message.task === null ||
       (message.task.assigneeId !== DEMO_CHAT_ME && message.task.createdBy !== DEMO_CHAT_ME)
@@ -401,8 +544,10 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     body: 'Fotonya menyusul.',
     media: [],
     card: null,
+    location: null,
     mentions: [],
     announcement: false,
+    forwardOf: null,
     replyTo: id(1999),
     sentAt: now - 90 * MIN,
   });
@@ -424,6 +569,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
           writtenAt: now - MIN,
         },
         refused: 'editWindowClosed',
+        title: null,
       },
     ],
   };
@@ -435,8 +581,10 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     body: 'Notanya saya cetak sekarang.',
     media: [],
     card: null,
+    location: null,
     mentions: [],
     announcement: false,
+    forwardOf: null,
     replyTo: null,
     sentAt: now - MIN,
   });
@@ -462,22 +610,27 @@ export function demoOverseen(now: number): {
     authorId,
     body,
     media: [],
+    arriving: [],
     card: null,
+    location: null,
     event: null,
     reactions: [],
     mentions: [],
     announcement: false,
+    forwarded: false,
     acks: [],
     task: null,
     replyTo: null,
+    quote: null,
     sentAt: now - ago,
+    receivedAt: now - ago,
     editedAt: null,
     deletedAt: null,
     versions: [],
     ...more,
   });
   const messages = [
-    say(1, CITRA, 3 * HOUR, 'Ani, LCD Redmi Note 12 di Sorong masih ada?'),
+    say(1, CITRA, 3 * HOUR, 'Ani, LCD Redmi Note 12 di Sorong masih ada? WA saya 0813-4455-6677.'),
     say(2, ANI, 3 * HOUR - 4 * MIN, 'Masih 2. Harga dari supplier 310 ribu.', {
       editedAt: now - 3 * HOUR + 6 * MIN,
       versions: [
@@ -522,7 +675,9 @@ export function createDemoChatController(
     for (const listener of listeners) listener();
   };
   return {
+    fetched: () => true,
     state: () => state,
+    shared: () => false,
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -531,6 +686,7 @@ export function createDemoChatController(
     },
     start: () => Promise.resolve(),
     sync: () => Promise.resolve('offline'),
+    peopleChanged: () => undefined,
     openDirect(peerId) {
       const conversationId = directConversationId(state.userId, peerId);
       if (!state.conversations.has(conversationId)) {
@@ -554,6 +710,9 @@ export function createDemoChatController(
     renameGroup: () => undefined,
     addMembers: () => undefined,
     removeMember: () => undefined,
+    setAdmin(conversationId, userId, admin) {
+      set(take(state, { changeId: next(), type: 'members.admin', conversationId, userId, admin }));
+    },
     send(conversationId, body, replyTo = null, media = [], card = null, more = {}) {
       const messageId = more.messageId ?? next();
       set(
@@ -565,14 +724,91 @@ export function createDemoChatController(
           body,
           media: [...media],
           card,
+          location: more.location ?? null,
           replyTo,
           mentions: [...(more.mentions ?? [])],
           announcement: more.announcement ?? false,
+          forwardOf: null,
           sentAt: now(),
         }),
       );
       return messageId;
     },
+    forward(messageIds, conversationIds) {
+      const changes = forwardsOf(state, messageIds, conversationIds, next, now());
+      if (changes.length > 0) set(changes.reduce(take, state));
+      return changes.map((change) => change.messageId);
+    },
+    pin: (messageId, pinned) =>
+      set(take(state, { changeId: next(), type: 'message.pin', messageId, pinned })),
+    star(messageIds, starred) {
+      const changes = messageIds.map((messageId): ChatChange => ({
+        changeId: next(),
+        type: 'message.star',
+        messageId,
+        starred,
+      }));
+      set(changes.reduce(take, state));
+    },
+    keepTop: (conversationId, top) =>
+      set(take(state, { changeId: next(), type: 'top', conversationId, top })),
+    removeAll(messageIds) {
+      const changes = messageIds.map((messageId): ChatChange => ({
+        changeId: next(),
+        type: 'message.delete',
+        messageId,
+      }));
+      set(changes.reduce(take, state));
+    },
+    findDay: (conversationId, day) =>
+      Promise.resolve({
+        ok: true,
+        value: { message: heldDay(state, conversationId, storeDayStart(day)) ?? null },
+      }),
+    markUnread: (conversationId, marked) =>
+      set(take(state, { changeId: next(), type: 'unread', conversationId, marked })),
+    setActive: () => undefined,
+    typing: () => undefined,
+    // Ani is here, someone writes in the group, and the others were here a while ago.
+    watchPresence(conversationId, listener) {
+      const conversation = state.conversations.get(conversationId);
+      const online = conversationId === DEMO_CHAT_DIRECT;
+      const presence: ChatPresence = {
+        typing: conversationId === DEMO_CHAT_GROUP ? [CITRA] : [],
+        peer:
+          conversation?.kind === 'direct' && conversationId !== DEMO_CHAT_LEFT
+            ? { online, seenAt: now() - (online ? 0 : 3 * HOUR) }
+            : null,
+        rooms: [],
+        mark: 'demo',
+      };
+      let open = true;
+      void Promise.resolve().then(() => {
+        if (open) listener(presence);
+      });
+      return () => {
+        open = false;
+      };
+    },
+    watchTyping(listener) {
+      let open = true;
+      void Promise.resolve().then(() => {
+        if (open && state.conversations.has(DEMO_CHAT_GROUP)) {
+          listener(new Map([[DEMO_CHAT_GROUP, [CITRA]]]));
+        }
+      });
+      return () => {
+        open = false;
+      };
+    },
+    setDraft: (conversationId, text, staged) => {
+      state = withDraft(state, conversationId, text, staged, now());
+      for (const listener of listeners) listener();
+    },
+    stage(conversationId, change) {
+      set(withStaged(state, conversationId, change, now()));
+    },
+    filesGone: (conversationId) => stagedIn(state, conversationId, now()).filesGone,
     edit: (messageId, body) =>
       set(take(state, { changeId: next(), type: 'message.edit', messageId, body })),
     remove: (messageId) =>
@@ -590,10 +826,19 @@ export function createDemoChatController(
       set(take(state, { changeId: next(), type: 'message.react', messageId, emoji })),
     markRead(conversationId) {
       const conversation = state.conversations.get(conversationId);
-      if (conversation === undefined || conversation.unread === 0) return;
+      const marked = conversationsOf(state).get(conversationId)?.marked === true;
+      if (conversation === undefined || (conversation.unread === 0 && !marked)) return;
       const conversations = new Map(state.conversations);
-      conversations.set(conversationId, { ...conversation, unread: 0, mentioned: 0 });
-      set({ ...state, conversations });
+      conversations.set(conversationId, {
+        ...conversation,
+        unread: 0,
+        mentioned: 0,
+        marked: false,
+      });
+      const outbox = state.outbox.filter(
+        ({ change }) => change.type !== 'unread' || change.conversationId !== conversationId,
+      );
+      set({ ...state, conversations, outbox });
     },
     retry: (changeId) => set(withRetry(state, changeId)),
     discard: (changeId) => set(withoutPending(state, changeId)),

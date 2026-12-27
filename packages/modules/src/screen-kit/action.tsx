@@ -44,6 +44,18 @@ export function useActionRunner(): ActionRunner {
 }
 
 /**
+ * A refusal about one field, said under that field instead of in the step's banner: `shown` when the
+ * runner's failure is `refusal`, and the runner as the step then shows it.
+ */
+export function refusedAtField(
+  runner: ActionRunner,
+  refusal: string,
+): { readonly runner: ActionRunner; readonly shown: boolean } {
+  const shown = runner.errorCode === refusal;
+  return { shown, runner: shown ? { ...runner, errorCode: null } : runner };
+}
+
+/**
  * A camera, signature pad or player opened through the step's runner: one thing at a time, and a
  * failure shows where the step's failures do, but `busy` stays false so the step's own button does
  * not spin under the camera as if it were saving.
@@ -114,4 +126,32 @@ export function usePlaceOpen<Target>(
     seen.current = open.nonce;
     applyRef.current(open.target);
   }, [open]);
+}
+
+/**
+ * Back from a record another place asked for goes to that place: once the page the ask opened (the
+ * place's `step`) closes, `onReturn` runs. An ask for a list (`page` false) opens nothing to close.
+ * The host may drop its ask once taken up, so null changes nothing.
+ */
+export function useReturnToOpener(
+  open: { readonly nonce: number; readonly page: boolean } | null,
+  step: PlaceStep | null,
+  onReturn: (() => void) | undefined,
+): void {
+  const returnRef = useRef(onReturn);
+  returnRef.current = onReturn;
+  const asked = useRef<'no' | 'opening' | 'open'>('no');
+  const nonce = open?.nonce ?? null;
+  const page = open?.page === true;
+  useEffect(() => {
+    if (nonce !== null) asked.current = page ? 'opening' : 'no';
+  }, [nonce, page]);
+  useEffect(() => {
+    if (asked.current === 'no') return;
+    if (step !== null) asked.current = 'open';
+    else if (asked.current === 'open') {
+      asked.current = 'no';
+      returnRef.current?.();
+    }
+  }, [step]);
 }

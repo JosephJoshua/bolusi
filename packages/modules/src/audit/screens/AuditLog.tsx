@@ -53,6 +53,7 @@ import {
   auditFacts,
   auditFlags,
   auditTitle,
+  subjectText,
   dayKey,
   lateText,
   madeOn,
@@ -381,7 +382,7 @@ function AuditSheet({
         entry.note === null ? null : (
           <FactGrid>
             {entry.subject === null ? null : (
-              <Fact label={t('auth.audit.col.record')} value={entry.subject} wide />
+              <Fact label={t('auth.audit.col.record')} value={subjectText(entry)!} wide />
             )}
             {entry.amount === null ? null : (
               <Fact label={t('auth.audit.detail.amount')} value={formatMoney(entry.amount)} />

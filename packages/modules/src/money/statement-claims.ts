@@ -3,6 +3,7 @@
 // the other stores' of an account they share, so both count the same records.
 import type { ModulePort } from '@bolusi/core';
 
+import { OWNER_MONEY_KIND } from './bank-moves.js';
 import { MONEY_PERMISSION, PAYOUT_DIRECTION, paymentAccountRef } from './constants.js';
 import { isPayout } from './kas.js';
 import type { MoneyModule } from './manifest.js';
@@ -47,7 +48,10 @@ const otherMoneyIn = (row: MoneyEntryRow, ref: string): boolean =>
   row.voidedAt === null &&
   !row.amountHidden &&
   (row.toAccount === ref ||
-    (row.kind === 'cash_moved' && row.subKind === 'income' && row.drawer === ref) ||
+    (row.kind === 'cash_moved' &&
+      (row.subKind === 'income' || row.subKind === 'float') &&
+      row.drawer === ref) ||
+    ((row.kind as string) === OWNER_MONEY_KIND.float && row.account === ref) ||
     (isPayout(row.kind) && row.account === ref && PAYOUT_DIRECTION[row.kind] === 'in'));
 
 export const claimOf = ({
@@ -69,7 +73,12 @@ export async function storeMoneyIn(
     : [];
   const loans = money.hasPermission(MONEY_PERMISSION.recordAccountMoney)
     ? (await money.query('bookEntries', {})).rows.filter(
-        (row) => row.kind === 'loan_received' && row.account === ref,
+        (row) =>
+          row.kind === 'loan_received' &&
+          row.account === ref &&
+          row.voidedAt === null &&
+          row.createdAt >= from &&
+          row.createdAt < before,
       )
     : [];
   return {

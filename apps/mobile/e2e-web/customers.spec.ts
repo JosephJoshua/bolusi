@@ -61,9 +61,7 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   await tap(page, 'sales.customers.page.edit');
   await page.getByTestId('sales.customers.edit.name.field').first().fill('Yohanis Wenda Kogoya');
   await page.getByTestId('sales.customers.edit.phone.field').first().fill('');
-  await expect(
-    page.getByText('Nomor HP tidak dapat dikosongkan. Tulis nomor HP pelanggan.'),
-  ).toBeVisible();
+  await expect(page.getByText('Nomor HP wajib diisi.')).toBeVisible();
   await shoot(page, 'edit');
   await page.getByTestId('sales.customers.edit.phone.field').first().fill('0812-4455-6677');
   await tap(page, 'sales.customers.edit.primary');
@@ -96,16 +94,79 @@ test('an owner sees what a customer still owes and takes it from their page', as
   );
   await shoot(page, 'page-over');
 
+  // Someone who owes can still buy, and their number rings them.
+  await expect(page.getByTestId('sales.customers.page.sell').first()).toBeVisible();
+  await expect(page.getByTestId('sales.customers.page.phone').first()).toHaveRole('link');
+
   await tap(page, 'sales.customers.page.primary');
   await expect(page.getByTestId('sales.customers.pay.owed').first()).toContainText('350.000');
   await page.getByRole('radio', { name: 'Tunai' }).first().click();
   await shoot(page, 'pay');
   await tap(page, 'sales.customers.pay.primary');
-  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Pembayaran diterima.',
-  );
+  // What was recorded, to print or send, before going back to them.
+  await expect(page.getByTestId('sales.customers.pay.proof.outcome')).toContainText('350.000');
+  await expect(page.getByTestId('sales.customers.pay.proof.left')).toContainText(/Rp\s0/);
+  await expect(page.getByTestId('sales.customers.pay.proof.send')).toBeEnabled();
+  await shoot(page, 'proof');
+  await tap(page, 'sales.customers.pay.proof.primary');
   await expect(page.getByTestId('sales.customers.page.owed')).toHaveCount(0);
   await shoot(page, 'paid');
+});
+
+test('a number another customer has is said, and two alike are told apart at intake', async ({
+  page,
+}) => {
+  await openList(page, 'owner');
+  const search = page.getByTestId('sales.customers.search.field').first();
+  const rows = page.getByTestId(/^sales\.customers\.row\./);
+  await search.fill('yulianus wenda');
+  await rows.first().click();
+  const link = await page.getByTestId('sales.customers.page.phone').first().innerText();
+  const phone = link.replace(/[^\d-]/g, '');
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await search.fill('yohanis wenda');
+  await rows.first().click();
+  await tap(page, 'sales.customers.page.edit');
+  await page.getByTestId('sales.customers.edit.name.field').first().fill('Yulianus Wenda');
+  await page.getByTestId('sales.customers.edit.phone.field').first().fill(phone);
+  await expect(page.getByTestId('sales.customers.edit.sameNumber').first()).toContainText(
+    'Yulianus Wenda',
+  );
+  await shoot(page, 'edit-same-number');
+  // The same person after all: the join opens on the one who has the number.
+  // Joining leaves the form, so what was typed there is asked about first.
+  await tap(page, 'sales.customers.edit.sameNumber.act');
+  await expect(page.getByText('Gabungkan tanpa menyimpan?')).toBeVisible();
+  await shoot(page, 'edit-join-ask');
+  await page.getByText('Tetap di sini', { exact: true }).click();
+  await expect(page.getByTestId('sales.customers.edit.phone.field').first()).toHaveValue(phone);
+  await tap(page, 'sales.customers.edit.sameNumber.act');
+  await page
+    .getByTestId('sales.customers.edit.join.confirm')
+    .getByText('Lanjut', { exact: true })
+    .click();
+  await expect(
+    page
+      .getByTestId(/^sales\.customers\.join\.option\./)
+      .filter({ visible: true })
+      .first(),
+  ).toContainText('Yulianus Wenda');
+  await shoot(page, 'edit-to-join');
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await tap(page, 'sales.customers.page.edit');
+  await page.getByTestId('sales.customers.edit.name.field').first().fill('Yulianus Wenda');
+  await page.getByTestId('sales.customers.edit.phone.field').first().fill(phone);
+  await tap(page, 'sales.customers.edit.primary');
+  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+
+  await page.getByTestId('shell-tabs.repair').filter({ visible: true }).click();
+  await tap(page, 'repair.board.newIntake');
+  await page.getByTestId('repair.intake.customer.name.field').first().fill('yulianus');
+  await expect(page.getByTestId(/^repair\.intake\.customer\.match\./).first()).toContainText(
+    /Terakhir/,
+  );
+  await shoot(page, 'intake-alike');
 });
 
 test('a bon past its due date says so on the customer page', async ({ page }) => {
@@ -187,9 +248,8 @@ test('a sale still owing on bon says when it falls due and takes its payment', a
   await expect(page.getByTestId('sales.history.sale.pay.owed').first()).toContainText('350.000');
   await page.getByRole('radio', { name: 'Tunai' }).first().click();
   await tap(page, 'sales.history.sale.pay.primary');
-  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Pembayaran bon diterima.',
-  );
+  await expect(page.getByTestId('sales.history.sale.pay.proof.left')).toContainText(/Rp\s0/);
+  await tap(page, 'sales.history.sale.pay.proof.primary');
   await expect(page.getByTestId('sales.history.sale.primary')).toHaveCount(0);
   await shoot(page, 'sale-bon-paid');
 });
@@ -248,4 +308,184 @@ test('the counter sees whom to message about a warranty or a past repair', async
   await shoot(page, 'follow-ups');
   await page.setViewportSize({ width: 320, height: 640 });
   await shoot(page, 'follow-ups-narrow');
+});
+
+test('from a customer: a servisan with them already on it, and the quote waiting for them', async ({
+  page,
+}) => {
+  await openList(page, 'owner');
+  // Someone who owes is paid first, and can still be sold to or bring a phone in.
+  await page.getByTestId('sales.customers.search.field').first().fill('yohanis');
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.customers.page.next').first()).toBeVisible();
+  await shoot(page, 'next-steps');
+  await tap(page, 'sales.customers.page.newServisan');
+  await expect(page.getByText('Yohanis Wenda').filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByTestId('repair.intake.primary').filter({ visible: true })).toBeVisible();
+  await shoot(page, 'next-servisan');
+});
+
+test('an order from their link is on the customer page, and back returns there', async ({
+  page,
+}) => {
+  await openList(page, 'owner');
+  await page.getByTestId('sell.sections.quotes').filter({ visible: true }).click();
+  const waiting = page.getByTestId(/^sales\.quotes\.row\./).first();
+  await waiting.click();
+  await tap(page, 'sales.quotes.quote.buyer');
+  const listed = page.getByTestId(/^sales\.customers\.page\.quotes\.row\./).first();
+  await expect(listed).toBeVisible();
+  await shoot(page, 'quotes');
+  // The customer was opened from the quote itself: back shows it again.
+  await page.getByTestId('sales.customers.page.back').first().click();
+  await expect(page.getByTestId('sales.quotes.quote.buyer').first()).toBeVisible();
+  await tap(page, 'sales.quotes.quote.buyer');
+  await listed.click();
+  await expect(page.getByTestId('sales.quotes.quote').first()).toBeVisible();
+  await page.getByTestId('sales.quotes.quote.back').first().click();
+  await expect(listed).toBeVisible();
+  // Sold from there, it goes on to Jual, not back to the customer.
+  await listed.click();
+  await tap(page, 'sales.quotes.quote.primary');
+  await expect(page.getByTestId('sales.sell.checkout.quote').first()).toBeVisible();
+});
+
+test('a new customer is added in Pelanggan, from what was searched for, and their page opens', async ({
+  page,
+}) => {
+  await openList(page, 'counter');
+  await page.getByTestId('sales.customers.search.field').first().fill('Yakobus Sroyer');
+  await tap(page, 'sales.customers.add');
+  await expect(page.getByTestId('sales.customers.new.name.field').first()).toHaveValue(
+    'Yakobus Sroyer',
+  );
+  // Someone here has the number already: their page is one tap away, and nobody is added twice.
+  await page.getByTestId('sales.customers.new.phone.field').first().fill('081299887766');
+  await expect(page.getByTestId('sales.customers.new.sameNumber').first()).toContainText(
+    'Yulianus Wenda',
+  );
+  await shoot(page, 'new-same-number');
+  await page.getByTestId('sales.customers.new.phone.field').first().fill('081234567890');
+  await shoot(page, 'new');
+  await tap(page, 'sales.customers.new.primary');
+  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+  await expect(page.getByText('Yakobus Sroyer').first()).toBeVisible();
+  await expect(
+    page.getByText('Pelanggan ditambahkan.').filter({ visible: true }).first(),
+  ).toBeVisible();
+  await shoot(page, 'new-page');
+});
+
+test('what a customer still comes for is on their page, and back from it returns there', async ({
+  page,
+}) => {
+  await openList(page, 'owner');
+  await page.getByTestId('sales.customers.search.field').first().fill('ester');
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .first()
+    .click();
+  const coming = page.getByTestId(/^sales\.customers\.page\.bookings\.row\./).first();
+  await expect(coming).toContainText('iPhone 11');
+  await coming.scrollIntoViewIfNeeded();
+  await shoot(page, 'bookings');
+  await coming.click();
+  await expect(page.getByTestId('repair.bookings.booking').first()).toContainText('Ester Mandowen');
+  await shoot(page, 'booking');
+  await page
+    .getByTestId('repair.bookings.booking')
+    .getByRole('button', { name: 'Kembali' })
+    .first()
+    .click();
+  await expect(coming).toBeVisible();
+  // Opened from Janji itself, back shows Janji.
+  await page.getByTestId('sales.customers.page.back').first().click();
+  await page.getByTestId('shell-tabs.repair').filter({ visible: true }).click();
+  await expect(page.getByTestId('repair.bookings').first()).toBeVisible();
+  await tap(page, 'repair.bookings.filter.upcoming');
+  await page.getByTestId('repair.bookings.row.b-5').first().click();
+  await page
+    .getByTestId('repair.bookings.booking')
+    .getByRole('button', { name: 'Kembali' })
+    .first()
+    .click();
+  await expect(page.getByTestId('repair.bookings.row.b-5').first()).toBeVisible();
+});
+
+test('a search with no match in a narrowed list finds the customer outside it, and stays', async ({
+  page,
+}) => {
+  await openList(page, 'owner');
+  const search = page.getByTestId('sales.customers.search.field').first();
+  const rows = page.getByTestId(/^sales\.customers\.row\.[^.]+$/);
+  await page.getByTestId('sales.customers.shown').getByText('Belum lunas', { exact: true }).click();
+  await search.fill('yohanis wenda');
+  await expect(page.getByTestId('sales.customers.outside').first()).toContainText(
+    'Tidak ada di Belum lunas.',
+  );
+  await shoot(page, 'search-outside');
+  await page.getByText('Cari di semua pelanggan', { exact: true }).first().click();
+  await expect(rows.first()).toContainText('Yohanis Wenda');
+
+  // Back from the customer the search is still there.
+  await rows.first().click();
+  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(search).toHaveValue('yohanis wenda');
+  await expect(rows.first()).toContainText('Yohanis Wenda');
+});
+
+test('a Kasir is told who can add a missing number', async ({ page }) => {
+  await openList(page, 'counter');
+  await page.getByTestId('sales.customers.search.field').first().fill('petrus yikwa');
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.customers.page.noPhoneAsk').first()).toContainText(
+    'Minta pemilik atau Manajer',
+  );
+  await shoot(page, 'no-phone-counter');
+});
+
+test('money the store owes a customer back is on their page and opens in Kas', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  // A bill lowered past what was still owed: the rest goes back to the customer.
+  await tap(page, 'shell-tabs.kas');
+  const owed = page.getByTestId(/^money\.kas\.owed\.t-9$/).first();
+  await owed.scrollIntoViewIfNeeded();
+  await owed.click();
+  await page.getByRole('radio', { name: 'Tunai' }).first().click();
+  await page.getByTestId('money.receive.pay.line0.amount.field').first().fill('200000');
+  await tap(page, 'money.receive.primary');
+  await owed.scrollIntoViewIfNeeded();
+  await owed.click();
+  await tap(page, 'money.receive.reduce');
+  await page.getByTestId('money.reduce.amount.field').first().fill('300000');
+  await page.getByTestId('money.reduce.reason.field').first().fill('Pelanggan lama');
+  await tap(page, 'money.reduce.primary');
+  const inKas = page.getByTestId('money.kas.owedBack.t-9').first();
+  await inKas.scrollIntoViewIfNeeded();
+  const name = (await inKas.innerText()).split('\n')[0]!;
+
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sell.sections.customers');
+  await page.getByTestId('sales.customers.search.field').first().fill(name);
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .first()
+    .click();
+  const line = page.getByTestId(/^sales\.customers\.page\.owedBack\.row\.[^.]+$/).first();
+  await expect(line).toContainText('50.000');
+  await shoot(page, 'owed-back');
+  await line.click();
+  await expect(page.getByTestId('money.refund').first()).toBeVisible();
+  await shoot(page, 'owed-back-kas');
+  // Left without giving it back, it returns to the customer.
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await expect(line).toBeVisible();
 });

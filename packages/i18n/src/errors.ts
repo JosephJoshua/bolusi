@@ -140,7 +140,7 @@ export function errorAboveRetry(message: string, retryLabel: string): string {
 
 /**
  * Why a screen's data did not load. A code with its own copy says it; anything else names what
- * failed (`loadFailed`, e.g. "Daftar karyawan belum dapat dimuat.") instead of the generic
+ * failed (`loadFailed`, e.g. "Daftar karyawan gagal dimuat.") instead of the generic
  * "Terjadi kesalahan.", which says nothing about what broke.
  */
 export function translateLoadError(code: string, loadFailed: string): string {

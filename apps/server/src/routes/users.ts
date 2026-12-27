@@ -42,6 +42,7 @@ import { revokeDevice } from '../identity/revocation.js';
 import { appendAudit } from '../identity/audit.js';
 import { closeDepartures, recordDepartures } from '../identity/departures.js';
 import { PermissionDeniedError } from '../identity/denial-audit.js';
+import { stillHeld } from '../identity/still-held.js';
 import { IdentityError, withIdentityErrors } from '../identity/errors.js';
 import { PERM } from '../identity/permissions.js';
 import { enforce, IDENTITY_LIMITS } from '../identity/rate-limits.js';
@@ -157,6 +158,22 @@ async function targetStoreIds(db: TenantDb, userId: string): Promise<string[]> {
     .where('userId', '=', userId)
     .execute();
   return rows.map((r) => r.storeId);
+}
+
+/**
+ * The person a change is about, or 404; held to the end of the transaction, so two changes to one
+ * person run one after the other and the second reads the stores and roles the first left. NO KEY:
+ * what only points at the person (a departure, an audit row) does not wait for it.
+ */
+async function lockTarget(db: TenantDb, userId: string): Promise<{ status: string; name: string }> {
+  const target = await db
+    .selectFrom('users')
+    .select(['status', 'name'])
+    .where('id', '=', userId)
+    .forNoKeyUpdate()
+    .executeTakeFirst();
+  if (target === undefined) throw new ApiError('NOT_FOUND');
+  return target;
 }
 
 /** Throw the owner-powers restriction unless the acting user is a tenant admin. */
@@ -339,7 +356,7 @@ export function createUsersRouter(deps: ServerDeps) {
             for (const storeId of body.storeIds) {
               await db
                 .insertInto('userStores')
-                .values({ userId: newUserId, storeId, tenantId })
+                .values({ userId: newUserId, storeId, tenantId, joinedAt: BigInt(t) })
                 .execute();
             }
             await chatStaffChanged(db, {
@@ -379,6 +396,73 @@ export function createUsersRouter(deps: ServerDeps) {
         }),
       )
 
+      // ---- GET /v1/users/workplaces: where people work, before moving someone ----
+      // A device's directory holds its own store's people only. Lists whom the PATCH below would let
+      // this person move, so every choice offered is one the server takes. Asking is no decision
+      // yet, so it needs no approval PIN.
+      .get('/workplaces', (c) =>
+        withIdentityErrors(c, async () => {
+          const workplaces = await withTenant(c, async (db) => {
+            const acting = await resolveActingUser(c, db, deps.now());
+            const { storeIds: mine } = await storesGranting(db, {
+              userId: acting.userId,
+              tenantId: acting.tenantId,
+              permissionId: PERM.userEdit,
+            });
+            if (mine.length === 0) {
+              throw new PermissionDeniedError({
+                actorUserId: acting.userId,
+                permissionId: PERM.userEdit,
+                scopeStoreId: null,
+                reason: 'not_granted',
+              });
+            }
+            const [stores, users, memberships, grants, mainOwner] = await Promise.all([
+              db
+                .selectFrom('stores')
+                .select(['id', 'name', 'kind'])
+                .where('id', 'in', [...mine])
+                .orderBy('id')
+                .execute(),
+              db
+                .selectFrom('users')
+                .select(['id', 'name'])
+                .where('status', '=', 'active')
+                .where('isSystem', '=', false)
+                .execute(),
+              db.selectFrom('userStores').select(['userId', 'storeId']).execute(),
+              db
+                .selectFrom('userRoles')
+                .innerJoin('roles', 'roles.id', 'userRoles.roleId')
+                .select(['userRoles.userId', 'roles.id', 'roles.scopeType'])
+                .execute(),
+              isTenantAdmin(db, acting.tenantId, acting.userId),
+            ]);
+            const ownerRoles = new Set<string>();
+            for (const role of new Map(grants.map((grant) => [grant.id, grant])).values()) {
+              if (await rolesConferOwnerPowers(db, [role])) ownerRoles.add(role.id);
+            }
+            const people = users.flatMap((user) => {
+              const storeIds = memberships
+                .filter((row) => row.userId === user.id)
+                .map((row) => row.storeId);
+              const roleIds = [
+                ...new Set(grants.filter((row) => row.userId === user.id).map((row) => row.id)),
+              ];
+              const theirs =
+                user.id !== acting.userId &&
+                storeIds.length > 0 &&
+                storeIds.every((storeId) => mine.includes(storeId)) &&
+                (mainOwner || !roleIds.some((roleId) => ownerRoles.has(roleId)));
+              return theirs ? [{ userId: user.id, name: user.name, roleIds, storeIds }] : [];
+            });
+            people.sort((a, b) => a.name.localeCompare(b.name));
+            return { stores, people };
+          });
+          return c.json(workplaces);
+        }),
+      )
+
       // ---- PATCH /v1/users/:userId (§5.4) ----
       .patch('/:userId', zJson(UpdateUserReq), (c) =>
         withIdentityErrors(c, async () => {
@@ -389,12 +473,7 @@ export function createUsersRouter(deps: ServerDeps) {
           const tenantId = tenantIdFromContext(c);
           await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
-            const target = await db
-              .selectFrom('users')
-              .select(['id', 'status'])
-              .where('id', '=', targetUserId)
-              .executeTakeFirst();
-            if (target === undefined) throw new ApiError('NOT_FOUND');
+            const target = await lockTarget(db, targetUserId);
 
             // Editor must hold auth.user_edit for the target's current stores (and any new ones).
             const currentStores = await targetStoreIds(db, targetUserId);
@@ -414,6 +493,14 @@ export function createUsersRouter(deps: ServerDeps) {
               await requireTenantAdmin(db, acting, TENANT_ADMIN_PERMISSION);
             }
             await enforceUsersQuota(deps, tenantId, t);
+            const roleIdsBefore = (
+              await db
+                .selectFrom('userRoles')
+                .select('roleId')
+                .distinct()
+                .where('userId', '=', targetUserId)
+                .execute()
+            ).map((grant) => grant.roleId);
 
             const patch: { name?: string; photoMediaId?: string | null } = {};
             if (body.name !== undefined) patch.name = body.name;
@@ -446,11 +533,17 @@ export function createUsersRouter(deps: ServerDeps) {
                   at: t,
                 });
               }
-              await db.deleteFrom('userStores').where('userId', '=', targetUserId).execute();
+              // A store they stay at keeps when they joined it.
+              await db
+                .deleteFrom('userStores')
+                .where('userId', '=', targetUserId)
+                .where('storeId', 'not in', body.storeIds)
+                .execute();
               for (const storeId of body.storeIds) {
                 await db
                   .insertInto('userStores')
-                  .values({ userId: targetUserId, storeId, tenantId })
+                  .values({ userId: targetUserId, storeId, tenantId, joinedAt: BigInt(t) })
+                  .onConflict((row) => row.doNothing())
                   .execute();
               }
               await chatStaffChanged(db, {
@@ -518,6 +611,12 @@ export function createUsersRouter(deps: ServerDeps) {
               action: 'user.updated',
               entityType: 'user',
               entityId: targetUserId,
+              // Only what was asked to change, so a field left alone never reads as changed.
+              before: {
+                name: body.name === undefined ? undefined : target.name,
+                storeIds: body.storeIds === undefined ? undefined : currentStores,
+                roleIds: body.roleIds === undefined ? undefined : roleIdsBefore,
+              },
               after: {
                 name: body.name,
                 storeIds: body.storeIds,
@@ -540,14 +639,9 @@ export function createUsersRouter(deps: ServerDeps) {
           if (!LOWERCASE_UUID.test(targetUserId)) throw new ApiError('NOT_FOUND');
           const t = deps.now();
           const tenantId = tenantIdFromContext(c);
-          const blocked = await withTenant(c, async (db) => {
+          const { blocked, blockedBy } = await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
-            const target = await db
-              .selectFrom('users')
-              .select(['id', 'status'])
-              .where('id', '=', targetUserId)
-              .executeTakeFirst();
-            if (target === undefined) throw new ApiError('NOT_FOUND');
+            const target = await lockTarget(db, targetUserId);
 
             await requirePermissionInStores(
               db,
@@ -618,26 +712,29 @@ export function createUsersRouter(deps: ServerDeps) {
               });
               if (outcome.kind === 'revoked' && outcome.newlyRevoked) newly.push(device.id);
             }
-            return newly;
+            return { blocked: newly, blockedBy: acting.userId };
           });
 
           // Post-commit, once per device, as the revoke endpoint does: their sockets close now.
-          for (const deviceId of blocked) await deps.revocationHooks.fire({ deviceId, tenantId });
+          for (const deviceId of blocked) {
+            await deps.revocationHooks.fire({ deviceId, tenantId, blockedBy });
+          }
           announceDirectoryChange(deps, tenantId);
           return c.json({ userId: targetUserId, status: 'deactivated' });
         }),
       )
 
-      // ---- GET /v1/users/:userId/unsynced-devices: asked before deactivating someone ----
+      // ---- GET /v1/users/:userId/unsynced-devices: asked before deactivating or moving someone ----
       // The store devices that may still hold their work not yet sent: every active shared device
       // of their stores with no live connection now, and when it last sent changes. The server
       // cannot see into an offline device, so this is all it can honestly say (owner decision
       // 2026-12-09); such work, once it arrives, waits in the owner's Perlu dicek (held-work.ts).
+      // With them, the servisan, kasbon and unconfirmed cash they still hold at each store the asker may read.
       .get('/:userId/unsynced-devices', (c) =>
         withIdentityErrors(c, async () => {
           const targetUserId = c.req.param('userId');
           if (!LOWERCASE_UUID.test(targetUserId)) throw new ApiError('NOT_FOUND');
-          const devices = await withTenant(c, async (db) => {
+          const leaving = await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
             // Another business's person, or nobody: not found, as deactivating them would be.
             const target = await db
@@ -663,16 +760,17 @@ export function createUsersRouter(deps: ServerDeps) {
                 reason: 'not_granted',
               });
             }
-            if (stores.length === 0) return [];
+            if (stores.length === 0) return { devices: [], holds: [] };
+            const holds = await stillHeld(db, acting, targetUserId, stores);
             const rows = await db
               .selectFrom('devices')
-              .select(['id', 'name', 'lastSyncAt', 'lastSeenAt'])
+              .select(['id', 'storeId', 'name', 'lastSyncAt', 'lastSeenAt'])
               .where('storeId', 'in', stores)
               .where('status', '=', 'active')
               .where('kind', '=', 'member')
               .where('personalUserId', 'is', null)
               .execute();
-            return rows
+            const devices = rows
               .filter((row) => !deps.realtimeHub.isConnected(row.id))
               .map((row) => {
                 const seen = [row.lastSyncAt, row.lastSeenAt]
@@ -680,13 +778,15 @@ export function createUsersRouter(deps: ServerDeps) {
                   .map(Number);
                 return {
                   deviceId: row.id,
+                  storeId: row.storeId,
                   name: row.name,
                   lastContactAt: seen.length === 0 ? null : Math.max(...seen),
                 };
               })
               .sort((a, b) => (a.lastContactAt ?? 0) - (b.lastContactAt ?? 0));
+            return { devices, holds };
           });
-          return c.json({ devices });
+          return c.json(leaving);
         }),
       )
 
@@ -699,12 +799,7 @@ export function createUsersRouter(deps: ServerDeps) {
           const tenantId = tenantIdFromContext(c);
           await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
-            const target = await db
-              .selectFrom('users')
-              .select(['id'])
-              .where('id', '=', targetUserId)
-              .executeTakeFirst();
-            if (target === undefined) throw new ApiError('NOT_FOUND');
+            await lockTarget(db, targetUserId);
             await requirePermissionInStores(
               db,
               { actor: acting, permissionId: PERM.userDeactivate },
@@ -763,12 +858,7 @@ export function createUsersRouter(deps: ServerDeps) {
             const acting =
               (await provenActingUser(c, db, t)) ??
               (await firstPinActor(c, db, targetUserId, device.deviceId, t));
-            const target = await db
-              .selectFrom('users')
-              .select(['id'])
-              .where('id', '=', targetUserId)
-              .executeTakeFirst();
-            if (target === undefined) throw new ApiError('NOT_FOUND');
+            await lockTarget(db, targetUserId);
 
             // Own change → auth.pin_change, the same permission its pushed op declares (so a
             // deactivated user cannot set one either); reset of another user → auth.user_reset_pin

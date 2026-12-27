@@ -4,7 +4,7 @@
  * their limit); the payment under it covers the rest. The rules live in `bonState`.
  */
 import { formatMoney, formatNumber } from '@bolusi/i18n';
-import { color, numeric, space, SwitchRow, Text, TextButton, TextInput, type } from '@bolusi/ui';
+import { color, space, SwitchRow, Text, TextButton, TextInput, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import { Section } from '../../screen-kit/screens/views.js';
@@ -83,11 +83,6 @@ export function BonSection({
             selectTextOnFocus
             testID={`${testID}.amount`}
           />
-          {bon.status === 'ok' && sale.total !== null ? (
-            <Text style={styles.paidNow} testID={`${testID}.paidNow`}>
-              {tsales('sales.bon.paidNow', { amount: formatMoney(sale.total - bon.applied) })}
-            </Text>
-          ) : null}
           {bon.status === 'overRoom' ? (
             <Text style={styles.warning} testID={`${testID}.raise`}>
               {tsales('sales.bon.raise')}
@@ -109,5 +104,4 @@ const styles = StyleSheet.create({
   overdue: { ...type.bodySm, color: color.warning },
   beforeSwitch: { marginBottom: space.md },
   warning: { ...type.bodySm, color: color.warning, fontWeight: '600', marginTop: space.sm },
-  paidNow: { ...type.body, color: color.text, fontWeight: '600', marginTop: space.md, ...numeric },
 });

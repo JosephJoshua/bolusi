@@ -170,7 +170,11 @@ export function RecordScreen<Move>({
       <QueryView query={query} onBack={onBack} onRetry={onRetry} testID={testID}>
         {() =>
           page === undefined ? (
-            <EmptyState title={t('core.errors.ENTITY_NOT_FOUND')} testID={`${testID}.missing`} />
+            <EmptyState
+              title={t('core.notYetHere.title')}
+              hint={t('core.notYetHere.hint')}
+              testID={`${testID}.missing`}
+            />
           ) : (
             <RecordView page={page} onMove={move} onBack={onBack} busy={busy} testID={testID} />
           )
@@ -333,7 +337,13 @@ function Block<Move>({
           {() => null}
         </QueryView>
       ) : block.kind === 'history' ? (
-        <Timeline entries={block.events} testID={`${testID}.timeline`} />
+        <Timeline
+          entries={block.events.map(({ open, ...event }) => ({
+            ...event,
+            ...(open === undefined ? {} : { onPress: () => drawing.onMove(open) }),
+          }))}
+          testID={`${testID}.timeline`}
+        />
       ) : block.kind === 'details' ? (
         block.details.length === 0 ? (
           <Text style={styles.detail}>{block.empty}</Text>

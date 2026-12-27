@@ -11,7 +11,12 @@ import { MONEY_OP } from '../src/money/index.js';
 import type { MoneyEntryRow } from '../src/money/queries.js';
 import { voidAbilities, voidable } from '../src/money/kas.js';
 import { REPAIR_DOCUMENT_KIND, REPAIR_PERMISSION } from '../src/repair/index.js';
-import { openRepairHarness, intake, type RepairHarness } from './support/repair-harness.js';
+import {
+  accessoriesBack,
+  intake,
+  openRepairHarness,
+  type RepairHarness,
+} from './support/repair-harness.js';
 
 let h: RepairHarness | null = null;
 afterEach(async () => {
@@ -128,10 +133,24 @@ describe('charges follow the servisan', () => {
     await expectBalancedBooks(h);
   });
 
-  test('a debt (charged, unpaid) shows on the unpaid list until it is paid', async () => {
+  test('a debt (gone home unpaid) shows on the unpaid list until it is paid', async () => {
     h = await openRepairHarness(502);
     const document = await repaired(h);
     await charge(h, document, TOTAL, h.cashierId);
+    // Nobody owes for a phone still in the store.
+    expect((await h.moneyQuery('openBalances', {}, h.cashierId)).rows).toEqual([]);
+    await h.run(
+      'returnDevice',
+      {
+        ticketId: document.id,
+        handoverPhoto: h.photo(7),
+        signature: h.photo(8),
+        checklist: accessoriesBack(),
+        payments: [],
+        unpaidReason: 'Bayar Jumat',
+      },
+      h.ownerId,
+    );
     const before = await h.moneyQuery('openBalances', {}, h.cashierId);
     expect(before.rows).toMatchObject([{ documentId: document.id, balance: TOTAL }]);
 
@@ -296,6 +315,24 @@ describe('payments', () => {
     await expectRefused(
       h.money('saveAccount', { kind: 'qris', name: 'QRIS' }, h.cashierId),
       'PERMISSION_DENIED',
+    );
+  });
+
+  test('two methods in use never share a name, whatever the case; one switched off frees it', async () => {
+    h = await openRepairHarness(5071);
+    const save = (command: 'saveAccount' | 'saveCentralAccount', input: object) =>
+      h!.money(command, input, h!.ownerId) as Promise<{ accountId: string }>;
+    const { accountId } = await save('saveAccount', { kind: 'qris', name: 'QRIS BCA' });
+    const again = { kind: 'transfer', name: ' qris bca' };
+    await expectRefused(save('saveAccount', again), 'VALIDATION_FAILED');
+    await expectRefused(save('saveCentralAccount', again), 'VALIDATION_FAILED');
+    // Saving the method itself again is fine; once it is off, its name is free, until it is on.
+    await save('saveAccount', { accountId, kind: 'qris', name: 'QRIS BCA' });
+    await save('saveAccount', { accountId, kind: 'qris', name: 'QRIS BCA', active: false });
+    await save('saveAccount', again);
+    await expectRefused(
+      save('saveAccount', { accountId, kind: 'qris', name: 'QRIS BCA' }),
+      'VALIDATION_FAILED',
     );
   });
 
@@ -863,7 +900,10 @@ describe('the drawer', () => {
         (await h!.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 60_000 }, h!.storeOwnerId))
           .rows as MoneyEntryRow[]
       ).find((row) => row.id === move)!;
-    const owner = voidAbilities(() => true);
+    const owner = voidAbilities(
+      () => true,
+      () => null,
+    );
     expect((await moveRow()).voidLock).toBeNull();
     expect(voidable(await moveRow(), owner)).toBe(true);
     await h.money('adjustCash', { amount: -10_000, countId, reason: 'Kurang' }, h.storeOwnerId);

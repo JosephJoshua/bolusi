@@ -8,7 +8,6 @@ import { formatMoney, formatNumber, t } from '@bolusi/i18n';
 import {
   ConfirmSheet,
   ListRow,
-  QuantityStepper,
   Rows,
   Text,
   TextButton,
@@ -25,6 +24,7 @@ import { ti } from '../../inventory/i18n.js';
 import { PickPartStep } from '../../inventory/screens/PickPartStep.js';
 import { useDoneNote, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
   QueryView,
@@ -33,7 +33,7 @@ import {
 } from '../../screen-kit/screens/views.js';
 import { acceptsRupiahText, parseRupiah } from '../../shared/rupiah.js';
 
-import { MAX_SELL_PRICE } from '../constants.js';
+import { MAX_SALE_QTY, MAX_SELL_PRICE } from '../constants.js';
 import { tsales } from '../i18n.js';
 import { MAX_PAKET_ITEMS, MAX_PAKET_NAME } from '../paket.js';
 import { paketItemsText, usePaketForm, usePaketList } from '../paket-settings.js';
@@ -121,6 +121,7 @@ export function PaketsSurface({
       chrome={chrome}
       title={tsales('sales.pakets.title')}
       help={tsales('sales.pakets.hint')}
+      dirty={false}
       onBack={onClose}
       notice={note}
       onClearNotice={() => say(null)}
@@ -231,6 +232,7 @@ function PaketStep({
     <FlowScreen
       chrome={chrome}
       title={tsales(row === null ? 'sales.pakets.newTitle' : 'sales.pakets.editTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={
         form.confirming !== null ? (
@@ -315,6 +317,7 @@ function PaketStep({
                     value={item.qty}
                     onChange={(qty) => form.setQty(item.itemId, qty)}
                     min={1}
+                    max={MAX_SALE_QTY}
                     decreaseLabel={ti('inventory.stepper.decrease')}
                     increaseLabel={ti('inventory.stepper.increase')}
                     testID={`${testID}.item.${item.itemId}.qty`}

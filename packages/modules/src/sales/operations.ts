@@ -21,10 +21,12 @@ import {
   orderWordLearnedApplier,
   customerBonLimitSetApplier,
   customerCategorySetApplier,
+  openingAnsweredApplier,
   openingBonRecordedApplier,
   openingBonVoidedApplier,
   quoteWrittenApplier,
   quoteCancelledApplier,
+  quoteDownPaidApplier,
   quoteOrderedApplier,
   quoteAgreedApplier,
   orderLinkSetApplier,
@@ -37,8 +39,10 @@ import {
   priceRulesSetApplier,
 } from './applier.js';
 import { MAX_KTP_NAME } from './ktp.js';
+import { zKeptPieces, zSwapSaving } from './returns.js';
 import {
   MAX_DISCOUNT_REASON,
+  MAX_DOWN_PAYMENTS,
   MAX_SALE_LINE_NAME,
   MAX_SALE_LINES,
   MAX_SALE_QTY,
@@ -63,6 +67,7 @@ import {
   SALES_WARRANTY_CLAIM_ENTITY,
   SALES_WARRANTY_ENTITY,
   SALES_CASH_ROUNDING_ENTITY,
+  SALES_OPENING_ANSWER_ENTITY,
   CASH_ROUNDING_STEPS,
   MAX_CASH_ROUNDING,
   type CashRoundingStep,
@@ -86,7 +91,7 @@ import {
   warrantyClaimedRule,
   warrantyClaimWhole,
   warrantySetRule,
-  cashRoundingSetRule,
+  ownStoreRule,
   orderWordLearnedRule,
   saleCancelWhole,
   saleSoldWhole,
@@ -104,6 +109,7 @@ import {
   paketSetRule,
   quoteWrittenRule,
   quoteCancelledRule,
+  quoteDownPaidRule,
   quoteOrderedRule,
   quoteAgreedRule,
   orderLinkSetRule,
@@ -161,6 +167,10 @@ export type OpeningBonRecordedPayload = z.infer<typeof openingBonRecordedPayload
 export const openingBonVoidedPayload = z
   .object({ reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON) })
   .strict();
+
+/** `none`: nothing was owed before Bolusi; false takes that answer back. */
+export const openingAnsweredPayload = z.object({ none: z.boolean() }).strict();
+export type OpeningAnsweredPayload = z.infer<typeof openingAnsweredPayload>;
 
 /** Null gives the customer their category's limit again. */
 export const customerBonLimitSetPayload = z.object({ bonLimit: zBonLimit.nullable() }).strict();
@@ -350,6 +360,12 @@ export const quoteCancelledPayload = z
   .strict();
 export type QuoteCancelledPayload = z.infer<typeof quoteCancelledPayload>;
 
+/** "Terima DP": the payments on the buyer's deposit left for this quote. */
+export const quoteDownPaidPayload = z
+  .object({ entryIds: z.array(zUuid).min(1).max(MAX_DOWN_PAYMENTS) })
+  .strict();
+export type QuoteDownPaidPayload = z.infer<typeof quoteDownPaidPayload>;
+
 /**
  * A reseller's order from their link, written by the server: their goods at their category's
  * prices then, with no discount or paket, held for the store to confirm until `validUntil`.
@@ -447,7 +463,15 @@ export const saleReturnedPayload = z
 export type SaleReturnedPayload = z.infer<typeof saleReturnedPayload>;
 
 /** As a return, naming the sale of the goods taken instead, which its unit shares. */
-export const saleExchangedPayload = saleReturnedPayload.extend({ exchangeTo: zUuidV7 }).strict();
+export const saleExchangedPayload = saleReturnedPayload
+  .extend({
+    exchangeTo: zUuidV7,
+    /** The pieces swapped for the same product at the same price, which keep their paket whole. */
+    kept: zKeptPieces.optional(),
+    /** What of their paket's saving the new sale takes off itself (`swapSaving`). */
+    saving: zSwapSaving.optional(),
+  })
+  .strict();
 export type SaleExchangedPayload = z.infer<typeof saleExchangedPayload>;
 
 /** "Pembulatan tunai": the step a store rounds a cash sale to from now on. Id = the store id. */
@@ -633,6 +657,18 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     entityType: SALES_OPENING_BON_ENTITY,
     places: SALE_PLACES,
   },
+  [SALES_OP.openingAnswered]: {
+    schemaVersion: 1,
+    payload: openingAnsweredPayload,
+    reversal: 'Reversed by answering the other way.',
+    apply: openingAnsweredApplier,
+    rule: ownStoreRule,
+    // Whoever writes those debts down says there are none.
+    permission: MONEY_PERMISSION.recordAccountMoney,
+    read: P.read,
+    entityType: SALES_OPENING_ANSWER_ENTITY,
+    places: SALE_PLACES,
+  },
   [SALES_OP.pricesSet]: {
     schemaVersion: 1,
     payload: pricesSetPayload,
@@ -796,7 +832,7 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     payload: cashRoundingSetPayload,
     reversal: 'Reversed by setting the earlier step again.',
     apply: cashRoundingSetApplier,
-    rule: cashRoundingSetRule,
+    rule: ownStoreRule,
     // The store's own setting, beside what it charges apart from the list.
     permission: P.setStorePrices,
     read: P.read,
@@ -833,6 +869,18 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     reversal: 'Not reversible: a new quote is written.',
     apply: quoteCancelledApplier,
     rule: quoteCancelledRule,
+    permission: P.sell,
+    read: P.read,
+    entityType: SALES_QUOTE_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.quoteDownPaid]: {
+    schemaVersion: 1,
+    payload: quoteDownPaidPayload,
+    reversal: 'The payment is cancelled in Kas (money.payment_voided).',
+    apply: quoteDownPaidApplier,
+    rule: quoteDownPaidRule,
+    // Only names the quote: the payments are judged as any Titipan, under the money permissions.
     permission: P.sell,
     read: P.read,
     entityType: SALES_QUOTE_ENTITY,

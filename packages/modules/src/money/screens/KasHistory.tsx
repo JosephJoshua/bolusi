@@ -4,7 +4,7 @@
  * with its reason; the books reverse it (money/applier.ts).
  */
 import { useVoidPayment } from '../void-ask.js';
-import { formatDay, formatDayTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import { formatDay, formatMoney, t } from '@bolusi/i18n';
 import {
   Amount,
   AmountRow,
@@ -12,6 +12,8 @@ import {
   color,
   EmptyState,
   Fact,
+  Icon,
+  size,
   space,
   Text,
   TextButton,
@@ -40,6 +42,7 @@ import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/scree
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 
 import { MAX_REASON } from '../constants.js';
+import { monthsText } from '../cost-months-text.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
 import { useStoreDrawers } from '../drawers.js';
 import { tm } from '../i18n.js';
@@ -51,20 +54,23 @@ import {
   WHOLE_DAY,
 } from '../day-records.js';
 import {
-  accountLabel,
   dayStart,
   factsLine,
-  bankRoute,
   historyLine,
+  isPayout,
   recordTitle,
   historyPlaceOptions,
   historyPlaces,
-  opensDocument,
+  entryLink,
   voidAbilities,
   voidable,
+  voidLockText,
   type DocumentOpener,
   type HistoryLine,
+  entryTime,
+  recordFacts,
 } from '../kas.js';
+import { useMoneyCategories } from '../category-settings.js';
 import type { MoneyEntryRow } from '../queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
 import { useOnVoidDecided, useVoidRequests } from '../void-ask.js';
@@ -147,7 +153,7 @@ export function KasHistory({
           data.accounts,
           data.drawers,
           data.categories,
-          entry.documentId === null ? null : (data.customers.get(entry.documentId) ?? null),
+          data.parties.get(entry.id)?.name ?? null,
         );
 
   // "Unduh Excel": the whole day the search and filters let through, read again when the list
@@ -161,7 +167,7 @@ export function KasHistory({
         whole.accounts,
         whole.drawers,
         whole.categories,
-        entry.documentId === null ? null : (whole.customers.get(entry.documentId) ?? null),
+        whole.parties.get(entry.id)?.name ?? null,
       );
     return listDownload(
       moneySheet(`${tm('money.history.title')} · ${paperDate(day)}`, lineIn),
@@ -221,6 +227,7 @@ export function KasHistory({
     <FlowScreen
       chrome={chrome}
       title={tm('money.history.title')}
+      dirty={false}
       onBack={onBack}
       notice={notice}
       onClearNotice={onClearNotice}
@@ -309,6 +316,7 @@ export function KasHistory({
         nextLabel={tm('money.history.nextDay')}
         onPrevious={() => goTo(shiftDay(day, -1))}
         onNext={day >= today ? null : () => goTo(shiftDay(day, 1))}
+        calendar={{ day, today, onPick: goTo }}
         testID={testID}
       />
       <QueryView
@@ -317,7 +325,7 @@ export function KasHistory({
         onRetry={() => setNonce((n) => n + 1)}
         testID={testID}
       >
-        {({ rows: all, more, customers, accounts, drawers, categories }) => {
+        {({ rows: all, more, parties, accounts, drawers, categories }) => {
           const rows = viewRows(
             all,
             tableView(picked, {
@@ -341,20 +349,25 @@ export function KasHistory({
                     accounts,
                     drawers,
                     categories,
-                    entry.documentId === null ? null : (customers.get(entry.documentId) ?? null),
+                    parties.get(entry.id)?.name ?? null,
                   );
+                  const paidTo = isPayout(entry.kind)
+                    ? (parties.get(entry.id)?.name ?? null)
+                    : null;
                   const standing = entry.voidedAt === null;
                   const asked = standing && asks.waiting.has(entry.id);
                   const turnedDown = standing ? asks.rejected.get(entry.id) : undefined;
                   return (
                     <AmountRow
                       key={entry.id}
-                      label={tm(line.label)}
+                      // Who a kasbon, a pay or a supplier's money went to is part of what it is, apart
+                      // from whoever recorded it.
+                      label={[tm(line.label), paidTo].filter((part) => part !== null).join(' · ')}
                       // The facts run the row's width under the label and amount; a count's
                       // difference and the figure first checked each say themselves on a line.
                       detail={factsLine([
-                        formatTime(entry.createdAt),
-                        ...line.details,
+                        entryTime(entry),
+                        ...line.details.filter((fact) => fact !== paidTo),
                         entry.receipt === null ? null : tm('money.history.hasReceipt'),
                         asked ? tm('money.void.waiting') : null,
                         !asked && turnedDown !== undefined ? approvalByLine(turnedDown) : null,
@@ -370,16 +383,9 @@ export function KasHistory({
                               setZoomed(false);
                               setOpened(entry);
                             }
-                          : !asked && voidable(entry, can)
+                          : !asked && (voidable(entry, can) || voidLockText(entry, can) !== null)
                             ? () => onVoid(entry, false)
-                            : opensDocument(entry, openDocument)
-                              ? () =>
-                                  openDocument.open({
-                                    kind: entry.documentKind!,
-                                    id: entry.documentId!,
-                                    at: entry.createdAt,
-                                  })
-                              : undefined
+                            : entryLink(entry, parties.get(entry.id), openDocument)?.open
                       }
                       freshId={entry.id}
                       testID={`${testID}.entry.${entry.id}`}
@@ -454,17 +460,29 @@ export function VoidPaymentStep({
     onRegisterDiscardGuard,
     testID,
   });
+  const parties = useMoneyQuery((rt) => rt.partiesOf([entry]), `party:${entry.id}`);
+  const party = parties.status === 'ready' ? parties.data.get(entry.id) : undefined;
+  const link = entryLink(entry, party, openDocument);
   const drawers = useStoreDrawers();
   // A tap on a record opens it to read; cancelling it is a choice made here, never the landing.
   const [cancelling, setCancelling] = useState(startCancelling);
   const named = accounts.status === 'ready' ? accounts.data : [];
-  const method =
-    bankRoute(entry, named, drawers) ?? accountLabel(entry.account ?? '', named, drawers);
+  const categories = useMoneyCategories();
+  const runtime = useMoneyRuntime();
+  const can = voidAbilities(
+    (id) => runtime.hasPermission(id),
+    (id) => runtime.limitOf(id),
+    runtime.approvals.hasPermission(APPROVAL_PERMISSION.use),
+  );
+  const mayCancel = voidable(entry, can);
+  const locked = voidLockText(entry, can);
+  const title = cancelling ? kind.title : recordTitle(entry);
 
   return (
     <FlowScreen
       chrome={chrome}
-      title={tm(cancelling ? kind.title : recordTitle(entry))}
+      title={tm(title)}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       {...(cancelling
@@ -481,46 +499,41 @@ export function VoidPaymentStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Amount value={entry.amount} size="title" testID={`${testID}.amount`} />
+      <Amount
+        value={entry.amount}
+        size="title"
+        tone={entry.voidedAt === null ? 'text' : 'struck'}
+        testID={`${testID}.amount`}
+      />
       <Text style={styles.muted}>
-        {[
-          customer,
-          method,
-          // The servisan or sale has its own line below when it opens from here.
-          opensDocument(entry, openDocument) ? null : entry.documentLabel,
-          formatDayTime(entry.createdAt),
-        ]
-          .filter((part) => part !== null && part !== '')
-          .join(' · ')}
+        {recordFacts(
+          entry,
+          { accounts: named, drawers, categories, customer: party?.name ?? customer },
+          title,
+          link?.label,
+        )}
       </Text>
-      {!opensDocument(entry, openDocument) ? null : (
+      {link === null ? null : (
         <View style={styles.gap}>
           <Fact
-            label={tm('money.history.bill')}
-            value={entry.documentLabel ?? ''}
-            action={
-              <TextButton
-                label={tm('money.history.openBill')}
-                accessibilityLabel={tm('money.history.openDocument', {
-                  label: entry.documentLabel ?? '',
-                })}
-                onPress={() =>
-                  openDocument.open({
-                    kind: entry.documentKind!,
-                    id: entry.documentId!,
-                    at: entry.createdAt,
-                  })
-                }
-                edge="end"
-                testID={`${testID}.document`}
-              />
-            }
+            label={tm(entry.documentKind === null ? 'money.history.party' : 'money.history.bill')}
+            value={link.label}
+            opens={{
+              label: tm('money.history.openDocument', { label: link.label }),
+              onPress: link.open,
+              testID: `${testID}.document`,
+            }}
             wide
             testID={`${testID}.bill`}
           />
         </View>
       )}
-      {!cancelling ? (
+      {locked === null ? null : (
+        <Text style={[styles.muted, styles.gap]} testID={`${testID}.locked`}>
+          {locked}
+        </Text>
+      )}
+      {!cancelling && !mayCancel ? null : !cancelling ? (
         <View style={styles.gap}>
           <TextButton
             label={tm(kind.save)}
@@ -558,6 +571,16 @@ function CancelFields({
 }): React.JSX.Element {
   return (
     <>
+      {ask.warning === null ? null : (
+        <View style={styles.warning}>
+          <View style={styles.warningIcon}>
+            <Icon name="warning" size={size.iconChip} color={color.warning} />
+          </View>
+          <Text style={styles.warningText} accessibilityRole="alert" testID={`${testID}.matched`}>
+            {ask.warning}
+          </Text>
+        </View>
+      )}
       <Text style={styles.body}>{explain}</Text>
       {ask.limit === null ? null : (
         <Text style={styles.muted} testID={`${testID}.limit`}>
@@ -601,13 +624,23 @@ const styles = StyleSheet.create({
   receipt: { height: 360, marginBottom: space.md },
   more: { marginTop: space.lg },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  warning: { flexDirection: 'row', gap: space.sm, marginTop: space.lg },
+  // Level with the first line of text.
+  warningIcon: { paddingTop: space.xs },
+  warningText: { ...type.body, fontWeight: '600', color: color.warning, flex: 1 },
   body: { ...type.body, color: color.text, marginTop: space.lg },
   gap: { marginTop: space.lg },
 });
 
-/** The line that names a receipt's record: its amount and reason. */
+/** The line that names a receipt's record: its amount, its reason and the months it pays for. */
 function receiptCaption(entry: MoneyEntryRow): string {
-  return [formatMoney(entry.amount), entry.reason ?? ''].filter((part) => part !== '').join(' · ');
+  return [
+    formatMoney(entry.amount),
+    entry.reason ?? '',
+    entry.months === null ? '' : tm('money.costMonths.for', { months: monthsText(entry.months) }),
+  ]
+    .filter((part) => part !== '')
+    .join(' · ');
 }
 
 /** How Riwayat searches and narrows a day's records, by each one's line. */

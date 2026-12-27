@@ -17,6 +17,7 @@ import {
   Icon,
   ListRow,
   Rows,
+  Sheet,
   SyncChip,
   TextButton,
   color,
@@ -28,9 +29,11 @@ import {
   type SyncChipState,
   Text,
 } from '@bolusi/ui';
-import type { ReactNode } from 'react';
+import { CHAT_TONES, type ChatTone } from '@bolusi/schemas';
+import { Fragment, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import type { ChatToneChoice } from '../../push/use-notices.js';
 import { syncChipAccessibilityLabels } from '../sync-status/chip-a11y.js';
 import { initialsOf } from '@bolusi/device/models/switcher/model';
 import { roleLabel } from '../switcher/UserRow.js';
@@ -73,6 +76,8 @@ export interface SettingsScreenProps {
   readonly onOpenNotificationSettings: (category: MutablePushCategory | null) => void;
   /** The notification rows this person has a use for; every category when absent. */
   readonly notificationCategories?: readonly MutablePushCategory[] | undefined;
+  /** The tone of a chat message here; choosing one plays it. Absent where nothing notifies. */
+  readonly chatTone?: ChatToneChoice | undefined;
   readonly device: DeviceInfo;
   readonly currentUser: {
     readonly id: string;
@@ -113,6 +118,7 @@ export function SettingsScreen({
   onSelectLocale,
   onOpenNotificationSettings,
   notificationCategories,
+  chatTone,
   device,
   currentUser,
   onBack,
@@ -147,6 +153,7 @@ export function SettingsScreen({
         </Section>
       ));
   const role = roleLabel(currentUser.roleKeys);
+  const [picksTone, setPicksTone] = useState(false);
   return (
     <AppShell
       // Plain views (no FlatList): a dozen rows plus the device facts overflow a small screen or a
@@ -172,6 +179,34 @@ export function SettingsScreen({
           onPress={onOpenSwitcher}
         />
       }
+      overlay={
+        chatTone === undefined || !picksTone ? null : (
+          // It stays open, to hear one after the other.
+          <Sheet
+            title={t('core.settings.chatTone')}
+            subtitle={t('core.settings.chatToneHint')}
+            closeLabel={t('core.action.close')}
+            onClose={() => {
+              setPicksTone(false);
+              chatTone.done();
+            }}
+            testID="settings-chat-tones"
+          >
+            <Rows style={styles.rows}>
+              {CHAT_TONES.map((tone) => (
+                <ListRow
+                  key={tone}
+                  primaryText={t(TONE_KEY[tone])}
+                  secondaryText={toneNote(tone, device.platform)}
+                  selected={tone === chatTone.tone}
+                  onPress={() => chatTone.choose(tone)}
+                  testID={`settings-chat-tone-${tone}`}
+                />
+              ))}
+            </Rows>
+          </Sheet>
+        )
+      }
       testID="settings-screen"
     >
       <Part title={t('core.settings.you')} first testID="settings-part-you" />
@@ -186,7 +221,6 @@ export function SettingsScreen({
         <ListRow
           leading={<RowIcon name="pin" />}
           primaryText={t('auth.pin.change.title')}
-          secondaryText={t('core.settings.changePinSummary')}
           onPress={onOpenChangePin}
           testID="settings-change-pin"
         />
@@ -203,7 +237,6 @@ export function SettingsScreen({
           <ListRow
             leading={<RowIcon name="key" />}
             primaryText={t('auth.password.cardTitle')}
-            secondaryText={t('auth.password.summary')}
             onPress={onOpenChangePassword}
             testID="settings-change-password"
           />
@@ -287,14 +320,26 @@ export function SettingsScreen({
           // A row that OPENS the OS notification settings, not a mute switch (api/04-push §5; D18 §1):
           // Android forbids changing a channel's importance after creation and iOS has no channels,
           // so muting is the user's, in the phone's own settings.
-          <ListRow
-            key={category}
-            leading={<RowIcon name="notifications" />}
-            primaryText={t(NOTIFICATION_KEY[category])}
-            onPress={() => onOpenNotificationSettings(category)}
-            showChevron
-            testID={`settings-notifications-${category}`}
-          />
+          <Fragment key={category}>
+            <ListRow
+              leading={<RowIcon name="notifications" />}
+              primaryText={t(NOTIFICATION_KEY[category])}
+              onPress={() => onOpenNotificationSettings(category)}
+              showChevron
+              testID={`settings-notifications-${category}`}
+            />
+            {category !== 'chat' || chatTone === undefined ? null : (
+              // The one choice made here and not in the phone's settings, under what it belongs to.
+              <ListRow
+                leading={<RowIcon name="chat" />}
+                primaryText={t('core.settings.chatTone')}
+                secondaryText={t(TONE_KEY[chatTone.tone])}
+                onPress={() => setPicksTone(true)}
+                showChevron
+                testID="settings-chat-tone"
+              />
+            )}
+          </Fragment>
         ))}
       </Section>
 
@@ -454,6 +499,24 @@ const NOTIFICATION_KEY = {
   chat: 'core.settings.notifyChat',
   reminder: 'core.settings.notifyReminder',
 } as const satisfies Record<MutablePushCategory, string>;
+
+const TONE_KEY = {
+  phone: 'core.settings.tone.phone',
+  ting: 'core.settings.tone.ting',
+  tetes: 'core.settings.tone.tetes',
+  denting: 'core.settings.tone.denting',
+  ketuk: 'core.settings.tone.ketuk',
+  silent: 'core.settings.tone.silent',
+} as const satisfies Record<ChatTone, string>;
+
+/** What a tap on a tone does not let the person hear. */
+function toneNote(tone: ChatTone, platform: DeviceInfo['platform']): string | undefined {
+  if (tone === 'phone') return t('core.settings.tone.phoneNote');
+  // An iPhone neither sounds nor vibrates for a notification without a sound.
+  return tone === 'silent' && platform === 'android'
+    ? t('core.settings.tone.silentNote')
+    : undefined;
+}
 
 /** Brand names, the same in every language. */
 const PLATFORM_NAME = { android: 'Android', ios: 'iOS', windows: 'Windows', web: 'Web' } as const;

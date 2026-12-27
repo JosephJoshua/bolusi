@@ -7,6 +7,8 @@
 import {
   formatDayInText,
   formatMoney,
+  formatNumber,
+  formatPhone,
   joinFactsWhole,
   keepCodeWhole,
   t,
@@ -18,6 +20,7 @@ import {
   Banner,
   border,
   Button,
+  ButtonRow,
   color,
   ConfirmSheet,
   Icon,
@@ -26,7 +29,6 @@ import {
   type ListState,
   numeric,
   OutcomeState,
-  QuantityStepper,
   radius,
   Rows,
   STACK_AMOUNT_SCALE,
@@ -48,12 +50,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
 import { ConsignedMark } from '../../inventory/screens/ConsignedMark.js';
+import { lineCount } from '../cart-packs.js';
 import { useScanSell } from '../scan-sell.js';
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
 import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines.js';
 import { QrisStep } from '../../money/screens/QrisStep.js';
 import {
+  useJustOpened,
   useSettledValue,
   type DiscardGuard,
   type PlaceStep,
@@ -63,22 +67,31 @@ import {
 import { PartForm } from '../../inventory/screens/PartForm.js';
 import { useNewItem } from '../new-item.js';
 import { PriceStep } from './ItemPrices.js';
+import { usePrintsAlone } from '../paper-output.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { exchangeLine } from '../sale-exchange.js';
 import { QUOTE_DAY_CHOICES, quoteCartLine, quoteValidUntil, useQuoteView } from '../quote-list.js';
 import { QuoteActions } from './QuoteActions.js';
 import { ReceiptActions } from './ReceiptActions.js';
+import { NewCustomerFields } from './NewCustomerFields.js';
 import { BonSection } from './BonSection.js';
 import { KtpStep } from './CustomerKtp.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
-import { DiscountOpener, DiscountRows, DiscountSection } from './DiscountSection.js';
+import {
+  DiscountOpener,
+  DiscountRows,
+  DiscountSection,
+  offersDiscount,
+} from './DiscountSection.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
   Section,
   type PlaceHeader,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
+import { useHasUnread } from '../../screen-kit/unread-fields.js';
 import { MAX_QUOTE_NOTE, MAX_SALE_LINES } from '../constants.js';
 import { useOrderFill } from '../order-fill.js';
 import { OrderFillStep } from './OrderFill.js';
@@ -92,6 +105,7 @@ import { useMoneyRuntime } from '../../money/runtime.js';
 import {
   qtyInCart,
   checkoutLine,
+  paymentShown,
   saleHint,
   totalIfApproved,
   saleNextStep,
@@ -120,6 +134,8 @@ export interface SaleSurfaceProps {
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
   /** A sale to start for a customer picked on their page (`useSellTo`). */
   readonly sellTo?: SellTo | null | undefined;
+  /** Opens the sale of a struk scanned here; absent where this person sees no sales. */
+  readonly onOpenSale?: ((saleId: string, soldAt: number) => void) | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -151,6 +167,7 @@ export function SaleSurface({
   receiptPrinter = null,
   documentPrinter = null,
   sellTo = null,
+  onOpenSale,
   testID = 'sales.sell',
 }: SaleSurfaceProps): React.JSX.Element {
   const sale = useSale(keeping, now);
@@ -328,6 +345,7 @@ export function SaleSurface({
   if (shown === 'payBon' && sale.customer !== null) {
     return (
       <OldBonStep
+        printer={receiptPrinter}
         chrome={chrome}
         customer={sale.customer}
         onDone={() => setView('checkout')}
@@ -348,6 +366,8 @@ export function SaleSurface({
   if (shown === 'checkout') {
     return (
       <CheckoutStep
+        // What is open on one cart (its discount box, a question) is never open on the next.
+        key={sale.cartKey}
         chrome={chrome}
         sale={sale}
         onBack={toList}
@@ -383,6 +403,7 @@ export function SaleSurface({
           : null
       }
       onPay={() => setView('checkout')}
+      onOpenSale={onOpenSale}
       testID={testID}
     />
   );
@@ -398,6 +419,7 @@ function SaleList({
   onOpenOrder,
   onAddNew,
   onPay,
+  onOpenSale,
   testID,
 }: {
   readonly chrome: ScreenChrome;
@@ -412,6 +434,7 @@ function SaleList({
   /** Adds what was searched for to Barang, then to the cart; null for who may not add items. */
   readonly onAddNew: ((name: string) => void) | null;
   readonly onPay: () => void;
+  readonly onOpenSale: SaleSurfaceProps['onOpenSale'];
   readonly testID: string;
 }): React.JSX.Element {
   const [text, setText] = useState('');
@@ -422,7 +445,7 @@ function SaleList({
   const pages = paging.key === searchText ? paging.pages : 1;
   const [retry, setRetry] = useState(0);
   const check = usePriceCheck(searchText, pages, sale.categoryId, retry);
-  const scanSell = useScanSell(sale);
+  const scanSell = useScanSell(sale, onOpenSale);
 
   const state = useMemo((): ListState<CheckedProduct> => {
     const query = check.query;
@@ -500,6 +523,12 @@ function SaleList({
           placeholder={tsales('sales.sell.search')}
           shortPlaceholder={tsales('sales.sell.searchShort')}
           clearLabel={t('core.action.clearSearch')}
+          onSubmit={() => {
+            // Enter on a code typed whole: its item goes in the cart, or a struk's sale opens.
+            void scanSell.addByCode(text).then((added) => {
+              if (added) setText((now) => (now === text ? '' : now));
+            });
+          }}
           actions={[
             // A camera scan puts the one item its code names in the cart; any other code is searched.
             ...(scanSell.scan === null
@@ -629,7 +658,7 @@ function CustomerLine({
   const name = sale.customer?.name ?? tsales('sales.sell.anyone');
   return (
     <Pressable
-      onPress={onPick}
+      onPress={() => sale.pickCustomer(onPick)}
       accessibilityRole="button"
       accessibilityLabel={`${tsales('sales.sell.customer')}: ${name}. ${tsales(
         sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer',
@@ -649,9 +678,11 @@ function CustomerLine({
           </Text>
         ) : null}
       </View>
-      <Text style={styles.customerAction}>
-        {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
-      </Text>
+      {sale.heldByQr ? null : (
+        <Text style={styles.customerAction}>
+          {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -678,16 +709,18 @@ function CartBar({
           {empty
             ? tsales(exchange === null ? 'sales.sell.cartEmpty' : 'sales.exchange.pick')
             : exchange === null
-              ? tsales('sales.sell.cartSummary', { pieces: sale.pieces })
-              : tsales('sales.exchange.dueNow')}
+              ? tsales('sales.sell.cartSummary', { pieces: formatNumber(sale.pieces) })
+              : exchange.blocked
+                ? tsales('sales.sell.cartSummary', { pieces: formatNumber(sale.pieces) })
+                : tsales(exchange.left > 0 ? 'sales.exchange.doneBack' : 'sales.exchange.dueNow')}
         </Text>
         {empty ? null : (
           <Text style={styles.cartTotal} testID={`${testID}.total`}>
-            {exchange !== null && exchange.left > 0
-              ? tsales('sales.exchange.lessBy', { amount: formatMoney(exchange.left) })
+            {exchange?.blocked === true
+              ? tsales('sales.exchange.lessBy', { amount: formatMoney(exchange.rest) })
               : amount === null
                 ? '…'
-                : formatMoney(amount)}
+                : formatMoney(exchange === null || exchange.left === 0 ? amount : exchange.left)}
           </Text>
         )}
       </View>
@@ -842,6 +875,7 @@ function PaketStep({
       chrome={chrome}
       title={tsales('sales.paket.pickTitle')}
       help={tsales('sales.paket.pickHint')}
+      dirty={false}
       onBack={onDone}
       busy={false}
       errorCode={null}
@@ -894,7 +928,6 @@ function HeldStep({
   const paid =
     sale.paidCarts.length === 0 ? null : (
       <>
-        <Text style={[styles.details, styles.paidAbout]}>{tsales('sales.paid.about')}</Text>
         {/* The amount beside the first line, the facts under it the row's whole width (§4). */}
         <Rows>
           {sale.paidCarts.map((one) => {
@@ -952,6 +985,7 @@ function HeldStep({
     <FlowScreen
       chrome={chrome}
       title={tsales(sale.paidCarts.length > 0 ? 'sales.held.both' : 'sales.held.title')}
+      dirty={false}
       onBack={onDone}
       busy={false}
       errorCode={null}
@@ -988,12 +1022,16 @@ function CustomerStep({
   const customers = useSaleCustomers(text.trim() === '' ? '' : settled);
   const rows = customers.status === 'ready' ? customers.data : [];
   const [adding, setAdding] = useState(false);
-  const form = useNewCustomer(sale, onDone);
+  const form = useNewCustomer((customer) => {
+    sale.setCustomer(customer);
+    onDone();
+  });
   if (adding) {
     return (
       <FlowScreen
         chrome={chrome}
         title={tsales('sales.customers.newTitle')}
+        dirty={form.dirty}
         onBack={() => {
           form.reset();
           setAdding(false);
@@ -1006,27 +1044,11 @@ function CustomerStep({
         onClearError={form.runner.clearError}
         testID={`${testID}.new`}
       >
-        <View style={styles.fields}>
-          <TextInput
-            label={tsales('sales.customers.name')}
-            value={form.name}
-            onChangeText={form.setName}
-            maxLength={200}
-            autoCapitalize="words"
-            autoFocus
-            testID={`${testID}.new.name`}
-          />
-          <TextInput
-            label={tsales('sales.customers.phone')}
-            value={form.phone}
-            onChangeText={form.setPhone}
-            keyboardType="phone-pad"
-            maxLength={40}
-            errorMessage={form.phoneWrong ? tsales('sales.customers.phoneInvalid') : undefined}
-            testID={`${testID}.new.phone`}
-          />
-          <Text style={styles.details}>{tsales('sales.customers.phoneHint')}</Text>
-        </View>
+        <NewCustomerFields
+          form={form}
+          holderAction={(name) => tsales('sales.customers.pickHolder', { name })}
+          testID={`${testID}.new`}
+        />
       </FlowScreen>
     );
   }
@@ -1034,6 +1056,7 @@ function CustomerStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.customers.title')}
+      dirty={false}
       onBack={onDone}
       busy={false}
       errorCode={customers.status === 'error' ? customers.code : null}
@@ -1055,9 +1078,7 @@ function CustomerStep({
             icon="add"
             edge="start"
             onPress={() => {
-              // What was searched for and not found is most likely the new customer's name.
-              if (text.trim() !== '' && !/\d/.test(text)) form.setName(text.trim());
-              else if (/\d/.test(text)) form.setPhone(text.trim());
+              form.startFrom(text);
               setAdding(true);
             }}
             testID={`${testID}.add`}
@@ -1080,7 +1101,7 @@ function CustomerStep({
           <ListRow
             key={row.id}
             primaryText={row.name}
-            secondaryText={row.phone ?? undefined}
+            secondaryText={row.phone === null ? undefined : formatPhone(row.phone)}
             secondaryAside={
               row.atUmum ? undefined : <Text style={styles.rowCategory}>{row.categoryName}</Text>
             }
@@ -1106,11 +1127,13 @@ function CustomerStep({
 function OldBonStep({
   chrome,
   customer,
+  printer,
   onDone,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly customer: SaleCustomerRow;
+  readonly printer: ReceiptPrinter | null;
   readonly onDone: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -1120,7 +1143,8 @@ function OldBonStep({
       chrome={chrome}
       owed={owed}
       money={null}
-      doneNote={tsales('sales.bon.oldPaid')}
+      customerId={customer.id}
+      printer={printer}
       onDone={onDone}
       testID={testID}
     />
@@ -1154,6 +1178,29 @@ function ExchangeBanner({
   );
 }
 
+/** "Simpan penawaran": like paying, it waits for a cart whose fields can all be read. */
+function QuoteButton({
+  disabled,
+  onPress,
+  testID,
+}: {
+  readonly disabled: boolean;
+  readonly onPress: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const unread = useHasUnread();
+  return (
+    <Button
+      label={tsales('sales.quote.save')}
+      variant="secondary"
+      size="compact"
+      onPress={onPress}
+      disabled={disabled || unread}
+      testID={testID}
+    />
+  );
+}
+
 function CheckoutStep({
   chrome,
   sale,
@@ -1181,10 +1228,30 @@ function CheckoutStep({
   const [discounting, setDiscounting] = useState(false);
   const next = saleNextStep(sale);
   const stacked = useViewport().textScale >= STACK_AMOUNT_SCALE;
+  const discounts = offersDiscount(sale, discounting);
+  const quotes =
+    sale.customer !== null &&
+    sale.quote === null &&
+    sale.exchange === null &&
+    sale.lines.length > 0 &&
+    !sale.locked;
+  const discountButton = (
+    <Button
+      label={tsales('sales.discount.open')}
+      variant="secondary"
+      size="compact"
+      onPress={() => setDiscounting(true)}
+      testID={`${testID}.discount.open`}
+    />
+  );
+  const quoteButton = (
+    <QuoteButton disabled={!sale.canQuote} onPress={onQuote} testID={`${testID}.quoteOpen`} />
+  );
   return (
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.checkout.title')}
+      dirty={false}
       onBack={onBack}
       primaryLabel={next.label}
       onPrimary={next.run}
@@ -1293,84 +1360,104 @@ function CheckoutStep({
       >
         {sale.locked ? (
           <Text style={styles.details} testID={`${testID}.locked`}>
-            {tsales(sale.heldByQr ? 'sales.checkout.lockedPaid' : 'sales.checkout.lockedDiscount')}
+            {sale.lockedText}
           </Text>
         ) : null}
         <Rows>
-          {sale.lines.map((line) => (
-            <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-              <View style={[styles.lineTop, stacked && styles.stacked]}>
-                <View style={[styles.names, stacked && styles.namesStacked]}>
-                  {/* Never cut, as in the list: the model tells two items apart. */}
-                  <Text style={styles.lineName}>{line.name}</Text>
-                </View>
-                <Text style={styles.lineAmount} testID={`${testID}.line.${line.itemId}.amount`}>
-                  {line.amount === null ? '' : formatMoney(line.amount)}
-                </Text>
-              </View>
-              {/* Under the name and amount, the row's whole width: beside the amount it broke. */}
-              {sale.locked ? (
-                line.qty === 1 && line.unitPrice !== null ? null : (
-                  // A paid cart cannot change: how many and at what price, on one line as in Riwayat;
-                  // one piece needs none, its amount is the price.
-                  <Text
-                    style={[styles.details, styles.each]}
-                    testID={`${testID}.line.${line.itemId}.qtyText`}
-                  >
-                    {line.unitPrice === null
-                      ? tsales('sales.checkout.qtyLocked', { qty: line.qty })
-                      : tsales('sales.receipt.lineDetail', {
-                          qty: line.qty,
-                          price: formatMoney(line.unitPrice),
-                        })}
+          {sale.lines.map((line) => {
+            const count = lineCount(line);
+            return (
+              <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
+                <View style={[styles.lineTop, stacked && styles.stacked]}>
+                  <View style={[styles.names, stacked && styles.namesStacked]}>
+                    {/* Never cut, as in the list: the model tells two items apart. */}
+                    <Text style={styles.lineName}>{line.name}</Text>
+                  </View>
+                  <Text style={styles.lineAmount} testID={`${testID}.line.${line.itemId}.amount`}>
+                    {line.amount === null ? '' : formatMoney(line.amount)}
                   </Text>
-                )
-              ) : line.unitPrice === null ? null : (
-                <Text style={[styles.details, styles.each]}>
-                  {line.onHand === null
-                    ? formatMoney(line.unitPrice)
-                    : tsales('sales.checkout.each', { price: formatMoney(line.unitPrice) })}
-                </Text>
-              )}
-              {sale.locked ? null : (
-                <View style={styles.lineQty}>
-                  <QuantityStepper
-                    label={tsales('sales.checkout.qtyOf', { name: line.name })}
-                    labelShown={false}
-                    value={line.qty}
-                    onChange={(qty) => sale.setQty(line.itemId, qty)}
-                    min={1}
-                    decreaseLabel={ti('inventory.stepper.decrease')}
-                    increaseLabel={ti('inventory.stepper.increase')}
-                    testID={`${testID}.line.${line.itemId}.qty`}
-                  />
-                  <TextButton
-                    label={tsales('sales.checkout.remove')}
-                    accessibilityLabel={`${tsales('sales.checkout.remove')} ${line.name}`}
-                    tone="danger"
-                    onPress={() => sale.remove(line.itemId)}
-                    edge="end"
-                    testID={`${testID}.line.${line.itemId}.remove`}
-                  />
                 </View>
-              )}
-              {line.unitPrice === null ? (
-                <Text style={styles.warning}>
-                  {tsales(
-                    sale.setsPrices ? 'sales.checkout.noPriceOwn' : 'sales.checkout.noPrice',
-                    {
-                      category: sale.categoryName,
-                    },
-                  )}
-                </Text>
-              ) : null}
-              {line.onHand !== null && overStock(line) ? (
-                <Text style={styles.warning} testID={`${testID}.line.${line.itemId}.overStock`}>
-                  {tsales('sales.checkout.overStock', { stock: stockText(line.onHand) })}
-                </Text>
-              ) : null}
-            </View>
-          ))}
+                {/* Under the name and amount, the row's whole width: beside the amount it broke. */}
+                {sale.locked ? (
+                  line.qty === 1 && line.unitPrice !== null ? null : (
+                    // A paid cart cannot change: how many and at what price, on one line as in Riwayat;
+                    // one piece needs none, its amount is the price.
+                    <Text
+                      style={[styles.details, styles.each]}
+                      testID={`${testID}.line.${line.itemId}.qtyText`}
+                    >
+                      {line.unitPrice === null
+                        ? tsales('sales.checkout.qtyLocked', { qty: line.qty })
+                        : tsales('sales.receipt.lineDetail', {
+                            qty: line.qty,
+                            price: formatMoney(line.unitPrice),
+                          })}
+                    </Text>
+                  )
+                ) : line.unitPrice === null ? null : (
+                  <Text style={[styles.details, styles.each]}>
+                    {line.onHand === null
+                      ? formatMoney(line.unitPrice)
+                      : tsales('sales.checkout.each', { price: formatMoney(line.unitPrice) })}
+                  </Text>
+                )}
+                {sale.locked || count.units.length === 0 ? null : (
+                  <View style={styles.lineUnit}>
+                    <SegmentedControl
+                      options={count.units}
+                      value={count.unit}
+                      onChange={(unit) => sale.setUnit(line.itemId, unit)}
+                      size="compact"
+                      testID={`${testID}.line.${line.itemId}.unit`}
+                    />
+                  </View>
+                )}
+                {sale.locked ? null : (
+                  <View style={styles.lineQty}>
+                    <QuantityStepper
+                      label={count.label}
+                      labelShown={false}
+                      value={count.value}
+                      onChange={(typed) => sale.setQty(line.itemId, count.pieces(typed))}
+                      min={1}
+                      max={count.max}
+                      decreaseLabel={ti('inventory.stepper.decrease')}
+                      increaseLabel={ti('inventory.stepper.increase')}
+                      testID={`${testID}.line.${line.itemId}.qty`}
+                    />
+                    <TextButton
+                      label={tsales('sales.checkout.remove')}
+                      accessibilityLabel={`${tsales('sales.checkout.remove')} ${line.name}`}
+                      tone="danger"
+                      onPress={() => sale.remove(line.itemId)}
+                      edge="end"
+                      testID={`${testID}.line.${line.itemId}.remove`}
+                    />
+                  </View>
+                )}
+                {sale.locked || count.total === null ? null : (
+                  <Text style={styles.details} testID={`${testID}.line.${line.itemId}.pieces`}>
+                    {count.total}
+                  </Text>
+                )}
+                {line.unitPrice === null ? (
+                  <Text style={styles.warning}>
+                    {tsales(
+                      sale.setsPrices ? 'sales.checkout.noPriceOwn' : 'sales.checkout.noPrice',
+                      {
+                        category: sale.categoryName,
+                      },
+                    )}
+                  </Text>
+                ) : null}
+                {line.onHand !== null && overStock(line) ? (
+                  <Text style={styles.warning} testID={`${testID}.line.${line.itemId}.overStock`}>
+                    {tsales('sales.checkout.overStock', { stock: stockText(line.onHand) })}
+                  </Text>
+                ) : null}
+              </View>
+            );
+          })}
         </Rows>
         <DiscountRows sale={sale} testID={testID} />
         <View style={styles.totalRow} testID={`${testID}.total`}>
@@ -1379,13 +1466,29 @@ function CheckoutStep({
             {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
           </Text>
         </View>
+        {sale.payment.fromDeposit === 0 ? null : (
+          <AmountRow
+            label={tsales('sales.deposit.label')}
+            value={-sale.payment.fromDeposit}
+            signed
+            testID={`${testID}.fromDeposit`}
+          />
+        )}
         {/* The goods brought back pay first: taken off under the total, as money already in. */}
         {sale.exchange === null || sale.exchange.pays === 0 ? null : (
           <AmountRow
             label={tsales('sales.exchange.line')}
-            value={-sale.exchange.pays}
+            value={-(sale.exchange.pays + sale.exchange.left)}
             signed
             testID={`${testID}.exchangePays`}
+          />
+        )}
+        {sale.exchange === null || sale.exchange.left === 0 || sale.exchange.blocked ? null : (
+          <AmountRow
+            label={tsales('sales.exchange.doneBack')}
+            value={sale.exchange.left}
+            strong
+            testID={`${testID}.exchangeBack`}
           />
         )}
         {sale.exchange === null || sale.exchange.due === null || sale.exchange.due === 0 ? null : (
@@ -1401,32 +1504,24 @@ function CheckoutStep({
             {totalIfApproved(sale)}
           </Text>
         )}
-        <DiscountOpener
-          sale={sale}
-          opened={discounting}
-          onOpen={() => setDiscounting(true)}
-          testID={`${testID}.discount`}
-        />
-        {/* Closing the cart's section, apart from each line's "Hapus" and never at the foot of
-            the page: there it sat against "Simpan penjualan", one slip from saving the cart. */}
-        {/* For a named buyer who asks the price first: a reseller, a konter ordering stock. Its own
-            row, apart from "Kosongkan", so the two never read as a pair. */}
-        {sale.customer !== null &&
-        sale.quote === null &&
-        sale.exchange === null &&
-        sale.lines.length > 0 &&
-        !sale.locked ? (
-          <View style={styles.quoteOpen}>
-            <Button
-              label={tsales('sales.quote.save')}
-              variant="secondary"
-              size="compact"
-              onPress={onQuote}
-              disabled={!sale.canQuote}
-              testID={`${testID}.quoteOpen`}
-            />
+        {/* What else is done with the cart as it stands: both share the row's width, a discount alone
+            stays a quiet line. "Simpan penawaran" is for a named buyer who asks the price first: a
+            reseller, a konter ordering stock. */}
+        {quotes && discounts ? (
+          <View style={styles.moves}>
+            <ButtonRow>
+              {discountButton}
+              {quoteButton}
+            </ButtonRow>
           </View>
+        ) : quotes ? (
+          <View style={[styles.moves, styles.lone]}>{quoteButton}</View>
+        ) : discounts ? (
+          <DiscountOpener onOpen={() => setDiscounting(true)} testID={`${testID}.discount`} />
         ) : null}
+        {/* Closing the cart's section, apart from each line's "Hapus" and never at the foot of
+            the page: there it sat against "Simpan penjualan", one slip from saving the cart. On a
+            row of its own, so it never reads as a pair with the moves above. */}
         {sale.lines.length > 0 && !sale.locked ? (
           <View style={styles.clear}>
             <TextButton
@@ -1446,7 +1541,7 @@ function CheckoutStep({
         testID={`${testID}.discount`}
       />
       <BonSection sale={sale} onPayBon={onPayBon} onReadKtp={onReadKtp} testID={`${testID}.bon`} />
-      {sale.total !== null && sale.total > sale.bon.applied + (sale.exchange?.pays ?? 0) ? (
+      {paymentShown(sale) ? (
         <Section title={tsales('sales.checkout.payment')} testID={`${testID}.payment`}>
           <PaymentLines
             lines={sale.payment.lines}
@@ -1483,13 +1578,19 @@ function DoneStep({
   // Goods worth less than those brought back: the rest is handed over.
   const back = done.exchange?.cashBack ?? 0;
   const receipt = useSaleReceipt(done.saleId, printer, documents);
+  usePrintsAlone(done.saleId, receipt, printer);
+  // It stands where the save was: the second tap of a double one must not take the change away
+  // before it is read.
+  const held = useJustOpened();
   return (
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.sell.title')}
+      dirty={false}
       onBack={onNew}
       primaryLabel={tsales('sales.done.new')}
       onPrimary={onNew}
+      primaryDisabled={held}
       busy={false}
       errorCode={null}
       onClearError={() => undefined}
@@ -1538,6 +1639,9 @@ function DoneStep({
         )}
         {done.bon > 0 ? (
           <Text style={styles.bonLine} testID={`${testID}.bon`}>
+            {done.exchange === null && done.total > done.bon
+              ? `${tsales('sales.exchange.paid', { amount: formatMoney(done.total - done.bon) })}\n`
+              : null}
             {tsales('sales.done.bon', {
               amount: formatMoney(done.bon),
               name: done.customerName ?? '',
@@ -1574,6 +1678,7 @@ function QuoteSaveStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.quote.save')}
+      dirty={note.trim() !== '' || days !== 7}
       onBack={onBack}
       primaryLabel={tsales('sales.quote.save')}
       onPrimary={() => sale.saveQuote(validUntil, note)}
@@ -1642,6 +1747,7 @@ function QuoteSavedStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.sell.title')}
+      dirty={false}
       onBack={onNew}
       primaryLabel={tsales('sales.quote.new')}
       onPrimary={onNew}
@@ -1677,7 +1783,8 @@ const styles = StyleSheet.create({
   quoteBanner: { marginBottom: space.md },
   quoteBuyer: { ...type.heading, color: color.text },
   quoteTotal: { ...type.display, color: color.text, ...numeric, marginTop: space.xs },
-  quoteOpen: { marginTop: space.md, alignItems: 'flex-start' },
+  moves: { marginTop: space.md },
+  lone: { alignItems: 'flex-start' },
   quoteFields: { gap: space.lg, marginTop: space.lg },
   quoteUntil: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   warning: { ...type.bodySm, color: color.warning, fontWeight: '600' },
@@ -1747,14 +1854,13 @@ const styles = StyleSheet.create({
   pickList: { marginHorizontal: -space.lg, marginTop: space.sm },
   // A list under a section's text, its rows' own padding lining their text up with it.
   bleed: { marginHorizontal: -space.lg },
-  paidAbout: { marginBottom: space.sm },
   add: { marginTop: space.sm },
-  fields: { gap: space.lg },
   rowCategory: { ...type.caption, color: color.textMuted, fontWeight: '600' },
   line: { paddingVertical: space.md, gap: space.sm },
   lineTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   lineName: { ...type.bodyBold, color: color.text },
   lineAmount: { ...type.bodyBold, color: color.text, ...numeric, textAlign: 'right' },
+  lineUnit: { marginTop: space.sm },
   lineQty: {
     flexDirection: 'row',
     alignItems: 'center',

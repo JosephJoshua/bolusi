@@ -16,6 +16,7 @@ import {
   platformModule,
   readDeviceId,
   readDeviceSetupFor,
+  readEnrollmentDraft,
   readMeta,
   readSyncState,
   readVisitableStores,
@@ -32,16 +33,22 @@ import {
 } from '@bolusi/core';
 import { bootstrap, type Bootstrapped } from '@bolusi/device/bootstrap/bootstrap';
 import { changeAccountPassword } from '@bolusi/device/bootstrap/account-password';
-import { readDeviceInfo, renameDevice } from '@bolusi/device/bootstrap/device-info';
-import { drawerChoiceStorage } from '@bolusi/device/bootstrap/drawer-choice';
+import {
+  keepServerDeviceName,
+  readDeviceInfo,
+  renameDevice,
+} from '@bolusi/device/bootstrap/device-info';
+import { drawerChoiceStorage, statementQrisStorage } from '@bolusi/device/bootstrap/drawer-choice';
 import {
   createDeviceRequestTransport,
   createEnrollTransport,
   createLoginTransport,
   DeviceRequestWaiting,
+  withdrawDeviceRequest,
 } from '@bolusi/device/bootstrap/enroll-transport';
 import { createAppEnrollment, type AppEnrollment } from '@bolusi/device/bootstrap/enrollment';
 import { readSessionIdentity } from '@bolusi/device/bootstrap/notes';
+import { withDeadline } from '@bolusi/device/bootstrap/transport';
 import { createUserLocaleWriter } from '@bolusi/device/bootstrap/user-locale';
 import { createFetchPinVerifierUpload } from '@bolusi/device/bootstrap/pin-verifier-transport';
 import {
@@ -85,6 +92,7 @@ import {
   createFetchOrderReader,
   type KtpImage,
   createFetchNotaReader,
+  type AskSent,
   type VoiceRecording,
 } from '@bolusi/device/bootstrap/ai-transport';
 import { createAiLimitControls, type AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
@@ -93,9 +101,14 @@ import {
   createOverviewControls,
   type AssistantControls,
   type OverviewControls,
+  type ReportAsk,
 } from '@bolusi/device/bootstrap/assistant';
 import type { ChatCache } from '@bolusi/device/bootstrap/chat';
 import { createChatCache } from '@bolusi/device/bootstrap/chat-cache';
+import {
+  createPersonPhotoStore,
+  type PersonPhotoStore,
+} from '@bolusi/device/bootstrap/person-photos';
 import { createChatTransport, type ChatTransport } from '@bolusi/device/bootstrap/chat-transport';
 import {
   packChatState,
@@ -123,6 +136,7 @@ import type { AppStatePort, NetInfoPort } from '@bolusi/device/bootstrap/trigger
 import {
   createMediaClient,
   type DocumentKeeping,
+  type VideoKeeping,
   type KeptVoice,
   type MediaClient,
   type VoiceClipBytes,
@@ -166,9 +180,9 @@ import {
   VIDEO_MAX_SIZE_BYTES,
   isVideoMime,
   type AiFindingVerdict,
-  type AskPhoto,
   type ChartSpec,
   type ChatSearchAsk,
+  type ChatPresenceRequest,
   type ChatSyncRequest,
   type MonthCloseReq,
   type OverviewPeriod,
@@ -184,15 +198,15 @@ import {
   type ReceiptCategoryChoice,
   type StoreKind,
   type VideoMime,
-  type ReportOpen,
 } from '@bolusi/schemas';
 
-import type { Handlers } from '../main/rpc.js';
+import type { Handlers, PlainAnswers } from '../main/rpc.js';
 import {
   actingDeviceAdmin,
   actingDeviceBlocker,
   actingSession,
   actingStaffAdmin,
+  chatKeeping,
   readForActing,
 } from './acting.js';
 import type {
@@ -210,7 +224,7 @@ import type {
   WebPushSubscription,
 } from './api.js';
 import { createHandoffClient } from './handoff.js';
-import { heldPermissions } from './permissions.js';
+import { colleaguePermissions, heldPermissions } from './permissions.js';
 import { initCoreI18n, loadDeviceLocale, saveDeviceLocale, selectableLocale } from './i18n.js';
 
 /** The repair runtime the core builds for whoever is signed in. */
@@ -245,9 +259,9 @@ export interface CoreHostDeps {
   readonly onBlocked?: () => void;
 }
 
-export interface CoreHost {
-  /** The calls the window may make. */
-  readonly handlers: Handlers;
+export interface CoreHost<M extends string = string> {
+  /** The calls the window may make, by name. */
+  readonly handlers: Readonly<Record<M, Handlers[string]>>;
   start(): Promise<void>;
   state(): CoreState;
   /** Fires with every new state; returns the unsubscribe. */
@@ -312,6 +326,8 @@ function warn(message: string, error: unknown): void {
 const ASKED_BROWSER_META_KEY = 'auth.askedBrowser';
 /** How often a waiting browser looks whether an owner decided. */
 const ASK_POLL_MS = 15_000;
+/** How long leaving waits for the server before it says there is no internet. */
+const LEAVE_TIMEOUT_MS = 15_000;
 
 interface AskedBrowser {
   readonly tenantId: string;
@@ -331,7 +347,13 @@ function parseAskedBrowser(raw: string | null): AskedBrowser | null {
   }
 }
 
-export function createCoreHost(deps: CoreHostDeps): CoreHost {
+/** The host typed by the names it answers, and no more of its handlers' types than that. */
+const namedHost = <M extends string>(host: CoreHost<M>): CoreHost<M> => host;
+
+/** Every call the window may make: one the host does not answer does not compile there. */
+export type CoreMethod = keyof ReturnType<typeof createCoreHost>['handlers'];
+
+export function createCoreHost(deps: CoreHostDeps) {
   initCoreI18n();
   const clock = deps.clock ?? systemClock;
   // The runtime stamps work with the server's time carried forward (ports/clock.ts).
@@ -433,13 +455,18 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
     ...fetchOptions,
   });
+  // Read at call time: the media client starts after enrolment.
+  const sendPhoto = (mediaId: string): Promise<void> =>
+    media?.sendForReading(mediaId) ?? Promise.resolve();
   const notaReaderFor = createFetchNotaReader({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
     ...fetchOptions,
   });
   const priceListReaderFor = createFetchPriceListReader({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -464,12 +491,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const handoverPhotoCheckFor = createFetchHandoverPhotoCheck({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
     ...fetchOptions,
   });
   const countSheetReaderFor = createFetchCountSheetReader({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -500,6 +529,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const orderReaderFor = createFetchOrderReader({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -512,6 +542,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const receiptReaderFor = createFetchReceiptReader({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -532,6 +563,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
 
   let app: Bootstrapped | null = null;
   let chatCaches: ChatCache | null = null;
+  /** Whose chats were last read here. */
+  let chatKeeper: string | null = null;
   let enrollment: AppEnrollment | null = null;
   let session: AppSessionController | null = null;
   let sync: SyncClient | null = null;
@@ -637,22 +670,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       repairRuntime === null
         ? []
         : heldPermissions((permission) => repairRuntime.hasPermission(permission));
-    const colleaguePermissions =
-      repairRuntime === null
-        ? {}
-        : Object.fromEntries(
-            users.map((user) => [
-              user.id,
-              heldPermissions((permission) =>
-                repairRuntime.colleagueHasPermission(user.id, permission),
-              ),
-            ]),
-          );
     const limits =
       repairRuntime === null
         ? {}
         : Object.fromEntries(
-            permissions.map((permission) => [permission, repairRuntime.limitOf(permission)]),
+            // Every one held, also one a store visit does not offer: approving still counts it.
+            heldPermissions((permission) => repairRuntime.limitOf(permission) !== 0).map(
+              (permission) => [permission, repairRuntime.limitOf(permission)],
+            ),
           );
     return {
       active,
@@ -662,6 +687,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       pinRows,
       locked: snapshot.locked,
       lockReason: snapshot.lockReason,
+      removedName: snapshot.removedName,
       workspace: snapshot.workspace,
       deviceDrafts: snapshot.deviceDrafts,
       canUnlock: snapshot.canUnlock,
@@ -677,7 +703,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       stores: storesView(),
       rightsRead: repairRuntime !== null,
       permissions,
-      colleaguePermissions,
+      colleaguePermissions:
+        repairRuntime === null
+          ? {}
+          : colleaguePermissions(snapshot.names, (id, permission) =>
+              repairRuntime.colleagueHasPermission(id, permission),
+            ),
       limits,
     };
   }
@@ -924,6 +955,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       port: staffAdmin,
       session: current,
       thisDeviceId: deviceId,
+      onOwnName: async (name) => {
+        const booted = app;
+        if (booted === null || !(await keepServerDeviceName(booted, name))) return;
+        await rereadDeviceInfo(booted);
+        emit();
+      },
       now: () => clock.now(),
     });
   }
@@ -941,12 +978,22 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     return chatTransport(userId);
   }
 
+  /** Profile photos as the person signed in now. */
+  function personPhotosFor(userId: string): PersonPhotoStore {
+    actingSession(session, userId);
+    if (app === null) throw new DomainError('NOT_AUTHENTICATED');
+    return createPersonPhotoStore(
+      { baseUrl: deps.apiBaseUrl, deviceToken: loadDeviceToken, personSession, ...fetchOptions },
+      userId,
+      app.db.db,
+    );
+  }
+
   /**
    * Where the person's chats are kept between runs. A shared PC keeps only what waits to be sent;
    * a browser that is one person's own keeps their conversations too, sealed.
    */
-  function chatCacheFor(userId: string): ChatCache {
-    actingSession(session, userId);
+  function chatCache(): ChatCache {
     const booted = app;
     if (booted === null) throw new DomainError('NOT_AUTHENTICATED');
     chatCaches ??= createChatCache(booted.db.db, {
@@ -1130,6 +1177,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     emit();
   }
 
+  /** What this PC is called, and its store: set up, renamed here, or brought by a bundle. */
+  async function rereadDeviceInfo(booted: Bootstrapped): Promise<void> {
+    deviceInfo = await readDeviceInfo(booted, {
+      platform: platform.kind,
+      appVersion: deps.appVersion,
+    });
+  }
+
   async function startSync(booted: Bootstrapped, enroll: AppEnrollment): Promise<void> {
     if (sync !== null || booted.deviceId === null) return;
     const started = generation;
@@ -1150,6 +1205,13 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         await enroll.evaluator.onBundleRefresh();
         await session?.refreshSettings();
         await session?.refresh();
+        await rereadDeviceInfo(booted);
+        // The bundle may name a store opened since: the switch offers it at once.
+        if (visitable !== null) {
+          const { userId } = visitable;
+          const stores = await readVisitableStores(booted.db.db, userId);
+          if (visitable?.userId === userId) visitable = { userId, stores };
+        }
         emit();
       },
       onBundleChecked: async () => {
@@ -1250,10 +1312,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       warn('session open failed', error);
     }
     try {
-      deviceInfo = await readDeviceInfo(booted, {
-        platform: platform.kind,
-        appVersion: deps.appVersion,
-      });
+      await rereadDeviceInfo(booted);
       setupFor = await setupWaitingFor(booted);
       emit();
       const started = generation;
@@ -1328,10 +1387,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       }),
     );
     startProjectionRebuild(booting);
-    deviceInfo = await readDeviceInfo(booting, {
-      platform: platform.kind,
-      appVersion: deps.appVersion,
-    });
+    await rereadDeviceInfo(booting);
     setupFor = await setupWaitingFor(booting);
     emit();
     await startEnrolledServices(booting, enroll);
@@ -1351,15 +1407,19 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   // claim, and the rest of enrolment (key, genesis, bundle) is the same either way.
   const ownerEnroll = createEnrollTransport({ baseUrl: deps.apiBaseUrl, ...fetchOptions });
   let askingTenant: string | null = null;
+  const enrollTransport = (): EnrollTransportPort =>
+    askingTenant === null
+      ? ownerEnroll
+      : createDeviceRequestTransport({
+          baseUrl: deps.apiBaseUrl,
+          tenantId: askingTenant,
+          ...fetchOptions,
+        });
   const enrollOrAsk: EnrollTransportPort = {
     enroll: (controlSession, idempotencyKey, body) =>
-      askingTenant === null
-        ? ownerEnroll.enroll(controlSession, idempotencyKey, body)
-        : createDeviceRequestTransport({
-            baseUrl: deps.apiBaseUrl,
-            tenantId: askingTenant,
-            ...fetchOptions,
-          }).enroll(controlSession, idempotencyKey, body),
+      enrollTransport().enroll(controlSession, idempotencyKey, body),
+    withdraw: async (idempotencyKey, deviceId) =>
+      enrollTransport().withdraw?.(idempotencyKey, deviceId),
   };
 
   /**
@@ -1398,7 +1458,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     if (askTimer !== null) clearTimeout(askTimer);
     askTimer = setTimeout(() => {
       askTimer = null;
-      void collectAsked();
+      void collectAsked().catch(() => undefined);
     }, delayMs);
   }
 
@@ -1414,10 +1474,38 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         if (error.status === 'pending') scheduleCollect(ASK_POLL_MS);
         return;
       }
-      // Offline or the server busy: look again later.
+      // Offline or the server busy: look again later, and tell whoever asked.
       scheduleCollect(ASK_POLL_MS);
+      emit();
+      throw error;
     }
     emit();
+  }
+
+  /** End this browser's registration on the server, then erase it and start again on an empty one. */
+  async function leaveBrowser(): Promise<SignOutOutcome> {
+    const token = await loadDeviceToken();
+    // Without a token there is no registration of this browser's to end.
+    if (token !== null) {
+      let response: Response;
+      try {
+        response = await withDeadline(LEAVE_TIMEOUT_MS, (signal) =>
+          (deps.fetchImpl ?? fetch)(`${deps.apiBaseUrl}/v1/devices/me/sign-out`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+            signal,
+          }),
+        );
+      } catch {
+        return 'offline';
+      }
+      // Already ended (blocked on Perangkat meanwhile): erase all the same.
+      if (!response.ok && response.status !== 401) return 'failed';
+    }
+    await stop();
+    await eraseThisPc();
+    deps.onBlocked?.();
+    return 'signedOut';
   }
 
   const handlers = {
@@ -1485,13 +1573,25 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         scheduleCollect(ASK_POLL_MS);
       }
     },
-    /** "Periksa lagi": look now whether an owner decided. */
+    /** "Periksa sekarang": look now whether an owner decided; rejects when it could not look. */
     async 'enrollment.checkRequest'() {
       await collectAsked();
     },
-    /** Give up waiting (or a refused one): this browser forgets it and starts again. */
+    /**
+     * Give up waiting (or a refused one): the owner is no longer asked, and this browser forgets it
+     * and starts again. Without internet it starts again all the same.
+     */
     async 'enrollment.cancelRequest'() {
-      if (asked === null) return;
+      const browser = asked;
+      if (browser === null || app === null) return;
+      if (askTimer !== null) clearTimeout(askTimer);
+      const draft = await readEnrollmentDraft(app.db.db);
+      if (draft !== null && askedStatus === 'pending') {
+        await withdrawDeviceRequest(
+          { baseUrl: deps.apiBaseUrl, timeoutMs: LEAVE_TIMEOUT_MS, ...fetchOptions },
+          { tenantId: browser.tenantId, deviceId: draft.deviceId, key: draft.idempotencyKey },
+        ).catch((error: unknown) => warn('the browser request was not withdrawn', error));
+      }
       await stop();
       await eraseThisPc();
       deps.onBlocked?.();
@@ -1520,23 +1620,17 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       if (platform.personal === null || signedInUserId() !== userId) {
         throw new DomainError('PERMISSION_DENIED');
       }
-      const token = await loadDeviceToken();
-      if (token === null) return 'failed';
-      let response: Response;
-      try {
-        response = await (deps.fetchImpl ?? fetch)(`${deps.apiBaseUrl}/v1/devices/me/sign-out`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-      } catch {
-        return 'offline';
+      return leaveBrowser();
+    },
+    /**
+     * "Keluar" before anyone can sign in: this browser holds another store's data (its person now
+     * works elsewhere), so whoever just signed in with their password erases it to start again.
+     */
+    async 'enrollment.leave'(): Promise<SignOutOutcome> {
+      if (platform.personal === null || heldLogin === null) {
+        throw new DomainError('PERMISSION_DENIED');
       }
-      // Already ended (blocked on Perangkat meanwhile): erase all the same.
-      if (!response.ok && response.status !== 401) return 'failed';
-      await stop();
-      await eraseThisPc();
-      deps.onBlocked?.();
-      return 'signedOut';
+      return leaveBrowser();
     },
 
     // ── Web Push (a personal browser's notifications, owner decision 2026-12-16) ───────────────
@@ -1663,6 +1757,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       memberId: string,
       change: Parameters<StaffControls['onUpdate']>[1],
     ) => staffFor(userId).onUpdate(memberId, change),
+    'staff.workplaces': (userId: string) => staffFor(userId).workplaces(),
     'staff.setActive': (userId: string, memberId: string, active: boolean) =>
       staffFor(userId).onSetActive(memberId, active),
     'staff.setLimits': (userId: string, roleId: string, limits: LimitAmounts) =>
@@ -1677,8 +1772,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       staffFor(userId).onAddStore(name, kind),
     'staff.renameStore': (userId: string, storeId: string, name: string) =>
       staffFor(userId).onRenameStore(storeId, name),
-    'staff.unsyncedDevices': (userId: string, memberId: string) =>
-      staffFor(userId).unsyncedDevices(memberId),
+    'staff.beforeLeaving': (userId: string, memberId: string) =>
+      staffFor(userId).beforeLeaving(memberId),
     'staff.webLogin': (userId: string, memberId: string) =>
       staffFor(userId).webLogin.read(memberId),
     'staff.setWebLogin': (userId: string, memberId: string, login: string, password: string) =>
@@ -1711,7 +1806,18 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       chatFor(userId).history(conversationId, before, limit),
     'chat.versions': (userId: string, messageId: string) => chatFor(userId).versions(messageId),
     'chat.search': (userId: string, request: ChatSearchAsk) => chatFor(userId).search(request),
+    'chat.day': (userId: string, conversationId: string, day: string) =>
+      chatFor(userId).day(conversationId, day),
     'chat.people': (userId: string) => chatFor(userId).people(),
+    // ── Profile photos (kept small and sealed on this PC; set and removed as the person) ───────
+    'people.photosKept': (userId: string) => personPhotosFor(userId).kept(),
+    'people.photo': (userId: string, personId: string, version: string) =>
+      personPhotosFor(userId).photo(personId, version),
+    'people.keepOnly': (userId: string, personIds: readonly string[]) =>
+      personPhotosFor(userId).keepOnly(personIds),
+    'people.setPhoto': (userId: string, jpeg: string) => personPhotosFor(userId).setOwn(jpeg),
+    'people.removePhoto': (userId: string, personId: string) =>
+      personPhotosFor(userId).remove(personId),
     'chat.oversee': (userId: string) => chatFor(userId).oversee(),
     'chat.overseeHistory': (
       userId: string,
@@ -1719,6 +1825,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       before: number,
       limit: number,
     ) => chatFor(userId).overseeHistory(conversationId, before, limit),
+    'chat.active': (userId: string, active: boolean) => chatFor(userId).active(active),
+    'chat.typing': (userId: string, conversationId: string, typing: boolean) =>
+      chatFor(userId).typing(conversationId, typing),
+    'chat.presence': (userId: string, request: ChatPresenceRequest) =>
+      chatFor(userId).presence(request),
     // A message's photos are uploaded once the message names them, like a change's.
     'chat.holdMedia': async (
       userId: string,
@@ -1734,13 +1845,26 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const { identity, client } = captureFor(userId);
       return client.keepVoice(identity, clip);
     },
-    // A chosen PDF is kept the same way; the window learns why when it is not.
+    // A clip already on this PC, its length as the window's player read it.
+    async 'chat.keepVideo'(
+      userId: string,
+      clip: { bytes: Uint8Array; mime: VideoMime; durationMs: number | null },
+    ): Promise<VideoKeeping> {
+      const { identity, client } = captureFor(userId);
+      if (!isVideoMime(clip.mime)) return 'notVideo';
+      if (clip.bytes.length > VIDEO_MAX_SIZE_BYTES) return 'videoTooLarge';
+      const uri = mediaFiles.writeToCache(clip.bytes, newId(), MEDIA_EXTENSION[clip.mime]);
+      return client.keepSavedVideo(identity, { uri, mime: clip.mime, durationMs: clip.durationMs });
+    },
+    // A chosen document is kept the same way; the window learns why when it is not.
     'chat.keepDocument': (userId: string, file: VoiceClipBytes): Promise<DocumentKeeping> => {
       const { identity, client } = captureFor(userId);
       return client.keepDocument(identity, file);
     },
     'chat.load': async (userId: string): Promise<ChatKept> => {
-      const kept = await chatCacheFor(userId).load(userId);
+      actingSession(session, userId);
+      chatKeeper = userId;
+      const kept = await chatCache().load(userId);
       return {
         state: kept === null ? null : packChatState(kept),
         keepsConversations: platform.personal !== null,
@@ -1748,7 +1872,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     },
     'chat.save': async (userId: string, packed: PackedChatState): Promise<void> => {
       if (packed.userId !== userId) throw new DomainError('PERMISSION_DENIED');
-      await chatCacheFor(userId).save(unpackChatState(packed));
+      chatKeeping(session, chatKeeper, userId);
+      await chatCache().save(unpackChatState(packed));
     },
 
     // ── Tanya AI (online only; answered on the server, as the signed-in person) ────────────────
@@ -1757,8 +1882,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       question: string,
       conversationId?: string,
       askId?: string,
-      offered = false,
-      photos: readonly AskPhoto[] = [],
+      sent: AskSent = {},
     ) => {
       if (askId === undefined) return assistantFor(userId).ask(question, conversationId);
       const abort = new AbortController();
@@ -1768,8 +1892,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       };
       try {
         return await assistantFor(userId).ask(question, conversationId, {
-          offered,
-          photos,
+          ...sent,
           signal: abort.signal,
           onStep: (step) => tell({ askId, step }),
           onText: (text) => tell({ askId, text }),
@@ -1814,6 +1937,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       turnId: string,
       helpful: boolean,
     ) => assistantFor(userId).rateTurn(conversationId, turnId, helpful),
+    'assistant.dropDraft': (userId: string, conversationId: string, turnId: string) =>
+      assistantFor(userId).dropDraft(conversationId, turnId),
     'assistant.judgeFinding': (
       userId: string,
       findingId: string,
@@ -1832,7 +1957,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       report: ReportId,
       range: { readonly from: string; readonly to: string },
       storeId: string | null,
-      open: ReportOpen | null,
+      open: ReportAsk | null,
     ) => overviewFor(userId).report(report, range, storeId, open),
     'assistant.month': (userId: string, req: MonthCloseReq) => overviewFor(userId).month(req),
     'assistant.tax': (userId: string, settings: TaxSettings | null) =>
@@ -1850,10 +1975,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const booted = app;
       if (booted === null) throw new Error('the core has not booted');
       await renameDevice(booted, staffAdmin, { actingUserId: userId, name });
-      deviceInfo = await readDeviceInfo(booted, {
-        platform: platform.kind,
-        appVersion: deps.appVersion,
-      });
+      await rereadDeviceInfo(booted);
       emit();
     },
 
@@ -1884,7 +2006,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       sync?.requestManual();
       media?.requestManual();
     },
-    // The person signed in has dealt with these refused changes of theirs.
+    // The person signed in has dealt with these refused changes: theirs, or of someone who left.
     async 'sync.markRejectedHandled'(opIds: readonly string[]) {
       const userId = signedInUserId();
       if (app === null || userId === null) return;
@@ -1911,6 +2033,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         commandFrom(from),
       ),
     'money.stores': (userId: string) => repairFor(userId).money.stores(),
+    'money.booksOpenFrom': (userId: string) =>
+      repairFor(userId).money.booksOpenFrom?.() ?? Promise.resolve(null),
     'money.roles': (userId: string) => repairFor(userId).money.roles(),
     'money.readReceipt': (
       userId: string,
@@ -1935,6 +2059,15 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'money.drawer.write': async (userId: string, drawer: string) => {
       repairFor(userId);
       if (app !== null) await drawerChoiceStorage(app.db.db).write(drawer);
+    },
+    // The bank account each QRIS is paid into, for checking a statement: the PC's own too.
+    'money.statementQris.read': async (userId: string) => {
+      repairFor(userId);
+      return app === null ? null : statementQrisStorage(app.db.db).read();
+    },
+    'money.statementQris.write': async (userId: string, paidInto: string) => {
+      repairFor(userId);
+      if (app !== null) await statementQrisStorage(app.db.db).write(paidInto);
     },
     // QRIS through Xendit: server calls as the same person, made from here like the staff calls.
     'money.qris.connections': (userId: string) => qrisOf(userId).connections(),
@@ -2026,6 +2159,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const load = inventoryFor(userId).loadPhoto;
       return load === undefined ? Promise.resolve({ kind: 'unavailable' }) : load(ref);
     },
+    'inventory.opnameApprovals': (userId: string, opnameIds: readonly string[]) =>
+      inventoryFor(userId).opnameApprovals?.(opnameIds) ?? Promise.resolve({}),
     // The business's other stores (where a Kiriman goes) and what kind of store this PC is in.
     'inventory.otherStores': (userId: string) =>
       inventoryFor(userId).otherStores?.() ?? Promise.resolve([]),
@@ -2153,8 +2288,9 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'handoff.withdraw': (id: string, seq: number) => handoff.withdraw(id, seq),
     'handoff.unpair': (id: string) => handoff.unpair(id),
   } satisfies Handlers;
+  handlers satisfies PlainAnswers<typeof handlers>;
 
-  return {
+  return namedHost({
     handlers,
     start,
     requestSync: () => handlers['sync.requestManual'](),
@@ -2180,5 +2316,5 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       handoffListeners.add(listener);
       return () => handoffListeners.delete(listener);
     },
-  };
+  });
 }

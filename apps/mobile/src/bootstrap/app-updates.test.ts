@@ -10,7 +10,7 @@ function harness(options: { enabled?: boolean; pending?: boolean; start?: AppSta
   let now = 0;
   let status: AppStatus = options.start ?? 'active';
   let listener: ((next: AppStatus) => void) | null = null;
-  const state = { pending: options.pending ?? false };
+  const state = { pending: options.pending ?? false, holds: false };
   const updates = {
     isEnabled: options.enabled ?? true,
     pending: () => state.pending,
@@ -29,6 +29,7 @@ function harness(options: { enabled?: boolean; pending?: boolean; start?: AppSta
       },
     },
     now: () => now,
+    holds: () => state.holds,
   });
   const go = (next: AppStatus, afterMs = 0): void => {
     now += afterMs;
@@ -54,6 +55,18 @@ describe('over-the-air updates on a phone', () => {
     h.go('active', BREAK_MS);
     expect(h.updates.reload).toHaveBeenCalledTimes(1);
     expect(h.updates.downloadNewer).not.toHaveBeenCalled();
+  });
+
+  test('back from a long break with something shared in, it does not restart until the next break', () => {
+    const h = harness({ pending: true });
+    h.state.holds = true;
+    h.go('background');
+    h.go('active', BREAK_MS);
+    expect(h.updates.reload).not.toHaveBeenCalled();
+    h.state.holds = false;
+    h.go('background');
+    h.go('active', BREAK_MS);
+    expect(h.updates.reload).toHaveBeenCalledTimes(1);
   });
 
   test('back from a long break with nothing downloaded, it only checks; the restart waits', async () => {

@@ -20,6 +20,7 @@ import {
   size,
   space,
   Text,
+  TextButton,
   touch,
   type,
   ValueText,
@@ -39,6 +40,7 @@ import {
 } from '../../screen-kit/screens/ticking.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
+import { archiveManyMessage } from '../elsewhere-view.js';
 import { stockText } from '../labels.js';
 import { ti } from '../i18n.js';
 import {
@@ -49,10 +51,12 @@ import {
   phoneFilterCount,
   type ListFilter,
 } from '../list-filter.js';
-import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
+import { ListSearchBar, type ListNarrowing } from '../../screen-kit/screens/list-tools.js';
 import type { ItemRow } from '../queries.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
+import { nextToPrice, type PricedItem } from '../price-sheet.js';
+import { PHONE_SHEET_ITEMS } from './PriceSheetStep.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { stockViewFacts } from '../reorder-view.js';
 import { requestedFact, requestedParts } from '../transfers/request-forms.js';
@@ -65,6 +69,8 @@ export interface PartListProps {
   readonly onOpenFilters: () => void;
   /** The Barang place's title and the switch to its other sections. */
   readonly place: PlaceHeader;
+  /** The words typed and choices picked, kept while a record opened from here is on screen. */
+  readonly narrowing: ListNarrowing;
   readonly onOpenPart: (itemId: string) => void;
   readonly onAddPart: () => void;
   /** Brings in the product list exported from Olsera, offered while there is no item yet. */
@@ -74,6 +80,10 @@ export interface PartListProps {
    * (Belanja's restock step). Absent for whoever may not buy.
    */
   readonly onOrderLow?: (() => void) | undefined;
+  /** The step that fills in these items' sell prices; absent for whoever sets none. */
+  readonly onPrices?: ((items: readonly PricedItem[], more: boolean) => void) | undefined;
+  /** Items a saved price sheet held: Isi harga goes on past them. */
+  readonly pricesShown: Set<string>;
   /**
    * The part open beside the list on a wide screen: its row is marked, and adding one steps back to
    * an outlined button so the open part's next step is the one filled action on screen.
@@ -119,13 +129,16 @@ export function PartList({
   onAddPart,
   onImportOlsera,
   onOrderLow,
+  onPrices,
+  pricesShown,
+  narrowing,
   selectedId = null,
   ticks,
   testID = 'inventory.list',
 }: PartListProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const canManage = runtime.hasPermission(INVENTORY_PERMISSION.manageItems);
-  const [text, setText] = useState('');
+  const { text, setText } = narrowing;
   // Pages scrolled to, for this search and filter; a new one starts from the first page.
   const [paging, setPaging] = useState({ key: '', pages: 1 });
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -250,14 +263,28 @@ export function PartList({
   const archivedView = filter.stock === 'archived';
   // An archived item is no longer sold, so it gets no label.
   const printsLabels = ticks?.onLabels !== undefined && !archivedView;
+  const pricesTicked = onPrices !== undefined && !archivedView;
+  /** Isi harga: the first items on Belum ada harga, a step's worth at a time. */
+  const fillPrices = async (): Promise<void> => {
+    const now = runtime.now?.() ?? Date.now();
+    const { items, more } = await nextToPrice(
+      (window) => runtime.query('listItems', listInput(filter, searchText, window, now)),
+      PHONE_SHEET_ITEMS,
+      pricesShown,
+    );
+    onPrices?.(items, more);
+  };
   const ticking = useListTicking(ticks, {
-    enabled: canManage || printsLabels,
+    enabled: canManage || printsLabels || pricesTicked,
     rows: loaded?.rows ?? null,
     scope: `${searchText}:${filterKey}`,
     idOf: (row) => row.id,
     nameOf: (row) => row.name,
   });
   const { tickedRows, selecting, tickOf, toggle: toggleTick } = ticking;
+  // Nor does a Jasa, which has nothing to stick one on.
+  const services = new Set((loaded?.rows ?? []).filter((r) => r.service).map((r) => r.id));
+  const labelRows = tickedRows.filter((row) => !services.has(row.id));
   // On the slow view and Tidak dipesan lagi, ordering is the step to take, in place of a move.
   const orderingView =
     filter.stock === 'slow' || filter.stock === 'notOrdered' ? filter.stock : null;
@@ -308,31 +335,46 @@ export function PartList({
             testID={`${testID}.many`}
           >
             <View style={styles.manyActions}>
-              {canManage ? (
+              {canManage && archivedView ? (
                 <View style={styles.manyAction}>
                   <Button
-                    label={ti(
-                      archivedView ? 'inventory.action.restore' : 'inventory.action.archive',
-                    )}
+                    label={ti('inventory.action.restore')}
                     variant="secondary"
                     busy={ticks.busy}
-                    onPress={() =>
-                      archivedView ? ticks.onArchive(tickedRows, false) : setAskingArchive(true)
-                    }
+                    onPress={() => ticks.onArchive(tickedRows, false)}
                     fill
-                    testID={`${testID}.many.${archivedView ? 'restore' : 'archive'}`}
+                    testID={`${testID}.many.restore`}
                   />
                 </View>
               ) : null}
-              {printsLabels ? (
+              {printsLabels && labelRows.length > 0 ? (
                 <View style={styles.manyAction}>
                   <Button
                     label={ti('inventory.label.action')}
                     variant={canManage ? 'secondary' : 'primary'}
                     disabled={ticks.busy}
-                    onPress={() => ticks.onLabels?.(tickedRows)}
+                    onPress={() => ticks.onLabels?.(labelRows)}
                     fill
                     testID={`${testID}.many.labels`}
+                  />
+                </View>
+              ) : null}
+              {pricesTicked ? (
+                <View style={styles.manyAction}>
+                  <Button
+                    label={ti('inventory.priceSheet.open')}
+                    variant={canManage ? 'secondary' : 'primary'}
+                    disabled={ticks.busy}
+                    onPress={() =>
+                      onPrices(
+                        (loaded?.rows ?? []).filter((row) =>
+                          tickedRows.some((one) => one.id === row.id),
+                        ),
+                        false,
+                      )
+                    }
+                    fill
+                    testID={`${testID}.many.prices`}
                   />
                 </View>
               ) : null}
@@ -360,12 +402,31 @@ export function PartList({
                 </View>
               ) : null}
             </View>
+            {canManage && !archivedView ? (
+              <View style={styles.manyArchive}>
+                <TextButton
+                  label={ti('inventory.action.archive')}
+                  tone="danger"
+                  disabled={ticks.busy}
+                  onPress={() => setAskingArchive(true)}
+                  testID={`${testID}.many.archive`}
+                />
+              </View>
+            ) : null}
           </BulkBar>
         ) : onOrderLow !== undefined && filter.stock === 'low' && (loaded?.rows.length ?? 0) > 0 ? (
           <Button
             label={ti('inventory.reorder.orderAll')}
             onPress={onOrderLow}
             testID={`${testID}.orderLow`}
+          />
+        ) : onPrices !== undefined &&
+          filter.stock === 'unpriced' &&
+          (loaded?.rows.length ?? 0) > 0 ? (
+          <Button
+            label={ti('inventory.priceSheet.fill')}
+            onPress={() => void fillPrices()}
+            testID={`${testID}.fillPrices`}
           />
         ) : canManage ? (
           <Button
@@ -380,7 +441,9 @@ export function PartList({
         askingArchive && ticks !== undefined ? (
           <ConfirmSheet
             title={ti('inventory.many.archiveTitle', { count: tickedRows.length })}
-            message={ti('inventory.archive.message')}
+            message={archiveManyMessage(
+              (loaded?.rows ?? []).filter((row) => tickedRows.some((one) => one.id === row.id)),
+            )}
             confirmLabel={ti('inventory.action.archive')}
             tone="destructive"
             onConfirm={() => {
@@ -594,6 +657,7 @@ const styles = StyleSheet.create({
   refused: { marginBottom: space.sm },
   manyActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   // Each as tall as its neighbour, whose label may wrap at a large font.
+  manyArchive: { alignItems: 'center' },
   manyAction: { flexGrow: 1, flexBasis: 140 },
   name: { ...type.bodyBold, color: color.text },
   details: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },

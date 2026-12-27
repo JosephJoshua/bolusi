@@ -48,6 +48,11 @@ export function registerUpdates(deps: UpdateDeps): void {
     if (!deps.trusted(event)) throw new Error('updates:state: refused');
     return policy.current();
   });
+  ipcMain.handle('updates:check', (event) => {
+    if (!deps.trusted(event)) throw new Error('updates:check: refused');
+    // A build run from the source tree has nothing to update.
+    return app.isPackaged ? policy.checkNow() : 'none';
+  });
   ipcMain.handle('updates:install', (event) => {
     if (!deps.trusted(event)) throw new Error('updates:install: refused');
     return policy.install();

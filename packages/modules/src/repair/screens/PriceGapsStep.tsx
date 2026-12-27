@@ -31,6 +31,7 @@ export function PriceGapsStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.prices.gaps.title')}
+      dirty={false}
       onBack={onBack}
       busy={false}
       errorCode={null}

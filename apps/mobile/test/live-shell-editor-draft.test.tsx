@@ -69,6 +69,7 @@ const HALF_WRITTEN = 'ganti layar LCD, tunggu sparepart';
 let tempDir: string;
 let secureStore: Map<string, string>;
 let fixture: Fixture | null = null;
+let mounted: RenderResult | null = null;
 
 beforeEach(async () => {
   await closeClientDb();
@@ -88,6 +89,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // Unmounted, so a sheet one test left open is not what the next one's back closes.
+  mounted?.unmount();
+  mounted = null;
   await fixture?.close();
   fixture = null;
   await closeClientDb();
@@ -102,6 +106,7 @@ async function unlockedShell(): Promise<RenderResult> {
   await seedDirectory(fixture);
 
   const screen = await mountRoot(fixture);
+  mounted = screen;
   fireOn(screen, `switcher-user-${fixture.userId}`);
   await settle();
   const opened = await submitPin(screen, TEST_PIN);

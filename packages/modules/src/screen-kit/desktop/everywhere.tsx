@@ -3,7 +3,7 @@
 import { t } from '@bolusi/i18n';
 import { Dialog, SearchField } from '@bolusi/ui-web';
 import { LoaderCircle } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { useEverywhereSearch, type SearchHit, type SearchSource } from '../everywhere.js';
 
@@ -21,6 +21,7 @@ export function EverywhereDialog({
     { readonly title: string; readonly placeholder: string; readonly hint: string } | undefined;
 }): React.JSX.Element {
   const [text, setText] = useState('');
+  const field = useRef<HTMLInputElement>(null);
   const found = useEverywhereSearch(sources, text);
   const first = found.status === 'ready' ? found.groups[0]?.hits[0] : undefined;
   const testId = 'everywhere';
@@ -31,9 +32,11 @@ export function EverywhereDialog({
       title={words?.title ?? t('core.everywhere.title')}
       closeLabel={t('core.action.close')}
       size="md"
+      initialFocus={field}
       testId={testId}
     >
       <SearchField
+        ref={field}
         value={text}
         onChange={setText}
         placeholder={words?.placeholder ?? t('core.everywhere.placeholder')}

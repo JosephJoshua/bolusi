@@ -12,7 +12,7 @@ export interface OpenCheckFacts {
   readonly firstCounted: number | null;
   /** The check this count follows; null for a count that follows none. */
   readonly checkedCount: string | null;
-  /** Counted less the book just before it. */
+  /** Counted less the book just before it, but for what was settled. */
   readonly difference: number;
   /** Counted less the book as the counting device had it; null for a count saved before v4. */
   readonly seenDifference: number | null;
@@ -43,4 +43,37 @@ export function isOpenCheck(count: OpenCheckFacts, at: number, next: NextCounter
     count.seenDifference !== 0 &&
     !count.settled
   );
+}
+
+/** A count of a drawer no count of which was settled yet, as its opening money is read from it. */
+export interface UnsettledCount {
+  readonly id: string;
+  readonly createdAt: number;
+  /** Counted less the book just before it. */
+  readonly difference: number;
+  /** The check this count follows; null for a count that follows none. */
+  readonly follows: string | null;
+}
+
+/**
+ * How much of each count's surplus the drawer already held when the store started on Bolusi, by
+ * count id: what every count since the drawer's first has found over. A surplus that appears after
+ * a first count that was exact or short is an ordinary difference, and so is what a later count
+ * finds on top. A check that came out off and was counted again the same day stands aside for the
+ * count that followed it. `counts` by time then id.
+ */
+export function openingOfCounts(counts: readonly UnsettledCount[]): ReadonlyMap<string, number> {
+  const parts = new Map<string, number>();
+  let over = Number.POSITIVE_INFINITY;
+  for (const count of counts) {
+    const found = Math.max(0, Math.min(over, count.difference));
+    const again = counts.some(
+      (next) =>
+        next.follows === count.id &&
+        storeDayBounds(next.createdAt).start === storeDayBounds(count.createdAt).start,
+    );
+    if (!(again && count.difference !== 0)) over = found;
+    parts.set(count.id, found);
+  }
+  return parts;
 }

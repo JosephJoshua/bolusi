@@ -6,7 +6,7 @@
 // is a follow-up, exactly as the media header notes for its DTOs.
 import { z } from 'zod';
 
-import { zUuid } from '@bolusi/schemas';
+import { CHAT_TONES, zUuid } from '@bolusi/schemas';
 
 /**
  * The Expo push token shape (api/04-push §2): `ExponentPushToken[…]`. A token that does not match
@@ -20,6 +20,10 @@ export const EXPO_PUSH_TOKEN_RE = /^ExponentPushToken\[[^\]]+\]$/;
 export const zPushTokenRegisterBody = z.strictObject({
   expoPushToken: z.string().regex(EXPO_PUSH_TOKEN_RE),
   deviceId: zUuid,
+  /** Which phone it is and its chat tone. An app that does not say is told of chats without a word. */
+  phone: z
+    .strictObject({ platform: z.enum(['android', 'ios']), chatTone: z.enum(CHAT_TONES) })
+    .optional(),
 });
 
 /** `200` response (api/04-push §2): the device id and the server-stamped `updated_at` (ms epoch). */

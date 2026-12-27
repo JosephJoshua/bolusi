@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { tellDueReminders } from '../../../src/ai/reminder-run.js';
 import { InMemorySyncCoalescer, NO_LIVE_CONNECTIONS } from '../../../src/push/fanout.js';
+import { ChatPacer } from '../../../src/push/chat-pace.js';
 import { FakePushPort } from '../../../src/push/port.js';
 import { uuidv7 } from '../../../src/uuidv7.js';
 import { asPerson, makeIdentityHarness, type IdentityHarness } from '../../helpers/identity-app.js';
@@ -52,6 +53,7 @@ const look = async () => {
       pushPort: port,
       liveConnections: NO_LIVE_CONNECTIONS,
       coalescer: new InMemorySyncCoalescer(),
+      chatPacer: new ChatPacer(),
       receiptScheduler: { schedule: () => undefined },
       now: () => h.clock.now(),
     },
@@ -127,8 +129,16 @@ async function entry(values: {
   drawer?: string;
   expectedSeen?: number;
   relatedEntryId?: string;
+  recordedAt?: number;
 }): Promise<string> {
-  const { at = h.clock.now(), storeId = shop.storeA, amount, expectedSeen, ...rest } = values;
+  const {
+    at = h.clock.now(),
+    storeId = shop.storeA,
+    amount,
+    expectedSeen,
+    recordedAt,
+    ...rest
+  } = values;
   const id = uuidv7();
   await h.idb.db
     .insertInto('moneyEntries')
@@ -139,14 +149,17 @@ async function entry(values: {
       amount: String(amount),
       createdAt: String(at),
       createdBy: shop.owner,
+      ...(recordedAt === undefined ? {} : { recordedAt: String(recordedAt) }),
       ...(expectedSeen === undefined ? {} : { expectedSeen: String(expectedSeen) }),
       ...rest,
     })
     .execute();
   return id;
 }
-const refund = (amount: number, more: { at?: number; storeId?: string } = {}) =>
-  entry({ kind: 'refund_paid', account: 'cash', amount, ...more });
+const refund = (
+  amount: number,
+  more: { at?: number; storeId?: string; recordedAt?: number } = {},
+) => entry({ kind: 'refund_paid', account: 'cash', amount, ...more });
 
 test('nothing is on until the person says so; pressed twice it is one', async () => {
   model.script.push([['draft_reminder', WEEKLY]]);
@@ -251,6 +264,56 @@ test('one said once is told in its own words, without a model, and is over', asy
   });
 });
 
+test('one let go of on its card is not put on, and only its own person lets go of it', async () => {
+  model.script.push([['draft_reminder', WEEKLY]]);
+  const { body } = await askIn(h, shop.device.token, shop.owner, 'tiap senin pagi kirim omset');
+  const letGo = async (userId: string) => {
+    const { token } = shop.device;
+    const path = `${body.conversationId}/turns/${body.turnId}/draft`;
+    const res = await h.app.request(`http://srv.test/v1/ai/conversations/${path}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}`, ...(await asPerson(h, token, userId)) },
+    });
+    return res.status;
+  };
+  expect(await letGo(shop.manager)).toBe(404);
+  expect(await letGo(shop.owner)).toBe(204);
+  const pressed = await call(shop.owner, '', 'POST', { turnId: body.turnId });
+  expect(pressed.status).toBe(404);
+  expect((await call(shop.owner)).list).toEqual([]);
+});
+
+test('a phone that could not be repaired is not told as cancelled', async () => {
+  await setUp(shop.owner, {
+    title: 'Batal',
+    when: 'record',
+    record: 'repairCancelled',
+    corrects: false,
+  });
+  h.clock.set(NOV30 + 6 * MINUTE);
+  for (const [number, unrepairableReason] of [
+    ['A1-0001', null],
+    ['A1-0002', 'board_dead'],
+  ] as const) {
+    const { ticketId } = await seedServisan(h, {
+      tenantId: shop.tenantId,
+      storeId: shop.storeA,
+      by: shop.owner,
+      number,
+      customer: 'Yohana',
+    });
+    await h.idb.db
+      .updateTable('repairTickets')
+      .set({ cancelledAt: String(NOV30 + MINUTE), unrepairableReason })
+      .where('id', '=', ticketId)
+      .execute();
+  }
+  await look();
+  const answer = (await told(shop.owner))[0]!.answer!;
+  expect(answer).toMatch(/A1-0001.*dibatalkan/);
+  expect(answer).toMatch(/A1-0002.*ditandai tidak bisa diperbaiki/);
+});
+
 test('a refund large enough is told once, however late its device sent it', async () => {
   await refund(900_000, { at: NOV30 - HOUR });
   await setUp(shop.owner, { ...REFUNDS, fromRp: 500_000 });
@@ -284,6 +347,17 @@ test('a refund large enough is told once, however late its device sent it', asyn
   expect(model.calls).toHaveLength(0);
 });
 
+test('money that moved on an earlier day is told when it is written down', async () => {
+  await setUp(shop.owner, REFUNDS);
+  h.clock.set(NOV30 + 6 * MINUTE);
+  // Kept at noon of two days ago, as Kas keeps a late record.
+  await refund(300_000, { at: NOV30 - 46 * HOUR, recordedAt: NOV30 + 5 * MINUTE });
+  await look();
+  expect((await told(shop.owner)).map((one) => one.answer)).toEqual([
+    'Pengembalian dana **Rp\u00a0300.000** di Sorong Kota, tanggal 28/11, baru dicatat.',
+  ]);
+});
+
 test('a manager is told of their own store only', async () => {
   await setUp(shop.manager, REFUNDS);
   await refund(700_000, { storeId: shop.storeB });
@@ -313,7 +387,7 @@ test('what the person may no longer read is not told, and the reminder says it i
   h.clock.set(NOV30 + 6 * MINUTE);
   await look();
   const [only] = await told(shop.manager);
-  expect(only!.answer).toContain('tidak lagi memiliki akses');
+  expect(only!.answer).toContain('tidak lagi punya akses');
   expect((await call(shop.manager)).list[0]!.active).toBe(false);
 });
 
@@ -436,6 +510,8 @@ test('a cash count that was off: not one counted again at once, and only for who
     record: 'cashDifference',
     corrects: false,
   });
+  // A drawer's first count finding more is the money it started with: no news.
+  await entry({ kind: 'cash_counted', drawer: 'new', amount: 500_000, expectedSeen: 0 });
   await entry({ kind: 'cash_counted', drawer: 'sales', amount: 90_000, expectedSeen: 100_000 });
   await entry({
     kind: 'cash_counted',

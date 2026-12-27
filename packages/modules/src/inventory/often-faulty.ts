@@ -1,4 +1,4 @@
-// "Sering kembali rusak": a part, or a supplier, whose pieces keep coming back faulty (server
+// "Sering rusak": a part, or a supplier, whose pieces keep coming back faulty (server
 // sync/often-faulty-conflicts.ts). Someone who may check it decides whether to keep buying, with the
 // counts in Laporan › Kembali garansi. Shared by Perlu dicek on the phone and the PC.
 import {

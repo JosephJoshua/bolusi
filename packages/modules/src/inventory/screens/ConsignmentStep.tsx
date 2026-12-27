@@ -67,6 +67,7 @@ export function ConsignmentStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.consignment.label')}
+      dirty={form.dirty}
       onBack={onClose}
       primaryLabel={form.canSave ? ti('inventory.consignment.save') : undefined}
       onPrimary={form.canSave ? form.save : undefined}

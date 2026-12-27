@@ -21,8 +21,8 @@ test('a bank account another store uses too is matched up to the day that store 
   await shoot(page, 'shared-pick');
   await page.getByRole('button', { name: 'Pilih file' }).click();
   const step = page.getByTestId('money.checks.statement');
-  await expect(step).toContainText('Data Bolusi Jayapura baru ada sampai kemarin');
-  await expect(step).toContainText('Hasil ini hanya untuk toko ini');
+  await expect(step).toContainText('karena Bolusi Jayapura terakhir tersambung');
+  await expect(step).toContainText('Ini hasil untuk toko ini saja');
   await shoot(page, 'shared-result');
 });
 
@@ -39,7 +39,7 @@ test('an owner ticks payments off with a statement file', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Pilih file' }).click();
   await expect(page.getByTestId('money.checks.statement.heading')).toHaveText(
-    '2 dari 4 transaksi cocok',
+    '2 dari 7 transaksi cocok',
   );
   // The one flagged missing before is not in the file either; a lone QRIS payment proves nothing.
   await expect(page.getByTestId('money.checks.statement.absent')).toContainText('220.000');
@@ -58,7 +58,64 @@ test('an owner ticks payments off with a statement file', async ({ page }) => {
   await page.getByTestId('money.checks.file').click();
   await page.getByRole('button', { name: 'Pilih file' }).click();
   await expect(page.getByTestId('money.checks.statement.heading')).toHaveText(
-    'Tidak ada lagi yang cocok',
+    'Belum ada yang cocok',
   );
   await shoot(page, 'none-left');
+});
+
+test('the balance beside the bank’s, and a line of the bank recorded from it', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await page.getByTestId('shell-tabs.kas').click();
+  await page.getByTestId('money.kas.checks.open').click();
+  await page.getByTestId('money.checks.file').click();
+  await page.getByRole('button', { name: 'Pilih file' }).click();
+  const id = 'money.checks.statement';
+  const verdict = page.getByTestId(`${id}.balance.verdict`);
+  await expect(verdict).toContainText('Uang di bank kurang');
+  await verdict.scrollIntoViewIfNeeded();
+  await shoot(page, 'balance');
+  const unknown = page.getByTestId(`${id}.unknown`);
+  const before = await verdict.innerText();
+  await unknown.scrollIntoViewIfNeeded();
+  await shoot(page, 'unknown');
+
+  await unknown.getByRole('button', { name: /BIAYA ADM/ }).click();
+  await expect(page.getByTestId(`${id}.line.amount`)).toContainText('15.000');
+  await shoot(page, 'line');
+  await page.getByTestId(`${id}.line.kind.expense`).click();
+  await page.getByTestId(`${id}.line.category.bank`).click();
+  await page.getByTestId(`${id}.line.reason.field`).fill('Biaya admin bulanan');
+  // Rent paid through the bank for a year counts month by month.
+  await page.getByTestId(`${id}.line.months.12`).click();
+  await expect(page.getByTestId(`${id}.line.monthsNote`)).toContainText('1.250');
+  await shoot(page, 'line-filled');
+  await page.getByTestId(`${id}.line.months.1`).click();
+  await page.getByTestId(`${id}.line.primary`).click();
+  await expect(page.getByText(/Biaya toko Rp\s?15\.000 dicatat\./).last()).toBeVisible();
+  // Back at the lines left, not at the top of the result.
+  await expect(verdict).toBeInViewport();
+  await expect(unknown).not.toContainText('BIAYA ADM');
+  await expect(verdict).not.toHaveText(before);
+  await shoot(page, 'line-recorded');
+});
+
+test('a QRIS switched off is said to be left out, and stays off on this device', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await page.getByTestId('shell-tabs.kas').click();
+  await page.getByTestId('money.kas.checks.open').click();
+  await page.getByTestId('money.checks.file').click();
+  await page.getByRole('switch').first().click();
+  await page.getByRole('button', { name: 'Pilih file' }).click();
+  await expect(page.getByTestId('money.checks.statement.leftOut')).toContainText('QRIS');
+  await shoot(page, 'qris-left-out');
+  // The way to say which QRIS are paid into this account.
+  await page.getByTestId('money.checks.statement.pickQris').click();
+  await expect(page.getByRole('switch').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await page.getByTestId('money.checks.file').click();
+  await expect(page.getByRole('switch').first()).not.toBeChecked();
 });

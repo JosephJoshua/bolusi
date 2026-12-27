@@ -3,9 +3,22 @@
 // price with what it is for, and says which lines it could not read clearly; which repair type and
 // phone each line is, is decided on the device against the business's own lists, and the person
 // checks every row on the price sheet before the usual save. Nothing here touches the price list.
-import { PriceListReading, type ReadPriceListRes } from '@bolusi/schemas';
+import { PRICE_LIST_MAX_RP, PriceListReading, type ReadPriceListRes } from '@bolusi/schemas';
 
 import type { AiRequest } from './gateway.js';
+import {
+  LEGIBLE_RULE,
+  LEGIBLE_SCHEMA,
+  allUsed,
+  asReading,
+  isLegible,
+  replyFields,
+  replyLines,
+  textOf,
+  textOrNull,
+  topOf,
+  wholeOrNull,
+} from './paper-reply.js';
 import type { AiPart } from './providers.js';
 
 /** A dense page holds about a hundred prices, some forty tokens each. */
@@ -16,6 +29,7 @@ often handwritten: a page, a notebook or a table of what the shop charges to rep
 Copy what is written. Never guess, correct or fill in a price.
 
 Rules:
+${LEGIBLE_RULE}
 - One entry in "lines" per price, top to bottom, left to right.
 - "repair" is the kind of repair the price is for, as written (for example "LCD", "ganti batre",
   "konektor cas"). "phones" is the phone model or models it is for, as written, separated by
@@ -39,8 +53,9 @@ Rules:
 const SCHEMA: Record<string, unknown> = {
   type: 'object',
   additionalProperties: false,
-  required: ['lines'],
+  required: ['legible', 'lines'],
   properties: {
+    legible: LEGIBLE_SCHEMA,
     lines: {
       type: 'array',
       items: {
@@ -72,33 +87,57 @@ export function priceListRequest(photo: AiPart & { kind: 'image' }): AiRequest<P
   };
 }
 
+/** The most prices one photo is read into. */
+const MAX_PRICES = 1_000;
+
 export function parsePriceList(text: string): PriceListReading {
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw new Error('the reply is not JSON');
-  }
-  const parsed = PriceListReading.safeParse(json);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    throw new Error(`${issue?.path.join('.') ?? 'reply'}: ${issue?.message ?? 'does not fit'}`);
-  }
-  return parsed.data;
+  const reply = replyFields(text);
+  const legible = isLegible(reply);
+  return asReading(PriceListReading, {
+    lines: replyLines(reply, MAX_PRICES).flatMap((line) => {
+      const price = { priceRp: wholeOrNull(line['priceRp'], 0, PRICE_LIST_MAX_RP) };
+      const said = {
+        repair: textOf(line['repair'], 200),
+        phones: textOf(line['phones'], 500),
+        priceText: textOf(line['priceText'], 50),
+      };
+      if (price.priceRp === null && Object.values(said).every((one) => one === '')) return [];
+      return [
+        {
+          ...said,
+          grade: textOrNull(line['grade'], 100),
+          ...price,
+          sure: legible && line['sure'] === true && allUsed(line, price),
+          top: topOf(line['top']),
+        },
+      ];
+    }),
+  });
 }
 
 /** A repair is never charged under this, so a smaller price was read wrong (thousands dropped). */
 const LEAST_PRICE_RP = 1_000;
 
+/** Whether a price as written ("450", "1,2jt") has the digits of the rupiah it was read as. */
+function sameDigits(written: string, rp: number): boolean {
+  const digits = (text: string) => text.replace(/\D/g, '').replace(/^0+|0+$/g, '');
+  return digits(written) === '' || digits(written) === digits(String(rp));
+}
+
 /**
  * The server's own check over a reading: a price that is missing, under Rp 1.000 or not in whole
- * hundreds is not what a shop writes on its list, so the device marks the line to look at.
+ * hundreds is not what a shop writes on its list, and one whose digits are not those copied beside it
+ * was read two ways, so the device marks the line to look at.
  */
 export function checkPriceList(reading: PriceListReading): ReadPriceListRes {
   return {
     reading,
     priceChecks: reading.lines.map(
-      (line) => line.priceRp !== null && line.priceRp >= LEAST_PRICE_RP && line.priceRp % 100 === 0,
+      (line) =>
+        line.priceRp !== null &&
+        line.priceRp >= LEAST_PRICE_RP &&
+        line.priceRp % 100 === 0 &&
+        sameDigits(line.priceText, line.priceRp),
     ),
   };
 }

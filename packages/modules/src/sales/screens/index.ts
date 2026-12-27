@@ -28,5 +28,5 @@ export { QuotesSurface, type QuotesSurfaceProps } from './Quotes.js';
 export type { QuoteDetail } from '../quotes.js';
 export { ReceiptPrinterScreen, type ReceiptPrinterScreenProps } from './ReceiptPrinter.js';
 export { useOrdersWaiting } from '../quote-list.js';
-export { saleCardHit, salesCardSources, salesSearchSources } from '../everywhere.js';
+export { QUOTE_RECORD_KIND, saleCardHit, salesCardSources } from '../everywhere.js';
 export { SalesPricesCard } from './PricesDraftCard.js';

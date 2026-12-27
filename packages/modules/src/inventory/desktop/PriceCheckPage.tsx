@@ -1,4 +1,4 @@
-// "Cek harga" in Barang on the counter PC: type a name or a phone (or press /), and each product
+// "Cek harga" in Barang on the counter PC: type a name or a phone, or scan a code, and each product
 // shows its stock (every colour's, for a product with options) and a column per price category,
 // the category picked marked. Read only; nothing here changes stock or prices.
 import { formatMoney, t } from '@bolusi/i18n';
@@ -7,7 +7,7 @@ import { Tags } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { useSettledValue } from '../../screen-kit/index.js';
-import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
+import { QueryPanel, useScanner } from '../../screen-kit/desktop/index.js';
 import { ti } from '../i18n.js';
 import { stockText } from '../labels.js';
 import { usePriceCheck, type CheckedProduct } from '../price-check.js';
@@ -33,17 +33,19 @@ export function PriceCheckPage({ place }: PriceCheckPageProps): React.JSX.Elemen
   const shown = marked ?? check.categories[0]?.id ?? null;
   const searchRef = useRef<HTMLInputElement>(null);
 
+  // A scanned code takes the place of what was looked up before, and the next one takes its place.
+  const [scans, setScans] = useState(0);
   useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (overlayOpen() || typingInField(event.target)) return;
-      if (event.key === '/' || (event.key === 'k' && event.ctrlKey)) {
-        event.preventDefault();
-        searchRef.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, []);
+    if (scans > 0) searchRef.current?.select();
+  }, [scans]);
+  useScanner({
+    page: searchRef,
+    search: searchRef,
+    onScan: (code) => {
+      setText(code);
+      setScans((count) => count + 1);
+    },
+  });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
@@ -56,6 +58,7 @@ export function PriceCheckPage({ place }: PriceCheckPageProps): React.JSX.Elemen
           label={t('core.action.search')}
           clearLabel={ti('inventory.list.clearSearch')}
           shortcut="/"
+          onEnter={() => searchRef.current?.select()}
           autoFocus
           className="w-full max-w-[520px]"
           testId={`${testId}.search`}

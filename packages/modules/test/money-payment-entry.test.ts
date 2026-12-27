@@ -1,15 +1,23 @@
 // Taking a payment at the counter: a line whose method the store switched off while the form was
 // open is not quietly booked to the drawer; it asks for a method again. Change that looks like a
 // mistyped zero is asked about before it is saved.
-import { describe, expect, test } from 'vitest';
+import { initI18n } from '@bolusi/i18n';
+import { beforeAll, describe, expect, test } from 'vitest';
 
+import enCatalog from '../src/money/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/money/i18n/id.json' with { type: 'json' };
+import { registerMoneyCatalog } from '../src/money/i18n.js';
 import { CASH_ACCOUNT } from '../src/money/constants.js';
 import {
+  cashShortcuts,
   changeLooksWrong,
   changeToCheck,
   chosenMethod,
   DEPOSIT_METHOD,
   depositExceeded,
+  followDue,
+  holdsTyped,
+  moneyInHand,
   lastLineNumber,
   LARGEST_NOTE,
   lineKind,
@@ -19,7 +27,13 @@ import {
   offeredAccount,
   paymentEntry,
 } from '../src/money/payment-entry.js';
-import type { PaymentAccountRow } from '../src/money/queries.js';
+import { methodsByHand } from '../src/money/qris-hooks.js';
+import { methodNamed, type PaymentAccountRow } from '../src/money/queries.js';
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerMoneyCatalog({ id: idCatalog, en: enCatalog });
+});
 
 const QRIS: PaymentAccountRow = {
   id: '01920000-0000-7000-8000-0000000000a1',
@@ -36,6 +50,68 @@ test('a line added to kept lines never shares a key with one of them', () => {
   // Three lines were added and the middle two removed before the handover was kept.
   expect(lastLineNumber([newPaymentLine('line0', 0), newPaymentLine('line3', 0)])).toBe(3);
   expect(lastLineNumber([])).toBe(0);
+});
+
+test('one press fills in the exact cash, or a note the customer most likely hands over', () => {
+  const sums = (amount: number) => cashShortcuts(amount).map((one) => Number(one.tendered));
+  expect(sums(37_000)).toEqual([37_000, 50_000, 100_000]);
+  expect(sums(5_000)).toEqual([5_000, 10_000, 20_000, 50_000]);
+  expect(sums(50_000)).toEqual([50_000, 100_000]);
+  // Above the largest note, the next whole 50.000 and 100.000, said once when they are the same.
+  expect(sums(125_000)).toEqual([125_000, 150_000, 200_000]);
+  expect(sums(160_000)).toEqual([160_000, 200_000]);
+  expect(sums(300_000)).toEqual([300_000]);
+  expect(sums(0)).toEqual([]);
+  expect(cashShortcuts(37_000)[0]?.label).toBe('Uang pas');
+});
+
+describe('followDue', () => {
+  const cash = { ...newPaymentLine('a', 100_000, CASH_ACCOUNT), tendered: '500000' };
+
+  test('one line is all of what is due, its method and the cash handed over kept', () => {
+    expect(followDue([cash], 250_000)).toEqual([{ ...cash, amount: '250000' }]);
+  });
+
+  test('nothing due drops a line, never one with money already handed over', () => {
+    expect(followDue([{ ...cash, tendered: '' }], 0)).toEqual([]);
+    expect(followDue([cash], 0)).toEqual([cash]);
+  });
+
+  test('an amount somebody typed stays, as does one its QR was made for, and a split', () => {
+    const typed = { ...cash, amountTyped: true };
+    expect(followDue([typed], 250_000)).toEqual([typed]);
+    const shown = { ...cash, qr: { id: 'qr-1', amount: 100_000 } };
+    expect(followDue([shown], 250_000)).toEqual([shown]);
+    const split = [cash, newPaymentLine('b', 50_000)];
+    expect(followDue(split, 250_000)).toBe(split);
+  });
+
+  test('from the deposit, never more than is left in it', () => {
+    const line = newPaymentLine('a', 100_000, DEPOSIT_METHOD);
+    expect(followDue([line], 250_000, { customerId: 'c', left: 150_000 })[0]?.amount).toBe(
+      '150000',
+    );
+  });
+});
+
+test('cash counted out is all in hand, however little its line stood at', () => {
+  // Bon took the rest while a first digit was typed: the line shrank, the cash did not.
+  const line = { ...newPaymentLine('a', 1, CASH_ACCOUNT), tendered: '120000' };
+  expect(moneyInHand(line, null, 150_000)).toBe(120_000);
+  expect(moneyInHand(line, null, 100_000)).toBe(100_000);
+  // The bon box took all of it: the line is at 0 and the cash still is not.
+  expect(moneyInHand({ ...line, amount: '0' }, null, 150_000)).toBe(120_000);
+  expect(holdsTyped([line])).toBe(true);
+  expect(holdsTyped([{ ...line, tendered: '' }])).toBe(false);
+});
+
+test('a method takes no name the counter already reads on another choice', () => {
+  const taken = (name: string) =>
+    methodNamed([QRIS], { id: undefined, name, central: false, storeIds: [] })?.name;
+  expect(taken('qris  TOKO')).toBe('QRIS toko');
+  expect(taken('tunai')).toBe('Tunai');
+  expect(taken('Titipan')).toBe('Titipan');
+  expect(taken('Transfer BCA')).toBeUndefined();
 });
 
 describe('paymentEntry', () => {
@@ -157,5 +233,16 @@ describe('change that looks wrong', () => {
       amount: 125_000,
     });
     expect(changeToCheck([])).toBeNull();
+  });
+});
+
+describe('money no QR can be shown for (a DP at intake, a deposit)', () => {
+  test('leaves out a method through Xendit, and names it when only cash is left', () => {
+    const edc: PaymentAccountRow = { ...QRIS, id: 'edc', kind: 'edc', name: 'EDC' };
+    const xendit = new Set([QRIS.id]);
+    expect(methodsByHand([QRIS, edc], xendit)).toEqual({ accounts: [edc], leftOut: null });
+    expect(methodsByHand([QRIS], xendit)).toEqual({ accounts: [], leftOut: 'QRIS toko' });
+    expect(methodsByHand([QRIS], new Set())).toEqual({ accounts: [QRIS], leftOut: null });
+    expect(methodsByHand([], xendit).leftOut).toBeNull();
   });
 });

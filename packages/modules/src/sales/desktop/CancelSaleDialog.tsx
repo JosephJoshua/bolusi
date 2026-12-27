@@ -65,7 +65,7 @@ export function CancelSaleDialog({
       <div className="flex flex-col gap-3">
         <CancelStatus cancel={cancel} testId={`${testId}.status`} />
         <p className="text-body text-text-muted">{cancel.hint}</p>
-        <BackByList lines={cancel.backBy} testId={`${testId}.backBy`} />
+        <BackByList lines={cancel.backBy} lead testId={`${testId}.backBy`} />
         <TextField
           label={tsales('sales.cancel.reason')}
           value={cancel.reason}

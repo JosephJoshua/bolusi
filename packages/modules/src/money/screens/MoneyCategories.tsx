@@ -91,6 +91,7 @@ export function MoneyCategoriesSurface({
     <FlowScreen
       chrome={chrome}
       title={tm('money.categories.title')}
+      dirty={false}
       onBack={onClose}
       notice={notice}
       onClearNotice={() => setNotice(null)}
@@ -169,6 +170,7 @@ function CategoryForm({
     <FlowScreen
       chrome={chrome}
       title={form.title}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tm('money.methods.save')}

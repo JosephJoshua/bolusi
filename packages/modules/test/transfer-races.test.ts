@@ -4,9 +4,11 @@
 import { expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
+import type { MediaRef } from '@bolusi/schemas';
 
 import { STOCK_PLACES } from '../src/inventory/constants.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
+import { stillToCome } from '../src/inventory/transfers/state.js';
 import { stockByPart } from '../src/inventory/stock-sql.js';
 import type { RepairHarness } from './support/repair-harness.js';
 import { runRaces, type RaceStep } from './support/races.js';
@@ -15,6 +17,17 @@ const PIECES = 5;
 const SENT = 3;
 const OTHER_STORE = '01920000-0000-7000-8000-00000000b0b0';
 const REASON = 'Pecah di jalan';
+const PHOTO: MediaRef = {
+  mediaId: '01920000-0000-7000-8000-00000000f0f0',
+  sha256: 'a'.repeat(64),
+  mime: 'image/jpeg',
+  type: 'image',
+  sizeBytes: 1_000,
+  capturedAt: 1,
+  location: null,
+  userId: '01920000-0000-7000-8000-00000000f0f1',
+  deviceId: '01920000-0000-7000-8000-00000000f0f2',
+};
 
 interface Sent {
   readonly transferId: string;
@@ -44,7 +57,7 @@ const receive = (pieces: (left: number) => number): RaceStep<Sent> => ({
   atOther: true,
   run: async (h, sent) => {
     const line = (await transferAt(h, sent)).lines[0]!;
-    const lines = [{ itemId: sent.itemId, qty: pieces(line.sent - line.arrived) }];
+    const lines = [{ itemId: sent.itemId, qty: pieces(stillToCome(line)) }];
     return h.runInventory(
       'receiveTransfer',
       { transferId: sent.transferId, lines, note: null },
@@ -68,9 +81,56 @@ const settle = (
   },
 });
 
+/** The sending owner says who pays for everything reported broken. */
+const decide = (payer: 'sender' | 'receiver'): RaceStep<Sent> => ({
+  run: async (h, sent) => {
+    const { broken } = (await transferAt(h, sent)).lines[0]!;
+    if (broken < 1) throw new DomainError('ENTITY_NOT_FOUND', {});
+    return h.runInventory(
+      'decideBroken',
+      {
+        transferId: sent.transferId,
+        toStoreId: OTHER_STORE,
+        note: null,
+        lines: [{ itemId: sent.itemId, qty: broken, payer }],
+      },
+      h.ownerId,
+    );
+  },
+});
+
 const STEPS: Readonly<Record<string, RaceStep<Sent>>> = {
   'receive one': receive(() => 1),
   'receive the rest': receive((left) => left),
+  'report one broken': {
+    atOther: true,
+    run: (h, { transferId, itemId }) =>
+      h.runInventory(
+        'receiveTransfer',
+        {
+          transferId,
+          lines: [{ itemId, qty: 0 }],
+          note: null,
+          broken: { lines: [{ itemId, qty: 1 }], photo: PHOTO, note: null },
+        },
+        h.ownerId,
+      ),
+  },
+  'take the report back': {
+    atOther: true,
+    run: async (h, sent) => {
+      const { damages } = await transferAt(h, sent);
+      const report = damages.find((each) => each.withdrawnAt === null);
+      if (report === undefined) throw new DomainError('ENTITY_NOT_FOUND', {});
+      return h.runInventory(
+        'withdrawTransferDamage',
+        { transferId: sent.transferId, fromStoreId: h.storeId, damageId: report.id },
+        h.ownerId,
+      );
+    },
+  },
+  'the sender pays': decide('sender'),
+  'the receiver pays': decide('receiver'),
   'void the last arrival': {
     atOther: true,
     run: async (h, sent) => {
@@ -102,7 +162,7 @@ const STEPS: Readonly<Record<string, RaceStep<Sent>>> = {
 
 /** The Kiriman as both stores read it. */
 async function sharedBy(h: RepairHarness, sent: Sent) {
-  const { stage, lines, arrivals } = await transferAt(h, sent);
+  const { stage, lines, arrivals, settlements } = await transferAt(h, sent);
   const line = lines[0]!;
   return {
     stage,
@@ -113,6 +173,12 @@ async function sharedBy(h: RepairHarness, sent: Sent) {
     lost: line.lost,
     found: line.found,
     late: line.arrivedLate,
+    broken: line.broken,
+    damaged: line.damaged,
+    charged: settlements
+      .flatMap((each) => each.lines)
+      .filter((each) => each.outcome === 'charged')
+      .reduce((sum, each) => sum + each.qty, 0),
     missing: line.missing,
   };
 }
@@ -141,6 +207,9 @@ const situation = (s: Standing): string =>
     s.missing,
     s.back > s.late,
     s.lost > s.found,
+    s.broken,
+    s.damaged,
+    s.charged,
   ]);
 
 function wrongWith(s: Standing): string[] {
@@ -148,8 +217,10 @@ function wrongWith(s: Standing): string[] {
     s.sent !== SENT ? `${s.sent} sent` : '',
     s.arrived < 0 || s.arrived > SENT ? `${s.arrived} of ${SENT} arrived` : '',
     s.here !== PIECES - SENT + s.back - s.late ? `the sender holds ${s.here}` : '',
-    s.there !== s.arrived ? `the receiver holds ${s.there} of ${s.arrived}` : '',
-    s.missing !== s.sent - s.arrived - s.back + s.late - s.lost + s.found
+    // The server writes the stock of a decision on broken pieces (broken-pieces server test).
+    s.there !== s.arrived - s.charged ? `the receiver holds ${s.there} of ${s.arrived}` : '',
+    s.broken < 0 ? `${s.broken} broken` : '',
+    s.missing !== s.sent - s.arrived - s.back + s.late - s.lost + s.found - s.damaged
       ? `${s.missing} still to come`
       : '',
     s.late > s.back || s.found > s.lost ? 'more undone than was settled' : '',
@@ -174,6 +245,8 @@ test(
         'inventory_transfer_lines',
         'inventory_transfer_arrivals',
         'inventory_transfer_arrival_lines',
+        'inventory_transfer_damages',
+        'inventory_transfer_damage_lines',
         'inventory_transfer_settlements',
         'inventory_transfer_settlement_lines',
         'inventory_items',

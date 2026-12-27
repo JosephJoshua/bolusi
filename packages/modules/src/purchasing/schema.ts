@@ -195,7 +195,7 @@ export interface PurchasingReturnSettlementsTable {
   tenantId: string;
   storeId: string;
   returnId: string;
-  /** `replaced`, `refused` or `credited` (constants.ts `RETURN_OUTCOMES`). */
+  /** constants.ts `RETURN_OUTCOMES`. */
   outcome: string;
   note: string | null;
   userId: string;
@@ -207,6 +207,25 @@ export interface PurchasingReturnSettlementLinesTable {
   tenantId: string;
   itemId: string;
   qty: number;
+}
+
+/**
+ * An answer (Diganti, Ditolak) an owner undid (`purchasing.return_answer_voided`). Its row leaves
+ * `purchasing_return_settlements`, so whatever reads the standing answers never counts it, and its
+ * parts stay in `purchasing_return_settlement_lines` under the same id.
+ */
+export interface PurchasingReturnUndoneTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  returnId: string;
+  outcome: string;
+  note: string | null;
+  settledBy: string;
+  settledAt: number;
+  undoneBy: string;
+  undoneAt: number;
+  reason: string;
 }
 
 /**
@@ -375,6 +394,7 @@ export interface PurchasingDatabase {
   purchasingReturnLines: PurchasingReturnLinesTable;
   purchasingReturnSettlements: PurchasingReturnSettlementsTable;
   purchasingReturnSettlementLines: PurchasingReturnSettlementLinesTable;
+  purchasingReturnUndone: PurchasingReturnUndoneTable;
   purchasingCredits: PurchasingCreditsTable;
   purchasingRefunds: PurchasingRefundsTable;
   purchasingNotaPhotos: PurchasingNotaPhotosTable;

@@ -1,13 +1,28 @@
 // The attendance queries ("Absen"). Everything is this store's.
 //
 // - `attendanceSetting`: the store's start time and spot now, for whoever clocks or sets them.
-// - `attendance`: every clock between two moments, with how far each was from the spot now, and the
-//   ones added afterwards for who forgot. The clock screen reads today's; Gaji reads a month's.
-// - `schedules` and `unclosedDay`: each person's week, and the reader's last day left open.
+// - `attendance`: every clock of the working days (shifts.ts) between two moments, with how far each
+//   was from the store (clockDistanceThen), and the ones added afterwards for who forgot. The clock screen reads
+//   today's; Gaji reads a month's.
+// - `schedules` and `unclosedDay`: each person's week, and the reader's days left open.
+// - `personClocks`: one person's clocks around a day, which one added for them has to fit.
+// - `leaveUntil`: the last day anyone has leave, which Absensi may be opened up to.
 import { z } from 'zod';
 
-import type { QueryContext, QueryPage, ReadonlyProjectionDb } from '@bolusi/core';
-import { storeDayBounds, storeDayOf, zMediaRef, zUuid, type MediaRef } from '@bolusi/schemas';
+import {
+  ReadNotHereError,
+  type QueryContext,
+  type QueryPage,
+  type ReadonlyProjectionDb,
+} from '@bolusi/core';
+import {
+  storeDayBounds,
+  storeDayOf,
+  zMediaRef,
+  zStoreDay,
+  zUuid,
+  type MediaRef,
+} from '@bolusi/schemas';
 
 import type { RepairDatabase } from '../repair/schema.js';
 import type { StoreHoursRecord } from '../repair/store-hours.js';
@@ -16,15 +31,18 @@ import { userNames } from '../shared/user-names.js';
 import {
   LATE_GRACE_MINUTES,
   LEAVE_KINDS,
-  clockDistance,
+  clockDistanceThen,
   type AttendanceKind,
   type LeaveKind,
   type ClockPlace,
   type Spot,
 } from './attendance.js';
+import { storeSpots } from './attendance-check.js';
+import { clocksAround } from './clock-records.js';
 import { PAY_PERMISSION } from './constants.js';
 import type { PayDatabase } from './schema.js';
 import { zWorkWeek, type ScheduleSet } from './schedule.js';
+import { clocksNow, clocksWithin, openDays, shiftRange, type ShiftClock } from './shifts.js';
 
 type Qctx = QueryContext<PayDatabase>;
 
@@ -87,7 +105,7 @@ export interface ClockRow {
   readonly photo: MediaRef | null;
   /** Where the device was; null where it had no fix. */
   readonly place: ClockPlace | null;
-  /** How far from the store's spot now; null without a fix or a spot. */
+  /** How far from the store it was (clockDistanceThen); null without a fix or a spot. */
   readonly distance: { readonly meters: number; readonly far: boolean } | null;
   /** Added for them afterwards, by whom and why; null for a clock they made themselves. */
   readonly added: { readonly by: string; readonly note: string } | null;
@@ -126,8 +144,8 @@ export interface AttendanceRead {
   /** Oldest first, those added afterwards among them. */
   readonly clocks: readonly ClockRow[];
   /**
-   * Leave standing on any day read, by first day; empty where it is not read (today's screen, a
-   * flagged clock).
+   * Leave standing on any day read, by first day. Today's screen reads only the reader's own, where
+   * this device holds leave; a flagged clock none.
    */
   readonly leaves: readonly LeaveRow[];
   /**
@@ -235,6 +253,16 @@ async function leavesOf(qctx: Qctx, from: number, to: number): Promise<LeaveRow[
     }));
 }
 
+/** The reader's own leave between two moments; none where this device holds nobody's leave. */
+async function ownLeaves(qctx: Qctx, from: number, to: number): Promise<LeaveRow[]> {
+  try {
+    return (await leavesOf(qctx, from, to)).filter((leave) => leave.userId === qctx.userId);
+  } catch (cause) {
+    if (cause instanceof ReadNotHereError) return [];
+    throw cause;
+  }
+}
+
 async function firstClocksOf(
   qctx: Qctx,
   until: number,
@@ -254,9 +282,14 @@ async function attendanceHandler(
   input: { readonly from: number; readonly to: number } | { readonly ids: readonly string[] },
   qctx: Qctx,
   withLeave = false,
+  /** Which of the clocks read belong to what is asked: those of its working days. */
+  belonging: (clocks: readonly ClockRow[]) => readonly ClockRow[] = (clocks) =>
+    'ids' in input ? clocks : clocksWithin(clocks, input),
 ): Promise<QueryPage<AttendanceRead>> {
+  const range = 'ids' in input ? null : shiftRange(input);
   const setting = await settingOf(qctx);
   const starts = await startsOf(qctx);
+  const spots = await storeSpots(qctx.db, { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' });
   const schedules = await schedulesOf(qctx);
   const hours = await readStoreHours(qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>, {
     tenantId: qctx.tenantId,
@@ -276,10 +309,11 @@ async function attendanceHandler(
     }
     query = query.where('id', 'in', [...input.ids]);
   } else {
-    query = query.where('at', '>=', input.from).where('at', '<', input.to);
+    const { from, to } = shiftRange(input);
+    query = query.where('at', '>=', from).where('at', '<', to);
   }
   const rows = await query.orderBy('at').orderBy('id').limit(ATTENDANCE_MAX).execute();
-  const added = 'ids' in input ? [] : await addedClocks(qctx, input.from, input.to);
+  const added = range === null ? [] : await addedClocks(qctx, range.from, range.to);
   const names = await userNames(
     qctx.db,
     [...rows, ...added].map((row) => row.userId),
@@ -300,14 +334,15 @@ async function attendanceHandler(
       at: Number(row.at),
       photo: photoOf(row.photoJson),
       place,
-      distance: clockDistance(place, setting.spot),
+      distance: clockDistanceThen(place, spots, Number(row.at)),
       added: null,
     };
   });
-  const clocks = [
-    ...made,
-    ...added.map((clock) => ({ ...clock, name: names.get(clock.userId) ?? null })),
-  ].sort((a, b) => a.at - b.at);
+  const clocks = belonging(
+    [...made, ...added.map((clock) => ({ ...clock, name: names.get(clock.userId) ?? null }))].sort(
+      (a, b) => a.at - b.at,
+    ),
+  );
   const leaves = withLeave && !('ids' in input) ? await leavesOf(qctx, input.from, input.to) : [];
   const firstClocks = withLeave && !('ids' in input) ? await firstClocksOf(qctx, input.to) : [];
   return {
@@ -316,14 +351,24 @@ async function attendanceHandler(
   };
 }
 
-/** The store day `at` falls on, for the clock screen: everyone at the store reads who is in. */
+/**
+ * The working day at `at`, for the clock screen: everyone at the store reads who is in. In the small
+ * hours whoever is still on the shift of the day before is in it too.
+ */
 export const attendanceTodayQuery = {
   name: 'attendanceToday',
   permission: PAY_PERMISSION.clock,
   input: z.object({ at: z.number().int() }).strict(),
-  handler: (input: { readonly at: number }, qctx: Qctx): Promise<QueryPage<AttendanceRead>> => {
+  handler: async (
+    input: { readonly at: number },
+    qctx: Qctx,
+  ): Promise<QueryPage<AttendanceRead>> => {
     const day = storeDayBounds(input.at);
-    return attendanceHandler({ from: day.start, to: day.end }, qctx);
+    const page = await attendanceHandler({ from: day.start, to: day.end }, qctx, false, (clocks) =>
+      clocksNow(clocks, input.at),
+    );
+    const leaves = await ownLeaves(qctx, day.start, day.end);
+    return { ...page, rows: page.rows.map((read) => ({ ...read, leaves })) };
   },
 } as const;
 
@@ -360,12 +405,36 @@ export const schedulesQuery = {
   }),
 } as const;
 
+/**
+ * Someone's clocks around the day of a moment, for whoever adds one they forgot: the same the op's
+ * rule holds it to.
+ */
+export const personClocksQuery = {
+  name: 'personClocks',
+  permission: PAY_PERMISSION.clock,
+  input: z.object({ userId: zUuid, at: z.number().int() }).strict(),
+  handler: async (
+    input: { readonly userId: string; readonly at: number },
+    qctx: Qctx,
+  ): Promise<QueryPage<ShiftClock>> => ({
+    rows: [
+      ...(await clocksAround(
+        qctx.db,
+        { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
+        input.userId,
+        input.at,
+      )),
+    ],
+    nextCursor: null,
+  }),
+} as const;
+
 /** How far back a day never closed is still asked about: a week. */
 const UNCLOSED_DAYS = 7;
 
 /**
- * The reader's last working day before the store day of `at`, when they clocked in on it and never
- * out: Absen asks them when they went home. No row when it was closed, or more than a week ago.
+ * The reader's working days of the last week that they came in on and never clocked out of, oldest
+ * first: Absen asks when they went home. A shift still running past midnight is not one of them.
  */
 export const unclosedDayQuery = {
   name: 'unclosedDay',
@@ -375,8 +444,9 @@ export const unclosedDayQuery = {
     input: { readonly at: number },
     qctx: Qctx,
   ): Promise<QueryPage<{ readonly inAt: number }>> => {
-    const to = storeDayBounds(input.at).start;
-    const from = to - UNCLOSED_DAYS * 86_400_000;
+    const today = storeDayBounds(input.at).start;
+    const { to } = shiftRange({ from: today, to: today });
+    const from = today - UNCLOSED_DAYS * 86_400_000;
     const made = await qctx.db
       .selectFrom('payAttendance')
       .select(['kind', 'at'])
@@ -385,13 +455,35 @@ export const unclosedDayQuery = {
       .where('userId', '=', qctx.userId)
       .where('at', '>=', from)
       .where('at', '<', to)
-      .orderBy('at', 'desc')
-      .limit(1)
       .execute();
-    const added = (await addedClocks(qctx, from, to, qctx.userId)).at(-1);
-    const last = [...made, ...(added === undefined ? [] : [added])]
-      .map((clock) => ({ kind: clock.kind, at: Number(clock.at) }))
-      .sort((a, b) => b.at - a.at)[0];
-    return { rows: last?.kind === 'in' ? [{ inAt: last.at }] : [], nextCursor: null };
+    const added = await addedClocks(qctx, from, to, qctx.userId);
+    const clocks = [...made, ...added].map((clock): ShiftClock => ({
+      kind: clock.kind === 'out' ? 'out' : 'in',
+      at: Number(clock.at),
+    }));
+    return { rows: openDays(clocks, input.at).map((inAt) => ({ inAt })), nextCursor: null };
+  },
+} as const;
+
+/** The last store day anyone here has leave past a day; no row when none reaches past it. */
+export const leaveUntilQuery = {
+  name: 'leaveUntil',
+  permission: PAY_PERMISSION.attendance,
+  input: z.object({ after: zStoreDay }).strict(),
+  handler: async (
+    input: { readonly after: string },
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly toDay: string }>> => {
+    const row = await qctx.db
+      .selectFrom('payLeaves')
+      .select('toDay')
+      .where('tenantId', '=', qctx.tenantId)
+      .where('storeId', '=', qctx.storeId ?? '')
+      .where('voidedAt', 'is', null)
+      .where('toDay', '>', input.after)
+      .orderBy('toDay', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return { rows: row === undefined ? [] : [{ toDay: row.toDay }], nextCursor: null };
   },
 } as const;

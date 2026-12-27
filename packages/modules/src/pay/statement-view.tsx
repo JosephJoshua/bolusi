@@ -9,18 +9,23 @@ import {
   formatDayTime,
   formatDayTimeInText,
   formatMoney,
+  formatNumber,
   formatShortDate,
   keepNumbersWhole,
 } from '@bolusi/i18n';
 
+import { approvalByLine } from '../approvals/copy.js';
+import type { ApprovalRow } from '../approvals/queries.js';
 import { accountLabel, drawerSourceLabel } from '../money/kas.js';
 
+import type { KasbonPlan } from './advances.js';
 import { payoutFigures, type PayoutFigures } from './commands.js';
 import { SALARY_REPAYMENT, WRITTEN_OFF } from './constants.js';
 import { payCancelAllowed } from './machine.js';
 import { bpjsRateText } from './bpjs.js';
 import {
   monthLabel,
+  type AdjustResult,
   type PayAbilities,
   type PayBoard,
   type PayRow,
@@ -28,13 +33,14 @@ import {
 } from './forms.js';
 import { DEFAULT_PTKP, terRate, type PtkpStatus, type TaxYear } from './pph21.js';
 import { tpay } from './i18n.js';
-import type {
-  AdvanceRow,
-  ExtraRow,
-  KasbonStatement,
-  PayStatement,
-  PayoutRow,
-  RepaymentRow,
+import {
+  monthOf,
+  type AdvanceRow,
+  type ExtraRow,
+  type KasbonStatement,
+  type PayStatement,
+  type PayoutRow,
+  type RepaymentRow,
 } from './queries.js';
 import { usePayQuery, usePayRuntime } from './runtime.js';
 import { dayStart } from '../screen-kit/days.js';
@@ -131,9 +137,9 @@ export function takeHome(row: PayRow): number | null {
  */
 export function rowFigures(row: PayRow): PayoutFigures | null {
   if (row.paid !== null) return row.paid;
-  if (row.terms === null || row.commissionOwed === null) return null;
+  if (row.salary === null || row.commissionOwed === null) return null;
   return payoutFigures({
-    salary: row.terms.salary,
+    salary: row.salary,
     owed: row.commissionOwed,
     deduction: row.kasbon?.installment ?? 0,
     kasbon: row.kasbon?.balance ?? 0,
@@ -171,9 +177,10 @@ export function monthFigures(statement: PayStatement): PayoutFigures | null {
       paid: paid.paid,
     };
   }
-  if (statement.terms === null) return null;
+  const [pay] = statement.pays;
+  if (pay === undefined) return null;
   return payoutFigures({
-    salary: statement.terms.salary,
+    salary: pay.salary,
     owed: statement.commission.owed,
     deduction: statement.kasbon?.installment ?? 0,
     kasbon: statement.kasbon?.balance ?? 0,
@@ -181,6 +188,75 @@ export function monthFigures(statement: PayStatement): PayoutFigures | null {
     tax: statement.tax,
     extras: statement.extras,
   });
+}
+
+/**
+ * Why the commission shown is not what the work listed adds up to: work already paid for changed
+ * since. Null once the month is paid, or when nothing did.
+ */
+export function commissionBeforeText(statement: PayStatement): string | null {
+  const { before } = statement.commission;
+  if (before === 0 || statement.paidThisMonth) return null;
+  return tpay('pay.person.commissionBefore', { amount: formatMoney(before) });
+}
+
+/** A salary a month may be paid at, in Bayar gaji: the month's own (the first) or today's. */
+export function salaryChoices(
+  month: string,
+  salaries: readonly number[],
+): { readonly value: string; readonly label: string }[] {
+  return salaries.map((salary, index) => ({
+    value: String(salary),
+    label:
+      index === 0
+        ? tpay('pay.payout.salaryThen', { month: monthText(month), amount: formatMoney(salary) })
+        : tpay('pay.payout.salaryNow', { amount: formatMoney(salary) }),
+  }));
+}
+
+/**
+ * The kasbon limit of the person giving it, which counts all someone owes: with what they owe
+ * already, so a small kasbon over it is not a riddle. Null for an owner, who has none.
+ */
+export function kasbonLimitText(
+  limit: number | null,
+  owes: number | null,
+  amount: number | null,
+): { readonly over: boolean; readonly text: string } | null {
+  if (limit === null) return null;
+  const total = Math.max(owes ?? 0, 0) + (amount ?? 0);
+  if (amount !== null && (owes ?? 0) + amount > limit) {
+    const key = (owes ?? 0) > 0 ? 'pay.kasbon.overLimitWith' : 'pay.kasbon.overLimit';
+    return {
+      over: true,
+      text: tpay(key, { limit: formatMoney(limit), total: formatMoney(total) }),
+    };
+  }
+  return {
+    over: false,
+    text:
+      (owes ?? 0) > 0
+        ? tpay('pay.kasbon.limitWith', { limit: formatMoney(limit), owes: formatMoney(owes!) })
+        : tpay('pay.kasbon.limit', { limit: formatMoney(limit) }),
+  };
+}
+
+/**
+ * Whether the month still has a payout to make. Nothing earned, held back or paid back leaves none:
+ * someone who left, once their last pay is settled.
+ */
+export function monthPayable(statement: PayStatement): boolean {
+  const figures = monthFigures(statement);
+  if (statement.paidThisMonth || figures === null) return false;
+  return (
+    figures.salary !== 0 ||
+    figures.commission !== 0 ||
+    figures.bonus !== 0 ||
+    figures.pph21 !== 0 ||
+    // The store's own share is still to be recorded for someone paid no salary.
+    statement.bpjs.store !== 0 ||
+    statement.extras.ids.length > 0
+  );
 }
 
 /**
@@ -287,7 +363,13 @@ export function kasbonLines(kasbon: KasbonStatement, can: PayAbilities): KasbonL
       row,
       undo:
         can.manage && payCancelAllowed('advance', { ...row, balance: kasbon.balance })
-          ? { kind: 'advance' as const, id: row.id, amount: row.amount }
+          ? {
+              kind: 'advance' as const,
+              id: row.id,
+              amount: row.amount,
+              at: row.createdAt,
+              note: row.reason,
+            }
           : null,
     })),
     ...kasbon.repayments.map((row) => ({
@@ -295,7 +377,13 @@ export function kasbonLines(kasbon: KasbonStatement, can: PayAbilities): KasbonL
       row,
       undo:
         can.manage && payCancelAllowed('repayment', row)
-          ? { kind: 'repayment' as const, id: row.id, amount: row.amount }
+          ? {
+              kind: 'repayment' as const,
+              id: row.id,
+              amount: row.amount,
+              at: row.createdAt,
+              note: row.note,
+            }
           : null,
     })),
   ];
@@ -314,7 +402,7 @@ export function payoutUndo(
   if (!can.manage || !payCancelAllowed('payout', { ...row, newerStanding })) return null;
   const repaymentId =
     statement.kasbon?.repayments.find((repayment) => repayment.payoutId === row.id)?.id ?? null;
-  return { kind: 'payout', id: row.id, repaymentId, amount: row.paid };
+  return { kind: 'payout', id: row.id, repaymentId, amount: row.paid, month: row.month };
 }
 
 /** What a payout was made of, a label and amount each; nothing shown for a part that was zero. */
@@ -363,19 +451,19 @@ export function correctionsOf(
     if (!can.manage || !payCancelAllowed('extra', { ...row, settled: row.settledIn !== null })) {
       continue;
     }
+    const undo: DatedUndo = {
+      kind: 'extra',
+      id: row.id,
+      amount: row.amount,
+      what: row.kind,
+      handed: row.account !== null,
+      at: row.createdAt,
+      note: row.note,
+    };
     out.push({
       key: `extra.${row.id}`,
-      label: tpay(row.kind === 'thr' ? 'pay.person.cancelThr' : 'pay.person.cancelBonus', {
-        amount: formatMoney(row.amount),
-        date: formatDayInText(row.createdAt),
-      }),
-      undo: {
-        kind: 'extra',
-        id: row.id,
-        amount: row.amount,
-        what: row.kind,
-        handed: row.account !== null,
-      },
+      label: undoLabel(undo, formatDayInText(row.createdAt)),
+      undo,
     });
   }
   if (kasbon !== null) {
@@ -383,10 +471,7 @@ export function correctionsOf(
       if (line.undo === null) continue;
       out.push({
         key: `${line.kind}.${line.row.id}`,
-        label: tpay(
-          line.kind === 'advance' ? 'pay.person.cancelAdvance' : 'pay.person.cancelRepayment',
-          { amount: formatMoney(line.row.amount), date: formatDayInText(line.row.createdAt) },
-        ),
+        label: undoLabel(line.undo as DatedUndo, formatDayInText(line.row.createdAt)),
         undo: line.undo,
       });
     }
@@ -398,7 +483,36 @@ export function correctionsOf(
       });
     }
   }
-  return out;
+  return out.map((item) =>
+    'at' in item.undo && out.filter((other) => other.label === item.label).length > 1
+      ? { ...item, label: undoLabel(item.undo, apartText(item.undo)) }
+      : item,
+  );
+}
+
+type DatedUndo = Extract<PayUndo, { readonly at: number }>;
+
+const UNDO_LABEL = {
+  advance: 'pay.person.cancelAdvance',
+  repayment: 'pay.person.cancelRepayment',
+  thr: 'pay.person.cancelThr',
+  bonus: 'pay.person.cancelBonus',
+} as const;
+
+function undoLabel(undo: DatedUndo, date: string): string {
+  return tpay(UNDO_LABEL[undo.kind === 'extra' ? undo.what : undo.kind], {
+    amount: formatMoney(undo.amount),
+    date,
+  });
+}
+
+const NOTE_IN_LABEL = 40;
+
+/** Two of the same amount on one day are told apart by their time and what was written on them. */
+function apartText({ at, note }: DatedUndo): string {
+  const time = whenInText(at);
+  if (note === null) return time;
+  return `${time}, ${note.length <= NOTE_IN_LABEL ? note : `${note.slice(0, NOTE_IN_LABEL).trimEnd()}…`}`;
 }
 
 /**
@@ -449,6 +563,105 @@ export function undoCopy(undo: PayUndo): {
     message: tpay(message),
     confirm: tpay(confirm),
   };
+}
+
+/** What a cancel or write-off is about, a label and value each: whose, which month or when, why. */
+export function undoFacts(
+  undo: PayUndo,
+  name: string,
+): { readonly key: string; readonly label: string; readonly value: string }[] {
+  return [
+    { key: 'person', label: tpay('pay.kasbon.person'), value: nameWhole(name) },
+    ...(undo.kind === 'payout'
+      ? [{ key: 'month', label: tpay('pay.sheet.month'), value: monthText(undo.month) }]
+      : []),
+    ...('at' in undo
+      ? [
+          { key: 'at', label: tpay('pay.undo.at'), value: whenText(undo.at) },
+          ...(undo.note === null
+            ? []
+            : [
+                {
+                  key: 'note',
+                  label: tpay(undo.kind === 'advance' ? 'pay.kasbon.reason' : 'pay.undo.note'),
+                  value: undo.note,
+                },
+              ]),
+        ]
+      : []),
+  ];
+}
+
+/** The question before commission is corrected by hand: the change, and what it leaves. */
+export function adjustCopy(
+  { direction, amount, owed, result }: AdjustResult,
+  name: string,
+): { readonly title: string; readonly message: string } {
+  return {
+    title: tpay(direction === 'add' ? 'pay.adjust.confirmAdd' : 'pay.adjust.confirmDeduct', {
+      name: nameWhole(name),
+      amount: formatMoney(amount),
+    }),
+    message:
+      result < 0
+        ? owed <= 0
+          ? tpay('pay.adjust.confirmNoneOwed', { short: formatMoney(amount) })
+          : tpay('pay.adjust.confirmBelow', {
+              owed: formatMoney(owed),
+              short: formatMoney(-result),
+            })
+        : tpay('pay.adjust.confirmResult', {
+            owed: formatMoney(owed),
+            result: formatMoney(result),
+          }),
+  };
+}
+
+/** What the kasbon form says under the installment: how it is paid off, with what they owe already. */
+export function kasbonPlanText(current: number | null, plan: KasbonPlan | null): string {
+  if (plan === null) return tpay('pay.kasbon.installmentHintEmpty');
+  if (current === null || current === 0) {
+    return tpay('pay.kasbon.installmentHint', { months: formatNumber(plan.months) });
+  }
+  return plan.balance <= 0
+    ? tpay('pay.kasbon.planCovered')
+    : tpay('pay.kasbon.planAll', {
+        owed: formatMoney(plan.balance),
+        cut: formatMoney(plan.installment),
+        months: formatNumber(plan.months),
+      });
+}
+
+/** What the reader is told of their own kasbon request that an owner turned down. */
+export function refusedText(row: ApprovalRow): string {
+  return `${tpay('pay.person.refused', { amount: formatMoney(row.amount) })} ${approvalByLine(row)}`;
+}
+
+/** What a THR or bonus is handed over for next to a December already paid. */
+export type HandedTax = 'none' | 'nextPay' | 'yearSettled';
+
+/**
+ * How PPh 21 counts money handed over now: with the next pay, or, once December's pay settled this
+ * year, not in this year at all until that pay is cancelled and paid again.
+ */
+export function handedTax(statement: PayStatement, now: number): HandedTax {
+  if (!statement.taxOn) return 'none';
+  const month = monthOf(now);
+  return month.endsWith('-12') &&
+    statement.payouts.some((row) => row.month === month && row.voidedAt === null)
+    ? 'yearSettled'
+    : 'nextPay';
+}
+
+/** The year's PPh 21 as it stands: provisional, final, or settled on fewer months than worked. */
+export function taxYearNote(statement: PayStatement): string {
+  if (statement.taxYear === null || !taxYearSettled(statement)) return tpay('pay.taxYear.hint');
+  const year = statement.month.slice(0, 4);
+  const start = statement.thrTerms?.startDay ?? '';
+  // Worked from January unless their first day of work is later in this year.
+  const worked = start.startsWith(year) ? 13 - Number(start.slice(5, 7)) : 12;
+  const { months } = statement.taxYear;
+  return months < worked ? tpay('pay.taxYear.partial', { months }) : tpay('pay.taxYear.final');
 }
 
 /** Whether the year of `statement.month` is settled: its December payout stands. */

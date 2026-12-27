@@ -1,31 +1,42 @@
 // The tasks the Kas page opens on the counter PC, each a dialog over it: Tutup kas, cash out of or
 // into the drawer, an owner settling a counted difference, a customer paying a debt, money going
 // back to a customer, an owner lowering a bill and an owner cancelling a payment. The rules are the phone's (kas.ts and the commands); only the layout differs.
+import { DayField } from '../../screen-kit/desktop/day-field.js';
+import { CostMonthsField } from './CostMonthsField.js';
 import { SpendWarningNote } from './SpendWarningNote.js';
-import { useReceiveDebt } from '../receive-debt.js';
+import { useReceiveDebt, type MoneyDone } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
 import { cardsWaiting, useCardMachines } from '../card-settlement-form.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
-import { formatDayTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import { formatMoney, formatTime, t } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { Banner, Button, CaptureTile, ConfirmDialog, Segmented, TextField } from '@bolusi/ui-web';
+import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
-import { CASH_ACCOUNT, MAX_REASON, MAX_REFERENCE, MONEY_PERMISSION } from '../constants.js';
+import {
+  CASH_ACCOUNT,
+  FROM_BANK,
+  MAX_REASON,
+  OTHER_CATEGORY,
+  MAX_REFERENCE,
+  MONEY_PERMISSION,
+} from '../constants.js';
 import { drawerLabel, useStoreDrawers } from '../drawers.js';
 import { tm } from '../i18n.js';
 import { ta } from '../../approvals/i18n.js';
 import {
-  CASH_MOVE_LABEL,
-  bankRoute,
-  accountLabel,
-  differenceText,
+  COUNT_OUTCOME,
+  OUTCOME_TONE,
+  differenceLine,
   differenceTone,
   settleSum,
   type NamedBalance,
   receiveLabel,
+  recordFacts,
 } from '../kas.js';
+import { useMoneyCategories } from '../category-settings.js';
 import { rupiah } from '../payment-entry.js';
 import type { CashCountRow, DrawerRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 import { canSimulateQris } from '../qris.js';
@@ -46,9 +57,6 @@ import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.
 import { AmountField, AmountLine, MoneyDialog } from './parts.js';
 import { ChangeCheckDialog, PaymentLines } from './PaymentLines.js';
 import { QrisDialog } from './QrisDialog.js';
-
-/** The option standing for "no category" (Lainnya) in a choice that needs a value. */
-export const OTHER_CATEGORY = 'other';
 
 export interface TaskProps {
   /** The task landed. */
@@ -111,6 +119,8 @@ export function CountCashDialog({
     submit,
     dirty,
     recount,
+    drawerLine,
+    overtaken,
   } = useCashCount(onDone, now);
   const testId = 'money.desk.count';
   const cards = cardsWaiting(useCardMachines());
@@ -118,8 +128,7 @@ export function CountCashDialog({
   return (
     <MoneyDialog
       title={tm('money.kas.count')}
-      // A count taken up again shows its difference in the Selisih row; nothing above repeats it.
-      description={view.mayRecount ? undefined : tm('money.count.hint')}
+      description={drawerLine ?? undefined}
       runner={runner}
       // A check saved at Cek is on record: leaving loses only what was typed after it.
       dirty={dirty}
@@ -145,6 +154,7 @@ export function CountCashDialog({
       }
       testId={testId}
     >
+      {overtaken === null ? null : <Banner tone="info" message={overtaken} className="mb-1" />}
       {cartsLeft > 0 ? (
         <Banner
           tone="warning"
@@ -208,8 +218,8 @@ export function CountCashDialog({
         <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
           <AmountLine
             label={tm('money.count.outcome')}
-            value={tm(view.outcome === 'exact' ? 'money.kas.exact' : 'money.count.off')}
-            tone={view.outcome === 'exact' ? 'success' : 'danger'}
+            value={tm(COUNT_OUTCOME[view.outcome])}
+            tone={OUTCOME_TONE[view.outcome]}
             strong
             testId={`${testId}.outcome`}
           />
@@ -224,8 +234,7 @@ export function CountCashDialog({
           />
           {view.difference === null ? null : (
             <AmountLine
-              label={tm('money.count.difference')}
-              value={differenceText(view.difference)}
+              {...differenceLine(view.difference, view.opening)}
               tone={differenceTone(view.difference)}
               strong
               testId={`${testId}.difference`}
@@ -257,8 +266,21 @@ export function MoveCashDialog({
   const move = useCashMove(onDone, prefill);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
   const { reason, setReason, banks, depositAccount, missing, submit } = move;
-  const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;
+  const { targets, to, categories, category, setCategory, ask, blocked } = move;
   const testId = 'money.desk.move';
+
+  const day =
+    move.day === null ? null : (
+      <DayField
+        label={tm('money.late.day')}
+        value={move.day.value}
+        onChange={move.day.set}
+        now={move.day.now}
+        min={move.day.min}
+        max={move.day.now}
+        testId={`${testId}.day`}
+      />
+    );
 
   // What the person checks leads, above the kinds and the long category list, so the amount and
   // what the limit says of it are in view at 1024 x 520. A store cost's receipt sits beside the two.
@@ -345,7 +367,7 @@ export function MoveCashDialog({
       size="md"
       testId={testId}
     >
-      {checked}
+      {kind === FROM_BANK ? null : checked}
       {move.spendWarning === null ? null : (
         <SpendWarningNote warning={move.spendWarning} testId={`${testId}.spend`} />
       )}
@@ -353,7 +375,7 @@ export function MoveCashDialog({
         <span className="text-small font-semibold text-text">{tm('money.move.kind')}</span>
         <Segmented
           label={tm('money.move.kind')}
-          options={kinds.map((option) => ({ value: option, label: tm(CASH_MOVE_LABEL[option]) }))}
+          options={move.kindChoices}
           value={kind}
           onChange={setKind}
           testId={`${testId}.kind`}
@@ -374,8 +396,10 @@ export function MoveCashDialog({
               {move.throughNote}
             </span>
           )}
+          {day}
         </div>
       )}
+      <CostMonthsField months={move.months} testId={testId} />
       {categories.length === 0 ? null : (
         <div className="flex flex-col gap-2">
           <span className="text-small font-semibold text-text">{tm('money.move.category')}</span>
@@ -414,7 +438,10 @@ export function MoveCashDialog({
               onChange={move.bank.setTo}
               testId={`${testId}.bankTo`}
             />
+            {day}
           </div>
+          {/* Beside where it goes, so the amount and what is still missing are in view together. */}
+          {checked}
           <AmountField
             label={tm('money.move.bankFee')}
             digits={move.bank.feeDigits}
@@ -423,16 +450,23 @@ export function MoveCashDialog({
           />
         </>
       )}
-      {kind === 'deposit' && banks.length > 1 ? (
+      {kind === 'deposit' && banks.length > 0 ? (
         <div className="flex flex-col gap-2">
           <span className="text-small font-semibold text-text">{tm('money.move.account')}</span>
-          <Segmented
-            label={tm('money.move.account')}
-            options={banks.map((row) => ({ value: row.id, label: row.name }))}
-            value={depositAccount?.id ?? null}
-            onChange={(id) => setAccount(`account:${id}`)}
-            testId={`${testId}.account`}
-          />
+          {/* The only bank account is a fact, not a choice. */}
+          {banks.length === 1 ? (
+            <span className="text-body text-text" data-testid={`${testId}.account`}>
+              {banks[0]!.name}
+            </span>
+          ) : (
+            <Segmented
+              label={tm('money.move.account')}
+              options={banks.map((row) => ({ value: row.id, label: row.name }))}
+              value={depositAccount?.id ?? null}
+              onChange={(id) => setAccount(`account:${id}`)}
+              testId={`${testId}.account`}
+            />
+          )}
         </div>
       ) : null}
       {kind === 'transfer' ? (
@@ -505,22 +539,31 @@ export function SettleCountDialog({
   /** Another drawer than this PC's, when the count is of one. */
   readonly drawer?: DrawerRow | undefined;
 }): React.JSX.Element {
-  const { runner, reason, setReason, live, drawerName, countedBy, hint, submit } = useSettleCount(
-    count,
-    onDone,
-    drawer,
-  );
+  const {
+    runner,
+    reason,
+    setReason,
+    live,
+    drawerName,
+    countedBy,
+    hint,
+    submit,
+    opening,
+    changed,
+    title,
+    save,
+  } = useSettleCount(count, onDone, drawer);
   const sum = settleSum(live);
   const testId = 'money.desk.settle';
 
   return (
     <MoneyDialog
-      title={tm('money.settle.title')}
+      title={title}
       description={countedBy}
       runner={runner}
       dirty={reason.trim() !== ''}
       onClose={onClose}
-      submitLabel={tm('money.settle.save')}
+      submitLabel={save}
       onSubmit={submit}
       submitDisabled={hint !== null}
       hint={hint}
@@ -553,17 +596,22 @@ export function SettleCountDialog({
           </p>
         )}
       </div>
+      {changed === null ? null : <p className="text-body text-text-muted">{changed}</p>}
       {live.note === null || live.note === '' ? null : (
         <p className="break-words text-body text-text-muted">
           {tm('money.settle.note', { note: live.note })}
         </p>
       )}
-      <ReasonField
-        label={tm('money.settle.reason')}
-        value={reason}
-        onChange={setReason}
-        testId={`${testId}.reason`}
-      />
+      {opening ? (
+        <p className="text-body text-text-muted">{tm('money.settle.openingHint')}</p>
+      ) : (
+        <ReasonField
+          label={tm('money.settle.reason')}
+          value={reason}
+          onChange={setReason}
+          testId={`${testId}.reason`}
+        />
+      )}
     </MoneyDialog>
   );
 }
@@ -574,19 +622,22 @@ export function SettleCountDialog({
 export function ReceiveDebtDialog({
   balances,
   onDone,
+  onPaid = onDone,
   onAsked,
   onClose,
 }: TaskProps & {
   /** One debt, or several of one customer paid together, oldest first. */
   readonly balances: readonly NamedBalance[];
+  /** The payment landed, where what was recorded is shown next; else `onDone`. */
+  readonly onPaid?: ((paid: MoneyDone) => void) | undefined;
   /** Lowering the bill beyond a manager's limit asked an owner instead. */
   readonly onAsked?: (() => void) | undefined;
 }): React.JSX.Element {
   const runtime = useMoneyRuntime();
-  const { receipt, runner, changeCheck, submit } = useReceiveDebt(balances, onDone);
+  const { receipt, notice, runner, changeCheck, submit } = useReceiveDebt(balances, onPaid);
   const { entry, inputs, qris } = receipt;
   const balance = balances[0]!;
-  const heading = debtsHeading(balances);
+  const heading = debtsHeading(receipt.debts.length > 0 ? receipt.debts : balances);
   // An owner lowers the bill over this dialog, so what was typed here waits underneath.
   const [reducing, setReducing] = useState(false);
   const testId = 'money.desk.receive';
@@ -608,6 +659,11 @@ export function ReceiveDebtDialog({
         size="md"
         testId={testId}
       >
+        {notice === null ? null : (
+          <div data-testid={`${testId}.changed`}>
+            <Banner tone="warning" message={notice} />
+          </div>
+        )}
         <div className="rounded-sm bg-surface-alt p-3">
           <AmountLine
             label={tm('money.receive.owed')}
@@ -619,6 +675,7 @@ export function ReceiveDebtDialog({
         <PaymentLines
           lines={receipt.lines}
           entry={entry}
+          partial
           accounts={receipt.accounts}
           deposit={receipt.deposit}
           onChange={receipt.setLines}
@@ -682,7 +739,7 @@ export function RefundDialog({
 }: Omit<TaskProps, 'onDone'> & {
   readonly target: MoneyTarget;
   /** With the amount given back. */
-  readonly onDone: (amount: number) => void;
+  readonly onDone: (amount: number, entryIds: readonly string[]) => void;
   /** Beyond a manager's limit an owner is asked instead, and this runs once asked. */
   readonly onAsked?: (() => void) | undefined;
 }): React.JSX.Element {
@@ -909,6 +966,7 @@ export function VoidPaymentDialog({
   const { runner, reason, setReason, kind, explain, ask, customer, blocked, submit } =
     useVoidPayment(entry, { onDone, onAsked });
   const drawers = useStoreDrawers();
+  const categories = useMoneyCategories();
   const testId = 'money.desk.void';
 
   return (
@@ -929,17 +987,21 @@ export function VoidPaymentDialog({
           {formatMoney(entry.amount)}
         </span>
         <span className="text-body text-text-muted">
-          {[
-            customer,
-            bankRoute(entry, accounts, drawers) ??
-              accountLabel(entry.account ?? '', accounts, drawers),
-            entry.documentLabel,
-            formatDayTime(entry.createdAt),
-          ]
-            .filter((part) => part !== null && part !== '')
-            .join(' · ')}
+          {recordFacts(entry, { accounts, drawers, categories, customer }, kind.title)}
         </span>
       </div>
+      {ask.warning === null ? null : (
+        <div className="flex gap-2">
+          <TriangleAlert size={16} aria-hidden className="mt-1 shrink-0 text-warning" />
+          <p
+            className="text-body font-semibold text-warning"
+            role="alert"
+            data-testid={`${testId}.matched`}
+          >
+            {ask.warning}
+          </p>
+        </div>
+      )}
       <p className="text-body text-text">{explain}</p>
       {ask.limit === null ? null : (
         <p className="text-small text-text-muted" data-testid={`${testId}.limit`}>

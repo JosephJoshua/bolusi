@@ -60,11 +60,20 @@ import {
   type UnrepairableReason,
 } from './constants.js';
 import type { ClaimReason } from './claim-reason.js';
-import { catalogKeys } from './device-models.js';
-import { recordedOption, type RecordedRepairType } from './intake-options.js';
+import { storedCatalogKeys } from './device-models.js';
+import {
+  hiddenAfterSave,
+  type IntakeOption,
+  type IntakeOptionList,
+  listAfterSave,
+  recordedOption,
+  type RecordedRepairType,
+  type SavedList,
+} from './intake-options.js';
 import type { MessageFailedPayload } from './operations.js';
 import type { RepairDatabase, RepairTicketMessagesTable } from './schema.js';
-import { storeJobPrice } from './store-jobs.js';
+import { openTrip } from './outside-jobs.js';
+import { returnsLike, settleLostBills, settleOutsidePrice } from './store-jobs.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 
 type Db = Parameters<ProjectionApplier<RepairDatabase>>[0];
@@ -144,7 +153,10 @@ export const repairTicketsTable: ProjectionTableManifest = {
   projectionVersion: 5,
 };
 
-/** What outside technicians ask for their repairs, one row each time a phone comes back from one. */
+/**
+ * What outside technicians ask for their repairs, one row each time a phone comes back from one, and
+ * one for a phone lost at another store that billed its work (store-jobs.ts `settleLostBills`).
+ */
 export const repairOutsideJobsTable: ProjectionTableManifest = {
   columns: {
     id: 'text',
@@ -160,7 +172,8 @@ export const repairOutsideJobsTable: ProjectionTableManifest = {
   primaryKey: ['id'],
   entityType: REPAIR_TICKET_ENTITY,
   entityIdColumn: 'ticket_id',
-  projectionVersion: 1,
+  // 2: a re-fold adds what another store billed for a phone recorded lost.
+  projectionVersion: 2,
 };
 
 export const repairQuoteLinesTable: ProjectionTableManifest = {
@@ -912,6 +925,7 @@ async function settleHandover(
   if (!returned && closed?.kind !== REPAIR_OP.deviceReleased) {
     await replayOutcome(db, ticketId, storeId, updatedAt);
   }
+  await settleLostBills(db, ticketId, storeId);
   return { returned, latest: latest?.id ?? null };
 }
 
@@ -988,8 +1002,8 @@ async function replayOutcome(
 
 /**
  * Whether the phone is out for repair elsewhere, whatever order its trips fold in: the server takes a
- * trip out only on a phone that is here, and one back only on a phone that is out, so it is out while
- * there are more trips out than back. Who has it is the latest trip's.
+ * trip out only on a phone that is here, and one back only of a trip that happened, so it is out while
+ * a trip has not ended (`openTrip`). Who has it is the latest trip's.
  */
 async function settleOutside(
   db: Db,
@@ -999,19 +1013,20 @@ async function settleOutside(
 ): Promise<void> {
   const events = await db
     .selectFrom('repairTicketEvents')
-    .select(['kind', 'actorId', 'at', 'detailJson'])
+    .select(['id', 'kind', 'actorId', 'at', 'detailJson'])
     .where('ticketId', '=', ticketId)
     .where('storeId', '=', storeId)
     .where('kind', 'in', [REPAIR_OP.deviceSentOut, REPAIR_OP.deviceCameBack])
     .orderBy('at')
     .orderBy('id')
     .execute();
-  const trips = events.filter((event) => event.kind === REPAIR_OP.deviceSentOut);
-  const latest = trips.length > events.length - trips.length ? trips.at(-1) : undefined;
-  const detail =
-    latest === undefined
-      ? null
-      : (JSON.parse(latest.detailJson) as { sentTo: string; sentPhone: string | null });
+  const latest = openTrip(
+    events.map((event) => ({
+      ...event,
+      detail: JSON.parse(event.detailJson) as Record<string, unknown>,
+    })),
+  );
+  const detail = latest?.detail as { sentTo: string; sentPhone: string | null } | undefined;
   await db
     .updateTable('repairTickets')
     .set({
@@ -1024,6 +1039,7 @@ async function settleOutside(
     .where('id', '=', ticketId)
     .where('storeId', '=', storeId)
     .execute();
+  await settleLostBills(db, ticketId, storeId);
 }
 
 /** The handover photo and signature belong to a phone that is out, from its latest handover. */
@@ -1157,6 +1173,7 @@ export const customerRegisteredApplier: ProjectionApplier<RepairDatabase> = asyn
       updatedBy: op.userId,
       updatedAt: op.timestamp,
       joinedInto: null,
+      separatedFrom: null,
     })
     .execute();
 };
@@ -1173,7 +1190,7 @@ export const customerJoinedApplier: ProjectionApplier<RepairDatabase> = async (d
 export const customerSeparatedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   await db
     .updateTable('repairCustomers')
-    .set({ joinedInto: null })
+    .set((eb) => ({ separatedFrom: eb.ref('joinedInto'), joinedInto: null }))
     .where('id', '=', op.entityId)
     .where('storeId', '=', storeIdOf(op))
     .execute();
@@ -1183,12 +1200,12 @@ export const customerDetailsCorrectedApplier: ProjectionApplier<RepairDatabase> 
   db,
   op,
 ) => {
-  const payload = payloadOf<{ name: string; phone: string | null }>(op);
+  const { name, phone } = payloadOf<{ name?: string; phone?: string | null }>(op);
   await db
     .updateTable('repairCustomers')
     .set({
-      name: payload.name,
-      phone: payload.phone,
+      ...(name === undefined ? {} : { name }),
+      ...(phone === undefined ? {} : { phone }),
       updatedBy: op.userId,
       updatedAt: op.timestamp,
     })
@@ -1372,7 +1389,7 @@ export const technicianAssignedApplier: ProjectionApplier<RepairDatabase> = (db,
 };
 
 /** What a servisan's status and technician were after `events`, folded from its intake. */
-function workStateAfter(
+export function workStateAfter(
   events: readonly {
     readonly kind: string;
     readonly actorId: string;
@@ -1480,7 +1497,7 @@ export const ticketCancelledApplier: ProjectionApplier<RepairDatabase> = async (
   await settleCancelFee(db, op.entityId, storeIdOf(op), op.timestamp);
 };
 
-/** Tidak dapat diperbaiki: the technician's reason, note and the fee it costs. */
+/** Tidak bisa diperbaiki: the technician's reason, note and the fee it costs. */
 export const unrepairableMarkedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { reason, note, fee } = payloadOf<{
     reason: UnrepairableReason;
@@ -1804,85 +1821,57 @@ export const deviceSentOutApplier: ProjectionApplier<RepairDatabase> = async (db
 };
 
 export const deviceCameBackApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
-  const payload = payloadOf<{
+  const { note, from, price, storeJobId, trip } = payloadOf<{
     note: string;
     from?: string;
     price?: number | null;
     storeJobId?: string | null;
+    trip?: string;
   }>(op);
-  const { note, from, price } = payload;
   await recordEvent(db, op, {
     note,
     ...(from === undefined ? {} : { from }),
     ...(typeof price === 'number' ? { amount: price } : {}),
+    ...(trip === undefined ? {} : { trip }),
   });
   await settleOutside(db, op.entityId, storeIdOf(op), op.timestamp);
   // v1 named nobody and no price: there is nothing to pay on it.
   if (from === undefined) return;
+  // Two devices recorded this return: the first of them keeps the repair's row, whatever order they
+  // fold in, and a price or a cost that names the other is about the same repair.
+  const said = await returnsLike(db, op.entityId, storeIdOf(op), op.id);
+  const first = said[0]!;
+  await db
+    .deleteFrom('repairOutsideJobs')
+    .where(
+      'id',
+      'in',
+      said.map((back) => back.id),
+    )
+    .execute();
   await db
     .insertInto('repairOutsideJobs')
     .values({
-      id: op.id,
+      id: first.id,
       tenantId: op.tenantId,
       storeId: storeIdOf(op),
       ticketId: op.entityId,
-      technician: from,
-      backBy: op.userId,
-      backAt: op.timestamp,
-      price: price ?? null,
-      storeJobId: payload.storeJobId ?? null,
+      technician: first.from,
+      backBy: first.actorId,
+      backAt: first.at,
+      price: null,
+      storeJobId: storeJobId ?? null,
     })
     .execute();
-  await settleOutsidePrice(db, op.entityId, storeIdOf(op), op.id);
+  await settleOutsidePrice(db, op.id);
 };
 
 /** What an outside technician asks for one repair, said later or put right. */
 export const outsidePricedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { jobId, price } = payloadOf<{ jobId: string; price: number }>(op);
   await recordEvent(db, op, { jobId, amount: price });
-  await settleOutsidePrice(db, op.entityId, storeIdOf(op), jobId);
+  await settleOutsidePrice(db, jobId);
 };
-
-/**
- * The latest price said for one outside repair stands over the one it came back with. A phone whose
- * clock runs behind signs its price before the trip it is about, so it may fold first and wait here.
- * Another store's own bill stands over both.
- */
-async function settleOutsidePrice(
-  db: Db,
-  ticketId: string,
-  storeId: string,
-  jobId: string,
-): Promise<void> {
-  const events = await db
-    .selectFrom('repairTicketEvents')
-    .select('detailJson')
-    .where('ticketId', '=', ticketId)
-    .where('storeId', '=', storeId)
-    .where('kind', '=', REPAIR_OP.outsidePriced)
-    .orderBy('at')
-    .orderBy('id')
-    .execute();
-  const said = events
-    .map((event) => JSON.parse(event.detailJson) as { jobId: string; amount: number })
-    .filter((detail) => detail.jobId === jobId)
-    .at(-1);
-  const job = await db
-    .selectFrom('repairOutsideJobs')
-    .select('storeJobId')
-    .where('id', '=', jobId)
-    .executeTakeFirst();
-  const billed = job?.storeJobId == null ? null : await storeJobPrice(db, job.storeJobId);
-  const price = billed ?? said?.amount;
-  if (price === undefined) return;
-  await db
-    .updateTable('repairOutsideJobs')
-    .set({ price })
-    .where('id', '=', jobId)
-    .where('ticketId', '=', ticketId)
-    .where('storeId', '=', storeId)
-    .execute();
-}
 
 /**
  * HP hilang: an owner closed a servisan whose phone is gone. It leaves the store's servisan for good
@@ -1955,7 +1944,11 @@ export function removedAccessories(
 
 /** What a correction of intake's record sets, as its op carries it. */
 interface DetailsCorrection {
-  readonly customer?: { name: string; phone: string | null };
+  readonly customer?: { name?: string; phone?: string | null };
+  /** What each part read before: of a rename in place since v2, of a move since v3. */
+  readonly customerWas?: { name?: string; phone?: string | null };
+  /** Since v3, whose name and number they were. */
+  readonly customerOf?: string;
   readonly customerId?: string;
   readonly device?: { brand: string; model: string; color: string; imei: string | null };
   readonly passcode?: string | null;
@@ -1971,7 +1964,6 @@ async function correctDetails(
   db: Db,
   ticketId: string,
   storeId: string,
-  actorId: string,
   at: number,
   correction: DetailsCorrection,
 ): Promise<DetailChange[] | null> {
@@ -1986,15 +1978,31 @@ async function correctDetails(
   const note = (field: string, from: string | null, to: string | null): void => {
     if (from !== to) changes.push({ field, from, to });
   };
-  if (correction.customer !== undefined) {
-    const customer = await db
+  // Another device moved the servisan meanwhile: to the same customer, or away from the one whose
+  // details this puts right. That says nothing of this servisan's customer then.
+  const { customerOf, customerId } = correction;
+  const elsewhere =
+    customerOf !== undefined &&
+    (customerId === undefined
+      ? customerOf !== ticket.customerId
+      : customerId === ticket.customerId);
+  if (correction.customer !== undefined && !elsewhere) {
+    const { name, phone } = correction.customer;
+    const row = await db
       .selectFrom('repairCustomers')
       .select(['name', 'phone'])
       .where('id', '=', ticket.customerId)
       .where('storeId', '=', storeId)
       .executeTakeFirst();
-    note('customerName', customer?.name ?? null, correction.customer.name);
-    note('customerPhone', customer?.phone ?? null, correction.customer.phone);
+    // The customer's row may hold a later correction already, or have none yet, so a newer change
+    // says what it was itself.
+    const was = { name: row?.name ?? null, phone: row?.phone ?? null, ...correction.customerWas };
+    if (name !== undefined) note('customerName', was.name, name);
+    if (phone !== undefined) note('customerPhone', was.phone, phone);
+    // Moved between two records that read the same: still said, for it is another customer.
+    if (customerId !== undefined && customerId !== ticket.customerId && changes.length === 0) {
+      changes.push({ field: 'customerName', from: was.name, to: name ?? null });
+    }
   }
   if (correction.device !== undefined) {
     note('brand', ticket.deviceBrand, correction.device.brand);
@@ -2017,21 +2025,8 @@ async function correctDetails(
       removed.length === 0 ? { field: 'peripherals' } : { field: 'peripherals', removed },
     );
   }
-  // Without a move, the servisan's own customer is renamed: the rule allowed it only for a
-  // customer this servisan alone names.
-  if (correction.customer !== undefined && correction.customerId === undefined) {
-    await db
-      .updateTable('repairCustomers')
-      .set({
-        name: correction.customer.name,
-        phone: correction.customer.phone,
-        updatedBy: actorId,
-        updatedAt: at,
-      })
-      .where('id', '=', ticket.customerId)
-      .where('storeId', '=', storeId)
-      .execute();
-  }
+  // Without a move, the customer's own entry of the same step renames them
+  // (`customerDetailsCorrected`), at every version.
   await db
     .updateTable('repairTickets')
     .set({
@@ -2062,14 +2057,7 @@ async function correctDetails(
  */
 export const ticketDetailsCorrectedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { reason, ...correction } = payloadOf<DetailsCorrection & { reason: string }>(op);
-  const changes = await correctDetails(
-    db,
-    op.entityId,
-    storeIdOf(op),
-    op.userId,
-    op.timestamp,
-    correction,
-  );
+  const changes = await correctDetails(db, op.entityId, storeIdOf(op), op.timestamp, correction);
   await recordEvent(
     db,
     op,
@@ -2086,14 +2074,13 @@ async function correctPending(
 ): Promise<void> {
   const event = await db
     .selectFrom('repairTicketEvents')
-    .select(['actorId', 'at'])
+    .select('at')
     .where('id', '=', eventId)
     .executeTakeFirstOrThrow();
   const changes = await correctDetails(
     db,
     op.entityId,
     storeIdOf(op),
-    event.actorId,
     Number(event.at),
     detail['pending'] as DetailsCorrection,
   );
@@ -2147,15 +2134,22 @@ export const statusLinkMadeApplier: ProjectionApplier<RepairDatabase> = async (d
 // ── intake options ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * A franchise list replaced. The entity is the tenant itself, so an op naming any other entity is
+ * A franchise list saved (`listAfterSave`). The entity is the tenant itself, so an op naming any other entity is
  * not one a real device writes and is ignored: folding it would leave rows a re-fold of the tenant
  * entity could never clear.
  */
 export const intakeOptionsChangedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   if (op.entityId !== op.tenantId) return;
-  const { list, items } = payloadOf<{ list: string; items: readonly object[] }>(op);
+  const { list, ...saved } = payloadOf<{ list: IntakeOptionList } & SavedList>(op);
+  const row = await db
+    .selectFrom('repairIntakeOptions')
+    .select('itemsJson')
+    .where('tenantId', '=', op.tenantId)
+    .where('list', '=', list)
+    .executeTakeFirst();
+  const current = row === undefined ? null : (JSON.parse(row.itemsJson) as IntakeOption[]);
   const values = {
-    itemsJson: canonicalJson(items),
+    itemsJson: canonicalJson(listAfterSave(list, saved, current)),
     updatedBy: op.userId,
     updatedAt: op.timestamp,
   };
@@ -2166,16 +2160,27 @@ export const intakeOptionsChangedApplier: ProjectionApplier<RepairDatabase> = as
     .execute();
 };
 
-/** A store's hidden items for one list replaced. The entity is the op's own store. */
+/** A store's hidden items for one list saved (`hiddenAfterSave`). The entity is the op's own store. */
 export const storeIntakeOptionsChangedApplier: ProjectionApplier<RepairDatabase> = async (
   db,
   op,
 ) => {
   const storeId = storeIdOf(op);
   if (op.entityId !== storeId) return;
-  const { list, hidden } = payloadOf<{ list: string; hidden: readonly string[] }>(op);
+  const { list, ...saved } = payloadOf<{
+    list: string;
+    hidden: readonly string[];
+    before?: readonly string[];
+  }>(op);
+  const row = await db
+    .selectFrom('repairStoreIntakeOptions')
+    .select('hiddenJson')
+    .where('storeId', '=', storeId)
+    .where('list', '=', list)
+    .executeTakeFirst();
+  const current = row === undefined ? [] : (JSON.parse(row.hiddenJson) as string[]);
   const values = {
-    hiddenJson: canonicalJson(hidden),
+    hiddenJson: canonicalJson(hiddenAfterSave(saved, current)),
     updatedBy: op.userId,
     updatedAt: op.timestamp,
   };
@@ -2235,9 +2240,7 @@ export const priceSavedApplier: ProjectionApplier<RepairDatabase> = async (db, o
     .onConflict((oc) => oc.column('id').doUpdateSet(values))
     .execute();
   await db.deleteFrom('repairPriceModels').where('priceId', '=', op.entityId).execute();
-  const keys = new Set(
-    payload.models.flatMap((m) => catalogKeys(m.brand, m.model)).filter((key) => key !== ''),
-  );
+  const keys = new Set(payload.models.flatMap((m) => storedCatalogKeys(m.brand, m.model)));
   if (keys.size === 0) return;
   await db
     .insertInto('repairPriceModels')

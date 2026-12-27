@@ -28,7 +28,7 @@ test('a link order waits in Pesanan and the reseller’s link is managed from Pe
   const buyer = (await row.innerText()).split('\n')[0] ?? '';
   await row.click();
   await expect(page.getByTestId('sales.quotes.quote.facts').first()).toContainText(
-    'Minta dikirim. Tambahkan ongkir saat menjual.',
+    'Minta dikirim. Tambah ongkir saat menjual.',
   );
   await shoot(page, 'detail');
   await page.getByTestId('sales.quotes.quote.back').first().click();

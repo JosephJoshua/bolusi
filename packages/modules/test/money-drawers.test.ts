@@ -391,7 +391,7 @@ describe('Posisi kas: where the store’s money sits', () => {
     expect(await listed()).toBeUndefined();
   });
 
-  test('each drawer shows its cash now; each account only its money in and out over the period', async () => {
+  test('each drawer shows its cash now; each account what it holds too, for whoever keeps the books', async () => {
     h = await openRepairHarness(921);
     const accessories = await accessoriesDrawer(h);
     const { accountId } = (await h.money(
@@ -433,9 +433,11 @@ describe('Posisi kas: where the store’s money sits', () => {
     expect(rows.map((row) => [row.ref, row.kind, row.balance, row.in, row.out])).toEqual([
       ['cash', 'drawer', 50_000, 50_000, 0],
       [accessories, 'drawer', 35_000, 40_000, 5_000],
-      // No running balance for an account: Bolusi never sees the bank's own side of it.
-      [qris, 'qris', null, 120_000, 0],
+      [qris, 'qris', 120_000, 120_000, 0],
     ]);
+    // Without the owners' book an account's balance would be wrong, so none is given.
+    const manager = await positions(h, h.managerId);
+    expect(manager.find((row) => row.ref === qris)?.balance).toBeNull();
     await expectBalancedBooks(h);
   });
 
@@ -457,8 +459,65 @@ describe('Posisi kas: where the store’s money sits', () => {
     );
     const owner = await positions(h, h.ownerId);
     expect(owner.find((row) => row.ref === 'cash')).toMatchObject({ balance: 0, in: 0, out: 0 });
-    // The cashier reads only the drawer they use.
+    // The Manajer reads both; the owner's closed-off drawer below stays out of a cashier's.
+    expect((await positions(h, h.managerId)).map((row) => row.ref)).toContain(accessories);
     expect((await positions(h, h.cashierId)).map((row) => row.ref)).not.toContain(accessories);
+  });
+
+  test('whoever counts blind reads the accounts, never what a drawer holds or took', async () => {
+    h = await openRepairHarness(924, undefined, { managerLimits: { refund: 0 } });
+    const { accountId } = (await h.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BCA' },
+      h.ownerId,
+    )) as { accountId: string };
+    await h.money('moveCash', { kind: 'float', amount: 90_000, reason: 'Modal' }, h.ownerId);
+    // A Manajer whose store lets them cancel nothing counts blind too.
+    for (const blind of [h.cashierId, h.managerId]) {
+      expect((await positions(h, blind)).map((row) => row.ref)).toEqual([`account:${accountId}`]);
+    }
+    expect((await positions(h, h.ownerId)).map((row) => row.ref)).toEqual([
+      'cash',
+      `account:${accountId}`,
+    ]);
+  });
+
+  test('a settled difference reads without its amount to whoever counts blind', async () => {
+    h = await openRepairHarness(925, undefined, { managerLimits: { refund: 0 } });
+    await h.money('moveCash', { kind: 'float', amount: 90_000, reason: 'Modal' }, h.ownerId);
+    await h.money('countCash', { counted: 80_000, note: 'Kurang' }, h.cashierId);
+    const count = (await drawer(h, 'cash', h.ownerId))!.counts[0]!;
+    await h.money(
+      'adjustCash',
+      { countId: count.id, amount: -10_000, reason: 'Hilang' },
+      h.ownerId,
+    );
+    const read = async (userId: string) => {
+      const rows = (await h!.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 1 }, userId))
+        .rows as {
+        kind: string;
+        amount: number;
+        amountHidden: boolean;
+        countDifference?: number;
+      }[];
+      const settled = rows.find((row) => row.kind === 'cash_adjusted')!;
+      const counted = rows.find((row) => row.kind === 'cash_counted')!;
+      return [settled.amount, settled.amountHidden, counted.countDifference];
+    };
+    expect(await read(h.ownerId)).toEqual([-10_000, false, -10_000]);
+    expect(await read(h.cashierId)).toEqual([0, true, undefined]);
+    expect(await read(h.managerId)).toEqual([0, true, undefined]);
+  });
+
+  test('a Manajer who counts blind is not told by a refusal what the drawer holds', async () => {
+    h = await openRepairHarness(926, undefined, { managerLimits: { refund: 0 } });
+    await h.money('moveCash', { kind: 'float', amount: 90_000, reason: 'Modal' }, h.ownerId);
+    const take = { kind: 'withdrawal', amount: 100_000, reason: 'Setor' };
+    await h.money('moveCash', take, h.managerId);
+    await h.close();
+    h = await openRepairHarness(927);
+    await h.money('moveCash', { kind: 'float', amount: 90_000, reason: 'Modal' }, h.ownerId);
+    await expectRefused(h.money('moveCash', take, h.managerId), 'moveAboveDrawer');
   });
 
   test('money in and out is read over the period asked for', async () => {
@@ -475,7 +534,9 @@ describe('an adjustment names the drawer that was counted', () => {
   test('one naming another drawer is refused, so it cannot correct a drawer nobody counted', async () => {
     h = await openRepairHarness(911);
     const accessories = await accessoriesDrawer(h);
-    await h.money('countCash', { counted: 19_000, drawer: accessories }, h.managerId);
+    const float = { kind: 'float', amount: 1_000, reason: 'Modal', drawer: accessories };
+    await h.money('moveCash', float, h.ownerId);
+    await h.money('countCash', { counted: 20_000, drawer: accessories }, h.managerId);
     const count = (await drawer(h, accessories, h.ownerId))!.counts[0]!;
     await h.money('adjustCash', { amount: 19_000, countId: count.id, reason: 'Lebih' }, h.ownerId);
     const ops = await h.ownOps();
@@ -509,7 +570,7 @@ describe('an adjustment names the drawer that was counted', () => {
   });
 });
 
-describe('costs and other income through a QRIS, EDC or bank account', () => {
+describe('money through a bank account', () => {
   async function bank(harness: RepairHarness): Promise<string> {
     const { accountId } = (await harness.money(
       'saveAccount',
@@ -559,6 +620,37 @@ describe('costs and other income through a QRIS, EDC or bank account', () => {
     await expectBalancedBooks(h);
   });
 
+  test('the owner takes money from the bank and puts money in: no drawer moves, and it is no income', async () => {
+    const harness = (h = await openRepairHarness(934));
+    const bca = await bank(harness);
+    const move = (kind: string, amount: number, reason: string, userId: string) =>
+      harness.money('moveCash', { kind, amount, reason, drawer: bca }, userId);
+    await move('float', 5_000_000, 'Tambah modal', h.ownerId);
+    await move('withdrawal', 2_000_000, 'Untuk keluarga', h.ownerId);
+    expect((await drawer(h, 'cash', h.ownerId))?.expected).toBe(0);
+    const rows = (await h.moneyQuery('moneyPositions', { from: 0, to: Date.now() + 1 }, h.ownerId))
+      .rows as { ref: string; in: number; out: number }[];
+    expect(rows.find((row) => row.ref === bca)).toMatchObject({ in: 5_000_000, out: 2_000_000 });
+    const lines = await h.db
+      .selectFrom('moneyOwnerLines')
+      .select(['account', 'debit', 'credit'])
+      .where('account', 'like', 'owner_%')
+      .orderBy('account')
+      .execute();
+    expect(lines).toEqual([
+      { account: 'owner_capital', debit: 0, credit: 5_000_000 },
+      { account: 'owner_draw', debit: 2_000_000, credit: 0 },
+    ]);
+    // The owners' book alone has it: no store device is sent a trace.
+    expect(await h.db.selectFrom('moneyEntries').selectAll().execute()).toEqual([]);
+    expect(await h.db.selectFrom('moneyLines').selectAll().execute()).toEqual([]);
+    await expectBalancedBooks(h);
+    // Only for those who keep the accounts.
+    await expect(move('withdrawal', 10_000, 'Ambil', h.managerId)).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+    });
+  });
+
   test('staff cannot record money through an account, nor read the owners’ records of it', async () => {
     h = await openRepairHarness(932);
     const bca = await bank(h);
@@ -599,16 +691,16 @@ describe('costs and other income through a QRIS, EDC or bank account', () => {
     expect(await out(h.cashierId)).toBe(0);
   });
 
-  test('only a cost or other income goes through an account; cash moves stay in a drawer', async () => {
+  test('money to the bank leaves a drawer, and only a bank account pays or takes in money', async () => {
     h = await openRepairHarness(933);
     const bca = await bank(h);
     await expectRefused(
       h.money(
         'moveCash',
-        { kind: 'float', amount: 10_000, reason: 'Modal', drawer: bca },
+        { kind: 'deposit', amount: 10_000, reason: 'Setor', drawer: bca },
         h.ownerId,
       ),
-      'notADrawer',
+      'moveAboveDrawer',
     );
     // QRIS and card machines only take customers' payments: nothing is paid out of them.
     const { accountId: qrisId } = (await h.money(

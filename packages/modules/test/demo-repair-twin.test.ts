@@ -1183,7 +1183,10 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     const { weeks, closures } = (await w.repair('owner').query('storeHours', {}))
       .rows[0] as StoreHoursRecord;
     // When it was set is each store's own moment.
-    return new Told([weeks.map((set) => set.week), closures]);
+    return new Told([
+      weeks.map((set) => set.week),
+      closures.map((one) => ({ ...one, addedAt: 0 })),
+    ]);
   },
   'the store hours set by the counter': (w) =>
     w.repair('counter').run('setStoreHours', { week: SUNDAYS_CLOSED }),
@@ -1345,6 +1348,8 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'a booking': (w) => book(w),
   'a booking in the past': (w) => book(w, { at: hourOn(w, -2) }),
   'a booking cancelled': (w) => onBooking(w, 'cancelBooking'),
+  'a booking agreed to already turned down': (w) =>
+    onBooking(w, 'cancelBooking', { declines: true }),
   'a booking cancelled twice': async (w) => {
     const { bookingId } = await book(w);
     return twice(() => w.repair('counter').run('cancelBooking', { bookingId }));

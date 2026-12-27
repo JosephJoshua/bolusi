@@ -12,11 +12,13 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 
 import { OverflowText } from './OverflowText.js';
 import { Skeleton } from './States.js';
 import { Tooltip } from './Tooltip.js';
+import { useDialogFocus } from './dialog-focus.js';
+import { usePortalHost } from './PortalHost.js';
 
 /** A photo's load state, the same four states the phone shows. */
 export type PhotoState =
@@ -208,6 +210,7 @@ export function PhotoViewer({
   onClose,
   onDownload,
   notice = null,
+  actions,
   labels,
 }: {
   readonly photos: readonly ViewerPhoto[];
@@ -218,10 +221,14 @@ export function PhotoViewer({
   readonly onDownload?: ((photo: ViewerPhoto) => void) | undefined;
   /** A short message about the open photo, such as a save that failed. */
   readonly notice?: string | null | undefined;
+  /** More buttons for the open photo, beside the close button. */
+  readonly actions?: ReactNode;
   readonly labels: PhotoViewerLabels;
 }): React.JSX.Element {
+  const portalHost = usePortalHost();
   const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null);
   const photo = index === null ? undefined : photos[index];
+  const { onCloseAutoFocus } = useDialogFocus(photo !== undefined);
   useEffect(() => setZoom(null), [index]);
 
   const go = (step: number): void => {
@@ -243,10 +250,11 @@ export function PhotoViewer({
         if (!open) onClose();
       }}
     >
-      <RadixDialog.Portal>
+      <RadixDialog.Portal container={portalHost}>
         <RadixDialog.Overlay className="fixed inset-0 z-50 bg-neutral-950 data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out" />
         <RadixDialog.Content
           aria-describedby={undefined}
+          onCloseAutoFocus={onCloseAutoFocus}
           onKeyDown={(event) => {
             if (event.key === 'ArrowLeft') go(-1);
             if (event.key === 'ArrowRight') go(1);
@@ -281,6 +289,7 @@ export function PhotoViewer({
                     {labels.download}
                   </button>
                 )}
+                {actions}
                 <RadixDialog.Close
                   aria-label={labels.close}
                   className="flex size-9 cursor-pointer items-center justify-center rounded-sm hover:bg-white/15"

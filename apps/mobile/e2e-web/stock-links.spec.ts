@@ -58,11 +58,52 @@ test('an item sent to another store opens its Kiriman from the history', async (
   await row.click();
   const sent = page
     .getByTestId(/^inventory\.part\.timeline\.entry\..+\.open$/)
-    .filter({ hasText: 'Dikirim melalui' })
+    .filter({ hasText: 'Dikirim lewat' })
     .first();
   await sent.scrollIntoViewIfNeeded();
   await shoot(page, 'history-transfer');
   await sent.click();
   await expect(page.getByTestId('inventory.transfer.stage').first()).toBeVisible();
   await shoot(page, 'transfer');
+  // Back returns to the item, not to the Kiriman list.
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await expect(sent).toBeVisible();
+});
+
+test('a quote short of stock opens the item, and an item says which servisan waits for it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  await page.getByTestId('sell.sections.quotes').filter({ visible: true }).click();
+  await page
+    .getByTestId(/^sales\.quotes\.row\.[^.]+$/)
+    .first()
+    .click();
+  const short = page.getByTestId('sales.quotes.quote.line.1.flag').first();
+  await expect(short).toHaveText('Stok tinggal 3, kurang 17');
+  await short.scrollIntoViewIfNeeded();
+  await shoot(page, 'quote-short');
+  await short.click();
+  await expect(page.getByTestId('inventory.part.elsewhere').first()).toBeVisible();
+  await shoot(page, 'quote-short-item');
+  // Back shows the quote again.
+  await page.getByTestId('inventory.part.back').first().click();
+  await expect(short).toBeVisible();
+  await page.getByTestId('sales.quotes.quote.back').first().click();
+
+  await page.getByTestId('shell-tabs.items').filter({ visible: true }).click();
+  await tap(page, 'items.sections.stock');
+  await page.getByTestId('inventory.list.search.field').first().fill('ic power redmi note 12');
+  await page
+    .locator('[data-testid^="inventory.list.row."]')
+    .filter({ hasText: 'IC power Redmi Note 12' })
+    .first()
+    .click();
+  const waited = page.getByTestId('inventory.part.waited').first();
+  await waited.scrollIntoViewIfNeeded();
+  await shoot(page, 'waited-item');
+  await waited.getByRole('link').first().click();
+  await expect(page.getByTestId('repair.ticket.customer').first()).toBeVisible();
 });

@@ -19,7 +19,7 @@ test('a technician gives a phone back unrepaired, with why and a photo', async (
   await tap(page, 'repair.board.row.t-2');
   await tap(page, 'repair.ticket.more.open');
   await shoot(page, '01-more');
-  await page.getByRole('button', { name: 'Tidak dapat diperbaiki' }).click();
+  await page.getByRole('button', { name: 'Tidak bisa diperbaiki' }).click();
   await shoot(page, '02-empty');
   await tap(page, 'repair.unrepairable.reason.other');
   await expect(page.getByTestId('repair.unrepairable.note.field')).toBeVisible();
@@ -43,7 +43,7 @@ test('an owner checks each phone given back unrepaired in Perlu dicek', async ({
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto('/?screen=repair&state=owner');
   await tap(page, 'shell-tabs.attention');
-  await readKind(page, 'unrepairable', 'Tidak dapat diperbaiki');
+  await readKind(page, 'unrepairable', 'Tidak bisa diperbaiki');
   const row = page.getByTestId('attention.unrepairable.t-14');
   await expect(row).toContainText('Rusak karena air');
   await expect(row).toContainText('Yosua');

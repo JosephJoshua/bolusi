@@ -61,6 +61,7 @@ export const PURCHASING_TABLE = {
   returnLines: 'purchasing_return_lines',
   returnSettlements: 'purchasing_return_settlements',
   returnSettlementLines: 'purchasing_return_settlement_lines',
+  returnUndone: 'purchasing_return_undone',
   credits: 'purchasing_credits',
   refunds: 'purchasing_refunds',
   notaPhotos: 'purchasing_nota_photos',
@@ -103,6 +104,8 @@ export const PURCHASING_OP = {
    * with: those parts are out at the supplier again, to settle with the right credit.
    */
   returnSettlementVoided: 'purchasing.return_settlement_voided',
+  /** An owner undid what a supplier was said to answer (Diganti, Ditolak): the parts are out again. */
+  returnAnswerVoided: 'purchasing.return_answer_voided',
   supplierCreditVoided: 'purchasing.supplier_credit_voided',
   gudangPaid: 'purchasing.gudang_paid',
   gudangPaymentVoided: 'purchasing.gudang_payment_voided',
@@ -168,6 +171,12 @@ export const ORDER_STAGES = [
 ] as const;
 export type OrderStage = (typeof ORDER_STAGES)[number];
 
+/** The stages an order list can hold, to offer as a filter: still running, or done. */
+export const orderStagesOf = (filter: 'open' | 'done'): readonly OrderStage[] =>
+  ORDER_STAGES.filter(
+    (stage) => ['draft', 'ordered', 'partial'].includes(stage) === (filter === 'open'),
+  );
+
 /**
  * Limits: enough for any real order (a month's restock runs to hundreds of parts), small enough
  * that a mistake cannot balloon a sync: a full receipt stays well under the push body limit.
@@ -206,8 +215,12 @@ export const OWNER_FUNDS = 'owner' as const;
  * What came of returned parts: the supplier sent the same part back as a replacement (into stock),
  * refused the return (back where they were kept), or gave credit for them (a credit note).
  */
-export const RETURN_OUTCOMES = ['replaced', 'refused', 'credited'] as const;
+export const RETURN_OUTCOMES = ['replaced', 'refused', 'credited', 'unbilled'] as const;
 export type ReturnOutcome = (typeof RETURN_OUTCOMES)[number];
+/** The answers that bring goods back into the store. */
+export type StockOutcome = Extract<ReturnOutcome, 'replaced' | 'refused'>;
+export const bringsStock = (outcome: ReturnOutcome): outcome is StockOutcome =>
+  outcome === 'replaced' || outcome === 'refused';
 
 /**
  * Who sends parts back to a supplier and notes how they travel: whoever buys for the store

@@ -27,6 +27,9 @@ export interface ClaimGroup {
   readonly late: 'none' | 'some' | 'all';
 }
 
+/** What Perlu dicek opens on Retur: a return, or the claimable parts of a group (`ClaimGroup.key`). */
+export type OpenedReturn = { readonly returnId: string } | { readonly claimsOf: string };
+
 /** Where a lot stands in a list: within its warranty (0), no deadline (1), past it (2). */
 function standing(lot: Pick<ClaimLotRow, 'deadline'>, now: number): 0 | 1 | 2 {
   const urgency = claimUrgency(lot.deadline, now);

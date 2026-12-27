@@ -258,7 +258,8 @@ function CategoryDialog({
             <Button
               label={tsales('sales.categories.save')}
               variant="primary"
-              onClick={() => edit.save(onDone, onClose)}
+              type="submit"
+              form={`${testId}.form`}
               busy={busy}
               data-testid={`${testId}.save`}
             />
@@ -266,6 +267,7 @@ function CategoryDialog({
         }
       >
         <form
+          id={`${testId}.form`}
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();

@@ -64,7 +64,7 @@ export function LinePriceDialog({
         inputMode="numeric"
         autoFocus
         selectOnFocus
-        error={form.missing ? ti('inventory.shippingPrice.empty') : undefined}
+        error={form.error}
         data-testid={`${testId}.amount`}
       />
     </TaskDialog>

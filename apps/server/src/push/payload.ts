@@ -7,7 +7,8 @@
 // `data.params` carries entity ids ONLY, and title/body are generic, localized sentences pulled from
 // the shared `@bolusi/i18n` `push.*` catalog — never a literal here (07-i18n §8). Because the
 // composers take only a category + entity id + locale, a business value is STRUCTURALLY unable to
-// enter the payload; the audit schema is the backstop that keeps it that way.
+// enter the payload; the audit schema is the backstop that keeps it that way. The one exception is
+// a chat message on someone's own phone (`composeChatWords`), which the fanout alone decides.
 //
 // LOCALE: title/body render in the recipient's last-synced `user_prefs.locale` (07-i18n §1.1, §8),
 // fallback `id` — the compose functions take a resolved `Locale`, never an `Accept-Language` header
@@ -45,7 +46,8 @@ export type SyncPushData = { readonly category: 'sync' };
 export type ConflictPushData = {
   readonly category: 'conflict';
   readonly route: 'conflicts';
-  readonly params: { readonly conflictId: string };
+  /** `storeId`: the conflict's store; absent for one about the whole business. */
+  readonly params: { readonly conflictId: string; readonly storeId?: string };
 };
 export type DevicePushData = {
   readonly category: 'device';
@@ -66,18 +68,25 @@ export type ApprovalPushData = {
   readonly params: { readonly requestId: string; readonly storeId: string };
 };
 
+/** A request the recipient made was answered: opens what it was about. Its id, never the answer. */
+export type AnswerPushData = {
+  readonly category: 'approval';
+  readonly route: 'answers';
+  readonly params: { readonly requestId: string; readonly storeId: string };
+};
+
 /** The part a servisan waited for came into its store: opens that servisan. Its id, never the part. */
 export type PartPushData = {
   readonly category: 'part';
   readonly route: 'servisan';
-  readonly params: { readonly ticketId: string };
+  readonly params: { readonly ticketId: string; readonly storeId: string };
 };
 
 /** A customer agreed to or declined a price change on their status page: opens that servisan. */
 export type PricePushData = {
   readonly category: 'price';
   readonly route: 'servisan';
-  readonly params: { readonly ticketId: string };
+  readonly params: { readonly ticketId: string; readonly storeId: string };
 };
 
 /**
@@ -87,14 +96,14 @@ export type PricePushData = {
 export type OrderPushData = {
   readonly category: 'order';
   readonly route: 'quotes';
-  readonly params: { readonly quoteId: string };
+  readonly params: { readonly quoteId: string; readonly storeId: string };
 };
 
 /** A customer asked for a booking on the store's page: opens it in Janji servis. Its id only. */
 export type BookingPushData = {
   readonly category: 'booking';
   readonly route: 'bookings';
-  readonly params: { readonly bookingId: string };
+  readonly params: { readonly bookingId: string; readonly storeId: string };
 };
 
 /**
@@ -107,10 +116,13 @@ export type ReorderPushData = {
   readonly params: { readonly storeId: string };
 };
 
-/** The money is expected to run short: opens Perkiraan uang. Never a day or an amount. */
+/**
+ * The owners' money: it is expected to run short (opens Perkiraan uang), or last month's PPh final is
+ * to be paid (opens Pajak). Never an amount.
+ */
 export type AheadPushData = {
   readonly category: 'ahead';
-  readonly route: 'ahead';
+  readonly route: 'ahead' | 'tax';
   readonly params: Readonly<Record<string, never>>;
 };
 
@@ -125,13 +137,25 @@ export type MessagesPushData = {
 };
 
 /**
- * A new message waits in a chat: opens that conversation. Its id only, never a word of the
- * message, its writer or the conversation's name.
+ * A new message waits in a chat: opens that conversation. `seq` is where the message stands in it,
+ * said only to someone's own phone, so "Tandai dibaca" there reads no further than what it showed.
  */
 export type ChatPushData = {
   readonly category: 'chat';
   readonly route: 'chat';
-  readonly params: { readonly conversationId: string };
+  readonly params: { readonly conversationId: string; readonly seq?: number };
+};
+
+/**
+ * Unseen by the person, to someone's own Android phone: the app puts "Balas" and "Tandai dibaca"
+ * under the chat's notification (`actions`; Android draws a sent one without buttons), or takes it
+ * away once the chat was read elsewhere or its message deleted (`clear`).
+ */
+export type ChatWakePushData = {
+  readonly category: 'chatWake';
+  /** `clear`: read up to `seq`. `gone`: the message at `seq` was deleted. */
+  readonly want: 'actions' | 'clear' | 'gone';
+  readonly params: { readonly conversationId: string; readonly seq: number };
 };
 
 /** A reminder of the person's came: opens it in Tanya AI. Its conversation's id, never what it says. */
@@ -146,10 +170,11 @@ export type ReminderPushData = {
  * data-only — no `title`, `body`, or `channelId`; the visible categories carry all three, and
  * `channelId` is `bolusi.<category>` — the shared `pushChannelId` scheme (`@bolusi/schemas`) the
  * mobile app also creates its Android channels under, so a delivered notification always routes to
- * the channel the user can mute (api/04-push §4/§5; task 107).
+ * the channel the user can mute (api/04-push §4/§5; task 107). A phone that reported its chat tone
+ * has newer channels for what pops up; the fanout names those in `OutgoingPush.show`.
  */
 export type ComposedPush =
-  | { readonly data: SyncPushData }
+  | { readonly data: SyncPushData | ChatWakePushData }
   | {
       readonly data: ConflictPushData;
       readonly title: string;
@@ -169,7 +194,7 @@ export type ComposedPush =
       readonly channelId: 'bolusi.summary';
     }
   | {
-      readonly data: ApprovalPushData;
+      readonly data: ApprovalPushData | AnswerPushData;
       readonly title: string;
       readonly body: string;
       readonly channelId: 'bolusi.approval';
@@ -242,6 +267,28 @@ export interface OutgoingPush {
     readonly p256dh: string;
     readonly auth: string;
   };
+  /** How a phone shows it; absent for a browser and for what is not shown. */
+  readonly show?: PhoneShow;
+  /**
+   * What goes instead when the first try failed. Who may read a message's words was decided for
+   * that try; by a later one they may have signed out, so it says only that one waits.
+   */
+  readonly retry?: ComposedPush;
+}
+
+/** The parts of a notification that are not its words (Expo push message fields). */
+export interface PhoneShow {
+  readonly channelId: string;
+  /** Pops up over the screen, and wakes a sleeping Android phone. */
+  readonly urgent: boolean;
+  /** An iPhone's sound: `default`, a file of the app's, or null for none. */
+  readonly sound: string | null;
+  /** An iPhone's number on the icon. */
+  readonly badge?: number;
+  /** One notification at a time carries it: a newer one takes its place. */
+  readonly tag?: string;
+  /** The actions under it, on an iPhone. */
+  readonly actions?: string;
 }
 
 // ── The SEC-RT-03 audit schema (api/04-push §4; security-guide §9.2) ─────────────────────────────
@@ -252,7 +299,7 @@ const zSyncData = z.strictObject({ category: z.literal('sync') });
 const zConflictData = z.strictObject({
   category: z.literal('conflict'),
   route: z.literal('conflicts'),
-  params: z.strictObject({ conflictId: z.uuid() }),
+  params: z.strictObject({ conflictId: z.uuid(), storeId: z.uuid().optional() }),
 });
 const zDeviceData = z.strictObject({
   category: z.literal('device'),
@@ -264,34 +311,41 @@ const zSummaryData = z.strictObject({
   route: z.literal('summary'),
   params: z.strictObject({ day: z.iso.date() }),
 });
-const zApprovalData = z.strictObject({
-  category: z.literal('approval'),
-  route: z.literal('approvals'),
-  params: z.strictObject({ requestId: z.uuid(), storeId: z.uuid() }),
-});
+const zApprovalData = z.discriminatedUnion('route', [
+  z.strictObject({
+    category: z.literal('approval'),
+    route: z.literal('approvals'),
+    params: z.strictObject({ requestId: z.uuid(), storeId: z.uuid() }),
+  }),
+  z.strictObject({
+    category: z.literal('approval'),
+    route: z.literal('answers'),
+    params: z.strictObject({ requestId: z.uuid(), storeId: z.uuid() }),
+  }),
+]);
 
 const zPartData = z.strictObject({
   category: z.literal('part'),
   route: z.literal('servisan'),
-  params: z.strictObject({ ticketId: z.uuid() }),
+  params: z.strictObject({ ticketId: z.uuid(), storeId: z.uuid() }),
 });
 
 const zPriceData = z.strictObject({
   category: z.literal('price'),
   route: z.literal('servisan'),
-  params: z.strictObject({ ticketId: z.uuid() }),
+  params: z.strictObject({ ticketId: z.uuid(), storeId: z.uuid() }),
 });
 
 const zOrderData = z.strictObject({
   category: z.literal('order'),
   route: z.literal('quotes'),
-  params: z.strictObject({ quoteId: z.uuid() }),
+  params: z.strictObject({ quoteId: z.uuid(), storeId: z.uuid() }),
 });
 
 const zBookingData = z.strictObject({
   category: z.literal('booking'),
   route: z.literal('bookings'),
-  params: z.strictObject({ bookingId: z.uuid() }),
+  params: z.strictObject({ bookingId: z.uuid(), storeId: z.uuid() }),
 });
 
 const zReorderData = z.strictObject({
@@ -302,7 +356,7 @@ const zReorderData = z.strictObject({
 
 const zAheadData = z.strictObject({
   category: z.literal('ahead'),
-  route: z.literal('ahead'),
+  route: z.enum(['ahead', 'tax']),
   params: z.strictObject({}),
 });
 
@@ -315,7 +369,13 @@ const zMessagesData = z.strictObject({
 const zChatData = z.strictObject({
   category: z.literal('chat'),
   route: z.literal('chat'),
-  params: z.strictObject({ conversationId: z.uuid() }),
+  params: z.strictObject({ conversationId: z.uuid(), seq: z.int().optional() }),
+});
+
+const zChatWakeData = z.strictObject({
+  category: z.literal('chatWake'),
+  want: z.enum(['actions', 'clear', 'gone']),
+  params: z.strictObject({ conversationId: z.uuid(), seq: z.int() }),
 });
 
 const zReminderData = z.strictObject({
@@ -326,6 +386,7 @@ const zReminderData = z.strictObject({
 
 export const zComposedPush = z.discriminatedUnion('__kind', [
   z.strictObject({ __kind: z.literal('sync'), data: zSyncData }),
+  z.strictObject({ __kind: z.literal('chatWake'), data: zChatWakeData }),
   z.strictObject({
     __kind: z.literal('conflict'),
     data: zConflictData,
@@ -461,9 +522,17 @@ export function composeSync(): ComposedPush {
 
 /** `conflict` — visible; title/body from `push.conflict.*`, deep link to the conflict (api/04 §4).
  *  `channelId` derives from the shared `pushChannelId` scheme so it matches the mobile channel (107). */
-export function composeConflict(conflictId: string, locale: Locale): ComposedPush {
+export function composeConflict(
+  conflictId: string,
+  storeId: string | null,
+  locale: Locale,
+): ComposedPush {
   return {
-    data: { category: 'conflict', route: 'conflicts', params: { conflictId } },
+    data: {
+      category: 'conflict',
+      route: 'conflicts',
+      params: { conflictId, ...(storeId === null ? {} : { storeId }) },
+    },
     title: pushString(locale, 'push.conflict.title'),
     body: pushString(locale, 'push.conflict.body'),
     channelId: pushChannelId('conflict'),
@@ -477,6 +546,16 @@ export function composeDevice(deviceId: string, locale: Locale): ComposedPush {
     data: { category: 'device', route: 'devices', params: { deviceId } },
     title: pushString(locale, 'push.device.title'),
     body: pushString(locale, 'push.device.body'),
+    channelId: pushChannelId('device'),
+  };
+}
+
+/** `device` — visible; someone else blocked a device, deep link to Perangkat. */
+export function composeDeviceBlocked(deviceId: string, locale: Locale): ComposedPush {
+  return {
+    data: { category: 'device', route: 'devices', params: { deviceId } },
+    title: pushString(locale, 'push.blocked.title'),
+    body: pushString(locale, 'push.blocked.body'),
     channelId: pushChannelId('device'),
   };
 }
@@ -511,10 +590,20 @@ export function composeApproval(requestId: string, storeId: string, locale: Loca
   };
 }
 
-/** `part` — visible; the part a servisan waited for came in, deep link to that servisan. */
-export function composePart(ticketId: string, locale: Locale): ComposedPush {
+/** `approval` — visible; the recipient's own request was answered, deep link to what it was about. */
+export function composeAnswer(requestId: string, storeId: string, locale: Locale): ComposedPush {
   return {
-    data: { category: 'part', route: 'servisan', params: { ticketId } },
+    data: { category: 'approval', route: 'answers', params: { requestId, storeId } },
+    title: pushString(locale, 'push.answer.title'),
+    body: pushString(locale, 'push.answer.body'),
+    channelId: pushChannelId('approval'),
+  };
+}
+
+/** `part` — visible; the part a servisan waited for came in, deep link to that servisan. */
+export function composePart(ticketId: string, storeId: string, locale: Locale): ComposedPush {
+  return {
+    data: { category: 'part', route: 'servisan', params: { ticketId, storeId } },
     title: pushString(locale, 'push.part.title'),
     body: pushString(locale, 'push.part.body'),
     channelId: pushChannelId('part'),
@@ -522,9 +611,9 @@ export function composePart(ticketId: string, locale: Locale): ComposedPush {
 }
 
 /** `price` — visible; a customer answered a price change on their status page, deep link to it. */
-export function composePrice(ticketId: string, locale: Locale): ComposedPush {
+export function composePrice(ticketId: string, storeId: string, locale: Locale): ComposedPush {
   return {
-    data: { category: 'price', route: 'servisan', params: { ticketId } },
+    data: { category: 'price', route: 'servisan', params: { ticketId, storeId } },
     title: pushString(locale, 'push.price.title'),
     body: pushString(locale, 'push.price.body'),
     channelId: pushChannelId('price'),
@@ -537,11 +626,12 @@ export function composePrice(ticketId: string, locale: Locale): ComposedPush {
  */
 export function composeOrder(
   quoteId: string,
+  storeId: string,
   kind: 'ordered' | 'agreed',
   locale: Locale,
 ): ComposedPush {
   return {
-    data: { category: 'order', route: 'quotes', params: { quoteId } },
+    data: { category: 'order', route: 'quotes', params: { quoteId, storeId } },
     title: pushString(locale, kind === 'ordered' ? 'push.order.title' : 'push.order.agreedTitle'),
     body: pushString(locale, kind === 'ordered' ? 'push.order.body' : 'push.order.agreedBody'),
     channelId: pushChannelId('order'),
@@ -549,9 +639,9 @@ export function composeOrder(
 }
 
 /** `booking` — visible; a customer asked for a booking on the store's page, deep link to it. */
-export function composeBooking(bookingId: string, locale: Locale): ComposedPush {
+export function composeBooking(bookingId: string, storeId: string, locale: Locale): ComposedPush {
   return {
-    data: { category: 'booking', route: 'bookings', params: { bookingId } },
+    data: { category: 'booking', route: 'bookings', params: { bookingId, storeId } },
     title: pushString(locale, 'push.booking.title'),
     body: pushString(locale, 'push.booking.body'),
     channelId: pushChannelId('booking'),
@@ -578,6 +668,16 @@ export function composeAhead(locale: Locale): ComposedPush {
   };
 }
 
+/** `ahead` — visible; last month's PPh final is not paid yet, due soon or today, deep link to Pajak. */
+export function composeTaxDue(due: 'soon' | 'today', locale: Locale): ComposedPush {
+  return {
+    data: { category: 'ahead', route: 'tax', params: {} },
+    title: pushString(locale, 'push.tax.title'),
+    body: pushString(locale, due === 'soon' ? 'push.tax.soonBody' : 'push.tax.todayBody'),
+    channelId: pushChannelId('ahead'),
+  };
+}
+
 /** `messages` — visible; a store's automatic WhatsApp messages near or past their monthly limit. */
 export function composeMessageLimit(
   storeId: string,
@@ -598,7 +698,7 @@ export function composeMessageLimit(
  */
 export function composeChat(
   conversationId: string,
-  about: 'announcement' | 'named' | 'message' | 'task',
+  about: 'announcement' | 'named' | 'message' | 'task' | 'added',
   locale: Locale,
 ): ComposedPush {
   const words = {
@@ -606,6 +706,7 @@ export function composeChat(
     named: ['push.chat.namedTitle', 'push.chat.namedBody'],
     message: ['push.chat.title', 'push.chat.body'],
     task: ['push.chat.taskTitle', 'push.chat.taskBody'],
+    added: ['push.chat.addedTitle', 'push.chat.addedBody'],
   } as const;
   return {
     data: { category: 'chat', route: 'chat', params: { conversationId } },
@@ -613,6 +714,28 @@ export function composeChat(
     body: pushString(locale, words[about][1]),
     channelId: pushChannelId('chat'),
   };
+}
+
+/** `chat` with its words, for someone's own phone (`chat/notice.ts` says them). */
+export function composeChatWords(
+  conversationId: string,
+  seq: number,
+  words: { readonly title: string; readonly body: string },
+): ComposedPush {
+  return {
+    data: { category: 'chat', route: 'chat', params: { conversationId, seq } },
+    title: words.title,
+    body: words.body,
+    channelId: pushChannelId('chat'),
+  };
+}
+
+/** `chatWake` — data-only, for the app on someone's own Android phone. */
+export function composeChatWake(
+  want: ChatWakePushData['want'],
+  params: ChatWakePushData['params'],
+): ComposedPush {
+  return { data: { category: 'chatWake', want, params } };
 }
 
 /** `reminder` — visible; a reminder of the person's came, deep link to it in Tanya AI. */

@@ -57,6 +57,7 @@ export function PriceReadStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.prices.read.action')}
+      dirty={false}
       onBack={onBack}
       // Until a page is taken, taking it is the step; with nothing ready, completing a line is.
       primaryLabel={

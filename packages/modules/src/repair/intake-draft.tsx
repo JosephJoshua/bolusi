@@ -17,7 +17,12 @@ import {
 } from './flows.js';
 import type { IntakeOptionLists } from './intake-options.js';
 import { useRestoredVideoCheck } from './ownership-video.js';
-import { useCustomerDeposit, useRepairDrawerHere, useRepairRuntime } from './runtime.js';
+import {
+  useCustomerDeposit,
+  useRepairDrawerHere,
+  useRepairRuntime,
+  useStoreHours,
+} from './runtime.js';
 
 /** `onOpenedAlready` gets the id of a kept draft's servisan that was opened before the app died. */
 export function useIntakeDraft(
@@ -126,6 +131,7 @@ export function useOpenTicket(
   const runtime = useRepairRuntime();
   // A cash DP goes into the drawer this device takes cash into.
   const drawer = useRepairDrawerHere();
+  const hours = useStoreHours();
   return (
     draft: IntakeDraft,
     options: IntakeOptionLists,
@@ -134,7 +140,15 @@ export function useOpenTicket(
   ): void => {
     void runner
       .run(async () => {
-        const input = toOpenTicketInput(draft, options, now(), accounts, drawer.ref, deposit);
+        const input = toOpenTicketInput(
+          draft,
+          options,
+          now(),
+          accounts,
+          drawer.ref,
+          deposit,
+          hours,
+        );
         const result = await runtime.run(
           'openTicket',
           input,

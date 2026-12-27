@@ -58,6 +58,7 @@ import {
   BOARD_EMPTY_KEY,
   boardFilter,
   amountOwed,
+  rowBalance,
   assignsInBulk,
   boardSort,
   boardViewLabel,
@@ -66,7 +67,8 @@ import {
   countsPickup,
   defaultBoardView,
   flagsMissing,
-  repairAbilities,
+  readerAbilities,
+  endedUnrepaired,
   ticketStatus,
   UNCOLLECTED_REFRESH_MS,
   flagsUncollected,
@@ -86,11 +88,19 @@ import {
   type IntakeDraft,
   type TicketStatus,
 } from '../flows.js';
-import { reminderStepLine, statusLabel, outcomeText, outsideLine } from '../labels.js';
+import {
+  reminderStepLine,
+  statusLabel,
+  technicianLabel,
+  outcomeText,
+  outsideLine,
+} from '../labels.js';
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import type { PhoneCheckRow } from '../queries.js';
-import { StatusChip, repairStyles } from './parts.js';
+import { ActionErrorBanner, StatusChip, repairStyles } from './parts.js';
+import { useBookingsToday } from '../bookings-view.js';
 import { BookingsTodayStrip } from './Bookings.js';
+import { useIncomingPhones } from '../store-jobs-view.js';
 import { IncomingPhones } from './IncomingPhones.js';
 import { TechnicianWorkSheet } from './TechnicianWorkSheet.js';
 import {
@@ -216,7 +226,7 @@ export function RepairBoard({
   testID = 'repair.board',
 }: RepairBoardProps): React.JSX.Element {
   const runtime = useRepairRuntime();
-  const can = useMemo(() => repairAbilities(runtime.hasPermission), [runtime]);
+  const can = useMemo(() => readerAbilities(runtime), [runtime]);
   const next = useNextTicket(onOpenTicket);
   const [teamOpen, setTeamOpen] = useState(false);
   // A kept view this user may not see (a colleague took the phone over) is not offered.
@@ -258,6 +268,12 @@ export function RepairBoard({
   const narrowed = filterCount > 0;
   const narrowKey = JSON.stringify(narrowing);
   // The list shown: a new one starts at its top, with nothing ticked.
+  const incoming = useIncomingPhones(
+    onTakeStoreJob !== undefined && can.intake && (searching || view === 'active')
+      ? searchText
+      : null,
+  );
+  const incomingFound = searching && incoming.phones.length > 0;
   const scope = `${searching ? `q:${searchText}` : view}:${narrowed ? narrowKey : ''}`;
   // Search ranks every servisan; the filters then apply to its matches.
   const searched = async (rt: RepairRuntime): Promise<readonly TicketSummaryRow[]> => {
@@ -285,7 +301,7 @@ export function RepairBoard({
         reviewDays: reminders.reviewDays,
         lateBefore: lateBefore(lateLimit, readAt),
       };
-      const requests = await readApprovals(rt);
+      const requests = await readApprovals(rt, readAt);
       const approvalWaiting = new Set(requests.map((row) => row.targetId));
       if (searching) {
         rows = [...(await searched(rt))];
@@ -441,6 +457,10 @@ export function RepairBoard({
             },
           };
         }
+        // The phone searched for is the one waiting above the list.
+        if (incomingFound) {
+          return { kind: 'empty', empty: { title: tn('repair.board.noOtherMatches') } };
+        }
         const { pickup, unassigned } = query.data;
         return {
           kind: 'empty',
@@ -468,16 +488,19 @@ export function RepairBoard({
                   }
                 : searching
                   ? { hint: tn('repair.board.noMatchesHint') }
-                  : view === 'active'
-                    ? { hint: tn('repair.board.emptyHint') }
-                    : {}),
+                  : {}),
           },
         };
       }
     }
-  }, [query, searching, narrowed, narrow, setView, view, onOpenSyncStatus]);
+  }, [query, searching, incomingFound, narrowed, narrow, setView, view, onOpenSyncStatus]);
 
   const loaded = query.status === 'ready' ? query.data : null;
+  // On the open work alone: over a list picked for something else it only pushes that down, and the
+  // count on Janji stays in sight.
+  const showsBookings =
+    onOpenBookings !== undefined && can.intake && !searching && view === 'active';
+  const bookingsToday = useBookingsToday(now, showsBookings);
   const statuses = loaded?.statuses;
   const empty = listState.kind === 'empty';
   useEffect(() => {
@@ -514,6 +537,7 @@ export function RepairBoard({
         selected={row.id === selectedTicketId}
         showCancel={showCancel}
         showTechnician={!viewNamesTechnician}
+        nobodys={!searching && view === 'unassigned'}
         viewStatus={searching ? null : (VIEW_STATUS[view] ?? null)}
         overdue={
           loaded === null
@@ -659,7 +683,8 @@ export function RepairBoard({
               badge: filterCount,
               testID: `${testID}.filterOpen`,
             },
-            ...(can.assign
+            // Everyone's open work is for owners and Manajer, who also choose who repairs what.
+            ...(can.setSkills
               ? ([
                   {
                     icon: 'staff',
@@ -702,6 +727,15 @@ export function RepairBoard({
         </View>
       )}
 
+      {next.runner.errorCode === null ? null : (
+        <View style={styles.refused}>
+          <ActionErrorBanner
+            errorCode={next.runner.errorCode}
+            onDismiss={next.runner.clearError}
+            testID={`${testID}.takeNext.error`}
+          />
+        </View>
+      )}
       {bulk === undefined || bulk.refused.length === 0 ? null : (
         <View style={styles.refused}>
           <Banner
@@ -712,22 +746,6 @@ export function RepairBoard({
             testID={`${testID}.bulk.refused`}
           />
         </View>
-      )}
-      {showsPhoneCheck(view, searching) ? (
-        <CheckStrip
-          lastCheck={loaded?.lastCheck ?? null}
-          loaded={loaded !== null}
-          onCheck={checksPhones(can) ? onCheckPhones : undefined}
-          testID={`${testID}.check`}
-        />
-      ) : null}
-      {/* On the open work alone: over a list picked for something else it only pushes that down, and
-          the count on Janji stays in sight. */}
-      {onOpenBookings === undefined || !can.intake || searching || view !== 'active' ? null : (
-        <BookingsTodayStrip now={now} onOpen={onOpenBookings} testID={`${testID}.today`} />
-      )}
-      {onTakeStoreJob === undefined || !can.intake || searching || view !== 'active' ? null : (
-        <IncomingPhones onTake={onTakeStoreJob} testID={`${testID}.incoming`} />
       )}
       <List
         // A new view or search starts at the top, not at the depth the last list was scrolled to.
@@ -740,6 +758,34 @@ export function RepairBoard({
             : undefined
         }
         renderRow={renderRow}
+        // The strips scroll away with the rows: on a small phone with large text they would leave the
+        // list no room.
+        header={
+          <>
+            {showsPhoneCheck(view, searching) ? (
+              <CheckStrip
+                lastCheck={loaded?.lastCheck ?? null}
+                loaded={loaded !== null}
+                onCheck={checksPhones(can) ? onCheckPhones : undefined}
+                testID={`${testID}.check`}
+              />
+            ) : null}
+            {!showsBookings ? null : (
+              <BookingsTodayStrip
+                today={bookingsToday}
+                onOpen={onOpenBookings}
+                testID={`${testID}.today`}
+              />
+            )}
+            {onTakeStoreJob === undefined ? null : (
+              <IncomingPhones
+                onTake={onTakeStoreJob}
+                incoming={incoming}
+                testID={`${testID}.incoming`}
+              />
+            )}
+          </>
+        }
         edgeToEdge
         testID={`${testID}.items`}
       />
@@ -767,6 +813,8 @@ interface TicketRowProps {
   readonly showCancel: boolean;
   /** False in a view whose name already says whose the rows are. */
   readonly showTechnician: boolean;
+  /** In "Belum ada teknisi", whose row says who held it before they left. */
+  readonly nobodys: boolean;
   /** The status the view's name already says; a row in it shows no chip for it. */
   readonly viewStatus: TicketStatus | null;
   /** Work gone late, or a finished phone waiting past the store's limit; null when neither. */
@@ -800,6 +848,7 @@ function sameRow(prev: TicketRowProps, next: TicketRowProps): boolean {
     prev.selected === next.selected &&
     prev.showCancel === next.showCancel &&
     prev.showTechnician === next.showTechnician &&
+    prev.nobodys === next.nobodys &&
     prev.viewStatus === next.viewStatus &&
     prev.overdue?.kind === next.overdue?.kind &&
     prev.overdue?.days === next.overdue?.days &&
@@ -832,6 +881,7 @@ const TicketRow = memo(function TicketRow({
   selected,
   showCancel,
   showTechnician,
+  nobodys,
   viewStatus,
   overdue: late,
   syncStatuses,
@@ -855,14 +905,24 @@ const TicketRow = memo(function TicketRow({
     : step !== null
       ? reminderStepLine(step)
       : showTechnician
-        ? (row.technicianName ?? tn('repair.ticket.unassigned'))
-        : null;
+        ? technicianLabel(row)
+        : nobodys && row.technicianName !== null
+          ? tn('repair.leaver.before', { name: row.technicianName })
+          : null;
   const details = [device, who].filter((s) => s !== null && s !== '').join(' · ');
   const reason = showCancel ? outcomeText(row) : null;
   // Not yet sent is a quiet mark beside the number; a refusal keeps its chip, to open and fix.
   const syncKind = resolveSyncChip(syncStatuses);
   // A cancelled servisan costs the customer its fee, never the repair price (none before fees).
   const amount = amountOwed(row);
+  const rest = rowBalance(row);
+  const restText =
+    rest === null
+      ? null
+      : tn(rest.kind === 'owed' ? 'repair.board.owed' : 'repair.board.collect', {
+          amount: formatMoney(rest.amount),
+        });
+  const ended = endedUnrepaired(row);
   const bookedFor = bookedHour(row);
   const booked =
     bookedFor === null ? null : tn('repair.booking.queue', { time: formatTime(bookedFor) });
@@ -875,8 +935,10 @@ const TicketRow = memo(function TicketRow({
   const label = [
     row.ticketNumber,
     statusLabel(ticketStatus(row)),
+    ended === null ? '' : statusLabel(ended),
     row.customerName,
     formatMoney(amount),
+    restText ?? '',
     details,
     reason ?? '',
     feeChanged ? tn('repair.board.feeChanged') : '',
@@ -987,6 +1049,7 @@ const TicketRow = memo(function TicketRow({
           {ticketStatus(row) === viewStatus ? null : (
             <StatusChip status={ticketStatus(row)} testID={`${testID}.status`} />
           )}
+          {ended === null ? null : <StatusChip status={ended} testID={`${testID}.ended`} />}
           {row.failedMessage === null ? null : (
             <Chip
               label={tn('repair.messages.untold')}
@@ -1004,6 +1067,14 @@ const TicketRow = memo(function TicketRow({
               testID={`${testID}.waiting`}
             />
           ) : null}
+          {rest === null || restText === null ? null : (
+            <Chip
+              label={restText}
+              icon="money"
+              tone={rest.kind === 'owed' ? 'warning' : 'neutral'}
+              testID={`${testID}.${rest.kind}`}
+            />
+          )}
           {booked === null ? null : (
             <Chip label={booked} icon="calendar" testID={`${testID}.booked`} />
           )}

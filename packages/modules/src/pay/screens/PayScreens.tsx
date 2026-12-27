@@ -58,12 +58,16 @@ import {
   extraLabel,
   kasbonLines,
   kasbonOverNotice,
+  commissionBeforeText,
   monthFigures,
+  monthPayable,
   monthPayout,
   monthText,
   nameWhole,
   payoutParts,
   taxYearLines,
+  refusedText,
+  taxYearNote,
   taxYearSettled,
   rateText,
   showsExtras,
@@ -79,6 +83,9 @@ import {
   kasbonFact,
 } from '../statement-view.js';
 import type { ThrDue, ThrTerms } from '../thr.js';
+import { REPAIR_DOCUMENT_KIND } from '../../repair/money-document.js';
+import { RecordPressRow } from '../../screen-kit/screens/record-name.js';
+import { SALES_DOCUMENT_KIND } from '../../sales/constants.js';
 
 // ── one person ─────────────────────────────────────────────────────────────────────────────────
 
@@ -92,10 +99,10 @@ export interface PersonPayProps {
   readonly onKasbon: () => void;
   readonly onRepay: (balance: number) => void;
   readonly onTerms: (statement: PayStatement) => void;
-  readonly onAdjust: () => void;
+  readonly onAdjust: (statement: PayStatement) => void;
   readonly onThrTerms: (terms: ThrTerms | null) => void;
-  readonly onThr: (due: ThrDue, taxOn: boolean) => void;
-  readonly onBonus: (taxOn: boolean) => void;
+  readonly onThr: (due: ThrDue, statement: PayStatement) => void;
+  readonly onBonus: (statement: PayStatement) => void;
   readonly onUndo: (undo: PayUndo) => void;
   readonly notice?: string | null | undefined;
   readonly onClearNotice?: (() => void) | undefined;
@@ -121,8 +128,18 @@ export function PersonPay({
   onClearNotice,
   testID = 'pay.person',
 }: PersonPayProps): React.JSX.Element {
-  const { pay, can, name, former, setsTerms, waiting, offersKasbon, withdraw, askWithdraw } =
-    usePersonPay(userId, now);
+  const {
+    pay,
+    can,
+    name,
+    former,
+    setsTerms,
+    waiting,
+    refused,
+    offersKasbon,
+    withdraw,
+    askWithdraw,
+  } = usePersonPay(userId, now);
   const askedText = useAskedText();
   const [, setReload] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -131,12 +148,11 @@ export function PersonPay({
   const kasbon = pay.status === 'ready' ? kasbonOf(pay.data) : null;
   const over = kasbonOverNotice(userId, kasbon, can);
   const title = name ?? tpay('pay.place.title');
-  const payable =
-    statement !== null && can.pay && !statement.paidThisMonth && statement.terms !== null;
+  const payable = statement !== null && can.pay && monthPayable(statement);
   // The rarer moves wait behind "Lainnya": kasbon paid back early, commission by hand and every
   // correction.
   const more = [
-    ...(kasbon !== null && kasbon.balance > 0 && can.kasbon
+    ...(kasbon !== null && kasbon.balance > 0 && can.givesKasbon
       ? [
           {
             key: 'repay',
@@ -147,7 +163,14 @@ export function PersonPay({
         ]
       : []),
     ...(statement !== null && can.manage
-      ? [{ key: 'adjust', label: tpay('pay.person.adjust'), danger: false, onPress: onAdjust }]
+      ? [
+          {
+            key: 'adjust',
+            label: tpay('pay.person.adjust'),
+            danger: false,
+            onPress: () => onAdjust(statement),
+          },
+        ]
       : []),
     // Near its deadline the THR has a button of its own on the page.
     ...(statement !== null &&
@@ -159,7 +182,7 @@ export function PersonPay({
             key: 'thr',
             label: tpay('pay.thr.pay'),
             danger: false,
-            onPress: () => onThr(statement.thrDue!, statement.taxOn),
+            onPress: () => onThr(statement.thrDue!, statement),
           },
         ]
       : []),
@@ -173,7 +196,7 @@ export function PersonPay({
           },
         ]
       : []),
-    ...(statement !== null && can.pay && statement.terms !== null
+    ...(statement !== null && can.pay
       ? statement.unpaid.map((unpaid) => ({
           key: `payMonth.${unpaid.month}`,
           label: tpay('pay.person.payMonth', { month: monthText(unpaid.month) }),
@@ -240,7 +263,11 @@ export function PersonPay({
   const banner =
     notice !== null && notice !== undefined ? (
       <Banner variant="info" message={notice} onPress={onClearNotice} testID={`${testID}.notice`} />
-    ) : asked === undefined ? undefined : (
+    ) : asked === undefined ? (
+      refused === null ? undefined : (
+        <Banner variant="danger" message={refusedText(refused)} testID={`${testID}.refused`} />
+      )
+    ) : (
       <Banner
         variant="warning"
         icon="clock"
@@ -363,10 +390,10 @@ export function PersonPay({
                 onSet={setsTerms ? () => onThrTerms(null) : undefined}
                 onThr={
                   can.manage && thrPayable(statement.thrDue, now())
-                    ? () => onThr(statement.thrDue!, statement.taxOn)
+                    ? () => onThr(statement.thrDue!, statement)
                     : undefined
                 }
-                onBonus={can.manage ? () => onBonus(statement.taxOn) : undefined}
+                onBonus={can.manage ? () => onBonus(statement) : undefined}
                 testID={`${testID}.extras`}
               />
             )}
@@ -417,6 +444,7 @@ function MonthSummary({
   const month = monthText(statement.month);
   const figures = monthFigures(statement);
   const paid = monthPayout(statement);
+  const before = commissionBeforeText(statement);
   return (
     <Section
       first
@@ -462,7 +490,9 @@ function MonthSummary({
               })}
             </Text>
           ) : own ? null : (
-            <Text style={styles.status}>{tpay('pay.person.unpaid')}</Text>
+            <Text style={styles.status}>
+              {tpay(monthPayable(statement) ? 'pay.person.unpaid' : 'pay.person.nothingDue')}
+            </Text>
           )}
           <Rows style={styles.parts}>
             <AmountRow
@@ -508,6 +538,11 @@ function MonthSummary({
               />
             )}
           </Rows>
+          {before === null ? null : (
+            <Text style={styles.meta} testID={`${testID}.before`}>
+              {before}
+            </Text>
+          )}
         </>
       )}
     </Section>
@@ -788,31 +823,41 @@ function ServisanSection({
       ) : (
         <Rows testID={`${testID}.lines`}>
           {shown.map((row) => (
-            <View key={row.ticketId} style={styles.historyRow} testID={`${testID}.${row.ticketId}`}>
-              <View style={styles.historyTop}>
-                <Text style={styles.historyLabel}>{deviceText(row.device)}</Text>
-                {row.commission === null ? null : <Amount value={row.commission} />}
-              </View>
-              {row.commission === null ? (
-                <View style={styles.chipRow}>
-                  <Chip label={tpay('pay.person.waitingPrice')} icon="clock" tone="warning" />
-                </View>
-              ) : null}
-              <View style={styles.historyTop}>
-                <Pieces
-                  parts={[
-                    keepCodeWhole(row.ticketNumber),
-                    row.customer,
-                    row.partCost === null
-                      ? null
-                      : tpay('pay.person.profit', {
-                          amount: formatMoney(row.revenue - row.partCost),
-                        }),
-                  ].filter((part) => part !== null)}
-                />
-                <Text style={styles.meta}>{dayText(row.earnedAt)}</Text>
-              </View>
-            </View>
+            <RecordPressRow
+              key={row.ticketId}
+              record={{ kind: REPAIR_DOCUMENT_KIND, id: row.ticketId }}
+              label={row.ticketNumber}
+              style={styles.historyRow}
+              testID={`${testID}.${row.ticketId}`}
+            >
+              {(link) => (
+                <>
+                  <View style={styles.historyTop}>
+                    <Text style={[styles.historyLabel, link]}>{deviceText(row.device)}</Text>
+                    {row.commission === null ? null : <Amount value={row.commission} />}
+                  </View>
+                  {row.commission === null ? (
+                    <View style={styles.chipRow}>
+                      <Chip label={tpay('pay.person.waitingPrice')} icon="clock" tone="warning" />
+                    </View>
+                  ) : null}
+                  <View style={styles.historyTop}>
+                    <Pieces
+                      parts={[
+                        keepCodeWhole(row.ticketNumber),
+                        row.customer,
+                        row.partCost === null
+                          ? null
+                          : tpay('pay.person.profit', {
+                              amount: formatMoney(row.revenue - row.partCost),
+                            }),
+                      ].filter((part) => part !== null)}
+                    />
+                    <Text style={styles.meta}>{dayText(row.earnedAt)}</Text>
+                  </View>
+                </>
+              )}
+            </RecordPressRow>
           ))}
         </Rows>
       )}
@@ -851,33 +896,43 @@ function SalesSection({
     >
       <Rows testID={`${testID}.lines`}>
         {shown.map((row) => (
-          <View key={row.saleId} style={styles.historyRow} testID={`${testID}.${row.saleId}`}>
-            <View style={styles.historyTop}>
-              <Text style={styles.historyLabel}>{keepCodeWhole(row.saleNumber)}</Text>
-              {row.commission === null ? null : <Amount value={row.commission} />}
-            </View>
-            {/* On its own row: beside the number it runs off a phone at a large font. */}
-            {row.commission === null ? (
-              <View style={styles.chipRow}>
-                <Chip label={tpay('pay.person.waitingCost')} icon="clock" tone="warning" />
-              </View>
-            ) : null}
-            <View style={styles.historyTop}>
-              <Pieces
-                parts={
-                  row.goodsCost === null
-                    ? [tpay('pay.person.sold', { amount: formatMoney(row.revenue) })]
-                    : [
-                        tpay('pay.person.sold', { amount: formatMoney(row.revenue) }),
-                        tpay('pay.person.profit', {
-                          amount: formatMoney(row.revenue - row.goodsCost),
-                        }),
-                      ]
-                }
-              />
-              <Text style={styles.meta}>{dayText(row.earnedAt)}</Text>
-            </View>
-          </View>
+          <RecordPressRow
+            key={row.saleId}
+            record={{ kind: SALES_DOCUMENT_KIND, id: row.saleId, at: row.earnedAt }}
+            label={row.saleNumber}
+            style={styles.historyRow}
+            testID={`${testID}.${row.saleId}`}
+          >
+            {(link) => (
+              <>
+                <View style={styles.historyTop}>
+                  <Text style={[styles.historyLabel, link]}>{keepCodeWhole(row.saleNumber)}</Text>
+                  {row.commission === null ? null : <Amount value={row.commission} />}
+                </View>
+                {/* On its own row: beside the number it runs off a phone at a large font. */}
+                {row.commission === null ? (
+                  <View style={styles.chipRow}>
+                    <Chip label={tpay('pay.person.waitingCost')} icon="clock" tone="warning" />
+                  </View>
+                ) : null}
+                <View style={styles.historyTop}>
+                  <Pieces
+                    parts={
+                      row.goodsCost === null
+                        ? [tpay('pay.person.sold', { amount: formatMoney(row.revenue) })]
+                        : [
+                            tpay('pay.person.sold', { amount: formatMoney(row.revenue) }),
+                            tpay('pay.person.profit', {
+                              amount: formatMoney(row.revenue - row.goodsCost),
+                            }),
+                          ]
+                    }
+                  />
+                  <Text style={styles.meta}>{dayText(row.earnedAt)}</Text>
+                </View>
+              </>
+            )}
+          </RecordPressRow>
         ))}
       </Rows>
     </Section>
@@ -927,9 +982,7 @@ function TaxYearSection({
       title={tpay('pay.taxYear.title', { year: statement.month.slice(0, 4) })}
       testID={testID}
     >
-      <Text style={styles.sectionHint}>
-        {tpay(settled ? 'pay.taxYear.final' : 'pay.taxYear.hint')}
-      </Text>
+      <Text style={styles.sectionHint}>{taxYearNote(statement)}</Text>
       <Rows testID={`${testID}.lines`}>
         {taxYearLines(statement.taxYear, statement.ptkp, settled).map((line) => (
           <AmountRow
@@ -990,6 +1043,7 @@ function PayoutsSection({
 const READ_ONLY: PayAbilities = {
   view: true,
   kasbon: false,
+  givesKasbon: false,
   pay: false,
   manage: false,
   bpjs: false,

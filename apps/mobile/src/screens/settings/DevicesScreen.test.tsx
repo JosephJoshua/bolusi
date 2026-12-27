@@ -97,7 +97,7 @@ describe('DevicesScreen', () => {
     press('devices-block-d-ani');
     press('devices-confirm.confirm');
     await flush();
-    expect(textsIn(screen.get('devices-notice'))).toContain(t('auth.devices.failure.offline'));
+    expect(textsIn(screen.get('devices-notice'))).toContain(t('auth.devices.failure.offlineBlock'));
     expect(screen.query('devices-row-d-ani')).not.toBeNull();
   });
 
@@ -122,10 +122,7 @@ describe('DevicesScreen', () => {
         blocked: [],
       }),
     );
-    expect(textsIn(screen.get('devices-alone'))).toEqual([
-      t('auth.devices.empty'),
-      t('auth.devices.emptyBody'),
-    ]);
+    expect(textsIn(screen.get('devices-alone'))).toEqual([t('auth.devices.empty')]);
   });
   test('a browser someone asked for is approved after the owner confirms', async () => {
     const waiting = {

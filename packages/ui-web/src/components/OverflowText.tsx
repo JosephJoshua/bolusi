@@ -5,6 +5,8 @@ import * as RadixTooltip from '@radix-ui/react-tooltip';
 import { clsx } from 'clsx';
 import { useRef, useState, type ReactNode } from 'react';
 
+import { usePortalHost } from './PortalHost.js';
+
 export function OverflowText({
   text,
   lines = 1,
@@ -23,6 +25,7 @@ export function OverflowText({
   readonly className?: string | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
+  const portalHost = usePortalHost();
   const ref = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   return (
@@ -52,7 +55,7 @@ export function OverflowText({
           {children ?? (lines === 1 ? text : holdLastWord(text))}
         </span>
       </RadixTooltip.Trigger>
-      <RadixTooltip.Portal>
+      <RadixTooltip.Portal container={portalHost}>
         <RadixTooltip.Content
           side="top"
           align="start"

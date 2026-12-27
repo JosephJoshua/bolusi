@@ -23,6 +23,13 @@ export const MAX_CLOSED_NOTE = 80;
 export interface StoreClosure extends ClosedDays {
   readonly id: string;
   readonly note: string | null;
+  readonly addedAt: number;
+}
+
+/** Dates that were closed until the store took them away. */
+export interface RemovedClosure extends ClosedDays {
+  readonly addedAt: number;
+  readonly removedAt: number;
 }
 
 /** A week set, from when. */
@@ -31,16 +38,20 @@ export interface StoreWeekSet {
   readonly week: StoreWeek;
 }
 
-/** Everything a store recorded of its hours: every week set, oldest first, and each closure. */
+/** Everything a store recorded of its hours: every week set, oldest first, and each closure, standing or taken away. */
 export interface StoreHoursRecord {
   readonly weeks: readonly StoreWeekSet[];
   readonly closures: readonly StoreClosure[];
+  readonly removed: readonly RemovedClosure[];
 }
 
-export const NO_HOURS_SET: StoreHoursRecord = { weeks: [], closures: [] };
+export const NO_HOURS_SET: StoreHoursRecord = { weeks: [], closures: [], removed: [] };
 
 /** The hours the store keeps now, and from now on. */
-export function currentHours({ weeks, closures }: StoreHoursRecord): StoreHours {
+export function currentHours({
+  weeks,
+  closures,
+}: Pick<StoreHoursRecord, 'weeks' | 'closures'>): StoreHours {
   return { week: weeks.at(-1)?.week ?? DEFAULT_STORE_WEEK, closures };
 }
 
@@ -52,10 +63,31 @@ function weekdayIndex(day: string): number {
 const closedOn = (closures: readonly ClosedDays[], day: string): boolean =>
   closures.some((closed) => closed.fromDay <= day && day <= closed.toDay);
 
+/** The dates recorded already that share a day with these; undefined when none do. */
+export function closedAlready<T extends ClosedDays>(
+  closures: readonly T[],
+  days: ClosedDays,
+): T | undefined {
+  return closures.find((closed) => closed.fromDay <= days.toDay && days.fromDay <= closed.toDay);
+}
+
 /** The hours of the store day `at` falls on; null when the store is closed that day. */
 export function openOn({ week, closures }: StoreHours, at: number): OpenHours | null {
   const day = storeDayOf(at);
   return closedOn(closures, day) ? null : (week[weekdayIndex(day)] ?? null);
+}
+
+/** The furthest ahead an open day is looked for: past the longest closures standing one after another. */
+const OPEN_DAY_SEARCH = 366;
+
+/** The start of the first day the store is open, from the day `at` falls on; that day itself when none is found. */
+export function openDayFrom(hours: StoreHours, at: number): number {
+  const { start } = storeDayBounds(at);
+  for (let n = 0; n < OPEN_DAY_SEARCH; n += 1) {
+    const day = start + n * 24 * HOUR_MS;
+    if (openOn(hours, day) !== null) return day;
+  }
+  return start;
 }
 
 /** Whether the hour that starts at `at` falls within that day's opening hours. */
@@ -70,9 +102,35 @@ export function openForHour(hours: StoreHours, at: number): boolean {
  * Whether the store was closed on a store day, by the week in force at that day's end, so new hours
  * never change what a day before them was.
  */
-export function wasClosed({ weeks, closures }: StoreHoursRecord, day: string): boolean {
+export function wasClosed(
+  { weeks, closures }: Pick<StoreHoursRecord, 'weeks' | 'closures'>,
+  day: string,
+): boolean {
   if (closedOn(closures, day)) return true;
   const { end } = storeDayBounds(Date.parse(`${day}T00:00:00Z`));
   const set = weeks.filter((one) => one.from < end).at(-1);
   return set !== undefined && set.week[weekdayIndex(day)] === null;
+}
+
+/**
+ * Whether the store is closed for the hour that starts at `at`, by the week in force then, so new
+ * hours never change what an hour before them was. With `asOf`, by what was set at that moment.
+ */
+export function closedForHour(
+  { weeks, closures, removed }: StoreHoursRecord,
+  at: number,
+  asOf = Infinity,
+): boolean {
+  return !openForHour(
+    currentHours({
+      weeks: weeks.filter((one) => one.from < at + HOUR_MS && one.from <= asOf),
+      closures: [
+        ...closures.filter((one) => one.addedAt <= asOf),
+        ...removed
+          .filter((one) => one.addedAt <= asOf && one.removedAt > asOf)
+          .map((one) => ({ ...one, id: '', note: null })),
+      ],
+    }),
+    at,
+  );
 }

@@ -108,9 +108,11 @@ test('a message sent as a task shows it while both still wait', () => {
     body: 'Tolong hitung stok.',
     media: [],
     card: null,
+    location: null,
     replyTo: null,
     mentions: [],
     announcement: false,
+    forwardOf: null,
     sentAt: NOW,
   });
   const asked = withChange(sent, {

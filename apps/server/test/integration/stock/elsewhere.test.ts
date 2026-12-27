@@ -155,6 +155,51 @@ test('a part lies still after 90 days with nothing but counts, the same as "Lama
   }
 });
 
+test('what open requests already ask of a store is told, not the answered ones', async () => {
+  const { p, storeA, storeB, cashier, item, ask } = await setup();
+  const lcd = await item('LCD A14');
+  const request = (qty: number, closedAs: string | null) =>
+    h.idb.db
+      .insertInto('inventoryStockRequests')
+      .values({
+        id: uuidv7(T0 + (n += 1)),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        fromStoreId: storeB,
+        linesJson: JSON.stringify([{ itemId: lcd, qty }]),
+        createdAt: String(T0),
+        createdBy: p.ownerUserId,
+        closedAs,
+      })
+      .execute();
+  await request(3, null);
+  await request(2, null);
+  await request(4, 'declined');
+  const { body } = await ask(cashier, [lcd]);
+  const asked = new Map(body.stores.map((store) => [store.id, store.items[0]?.asked]));
+  expect(asked.get(storeB)).toBe(5);
+  expect(asked.get(storeA)).toBe(0);
+});
+
+test('a part only ever counted is idle from its first count, not from the moment it is added', async () => {
+  const { p, storeA, storeB, move, item, ask, cashier } = await setup();
+  const lcd = await item('LCD A14');
+  const day = 86_400_000;
+  h.clock.set(T0 + 100 * day);
+  await move(storeA, lcd, 'counted', 0, T0, { counted: 5 });
+  await move(storeB, lcd, 'counted', 0, T0 + 99 * day, { counted: 5 });
+  const { body } = await ask(cashier, [lcd]);
+  const idle = new Map(body.stores.map((store) => [store.id, store.items[0]?.idle]));
+  expect([idle.get(storeA), idle.get(storeB)]).toEqual([true, false]);
+  for (const storeId of [storeA, storeB]) {
+    const slow = await slowItems(
+      { db: h.idb.db as never, tenantId: p.tenantId, storeId },
+      T0 + 100 * day,
+    );
+    expect(slow.has(lcd)).toBe(idle.get(storeId));
+  }
+});
+
 test('another business’s person, or someone without Barang, reads nothing', async () => {
   const { p, storeA, item, ask } = await setup();
   const lcd = await item('LCD A14');

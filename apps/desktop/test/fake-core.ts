@@ -35,9 +35,13 @@ export class FakeCore {
     // The server's lists a signed-in owner's screens read: none waiting unless a test says so.
     'heldWork.list': () => [],
     'audit.read': () => ({ entries: [], next: null, stores: [], people: [] }),
-    'staff.unsyncedDevices': () => [],
+    'staff.beforeLeaving': () => ({ devices: [], holds: [] }),
+    'staff.workplaces': () => null,
+    'devices.list': () => ({ waiting: [], active: [], blocked: [] }),
     // The business's Gudangs, read where Belanja lists what the store owes them: none.
     'purchasing.gudangs': () => [],
+    // No QRIS method through Xendit, as in a store that uses its own.
+    'money.qris.connections': () => [],
     // Nothing in conflict, and Latihan already put off, so its offer covers no screen.
     'conflicts.query': (_userId, name) => ({
       rows:
@@ -56,52 +60,9 @@ export class FakeCore {
   }
 
   readonly client: Client = {
-    call: <T>(method: string, ...args: readonly unknown[]): Promise<T> => {
-      this.calls.push({ method, args: [...args] });
-      const answer = this.answers[method];
-      if (answer !== undefined) return Promise.resolve(answer(...args) as T);
-      // Repair reads and writes come from the seeded demo; the first argument names the person.
-      if (method === 'repair.query') {
-        return this.demo.query(args[1] as never, args[2] as never) as Promise<T>;
-      }
-      if (method === 'repair.run') {
-        return this.demo.run(args[1] as never, args[2] as never) as Promise<T>;
-      }
-      if (method === 'approvals.query') {
-        return this.demo.approvals.query(args[1] as never, args[2] as never) as Promise<T>;
-      }
-      if (method === 'approvals.run') {
-        return this.demo.approvals.run(args[1] as never, args[2] as never) as Promise<T>;
-      }
-      if (method === 'searchWords.query') {
-        return this.demo.searchWords.query(args[1] as never, args[2] as never) as Promise<T>;
-      }
-      if (method === 'searchWords.run') {
-        return this.demo.searchWords.run(args[1] as never, args[2] as never) as Promise<T>;
-      }
-      // A signed-in owner has an approval PIN unless a test says otherwise.
-      if (method === 'approvalPin.isSet') return Promise.resolve(true as T);
-      if (method === 'repair.technicians') return this.demo.technicians() as Promise<T>;
-      if (method === 'sales.query') {
-        return this.demo.sales!.query(args[1] as never, args[2] as never) as Promise<T>;
-      }
-      if (method === 'sales.run') {
-        return this.demo.sales!.run(args[1] as never, args[2] as never) as Promise<T>;
-      }
-      if (method === 'inventory.query') {
-        return this.demo.inventory!.query(args[1] as never, args[2] as never) as Promise<T>;
-      }
-      if (method === 'money.query') {
-        return this.demo.money.query(args[1] as never, args[2] as never) as Promise<T>;
-      }
-      if (method === 'repair.loadThumbnail') {
-        return this.demo.loadThumbnail(args[1] as never) as Promise<T>;
-      }
-      if (method === 'repair.ticketSyncStatuses') {
-        return this.demo.ticketSyncStatuses(args[1] as string[]) as Promise<T>;
-      }
-      return Promise.resolve(undefined as T);
-    },
+    // Cloned both ways like the port, which throws for a function.
+    call: async <T>(method: string, ...args: readonly unknown[]): Promise<T> =>
+      structuredClone(await this.answer<T>(method, ...structuredClone(args))),
     on: (event: string, listener: (payload: unknown) => void) => {
       const listeners = this.events.get(event) ?? new Set();
       this.events.set(event, listeners);
@@ -110,6 +71,53 @@ export class FakeCore {
     },
     close: () => undefined,
   };
+
+  private answer<T>(method: string, ...args: readonly unknown[]): Promise<T> {
+    this.calls.push({ method, args: [...args] });
+    const answer = this.answers[method];
+    if (answer !== undefined) return Promise.resolve(answer(...args) as T);
+    // Repair reads and writes come from the seeded demo; the first argument names the person.
+    if (method === 'repair.query') {
+      return this.demo.query(args[1] as never, args[2] as never) as Promise<T>;
+    }
+    if (method === 'repair.run') {
+      return this.demo.run(args[1] as never, args[2] as never) as Promise<T>;
+    }
+    if (method === 'approvals.query') {
+      return this.demo.approvals.query(args[1] as never, args[2] as never) as Promise<T>;
+    }
+    if (method === 'approvals.run') {
+      return this.demo.approvals.run(args[1] as never, args[2] as never) as Promise<T>;
+    }
+    if (method === 'searchWords.query') {
+      return this.demo.searchWords.query(args[1] as never, args[2] as never) as Promise<T>;
+    }
+    if (method === 'searchWords.run') {
+      return this.demo.searchWords.run(args[1] as never, args[2] as never) as Promise<T>;
+    }
+    // A signed-in owner has an approval PIN unless a test says otherwise.
+    if (method === 'approvalPin.isSet') return Promise.resolve(true as T);
+    if (method === 'repair.technicians') return this.demo.technicians() as Promise<T>;
+    if (method === 'sales.query') {
+      return this.demo.sales!.query(args[1] as never, args[2] as never) as Promise<T>;
+    }
+    if (method === 'sales.run') {
+      return this.demo.sales!.run(args[1] as never, args[2] as never) as Promise<T>;
+    }
+    if (method === 'inventory.query') {
+      return this.demo.inventory!.query(args[1] as never, args[2] as never) as Promise<T>;
+    }
+    if (method === 'money.query') {
+      return this.demo.money.query(args[1] as never, args[2] as never) as Promise<T>;
+    }
+    if (method === 'repair.loadThumbnail') {
+      return this.demo.loadThumbnail(args[1] as never) as Promise<T>;
+    }
+    if (method === 'repair.ticketSyncStatuses') {
+      return this.demo.ticketSyncStatuses(args[1] as string[]) as Promise<T>;
+    }
+    return Promise.resolve(undefined as T);
+  }
 
   set(next: Partial<CoreState>): void {
     this.state = { ...this.state, ...next };
@@ -148,6 +156,7 @@ export function session(over: Partial<SessionView> = {}): SessionView {
     pinRows: {},
     locked: false,
     lockReason: null,
+    removedName: null,
     workspace: null,
     deviceDrafts: null,
     canUnlock: true,

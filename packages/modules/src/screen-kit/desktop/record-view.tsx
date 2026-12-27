@@ -79,7 +79,8 @@ export function RecordPane<Move>({
           page === undefined ? (
             <StatePanel
               icon={SearchX}
-              title={t('core.errors.ENTITY_NOT_FOUND')}
+              title={t('core.notYetHere.title')}
+              hint={t('core.notYetHere.hint')}
               action={<Button label={t('core.action.close')} onClick={onClose} />}
               testId={`${testId}.missing`}
             />
@@ -363,7 +364,13 @@ function Block<Move>({
           {() => null}
         </QueryPanel>
       ) : block.kind === 'history' ? (
-        <Timeline entries={block.events} testId={`${testId}.timeline`} />
+        <Timeline
+          entries={block.events.map(({ open, ...event }) => ({
+            ...event,
+            ...(open === undefined ? {} : { onPress: () => drawing.onMove(open) }),
+          }))}
+          testId={`${testId}.timeline`}
+        />
       ) : block.kind === 'details' ? (
         block.details.length === 0 ? (
           <p className="text-body text-text-muted">{block.empty}</p>

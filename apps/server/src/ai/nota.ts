@@ -4,9 +4,23 @@
 // learned; nothing here touches stock or money. The server then does the arithmetic itself, so a
 // line whose quantity and price do not make its amount, or lines that do not make the total, are
 // marked for the person to check before anything is saved.
-import { notaAdjustRp, NotaReading, type ReadNotaRes } from '@bolusi/schemas';
+import { NOTA_MAX_RP, notaAdjustRp, NotaReading, type ReadNotaRes } from '@bolusi/schemas';
 
 import type { AiRequest } from './gateway.js';
+import {
+  LEGIBLE_RULE,
+  LEGIBLE_SCHEMA,
+  allUsed,
+  asReading,
+  isLegible,
+  replyFields,
+  replyLines,
+  textOf,
+  textOrNull,
+  topOf,
+  wholeOrNull,
+  dayOrNull,
+} from './paper-reply.js';
 import type { AiPart } from './providers.js';
 
 /**
@@ -20,12 +34,16 @@ const SYSTEM = `You read photos of supplier invoices ("nota") from phone-part su
 Copy what is printed or handwritten. Never guess, correct, translate or expand anything.
 
 Rules:
+${LEGIBLE_RULE}
 - One entry in "lines" per item line, top to bottom. "text" is the item exactly as written,
   abbreviations and typos kept (for example "lcd ip 11 inc hitam").
 - Amounts are whole rupiah. In Indonesian notation "." groups thousands: "1.250.000" is 1250000.
   "rb" or "k" means thousand: "125rb" is 125000. Never include "Rp".
 - "qty" is the count of pieces, "unitRp" the price of one piece, "lineRp" the line's amount.
   Use null for any number that is not on the paper or that you cannot read.
+- "unit" is the unit written with the count, wherever it stands on the line or in a column of its
+  own, as written: "pcs", "bh", "lsn", "dus", "pak", "box". "2 lsn" is qty 2, unit "lsn": never
+  multiply it out. Use null when no unit is written.
 - "sure" is false when any part of the line is blurred, cut off, crossed out or ambiguous.
 - "top" is where the middle of the line's text sits down the photo, in thousandths of the photo's
   height: 0 at the top edge, 1000 at the bottom edge, for example 420. Use null if you cannot tell.
@@ -45,8 +63,18 @@ Rules:
 const SCHEMA: Record<string, unknown> = {
   type: 'object',
   additionalProperties: false,
-  required: ['supplier', 'number', 'date', 'lines', 'totalRp', 'discountRp', 'shippingRp'],
+  required: [
+    'legible',
+    'supplier',
+    'number',
+    'date',
+    'lines',
+    'totalRp',
+    'discountRp',
+    'shippingRp',
+  ],
   properties: {
+    legible: LEGIBLE_SCHEMA,
     supplier: { type: ['string', 'null'] },
     number: { type: ['string', 'null'] },
     date: { type: ['string', 'null'], description: 'YYYY-MM-DD' },
@@ -58,10 +86,11 @@ const SCHEMA: Record<string, unknown> = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['text', 'qty', 'unitRp', 'lineRp', 'sure', 'top'],
+        required: ['text', 'qty', 'unit', 'unitRp', 'lineRp', 'sure', 'top'],
         properties: {
           text: { type: 'string' },
           qty: { type: ['integer', 'null'] },
+          unit: { type: ['string', 'null'] },
           unitRp: { type: ['integer', 'null'] },
           lineRp: { type: ['integer', 'null'] },
           sure: { type: 'boolean' },
@@ -86,19 +115,42 @@ export function notaRequest(
   };
 }
 
+/** The most item lines one page is read into. */
+const MAX_LINES = 200;
+const rupiah = (value: unknown): number | null => wholeOrNull(value, 0, NOTA_MAX_RP);
+
 export function parseNota(text: string): NotaReading {
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw new Error('the reply is not JSON');
-  }
-  const parsed = NotaReading.safeParse(json);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    throw new Error(`${issue?.path.join('.') ?? 'reply'}: ${issue?.message ?? 'does not fit'}`);
-  }
-  return parsed.data;
+  const reply = replyFields(text);
+  const legible = isLegible(reply);
+  const discount = reply['discountRp'];
+  return asReading(NotaReading, {
+    supplier: textOrNull(reply['supplier'], 200),
+    number: textOrNull(reply['number'], 100),
+    date: dayOrNull(reply['date']),
+    totalRp: rupiah(reply['totalRp']),
+    // Printed as "-50.000" on many notas: how much is taken off is the same.
+    discountRp: rupiah(typeof discount === 'number' ? Math.abs(discount) : null),
+    shippingRp: rupiah(reply['shippingRp']),
+    lines: replyLines(reply, MAX_LINES).flatMap((line) => {
+      const numbers = {
+        qty: wholeOrNull(line['qty'], 1, 100_000),
+        unitRp: rupiah(line['unitRp']),
+        lineRp: rupiah(line['lineRp']),
+      };
+      const said = textOf(line['text'], 200);
+      // A line with an amount but no words still counts toward the total.
+      if (said === '' && Object.values(numbers).every((one) => one === null)) return [];
+      return [
+        {
+          text: said === '' ? '?' : said,
+          ...numbers,
+          unit: textOrNull(line['unit'], 30),
+          sure: legible && line['sure'] === true && said !== '' && allUsed(line, numbers),
+          top: topOf(line['top']),
+        },
+      ];
+    }),
+  });
 }
 
 /** The server's own arithmetic over a reading. */

@@ -7,7 +7,7 @@ import type { StoreWeek } from '@bolusi/schemas';
 
 import { REPAIR_OP, REPAIR_STORE_CLOSURE_ENTITY, REPAIR_STORE_HOURS_ENTITY } from './constants.js';
 import { storeClosureAddedPayload, storeHoursChangedPayload } from './operations.js';
-import { currentHours } from './store-hours.js';
+import { closedAlready, currentHours } from './store-hours.js';
 import { storeHoursQuery } from './store-hours.queries.js';
 
 export const setStoreHoursInput = storeHoursChangedPayload;
@@ -50,12 +50,20 @@ export async function setStoreHoursHandler(
 
 export const addStoreClosureInput = storeClosureAddedPayload;
 
-export function addStoreClosureHandler(
+export async function addStoreClosureHandler(
   input: z.output<typeof addStoreClosureInput>,
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ closureId: string }>> {
+  const { closures } = (await ctx.query(storeHoursQuery, {})).rows[0]!;
+  if (closedAlready(closures, input) !== undefined) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      { field: 'fromDay', issue: 'closed already' },
+      'the store is already closed on a day of these',
+    );
+  }
   const closureId = ctx.newId();
-  return Promise.resolve({
+  return {
     ops: [
       ctx.op({
         type: REPAIR_OP.storeClosureAdded,
@@ -65,7 +73,7 @@ export function addStoreClosureHandler(
       }),
     ],
     result: { closureId },
-  });
+  };
 }
 
 export const cancelStoreClosureInput = z.object({ closureId: z.string().min(1) }).strict();

@@ -69,7 +69,7 @@ export function DevicesPanel({
         setBusy(false);
         setNotice({
           tone: reason === 'offline' ? 'warning' : 'danger',
-          text: devicesFailureMessage(reason),
+          text: devicesFailureMessage(reason, 'block'),
         });
       },
     );
@@ -169,7 +169,6 @@ export function DevicesPanel({
             <StatePanel
               icon={MonitorSmartphone}
               title={t('auth.devices.empty')}
-              hint={t('auth.devices.emptyBody')}
               testId="desktop.settings.devices.alone"
             />
           ) : null}

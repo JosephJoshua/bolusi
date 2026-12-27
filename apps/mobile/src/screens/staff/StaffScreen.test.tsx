@@ -9,12 +9,18 @@ import {
   type StaffRole,
 } from '@bolusi/core';
 import { t } from '@bolusi/i18n';
+import { registerRepairCatalog } from '@bolusi/modules/repair';
+import enRepair from '@bolusi/modules/repair/i18n/en.json' with { type: 'json' };
+import idRepair from '@bolusi/modules/repair/i18n/id.json' with { type: 'json' };
 import { act } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 
 import { fire, isUnwired, render, textsIn } from '../../../../../packages/ui/test/render.js';
 
 import { StaffScreen, type StaffScreenProps } from './StaffScreen.js';
+
+// What someone still holds is said in the servisan's words, as the app registers them.
+registerRepairCatalog({ id: idRepair, en: enRepair });
 
 const ROLES: StaffRole[] = [
   {
@@ -133,6 +139,30 @@ describe('the list', () => {
     expect(isUnwired(screen.get(`staff-member-${ME.id}`))).toBe(true);
     expect(isUnwired(screen.get(`staff-member-${PEER.id}`))).toBe(true);
     expect(isUnwired(screen.get(`staff-member-${BUDI.id}`))).toBe(false);
+  });
+
+  test('someone who works at another store too is only looked at, and the page says who can', async () => {
+    const both = person('u-both', 'Rina', {
+      elsewhere: { stores: ['Toko Dua'], managers: ['u-two'] },
+    });
+    const { screen, press } = setup({}, [ME, both]);
+    await flush();
+    press('staff-member-u-both');
+    expect(screen.query('staff-edit-form')).toBeNull();
+    expect(textsIn(screen.get('staff-read-only-page'))).toContain(
+      t('auth.staff.alsoAt', { name: 'Rina', stores: 'Toko Dua' }),
+    );
+
+    // An owner of both stores, and the main owner, change them as anyone else.
+    for (const actor of [
+      { userId: 'u-two', tenantAdmin: false },
+      { userId: ME.id, tenantAdmin: true },
+    ]) {
+      const theirs = setup({ actor }, [ME, both]);
+      await flush();
+      theirs.press('staff-member-u-both');
+      expect(theirs.screen.query('staff-edit-form')).not.toBeNull();
+    }
   });
 
   test('a main owner can open another owner, still not themselves', async () => {
@@ -299,15 +329,18 @@ describe('an active person', () => {
 
   test('the confirm names a store device that has not synced since, asked about THAT person', async () => {
     const lastContactAt = new Date(2026, 11, 9, 8, 12).getTime();
-    const unsyncedDevices = vi.fn(() =>
-      Promise.resolve([{ id: 'd-pc', name: 'Komputer kasir', lastContactAt }]),
+    const beforeLeaving = vi.fn(() =>
+      Promise.resolve({
+        devices: [{ id: 'd-pc', storeId: 's-1', name: 'Komputer kasir', lastContactAt }],
+        holds: [],
+      }),
     );
-    const { screen, props, press } = setup({ unsyncedDevices });
+    const { screen, props, press } = setup({ beforeLeaving });
     await flush();
     press(`staff-member-${BUDI.id}`);
     press('staff-deactivate');
     await flush();
-    expect(unsyncedDevices).toHaveBeenCalledExactlyOnceWith(BUDI.id);
+    expect(beforeLeaving).toHaveBeenCalledExactlyOnceWith(BUDI.id);
     const message = textsIn(screen.get('staff-deactivate-confirm')).join(' ');
     expect(message).toContain('Komputer kasir belum disinkronkan sejak');
     expect(message).toContain(t('auth.staff.deactivateBody'));
@@ -317,9 +350,101 @@ describe('an active person', () => {
     expect(props.onSetActive).toHaveBeenCalledExactlyOnceWith(BUDI.id, false);
   });
 
+  describe('with two stores', () => {
+    const workplaces = () =>
+      Promise.resolve({
+        homeStoreId: 's-1',
+        stores: [
+          { id: 's-1', name: 'Toko Sorong' },
+          { id: 's-2', name: 'Toko Manokwari' },
+        ],
+        people: [
+          { id: BUDI.id, name: BUDI.name, roleIds: ['r-cashier'], storeIds: ['s-1'] },
+          { id: 'u-far', name: 'Melki', roleIds: ['r-tech'], storeIds: ['s-2'] },
+        ],
+      });
+
+    test('moving someone asks first, and tells what they still hold here', async () => {
+      const holds = vi.fn(() => Promise.resolve({ servisan: 2, kasbon: 0, handedCash: 0 }));
+      let members = [ME, BUDI];
+      const { screen, props, press } = setup({
+        workplaces,
+        holds,
+        load: () => Promise.resolve({ roles: ROLES, members }),
+        onUpdate: vi.fn(() => {
+          // They are no longer this store's once the server took it.
+          members = [ME];
+          return Promise.resolve();
+        }),
+      });
+      await flush();
+      press(`staff-member-${BUDI.id}`);
+      press('staff-place-s-1');
+      press('staff-edit-form-save');
+      expect(textsIn(screen.get('staff-place-problem')).join(' ')).toBe(
+        t('auth.staff.problem.placeMissing'),
+      );
+      press('staff-place-s-2');
+      press('staff-edit-form-save');
+      await flush();
+      expect(textsIn(screen.get('staff-move-confirm')).join(' ')).toContain('2 servisannya');
+      expect(props.onUpdate).not.toHaveBeenCalled();
+      press('staff-move-confirm.confirm');
+      await flush();
+      expect(props.onUpdate).toHaveBeenCalledExactlyOnceWith(BUDI.id, { storeIds: ['s-2'] });
+      expect(textsIn(screen.get('staff-notice')).join(' ')).toContain(
+        t('auth.staff.moved', { name: BUDI.name, stores: 'Toko Manokwari' }),
+      );
+    });
+
+    test('taking someone here from their old store says what they hold there', async () => {
+      const { screen, press } = setup({
+        workplaces,
+        beforeLeaving: () =>
+          Promise.resolve({
+            devices: [],
+            holds: [
+              { storeId: 's-1', storeName: 'Toko Sorong', servisan: 9, kasbon: 0, handedCash: 0 },
+              {
+                storeId: 's-2',
+                storeName: 'Toko Manokwari',
+                servisan: 4,
+                kasbon: 150_000,
+                handedCash: 75_000,
+              },
+            ],
+          }),
+      });
+      await flush();
+      press('staff-add');
+      press('staff-elsewhere');
+      press('staff-elsewhere-u-far');
+      press('staff-place-s-2');
+      press('staff-edit-form-save');
+      await flush();
+      const message = textsIn(screen.get('staff-move-confirm')).join(' ');
+      expect(message).toContain('Di Toko Manokwari: 4 servisannya');
+      expect(message).toContain('150.000 belum lunas');
+      expect(message).toContain('75.000 yang disetor ke pemilik belum dikonfirmasi');
+      expect(message).not.toContain('9 servisannya');
+    });
+
+    test('working at both takes no confirm; someone of the other store is picked, not added', async () => {
+      const { props, press } = setup({ workplaces });
+      await flush();
+      press('staff-add');
+      press('staff-elsewhere');
+      press('staff-elsewhere-u-far');
+      press('staff-edit-form-save');
+      await flush();
+      expect(props.onUpdate).toHaveBeenCalledExactlyOnceWith('u-far', { storeIds: ['s-2', 's-1'] });
+      expect(props.onCreate).not.toHaveBeenCalled();
+    });
+  });
+
   test('with no unsynced device, or no answer, the confirm says only the consequence', async () => {
     const { screen, press } = setup({
-      unsyncedDevices: vi.fn(() => Promise.reject(new StaffAdminError('offline'))),
+      beforeLeaving: vi.fn(() => Promise.reject(new StaffAdminError('offline'))),
     });
     await flush();
     press(`staff-member-${BUDI.id}`);
@@ -327,7 +452,7 @@ describe('an active person', () => {
     await flush();
     const message = textsIn(screen.get('staff-deactivate-confirm')).join(' ');
     expect(message).toContain(t('auth.staff.deactivateBody'));
-    expect(message).not.toContain('belum disinkronkan');
+    expect(message).not.toContain('belum disinkronkan sejak');
   });
 
   test('the server refusing a change shows why and stays on the page', async () => {
@@ -351,6 +476,58 @@ describe('an active person', () => {
     press(`staff-member-${NOPIN.id}`);
     press('staff-edit-make-pin');
     expect(props.onMakePin).toHaveBeenCalledExactlyOnceWith(NOPIN.id);
+  });
+});
+
+describe('leaving the form for another page with changes not saved', () => {
+  const web = {
+    read: () => Promise.resolve(null),
+    set: () => Promise.resolve(),
+    clear: () => Promise.resolve(),
+  };
+
+  test('“Buat PIN” asks first: staying keeps what was typed, leaving goes there', async () => {
+    const { screen, press, type, props } = setup();
+    await flush();
+    press(`staff-member-${NOPIN.id}`);
+    type('staff-edit-form-name.field', 'Dewi Baru');
+    press('staff-edit-make-pin');
+    expect(props.onMakePin).not.toHaveBeenCalled();
+    press('staff-edit-form-discard.cancel');
+    expect(screen.get('staff-edit-form-name.field').props['value']).toBe('Dewi Baru');
+    press('staff-edit-make-pin');
+    press('staff-edit-form-discard.confirm');
+    expect(props.onMakePin).toHaveBeenCalledWith(NOPIN.id);
+  });
+
+  test('“Akses web” asks first after a change of role', async () => {
+    const { screen, press } = setup({ webLogin: web });
+    await flush();
+    press(`staff-member-${BUDI.id}`);
+    await flush();
+    press('staff-edit-form-role-technician');
+    press('staff-edit-web');
+    expect(screen.query('staff-edit-form')).not.toBeNull();
+    press('staff-edit-form-discard.confirm');
+    expect(screen.query('staff-edit-form')).toBeNull();
+  });
+
+  test('“Sudah bekerja di toko lain?” asks first once a name is typed', async () => {
+    const stores = [
+      { id: 's-1', name: 'Toko Satu' },
+      { id: 's-2', name: 'Toko Dua' },
+    ];
+    const people = [{ id: 'u-far', name: 'Melki', roleIds: ['r-tech'], storeIds: ['s-2'] }];
+    const { screen, press, type } = setup({
+      workplaces: () => Promise.resolve({ homeStoreId: 's-1', stores, people }),
+    });
+    await flush();
+    press('staff-add');
+    type('staff-add-form-name.field', 'Yuli');
+    press('staff-elsewhere');
+    expect(screen.query('staff-add-form')).not.toBeNull();
+    press('staff-add-form-discard.confirm');
+    expect(screen.query('staff-elsewhere-u-far')).not.toBeNull();
   });
 });
 

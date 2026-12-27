@@ -17,7 +17,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
-import { navButton, openPlace, toBoard } from './sidebar.js';
+import { navButton, openPlace, toBoard, openFoundItem } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
@@ -114,11 +114,7 @@ for (const [width, height] of [
     await page.getByTestId('inventory.desk.filter.owner').click();
     await page.getByTestId('inventory.desk.filter.owner.list').getByText('Semua').click();
     await page.keyboard.press('Escape');
-    await page.getByTestId('inventory.desk.search').fill('IC power');
-    await table
-      .getByRole('row', { name: /IC power Redmi Note 12/ })
-      .first()
-      .click();
+    await openFoundItem(page, 'IC power', /IC power Redmi Note 12/);
     await expect(page.getByTestId('inventory.desk.part.consignment')).toContainText(
       'Barang milik toko',
     );
@@ -177,7 +173,7 @@ for (const [width, height] of [
       '1970',
     );
     // The toast of the step before is gone: it never covers the dialog.
-    await expect(page.getByText('Barang yang diambil kembali sudah dicatat.')).toHaveCount(0);
+    await expect(page.getByText('Pengambilan barang dicatat.')).toHaveCount(0);
     await expect(page.getByTestId('purchasing.desk.consignment.report.back')).toHaveText('Kembali');
     await check(`statement-${size}`);
     // Another start: picked on the month, never typed.

@@ -11,16 +11,18 @@ import { shopBarcode } from './barcode-label.js';
 import { valueKey, type CategoryField, type FieldValues } from './categories.js';
 import {
   INVENTORY_CATEGORY_ENTITY,
+  FAR_TIMES,
   INVENTORY_COST_ENTITY,
   INVENTORY_MOVEMENT_ENTITY,
   INVENTORY_ITEM_ENTITY,
   INVENTORY_MINIMUM_ENTITY,
+  INVENTORY_OP,
   TAG_FACET,
   type MovementKind,
   type RusakCause,
   type StockPlace,
 } from './constants.js';
-import { compactModel } from '../shared/model-key.js';
+import { storedModelKey } from '../shared/model-key.js';
 import type { InventoryDatabase } from './schema.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 
@@ -290,7 +292,7 @@ async function writeFits(
         tenantId: op.tenantId,
         brand: fit.brand,
         model: fit.model,
-        modelKey: compactModel(fit.brand, fit.model),
+        modelKey: storedModelKey(fit.brand, fit.model),
       })),
     )
     .execute();
@@ -543,17 +545,18 @@ export const stockReceivedApplier: Applier = async (db, op) => {
   });
 };
 
-/** A voided delivery's or arrival's parts back out of stock, filed under the same source. */
+/** A voided receipt's parts back out of where they came into, filed under the same source. */
 export const receiptReversedApplier: Applier = async (db, op) => {
   const payload = payloadOf<{
     itemId: string;
     qty: number;
+    place?: 'rusak';
     source: { kind: string; id: string; label: string };
   }>(op);
   await insertMovement(db, op, {
     itemId: payload.itemId,
     kind: 'reversed',
-    place: 'stock',
+    place: payload.place ?? 'stock',
     qty: -payload.qty,
     counted: null,
     use: payload.source,
@@ -567,8 +570,18 @@ export const stockCostedApplier: Applier = async (db, op) => {
   // It keeps the price it replaced, and who gave it, so the owner sees a bill's price that replaced
   // one typed at receiving.
   // One statement: an owner's phone folds a year of these after every sign-in.
+  // A Modal awal has no earlier delivery to stand beside, so one far from what it replaced keeps
+  // that older price through the next fixes: a small one does not make a zero too many look right.
+  const now = sql.ref('inventoryCosts.unitCost');
+  const older = sql.ref('inventoryCosts.replacedCost');
+  const far =
+    op.type === INVENTORY_OP.openingCostSet
+      ? sql`${older} > 0 AND (${now} >= ${older} * ${sql.lit(FAR_TIMES)} OR ${now} * ${sql.lit(FAR_TIMES)} <= ${older})`
+      : sql`1 = 0`;
   const kept = (column: 'unitCost' | 'userId') =>
-    sql<never>`CASE WHEN ${sql.ref('inventoryCosts.unitCost')} = ${sql.ref('excluded.unitCost')}
+    sql<never>`CASE WHEN ${far}
+      THEN ${sql.ref(column === 'unitCost' ? 'inventoryCosts.replacedCost' : 'inventoryCosts.replacedBy')}
+      WHEN ${now} = ${sql.ref('excluded.unitCost')}
       THEN NULL ELSE ${sql.ref(`inventoryCosts.${column}`)} END`;
   await db
     .insertInto('inventoryCosts')
@@ -607,12 +620,13 @@ export const stockSentApplier: Applier = async (db, op) => {
     itemId: string;
     qty: number;
     sink: { kind: string; id: string; label: string };
+    place?: 'rusak';
   }>(op);
   // Where the parts went is filed where a use is, as a receipt's source is.
   await insertMovement(db, op, {
     itemId: payload.itemId,
     kind: 'sent',
-    place: 'stock',
+    place: payload.place ?? 'stock',
     qty: -payload.qty,
     counted: null,
     use: payload.sink,

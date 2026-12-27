@@ -14,10 +14,14 @@ import { zMsEpoch, zUuid } from '@bolusi/schemas';
 
 import { stockHere } from '../inventory/queries.js';
 import { serviceItemIds } from '../inventory/service-items.js';
+import type { MoneyDatabase } from '../money/schema.js';
 import { deviceCode } from '../shared/device-code.js';
+import { highestRefusedCounter } from '../shared/refused-numbers.js';
+import { customerRecords, underKept } from '../shared/same-customer.js';
 import { userNames } from '../shared/user-names.js';
-import { QUOTE_NUMBER_PREFIX, SALES_PERMISSION } from './constants.js';
-import { zSalePakets, type SalePaket } from './paket.js';
+import { QUOTE_NUMBER_PREFIX, SALES_OP, SALES_PERMISSION } from './constants.js';
+import { paketsWithItems, zSalePakets, type SalePaketWithItems } from './paket.js';
+import { depositsOf } from './queries.js';
 import type { SalesDatabase } from './schema.js';
 
 type Qctx = QueryContext<SalesDatabase>;
@@ -32,6 +36,11 @@ export function quoteHolds(
   now: number,
 ): boolean {
   return quote.cancelledAt === null && now <= quote.validUntil;
+}
+
+/** "Sisa pembayaran": what is still to pay on it once its DP is counted, which may be more than it. */
+export function quoteLeft(quote: { readonly total: number; readonly downPaid: number }): number {
+  return Math.max(0, quote.total - quote.downPaid);
 }
 
 export interface QuoteRow {
@@ -53,6 +62,12 @@ export interface QuoteRow {
   /** The first standing sale made from it; null while none. */
   readonly saleId: string | null;
   readonly saleNumber: string | null;
+  /**
+   * The DP waiting on it: what the buyer paid ahead for it and still has as Titipan, their older
+   * quotes counted first. 0 once it is
+   * sold or withdrawn, when what is left is plain Titipan.
+   */
+  readonly downPaid: number;
   readonly status: QuoteStatus;
 }
 
@@ -104,6 +119,70 @@ async function salesOf(
   return first;
 }
 
+/**
+ * What of a buyer's Titipan (`left`) stands on each of their open quotes as its DP: at most what was
+ * paid on it, the oldest first, so no rupiah stands on two.
+ */
+export function shareDownPaid(
+  paid: readonly { readonly quoteId: string; readonly paid: number }[],
+  left: number,
+): Map<string, number> {
+  const shares = new Map<string, number>();
+  let rest = left;
+  for (const quote of paid) {
+    const share = Math.min(quote.paid, rest);
+    shares.set(quote.quoteId, share);
+    rest -= share;
+  }
+  return shares;
+}
+
+/**
+ * The DP standing on each quote not sold or withdrawn: its payments not cancelled in Kas since, out
+ * of what its buyer still has as Titipan, under all their records (it may have paid for something
+ * else, and is shared with their other open quotes: `shareDownPaid`).
+ */
+async function downPaidOn(
+  qctx: Qctx,
+  heads: readonly QuoteHead[],
+): Promise<ReadonlyMap<string, number>> {
+  if (heads.length === 0) return new Map();
+  const storeId = qctx.storeId ?? '';
+  const records = await customerRecords(qctx.db, storeId);
+  const buyers = [...new Set(heads.flatMap((head) => records.all(head.customerId)))];
+  const paid = await (qctx.db as unknown as Kysely<SalesDatabase & MoneyDatabase>)
+    .selectFrom('salesQuoteDownPayments as dp')
+    .innerJoin('moneyEntries as e', 'e.id', 'dp.entryId')
+    .innerJoin('salesQuotes as q', 'q.id', 'dp.quoteId')
+    .select(['dp.quoteId', 'q.customerId', sql<number | string>`SUM(e.amount)`.as('paid')])
+    .where('dp.tenantId', '=', qctx.tenantId)
+    .where('q.storeId', '=', storeId)
+    .where('q.customerId', 'in', buyers)
+    .where('q.cancelledAt', 'is', null)
+    .where('e.voidedAt', 'is', null)
+    .groupBy(['dp.quoteId', 'q.customerId', 'q.writtenAt'])
+    .orderBy('q.writtenAt')
+    .orderBy('dp.quoteId')
+    .execute();
+  if (paid.length === 0) return new Map();
+  const sold = await salesOf(
+    qctx,
+    paid.map((row) => row.quoteId),
+  );
+  const left = underKept(await depositsOf(qctx, storeId, buyers), records);
+  const open = paid
+    .filter((row) => !sold.has(row.quoteId))
+    .map((row) => ({ ...row, buyer: records.kept(row.customerId), paid: Number(row.paid) }));
+  return new Map(
+    [...new Set(open.map((row) => row.buyer))].flatMap((buyer) => [
+      ...shareDownPaid(
+        open.filter((row) => row.buyer === buyer),
+        left.get(buyer) ?? 0,
+      ),
+    ]),
+  );
+}
+
 async function quoteRows(
   qctx: Qctx,
   heads: readonly QuoteHead[],
@@ -111,7 +190,7 @@ async function quoteRows(
 ): Promise<QuoteRow[]> {
   if (heads.length === 0) return [];
   const ids = heads.map((head) => head.id);
-  const [customers, pieces, sold, people] = await Promise.all([
+  const [customers, pieces, sold, downPaid, people] = await Promise.all([
     qctx.db
       .selectFrom('repairCustomers')
       .select(['id', 'name', 'phone'])
@@ -126,6 +205,7 @@ async function quoteRows(
       .groupBy('quoteId')
       .execute(),
     salesOf(qctx, ids),
+    downPaidOn(qctx, heads),
     userNames(
       qctx.db,
       heads.map((head) => head.writtenBy),
@@ -155,6 +235,7 @@ async function quoteRows(
       writtenByName: people.get(head.writtenBy) ?? null,
       saleId: sale?.id ?? null,
       ...times,
+      downPaid: downPaid.get(head.id) ?? 0,
       status: quoteStatus(times, now),
     };
   });
@@ -210,7 +291,8 @@ export interface QuoteDetail extends QuoteRow {
   readonly lines: readonly QuoteLineRow[];
   readonly discount: number;
   readonly discountReason: string | null;
-  readonly pakets: readonly SalePaket[];
+  /** Its pakets as they stood when it was written, whose prices a sale from it keeps. */
+  readonly pakets: readonly SalePaketWithItems[];
   readonly note: string | null;
   /** 'pickup' or 'delivery' as the buyer asked; null when not said. */
   readonly delivery: 'pickup' | 'delivery' | null;
@@ -283,7 +365,13 @@ async function quoteHandler(
         })),
         discount: Number(head.discount),
         discountReason: head.discountReason,
-        pakets: pakets.success ? pakets.data : [],
+        pakets: await paketsWithItems(
+          qctx.db,
+          qctx.tenantId,
+          pakets.success ? pakets.data : [],
+          Number(head.writtenAt),
+          lines.map((line) => ({ itemId: line.itemId, unitPrice: Number(line.unitPrice) })),
+        ),
         note: head.note,
         delivery: head.delivery === 'pickup' || head.delivery === 'delivery' ? head.delivery : null,
         cancelReason: head.cancelReason,
@@ -321,7 +409,13 @@ async function nextQuoteNumberHandler(
     .where('storeId', '=', qctx.storeId ?? '')
     .where(sql<string>`substr(quote_number, 1, 6)`, '=', prefix)
     .executeTakeFirst();
-  const highest = Number(row?.counter ?? 0);
+  const refused = await highestRefusedCounter(
+    qctx.db,
+    [SALES_OP.quoteWritten],
+    'quoteNumber',
+    prefix,
+  );
+  const highest = Math.max(Number(row?.counter ?? 0), refused);
   return {
     rows: [{ quoteNumber: `${prefix}${String(highest + 1).padStart(4, '0')}` }],
     nextCursor: null,

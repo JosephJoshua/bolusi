@@ -194,7 +194,17 @@ export function phonesForName(fits: readonly PhoneFit[]): string {
     .join('/');
 }
 
-/** An item's name by its category's format: each `{Label}` replaced by what that field holds. */
+/** What a token leaves when its field is empty: taken out with the separator that led to it. */
+const EMPTY = '\u0000';
+const SEPARATOR = '[-–—/|,+]';
+const EMPTY_AFTER_SEPARATOR = new RegExp(`\\s*${SEPARATOR}\\s*${EMPTY}`, 'gu');
+const EMPTY_AT_START = new RegExp(`^(?:\\s*${EMPTY}\\s*(?:${SEPARATOR}\\s)?)+`, 'u');
+const EMPTY_IN_BRACKETS = new RegExp(`\\(\\s*${EMPTY}\\s*\\)`, 'gu');
+
+/**
+ * An item's name by its category's format: each `{Label}` replaced by what that field holds. An
+ * empty field takes its separator along, so `{HP} - {Warna}` without a colour ends at the phone.
+ */
 export function formatItemName(
   category: Pick<CategoryShape, 'fields' | 'nameFormat'>,
   values: FieldValues,
@@ -204,12 +214,147 @@ export function formatItemName(
   return category.nameFormat
     .replace(TOKEN, (_, label: string) => {
       const field = byLabel.get(labelKey(label));
-      if (field === undefined) return '';
-      if (field.kind === 'phones') return phonesForName(fits);
-      return (values[field.id] ?? []).join(' ');
+      if (field === undefined) return EMPTY;
+      const said =
+        field.kind === 'phones' ? phonesForName(fits) : (values[field.id] ?? []).join(' ');
+      return said === '' ? EMPTY : said;
     })
+    .replace(EMPTY_IN_BRACKETS, '')
+    .replace(EMPTY_AT_START, '')
+    .replace(EMPTY_AFTER_SEPARATOR, '')
+    .replaceAll(EMPTY, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Whether the format tells this item from the category's others: one of the fields it names holds
+ * something. A format of words alone ("Charger") would name every item the same.
+ */
+export function formatNamesItem(
+  category: Pick<CategoryShape, 'fields' | 'nameFormat'>,
+  values: FieldValues,
+  fits: readonly PhoneFit[],
+): boolean {
+  const named = new Set(formatTokens(category.nameFormat).map(labelKey));
+  return category.fields.some(
+    (field) =>
+      named.has(labelKey(field.label)) &&
+      (field.kind === 'phones' ? fits.length > 0 : (values[field.id] ?? []).length > 0),
+  );
+}
+
+/**
+ * Whether the format can name a product apart from its options: it names a field other than the
+ * stocked one. Without one ("Aksesoris {Varian}") the product's name is typed.
+ */
+export function formatNamesProducts(
+  category: Pick<CategoryShape, 'fields' | 'nameFormat'>,
+): boolean {
+  const named = new Set(formatTokens(category.nameFormat).map(labelKey));
+  return category.fields.some(
+    (field) => field.stocked !== true && named.has(labelKey(field.label)),
+  );
+}
+
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+
+/** Where `value` last stands in `name` as words of its own ("Red" is not in "Redmi"), or -1. */
+function lastWordAt(name: string, value: string): number {
+  if (value === '') return -1;
+  const joins = (a: string | undefined, b: string | undefined): boolean =>
+    a !== undefined && b !== undefined && LETTER_OR_DIGIT.test(a) && LETTER_OR_DIGIT.test(b);
+  for (let at = name.lastIndexOf(value); at >= 0; at = name.lastIndexOf(value, at - 1)) {
+    const end = at + value.length;
+    if (!joins(name[at - 1], value[0]) && !joins(value[value.length - 1], name[end])) return at;
+    if (at === 0) break;
+  }
+  return -1;
+}
+
+/** A product's name: an option's name without its value (the colour), however it was written. */
+export function withoutValue(name: string, value: string): string {
+  const at = lastWordAt(name.toLowerCase(), value.toLowerCase());
+  if (at < 0) return name;
+  const rest = `${name.slice(0, at)} ${name.slice(at + value.length)}`.replace(/\s+/g, ' ').trim();
+  return rest === '' ? name : rest;
+}
+
+/** An option's name from its product's typed name: the value goes after it, once. */
+export function optionName(product: string, value: string): string {
+  return valueKey(withoutValue(product, value)) === valueKey(product)
+    ? `${product} ${value}`.trim()
+    : product;
+}
+
+/** An item as a product groups it: its name without its option's value; null when it has none. */
+export function optionBase(
+  category: Pick<CategoryShape, 'fields' | 'nameFormat'>,
+  item: { readonly name: string; readonly nameAuto: boolean; readonly values: FieldValues },
+  fits: readonly PhoneFit[],
+): string | null {
+  const field = stockedField(category);
+  const value = field === null ? undefined : item.values[field.id]?.[0];
+  if (field === null || value === undefined) return null;
+  const rest = Object.fromEntries(Object.entries(item.values).filter(([id]) => id !== field.id));
+  return valueKey(
+    item.nameAuto ? formatItemName(category, rest, fits) : withoutValue(item.name, value),
+  );
+}
+
+/** An item as `productJoiner` reads it. */
+interface OptionItem {
+  readonly name: string;
+  readonly nameAuto: boolean;
+  readonly values: FieldValues;
+}
+
+/**
+ * Which product each item added to a category belongs to: the one whose options share its name
+ * (`optionBase`) and every other value, also one the name leaves out (Ori and KW), or a new one.
+ * Null for an item that is no option, and for one whose value that product already has.
+ */
+export function productJoiner(
+  category: Pick<CategoryShape, 'fields' | 'nameFormat'>,
+  listed: readonly (OptionItem & {
+    readonly models: readonly PhoneFit[];
+    readonly archived: boolean;
+    readonly productId: string | null;
+  })[],
+  newId: () => string,
+): (item: OptionItem, fits: readonly PhoneFit[]) => string | null {
+  const field = stockedField(category);
+  /** By the name its options share. */
+  const products = new Map<string, string>();
+  /** The values each product has, by its id, also of an option named otherwise since. */
+  const taken = new Map<string, Set<string>>();
+  const valueOf = (item: OptionItem): string => valueKey(item.values[field?.id ?? '']?.[0] ?? '');
+  /** The name options share, with every other value they must have alike (Ori or KW). */
+  const productKey = (item: OptionItem, base: string): string =>
+    JSON.stringify([
+      base,
+      ...category.fields
+        .filter((one) => one.id !== field?.id && one.kind !== 'phones')
+        .map((one) => (item.values[one.id] ?? []).map(valueKey).filter(Boolean).sort()),
+    ]);
+  for (const item of listed) {
+    if (item.archived || item.productId === null) continue;
+    const values = taken.get(item.productId) ?? new Set<string>();
+    taken.set(item.productId, values.add(valueOf(item)));
+    const base = optionBase(category, item, item.models);
+    if (base !== null && base !== '') products.set(productKey(item, base), item.productId);
+  }
+  return (item, fits) => {
+    const base = optionBase(category, item, fits);
+    if (base === null || base === '') return null;
+    const key = productKey(item, base);
+    const productId = products.get(key) ?? newId();
+    products.set(key, productId);
+    const values = taken.get(productId) ?? new Set<string>();
+    if (values.has(valueOf(item))) return null;
+    taken.set(productId, values.add(valueOf(item)));
+    return productId;
+  };
 }
 
 /** Only the fields the category has, each once, blanks dropped; a one-value field keeps one. */
@@ -251,4 +396,13 @@ export function parseFields(json: string): CategoryField[] {
 
 export function parseValues(json: string): FieldValues {
   return JSON.parse(json) as FieldValues;
+}
+
+/** Whether a category's new fields drop the one stocked per value, or stock another in its place. */
+export function losesStockedField(
+  was: readonly CategoryField[],
+  fields: readonly CategoryField[],
+): boolean {
+  const field = stockedField({ fields: was });
+  return field !== null && stockedField({ fields })?.id !== field.id;
 }

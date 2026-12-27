@@ -26,6 +26,7 @@ import type { ItemCostRow, ItemRow } from '../src/inventory/queries.js';
 import type { SupplierConsignmentRow } from '../src/purchasing/consignment/queries.js';
 import { whatsAppLink } from '../src/shared/whatsapp.js';
 import { statementMessage } from '../src/purchasing/consignment-message.js';
+import { consignmentSoldLine } from '../src/purchasing/consignment-page.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import { consignmentBalance, storeBalances } from '../src/purchasing/payments/balances.js';
 import { judgedStore } from './support/judged-store.js';
@@ -437,7 +438,7 @@ async function statement(
   h: RepairHarness,
   supplierId: string,
   userId = h.ownerId,
-  since: 'lastPayment' | 'start' | number = 'lastPayment',
+  since: 'lastPayment' | 'unpaid' | 'start' | number = 'lastPayment',
 ): Promise<SupplierConsignmentRow> {
   return (await h.purchasingQuery('supplierConsignment', { supplierId, since }, userId))
     .rows[0] as SupplierConsignmentRow;
@@ -1031,11 +1032,13 @@ describe('who reads what', () => {
       {
         itemId,
         name: 'Kabel data Type-C',
+        theirs: true,
         onHand: 6,
         rusak: 0,
         received: 10,
         takenBack: 1,
         gone: null,
+        missing: null,
         amount: null,
         payout: null,
       },
@@ -1116,6 +1119,32 @@ describe('who reads what', () => {
     );
   });
 
+  test('after a part payment, the pieces behind what is owed stay on the supplier’s page', async () => {
+    const h = await harness(37);
+    const { supplierId, itemId } = await shop(h);
+    const pay = (amount: number) =>
+      h.purchasing(
+        'paySupplier',
+        { supplierId, billId: null, amount, source: 'owner', consignment: true },
+        h.ownerId,
+      );
+    const page = async () => {
+      const { items, money } = await statement(h, supplierId, h.ownerId, 'unpaid');
+      return { gone: items[0]!.gone, missing: items[0]!.missing, owed: money!.owed };
+    };
+    await sell(h, itemId, 1);
+    await pay(15_000);
+    expect(await page()).toEqual({ gone: 0, missing: 0, owed: 0 });
+    await sell(h, itemId, 2);
+    await h.runInventory(
+      'countStock',
+      { counts: [{ itemId, counted: 6 }], note: 'Hilang' },
+      h.storeOwnerId,
+    );
+    await pay(20_000);
+    expect(await page()).toEqual({ gone: 3, missing: 1, owed: 25_000 });
+  });
+
   test('the Barang list marks Titip jual, filters to it, and keeps it out of what is ordered', async () => {
     const h = await harness(53);
     const { supplierId, itemId } = await shop(h, 2);
@@ -1136,6 +1165,83 @@ describe('who reads what', () => {
     const names = (await h.queryInventory('consignors', {}, h.cashierId)).rows;
     expect(names).toEqual([{ id: supplierId, name: 'Toko Abadi', archived: false }]);
     expect((await h.queryInventory('consignors', {}, h.technicianId)).rows).toEqual([]);
+  });
+});
+
+describe('what a supplier’s page claims', () => {
+  test('stock the store owns of a former Titip jual item is not the supplier’s', async () => {
+    const h = await harness(56);
+    const { supplierId, itemId } = await shop(h, 2);
+    await sell(h, itemId, 2);
+    await consign(h, itemId, null);
+    await h.runInventory('countStock', { counts: [{ itemId, counted: 4 }] }, h.storeOwnerId);
+    const [past] = (await statement(h, supplierId)).items;
+    expect(past).toMatchObject({ theirs: false, onHand: 0, rusak: 0, gone: 2, amount: 30_000 });
+    // Nothing of it left in the statement: off their page.
+    await h.purchasing(
+      'paySupplier',
+      { supplierId, billId: null, amount: 30_000, source: 'owner', consignment: true },
+      h.ownerId,
+    );
+    expect((await statement(h, supplierId)).items).toEqual([]);
+  });
+
+  test('a piece a customer brings back after the store paid leaves the store ahead', async () => {
+    const h = await harness(57);
+    const { supplierId, itemId } = await shop(h, 10);
+    const { saleId } = await sell(h, itemId, 2);
+    await h.purchasing(
+      'paySupplier',
+      { supplierId, billId: null, amount: 30_000, source: 'owner', consignment: true },
+      h.ownerId,
+    );
+    await h.sales(
+      'returnSale',
+      { saleId, reason: 'Tidak jadi', lines: [{ itemId, qty: 1, damaged: false }] },
+      h.ownerId,
+    );
+    const page = await statement(h, supplierId);
+    expect(page.items[0]).toMatchObject({ gone: -1, amount: -15_000, onHand: 9 });
+    expect(page.money).toMatchObject({ period: -15_000, carried: 0, owed: 0, ahead: 15_000 });
+  });
+
+  test('its payments are listed for whoever reads the money, and one paid wrong is cancelled', async () => {
+    const h = await harness(58);
+    const { supplierId, itemId } = await shop(h, 10);
+    await sell(h, itemId, 2);
+    const pays = (amount: number, consignment: boolean) =>
+      h.purchasing(
+        'paySupplier',
+        { supplierId, billId: null, amount, source: 'owner', consignment },
+        h.ownerId,
+      ) as Promise<{ paymentId: string }>;
+    const { paymentId } = await pays(300_000, true);
+    // Money that pays bills is not Titip jual's.
+    await pays(50_000, false);
+    expect((await statement(h, supplierId)).payments).toMatchObject([
+      { id: paymentId, amount: 300_000, consignment: true, voidedAt: null, drawerSettled: false },
+    ]);
+    expect((await statement(h, supplierId, h.cashierId)).payments).toEqual([]);
+    await h.purchasing('voidSupplierPayment', { paymentId, reason: 'Salah ketik' }, h.ownerId);
+    const after = await statement(h, supplierId);
+    expect(after.payments).toMatchObject([{ id: paymentId, voidReason: 'Salah ketik' }]);
+    expect(after.money).toMatchObject({ owed: 30_000, ahead: 0 });
+  });
+
+  test('whoever is owed for Titip jual is listed beside the bills until paid, for cost readers', async () => {
+    const h = await harness(59);
+    const { supplierId, itemId } = await shop(h, 10);
+    const debts = async (userId = h.ownerId) =>
+      (await h.purchasingQuery('consignmentDebts', {}, userId)).rows;
+    expect(await debts()).toEqual([]);
+    await sell(h, itemId, 2);
+    expect(await debts()).toEqual([{ supplierId, supplierName: 'Toko Abadi', owed: 30_000 }]);
+    await h.purchasing(
+      'paySupplier',
+      { supplierId, billId: null, amount: 30_000, source: 'owner', consignment: true },
+      h.ownerId,
+    );
+    expect(await debts()).toEqual([]);
   });
 });
 
@@ -1208,39 +1314,46 @@ describe('Kirim laporan', () => {
       {
         itemId: 'a',
         name: 'Kabel data Type-C',
+        theirs: true,
         onHand: 14,
         rusak: 0,
         received: 20,
         takenBack: 0,
         gone: 6,
+        missing: 0,
         amount: 90_000,
         payout: 15_000,
       },
       {
         itemId: 'b',
         name: 'Earphone Robot RE10',
+        theirs: true,
         onHand: 5,
         rusak: 1,
         received: 0,
         takenBack: 2,
         // Two went at Rp 20.000 and one at Rp 22.000.
         gone: 3,
+        missing: 0,
         amount: 62_000,
         payout: 22_000,
       },
       {
         itemId: 'c',
         name: 'Holder HP motor',
+        theirs: true,
         onHand: 6,
         rusak: 0,
         received: 6,
         takenBack: 0,
         gone: 0,
+        missing: 0,
         amount: 0,
         payout: 18_000,
       },
     ],
     visits: [],
+    payments: [],
     since: Date.UTC(2026, 11, 1, 3),
     lastPaidAt: Date.UTC(2026, 11, 1, 3),
     money: {
@@ -1284,12 +1397,24 @@ describe('Kirim laporan', () => {
       'Belum ada yang terjual',
       'Sisa di toko 6',
       '',
-      'Total terjual: Rp 152.000',
+      'Total: Rp 152.000',
       'Sisa sebelumnya: Rp 18.000',
       'Belum dibayar: Rp 170.000',
       '',
       'Terima kasih.',
     ]);
+  });
+
+  test('pieces missing at the store are said as lost, not sold', () => {
+    const line = (gone: number, missing: number, amount: number) => {
+      const items = [{ ...statement.items[0]!, gone, missing, amount }];
+      const text = statementMessage({ ...input, statement: { ...statement, items } });
+      return text.replace(/\u00A0/g, ' ').split('\n')[5];
+    };
+    expect(line(6, 2, 90_000)).toBe('Terjual 4, hilang 2 = Rp 90.000');
+    expect(line(2, 2, 30_000)).toBe('Hilang 2 x Rp 15.000 = Rp 30.000');
+    const sold = consignmentSoldLine({ ...statement.items[0]!, gone: 6, missing: 2 });
+    expect(sold?.label.replace(/\u00A0/g, ' ')).toBe('Terjual 4, hilang 2');
   });
 
   const moneyLines = (money: NonNullable<SupplierConsignmentRow['money']>, since: number | null) =>
@@ -1322,17 +1447,46 @@ describe('Kirim laporan', () => {
         },
         null,
       ),
-    ).toEqual([
-      'Total terjual: Rp 152.000',
-      'Sudah dibayar: Rp 100.000',
-      'Belum dibayar: Rp 52.000',
-    ]);
+    ).toEqual(['Total: Rp 152.000', 'Sudah dibayar: Rp 100.000', 'Belum dibayar: Rp 52.000']);
     expect(
       moneyLines(
         { total: 152_000, paid: 152_000, owed: 0, ahead: 0, period: 152_000, carried: -152_000 },
         null,
       ).slice(-2),
     ).toEqual(['Sudah dibayar: Rp 152.000', 'Lunas.']);
+  });
+
+  test('a customer return in the period, and money paid beyond it, still add up', () => {
+    // Paid 90.000 in full; then one piece came back: the store is 15.000 ahead.
+    const cameBack = statementMessage({
+      ...input,
+      statement: {
+        ...statement,
+        items: [{ ...statement.items[0]!, gone: -1, amount: -15_000 }],
+        money: { total: 75_000, paid: 90_000, owed: 0, ahead: 15_000, period: -15_000, carried: 0 },
+      },
+    }).replace(/\u00A0/g, ' ');
+    expect(cameBack).toContain('Dikembalikan pelanggan 1 = Rp 15.000');
+    expect(cameBack).not.toContain('Terjual -1');
+    expect(cameBack.split('\n').slice(-4, -2)).toEqual([
+      'Dikembalikan pelanggan: Rp 15.000',
+      'Lebih bayar: Rp 15.000',
+    ]);
+    expect(
+      moneyLines(
+        { total: 60_000, paid: 100_000, owed: 0, ahead: 40_000, period: 60_000, carried: -100_000 },
+        null,
+      ),
+    ).toEqual(['Total: Rp 60.000', 'Sudah dibayar: Rp 100.000', 'Lebih bayar: Rp 40.000']);
+  });
+
+  test('says nothing of the shelf for an item that is no longer their Titip jual', () => {
+    const text = statementMessage({
+      ...input,
+      statement: { ...statement, items: [{ ...statement.items[0]!, theirs: false, onHand: 0 }] },
+    });
+    expect(text).toContain('Terjual');
+    expect(text).not.toContain('Sisa di toko');
   });
 
   test('opens WhatsApp on the supplier’s number, or nothing without one', () => {

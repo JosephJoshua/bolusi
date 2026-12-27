@@ -1,7 +1,13 @@
 // Perkiraan uang over HTTP (reports/ahead.ts): what each module knows of money to come and go lands on
 // its day, only whoever keeps the books reads it, and the settings are the whole business's.
 import { NO_EXTRAS, payModule, payoutFigures } from '@bolusi/modules/pay';
-import type { AheadRes, AheadSettings, AheadSpendReq, AheadSpendRes } from '@bolusi/schemas';
+import {
+  storeDayOf,
+  type AheadRes,
+  type AheadSettings,
+  type AheadSpendReq,
+  type AheadSpendRes,
+} from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { uuidv7 } from '../../../src/uuidv7.js';
@@ -447,6 +453,7 @@ test("December's pay still to come early in January is what Bayar gaji pays, its
     storeId: storeA,
     userId: p.ownerUserId,
     hasPermission: () => true,
+    limitOf: () => null,
     rolesHeld: () => [],
   };
   const read = async (month: string) => {
@@ -471,6 +478,14 @@ test("December's pay still to come early in January is what Bayar gaji pays, its
   expect(coming.map(({ dueOn, amount }) => [dueOn, amount])).toEqual([
     ['2026-12-31', december],
     ['2027-01-31', next],
+  ]);
+  // Looked at before December ends, January is held back as January all the same.
+  h.clock.set(Date.parse('2026-12-29T03:00:00Z'));
+  expect((await shop.set(p.ownerUserId, { payday: 28, safe: null })).status).toBe(200);
+  const early = (await shop.ahead()).body.coming.filter((one) => one.kind === 'salary');
+  expect(early.map(({ dueOn, amount }) => [dueOn, amount])).toEqual([
+    ['2026-12-28', december],
+    ['2027-01-28', next],
   ]);
 });
 
@@ -611,8 +626,9 @@ test('spending that would leave too little is warned of, for owners only', async
 
 test('what an outside technician is still owed is due now, less what was paid', async () => {
   const shop = await setup();
-  const { tenantId, storeA, id, p } = shop;
+  const { tenantId, storeA, id, p, moved } = shop;
   await usualWeeks(shop, storeA, 300_000, 100_000);
+  const usually = (await shop.ahead()).body.week;
   const ticketId = id();
   await h.idb.db
     .insertInto('repairTickets')
@@ -681,4 +697,256 @@ test('what an outside technician is still owed is due now, less what was paid', 
       storeId: storeA,
     },
   ]);
+
+  // Paid last week, it was known ahead: no part of what a usual week costs.
+  const paid = await moved(storeA, NOW - 7 * DAY, -3_000_000, 'expense');
+  await h.idb.db
+    .insertInto('moneyEntries')
+    .values({
+      id: paid,
+      tenantId,
+      storeId: storeA,
+      kind: 'cash_moved',
+      subKind: 'expense',
+      amount: '3000000',
+      relatedEntryId: jobId,
+      createdAt: String(NOW - 7 * DAY),
+      createdBy: p.ownerUserId,
+    })
+    .execute();
+  expect((await shop.ahead()).body.week).toEqual(usually);
+});
+
+test('what one store owes another for a repair leaves that store, not the business', async () => {
+  const shop = await setup();
+  const { tenantId, storeA, storeB, id, p } = shop;
+  const ticket = async (storeId: string) => {
+    const ticketId = id();
+    await h.idb.db
+      .insertInto('repairTickets')
+      .values({
+        id: ticketId,
+        tenantId,
+        storeId,
+        ticketNumber: `K-${ticketId.slice(-5)}`,
+        customerId: id(),
+        deviceBrand: 'Samsung',
+        deviceModel: 'A55',
+        deviceColor: 'Hitam',
+        complaint: 'IC',
+        intakeNotes: '',
+        checklistJson: '[]',
+        peripheralsJson: '[]',
+        location: 'returned',
+        outcome: 'repaired',
+        quoteTotal: '0',
+        createdAt: String(NOW - DAY),
+        createdBy: p.ownerUserId,
+        updatedAt: String(NOW - DAY),
+      })
+      .execute();
+    return ticketId;
+  };
+  const [asked, done] = [await ticket(storeA), await ticket(storeB)];
+  const storeJobId = id();
+  await h.idb.db
+    .insertInto('repairStoreJobs')
+    .values({
+      id: storeJobId,
+      tenantId,
+      storeId: storeA,
+      toStoreId: storeB,
+      ticketId: asked,
+      takenTicketId: done,
+      price: '350000',
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('repairOutsideJobs')
+    .values({
+      id: id(),
+      tenantId,
+      storeId: storeA,
+      ticketId: asked,
+      technician: 'Sentani',
+      backBy: p.ownerUserId,
+      backAt: String(NOW - DAY),
+      price: '350000',
+      storeJobId,
+    })
+    .execute();
+  const line = {
+    tenantId,
+    storeId: storeB,
+    entryId: id(),
+    at: String(NOW - DAY),
+    documentId: done,
+    documentKind: 'repair_ticket',
+  };
+  await h.idb.db
+    .insertInto('moneyLines')
+    .values([
+      { ...line, id: id(), account: 'receivable', debit: '350000', credit: '0' },
+      { ...line, id: id(), account: 'service_revenue', debit: '0', credit: '350000' },
+    ])
+    .execute();
+
+  const together = (await shop.ahead()).body;
+  expect(together.coming).toEqual([]);
+  expect(together.owing).toEqual({ amount: 0, count: 0 });
+  // Each store by itself still pays, and is still owed.
+  expect((await shop.ahead(undefined, storeA)).body.coming).toMatchObject([
+    { kind: 'outside', amount: 350_000, name: 'Sentani' },
+  ]);
+  expect((await shop.ahead(undefined, storeB)).body.owing).toEqual({ amount: 350_000, count: 1 });
+});
+
+test("a loan's instalments land on their days, and paying one is no usual cost", async () => {
+  const shop = await setup();
+  const { tenantId, storeA, id, p } = shop;
+  await usualWeeks(shop, storeA, 300_000, 100_000);
+  const usually = (await shop.ahead()).body.week;
+  const loan = id();
+  const entry = (fields: { id: string; kind: string; amount: string; at: number }) => ({
+    id: fields.id,
+    kind: fields.kind,
+    amount: fields.amount,
+    tenantId,
+    storeId: storeA,
+    account: 'owner_capital',
+    createdAt: String(fields.at),
+    createdBy: p.ownerUserId,
+  });
+  const lines = (entryId: string, at: number, paid: number, other: string) =>
+    [
+      { account: 'loan_payable', debit: String(paid), credit: '0' },
+      { account: other, debit: '0', credit: String(paid) },
+    ].map((line) => ({
+      id: id(),
+      tenantId,
+      storeId: storeA,
+      entryId,
+      at: String(at),
+      ...line,
+      ...(line.account === 'loan_payable' ? { documentKind: 'loan', documentId: loan } : {}),
+    }));
+  const taken = NOW - 90 * DAY;
+  await h.idb.db
+    .insertInto('moneyOwnerEntries')
+    .values({
+      ...entry({ id: loan, kind: 'loan_received', amount: '10000000', at: taken }),
+      name: 'KUR BRI',
+      dueDay: 5,
+      installment: '1200000',
+      dueFrom: '2026-11-01',
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('moneyOwnerLines')
+    .values(
+      lines(loan, taken, 10_000_000, 'opening_balance').map((line) => ({
+        ...line,
+        debit: line.credit,
+        credit: line.debit,
+      })),
+    )
+    .execute();
+  // November's is the last one paid: December's is late.
+  const paidAt = NOW - 48 * DAY;
+  const paid = id();
+  await h.idb.db
+    .insertInto('moneyOwnerEntries')
+    .values({
+      ...entry({ id: paid, kind: 'loan_paid', amount: '1200000', at: paidAt }),
+      loanId: loan,
+      interest: '0',
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('moneyOwnerLines')
+    .values(lines(paid, paidAt, 1_200_000, 'cash'))
+    .execute();
+
+  const { body } = await shop.ahead();
+  expect(body.week).toEqual(usually);
+  const line = { kind: 'loan', amount: 1_200_000, name: 'KUR BRI', count: 1, storeId: storeA };
+  expect(body.coming).toEqual([
+    { ...line, dueOn: '2026-12-05' },
+    { ...line, dueOn: '2027-01-05' },
+  ]);
+  expect(body.days[0]).toMatchObject({ out: 1_200_000 });
+});
+
+test('one record written down late does not make a new store old enough to look ahead', async () => {
+  const shop = await setup();
+  const late = async (table: 'moneyEntries' | 'moneyOwnerEntries') => {
+    const at = NOW - 70 * DAY;
+    const entryId = await shop.moved(shop.storeA, at, -50_000, 'expense');
+    await h.idb.db
+      .insertInto(table)
+      .values({
+        id: entryId,
+        tenantId: shop.tenantId,
+        storeId: shop.storeA,
+        kind: 'cash_out',
+        account: 'cash',
+        amount: '50000',
+        createdAt: String(at),
+        createdBy: shop.p.ownerUserId,
+        recordedAt: String(NOW),
+      } as never)
+      .execute();
+  };
+  await shop.moved(shop.storeA, NOW - 2 * DAY, 100_000, 'service_revenue');
+  const before = (await shop.ahead()).body;
+  await late('moneyEntries');
+  await late('moneyOwnerEntries');
+  expect(before.ready).toBe(false);
+  expect((await shop.ahead()).body).toMatchObject({ ready: false, weeks: before.weeks });
+});
+
+test('PPh final still to pay is counted on its day, for the whole business alone', async () => {
+  const shop = await setup();
+  const { tenantId, storeA, storeB, by, id } = shop;
+  // Rp 1.000.000 a day at one store: November is Rp 30 juta, and December counts so far.
+  await usualWeeks(shop, storeA, 1_000_000, 200_000);
+  await usualWeeks(shop, storeB, 1_000, 1_000);
+  await h.idb.db
+    .insertInto('taxSettings')
+    .values({
+      tenantId,
+      form: 'personalPt',
+      pkp: false,
+      finalUntil: null,
+      updatedAt: String(NOW),
+      updatedBy: shop.p.ownerUserId,
+    })
+    .execute();
+  const taxes = async (storeId?: string) =>
+    (await shop.ahead(undefined, storeId)).body.coming.filter((one) => one.kind === 'tax');
+  const today = storeDayOf(NOW);
+  const soFar = Math.floor(((Number(today.slice(8)) - 1) * 1_001_000 * 5) / 1000);
+  const november = { kind: 'tax', name: null, count: 1, storeId: null, amount: 150_150 };
+  const december = { ...november, amount: soFar, dueOn: '2027-01-15' };
+  expect(await taxes()).toEqual([{ ...november, dueOn: '2026-12-15' }, december]);
+  // One store alone does not pay the business's tax.
+  expect(await taxes(storeA)).toEqual([]);
+
+  // Paid for November at either store: only December's is left.
+  const { createdAt, createdBy } = by(NOW - DAY);
+  await h.idb.db
+    .insertInto('moneyOwnerEntries')
+    .values({
+      id: id(),
+      tenantId,
+      storeId: storeB,
+      kind: 'tax_paid',
+      account: 'owner_capital',
+      amount: '150150',
+      taxMonth: '2026-11',
+      createdAt,
+      createdBy,
+    })
+    .execute();
+  expect(await taxes()).toEqual([december]);
 });

@@ -31,6 +31,7 @@ import { PLATFORM_ENTITY, PLATFORM_OP } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { appendSystemOp, type AppendSystemOpDeps, type SystemSigner } from '../oplog/system-op.js';
+import type { Standing } from '../oplog/types.js';
 
 /**
  * Op type → its declared conflict rule (01 §8.1), and the reverse index Rule 1 needs.
@@ -106,18 +107,36 @@ export interface InvariantCheck {
    */
   readonly late?: true;
   /**
-   * Its flag also locks something until an owner looked (a refund after a cancel), so it is the one
-   * the op carries even when its rule let it stand for another reason.
+   * Its flag also locks something until an owner looked (a refund after a cancel) or says the graver
+   * thing (money given back twice), so it is the one the op carries even when its rule let it stand
+   * for another reason.
    */
   readonly locks?: true;
   /**
+   * One flag waits per record, however many ops of one push trip the check. `fires` sees those of
+   * earlier pushes; the ones found in this push are written only after all its ops are looked at.
+   */
+  readonly onePerRecord?: true;
+  /**
    * The record the flag is about, when that is not the op's own entity (a part taken, flagged on
-   * its servisan). Asked only after `fires`.
+   * its servisan). Asked only after `fires`. `authors` names who may not mark it checked, when that
+   * is not the op's author: the record it is about is someone else's.
    */
   entity?(
     db: TenantDb,
     op: SignedOperation,
-  ): Promise<{ readonly entityType: string; readonly entityId: string }>;
+  ): Promise<{
+    readonly entityType: string;
+    readonly entityId: string;
+    readonly authors?: readonly string[];
+  }>;
+  /**
+   * The earlier change its record names beside this one, so an op that already carries a flag of its
+   * own can raise this one too (one record per pair). It is a change of the same store that whoever
+   * reads this one reads as well: a device drops a record naming a change it does not hold. Null
+   * names this op alone.
+   */
+  after?(db: TenantDb, op: SignedOperation): Promise<string | null>;
 }
 
 /**
@@ -226,7 +245,7 @@ export async function detectConflicts(
   deps: ConflictDetectionDeps,
   tenantId: string,
   accepted: readonly SignedOperation[],
-  stands: ReadonlyMap<string, string> = new Map(),
+  stands: ReadonlyMap<string, Standing> = new Map(),
 ): Promise<DetectConflictsResult> {
   const pairs = await collectPairs(db, deps, accepted, stands);
   if (pairs.length === 0) return { ops: [], surfaced: [] };
@@ -249,6 +268,7 @@ export async function detectConflicts(
       systemDevicePublicKey: system.systemDevicePublicKey,
       sign: system.sign,
       storeId: pair.storeId,
+      otherStoreId: null,
       type: PLATFORM_OP.conflictDetected,
       entityType: PLATFORM_ENTITY.conflict,
       entityId: deps.newId(),
@@ -315,7 +335,7 @@ async function collectPairs(
   db: TenantDb,
   deps: ConflictDetectionDeps,
   accepted: readonly SignedOperation[],
-  stands: ReadonlyMap<string, string>,
+  stands: ReadonlyMap<string, Standing>,
 ): Promise<DetectedPair[]> {
   const pairs: DetectedPair[] = [];
   const seen = new Set<string>();
@@ -364,19 +384,17 @@ async function collectPairs(
     }
 
     // ── An op its rule let stand, its device not having heard of what makes it wrong ────────────
-    // Before the invariant checks: one op carries one flag, and why it is wrong says more than what
-    // it broke (a month paid twice also pays its commission twice).
+    // One op carries one flag. Why it is wrong says more than what it broke (a month paid twice
+    // also pays its commission twice), so that comes before the invariant checks; that a record it
+    // names is not here says less than any of them, so that comes after.
     const standing = stands.get(op.id);
-    if (
-      standing !== undefined &&
-      !(await locksUntilChecked(db, deps.invariantChecks, op)) &&
-      !(await alreadyRecorded(db, op.id, op.id))
-    ) {
+    const flagStanding = async (refusal: string): Promise<void> => {
+      if (await alreadyRecorded(db, op.id, op.id)) return;
       seen.add(pairKey(op.id, op.id));
       pairs.push({
         opAId: op.id,
         opBId: op.id,
-        conflictKey: standing,
+        conflictKey: refusal,
         severity: 'significant',
         entityType: op.entityType,
         entityId: op.entityId,
@@ -384,6 +402,9 @@ async function collectPairs(
         authors: [op.userId],
         deviceSyncedAt: await deviceSyncedBefore(db, op.deviceId),
       });
+    };
+    if (standing?.lacks === false && !(await locksUntilChecked(db, deps.invariantChecks, op))) {
+      await flagStanding(standing.refusal);
     }
 
     // ── Rule 2 — registered invariant checks (bespoke) ────────────────────────────────────────
@@ -396,26 +417,46 @@ async function collectPairs(
       // here, broke this invariant". Pairing it with the archive op would be a guess about WHICH
       // archive (there may be several) and would make the pair's meaning "these two collided",
       // which is Rule 1's claim, not Rule 2's.
-      const key = pairKey(op.id, op.id);
+      const earlier = (await check.after?.(db, op)) ?? op.id;
+      const key = pairKey(earlier, op.id);
       if (seen.has(key)) continue;
       seen.add(key);
-      if (await alreadyRecorded(db, op.id, op.id)) continue;
-      const about =
+      if (await alreadyRecorded(db, earlier, op.id)) continue;
+      const about: Awaited<ReturnType<NonNullable<InvariantCheck['entity']>>> =
         check.entity === undefined
           ? { entityType: op.entityType, entityId: op.entityId }
           : await check.entity(db, op);
+      const { conflictKey } = check;
+      const same =
+        check.onePerRecord === true
+          ? pairs.findIndex(
+              (pair) => pair.conflictKey === conflictKey && pair.entityId === about.entityId,
+            )
+          : -1;
+      if (same >= 0) {
+        // The latest author's work is what stands, so they never check it themselves. A pair holds
+        // two authors at most.
+        const kept = pairs[same]!;
+        const authors = [...new Set([...kept.authors.filter((id) => id !== op.userId), op.userId])];
+        pairs[same] = { ...kept, authors: authors.slice(-2) };
+        continue;
+      }
 
       pairs.push({
-        opAId: op.id,
+        opAId: earlier,
         opBId: op.id,
         conflictKey: check.conflictKey,
         severity: check.severity,
         entityType: about.entityType,
         entityId: about.entityId,
         storeId: op.storeId,
-        authors: [op.userId],
+        authors: about.authors ?? [op.userId],
         deviceSyncedAt: check.late === true ? await deviceSyncedBefore(db, op.deviceId) : null,
       });
+    }
+
+    if (standing?.lacks === true && !seen.has(pairKey(op.id, op.id))) {
+      await flagStanding(standing.refusal);
     }
   }
 

@@ -66,6 +66,11 @@ export const MONEY_OP = {
   /** An owner settles a counted difference, so the drawer's book matches the cash again. */
   cashAdjusted: 'money.cash_adjusted',
   /**
+   * The cash a drawer already held when the store started on Bolusi, recorded with the drawer's
+   * very first count while its book is still empty (rules.ts `drawerOpenedRule`).
+   */
+  drawerOpened: 'money.drawer_opened',
+  /**
    * A card machine settled at closing ("Settlement EDC"): the total its slip prints, with the slip's
    * photo. No money moves; it covers the machine's card payments since its settlement before.
    */
@@ -145,6 +150,8 @@ export const MONEY_OP = {
   bookRecorded: 'money.book_recorded',
   /** That entry cancelled, as a mistake. */
   bookVoided: 'money.book_voided',
+  /** A loan's monthly instalment and the day it is due, or neither any more (loan-due.ts). */
+  loanDueSet: 'money.loan_due_set',
   /** What the bank keeps of a store's own QRIS or card machine, from a day on ("Biaya bank"). */
   feeRateSet: 'money.fee_rate_set',
   /** The same for a method shared by stores. */
@@ -155,6 +162,7 @@ export const MONEY_OP = {
   bankCashTaken: 'money.bank_cash_taken',
   /** The same into another bank account: into the owners' book. */
   bankMoved: 'money.bank_moved',
+  ownerMoneyMoved: 'money.owner_money_moved',
   /** What the bank took for such a move. */
   bankCharged: 'money.bank_charged',
   /** A move between accounts, or a charge, cancelled as a mistake. */
@@ -180,6 +188,19 @@ export const MONEY_CONFLICT_KEY = {
    */
   paidAfterCancel: 'money.paid_after_cancel',
   /**
+   * A payment that took its document above its charge while a payment another device recorded,
+   * which this one had not heard of, stands on it: most likely one payment entered on both. Both
+   * stand, since the customer may have paid twice; the counter gives nothing back until an owner
+   * looked or one is cancelled (rules.ts `otherPaymentsOf`).
+   */
+  paidTwice: 'money.paid_twice',
+  /**
+   * Money given back on a document another device had also given back on, which this one had not
+   * heard of. Both stand, since the cash left both times (Joseph 2026-12-26); an owner checks whether
+   * the customer got it twice (rules.ts `otherRefundsOf`).
+   */
+  refundedTwice: 'money.refunded_twice',
+  /**
    * A count that shows less of a difference than the count before it, which was off and unsettled:
    * a blind check counted again to the figure it showed, or a shortfall counted away later. An
    * owner checks the drawer.
@@ -191,6 +212,24 @@ export const MONEY_CONFLICT_KEY = {
    */
   cardAfterMatch: 'money.card_after_match',
   /**
+   * A payment cancelled after it was found in the bank statement, or after the card settlement that
+   * covers it was matched: the money did come in, so the books now miss it. Whoever cancelled may
+   * well be right (a payment typed twice), so it stands and is looked at.
+   */
+  voidedAfterMatch: 'money.voided_after_match',
+  /**
+   * A monthly cost recorded for a month already paid by another store cost, or skipped by someone
+   * else, on a device that had not heard of it. Both stand, since both may have paid; an owner
+   * cancels one or gets the money back.
+   */
+  recurringTwice: 'money.recurring_twice',
+  /**
+   * Cash taken out under an earlier day than the same device had already stamped, by one person from
+   * one drawer, where what the server got from them that day is above the drawer's limit for a day.
+   * A device that was offline for days stamps them in order; only a clock set back does this.
+   */
+  cashOutBackdated: 'money.cash_out_backdated',
+  /**
    * Money recorded offline through an account or drawer another device had turned off meanwhile: it
    * stands (rules.ts `accountUsed`), under the refusal's own key. An owner checks where it went.
    */
@@ -200,6 +239,30 @@ export const MONEY_CONFLICT_KEY = {
    * (rules.ts `refundPaidRule`), under the refusal's own key. An owner sets the fee again.
    */
   refundedUnheard: 'money.refusal.notCharged',
+  /**
+   * Money given back on a servisan whose cancel or handover the server then refused: the cash is
+   * gone, so it stands, but the servisan reads as it did before (sync/money-conflicts.ts). An owner
+   * checks where the phone is and what the customer still owes.
+   */
+  refundedForRefused: 'money.refunded_for_refused',
+  /**
+   * Goods brought back, swapped or cancelled on a phone that had not heard their bill was lowered:
+   * more came off it than was charged. It stands (rules.ts `requireStillCharged`), under the
+   * refusal's own key. An owner checks what the customer got back.
+   */
+  takenOffTwice: 'money.refusal.aboveCharged',
+  /**
+   * Cash given back on a phone that had not heard what took the reason for it away: its return or
+   * cancel was refused, or the payment was cancelled elsewhere. The cash is gone, so it stands
+   * (rules.ts `refundPaidRule`), under the refusal's own key. An owner checks what is owed.
+   */
+  refundedTooMuch: 'money.refusal.refundAboveCredit',
+  /**
+   * A store cost paying an outside repair the server has no record of, because the phone's return
+   * was refused: the cash left the drawer all the same, so it stands (rules.ts `cashMovedRule`),
+   * under the refusal's own key. An owner checks what it was for.
+   */
+  outsideJobMissing: 'money.refusal.outsideJobNotFound',
 } as const;
 
 /** A nota dated more than this many store days before its cost is flagged as old. */
@@ -343,6 +406,8 @@ export const SYSTEM_ACCOUNT = {
   ownerDraw: 'owner_draw',
   ownerCapital: 'owner_capital',
   expense: 'expense',
+  /** Store costs paid for months still to come (cost-months.ts). */
+  prepaidCosts: 'prepaid_costs',
   /** Kasbon out to staff, still owed back. */
   staffAdvances: 'staff_advances',
   /** Salaries and commission paid, with what was held back of them for kasbon. */
@@ -366,6 +431,8 @@ export const SYSTEM_ACCOUNT = {
   loanPayable: 'loan_payable',
   /** Interest paid on loans. */
   interest: 'interest',
+  /** PPh final paid (books.ts). */
+  incomeTax: 'income_tax',
   /** What the business held and owed when Bolusi started: the other side of an opening entry. */
   openingBalance: 'opening_balance',
 } as const;
@@ -419,6 +486,8 @@ export const MAX_DRAWER_ROLES = 50;
  * payment, until the payment is voided or checked again as `matched`.
  */
 export const PAYMENT_CHECK_OUTCOMES = ['matched', 'missing'] as const;
+/** The most payments one "Cocok" answers for: a push request holds 1024 ops. */
+export const MAX_CHECKED_AT_ONCE = 1_000;
 export type PaymentCheckOutcome = (typeof PAYMENT_CHECK_OUTCOMES)[number];
 
 /** Who confirmed a payment on their side; such a payment needs no check against a statement. */
@@ -496,15 +565,31 @@ export type CategoryKind = (typeof CATEGORY_KINDS)[number];
 export function hasCategory(kind: CashEntryKind): kind is CategoryKind {
   return kind === 'expense' || kind === 'income';
 }
+
+/**
+ * The moves an owner may make through a bank account instead of a drawer: a store cost, other
+ * income, and the owner's own money out of the business or into it.
+ */
+export function goesThroughAccount(kind: CashEntryKind): boolean {
+  return hasCategory(kind) || kind === 'withdrawal' || kind === 'float';
+}
 export const MAX_CATEGORIES = 50;
 export const MAX_CATEGORY_NAME = 40;
 
 /** The largest rupiah amount one money record may carry. */
 export const MAX_AMOUNT = 1_000_000_000_000;
+/** The most of a statement line's words that is kept with the record made from it. */
+export const MAX_BANK_LINE = 200;
 export const MAX_REASON = 500;
+
+/** "Lainnya" on the category choices: a record with no category. Never a category's id. */
+export const OTHER_CATEGORY = 'other';
 export const MAX_REFERENCE = 100;
 export const MAX_DOCUMENT_LABEL = 80;
 export const MAX_ACCOUNT_NAME = 60;
+/** A bank account's number: digits alone. */
+export const BANK_NUMBER = /^\d{6,20}$/;
+export const MAX_BANK_HOLDER = 100;
 
 /**
  * The reason a refund made at handover records: a code, so the history reads it in each reader's
@@ -513,11 +598,41 @@ export const MAX_ACCOUNT_NAME = 60;
 export const HANDOVER_REFUND_REASON = 'handover_refund';
 
 /**
- * The entries that settle a deposit found missing, naming it as their related entry: a kasbon for
- * whoever deposited it, or the loss written off. While one stands (not voided), the deposit is
- * settled and leaves Cocokkan mutasi; a kasbon cancelled later opens it again.
+ * The entries that settle a deposit found missing, in the bank or by the owner it was handed to,
+ * naming it as their related entry: a kasbon for whoever deposited it, or the loss written off.
+ * While one stands (not voided), the deposit is settled and leaves Cocokkan mutasi or Perlu dicek;
+ * a kasbon cancelled later opens it again.
  */
 export const DEPOSIT_SETTLING_KINDS = ['kasbon_granted', 'deposit_loss_recorded'] as const;
+
+/**
+ * Where money paid out for a person comes from when no drawer or bank of the store gives it: the
+ * owner's pocket, what was owed before Bolusi, or cash said to have reached the owner. Owners only.
+ */
+export function movesNoStoreMoney(account: string): boolean {
+  return (
+    account === SYSTEM_ACCOUNT.ownerCapital ||
+    account === SYSTEM_ACCOUNT.openingBalance ||
+    account === SYSTEM_ACCOUNT.ownerDraw
+  );
+}
+
+/** Cash handed to the owner ("Setor ke pemilik") out of the store, which an owner says they got. */
+export function handedToOwner(entry: { readonly kind: string; readonly subKind: string | null }) {
+  return entry.kind === 'cash_moved' && entry.subKind === 'withdrawal';
+}
+
+/**
+ * The account a settling entry takes the money off: the bank a missing deposit was said to be in,
+ * or what the owner was said to have taken for cash that never reached them.
+ */
+export function settledFrom(entry: {
+  readonly kind: string;
+  readonly subKind: string | null;
+  readonly account: string | null;
+}): string | null {
+  return handedToOwner(entry) ? SYSTEM_ACCOUNT.ownerDraw : entry.account;
+}
 
 /** Ways a payment or refund goes that move no money in or out of the store. */
 export const NO_MONEY_ACCOUNTS: readonly string[] = [

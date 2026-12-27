@@ -69,9 +69,8 @@ interface Due {
 }
 
 /** What it says when nothing could answer; the question is offered to ask again. */
-const NOT_ANSWERED =
-  'Jawabannya belum dapat disiapkan. Ketuk pertanyaan di bawah untuk mencoba lagi.';
-const NOT_ALLOWED = 'Anda tidak lagi memiliki akses ke data ini, jadi pengingat ini dimatikan.';
+const NOT_ANSWERED = 'Jawabannya gagal disiapkan. Ketuk pertanyaan di bawah untuk mencoba lagi.';
+const NOT_ALLOWED = 'Anda tidak lagi punya akses ke data ini, jadi pengingat ini dimatikan.';
 
 /** The next moment news may be told: now, or the morning. */
 function newsAt(at: number): number {

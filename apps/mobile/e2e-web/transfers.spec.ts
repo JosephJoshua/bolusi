@@ -55,6 +55,38 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   });
 }
 
+test('the list is still searched after a Kiriman opened from it closes', async ({ page }) => {
+  await page.setViewportSize(SIZES.phone);
+  await openTransfers(page);
+  const search = page.getByTestId('inventory.transfers.search.field').first();
+  await search.fill(SHORT);
+  await expect(rowWith(page, INCOMING)).toHaveCount(0);
+  await rowWith(page, SHORT).click();
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(search).toHaveValue(SHORT);
+  await expect(rowWith(page, SHORT)).toBeVisible();
+  await expect(rowWith(page, INCOMING)).toHaveCount(0);
+});
+
+test('the list narrows to a stage and to the days a Kiriman was sent', async ({ page }) => {
+  await openTransfers(page);
+  await tap(page, 'inventory.transfers.filterOpen');
+  const step = page.getByTestId('inventory.transfers.filterStep');
+  await expect(step.getByText('Selesai', { exact: true })).toHaveCount(0);
+  await step.getByText('Sebagian sampai', { exact: true }).first().click();
+  await step.getByText('30 hari terakhir', { exact: true }).first().scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-13-filter');
+  await page.getByText('Terapkan', { exact: true }).last().click();
+  await expect(rowWith(page, SHORT)).toBeVisible();
+  await expect(rowWith(page, INCOMING)).toHaveCount(0);
+  await expect(page.getByTestId('inventory.transfers.filterOpen.badge')).toHaveText('1');
+  await shoot(page, 'phone-14-filtered');
+  // The other list starts without a stage picked for this one.
+  await page.getByTestId('inventory.transfers.filter').getByText('Semua', { exact: true }).click();
+  await expect(page.getByTestId('inventory.transfers.filterOpen.badge')).toHaveCount(0);
+  await expect(rowWith(page, INCOMING)).toBeVisible();
+});
+
 test('parts sent here are received into stock', async ({ page }) => {
   await openTransfers(page);
   await rowWith(page, INCOMING).click();
@@ -103,7 +135,7 @@ test('an owner voids an arrival recorded by mistake, and the transfer waits agai
 test('an owner sends parts to another store', async ({ page }) => {
   await openTransfers(page);
   await tap(page, 'inventory.transfers.new');
-  await expect(page.getByText('Pilih toko tujuan dan barang terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Pilih toko tujuan dan barang dulu.')).toBeVisible();
   await tap(page, 'inventory.send.store.store-jayapura');
   await tap(page, 'inventory.send.addPart');
   await page.locator('[data-testid^="inventory.send.pick.choice."]').first().click();
@@ -151,12 +183,13 @@ test('what never arrived is settled, and a write-off asks for its reason', async
   await tap(page, 'inventory.transfer.settle');
   await expect(page.getByTestId('inventory.settle')).toBeVisible();
   await expect(page.getByText('1 belum sampai')).toBeVisible();
-  // Writing it off instead of taking it back asks why.
+  // Nobody has said yet whether it is back or lost, so nothing is filled in.
+  await shoot(page, 'phone-06b-settle-start');
   const line = page.locator('[data-testid^="inventory.settle.line."]').first();
-  await line.locator('[data-testid$=".back"] [aria-label="Kurangi"]').first().click();
+  // Writing it off asks why.
   await line.locator('[data-testid$=".lost"] [aria-label="Tambah"]').first().click();
   await expect(page.getByTestId('inventory.settle.reason')).toBeVisible();
-  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
   await shoot(page, 'phone-07-settle-lost');
   await page
     .getByTestId('inventory.settle.reason')
@@ -214,4 +247,88 @@ test('at the Gudang, the owner sees what a store pays for a Kiriman and sets one
   );
   await expect(page.getByTestId('inventory.transfer.lines')).toContainText('75.000 / pcs');
   await shoot(page, 'gudang-04-priced');
+});
+
+/** The demo's Kiriman to Manokwari with one of two chargers reported broken. */
+const brokenRow = (page: Page) => rowWith(page, 'Ada yang rusak');
+
+test('pieces that arrive broken are reported with a photo, and not counted in', async ({
+  page,
+}) => {
+  await openTransfers(page);
+  await rowWith(page, INCOMING).click();
+  await tap(page, 'inventory.transfer.receive');
+  await tap(page, 'inventory.receiveTransfer.broken');
+  const line = page.locator('[data-testid^="inventory.receiveTransfer.line."]').first();
+  await line.locator('[data-testid$=".broken"] [aria-label="Tambah"]').first().click();
+  // Until there is a photo, the step's one button takes it.
+  const primary = page.getByTestId('inventory.receiveTransfer.primary').last();
+  await expect(primary).toContainText('Ambil foto barang rusak');
+  await shoot(page, 'phone-15-broken-counted');
+  await primary.click();
+  await page
+    .getByTestId('inventory.receiveTransfer.broken.thumb.image')
+    .first()
+    .scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-16-broken-photo');
+  await expect(page.getByTestId('inventory.receiveTransfer.question')).toContainText(
+    '1 dilaporkan rusak',
+  );
+  await primary.click();
+  await expect(page.getByTestId('inventory.transfer.brokenHint')).toBeVisible();
+  await shoot(page, 'phone-17-broken-reported');
+  await page.getByTestId('inventory.transfer.history').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-18-broken-history');
+});
+
+test('the sending owner sees the photo and says who pays', async ({ page }) => {
+  await openTransfers(page);
+  await expect(brokenRow(page)).toBeVisible();
+  await brokenRow(page).click();
+  await shoot(page, 'phone-19-decide-asked');
+  await tap(page, 'inventory.transfer.decide');
+  await shoot(page, 'phone-20-decide');
+  const payers = page.locator(
+    '[data-testid^="inventory.decideBroken.line."][data-testid$=".payer"]',
+  );
+  await payers.getByRole('radio').first().click();
+  await shoot(page, 'phone-21-decide-picked');
+  await page
+    .locator('[data-testid^="inventory.decideBroken.report."][data-testid$=".photo"]')
+    .click();
+  await expect(page.getByTestId('inventory.decideBroken.viewer')).toBeVisible();
+  await shoot(page, 'phone-22-decide-photo');
+  await page.getByTestId('inventory.decideBroken.viewer').getByLabel('Tutup').first().click();
+  await page.getByTestId('inventory.decideBroken.primary').last().click();
+  const confirm = page.getByTestId('inventory.decideBroken.confirm').first();
+  await expect(confirm).toContainText('Toko ini menanggung');
+  await shoot(page, 'phone-22b-decide-confirm');
+  await page.getByText('Ya, simpan', { exact: true }).last().click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Toko ini yang menanggung.',
+  );
+  await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Selesai');
+  await page.getByTestId('inventory.transfer.history').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-23-decided');
+});
+
+test('an item’s Rusak goes back to the Gudang', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.items');
+  await tap(page, 'items.sections.stock');
+  await page.locator('[data-testid^="inventory.list.row."]').first().click();
+  await tap(page, 'inventory.part.toRusak');
+  await tap(page, 'inventory.rusakStep.cause.supplier');
+  await page.getByTestId('inventory.rusakStep.note.field').first().fill('Layar bergaris');
+  await page.getByTestId('inventory.rusakStep.primary').last().click();
+  await page.getByTestId('inventory.part.sendRusak').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-24-rusak-in-part');
+  await tap(page, 'inventory.part.sendRusak');
+  await expect(page.getByTestId('inventory.send.store.store-gudang')).toBeVisible();
+  await expect(page.getByTestId('inventory.send.store.store-jayapura')).toHaveCount(0);
+  await shoot(page, 'phone-25-rusak-send');
+  await page.getByText('Kirim', { exact: true }).last().click();
+  await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Dalam perjalanan');
+  await shoot(page, 'phone-26-rusak-sent');
 });

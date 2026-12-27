@@ -40,7 +40,7 @@ import {
 import { MONEY_REFUSALS } from './rules.js';
 import type { MoneyDatabase } from './schema.js';
 
-/** The days before today whose fees the server keeps right, and the earliest a fee may start. */
+/** How far back a fee may start; the nightly count reaches one day further (`feeWindow`). */
 export const FEE_DAYS_BACK = 31;
 /** The highest fee a method takes: 10%, in hundredths of a percent. */
 export const MAX_FEE_PERCENT = 1000;
@@ -62,6 +62,10 @@ export const QRIS_FEES = {
   micro: { percent: 30, freeUpTo: 500_000 },
   regular: { percent: 70, freeUpTo: 100_000 },
 } as const satisfies Readonly<Record<string, Fee>>;
+
+/** Whether two fees keep the same; how much is free means nothing where nothing is kept. */
+export const sameFee = (a: Fee, b: Fee): boolean =>
+  a.percent === b.percent && (a.percent === 0 || a.freeUpTo === b.freeUpTo);
 
 /** What is kept of one payment, in whole rupiah. */
 export function feeOn(fee: Fee, amount: number): number {
@@ -276,49 +280,67 @@ export const bankFeeRecordedRule: Rule = async (op, { db, bySystem }) => {
 
 // ── counting (server) ──────────────────────────────────────────────────────────────────────────
 
-interface Rate extends Fee {
+/** A fee and the first store day it counts from. */
+export interface Rate extends Fee {
   readonly fromDay: string;
-  readonly setAt: number;
 }
 
-/** The fee on a day: the last one set that had started by then. */
+/**
+ * A method's fees, in the order they were set, with one more. The same fee set again right after
+ * itself is its first day put right, earlier or later, so it takes the place of the one before.
+ */
+export function withRate(rates: readonly Rate[], rate: Rate): readonly Rate[] {
+  const last = rates.at(-1);
+  return [...(last !== undefined && sameFee(last, rate) ? rates.slice(0, -1) : rates), rate];
+}
+
+/** The fee on a day, of the rates in the order they were set: the last that had started by then. */
 function rateOn(rates: readonly Rate[], day: string): Rate | null {
-  let found: Rate | null = null;
-  for (const rate of rates) {
-    if (rate.fromDay <= day && (found === null || rate.setAt >= found.setAt)) found = rate;
-  }
-  return found;
+  return rates.filter((rate) => rate.fromDay <= day).at(-1) ?? null;
 }
 
-async function ratesByAccount(
+/**
+ * What the bank kept of a payment made at `at`, as far as the fees set tell: one from before the
+ * first fee starts is taken to have had that fee.
+ */
+export function feeKept(rates: readonly Rate[], at: number, amount: number): number {
+  const [first] = [...rates].sort((a, b) => (a.fromDay < b.fromDay ? -1 : 1));
+  const rate = rateOn(rates, storeDayOf(at)) ?? first;
+  return rate === undefined ? 0 : feeOn(rate, amount);
+}
+
+/** Every method's fees of a store, in the order they were set, by the method's id. */
+export async function ratesByAccount(
   db: Db,
   scope: { readonly tenantId: string; readonly storeId: string },
-): Promise<Map<string, Rate[]>> {
+): Promise<Map<string, readonly Rate[]>> {
   const rows = await db
     .selectFrom('moneyFeeRates')
-    .select(['accountId', 'percent', 'freeUpTo', 'fromDay', 'setAt'])
+    .select(['accountId', 'percent', 'freeUpTo', 'fromDay'])
     .where('tenantId', '=', scope.tenantId)
     .where((eb) => eb.or([eb('storeId', '=', scope.storeId), eb('storeId', 'is', null)]))
     .orderBy('setAt')
     .orderBy('id')
     .execute();
-  const rates = new Map<string, Rate[]>();
+  const rates = new Map<string, readonly Rate[]>();
   for (const row of rows) {
     const rate = {
       percent: Number(row.percent),
       freeUpTo: Number(row.freeUpTo),
       fromDay: row.fromDay,
-      setAt: Number(row.setAt),
     };
-    rates.set(row.accountId, [...(rates.get(row.accountId) ?? []), rate]);
+    rates.set(row.accountId, withRate(rates.get(row.accountId) ?? [], rate));
   }
   return rates;
 }
 
-/** The days counted at `now`: the `FEE_DAYS_BACK` whole store days before today. */
+/**
+ * The days counted at `now`: the whole store days before today, back to the earliest a fee set
+ * yesterday may start, since a fee's first count is the night after it was set.
+ */
 export function feeWindow(now: number): { readonly from: number; readonly before: number } {
   const before = storeDayBounds(now).start;
-  return { from: storeDayBounds(before - FEE_DAYS_BACK * 86_400_000).start, before };
+  return { from: storeDayBounds(before - (FEE_DAYS_BACK + 1) * 86_400_000).start, before };
 }
 
 /** A day's fee to record: under the record it stands as, or a new one. */
@@ -400,8 +422,10 @@ export async function feesToRecord(
 
 // ── reading ────────────────────────────────────────────────────────────────────────────────────
 
-export interface MethodFee extends Fee {
+/** The fee that counts now, since when, and every one before it, in the order they were set. */
+export interface MethodFee extends Rate {
   readonly accountId: string;
+  readonly rates: readonly Rate[];
 }
 
 export const methodFeesInput = z.object({}).strict();
@@ -421,10 +445,7 @@ export const methodFeesQuery = {
     });
     return {
       // No fee starts after the day it is set, so the last one set is the one that counts.
-      rows: [...rates].map(([accountId, all]) => {
-        const { percent, freeUpTo } = all.at(-1)!;
-        return { accountId, percent, freeUpTo };
-      }),
+      rows: [...rates].map(([accountId, all]) => ({ accountId, ...all.at(-1)!, rates: all })),
       nextCursor: null,
     };
   },

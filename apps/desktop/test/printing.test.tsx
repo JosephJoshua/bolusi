@@ -1,6 +1,6 @@
 // The counter app with the main process's printing behind it (a fake bridge): the printer picked
 // once in Settings, a test page, and slips that go straight to the printer without asking.
-import { DRAWER_PULSE } from '@bolusi/core';
+import { DRAWER_PULSE, PAPER_PRESETS } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json';
 import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
@@ -15,9 +15,9 @@ import enSalesCatalog from '@bolusi/modules/sales/i18n/en.json';
 import idSalesCatalog from '@bolusi/modules/sales/i18n/id.json';
 import { TooltipProvider } from '@bolusi/ui-web';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { PrintersBridge } from '../src/main/bridge.js';
+import type { PrintersBridge, PrintResult } from '../src/main/bridge.js';
 import { App } from '../src/renderer/App.js';
 import { desktopPrinting, labelPrinting } from '../src/renderer/print.js';
 import { onBoard } from './desk.js';
@@ -100,7 +100,7 @@ describe('printing on the counter PC', () => {
     await onBoard();
     await openPrintFor('Ester Mandowen');
     expect((await screen.findByText(/Dicetak di EPSON LX-310/)).textContent).toBe(
-      'Dicetak di EPSON LX-310, kertas Continuous ½',
+      'Dicetak di EPSON LX-310, kertas Continuous setengah halaman',
     );
     fireEvent.click(byTestId('repair.desk.print.submit'));
     await waitFor(() => expect(screen.queryByTestId('repair.desk.print')).toBeNull());
@@ -110,7 +110,7 @@ describe('printing on the counter PC', () => {
     );
 
     fireEvent.click(byTestId('repair.desk.ticket.action.print'));
-    expect((await screen.findByTestId('repair.desk.print.about')).textContent).toContain(
+    expect((await screen.findByTestId('repair.desk.print.reprint')).textContent).toContain(
       'Sudah dicetak 1 kali.',
     );
   });
@@ -159,9 +159,52 @@ describe('printing on the counter PC', () => {
       }),
     );
     await openPrintFor('Ester Mandowen');
-    expect(byTestId('repair.desk.print.paper').textContent).toContain('216 × 140 mm');
+    // The paper shows once the PC's printer settings are read.
+    const paper = await screen.findByTestId('repair.desk.print.paper');
+    expect(paper.textContent).toContain('216 × 140 mm');
     fireEvent.click(byTestId('repair.desk.print.submit'));
     await waitFor(() => expect(printers.printRaw).toHaveBeenCalledTimes(1));
+  });
+
+  it('says an emptied size is not one a printer takes, instead of keeping quiet', async () => {
+    setBridge(fakePrinters({ chosen: 'EPSON LX-310' }));
+    renderApp();
+    await openSettings();
+    fireEvent.click(await screen.findByTestId('repair.desk.printing.paper.custom'));
+    const width = await screen.findByTestId('repair.desk.printing.size.width');
+    await waitFor(() => expect((width as HTMLInputElement).value).toBe('241'));
+    fireEvent.change(width, { target: { value: '' } });
+    // Not while it is still being typed.
+    expect(byTestId('repair.desk.printing.size.range').className).not.toContain('text-danger');
+    fireEvent.blur(width);
+    await waitFor(() =>
+      expect(byTestId('repair.desk.printing.size.range').className).toContain('text-danger'),
+    );
+  });
+
+  it('finds a printer plugged in since for the receipts as well as the slips', async () => {
+    const installed = ['EPSON LX-310'];
+    setBridge(fakePrinters({ installed }));
+    renderApp();
+    await openSettings();
+    const receipts = await screen.findByTestId('sales.desk.receiptPrinter');
+    await within(receipts).findByText('EPSON LX-310');
+    installed.push('Xprinter XP-Q80A');
+    fireEvent.click(byTestId('repair.desk.printing.refresh'));
+    await within(receipts).findByText('Xprinter XP-Q80A');
+    await within(byTestId('repair.desk.printing')).findByText('Xprinter XP-Q80A');
+  });
+
+  it('finds a receipt printer plugged in since from its own card', async () => {
+    const installed: string[] = [];
+    setBridge(fakePrinters({ installed }));
+    renderApp();
+    await openSettings();
+    const receipts = await screen.findByTestId('sales.desk.receiptPrinter');
+    await within(receipts).findByTestId('sales.desk.receiptPrinter.none');
+    installed.push('Xprinter XP-Q80A');
+    fireEvent.click(byTestId('sales.desk.receiptPrinter.none.search'));
+    await within(receipts).findByText('Xprinter XP-Q80A');
   });
 
   it('says to pick a printer first instead of printing nowhere', async () => {
@@ -170,7 +213,7 @@ describe('printing on the counter PC', () => {
     await onBoard();
     await openPrintFor('Ester Mandowen');
     expect((await screen.findByRole('alert')).textContent?.replaceAll('\u00a0', ' ')).toBe(
-      'Pilih printer terlebih dahulu.',
+      'Pilih printer dulu.',
     );
     expect(byTestId('repair.desk.print.submit').hasAttribute('disabled')).toBe(true);
     // Picked right in the dialog, and kept for this computer, as in Settings.
@@ -207,7 +250,68 @@ describe('printing on the counter PC', () => {
     fireEvent.click(byTestId('repair.desk.print.submit'));
     expect((await screen.findByRole('alert')).textContent).toContain('Printer tidak ditemukan');
     // Still open, and the next try is not a reprint.
-    expect(byTestId('repair.desk.print.about').textContent).not.toContain('Sudah dicetak');
+    expect(screen.queryByTestId('repair.desk.print.reprint')).toBeNull();
+  });
+
+  it('counts a slip that waits in the queue, and says not to print it again', async () => {
+    const printers = fakePrinters({
+      chosen: 'EPSON LX-310',
+      result: { ok: false, problem: 'waiting' },
+    });
+    setBridge(printers);
+    renderApp();
+    await onBoard();
+    await openPrintFor('Ester Mandowen');
+    fireEvent.click(byTestId('repair.desk.print.submit'));
+    await screen.findByTestId('repair.desk.print.close');
+    expect(byTestId('repair.desk.print').textContent).toMatch(
+      /Nota\smenunggu\sprinter\..*jangan\scetak\slagi/,
+    );
+    // Closing leads; another print is the quiet way.
+    expect(screen.queryByTestId('repair.desk.print.submit')).toBeNull();
+    expect(byTestId('repair.desk.print.again').hasAttribute('data-text-button')).toBe(true);
+    // It prints once the printer is ready, so the next one is marked as a reprint.
+    await waitFor(() =>
+      expect(byTestId('repair.desk.print.reprint').textContent).toContain('Sudah dicetak 1 kali.'),
+    );
+  });
+
+  it('says how a print went when the dialog was closed before the printer answered', async () => {
+    const printers = fakePrinters({ chosen: 'EPSON LX-310' });
+    let answer!: (result: PrintResult) => void;
+    printers.printRaw.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    setBridge(printers);
+    renderApp();
+    await onBoard();
+    await openPrintFor('Ester Mandowen');
+    fireEvent.click(byTestId('repair.desk.print.submit'));
+    await waitFor(() => expect(printers.printRaw).toHaveBeenCalledTimes(1));
+    fireEvent.keyDown(byTestId('repair.desk.print'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('repair.desk.print')).toBeNull());
+    // Another step opened meanwhile is not closed by the answer.
+    fireEvent.click(byTestId('repair.desk.ticket.action.print'));
+    await screen.findByTestId('repair.desk.print');
+    answer({ ok: false, problem: 'failed' });
+    expect((await screen.findByTestId('toast')).textContent).toContain('Gagal mencetak');
+    expect(screen.queryByTestId('repair.desk.print')).not.toBeNull();
+  });
+
+  it('says in one short note that a slip waits, when the dialog was closed first', async () => {
+    const printers = fakePrinters({ chosen: 'EPSON LX-310' });
+    let answer!: (result: PrintResult) => void;
+    printers.printRaw.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    setBridge(printers);
+    renderApp();
+    await onBoard();
+    await openPrintFor('Ester Mandowen');
+    fireEvent.click(byTestId('repair.desk.print.submit'));
+    await waitFor(() => expect(printers.printRaw).toHaveBeenCalledTimes(1));
+    fireEvent.keyDown(byTestId('repair.desk.print'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('repair.desk.print')).toBeNull());
+    answer({ ok: false, problem: 'waiting' });
+    expect((await screen.findByTestId('toast')).textContent?.replaceAll('\u00a0', ' ')).toContain(
+      'Nota menunggu printer, jangan cetak lagi.',
+    );
   });
 
   it('warns when the chosen printer was removed from Windows', async () => {
@@ -215,8 +319,8 @@ describe('printing on the counter PC', () => {
     renderApp();
     await openSettings();
     expect(
-      (await screen.findByText(/tidak lagi terpasang/)).textContent?.replaceAll('\u00a0', ' '),
-    ).toBe('EPSON LX-300 tidak lagi terpasang di komputer ini. Pilih printer lain.');
+      (await screen.findByText(/sudah tidak terpasang/)).textContent?.replaceAll('\u00a0', ' '),
+    ).toBe('EPSON LX-300 sudah tidak terpasang. Pilih printer lain.');
     expect(byTestId('repair.desk.printing.test').hasAttribute('disabled')).toBe(true);
   });
 
@@ -227,6 +331,26 @@ describe('printing on the counter PC', () => {
     expect((await screen.findByTestId('repair.desk.printing.none')).textContent).toContain(
       'Belum ada printer',
     );
+  });
+});
+
+describe('a page as a PDF', () => {
+  it('is saved under its own name, and needs no printer', async () => {
+    const printers = fakePrinters({ chosen: null });
+    const names: string[] = [];
+    URL.createObjectURL = () => 'blob:pdf';
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    const slip = { html: '<p>faktur</p>', jobName: 'Faktur J/0042', paper: PAPER_PRESETS.a4 };
+    const printing = desktopPrinting({} as unknown as RepairPrinting, 'Toko', printers);
+    expect(await printing.output(slip as never, 'share')).toBe('done');
+    click.mockRestore();
+    expect(printers.pagePdf).toHaveBeenCalledWith('<p>faktur</p>', PAPER_PRESETS.a4);
+    expect(names).toEqual(['Faktur J-0042.pdf']);
+    expect(printers.printPage).not.toHaveBeenCalled();
   });
 });
 
@@ -281,19 +405,21 @@ describe('sale receipts', () => {
     const direct = desktopPrinting(base, 'Toko Sorong Kota', printers).receipt!.printers!;
     await direct.choose('Xprinter XP-Q80A');
     await open(printers);
-    expect(printers.printReceipt).not.toHaveBeenCalled();
+    expect(printers.pulseDrawer).not.toHaveBeenCalled();
     await direct.setOpensDrawer(true);
     await open(printers);
-    expect(printers.printReceipt.mock.calls).toEqual([[DRAWER_PULSE, 'Buka laci kas']]);
+    expect(printers.pulseDrawer.mock.calls).toEqual([[DRAWER_PULSE, 'Buka laci kas']]);
     await direct.choose(null);
     await open(printers);
-    expect(printers.printReceipt).toHaveBeenCalledTimes(1);
+    expect(printers.pulseDrawer).toHaveBeenCalledTimes(1);
+    // Never as a receipt, which would wait in the queue and open the drawer later.
+    expect(printers.printReceipt).not.toHaveBeenCalled();
 
     const away = fakePrinters({ result: { ok: false, problem: 'printerMissing' } });
     await away.chooseReceipt('Xprinter XP-Q80A');
     await away.setOpensDrawer(true);
     await expect(open(away)).resolves.toBeUndefined();
-    expect(away.printReceipt).toHaveBeenCalledTimes(1);
+    expect(away.pulseDrawer).toHaveBeenCalledTimes(1);
   });
 
   it('say why a receipt did not print', async () => {
@@ -308,7 +434,7 @@ describe('the printer reminder', () => {
     setBridge(fakePrinters());
     renderApp();
     const reminder = await screen.findByTestId('desktop.printerReminder');
-    expect(reminder.getAttribute('aria-label')).toBe('Printer belum dipilih');
+    expect(reminder.getAttribute('aria-label')).toBe('Printer nota belum dipilih');
     fireEvent.click(reminder);
     await screen.findByTestId('desktop.settings.computer');
     // Gone as soon as the choice is saved, still in Settings.
@@ -356,7 +482,7 @@ describe('updates', () => {
     // Installing restarts the app, so the notice opens a menu rather than installing on a click.
     fireEvent.pointerDown(notice, { button: 0, pointerType: 'mouse' });
     expect(updates.install).not.toHaveBeenCalled();
-    expect(screen.getByText('Akan dipasang otomatis saat aplikasi ditutup.')).toBeTruthy();
+    expect(screen.getByText('Dipasang otomatis saat aplikasi ditutup.')).toBeTruthy();
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Pasang sekarang' }));
     expect(updates.install).toHaveBeenCalledTimes(1);
     await openSettings();

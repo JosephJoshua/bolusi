@@ -70,6 +70,7 @@ test('the counter keeps a KTP during a Titipan, whose amount is still there, and
   await expect(field(page, 'sales.customers.depositTake.pay.line0.amount')).toHaveValue('200.000');
   await shoot(page, 'deposit-kept');
   await tap(page, 'sales.customers.depositTake.primary');
+  await tap(page, 'sales.customers.depositTake.proof.primary');
   await expect(page.getByTestId('sales.customers.page.ktp').first()).toContainText('Tersimpan');
   await expect(page.getByTestId('sales.customers.page.ktp.see')).toHaveCount(0);
 });

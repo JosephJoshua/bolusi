@@ -85,6 +85,7 @@ import {
   withDraft,
   type UserWorkspace,
 } from '@bolusi/device/state/user-workspaces';
+import { createChatController } from '@bolusi/device/bootstrap/chat';
 import type { AppSessionController } from '@bolusi/device/bootstrap/session';
 import {
   advanceableClock,
@@ -100,8 +101,9 @@ import {
   submitPin,
   TEST_PIN,
   type Fixture,
+  type MountOptions,
 } from './live-shell-support.js';
-import type { RenderResult } from '../../../packages/ui/test/render.js';
+import { fire, textsIn, type RenderResult } from '../../../packages/ui/test/render.js';
 
 /** The §6.4 FLOOR, deliberately not the 300 s default — see the header. */
 const TENANT_IDLE_SECONDS = 60;
@@ -145,7 +147,10 @@ interface Harness {
 }
 
 /** Boot an enrolled device whose tenant configured `idleLockSeconds`, and mount the LIVE `Root`. */
-async function liveShell(target: Fixture): Promise<Harness> {
+async function liveShell(
+  target: Fixture,
+  createChat?: MountOptions['createChat'],
+): Promise<Harness> {
   await enrolledDevice(target);
   await seedDirectory(target, TENANT_IDLE_SECONDS);
 
@@ -157,6 +162,7 @@ async function liveShell(target: Fixture): Promise<Harness> {
     clock,
     timer,
     appState,
+    ...(createChat === undefined ? {} : { createChat }),
     onSessionController: (c) => {
       controller = c;
     },
@@ -264,6 +270,20 @@ describe('SEC-AUTH-08 — the idle lock FIRES on the live shell (api/02-auth §6
     expect(screen.query('notes.list.title')).not.toBeNull();
   });
 
+  test('a PIN the phone could not check is not called wrong', async () => {
+    fixture = await bootFixture();
+    const { screen, controller } = await liveShell(fixture);
+    vi.spyOn(controller, 'submitPin').mockRejectedValueOnce(new Error('disk I/O error'));
+    fireOn(screen, `switcher-user-${fixture.userId}`);
+    await settle();
+    for (const digit of TEST_PIN) fire(screen.get(`pin-pad.key.${digit}`), 'onPress');
+    await settle();
+    const said = textsIn(screen.get('pin-screen')).join(' ');
+    expect(said).toContain('PIN belum bisa diperiksa');
+    expect(said).not.toContain('salah');
+    expect(await submitPin(screen, TEST_PIN)).toBe(true);
+  });
+
   test('interaction resets the deadline — a user who is working is not locked out mid-note', async () => {
     // §6.4: "any interaction resets the idle deadline". The producer is `Root`'s responder-capture
     // wrapper, which is why this drives the RENDERED node rather than calling `recordActivity`
@@ -340,5 +360,64 @@ describe('SEC-AUTH-08 — the idle lock FIRES on the live shell (api/02-auth §6
 
     expect(harness.controller.snapshot().locked).toBe(true);
     expect(await idleLockRows(fixture)).toBe(1);
+  });
+
+  test('the server hears someone is here only while they are unlocked with the app in front', async () => {
+    fixture = await bootFixture();
+    const told: string[] = [];
+    const nothing = () => Promise.resolve({ ok: false, reason: 'offline' } as const);
+    const harness = await liveShell(fixture, (_app, userId) =>
+      createChatController({
+        userId,
+        transport: new Proxy({} as Parameters<typeof createChatController>[0]['transport'], {
+          get: (_, call) =>
+            call === 'active'
+              ? (active: boolean) => {
+                  told.push(`${userId === fixture?.userId ? 'signed-in' : 'other'} ${active}`);
+                  return nothing();
+                }
+              : nothing,
+        }),
+        cache: { load: () => Promise.resolve(null), save: () => Promise.resolve() },
+        now: () => 0,
+        newId: () => 'id',
+      }),
+    );
+    const { clock, appState } = harness;
+    // Nobody is signed in yet on this phone.
+    expect(told).toEqual([]);
+    await signInWithDraft(harness, fixture);
+    expect(told).toEqual(['signed-in true']);
+
+    act(() => appState.set('background'));
+    await settle();
+    expect(told).toEqual(['signed-in true', 'signed-in false']);
+    act(() => appState.set('active'));
+    await settle();
+    expect(told.slice(2)).toEqual(['signed-in true']);
+
+    // Locked by idling: taken back, and picking the phone up again says nothing.
+    clock.advance((TENANT_IDLE_SECONDS + 1) * 1000);
+    await tickOnce(harness);
+    expect(harness.controller.snapshot().locked).toBe(true);
+    expect(told.slice(3)).toEqual(['signed-in false']);
+    act(() => appState.set('background'));
+    await settle();
+    act(() => appState.set('active'));
+    await settle();
+    expect(told).toHaveLength(4);
+
+    // Put down unlocked, and locked as it is picked up by someone else.
+    await signInWithDraft(harness, fixture);
+    act(() => appState.set('background'));
+    await settle();
+    clock.advance((TENANT_IDLE_SECONDS + 1) * 1000);
+    const before = told.length;
+    await act(async () => {
+      appState.set('active');
+      for (let i = 0; i < 12; i += 1) await Promise.resolve();
+    });
+    expect(harness.controller.snapshot().locked).toBe(true);
+    expect(told.slice(before)).toEqual([]);
   });
 });

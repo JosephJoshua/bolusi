@@ -31,7 +31,15 @@ describe('a chat message as one machine', () => {
 
   it('leaves a voice note nothing to copy or to change', () => {
     const voice = { ...fresh, voice: true };
-    expect(chatMessageSteps('sent', voice)).toEqual(['react', 'reply', 'delete']);
+    expect(chatMessageSteps('sent', voice)).toEqual([
+      'react',
+      'reply',
+      'forward',
+      'select',
+      'star',
+      'pin',
+      'delete',
+    ]);
     expect(chatMessageSteps('waiting', voice)).toEqual(['discard']);
     expect(chatMessageSteps('refused', voice)).toEqual(['retry', 'discard']);
     expect(chatMessageStep('sent', 'edit', voice)).toBe('impossible');
@@ -40,11 +48,61 @@ describe('a chat message as one machine', () => {
   it('offers each stage its own steps, in menu order', () => {
     expect(chatMessageSteps('waiting', fresh)).toEqual(['copy', 'discard']);
     expect(chatMessageSteps('refused', fresh)).toEqual(['retry', 'copy', 'discard']);
-    expect(chatMessageSteps('sent', fresh)).toEqual(['react', 'reply', 'copy', 'edit', 'delete']);
+    expect(chatMessageSteps('sent', fresh)).toEqual([
+      'react',
+      'reply',
+      'copy',
+      'forward',
+      'select',
+      'star',
+      'pin',
+      'edit',
+      'delete',
+    ]);
     expect(chatMessageSteps('sent', { ...fresh, edited: true })).toContain('history');
-    expect(chatMessageSteps('sent', { ...fresh, mine: false })).toEqual(['react', 'reply', 'copy']);
+    expect(chatMessageSteps('sent', { ...fresh, mine: false })).toEqual([
+      'react',
+      'reply',
+      'copy',
+      'forward',
+      'select',
+      'star',
+      'pin',
+    ]);
     expect(chatMessageSteps('deleted', fresh)).toEqual([]);
     expect(chatMessageSteps('note', fresh)).toEqual([]);
+  });
+
+  it('lets nobody rewrite a message sent on from another chat', () => {
+    const forwarded = { ...fresh, forwarded: true };
+    expect(chatMessageStep('sent', 'edit', forwarded)).toBe('impossible');
+    expect(chatMessageSteps('sent', forwarded)).toContain('delete');
+  });
+
+  it('takes a pinned message off the top, and tells only its author, in a shared chat, who read it', () => {
+    const pinned = { ...fresh, pinned: true, shared: true };
+    expect(chatMessageStep('sent', 'pin', pinned)).toBe('impossible');
+    expect(chatMessageStep('sent', 'unpin', { ...pinned, mine: false })).toBeNull();
+    expect(chatMessageStep('sent', 'info', pinned)).toBeNull();
+    expect(chatMessageStep('sent', 'info', { ...pinned, mine: false })).toBe('impossible');
+    expect(chatMessageStep('sent', 'info', fresh)).toBe('impossible');
+    expect(chatMessageStep('deleted', 'pin', fresh)).toBe('deleted');
+    expect(chatMessageStep('deleted', 'forward', fresh)).toBe('deleted');
+    expect(chatMessageStep('waiting', 'forward', fresh)).toBe('impossible');
+  });
+
+  it('stars, and ticks among others, only a message everyone has, whoever wrote it', () => {
+    const other = { ...fresh, mine: false };
+    expect(chatMessageStep('sent', 'star', other)).toBeNull();
+    expect(chatMessageStep('sent', 'unstar', other)).toBe('impossible');
+    expect(chatMessageStep('sent', 'unstar', { ...other, starred: true })).toBeNull();
+    expect(chatMessageStep('sent', 'star', { ...other, starred: true })).toBe('impossible');
+    expect(chatMessageStep('deleted', 'star', other)).toBe('deleted');
+    expect(chatMessageStep('waiting', 'star', fresh)).toBe('impossible');
+    expect(chatMessageStep('sent', 'select', other)).toBeNull();
+    for (const stage of ['note', 'waiting', 'refused', 'deleted'] as const) {
+      expect(chatMessageStep(stage, 'select', fresh)).toBe('impossible');
+    }
   });
 
   it('closes the edit after the window and says why', () => {
@@ -81,14 +139,16 @@ describe("a person's place in a conversation as one machine", () => {
     expect(chatMemberStage({ admin: true })).toBe('admin');
   });
 
-  it('lets any member add and leave, and only an admin rename and take out', () => {
+  it('lets any member add and leave, and only an admin rename, take out and name admins', () => {
     expect(CHAT_GROUP_STEPS.map((step) => chatGroupStep('group', 'member', step))).toEqual([
       'notAllowed',
       null,
       'notAllowed',
       null,
+      'notAllowed',
     ]);
     expect(CHAT_GROUP_STEPS.map((step) => chatGroupStep('group', 'admin', step))).toEqual([
+      null,
       null,
       null,
       null,

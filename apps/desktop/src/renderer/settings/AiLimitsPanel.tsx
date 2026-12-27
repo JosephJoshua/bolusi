@@ -1,7 +1,7 @@
 // "Batas biaya AI" on the PC (docs/ai.md): what AI cost this month against the owner's monthly
 // limits, for the business, each store, each feature and each person, and changing one. Online only;
 // the shared model decides the rows and their words, and every save is a server call.
-import { useDoneNote } from '@bolusi/modules/screen-kit';
+import { useDoneNote, useOnChange } from '@bolusi/modules/screen-kit';
 import { MoneyField } from '@bolusi/modules/repair/desktop';
 import { staffAdminFailure, type StaffAdminFailure } from '@bolusi/core';
 import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
@@ -15,7 +15,7 @@ import { formatMoney, t } from '@bolusi/i18n';
 import { Banner, Button, Chip, Dialog, SettingsPanel, Skeleton, StatePanel } from '@bolusi/ui-web';
 import clsx from 'clsx';
 import { CircleAlert, OctagonX, TriangleAlert, WifiOff } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 type Loaded =
   | { readonly kind: 'loading' }
@@ -42,9 +42,7 @@ export function AiLimitsPanel({
       setLoaded({ kind: 'error', reason: staffAdminFailure(error) });
     }
   }, []);
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  useOnChange(() => void reload(), [reload]);
 
   return (
     <SettingsPanel

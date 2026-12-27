@@ -23,18 +23,18 @@ const M = MONEY_PERMISSION;
 const I = INVENTORY_PERMISSION;
 const N = NOTES_PERMISSION;
 
-export interface RoleAbility {
+export interface RoleAbility<Id extends string = string> {
   /** Its copy: `auth.roles.ability.<id>` and `…<id>Hint`. */
-  readonly id: string;
+  readonly id: Id;
   readonly permissionIds: readonly string[];
   /** Abilities this one needs (seeing what it acts on): switched on with it, off without them. */
   readonly requires?: readonly string[];
 }
 
-export interface RoleAbilityGroup {
+export interface RoleAbilityGroup<GroupId extends string = string, Id extends string = string> {
   /** Its heading: `auth.roles.group.<id>`. */
-  readonly id: string;
-  readonly abilities: readonly RoleAbility[];
+  readonly id: GroupId;
+  readonly abilities: readonly RoleAbility<Id>[];
 }
 
 export const ROLE_ABILITY_GROUPS = [
@@ -168,13 +168,20 @@ export const ROLE_ABILITY_GROUPS = [
       { id: 'aiAsk', permissionIds: [PLATFORM_PERMISSION.aiAsk] },
       // Beranda's figures need no AI: owners and managers keep it with AI off (Joseph 2026-12-09).
       { id: 'overview', permissionIds: [PLATFORM_PERMISSION.viewOverview] },
+      // Laporan's bookkeeping, for the accountant: nothing else of the store (Joseph 2026-12-26).
+      { id: 'booksRead', permissionIds: [PLATFORM_PERMISSION.readBooks] },
       // An announcement asks every reader to confirm it: owners and managers by default.
       { id: 'chatAnnounce', permissionIds: [PLATFORM_PERMISSION.chatAnnounce] },
     ],
   },
 ] as const satisfies readonly RoleAbilityGroup[];
 
+export type RoleGroupId = (typeof ROLE_ABILITY_GROUPS)[number]['id'];
 export type RoleAbilityId = (typeof ROLE_ABILITY_GROUPS)[number]['abilities'][number]['id'];
+
+/** The same list for a page that draws it: its ids stay known, so each has its copy or the build fails. */
+export const OFFERED_ABILITY_GROUPS: readonly RoleAbilityGroup<RoleGroupId, RoleAbilityId>[] =
+  ROLE_ABILITY_GROUPS;
 
 export const ROLE_ABILITIES: readonly RoleAbility[] = (
   ROLE_ABILITY_GROUPS as readonly RoleAbilityGroup[]
@@ -242,6 +249,7 @@ export const PRESET_ROLE_ABILITIES = {
     'overview',
     'chatAnnounce',
   ],
+  accountant: ['booksRead'],
   staff: ['notes'],
 } as const satisfies Record<string, readonly RoleAbilityId[]>;
 
@@ -390,6 +398,21 @@ export function permissionsFor(on: ReadonlySet<string>): readonly string[] {
 }
 
 /**
+ * A role's permissions once these switches are flipped on what it holds now: `off` first, with what
+ * needs them, then `on`, with what they need. Null when one is not a switch the editor offers.
+ */
+export function flipSwitches(
+  permissionIds: readonly string[],
+  { on, off }: { readonly on: readonly string[]; readonly off: readonly string[] },
+): readonly string[] | null {
+  if ([...on, ...off].some((id) => !BY_ID.has(id))) return null;
+  let held = abilitiesOf(permissionIds);
+  for (const id of off) held = toggleAbility(held, id, false);
+  for (const id of on) held = toggleAbility(held, id, true);
+  return permissionsFor(held);
+}
+
+/**
  * A role's permission list as the server takes it: only what the switches offer and the base ones,
  * with every switch whole and its needs met. Null when the list is anything else.
  */
@@ -412,6 +435,7 @@ export function normalizeRolePermissions(
  * without every module; `riskyAbilities(ALL_MODULES)` must give exactly these (role-abilities.test).
  */
 export const RISKY_ABILITIES: ReadonlySet<string> = new Set<RoleAbilityId>([
+  'booksRead',
   'repairPrice',
   'repairDiscount',
   'repairCancel',

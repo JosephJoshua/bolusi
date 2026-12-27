@@ -21,7 +21,12 @@ import { printableSlips } from './flows.js';
 import { paperLabel, paperSettingsFor, readDevicePaper, type PaperChoice } from './paper.js';
 import { logoRef, slipDocument, slipSignature, storeHeader, testPageDocument } from './print.js';
 import type { PrintSettings, TicketDetailRow } from './queries.js';
-import type { ReceiptOutput, RepairPrinting, RepairRuntime } from './runtime.js';
+import {
+  PrinterProblem,
+  type ReceiptOutput,
+  type RepairPrinting,
+  type RepairRuntime,
+} from './runtime.js';
 
 // A logo on a dot-matrix form takes the top three lines at most, centred, so a slip still fits.
 const DOT_MATRIX_LOGO_IN = { width: 2.5, height: 0.5 } as const;
@@ -153,7 +158,12 @@ export async function outputSlip(
     signature: signatureUri === null ? null : { dataUri: signatureUri, mono: null },
     statusSite: runtime.statusSite,
   });
-  const outcome = await send(printing, doc, sheet, how);
+  const outcome = await send(printing, doc, sheet, how).catch(async (error: unknown) => {
+    // It comes out of the queue later, so the next one is a reprint.
+    if (error instanceof PrinterProblem && error.reason === 'waiting')
+      await logSlipPrinted(runtime, row.id, slip);
+    throw error;
+  });
   if (outcome === 'done') await logSlipPrinted(runtime, row.id, slip);
   return outcome;
 }
@@ -185,22 +195,24 @@ export async function outputTestPage(
 
 /**
  * Any other module's page (a stock count sheet) on this device's printer and paper, under the
- * store's header as slips print it. Not logged: the module records its own print.
+ * store's header as slips print it, or as an A4 PDF whatever paper the printer holds. Not logged:
+ * the module records its own print.
  */
 export async function outputDocument(
   runtime: Pick<RepairRuntime, 'query'>,
   printing: RepairPrinting,
   papers: readonly PaperChoice[],
   build: (header: PrintHeader) => PrintDocument,
+  how: 'print' | 'share' = 'print',
 ): Promise<SlipOutcome> {
   const [settings, storeName, sheet] = await Promise.all([
     runtime.query('printSettings', {}),
     printing.storeName(),
-    readDevicePaper(printing, papers),
+    how === 'share' ? paperSettingsFor(null, ['a4']) : readDevicePaper(printing, papers),
   ]);
   const sources = settings.rows[0]!;
   const logo = await loadLogo(printing, sources, sheet);
-  return send(printing, build(storeHeader(sources, storeName, logo)), sheet, 'print');
+  return send(printing, build(storeHeader(sources, storeName, logo)), sheet, how);
 }
 
 // A logo on a receipt: centred, at most half the roll across and half an inch tall.

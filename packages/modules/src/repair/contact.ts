@@ -123,9 +123,13 @@ export function imeisInPrint(lines: readonly string[]): string[] {
 /**
  * What the IMEI field keeps of what was typed or pasted: the IMEI itself when pasted text holds
  * exactly one among other words (`IMEI: 356…` copied from a chat), otherwise its digits, spaces and
- * dashes, so a half-typed IMEI stays as typed. Extra digits are never cut away to make one fit.
+ * dashes, so a half-typed IMEI stays as typed. Extra digits are never cut away to make one fit; a
+ * second whole IMEI straight after the first is a second scan, which takes its place.
  */
 export function imeiInput(text: string): string {
+  const scanned = /^(\d{15})(\d{15})$/.exec(text);
+  if (scanned !== null && !imeiInvalid(scanned[1]!) && !imeiInvalid(scanned[2]!))
+    return scanned[2]!;
   const found = imeisIn(text);
   return found.length === 1 && /[^\d\s-]/.test(text) ? found[0]! : text.replace(/[^\d\s-]/g, '');
 }
@@ -148,17 +152,22 @@ export function recordedAs(
   return [row, ...row.joined].some((record) => sameCustomer(record, typed));
 }
 
+/** Whether two names are written the same, but for capitals and spaces. */
+export function sameName(a: string, b: string): boolean {
+  const name = (text: string): string => text.trim().toLowerCase().replace(/\s+/g, ' ');
+  return name(a) === name(b);
+}
+
 /** Whether two customer records name the same person: the same number and the same name. */
 export function sameCustomer(
   a: { readonly name: string; readonly phone: string | null },
   b: { readonly name: string; readonly phone: string | null },
 ): boolean {
-  const name = (text: string): string => text.trim().toLowerCase().replace(/\s+/g, ' ');
   const phoneA = a.phone === null ? null : normalizePhone(a.phone);
   return (
     phoneA !== null &&
     phoneA === (b.phone === null ? null : normalizePhone(b.phone)) &&
-    name(a.name) === name(b.name)
+    sameName(a.name, b.name)
   );
 }
 

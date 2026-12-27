@@ -58,7 +58,7 @@ export type { CoachControl, CoachPoint, CoachRect } from './coach.js';
 export { FRESH_MS, markFresh, useFresh } from './fresh.js';
 export { PIN_REFUSED, SignInAgainContext, useSignInAgain } from './sign-in-again.js';
 export type { SignInAgain } from './sign-in-again.js';
-export { setDataArriving, useDataArriving } from './arrival.js';
+export { setDataArriving, useDataArriving, useDataStalled } from './arrival.js';
 export { useChangeDirection } from './direction.js';
 export type { ChangeDirection } from './direction.js';
 export { StepTransition, useStepDirection } from './step-transition.js';
@@ -69,6 +69,17 @@ export { brandMarkWidth } from './components/BrandMark.js';
 
 // ---- Platform insets (system-window measurements, NOT design tokens — task 205) -----------------
 export { BottomInsetProvider, useBottomInset } from './platform-insets.js';
+
+// ---- Android back, and places kept mounted out of sight -------------------------------------------
+export {
+  OutOfSight,
+  Shown,
+  TapGuard,
+  pressBack,
+  useOutOfSight,
+  useScreenBack,
+  useSheetBack,
+} from './back.js';
 
 // ---- Room on screen (phone, tablet) -------------------------------------------------------------
 export { ViewportProvider, breakpoint, useViewport, widthClassOf } from './viewport.js';
@@ -89,7 +100,14 @@ export {
 export type { Bleed } from './layout.js';
 
 // ---- Text that follows a live system font size change -----------------------------------------
-export { FontScaleProvider, Text, ValueText, useFontScale, type TextProps } from './text.js';
+export {
+  SCROLLS_SIDEWAYS,
+  FontScaleProvider,
+  Text,
+  ValueText,
+  useFontScale,
+  type TextProps,
+} from './text.js';
 
 // ---- Component inventory (design-system §3) ----------------------------------------------------
 export * from './components/index.js';
@@ -114,6 +132,7 @@ export type { ButtonProps, ButtonVariant } from './components/Button.js';
 export type { CardProps } from './components/Card.js';
 export type { ChipProps, ChipTone } from './components/Chip.js';
 export type { ActionChipProps } from './components/ActionChip.js';
+export { useRevealInRow } from './components/ChipRow.js';
 export type { ChipRowProps } from './components/ChipRow.js';
 export type { ChoiceChipsProps } from './components/ChoiceChips.js';
 export type { ConfirmSheetProps } from './components/ConfirmSheet.js';
@@ -180,6 +199,12 @@ export {
   useShellTabs,
   useShellToast,
 } from './shell/shell-tabs.js';
+export {
+  PullRefreshProvider,
+  pullControl,
+  usePullRefresh,
+  type PullRefresh,
+} from './shell/pull-refresh.js';
 export { RevealWhen, useRevealOnMount } from './shell/keyboard.js';
 export type { AvatarButtonProps } from './shell/AvatarButton.js';
 export type { SyncChipProps, SyncChipState } from './shell/SyncChip.js';
@@ -189,6 +214,7 @@ export type { TabBarProps, TabBarTab } from './shell/TabBar.js';
 // Deliberately NOT re-exported through the component barrels: those are mapped over by the Gallery
 // state registry, and only things with visual states belong there.
 export { identityColor } from './components/Avatar.js';
+export { PersonPhotoProvider, usePersonPhoto, type PersonPhotoSource } from './person-photo.js';
 export { selectBanner } from './components/Banner.js';
 export { ICON_GLYPHS } from './components/Icon.js';
 export { LOADING_DELAY_MS, SKELETON_ROW_COUNT } from './components/LoadingState.js';

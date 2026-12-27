@@ -3,16 +3,16 @@
 // only: no store, technician, customer or cost.
 import { z } from 'zod';
 
-const zFaults = z
-  .object({
-    id: z.string(),
-    /** Pieces that came back faulty, and pieces servisan used, over the last `days`. */
-    faulty: z.number().int(),
-    used: z.number().int(),
-  })
-  .strict();
+const zFaults = z.object({
+  id: z.string(),
+  /** Pieces that came back faulty, and pieces servisan used, over the last `days`. */
+  faulty: z.number().int(),
+  used: z.number().int(),
+});
 
-export const OftenFaultyRes = z
-  .object({ days: z.number().int(), items: z.array(zFaults), suppliers: z.array(zFaults) })
-  .strict();
+export const OftenFaultyRes = z.object({
+  days: z.number().int(),
+  items: z.array(zFaults),
+  suppliers: z.array(zFaults),
+});
 export type OftenFaultyRes = z.infer<typeof OftenFaultyRes>;

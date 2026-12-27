@@ -2,8 +2,11 @@
 // sections at each kind of store, so the PC sidebar and the phone tabs show the same.
 import { describe, expect, test } from 'vitest';
 
-import type { StoreKind } from '@bolusi/schemas';
+import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { BOOK_REPORTS, REPORTS, type StoreKind } from '@bolusi/schemas';
 
+import { INVENTORY_PERMISSION } from '../src/inventory/constants.js';
+import { opensBeranda, paysAsOneTotal, readableReports } from '../src/repair/ahead-access.js';
 import { placeMap, type Place } from '../src/repair/place-map.js';
 import { PRESET_ROLE_ABILITIES, permissionsFor } from '../src/role-abilities.js';
 
@@ -28,13 +31,50 @@ function mapOf(
     runtime: runtimeOf(preset),
     storeKind,
     visiting,
-    overview: preset === 'owner' || preset === 'manager',
+    overview: opensBeranda(runtimeOf(preset)),
     managesStaff: preset === 'owner',
     readsAudit: preset === 'owner',
     chat,
   });
   return Object.fromEntries(map.map((place) => [place.key, place.sections]));
 }
+
+describe('readableReports', () => {
+  test('a Manajer is offered no report counted from buy prices; an owner every one', () => {
+    expect(readableReports(runtimeOf('manager'), false)).toEqual([
+      'stores',
+      'sales',
+      'repairs',
+      'returns',
+      'staff',
+      'stock',
+      'money',
+    ]);
+    expect(readableReports(runtimeOf('owner'), false)).toEqual(REPORTS);
+  });
+
+  test('a Manajer here who owns another store is offered them all', () => {
+    expect(readableReports(runtimeOf('manager'), true)).toEqual(REPORTS);
+  });
+
+  test('buy prices without account money open the books but not Pajak', () => {
+    const costs = {
+      hasPermission: (id: string) =>
+        id === INVENTORY_PERMISSION.readCost || id === PLATFORM_PERMISSION.viewOverview,
+    };
+    const offered = readableReports(costs, false);
+    expect(offered).toContain('accountant');
+    expect(offered).not.toContain('tax');
+  });
+
+  test('an accountant is offered the bookkeeping reports alone, by whole months', () => {
+    expect(readableReports(runtimeOf('accountant'), true)).toEqual(BOOK_REPORTS);
+    expect(paysAsOneTotal(runtimeOf('accountant'))).toBe(true);
+    // An owner sees each payment of pay, so any days.
+    expect(paysAsOneTotal(runtimeOf('owner'))).toBe(false);
+    expect(readableReports(runtimeOf('cashier'), false)).toEqual([]);
+  });
+});
 
 describe('placeMap', () => {
   test('whoever decides without Beranda keeps Perlu dicek as a place of its own', () => {
@@ -115,9 +155,29 @@ describe('placeMap', () => {
       });
       return map.find((place) => place.key === 'start')?.sections;
     };
-    expect(jobs('repair.intake', 'repair.work')).toEqual(['work', 'receive']);
-    expect(jobs('repair.intake')).toBeUndefined();
-    expect(jobs('repair.view')).toBeUndefined();
+    expect(jobs('repair.read', 'repair.intake', 'repair.work')).toEqual(['work', 'receive']);
+    expect(jobs('repair.read', 'repair.intake')).toBeUndefined();
+    expect(jobs('repair.read')).toBeUndefined();
+  });
+
+  test('an accountant reads the books: no summary, nothing to decide, no Kas', () => {
+    const map = mapOf('accountant');
+    expect(map['beranda']).toEqual(['reports']);
+    for (const place of ['kas', 'sales', 'repair', 'stock', 'attention']) {
+      expect(Object.keys(map)).not.toContain(place);
+    }
+  });
+
+  test('Servisan is not a place for someone who may not read it', () => {
+    const port = { hasPermission: (id: string) => id === 'notes.read' };
+    const map = placeMap({
+      runtime: { ...port, money: port, inventory: port, sales: port },
+      storeKind: 'store',
+      visiting: false,
+      overview: false,
+      chat: true,
+    });
+    expect(map.map((place) => place.key)).toEqual(['chat']);
   });
 
   test('a Manajer decides and reads Beranda besides the counter work', () => {
@@ -128,6 +188,19 @@ describe('placeMap', () => {
     // Absensi and Gaji live in Tim; the drawer stays in Kas, where salary paid out posts.
     expect(map.kas).toEqual(['kas']);
     expect(map.team).toEqual(['attendance', 'pay']);
+  });
+
+  test('someone who only buys is not sent to a Servisan they may not read', () => {
+    const held = new Set<string>(['inventory.read', 'purchasing.buy']);
+    const port = { hasPermission: (id: string) => held.has(id) };
+    const map = placeMap({
+      runtime: { ...port, money: port, inventory: port, purchasing: port, pay: port, sales: port },
+      storeKind: 'store',
+      visiting: false,
+      overview: false,
+    });
+    expect(map.map((place) => place.key)).not.toContain('repair');
+    expect(map.find((place) => place.key === 'items')?.sections).toContain('orders');
   });
 
   test('a pure Gudang keeps no Servisan, drawer or Jual', () => {

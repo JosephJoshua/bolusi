@@ -404,7 +404,7 @@ export const RECORD_TOOLS = {
 
   find_customers: tool({
     description:
-      "List a store's customers (Pelanggan): phone number (the mark among the facts), servisan and purchases so far, last visit, what they owe and their deposit (titipan). Use it for a customer's number, who comes most often, and who has not come for long.",
+      "List a store's customers (Pelanggan): phone number (the mark among the facts), servisan and purchases so far, last visit, what they owe and their deposit (titipan; the DP on a servisan is not one, find_repairs has it). Use it for a customer's number, who comes most often, and who has not come for long.",
     args: z.object({
       words: z.string().optional().describe('customer name or phone number'),
       order: z

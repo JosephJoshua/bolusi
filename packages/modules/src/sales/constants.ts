@@ -43,6 +43,8 @@ export const SALES_CASH_ROUNDING_ENTITY = 'sales_cash_rounding' as const;
 export const SALES_ORDER_WORD_ENTITY = 'sales_order_word' as const;
 /** What a customer owed on bon from before Bolusi. Id = the bon id, which its money names. */
 export const SALES_OPENING_BON_ENTITY = 'sales_opening_bon' as const;
+/** Whether one store had debts from before Bolusi to write down. Id = the store id. */
+export const SALES_OPENING_ANSWER_ENTITY = 'sales_opening_answer' as const;
 /**
  * "Penawaran": goods priced for a named customer before they buy, the prices held until a date.
  * Id = the quote id: the cart it was written from, so a discount approved for it stays with it.
@@ -104,8 +106,10 @@ export const SALES_TABLE = {
   paketVersions: 'sales_paket_versions',
   salePakets: 'sales_sale_pakets',
   openingBons: 'sales_opening_bons',
+  openingAnswers: 'sales_opening_answers',
   quotes: 'sales_quotes',
   quoteLines: 'sales_quote_lines',
+  quoteDownPayments: 'sales_quote_down_payments',
   orderLinks: 'sales_order_links',
   customerKtps: 'sales_customer_ktps',
   customerKtpMarks: 'sales_customer_ktp_marks',
@@ -119,6 +123,9 @@ export const SALES_CONFLICT_KEY = {
   /** A warranty claim made within the warranty that reached the server after it ended. */
   claimArrivedLate: 'sales_warranty_claim.arrived_late',
 } as const;
+
+/** How many ways one DP may be paid at once, as any payment (money `receivePayments`). */
+export const MAX_DOWN_PAYMENTS = 10;
 
 export const SALES_OP = {
   /** The owner saves the category list: names, order and each one's default bon limit. */
@@ -186,12 +193,23 @@ export const SALES_OP = {
   /** An owner cancels a bon from before Bolusi entered by mistake, while nothing is paid on it. */
   openingBonVoided: 'sales.opening_bon_voided',
   /**
+   * "Tidak ada": an owner says the store owed nothing and was owed nothing before Bolusi, or takes
+   * that back. It bars nothing: a debt found later is still written down.
+   */
+  openingAnswered: 'sales.opening_answered',
+  /**
    * "Penawaran": goods priced for a named customer, the prices held until a date. Written once: a
    * change is the quote withdrawn and another written.
    */
   quoteWritten: 'sales.quote_issued',
   /** "Batalkan penawaran": a quote withdrawn; a sale made from it before then keeps its prices. */
   quoteCancelled: 'sales.quote_cancelled',
+  /**
+   * "Terima DP": money the buyer paid ahead on a quote. The money itself is their Titipan from the
+   * start (`money.payment_received` on their deposit); this says which quote it was left for, so
+   * withdrawing the quote moves nothing.
+   */
+  quoteDownPaid: 'sales.quote_down_paid',
   /**
    * A reseller's order from their link, written by the server for them: their goods at their
    * category's prices then, waiting in Pesanan for the store.

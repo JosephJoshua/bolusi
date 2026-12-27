@@ -10,7 +10,7 @@ import {
   parseAiLimit,
   type AiLimitRow,
 } from '@bolusi/device/models/ai-limits/model';
-import { formatMoney, t } from '@bolusi/i18n';
+import { amountDigits, formatMoney, t } from '@bolusi/i18n';
 import { AppShell, Banner, Button, TextInput, color, space, type, Text } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -84,7 +84,7 @@ export function AiLimitForm({
             onChangeText={(next) => {
               if (busy || !acceptsAiLimitText(next)) return;
               setFailure(null);
-              setText(next.replace(/\D/g, ''));
+              setText(amountDigits(next));
             }}
             keyboardType="number-pad"
             selectTextOnFocus

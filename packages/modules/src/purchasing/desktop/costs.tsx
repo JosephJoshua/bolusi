@@ -19,9 +19,9 @@ export function PriceDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const { runner, save: saveCost } = usePriceStock(line, onDone);
   const [unitCost, setUnitCost] = useState<number | null>(line.unitCost);
-  const save = (): void => saveCost(unitCost);
+  const { runner, odd, save } = usePriceStock(line, unitCost, onDone);
+  const oddNote = odd.noteOf(line.itemId);
   return (
     <TaskDialog
       title={tp('purchasing.price.title')}
@@ -38,7 +38,7 @@ export function PriceDialog({
       submitLabel={tp('purchasing.price.save')}
       onSubmit={save}
       submitDisabled={unitCost === null}
-      hint={unitCost === null ? tp('purchasing.price.empty') : null}
+      hint={unitCost === null ? tp('purchasing.price.empty') : odd.message}
       size="sm"
       testId="purchasing.desk.price"
     >
@@ -49,10 +49,12 @@ export function PriceDialog({
         onChange={setUnitCost}
         max={MAX_UNIT_COST}
         autoFocus
+        hintTone={oddNote === null ? 'muted' : 'warning'}
         hint={
-          unitCost !== null && line.qty > 1
+          oddNote ??
+          (unitCost !== null && line.qty > 1
             ? `${tp('purchasing.order.costTotal')} ${formatMoney(unitCost * line.qty)}`
-            : undefined
+            : undefined)
         }
         data-testid="purchasing.desk.price.amount"
       />

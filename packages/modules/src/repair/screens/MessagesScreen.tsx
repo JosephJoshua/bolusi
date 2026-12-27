@@ -117,6 +117,7 @@ function MessagesForm({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.messages.title')}
+      dirty="asks"
       onBack={() => (dirty ? setPendingLeave(() => onClose) : onClose())}
       primaryLabel={offered ? tn('repair.messages.save') : undefined}
       onPrimary={offered ? () => form.save(onClose) : undefined}
@@ -160,7 +161,7 @@ function MessagesForm({
               value={form.limit === null ? '' : formatMoney(form.limit)}
               onChangeText={(next) => {
                 if (!acceptsRupiahText(next)) return;
-                form.setLimit(parseRupiah(next.replace(/\D/g, '')));
+                form.setLimit(parseRupiah(next));
               }}
               keyboardType="number-pad"
               selectTextOnFocus

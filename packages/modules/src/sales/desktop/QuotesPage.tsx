@@ -24,17 +24,19 @@ import {
   Ban,
   Clock,
   Ellipsis,
+  FileDown,
   FileText,
   Link,
   Printer,
   Send,
   ShoppingBag,
   ThumbsUp,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel, RecordName } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import {
   useToastScope,
@@ -44,7 +46,9 @@ import {
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
 import { whatsAppUrl } from '../../shared/whatsapp.js';
+import type { DownPaymentFor } from '../customer-deposit.js';
 import { tsales } from '../i18n.js';
+import { DepositDialog } from './CustomerDeposit.js';
 import { paketLabel } from '../paket-copy.js';
 import { paketsSaving } from '../paket.js';
 import {
@@ -52,14 +56,21 @@ import {
   QUOTE_ROWS,
   quoteFilterLabel,
   quoteBuyerLines,
+  quoteCancelWhat,
   quoteFlag,
   quoteMarks,
   quoteStatusLabel,
   useQuotes,
   useQuoteView,
   type QuoteView,
+  quoteShort,
+  quoteShortItems,
 } from '../quote-list.js';
-import type { QuoteDetail, QuoteRow } from '../quotes.js';
+import { quoteLeft, type QuoteDetail, type QuoteRow } from '../quotes.js';
+import type { PrinterKind } from '../paper-output.js';
+import { ITEM_RECORD_KIND } from '../../inventory/everywhere.js';
+import { CUSTOMER_RECORD_KIND } from '../../repair/everywhere.js';
+import { SALES_DOCUMENT_KIND } from '../constants.js';
 
 const testId = 'sales.desk.quotes';
 const SORTABLE = ['written', 'total'] as const;
@@ -76,7 +87,7 @@ export interface QuotesPageProps {
   /** The store's document printer, for the quote on paper; null where it prints none. */
   readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** Opens this PC's settings, where the printer is picked. */
-  readonly onOpenPrinterSettings?: (() => void) | undefined;
+  readonly onOpenPrinterSettings?: ((printer: PrinterKind) => void) | undefined;
   /** "Jadikan penjualan": the quote taken into Jual. Absent where this person does not sell. */
   readonly onSell?: ((quote: QuoteDetail) => void) | undefined;
 }
@@ -259,6 +270,8 @@ export function QuotesPage({
   );
 }
 
+const MARK_ICON = { link: Link, agreed: ThumbsUp, downPaid: Wallet } as const;
+
 /** Until when a listed quote holds, or what became of it. */
 function QuoteState({ row }: { readonly row: QuoteRow }): React.JSX.Element {
   const flag = quoteFlag(row.status);
@@ -269,7 +282,7 @@ function QuoteState({ row }: { readonly row: QuoteRow }): React.JSX.Element {
         <Chip
           key={mark.kind}
           label={mark.text}
-          icon={mark.kind === 'link' ? Link : ThumbsUp}
+          icon={MARK_ICON[mark.kind]}
           tone={mark.kind === 'link' ? 'info' : 'success'}
         />
       ))}
@@ -300,13 +313,16 @@ function QuotePane({
   readonly now: () => number;
   readonly printer: ReceiptPrinter | null;
   readonly documents: DocumentPrinter | null;
-  readonly onOpenSettings: (() => void) | undefined;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly onSell: ((quote: QuoteDetail) => void) | undefined;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const view = useQuoteView(quoteId, now, printer, documents);
   const [cancelling, setCancelling] = useState(false);
+  /** "Terima DP", kept as it was opened: its proof still shows once all of it is paid. */
+  const [downPayment, setDownPayment] = useState<DownPaymentFor | null>(null);
   const quote = view.quote;
+  const shortItems = quote === null ? null : quoteShortItems(quote);
   const pane = `${testId}.quote`;
   const more: MenuItem[] = view.canCancel
     ? [
@@ -330,7 +346,14 @@ function QuotePane({
           </h2>
           {quote === null ? null : (
             <p className="text-small text-text-muted" data-testid={`${pane}.facts`}>
-              <span className="text-body font-semibold text-text">{quote.customerName}</span>
+              <span className="text-body font-semibold text-text">
+                <RecordName
+                  record={{ kind: CUSTOMER_RECORD_KIND, id: quote.customerId }}
+                  name={quote.customerName}
+                  heading
+                  testId={`${pane}.customer`}
+                />
+              </span>
               <br />
               {quote.writtenByName === null
                 ? tsales('sales.quote.written', { date: formatDayInText(quote.writtenAt) })
@@ -341,9 +364,17 @@ function QuotePane({
               {quote.status === 'cancelled' ? null : (
                 <>
                   <br />
-                  {quote.status === 'sold' && quote.saleNumber !== null
-                    ? tsales('sales.quote.soldAs', { number: keepCodeWhole(quote.saleNumber) })
-                    : tsales('sales.quote.validUntil', { date: formatDayInText(quote.validUntil) })}
+                  {quote.status === 'sold' && quote.saleNumber !== null && quote.saleId !== null ? (
+                    <RecordName
+                      record={{ kind: SALES_DOCUMENT_KIND, id: quote.saleId }}
+                      name={tsales('sales.quote.soldAs', {
+                        number: keepCodeWhole(quote.saleNumber),
+                      })}
+                      testId={`${pane}.sale`}
+                    />
+                  ) : (
+                    tsales('sales.quote.validUntil', { date: formatDayInText(quote.validUntil) })
+                  )}
                 </>
               )}
             </p>
@@ -384,6 +415,11 @@ function QuotePane({
                     }
                   />
                 ) : null}
+                {shortItems === null ? null : (
+                  <p className="text-body font-semibold text-warning" data-testid={`${pane}.short`}>
+                    {shortItems}
+                  </p>
+                )}
                 {onSell !== undefined && view.canSell ? (
                   <Button
                     label={tsales('sales.quote.sell')}
@@ -407,6 +443,17 @@ function QuotePane({
                   </ul>
                 )}
                 <QuoteLinesList quote={quote} testId={pane} />
+                {view.downPayment === null ? null : (
+                  <div className="flex">
+                    <Button
+                      label={tsales('sales.downPayment.take')}
+                      icon={Wallet}
+                      variant="secondary"
+                      onClick={() => setDownPayment(view.downPayment)}
+                      data-testid={`${pane}.downPaymentOpen`}
+                    />
+                  </div>
+                )}
                 {quote.note === null ? null : (
                   <div data-testid={`${pane}.note`}>
                     <div className="text-small font-semibold text-text-muted">
@@ -420,6 +467,14 @@ function QuotePane({
           }
         </QueryPanel>
       </div>
+      {downPayment !== null && quote !== null ? (
+        <DepositDialog
+          mode="take"
+          customer={{ id: quote.customerId, name: quote.customerName }}
+          quote={downPayment}
+          onClose={() => setDownPayment(null)}
+        />
+      ) : null}
       {cancelling && view.canCancel ? (
         <QuoteCancelDialog
           view={view}
@@ -444,22 +499,39 @@ export function QuoteLinesList({
     <section>
       <h3 className="pb-1 text-heading font-semibold text-text">{tsales('sales.quote.items')}</h3>
       <ul className="divide-y divide-border" data-testid={`${id}.items`}>
-        {quote.lines.map((line, index) => (
-          <li key={index} className="flex items-start gap-3 py-2">
-            <div className="min-w-0 flex-1">
-              <div className="text-body text-text">{line.name}</div>
-              <div className="tabular text-small text-text-muted">
-                {tsales('sales.receipt.lineDetail', {
-                  qty: line.qty,
-                  price: formatMoney(line.unitPrice),
-                })}
+        {quote.lines.map((line, index) => {
+          const short = quoteShort(quote, line);
+          return (
+            <li key={index} className="flex items-start gap-3 py-2">
+              <div className="min-w-0 flex-1">
+                <div className="text-body text-text">
+                  {/* Short here, it opens the item's page: what other stores hold, and Minta. */}
+                  <RecordName
+                    record={short === null ? null : { kind: ITEM_RECORD_KIND, id: line.itemId }}
+                    name={line.name}
+                  />
+                </div>
+                <div className="tabular text-small text-text-muted">
+                  {tsales('sales.receipt.lineDetail', {
+                    qty: line.qty,
+                    price: formatMoney(line.unitPrice),
+                  })}
+                </div>
+                {short === null ? null : (
+                  <div
+                    className="text-small font-semibold text-warning"
+                    data-testid={`${id}.line.${String(index)}.short`}
+                  >
+                    {short}
+                  </div>
+                )}
               </div>
-            </div>
-            <span className="tabular text-body text-text">
-              {formatMoney(line.qty * line.unitPrice)}
-            </span>
-          </li>
-        ))}
+              <span className="tabular text-body text-text">
+                {formatMoney(line.qty * line.unitPrice)}
+              </span>
+            </li>
+          );
+        })}
       </ul>
       {!adjusted ? null : (
         <div className="flex flex-col gap-1 border-t border-border pt-2 text-body">
@@ -501,6 +573,24 @@ export function QuoteLinesList({
           {formatMoney(quote.total)}
         </span>
       </div>
+      {quote.downPaid === 0 ? null : (
+        <>
+          <div
+            className="flex items-baseline justify-between pt-1 text-body"
+            data-testid={`${id}.downPaid`}
+          >
+            <span className="text-text-muted">{tsales('sales.downPayment.label')}</span>
+            <span className="tabular text-text">{`−${formatMoney(quote.downPaid)}`}</span>
+          </div>
+          <div
+            className="flex items-baseline justify-between pt-1 text-body font-semibold text-text"
+            data-testid={`${id}.left`}
+          >
+            <span>{tsales('sales.downPayment.left')}</span>
+            <span className="tabular">{formatMoney(quoteLeft(quote))}</span>
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -515,7 +605,7 @@ export function QuoteButtons({
   testId: id,
 }: {
   readonly view: QuoteView;
-  readonly onOpenSettings: (() => void) | undefined;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly testId: string;
 }): React.JSX.Element {
   const [sendFailed, setSendFailed] = useState(false);
@@ -558,6 +648,21 @@ export function QuoteButtons({
           data-testid={`${id}.send`}
         />
       </div>
+      {view.pdf === null ? null : (
+        <div className="flex">
+          <Button
+            edge="start"
+            label={view.pdf.label}
+            icon={FileDown}
+            variant="text"
+            size="sm"
+            onClick={view.pdf.make}
+            busy={view.pdf.busy}
+            disabled={view.quote === null}
+            data-testid={`${id}.pdf`}
+          />
+        </div>
+      )}
       {problem !== null ? (
         <div data-testid={`${id}.problem`}>
           <Banner
@@ -569,7 +674,7 @@ export function QuoteButtons({
                   label={tsales('sales.receipt.openSettings')}
                   size="sm"
                   variant="text"
-                  onClick={onOpenSettings}
+                  onClick={() => onOpenSettings('document')}
                   data-testid={`${id}.openSettings`}
                 />
               ) : undefined
@@ -635,7 +740,9 @@ function QuoteCancelDialog({
             {`${view.quote.quoteNumber} · ${view.quote.customerName} · ${formatMoney(view.quote.total)}`}
           </p>
         )}
-        <p className="text-body text-text">{tsales('sales.quote.cancelWhat')}</p>
+        <p className="text-body text-text">
+          {view.quote === null ? tsales('sales.quote.cancelWhat') : quoteCancelWhat(view.quote)}
+        </p>
         <TextField
           label={tsales('sales.quote.cancelReason')}
           value={view.cancelReason}

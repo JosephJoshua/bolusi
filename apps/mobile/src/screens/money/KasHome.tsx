@@ -34,6 +34,7 @@ import type { ReactNode } from 'react';
 
 import { useListFilterStep, usePlaceOpen, type PlaceOpen } from '@bolusi/modules/screen-kit';
 import type { CostPrefill, KasOpenTarget } from '@bolusi/modules/money';
+import { storeDayBounds } from '@bolusi/schemas';
 
 import { ta } from '@bolusi/modules/approvals/screens';
 import type { DiscardGuard } from '@bolusi/modules/screen-kit';
@@ -47,7 +48,12 @@ type KasView =
       /** Done or left, it goes back to the place that opened it (Mulai), not to the board. */
       readonly returns?: true;
     }
-  | { readonly kind: 'move'; readonly prefill?: CostPrefill | undefined }
+  | {
+      readonly kind: 'move';
+      readonly prefill?: CostPrefill | undefined;
+      /** As for `count`: back to the servisan, Perlu dicek or Tanya AI that opened it. */
+      readonly returns?: true;
+    }
   | {
       readonly kind: 'settle';
       readonly count: CashCountRow;
@@ -55,8 +61,17 @@ type KasView =
     }
   | { readonly kind: 'receive'; readonly balance: NamedBalance }
   | { readonly kind: 'reduce'; readonly target: MoneyTarget }
-  | { readonly kind: 'refund'; readonly target: MoneyTarget }
-  | { readonly kind: 'history' }
+  | {
+      readonly kind: 'refund';
+      readonly target: MoneyTarget;
+      /** As for `count`: back to the customer's page that opened it. */
+      readonly returns?: boolean | undefined;
+    }
+  | {
+      readonly kind: 'history';
+      /** As for `count`: back to the Beranda card that opened it. */
+      readonly returns?: true;
+    }
   | {
       readonly kind: 'cards';
       /** Opened from Tutup kas, it goes back there, which may itself go back to Mulai. */
@@ -127,9 +142,18 @@ export function KasHome({
     guardRef.current = guard;
   }, []);
   const toBoard = (): void => setView({ kind: 'board' });
-  usePlaceOpen(open, (target) =>
-    setView(target.kind === 'count' ? { kind: 'count', returns: true } : target),
-  );
+  usePlaceOpen(open, (target) => {
+    // A record opens to be read; whether it is cancelled is chosen on it.
+    if (target.kind === 'void' || target.kind === 'record') {
+      setHistoryDay(storeDayBounds(target.entry.createdAt).start);
+      setView({ kind: 'void', entry: target.entry, cancelling: false });
+      return;
+    }
+    if (target.kind === 'history') {
+      setHistoryDay(null);
+    }
+    setView({ ...target, returns: true });
+  });
   const returnRef = useRef(onReturn);
   returnRef.current = onReturn;
   /** Leaves an open step: to the place that opened it, or to the board. */
@@ -139,7 +163,7 @@ export function KasHome({
       return;
     }
     setView({ kind: step.kind === 'void' ? 'history' : 'board' });
-    if (step.kind === 'count' && step.returns === true) returnRef.current?.();
+    if ('returns' in step && step.returns === true) returnRef.current?.();
   }, []);
   const askedFromBoard = (): void => {
     setBoardNotice(ta('approvals.done.asked'));
@@ -212,7 +236,14 @@ export function KasHome({
           />
         );
       case 'checks':
-        return <PaymentChecksStep chrome={stepChrome} now={now} onBack={toBoard} />;
+        return (
+          <PaymentChecksStep
+            chrome={stepChrome}
+            now={now}
+            onBack={toBoard}
+            openDocument={openDocument}
+          />
+        );
       case 'positions':
         return <KasPositions chrome={stepChrome} now={now} onBack={toBoard} />;
       case 'count':
@@ -243,8 +274,8 @@ export function KasHome({
             chrome={stepChrome}
             prefill={view.prefill}
             onRegisterDiscardGuard={registerGuard}
-            onDone={toBoard}
-            onCancel={toBoard}
+            onDone={() => closeStep(view)}
+            onCancel={() => closeStep(view)}
           />
         );
       case 'settle':
@@ -288,9 +319,9 @@ export function KasHome({
             chrome={stepChrome}
             target={view.target}
             onRegisterDiscardGuard={registerGuard}
-            onDone={toBoard}
+            onDone={() => closeStep(view)}
             onAsked={askedFromBoard}
-            onCancel={toBoard}
+            onCancel={() => closeStep(view)}
           />
         );
       case 'history':
@@ -300,7 +331,7 @@ export function KasHome({
             now={now}
             day={historyDay}
             onDay={setHistoryDay}
-            onBack={toBoard}
+            onBack={() => closeStep(view)}
             onFilterStep={historyFilter.onStep}
             openDocument={openDocument}
             onVoid={(entry, cancelling) => {

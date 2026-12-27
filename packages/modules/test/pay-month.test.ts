@@ -9,6 +9,8 @@ import {
   dueMonth,
   monthsById,
   payMonthDue,
+  paydaysToCome,
+  type PayHistory,
   type PayMonthDue,
   unpaidMonths,
 } from '../src/pay/payday.js';
@@ -49,6 +51,59 @@ describe('the month to pay', () => {
   test('nobody is owed a month before their pay was set', () => {
     expect(dueMonth('2026-02-02', { since: '2026-02-01', paid: [] })).toBe('2026-02');
     expect(dueMonth('2026-02-02', { since: null, paid: [] })).toBe('2026-02');
+  });
+
+  test('months spent at another store owe nothing here', () => {
+    const at = (day: string) => Date.parse(`${day}T10:00:00+09:00`);
+    // Moved away in mid November, back in mid January.
+    const back = {
+      since,
+      paid: [paid('2025-10', '2025-10-31')],
+      away: [{ from: at('2025-11-15'), to: at('2026-01-15') }],
+    };
+    expect(dueMonth('2026-01-16', back)).toBe('2026-01');
+    expect(unpaidMonths('2026-01-16', back, false)).toEqual(['2025-11', '2026-01']);
+    const days = { payday: 1, today: '2026-01-02', until: '2026-02-05', since };
+    expect(paydaysToCome({ ...days, paidMonths: ['2025-10'], away: back.away })).toEqual([
+      '2026-02-01',
+    ]);
+    // Not back: what they are still paid for is the month they left in.
+    const gone = { since, paid: [], away: [{ from: at('2025-11-15'), to: null }] };
+    expect(dueMonth('2026-01-16', gone)).toBe('2025-11');
+    // Left and back within one month: all of it is still a month here.
+    const short = { since, paid: [], away: [{ from: at('2025-12-01'), to: at('2025-12-20') }] };
+    expect(dueMonth('2026-01-05', short)).toBe('2025-12');
+  });
+
+  test('what falls to someone gone after their last pay opens the month since', () => {
+    const at = (day: string) => Date.parse(`${day}T10:00:00+09:00`);
+    // Gone in April and paid for it, while a colleague's April still waits: May is settled.
+    const gone = {
+      since,
+      paid: [paid('2026-04', '2026-04-20')],
+      away: [{ from: at('2026-04-20'), to: null }],
+      owed: true,
+    };
+    const histories = new Map<string, PayHistory>([
+      ['waiting', { since, paid: [paid('2026-03', '2026-03-31')] }],
+      ['gone', gone],
+      ['settled', { ...gone, owed: false }],
+    ]);
+    expect(monthsById(payMonthDue('2026-05-03', ['waiting'], histories))).toEqual({
+      waiting: '2026-04',
+      gone: '2026-05',
+      settled: '2026-04',
+    });
+    // Their last month paid after it ended.
+    const late = {
+      since,
+      paid: [paid('2026-05', '2026-06-01')],
+      away: [{ from: at('2026-05-20'), to: null }],
+      owed: true,
+    };
+    expect(dueMonth('2026-06-03', late)).toBe('2026-06');
+    // Their last month still waits: it takes what they are owed with it.
+    expect(dueMonth('2026-06-03', { ...late, paid: [] })).toBe('2026-05');
   });
 
   test('whoever was paid before the month ended stands beside those who were not', () => {

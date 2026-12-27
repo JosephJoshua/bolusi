@@ -16,7 +16,13 @@ import {
 import { deviceCode } from '../../shared/device-code.js';
 import { userNames } from '../../shared/user-names.js';
 import { PURCHASING_PERMISSION, type BillStatus } from '../constants.js';
-import { linesOf, orderItemsHandler, orderItemsInput } from '../queries.js';
+import {
+  goodsOf,
+  isUnordered,
+  orderGoods,
+  orderItemsHandler,
+  orderItemsInput,
+} from '../queries.js';
 import type { PurchasingDatabase } from '../schema.js';
 import { billOngkir } from './applier.js';
 import { storeBalances, type Balances } from '../payments/balances.js';
@@ -44,6 +50,9 @@ export interface BillRow {
   readonly balance: number;
   /** A nota owed from before Bolusi: an amount alone, no parts. */
   readonly opening: boolean;
+  readonly createdAt: number;
+  /** When it was last corrected; `createdAt` while it never was. */
+  readonly updatedAt: number;
 }
 
 export interface BillLineRow {
@@ -77,7 +86,6 @@ export interface BillDetailRow extends BillRow {
   readonly note: string | null;
   readonly createdBy: string;
   readonly createdByName: string | null;
-  readonly createdAt: number;
   readonly voidedAt: number | null;
   readonly voidedByName: string | null;
   readonly voidReason: string | null;
@@ -96,16 +104,21 @@ export interface BillDetailRow extends BillRow {
 /**
  * How a bill's part compares with its order, or null when it matches or the bill has no order:
  * billed beyond what arrived (a nota ahead of its parts, or the supplier billing too many), or a
- * part that was never ordered. Shown for the owner to check; nothing is refused for it.
+ * part that was never ordered and never came. Shown for the owner to check; nothing is refused for it.
+ * A part never ordered that did come is `extra`: said on its line, with nothing left to check.
  */
 export function billLineCheck(
   line: Pick<BillLineRow, 'pieces' | 'ordered' | 'received' | 'billedElsewhere'>,
 ):
-  { readonly kind: 'notOrdered' } | { readonly kind: 'notArrived'; readonly count: number } | null {
+  | { readonly kind: 'notOrdered' }
+  | { readonly kind: 'notArrived'; readonly count: number }
+  | { readonly kind: 'extra' }
+  | null {
   if (line.received === null) return null;
-  if (line.ordered === null) return { kind: 'notOrdered' };
+  if (line.ordered === null && line.received === 0) return { kind: 'notOrdered' };
   const ahead = line.pieces + line.billedElsewhere - line.received;
-  return ahead > 0 ? { kind: 'notArrived', count: Math.min(ahead, line.pieces) } : null;
+  if (ahead > 0) return { kind: 'notArrived', count: Math.min(ahead, line.pieces) };
+  return line.ordered === null ? { kind: 'extra' } : null;
 }
 
 /** A bill line's pack as stored: a size above 1 is a pack, named as it was then. */
@@ -146,6 +159,7 @@ function storeBills(qctx: Qctx) {
       'b.note',
       'b.createdBy',
       'b.createdAt',
+      'b.updatedAt',
       'b.voidedBy',
       'b.voidedAt',
       'b.voidReason',
@@ -197,6 +211,8 @@ function toRow(raw: RawBill, total: number, balances: Balances): BillRow {
     paid,
     balance: raw.status === 'open' ? total - paid : 0,
     opening: Number(raw.opening) === 1,
+    createdAt: Number(raw.createdAt),
+    updatedAt: Number(raw.updatedAt),
   };
 }
 
@@ -336,8 +352,9 @@ export async function getBillHandler(
       await orderItemsHandler({ itemIds: [...new Set(lines.map((line) => line.itemId))] }, qctx)
     ).rows.map((item) => [item.id, item.pack]),
   );
-  const order =
-    raw.orderId === null ? undefined : (await linesOf(qctx, [raw.orderId])).get(raw.orderId);
+  const goods =
+    raw.orderId === null ? undefined : (await goodsOf(qctx, [raw.orderId])).get(raw.orderId);
+  const order = goods === undefined ? undefined : orderGoods(goods);
   // What the order's other standing bills already bill, by part.
   const elsewhere = new Map<string, number>();
   if (raw.orderId !== null) {
@@ -369,7 +386,6 @@ export async function getBillHandler(
     note: raw.note,
     createdBy: raw.createdBy,
     createdByName: names.get(raw.createdBy) ?? null,
-    createdAt: Number(raw.createdAt),
     voidedAt: raw.voidedAt === null ? null : Number(raw.voidedAt),
     voidedByName: raw.voidedBy === null ? null : (names.get(raw.voidedBy) ?? null),
     voidReason: raw.voidReason,
@@ -384,7 +400,7 @@ export async function getBillHandler(
         pack: billLinePack(line),
         pieces: Number(line.qty) * Number(line.packSize),
         itemPack: itemPacks.get(line.itemId) ?? null,
-        ordered: order === undefined ? null : (onOrder?.qty ?? null),
+        ordered: onOrder === undefined || isUnordered(onOrder) ? null : onOrder.qty,
         received: order === undefined ? null : (onOrder?.received ?? 0),
         billedElsewhere: elsewhere.get(line.itemId) ?? 0,
       };
@@ -401,36 +417,6 @@ export const getBillQuery = {
   permission: PURCHASING_PERMISSION.bills,
   input: getBillInput,
   handler: getBillHandler,
-} as const;
-
-// ── billsWithRef ───────────────────────────────────────────────────────────────────────────────
-
-export const billsWithRefInput = z
-  .object({ supplierId: z.string().min(1), supplierRef: z.string().trim().min(1) })
-  .strict();
-
-/** This store's standing bills with a supplier's nota number, whatever its case: a nota twice. */
-export async function billsWithRefHandler(
-  input: z.output<typeof billsWithRefInput>,
-  qctx: Qctx,
-): Promise<QueryPage<{ readonly id: string; readonly billNumber: string }>> {
-  const rows = await qctx.db
-    .selectFrom('purchasingBills')
-    .select(['id', 'billNumber'])
-    .where('tenantId', '=', qctx.tenantId)
-    .where('storeId', '=', qctx.storeId)
-    .where('supplierId', '=', input.supplierId)
-    .where('status', '=', 'open')
-    .where(sql<string>`lower(supplier_ref)`, '=', input.supplierRef.toLowerCase())
-    .execute();
-  return { rows, nextCursor: null };
-}
-
-export const billsWithRefQuery = {
-  name: 'billsWithRef',
-  permission: PURCHASING_PERMISSION.bills,
-  input: billsWithRefInput,
-  handler: billsWithRefHandler,
 } as const;
 
 // ── nextBillNumber ─────────────────────────────────────────────────────────────────────────────

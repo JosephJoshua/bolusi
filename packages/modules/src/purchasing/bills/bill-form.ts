@@ -1,6 +1,6 @@
 // What the bill form holds, on the phone and the PC alike: the same lines and prices, the same
 // payment terms, the same checks before saving and the same input to the commands. Pure.
-import { formatDay, formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 
 import { groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
@@ -12,7 +12,12 @@ import {
   MAX_UNIT_PRICE,
 } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import type { OrderDetailRow, OrderFilter, ReceiptCostRow } from '../queries.js';
+import {
+  orderGoods,
+  type OrderDetailRow,
+  type OrderFilter,
+  type ReceiptCostRow,
+} from '../queries.js';
 import type { ItemPack } from '../../inventory/item-pack.js';
 import { billLineCheck, billTotal, type BillDetailRow, type BillLineRow } from './queries.js';
 
@@ -21,6 +26,13 @@ import { billLineCheck, billTotal, type BillDetailRow, type BillLineRow } from '
  * and (for whoever orders) the suppliers.
  */
 export type BelanjaTab = OrderFilter | 'bills' | 'returns' | 'suppliers';
+
+/** Said on the form of an order's second bill; null for any other. */
+export function billedBeforeText(draft: Pick<BillDraft, 'billedBefore'>): string | null {
+  return draft.billedBefore === undefined
+    ? null
+    : tp(draft.billedBefore.rest ? 'purchasing.bill.billedRest' : 'purchasing.bill.billedAll');
+}
 
 export interface BillDraftLine {
   readonly itemId: string;
@@ -63,6 +75,17 @@ export interface BillDraft {
   readonly discount: string;
   readonly note: string;
   readonly lines: readonly BillDraftLine[];
+  /**
+   * The order already has a bill: `lines` start at what no bill counts yet, `rest` false when they
+   * all are. Absent for the first bill of an order and for one without an order.
+   */
+  readonly billedBefore?:
+    | {
+        readonly rest: boolean;
+        /** The latest of the bills it already has. */
+        readonly billId?: string | undefined;
+      }
+    | undefined;
 }
 
 export const EMPTY_BILL: BillDraft = {
@@ -124,40 +147,51 @@ export function dueOnOf(draft: BillDraft, now: number): number | null {
 }
 
 /**
- * A bill opened against an order: its supplier, and each part at what arrived, or was ordered. A
- * part every delivery priced alike at receiving starts at that price; any other starts empty.
+ * A bill opened against an order: its supplier, and each part at what arrived, or was ordered, the
+ * parts that came without being ordered too. A
+ * part every delivery priced alike at receiving starts at that price; any other starts empty. Pieces
+ * another bill of the order counts are left out, so a second nota does not bill them again.
  */
 export function billDraftFromOrder(
   order: OrderDetailRow,
   costs: readonly Pick<ReceiptCostRow, 'itemId' | 'unitCost'>[] = [],
   /** Each part's "Satuan beli", so a line can switch to packs. */
   packs: ReadonlyMap<string, ItemPack> = new Map(),
+  /** The pieces the order's bills already count, by part; null when it has no bill. */
+  billed: ReadonlyMap<string, number> | null = null,
 ): BillDraft {
   const typedPrice = (itemId: string): string => {
     const prices = new Set(costs.filter((cost) => cost.itemId === itemId).map((c) => c.unitCost));
     const [only] = prices;
     return prices.size === 1 && only != null ? groupedRupiah(String(only)) : '';
   };
-  return {
-    ...EMPTY_BILL,
-    supplierId: order.supplierId,
-    orderId: order.id,
-    orderNumber: order.orderNumber,
-    lines: order.lines.map((line) => {
-      const pieces = line.received > 0 ? line.received : line.qty;
-      const current = packs.get(line.itemId) ?? null;
-      // A pack the part has since changed from would count the nota's packs at the old size: the
-      // line starts in pieces, offering the part's pack as it is now.
-      const ordered =
-        line.inPack !== null && (current === null || current.size === line.inPack.size)
-          ? line.inPack
-          : null;
-      const pack = ordered ?? current;
-      // Ordered in packs, and whole packs came: the nota likely counts them the same way.
-      if (ordered !== null && pieces % ordered.size === 0) {
-        const piece = parseRupiah(typedPrice(line.itemId), MAX_UNIT_PRICE);
-        const packPrice = piece === null ? null : piece * ordered.size;
-        return {
+  const unbilled = (line: OrderDetailRow['lines'][number], pieces: number): number =>
+    Math.max(0, pieces - (billed?.get(line.itemId) ?? 0));
+  // What came over the order and went back again is not the store's to pay.
+  const kept = (line: OrderDetailRow['lines'][number]): number =>
+    line.received - Math.min(line.returned, Math.max(0, line.received - line.qty));
+  const arrived = (line: OrderDetailRow['lines'][number]): number =>
+    unbilled(line, line.received > 0 ? kept(line) : line.qty);
+  // Everything that arrived is billed: a nota for what is still to come starts at that.
+  const goods = orderGoods(order);
+  const early = !goods.some((line) => arrived(line) > 0);
+  const lines = goods.flatMap((line) => {
+    const pieces = early ? unbilled(line, line.qty) : arrived(line);
+    if (pieces === 0) return [];
+    const current = packs.get(line.itemId) ?? null;
+    // A pack the part has since changed from would count the nota's packs at the old size: the
+    // line starts in pieces, offering the part's pack as it is now.
+    const ordered =
+      line.inPack !== null && (current === null || current.size === line.inPack.size)
+        ? line.inPack
+        : null;
+    const pack = ordered ?? current;
+    // Ordered in packs, and whole packs came: the nota likely counts them the same way.
+    if (ordered !== null && pieces % ordered.size === 0) {
+      const piece = parseRupiah(typedPrice(line.itemId), MAX_UNIT_PRICE);
+      const packPrice = piece === null ? null : piece * ordered.size;
+      return [
+        {
           itemId: line.itemId,
           name: line.name,
           qty: pieces / ordered.size,
@@ -167,17 +201,27 @@ export function billDraftFromOrder(
               : groupedRupiah(String(packPrice)),
           pack: ordered,
           inPacks: true,
-        };
-      }
-      return {
+        },
+      ];
+    }
+    return [
+      {
         itemId: line.itemId,
         name: line.name,
         qty: pieces,
         price: typedPrice(line.itemId),
         pack,
         inPacks: false,
-      };
-    }),
+      },
+    ];
+  });
+  return {
+    ...EMPTY_BILL,
+    supplierId: order.supplierId,
+    orderId: order.id,
+    orderNumber: order.orderNumber,
+    lines,
+    ...(billed === null ? {} : { billedBefore: { rest: lines.length > 0 } }),
   };
 }
 
@@ -216,6 +260,49 @@ export function billDraftOf(bill: BillDetailRow, now: number): BillDraft {
       inPacks: line.pack !== null,
     })),
   };
+}
+
+/**
+ * A bill typed again after `voided` was cancelled: its nota, ongkir and prices as they were, for the
+ * goods as they are now. What came since is on it, and what went back to the supplier, or left with
+ * a voided delivery, is not. A nota ahead of its goods keeps counting what is still to come.
+ */
+export function billDraftAgain(
+  voided: BillDetailRow,
+  order: OrderDetailRow,
+  packs: ReadonlyMap<string, ItemPack>,
+  now: number,
+): BillDraft {
+  const typed = billDraftOf(voided, now);
+  const before = new Map(voided.lines.map((line) => [line.itemId, line]));
+  const goods = new Map(orderGoods(order).map((line) => [line.itemId, line]));
+  const draft = billDraftFromOrder(order, [], packs);
+  const lines = draft.lines.map((line): BillDraftLine => {
+    const was = before.get(line.itemId);
+    if (was === undefined) return line;
+    const { qty: ordered, returned } = goods.get(line.itemId)!;
+    const now = line.qty * (line.inPacks ? line.pack!.size : 1);
+    const pieces = returned > 0 ? now : Math.max(now, Math.min(was.pieces, ordered));
+    const size = was.pack?.size ?? 1;
+    // The nota's own unit, while the part is still sold in that pack.
+    if (was.pack === null || (line.pack?.size === size && pieces % size === 0)) {
+      return {
+        ...line,
+        qty: pieces / size,
+        price: groupedRupiah(String(was.unitPrice)),
+        inPacks: was.pack !== null,
+      };
+    }
+    return {
+      ...line,
+      qty: pieces,
+      price: was.unitPrice % size === 0 ? groupedRupiah(String(was.unitPrice / size)) : '',
+      inPacks: false,
+    };
+  });
+  // Parts the nota names that the order never did stay, marked on the form as never come.
+  const added = typed.lines.filter(({ itemId }) => !goods.has(itemId));
+  return { ...typed, lines: [...lines, ...added] };
 }
 
 /** A line's count within what a bill holds: MAX_LINE_QTY of its unit, MAX_LINE_PIECES pieces. */
@@ -314,6 +401,14 @@ export function removeBillLine(draft: BillDraft, itemId: string): BillDraft {
 export const linePrice = (line: Pick<BillDraftLine, 'price'>): number | null =>
   parseRupiah(line.price, MAX_UNIT_PRICE);
 
+/** What a piece costs by a line's price, whole rupiah: a pack's shared over its pieces. */
+export const draftUnitCost = (line: BillDraftLine): number | null => {
+  const price = linePrice(line);
+  return price === null || !line.inPacks || line.pack === null
+    ? price
+    : Math.round(price / line.pack.size);
+};
+
 export const chargesOf = (draft: Pick<BillDraft, 'charges'>): number =>
   parseRupiah(draft.charges, MAX_BILL_CHARGES) ?? 0;
 
@@ -390,7 +485,7 @@ export function notaText(bill: {
   readonly supplierRef: string | null;
   readonly billedOn: number;
 }): string {
-  const date = formatDay(bill.billedOn);
+  const date = formatDayInText(bill.billedOn);
   return bill.supplierRef === null
     ? tp('purchasing.bill.notaDate', { date })
     : tp('purchasing.bill.nota', { ref: keepCodeWhole(bill.supplierRef), date });
@@ -401,7 +496,7 @@ export function billLineHint(
   line: Pick<BillLineRow, 'pieces' | 'ordered' | 'received' | 'billedElsewhere'>,
 ): string | null {
   const check = billLineCheck(line);
-  if (check === null) return null;
+  if (check === null || check.kind === 'extra') return null;
   return check.kind === 'notOrdered'
     ? tp('purchasing.bill.notOrdered')
     : tp('purchasing.bill.notArrived', { count: check.count });
@@ -412,7 +507,9 @@ export function billCheckKey(
   lines: readonly Pick<BillLineRow, 'pieces' | 'ordered' | 'received' | 'billedElsewhere'>[],
 ): PurchasingKey | null {
   const kinds = new Set(
-    lines.map((line) => billLineCheck(line)?.kind).filter((k) => k !== undefined),
+    lines
+      .map((line) => billLineCheck(line)?.kind)
+      .filter((kind) => kind === 'notOrdered' || kind === 'notArrived'),
   );
   if (kinds.size === 0) return null;
   if (kinds.size > 1) return 'purchasing.bill.checkBoth';
@@ -463,7 +560,7 @@ export function billLinePiecesText(
   });
 }
 
-/** A recorded line's count and price: "2 Pak × Rp 100.000 · 20 satuan", or "3 × Rp 15.000". */
+/** A recorded line's count and price: "2 Pak × Rp 100.000 · 20 pcs", or "3 × Rp 15.000". */
 export function billLineText(
   line: Pick<BillLineRow, 'qty' | 'unitPrice' | 'pack' | 'pieces'>,
 ): string {

@@ -45,7 +45,7 @@ export function useDownPaymentAsk(
               kind: REPAIR_APPROVAL_KIND.downPayment,
               input: asked,
             })
-          ).rows[0]?.amount ?? 0),
+          ).rows[0]?.counted ?? 0),
     `downPaymentAsk:${JSON.stringify(asked)}`,
   );
   const counted = takenOff.status === 'ready' ? takenOff.data : 0;

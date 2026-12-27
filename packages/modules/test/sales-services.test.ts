@@ -131,6 +131,20 @@ describe('Jasa at the counter', () => {
     ]);
   });
 
+  test('prices come with the pieces here, and a Jasa has none to count', async () => {
+    const h = await harness(42);
+    const s = await shop(h);
+    const { rows } = await h.salesQuery(
+      'itemPrices',
+      { itemIds: [s.glass, s.pasang] },
+      h.cashierId,
+    );
+    expect(Object.fromEntries(rows.map((row) => [row.itemId, row.onHand]))).toEqual({
+      [s.glass]: 5,
+      [s.pasang]: null,
+    });
+  });
+
   test('a service sells with the goods, charged in full, and leaves no stock', async () => {
     const h = await harness(1);
     const s = await shop(h);

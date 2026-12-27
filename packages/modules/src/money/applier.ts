@@ -21,6 +21,7 @@ import {
   SYSTEM_ACCOUNT,
   type EntryKind,
 } from './constants.js';
+import type { BankAccount } from './operations.js';
 import type { MoneyDocument } from './documents.js';
 import {
   bookAccountOf,
@@ -29,6 +30,8 @@ import {
   LOAN_DOCUMENT,
   type BookRecorded,
 } from './books.js';
+import { costShares, type CostMonths } from './cost-months.js';
+import { recordTimes } from './late.js';
 import { depositThatPaid } from './deposits.js';
 import { postingsFor, reversalOf, type Posting } from './postings.js';
 import type { PayoutKind } from './payouts.js';
@@ -50,6 +53,7 @@ export const moneyAccountsTable: ProjectionTableManifest = {
     store_ids_json: 'text',
     role_ids_json: 'text',
     cash_out_limit: 'integer',
+    bank_json: 'text',
     created_at: 'integer',
     updated_by: 'text',
     updated_at: 'integer',
@@ -90,6 +94,8 @@ export const moneyEntriesTable: ProjectionTableManifest = {
     receipt_json: 'text',
     first_counted: 'integer',
     expected_seen: 'integer',
+    cost_from: 'text',
+    cost_months: 'integer',
   },
   primaryKey: ['id'],
   entityType: MONEY_ENTRY_ENTITY,
@@ -176,6 +182,8 @@ function payloadOf<T>(op: ProjectionOperation): T {
 
 function entryKindOf(op: ProjectionOperation): EntryKind {
   if (op.type === MONEY_OP.bankCashTaken) return 'cash_moved';
+  // It settles the drawer's first count.
+  if (op.type === MONEY_OP.drawerOpened) return 'cash_adjusted';
   // Goods swapped take their value off a sale as any reduction does.
   if (op.type === MONEY_OP.chargeExchanged) return 'charge_reduced';
   return op.type.slice(MONEY_MODULE_ID.length + 1) as EntryKind;
@@ -204,13 +212,17 @@ async function insertLines(
         documentId: (p.document ?? document)?.id ?? null,
         debit: p.debit,
         credit: p.credit,
-        at,
+        at: p.at ?? at,
       })),
     )
     .execute();
 }
 
 interface EntryPayload {
+  /** The earlier day it moved, when recorded late (late.ts). */
+  readonly on?: string | null;
+  /** The statement line it was recorded from. */
+  readonly bankLine?: string | null;
   readonly document?: MoneyDocument;
   readonly amount: number;
   readonly account?: string | null;
@@ -227,6 +239,8 @@ interface EntryPayload {
   readonly exchangeTo?: string;
   /** The outside technician's repair a store cost pays. */
   readonly outsideJob?: string | null;
+  /** The months a store cost pays for, when several (cost-months.ts). */
+  readonly months?: CostMonths | null;
   readonly drawer?: string;
   readonly provider?: string;
   readonly category?: string | null;
@@ -236,6 +250,8 @@ interface EntryPayload {
   readonly expectedSeen?: number | null;
   /** When the count an adjustment settles was made (v3). */
   readonly countedAt?: number;
+  /** How much of an adjustment the drawer already held before Bolusi (v4). */
+  readonly opening?: number;
   /** The customer whose deposit a payment or refund through `customerDeposits` moves. */
   readonly depositOf?: string;
 }
@@ -303,11 +319,11 @@ async function settledCount(db: Db, op: ProjectionOperation, payload: EntryPaylo
 
 /**
  * When a record's lines stand in the book: a cash short or over (v3) on the day of the count it
- * settles, however much later the owner settles it (Joseph 2026-12-10); every other record when
- * it was made.
+ * settles, however much later the owner settles it (Joseph 2026-12-10); a record entered late on
+ * the day it names (late.ts); every other when it was made.
  */
 function linesAt(op: ProjectionOperation, payload: EntryPayload): number {
-  return payload.countedAt ?? op.timestamp;
+  return payload.countedAt ?? recordTimes(op.timestamp, payload.on).createdAt;
 }
 
 // ── appliers ───────────────────────────────────────────────────────────────────────────────────
@@ -331,6 +347,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       ? await reducedAccount(db, op, document)
       : entryAccount(kind, payload);
   const drawer = await entryDrawer(db, op, kind, payload);
+  const months = kind === 'cash_moved' ? (payload.months ?? null) : null;
   await db
     .insertInto('moneyEntries')
     .values({
@@ -344,7 +361,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       account,
       amount,
       subKind,
-      reference: payload.reference ?? null,
+      reference: payload.reference ?? payload.bankLine ?? null,
       reason: payload.reason ?? payload.note ?? null,
       tendered: payload.tendered ?? null,
       // The count an adjustment settles, the payment one replaces, the check a count follows.
@@ -360,7 +377,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
         null,
       drawer,
       createdBy: op.userId,
-      createdAt: op.timestamp,
+      ...recordTimes(op.timestamp, payload.on),
       voidedBy: null,
       voidedAt: null,
       voidReason: null,
@@ -375,8 +392,11 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
           : null,
       firstCounted: kind === 'cash_counted' ? (payload.firstCounted ?? null) : null,
       expectedSeen: kind === 'cash_counted' ? (payload.expectedSeen ?? null) : null,
+      costFrom: months?.from ?? null,
+      costMonths: months?.count ?? null,
     })
     .execute();
+  const at = linesAt(op, payload);
   await insertLines(
     db,
     op,
@@ -386,15 +406,17 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       account,
       subKind,
       drawer,
+      opening: op.type === MONEY_OP.drawerOpened ? amount : (payload.opening ?? 0),
       // Given back through "Titipan": to the deposit that paid the document.
       depositOf:
         kind === 'refund_paid' && account === SYSTEM_ACCOUNT.customerDeposits && document !== null
           ? await depositThatPaid(db, storeIdOf(op), document)
           : (payload.depositOf ?? null),
+      shares: months === null ? null : costShares(amount, months, at),
     }),
     document,
     op.entityId,
-    linesAt(op, payload),
+    at,
   );
 };
 
@@ -405,7 +427,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
 async function recordedLines(db: Db, entryId: string): Promise<Posting[]> {
   const rows = await db
     .selectFrom('moneyLines')
-    .select(['id', 'account', 'debit', 'credit', 'documentKind', 'documentId'])
+    .select(['id', 'account', 'debit', 'credit', 'documentKind', 'documentId', 'at'])
     .where('entryId', '=', entryId)
     .orderBy('id')
     .execute();
@@ -416,6 +438,7 @@ async function recordedLines(db: Db, entryId: string): Promise<Posting[]> {
       account: row.account,
       debit: Number(row.debit),
       credit: Number(row.credit),
+      at: Number(row.at),
       ...(row.documentKind === null || row.documentId === null
         ? {}
         : { document: { kind: row.documentKind, id: row.documentId } }),
@@ -425,7 +448,8 @@ async function recordedLines(db: Db, entryId: string): Promise<Posting[]> {
 /**
  * A record cancelled by an owner: marked voided, and its lines reversed. A payment's reversal is
  * dated now, when the customer's balance went back up. A cash move's is dated with the move, as if
- * it was never recorded, so a count made after the mistake reads right again. A second void of the
+ * it was never recorded, so a count made after the mistake reads right again; each later month a
+ * cost was for is reversed in that month. A second void of the
  * same record (two owners, offline) changes nothing; the first stands.
  */
 function voidedApplier(
@@ -446,14 +470,13 @@ function voidedApplier(
       .set({ voidedBy: op.userId, voidedAt: op.timestamp, voidReason: reason })
       .where('id', '=', op.entityId)
       .execute();
-    const postings = await recordedLines(db, op.entityId);
+    const postings = reversalOf(await recordedLines(db, op.entityId));
     await insertLines(
       db,
       op,
-      reversalOf(postings),
+      datedWith === 'entry' ? postings : postings.map((p) => ({ ...p, at: op.timestamp })),
       null,
       `${op.entityId}:void`,
-      datedWith === 'entry' ? Number(entry.createdAt) : op.timestamp,
     );
   };
 }
@@ -574,6 +597,7 @@ export const bookRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     loanId: payload.loanId ?? null,
   };
   const interest = payload.interest ?? 0;
+  const times = recordTimes(op.timestamp, payload.on);
   await db
     .insertInto('moneyOwnerEntries')
     .values({
@@ -587,8 +611,9 @@ export const bookRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
       lifeMonths: payload.lifeMonths ?? null,
       interest: payload.interest ?? null,
       loanId: entry.loanId,
+      taxMonth: payload.taxMonth ?? null,
       createdBy: op.userId,
-      createdAt: op.timestamp,
+      ...times,
       voidedBy: null,
       voidedAt: null,
       voidReason: null,
@@ -601,7 +626,7 @@ export const bookRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     postings,
     loanDocument(entry),
     op.entityId,
-    op.timestamp,
+    times.createdAt,
     'moneyOwnerLines',
   );
 };
@@ -639,8 +664,8 @@ export const bookVoidedApplier: ProjectionApplier<MoneyDatabase> = async (db, op
 };
 
 /**
- * A payment, a bank deposit or a card settlement ticked off against the statement: the latest check stands, and a
- * null one takes the answer back. A check on a payment this
+ * A payment, a bank deposit or a card settlement ticked off against the statement, or cash an owner
+ * says was handed to them or not: the latest check stands, and a null one takes the answer back. A check on a payment this
  * store does not have changes nothing; the rule refuses it.
  */
 export const paymentCheckedApplier: ProjectionApplier<MoneyDatabase> = async (db, op) => {
@@ -657,7 +682,7 @@ export const paymentCheckedApplier: ProjectionApplier<MoneyDatabase> = async (db
     .where((eb) =>
       eb.or([
         eb('kind', 'in', ['payment_received', 'card_settled']),
-        eb.and([eb('kind', '=', 'cash_moved'), eb('subKind', '=', 'deposit')]),
+        eb.and([eb('kind', '=', 'cash_moved'), eb('subKind', 'in', ['deposit', 'withdrawal'])]),
       ]),
     )
     .execute();
@@ -687,6 +712,7 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     storeIds?: readonly string[];
     roleIds?: readonly string[];
     cashOutLimit?: number | null;
+    bank?: BankAccount | null;
   }>(op);
   const values = {
     kind: payload.kind,
@@ -696,6 +722,15 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     roleIdsJson:
       payload.kind === DRAWER_KIND ? canonicalJson([...(payload.roleIds ?? [])].sort()) : null,
     cashOutLimit: payload.kind === DRAWER_KIND ? (payload.cashOutLimit ?? null) : null,
+    // Left as it was by a save that does not name it.
+    ...(payload.bank === undefined
+      ? {}
+      : {
+          bankJson:
+            payload.kind !== 'transfer' || payload.bank === null
+              ? null
+              : canonicalJson({ ...payload.bank }),
+        }),
     updatedBy: op.userId,
     updatedAt: op.timestamp,
   };

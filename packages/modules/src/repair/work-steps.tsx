@@ -54,6 +54,17 @@ const CLAIM_AFTER_COPY = {
   hint: 'repair.work.afterClaimHint',
 } as const satisfies (typeof WORK_STAGE_COPY)['after'];
 
+/** The photos with one taken: in place of the one it retakes, or after the last. */
+export function withPhotoAt(
+  photos: readonly MediaRef[],
+  index: number,
+  taken: MediaRef,
+): readonly MediaRef[] {
+  return index < photos.length
+    ? photos.map((photo, i) => (i === index ? taken : photo))
+    : [...photos, taken];
+}
+
 /** At least one photo is required either way (owner decision, 2026-10-25), and a claim's reason. */
 export function useWorkPhotos(
   ticketId: string,
@@ -104,11 +115,32 @@ export function useWorkPhotos(
   };
 }
 
+/**
+ * The parts still out on a servisan, said before a step that ends it, since only an owner can return
+ * them after. Null when none are, or for someone who does not read the store's Barang.
+ */
+export function usePartsOut(ticketId: string): string | null {
+  const parts = useRepairQuery(async ({ inventory }) => {
+    if (inventory?.hasPermission(INVENTORY_PERMISSION.read) !== true) return [];
+    const used = await inventory.query('partsForUse', {
+      useKind: REPAIR_TICKET_ENTITY,
+      useId: ticketId,
+    });
+    return (used.rows[0]?.parts ?? []).filter((part) => part.out > 0);
+  }, `partsOut:${ticketId}`);
+  const out = parts.status === 'ready' ? parts.data : [];
+  return out.length === 0
+    ? null
+    : tn('repair.unrepairable.partsOut', {
+        parts: out.map((part) => `${part.name}\u00a0×${String(part.out)}`).join(', '),
+      });
+}
+
 /** What the step reads of the servisan it ends. */
 type UnrepairableTicket = Pick<TicketDetailRow, 'id' | 'claimOfTicketId' | 'quoteTotal'>;
 
 /**
- * Tidak dapat diperbaiki: why, with a photo, at the store's own fee, which the technician sees but
+ * Tidak bisa diperbaiki: why, with a photo, at the store's own fee, which the technician sees but
  * cannot change. Parts still out on it are named first, since only an owner can return them after.
  */
 export function useMarkUnrepairable(ticket: UnrepairableTicket, onDone: () => void) {
@@ -118,15 +150,7 @@ export function useMarkUnrepairable(ticket: UnrepairableTicket, onDone: () => vo
   const [photos, setPhotos] = useState<readonly MediaRef[]>([]);
   const [note, setNote] = useState('');
   const fees = useCancelFees(0);
-  const parts = useRepairQuery(async ({ inventory }) => {
-    if (inventory?.hasPermission(INVENTORY_PERMISSION.read) !== true) return [];
-    const used = await inventory.query('partsForUse', {
-      useKind: REPAIR_TICKET_ENTITY,
-      useId: ticket.id,
-    });
-    return (used.rows[0]?.parts ?? []).filter((part) => part.out > 0);
-  }, `unrepairableParts:${ticket.id}`);
-  const out = parts.status === 'ready' ? parts.data : [];
+  const partsOut = usePartsOut(ticket.id);
   const noteNeeded = reason === 'other';
   const missing =
     reason === null
@@ -169,12 +193,7 @@ export function useMarkUnrepairable(ticket: UnrepairableTicket, onDone: () => vo
         : fee === 0
           ? tn('repair.cancel.consequenceFree')
           : tn('repair.unrepairable.charges', { amount: formatMoney(fee) }),
-    partsOut:
-      out.length === 0
-        ? null
-        : tn('repair.unrepairable.partsOut', {
-            parts: out.map((part) => `${part.name}\u00a0×${String(part.out)}`).join(', '),
-          }),
+    partsOut,
     missing,
     dirty: reason !== null || photos.length > 0 || note.trim() !== '',
     submit,
@@ -436,16 +455,29 @@ export function lostDownPaymentNote(downPayment: number | null): string | null {
     : tn('repair.lost.downPayment', { amount: formatMoney(downPayment) });
 }
 
+/** What HP hilang warns of before the servisan is closed for good. */
+export interface LostFacts {
+  /** The DP the servisan holds, which goes back through Kas; null when none. */
+  readonly downPayment: number | null;
+  /** Who has the phone while it is out for repair (`lostOutsideNote`); null when it is here. */
+  readonly outside: string | null;
+}
+
 /**
  * HP hilang (owners): close a servisan whose phone is gone, with why and, when settled, how the
  * customer was. Nothing is charged; a DP it holds goes back through Kas, as the step says.
  */
-export function useMarkLost(ticketId: string, downPayment: number | null, onDone: () => void) {
+export function useMarkLost(
+  ticketId: string,
+  { downPayment, outside }: LostFacts,
+  onDone: () => void,
+) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const [reason, setReason] = useState('');
   const [settlement, setSettlement] = useState('');
   const complete = reason.trim() !== '';
+  const owed = lostDownPaymentNote(downPayment);
   const submit = (): void => {
     if (!complete) return;
     const settled = settlement.trim();
@@ -468,19 +500,27 @@ export function useMarkLost(ticketId: string, downPayment: number | null, onDone
     setSettlement,
     complete,
     dirty: reason.trim() !== '' || settlement.trim() !== '',
-    downPaymentNote: lostDownPaymentNote(downPayment),
+    /** Who has the phone, to be asked first; null when it is here. */
+    outside,
+    /** The DP going back, said by the customer's settlement; null when none. */
+    owed,
     submit,
   };
 }
 
 /** What Buka lagi's confirm says: the cancellation bill it removes, if any, and where it returns. */
 export function reopenExplain(
-  ticket: Pick<TicketDetailRow, 'events' | 'workStarted' | 'cancelFee'>,
+  ticket: Pick<TicketDetailRow, 'events' | 'workStarted' | 'cancelFee' | 'unrepairableReason'>,
 ): string {
   const status = statusLabel(reopenTarget(ticket));
   const fee = ticket.cancelFee ?? 0;
   return fee > 0
-    ? tn('repair.reopen.explainFee', { amount: formatMoney(fee), status })
+    ? tn(
+        ticket.unrepairableReason === null
+          ? 'repair.reopen.explainFee'
+          : 'repair.reopen.explainCheckFee',
+        { amount: formatMoney(fee), status },
+      )
     : tn('repair.reopen.explain', { status });
 }
 
@@ -489,7 +529,10 @@ export function reopenExplain(
  * the servisan returns to.
  */
 export function useReopenCancelled(
-  ticket: Pick<TicketDetailRow, 'id' | 'events' | 'workStarted' | 'cancelFee'>,
+  ticket: Pick<
+    TicketDetailRow,
+    'id' | 'events' | 'workStarted' | 'cancelFee' | 'unrepairableReason'
+  >,
   onDone: () => void,
   pageRunner?: ActionRunner,
 ) {

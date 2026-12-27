@@ -21,6 +21,8 @@ export interface DeviceControlsDeps {
   readonly session: Pick<AppSessionController, 'staffContext' | 'listStaff'>;
   /** The device this list is open on. */
   readonly thisDeviceId: string;
+  /** What the server calls the device in hand, told with each list. */
+  readonly onOwnName?: ((name: string | null) => Promise<void>) | undefined;
   readonly now: () => number;
 }
 
@@ -43,6 +45,8 @@ export function createDeviceControls(deps: DeviceControlsDeps): DeviceControls {
           throw error;
         }),
       ]);
+      const own = devices.find((device) => device.id === deps.thisDeviceId);
+      if (own !== undefined) await deps.onOwnName?.(own.name);
       const names = new Map(directory.members.map((member) => [member.id, member.name]));
       return deviceList(
         devices,

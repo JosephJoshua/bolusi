@@ -8,6 +8,7 @@ import {
   translateRejection,
 } from '@bolusi/i18n';
 import {
+  colleagueRefusalLine,
   firstSyncLines,
   firstSyncPercent,
   heldForOwner,
@@ -16,11 +17,14 @@ import {
   manualSyncErrorShown,
   mediaQueue,
   reassuranceMessage,
+  clockNotice,
+  refusedOpIds,
   refusedOps,
-  SYNC_TITLE_KEY,
+  syncTitleKey,
   syncLead,
   syncProblems,
   syncTitleState,
+  type ColleagueRefusals,
   type RejectedOpRow,
   type SyncStatusInput,
   type SyncTitleState,
@@ -40,6 +44,7 @@ import { useTick } from '@bolusi/modules/screen-kit';
 import { useMemo, useState } from 'react';
 
 import { BAR_CONTROL } from './TitleBar.js';
+import { UpdateNeeded, useUpdateWhenNeeded } from './updates.js';
 
 // Keyed by what the line says, so photos still waiting never show the all-sent tick.
 const ICON: Readonly<Record<SyncTitleState, LucideIcon>> = {
@@ -49,6 +54,7 @@ const ICON: Readonly<Record<SyncTitleState, LucideIcon>> = {
   heldForOwner: Clock,
   syncing: RefreshCw,
   offline: CloudOff,
+  unreached: CloudOff,
   attention: CircleAlert,
 };
 
@@ -60,6 +66,7 @@ const TONE: Readonly<Record<SyncTitleState, string | undefined>> = {
   heldForOwner: undefined,
   syncing: undefined,
   offline: undefined,
+  unreached: undefined,
   attention: 'text-chrome-warning',
 };
 
@@ -99,9 +106,10 @@ export function SyncStatusButton({
   readonly onMarkRejectedHandled: (opIds: readonly string[]) => void;
 }): React.JSX.Element {
   const input = useAgedInput(snapshot);
+  useUpdateWhenNeeded(syncProblems(input).some((problem) => problem.kind === 'appUpdateNeeded'));
   const state = syncTitleState(input);
   const Icon = ICON[state];
-  const title = t(SYNC_TITLE_KEY[state]);
+  const title = t(syncTitleKey(input));
   return (
     <>
       {/* A narrow window keeps the icon, named by its tooltip; a wide one says it in words too. */}
@@ -153,7 +161,10 @@ function SyncStatusDialog({
   readonly onMarkRejectedHandled: (opIds: readonly string[]) => void;
 }): React.JSX.Element {
   const [rejectedShown, setRejectedShown] = useState(REJECTED_SHOWN);
+  const [checkingFor, setCheckingFor] = useState<string | null>(null);
+  const checking = input.colleagueRefusals.find(({ userId }) => userId === checkingFor);
   const refused = refusedOps(input);
+  const shownRefused = refused.slice(0, rejectedShown);
   const held = heldForOwner(input);
   const manual = manualSync(input);
   const manualError = manualSyncErrorShown(input);
@@ -174,13 +185,18 @@ function SyncStatusDialog({
           ...firstSyncLines(input.firstSync, 'computer'),
           percent: firstSyncPercent(input.firstSync),
         };
-  const markHandled = (): void => onMarkRejectedHandled(refused.map((row) => row.opId));
+  // The notice to update carries its own button: sending again cannot bring the data in.
+  const problems = syncProblems(input);
+  const clock = clockNotice(input, 'computer');
+  const updateNeeded = problems.some((problem) => problem.kind === 'appUpdateNeeded');
+  const updateOnly = updateNeeded && problems.length === 1;
+  const markHandled = (): void => onMarkRejectedHandled(refusedOpIds(shownRefused));
   return (
     <Dialog
       open={open}
       onRequestClose={onClose}
-      title={t(SYNC_TITLE_KEY[syncTitleState(input)])}
-      description={reassuranceMessage(input, 'computer')}
+      title={t(updateOnly ? 'sync.updateNeeded.title' : syncTitleKey(input))}
+      description={updateOnly ? undefined : reassuranceMessage(input, 'computer')}
       closeLabel={t('core.action.close')}
       size="md"
       testId="desktop.sync.dialog"
@@ -211,7 +227,7 @@ function SyncStatusDialog({
               data-testid="desktop.sync.rejected.handled"
             />
           </>
-        ) : (
+        ) : updateNeeded ? undefined : (
           <Button
             label={t('sync.action.syncNow')}
             variant={lead === 'syncNow' ? 'primary' : 'secondary'}
@@ -281,15 +297,14 @@ function SyncStatusDialog({
             <Banner tone="warning" message={translateErrorCode(manualError)} />
           </div>
         )}
-        {syncProblems(input).some((problem) => problem.kind === 'deviceUnrecognised') ? (
+        {problems.some((problem) => problem.kind === 'deviceUnrecognised') ? (
           <Banner tone="warning" message={t('auth.pc.unrecognised.body')} />
         ) : null}
         {failedPhotos === 0 ? null : (
           <Banner tone="warning" message={t('sync.pc.mediaFailed', { count: failedPhotos })} />
         )}
-        {syncProblems(input).some((problem) => problem.kind === 'appUpdateNeeded') ? (
-          <Banner tone="warning" message={t('sync.updateNeeded.body')} />
-        ) : null}
+        {clock === null ? null : <Banner tone="warning" message={clock} />}
+        {updateNeeded ? <UpdateNeeded /> : null}
         {input.quarantined.length === 0 ? null : (
           <Banner tone="warning" message={t('sync.quarantine.body')} />
         )}
@@ -298,8 +313,7 @@ function SyncStatusDialog({
             <h3 className="text-heading font-semibold text-text">
               {t('sync.rejected.title', { count: refused.length })}
             </h3>
-            <p className="text-small text-text-muted">{t('sync.pc.rejectedExplain')}</p>
-            <OpList rows={refused.slice(0, rejectedShown)} now={input.now} held={false} />
+            <OpList rows={shownRefused} now={input.now} held={false} />
             {refused.length > rejectedShown ? (
               <Button
                 label={t('sync.rejected.more', {
@@ -322,6 +336,92 @@ function SyncStatusDialog({
             <OpList rows={held} now={input.now} held />
           </section>
         )}
+        {input.colleagueRefusals.length === 0 ? null : (
+          // Who and how much. What it was only its maker reads, or an owner once that person has left.
+          <div className="flex flex-col gap-2" data-testid="desktop.sync.colleagueRefusals">
+            {input.colleagueRefusals.map((refusals) => (
+              <Banner
+                key={refusals.userId}
+                tone="warning"
+                message={colleagueRefusalLine(refusals)}
+                action={
+                  refusals.toCheck === null ? undefined : (
+                    <Button
+                      label={t('core.action.view')}
+                      aria-label={`${t('core.action.view')}, ${colleagueRefusalLine(refusals)}`}
+                      size="sm"
+                      onClick={() => setCheckingFor(refusals.userId)}
+                      data-testid="desktop.sync.colleague.open"
+                    />
+                  )
+                }
+              />
+            ))}
+          </div>
+        )}
+      </div>
+      {checking?.toCheck == null ? null : (
+        <LeaverRefusalsDialog
+          refusals={checking}
+          rows={checking.toCheck}
+          now={input.now}
+          onClose={() => setCheckingFor(null)}
+          onMarkHandled={(opIds) => {
+            // Closed first, so a second click cannot clear the next ones unseen.
+            setCheckingFor(null);
+            onMarkRejectedHandled(opIds);
+          }}
+        />
+      )}
+    </Dialog>
+  );
+}
+
+/** What was refused of someone who left, for the owner to read and mark checked in their place. */
+function LeaverRefusalsDialog({
+  refusals,
+  rows,
+  now,
+  onClose,
+  onMarkHandled,
+}: {
+  readonly refusals: ColleagueRefusals;
+  readonly rows: readonly RejectedOpRow[];
+  readonly now: number;
+  readonly onClose: () => void;
+  readonly onMarkHandled: (opIds: readonly string[]) => void;
+}): React.JSX.Element {
+  const [limit, setLimit] = useState(REJECTED_SHOWN);
+  const shown = rows.slice(0, limit);
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={colleagueRefusalLine(refusals)}
+      closeLabel={t('core.action.close')}
+      size="md"
+      testId="desktop.sync.colleague.dialog"
+      footer={
+        <Button
+          label={t('sync.rejected.handled')}
+          variant="primary"
+          onClick={() => onMarkHandled(refusedOpIds(shown))}
+          data-testid="desktop.sync.colleague.handled"
+        />
+      }
+    >
+      <div className="flex flex-col gap-2">
+        <OpList rows={shown} now={now} held={false} />
+        {rows.length > limit ? (
+          <Button
+            label={t('sync.rejected.more', {
+              count: Math.min(rows.length - limit, REJECTED_SHOWN),
+            })}
+            variant="text"
+            className="self-start"
+            onClick={() => setLimit((before) => before + REJECTED_SHOWN)}
+          />
+        ) : null}
       </div>
     </Dialog>
   );

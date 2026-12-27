@@ -4,8 +4,9 @@
  * what they still owe on a phone they already took home, money going back to a customer, and an
  * owner lowering a bill.
  */
+import { DayField } from '../../screen-kit/screens/day-field.js';
 import { SpendWarningNote } from './SpendWarningNote.js';
-import { useReceiveDebt } from '../receive-debt.js';
+import { useReceiveDebt, type MoneyDone } from '../receive-debt.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
 import { formatMoney, formatTime } from '@bolusi/i18n';
@@ -46,6 +47,7 @@ import {
   CASH_ACCOUNT,
   FROM_BANK,
   MAX_REASON,
+  OTHER_CATEGORY,
   MAX_REFERENCE,
   MONEY_PERMISSION,
 } from '../constants.js';
@@ -53,14 +55,15 @@ import { ta } from '../../approvals/i18n.js';
 import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
 import {
-  CASH_MOVE_LABEL,
-  differenceText,
+  COUNT_OUTCOME,
+  OUTCOME_TONE,
+  differenceLine,
   differenceTone,
   settleSum,
   type NamedBalance,
   receiveLabel,
 } from '../kas.js';
-import { digitsOf, digitsText, rupiah } from '../payment-entry.js';
+import { rupiah } from '../payment-entry.js';
 import { canSimulateQris } from '../qris.js';
 import type { CashCountRow, DrawerRow } from '../queries.js';
 import {
@@ -76,8 +79,12 @@ import {
 import { debtsHeading, type MoneyTarget } from '../kas.js';
 import { useMoneyRuntime } from '../runtime.js';
 
+import { AmountField } from './AmountField.js';
+import { CostMonthsField } from './CostMonthsField.js';
 import { ChangeCheckSheet, PaymentLines } from './PaymentLines.js';
 import { QrisStep, useQrStepBack } from './QrisStep.js';
+
+export { AmountField };
 
 export interface StepProps {
   readonly chrome: ScreenChrome;
@@ -105,36 +112,6 @@ export function useStepLeave(
     testID,
   });
   return { onBack: () => discard.requestLeave(onCancel), overlay: discard.overlay };
-}
-
-export function AmountField({
-  label,
-  digits,
-  onChange,
-  errorMessage,
-  testID,
-}: {
-  readonly label: string;
-  readonly digits: string;
-  readonly onChange: (digits: string) => void;
-  readonly errorMessage?: string | undefined;
-  readonly testID: string;
-}): React.JSX.Element {
-  return (
-    <TextInput
-      label={label}
-      value={digitsText(digits)}
-      onChangeText={(text) => {
-        const typed = digitsOf(text);
-        if (typed !== null) onChange(typed);
-      }}
-      keyboardType="number-pad"
-      selectTextOnFocus
-      prefix={tm('money.pay.currency')}
-      errorMessage={errorMessage}
-      testID={testID}
-    />
-  );
 }
 
 /** A label and its amount on one line. */
@@ -218,6 +195,8 @@ export function CountCashStep({
     submit,
     dirty,
     recount,
+    drawerLine,
+    overtaken,
   } = useCashCount(onDone, now);
   const leave = useStepLeave(dirty, { chrome, onDone, onCancel, onRegisterDiscardGuard }, testID);
   const cards = cardsWaiting(useCardMachines());
@@ -226,24 +205,35 @@ export function CountCashStep({
     <FlowScreen
       chrome={chrome}
       title={tm('money.kas.count')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tm(view.next === 'check' ? 'money.count.check' : 'money.count.save')}
       onPrimary={submit}
       primaryDisabled={amount === null || noteMissing}
-      primaryHint={tm(
-        !noteMissing
-          ? 'money.count.hint'
-          : view.mayRecount
-            ? 'money.count.recountOrReason'
-            : 'money.count.reasonHint',
-      )}
-      question={view.mayRecount ? tm('money.count.recountHint') : undefined}
+      primaryHint={
+        noteMissing
+          ? tm(view.mayRecount ? 'money.count.recountOrReason' : 'money.count.reasonHint')
+          : undefined
+      }
+      question={
+        view.mayRecount && view.outcome === 'off' ? tm('money.count.recountHint') : undefined
+      }
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
       testID={testID}
     >
+      {drawerLine === null ? null : (
+        <Text style={styles.fromDrawer} testID={`${testID}.drawer`}>
+          {drawerLine}
+        </Text>
+      )}
+      {overtaken === null ? null : (
+        <View style={styles.cartsLeft}>
+          <Banner variant="info" message={overtaken} testID={`${testID}.overtaken`} />
+        </View>
+      )}
       {cartsLeft > 0 ? (
         <View style={styles.cartsLeft}>
           <Banner
@@ -309,9 +299,9 @@ export function CountCashStep({
         <View style={styles.sum}>
           <Line
             label={tm('money.count.outcome')}
-            value={tm(view.outcome === 'exact' ? 'money.kas.exact' : 'money.count.off')}
+            value={tm(COUNT_OUTCOME[view.outcome])}
             strong
-            tone={view.outcome === 'exact' ? 'success' : 'danger'}
+            tone={OUTCOME_TONE[view.outcome]}
             testID={`${testID}.outcome`}
           />
         </View>
@@ -325,8 +315,7 @@ export function CountCashStep({
           />
           {view.difference === null ? null : (
             <Line
-              label={tm('money.count.difference')}
-              value={differenceText(view.difference)}
+              {...differenceLine(view.difference, view.opening)}
               strong
               tone={differenceTone(view.difference)}
               testID={`${testID}.difference`}
@@ -349,9 +338,6 @@ export function CountCashStep({
 
 // ── cash out or in ─────────────────────────────────────────────────────────────────────────────
 
-/** "Lainnya" on the category choices: a record with no category. Never a category's id. */
-export const OTHER_CATEGORY = 'other';
-
 /** Cash taken out of the drawer or put in, with a reason; a bank deposit names its account. */
 export function MoveCashStep({
   chrome,
@@ -368,7 +354,7 @@ export function MoveCashStep({
   const move = useCashMove(onDone, prefill);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
   const { reason, setReason, banks, depositAccount, missing, submit } = move;
-  const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;
+  const { targets, to, categories, category, setCategory, ask, blocked } = move;
   const leave = useStepLeave(
     move.dirty,
     { chrome, onDone, onCancel, onRegisterDiscardGuard },
@@ -410,6 +396,21 @@ export function MoveCashStep({
       </TileGrid>
     </View>
   ) : null;
+
+  const day =
+    move.day === null ? null : (
+      <View style={styles.gap}>
+        <DayField
+          label={tm('money.late.day')}
+          value={move.day.value}
+          onChange={move.day.set}
+          now={move.day.now}
+          min={move.day.min}
+          max={move.day.now}
+          testID={`${testID}.day`}
+        />
+      </View>
+    );
 
   const note = (
     <View style={styles.gap}>
@@ -462,6 +463,7 @@ export function MoveCashStep({
     <FlowScreen
       chrome={chrome}
       title={tm('money.kas.move')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={ask.asking ? tm('money.move.ask') : tm('money.move.save')}
@@ -483,10 +485,7 @@ export function MoveCashStep({
       <View style={styles.gap} />
       <Text style={styles.fieldLabel}>{tm('money.move.kind')}</Text>
       <SegmentedControl
-        options={kinds.map((option) => ({
-          value: option,
-          label: tm(CASH_MOVE_LABEL[option]),
-        }))}
+        options={move.kindChoices}
         value={kind}
         onChange={setKind}
         size="compact"
@@ -507,8 +506,10 @@ export function MoveCashStep({
               {move.throughNote}
             </Text>
           )}
+          {day}
         </View>
       )}
+      <CostMonthsField months={move.months} testID={testID} />
       {categories.length === 0 ? null : (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{tm('money.move.category')}</Text>
@@ -545,6 +546,7 @@ export function MoveCashStep({
             onChange={move.bank.setTo}
             testID={`${testID}.bankTo`}
           />
+          {day}
           <View style={styles.gap} />
           <AmountField
             label={tm('money.move.bankFee')}
@@ -560,15 +562,22 @@ export function MoveCashStep({
           {note}
         </View>
       )}
-      {kind === 'deposit' && banks.length > 1 ? (
+      {kind === 'deposit' && banks.length > 0 ? (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{tm('money.move.account')}</Text>
-          <SegmentedControl
-            options={banks.map((row) => ({ value: row.id, label: row.name }))}
-            value={depositAccount?.id ?? ''}
-            onChange={(id) => setAccount(`account:${id}`)}
-            testID={`${testID}.account`}
-          />
+          {/* The only bank account is a fact, not a choice. */}
+          {banks.length === 1 ? (
+            <Text style={styles.fact} testID={`${testID}.account`}>
+              {banks[0]!.name}
+            </Text>
+          ) : (
+            <SegmentedControl
+              options={banks.map((row) => ({ value: row.id, label: row.name }))}
+              value={depositAccount?.id ?? ''}
+              onChange={(id) => setAccount(`account:${id}`)}
+              testID={`${testID}.account`}
+            />
+          )}
         </View>
       ) : null}
       {kind === 'transfer' ? (
@@ -626,11 +635,20 @@ export function SettleCountStep({
   readonly drawer?: DrawerRow | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const { runner, reason, setReason, live, drawerName, countedBy, hint, submit } = useSettleCount(
-    count,
-    onDone,
-    drawer,
-  );
+  const {
+    runner,
+    reason,
+    setReason,
+    live,
+    drawerName,
+    countedBy,
+    hint,
+    submit,
+    opening,
+    changed,
+    title,
+    save,
+  } = useSettleCount(count, onDone, drawer);
   const sum = settleSum(live);
   const leave = useStepLeave(
     reason.trim() !== '',
@@ -641,10 +659,11 @@ export function SettleCountStep({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tm('money.settle.title')}
+      title={title}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
-      primaryLabel={tm('money.settle.save')}
+      primaryLabel={save}
       onPrimary={submit}
       primaryDisabled={hint !== null}
       primaryHint={hint ?? undefined}
@@ -677,20 +696,25 @@ export function SettleCountStep({
           </Text>
         )}
       </View>
+      {changed === null ? null : <Text style={styles.muted}>{changed}</Text>}
       {live.note === null || live.note === '' ? null : (
         <Text style={styles.muted} testID={`${testID}.note`}>
           {tm('money.settle.note', { note: live.note })}
         </Text>
       )}
-      <View style={styles.gap}>
-        <TextInput
-          label={tm('money.settle.reason')}
-          value={reason}
-          onChangeText={setReason}
-          maxLength={MAX_REASON}
-          testID={`${testID}.reason`}
-        />
-      </View>
+      {opening ? (
+        <Text style={styles.muted}>{tm('money.settle.openingHint')}</Text>
+      ) : (
+        <View style={styles.gap}>
+          <TextInput
+            label={tm('money.settle.reason')}
+            value={reason}
+            onChangeText={setReason}
+            maxLength={MAX_REASON}
+            testID={`${testID}.reason`}
+          />
+        </View>
+      )}
     </FlowScreen>
   );
 }
@@ -705,6 +729,7 @@ export function ReceiveDebtStep({
   chrome,
   balances,
   onDone,
+  onPaid = onDone,
   onCancel,
   testID = 'money.receive',
   onRegisterDiscardGuard,
@@ -712,14 +737,16 @@ export function ReceiveDebtStep({
 }: StepProps & {
   /** One debt, or several of one customer paid together, oldest first. */
   readonly balances: readonly NamedBalance[];
+  /** The payment landed, where what was recorded is shown next; else `onDone`. */
+  readonly onPaid?: ((paid: MoneyDone) => void) | undefined;
   /** An owner lowers the bill instead (absent: not offered). */
   readonly onReduce?: (() => void) | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const runtime = useMoneyRuntime();
-  const { receipt, runner, changeCheck, submit } = useReceiveDebt(balances, onDone);
+  const { receipt, notice, runner, changeCheck, submit } = useReceiveDebt(balances, onPaid);
   const { entry, inputs, qris } = receipt;
-  const heading = debtsHeading(balances);
+  const heading = debtsHeading(receipt.debts.length > 0 ? receipt.debts : balances);
   const leave = useStepLeave(
     receipt.dirty && !receipt.paidByQr,
     {
@@ -752,6 +779,7 @@ export function ReceiveDebtStep({
     <FlowScreen
       chrome={chrome}
       title={tm('money.receive.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={
         <>
@@ -770,6 +798,9 @@ export function ReceiveDebtStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {notice === null ? null : (
+        <Banner variant="warning" message={notice} testID={`${testID}.changed`} />
+      )}
       <Text style={styles.heading}>{heading.title}</Text>
       {heading.detail === null ? null : <Text style={styles.muted}>{heading.detail}</Text>}
       <View style={styles.sum}>
@@ -784,6 +815,7 @@ export function ReceiveDebtStep({
         <PaymentLines
           lines={receipt.lines}
           entry={entry}
+          partial
           accounts={receipt.accounts}
           deposit={receipt.deposit}
           onChange={receipt.setLines}
@@ -824,7 +856,7 @@ export function RefundStep({
 }: Omit<StepProps, 'onDone'> & {
   readonly target: MoneyTarget;
   /** With the amount given back. */
-  readonly onDone: (amount: number) => void;
+  readonly onDone: (amount: number, entryIds: readonly string[]) => void;
   /** Beyond a manager's limit an owner is asked instead, and this runs once asked. */
   readonly onAsked?: (() => void) | undefined;
   readonly testID?: string | undefined;
@@ -842,6 +874,7 @@ export function RefundStep({
     <FlowScreen
       chrome={chrome}
       title={tm(form.deposit ? 'money.refund.titleDeposit' : 'money.refund.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={
         form.confirming === null ? (
@@ -992,6 +1025,7 @@ export function ReduceChargeStep({
     <FlowScreen
       chrome={chrome}
       title={tm('money.reduce.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={

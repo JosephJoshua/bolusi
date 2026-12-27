@@ -50,7 +50,9 @@ function imageBytes(
 ): void {
   const { bitmap, offset, lead } = row;
   const leadLength = lead.reduce((sum, span) => sum + span.text.length, 0);
-  out.push(ESC, 0x33, 24); // ESC 3 24: 24/216" = 8 dots per band, so bands touch
+  // ESC 3 24: 8 dots per band on either head, so bands touch: 24/216" on a 9-pin, whose dots are
+  // 1/72" apart in this mode, 24/180" on a 24-pin, whose dots are 1/60" apart.
+  out.push(ESC, 0x33, 24);
   for (let top = 0; top < bitmap.height; top += 8) {
     if (top === 0) spanBytes(lead, out);
     asciiBytes(' '.repeat(Math.max(0, offset - (top === 0 ? leadLength : 0))), out);

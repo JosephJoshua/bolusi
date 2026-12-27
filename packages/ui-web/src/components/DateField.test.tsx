@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 
 import { DateField } from './DateField.js';
+import { Dialog } from './Dialog.js';
 import { DayRangeFilter } from './Filters.js';
 import { TooltipProvider } from './Tooltip.js';
 
@@ -64,6 +65,30 @@ test('the keyboard walks days and months and takes the day with Enter', () => {
   expect(screen.getByTestId('date.month.title').textContent).toBe('Desember 2026');
   fireEvent.click(document.activeElement!);
   expect(onChange).toHaveBeenCalledWith(storeTime(2026, 12, 30));
+});
+
+test('Escape closes the month, and the dialog around it only when pressed again', () => {
+  const onRequestClose = vi.fn();
+  render(
+    <Dialog open onRequestClose={onRequestClose} title="Pilih tanggal" closeLabel="Tutup">
+      <DateField
+        label="Dari"
+        value={null}
+        onChange={() => undefined}
+        now={NOW}
+        say={say}
+        labels={labels}
+        testId="date"
+      />
+    </Dialog>,
+  );
+  fireEvent.click(screen.getByTestId('date'));
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  expect(screen.queryByTestId('date.month')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByTestId('date'));
+  expect(onRequestClose).not.toHaveBeenCalled();
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  expect(onRequestClose).toHaveBeenCalledOnce();
 });
 
 test('a date filter takes its span as two days on one month', () => {

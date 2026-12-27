@@ -9,7 +9,7 @@ import {
   type PutAiLimitReq,
 } from '@bolusi/schemas';
 import type { StaffAdminFailure } from '@bolusi/core';
-import { formatMoney, t } from '@bolusi/i18n';
+import { amountDigits, formatMoney, t } from '@bolusi/i18n';
 
 /** Past this share of a limit the features use their cheaper models (the server's rule). */
 export const AI_CHEAPER_AT = 0.8;
@@ -180,7 +180,7 @@ export function aiLimitsFailure(reason: StaffAdminFailure): string {
 
 /** The typed amount, digits only; null while empty. */
 export function parseAiLimit(text: string): number | null {
-  const digits = text.replace(/\D/g, '');
+  const digits = amountDigits(text);
   return digits === '' ? null : Number(digits);
 }
 

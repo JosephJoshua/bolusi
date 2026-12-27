@@ -14,6 +14,7 @@ import { encryptColumnValue } from '../crypto/column-cipher.js';
 import { jsonColumnToObject, type JsonColumnValue } from '../projection/columns.js';
 import { int8ToNumber, type Int8Value } from '../projection/int8.js';
 import { clampIdleLockSeconds } from './constants.js';
+import type { BundleUser } from './ports.js';
 import type { CanonicalRef, PinVerifier } from './verifier.js';
 
 /** A `pin_attempt_state` row (10-db §9.5; api/02-auth §6.5). Absent ⇒ a clean slate (no failures). */
@@ -81,6 +82,21 @@ export const PERSONAL_USER_META_KEY = 'auth.personalUserId';
  */
 export const PIN_HOLDERS_META_KEY = 'auth.pinHolders';
 
+/**
+ * `meta_kv` key: when each person did not work at this store, or worked at another one too, as JSON
+ * by id. Written by `applyBundle` alone, from the bundle; read through `readStaffWhereabouts`.
+ */
+export const STAFF_WHEREABOUTS_META_KEY = 'auth.staffWhereabouts';
+
+/**
+ * `meta_kv` key holding the other stores this store's people work at ({@link BundleUser} `alsoAt`),
+ * as JSON by id. Written by `applyBundle` alone; read through `readOtherStores`.
+ */
+export const STAFF_OTHER_STORES_META_KEY = 'auth.staffOtherStores';
+
+/** When someone did not work at this store, or worked at another one too. */
+export type StaffWhereabouts = Pick<BundleUser, 'away' | 'excused'>;
+
 /** Whose own device this is, or null for a shared one. */
 export async function readPersonalUserId<DB>(db: Kysely<DB>): Promise<string | null> {
   return readMeta(db, PERSONAL_USER_META_KEY);
@@ -111,6 +127,16 @@ export const TENANT_NAME_META_KEY = 'auth.tenantName';
  * Read through `readStores`.
  */
 export const STORES_META_KEY = 'auth.stores';
+
+/**
+ * `meta_kv` key holding the first store month (`2026-11`) the books take records in, written by
+ * `applyBundle` from `bundle.booksOpenFrom`. Read through `readBooksOpenFrom`.
+ */
+export const BOOKS_OPEN_FROM_META_KEY = 'auth.booksOpenFrom';
+
+/** That month as this device last heard; null before the server said. */
+export const readBooksOpenFrom = (db: MetaReader): Promise<string | null> =>
+  readMeta(db, BOOKS_OPEN_FROM_META_KEY);
 
 /**
  * `meta_kv` key holding the tenant's effective idle-lock timeout, in SECONDS (api/02-auth §6.4).
@@ -527,9 +553,9 @@ export async function listSwitcherUsers<DB>(
 }
 
 /**
- * The people deactivated in this tenant, by name (sorted in JS, as `listSwitcherUsers`): they sign
+ * The people who no longer work here, deactivated or moved to another store, by name (sorted in JS, as `listSwitcherUsers`): they sign
  * in nowhere, but what is still owed to or by them (a last salary, kasbon) is settled after they
- * leave. Their roles stay in the directory, so nothing here says they ever worked at a store; the
+ * leave. Nothing here says they ever worked at a store; the
  * reader decides that from its own records.
  */
 export async function listDeactivatedUsers<DB>(
@@ -541,6 +567,38 @@ export async function listDeactivatedUsers<DB>(
   return rows.rows
     .map((r) => ({ id: r.id, name: r.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The other stores each of this store's people works at, for those who work at any. */
+export async function readOtherStores<DB>(
+  db: Kysely<DB>,
+): Promise<ReadonlyMap<string, readonly string[]>> {
+  const json = await readMeta(db, STAFF_OTHER_STORES_META_KEY);
+  if (json === null) return new Map();
+  return new Map(Object.entries(JSON.parse(json) as Record<string, readonly string[]>));
+}
+
+/** `STAFF_WHEREABOUTS_META_KEY` by person; whoever always worked only here is not in it. */
+export async function readStaffWhereabouts<DB>(
+  db: Kysely<DB>,
+): Promise<ReadonlyMap<string, StaffWhereabouts>> {
+  const json = await readMeta(db, STAFF_WHEREABOUTS_META_KEY);
+  if (json === null) return new Map();
+  const kept = JSON.parse(json) as Record<
+    string,
+    StaffWhereabouts & Pick<BundleUser, 'elsewhereUntil'>
+  >;
+  return new Map(
+    Object.entries(kept).map(([id, { away, excused, elsewhereUntil }]) => [
+      id,
+      {
+        away,
+        // `elsewhereUntil` says no start: all the time before it.
+        excused:
+          excused ?? (elsewhereUntil === undefined ? undefined : [{ from: 0, to: elsewhereUntil }]),
+      },
+    ]),
+  );
 }
 
 /**
@@ -562,7 +620,7 @@ export async function readPeopleNames<DB>(
   db: Kysely<DB>,
 ): Promise<Readonly<Record<string, string>>> {
   const rows = await sql<{ id: string; name: string }>`
-    SELECT id, name FROM users_directory
+    SELECT id, name FROM visited_people UNION ALL SELECT id, name FROM users_directory
   `.execute(db);
   return Object.fromEntries(rows.rows.map((row) => [row.id, row.name]));
 }
@@ -628,10 +686,16 @@ export interface StoreName {
   readonly kind?: StoreKind;
 }
 
-/** What this device's own store is, as the last bundle said; a shop before the first bundle. */
-export async function readStoreKind<DB>(db: Kysely<DB>): Promise<StoreKind> {
-  const [storeId, stores] = await Promise.all([readMeta(db, STORE_ID_META_KEY), readStores(db)]);
-  return stores.find((store) => store.id === storeId)?.kind ?? 'store';
+/**
+ * What a store is, this device's own unless one is named, as the last bundle said; a shop before
+ * the first bundle.
+ */
+export async function readStoreKind<DB>(
+  db: Kysely<DB>,
+  storeId: string | null = null,
+): Promise<StoreKind> {
+  const [home, stores] = await Promise.all([readMeta(db, STORE_ID_META_KEY), readStores(db)]);
+  return stores.find((store) => store.id === (storeId ?? home))?.kind ?? 'store';
 }
 
 /** The business's stores as the last bundle listed them, by name; empty before the first bundle. */

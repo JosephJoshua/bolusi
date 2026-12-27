@@ -4,7 +4,7 @@
 // interfaces are what `apps/mobile` binds (SecureStore for the keystore, the sync client's fetch for
 // the transport) and what tests fake. Everything effectful is here so the whole auth runtime is
 // constructible on Node from fakes (the task's headless-on-Node requirement).
-import type { DevicePlatform, StoreKind } from '@bolusi/schemas';
+import type { DevicePlatform, StaffAway, StoreKind } from '@bolusi/schemas';
 import type { PinVerifier } from './verifier.js';
 import type { LimitAmounts } from '../authz/limits.js';
 
@@ -65,6 +65,8 @@ export interface DeviceBundle {
     | readonly { readonly id: string; readonly name: string; readonly kind?: StoreKind }[]
     | undefined;
   readonly settings: { readonly idleLockSeconds: number };
+  /** The first store month (`2026-11`) the books take records in; absent from an older server. */
+  readonly booksOpenFrom?: string | undefined;
   /** Whose own device this is; null or absent on a shared one. */
   readonly personalUserId?: string | null | undefined;
   /** Only on a personal device, which holds no one else's PIN: who has one. */
@@ -81,6 +83,14 @@ export interface BundleUser {
   readonly status: 'active' | 'deactivated';
   readonly grants: readonly { readonly roleId: string; readonly storeId: string | null }[];
   readonly pinVerifier: PinVerifier | null;
+  /** When they did not work at this store. */
+  readonly away?: readonly StaffAway[] | undefined;
+  /** When Absensi asks nothing of them at this store: at work in another one too. */
+  readonly excused?: readonly StaffAway[] | undefined;
+  /** As a server or bundle from before `excused` says it: the last such moment, or null. */
+  readonly elsewhereUntil?: number | null | undefined;
+  /** The other stores they work at; absent for someone of this store only, or an older server. */
+  readonly alsoAt?: readonly string[] | undefined;
 }
 
 export interface BundleRole {
@@ -128,6 +138,11 @@ export interface EnrollTransportPort {
     idempotencyKey: string,
     body: EnrollRequest,
   ): Promise<EnrollResponse>;
+  /**
+   * Take back what was asked of an owner with this draft, before another draft asks instead. Absent
+   * where registering asks nobody.
+   */
+  withdraw?(idempotencyKey: string, deviceId: string): Promise<void>;
 }
 
 /** The `POST /v1/users/:userId/pin-verifier` response (api/02-auth §5.4). */
@@ -135,6 +150,8 @@ export interface PinVerifierUploadResult {
   readonly userId: string;
   /** `false` ⇒ the server had a newer verifier; the POST was a stale no-op (§5.3). Terminal. */
   readonly applied: boolean;
+  /** The server will never take it (its maker may not make this person's PIN). Terminal. */
+  readonly refused?: true | undefined;
 }
 
 /**

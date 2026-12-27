@@ -2,7 +2,7 @@
 // approvals and roles"). A list of the store roles, each opening a page of plain-language switches;
 // a new role starts as a copy of another. The owners' own roles are listed as fixed. Each change is
 // a server call, so it needs the internet and the page shows only what the server took.
-import { useDoneNote, useToastScope } from '@bolusi/modules/screen-kit';
+import { useDoneNote, useOnChange, useToastScope } from '@bolusi/modules/screen-kit';
 import {
   staffAdminFailure,
   type StaffAdminFailure,
@@ -29,7 +29,7 @@ import {
   type RoleNameProblem,
 } from '@bolusi/device/models/staff/roles';
 import { t } from '@bolusi/i18n';
-import { ROLE_ABILITY_GROUPS, type RoleAbilityGroup } from '@bolusi/modules/roles';
+import { OFFERED_ABILITY_GROUPS } from '@bolusi/modules/roles';
 import { FormFooter, SaveBar } from '@bolusi/modules/repair/desktop';
 import { ROLE_NAME_MAX } from '@bolusi/schemas';
 import {
@@ -53,8 +53,6 @@ type Loaded =
   | { readonly kind: 'loading' }
   | { readonly kind: 'error'; readonly offline: boolean }
   | { readonly kind: 'ready'; readonly directory: StaffDirectory };
-
-const GROUPS = ROLE_ABILITY_GROUPS as readonly RoleAbilityGroup[];
 
 /** What a refused change says on the PC: offline asks to connect this computer, not a phone. */
 function failureText(failure: StaffAdminFailure): string {
@@ -101,9 +99,7 @@ export function RolesPanel({
       return null;
     }
   }, []);
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  useOnChange(() => void reload(), [reload]);
 
   const directory = loaded.kind === 'ready' ? loaded.directory : null;
   const open = directory?.roles.find((role) => role.id === openId && !role.ownerRole);
@@ -138,7 +134,6 @@ export function RolesPanel({
   return (
     <SettingsPanel
       title={t('auth.roles.title')}
-      lead={t('auth.roles.settingsSummary')}
       actions={
         directory === null ? undefined : (
           <Button
@@ -399,9 +394,7 @@ function RoleEditor({
   const [ask, setAsk] = useState<'discard' | 'delete' | null>(null);
 
   // The saved role, re-read after a save, is the new starting point.
-  useEffect(() => {
-    setDraft(roleDraftOf(role));
-  }, [role]);
+  useOnChange(() => setDraft(roleDraftOf(role)), [role]);
 
   const change = roleChangeOf(role, draft);
   const problem = role.custom ? roleNameProblem(draft.name, directory.roles, role.id) : null;
@@ -441,7 +434,6 @@ function RoleEditor({
   return (
     <SettingsPanel
       title={roleName(role)}
-      lead={t('auth.roles.intro')}
       actions={
         <Button
           label={t('auth.roles.title')}
@@ -488,7 +480,7 @@ function RoleEditor({
           />
         </Card>
       ) : null}
-      {GROUPS.map((group) => (
+      {OFFERED_ABILITY_GROUPS.map((group) => (
         <Card key={group.id} testId={`desktop.roles.group.${group.id}`}>
           <h3 className="pb-2 text-body font-semibold text-text">{groupTitle(group.id)}</h3>
           <div className="flex flex-col divide-y divide-border">

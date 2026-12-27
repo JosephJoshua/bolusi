@@ -38,7 +38,9 @@ export function idleOffer(
   const held = elsewhere.stores
     .flatMap((store) => {
       const item = store.items.find((one) => one.itemId === need.itemId);
-      return item?.idle === true && item.onHand > 0 ? [{ store, onHand: item.onHand }] : [];
+      // What others already asked of that store is not offered again.
+      const free = item?.idle === true ? item.onHand - item.asked : 0;
+      return free > 0 ? [{ store, onHand: free }] : [];
     })
     .sort(
       (a, b) =>

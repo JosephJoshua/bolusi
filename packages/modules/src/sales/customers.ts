@@ -16,10 +16,18 @@ import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { userNames } from '../shared/user-names.js';
+import { bonDueAt } from './bon-due.js';
 import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND, SALES_PERMISSION } from './constants.js';
 import type { JoinedRecord } from '../repair/queries.js';
-import { customerRecords, type CustomerRecords } from '../shared/same-customer.js';
-import { termsOfCustomers, type CustomerTermsRow } from './queries.js';
+import { customerRecords, phoneOf, type CustomerRecords } from '../shared/same-customer.js';
+import {
+  NOT_RETURNED,
+  repairsOwed,
+  returnedOfSales,
+  termsOfCustomers,
+  type CustomerTermsRow,
+  type SaleReturned,
+} from './queries.js';
 import type { SalesDatabase } from './schema.js';
 
 type Qctx = QueryContext<SalesDatabase>;
@@ -125,12 +133,13 @@ async function customersHandler(
     customers.map((row) => row.id),
   );
   const rows = customers.map((row): CustomerListRow => {
+    const others = joined.filter((one) => one.joinedInto === row.id);
     const repair = repairs.get(row.id);
     const sale = purchases.get(row.id);
     return {
       id: row.id,
       name: row.name,
-      phone: row.phone,
+      phone: phoneOf([row, ...others]),
       categoryId: terms.get(row.id)?.categoryId ?? qctx.tenantId,
       repairs: repair?.n ?? 0,
       purchases: sale?.n ?? 0,
@@ -140,9 +149,7 @@ async function customersHandler(
       owed: terms.get(row.id)?.owed ?? 0,
       bonLimit: terms.get(row.id)?.bonLimit ?? 0,
       deposit: terms.get(row.id)?.deposit ?? 0,
-      joined: joined
-        .filter((one) => one.joinedInto === row.id)
-        .map(({ id, name, phone }) => ({ id, name, phone })),
+      joined: others.map(({ id, name, phone }) => ({ id, name, phone })),
     };
   });
   // The ones seen last come first.
@@ -221,7 +228,7 @@ async function customerHandler(
         ...terms,
         id: row.id,
         name: row.name,
-        phone: row.phone,
+        phone: phoneOf([row, ...joined]),
         createdAt: Number(row.createdAt),
         updatedBy: changed ? row.updatedBy : null,
         updatedAt: changed ? Number(row.updatedAt) : null,
@@ -294,9 +301,10 @@ export const customerKtpQuery = {
   handler: customerKtpHandler,
 } as const;
 
-export interface CustomerSaleRow {
+export interface CustomerSaleRow extends SaleReturned {
   readonly id: string;
   readonly saleNumber: string;
+  /** What was charged; what came back since (`returned`) is still in it. */
   readonly total: number;
   readonly pieces: number;
   readonly soldAt: number;
@@ -323,6 +331,10 @@ async function customerSalesHandler(
     .orderBy('id')
     .execute();
   if (sales.length === 0) return { rows: [], nextCursor: null };
+  const returned = await returnedOfSales(
+    qctx,
+    sales.map((sale) => sale.id),
+  );
   const items = new Map<string, string[]>();
   for (const line of await qctx.db
     .selectFrom('salesSaleLines')
@@ -349,6 +361,7 @@ async function customerSalesHandler(
       pieces: Number(sale.pieces),
       soldAt: Number(sale.soldAt),
       items: items.get(sale.id) ?? [],
+      ...(returned.get(sale.id) ?? NOT_RETURNED),
     })),
     nextCursor: null,
   };
@@ -364,14 +377,17 @@ export const customerSalesQuery = {
 export interface CustomerBonRow {
   readonly documentKind: string;
   readonly documentId: string;
-  /** A bon from before Bolusi falls due on the day the owner set; null for the others. */
+  /**
+   * A bon from before Bolusi falls due on the day the owner set, a servisan by the bon days from the
+   * day it last went home, as its own page says (repair/queries.ts `bonDue`); null for the others.
+   */
   readonly dueOn: number | null;
 }
 
 /**
  * The money documents a customer of this store can owe on as bon: each of their sales, each bon
- * from before Bolusi, their Titipan (owed once two phones offline spent past it), and with a bon
- * limit their servisan too (`CustomerTermsRow.bonOwed`). Kas's open balances are kept to these for their page and for "Lunasi bon".
+ * from before Bolusi, their Titipan (owed once two phones offline spent past it), and the
+ * servisan they took home on bon (`CustomerTermsRow.bonOwed`). Kas's open balances are kept to these for their page and for "Lunasi bon".
  */
 async function customerBonsHandler(
   input: z.output<typeof customerSalesInput>,
@@ -380,16 +396,8 @@ async function customerBonsHandler(
   const storeId = qctx.storeId ?? '';
   const mine = (await customerRecords(qctx.db, storeId)).all(input.customerId);
   const kept = mine[0] ?? input.customerId;
-  const hasLimit = ((await termsOf(qctx, [kept])).get(kept)?.bonLimit ?? 0) > 0;
-  const repairs = hasLimit
-    ? await qctx.db
-        .selectFrom('repairTickets')
-        .select('id')
-        .where('tenantId', '=', qctx.tenantId)
-        .where('storeId', '=', storeId)
-        .where('customerId', 'in', [...mine])
-        .execute()
-    : [];
+  const repairs = (await repairsOwed(qctx, storeId, mine)).filter((ticket) => ticket.bon);
+  const [terms] = repairs.length === 0 ? [] : await termsOfCustomers(qctx, [kept]);
   const sales = await qctx.db
     .selectFrom('salesSales')
     .select('id')
@@ -418,8 +426,8 @@ async function customerBonsHandler(
       })),
       ...repairs.map((ticket) => ({
         documentKind: REPAIR_DOCUMENT_KIND,
-        documentId: ticket.id,
-        dueOn: null,
+        documentId: ticket.ticketId,
+        dueOn: terms === undefined ? null : bonDueAt(ticket.since, terms.bonDays),
       })),
       { documentKind: DEPOSIT_DOCUMENT_KIND, documentId: kept, dueOn: null },
     ],

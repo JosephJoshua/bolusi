@@ -22,6 +22,8 @@ export {
   type ThrTerms,
 } from './thr.js';
 export { openExtras } from './extras-records.js';
+export { taxContextAt } from './pph21-records.js';
+export { monthPays, NO_MONTH_PAY } from './bpjs-records.js';
 export { payoutFigures, type PayoutFigures } from './commands.js';
 export {
   BPJS_DEFAULT_RATES,
@@ -35,6 +37,7 @@ export {
 } from './bpjs.js';
 export {
   NO_TAX_CONTEXT,
+  taxMethodOf,
   pasal17,
   PTKP_STATUSES,
   ptkpAmount,
@@ -75,6 +78,7 @@ export {
 export {
   attendanceDays,
   clockTimes,
+  everExpected,
   lateText,
   leaveKindText,
   lateTallies,
@@ -82,8 +86,9 @@ export {
   type LateTally,
   type PersonDay,
 } from './attendance-days.js';
-export { isDayOff } from './schedule.js';
+export { isDayOff, WEEKDAYS, weekNow } from './schedule.js';
 export { registerPayCatalog, tpay, type PayKey } from './i18n.js';
+export { clocksNow, inNight, shiftRange, withWorkDay } from './shifts.js';
 export { clockFar, clockTimeOff } from './attendance-check.js';
 export { standsKey } from './stands-flags.js';
 export { kasbonOverpaid } from './advances.js';

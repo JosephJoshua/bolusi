@@ -4,10 +4,21 @@
  * device does hold, for when the server cannot be reached.
  */
 import { foldWord, normalizeText, wordSimilarity } from '@bolusi/core';
-import type { ChatCardKind, ChatMessage, ChatSearchAsk, ChatSearchKind } from '@bolusi/schemas';
+import { t } from '@bolusi/i18n';
+import {
+  CHAT_LOCATION_WORDS,
+  type ChatCardKind,
+  type ChatHeldKind,
+  type ChatMessage,
+  type ChatSearchAsk,
+  type ChatSearchKind,
+} from '@bolusi/schemas';
 
+import { linkParts } from './links.js';
+import { peerAbout, writerName } from './rules.js';
+import { waitingStars } from './stars.js';
 import type { ChatState } from './state.js';
-import { conversationsOf } from './view.js';
+import { conversationsOf, heldMessage } from './view.js';
 import {
   cardKindName,
   conversationTitle,
@@ -29,7 +40,8 @@ export const CHAT_SEARCH_FILTERS = [
 /** How alike a typed word and a word of a message must be, on this device. */
 const ALIKE = 0.7;
 
-function carries(message: ChatMessage, kind: ChatSearchKind): boolean {
+function carries(message: ChatMessage, kind: ChatHeldKind): boolean {
+  if (kind === 'link') return linkParts(message.body).some(({ link }) => link?.kind === 'web');
   return kind === 'card' ? message.card !== null : message.media.some((item) => item.kind === kind);
 }
 
@@ -39,13 +51,14 @@ function foundBy(message: ChatMessage): readonly string[] {
       message.body,
       ...message.media.map((item) => (item.kind === 'file' ? item.name : '')),
       message.card?.title ?? '',
+      message.location === null ? '' : CHAT_LOCATION_WORDS,
     ].join(' '),
   )
     .split(' ')
     .filter((word) => word !== '');
 }
 
-function fits(message: ChatMessage, typed: readonly string[], kinds: readonly ChatSearchKind[]) {
+function fits(message: ChatMessage, typed: readonly string[], kinds: readonly ChatHeldKind[]) {
   if (message.deletedAt !== null || message.event !== null) return false;
   if (kinds.length > 0 && !kinds.some((kind) => carries(message, kind))) return false;
   if (typed.length === 0) return true;
@@ -70,21 +83,53 @@ export function heldFinds(state: ChatState, ask: ChatSearchAsk): readonly ChatMe
     .split(' ')
     .filter((word) => word !== '');
   const kinds = ask.kinds ?? [];
-  if (typed.length === 0 && kinds.length === 0) return [];
+  const starred = ask.starred === true;
+  if (typed.length === 0 && kinds.length === 0 && !starred) return [];
+  const stars = waitingStars(state);
   const found: ChatMessage[] = [];
   for (const [conversationId, messages] of state.messages) {
     if (ask.conversationId != null && ask.conversationId !== conversationId) continue;
     for (const message of messages) {
+      if (starred && !(stars.get(message.id) ?? message.starred === true)) continue;
       if (fits(message, typed, kinds)) found.push(message);
     }
   }
   return found.sort((a, b) => b.seq - a.seq);
 }
 
-/** The file or record a message carries beside its words, named; null when it carries neither. */
+/**
+ * The starred messages the server found, as they stand now: one whose star was taken back or that
+ * was deleted since is left out, and one starred here that the server did not have yet is added in
+ * its place. Newest first, no further back than the finds reach (`more`: older ones remain). The
+ * finds of a search that asks for no star are as the server gave them.
+ */
+export function starredNow(
+  finds: readonly ChatMessage[],
+  state: ChatState,
+  ask: ChatSearchAsk,
+  more: boolean,
+): readonly ChatMessage[] {
+  if (ask.starred !== true) return finds;
+  const waiting = waitingStars(state);
+  const standing = finds
+    .map((find) => heldMessage(state, find.id) ?? find)
+    .filter(
+      (message) =>
+        message.deletedAt === null && (waiting.get(message.id) ?? message.starred !== false),
+    );
+  const known = new Set(finds.map((find) => find.id));
+  const oldest = more ? (finds[finds.length - 1]?.seq ?? 0) : 0;
+  const added = heldFinds(state, ask).filter(
+    (message) => !known.has(message.id) && message.seq > oldest,
+  );
+  return [...standing, ...added].sort((a, b) => b.seq - a.seq);
+}
+
+/** The file, record or place a message carries beside its words, named; null when none. */
 function carriedName(message: ChatMessage): string | null {
   const file = message.media.find((item) => item.kind === 'file');
   if (file?.kind === 'file') return file.name;
+  if (message.location !== null) return t('auth.chat.location.name');
   return message.card === null
     ? null
     : `${cardKindName(message.card.kind)} ${message.card.title}`.trim();
@@ -165,6 +210,8 @@ export function findsOf(
   typed = '',
 ): readonly ChatFind[] {
   const conversations = conversationsOf(state);
+  const writer = writerName(state);
+  const aboutOf = peerAbout(state);
   return messages.flatMap((message) => {
     const conversation = conversations.get(message.conversationId);
     // A conversation left since the search was asked: nothing of it is shown.
@@ -182,6 +229,7 @@ export function findsOf(
           message.media.some((item) => item.kind === 'video'),
           file?.kind === 'file' ? file.name : null,
           message.card,
+          message.location !== null,
         ),
       ]
         .filter((part) => part !== null)
@@ -192,13 +240,15 @@ export function findsOf(
         messageId: message.id,
         conversationId: message.conversationId,
         seq: message.seq,
-        title: conversationTitle(conversation, state.userId, names),
+        title: [conversationTitle(conversation, state.userId, names), aboutOf(conversation)]
+          .filter((part) => part !== null)
+          .join(' · '),
         author:
           message.authorId === state.userId
             ? you
             : conversation.kind === 'direct'
               ? null
-              : (names.person(message.authorId) ?? '…'),
+              : writer(message.authorId),
         said,
         parts: markedParts(said, typed),
         carries: CHAT_SEARCH_FILTERS.find((kind) => carries(message, kind)) ?? null,

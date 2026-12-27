@@ -176,24 +176,26 @@ export function GudangAccount({
                         <Text style={styles.rowMeta}>
                           {tp('purchasing.pay.voided', { reason: payment.voidReason ?? '' })}
                         </Text>
-                      ) : pays && paymentCancellable(payment) ? (
-                        <View style={styles.rowAction}>
-                          <TextButton
-                            label={tp('purchasing.pay.void')}
-                            accessibilityLabel={tp('purchasing.pay.voidLabel', {
-                              amount: formatMoney(payment.amount),
-                              date: formatDayInText(payment.createdAt),
-                            })}
-                            tone="danger"
-                            onPress={() => onVoidPayment(payment)}
-                            testID={`${testID}.payment.${payment.id}.void`}
-                          />
-                        </View>
                       ) : null}
                     </View>
-                    <Text style={[styles.rowAmount, cancelled ? styles.struck : null]}>
-                      {formatMoney(payment.amount)}
-                    </Text>
+                    <View style={styles.rowEnd}>
+                      <Text style={[styles.rowAmount, cancelled ? styles.struck : null]}>
+                        {formatMoney(payment.amount)}
+                      </Text>
+                      {!cancelled && pays && paymentCancellable(payment) ? (
+                        <TextButton
+                          label={tp('purchasing.pay.void')}
+                          accessibilityLabel={tp('purchasing.pay.voidLabel', {
+                            amount: formatMoney(payment.amount),
+                            date: formatDayInText(payment.createdAt),
+                          })}
+                          tone="danger"
+                          edge="end"
+                          onPress={() => onVoidPayment(payment)}
+                          testID={`${testID}.payment.${payment.id}.void`}
+                        />
+                      ) : null}
+                    </View>
                   </View>
                 );
               })}
@@ -248,5 +250,5 @@ const styles = StyleSheet.create({
   rowWarn: { ...type.bodySm, color: color.warning },
   rowAmount: { ...type.body, color: color.text, ...numeric },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },
-  rowAction: { alignItems: 'flex-start', marginLeft: -space.sm },
+  rowEnd: { alignItems: 'flex-end' },
 });

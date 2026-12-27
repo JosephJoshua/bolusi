@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useActionRunner } from '../screen-kit/index.js';
 
 import { gradeQuestions, gradesMissing, pickedGrades, type GradeQuestion } from './flows.js';
+import { tn } from './i18n.js';
 import {
   gradeOf,
   repairTypeChoices,
@@ -17,7 +18,15 @@ import { useIntakeOptionSettings, useRepairRuntime } from './runtime.js';
 
 export function useRepairTypesPick(
   facts: { readonly ticketId: string; readonly current: TicketDetailRow['repairTypes'] },
-  done: { readonly onDone: () => void; readonly onUnchanged: () => void },
+  done: {
+    readonly onDone: () => void;
+    readonly onUnchanged: () => void;
+    /**
+     * Set while the types are asked before Selesai or the handover (`asksRepairTypes`): goes on to
+     * it with none, which leaves the repair without a warranty.
+     */
+    readonly onSkip?: (() => void) | undefined;
+  },
 ) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
@@ -69,15 +78,22 @@ export function useRepairTypesPick(
         if (result !== undefined) done.onDone();
       });
   };
+  const asked = done.onSkip !== undefined;
   return {
     runner,
     settings,
+    /** Asked before another step: one is picked, or the person says there is no warranty. */
+    skip: done.onSkip ?? null,
+    saveLabel: tn(asked ? 'repair.action.next' : 'repair.repairTypes.save'),
+    /** What the save waits for; null once it can go ahead. */
+    hint: asked && picked.length === 0 ? tn('repair.repairTypes.pickFirst') : null,
     choices,
     picked,
     setPicked,
     questions,
     grades,
     pickGrade,
+    changed,
     gradeError: showGradeError && missing,
     submit,
   };

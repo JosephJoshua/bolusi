@@ -5,6 +5,7 @@ import {
   formatDayInText,
   formatDayTime,
   formatMoney,
+  formatSignedMoney,
   formatTime,
   keepCodeWhole,
   t,
@@ -33,12 +34,12 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { useMoneyRuntime } from '../../money/runtime.js';
 import { takesPayments } from '../customer-owed.js';
 import { BonPayDialog } from './BonPayDialog.js';
-import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel, useScanner } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import {
   useToastScope,
@@ -55,23 +56,29 @@ import {
 } from '../../screen-kit/table-view.js';
 import {
   SALE_ROWS,
-  saleFlag,
+  returnedLine,
+  rowAmount,
+  saleFlags,
   saleWhoLines,
+  firstDayOf,
+  useDayOfSale,
   useSalesDay,
+  type SaleToOpen,
+  useSaleByNumber,
   useSalesSearch,
   type SaleFlag,
 } from '../history.js';
-import { dayStart } from '../../money/kas.js';
 import { tsales } from '../i18n.js';
 import { roundingText } from '../cash-rounding.js';
 import { paketsSaving } from '../paket.js';
 import { hasAdjustments, paketLabel } from '../paket-copy.js';
-import type { DaySaleRow } from '../queries.js';
+import { rowTime, type DaySaleRow } from '../queries.js';
+import type { PrinterKind } from '../paper-output.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel } from '../sale-cancel.js';
 import { useSaleExchange, type ExchangeStart } from '../sale-exchange.js';
-import { returnByLine, returnsTitle, useSaleReturn } from '../sale-return.js';
+import { returnByLine, returnsTitle, saleAfterReturns, useSaleReturn } from '../sale-return.js';
 import { CancelSaleDialog } from './CancelSaleDialog.js';
 import { CancelStatus, ReturnStatus } from './CancelStatus.js';
 import { ReturnSaleDialog } from './ReturnSaleDialog.js';
@@ -99,9 +106,9 @@ export interface SalesHistoryPageProps {
   /** The store's document printer, for a sale's invoice; null where it prints none. */
   readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** Opens this PC's settings, where the receipt printer is picked. */
-  readonly onOpenPrinterSettings?: (() => void) | undefined;
+  readonly onOpenPrinterSettings?: ((printer: PrinterKind) => void) | undefined;
   /** A sale to show as the page opens (from a customer's page), on its own day. */
-  readonly open?: { readonly saleId: string; readonly soldAt: number } | undefined;
+  readonly open?: SaleToOpen | undefined;
   /** Opens a sale's buyer in Pelanggan. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
   /** "Tukar barang": Jual picks what replaces the pieces; absent where this PC does not sell. */
@@ -122,9 +129,8 @@ export function SalesHistoryPage({
   // A note about one sale goes once another is opened.
   useToastScope(selected);
   // The day shown; null for today, so a page left open overnight moves on with the clock.
-  const [chosen, setChosen] = useState<number | null>(
-    open === undefined ? null : dayStart(open.soldAt),
-  );
+  const [chosen, setChosen] = useState<number | null>(open === undefined ? null : firstDayOf(open));
+  useDayOfSale(open, setChosen);
   const [view, setView] = useTableView('sales.history', () => tableView({}), {
     sortable: SORTABLE,
   });
@@ -136,6 +142,21 @@ export function SalesHistoryPage({
     setChosen(next);
   });
   const search = useSalesSearch(history, view.text);
+  // A receipt's barcode opens its sale, wherever on the page the cursor stands.
+  const pageRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const openNumber = useSaleByNumber((saleId) => {
+    setView(changeView(view, { text: '' }));
+    setSelected(saleId);
+  });
+  useScanner({
+    page: pageRef,
+    search: searchRef,
+    onScan: (code) => {
+      setView(changeView(view, { text: code }));
+      void openNumber(code);
+    },
+  });
   // A search has already picked its rows; the table only sorts and pages them.
   const searching = search.on;
   const listed = useMemo(() => (searching ? { ...view, text: '' } : view), [searching, view]);
@@ -150,13 +171,13 @@ export function SalesHistoryPage({
     (): ColumnDef<DaySaleRow, unknown>[] => [
       {
         id: 'time',
-        accessorFn: (row) => row.soldAt,
+        accessorFn: rowTime,
         header: tsales('sales.history.col.time'),
         // A search lists other days too, each named.
         meta: { track: searching ? '132px' : '72px' },
         cell: ({ row: { original } }) => (
           <span className="tabular text-body text-text-muted">
-            {searching ? formatDayTime(original.soldAt, now()) : formatTime(original.soldAt)}
+            {searching ? formatDayTime(rowTime(original), now()) : formatTime(rowTime(original))}
           </span>
         ),
       },
@@ -210,29 +231,38 @@ export function SalesHistoryPage({
       },
       {
         id: 'total',
-        accessorFn: (row) => row.total,
+        accessorFn: rowAmount,
         header: tsales('sales.history.col.total'),
         meta: { track: '136px', align: 'end' },
         cell: ({ row: { original } }) => {
           // A cancelled sale stays listed, struck through, and leaves the day's total.
-          const flag = saleFlag(original, owed.get(original.id) ?? 0);
+          const flags = saleFlags(original, owed.get(original.id) ?? 0);
           const amount = (
             <span
               className={
-                flag?.kind === 'cancelled'
+                original.cancelled
                   ? 'tabular text-body text-text-muted line-through'
                   : 'tabular text-body font-semibold text-text'
               }
             >
-              {formatMoney(original.total)}
+              {original.back === undefined
+                ? formatMoney(original.total)
+                : formatSignedMoney(rowAmount(original))}
             </span>
           );
-          return flag === null ? (
+          return flags.length === 0 ? (
             amount
           ) : (
             <span className="flex flex-col items-end gap-1">
               {amount}
-              <Chip label={flag.text} icon={FLAG_ICON[flag.kind]} tone={flag.tone} />
+              {flags.map((flag) => (
+                <Chip
+                  key={flag.kind}
+                  label={flag.text}
+                  icon={FLAG_ICON[flag.kind]}
+                  tone={flag.tone}
+                />
+              ))}
             </span>
           );
         },
@@ -242,10 +272,11 @@ export function SalesHistoryPage({
   );
 
   return (
-    <div className="flex min-h-0 flex-1" data-testid={testId}>
+    <div ref={pageRef} className="flex min-h-0 flex-1" data-testid={testId}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <PageHeader title={place.title} trail={place.trail} trailLabel={t('core.nav.trail')}>
           <SearchField
+            ref={searchRef}
             value={view.text}
             onChange={(text) => setView(changeView(view, { text }))}
             placeholder={tsales('sales.history.search')}
@@ -316,7 +347,8 @@ export function SalesHistoryPage({
                 {/* With a sale open the table is narrow: the day's count and total wait for it to close. */}
                 {history.summary === null || selected !== null ? null : (
                   <span
-                    className="tabular ml-2 whitespace-nowrap text-body text-text-muted"
+                    // What came back stands on a line of its own, so the row never cuts it.
+                    className={`tabular ml-2 whitespace-pre text-text-muted ${history.summary.includes('\n') ? 'text-small' : 'text-body'}`}
                     data-testid={`${testId}.summary`}
                   >
                     {history.summary}
@@ -364,6 +396,9 @@ export function SalesHistoryPage({
       </div>
       {selected === null ? null : (
         <SalePane
+          // Each sale opens with nothing open over it and nothing typed: a cancel's dialog and
+          // reason, or pieces picked for a swap, never pass to the next one.
+          key={selected}
           saleId={selected}
           printer={receiptPrinter}
           documents={documentPrinter}
@@ -417,7 +452,7 @@ function SalePane({
   readonly printer: ReceiptPrinter | null;
   readonly documents: DocumentPrinter | null;
   readonly now: () => number;
-  readonly onOpenSettings: (() => void) | undefined;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly onOpenCustomer: ((customerId: string) => void) | undefined;
   readonly onExchange: ((start: ExchangeStart) => void) | undefined;
   /** Opens the other sale of an exchange. */
@@ -447,6 +482,7 @@ function SalePane({
         });
   const pane = `${testId}.sale`;
   const giveBack = cancel.giveBack;
+  const after = sale === null ? null : saleAfterReturns(giveBackGoods.done, cancel);
   const cancellable = cancel.status !== 'unavailable' && cancel.status !== 'cancelled';
   // Corrections to the finished sale wait under "Lainnya", each opening its own dialog, the cancel
   // last and in red. While a cancel or a return is asked, nothing else is taken back from the sale:
@@ -522,6 +558,30 @@ function SalePane({
               </>
             )}
           </h2>
+          {sale === null ? null : (
+            <p
+              className="tabular text-heading font-semibold text-text"
+              data-testid={`${pane}.lead`}
+            >
+              {formatMoney(sale.total)}
+              {cancel.cancelled !== null || receipt.bonLeft <= 0 ? null : (
+                <span
+                  className="block text-small font-semibold text-warning"
+                  data-testid={`${pane}.unpaid`}
+                >
+                  {tsales('sales.history.detail.unpaid', { amount: formatMoney(receipt.bonLeft) })}
+                </span>
+              )}
+              {cancel.cancelled !== null || giveBackGoods.done.length === 0 ? null : (
+                <span
+                  className="block text-small font-semibold text-warning"
+                  data-testid={`${pane}.returned`}
+                >
+                  {returnedLine(giveBackGoods.done)}
+                </span>
+              )}
+            </p>
+          )}
           {sale === null ? null : (
             <p className="text-small text-text-muted" data-testid={`${pane}.facts`}>
               {formatDayTime(sale.soldAt, now())}
@@ -691,6 +751,28 @@ function SalePane({
                 {formatMoney(sale.total)}
               </span>
             </div>
+            {after === null ? null : (
+              <>
+                <div
+                  className="flex justify-between gap-3 pt-1 text-body"
+                  data-testid={`${pane}.returned`}
+                >
+                  <span className="text-text-muted">{after.label}</span>
+                  <span className="tabular text-text">{`−${formatMoney(after.returned)}`}</span>
+                </div>
+                <div
+                  className="flex items-baseline justify-between gap-3 pt-1"
+                  data-testid={`${pane}.afterReturns`}
+                >
+                  <span className="text-body font-semibold text-text">
+                    {tsales('sales.history.afterReturns')}
+                  </span>
+                  <span className="tabular text-heading font-semibold text-text">
+                    {formatMoney(after.left)}
+                  </span>
+                </div>
+              </>
+            )}
           </section>
           <section>
             <h3 className="pb-1 text-heading font-semibold text-text">
@@ -723,13 +805,26 @@ function SalePane({
                 >
                   <span className="flex flex-col">
                     <span className="text-body text-text">{tsales('sales.receipt.bon')}</span>
-                    {receipt.bonPaid.length === 0 && dueText !== null ? (
+                    {receipt.leftLabel === null && dueText !== null ? (
                       <span className="text-small text-text-muted" data-testid={`${pane}.due`}>
                         {dueText}
                       </span>
                     ) : null}
                   </span>
                   <span className="tabular text-body text-text">{formatMoney(sale.bon)}</span>
+                </li>
+              ) : null}
+              {receipt.reducedAmount > 0 ? (
+                <li
+                  className="flex items-baseline justify-between gap-3 py-0.5 pl-3"
+                  data-testid={`${pane}.reduced`}
+                >
+                  <span className="text-small text-text-muted">
+                    {tsales('sales.receipt.reduced')}
+                  </span>
+                  <span className="tabular text-body text-text">
+                    {`−${formatMoney(receipt.reducedAmount)}`}
+                  </span>
                 </li>
               ) : null}
               {receipt.bonPaid.map((payment, index) => (
@@ -748,15 +843,13 @@ function SalePane({
                   <span className="tabular text-body text-text">{formatMoney(payment.amount)}</span>
                 </li>
               ))}
-              {receipt.bonPaid.length > 0 && receipt.bonLeft > 0 ? (
+              {receipt.leftLabel !== null ? (
                 <li
                   className="flex items-baseline justify-between py-0.5 pl-3"
                   data-testid={`${pane}.bonLeft`}
                 >
                   <span className="flex flex-col">
-                    <span className="text-small text-text">
-                      {tsales('sales.history.detail.bonLeft')}
-                    </span>
+                    <span className="text-small text-text">{receipt.leftLabel}</span>
                     {dueText === null ? null : (
                       <span className="text-small text-text-muted" data-testid={`${pane}.due`}>
                         {dueText}
@@ -785,11 +878,22 @@ function SalePane({
                   <span className="tabular text-body text-text">{formatMoney(-refund.amount)}</span>
                 </li>
               ))}
+              {after === null || after.toGiveBack === 0 ? null : (
+                <li
+                  className="flex items-baseline justify-between gap-3 py-1"
+                  data-testid={`${pane}.toGiveBack`}
+                >
+                  <span className="text-body font-semibold text-text">
+                    {tsales('sales.history.detail.toGiveBack')}
+                  </span>
+                  <span className="tabular text-body font-semibold text-text">
+                    {formatMoney(after.toGiveBack)}
+                  </span>
+                </li>
+              )}
             </ul>
           </section>
-          {cancel.cancelled === null ? (
-            <ReceiptButtons receipt={receipt} onOpenSettings={onOpenSettings} testId={pane} />
-          ) : null}
+          <ReceiptButtons receipt={receipt} onOpenSettings={onOpenSettings} testId={pane} />
           {giveBackGoods.done.length === 0 ? null : (
             <section>
               <h3 className="pb-1 text-heading font-semibold text-text">
@@ -881,11 +985,12 @@ function SalePane({
           />
         </div>
       ) : null}
-      {over === 'pay' && sale !== null && takesBon ? (
+      {over === 'pay' && sale !== null ? (
         <BonPayDialog
           customerId={receipt.customerId!}
           customerName={sale.customerName ?? ''}
           saleId={saleId}
+          onOpenSettings={onOpenSettings}
           onClose={() => setOver(null)}
         />
       ) : null}

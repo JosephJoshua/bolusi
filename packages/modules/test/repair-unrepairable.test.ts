@@ -1,4 +1,4 @@
-// Tidak dapat diperbaiki: a technician gives a phone back unrepaired, with why and a photo, at the
+// Tidak bisa diperbaiki: a technician gives a phone back unrepaired, with why and a photo, at the
 // store's own fee. It ends the servisan as a cancel does; the server flags each one for an owner.
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
@@ -86,11 +86,11 @@ describe('a technician gives a phone back unrepaired', () => {
     expect(ticketStatus(ticket)).toBe('unrepairable');
     expect(outcomeText(ticket)).toBe('Mesin rusak · IC power pecah');
     const entry = historyEntry(ticket.events.at(-1)!);
-    expect(entry.title).toBe('Tidak dapat diperbaiki');
+    expect(entry.title).toBe('Tidak bisa diperbaiki');
     expect(entry.detail).toContain('Mesin rusak');
     expect(entry.detail).toContain('IC power pecah');
     const message = customerMessage('ready', ticket, null);
-    expect(message).toContain('tidak dapat diperbaiki');
+    expect(message).toContain('tidak bisa diperbaiki');
     expect(message).not.toContain('dibatalkan');
   });
 
@@ -212,6 +212,38 @@ test('the server refuses a forged fee, another person’s servisan and one witho
   const changed = (await first.ownOps()).at(-1)!;
   await server.deliverPulled(changed, 901);
   await expect(server.checkRule(mark)).resolves.toBeUndefined();
+  expect(refused).toEqual([]);
+});
+
+test('a fee held to the price a phone knew stands after the counter raised that price', async () => {
+  const { first, second, push, pull, refused } = await judgedStore(6630, open);
+  await setFee(first, 900_000_000);
+  const [ticketId, cancelled] = [await started(first), await started(first)];
+  await push(first);
+  await pull(second);
+  for (const id of [ticketId, cancelled]) {
+    await second.run(
+      'changeQuote',
+      {
+        ticketId: id,
+        kind: 'part',
+        description: 'Baterai',
+        amount: 75_000,
+        customerAgreed: true,
+        reason: 'Baterai juga rusak',
+      },
+      second.cashierId,
+    );
+  }
+  await first.run(
+    'setCancelFees',
+    { beforeWork: 900_000_000, afterWork: 900_000_000, unrepairable: 900_000_000 },
+    first.storeOwnerId,
+  );
+  await giveUp(first, ticketId);
+  await first.run('cancelTicket', { ticketId: cancelled, reason: 'Batal' }, first.storeOwnerId);
+  await push(second);
+  await push(first);
   expect(refused).toEqual([]);
 });
 

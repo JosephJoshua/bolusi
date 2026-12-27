@@ -13,6 +13,7 @@ import {
   createFetchNotaReader,
   createFetchReceiptReader,
 } from './ai-transport.js';
+import { conversationTurns, endedDrafts } from '../models/assistant/model.js';
 
 const MEDIA = '01920000-0000-7000-8000-0000000000f1';
 const RESULT = {
@@ -36,6 +37,7 @@ function jsonResponse(status: number, body: unknown): Response {
 
 function reader(fetchImpl: typeof fetch, token: string | null = 'bdt_secret') {
   return createFetchNotaReader({
+    sendPhoto: () => Promise.resolve(),
     baseUrl: 'https://api.example.com',
     deviceToken: () => Promise.resolve(token),
     personSession: () => Promise.resolve('bps_proof'),
@@ -94,6 +96,7 @@ describe('reading a count sheet photo', () => {
     };
     const doFetch = vi.fn(async () => jsonResponse(200, sheet));
     const read = createFetchCountSheetReader({
+      sendPhoto: () => Promise.resolve(),
       baseUrl: 'https://api.example.com',
       deviceToken: () => Promise.resolve('bdt_secret'),
       fetchImpl: doFetch as unknown as typeof fetch,
@@ -118,6 +121,7 @@ describe('reading a count sheet photo', () => {
     };
     const doFetch = vi.fn(async () => jsonResponse(200, receipt));
     const read = createFetchReceiptReader({
+      sendPhoto: () => Promise.resolve(),
       baseUrl: 'https://api.example.com',
       deviceToken: () => Promise.resolve('bdt_secret'),
       fetchImpl: doFetch as unknown as typeof fetch,
@@ -303,6 +307,13 @@ describe('Tanya AI', () => {
         question: 'q',
       }),
     ).toEqual({ kind: 'budget' });
+    // No AI on the server at all is not "try again shortly".
+    const off = vi.fn(async () =>
+      streamed([{ type: 'error', error: { code: 'AI_UNAVAILABLE', details: { off: true } } }]),
+    );
+    expect(
+      await ask(off as unknown as typeof fetch)({ actingUserId: 'u', app: 'pc', question: 'q' }),
+    ).toEqual({ kind: 'off' });
 
     const stop = new AbortController();
     let sentSignal: AbortSignal | undefined;
@@ -428,5 +439,109 @@ describe('reading a KTP', () => {
     expect(await ktp(async () => jsonResponse(503, { error: { code: 'AI_UNAVAILABLE' } }))).toEqual(
       { kind: 'unavailable' },
     );
+  });
+});
+
+describe('a server newer than this app', () => {
+  const ID = '01920000-0000-7000-8000-0000000000a1';
+  const figure = (measure: string) => ({
+    measure,
+    by: 'total',
+    unit: 'count',
+    from: '2026-12-01',
+    to: '2026-12-17',
+    stores: [{ id: ID, name: 'Toko Sorong Kota' }],
+    rows: [{ key: '', label: '', value: 3 }],
+    total: 3,
+  });
+  const source = (ref: string, measure = 'repair.received') => ({
+    ref,
+    kind: 'figure',
+    figure: figure(measure),
+  });
+  const unknownRecords = { ref: 'S2', kind: 'warranties', rows: [], found: 4 };
+  const summary = (measures: readonly string[]) => ({
+    day: '2026-12-17',
+    findings: measures.map((measure) => ({
+      id: ID,
+      storeId: null,
+      text: 'Servisan masuk lebih banyak.',
+      sources: [figure('repair.received'), figure(measure)],
+      aboutStaff: false,
+      verdict: null,
+    })),
+    stores: [
+      {
+        id: ID,
+        name: 'Toko Sorong Kota',
+        figures: [],
+        checks: measures.map((measure) => ({
+          measure: measure === 'repair.received' ? 'repair.late' : measure,
+          value: 2,
+        })),
+      },
+    ],
+  });
+  const turn = {
+    id: ID,
+    question: 'Berapa servisan?',
+    answer: 'Ada **3 servisan**.\n[[S1]]\n[[S2]]',
+    sources: [source('S1'), unknownRecords, source('S3', 'repair.fromTheFuture')],
+    today: '2026-12-17',
+    followUps: [],
+    helpful: null,
+    askedAt: 1,
+    summary: summary(['repair.fromTheFuture', 'repair.received']),
+  };
+  const config = (body: unknown) => ({
+    baseUrl: 'https://api.example.com',
+    deviceToken: () => Promise.resolve('bdt'),
+    personSession: () => Promise.resolve('bps_proof'),
+    fetchImpl: (async () => jsonResponse(200, body)) as unknown as typeof fetch,
+  });
+
+  test('a conversation opens without the sources, findings and checks it cannot read', async () => {
+    const opened = await createFetchConversations(
+      config({ id: ID, title: 'Servisan', turns: [turn] }),
+    ).openSummary({ actingUserId: 'u' });
+    if (opened.kind !== 'opened') throw new Error(opened.kind);
+    const [read] = opened.res.turns;
+    expect(read!.answer).toBe(turn.answer);
+    expect(read!.sources.map(({ ref }) => ref)).toEqual(['S1']);
+    expect(read!.summary!.findings).toHaveLength(1);
+    expect(read!.summary!.findings![0]!.sources).toHaveLength(2);
+    expect(read!.summary!.stores[0]!.checks).toEqual([{ measure: 'repair.late', value: 2 }]);
+  });
+
+  test('a draft it cannot read still closes the one it corrects, and says to update', async () => {
+    const cost = { kind: 'money.cost', amountRp: 1, reason: 'r', categoryId: null };
+    const LATER = '01920000-0000-7000-8000-0000000000a2';
+    const later = { kind: 'money.costs', rows: [], replaces: [turn.id] };
+    const opened = await createFetchConversations(
+      config({
+        id: ID,
+        title: 'Biaya',
+        turns: [
+          { ...turn, drafts: [cost] },
+          { ...turn, id: LATER, drafts: [later] },
+        ],
+      }),
+    ).openSummary({ actingUserId: 'u' });
+    if (opened.kind !== 'opened') throw new Error(opened.kind);
+    const turns = conversationTurns(opened.res);
+    expect([...endedDrafts(turns)]).toEqual([[turn.id, 'corrected']]);
+    const { outcome } = turns[1]!;
+    if (outcome?.kind !== 'answered') throw new Error(outcome?.kind);
+    expect(outcome.answer.drafts).toMatchObject([{ turnId: LATER, draft: { kind: 'newer' } }]);
+  });
+
+  test('an answer lands without the source it cannot read, and one with no words does not', async () => {
+    const ask = (body: unknown) =>
+      createFetchAssistant(config(body))({ actingUserId: 'u', app: 'pc', question: 'q' });
+    expect(await ask({ answer: 'Ada 3.', sources: [unknownRecords, source('S1')] })).toMatchObject({
+      kind: 'answered',
+      res: { answer: 'Ada 3.', sources: [{ ref: 'S1' }] },
+    });
+    expect(await ask({ sources: [source('S1')] })).toEqual({ kind: 'unavailable' });
   });
 });

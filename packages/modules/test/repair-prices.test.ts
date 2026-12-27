@@ -211,6 +211,34 @@ describe('finding a price', () => {
     ).rows;
     expect(rows.map((r: { id: string }) => r.id)).toStrictEqual([lcd]);
   });
+
+  test('the S10 and the S10+ are two phones, whichever of them is listed', async () => {
+    const h = await harness(19);
+    const phone = (model: string) => ({ brand: 'Samsung', model });
+    const [plus] = await saveRows(h, [{ ...LCD_A12, models: [phone('Galaxy S10+')] }]);
+    const found = async (model: string) =>
+      (
+        await h.query('pricesForModels', { models: [phone(model)], repairType: null }, h.cashierId)
+      ).rows.map((r: { id: string }) => r.id);
+    expect(await found('S10')).toStrictEqual([]);
+    for (const model of ['Galaxy S10+', 's10 plus', 'S10plus']) {
+      expect(await found(model), model).toStrictEqual([plus]);
+    }
+    // Nor is the S10 called priced already: its row is a new one, at its own price.
+    const [small] = await saveRows(h, [{ ...LCD_A12, models: [phone('S10')], amount: 300_000 }]);
+    expect(await found('Galaxy S10')).toStrictEqual([small]);
+    expect(await found('Galaxy S10+')).toStrictEqual([plus]);
+    expect(
+      repeatedModels(
+        { repairType: 'screen', grade: 'original', models: [phone('S10')] },
+        (await list(h)).filter((row: { id: string }) => row.id === plus),
+        null,
+      ),
+    ).toStrictEqual([]);
+    for (const text of ['s10+', 's10 plus']) {
+      expect((await list(h, { text }))[0]?.id, text).toBe(plus);
+    }
+  });
 });
 
 describe("a store's own price", () => {

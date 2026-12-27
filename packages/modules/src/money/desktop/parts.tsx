@@ -6,7 +6,8 @@ import { CircleCheck, TriangleAlert } from 'lucide-react';
 import { TaskDialog } from '../../screen-kit/desktop/index.js';
 
 import { tm } from '../i18n.js';
-import { digitsOf, digitsText } from '../payment-entry.js';
+import { caretIn } from '../amount-text.js';
+import { useAmountText } from '../amount-text-field.js';
 
 /** One task over the Kas page, in the frame every desktop task shares. */
 export function MoneyDialog(
@@ -42,19 +43,27 @@ export function AmountField({
   readonly labelHidden?: boolean | undefined;
   readonly testId: string;
 }): React.JSX.Element {
+  const field = useAmountText(digits, onChange);
   return (
     <TextField
       label={label}
       labelHidden={labelHidden}
-      error={error}
+      error={field.unclear ?? error}
       prefix={tm('money.pay.currency')}
       inputMode="numeric"
       selectOnFocus
       inputClassName="tabular text-right"
-      value={digitsText(digits)}
+      value={field.value}
       onChange={(event) => {
-        const typed = digitsOf(event.target.value);
-        if (typed !== null) onChange(typed);
+        const input = event.target;
+        const { value: typed, selectionStart } = input;
+        field.onChangeText(typed);
+        // The dots just moved: the caret stays by the digit typed, not at the end.
+        queueMicrotask(() => {
+          if (selectionStart === null || selectionStart === typed.length) return;
+          const at = caretIn(input.value, typed, selectionStart);
+          input.setSelectionRange(at, at);
+        });
       }}
       data-testid={testId}
     />

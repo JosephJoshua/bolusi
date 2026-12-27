@@ -33,6 +33,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import { DOCUMENT_MIMES } from '@bolusi/schemas';
 import { beforeAll, describe, expect, test } from 'vitest';
 
 // `createRequire` on purpose: these are CJS build tools that must load exactly as the real prebuild
@@ -97,7 +98,9 @@ async function compileAndroidManifest(): Promise<string> {
   const template: Record<string, string> = {
     'android/app/src/main/AndroidManifest.xml': `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <application android:name=".MainApplication" android:label="@string/app_name">
-    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"/>
+    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
   </application>
 </manifest>`,
     // The package-rename mod reads these off disk; they carry the config's `android.package`.
@@ -255,6 +258,23 @@ beforeAll(async () => {
   manifestXml = await compileAndroidManifest();
   application = readApplicationAttributes(manifestXml);
 }, 120_000);
+
+describe('the share target: what other apps offer Bolusi for', () => {
+  test('photos, videos, words and the documents the chat sends, and nothing else', () => {
+    const filters = [...manifestXml.matchAll(/<intent-filter[^>]*>([\s\S]*?)<\/intent-filter>/g)]
+      .map(([, inside]) => inside ?? '')
+      .filter((inside) => inside.includes('android.intent.action.SEND'));
+    expect(filters).toHaveLength(2);
+    for (const filter of filters) {
+      const kinds = [...filter.matchAll(/android:mimeType="([^"]*)"/g)].map(([, kind]) => kind);
+      expect(kinds).toEqual(
+        expect.arrayContaining(['image/*', 'video/*', 'text/plain', ...DOCUMENT_MIMES]),
+      );
+      expect(kinds).not.toContain('*/*');
+      expect(kinds).not.toContain('application/*');
+    }
+  });
+});
 
 describe('SEC-DEV-08: the generated AndroidManifest excludes app data from backup', () => {
   test('cloud backup is disabled outright (android:allowBackup="false")', () => {

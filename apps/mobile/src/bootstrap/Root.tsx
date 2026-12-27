@@ -38,11 +38,19 @@
  * capture wrapper resets the deadline on interaction so the lock fires on IDLE rather than on
  * elapsed time. The DECISION is still 14's — nothing here re-derives a deadline.
  */
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { View } from 'react-native';
 
 import { bootstrapI18n, writeDeviceLocale, type LocaleStorePort } from '../i18n.js';
-import { defaultMuteState, type DeviceInfo } from '@bolusi/device/models/settings/model';
+import type { DeviceInfo } from '@bolusi/device/models/settings/model';
 import { systemClock } from '@bolusi/device/ports/clock';
 import { startLocationWatcher } from '../ports/location.js';
 import { useLatestCallback } from '../hooks/useLatestCallback.js';
@@ -55,7 +63,6 @@ import { readSessionIdentity } from '@bolusi/device/bootstrap/notes';
 import { createUserLocaleWriter } from '@bolusi/device/bootstrap/user-locale';
 import { useApprovalPinHost } from './approval-pin-host.js';
 import type { UpdateCheckResult } from './app-updates.js';
-import { createNotificationChannels } from './notifications.js';
 import { BrandIntro } from './BrandIntro.js';
 import {
   answerNotificationAsk,
@@ -63,6 +70,8 @@ import {
   type NotificationPermissionPort,
   type PermissionPort,
 } from '../push/permission.js';
+import type { PhoneNotices } from '../push/notices.js';
+import { useChatTone, useNotices } from '../push/use-notices.js';
 import {
   registerPushTokenOnAppStart,
   registerPushTokenOnEnrollment,
@@ -127,8 +136,16 @@ import {
 } from '@bolusi/core';
 import type { NotesRuntime } from '@bolusi/modules/notes/screens';
 import type { LessonVoice, RepairRuntime } from '@bolusi/modules/repair/screens';
-import type { ChatPhotoParts, StoreVisits, VisitStore } from '@bolusi/modules/screen-kit';
+import type { PersonPhotoPicker } from '../media/person-photo-picker.js';
+import type {
+  ChatPhotoParts,
+  PersonPhotoControls,
+  StoreVisits,
+  VisitStore,
+} from '@bolusi/modules/screen-kit';
 import {
+  useOnLeave,
+  useStaffChatActive,
   useTick,
   type PhotoCapture,
   type ScanCode,
@@ -136,14 +153,16 @@ import {
   type VideoCapture,
   type VideoPlayback,
   type VoiceClip,
-  type VoiceDeck,
+  type HushableVoiceDeck,
+  type VoiceTuning,
   type VoiceRecorder,
   voicePlaybackOf,
-  type StaffChatPickedFile,
+  type LocationAccess,
 } from '@bolusi/modules/screen-kit';
-import type { ChatDocumentPlatform } from '../media/native-documents.js';
+import { createPhoneChatFiles, type ChatFilePlatform } from '../media/chat-files.js';
+import { createShareKeeper, type PhoneShareIn } from '../share-in/keeper.js';
+import { useSharedIn } from '../share-in/use-shared-in.js';
 import { AppWithPractice } from '../practice/AppWithPractice.js';
-import { CHAT_FILE_NAME_MAX } from '@bolusi/schemas';
 
 /** How often the sync line's age is read again without anything else moving. */
 const SYNC_AGE_REFRESH_MS = 30_000;
@@ -320,6 +339,8 @@ export interface RootProps {
    * navigates nowhere.
    */
   readonly pushRouter?: PushRouterPort | undefined;
+  /** This phone's notifications (`push/notices.ts`); absent on the web and in most tests. */
+  readonly notices?: PhoneNotices | undefined;
   /**
    * The `POST /v1/users/:userId/pin-verifier` transport (api/02-auth §5.4; task 186a-2), injected for
    * the same reason as `createSync`/`postToken`: it binds the fetch wire + the SecureStore device
@@ -348,6 +369,11 @@ export interface RootProps {
         holdMedia: NonNullable<ChatControllerDeps['holdMedia']>,
       ) => ChatController)
     | undefined;
+  /** Profile photos for one signed-in person, following who has one from their chats. */
+  readonly createPersonPhotos?:
+    ((app: Bootstrapped, userId: string, chat: ChatController) => PersonPhotoControls) | undefined;
+  /** This phone's camera and gallery for the person's own profile photo. */
+  readonly personPhotoPicker?: PersonPhotoPicker | undefined;
   /** "Tanya AI" on the server, as the signed-in person. */
   readonly assistant?: AssistantPort | undefined;
   /** Beranda's saved charts on the server, as the signed-in person. */
@@ -375,11 +401,17 @@ export interface RootProps {
   /** Chooses a PDF, Excel or CSV file for a question to Tanya AI. */
   readonly pickQuestionFile?: ChatPhotoParts['pickFile'];
   /** The phone's one player for voice notes in the staff chat; absent where nothing can play. */
-  readonly voiceDeck?: VoiceDeck | undefined;
+  readonly voiceDeck?: HushableVoiceDeck | undefined;
+  /** How this phone plays voice notes: the speed it remembers, and the ear until it locks. */
+  readonly voiceTuning?: VoiceTuning | undefined;
   /** The recordings of Latihan, played on the same one player. */
   readonly lessonVoice?: LessonVoice | undefined;
-  /** Chat: the phone's file picker for a PDF and its "open with" sheet; absent on the web. */
-  readonly chatDocuments?: ChatDocumentPlatform | undefined;
+  /** Chat: the phone's file and video pickers, and what it does with a sent file; absent on the web. */
+  readonly chatFiles?: ChatFilePlatform | undefined;
+  /** Chat: reads where the phone is, for "Kirim lokasi saya". */
+  readonly chatLocation?: LocationAccess | undefined;
+  /** What other apps share in; absent where nothing can. */
+  readonly shareIn?: PhoneShareIn | undefined;
   /**
    * The notification permission (Android 13+ POST_NOTIFICATIONS), bound over `expo-notifications` at
    * index.ts. `undefined` ⇒ never asked (tests, web). See `push/permission.ts` for when it asks.
@@ -416,10 +448,13 @@ export function Root({
   timer,
   createPushRegistration,
   pushRouter,
+  notices,
   uploadPinVerifier,
   staffAdmin,
   aiLimits,
   createChat,
+  createPersonPhotos,
+  personPhotoPicker,
   assistant,
   charts,
   conversations,
@@ -430,8 +465,11 @@ export function Root({
   fileBase64,
   pickQuestionFile,
   voiceDeck,
+  voiceTuning,
   lessonVoice,
-  chatDocuments,
+  chatFiles: chatFilePlatform,
+  chatLocation,
+  shareIn,
   notificationPermission,
   hideSplash,
   checkForUpdate,
@@ -451,6 +489,8 @@ export function Root({
   const introPlaying = useRef(deferred()).current;
   const [app, setApp] = useState<Bootstrapped | null>(null);
   const [deviceInfo, setDeviceInfo] = useState<DeviceInfo | null>(null);
+  /** How many bundle refreshes landed: what is read from the store list is read again on each. */
+  const [bundlesRead, setBundlesRead] = useState(0);
   /** The owner this phone's first-run setup waits for (core device-setup.ts), or null. */
   const [setupFor, setSetupFor] = useState<string | null>(null);
   const [enrollment, setEnrollment] = useState<AppEnrollment | null>(null);
@@ -472,10 +512,15 @@ export function Root({
   const [session, setSession] = useState<AppSession | null>(null);
   /**
    * The deep link a notification tap requested (api/04-push §4), handed to `App` to apply. A FRESH
-   * object per tap, set ONLY by the push-router effect below (never on an unrelated render), so `App`'s
-   * effect re-navigates on each tap but not on every render. `null` until the first tap.
+   * object per tap, set by the push-router effect below, kept while the phone is locked, and `null`
+   * again once `App` has taken it up.
    */
   const [pushRoute, setPushRoute] = useState<PushRouteRequest | null>(null);
+  // Who has read more than this phone holds since they signed in (or another store, on a visit):
+  // that leaves its memory at a lock, and so do their screens; anyone else's stay for their return.
+  const readBeyond = useRef<string | null>(null);
+  const pullSync = useCallback(() => sync?.syncNow() ?? Promise.resolve(null), [sync]);
+  const forgetPushRoute = useCallback(() => setPushRoute(null), []);
   /**
    * The notes surface for the CURRENT session (task 119).
    *
@@ -590,6 +635,8 @@ export function Root({
                 // The bundle may carry new staff or PINs made elsewhere (or reset by an owner), so the
                 // switcher's roster and "no PIN yet" marks are re-read with it.
                 await sessionRef.current?.refresh();
+                // It may name a store opened since: the store switch reads its list again.
+                setBundlesRead((read) => read + 1);
               },
           // Any bundle answer, a 304 included, means the server was just reached (§5.2), so this is
           // the moment to POST any PIN verifier queued by a local change (§5.4). It must not wait for
@@ -780,11 +827,10 @@ export function Root({
     };
 
     void (async () => {
-      // Order matters (08 §6.3). i18n FIRST, because the notification channels' NAMES are catalog
-      // strings and Android keeps whatever name it is first given.
+      // Order matters (08 §6.3). i18n FIRST: the notification channels' names are catalog strings.
       const booted = await bootstrapI18n(localeStore);
       setLocaleState(booted);
-      await createNotificationChannels(defaultMuteState());
+      void notices?.prepare();
       // Fire-and-forget: the watcher is telemetry (PRD-009 FR-802) and its port is NON-BLOCKING by
       // contract (ports/location.ts), so its START must never gate the shell. `await`-ing it here made
       // boot hostage to the location provider: on a device with no/ wedged Google fused provider (the
@@ -929,6 +975,13 @@ export function Root({
   const sessionSnapshot = session?.snapshot() ?? null;
   const sessionUserId = sessionSnapshot?.session?.userId ?? null;
   const unlocked = sessionUserId !== null && !(sessionSnapshot?.locked ?? false);
+  // A locked phone falls silent: a voice note playing stops, and one still loading never starts.
+  useEffect(() => {
+    voiceDeck?.hush(!unlocked);
+    if (!unlocked) voiceTuning?.setEar(false);
+  }, [voiceDeck, voiceTuning, unlocked]);
+  // What they opened from a chat goes with them.
+  useOnLeave(unlocked ? sessionUserId : null, chatFilePlatform?.forget);
 
   // The signed-in person's chats: made at unlock, dropped at lock or a switch of person, so on a
   // shared device nothing of one person's talk is in memory for the next.
@@ -950,11 +1003,23 @@ export function Root({
   useEffect(() => {
     void chat?.start();
   }, [chat]);
-  // The server's poke starts a sync cycle; the chats are fetched with each one that ends.
-  const lastSyncAt = sync?.syncState().lastSuccessfulSyncAt ?? null;
-  useEffect(() => {
-    if (lastSyncAt !== null) void chat?.sync();
-  }, [chat, lastSyncAt]);
+  const personPhotos = useMemo(
+    () =>
+      app === null || chat === undefined || sessionUserId === null
+        ? undefined
+        : createPersonPhotos?.(app, sessionUserId, chat),
+    [app, chat, sessionUserId, createPersonPhotos],
+  );
+  useNotices({
+    notices,
+    chat,
+    lastSyncAt: sync?.syncState().lastSuccessfulSyncAt ?? null,
+    userId: sessionUserId,
+    personalDevice,
+  });
+  // Said to be here only as the person who unlocked, with the app in front and a connection.
+  const inFront = useSyncExternalStore(appState.subscribe, () => appState.current() === 'active');
+  useStaffChatActive(chat ?? null, inFront && syncRef.current?.isOffline() !== true);
 
   /**
    * The one-time notification ask: after someone unlocks on an enrolled device, so the sheet lands
@@ -1118,35 +1183,37 @@ export function Root({
         ? undefined
         : {
             keep: (clip: VoiceClip) => media.keepVoice(voiceIdentity, clip),
-            usePlayback: voicePlaybackOf(voiceDeck),
+            usePlayback: voicePlaybackOf(voiceDeck, voiceTuning),
           },
-    [media, voiceDeck, voiceIdentity],
+    [media, voiceDeck, voiceTuning, voiceIdentity],
   );
 
-  // A PDF in chat: chosen with the phone's file picker, kept by the media client under the
-  // signed-in person, and handed to the app that opens it.
+  // A document or a saved video in chat: chosen with the phone's own pickers, kept by the media
+  // client under the signed-in person, and a sent one handed to what the phone opens it with.
   const chatFiles = useMemo(
     () =>
-      chatDocuments === undefined || media === null || voiceIdentity === null
+      chatFilePlatform === undefined || media === null || voiceIdentity === null
+        ? undefined
+        : createPhoneChatFiles({ platform: chatFilePlatform, media, identity: voiceIdentity }),
+    [chatFilePlatform, media, voiceIdentity],
+  );
+  const sharedIn = useSharedIn(shareIn, voiceIdentity?.userId ?? null);
+  const shareInParts = useMemo(
+    () =>
+      shareIn === undefined
         ? undefined
         : {
-            pick: async (): Promise<StaffChatPickedFile> => {
-              const picked = await chatDocuments.pick();
-              if (picked === null) return null;
-              const kept = await media.keepPickedDocument(voiceIdentity, {
-                uri: picked.uri,
-                mime: 'application/pdf',
-              });
-              if (kept === 'tooLarge' || kept === 'notKept') return kept;
-              return {
-                kind: 'file',
-                ...kept,
-                name: picked.name.trim().slice(0, CHAT_FILE_NAME_MAX) || 'PDF',
-              };
-            },
-            hand: chatDocuments.hand,
+            port: shareIn,
+            keeper:
+              media === null || voiceIdentity === null
+                ? undefined
+                : createShareKeeper({
+                    media,
+                    identity: voiceIdentity,
+                    photo: shareIn.photo,
+                  }),
           },
-    [chatDocuments, media, voiceIdentity],
+    [media, shareIn, voiceIdentity],
   );
   // Short videos in chat: the recorder and player the servisan ownership video uses.
   const chatVideos = useMemo(
@@ -1194,7 +1261,7 @@ export function Root({
    * still boots and works (deliverable 3; §1 "push is best-effort and never load-bearing"). Gated on a
    * NON-null `deviceId` because an unenrolled device has no bearer to register with.
    */
-  useEffect(() => {
+  const registerForPush = useCallback(() => {
     if (createPushRegistration === undefined) return;
     if (app === null || app.deviceId === null || sessionUserId === null) return;
     // The factory may decline (a build with no EAS project id, api/04-push §7) — then push simply is
@@ -1202,6 +1269,8 @@ export function Root({
     const ports = createPushRegistration(app, sessionUserId);
     if (ports !== undefined) void registerPushTokenOnAppStart(ports);
   }, [app, sessionUserId, createPushRegistration]);
+  useEffect(registerForPush, [registerForPush]);
+  const chatTone = useChatTone(notices, registerForPush);
 
   /**
    * THE NOTIFICATION-TAP ROUTER (api/04-push §4/§6) — the production caller `resolvePushRoute` never
@@ -1285,6 +1354,18 @@ export function Root({
     scan.scanCode,
   ]);
 
+  useEffect(
+    () =>
+      app?.person.subscribe(() => {
+        const { person } = app;
+        if (person.status() !== 'open' && person.visiting() === null) return;
+        if (readBeyond.current === person.userId()) return;
+        readBeyond.current = person.userId();
+        bump();
+      }),
+    [app],
+  );
+
   /**
    * A STORE VISIT (owner decision 2026-12-09): another store the signed-in person works at, opened
    * live from the server, and the repair surface acting there. It ends when they go back, and with
@@ -1362,6 +1443,7 @@ export function Root({
     video.recordVideo,
     video.playVideo,
     scan.scanCode,
+    bundlesRead,
   ]);
 
   /**
@@ -1478,6 +1560,14 @@ export function Root({
 
   const shell = resolveShellInputs(app, sync, systemClock.now(), syncReads);
   const openSession = sessionSnapshot?.session ?? null;
+  // The person signed in has their places, and the new phone's setup is over: what waits for them
+  // from outside the app (a tapped notification, something shared in) can be shown.
+  const settled =
+    openSession !== null &&
+    (createNotes === undefined || notes?.userId === openSession.userId) &&
+    setupFor !== openSession.userId;
+  if (openSession === null) readBeyond.current = null;
+  const keepsThroughLock = openSession !== null && readBeyond.current !== openSession.userId;
   /**
    * The notes runtime, IFF it belongs to the user who is signed in right now.
    *
@@ -1526,6 +1616,7 @@ export function Root({
       <AppWithPractice
         lessonVoice={lessonVoice}
         ownPhone={personalDevice}
+        keepsThroughLock={keepsThroughLock}
         device={shell.device}
         users={sessionSnapshot?.users ?? null}
         usersError={sessionSnapshot?.usersError ?? null}
@@ -1540,8 +1631,11 @@ export function Root({
         // a sign-out: `resolveZone` would render the switcher in `choose` mode, with a header back
         // that walks straight into the previous user's session (design-system §8.2).
         locked={sessionSnapshot?.locked ?? false}
+        lockReason={sessionSnapshot?.lockReason}
+        removedName={sessionSnapshot?.removedName}
         sync={shell.sync}
         onSyncNow={() => sync?.requestManual()}
+        onPullSync={sync === null ? undefined : pullSync}
         // 06 §5.2 (e) — the media loop's manual trigger, the exact counterpart of `onSyncNow` one
         // line up. `MediaClient.requestManual()` shipped in task 82 with ZERO production callers
         // while `SyncClient.requestManual()` was wired here all along; this is the missing line.
@@ -1591,19 +1685,19 @@ export function Root({
         // re-renders the shell, which is what moves the gate from `pin` to `shell`.
         //
         // The boolean is what lets the shell retire the pending PIN target (see `AppProps.onSubmitPin`).
-        // The `catch` reports FALSE rather than rethrowing: every EXPECTED failure is already an
-        // outcome arm (`wrong` / `gated` / `needs_first_pin`), so a throw here is an infrastructure
-        // fault — and the honest response to one is "you are not signed in", which is exactly what
-        // false renders. Rethrowing would surface as an unhandled rejection and change nothing on
-        // screen; that swallow is what hid a real wiring defect during this task's own bring-up.
-        onSubmitPin={(userId, pin) =>
-          session === null
-            ? Promise.resolve(false)
-            : session
-                .submitPin(userId, pin)
-                .then((outcome) => outcome.kind === 'opened')
-                .catch(() => false)
-        }
+        // Every EXPECTED failure is an outcome arm (`wrong` / `gated` / `needs_first_pin`). A throw is
+        // the phone failing (its storage): logged, and told apart from a wrong PIN on the pad.
+        onSubmitPin={async (userId, pin) => {
+          if (session === null) return false;
+          try {
+            return (await session.submitPin(userId, pin)).kind === 'opened';
+          } catch (error: unknown) {
+            consoleDiagnostics.warn('a PIN could not be checked', {
+              error: error instanceof Error ? error.message : String(error),
+            });
+            throw error;
+          }
+        }}
         // First PIN (api/02-auth §6.6): the owner who enrolled this phone makes their PIN, then is signed
         // in with it. Staff get their first PIN from an owner (Settings, staff PINs).
         onSetFirstPin={(userId, pin) =>
@@ -1636,7 +1730,6 @@ export function Root({
         // is a session-gated shell route); the null arms are defensive, not live paths.
         canUnlock={sessionSnapshot?.canUnlock ?? false}
         canDecideConflicts={sessionSnapshot?.canDecideConflicts ?? false}
-        canDecideApprovals={sessionSnapshot?.canDecideApprovals ?? false}
         listPinTargets={() => session?.listPinTargets() ?? Promise.resolve([])}
         onClearLockout={(targetUserId) =>
           session === null
@@ -1670,9 +1763,15 @@ export function Root({
         assistant={assistantControls}
         overview={overview}
         chat={chat}
+        personPhotos={personPhotos}
+        personPhotoPicker={personPhotoPicker}
         chatVoices={chatVoices}
         chatVideos={chatVideos}
         chatFiles={chatFiles}
+        chatLocation={chatLocation}
+        shareIn={shareInParts}
+        sharedIn={settled ? sharedIn.share : null}
+        onSharedInDone={sharedIn.done}
         useVoiceRecorder={useVoiceRecorder}
         fileBase64={fileBase64}
         pickQuestionFile={pickQuestionFile}
@@ -1738,6 +1837,8 @@ export function Root({
           void writeDeviceLocale(localeStore, next);
           // React state, for the active-row marker — the rendered STRINGS come from the apply above.
           setLocaleState(next);
+          // The channels and the buttons under a message are named in it too.
+          void notices?.prepare();
           // The DEVICE locale (above) applies immediately (07-i18n §1.2). The per-user PREFERENCE is a
           // signed, replicated op (§1.1, task 138 item 4) — best-effort: a stuck op-append must not block
           // the language switch the user just made, so a failure is surfaced to the diagnostics channel
@@ -1750,11 +1851,13 @@ export function Root({
           );
         }}
         locale={locale}
+        chatTone={chatTone}
         deviceInfo={deviceInfo}
         enrollment={enrollment?.controller ?? UNWIRED_ENROLLMENT}
         // The notification-tap deep link (api/04-push §4), or null until a tap resolves to a reachable
         // route. `App` applies it via `setRoute`; the gate still decides what actually shows.
-        pushRoute={pushRoute}
+        pushRoute={settled ? pushRoute : null}
+        onPushRouteTaken={forgetPushRoute}
         onAnswerNotifications={notificationAsk ? answerNotifications : null}
         setupPending={setupFor !== null && setupFor === sessionUserId}
         onSetupDone={finishSetup}

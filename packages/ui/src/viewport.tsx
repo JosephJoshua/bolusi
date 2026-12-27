@@ -42,7 +42,7 @@ const MeasuredContext = createContext<{ width: number; height: number } | null>(
  * A browser always reports a font scale of 1, so the browser preview that draws text larger
  * (test-support `fontScaleScript`) says here how much larger, and the layout follows as on a device.
  */
-const previewFontScale = (globalThis as { bolusiFontScale?: number }).bolusiFontScale;
+export const previewFontScale = (globalThis as { bolusiFontScale?: number }).bolusiFontScale;
 
 export function useViewport(): Viewport {
   const window = useWindowDimensions();

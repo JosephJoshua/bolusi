@@ -60,6 +60,7 @@ import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
 import {
   useMarkLost,
+  type LostFacts,
   useMarkUnrepairable,
   useReleaseDevice,
   useSendDeviceOut,
@@ -68,6 +69,7 @@ import {
   useUndoHandover,
   useWaitForParts,
   useWorkPhotos,
+  withPhotoAt,
 } from '../work-steps.js';
 import { useRepairTypesPick } from '../repair-types-pick.js';
 import { useChangeClaimReason } from '../claim-reason-pick.js';
@@ -78,7 +80,9 @@ import { LastPaidNote } from './LastPaidNote.js';
 import { useDecideProposal, usePriceChange, type PriceChangeDone } from '../price-change.js';
 import { tn, type RepairKey } from '../i18n.js';
 import {
+  DOWN_PAYMENT_AMOUNT_KEY,
   PRICE_KIND_KEY,
+  endFeeLabel,
   optionLabel,
   technicianFacts,
   unrepairableReasonLabel,
@@ -87,8 +91,8 @@ import {
   acceptsRupiahText,
   capturedThumbnailRef,
   parseRupiah,
-  signedAmount,
   toggled,
+  type DownPaymentMode,
   type PriceKind,
   type StaleStep,
 } from '../flows.js';
@@ -102,7 +106,10 @@ import {
 } from './parts.js';
 import { useDiscardConfirm } from './discard.js';
 import { useRepairRuntime } from '../runtime.js';
+import { tm } from '../../money/i18n.js';
+import { QrisNotes } from '../../money/screens/PaymentLines.js';
 import { PaymentMethodField } from '../../money/screens/PaymentMethodField.js';
+import { QrisStep, useQrStepBack } from '../../money/screens/QrisStep.js';
 import type { ItemRow } from '../../inventory/queries.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { PartSearchList } from '../../inventory/screens/UsedParts.js';
@@ -154,6 +161,7 @@ export function WorkPhotosStep({
     <FlowScreen
       chrome={chrome}
       title={tn(copy.title)}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn(copy.submit)}
       onPrimary={submit}
@@ -190,7 +198,7 @@ export function WorkPhotosStep({
   );
 }
 
-/** The photos taken so far, and the tile that takes the next one. */
+/** The photos taken so far, each to take again, and the tile that takes the next one. */
 function WorkPhotoGrid({
   photos,
   setPhotos,
@@ -206,21 +214,30 @@ function WorkPhotoGrid({
   readonly testID: string;
 }): React.JSX.Element {
   const runtime = useRepairRuntime();
-  const takePhoto = (): void => {
+  const take = (index: number): void => {
     void runner
-      .run(() => runtime.capturePhoto({ title: tn(shot, { n: photos.length + 1 }) }))
+      .run(() => runtime.capturePhoto({ title: tn(shot, { n: index + 1 }) }))
       .then((captured) => {
         if (captured !== undefined && captured !== null)
-          setPhotos((current) => [...current, captured.mediaRef]);
+          setPhotos((current) => withPhotoAt(current, index, captured.mediaRef));
       });
   };
   return (
     <View style={repairStyles.gap}>
       <TileGrid testID={`${testID}.grid`}>
         {photos.map((photo, index) => (
-          <PhotoThumb
+          <PhotoSlot
             key={photo.mediaId}
-            photo={capturedThumbnailRef(photo)}
+            // The photo says which one it is; the line under it, what a tap does.
+            label={tn('repair.photo.retake')}
+            image={
+              <PhotoThumb
+                photo={capturedThumbnailRef(photo)}
+                testID={`${testID}.photo.${index}.thumb`}
+              />
+            }
+            actionLabel={tn(shot, { n: index + 1 })}
+            onPress={() => take(index)}
             testID={`${testID}.photo.${index}`}
           />
         ))}
@@ -230,7 +247,7 @@ function WorkPhotoGrid({
             label={tn(shot, { n: photos.length + 1 })}
             image={null}
             actionLabel={tn('repair.photo.take')}
-            onPress={takePhoto}
+            onPress={() => take(photos.length)}
             testID={`${testID}.take`}
           />
         ) : null}
@@ -249,7 +266,7 @@ const UNREPAIRABLE_ICON: Readonly<Record<UnrepairableReason, IconName>> = {
   other: 'edit',
 };
 
-/** Tidak dapat diperbaiki: why, a photo of it, and what the customer pays. */
+/** Tidak bisa diperbaiki: why, a photo of it, and what the customer pays. */
 export function UnrepairableStep({
   chrome,
   ticket,
@@ -286,6 +303,7 @@ export function UnrepairableStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.unrepairable.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.unrepairable.submit')}
       onPrimary={form.submit}
@@ -300,7 +318,7 @@ export function UnrepairableStep({
       testID={testID}
     >
       {form.partsOut === null ? null : (
-        <View style={repairStyles.gap}>
+        <View style={styles.known}>
           <Banner variant="warning" message={form.partsOut} testID={`${testID}.partsOut`} />
         </View>
       )}
@@ -394,6 +412,7 @@ export function WaitForPartsStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.action.waitForParts')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.action.waitForParts')}
       onPrimary={submit}
@@ -466,6 +485,7 @@ export function AwaitedPartPicker({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.work.pickPart')}
+      dirty={false}
       onBack={onCancel}
       busy={false}
       errorCode={null}
@@ -546,6 +566,7 @@ export function CancelStep({
     <FlowScreen
       chrome={chrome}
       title={cancel.title}
+      dirty="asks"
       onBack={leave}
       primaryLabel={cancel.submitLabel}
       primaryVariant={asking ? 'primary' : 'destructive'}
@@ -559,6 +580,11 @@ export function CancelStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {cancel.partsOut === null ? null : (
+        <View style={styles.known}>
+          <Banner variant="warning" message={cancel.partsOut} testID={`${testID}.partsOut`} />
+        </View>
+      )}
       <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.consequence`}>
         {cancel.consequence}
       </Text>
@@ -660,6 +686,7 @@ export function UndoHandoverStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.undoHandover.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={submitLabel}
       primaryVariant={asking ? 'primary' : 'destructive'}
@@ -723,6 +750,7 @@ export function SendDeviceOutStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.outside.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.outside.submit')}
       onPrimary={form.submit}
@@ -860,6 +888,7 @@ export function TakeDeviceBackStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.outside.backTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.outside.backSubmit')}
       onPrimary={submit}
@@ -962,6 +991,7 @@ export function OutsidePriceStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.outside.cost.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.outside.costSave')}
       onPrimary={submit}
@@ -1017,6 +1047,7 @@ export function ReleaseDeviceStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.release.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.action.release')}
       primaryVariant="destructive"
@@ -1068,18 +1099,17 @@ export function ReleaseDeviceStep({
 export function MarkLostStep({
   chrome,
   ticketId,
-  downPayment,
+  facts,
   stale,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'repair.lost',
 }: StepProps & {
-  /** The DP the servisan holds, which goes back through Kas; null when none. */
-  readonly downPayment: number | null;
+  readonly facts: LostFacts;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const lost = useMarkLost(ticketId, downPayment, onDone);
+  const lost = useMarkLost(ticketId, facts, onDone);
   const { runner, reason, setReason, settlement, setSettlement, complete, submit } = lost;
   const discard = useDiscardConfirm({
     dirty: stale === null && lost.dirty,
@@ -1091,6 +1121,7 @@ export function MarkLostStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.lost.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.lost.submit')}
       primaryVariant="destructive"
@@ -1104,14 +1135,14 @@ export function MarkLostStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {lost.outside === null ? null : (
+        <View style={styles.partsOut}>
+          <Banner variant="warning" message={lost.outside} testID={`${testID}.outside`} />
+        </View>
+      )}
       <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
         {tn('repair.lost.explain')}
       </Text>
-      {lost.downPaymentNote === null ? null : (
-        <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.downPayment`}>
-          {lost.downPaymentNote}
-        </Text>
-      )}
       <TextInput
         label={tn('repair.lost.reason')}
         placeholder={tn('repair.lost.reasonHint')}
@@ -1129,6 +1160,11 @@ export function MarkLostStep({
           multiline
           testID={`${testID}.settlement`}
         />
+        {lost.owed === null ? null : (
+          <Text style={repairStyles.caption} testID={`${testID}.downPayment`}>
+            {lost.owed}
+          </Text>
+        )}
       </View>
     </FlowScreen>
   );
@@ -1165,6 +1201,7 @@ export function ReopenCancelledStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.reopen.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.action.reopenCancelled')}
       onPrimary={submit}
@@ -1232,7 +1269,8 @@ export function ChangeCancelFeeStep({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tn('repair.cancelFee.title')}
+      title={endFeeLabel(ticket)}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={form.submitLabel}
       onPrimary={form.submit}
@@ -1292,6 +1330,7 @@ export function ChangeCancelFeeStep({
 export function DownPaymentStep({
   chrome,
   ticketId,
+  ticketNumber,
   stale,
   customerId,
   mode,
@@ -1303,8 +1342,9 @@ export function DownPaymentStep({
   onRegisterDiscardGuard,
   testID = 'repair.downPayment',
 }: StepProps & {
+  readonly ticketNumber: string | null;
   readonly customerId: string | null;
-  readonly mode: 'record' | 'correct';
+  readonly mode: DownPaymentMode;
   /** The down payment recorded now; null when none is. */
   readonly current: number | null;
   readonly total: number;
@@ -1316,21 +1356,41 @@ export function DownPaymentStep({
   const [amountText, setAmountText] = useState('');
   const [reason, setReason] = useState('');
   const form = useDownPaymentForm(
-    { ticketId, customerId, mode, current, total },
+    { ticketId, ticketNumber, customerId, mode, current, total },
     { typed: parseRupiah(amountText), reason },
     { onDone, onAsked },
   );
+  const { correcting, qris } = form;
+  // A DP just paid by QR closes the step by itself; it is not out of date.
+  const outdated = form.paid ? null : stale;
   const discard = useDiscardConfirm({
-    dirty: stale === null && (amountText !== '' || reason.trim() !== ''),
-    onRegisterDiscardGuard,
+    dirty: outdated === null && (amountText !== '' || reason.trim() !== ''),
+    onRegisterDiscardGuard: useQrStepBack(onRegisterDiscardGuard, qris.open !== null, qris.close),
     testID,
   });
-  const { correcting } = form;
+
+  if (qris.open !== null && form.qrisPort !== undefined) {
+    return (
+      <QrisStep
+        chrome={chrome}
+        open={qris.open}
+        port={form.qrisPort}
+        canSimulate={form.canSimulate}
+        onPaid={qris.paid}
+        onRenew={qris.renew}
+        onTakeByHand={qris.takeByHand}
+        onCancel={qris.cancelOpen}
+        onClose={qris.close}
+        testID={`${testID}.qris`}
+      />
+    );
+  }
 
   return (
     <FlowScreen
       chrome={chrome}
       title={form.title}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={form.submitLabel}
       onPrimary={form.submit}
@@ -1339,19 +1399,19 @@ export function DownPaymentStep({
       primaryHint={form.gapHint ?? undefined}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
-      stale={stale}
+      stale={outdated}
       onClearError={form.runner.clearError}
       testID={testID}
     >
-      {correcting && current !== null ? (
+      {mode !== 'record' && current !== null ? (
         <View style={styles.proposal} testID={`${testID}.current`}>
           <Text style={styles.feeLabel}>{tn('repair.downPayment.current')}</Text>
           <Text style={styles.proposalAmount}>{formatMoney(current)}</Text>
         </View>
       ) : null}
-      <View style={correcting ? repairStyles.gap : undefined}>
+      <View style={mode === 'record' ? undefined : repairStyles.gap}>
         <TextInput
-          label={tn(correcting ? 'repair.downPayment.newAmount' : 'repair.downPayment.amount')}
+          label={tn(DOWN_PAYMENT_AMOUNT_KEY[mode])}
           prefix={tn('repair.desk.currency')}
           value={amountText}
           onChangeText={(text) => {
@@ -1369,15 +1429,27 @@ export function DownPaymentStep({
         </Text>
       </View>
       {form.asksMethod ? (
-        <View style={repairStyles.gap}>
+        <View style={[repairStyles.gap, styles.method]}>
+          <QrisNotes qris={qris} testID={testID} />
           <PaymentMethodField
             accounts={form.accounts}
             deposit={form.deposit}
             account={form.method.account}
             reference={form.method.reference}
             onChange={form.setMethod}
+            byQr={form.byQr}
+            note={form.methodNote}
             testID={`${testID}.method`}
           />
+          {form.useQr === null ? null : (
+            <View style={styles.useQr}>
+              <TextButton
+                label={tm('money.qris.useQr')}
+                onPress={form.useQr}
+                testID={`${testID}.useQr`}
+              />
+            </View>
+          )}
           {form.changeLine === null ? null : (
             <Text style={repairStyles.caption} testID={`${testID}.change`}>
               {form.changeLine}
@@ -1385,6 +1457,22 @@ export function DownPaymentStep({
           )}
         </View>
       ) : null}
+      {form.wrongPayment === null ? null : (
+        <View style={[repairStyles.gap, styles.method]}>
+          <Text style={styles.feeLabel}>{form.wrongPayment.label}</Text>
+          <SegmentedControl
+            options={form.wrongPayment.options}
+            value={form.wrongPayment.value}
+            onChange={form.wrongPayment.onChange}
+            testID={`${testID}.wrongPayment`}
+          />
+          {form.changeLine === null ? null : (
+            <Text style={repairStyles.caption} testID={`${testID}.change`}>
+              {form.changeLine}
+            </Text>
+          )}
+        </View>
+      )}
       {correcting ? (
         <View style={repairStyles.gap}>
           <TextInput
@@ -1427,10 +1515,13 @@ export function RepairTypesStep({
   stale,
   current,
   onDone,
+  onSkip,
   onCancel,
   testID = 'repair.repairTypes',
 }: StepProps & {
   readonly current: TicketDetailRow['repairTypes'];
+  /** Asked before Selesai or the handover: goes on to it with none picked. */
+  readonly onSkip?: (() => void) | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const {
@@ -1442,16 +1533,28 @@ export function RepairTypesStep({
     questions,
     grades,
     pickGrade,
+    changed,
     gradeError,
     submit,
-  } = useRepairTypesPick({ ticketId, current }, { onDone, onUnchanged: onCancel });
+    skip,
+    saveLabel,
+    hint,
+  } = useRepairTypesPick({ ticketId, current }, { onDone, onUnchanged: onCancel, onSkip });
   return (
     <FlowScreen
       chrome={chrome}
       title={tn('repair.repairTypes.title')}
+      dirty={changed}
       onBack={onCancel}
-      primaryLabel={tn('repair.repairTypes.save')}
+      primaryLabel={saveLabel}
       onPrimary={submit}
+      primaryDisabled={hint !== null}
+      primaryHint={hint ?? undefined}
+      secondary={
+        skip === null
+          ? undefined
+          : { label: tn('repair.repairTypes.skip'), onPress: skip, testID: `${testID}.skip` }
+      }
       busy={runner.busy}
       errorCode={runner.errorCode}
       stale={stale}
@@ -1517,6 +1620,7 @@ export function ClaimReasonStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.claimReason.title')}
+      dirty={pick.dirty}
       onBack={onCancel}
       primaryLabel={tn('repair.claimReason.save')}
       onPrimary={submit}
@@ -1562,6 +1666,7 @@ export function AssignStep({
     <FlowScreen
       chrome={chrome}
       title={tn(currentTechnicianId === null ? 'repair.action.assign' : 'repair.action.reassign')}
+      dirty={false}
       onBack={onCancel}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -1603,6 +1708,7 @@ export function AssignManyStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.bulk.assignTitle', { count: tickets.length })}
+      dirty={false}
       onBack={onCancel}
       busy={bulk.busy}
       // A refused servisan is said on the board, row by row, never here.
@@ -1700,6 +1806,7 @@ export function PriceChangeStep({
   stale,
   mode,
   discounted,
+  total,
   onDone,
   onAsked,
   onReduce,
@@ -1711,6 +1818,8 @@ export function PriceChangeStep({
   readonly mode: 'change' | 'propose';
   /** What the discounts already on the servisan take off; a limit counts them too. */
   readonly discounted: number;
+  /** The agreed total now, which the line is added to. */
+  readonly total: number;
   /** Set where a discount may be asked of an owner (changing the price, not proposing it). */
   readonly onAsked?: (() => void) | undefined;
   /** Opens "Kurangi tagihan" for this servisan, offered when the new total is below its bill. */
@@ -1724,7 +1833,7 @@ export function PriceChangeStep({
   const amount = parseRupiah(amountText);
   const bleed = useBleed();
   const form = usePriceChange(
-    { ticketId, mode, discounted },
+    { ticketId, mode, discounted, total },
     { kind, description, amount, reason },
     { onDone, onAsked, onReduce },
   );
@@ -1739,32 +1848,43 @@ export function PriceChangeStep({
     <FlowScreen
       chrome={chrome}
       title={form.title}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       // Agreement often comes later, by phone: the header's help says "Belum" is not a dead end,
       // without a hint row under the form (design guide §4).
       help={
-        mode === 'change' && form.belowBillLine === null ? tn('repair.price.waitsHint') : undefined
+        mode === 'change' && form.belowBillLine === null && form.small === null
+          ? tn('repair.price.waitsHint')
+          : undefined
       }
-      question={form.deciding ? tn('repair.price.alreadyAgreed') : undefined}
+      question={form.small?.text ?? (form.deciding ? tn('repair.price.alreadyAgreed') : undefined)}
       // Below a charged bill, the way on is lowering the bill itself.
       primaryLabel={
         form.reduce !== null
           ? form.reduceLabel
-          : form.deciding
-            ? tn('repair.action.agreedYes')
-            : form.sendLabel
+          : form.small !== null
+            ? form.small.keepLabel
+            : form.deciding
+              ? tn('repair.action.agreedYes')
+              : form.sendLabel
       }
-      onPrimary={form.reduce ?? (() => form.submit(true))}
+      onPrimary={form.reduce ?? form.small?.keep ?? (() => form.submit(true))}
       secondary={
-        form.deciding
+        form.small !== null
           ? {
-              label: tn('repair.action.applyUnconfirmed'),
-              onPress: () => form.submit(false),
-              disabled: !form.complete,
-              testID: `${testID}.unconfirmed`,
+              label: t('core.action.back'),
+              onPress: form.small.back,
+              testID: `${testID}.small.back`,
             }
-          : undefined
+          : form.deciding
+            ? {
+                label: tn('repair.action.applyUnconfirmed'),
+                onPress: () => form.submit(false),
+                disabled: !form.complete,
+                testID: `${testID}.unconfirmed`,
+              }
+            : undefined
       }
       primaryDisabled={form.reduce === null && !form.complete}
       primaryHint={form.hint ?? undefined}
@@ -1817,7 +1937,7 @@ export function PriceChangeStep({
       </View>
       <View style={repairStyles.gap}>
         <TextInput
-          label={tn(kind === 'discount' ? 'repair.price.discountAmount' : 'repair.price.amount')}
+          label={form.amountLabel}
           prefix={tn('repair.desk.currency')}
           value={amountText}
           onChangeText={(text) => {
@@ -1827,10 +1947,9 @@ export function PriceChangeStep({
           selectTextOnFocus
           testID={`${testID}.amount`}
         />
-        {amount === null || kind !== 'discount' ? null : (
-          // A discount comes off the bill: its sign is the one thing the field does not show.
-          <Text style={styles.amountEcho} testID={`${testID}.amountPreview`}>
-            {formatMoney(signedAmount(kind, amount))}
+        {form.totalLine === null ? null : (
+          <Text style={styles.newTotal} testID={`${testID}.newTotal`}>
+            {form.totalLine}
           </Text>
         )}
         {form.limitLine === null ? null : (
@@ -1888,7 +2007,7 @@ export function ProposalStep({
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const [note, setNote] = useState('');
-  const { runner, mayApply, decide } = useDecideProposal({ ticketId, line }, note, onDone);
+  const { runner, small, mayApply, decide } = useDecideProposal({ ticketId, line }, note, onDone);
   const discard = useDiscardConfirm({
     dirty: stale === null && note.trim() !== '',
     onRegisterDiscardGuard,
@@ -1899,18 +2018,27 @@ export function ProposalStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.price.proposalTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
-      question={tn('repair.price.customerAgrees')}
-      primaryLabel={tn('repair.action.agreeApply')}
-      onPrimary={() => decide('agreed')}
+      question={small?.text ?? tn('repair.price.customerAgrees')}
+      primaryLabel={small?.keepLabel ?? tn('repair.action.agreeApply')}
+      onPrimary={small?.keep ?? (() => decide('agreed'))}
       primaryDisabled={!mayApply}
       primaryHint={mayApply ? undefined : tn('repair.hint.discountOwner')}
-      secondary={{
-        label: tn('repair.action.declinePrice'),
-        onPress: () => decide('declined'),
-        testID: `${testID}.decline`,
-      }}
+      secondary={
+        small === null
+          ? {
+              label: tn('repair.action.declinePrice'),
+              onPress: () => decide('declined'),
+              testID: `${testID}.decline`,
+            }
+          : {
+              label: t('core.action.back'),
+              onPress: small.back,
+              testID: `${testID}.small.back`,
+            }
+      }
       busy={runner.busy}
       errorCode={runner.errorCode}
       stale={stale}
@@ -1953,6 +2081,9 @@ export function ProposalStep({
 
 const styles = StyleSheet.create({
   claimReason: { marginBottom: space.lg },
+  method: { gap: space.md },
+  // The text, not the hit box, lines up with the field above.
+  useQr: { alignItems: 'flex-start', marginLeft: -space.sm },
   known: { marginBottom: space.md },
   from: { ...type.bodyBold, color: color.text, marginBottom: space.xs },
   bill: { marginTop: space.xs, marginBottom: space.sm },
@@ -1968,13 +2099,7 @@ const styles = StyleSheet.create({
   },
   proposalDescription: { ...type.bodyBold, color: color.text, marginTop: space.xs },
   belowBill: { ...type.caption, color: color.warning, marginTop: space.xs },
-  amountEcho: {
-    ...type.body,
-    ...numeric,
-    color: color.text,
-    fontWeight: '600',
-    marginTop: space.xs,
-  },
+  newTotal: { ...type.bodyBold, ...numeric, color: color.text, marginTop: space.sm },
   proposalAmount: {
     ...type.title,
     color: color.text,
@@ -1983,6 +2108,7 @@ const styles = StyleSheet.create({
   },
   proposalLabel: { ...type.caption, color: color.textMuted, marginTop: space.md },
   proposalReason: { ...type.bodySm, color: color.text },
+  partsOut: { marginBottom: space.md },
   consequence: { marginBottom: space.md },
   refund: { marginTop: space.sm },
   // The caption and its link share one centre line; the link's text lines up with the box's right

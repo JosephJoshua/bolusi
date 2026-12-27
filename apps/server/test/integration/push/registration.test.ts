@@ -309,3 +309,25 @@ test('fresh unique token registers normally (no collision path)', async () => {
   expect((await tokenRow(ctx.deviceId))?.expoPushToken).toBe(expoToken('fresh-unique'));
   expect(await h.countTokens(ctx.deviceId)).toBe(1);
 });
+
+test('the phone and its chat tone are kept; an app that stops saying them is told no words', async () => {
+  const ctx = await h.seedDevice('reg-phone');
+  const about = () =>
+    h.db
+      .selectFrom('pushTokens')
+      .select(['platform', 'chatTone'])
+      .where('deviceId', '=', ctx.deviceId)
+      .executeTakeFirst();
+  const send = (phone?: unknown) =>
+    h.app.request(
+      registerReq(
+        { expoPushToken: expoToken('ph'), deviceId: ctx.deviceId, ...(phone ? { phone } : {}) },
+        { auth: ctx.auth },
+      ),
+    );
+  expect((await send({ platform: 'ios', chatTone: 'ketuk' })).status).toBe(200);
+  expect(await about()).toEqual({ platform: 'ios', chatTone: 'ketuk' });
+  expect((await send({ platform: 'web', chatTone: 'ketuk' })).status).toBe(422);
+  expect((await send()).status).toBe(200);
+  expect(await about()).toEqual({ platform: 'android', chatTone: null });
+});

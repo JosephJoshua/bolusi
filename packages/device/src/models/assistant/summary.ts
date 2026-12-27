@@ -1,6 +1,12 @@
 // The evening summary as Tanya AI shows it (docs/ai.md, "Evening summary"): what needs a look first,
 // then each store's day, every figure beside its usual day. Counted on the server; words here.
-import type { AiFindingVerdict, AiSummaryCheck, SummaryFigure, SummaryRes } from '@bolusi/schemas';
+import type {
+  AiFindingVerdict,
+  AiSummaryCheck,
+  AiSummaryMeasure,
+  SummaryFigure,
+  SummaryRes,
+} from '@bolusi/schemas';
 import { formatMoney, formatNumber, t } from '@bolusi/i18n';
 
 import { aiDayName } from '../ai-limits/model.js';
@@ -42,7 +48,10 @@ export interface SummaryFindingView {
 }
 
 export interface SummaryView {
+  /** The most pressing first, over every store. */
   readonly looks: readonly SummaryLook[];
+  /** A day no store has records of, such as one before the business began: nothing to sum up. */
+  readonly blank: boolean;
   readonly findings: readonly SummaryFindingView[];
   readonly stores: readonly {
     readonly key: string;
@@ -50,6 +59,20 @@ export interface SummaryView {
     readonly rows: readonly SummaryRow[];
   }[];
 }
+
+/** What needs a look first, whichever store it is in: money, then the work, then the stock. */
+const LOOK_RANK: Readonly<Record<AiSummaryCheck | AiSummaryMeasure, number>> = {
+  'purchasing.overdue': 0,
+  'money.refunds': 1,
+  'money.costs': 2,
+  'money.payments': 3,
+  'repair.late': 4,
+  'repair.cancelled': 5,
+  'repair.received': 6,
+  'repair.returned': 7,
+  'inventory.low': 8,
+  'inventory.slow': 9,
+};
 
 export const shown = (unit: 'count' | 'rupiah', value: number): string =>
   unit === 'rupiah' ? formatMoney(value) : formatNumber(value);
@@ -76,29 +99,37 @@ const detailOf = (store: string, usual: string | null): string =>
   usual === null ? store : `${store} · ${usual}`;
 
 export function summaryView(summary: SummaryRes): SummaryView {
-  const looks: SummaryLook[] = [];
+  const found: { readonly rank: number; readonly value: number; readonly look: SummaryLook }[] = [];
   const stores = summary.stores.map((store) => {
     const rows = store.figures.map((figure): SummaryRow => {
       const label = t(`auth.assistant.measure.${figure.measure}`);
       const value = shown(figure.unit, figure.value);
       const usual = usualText(figure);
       if (figure.stands !== null) {
-        looks.push({
-          key: `${store.id}:${figure.measure}`,
-          store: store.name,
-          text: t(`auth.assistant.summary.look.${figure.measure}`, { value }),
-          detail: detailOf(store.name, usual),
+        found.push({
+          rank: LOOK_RANK[figure.measure],
+          value: figure.value,
+          look: {
+            key: `${store.id}:${figure.measure}`,
+            store: store.name,
+            text: t(`auth.assistant.summary.look.${figure.measure}`, { value }),
+            detail: detailOf(store.name, usual),
+          },
         });
       }
       return { key: figure.measure, label, value, usual, stands: figure.stands };
     });
     for (const check of store.checks) {
       if (check.value === 0) continue;
-      looks.push({
-        key: `${store.id}:${check.measure}`,
-        store: store.name,
-        text: checkText(check.measure, check.value),
-        detail: store.name,
+      found.push({
+        rank: LOOK_RANK[check.measure],
+        value: check.value,
+        look: {
+          key: `${store.id}:${check.measure}`,
+          store: store.name,
+          text: checkText(check.measure, check.value),
+          detail: store.name,
+        },
       });
     }
     return { key: store.id, name: store.name, rows };
@@ -110,7 +141,15 @@ export function summaryView(summary: SummaryRes): SummaryView {
     store: finding.storeId === null ? null : (names.get(finding.storeId) ?? null),
     verdict: finding.verdict,
   }));
-  return { looks, findings, stores };
+  // Of one kind, the store with the most of it leads.
+  const looks = found.sort((a, b) => a.rank - b.rank || b.value - a.value).map(({ look }) => look);
+  const blank =
+    looks.length === 0 &&
+    findings.length === 0 &&
+    summary.stores.every(({ figures }) =>
+      figures.every((figure) => figure.value === 0 && figure.usual === null),
+    );
+  return { looks, blank, findings, stores };
 }
 
 /** Beranda's card title for a store day, the year left out (it is always a recent day): "Ringkasan 30 November". */

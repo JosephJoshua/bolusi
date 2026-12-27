@@ -9,6 +9,7 @@ import {
   FROM_BANK,
   type EntryKind,
 } from './constants.js';
+import type { costShares } from './cost-months.js';
 
 export interface Posting {
   readonly account: string;
@@ -16,6 +17,8 @@ export interface Posting {
   readonly credit: number;
   /** The document this line is on, when not the record's own (the deposit a sale is paid from). */
   readonly document?: { readonly kind: string; readonly id: string };
+  /** When this line counts, when not with the record (a later month's share of a cost). */
+  readonly at?: number;
 }
 
 /** The fields of a record its posting depends on. */
@@ -30,8 +33,12 @@ export interface PostingInput {
   readonly subKind: string | null;
   /** The drawer a cash move or adjustment touches; the main drawer when absent. */
   readonly drawer?: string | null;
+  /** How much of a cash adjustment is money the drawer held before Bolusi (rules.ts `openingParts`). */
+  readonly opening?: number;
   /** The customer whose deposit a payment or refund through `customerDeposits` moves money from or to. */
   readonly depositOf?: string | null;
+  /** What a cost paid for several months costs with the payment, and in which later months. */
+  readonly shares?: ReturnType<typeof costShares> | null;
 }
 
 /**
@@ -50,6 +57,24 @@ function depositSide(input: PostingInput): Pick<Posting, 'account' | 'document'>
 
 const dr = (account: string, amount: number): Posting => ({ account, debit: amount, credit: 0 });
 const cr = (account: string, amount: number): Posting => ({ account, debit: 0, credit: amount });
+
+/** A cost for several months: paid once, and a cost of each month as it starts. */
+function costOverMonths(
+  amount: number,
+  drawer: string,
+  { now, later }: ReturnType<typeof costShares>,
+): Posting[] {
+  const { expense, prepaidCosts } = SYSTEM_ACCOUNT;
+  return [
+    ...(now > 0 ? [dr(expense, now)] : []),
+    ...(amount > now ? [dr(prepaidCosts, amount - now)] : []),
+    cr(drawer, amount),
+    ...later.flatMap((share) => [
+      { ...dr(expense, share.amount), at: share.at },
+      { ...cr(prepaidCosts, share.amount), at: share.at },
+    ]),
+  ];
+}
 
 function cashMove(
   kind: CashEntryKind,
@@ -79,6 +104,7 @@ export function postingsFor(input: PostingInput): Posting[] {
   const { amount, account } = input;
   const drawer = input.drawer ?? CASH_ACCOUNT;
   const receivable = SYSTEM_ACCOUNT.receivable;
+  const opening = input.opening ?? 0;
   switch (input.kind) {
     case 'charge_recorded':
       return [dr(receivable, amount), cr(account ?? SYSTEM_ACCOUNT.serviceRevenue, amount)];
@@ -89,13 +115,19 @@ export function postingsFor(input: PostingInput): Posting[] {
     case 'refund_paid':
       return [dr(receivable, amount), { ...depositSide(input), debit: 0, credit: amount }];
     case 'cash_moved':
-      return cashMove(input.subKind as CashEntryKind, amount, account, drawer);
+      return input.shares == null
+        ? cashMove(input.subKind as CashEntryKind, amount, account, drawer)
+        : costOverMonths(amount, drawer, input.shares);
     case 'cash_counted':
     case 'card_settled':
       return [];
     case 'cash_adjusted':
       return amount >= 0
-        ? [dr(drawer, amount), cr(SYSTEM_ACCOUNT.cashOverShort, amount)]
+        ? [
+            dr(drawer, amount),
+            ...(opening > 0 ? [cr(SYSTEM_ACCOUNT.openingBalance, opening)] : []),
+            ...(amount > opening ? [cr(SYSTEM_ACCOUNT.cashOverShort, amount - opening)] : []),
+          ]
         : [dr(SYSTEM_ACCOUNT.cashOverShort, -amount), cr(drawer, -amount)];
     case 'supplier_paid':
       return [dr(SYSTEM_ACCOUNT.payable, amount), cr(account ?? CASH_ACCOUNT, amount)];

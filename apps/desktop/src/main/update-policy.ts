@@ -4,7 +4,7 @@
 // using the counter: when the app closes, or after a long quiet spell with no dialog open and no
 // print on its way. The core closes its database before the installer starts, so an update never
 // cuts a write.
-import type { UpdateState } from './bridge.js';
+import type { UpdateCheck, UpdateState } from './bridge.js';
 
 export const FIRST_CHECK_MS = 60_000;
 export const CHECK_EVERY_MS = 4 * 60 * 60_000;
@@ -89,21 +89,32 @@ export class UpdatePolicy {
     this.deps.source.install();
   }
 
-  private check(): void {
-    if (this.state.kind === 'ready') return;
-    this.deps.source.check().then(
-      () => {
-        if (this.state.kind !== 'ready') this.scheduleCheck(CHECK_EVERY_MS);
-      },
-      () => this.failed(),
-    );
+  /** Someone asked, or data came that only a newer version reads: look now, not hours from now. */
+  async checkNow(): Promise<UpdateCheck> {
+    if (this.state.kind !== 'none') return 'found';
+    this.clearCheck();
+    return this.check();
+  }
+
+  private async check(): Promise<UpdateCheck> {
+    if (this.state.kind === 'ready') return 'found';
+    try {
+      await this.deps.source.check();
+    } catch {
+      this.failed();
+      return 'failed';
+    }
+    // The state moves while the source answers: a newer version starts downloading.
+    const { kind } = this.current();
+    if (kind !== 'ready') this.scheduleCheck(CHECK_EVERY_MS);
+    return kind === 'none' ? 'none' : 'found';
   }
 
   private scheduleCheck(ms: number): void {
     this.clearCheck();
     this.checkTimer = setTimeout(() => {
       this.checkTimer = null;
-      this.check();
+      void this.check();
     }, ms);
   }
 

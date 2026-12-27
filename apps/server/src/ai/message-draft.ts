@@ -4,7 +4,7 @@
 // person sends it. The customer's number never reaches the model.
 import { AI_MESSAGE_NOTE_MAX, type CustomerMessageDraft } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
-import { whatsAppNumber } from '@bolusi/modules/repair';
+import { customerContacts, whatsAppNumber } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
 
 import { wordsIn } from './catalog.js';
@@ -21,6 +21,7 @@ export type DraftedMessage =
 
 interface Found {
   readonly id: string;
+  readonly customerId: string;
   readonly ticketNumber: string;
   readonly customerName: string;
   readonly customerPhone: string | null;
@@ -33,8 +34,10 @@ function servisan(db: TenantDb, storeId: string) {
   return db
     .selectFrom('repairTickets as t')
     .innerJoin('repairCustomers as c', 'c.id', 't.customerId')
+    .leftJoin('repairCustomers as k', 'k.id', 'c.joinedInto')
     .select([
       't.id as id',
+      't.customerId as customerId',
       't.ticketNumber as ticketNumber',
       'c.name as customerName',
       'c.phone as customerPhone',
@@ -61,7 +64,7 @@ async function servisanNamed(db: TenantDb, storeId: string, said: string): Promi
   if (counter !== undefined) {
     return inStore.where('t.ticketNumber', 'like', `%-${counter.padStart(4, '0')}`).execute();
   }
-  return inStore.where(wordsIn(sql.ref('c.name'), said)).execute();
+  return inStore.where(wordsIn(sql`concat_ws(' ', c.name, k.name)`, said)).execute();
 }
 
 /** The customer message asked for. The servisan must be one of this store's. */
@@ -76,7 +79,12 @@ export async function draftedMessage(
   if (found.length === 0) return { kind: 'notFound' };
   if (found.length > 1) return { kind: 'several' };
   const ticket = found[0]!;
-  if (whatsAppNumber(ticket.customerPhone) === null) {
+  const customer = (await customerContacts(db, storeId))({
+    customerId: ticket.customerId,
+    name: ticket.customerName,
+    phone: ticket.customerPhone,
+  });
+  if (whatsAppNumber(customer.phone) === null) {
     return { kind: 'noNumber', ticketNumber: ticket.ticketNumber };
   }
   return {
@@ -85,7 +93,7 @@ export async function draftedMessage(
       kind: 'repair.message',
       ticketId: ticket.id,
       ticketNumber: ticket.ticketNumber,
-      customerName: ticket.customerName.trim().slice(0, 200),
+      customerName: customer.name.trim().slice(0, 200),
       device: [ticket.deviceBrand.trim(), ticket.deviceModel.trim()]
         .filter((part) => part !== '')
         .join(' ')

@@ -26,7 +26,7 @@ describe('the take step', () => {
 
   test('says how far a quantity goes past the stock, counting stock below zero as none', () => {
     expect(overStockHint({ onHand: 5 }, 5)).toBeNull();
-    expect(overStockHint({ onHand: 5 }, 7)).toBe('Lebih 2 dari stok.');
-    expect(overStockHint({ onHand: -2 }, 1)).toBe('Lebih 1 dari stok.');
+    expect(overStockHint({ onHand: 5 }, 7)).toBe('Lebih 2 dari stok. Periksa jumlahnya.');
+    expect(overStockHint({ onHand: -2 }, 1)).toBe('Lebih 1 dari stok. Periksa jumlahnya.');
   });
 });

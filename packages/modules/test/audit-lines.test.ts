@@ -40,6 +40,7 @@ function entryOf(over: Partial<AuditEntry> = {}): AuditEntry {
     entityId: null,
     subject: null,
     amount: null,
+    variant: null,
     part: null,
     note: null,
     changes: [],
@@ -67,9 +68,25 @@ describe('audit lines', () => {
     expect(auditChanges(entry)).toEqual([
       expect.objectContaining({ field: 'status', before: 'Aktif', after: 'Nonaktif' }),
     ]);
+    expect(auditTitle({ ...entry, type: 'user.photo_removed' })).toBe(
+      'Foto profil karyawan dihapus',
+    );
     // Made on the server through someone's account, not on a device; with nobody, by Bolusi.
-    expect(madeOn(entry)).toBe('Melalui akun, tanpa perangkat');
+    expect(madeOn(entry)).toBe('Lewat akun, tanpa perangkat');
     expect(madeOn({ ...entry, userId: null })).toBe('Otomatis oleh Bolusi');
+  });
+
+  test("a device's request, taken back or answered, is named in words", () => {
+    const titleOf = (type: string) => auditTitle(entryOf({ kind: 'admin', type }));
+    expect(
+      ['device.request_withdrawn', 'device.request_approved', 'device.request_refused'].map(
+        titleOf,
+      ),
+    ).toEqual([
+      'Permintaan perangkat dibatalkan',
+      'Permintaan perangkat disetujui',
+      'Permintaan perangkat ditolak',
+    ]);
   });
 
   test('an idle lock in seconds reads in minutes; money reads as rupiah', () => {
@@ -86,6 +103,22 @@ describe('audit lines', () => {
     expect(changes.map((change) => [change.before, change.after])).toEqual([
       ['5 menit', '15 menit'],
       ['Rp 50.000', 'Rp 100.000'],
+    ]);
+  });
+
+  test('the cash forecast settings read by their own name, not as staff data', () => {
+    const entry = entryOf({
+      kind: 'admin',
+      type: 'ahead.changed',
+      changes: [
+        { field: 'safe', of: null, before: 2_000_000, after: 3_000_000 },
+        { field: 'payday', of: null, before: null, after: 25 },
+      ],
+    });
+    expect(auditTitle(entry)).toBe('Pengaturan perkiraan uang diubah');
+    expect(auditChanges(entry).map((line) => [line.label, line.after])).toEqual([
+      ['Batas aman', 'Rp\u00a03.000.000'],
+      ['Tanggal gajian', '25'],
     ]);
   });
 
@@ -115,6 +148,34 @@ describe('audit lines', () => {
     });
     expect(changes[0]).toMatchObject({ beforeWord: 'Sebelum', difference: null });
     expect(new Set(changes.map((change) => change.key)).size).toBe(changes.length);
+  });
+
+  test('jabatan read by name, on a person and on the jabatan itself', () => {
+    const [line] = auditChanges(
+      entryOf({
+        kind: 'admin',
+        type: 'user.updated',
+        changes: [
+          { field: 'roleIds', of: null, before: 'cashier', after: 'Kasir senior, manager' },
+        ],
+      }),
+    );
+    expect([line?.before, line?.after]).toEqual(['Kasir', 'Kasir senior, Manajer']);
+    expect(auditFacts(entryOf({ entityType: 'role', subject: 'manager' }))).toEqual(['Manajer']);
+  });
+
+  test('a kasbon paid back, cut from pay or written off reads as what it was', () => {
+    const title = (type: string, variant: string | null) => auditTitle(entryOf({ type, variant }));
+    expect(title('pay.advance_settled', 'fromPay')).toBe('Kasbon dipotong dari gaji');
+    expect(title('pay.advance_settled', 'forgiven')).toBe('Sisa kasbon dihapus');
+    expect(title('money.kasbon_settled', 'forgiven')).toBe('Sisa kasbon dihapus');
+    expect(title('money.kasbon_settled', null)).not.toBe('Sisa kasbon dihapus');
+  });
+
+  test('decisions on held work and on a personal device have their own titles', () => {
+    const title = (type: string) => auditTitle(entryOf({ kind: 'admin', type }));
+    expect(title('held_work.declined')).toBe('Catatan tertahan ditolak');
+    expect(title('device.request_approved')).toBe('Permintaan perangkat disetujui');
   });
 
   test('the record, the amount and the part come first; the part named once', () => {

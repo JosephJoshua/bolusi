@@ -4,12 +4,16 @@ import { initI18n } from '@bolusi/i18n';
 import { beforeAll, expect, test } from 'vitest';
 
 import { INVENTORY_PERMISSION } from '../src/inventory/constants.js';
-import type { BillRow } from '../src/purchasing/bills/queries.js';
 import { PURCHASING_PERMISSION } from '../src/purchasing/constants.js';
 import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
-import { orderPage, type OrderMove, type OrderPart } from '../src/purchasing/order-page.js';
+import {
+  orderPage,
+  type OrderMove,
+  type OrderPageBill,
+  type OrderPart,
+} from '../src/purchasing/order-page.js';
 import type { OrderDetailRow, ReceiptCostRow, ReceiptRow } from '../src/purchasing/queries.js';
 import type { RecordBlock, RecordPage } from '../src/screen-kit/record-page.js';
 
@@ -32,6 +36,7 @@ const lineOf = (qty: number, received: number) => ({
   name: 'LCD Redmi 9',
   qty,
   received,
+  returned: 0,
   inPack: null,
   itemPack: null,
 });
@@ -69,6 +74,7 @@ const order = (over: Partial<OrderDetailRow> = {}): OrderDetailRow => ({
   cancelledAt: null,
   cancelReason: null,
   lines: [lineOf(4, 0)],
+  unordered: [],
   receipts: [],
   notaPhotos: [],
   supplierWords: [],
@@ -86,8 +92,10 @@ const cost = (id: string, unitCost: number | null): ReceiptCostRow => ({
   qty: 2,
   unitCost,
   totalCost: null,
+  pricedAt: TODAY - DAY,
 });
-const bill = (id: string, total: number): BillRow => ({
+const bill = (id: string, total: number, itemIds: readonly string[] = []): OrderPageBill => ({
+  itemIds,
   id,
   billNumber: `TG-W4M-${id}`,
   supplierId: 's-1',
@@ -102,6 +110,8 @@ const bill = (id: string, total: number): BillRow => ({
   paid: 0,
   balance: total,
   opening: false,
+  createdAt: TODAY,
+  updatedAt: TODAY,
 });
 
 const read = <TRow>(...data: readonly TRow[]): OrderPart<TRow> => ({
@@ -191,6 +201,20 @@ test('a Kasir only receives, and is told nothing of prices or notas', () => {
   });
 });
 
+test('a price a bill sets is changed on that bill, any other on the order', () => {
+  const costs = read(cost('m-1', 50_000), { ...cost('m-2', 9_000), itemId: 'pin' });
+  const rows = block(
+    pageOf(received(), { bills: read(bill('0001', 100_000, ['lcd'])), costs }),
+    'costs',
+    'rows',
+  ).rows;
+  expect(rows[0]?.action).toMatchObject({
+    label: 'Ubah lewat tagihan TG-W4M-0001',
+    move: { kind: 'openBill', billId: '0001' },
+  });
+  expect(rows[1]?.action).toMatchObject({ label: 'Ubah harga', move: { kind: 'price' } });
+});
+
 test('once all came, a missing price leads, then the nota, then nothing', () => {
   const unpriced = pageOf(received(), { costs: read(cost('m-1', 50_000), cost('m-2', null)) });
   expect(unpriced.primary).toMatchObject({
@@ -247,7 +271,7 @@ test('more than ordered is flagged, with the way to send it back for whoever may
   });
 });
 
-test('"Lainnya" holds one void for every delivery that can be, and never the cancel', () => {
+test('"Lainnya" holds one void for every delivery that stands, parts gone or not, and never the cancel', () => {
   const both = order({
     stage: 'partial',
     receipts: [receipt('r-2'), receipt('r-1'), receipt('r-0', { reversible: false })],
@@ -256,7 +280,7 @@ test('"Lainnya" holds one void for every delivery that can be, and never the can
   expect(page.more?.moves).toHaveLength(1);
   expect(page.more?.moves[0]?.move).toMatchObject({
     kind: 'voidReceipt',
-    receipts: [{ id: 'r-2' }, { id: 'r-1' }],
+    receipts: [{ id: 'r-2' }, { id: 'r-1' }, { id: 'r-0' }],
   });
   expect(ids(page).last).toEqual(['cancel']);
 });
@@ -304,4 +328,21 @@ test('what this device cannot read is said in its own section, not in place of t
   expect(block(page, 'costs', 'unread').query).toEqual({ status: 'error', code: 'NOT_ON_DEVICE' });
   // A nota can still be recorded while the list loads.
   expect(block(page, 'bills', 'unread').action?.move.kind).toBe('newBill');
+});
+
+test('goods that came without being ordered are listed apart, and can go back', () => {
+  const page = pageOf(
+    order({
+      unordered: [{ ...lineOf(0, 5), itemId: 'glass', name: 'Tempered glass' }],
+      receipts: [receipt('r-1', { lines: [{ itemId: 'glass', name: 'Tempered glass', qty: 5 }] })],
+    }),
+  );
+  const { rows } = block(page, 'lines', 'rows');
+  expect(rows.map((row) => [row.title, row.warning ?? null, row.count?.text])).toEqual([
+    ['LCD Redmi 9', '4 belum datang', '0 dari 4'],
+    ['Tempered glass', 'Tidak dipesan', '5 pcs'],
+  ]);
+  // The order still waits for all of what it asked for.
+  expect(page.primary?.id).toBe('receive');
+  expect(page.last.map((move) => move.id)).toContain('cancel');
 });

@@ -62,7 +62,7 @@ test('intake asks whether the customer waits and suggests a technician', async (
   await page.goto('/?screen=repair&state=owner');
   await toServisan(page);
   await tap(page, 'repair.board.newIntake');
-  await fill(page, 'repair.intake.customer.name', 'Ester Mandowen');
+  await fill(page, 'repair.intake.customer.name', 'Ester Mandacan');
   await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.device.brandChoice.Samsung');
   await fill(page, 'repair.intake.device.model', 'Galaxy A12');
@@ -78,7 +78,7 @@ test('intake asks whether the customer waits and suggests a technician', async (
   await waiting.scrollIntoViewIfNeeded();
   await waiting.click();
   await expect(page.getByTestId('repair.intake.price.suggested').first()).toContainText(
-    'Disarankan',
+    'servisan aktif',
   );
   await page.getByTestId('repair.intake.price.suggested').first().scrollIntoViewIfNeeded();
   await shoot(page, 'intake-queue');

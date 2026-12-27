@@ -90,7 +90,7 @@ for (const [width, height] of [
     await page.getByText('Maria Kogoya').click();
     await page.getByTestId('repair.desk.ticket.more').click();
     await check(`more-${size}`);
-    await page.getByRole('menuitem', { name: 'Tidak dapat diperbaiki' }).click();
+    await page.getByRole('menuitem', { name: 'Tidak bisa diperbaiki' }).click();
     const submit = page.getByTestId('repair.desk.unrepairable.submit');
     await expect(submit).toBeDisabled();
     await check(`empty-${size}`);
@@ -113,7 +113,7 @@ for (const [width, height] of [
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     await page.getByTestId('nav.attention').click();
-    await page.getByRole('tab', { name: /Tidak dapat diperbaiki/ }).click();
+    await page.getByRole('tab', { name: /Tidak bisa diperbaiki/ }).click();
     await check(`attention-${size}`);
     await page.getByText('Ruben Mandowen').first().click();
     await expect(page.getByTestId('repair.desk.attention.flagged.openTicket')).toBeVisible();

@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { storeConversationId } from '@bolusi/schemas';
+import { CHAT_LEVEL, storeConversationId } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { AiBudgetError } from '../../../src/ai/budget.js';
@@ -93,6 +93,7 @@ const change = (one: object, deviceId = shop.device.deviceId) =>
       { tenantId: shop.tenantId, userId: shop.manager, deviceId },
       { cursor: 0, want: [], changes: [{ ...one, changeId: uuidv7(NOV30) } as never] },
       NOV30,
+      CHAT_LEVEL,
     ),
   );
 
@@ -120,9 +121,11 @@ async function send(
         },
       ],
       card: null,
+      location: null,
       replyTo: null,
       mentions: [],
       announcement: false,
+      forwardOf: null,
       sentAt: NOV30,
     },
     deviceId,

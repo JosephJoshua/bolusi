@@ -12,8 +12,10 @@
 // (no HTTP response) is left to propagate as its native `TypeError`: `classifyFailure` maps a
 // status-less error to `offline`, which is the one sanctioned "you need internet" in the app.
 import type { EnrollRequest, EnrollResponse, EnrollTransportPort } from '@bolusi/core';
+import type { DeviceClaimReq, DeviceRequestRes } from '@bolusi/schemas';
 
 import type { LoginResult } from '../models/enrollment/model.js';
+import { BUNDLE_REQUEST_TIMEOUT_MS, SYNC_REQUEST_TIMEOUT_MS, withDeadline } from './transport.js';
 
 /** A non-2xx control-plane response, carrying the api/00 §7 envelope fields the wizard buckets on. */
 export class EnrollHttpError extends Error {
@@ -49,6 +51,8 @@ export interface EnrollTransportConfig {
   readonly baseUrl: string;
   /** Injected for tests; defaults to the global `fetch`. */
   readonly fetchImpl?: typeof fetch;
+  /** How long one call may take before it counts as offline; injected for tests. */
+  readonly timeoutMs?: number;
 }
 
 /** The `200` body of `POST /v1/auth/login` (api/02-auth §4.2) — includes `tenantName` (this task). */
@@ -96,21 +100,45 @@ async function toEnrollError(response: Response): Promise<EnrollHttpError> {
 }
 
 /**
+ * One POST and its answer, under a deadline: a line that takes the request and never answers fails
+ * like no internet. `read` takes the whole body, so a stalled answer counts too.
+ */
+function poster(config: EnrollTransportConfig) {
+  const doFetch = config.fetchImpl ?? fetch;
+  return <T>(
+    path: string,
+    headers: Readonly<Record<string, string>>,
+    body: unknown,
+    read: (response: Response) => Promise<T>,
+    timeoutMs = SYNC_REQUEST_TIMEOUT_MS,
+  ): Promise<T> =>
+    withDeadline(config.timeoutMs ?? timeoutMs, async (signal) => {
+      const response = await doFetch(`${config.baseUrl}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(body),
+        signal,
+      });
+      if (!response.ok) throw await toEnrollError(response);
+      return read(response);
+    });
+}
+
+/**
  * The `POST /v1/auth/login` transport (api/02-auth §4.2). No auth header — this is the one
  * bearer-exempt route (api/00 §1). Maps `LoginRes` onto the wizard's trimmed `LoginResult`,
  * carrying `tenantName` verbatim (the confirm step renders it; never fabricated — T-19).
  */
 export function createLoginTransport(config: EnrollTransportConfig): LoginTransportPort {
-  const doFetch = config.fetchImpl ?? fetch;
+  const post = poster(config);
   return {
     async login(body: LoginRequestBody): Promise<LoginResult> {
-      const response = await doFetch(`${config.baseUrl}/v1/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ loginIdentifier: body.loginIdentifier, password: body.password }),
-      });
-      if (!response.ok) throw await toEnrollError(response);
-      const res = (await response.json()) as LoginResponseBody;
+      const res = await post(
+        '/v1/auth/login',
+        {},
+        { loginIdentifier: body.loginIdentifier, password: body.password },
+        async (response) => (await response.json()) as LoginResponseBody,
+      );
       return {
         controlSession: res.controlSession,
         tenantId: res.tenantId,
@@ -135,25 +163,17 @@ export function createLoginTransport(config: EnrollTransportConfig): LoginTransp
  * double-registered. Accepts 200/201.
  */
 export function createEnrollTransport(config: EnrollTransportConfig): EnrollTransportPort {
-  const doFetch = config.fetchImpl ?? fetch;
+  const post = poster(config);
   return {
-    async enroll(
-      controlSession: string,
-      idempotencyKey: string,
-      body: EnrollRequest,
-    ): Promise<EnrollResponse> {
-      const response = await doFetch(`${config.baseUrl}/v1/devices/enroll`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${controlSession}`,
-          'Idempotency-Key': idempotencyKey,
-        },
-        body: JSON.stringify(body),
-      });
-      if (!response.ok) throw await toEnrollError(response);
-      return (await response.json()) as EnrollResponse;
-    },
+    enroll: (controlSession, idempotencyKey, body) =>
+      post(
+        '/v1/devices/enroll',
+        { Authorization: `Bearer ${controlSession}`, 'Idempotency-Key': idempotencyKey },
+        body,
+        async (response) => (await response.json()) as EnrollResponse,
+        // The answer carries the whole bundle.
+        BUNDLE_REQUEST_TIMEOUT_MS,
+      ),
   };
 }
 
@@ -180,7 +200,7 @@ export class DeviceRequestWaiting extends Error {
 export function createDeviceRequestTransport(
   config: EnrollTransportConfig & { readonly tenantId: string },
 ): EnrollTransportPort {
-  const doFetch = config.fetchImpl ?? fetch;
+  const post = poster(config);
   return {
     async enroll(
       controlSession: string,
@@ -188,37 +208,45 @@ export function createDeviceRequestTransport(
       body: EnrollRequest,
     ): Promise<EnrollResponse> {
       if (controlSession !== '') {
-        const asked = await doFetch(`${config.baseUrl}/v1/devices/requests`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${controlSession}`,
-            'Idempotency-Key': idempotencyKey,
-          },
-          body: JSON.stringify({
+        await post(
+          '/v1/devices/requests',
+          { Authorization: `Bearer ${controlSession}`, 'Idempotency-Key': idempotencyKey },
+          {
             deviceId: body.deviceId,
             devicePublicKeyB64: body.devicePublicKeyB64,
             storeId: body.storeId,
             deviceName: body.deviceName,
             platform: body.platform,
             appVersion: body.appVersion,
-          }),
-        });
-        if (!asked.ok) throw await toEnrollError(asked);
+          },
+          () => Promise.resolve(),
+        );
       }
-      const claimed = await doFetch(`${config.baseUrl}/v1/auth/claim`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tenantId: config.tenantId,
-          deviceId: body.deviceId,
-          key: idempotencyKey,
-        }),
-      });
-      if (!claimed.ok) throw await toEnrollError(claimed);
-      if (claimed.status === 201) return (await claimed.json()) as EnrollResponse;
-      const waiting = (await claimed.json()) as { readonly status: 'pending' | 'refused' };
-      throw new DeviceRequestWaiting(waiting.status === 'refused' ? 'refused' : 'pending');
+      const claimed = await post(
+        '/v1/auth/claim',
+        {},
+        { tenantId: config.tenantId, deviceId: body.deviceId, key: idempotencyKey },
+        async (response) =>
+          response.status === 201
+            ? { registration: (await response.json()) as EnrollResponse }
+            : { waiting: (await response.json()) as DeviceRequestRes },
+        BUNDLE_REQUEST_TIMEOUT_MS,
+      );
+      if (claimed.registration !== undefined) return claimed.registration;
+      throw new DeviceRequestWaiting(claimed.waiting.status === 'refused' ? 'refused' : 'pending');
     },
+    withdraw: (key, deviceId) =>
+      withdrawDeviceRequest(config, { tenantId: config.tenantId, deviceId, key }),
   };
+}
+
+/**
+ * Take back a browser request (`POST /v1/auth/claim/withdraw`) with the secret it was asked with,
+ * so no owner is asked about a browser nobody waits for.
+ */
+export async function withdrawDeviceRequest(
+  config: EnrollTransportConfig,
+  request: DeviceClaimReq,
+): Promise<void> {
+  await poster(config)('/v1/auth/claim/withdraw', {}, request, () => Promise.resolve());
 }

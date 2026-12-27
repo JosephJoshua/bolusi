@@ -327,6 +327,18 @@ const STEPS: Steps<TwinStore> = {
     await run(w, 'counter', 'takeDeviceBack', { ticketId, price: 65_000 });
     return { ticketId, ticketNumber };
   },
+  'the outside repair paid': async (w) => {
+    const { rows } = await w.repair('counter').query('outsideJobs', { ticketId: null });
+    const job = rows.find((row) => (row as { deviceModel: string }).deviceModel === 'Uji 96')!;
+    const paid = await w.money('counter').run('moveCash', {
+      kind: 'expense',
+      amount: 5_000,
+      reason: 'Servis luar',
+      receipt: w.receipt(),
+      outsideJob: (job as { id: string }).id,
+    });
+    return paid as { entryId: string };
+  },
   'one lost': async (w) => {
     const { ticketId, ticketNumber } = await take(w, {
       device: { ...PHONE, model: 'Uji 90', imei: null },
@@ -488,6 +500,11 @@ const WATCHED: Readonly<Record<string, Read>> = {
     input: () => ({ ticketId: null }),
     rows: (row) => row['deviceModel'] === 'Uji 96',
   },
+  outsidePayments: {
+    of,
+    query: 'outsidePayments',
+    input: (_, s) => ({ entryIds: [s['the outside repair paid']?.entryId ?? []].flat() }),
+  },
   printSettings: { of, query: 'printSettings' },
   uncollectedDays: { of, query: 'uncollectedDays' },
   lateDays: { of, query: 'lateDays' },
@@ -575,13 +592,14 @@ async function level<W extends TwinStore>(w: W): Promise<W> {
   return levelled(w);
 }
 
-/** Reads that answer the same whatever is done in the store; `storeJobs` is another store's doing. */
+/** Reads that answer the same whatever is done in the store; `storeJobs` and `takenStoreJobs` are another store’s doing. */
 const UNMOVED = [
   'searchDeviceModels',
   'findDeviceModel',
   'intakeHints',
   'nextTicketCounter',
   'storeJobs',
+  'takenStoreJobs',
 ];
 
 let real: Readonly<Record<string, Shown>>;

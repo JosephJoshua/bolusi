@@ -27,8 +27,8 @@ import { assembleChunks, isAllowedMime, magicBytesMatch } from '../media/assembl
 import { mediaStorageKey, streamToBytes, type BlobStore } from '../media/blob-store.js';
 import { MEDIA_CHUNK_RATE_PER_MINUTE, mediaBlobStore } from '../media/config.js';
 import { renderMediaError } from '../media/errors.js';
-import { chatMediaReadable } from '../chat/service.js';
-import { mayReadMedia } from '../media/reads.js';
+import { chatMediaArrived, chatMediaReadable } from '../chat/service.js';
+import { mayReadMedia, sentToStore } from '../media/reads.js';
 import { deviceReadSet, personalDeviceReadSet, personExtraReadSet } from '../sync/read-set.js';
 import { sweepAbandonedUploads } from '../media/sweep.js';
 import {
@@ -110,17 +110,13 @@ function mediaRateLimit(
   };
 }
 
-interface CompleteOutcome {
-  kind:
-    | 'not_found'
-    | 'already'
-    | 'chunks_missing'
-    | 'hash_mismatch'
-    | 'mime_mismatch'
-    | 'storage_error'
-    | 'ok';
-  missing?: number[];
-}
+type CompleteOutcome =
+  | {
+      kind: 'not_found' | 'already' | 'hash_mismatch' | 'mime_mismatch' | 'storage_error';
+    }
+  | { kind: 'chunks_missing'; missing: number[] }
+  /** `chatDevices`: those to wake, which hold a chat with a message that waited for the file. */
+  | { kind: 'ok'; chatDevices: string[] };
 
 export function createMediaRouter(deps: ServerDeps) {
   const blobStore: BlobStore = mediaBlobStore();
@@ -214,9 +210,25 @@ export function createMediaRouter(deps: ServerDeps) {
     token: string | undefined,
     media: ReadMedia,
   ): Promise<'device' | 'person' | null> => {
-    // Another store's photo only for a person visiting it, as they read it there; it is the
-    // person's read, not the device's.
     if (media.storeId !== null && media.storeId !== device.storeId) {
+      // Another store's photo comes with a change that store sent here too (broken pieces of a
+      // Kiriman, reported to the store that sent it).
+      if (device.storeId !== null) {
+        const from = { ...media, storeId: media.storeId };
+        const here = { storeId: device.storeId };
+        const { held, extra } = await readerReadSet(db, device, token);
+        if (await sentToStore(db, deps.readScope, from, { ...here, readSet: held }))
+          return 'device';
+        const all = [...held, ...extra];
+        if (
+          extra.length > 0 &&
+          (await sentToStore(db, deps.readScope, from, { ...here, readSet: all }))
+        ) {
+          return 'person';
+        }
+      }
+      // Otherwise only for a person visiting that store, as they read it there; it is the person's
+      // read, not the device's.
       const visitReads = await visitorReadSet(db, device, token, media.storeId);
       if (visitReads.length === 0) return null;
       const may = await mayReadMedia(db, deps.readScope, media, { ...device, readSet: visitReads });
@@ -298,7 +310,7 @@ export function createMediaRouter(deps: ServerDeps) {
 
           // Media-code semantic checks (NOT VALIDATION_FAILED): allowlist + size cap (api/03 §3.1).
           if (!isAllowedMime(body.mime)) return renderMediaError(c, 'MIME_UNSUPPORTED');
-          // A clip is only ever a `video` item, a voice note an `audio` item and a PDF a `document`
+          // A clip is only ever a `video` item, a voice note an `audio` item and a file a `document`
           // item, and none of those types holds anything else.
           const video = isVideoMime(body.mime);
           const audio = isAudioMime(body.mime);
@@ -348,10 +360,10 @@ export function createMediaRouter(deps: ServerDeps) {
               // mismatch/immutable leak.
               if (existing.deviceId !== device.deviceId)
                 return renderMediaError(c, 'MEDIA_NOT_FOUND');
-              // Completed media is immutable, always (api/03 §3.1).
-              if (existing.status === 'complete') return renderMediaError(c, 'MEDIA_IMMUTABLE');
-              // Receiving + same device: byte-identical body → idempotent 200 (crash-resume);
-              // any differing field → 409 INIT_MISMATCH.
+              // Same device: byte-identical body → idempotent 200 (crash-resume), which for a
+              // finished upload says `complete`: the uploader whose last reply was lost learns that
+              // its photo arrived without needing to read it back. Any differing field → 409:
+              // completed media is immutable, always (api/03 §3.1).
               const identical =
                 Number(existing.byteSize) === body.sizeBytes &&
                 existing.sha256 === body.sha256 &&
@@ -360,7 +372,12 @@ export function createMediaRouter(deps: ServerDeps) {
                 Number(existing.capturedAt) === body.metadata.capturedAt &&
                 existing.capturedByUserId === body.metadata.userId &&
                 locationEqual(existing.location, body.metadata.location);
-              if (!identical) return renderMediaError(c, 'INIT_MISMATCH');
+              if (!identical) {
+                return renderMediaError(
+                  c,
+                  existing.status === 'complete' ? 'MEDIA_IMMUTABLE' : 'INIT_MISMATCH',
+                );
+              }
               return c.json({
                 chunkSize: MEDIA_CHUNK_SIZE,
                 totalChunks: existing.chunksTotal,
@@ -618,7 +635,15 @@ export function createMediaRouter(deps: ServerDeps) {
               .where('id', '=', id)
               .execute();
             await purgeChunks();
-            return { kind: 'ok' };
+            // With the file, never after it: a server stopped in between would leave the message
+            // waiting on every device, since a file already here is not completed again.
+            const chatDevices = await chatMediaArrived(
+              db,
+              device.tenantId,
+              { id, deviceId: device.deviceId },
+              deps.now(),
+            );
+            return { kind: 'ok', chatDevices };
           });
 
           switch (outcome.kind) {
@@ -626,7 +651,7 @@ export function createMediaRouter(deps: ServerDeps) {
               return renderMediaError(c, 'MEDIA_NOT_FOUND');
             case 'chunks_missing':
               return renderMediaError(c, 'CHUNKS_MISSING', {
-                missingChunks: outcome.missing ?? [],
+                missingChunks: outcome.missing,
               });
             case 'hash_mismatch':
               return renderMediaError(c, 'HASH_MISMATCH');
@@ -641,6 +666,12 @@ export function createMediaRouter(deps: ServerDeps) {
               deps.handoverPhotoCheck?.(device.tenantId);
               // Or one sent in Chat (ai/chat-photos.ts).
               deps.describeChatPhotos?.(device.tenantId);
+              // The people who read that message fetch it now, and its sender sees that it arrived.
+              if (outcome.chatDevices.length > 0) {
+                deps.pokeHub.publish([
+                  { tenantId: device.tenantId, storeId: null, deviceIds: outcome.chatDevices },
+                ]);
+              }
               return c.json({ status: 'complete' as const });
             case 'already':
               return c.json({ status: 'complete' as const });

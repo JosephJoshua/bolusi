@@ -249,13 +249,8 @@ export class WebPushSender {
         return { ...base, status: 'error', error: DEVICE_NOT_REGISTERED };
       }
       return { ...base, status: 'error', error: `HTTP ${String(status)}` };
-    } catch (error) {
-      return {
-        ...base,
-        status: 'error',
-        error: 'Unreachable',
-        message: error instanceof Error ? error.message : String(error),
-      };
+    } catch {
+      return { ...base, status: 'error', error: 'Unreachable' };
     }
   }
 }

@@ -2,6 +2,7 @@
 // setting that fills it, and someone who cannot change them sees none.
 import {
   AttentionList,
+  OpeningKitScreen,
   RepairRuntimeProvider,
   StoreBasicsList,
 } from '@bolusi/modules/repair/screens';
@@ -58,24 +59,24 @@ describe('the store basics list', () => {
 describe('"Siapkan toko" on Perlu dicek', () => {
   const STEPS = ['items', 'resellerPrices', 'cash', 'oldDebts', 'logo'] as const;
 
+  const withStock = (harness: RepairHarness, userId: string) => ({
+    ...repairRuntimeFor(harness, userId),
+    inventory: createInventoryRuntime({
+      runtime: harness.runtime,
+      db: harness.db,
+      invalidation: harness.engine.invalidation,
+      identity: {
+        tenantId: harness.tenantId,
+        storeId: harness.storeId,
+        deviceId: harness.deviceId,
+        userId,
+      },
+      pickSpreadsheet: () => Promise.resolve(null),
+    }),
+  });
   function attention(harness: RepairHarness, userId: string, now: () => number) {
     return render(
-      <RepairRuntimeProvider
-        runtime={{
-          ...repairRuntimeFor(harness, userId),
-          inventory: createInventoryRuntime({
-            runtime: harness.runtime,
-            db: harness.db,
-            invalidation: harness.engine.invalidation,
-            identity: {
-              tenantId: harness.tenantId,
-              storeId: harness.storeId,
-              deviceId: harness.deviceId,
-              userId,
-            },
-          }),
-        }}
-      >
+      <RepairRuntimeProvider runtime={withStock(harness, userId)}>
         <AttentionList
           chrome={{ syncChip: null, avatar: null }}
           now={now}
@@ -166,6 +167,30 @@ describe('"Siapkan toko" on Perlu dicek', () => {
     const later = attention(h, h.ownerId, now);
     await settle();
     expect(later.query('attention.setup')).toBeNull();
+  });
+
+  test('"Tidak ada" ticks the old debts off for the store, and taking it back asks again', async () => {
+    h = await openRepairScreenHarness(96);
+    const screen = attention(h, h.ownerId, () => h!.now());
+    await settle();
+    expect(await listed(screen)).toContain('oldDebts');
+    const kit = render(
+      <RepairRuntimeProvider runtime={withStock(h, h.ownerId)}>
+        <OpeningKitScreen chrome={{ syncChip: null, avatar: null }} onClose={vi.fn()} />
+      </RepairRuntimeProvider>,
+    );
+    await settle();
+    await press(kit, 'repair.opening.answerNone');
+    await settle();
+    expect(kit.query('repair.opening.answered')).not.toBeNull();
+    expect(await listed(screen)).not.toContain('oldDebts');
+
+    await press(kit, 'repair.opening.answerChange');
+    await settle();
+    expect(kit.query('repair.opening.answerNone')).not.toBeNull();
+    expect(await listed(screen)).toContain('oldDebts');
+    // Whoever may not write those debts down may not say there are none.
+    await expect(h.sales('answerOpening', { none: true }, h.managerId)).rejects.toThrow();
   });
 
   test('is the owner’s alone', async () => {

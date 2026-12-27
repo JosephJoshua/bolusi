@@ -63,9 +63,7 @@ export interface AssistantDays {
   readonly points: readonly DayPoint[];
   /** A line over a long period, columns over a short one. */
   readonly kind: 'area' | 'columns';
-  /** Short axis amounts: "1,2 jt", "12". */
-  readonly tick: (value: number) => string;
-  /** A count, whose axis steps stay whole. */
+  /** A count, whose axis steps stay whole; otherwise the axis says rupiah. */
   readonly whole: boolean;
   /** "Tertinggi Rp 1.305.000 (27 Nov)", said over the chart and read out for it. */
   readonly peak: string;
@@ -179,13 +177,39 @@ function dayColumns(result: MeasureRes): AssistantDays | null {
     }),
     kind: days.length > ASSISTANT_COLUMNS_MAX ? 'area' : 'columns',
     whole: result.unit !== 'rupiah',
-    tick: result.unit === 'rupiah' ? formatShortAmount : (value) => formatNumber(value),
-    peak: t('auth.assistant.peak', { amount: amount(result.unit, peak), day: shortDay(peakDay) }),
+    // Days that all stand at nothing have no highest.
+    peak:
+      peak === 0
+        ? t('auth.assistant.flat', { amount: amount(result.unit, 0) })
+        : t('auth.assistant.peak', { amount: amount(result.unit, peak), day: shortDay(peakDay) }),
     resting: {
-      title: t('auth.assistant.peakDay', { day: dayName(peakDay) }),
+      title:
+        peak === 0
+          ? t('auth.assistant.flatDays')
+          : t('auth.assistant.peakDay', { day: dayName(peakDay) }),
       value: amount(result.unit, peak),
     },
   };
+}
+
+/** Short axis amounts of a day chart: "1,2 jt", "12". */
+export function axisTick(whole: boolean): (value: number) => string {
+  return whole ? (value) => formatNumber(value) : formatShortAmount;
+}
+
+const REST_NAMES = {
+  item: 'auth.assistant.row.rest.item',
+  brand: 'auth.assistant.row.rest.brand',
+  supplier: 'auth.assistant.row.rest.supplier',
+} as const;
+
+/** A row's name: its own, or this app's words for a row of none and for the folded tail. */
+function rowName(by: MeasureRes['by'], row: MeasureRes['rows'][number]): string {
+  if (row.key === '' && by === 'technician') return t('auth.assistant.row.noTechnician');
+  if (row.key === '' && by === 'brand') return t('auth.assistant.row.noBrand');
+  return row.folded !== undefined && (by === 'item' || by === 'brand' || by === 'supplier')
+    ? t(REST_NAMES[by], { count: formatNumber(row.folded) })
+    : row.label;
 }
 
 export function assistantFigure(result: MeasureRes, index: number): AssistantFigure {
@@ -228,7 +252,7 @@ export function assistantFigure(result: MeasureRes, index: number): AssistantFig
                 ? shortDay(row.key)
                 : result.by === 'day'
                   ? dayName(row.key)
-                  : row.label,
+                  : rowName(result.by, row),
             value: amount(result.unit, row.value),
             quiet: row.key === AI_REST_ROW_KEY || (days !== null && row.value === 0),
             share:

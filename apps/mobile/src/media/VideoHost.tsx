@@ -10,7 +10,7 @@ import type {
   VideoMediaRef,
   VideoPlayback,
 } from '@bolusi/modules/screen-kit';
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { CaptureIdentity } from '@bolusi/device/media/capture';
 import type { MediaClient } from '@bolusi/device/media/client';
@@ -29,7 +29,11 @@ export interface VideoPlatform {
   /** Camera and microphone, both: a clip of the customer speaking needs the sound. */
   ensurePermission(): Promise<boolean>;
   /** The live viewfinder; `publish` gets the recorder once the camera is ready, null when gone. */
-  renderPreview(publish: (recorder: VideoRecorderPort | null) => void): ReactNode;
+  renderPreview(
+    publish: (recorder: VideoRecorderPort | null) => void,
+    /** The camera would not open. */
+    failed: () => void,
+  ): ReactNode;
   /** A player for a decrypted clip, with its own controls. */
   renderPlayer(uri: string): ReactNode;
   /** Deletes a recorded clip nobody kept (backed out while it saved): it is unencrypted. */
@@ -71,9 +75,12 @@ export function useVideoHost(deps: VideoHostDeps): VideoHost {
   const [hint, setHint] = useState('');
   const [maxMs, setMaxMs] = useState(0);
   const [review, setReview] = useState<{ uri: string; video: CapturedVideo } | null>(null);
-  const [playing, setPlayingState] = useState<{ ref: VideoMediaRef; done: () => void } | null>(
-    null,
-  );
+  const [playing, setPlayingState] = useState<{
+    ref: VideoMediaRef;
+    done: () => void;
+    /** Who is watching: the clip closes when anyone else signs in. */
+    userId: string | null;
+  } | null>(null);
   // Read through a ref by the callbacks, so they stay the same functions for the runtime they are
   // bound into (a new one would rebuild the session's screens).
   const playingRef = useRef(playing);
@@ -84,6 +91,16 @@ export function useVideoHost(deps: VideoHostDeps): VideoHost {
   const recorderRef = useRef<VideoRecorderPort | null>(null);
   const mediaRef = useRef<MediaClient | null>(deps.media);
   mediaRef.current = deps.media;
+
+  const watcher = playing?.userId ?? null;
+  const signedIn = deps.identity?.userId ?? null;
+  const othersClip = playing !== null && watcher !== signedIn;
+  useEffect(() => {
+    if (!othersClip || signedIn === null) return;
+    playingRef.current?.done();
+    setPlaying(null);
+    setState(null);
+  }, [othersClip, signedIn, setPlaying]);
 
   const pending = usePendingCapture<CapturedVideo>(deps.identity, () => {
     setState(null);
@@ -144,6 +161,17 @@ export function useVideoHost(deps: VideoHostDeps): VideoHost {
     }
   }, []);
 
+  /** Loads the clip being watched; one closed before it was ready stays closed. */
+  const show = useCallback(
+    (ref: VideoMediaRef): void => {
+      setState({ kind: 'loading' });
+      void load(ref).then((loaded) => {
+        if (playingRef.current?.ref === ref) setState(loaded);
+      });
+    },
+    [load],
+  );
+
   const playVideo = useCallback<VideoPlayback>(
     (ref: VideoMediaRef, request: CaptureRequest) => {
       if (deps.platform === null) return Promise.reject(new Error('no video player'));
@@ -152,12 +180,11 @@ export function useVideoHost(deps: VideoHostDeps): VideoHost {
       }
       return new Promise<void>((resolve) => {
         setTitle(request.title);
-        setPlaying({ ref, done: resolve });
-        setState({ kind: 'loading' });
-        void load(ref).then(setState);
+        setPlaying({ ref, done: resolve, userId: actingIdentity()?.userId ?? null });
+        show(ref);
       });
     },
-    [deps.platform, isOpen, setPlaying, load],
+    [deps.platform, isOpen, setPlaying, show, actingIdentity],
   );
 
   const publishRecorder = useCallback((recorder: VideoRecorderPort | null): void => {
@@ -171,6 +198,11 @@ export function useVideoHost(deps: VideoHostDeps): VideoHost {
       return current;
     });
   }, []);
+
+  const cameraFailed = useCallback((): void => {
+    recorderRef.current = null;
+    if (isOpen()) setState({ kind: 'failed', code: errorCodeOrUnexpected(null) });
+  }, [isOpen]);
 
   const onStart = useCallback((): void => {
     const media = mediaRef.current;
@@ -215,6 +247,7 @@ export function useVideoHost(deps: VideoHostDeps): VideoHost {
   const surface = useMemo<VideoSurface | null>(() => {
     if (state === null || deps.platform === null) return null;
     const platform = deps.platform;
+    if (othersClip) return null;
     if (playing !== null) {
       const close = (): void => {
         setPlaying(null);
@@ -232,8 +265,7 @@ export function useVideoHost(deps: VideoHostDeps): VideoHost {
         onRetake: () => undefined,
         onUse: close,
         onRetry: () => {
-          setState({ kind: 'loading' });
-          void load(playing.ref).then(setState);
+          show(playing.ref);
         },
         onBack: close,
       };
@@ -246,7 +278,7 @@ export function useVideoHost(deps: VideoHostDeps): VideoHost {
       view:
         state.kind === 'review'
           ? platform.renderPlayer(state.uri)
-          : platform.renderPreview(publishRecorder),
+          : platform.renderPreview(publishRecorder, cameraFailed),
       maxMs,
       onStart,
       onStop: () => recorderRef.current?.stop(),
@@ -266,16 +298,18 @@ export function useVideoHost(deps: VideoHostDeps): VideoHost {
     state,
     deps.platform,
     playing,
+    othersClip,
     stranded,
     title,
     hint,
     maxMs,
     publishRecorder,
+    cameraFailed,
     onStart,
     enterReady,
     settle,
     review,
-    load,
+    show,
     setPlaying,
   ]);
 

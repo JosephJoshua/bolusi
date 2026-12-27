@@ -85,7 +85,8 @@ export const expoPrintPlatform: PrintPlatform = {
     if (named.exists) named.delete();
     await written.move(named);
     await Sharing.shareAsync(named.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
-    return 'done';
+    // The share sheet answers the same whether the PDF was sent or the sheet closed.
+    return 'unconfirmed';
   },
   readBase64: (uri) => new File(uri).base64(),
 };

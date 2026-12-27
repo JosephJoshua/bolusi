@@ -51,6 +51,7 @@ export interface ExpoSenderOptions {
   /** Structured log sink (push failures are logged, never surfaced as sync errors — api/04-push §6). */
   readonly logger?: (event: SenderLogEvent) => void;
   readonly maxAttempts?: number;
+  readonly now?: () => number;
 }
 
 /** The Expo wire message (api/04-push §4/§7): our internal `deviceId` is stripped. */
@@ -60,13 +61,49 @@ interface ExpoWireMessage {
   readonly title?: string;
   readonly body?: string;
   readonly channelId?: string;
+  /** Android only delivers `high` at once to a sleeping phone. */
+  readonly priority?: 'high';
+  readonly sound?: string;
+  readonly badge?: number;
+  readonly tag?: string;
+  readonly collapseId?: string;
+  readonly threadId?: string;
+  readonly categoryId?: string;
+  readonly ttl?: number;
 }
 
-function toWire(m: OutgoingPush): ExpoWireMessage {
-  const base = { to: m.to, data: m.push.data };
-  return 'title' in m.push
-    ? { ...base, title: m.push.title, body: m.push.body, channelId: m.push.channelId }
-    : base;
+/**
+ * How long a chat message's words wait at Google or Apple for a phone that is off or has no internet,
+ * in seconds. Nothing takes them back from there, so also a phone blocked meanwhile shows them.
+ */
+export const WORDS_TTL_S = 4 * 60 * 60;
+/** Taking a notification away tells nothing, and may wait for a phone that was off for a day. */
+const CLEAR_TTL_S = 24 * 60 * 60;
+/** Words go out only this soon after the server read who may see them; later the push has none. */
+export const WORDS_FRESH_MS = 30_000;
+
+function toWire(m: OutgoingPush, late: boolean): ExpoWireMessage {
+  const push = late ? (m.retry ?? m.push) : m.push;
+  const base = { to: m.to, data: push.data };
+  // For the app alone. Buttons come at once, or the person has long seen what they go under.
+  if (push.data.category === 'chatWake') {
+    return { ...base, priority: 'high', ttl: push.data.want === 'actions' ? 60 : CLEAR_TTL_S };
+  }
+  if (!('title' in push)) return base;
+  const { show } = m;
+  const sound = show === undefined ? 'default' : show.sound;
+  return {
+    ...base,
+    title: push.title,
+    body: push.body,
+    channelId: show?.channelId ?? push.channelId,
+    ...(sound === null ? {} : { sound }),
+    ...(show?.urgent === true ? { priority: 'high' as const } : {}),
+    ...(show?.badge === undefined ? {} : { badge: show.badge }),
+    ...(show?.tag === undefined ? {} : { tag: show.tag, collapseId: show.tag, threadId: show.tag }),
+    ...(show?.actions === undefined ? {} : { categoryId: show.actions }),
+    ...(m.retry === undefined || late ? {} : { ttl: WORDS_TTL_S }),
+  };
 }
 
 function chunk<T>(items: readonly T[], size: number): T[][] {
@@ -78,7 +115,6 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
 interface ExpoTicket {
   status?: unknown;
   id?: unknown;
-  message?: unknown;
   details?: { error?: unknown };
 }
 
@@ -88,6 +124,7 @@ export class ExpoPushSender implements PushPort {
   readonly #onInvalidCredentials: ((event: { deviceId: string }) => void) | undefined;
   readonly #logger: ((event: SenderLogEvent) => void) | undefined;
   readonly #maxAttempts: number;
+  readonly #now: () => number;
 
   constructor(options: ExpoSenderOptions) {
     this.#transport = options.transport;
@@ -95,19 +132,22 @@ export class ExpoPushSender implements PushPort {
     this.#onInvalidCredentials = options.onInvalidCredentials;
     this.#logger = options.logger;
     this.#maxAttempts = options.maxAttempts ?? MAX_SEND_ATTEMPTS;
+    this.#now = options.now ?? Date.now;
   }
 
   async send(messages: readonly OutgoingPush[]): Promise<readonly PushTicket[]> {
     const tickets: PushTicket[] = [];
+    const startedAt = this.#now();
     for (const batch of chunk(messages, EXPO_MAX_BATCH)) {
-      tickets.push(...(await this.#sendBatch(batch)));
+      tickets.push(...(await this.#sendBatch(batch, startedAt)));
     }
     return tickets;
   }
 
-  async #sendBatch(batch: readonly OutgoingPush[]): Promise<PushTicket[]> {
-    const wire = batch.map(toWire);
+  async #sendBatch(batch: readonly OutgoingPush[], startedAt: number): Promise<PushTicket[]> {
     for (let attempt = 0; attempt < this.#maxAttempts; attempt += 1) {
+      const late = attempt > 0 || this.#now() - startedAt > WORDS_FRESH_MS;
+      const wire = batch.map((m) => toWire(m, late));
       const data = await this.#tryPost(wire);
       if (data !== null) return this.#mapTickets(batch, data);
       if (attempt < this.#maxAttempts - 1) {
@@ -176,7 +216,6 @@ export class ExpoPushSender implements PushPort {
         token: m.to,
         status: 'error',
         error,
-        ...(typeof t.message === 'string' ? { message: t.message } : {}),
       };
     });
   }

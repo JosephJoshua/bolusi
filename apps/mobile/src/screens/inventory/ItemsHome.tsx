@@ -6,6 +6,7 @@
  * open it publishes its back to the shell, so hardware back closes it and the tabs step aside.
  */
 import type { RecordOpener } from '@bolusi/modules/screen-kit';
+import { Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
 import {
   InventoryRuntimeProvider,
   OpnameSurface,
@@ -26,6 +27,7 @@ import type { PartFilter } from '@bolusi/modules/inventory';
 import type { BelanjaTab, OrderDraft } from '@bolusi/modules/purchasing';
 import {
   usePlaceOpen,
+  useReturnToOpener,
   type DiscardGuard,
   type DocumentPrinter,
   type PlaceOpen,
@@ -58,6 +60,8 @@ export type ItemsOpenTarget =
       readonly supplierId?: string | undefined;
       /** One return to a supplier (an item's stock history). */
       readonly returnId?: string | undefined;
+      /** One supplier's parts ready to claim, by `ClaimGroup.key` (Perlu dicek). */
+      readonly claimsOf?: string | undefined;
       /** One supplier's bill (a card in the chat). */
       readonly billId?: string | undefined;
     }
@@ -69,6 +73,19 @@ export type ItemsOpenTarget =
       /** What another store asked for (Tanya AI). */
       readonly requestId?: string | undefined;
     };
+
+/** An ask of the Barang place; `within`: from one of its own pages, to go back to. */
+export type ItemsOpen = PlaceOpen<ItemsOpenTarget> & { readonly within?: boolean };
+
+/** Whether the ask opens one record's page; anything else shows a list, which stays. */
+const opensPage = (target: ItemsOpenTarget): boolean =>
+  'part' in target ||
+  [
+    target.section === 'orders' && (target.orderId ?? target.supplierId),
+    target.section === 'orders' && (target.returnId ?? target.claimsOf ?? target.billId),
+    target.section === 'opname' && typeof target.show === 'object' && target.show.opnameId,
+    target.section === 'transfers' && (target.transferId ?? target.requestId),
+  ].some((id) => typeof id === 'string');
 
 export interface ItemsHomeProps {
   readonly inventory: InventoryRuntime;
@@ -86,7 +103,11 @@ export interface ItemsHomeProps {
   /** Published while a section has something open; null on its list. */
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
   /** Another place asks to show something here; a new nonce is a new ask. */
-  readonly open?: PlaceOpen<ItemsOpenTarget> | null | undefined;
+  readonly open?: ItemsOpen | null | undefined;
+  /** Back from a record such an ask opened: to the place that asked, if one did. */
+  readonly onReturn?: (() => void) | undefined;
+  /** Stock other stores asked this one for and wait on, counted on Kiriman. */
+  readonly requestsAsked?: number | undefined;
   /** The sections the place map shows here, Stok first. */
   readonly sections: readonly Section[];
 }
@@ -101,7 +122,9 @@ export function ItemsHome({
   onOpenSyncStatus,
   onRegisterSurfaceNav,
   open = null,
+  onReturn,
   openRecord,
+  requestsAsked = 0,
   sections: shown,
 }: ItemsHomeProps): React.JSX.Element {
   const buys = shown.includes('orders');
@@ -158,7 +181,11 @@ export function ItemsHome({
   }, []);
 
   // An ask turns to its section and hands the section what to show.
-  usePlaceOpen(open, (target) => setPicked(target.section));
+  const openedFrom = useRef<Section | null>(null);
+  usePlaceOpen(open, (target) => {
+    openedFrom.current = open?.within === true ? section : null;
+    setPicked(target.section);
+  });
   const showStock = useMemo(
     () =>
       open !== null && open.target.section === 'stock'
@@ -205,6 +232,13 @@ export function ItemsHome({
         : null,
     [open],
   );
+  const showClaims = useMemo(
+    () =>
+      open !== null && open.target.section === 'orders' && open.target.claimsOf !== undefined
+        ? { nonce: open.nonce, target: open.target.claimsOf }
+        : null,
+    [open],
+  );
   const showBill = useMemo(
     () =>
       open !== null && open.target.section === 'orders' && open.target.billId !== undefined
@@ -247,6 +281,16 @@ export function ItemsHome({
   );
 
   const step = steps[section];
+  useReturnToOpener(
+    open === null ? null : { nonce: open.nonce, page: opensPage(open.target) },
+    step,
+    () => {
+      const from = openedFrom.current;
+      openedFrom.current = null;
+      if (from === null) onReturn?.();
+      else setPicked(from);
+    },
+  );
   useEffect(() => {
     if (step === null) {
       onRegisterSurfaceNav?.(null);
@@ -270,7 +314,15 @@ export function ItemsHome({
   const options = [
     { value: 'stock' as const, label: ti('inventory.place.stock') },
     ...(buys ? [{ value: 'orders' as const, label: tp('purchasing.list.title') }] : []),
-    ...(moves ? [{ value: 'transfers' as const, label: ti('inventory.transfer.section') }] : []),
+    ...(moves
+      ? [
+          {
+            value: 'transfers' as const,
+            label: ti('inventory.transfer.section'),
+            ...(requestsAsked > 0 ? { count: requestsAsked } : {}),
+          },
+        ]
+      : []),
     ...(counts ? [{ value: 'opname' as const, label: ti('inventory.opname.section') }] : []),
   ];
   const sections =
@@ -299,9 +351,10 @@ export function ItemsHome({
 
   return (
     <InventoryRuntimeProvider runtime={inventory}>
-      <View style={section === 'stock' ? styles.fill : styles.hidden}>
+      <Shown when={section === 'stock'}>
         <SalesRuntimeProvider runtime={sales}>
           <PartsSurface
+            purchasing={buys ? (purchasing ?? null) : null}
             chrome={chrome}
             place={place}
             onRegisterPlaceStep={registerStockStep}
@@ -312,10 +365,10 @@ export function ItemsHome({
             onOrderLow={buys && purchasing !== undefined ? orderLow : undefined}
           />
         </SalesRuntimeProvider>
-      </View>
+      </Shown>
       {buys && purchasing !== undefined ? (
         <PurchasingRuntimeProvider runtime={purchasing}>
-          <View style={section === 'orders' ? styles.fill : styles.hidden}>
+          <Shown when={section === 'orders'}>
             <PurchasingSurface
               chrome={chrome}
               place={place}
@@ -326,15 +379,16 @@ export function ItemsHome({
               showNewOrder={showNewOrder}
               showSupplier={showSupplier}
               showReturn={showReturn}
+              showClaims={showClaims}
               showBill={showBill}
               showRestock={restock}
               openRecord={openRecord}
             />
-          </View>
+          </Shown>
         </PurchasingRuntimeProvider>
       ) : null}
       {moves ? (
-        <View style={section === 'transfers' ? styles.fill : styles.hidden}>
+        <Shown when={section === 'transfers'}>
           <TransfersSurface
             chrome={chrome}
             showTransfer={showTransfer}
@@ -344,10 +398,10 @@ export function ItemsHome({
             onRegisterPlaceStep={registerTransfersStep}
             onRegisterDiscardGuard={registerTransfersGuard}
           />
-        </View>
+        </Shown>
       ) : null}
       {counts ? (
-        <View style={section === 'opname' ? styles.fill : styles.hidden}>
+        <Shown when={section === 'opname'}>
           <OpnameSurface
             chrome={chrome}
             place={place}
@@ -356,14 +410,12 @@ export function ItemsHome({
             onRegisterDiscardGuard={registerOpnameGuard}
             show={showOpname}
           />
-        </View>
+        </Shown>
       ) : null}
     </InventoryRuntimeProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  hidden: { display: 'none' },
   sections: { marginBottom: space.md },
 });

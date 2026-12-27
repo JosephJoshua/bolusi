@@ -15,14 +15,14 @@
  * caller has to remember to.
  *
  * Rendered as a plain absolute overlay rather than RN `Modal`: the owner mounts it, so there is no
- * second, invisible view hierarchy to reason about. Android hardware-back → cancel is navigation
- * wiring (§8.1), and belongs to the screen (task 24), not here.
+ * second, invisible view hierarchy to reason about. Android hardware back is Cancel (back.tsx).
  */
 import type { ReactNode } from 'react';
 
 import { Text } from '../text.js';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 
+import { useSheetBack } from '../back.js';
 import { useSheetEntrance } from '../motion.js';
 import { useBottomInset } from '../platform-insets.js';
 import { useDismissKeyboard } from '../use-dismiss-keyboard.js';
@@ -34,8 +34,11 @@ export interface ConfirmSheetProps {
   /** Drawn over the title, for an ask that is easier seen than read. */
   readonly picture?: ReactNode;
   readonly title: string;
-  /** Already-localized consequence text, short (§3.10). Never cut off: at a large font it wraps. */
-  readonly message?: string | undefined;
+  /**
+   * Already-localized consequence text, short (§3.10). Never cut off: at a large font it
+   * wraps. Several are drawn as a paragraph each.
+   */
+  readonly message?: string | readonly string[] | undefined;
   /** Already-localized label for the confirming action, destructive unless `tone` says not. */
   readonly confirmLabel: string;
   /** `primary` for a confirmation that loses nothing ("yes, it printed", allowing notifications). */
@@ -64,6 +67,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: size.contentMax,
     alignSelf: 'center',
+    maxHeight: '90%',
     backgroundColor: color.surface,
     borderTopLeftRadius: radius.md,
     borderTopRightRadius: radius.md,
@@ -76,6 +80,8 @@ const styles = StyleSheet.create({
      * but could not be pressed.
      */
   },
+  // A long consequence on a small phone scrolls; the question and both buttons always stay.
+  consequence: { flexGrow: 0, flexShrink: 1 },
   title: { ...type.heading, color: color.text },
   message: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   confirm: { marginTop: space.xl },
@@ -95,6 +101,7 @@ export function ConfirmSheet({
 }: ConfirmSheetProps): React.JSX.Element {
   const bottomInset = useBottomInset();
   useDismissKeyboard();
+  useSheetBack(onCancel);
   const entrance = useSheetEntrance();
   return (
     <View testID={testID} style={styles.root}>
@@ -108,9 +115,13 @@ export function ConfirmSheet({
           {title}
         </Text>
         {message === undefined ? null : (
-          <Text testID={`${testID}.message`} style={styles.message}>
-            {message}
-          </Text>
+          <ScrollView testID={`${testID}.message`} style={styles.consequence}>
+            {(typeof message === 'string' ? [message] : message).map((line) => (
+              <Text key={line} style={styles.message}>
+                {line}
+              </Text>
+            ))}
+          </ScrollView>
         )}
         <View style={styles.confirm}>
           <Button

@@ -32,6 +32,8 @@ import {
   moveBankMoneyHandler,
   moveCashHandler,
   moveCashInput,
+  receiveDebtsHandler,
+  receiveDebtsInput,
   receivePaymentsHandler,
   receivePaymentsInput,
   reduceChargeHandler,
@@ -53,6 +55,8 @@ import {
   voidPaymentInput,
   checkPaymentHandler,
   checkPaymentInput,
+  checkPaymentsHandler,
+  checkPaymentsInput,
   writeOffDepositHandler,
   writeOffDepositInput,
   openDepositHandler,
@@ -70,10 +74,13 @@ import {
   bookEntriesQuery,
   recordBookEntryHandler,
   recordBookEntryInput,
+  setLoanDueHandler,
+  setLoanDueInput,
   voidBookEntryHandler,
   voidBookEntryInput,
 } from './book-entries.js';
 import { methodFeesQuery, moneyFeeRatesTable } from './bank-fees.js';
+import { qrisDayPaymentsQuery, qrisDaysQuery } from './qris-days.js';
 import { cardMachinesQuery, cardPaymentsQuery, cardSettlementsQuery } from './card-settlements.js';
 import { MONEY_MODULE_ID, MONEY_PERMISSION, MONEY_TABLE } from './constants.js';
 import type { MoneyDocumentSources } from './documents.js';
@@ -95,7 +102,10 @@ import {
   createOpenBalancesQuery,
   paymentAccountsQuery,
   paymentChecksQuery,
+  cashHandoversQuery,
   storeStartQuery,
+  countsShrunkQuery,
+  paidTwiceQuery,
 } from './queries.js';
 import { MONEY_REFUSALS } from './rules.js';
 import {
@@ -103,6 +113,7 @@ import {
   moneyRecurringSettledTable,
   recurringCostsQuery,
   recurringDueQuery,
+  recurringTwiceQuery,
 } from './recurring.js';
 import type { OutsideJobSource } from './outside-job.js';
 import type { MoneyDatabase } from './schema.js';
@@ -258,6 +269,11 @@ function moneyManifest(
         input: receivePaymentsInput,
         handler: receivePaymentsHandler,
       },
+      receiveDebts: {
+        permission: MONEY_PERMISSION.receive,
+        input: receiveDebtsInput,
+        handler: receiveDebtsHandler,
+      },
       voidPayment: {
         permission: MONEY_PERMISSION.voidPayment,
         input: voidPaymentInput,
@@ -282,6 +298,11 @@ function moneyManifest(
         permission: MONEY_PERMISSION.checkPayments,
         input: checkPaymentInput,
         handler: checkPaymentHandler,
+      },
+      checkPayments: {
+        permission: MONEY_PERMISSION.checkPayments,
+        input: checkPaymentsInput,
+        handler: checkPaymentsHandler,
       },
       refund: {
         permission: MONEY_PERMISSION.receive,
@@ -358,6 +379,11 @@ function moneyManifest(
         input: recordBookEntryInput,
         handler: recordBookEntryHandler,
       },
+      setLoanDue: {
+        permission: MONEY_PERMISSION.recordAccountMoney,
+        input: setLoanDueInput,
+        handler: setLoanDueHandler,
+      },
       voidBookEntry: {
         permission: MONEY_PERMISSION.recordAccountMoney,
         input: voidBookEntryInput,
@@ -368,6 +394,9 @@ function moneyManifest(
     queries: {
       recurringCosts: recurringCostsQuery,
       recurringDue: recurringDueQuery,
+      recurringTwice: recurringTwiceQuery,
+      countsShrunk: countsShrunkQuery,
+      paidTwice: paidTwiceQuery,
       paymentAccounts: paymentAccountsQuery,
       documentMoney: documentMoneyQuery,
       customerDeposit: createCustomerDepositQuery(sources),
@@ -381,9 +410,12 @@ function moneyManifest(
       depositUses: depositUsesQuery,
       moneyEntries: createMoneyEntriesQuery(payouts),
       paymentChecks: paymentChecksQuery,
+      cashHandovers: cashHandoversQuery,
       cardMachines: cardMachinesQuery,
       cardSettlements: cardSettlementsQuery,
       cardPayments: cardPaymentsQuery,
+      qrisDays: qrisDaysQuery,
+      qrisDayPayments: qrisDayPaymentsQuery,
       openBalances: createOpenBalancesQuery(sources),
       voidCount: createVoidCountQuery(sources),
       bookEntries: bookEntriesQuery,

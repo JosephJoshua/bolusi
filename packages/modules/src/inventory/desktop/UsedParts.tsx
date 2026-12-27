@@ -196,7 +196,7 @@ export function UsedPartsSection({
             use={use}
             part={task.part}
             onClose={() => setTask({ kind: 'none' })}
-            onDone={() => finish(ti('inventory.done.putBack'))}
+            onDone={finish}
           />
         ) : null}
       </Section>
@@ -326,7 +326,7 @@ function PutBackDialog({
   readonly use: PartUse;
   readonly part: UsedPartRow;
   readonly onClose: () => void;
-  readonly onDone: () => void;
+  readonly onDone: (said: string) => void;
 }): React.JSX.Element {
   const back = usePutBack(use, part, onDone);
   const { qty, setQty, condition, setCondition, putBack, runner } = back;

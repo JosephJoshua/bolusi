@@ -93,19 +93,26 @@ history, clearing the cancel and its fee. Every work step needs `location = in_s
 (`repair.device_sent_out`) keeps `location = in_store`, since it is still this store's to answer for,
 and becomes `in_repair`. Until `repair.device_came_back` nothing done to the phone itself is
 accepted (`atHand` in `machine.ts`). It is out while its history holds more trips out than back, so
-the order they arrive in does not matter.
+the order they arrive in does not matter. A return names the trip it ends, so two devices recording
+the same one offline end one trip. A return from a device that had not heard the phone was recorded
+lost stands too: the trip ends and gets its row, and the servisan stays `lost`.
 
 Each trip back is a row in `repair_outside_jobs` with the price asked, or none yet. Its stage is worked
 out, never stored: `unpriced`, `owed` (price above what the standing store costs that name it paid),
 `settled`, or `overpaid`. `repair.outside_priced` sets the price; `money.cash_moved` with `outsideJob`
-pays; `money.cash_move_voided` takes a payment back.
+pays, and stands flagged when the server has no such row, since the cash is gone;
+`money.cash_move_voided` takes a payment back.
 
 A repair by another store of the business is one row in `repair_store_jobs`, held by both stores. Each op
 fills only its own columns, so the order they arrive in does not matter: sent (`repair.store_job_sent`,
 with the trip out), taken (`repair.store_job_taken`, with the other store's intake), returned
 (`repair.store_job_returned`, with that servisan's handover, at what it came to) and closed
-(`repair.store_job_closed`, when the first store has the phone again or records it lost). A returned
-bill stands over any `repair.outside_priced`.
+(`repair.store_job_closed`, when the first store has the phone again or records it lost). An intake
+written offline before the close, or at any time for a phone recorded lost, still stands. A returned
+bill stands over any `repair.outside_priced`. After the handover the server alone keeps the row true
+(`storeJobFollowUp`, `system-writes.ts`): it writes `returned` again when the bill changes, and
+`repair.store_job_withdrawn` when that handover is taken back or the phone is lost, which clears the
+bill.
 
 | Step                    | Server rule demands                                                                                | Screen offers it when                      |
 | ----------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -122,7 +129,7 @@ bill stands over any `repair.outside_priced`.
 | Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed                           | same                                       |
 | Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim; no limit                        | same                                       |
 | Ubah biaya batal        | cancelled; fee not below what was charged; only a lower fee counts against a limit                 | cancelled + cancel permission              |
-| Lepas HP                | in the store, repaired or cancelled, waited the store's days; owners only                          | same (Belum diambil)                       |
+| Lepas HP                | in the store, repaired or cancelled, waited the store's days, not another store's phone; owners    | same (Belum diambil)                       |
 | HP hilang               | in the store (any status, Tidak ditemukan too); owners only; reason                                | same                                       |
 | Buka lagi               | cancelled, in the store, never handed over, nothing charged; cancel unlimited                      | same                                       |
 | Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min                                     | the toast after that change                |
@@ -148,8 +155,8 @@ the store's stock (`repair/awaited-part.ts`). One op carries one flag, so a corr
 below the list is flagged below the list. A **warranty claim** is a new servisan linking to a repaired one
 that went home; it runs the same machine. Its reason (`claim-reason.ts`) is read from its history: the last
 Selesai or correction not taken back. **Belum masuk Rusak** flags a Selesai blamed on a part
-while the claim put nothing into Rusak. **Sering kembali rusak** flags the part, or its supplier,
-once claims blamed on it are far more than usual (`apps/server/src/reports/often-faulty.ts`).
+while the claim put nothing into Rusak. **Sering rusak** flags the part, or its supplier,
+once claims blamed on it and pieces dead before they served are far more than usual (`apps/server/src/reports/often-faulty.ts`).
 
 **Price lines:** `intake` at opening; a technician's proposal or a counter
 change waiting for the customer is `proposed`, then `applied` or `declined`.
@@ -178,7 +185,11 @@ Kinds: repair discount, cancel, cancel fee, charged cancel fee, Bayar nanti, DP
 fix; money void, refund, cash out, reduce charge; pay kasbon; a forgotten clock
 (only for oneself; approving adds it to Absensi). One waiting request
 per decision and record. `closed` is not stored: a waiting request whose record
-moved on reads as closed and the server refuses answering it. A permit (cash out,
+moved on reads as closed and the server refuses answering it. So does one whose
+decision can never be made any more (a handover undo after its day, or once a claim
+is open); one only held up (the phone is sent out) stays waiting, with why
+(`ApprovalRow.held`). An approval and what it decides are accepted or refused
+together. A permit (cash out,
 Bayar nanti) decides nothing when approved; its asker can still take it back
 until it is used (`openPermit`), so an unused cash-out leaves Kas.
 
@@ -201,7 +212,9 @@ stateDiagram-v2
 `partial`, `received` and `over` are folded from deliveries (`orderStage`); two
 phones receiving offline never clash. An order stays `partial` while anything is
 still to come, even when another line already came over (`cameOver` flags it). A delivery a phone counted in before it heard of a cancel still counts; one dated after the cancel is flagged as extra (`receiptMakesOrderOver`). A Kiriman arrival crossing a cancel stands the same way and reads `over`.
-A delivery that brings a part above the order is flagged by the server
+A part that was never ordered (2026-12-26) comes into stock with the delivery and is listed apart
+(`unordered`): it never moves the order's stage or stands in for an ordered part.
+A delivery that brings such a part, or one above the order, is flagged by the server
 (`purchasing:order_over`) and waits in Perlu dicek until marked checked; the
 order offers "Retur kelebihan", a return prefilled with the extra.
 Whoever receives deliveries (Kasir, Manajer) sees suppliers, orders and their
@@ -235,7 +248,7 @@ step stay with whoever buys.
   kept on the cost row and flagged `purchasing.bill_repriced`.
 - **Modal awal:** counted stock with no cost in its store gets one price
   from whoever reads costs, on its first count (`inventory.opening_cost_set`);
-  refused once the part has any cost there.
+  refused once the part has any cost there, except to correct the one typed before.
 - **Voiding a delivery:** an owner ("Batalkan penerimaan barang") voids any
   standing delivery whose parts are all still in stock, with a reason: one `inventory.receipt_reversed` per
   part first, then `purchasing.receipt_voided`, whose rule requires every
@@ -243,18 +256,31 @@ step stay with whoever buys.
   unit: the server takes them together or refuses them all. It stays in the history, no longer
   counts toward the order's stage, and its price leaves the average (the fold
   treats it as never priced) and no longer blocks Modal awal. Refused
-  (`stockMovedOn`) while the store holds fewer than it brought, then or now.
+  (`stockMovedOn`) while the store holds fewer than it brought, then or now, and
+  once counts since it came lowered that part there (a stok opname still open
+  counts too): the missing pieces already left with the count. The same check
+  (`requireReversible`) judges an arrival's void and an undone supplier answer.
 - **Bill:** `open` → `void` (owner). Payments on a voided bill become the
   supplier's credit, which pays their next bills by due date.
 - **Supplier payment:** recorded → voided (refused once a later count of its
   drawer was settled).
+- **A refund to a customer:** `money.refund_paid`; final. One made offline while another phone had
+  already given the same money back stands too (`rules.ts` `unheardOn`), and the server flags it
+  (`MONEY_CONFLICT_KEY.refundedTwice`).
+- **A loan's instalment:** none, or a day and an amount (`money.loan_due_set`, the latest stands).
+  Which due dates are still to pay is read from the payments (`loan-due.ts`), never stored.
+- **A month's PPh final:** to pay, or paid by one standing `tax_paid` entry of the owners' book
+  (`money.book_recorded` with `taxMonth`, at any store); cancelling that entry makes it to pay again.
 - **Money back from a supplier:** `money.supplier_refunded` (into a drawer) or
   `money.owner_supplier_refunded` (into a bank account, the owners' book), then
   `purchasing.supplier_refunded` under one id, one unit; final. Each book refuses
   the other's (`wrongBook`). Refused above the
   supplier's credit (`aboveCredit`) by the judging side's own balances.
-- **Return:** parts leave at once; each part is settled `replaced`, `refused` or
-  `credited` (credit needs the bills permission) until nothing is still out.
+- **Return:** parts leave at once; each part is settled `replaced`, `refused`,
+  `credited` or `unbilled` (sent back before a bill counted it, so nothing is owed or
+  credited) until nothing is still out. The last two need the bills permission. An
+  owner undoes `unbilled` alone, and `replaced` or `refused` (`purchasing.return_answer_voided`), in
+  one unit with its pieces leaving stock or Rusak again (`inventory.receipt_reversed`).
   Sending needs "Belanja sparepart" or the returns permission
   (`requireMaySendReturn`); settling stays with returns. Courier, resi and a resi
   photo are noted when sent or later (`purchasing.return_tracked`, latest wins).
@@ -266,10 +292,11 @@ step stay with whoever buys.
 
 ## Transfers between stores
 
-Folded per part: sent − arrived − back − written off + found. Stage:
+Folded per part: sent − arrived − back − written off + found − broken borne by the sender. Parts written off or taken
+back can still be counted in when they turn up. Stage:
 `sent` → `partial` → `done`, `cancelled` (only while untouched), or `over`
 (more accounted for than sent, after an offline arrival crossed a cancel or a
-settlement). The receiving store receives; only the sending owner settles
+settlement; settled as arrived it reads `done`, also when cancelled). The receiving store receives; only the sending owner settles
 `missing` (back on the shelf or written off) and `over` (arrived after all).
 `over` transfers are listed in Perlu dicek for whoever settles them.
 An arrival is priced by the server at the sender's average when the part left
@@ -282,12 +309,21 @@ longer counts as arrived, so the transfer goes back to `sent` or `partial` (a
 cancelled one too, when its arrival had already been settled), and
 its parts leave stock; refused once they moved on, as a delivery's void.
 
+Pieces that came in broken are reported instead (`transfers/damage.ts`): `open` until the store that
+reported them withdraws the report, or the sending owner decides per part with a settlement outcome
+`damaged` (the sender pays) or `charged` (the receiver pays). A decision counts pieces, not reports:
+it answers the oldest report first, and one answered even in part can no longer be withdrawn. The
+Kiriman stays `partial` while any is open. A report that crosses a cancel stands, as an arrival does:
+the Kiriman reads `over`, and the owner decides who pays, then settles what came back as arrived. The decision moves no stock itself: the server writes it (`brokenPiecesFollowUp`), into the
+sender's Rusak or as an arrival into the receiver's, which nobody there can void.
+A Kiriman with `place` `rusak` takes broken parts back to a Gudang, from Rusak into Rusak.
+
 ## Stock opname
 
 ```mermaid
 stateDiagram-v2
   [*] --> counting: started (one open per store)
-  counting --> submitted: counting ended
+  counting --> submitted: counting ended (no recount waiting)
   submitted --> counting: recount asked (by someone else)
   counting --> rejected: Batalkan opname
   submitted --> rejected
@@ -330,8 +366,20 @@ A deposit ticked `missing` is `open` → `settled` by an owner, once: a loss
 (`money.kasbon_granted`, `pay.advance_granted` and `money.deposit_kasbon_recorded`,
 one unit). The settling entry names the deposit in `related_entry_id`; while it
 stands, the deposit leaves Cocokkan mutasi and refuses a new tick or a cancel
-(`depositSettled`). Cancelling that kasbon opens it again. A bank deposit is
+(`depositSettled`). Cancelling that kasbon opens it again. Cash handed to the owner
+(`cash_moved` / `withdrawal` out of a drawer) runs through the same states: an owner who did not
+record it answers `matched` or `missing` in Perlu dicek, and a missing one is settled the same way,
+off `owner_draw` instead of a bank. A bank deposit is
 outside the cash-out day limit.
+
+A month of a monthly cost (Biaya rutin) is settled by the store cost recorded in the same
+command, at most the next month it falls due in, or skipped by an owner. A cost paid
+every 3, 6 or 12 months falls due only in those months. The server also flags for Perlu
+dicek (`sync/money-conflicts.ts`): the second cost recorded for a month already paid, or
+skipped by someone else; a payment cancelled after it or its settlement was ticked
+`matched`; a count that shrinks an unsettled difference, also when the earlier count
+comes in later; and cash out dated before a day its device had already reached, once what
+came in from that person and drawer that day is above the drawer's day limit.
 
 **QRIS charge** (server): `open` (10 min) → `paid` (webhook, sweep or device
 check records the payment as the system device), `cancelled` by the counter

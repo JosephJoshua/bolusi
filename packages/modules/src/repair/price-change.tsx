@@ -24,7 +24,9 @@ import { discountLimitHint, repairTypeLabel } from './labels.js';
 import { useTicketLastPaid } from './last-paid.js';
 import { listedLines, type ListedLine } from './listed-quote.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
-import { useRepairQuery, useRepairRuntime } from './runtime.js';
+import type { QuoteLineRow } from './queries.js';
+import { readApprovals, useRepairQuery, useRepairRuntime } from './runtime.js';
+import { useSmallPriceCheck } from './small-price-check.js';
 
 /** The kinds of line this person may add; a discount too where one may be asked of an owner. */
 export function usePriceKinds(askable = false): readonly PriceKind[] {
@@ -90,11 +92,18 @@ function useChargedBill(
 export type PriceChangeDone =
   'repair.done.priceChanged' | 'repair.done.priceUnagreed' | 'repair.done.priceProposed';
 
+const PRICE_CHANGE_TITLE = {
+  change: { cost: 'repair.price.addRow', discount: 'repair.price.addDiscount' },
+  propose: { cost: 'repair.price.proposeAdded', discount: 'repair.price.proposeDiscount' },
+} as const;
+
 export interface PriceChangeFacts {
   readonly ticketId: string;
   readonly mode: 'change' | 'propose';
   /** What the discounts already on the servisan take off; a limit counts them too. */
   readonly discounted: number;
+  /** The agreed total now, which the line is added to. */
+  readonly total: number;
 }
 
 /**
@@ -121,7 +130,7 @@ export function usePriceChange(
 ) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
-  const { ticketId, mode, discounted } = facts;
+  const { ticketId, mode, discounted, total } = facts;
   const { kind, description, amount, reason } = form;
   const kinds = usePriceKinds(done.onAsked !== undefined);
   const listed = useListedForTicket(ticketId);
@@ -144,9 +153,20 @@ export function usePriceChange(
     done.onAsked !== undefined &&
     kind === 'discount' &&
     asksApproval(holdsDiscount, discountLimit, discounted + (amount ?? 0));
+  // One discount is asked of an owner at a time (approvals `alreadyAsked`).
+  const waitingDiscount = useRepairQuery(
+    async (rt) =>
+      (await readApprovals(rt, Date.now(), ticketId)).find(
+        (row) => row.kind === REPAIR_APPROVAL_KIND.discount && row.status === 'waiting',
+      ) ?? null,
+    `waitingDiscount:${ticketId}`,
+  );
+  const waiting = asking && waitingDiscount.status === 'ready' ? waitingDiscount.data : null;
+  const small = useSmallPriceCheck<boolean>([amount]);
 
   const submit = (customerAgreed: boolean): void => {
-    if (!complete || amount === null || belowBill) return;
+    if (!complete || amount === null || belowBill || waiting !== null) return;
+    if (!small.passes(customerAgreed)) return;
     const line = { ticketId, kind, description, amount: signedAmount(kind, amount), reason };
     void runner
       .run<unknown>(() =>
@@ -171,22 +191,29 @@ export function usePriceChange(
   return {
     runner,
     kinds,
-    /** Whether the save can go ahead: every field filled, and not below a charged bill. */
-    complete: complete && !belowBill,
+    /**
+     * Whether the save can go ahead: every field filled, not below a charged bill, and no discount
+     * asked already still waiting for its answer.
+     */
+    complete: complete && !belowBill && waiting === null,
     /** What the save still waits for: everything at first, then the next field still empty. */
     // Below a charged bill, the line under the amount says why instead.
     hint: belowBill
       ? null
-      : complete
-        ? null
-        : description.trim() === '' && amount === null && reason.trim() === ''
-          ? tn('repair.hint.priceLine')
-          : description.trim() === ''
-            ? tn('repair.hint.priceDescription')
-            : amount === null
-              ? tn('repair.hint.priceAmount')
-              : tn('repair.hint.reason'),
+      : waiting !== null
+        ? tn('repair.price.discountWaiting', { amount: formatMoney(waiting.amount) })
+        : complete
+          ? null
+          : description.trim() === '' && amount === null && reason.trim() === ''
+            ? tn('repair.hint.priceLine')
+            : description.trim() === ''
+              ? tn('repair.hint.priceDescription')
+              : amount === null
+                ? tn('repair.hint.priceAmount')
+                : tn('repair.hint.reason'),
     asking,
+    /** What the first save of a price typed very small asks, with its own answers; null otherwise. */
+    small: small.question(submit),
     /** The save is the customer's answer: agreed, or applied before they answer. Asking skips it. */
     deciding: mode === 'change' && !asking && !belowBill,
     /** The bill already recorded on a servisan taken back, while it has one. */
@@ -199,7 +226,17 @@ export function usePriceChange(
     /** Opens "Kurangi tagihan" in its place, for whoever may lower a bill; null otherwise. */
     reduce,
     reduceLabel: tm('money.reduce.action'),
-    title: tn(mode === 'change' ? 'repair.price.editTitle' : 'repair.action.proposePrice'),
+    // It adds a line to the price and replaces none, which its title and amount say.
+    title: tn(PRICE_CHANGE_TITLE[mode][kind === 'discount' ? 'discount' : 'cost']),
+    amountLabel: tn(kind === 'discount' ? 'repair.price.discountAmount' : 'repair.price.added'),
+    /** What the customer pays once it is saved: "Total Rp 500.000 → Rp 650.000". */
+    totalLine:
+      amount === null || amount === 0
+        ? null
+        : tn('repair.price.newTotal', {
+            from: formatMoney(total),
+            to: formatMoney(total + signedAmount(kind, amount)),
+          }),
     /** The save's label where it is not the customer's answer. */
     sendLabel: asking ? ta('approvals.action.ask') : tn('repair.action.proposePrice'),
     /** How far this person may still discount, under a discount, while they are limited. */
@@ -213,11 +250,12 @@ export function usePriceChange(
     lastPaid,
     /** Why it goes to an owner, while it does. */
     // Past one's own limit, one line names it: the limit and the owner it goes to.
-    askedBecause: !asking
-      ? null
-      : holdsDiscount && discountLimit !== null
-        ? tn('repair.approval.overDiscountLimit', { amount: formatMoney(discountLimit) })
-        : tn(askedBecauseKey(holdsDiscount)),
+    askedBecause:
+      !asking || waiting !== null
+        ? null
+        : holdsDiscount && discountLimit !== null
+          ? tn('repair.approval.overDiscountLimit', { amount: formatMoney(discountLimit) })
+          : tn(askedBecauseKey(holdsDiscount)),
     submit,
   };
 }
@@ -226,7 +264,7 @@ export function usePriceChange(
 export function useDecideProposal(
   facts: {
     readonly ticketId: string;
-    readonly line: { readonly id: string; readonly amount: number };
+    readonly line: Pick<QuoteLineRow, 'id' | 'amount' | 'approved'>;
   },
   note: string,
   onDone: () => void,
@@ -234,7 +272,9 @@ export function useDecideProposal(
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const { ticketId, line } = facts;
+  const small = useSmallPriceCheck<'agreed'>([line.amount]);
   const decide = (decision: 'agreed' | 'declined'): void => {
+    if (decision === 'agreed' && !small.passes(decision)) return;
     void runner
       .run(() =>
         decision === 'declined'
@@ -247,8 +287,12 @@ export function useDecideProposal(
   };
   return {
     runner,
-    // A line that lowers the price is an owner's to apply; anyone deciding may still decline it.
-    mayApply: line.amount >= 0 || runtime.hasPermission(REPAIR_PERMISSION.discount),
+    /** What the first yes to a very small price asks, with its own answers; null otherwise. */
+    small: small.question(decide),
+    // A line that lowers the price is an owner's to apply, unless one approved this very discount:
+    // then only the customer's yes is left. Anyone deciding may still decline it.
+    mayApply:
+      line.amount >= 0 || line.approved || runtime.hasPermission(REPAIR_PERMISSION.discount),
     decide,
   };
 }

@@ -9,13 +9,13 @@ import APPROVALS_ID from '@bolusi/modules/approvals/i18n/id.json' with { type: '
 import { registerInventoryCatalog } from '@bolusi/modules/inventory';
 import INVENTORY_EN from '@bolusi/modules/inventory/i18n/en.json' with { type: 'json' };
 import INVENTORY_ID from '@bolusi/modules/inventory/i18n/id.json' with { type: 'json' };
-import { registerMoneyCatalog } from '@bolusi/modules/money';
+import { MONEY_PERMISSION, registerMoneyCatalog } from '@bolusi/modules/money';
 import MONEY_EN from '@bolusi/modules/money/i18n/en.json' with { type: 'json' };
 import MONEY_ID from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
 import { registerNotesCatalog } from '@bolusi/modules/notes';
 import NOTES_EN from '@bolusi/modules/notes/i18n/en.json' with { type: 'json' };
 import NOTES_ID from '@bolusi/modules/notes/i18n/id.json' with { type: 'json' };
-import { PAY_PERMISSION, registerPayCatalog } from '@bolusi/modules/pay';
+import { PAY_PERMISSION, registerPayCatalog, shiftRange, withWorkDay } from '@bolusi/modules/pay';
 import PAY_EN from '@bolusi/modules/pay/i18n/en.json' with { type: 'json' };
 import PAY_ID from '@bolusi/modules/pay/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '@bolusi/modules/purchasing';
@@ -27,11 +27,13 @@ import REPAIR_ID from '@bolusi/modules/repair/i18n/id.json' with { type: 'json' 
 import { registerSalesCatalog } from '@bolusi/modules/sales';
 import SALES_EN from '@bolusi/modules/sales/i18n/en.json' with { type: 'json' };
 import SALES_ID from '@bolusi/modules/sales/i18n/id.json' with { type: 'json' };
-import { storeDayOf } from '@bolusi/schemas';
+import { sql } from 'kysely';
 import type { z } from 'zod';
 
+import { SEES_DRAWER } from '../auth/permissions.js';
 import { dayStart } from './catalog.js';
 import { ToolRefusal, type AskRead, type ToolRun } from './tool-kit.js';
+import { movedAwayFrom } from '../identity/departures.js';
 import { serverWords } from '../words.js';
 
 const DAY_MS = 86_400_000;
@@ -75,7 +77,15 @@ function asDevice(db: TenantDb): unknown {
             ? target.selectFrom(
                 target.selectFrom('users').select(['id', 'name']).as('usersDirectory'),
               )
-            : target.selectFrom(from as 'users');
+            : from === 'visitedPeople'
+              ? target.selectFrom(
+                  target
+                    .selectFrom('users')
+                    .select(['id', 'name'])
+                    .where(sql<boolean>`false`)
+                    .as('visitedPeople'),
+                )
+              : target.selectFrom(from as 'users');
       }
       const value = Reflect.get(target, property) as unknown;
       return typeof value === 'function' ? (value.bind(target) as unknown) : value;
@@ -123,13 +133,21 @@ export function appReads({ db, person }: ToolRun): AppReads {
     holds,
     async read(query, storeId, input) {
       if (!holds(query.permission, storeId)) {
-        throw new ToolRefusal('This person is not allowed to read this.');
+        throw new ToolRefusal('Bolusi records this, but this person is not allowed to read it.');
       }
       return readQuery(db, query, input, {
         tenantId: person.tenantId,
         storeId,
         userId: person.userId,
         hasPermission: (permission) => holds(permission, storeId),
+        limitOf(permission) {
+          const limit = person.limitOf(permission, storeId);
+          // What a limit lets someone see is a drawer's figure: it goes again with the limit.
+          if (permission === MONEY_PERMISSION.voidPayment && limit !== 0) {
+            holds(SEES_DRAWER, storeId);
+          }
+          return limit;
+        },
         rolesHeld: () => person.rolesIn(storeId),
       });
     },
@@ -137,12 +155,20 @@ export function appReads({ db, person }: ToolRun): AppReads {
   };
 }
 
-/** People no longer active, as Gaji and a past month's Absensi still name them. */
-export async function formerStaff(db: TenantDb): Promise<Staff[]> {
+/**
+ * People no longer active and those who moved from `storeId` to another store, as its Gaji and a
+ * past month's Absensi still name them.
+ */
+export async function formerStaff(db: TenantDb, storeId: string): Promise<Staff[]> {
+  const moved = await movedAwayFrom(db, storeId);
   return db
     .selectFrom('users')
     .select(['id', 'name'])
-    .where('status', '=', 'deactivated')
+    .where((eb) =>
+      moved.length === 0
+        ? eb('status', '=', 'deactivated')
+        : eb.or([eb('status', '=', 'deactivated'), eb('id', 'in', moved)]),
+    )
     .where('isSystem', '=', false)
     .orderBy('name')
     .execute();
@@ -177,20 +203,22 @@ export async function accountedFor(
   during: { readonly from: string; readonly to: string },
 ): Promise<(userId: string, day: string) => boolean> {
   if (userIds.length === 0) return () => false;
+  // By working day, as Absensi counts them: going home after midnight is no next day at work.
+  const range = shiftRange({ from: dayStart(during.from), to: dayStart(during.to) + DAY_MS });
   const clocks = await db
     .selectFrom('payAttendance')
-    .select(['userId', 'at'])
+    .select(['userId', 'kind', 'at'])
     .where('userId', 'in', userIds)
-    .where('at', '>=', String(dayStart(during.from)))
-    .where('at', '<', String(dayStart(during.to) + DAY_MS))
+    .where('at', '>=', String(range.from))
+    .where('at', '<', String(range.to))
     .execute();
   const added = await db
     .selectFrom('payClockCorrections')
-    .select(['userId', 'at'])
+    .select(['userId', 'kind', 'at'])
     .where('userId', 'in', userIds)
     .where('voidedAt', 'is', null)
-    .where('at', '>=', String(dayStart(during.from)))
-    .where('at', '<', String(dayStart(during.to) + DAY_MS))
+    .where('at', '>=', String(range.from))
+    .where('at', '<', String(range.to))
     .execute();
   const leaves = await db
     .selectFrom('payLeaves')
@@ -201,7 +229,13 @@ export async function accountedFor(
     .where('toDay', '>=', during.from)
     .execute();
   const clocked = new Set(
-    [...clocks, ...added].map((row) => `${row.userId}|${storeDayOf(Number(row.at))}`),
+    withWorkDay(
+      [...clocks, ...added].map((row) => ({
+        userId: row.userId,
+        kind: row.kind === 'out' ? ('out' as const) : ('in' as const),
+        at: Number(row.at),
+      })),
+    ).map(({ clock, day }) => `${clock.userId}|${day}`),
   );
   return (userId, day) =>
     clocked.has(`${userId}|${day}`) ||

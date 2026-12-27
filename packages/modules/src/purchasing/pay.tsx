@@ -28,14 +28,16 @@ export interface PayForm {
   readonly dirty: boolean;
   readonly sources: QueryState<readonly PaymentSourceRow[]>;
   readonly retrySources: () => void;
-  /** What still keeps it from being saved, as the screen says it. */
+  /** What still keeps it from being saved, in a few words beside the button. */
   readonly gap: string | null;
-  /** The drawer paid from holds less than the amount, said beside the drawer on a PC. */
+  /** The drawer paid from holds less than the amount, and what to do: said under the source. */
   readonly short: string | null;
   /** The amount typed, or null while there is none. */
   readonly amount: number | null;
   /** More than is left on the bill: the rest becomes the supplier's credit. */
   readonly above: boolean;
+  /** Saving more than is owed asks first, as a mistyped amount is money out of the drawer. */
+  readonly asksAbove: { readonly message: string; readonly keep: () => void } | null;
   /** Paid by bank transfer, which takes a reference. */
   readonly bank: boolean;
   readonly runner: ActionRunner;
@@ -108,21 +110,25 @@ function usePaymentForm(
   const [from] = useState<PayDraft>(() => payDraftOf(owed));
   const [typed, setTyped] = useState<PayDraft>(from);
   const [picked, setPicked] = useState(false);
+  /** The source it started from, once the sources are here: it stays whatever amount is typed. */
+  const [started, setStarted] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
+  /** The amount above what is owed that the payer is asked about; another amount asks again. */
+  const [asked, setAsked] = useState<number | null>(null);
   const sources = usePurchasingQuery(
     async (rt) => (await rt.query('paymentSources', {})).rows,
     `paymentSources:${String(nonce)}`,
   );
   // Until the payer picks, it starts from a source that can cover the amount (a drawer holding
-  // enough, else the bank or the owner), so it never opens blocked by an empty drawer.
+  // enough, else the bank or the owner), so it never opens blocked by an empty drawer. Only the
+  // payer changes it after that: an amount above the drawer says so (`short`).
   const offered = sources.status === 'ready' ? sources.data : null;
-  const start = offered === null ? null : startingSource(offered, payAmount(typed));
+  const offers = (source: string | null) => offered?.some((row) => row.source === source) === true;
+  const start =
+    offered === null ? null : offers(started) ? started : startingSource(offered, payAmount(typed));
+  if (start !== started && start !== null) setStarted(start);
   const draft =
-    offered === null ||
-    start === null ||
-    (picked && offered.some((row) => row.source === typed.source))
-      ? typed
-      : { ...typed, source: start };
+    start === null || (picked && offers(typed.source)) ? typed : { ...typed, source: start };
   const amount = payAmount(draft);
   const bank = paysByBank(draft, offered ?? []);
   // Out of a drawer, no more than its book says is in it, as the command checks again.
@@ -133,12 +139,19 @@ function usePaymentForm(
     paidFrom?.balance !== undefined &&
     amount !== null &&
     amount > paidFrom.balance
-      ? tp('purchasing.pay.aboveDrawer', {
-          drawer: sourceLabel(paidFrom, severalDrawers(offered ?? [])),
-          amount: formatMoney(Math.max(0, paidFrom.balance)),
-        })
+      ? tp(
+          (offered ?? []).length > 1
+            ? 'purchasing.pay.aboveDrawer'
+            : 'purchasing.pay.aboveOnlyDrawer',
+          {
+            drawer: sourceLabel(paidFrom, severalDrawers(offered ?? [])),
+            amount: formatMoney(Math.max(0, paidFrom.balance)),
+          },
+        )
       : null;
-  const gap = missing !== null ? tp(missing) : short;
+  const gap =
+    missing !== null ? tp(missing) : short !== null ? tp('purchasing.pay.drawerShort') : null;
+  const above = payAboveBalance(draft, owed);
   return {
     draft,
     setDraft: (next) => {
@@ -151,11 +164,26 @@ function usePaymentForm(
     gap,
     short,
     amount,
-    above: payAboveBalance(draft, owed),
+    above,
+    asksAbove:
+      above && amount !== null && asked === amount
+        ? {
+            message: tp('purchasing.pay.aboveMessage', {
+              owed: formatMoney(Math.max(0, owed.balance)),
+              more: formatMoney(amount - Math.max(0, owed.balance)),
+            }),
+            keep: () => setAsked(null),
+          }
+        : null,
     bank,
     runner,
     save: () => {
       if (gap !== null) return;
+      if (above && asked !== amount) {
+        setAsked(amount);
+        return;
+      }
+      setAsked(null);
       void runner
         .run(() => submit(draft, bank))
         .then((result) => {

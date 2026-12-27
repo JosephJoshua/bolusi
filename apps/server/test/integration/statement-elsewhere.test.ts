@@ -1,5 +1,6 @@
 // A shared bank account's statement (money/statement-elsewhere.ts): what each store using it
 // recorded into it, only for someone who may tick payments at every one of those stores.
+import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import type { StatementElsewhereReq, StatementElsewhereRes } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
@@ -8,6 +9,7 @@ import {
   asPerson,
   makeIdentityHarness,
   provision,
+  roleIdOf,
   seedDevice,
   seedUser,
   type IdentityHarness,
@@ -91,7 +93,13 @@ async function setup() {
     });
     return { status: res.status, body: (await res.json()) as StatementElsewhereRes };
   };
-  return { p, storeA, storeB, storeC, now, account, paid, ask };
+  const heard = (deviceId = device.deviceId, at: number) =>
+    h.idb.db
+      .updateTable('devices')
+      .set({ lastSeenAt: BigInt(at), lastSyncAt: null })
+      .where('id', '=', deviceId)
+      .execute();
+  return { p, storeA, storeB, storeC, now, account, paid, ask, heard };
 }
 
 test('each store using the account answers with amounts and times, and nothing else', async () => {
@@ -119,6 +127,8 @@ test('each store using the account answers with amounts and times, and nothing e
       id: storeB,
       name: 'Sentani',
       reportedUntil: now - 3 * DAY,
+      // Another store's device is not named.
+      lateDevice: null,
       bank: [{ id: there, at, amount: 250_000 }],
       qris: [{ accountId: qris, claims: [{ id: scanned, at, amount: 40_000 }] }],
     },
@@ -127,18 +137,110 @@ test('each store using the account answers with amounts and times, and nothing e
       name: 'Sorong Kota',
       // Its one device here has not reported yet.
       reportedUntil: null,
+      lateDevice: null,
       bank: [{ id: here, at, amount: 100_000 }],
       qris: [{ accountId: qris, claims: [] }],
     },
   ]);
 });
 
+test('the account in the books of every store using it: what it holds, and what moved it', async () => {
+  const { p, storeA, storeB, now, account, ask } = await setup();
+  const bank = await account('transfer', [storeA, storeB], null);
+  const other = await account('transfer', [storeA], null);
+  const moved = async (
+    table: 'moneyLines' | 'moneyOwnerLines',
+    storeId: string,
+    accountId: string,
+    amount: number,
+    at: number,
+  ) => {
+    const entryId = uuidv7(now);
+    await h.idb.db
+      .insertInto(table)
+      .values({
+        id: `${entryId}:0`,
+        entryId,
+        tenantId: p.tenantId,
+        storeId,
+        account: `account:${accountId}`,
+        debit: Math.max(amount, 0),
+        credit: Math.max(-amount, 0),
+        at: BigInt(at),
+      })
+      .execute();
+    return entryId;
+  };
+  await moved('moneyLines', storeA, bank, 900_000, now - 60 * DAY);
+  const here = await moved('moneyLines', storeA, bank, 100_000, now - DAY);
+  const owners = await moved('moneyOwnerLines', storeB, bank, -40_000, now - 2 * DAY);
+  await moved('moneyLines', storeA, other, 77_000, now - DAY);
+  await moved('moneyLines', storeA, bank, 5_000, now + DAY);
+
+  const { ledger } = (await ask(p.ownerUserId, { bankId: bank })).body;
+  expect(ledger).toMatchObject({ started: false, balance: 960_000, qris: [] });
+  expect([...ledger.bank].sort((a, b) => a.amount - b.amount)).toEqual([
+    { id: owners, at: now - 2 * DAY, amount: -40_000 },
+    { id: here, at: now - DAY, amount: 100_000 },
+  ]);
+});
+
 test('a store that no longer uses the account still answers for what it took', async () => {
-  const { p, storeA, storeC, account, paid, ask } = await setup();
+  const { p, storeA, storeC, now, account, paid, ask } = await setup();
   const bank = await account('transfer', [storeA], null);
   const before = await paid(storeC, bank, 60_000);
   const { body } = await ask(p.ownerUserId, { bankId: bank });
   expect(body.stores.find(({ id }) => id === storeC)?.bank).toMatchObject([{ id: before }]);
+  // Its money is in the balance whatever days the file covers, so its devices count as well.
+  const later = await ask(p.ownerUserId, { bankId: bank, from: now - 1 });
+  expect(later.body.stores.map(({ id }) => id)).toContain(storeC);
+});
+
+test('a device of the asking store that is out of reach counts too, but not the one asking', async () => {
+  const { p, storeA, now, account, ask, heard } = await setup();
+  const bank = await account('transfer', [], storeA);
+  const until = async () =>
+    (await ask(p.ownerUserId, { bankId: bank })).body.stores.map((store) => store.reportedUntil);
+  await heard(undefined, now - 5 * DAY);
+  expect(await until()).toEqual([null]);
+  const counter = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  // An open app is noted every few minutes: one heard from just now is in touch.
+  await heard(counter.deviceId, now - 6 * 60_000);
+  expect(await until()).toEqual([null]);
+  await heard(counter.deviceId, now - 3 * 3_600_000);
+  expect(await until()).toEqual([now - 3 * 3_600_000]);
+  // The one heard from least recently is named, for someone here to connect or block.
+  const phone = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  await heard(phone.deviceId, now - 2 * DAY);
+  await h.idb.db
+    .updateTable('devices')
+    .set({ name: 'HP Rina' })
+    .where('id', '=', phone.deviceId)
+    .execute();
+  expect((await ask(p.ownerUserId, { bankId: bank })).body.stores).toMatchObject([
+    { reportedUntil: now - 2 * DAY, lateDevice: 'HP Rina' },
+  ]);
+  await heard(phone.deviceId, now - 31 * DAY);
+  await heard(counter.deviceId, now - 31 * DAY);
+  expect(await until()).toEqual([null]);
+});
+
+test('an account of the asking store alone needs no right to read Kas', async () => {
+  const { p, storeA, storeB, account, ask } = await setup();
+  const checker = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'X',
+    storeIds: [storeA, storeB],
+    roleKeys: ['store_owner'],
+  });
+  // A role of their own that ticks payments without reading Kas.
+  await h.idb.db
+    .deleteFrom('rolePermissions')
+    .where('roleId', '=', await roleIdOf(h, p.tenantId, 'store_owner'))
+    .where('permissionId', '=', MONEY_PERMISSION.read)
+    .execute();
+  expect((await ask(checker, { bankId: await account('transfer', [], storeA) })).status).toBe(200);
+  expect((await ask(checker, { bankId: await account('transfer', [], storeB) })).status).toBe(403);
 });
 
 test('refused to anyone who may not tick payments at every store using it', async () => {
@@ -154,6 +256,12 @@ test('refused to anyone who may not tick payments at every store using it', asyn
   expect((await ask(owner, { bankId: shared })).status).toBe(403);
   expect((await ask(both, { bankId: shared })).status).toBe(200);
   expect((await ask(both, { bankId: everywhere })).status).toBe(403);
+  // Bank account money they may not see could be any line of the statement.
+  await h.idb.db
+    .deleteFrom('rolePermissions')
+    .where('permissionId', '=', MONEY_PERMISSION.recordAccountMoney)
+    .execute();
+  expect((await ask(both, { bankId: shared })).status).toBe(403);
 });
 
 test('an account the business does not have is not found, and a backwards period is refused', async () => {

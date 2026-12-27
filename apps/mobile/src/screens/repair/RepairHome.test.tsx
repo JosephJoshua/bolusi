@@ -91,8 +91,13 @@ async function mount(
   return screen;
 }
 
-async function openTicket(harness: RepairHarness): Promise<string> {
-  const opened = (await harness.run('openTicket', intake(harness), harness.cashierId)) as {
+/** `repairTypes` none: Selesai or the handover asks for them first. */
+async function openTicket(
+  harness: RepairHarness,
+  repairTypes: readonly string[] = ['software'],
+): Promise<string> {
+  const input = { ...intake(harness), repairTypes: [...repairTypes] };
+  const opened = (await harness.run('openTicket', input, harness.cashierId)) as {
     ticketId: string;
   };
   return opened.ticketId;
@@ -310,6 +315,34 @@ test('a warranty claim shows the phone of its servisan instead of asking for ano
   expect(screen.query('repair.intake.device.imei.field')).toBeNull();
 });
 
+test('a claim shows the lock its servisan had and asks about it, until it is answered', async () => {
+  h = await openRepairScreenHarness(5106);
+  const base = emptyIntakeDraft();
+  const draft: IntakeDraft = {
+    ...base,
+    step: 1,
+    customer: { kind: 'existing', customerId: 'c-1', name: 'Ester', phone: '' },
+    device: {
+      ...base.device,
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      lockKind: 'pin',
+      passcode: '1234',
+    },
+    claimOf: {
+      ticketId: 't-1',
+      ticketNumber: 'ZQ1-0001',
+      warrantyUntil: null,
+      imei: '',
+      lockAsked: false,
+    },
+  };
+  const screen = await mount(h, h.cashierId, { restoredDraft: draft });
+  expect(text(screen, 'repair.intake.device.lock.filledFrom')).toContain('ZQ1');
+  await press(screen, 'repair.intake.device.lock.kind.none');
+  expect(screen.query('repair.intake.device.lock.filledFrom')).toBeNull();
+});
+
 describe('an intake restored after the app died mid-submit', () => {
   const restored = (ticketId: string): IntakeDraft => {
     const base = emptyIntakeDraft();
@@ -407,7 +440,7 @@ describe('technician work', () => {
 
   test('starting needs a before photo and marking repaired needs an after photo', async () => {
     h = await openRepairScreenHarness(5201);
-    const ticketId = await openTicket(h);
+    const ticketId = await openTicket(h, []);
     const screen = await mount(h, h.technicianId);
 
     // A technician opens on their own queue; the unassigned ticket is under Unassigned.
@@ -427,6 +460,12 @@ describe('technician work', () => {
     expect(text(screen, 'repair.ticket.technician')).toContain(USER_NAMES.technician);
 
     await press(screen, 'repair.ticket.action.markRepaired');
+    // Taken in without its repair types, it asks for them first: the warranty comes from them.
+    expect(screen.query('repair.work.after')).toBeNull();
+    expect(screen.all('repair.repairTypes.primary')[0]!.props['disabled']).toBe(true);
+    await press(screen, 'repair.repairTypes.type.software');
+    await press(screen, 'repair.repairTypes.primary');
+    expect((await ticketRow(h, ticketId)).repairTypes).toHaveLength(1);
     await press(screen, 'repair.work.after.take.press');
     type(screen, 'repair.work.after.note', 'Ganti LCD');
     await press(screen, 'repair.work.after.primary');
@@ -531,9 +570,7 @@ describe('technician work', () => {
     expect((await ticketRow(h, c)).technicianId).toBeNull();
     expect(text(screen, 'toast')).toContain(`1 servisan diberikan ke ${USER_NAMES.technician2}.`);
     const number = String((await ticketRow(h, b)).ticketNumber);
-    expect(text(screen, 'repair.board.bulk.refused')).toContain(
-      `1 tidak dapat diubah: ${number} (`,
-    );
+    expect(text(screen, 'repair.board.bulk.refused')).toContain(`1 tidak bisa diubah: ${number} (`);
 
     // Batalkan gives the one that went back to no technician.
     await press(screen, 'toast.action');
@@ -618,7 +655,7 @@ describe('price changes and handover', () => {
     // Nothing in the store: the plain empty board.
     const before = await mount(h, h.cashierId);
     expect(before.query('ui.emptyState.cta')).toBeNull();
-    expect(text(before, 'ui.emptyState.hint')).toBe(tn('repair.board.emptyHint'));
+    expect(before.query('ui.emptyState.hint')).toBeNull();
     expect(text(before, 'repair.board.views.pickup')).toBe('Siap diambil');
     before.unmount();
 
@@ -776,7 +813,7 @@ describe('price changes and handover', () => {
     const repairedTicket = async (downPayment: number | null): Promise<string> => {
       const { ticketId } = (await h!.run(
         'openTicket',
-        intake(h!, downPayment === null ? {} : { downPayment }),
+        { ...intake(h!, downPayment === null ? {} : { downPayment }), repairTypes: ['software'] },
         h!.cashierId,
       )) as { ticketId: string };
       await h!.run('startWork', { ticketId, beforePhotos: [h!.photo(40)] }, h!.technicianId);
@@ -791,9 +828,7 @@ describe('price changes and handover', () => {
     await press(screen, 'repair.ticket.action.handover');
     // Rp\u00A0750.000 due is above the Rp\u00A0100.000 limit: an owner is asked, and the limit is said.
     await press(screen, 'repair.handover.payLater');
-    expect(text(screen, 'repair.handover.asks')).toBe(
-      'Melebihi batas Anda, jadi perlu persetujuan.',
-    );
+    expect(text(screen, 'repair.handover.asks')).toBe('Melebihi batas Anda. Perlu persetujuan.');
     expect(text(screen, 'repair.handover.limit')).toBe('Batas bayar nanti Anda Rp\u00A0100.000.');
     expect(screen.query('repair.handover.askPayLater')).not.toBeNull();
     screen.unmount();
@@ -887,6 +922,70 @@ describe('Bayar nanti (owners; the counter asks)', () => {
     await settle();
     await press(back, 'repair.handover.primary');
     expect((await ticketRow(h, ticketId)).location).toBe('returned');
+    back.unmount();
+
+    // Gone home unpaid: the list and the servisan say so, and the counter takes the money there.
+    const list = await mount(h, h.cashierId);
+    await findOnBoard(list, h, ticketId);
+    expect(list.query(`repair.board.row.${ticketId}.owed`)).not.toBeNull();
+    await press(list, `repair.board.row.${ticketId}`);
+    expect(list.query('repair.ticket.unpaid')).not.toBeNull();
+    expect(text(list, 'repair.ticket.downPaymentRows')).toMatch(/Sisa bayar.*750\.000/s);
+    await press(list, 'repair.ticket.receive');
+    expect(list.query('repair.ticket.receive.pay')).not.toBeNull();
+  });
+});
+
+describe('Bayar nanti asked with part paid now', () => {
+  test('it comes back as asked, holds once approved, and paying less asks again', async () => {
+    h = await openRepairScreenHarness(5522);
+    const ticketId = await openTicket(h);
+    await h.run('startWork', { ticketId, beforePhotos: [h.photo(72)] }, h.technicianId);
+    await h.run('markRepaired', { ticketId, afterPhotos: [h.photo(73)] }, h.technicianId);
+    const amount = 'repair.handover.pay.line0.amount.field';
+    const requests = async () =>
+      (await h!.approvalsQuery('approvalRequests', { targetId: ticketId }, h!.storeOwnerId)).rows;
+    const reopened = async () => {
+      const screen = await mount(h!, h!.cashierId);
+      await press(screen, 'repair.board.views.pickup');
+      await press(screen, `repair.board.row.${ticketId}`);
+      await press(screen, 'repair.ticket.action.handover');
+      await press(screen, 'repair.handover.payLater');
+      expect(await waitUntil(() => screen.query(amount) !== null)).toBe(true);
+      return screen;
+    };
+    const ask = (paidNow: number) =>
+      h!.approvals(
+        'requestApproval',
+        { kind: 'repair.payLater', input: { ticketId, paidNow }, reason: 'Gajian Jumat' },
+        h!.cashierId,
+      );
+    await ask(300_000);
+
+    const counter = await reopened();
+    expect(counter.get(amount).props['value']).toBe('300.000');
+    expect(counter.get('repair.handover.unpaidReason.field').props['value']).toBe('Gajian Jumat');
+    expect(text(counter, 'repair.handover.waiting')).toBe(tn('repair.handover.payLaterWaiting'));
+    expect(text(counter, 'repair.handover.holds')).toBe(
+      'Berlaku jika Rp\u00A0300.000 dibayar sekarang.',
+    );
+    // Less than asked: not waited for but asked again, in place of the first.
+    type(counter, 'repair.handover.pay.line0.amount', '200000');
+    await settle();
+    expect(counter.query('repair.handover.waiting')).toBeNull();
+    expect(text(counter, 'repair.handover.asks')).toContain('minta persetujuan lagi');
+    await press(counter, 'repair.handover.askPayLater');
+    expect(await waitUntil(() => counter.query('repair.handover.waiting') !== null)).toBe(true);
+    const waiting = (await requests()).filter((row) => row.status === 'waiting');
+    expect(waiting).toMatchObject([{ amount: 550_000 }]);
+    counter.unmount();
+
+    await h.approvals('approveRequest', { requestId: waiting[0]!.id }, h.storeOwnerId);
+    const back = await reopened();
+    expect(back.get(amount).props['value']).toBe('200.000');
+    expect(text(back, 'repair.handover.holds')).toContain('200.000');
+    expect(back.query('repair.handover.permitted')).not.toBeNull();
+    expect(back.query('repair.handover.askPayLater')).toBeNull();
   });
 });
 
@@ -931,9 +1030,7 @@ describe('a down payment fix (owners; the counter asks)', () => {
     type(counter, 'repair.downPayment.reason', 'Salah ketik');
     await settle();
     await press(counter, 'repair.downPayment.primary');
-    expect(text(counter, 'repair.ticket.done')).toBe(
-      'Permintaan dibuat. Pemilik toko akan memutuskan.',
-    );
+    expect(text(counter, 'repair.ticket.done')).toBe('Permintaan dikirim ke pemilik.');
     const [request] = (
       await h.approvalsQuery('approvalRequests', { targetId: ticketId }, h.cashierId)
     ).rows;
@@ -945,7 +1042,7 @@ describe('a down payment fix (owners; the counter asks)', () => {
     await press(manager, `repair.ticket.approvals.${request!.id}`);
     expect(manager.all('repair.ticket.approval.primary')[0]!.props['disabled']).toBe(true);
     expect(text(manager, 'repair.ticket.approval.primaryHint')).toMatch(
-      /^Di atas batas Anda Rp\s?30\.000\. Hanya pemilik toko yang dapat menyetujui\.$/,
+      /^Melebihi batas Anda \(Rp\s?30\.000\)\. Hanya pemilik yang bisa menyetujui\.$/,
     );
     type(manager, 'repair.ticket.approval.note', 'Pakai nota DP yang asli');
     await settle();
@@ -978,7 +1075,7 @@ describe('a down payment fix (owners; the counter asks)', () => {
     type(manager, 'repair.downPayment.amount', '70.000');
     await settle();
     expect(text(manager, 'repair.downPayment.withEarlier')).toMatch(
-      /^Bersama perubahan DP sebelumnya, totalnya Rp\s?30\.000\.$/,
+      /^Ditambah perubahan DP sebelumnya, totalnya Rp\s?30\.000\.$/,
     );
     expect(manager.query('repair.downPayment.asks')).toBeNull();
     // One more rupiah off and it goes to an owner.
@@ -1019,9 +1116,7 @@ describe('putting a mistake right', () => {
     type(manager, 'repair.cancelFee.reason', 'Pelanggan lama');
     await settle();
     await press(manager, 'repair.cancelFee.primary');
-    expect(text(manager, 'repair.ticket.done')).toBe(
-      'Permintaan dibuat. Pemilik toko akan memutuskan.',
-    );
+    expect(text(manager, 'repair.ticket.done')).toBe('Permintaan dikirim ke pemilik.');
     expect((await ticketRow(h, ticketId)).cancelFee).toBe(100_000);
     manager.unmount();
 
@@ -1137,7 +1232,7 @@ describe('cancelling (owners; the counter asks)', () => {
     expect(counter.query(`repair.ticket.approvals.${request!.id}`)).not.toBeNull();
     // The record says the cancel waits; the counter cannot answer it, so its work goes on below.
     expect(text(counter, 'repair.ticket.cancelWaiting')).toBe(tn('repair.approval.cancelWaiting'));
-    expect(counter.query('repair.ticket.action.answerCancel')).toBeNull();
+    expect(counter.query('repair.ticket.action.answer')).toBeNull();
     counter.unmount();
 
     // The owner finds the servisan, marked as waiting, and approves it there.
@@ -1146,8 +1241,8 @@ describe('cancelling (owners; the counter asks)', () => {
     expect(owner.query(`repair.board.row.${ticketId}.approvalWaiting`)).not.toBeNull();
     await press(owner, `repair.board.row.${ticketId}`);
     // The answer is the owner's next step on the record.
-    expect(text(owner, 'repair.ticket.action.answerCancel')).toBe(tn('repair.approval.answer'));
-    await press(owner, 'repair.ticket.action.answerCancel');
+    expect(text(owner, 'repair.ticket.action.answer')).toBe(tn('repair.approval.answer'));
+    await press(owner, 'repair.ticket.action.answer');
     await press(owner, 'repair.ticket.approval.primary');
     expect(await ticketRow(h, ticketId)).toMatchObject({
       outcome: 'cancelled',
@@ -1236,7 +1331,7 @@ describe('cancelling (owners; the counter asks)', () => {
     await press(screen, 'repair.cancel.changeFee');
     // The manager's limit is Rp\u00A050.000, but a fee of Rp\u00A010.000 can only be cut by that much.
     expect(text(screen, 'repair.cancel.limit')).toMatch(
-      /^Anda dapat memotong biaya sampai Rp\s?10\.000\.$/,
+      /^Batas potongan biaya Anda Rp\s?10\.000\.$/,
     );
   });
 
@@ -1267,7 +1362,7 @@ describe('cancelling (owners; the counter asks)', () => {
     await press(screen, 'repair.cancel.changeFee');
     // Rp\u00A050.000 less the Rp\u00A030.000 discount leaves Rp\u00A020.000 to cut.
     expect(text(screen, 'repair.cancel.limit')).toMatch(
-      /^Anda dapat memotong biaya sampai Rp\s?20\.000\.$/,
+      /^Batas potongan biaya Anda Rp\s?20\.000\.$/,
     );
     type(screen, 'repair.cancel.feeInput', '30.000');
     await settle();
@@ -2185,7 +2280,7 @@ describe('printing a slip', () => {
     await press(screen, 'repair.ticket.action.print');
 
     await press(screen, 'repair.print.primary');
-    expect(text(screen, 'repair.print.notice')).toBe('Nota belum dapat disiapkan. Coba lagi.');
+    expect(text(screen, 'repair.print.notice')).toBe('Nota gagal disiapkan. Coba lagi.');
     expect(screen.query('repair.print.error')).toBeNull();
     expect(screen.all('repair.print.primary')[0]!.props['disabled']).not.toBe(true);
 
@@ -2193,6 +2288,43 @@ describe('printing a slip', () => {
     expect(output).toHaveBeenCalledTimes(2);
     expect(screen.query('repair.print.notice')).toBeNull();
     expect(screen.query('repair.print.ask')).not.toBeNull();
+  });
+});
+
+describe('sending a slip as PDF', () => {
+  test('asks whether it went out, and counts it only then', async () => {
+    h = await openRepairScreenHarness(5302);
+    const ticketId = await openTicket(h);
+    const printing: RepairPrinting = {
+      storeName: async () => 'Bolusi Sorong',
+      readPaper: async () => null,
+      writePaper: async () => undefined,
+      output: async () => 'unconfirmed',
+      imageDataUri: async () => null,
+    };
+    const screen = await mount(h, h.cashierId, {
+      runtime: { ...repairRuntimeFor(h, h.cashierId), printing },
+    });
+    const prints = async (): Promise<number> =>
+      (
+        (await h!.query('getTicket', { ticketId }, h!.cashierId)).rows[0] as {
+          slipPrints: { intake: number };
+        }
+      ).slipPrints.intake;
+    await press(screen, `repair.board.row.${ticketId}`);
+    if (screen.query('repair.ticket.more.open') !== null)
+      await press(screen, 'repair.ticket.more.open');
+    await press(screen, 'repair.ticket.action.print');
+
+    await press(screen, 'repair.print.share');
+    expect(await prints()).toBe(0);
+    await press(screen, 'repair.print.ask.cancel');
+    expect(await prints()).toBe(0);
+    expect(screen.query('repair.print')).not.toBeNull();
+
+    await press(screen, 'repair.print.share');
+    await press(screen, 'repair.print.ask.confirm');
+    expect(await prints()).toBe(1);
   });
 });
 
@@ -2332,15 +2464,13 @@ describe('money once the phone went home', () => {
     // Rp\u00A040.000 is past the Rp\u00A030.000 limit: the step asks, and says what the typed amount does.
     type(manager, 'money.refund.amount', '40000');
     await settle();
-    expect(text(manager, 'money.refund.limit')).toBe(
-      'Melebihi batas Anda, jadi perlu persetujuan.',
-    );
+    expect(text(manager, 'money.refund.limit')).toBe('Melebihi batas Anda. Perlu persetujuan.');
     expect(text(manager, 'money.refund.lowersBill')).toBe('Tagihan juga turun Rp\u00A040.000.');
     expect(text(manager, 'money.refund.primary')).toContain('Minta persetujuan');
     type(manager, 'money.refund.reason', 'Garansi kaca');
     await settle();
     await press(manager, 'money.refund.primary');
-    expect(text(manager, 'repair.ticket.done')).toContain('Permintaan dibuat.');
+    expect(text(manager, 'repair.ticket.done')).toContain('Permintaan dikirim');
     // Nothing went back yet.
     expect(text(manager, 'repair.ticket.balance')).toBe('Rp\u00A00');
     manager.unmount();
@@ -2353,7 +2483,7 @@ describe('money once the phone went home', () => {
     await findOnBoard(owner, h, ticketId);
     await press(owner, `repair.board.row.${ticketId}`);
     await press(owner, `repair.ticket.approvals.${request!.id}`);
-    expect(text(owner, 'repair.ticket.approval')).toContain('Dikembalikan melalui Tunai.');
+    expect(text(owner, 'repair.ticket.approval')).toContain('Dikembalikan lewat Tunai.');
     await press(owner, 'repair.ticket.approval.primary');
     await settle();
     expect(text(owner, 'repair.ticket.reduced')).toBe('−Rp\u00A040.000');

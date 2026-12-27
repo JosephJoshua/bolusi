@@ -18,6 +18,7 @@ const ICON = {
 export function Toast({
   tone = 'success',
   message,
+  detail,
   actionLabel,
   onAction,
   busy = false,
@@ -27,6 +28,8 @@ export function Toast({
 }: {
   readonly tone?: ToastTone | undefined;
   readonly message: string;
+  /** A second, quieter line under the message. */
+  readonly detail?: string | undefined;
   readonly actionLabel?: string | undefined;
   readonly onAction?: (() => void) | undefined;
   /** The action is running: a spinner in its place, and presses wait. */
@@ -43,7 +46,12 @@ export function Toast({
       className="flex min-h-12 w-full animate-rise-in items-center gap-3 rounded-sm bg-inverse-surface py-1.5 pr-1.5 pl-4 text-body text-on-inverse shadow-lg"
     >
       <Icon size={18} aria-hidden className={clsx('shrink-0', className)} />
-      <p className="min-w-0 flex-1 py-1.5">{message}</p>
+      <div className="min-w-0 flex-1 py-1.5">
+        <p>{message}</p>
+        {detail === undefined ? null : (
+          <p className="whitespace-pre-line text-on-inverse/70">{detail}</p>
+        )}
+      </div>
       {actionLabel === undefined || onAction === undefined ? null : (
         <button
           type="button"

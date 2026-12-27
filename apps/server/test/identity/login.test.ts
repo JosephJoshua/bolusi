@@ -55,6 +55,29 @@ test('wrong password, unknown identifier, and a password-less user all return an
   expect(JSON.stringify(unknown.body)).toBe(JSON.stringify(passwordless.body));
 });
 
+test('an account signs in with its name in any capitals, and those share one count of wrong passwords', async () => {
+  await ownerTenant();
+  expect((await login(h, 'Ocep', PASSWORD)).status).toBe(200);
+  for (const name of ['ocep', 'Ocep', 'OCEP', 'oCep', 'ocEp']) {
+    expect((await login(h, name, 'wrong-password-attempt')).status).toBe(401);
+  }
+  expect((await login(h, 'oceP', PASSWORD)).status).toBe(429);
+});
+
+test('a letter that only looks like a capital of the name is another name, not five more guesses', async () => {
+  const p = await ownerTenant();
+  await h.idb.db
+    .updateTable('users')
+    .set({ loginIdentifier: 'rina' })
+    .where('id', '=', p.ownerUserId)
+    .execute();
+  expect((await login(h, 'RINA', PASSWORD)).status).toBe(200);
+  for (let i = 0; i < 5; i += 1) await login(h, 'rina', 'wrong-password-attempt');
+  expect((await login(h, 'RINA', PASSWORD)).status).toBe(429);
+  // The Turkish dotted capital I, whose small letter is an i in some databases and not in the server.
+  expect((await login(h, 'R\u0130NA', PASSWORD)).status).toBe(401);
+});
+
 test('KDF-spy: the dummy argon2id verifier runs for an unknown identifier (no early return)', async () => {
   await ownerTenant();
   const before = h.dummyCalls();

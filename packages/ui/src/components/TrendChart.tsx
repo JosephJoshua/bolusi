@@ -32,8 +32,8 @@ import {
 
 import {
   areaPath,
-  axisLabelIndices,
-  keepApart,
+  axisLabels,
+  axisLabelWidth,
   bandCentre,
   columnPath,
   columnWidth,
@@ -184,13 +184,10 @@ export function TrendChart({
   const over = under ? { clipPath: `url(#${gradientId}o)` } : {};
   const below = `url(#${gradientId}u)`;
   const activeX = active >= 0 ? xOf(active) : 0;
-  const labelRoom = width / (chart.axisLabel * fontScale);
-  const labelWidth = chart.axisLabel * fontScale;
+  const labelWidth = axisLabelWidth(points, type.caption.fontSize, chart.axisLabel) * fontScale;
   const labelLeft = (i: number): number =>
     Math.max(0, Math.min(frame - labelWidth, xOf(i) - labelWidth / 2));
-  const labelled = small
-    ? []
-    : keepApart(axisLabelIndices(count, labelRoom), labelLeft, labelWidth);
+  const labelled = small ? [] : axisLabels(count, width, labelLeft, labelWidth);
   const barWidth = columnWidth(count, width);
 
   return (

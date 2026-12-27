@@ -16,6 +16,7 @@ import {
   registerMoneyCatalog,
   useQrisCheckout,
 } from '@bolusi/modules/money/desktop';
+import { UnreadFields } from '@bolusi/modules/screen-kit';
 import type { QrisCharge } from '@bolusi/schemas';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useRef, useState } from 'react';
@@ -107,7 +108,13 @@ function xendit() {
   };
 }
 
-function Checkout({ port }: { readonly port: QrisPort }): React.JSX.Element {
+function Checkout({
+  port,
+  recorded = new Set(),
+}: {
+  readonly port: QrisPort;
+  readonly recorded?: ReadonlySet<string> | null;
+}): React.JSX.Element {
   const [lines, setLines] = useState<readonly PaymentLine[] | null>(null);
   const ids = useRef(0);
   const qris = useQrisCheckout({
@@ -115,9 +122,8 @@ function Checkout({ port }: { readonly port: QrisPort }): React.JSX.Element {
     document: DOCUMENT,
     lines: lines ?? [newPaymentLine('line0', DUE)],
     setLines,
-    recorded: new Set(),
+    recorded,
     newId: () => `01920000-0000-7000-8000-0000000000${String((ids.current += 1)).padStart(2, 'c')}`,
-    untouched: lines === null,
   });
   const entry = paymentEntry(
     DUE - qris.pending,
@@ -129,17 +135,20 @@ function Checkout({ port }: { readonly port: QrisPort }): React.JSX.Element {
   );
   return (
     <>
+      <p data-testid="paidHere">{String(qris.paidHere)}</p>
       <p data-testid="due">{DUE - qris.pending}</p>
       <p data-testid="complete">{String(entry.complete)}</p>
-      <PaymentLines
-        lines={qris.lines}
-        entry={entry}
-        accounts={[ACCOUNT]}
-        onChange={setLines}
-        newKey={() => 'line9'}
-        qris={qris}
-        testId="pay"
-      />
+      <UnreadFields>
+        <PaymentLines
+          lines={qris.lines}
+          entry={entry}
+          accounts={[ACCOUNT]}
+          onChange={setLines}
+          newKey={() => 'line9'}
+          qris={qris}
+          testId="pay"
+        />
+      </UnreadFields>
       {qris.open === null ? null : (
         <QrisDialog
           open={qris.open}
@@ -159,6 +168,13 @@ function Checkout({ port }: { readonly port: QrisPort }): React.JSX.Element {
 
 const complete = () => screen.getByTestId('complete').textContent;
 
+/** Picks the method connected to Xendit and shows its QR. */
+async function showQr() {
+  const methods = within(await screen.findByTestId('pay.line0.methods'));
+  fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
+  fireEvent.click(await screen.findByTestId('pay.line0.showQr'));
+}
+
 /** Cash handed over exactly, on the first line. */
 function takeCash(methods: ReturnType<typeof within>) {
   fireEvent.click(methods.getByRole('radio', { name: 'Tunai' }));
@@ -166,19 +182,24 @@ function takeCash(methods: ReturnType<typeof within>) {
 }
 
 describe('QRs at checkout', () => {
-  it('starts a bill on QRIS through Xendit when it is connected', async () => {
+  it('leaves the method to the counter, also when one is connected to Xendit', async () => {
     render(<Checkout port={xendit().port} />);
-    expect(await screen.findByTestId('pay.line0.showQr')).toBeTruthy();
+    // The connection has loaded by now: picked by hand, the method shows a QR.
+    await act(() => vi.advanceTimersByTimeAsync(0));
     const methods = within(screen.getByTestId('pay.line0.methods'));
-    expect(methods.getByRole('radio', { name: 'QRIS BCA' }).getAttribute('aria-checked')).toBe(
-      'true',
-    );
+    for (const method of methods.getAllByRole('radio')) {
+      expect(method.getAttribute('aria-checked')).toBe('false');
+    }
+    expect(screen.queryByTestId('pay.line0.showQr')).toBeNull();
+    expect(complete()).toBe('false');
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
+    expect(screen.getByTestId('pay.line0.showQr')).toBeTruthy();
   });
 
   it('keeps checking a QR left behind, and counts it once the customer paid it', async () => {
     const { port, pay } = xendit();
     render(<Checkout port={port} />);
-    fireEvent.click(await screen.findByTestId('pay.line0.showQr'));
+    await showQr();
     await screen.findByTestId('qr.code');
     fireEvent.click(screen.getByTestId('qr.close'));
     // The counter moves the line to cash without cancelling: cash cannot be taken yet.
@@ -206,7 +227,7 @@ describe('QRs at checkout', () => {
   it('takes cash only once the QR is cancelled', async () => {
     const { port } = xendit();
     render(<Checkout port={port} />);
-    fireEvent.click(await screen.findByTestId('pay.line0.showQr'));
+    await showQr();
     await screen.findByTestId('qr.code');
     // The customer says they will pay cash: cancelled from the QR itself.
     fireEvent.click(screen.getByTestId('qr.cancelQr'));
@@ -219,7 +240,7 @@ describe('QRs at checkout', () => {
   it('cancels a QR left behind from the payment, and a later payment of it still counts', async () => {
     const { port, pay } = xendit();
     render(<Checkout port={port} />);
-    fireEvent.click(await screen.findByTestId('pay.line0.showQr'));
+    await showQr();
     await screen.findByTestId('qr.code');
     fireEvent.click(screen.getByTestId('qr.close'));
     takeCash(within(screen.getByTestId('pay.line0.methods')));
@@ -257,17 +278,69 @@ describe('QRs at checkout', () => {
     expect(complete()).toBe('false');
   });
 
+  it('shows a QR again that was closed, or shown on another device', async () => {
+    const { port, pay, showElsewhere } = xendit();
+    showElsewhere('01920000-0000-7000-8000-0000000000e3', 90_000);
+    render(<Checkout port={port} />);
+    fireEvent.click(await screen.findByTestId('pay.showAgain'));
+    expect(await screen.findByTestId('qr.code')).toBeTruthy();
+    expect(screen.getByTestId('qr.amount').textContent).toContain('90.000');
+    pay();
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(screen.getByTestId('qr.paid')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('qr.done'));
+    expect(screen.getByTestId('due').textContent).toBe('60000');
+  });
+
+  it('leaves out a QR payment the ledger held before the screen opened, as a DP is', async () => {
+    const { port, charges, pay } = xendit();
+    render(<Checkout port={port} />);
+    await showQr();
+    await screen.findByTestId('qr.code');
+    pay();
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(screen.getByTestId('pay.qrisReceived')).toBeTruthy();
+    cleanup();
+    render(<Checkout port={port} recorded={new Set(charges.keys())} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.queryByTestId('pay.qrisReceived')).toBeNull();
+  });
+
+  it('a DP paid before the form opened again is not news while the ledger is still being read', async () => {
+    const { port, charges, pay } = xendit();
+    render(<Checkout port={port} />);
+    await showQr();
+    await screen.findByTestId('qr.code');
+    pay();
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    // The DP form closes on this.
+    expect(screen.getByTestId('paidHere').textContent).toBe('true');
+    cleanup();
+    // Not what the ledger may already hold, until it is read; then it counts, but not as paid here.
+    const { rerender } = render(<Checkout port={port} recorded={null} />);
+    expect(screen.queryByTestId('pay.qrisReceived')).toBeNull();
+    rerender(<Checkout port={port} recorded={new Set()} />);
+    await screen.findByTestId('pay.qrisReceived');
+    expect(screen.getByTestId('paidHere').textContent).toBe('false');
+    cleanup();
+    const held = render(<Checkout port={port} recorded={null} />);
+    held.rerender(<Checkout port={port} recorded={new Set(charges.keys())} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.queryByTestId('pay.qrisReceived')).toBeNull();
+    expect(screen.getByTestId('paidHere').textContent).toBe('false');
+  });
+
   it('with no connection to cancel, the counter may let the QR go on this device', async () => {
     const { port, setOffline } = xendit();
     render(<Checkout port={port} />);
-    fireEvent.click(await screen.findByTestId('pay.line0.showQr'));
+    await showQr();
     await screen.findByTestId('qr.code');
     fireEvent.click(screen.getByTestId('qr.close'));
     takeCash(within(screen.getByTestId('pay.line0.methods')));
     setOffline(true);
     fireEvent.click(await screen.findByTestId('pay.cancelQr'));
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(screen.getByTestId('pay.qrisUnresolved').textContent).toContain('koneksi');
+    expect(screen.getByTestId('pay.qrisUnresolved').textContent).toContain('Tidak ada internet');
     expect(complete()).toBe('false');
     fireEvent.click(screen.getByTestId('pay.letGo'));
     expect(screen.queryByTestId('pay.qrisUnresolved')).toBeNull();
@@ -277,7 +350,7 @@ describe('QRs at checkout', () => {
   it('a new amount cancels the QR shown for the old one before showing another', async () => {
     const { port, charges } = xendit();
     render(<Checkout port={port} />);
-    fireEvent.click(await screen.findByTestId('pay.line0.showQr'));
+    await showQr();
     await screen.findByTestId('qr.code');
     fireEvent.click(screen.getByTestId('qr.close'));
     fireEvent.change(screen.getByTestId('pay.line0.amount'), { target: { value: '100000' } });

@@ -98,6 +98,14 @@ export const DEMO_USERS: readonly SwitcherUser[] = [
     needsFirstPin: false,
     roleKeys: ['store_owner'],
   },
+  {
+    id: 'u-rut',
+    name: 'Rut Mandacan',
+    photoMediaId: null,
+    lastActiveAt: HARNESS_NOW - 26 * 60 * MINUTE,
+    needsFirstPin: false,
+    roleKeys: ['accountant'],
+  },
 ];
 
 /** The Settings device block for an enrolled demo device (task 94's real shape, demo values). */
@@ -177,6 +185,7 @@ export function demoSyncInput(overrides: Partial<SyncStatusInput> = {}): SyncSta
     pendingOperationCount: 0,
     pendingMediaCount: 0,
     rejected: [],
+    colleagueRefusals: [],
     quarantined: [],
     media: [],
     isOffline: false,
@@ -231,6 +240,17 @@ const DEMO_HELD: readonly RejectedOpRow[] = [
   },
 ];
 
+const fastClock = () =>
+  demoSyncState({
+    lastServerTime: HARNESS_NOW - 2 * 60 * MINUTE,
+    lastServerTimeReceivedAt: HARNESS_NOW,
+  });
+
+const DEMO_COLLEAGUE_REFUSALS: SyncStatusInput['colleagueRefusals'] = [
+  { userId: 'u-rina', name: 'Rina', count: 4, toCheck: null },
+  { userId: 'u-yohanis', name: 'Yohanis Kristianus Wanggai', count: 12, toCheck: null },
+];
+
 /**
  * The meaningful sync-status shapes: healthy-and-synced, saved-here (ops pending), photos-pending
  * (ops sent but media still draining, FR-1138 — task 147), offline-but-safe, actively-syncing (the
@@ -241,6 +261,15 @@ export const SYNC_STATUS_STATES = {
   savedHere: () => demoSyncInput({ pendingOperationCount: 3, loopState: 'idle' }),
   photosPending: () => demoSyncInput({ pendingMediaCount: 3, pendingOperationCount: 0 }),
   offline: () => demoSyncInput({ isOffline: true, pendingOperationCount: 2 }),
+  // Wi-Fi without internet behind it, or a server that does not answer: nothing gets through.
+  unreached: () => demoSyncInput({ loopState: 'backoff' }),
+  // A new phone that has reached nothing yet, with work of its own waiting.
+  stalled: () =>
+    demoSyncInput({
+      state: demoSyncState({ lastSuccessfulSyncAt: null, lastSyncError: 'NETWORK' }),
+      loopState: 'backoff',
+      pendingOperationCount: 3,
+    }),
   // The live loop actively pushing (03 §10's in-memory loop state) with nothing wrong: `syncChipState`
   // ranks `syncing` above the pending count, so the chip reads "Mengirim…" and the header title
   // "Sedang Mengirim". This is the one chip state the visual matrix had never screenshotted (item 5).
@@ -259,8 +288,26 @@ export const SYNC_STATUS_STATES = {
       firstSync: { stage: 'installing', percent: 62 },
     }),
   attention: () => demoSyncInput({ rejected: DEMO_REJECTED }),
+  // The phone's clock runs two hours ahead: alone it is the page's answer, else a line over the list.
+  clockFast: () => demoSyncInput({ state: fastClock() }),
+  clockFastRefused: () => demoSyncInput({ state: fastClock(), rejected: DEMO_REJECTED }),
   // Synced, but held for the owner: calm, and not "everyone can see it".
   heldForOwner: () => demoSyncInput({ rejected: DEMO_HELD }),
+  // Colleagues whose refused work waits for them: the reader's own work is all sent.
+  colleagueRefused: () => demoSyncInput({ colleagueRefusals: DEMO_COLLEAGUE_REFUSALS }),
+  colleagueAndOwnRefused: () =>
+    demoSyncInput({
+      rejected: DEMO_REJECTED.slice(0, 1),
+      colleagueRefusals: DEMO_COLLEAGUE_REFUSALS,
+    }),
+  // To an owner, a colleague who left can be opened and marked checked.
+  leaverRefused: () =>
+    demoSyncInput({
+      colleagueRefusals: [
+        { userId: 'u-rina', name: 'Rina', count: DEMO_REJECTED.length, toCheck: DEMO_REJECTED },
+        DEMO_COLLEAGUE_REFUSALS[1]!,
+      ],
+    }),
   // The server no longer recognises this phone: work goes on, nothing sends until it is re-enrolled.
   unrecognised: () =>
     demoSyncInput({

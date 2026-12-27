@@ -4,6 +4,7 @@
 // (judged again in full, with her as she was at the store) or turns them down. Real Postgres, real
 // routes.
 import type {
+  AuditPage,
   HeldWorkDecided,
   HeldWorkResponse,
   PullResponse,
@@ -63,6 +64,12 @@ async function heldFor(auth: string, headers: Record<string, string> = {}) {
   });
   expect(res.status).toBe(200);
   return ((await res.json()) as HeldWorkResponse).groups;
+}
+
+async function logOf(auth: string) {
+  const res = await h.app.request('http://srv.test/v1/audit', { headers: { Authorization: auth } });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as AuditPage).entries;
 }
 
 /** A store with its counter PC, its owner, and its Kasir who wrote two notes there, then left. */
@@ -156,6 +163,18 @@ describe('changes by someone who left, synced after they left', () => {
       'duplicate',
     ]);
     expect(await heldFor(owner)).toEqual([]);
+
+    // Riwayat says who took them in, and no longer that they were refused.
+    const log = await logOf(owner);
+    expect(log.find((e) => e.type === 'held_work.accepted')).toMatchObject({
+      entityId: kasir,
+      userId: pc.world.userId,
+      changes: [{ field: 'heldAccepted', before: null, after: 2 }],
+    });
+    expect(log.filter((e) => morning.some((op) => op.id === e.id)).map((e) => e.kind)).toEqual([
+      'work',
+      'work',
+    ]);
   });
 
   test('say what each change is about: servisan number, part and amount', async () => {
@@ -288,6 +307,10 @@ describe('changes by someone who left, synced after they left', () => {
       await h.pull(other.auth, { cursor: 0, devicesDirectoryVersion: 0 })
     ).json()) as PullResponse;
     expect(elsewhere.heldRefused).toBeUndefined();
+    expect((await logOf(owner)).find((e) => e.type === 'held_work.declined')).toMatchObject({
+      entityId: kasir,
+      changes: [{ field: 'heldDeclined', before: null, after: 2 }],
+    });
   });
 
   // Review 2026-12-09: taking work in judges it in the push queue, after the rows were read. A turn

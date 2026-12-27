@@ -9,7 +9,12 @@ import { z } from 'zod';
 
 import { zUuid, zUuidV7 } from '@bolusi/schemas';
 
-import { approvalKind, type ApprovalKinds, type ApprovalScope } from '../approvals/kinds.js';
+import {
+  approvalKind,
+  type ApprovalKinds,
+  type ApprovalScope,
+  type ApprovalSubject,
+} from '../approvals/kinds.js';
 import {
   reduceChargeHandler,
   reduceChargeInput,
@@ -24,14 +29,15 @@ import {
   isCashOut,
   MONEY_APPROVAL_KIND,
   MONEY_ENTRY_ENTITY,
+  MONEY_OP,
   MONEY_PERMISSION,
   paymentAccountIdOf,
 } from './constants.js';
 import { zCategoryId } from './categories.js';
-import { zMonth } from './recurring.js';
+import { zCostMonths, zMonth } from './cost-months.js';
 import type { MoneyDocumentSources } from './documents.js';
 import { zAccountRef, zAmount, zReason } from './operations.js';
-import { documentBalance, takenOffDocument, voidCounted } from './rules.js';
+import { documentBalance, documentTotal, takenOffDocument, voidCounted } from './rules.js';
 import type { MoneyDatabase } from './schema.js';
 
 export const voidPaymentRequestInput = voidPaymentInput
@@ -55,6 +61,10 @@ function livePayment(db: Kysely<never>, scope: ApprovalScope, input: Input) {
     .where('documentId', '=', input.document.id)
     .executeTakeFirst();
 }
+
+/** `balance`: what the document owes with the payment still counted. */
+export const voidBasis = (entryId: string, amount: number, balance: number): string =>
+  `${entryId}|${String(amount)}|${balance + amount > 0 ? 'owes' : 'paid'}`;
 
 export const refundRequestInput = refundInput
   .extend({
@@ -87,6 +97,8 @@ export const cashOutRequestInput = z
     recurring: z.object({ id: zUuid, month: zMonth }).strict().nullable().default(null),
     /** The outside technician's repair the store cost pays. */
     outsideJob: zUuid.nullable().default(null),
+    /** The months the store cost pays for, when several. */
+    months: zCostMonths.nullable().default(null),
   })
   .strict();
 
@@ -105,6 +117,11 @@ async function cashOutRecorded(db: Db, scope: ApprovalScope, entryId: string): P
 
 type Document = { readonly kind: string; readonly id: string };
 
+/** The document a decision's entry is on, whatever it is called there. */
+function documentRef({ kind, id }: Document): Document {
+  return { kind, id };
+}
+
 /** Whether the document still has money on it (it exists for the ledger). */
 async function hasMoney(db: Db, scope: ApprovalScope, document: Document): Promise<boolean> {
   const row = await db
@@ -115,6 +132,24 @@ async function hasMoney(db: Db, scope: ApprovalScope, document: Document): Promi
     .where('documentId', '=', document.id)
     .executeTakeFirst();
   return row !== undefined;
+}
+
+/** The document by the number its records carry (a sale's), so the approver reads which it is. */
+async function documentSubject(
+  db: Kysely<never>,
+  scope: ApprovalScope,
+  document: Document,
+): Promise<ApprovalSubject | null> {
+  const row = await (db as unknown as Db)
+    .selectFrom('moneyEntries')
+    .select('documentLabel')
+    .where('storeId', '=', scope.storeId)
+    .where('documentKind', '=', document.kind)
+    .where('documentId', '=', document.id)
+    .where('documentLabel', 'is not', null)
+    .limit(1)
+    .executeTakeFirst();
+  return row?.documentLabel == null ? null : { label: row.documentLabel, lines: [] };
 }
 
 /** How many records the document has, and how many of them are voided: any money moving shows. */
@@ -160,6 +195,20 @@ async function refundBasis(
   return documentBasis(db, scope, input.document);
 }
 
+/** How far the bill comes down to make room for a refund, as `refundHandler` works it out. */
+async function refundReduction(
+  db: Db,
+  scope: ApprovalScope,
+  document: Document,
+  amount: number,
+): Promise<number> {
+  const charged = await documentTotal(db, scope.storeId, document, 'charge_recorded');
+  const reduced = await documentTotal(db, scope.storeId, document, 'charge_reduced');
+  const balance = await documentBalance(db, scope.storeId, document);
+  const paid = Math.max(0, charged - reduced - balance);
+  return Math.max(0, Math.min(amount, paid) - Math.max(0, -balance));
+}
+
 const latest = (scope: ApprovalScope) => ({ ...scope, at: Number.MAX_SAFE_INTEGER });
 
 export function createMoneyApprovalKinds(sources: MoneyDocumentSources): ApprovalKinds {
@@ -169,12 +218,22 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
       input: voidPaymentRequestInput,
       handler: (input, ctx) =>
         voidPaymentHandler({ entryId: input.entryId, reason: input.reason }, ctx),
+      records: (_db, _scope, input) => ({
+        decision: [
+          {
+            type: MONEY_OP.paymentVoided,
+            entityId: input.entryId,
+            payload: { reason: input.reason },
+          },
+        ],
+      }),
       commandPermission: MONEY_PERMISSION.voidPayment,
       permission: MONEY_PERMISSION.voidPayment,
       // Whoever takes payments may ask to take one back.
       askPermission: MONEY_PERMISSION.receive,
       fits: () => true,
       target: (input) => ({ entityType: input.document.kind, entityId: input.document.id }),
+      subject: (db, scope, input) => documentSubject(db, scope, input.document),
       amount: async (db, scope, input) => {
         const entry = await livePayment(db, scope, input);
         return entry === undefined ? null : Number(entry.amount);
@@ -185,10 +244,15 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
         if (entry === undefined) return 0;
         return voidCounted(db as unknown as Db, sources, latest(scope), entry);
       },
-      // Any money moving on the document since changes what the void would count.
+      // The payment as asked about, while it still counts, and whether the bill is still paid without
+      // it. Other money on the document leaves the mistake where it is, but once one of two equal
+      // payments is cancelled, cancelling the other is another question.
       basis: async (db, scope, input) => {
-        if ((await livePayment(db, scope, input)) === undefined) return null;
-        return `${input.entryId}|${await moneyMoved(db as unknown as Db, scope, input.document)}`;
+        const entry = await livePayment(db, scope, input);
+        if (entry === undefined) return null;
+        const amount = Number(entry.amount);
+        const balance = await documentBalance(db as unknown as Db, scope.storeId, input.document);
+        return voidBasis(input.entryId, amount, balance);
       },
     }),
     [MONEY_APPROVAL_KIND.refund]: approvalKind({
@@ -196,12 +260,38 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
       input: refundRequestInput,
       handler: ({ document, account, amount, reason, reference }, ctx) =>
         refundHandler({ document, account, amount, reason, reference }, ctx),
+      records: async (db, scope, { document, account, amount, reason }) => {
+        const madeRoom = await refundReduction(db as unknown as Db, scope, document, amount);
+        return {
+          decision: [
+            {
+              type: MONEY_OP.refundPaid,
+              payload: { document: documentRef(document), account, amount, reason },
+            },
+            // Beyond the overpayment the bill comes down first, which only this refund lets it.
+            ...(madeRoom > 0
+              ? [
+                  {
+                    type: MONEY_OP.chargeReduced,
+                    payload: {
+                      document: documentRef(document),
+                      amount: madeRoom,
+                      reason,
+                      forRefund: true,
+                    },
+                  },
+                ]
+              : []),
+          ],
+        };
+      },
       commandPermission: MONEY_PERMISSION.receive,
       permission: MONEY_PERMISSION.refund,
       // Only someone who gives money back asks: a manager beyond their limit.
       askPermission: MONEY_PERMISSION.refund,
       fits: () => true,
       target: (input) => ({ entityType: input.document.kind, entityId: input.document.id }),
+      subject: (db, scope, input) => documentSubject(db, scope, input.document),
       amount: async (db, scope, input) =>
         (await hasMoney(db as unknown as Db, scope, input.document)) ? input.amount : null,
       // As the refund's rules count it: beyond the overpayment the bill comes down first, and the
@@ -243,11 +333,20 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
       id: MONEY_APPROVAL_KIND.reduceCharge,
       input: reduceChargeInput,
       handler: reduceChargeHandler,
+      records: (_db, _scope, { document, amount, reason }) => ({
+        decision: [
+          {
+            type: MONEY_OP.chargeReduced,
+            payload: { document: documentRef(document), amount, reason },
+          },
+        ],
+      }),
       commandPermission: MONEY_PERMISSION.refund,
       permission: MONEY_PERMISSION.refund,
       askPermission: MONEY_PERMISSION.refund,
       fits: () => true,
       target: (input) => ({ entityType: input.document.kind, entityId: input.document.id }),
+      subject: (db, scope, input) => documentSubject(db, scope, input.document),
       amount: async (db, scope, input) =>
         (await hasMoney(db as unknown as Db, scope, input.document)) ? input.amount : null,
       counted: (db, scope, input) =>

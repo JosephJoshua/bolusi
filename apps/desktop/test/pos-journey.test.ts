@@ -6,6 +6,8 @@
 // part on bon, and takes the bon back later; a buyer brings the softcase back and the owner gives
 // its share back in cash. The drawer counts out blind to the rupiah, and Barang, Kas, the sale and
 // the server's books must tell the same story.
+import type { OverviewOutcome } from '@bolusi/device/bootstrap/assistant';
+import { formatMoney } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -261,6 +263,15 @@ test('boxes in, pieces and a Paket out, rounded cash, bon and a return tell one 
     reference: null,
   });
   await settle(counter);
+  // Beranda counts the money in as it came and says beside it what went back.
+  const beranda = await counter.call<OverviewOutcome>('assistant.overview', owner, 'today', null);
+  if (beranda.kind !== 'listed') throw new Error(beranda.kind);
+  const moneyIn = beranda.overview.cards.find((card) => card.id === 'payments')!;
+  expect(moneyIn.figure.totalText).toBe(formatMoney(SALE_P_TOTAL + SALE_B_CASH + BON));
+  expect(moneyIn.aside).toStrictEqual({
+    text: `${formatMoney(RETURNED)} dikembalikan ke pelanggan`,
+    warning: false,
+  });
 
   // ── 7. Closing: the drawer holds exactly what Kas expects, and the blind count finds it ──────
   await switchTo(counter, cashier, CASHIER_PIN);

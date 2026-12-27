@@ -24,7 +24,7 @@ describe('when a reminder is told, in words', () => {
     ],
     [{ on: 'month', date: 5, at: '09:00' }, 'Setiap tanggal 5 pukul 09.00'],
     [{ on: 'month', date: 31, at: '09:00' }, 'Setiap akhir bulan pukul 09.00'],
-    [{ on: 'record', record: 'cashDifference' }, 'Setiap ada selisih uang kas'],
+    [{ on: 'record', record: 'cashDifference' }, 'Setiap ada selisih Kas'],
     [
       { on: 'record', record: 'refund', fromRp: 500_000 },
       'Setiap ada pengembalian dana Rp 500.000 atau lebih',
@@ -69,9 +69,7 @@ describe('the list', () => {
     expect(plain(listed({ on: 'day', at: '08:00' }, true).next ?? '')).toBe(
       'Berikutnya besok 08.00',
     );
-    expect(listed({ on: 'record', record: 'cost' }, true).next).toBe(
-      'Dikabari antara pukul 08.00 dan 22.00',
-    );
+    expect(listed({ on: 'record', record: 'cost' }, true).next).toBe('Dikabari pukul 08.00–22.00');
     expect(listed({ on: 'day', at: '08:00' }, false).next).toBeNull();
   });
 
@@ -93,14 +91,14 @@ describe('the card under an answer', () => {
   const on = { active: true, over: false, next: 'Berikutnya Senin', last: null };
 
   it('waits for its button, then says it is on', () => {
-    expect(reminderCard(draft, null, false, NOW)).toMatchObject({
+    expect(reminderCard(draft, null, undefined, NOW)).toMatchObject({
       title: 'Pengingat · belum aktif',
       lines: ['Setiap Senin pukul 08.00', 'Menjawab: “Berapa omset minggu lalu?”'],
       place: 'Hanya Anda yang dikabari',
       action: 'Aktifkan',
       outcome: null,
     });
-    expect(reminderCard(draft, on, false, NOW)).toMatchObject({
+    expect(reminderCard(draft, on, undefined, NOW)).toMatchObject({
       action: null,
       lines: [expect.anything(), expect.anything(), 'Berikutnya Senin'],
       outcome: { said: 'Aktif', tone: 'success', listed: true },
@@ -108,36 +106,42 @@ describe('the card under an answer', () => {
   });
 
   it('offers nothing while the list is on its way, and the button when it could not be read', () => {
-    expect(reminderCard(draft, 'reading', false, NOW)).toMatchObject({
+    expect(reminderCard(draft, 'reading', undefined, NOW)).toMatchObject({
       title: 'Pengingat',
       action: null,
       outcome: null,
     });
-    expect(reminderCard(draft, 'unread', false, NOW)).toMatchObject({
+    expect(reminderCard(draft, 'unread', undefined, NOW)).toMatchObject({
       title: 'Pengingat',
       action: 'Aktifkan',
     });
   });
 
   it('says when another took its place, and when its time went by untold', () => {
-    expect(reminderCard(draft, 'replaced', false, NOW)).toMatchObject({
+    expect(reminderCard(draft, 'replaced', undefined, NOW)).toMatchObject({
       action: null,
       outcome: { said: 'Sudah diganti', listed: true },
     });
     const over = { active: false, over: true, next: null, last: null };
-    expect(reminderCard(draft, over, false, NOW).outcome?.said).toBe('Waktunya sudah lewat');
+    expect(reminderCard(draft, over, undefined, NOW).outcome?.said).toBe('Waktunya sudah lewat');
   });
 
   it('says it changes one that is already on', () => {
     const instead = '01920000-0000-7000-8000-000000000001';
-    expect(reminderCard({ ...draft, instead }, null, false, NOW).action).toBe('Simpan perubahan');
+    expect(reminderCard({ ...draft, instead }, null, undefined, NOW).action).toBe(
+      'Simpan perubahan',
+    );
   });
 
   it('offers no button once corrected or past, but one that is on stays on', () => {
-    expect(reminderCard(draft, null, true, NOW).action).toBeNull();
-    expect(reminderCard(draft, on, true, NOW).outcome?.tone).toBe('success');
+    expect(reminderCard(draft, null, 'corrected', NOW).action).toBeNull();
+    expect(reminderCard(draft, on, 'corrected', NOW).outcome?.tone).toBe('success');
+    expect(reminderCard(draft, null, 'dropped', NOW)).toMatchObject({
+      action: null,
+      outcome: { said: 'Dibatalkan.' },
+    });
     const past: ReminderDraft = { ...draft, when: { on: 'once', day: '2026-12-21', at: '08:00' } };
-    expect(reminderCard(past, null, false, NOW)).toMatchObject({
+    expect(reminderCard(past, null, undefined, NOW)).toMatchObject({
       action: null,
       outcome: { said: 'Waktunya sudah lewat', listed: false },
     });

@@ -6,10 +6,20 @@
 import type { PaymentDeposit } from '../../money/payment-entry.js';
 import { useIntakeDeposit, useIntakeDraft, useOpenTicket } from '../intake-draft.js';
 import { useIntakeHints, type IntakeHintsView } from '../intake-hints-view.js';
+import {
+  useDropBooking,
+  useKnownBookings,
+  useOfferedCustomers,
+  usePhoneStillHere,
+  useSameCustomerAsk,
+  type KnownBooking,
+  type PhoneStillHere,
+  type SameCustomerAsk,
+} from '../intake-known.js';
 import { useIntakeLastPaid, type LastPaidFact } from '../last-paid.js';
 import { useListedQuote } from '../intake-prices.js';
 import type { ListedLine } from '../listed-quote.js';
-import { formatMoney, formatPhone, holdLastWord, t } from '@bolusi/i18n';
+import { formatMoney, formatPhone, holdLastWord, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   Button,
   Banner,
@@ -32,7 +42,7 @@ import {
   useSelectOnFocus,
   OverflowText,
 } from '@bolusi/ui-web';
-import { Camera, Check, Plus, Trash2, UserRound, X } from 'lucide-react';
+import { CalendarClock, Camera, Check, Plus, Trash2, UserRound, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { useActionRunner, useCapture, type VideoMediaRef } from '../../screen-kit/index.js';
@@ -40,10 +50,10 @@ import { PATTERN_MIN_DOTS, SCREEN_LOCK_KINDS } from '../screen-lock.js';
 import type { DeviceModelRow } from '../device-models.js';
 import { modelCaption, useModelPicker, type ModelPicker } from '../model-picker.js';
 import { CHECKLIST_STATES, type ChecklistState } from '../constants.js';
+import { useAlikeFacts } from '../alike-customers.js';
 import { imeiInput } from '../contact.js';
 import {
   capturedThumbnailRef,
-  chosenReady,
   intakeDirty,
   intakeNeedsVideo,
   intakeTotal,
@@ -59,8 +69,11 @@ import {
   claimWarrantyEnded,
   gradeQuestions,
   acceptsRupiahText,
-  balanceAfterDownPayment,
+  asksDownPayment,
+  intakeBalance,
   intakeDownPayment,
+  lockFilledFrom,
+  withLock,
   parseRupiah,
   type IntakeDraft,
   INTAKE_PROBLEM_KEY,
@@ -83,7 +96,6 @@ import {
   LOCK_KIND_KEY,
   PRICE_KIND_KEY,
   optionLabel,
-  readyLabel,
   technicianFacts,
   intakeDownPaymentError,
 } from '../labels.js';
@@ -92,11 +104,13 @@ import { whatsAppNumber } from '../../shared/whatsapp.js';
 import {
   useIntakeOptionSettings,
   useSendsMessages,
+  useMethodsByHand,
   usePaymentAccounts,
-  useRepairQuery,
   useRepairRuntime,
 } from '../runtime.js';
+import { useSmallPriceCheck } from '../small-price-check.js';
 import type { PaymentAccountRow } from '../../money/queries.js';
+import { tm } from '../../money/i18n.js';
 import { PaymentMethodField } from '../../money/desktop/PaymentMethodField.js';
 import type { MediaRef } from '@bolusi/schemas';
 import { useOwnershipVideo } from '../ownership-video.js';
@@ -105,6 +119,7 @@ import { GradePicker } from './GradePicker.js';
 import { LastPaidNote } from './LastPaidNote.js';
 
 import { ActionError, focusSoon } from '../../screen-kit/desktop/index.js';
+import { useReadyChoices, type ReadyChoices } from '../ready-choices.js';
 import { intakeTitle } from '../store-jobs-view.js';
 import { ModelPhoto, MoneyField, photoLabels, rupiahText, usePhotoState } from './parts.js';
 
@@ -160,6 +175,8 @@ export interface IntakePageProps {
   readonly startedBy?: string | null | undefined;
   readonly onDraftChange?: ((draft: IntakeDraft | null) => void) | undefined;
   readonly onOpened: (ticketId: string) => void;
+  /** Leaves the intake, kept as it is, for a servisan it names (the phone is in the store already). */
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onCancel: () => void;
 }
 
@@ -173,6 +190,7 @@ export function IntakePage({
   startedBy = null,
   onDraftChange,
   onOpened,
+  onOpenTicket,
   onCancel,
 }: IntakePageProps): React.JSX.Element {
   const runtime = useRepairRuntime();
@@ -205,10 +223,15 @@ export function IntakePage({
   const dirty = intakeDirty(draft) && (!prefilled || draft !== startedAs);
   // Null while loading: a restored draft's DP method waits for them rather than becoming cash.
   const loadedAccounts = usePaymentAccounts();
-  const accounts = loadedAccounts ?? [];
+  const { accounts, leftOut } = useMethodsByHand(loadedAccounts);
   const deposit = useIntakeDeposit(draft);
   const quote = useListedQuote(draft, setDraft, options, settings.status !== 'loading');
   const hints = useIntakeHints(draft, options, now);
+  const ready = useReadyChoices(draft, options.readyBy, now());
+  const same = useSameCustomerAsk(draft);
+  const bookings = useKnownBookings(draft, setDraft, options, now);
+  const dropBooking = useDropBooking(draft, setDraft, options);
+  const stillHere = usePhoneStillHere(draft);
   const lastPaid = useIntakeLastPaid(draft, options);
   const sendsMessages = useSendsMessages();
   const problemsBy = useMemo(
@@ -229,6 +252,14 @@ export function IntakePage({
   useEffect(() => {
     onDraftChange?.(dirty ? draft : null);
   }, [dirty, draft, onDraftChange]);
+
+  // "Pelanggan yang sama?" held the save back: the keyboard goes to the customers it asks about.
+  const firstSame = same.rows?.[0]?.id;
+  useEffect(() => {
+    if (same.token !== null && firstSame !== undefined) {
+      focusSoon(`repair.desk.intake.match.${firstSame}`);
+    }
+  }, [same.token, firstSame]);
 
   // Started for a customer already known (their next phone), it goes straight to the phone.
   const asksDevice =
@@ -261,6 +292,7 @@ export function IntakePage({
     onDraftChange?.(null);
     onOpened(ticketId);
   });
+  const smallPrice = useSmallPriceCheck(draft.lines.map((line) => line.amount));
   const save = (): void => {
     if (settings.status === 'loading' || loadedAccounts === null) return;
     if (problems.length > 0) {
@@ -268,7 +300,9 @@ export function IntakePage({
       focusProblem(problems[0]!);
       return;
     }
-    openTicket(draft, options, accounts, deposit);
+    // "150" for 150 ribu is asked about once, beside the button.
+    if (!smallPrice.passes()) return;
+    same.before(() => openTicket(draft, options, accounts, deposit));
   };
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -371,7 +405,18 @@ export function IntakePage({
             <div className="@container flex min-w-0 flex-col gap-6">
               {draft.bookingId === null ? null : (
                 <div data-testid="repair.desk.intake.booking">
-                  <Banner tone="info" message={tn('repair.booking.fromBooking')} />
+                  <Banner
+                    tone="info"
+                    message={tn('repair.booking.fromBooking')}
+                    action={
+                      <Button
+                        label={tn('repair.booking.notThis')}
+                        size="sm"
+                        onClick={dropBooking}
+                        data-testid="repair.desk.intake.booking.drop"
+                      />
+                    }
+                  />
                 </div>
               )}
               {draft.claimOf === null ? null : (
@@ -398,6 +443,12 @@ export function IntakePage({
                   nameError={problemText('customerName')}
                   phoneError={problemText('customerPhone')}
                   messages={{ sends: sendsMessages, error: problemText('messagesAgreed') }}
+                  same={same}
+                  onNotSame={() => {
+                    same.answerNew();
+                    saveRef.current();
+                  }}
+                  bookings={bookings}
                 />
               </IntakeSection>
               <IntakeSection n={2} section="device" complete={problemsBy.device.length === 0}>
@@ -409,6 +460,8 @@ export function IntakePage({
                   modelError={problemText('deviceModel')}
                   imeiError={problemText('deviceImei')}
                   lockError={problemText('screenLock')}
+                  stillHere={stillHere}
+                  onOpenTicket={onOpenTicket}
                 />
               </IntakeSection>
               <IntakeSection n={3} section="condition" complete={problemsBy.condition.length === 0}>
@@ -476,17 +529,21 @@ export function IntakePage({
                   now={now()}
                   kinds={priceKinds(runtime.hasPermission(REPAIR_PERMISSION.discount))}
                   lineError={problemText('incompleteLine')}
-                  totalError={
-                    problemText('negativeTotal') ??
-                    problemText('belowList') ??
-                    problemText('quoteLines')
+                  totalError={problemText('negativeTotal') ?? problemText('belowList')}
+                  emptyError={
+                    problemText('quoteLines') === undefined
+                      ? undefined
+                      : tn('repair.problem.emptyLine')
                   }
                   listed={quote.listed}
+                  ready={ready}
                   lastPaid={lastPaid}
                   // Wrong as soon as it is typed, not merely unfinished, so it shows straight away.
                   downPaymentError={intakeDownPaymentError(problems, deposit)}
                   deposit={deposit}
                   accounts={accounts}
+                  leftOut={leftOut}
+                  methodError={problemText('downPaymentMethod')}
                   referenceError={problemText('downPaymentReference')}
                 />
               </IntakeSection>
@@ -494,11 +551,13 @@ export function IntakePage({
             <Summary
               draft={draft}
               options={options}
+              ready={ready.label}
               problemsBy={problemsBy}
               showProblems={showProblems}
               onJump={focusProblem}
               onSave={save}
               busy={media.busy}
+              asks={smallPrice.message}
               error={<ActionError errorCode={runner.errorCode} onDismiss={runner.clearError} />}
             />
           </div>
@@ -582,6 +641,9 @@ export function CustomerFields({
   phoneError,
   currentCustomerId,
   messages,
+  same,
+  onNotSame,
+  bookings = [],
 }: {
   readonly draft: IntakeDraft;
   readonly update: (patch: Partial<IntakeDraft>) => void;
@@ -591,20 +653,19 @@ export function CustomerFields({
   readonly currentCustomerId?: string | undefined;
   /** Asking about automatic WhatsApp messages; absent where it is not asked (a correction). */
   readonly messages?: { readonly sends: boolean; readonly error: string | undefined } | undefined;
+  /** "Pelanggan yang sama?", where a new customer would be registered (an intake). */
+  readonly same?: SameCustomerAsk | undefined;
+  /** "Bukan, pelanggan baru": goes on with what the question held back. */
+  readonly onNotSame?: (() => void) | undefined;
+  /** Their bookings still open, to take the phone in from. */
+  readonly bookings?: readonly KnownBooking[] | undefined;
 }): React.JSX.Element {
   const customer = draft.customer;
-  const searchText =
-    customer.kind === 'new' ? [customer.name, customer.phone].join(' ').trim() : '';
-  const matches = useRepairQuery(
-    async (rt) =>
-      searchText.length < 2
-        ? []
-        : (await rt.query('searchCustomers', { text: searchText, limit: 5 })).rows,
-    `desk.customers:${searchText}`,
-  );
-
-  const offered =
-    matches.status === 'ready' ? matches.data.filter((row) => row.id !== currentCustomerId) : [];
+  // A name already registered is asked about in the list's place.
+  const asked = same?.rows ?? null;
+  const found = useOfferedCustomers(draft, currentCustomerId);
+  const offered = asked ?? found;
+  const alike = useAlikeFacts(offered);
   // The customers found work like a suggestion list: ↓ from the name or phone moves into them,
   // ↑/↓ move between them, Escape goes back to the phone.
   const intoMatches = (event: React.KeyboardEvent<HTMLInputElement>): void => {
@@ -637,6 +698,24 @@ export function CustomerFields({
       />
     ) : null;
 
+  const booked = bookings.map((booking) => (
+    <div key={booking.id} data-testid={`repair.desk.intake.known.${booking.id}`}>
+      <Banner
+        tone="info"
+        icon={CalendarClock}
+        message={booking.message}
+        action={
+          <Button
+            label={tn('repair.booking.useData')}
+            size="sm"
+            onClick={booking.use}
+            data-testid={`repair.desk.intake.known.${booking.id}.use`}
+          />
+        }
+      />
+    </div>
+  ));
+
   if (customer.kind === 'existing') {
     return (
       <div className="flex flex-col gap-4">
@@ -651,17 +730,21 @@ export function CustomerFields({
               <p className="tabular text-small text-text-muted">{formatPhone(customer.phone)}</p>
             )}
           </div>
-          <Button
-            label={tn('repair.customer.change')}
-            size="sm"
-            icon={X}
-            onClick={() => {
-              update({ customer: { kind: 'new', name: '', phone: '' }, messagesAgreed: null });
-              focusSoon('repair.desk.intake.name');
-            }}
-            data-testid="repair.desk.intake.changeCustomer"
-          />
+          {/* A claim is for the customer whose servisan it is. */}
+          {draft.claimOf !== null ? null : (
+            <Button
+              label={tn('repair.customer.change')}
+              size="sm"
+              icon={X}
+              onClick={() => {
+                update({ customer: { kind: 'new', name: '', phone: '' }, messagesAgreed: null });
+                focusSoon('repair.desk.intake.name');
+              }}
+              data-testid="repair.desk.intake.changeCustomer"
+            />
+          )}
         </div>
+        {booked}
         {question}
       </div>
     );
@@ -680,7 +763,7 @@ export function CustomerFields({
           data-testid="repair.desk.intake.name"
         />
         <TextField
-          label={tn('repair.customer.phone')}
+          label={tn('repair.customer.phoneOptional')}
           placeholder={tn('repair.customer.phoneHint')}
           value={customer.phone}
           onChange={(event) =>
@@ -695,10 +778,17 @@ export function CustomerFields({
       </div>
       {offered.length > 0 ? (
         <div data-testid="repair.desk.intake.matches" onKeyDown={withinMatches}>
-          <p className="mb-1 flex items-center gap-2 text-small font-semibold text-text-muted">
-            {tn('repair.customer.existing')}
-            <Kbd>↓</Kbd>
-          </p>
+          {asked === null ? (
+            <p className="mb-1 flex items-center gap-2 text-small font-semibold text-text-muted">
+              {tn('repair.customer.existing')}
+              <Kbd>↓</Kbd>
+            </p>
+          ) : (
+            <div role="alert" className="mb-2" data-testid="repair.desk.intake.same">
+              <p className="text-body font-semibold text-text">{tn('repair.customer.sameTitle')}</p>
+              <p className="text-small text-warning">{tn('repair.customer.sameHint')}</p>
+            </div>
+          )}
           <ul className="divide-y divide-border rounded-sm border border-border">
             {offered.map((row) => (
               <li key={row.id} className="flex items-center gap-4 px-4 py-2">
@@ -707,6 +797,14 @@ export function CustomerFields({
                   {row.phone === null ? null : (
                     <p className="tabular text-small text-text-muted">{formatPhone(row.phone)}</p>
                   )}
+                  {alike.has(row.id) ? (
+                    <p
+                      className="whitespace-pre-line text-small text-text-muted"
+                      data-testid={`repair.desk.intake.match.${row.id}.facts`}
+                    >
+                      {alike.get(row.id)}
+                    </p>
+                  ) : null}
                 </div>
                 <Button
                   label={tn('repair.desk.useCustomer')}
@@ -737,8 +835,19 @@ export function CustomerFields({
               </li>
             ))}
           </ul>
+          {asked === null ? null : (
+            <div className="mt-3">
+              <Button
+                label={tn('repair.customer.notSame')}
+                size="sm"
+                onClick={onNotSame}
+                data-testid="repair.desk.intake.notSame"
+              />
+            </div>
+          )}
         </div>
       ) : null}
+      {booked}
       {question}
     </div>
   );
@@ -792,6 +901,8 @@ export function DeviceFields({
   imeiError,
   lockError,
   brief = false,
+  stillHere = null,
+  onOpenTicket,
 }: {
   readonly draft: IntakeDraft;
   readonly update: (patch: Partial<IntakeDraft>) => void;
@@ -802,6 +913,9 @@ export function DeviceFields({
   readonly lockError?: string | undefined;
   /** A booking: which phone it is, without what only the phone in hand can tell. */
   readonly brief?: boolean | undefined;
+  /** The phone is in the store already, under a servisan that can be opened from here. */
+  readonly stillHere?: PhoneStillHere | null | undefined;
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
 }): React.JSX.Element {
   const device = draft.device;
   const set = (patch: Partial<IntakeDraft['device']>): void =>
@@ -901,32 +1015,54 @@ export function DeviceFields({
                 />
               )}
             </div>
-            {/* A claim's phone keeps the IMEI its servisan wrote down: shown, never retyped. */}
-            {fixedImei === '' ? (
-              <TextField
-                label={tn('repair.device.imeiField')}
-                value={device.imei}
-                onChange={(event) => set({ imei: imeiInput(event.target.value) })}
-                inputMode="numeric"
-                error={imeiError}
-                autoComplete="off"
-                inputClassName="tabular"
-                data-testid="repair.desk.intake.imei"
-              />
-            ) : (
-              <dl>
-                <Fact
-                  label={tn('repair.device.imei')}
-                  value={<span className="tabular">{fixedImei}</span>}
-                  testId="repair.desk.intake.imei"
+            <div className="flex flex-col gap-2">
+              {/* A claim's phone keeps the IMEI its servisan wrote down: shown, never retyped. */}
+              {fixedImei === '' ? (
+                <TextField
+                  label={tn('repair.device.imeiField')}
+                  value={device.imei}
+                  onChange={(event) => set({ imei: imeiInput(event.target.value) })}
+                  inputMode="numeric"
+                  error={imeiError}
+                  autoComplete="off"
+                  inputClassName="tabular"
+                  data-testid="repair.desk.intake.imei"
                 />
-              </dl>
-            )}
+              ) : (
+                <dl>
+                  <Fact
+                    label={tn('repair.device.imei')}
+                    value={<span className="tabular">{fixedImei}</span>}
+                    testId="repair.desk.intake.imei"
+                  />
+                </dl>
+              )}
+              {/* Right under the number that says so, not past the colours. */}
+              {stillHere === null ? null : (
+                <div data-testid="repair.desk.intake.stillHere">
+                  <Banner
+                    tone="warning"
+                    message={stillHere.message}
+                    action={
+                      onOpenTicket === undefined ? undefined : (
+                        <Button
+                          label={tn('repair.device.openStillHere')}
+                          size="sm"
+                          onClick={() => onOpenTicket(stillHere.ticketId)}
+                          data-testid="repair.desk.intake.stillHere.open"
+                        />
+                      )
+                    }
+                  />
+                </div>
+              )}
+            </div>
           </div>
           <ScreenLockFields
             kind={device.lockKind}
             value={device.passcode}
-            onChange={(lockKind, passcode) => set({ lockKind, passcode })}
+            filledFrom={lockFilledFrom(draft)}
+            onChange={(lockKind, passcode) => update(withLock(draft, lockKind, passcode))}
             error={lockError}
           />
         </>
@@ -1066,11 +1202,14 @@ function ModelField({
 function ScreenLockFields({
   kind,
   value,
+  filledFrom,
   onChange,
   error,
 }: {
   readonly kind: IntakeDraft['device']['lockKind'];
   readonly value: string;
+  /** The servisan it was filled in from, to be asked about again; null once answered here. */
+  readonly filledFrom: string | null;
   readonly onChange: (kind: IntakeDraft['device']['lockKind'], value: string) => void;
   /** Set when a lock kind is chosen but nothing was entered for it. */
   readonly error: string | undefined;
@@ -1080,7 +1219,7 @@ function ScreenLockFields({
     showLabel: tn('repair.passcode.show'),
     hideLabel: tn('repair.passcode.hide'),
     error,
-    autoFocus: true,
+    autoFocus: filledFrom === null,
     autoComplete: 'off',
     className: 'max-w-80',
   };
@@ -1101,6 +1240,14 @@ function ScreenLockFields({
           }}
           testId="repair.desk.intake.lock.kind"
         />
+        {filledFrom === null ? null : (
+          <p
+            className="mt-2 text-small font-semibold text-warning"
+            data-testid="repair.desk.intake.lock.filledFrom"
+          >
+            {tn('repair.warrantyClaim.lockKept', { number: keepCodeWhole(filledFrom) })}
+          </p>
+        )}
       </div>
       {kind === 'pin' ? (
         <SecretField
@@ -1485,15 +1632,20 @@ function PriceFields({
   options,
   kinds,
   lineError,
+  emptyError,
   totalError,
   downPaymentError,
   deposit,
   accounts,
+  leftOut,
+  methodError,
   referenceError,
   listed,
+  ready,
   lastPaid,
   now,
 }: {
+  readonly ready: ReadyChoices;
   readonly draft: IntakeDraft;
   readonly update: (patch: Partial<IntakeDraft>) => void;
   readonly options: IntakeOptionLists;
@@ -1505,11 +1657,17 @@ function PriceFields({
   /** What this customer paid the last time for the same repair; null when nothing matches. */
   readonly lastPaid: LastPaidFact | null;
   readonly lineError: string | undefined;
+  /** Said on the first line while nothing is priced at all. */
+  readonly emptyError: string | undefined;
   readonly totalError: string | undefined;
   readonly downPaymentError: string | undefined;
   /** The customer's deposit ("Titipan"), offered for the DP while something is left. */
   readonly deposit: PaymentDeposit | null;
   readonly accounts: readonly PaymentAccountRow[];
+  /** The method through Xendit a DP cannot use yet, when there is no other but cash. */
+  readonly leftOut: string | null;
+  /** Said beside the methods when none is picked. */
+  readonly methodError: string | undefined;
   readonly referenceError: string | undefined;
 }): React.JSX.Element {
   const lines = draft.lines.length === 0 ? [EMPTY_LINE] : draft.lines;
@@ -1541,7 +1699,15 @@ function PriceFields({
         </div>
         {lines.map((line, index) => {
           const incomplete =
-            line.description.trim() === '' && line.amount !== 0 ? lineError : undefined;
+            line.description.trim() !== ''
+              ? undefined
+              : line.amount !== 0
+                ? lineError
+                : index === 0
+                  ? emptyError
+                  : undefined;
+          // Nothing priced at all: the amount is missing as much as what it is for.
+          const unpriced = incomplete !== undefined && line.amount === 0;
           return (
             <div key={index} className="border-b border-border py-2">
               <div className={`grid ${columns} items-center gap-x-3`}>
@@ -1590,7 +1756,8 @@ function PriceFields({
                       }
                     }}
                     data-testid={`repair.desk.intake.line.${String(index)}.amount`}
-                    className={`${controlClass(false)} tabular h-9 pl-10 text-right`}
+                    aria-invalid={unpriced || undefined}
+                    className={`${controlClass(unpriced)} tabular h-9 pl-10 text-right`}
                   />
                 </div>
                 {/* A list line may go even alone: the customer may want it checked first. */}
@@ -1627,7 +1794,9 @@ function PriceFields({
                 />
               </div>
               {incomplete === undefined ? null : (
-                <p className="mt-1 text-small text-danger">{incomplete}</p>
+                <div className={`mt-1 grid ${columns} gap-x-3`}>
+                  <p className="col-span-2 col-start-2 text-small text-danger">{incomplete}</p>
+                </div>
               )}
             </div>
           );
@@ -1654,24 +1823,26 @@ function PriceFields({
           </p>
         </div>
         {totalError === undefined ? null : (
-          <p className="mt-1 text-right text-small text-danger">{totalError}</p>
+          <p className="mt-1 mr-12 text-right text-small text-danger">{totalError}</p>
         )}
         {toldPrice === null ? null : (
           <p className="mt-1 mr-12 text-right text-small font-semibold text-warning">
             {tn('repair.aiIntake.toldPrice', { amount: formatMoney(toldPrice) })}
           </p>
         )}
-        <div className="mt-4 mr-12 ml-auto w-60">
-          <MoneyField
-            label={tn('repair.price.downPaymentInput')}
-            value={draft.downPayment === '' ? null : intakeDownPayment(draft)}
-            onChange={(amount) => update({ downPayment: amount === null ? '' : String(amount) })}
-            error={downPaymentError}
-            data-testid="repair.desk.intake.downPayment"
-          />
-        </div>
+        {!asksDownPayment(draft) ? null : (
+          <div className="mt-4 mr-12 ml-auto w-60">
+            <MoneyField
+              label={tn('repair.price.downPaymentInput')}
+              value={draft.downPayment === '' ? null : intakeDownPayment(draft)}
+              onChange={(amount) => update({ downPayment: amount === null ? '' : String(amount) })}
+              error={downPaymentError}
+              data-testid="repair.desk.intake.downPayment"
+            />
+          </div>
+        )}
         {intakeDownPayment(draft) > 0 ? (
-          <div className="mt-3">
+          <div className="mt-3 mr-12">
             <PaymentMethodField
               accounts={accounts}
               deposit={deposit}
@@ -1680,7 +1851,9 @@ function PriceFields({
               onChange={({ account, reference }) =>
                 update({ downPaymentAccount: account, downPaymentReference: reference })
               }
+              error={methodError}
               referenceError={referenceError}
+              note={leftOut === null ? null : tm('money.qris.afterIntake', { name: leftOut })}
               align="end"
               testId="repair.desk.intake.downPaymentMethod"
             />
@@ -1691,8 +1864,8 @@ function PriceFields({
         <p className="mb-2 text-small font-semibold text-text">{tn('repair.ticket.readyBy')}</p>
         <Segmented
           label={tn('repair.ticket.readyBy')}
-          options={options.readyBy.map(({ id }) => ({ value: id, label: readyLabel(id) }))}
-          value={chosenReady(draft, options.readyBy)}
+          options={ready.options}
+          value={ready.value}
           onChange={(ready) => update({ ready })}
           testId="repair.desk.intake.ready"
         />
@@ -1761,20 +1934,26 @@ function QueueFields({
 function Summary({
   draft,
   options,
+  ready,
   problemsBy,
   showProblems,
   onJump,
   onSave,
   busy,
+  asks,
   error,
 }: {
   readonly draft: IntakeDraft;
   readonly options: IntakeOptionLists;
+  /** When the phone is promised, as picked. */
+  readonly ready: string;
   readonly problemsBy: Readonly<Record<Section, IntakeProblem[]>>;
   readonly showProblems: boolean;
   readonly onJump: (problem: IntakeProblem) => void;
   readonly onSave: () => void;
   readonly busy: boolean;
+  /** What the first save of a very small price asks; null otherwise. */
+  readonly asks: string | null;
   readonly error: ReactNode;
 }): React.JSX.Element {
   const device = [draft.device.brand, draft.device.model].filter((s) => s.trim() !== '').join(' ');
@@ -1796,7 +1975,7 @@ function Summary({
       type="button"
       onClick={() => onJump(problemsBy[section][0]!)}
       data-testid={`repair.desk.intake.jump.${section}`}
-      className="cursor-pointer text-left text-body font-semibold text-danger underline-offset-2 hover:underline"
+      className="min-h-6 cursor-pointer text-left text-body font-semibold text-danger underline-offset-2 hover:underline"
     >
       {label}
     </button>
@@ -1804,7 +1983,7 @@ function Summary({
   const flagged = (section: Section): boolean => showProblems && problemsBy[section].length > 0;
   const total = intakeTotal(draft.lines);
   const downPayment = intakeDownPayment(draft);
-  const balance = balanceAfterDownPayment(total, downPayment);
+  const balance = intakeBalance(draft);
   return (
     <aside
       className="@container sticky top-2 flex flex-col gap-4 self-start"
@@ -1843,8 +2022,7 @@ function Summary({
         <div className="mt-4 border-t border-border pt-4">
           <p className="text-small text-text-muted">{tn('repair.price.total')}</p>
           <p className="tabular text-display font-bold text-text">{formatMoney(total)}</p>
-          {/* An up-front payment above the total is refused beside the field, so nothing is owed back here. */}
-          {downPayment > 0 && balance.kind === 'due' ? (
+          {downPayment > 0 ? (
             <dl
               className="mt-1 flex flex-col gap-1 text-small"
               data-testid="repair.desk.intake.balance"
@@ -1853,14 +2031,16 @@ function Summary({
                 <dt>{tn('repair.price.downPayment')}</dt>
                 <dd className="tabular">{formatMoney(-downPayment)}</dd>
               </div>
-              <div className="flex justify-between gap-3 font-semibold text-text">
-                <dt>{tn('repair.price.balance')}</dt>
-                <dd className="tabular">{formatMoney(balance.amount)}</dd>
-              </div>
+              {balance === null ? null : (
+                <div className="flex justify-between gap-3 font-semibold text-text">
+                  <dt>{tn('repair.price.balance')}</dt>
+                  <dd className="tabular">{formatMoney(balance.amount)}</dd>
+                </div>
+              )}
             </dl>
           ) : null}
           <p className="text-small text-text-muted">
-            {tn('repair.ticket.readyBy')}: {readyLabel(chosenReady(draft, options.readyBy))}
+            {tn('repair.ticket.readyBy')}: {ready}
           </p>
           {flagged('price') ? (
             <p className="mt-1">{jump('price', tn('repair.desk.incomplete'))}</p>
@@ -1868,6 +2048,15 @@ function Summary({
         </div>
         {/* The key goes under the button, not on it: on it, a narrow summary or a wider fallback
             font squeezed the label into it. */}
+        {asks === null ? null : (
+          <p
+            role="alert"
+            className="mt-5 text-body font-semibold text-text"
+            data-testid="repair.desk.intake.asks"
+          >
+            {asks}
+          </p>
+        )}
         <Tooltip label={tn('repair.action.openTicket')} shortcut={SAVE_KEYS}>
           <Button
             label={tn('repair.action.openTicket')}

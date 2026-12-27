@@ -6,7 +6,9 @@ import type { Kysely } from 'kysely';
 import type { InventoryDatabase } from '../inventory/schema.js';
 import type { StockSourceTarget } from '../inventory/stock-source.js';
 import { landedCostOf } from './bills/landed.js';
-import { PURCHASING_PERMISSION, PURCHASING_RECEIPT_ENTITY } from './constants.js';
+import { PURCHASING_OP, PURCHASING_PERMISSION, PURCHASING_RECEIPT_ENTITY } from './constants.js';
+import { voidCoversReturned } from './queries.js';
+import { sentBackOf } from './returns/sent-back.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import type { PurchasingDatabase } from './schema.js';
 
@@ -43,6 +45,39 @@ export const purchaseReceiptSource: StockSourceTarget = {
       .executeTakeFirst();
     return receipt?.voidedBy ?? null;
   },
+  // Pieces of the order already sent back to the supplier left by that return: voiding the delivery
+  // they came in would take them out of stock twice.
+  async checkVoid({ db, tenantId, storeId, sourceId, itemId, qty }) {
+    const purchasing = db as Kysely<PurchasingDatabase>;
+    const receipt = await purchasing
+      .selectFrom('purchasingReceipts')
+      .select('orderId')
+      .where('id', '=', sourceId)
+      .where('tenantId', '=', tenantId)
+      .where('storeId', '=', storeId)
+      .executeTakeFirst();
+    if (receipt === undefined) return;
+    const returned =
+      (await sentBackOf(purchasing, tenantId, [receipt.orderId]))
+        .get(receipt.orderId)
+        ?.get(itemId) ?? 0;
+    const came = await purchasing
+      .selectFrom('purchasingReceiptLines as l')
+      .innerJoin('purchasingReceipts as r', 'r.id', 'l.receiptId')
+      .select((eb) => eb.fn.sum<number | string>('l.qty').as('qty'))
+      .where('r.tenantId', '=', tenantId)
+      .where('r.orderId', '=', receipt.orderId)
+      .where('l.itemId', '=', itemId)
+      .where('r.voidedAt', 'is', null)
+      .executeTakeFirst();
+    const received = Number(came?.qty ?? 0);
+    if (!voidCoversReturned([{ itemId, qty }], [{ itemId, received, returned }])) {
+      throw refuse('receiptReturned', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'receiptId', issue: `${String(returned)} already returned` },
+      });
+    }
+  },
   async check({ op, sourceId, itemId, qty, db }) {
     const row = await (db as Kysely<PurchasingDatabase>)
       .selectFrom('purchasingReceipts as r')
@@ -71,23 +106,41 @@ export const purchaseReceiptSource: StockSourceTarget = {
   },
 };
 
+/** The part of the server's own log read here: what each accepted op of a bill said. */
+interface BillLog {
+  readonly operations: {
+    readonly tenantId: string;
+    readonly entityId: string;
+    readonly type: string;
+    readonly payload: { readonly orderId?: string | null };
+  };
+}
+
 /**
- * The standing deliveries of a bill's order, in its store: a delivery counted in before its bill
- * reached the server is priced once the bill does, and one priced by hand is repriced to the bill.
+ * The standing deliveries, in its store, of every order a bill is or was entered for: a delivery
+ * counted in before its bill reached the server is priced once the bill does, one priced by hand is
+ * repriced to the bill, and a bill voided or moved to another order leaves the order's other bills
+ * to say the price.
  */
 export async function billDeliveries(
-  /** The judging side's projection. */
+  /** The server's records and log. */
   db: Kysely<never>,
   tenantId: string,
   billId: string,
 ): Promise<{ readonly storeId: string; readonly movementId: string }[]> {
+  const said = await (db as unknown as Kysely<BillLog>)
+    .selectFrom('operations')
+    .select('payload')
+    .where('tenantId', '=', tenantId)
+    .where('entityId', '=', billId)
+    .where('type', 'in', [PURCHASING_OP.billRecorded, PURCHASING_OP.billEdited])
+    .execute();
+  const orderIds = [...new Set(said.flatMap(({ payload }) => payload.orderId ?? []))];
+  if (orderIds.length === 0) return [];
   return (db as unknown as Kysely<PurchasingDatabase & InventoryDatabase>)
     .selectFrom('purchasingBills as b')
     .innerJoin('purchasingReceipts as r', (join) =>
-      join
-        .onRef('r.orderId', '=', 'b.orderId')
-        .onRef('r.storeId', '=', 'b.storeId')
-        .onRef('r.tenantId', '=', 'b.tenantId'),
+      join.onRef('r.storeId', '=', 'b.storeId').onRef('r.tenantId', '=', 'b.tenantId'),
     )
     .innerJoin('inventoryMovements as m', (join) =>
       join
@@ -100,6 +153,7 @@ export async function billDeliveries(
     .select(['m.storeId', 'm.id as movementId'])
     .where('b.id', '=', billId)
     .where('b.tenantId', '=', tenantId)
+    .where('r.orderId', 'in', orderIds)
     .where('r.voidedAt', 'is', null)
     .orderBy('m.id')
     .execute();

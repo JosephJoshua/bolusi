@@ -1,11 +1,15 @@
 {
   "conflict": {
-    "title": "A conflict needs a decision",
-    "body": "A conflict needs the store owner’s decision. Tap to view."
+    "title": "Something to check",
+    "body": "A store record needs your check. Tap to see it."
   },
   "device": {
     "title": "Device alert",
-    "body": "Something needs attention on one of your store’s devices. Tap to check."
+    "body": "Something changed on one of your store’s devices. Tap to see."
+  },
+  "blocked": {
+    "title": "Device blocked",
+    "body": "One of the store’s devices was blocked. Tap to see it."
   },
   "browser": {
     "title": "A browser waits for approval",
@@ -20,13 +24,18 @@
     "body": "A request is waiting for your decision. Tap to view.",
     "desk": "A request is waiting for your decision."
   },
+  "answer": {
+    "title": "Your request was answered",
+    "body": "Tap to see the answer.",
+    "desk": "Click to see the answer."
+  },
   "part": {
     "title": "Part arrived",
     "body": "The part for your repair has arrived. Tap to view."
   },
   "price": {
     "title": "Customer answered a price change",
-    "body": "A customer answered a price change on a servisan. Tap to view."
+    "body": "A customer answered a price change on a repair. Tap to view."
   },
   "order": {
     "title": "New order from a link",
@@ -55,6 +64,11 @@
     "title": "Money may run short",
     "body": "There may not be enough money in the next 30 days. Tap to see what you can do."
   },
+  "tax": {
+    "title": "Final income tax (PPh) not paid yet",
+    "soonBody": "Last month’s PPh is due on the 15th. Tap to see the amount.",
+    "todayBody": "Last month’s PPh is due today. Tap to see the amount."
+  },
   "messages": {
     "title": "Automatic WhatsApp cost limit",
     "nearBody": "This month’s cost is past 80% of the limit. Tap to see or change it.",
@@ -69,7 +83,21 @@
     "announcedTitle": "New announcement in Chat",
     "announcedBody": "There is an announcement for you. Tap to read.",
     "taskTitle": "New task for you",
-    "taskBody": "There is a task for you in Chat. Tap to see it."
+    "taskBody": "There is a task for you in Chat. Tap to see it.",
+    "addedTitle": "You were added to a group",
+    "addedBody": "Open Chat to see the group.",
+    "own": {
+      "title": "{from}, {chat}",
+      "named": "{from} mentioned you in {chat}",
+      "announced": "Announcement from {from}, {chat}",
+      "added": "You were added to the group {chat}"
+    },
+    "reply": "Reply",
+    "replyField": "Write a reply",
+    "send": "Send",
+    "read": "Mark as read",
+    "keptTitle": "Reply not sent yet",
+    "keptBody": "Your reply is kept in this chat. Open Bolusi to send it."
   },
   "reminder": {
     "title": "News from Tanya AI",

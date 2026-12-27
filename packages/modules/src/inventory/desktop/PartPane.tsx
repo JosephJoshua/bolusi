@@ -51,8 +51,10 @@ import { useAverageCost } from '../average-cost.js';
 import { useLabelsHere } from '../label-form.js';
 import { LabelDialog } from './LabelDialog.js';
 import { StockElsewhereSection } from './StockElsewhere.js';
+import { WaitedItemSection } from './WaitedItem.js';
 import { SendDialog } from './transfer-dialogs.js';
-import type { StockAsk } from '../elsewhere-view.js';
+import { useArchiveMessage, useSendRusak, type StockAsk } from '../elsewhere-view.js';
+import { sentNotice } from '../transfers/form.js';
 
 export interface PartPaneProps {
   readonly itemId: string;
@@ -75,7 +77,8 @@ type Task =
   | 'reorder'
   | 'pack'
   | 'consignment'
-  | 'opening'
+  /** Modal awal, over the one typed before; null for the first. */
+  | { readonly opening: number | null }
   | 'labels'
   | { readonly ask: StockAsk }
   | { readonly warranty: number | null }
@@ -123,6 +126,8 @@ export function PartPane({
     part ?? { id: itemId, consignedBy: null, onHand: 0, rusak: 0, service: true },
     reloadNonce,
   );
+  const archiveMessage = useArchiveMessage(part, task === 'archive');
+  const sendRusak = useSendRusak();
   const shown = done ?? notice;
 
   const setArchived = (row: ItemDetailRow, archived: boolean): void => {
@@ -256,7 +261,7 @@ export function PartPane({
               ) : null}
             </div>
             <div className="flex flex-wrap gap-2">
-              {labels !== null && !row.archived ? (
+              {labels !== null && !row.archived && !row.service ? (
                 <Button
                   label={ti('inventory.label.action')}
                   onClick={() => {
@@ -281,113 +286,34 @@ export function PartPane({
             </div>
           </div>
         )}
-        {row.service ? null : (
-          // What the stock is held to and bought in, each with its own change at the edge.
-          <div className="flex flex-col gap-2">
-            {reorder === null ? null : (
-              <div
-                className="flex items-start justify-between gap-3"
-                data-testid="inventory.desk.part.reorder"
-              >
-                {/* Its Ubah ends on the pane's right edge, as every pane action does. */}
-                <div className="min-w-0">
-                  <p className="tabular text-body text-text">
-                    {reorderLines(reorder, row.pack).value}
-                  </p>
-                  {reorderLines(reorder, row.pack).facts.map((fact) => (
-                    <p key={fact} className="text-small text-text-muted">
-                      {fact}
-                    </p>
-                  ))}
-                </div>
-                {canManage && !row.archived ? (
-                  <Button
-                    className="-my-1.5"
-                    edge="end"
-                    label={ti('inventory.reorder.edit')}
-                    variant="text"
-                    onClick={() => {
-                      say(null);
-                      setTask('reorder');
-                    }}
-                    disabled={runner.busy}
-                    data-testid="inventory.desk.part.reorder.edit"
-                  />
-                ) : null}
-              </div>
-            )}
-            {/* A supplier's goods are never bought, so they have no buying unit. */}
-            {row.consignedBy !== null ? null : (
-              <div
-                className="flex items-start justify-between gap-3"
-                data-testid="inventory.desk.part.pack"
-              >
-                <div className="min-w-0">
-                  <p className="text-body text-text">{packLine(row.pack)}</p>
-                  <p className="text-small text-text-muted">{ti('inventory.pack.label')}</p>
-                </div>
-                {canManage && !row.archived ? (
-                  <Button
-                    className="-my-1.5"
-                    edge="end"
-                    label={ti('inventory.pack.edit')}
-                    variant="text"
-                    onClick={() => {
-                      say(null);
-                      setTask('pack');
-                    }}
-                    disabled={runner.busy}
-                    data-testid="inventory.desk.part.pack.edit"
-                  />
-                ) : null}
-              </div>
-            )}
-            {setsWarranty ? (
-              <SupplierWarrantyRow
-                itemId={row.id}
-                editable={!row.archived}
-                onEdit={(days) => {
+        {row.service || reorder === null ? null : (
+          <div
+            className="flex items-start justify-between gap-3"
+            data-testid="inventory.desk.part.reorder"
+          >
+            {/* Its Ubah ends on the pane's right edge, as every pane action does. */}
+            <div className="min-w-0">
+              <p className="tabular text-body text-text">{reorderLines(reorder, row.pack).value}</p>
+              {reorderLines(reorder, row.pack).facts.map((fact) => (
+                <p key={fact} className="text-small text-text-muted">
+                  {fact}
+                </p>
+              ))}
+            </div>
+            {canManage && !row.archived ? (
+              <Button
+                className="-my-1.5"
+                edge="end"
+                label={ti('inventory.reorder.edit')}
+                variant="text"
+                onClick={() => {
                   say(null);
-                  setTask({ warranty: days });
+                  setTask('reorder');
                 }}
+                disabled={runner.busy}
+                data-testid="inventory.desk.part.reorder.edit"
               />
             ) : null}
-            {row.consignedBy === null && !(consignment.canSet && !row.archived) ? null : (
-              <div
-                className="flex items-start justify-between gap-3"
-                data-testid="inventory.desk.part.consignment"
-              >
-                <div className="min-w-0">
-                  <p className="flex items-center gap-1.5 text-body text-text">
-                    {row.consignedBy === null ? null : (
-                      <Handshake aria-hidden className="size-4 shrink-0 text-info" />
-                    )}
-                    <span className="min-w-0">{consignment.title}</span>
-                  </p>
-                  {consignment.detail === null ? null : (
-                    <p className="tabular text-small text-text-muted">{consignment.detail}</p>
-                  )}
-                </div>
-                {consignment.canSet && !row.archived ? (
-                  <Button
-                    className="-my-1.5"
-                    edge="end"
-                    label={ti(
-                      row.consignedBy === null
-                        ? 'inventory.consignment.set'
-                        : 'inventory.consignment.edit',
-                    )}
-                    variant="text"
-                    onClick={() => {
-                      say(null);
-                      setTask('consignment');
-                    }}
-                    disabled={runner.busy}
-                    data-testid="inventory.desk.part.consignment.edit"
-                  />
-                ) : null}
-              </div>
-            )}
           </div>
         )}
       </header>
@@ -398,6 +324,15 @@ export function PartPane({
     const facts = itemFacts(row);
     return (
       <>
+        {seesPrices ? (
+          <ItemPricesSection
+            itemId={row.id}
+            productId={row.productId}
+            optionName={optionValue(row)}
+            cost={cost}
+          />
+        ) : null}
+        {row.service ? null : <WaitedItemSection itemId={row.id} />}
         {row.archived ? null : (
           <StockElsewhereSection
             part={row}
@@ -417,23 +352,94 @@ export function PartPane({
             }}
           />
         )}
-        {seesPrices ? (
-          <ItemPricesSection
-            itemId={row.id}
-            productId={row.productId}
-            optionName={optionValue(row)}
-            cost={cost}
-          />
-        ) : null}
         {seesCosts && !row.service ? (
           <PartCostSection
             itemId={row.id}
-            onSetOpening={() => {
+            onSetOpening={(opening) => {
               say(null);
-              setTask('opening');
+              setTask({ opening });
             }}
           />
         ) : null}
+        {row.service ? null : (
+          // How it is bought, each with its own change at the edge.
+          <Section title={ti('inventory.detail.buying')} testId="inventory.desk.part.buying">
+            <div className="flex flex-col gap-2">
+              {/* A supplier's goods are never bought, so they have no buying unit. */}
+              {row.consignedBy !== null ? null : (
+                <div
+                  className="flex items-start justify-between gap-3"
+                  data-testid="inventory.desk.part.pack"
+                >
+                  <div className="min-w-0">
+                    <p className="text-body text-text">{packLine(row.pack)}</p>
+                    <p className="text-small text-text-muted">{ti('inventory.pack.label')}</p>
+                  </div>
+                  {canManage && !row.archived ? (
+                    <Button
+                      className="-my-1.5"
+                      edge="end"
+                      label={ti('inventory.pack.edit')}
+                      variant="text"
+                      onClick={() => {
+                        say(null);
+                        setTask('pack');
+                      }}
+                      disabled={runner.busy}
+                      data-testid="inventory.desk.part.pack.edit"
+                    />
+                  ) : null}
+                </div>
+              )}
+              {setsWarranty ? (
+                <SupplierWarrantyRow
+                  itemId={row.id}
+                  editable={!row.archived}
+                  onEdit={(days) => {
+                    say(null);
+                    setTask({ warranty: days });
+                  }}
+                />
+              ) : null}
+              {row.consignedBy === null && !(consignment.canSet && !row.archived) ? null : (
+                <div
+                  className="flex items-start justify-between gap-3"
+                  data-testid="inventory.desk.part.consignment"
+                >
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 text-body text-text">
+                      {row.consignedBy === null ? null : (
+                        <Handshake aria-hidden className="size-4 shrink-0 text-info" />
+                      )}
+                      <span className="min-w-0">{consignment.title}</span>
+                    </p>
+                    {consignment.detail === null ? null : (
+                      <p className="tabular text-small text-text-muted">{consignment.detail}</p>
+                    )}
+                  </div>
+                  {consignment.canSet && !row.archived ? (
+                    <Button
+                      className="-my-1.5"
+                      edge="end"
+                      label={ti(
+                        row.consignedBy === null
+                          ? 'inventory.consignment.set'
+                          : 'inventory.consignment.edit',
+                      )}
+                      variant="text"
+                      onClick={() => {
+                        say(null);
+                        setTask('consignment');
+                      }}
+                      disabled={runner.busy}
+                      data-testid="inventory.desk.part.consignment.edit"
+                    />
+                  ) : null}
+                </div>
+              )}
+            </div>
+          </Section>
+        )}
 
         {facts.length === 0 && !canManage ? null : (
           <Section
@@ -524,7 +530,8 @@ export function PartPane({
       ...(canCount && !row.archived && row.onHand > 0 ? (['toRusak'] as const) : []),
       ...(canRestore && row.rusak > 0 ? (['fromRusak'] as const) : []),
     ];
-    if (moves.length === 0) return null;
+    const back = sendRusak(row);
+    if (moves.length === 0 && back === null) return null;
     return (
       <div className="-ml-2 flex flex-wrap gap-2" data-testid="inventory.desk.part.rusakActions">
         {moves.map((move) => (
@@ -540,11 +547,36 @@ export function PartPane({
             data-testid={`inventory.desk.part.${move}`}
           />
         ))}
+        {back === null ? null : (
+          <Button
+            label={ti('inventory.transfer.rusak.action')}
+            variant="text"
+            onClick={() => {
+              say(null);
+              setTask({ ask: back });
+            }}
+            disabled={runner.busy}
+            data-testid="inventory.desk.part.sendRusak"
+          />
+        )}
       </div>
     );
   }
 
   function renderTask(row: ItemDetailRow): React.JSX.Element | null {
+    if (typeof task === 'object' && 'opening' in task) {
+      return (
+        <OpeningCostDialog
+          part={row}
+          saved={task.opening}
+          onClose={() => setTask('none')}
+          onDone={() => {
+            setTask('none');
+            setDone(ti('inventory.opening.done'));
+          }}
+        />
+      );
+    }
     if (typeof task === 'object' && 'warranty' in task) {
       return (
         <SupplierWarrantyDialog
@@ -562,12 +594,16 @@ export function PartPane({
     if (typeof task === 'object') {
       return (
         <SendDialog
-          mode="ask"
+          mode={task.ask.place === 'rusak' ? 'send' : 'ask'}
           start={task.ask}
           onClose={() => setTask('none')}
           onDone={() => {
             setTask('none');
-            setDone(ti('inventory.request.done.asked'));
+            setDone(
+              ti(
+                task.ask.place === 'rusak' ? sentNotice(task.ask) : 'inventory.request.done.asked',
+              ),
+            );
           }}
         />
       );
@@ -585,17 +621,6 @@ export function PartPane({
             onDone={() => {
               setTask('none');
               setDone(ti(`inventory.rusak.${task}.done`));
-            }}
-          />
-        );
-      case 'opening':
-        return (
-          <OpeningCostDialog
-            part={row}
-            onClose={() => setTask('none')}
-            onDone={() => {
-              setTask('none');
-              setDone(ti('inventory.opening.done'));
             }}
           />
         );
@@ -687,8 +712,8 @@ export function PartPane({
         return (
           <ConfirmDialog
             open
-            title={ti('inventory.archive.title')}
-            message={ti('inventory.archive.message')}
+            title={ti('inventory.archive.title', { name: row.name })}
+            message={archiveMessage}
             confirmLabel={ti('inventory.action.archive')}
             cancelLabel={t('core.action.back')}
             closeLabel={t('core.action.close')}

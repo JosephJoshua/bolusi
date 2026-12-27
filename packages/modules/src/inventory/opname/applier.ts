@@ -196,6 +196,7 @@ export const opnameSubmittedApplier: Applier = async (db, op) => {
 export const opnameRecountAskedApplier: Applier = async (db, op) => {
   const payload = payloadOf<{
     lines: readonly { itemId: string; fromUser: string | null }[];
+    note: string | null;
   }>(op);
   for (const line of payload.lines) {
     await db
@@ -217,7 +218,8 @@ export const opnameRecountAskedApplier: Applier = async (db, op) => {
       })),
     )
     .execute();
-  await setStage(db, op, 'counting', {});
+  // The note tells whoever counts again what to look at. A later ask without one keeps it.
+  await setStage(db, op, 'counting', payload.note === null ? {} : { closeNote: payload.note });
 };
 
 export const opnameApprovedApplier: Applier = async (db, op) => {

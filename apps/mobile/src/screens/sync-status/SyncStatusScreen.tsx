@@ -63,6 +63,7 @@ import type { UpdateCheckResult } from '../../bootstrap/app-updates.js';
 import { syncChipAccessibilityLabels } from './chip-a11y.js';
 import {
   bannerCauses,
+  colleagueRefusalLine,
   firstSyncLines,
   firstSyncPercent,
   heldForOwner,
@@ -71,15 +72,18 @@ import {
   manualSyncErrorShown,
   mediaQueue,
   reassuranceMessage,
+  clockNotice,
+  refusedOpIds,
   refusedOps,
   relativeLabel,
   showsRejectedSection,
   staleness,
-  SYNC_TITLE_KEY,
+  syncTitleKey,
   syncChipState,
   syncLead,
   syncProblems,
   syncTitleState,
+  type ColleagueRefusals,
   type RejectedOpRow,
   type SyncStatusInput,
   type SyncTitleState,
@@ -136,6 +140,7 @@ export function SyncStatusScreen({
   const queue = mediaQueue(input);
   const problems = syncProblems(input);
   const manualError = manualSyncErrorShown(input);
+  const clock = clockNotice(input, 'phone');
   const updateNeeded = problems.some((problem) => problem.kind === 'appUpdateNeeded');
   // The header chip is the five-state, media-blind verdict (design-system §8.1). The headline is that
   // verdict PLUS the `photosPending` distinction the chip cannot carry (task 147).
@@ -168,6 +173,9 @@ export function SyncStatusScreen({
     );
   };
   const refused = refusedOps(input);
+  const [checkingFor, setCheckingFor] = useState<string | null>(null);
+  const checking = input.colleagueRefusals.find(({ userId }) => userId === checkingFor);
+  const shownRefused = refused.slice(0, rejectedShown);
   const held = heldForOwner(input);
   const rejectedHidden = refused.length - rejectedShown;
   // One filled action (design guide §2): checking refused changes when there are some, sending when
@@ -176,7 +184,7 @@ export function SyncStatusScreen({
   const lead = syncLead(input, onMarkRejectedHandled !== undefined);
   // Only refusals are checked off here: held work leaves the list by itself once the owner decides,
   // synced if taken in, refused if turned down.
-  const markHandled = (): void => onMarkRejectedHandled?.(refused.map((row) => row.opId));
+  const markHandled = (): void => onMarkRejectedHandled?.(refusedOpIds(shownRefused));
   const { icon, tone } = HERO[titleState];
 
   return (
@@ -258,7 +266,19 @@ export function SyncStatusScreen({
         ) : undefined
       }
       overlay={
-        openRejected === null ? null : (
+        checking?.toCheck != null ? (
+          <LeaverRefusalsSheet
+            refusals={checking}
+            rows={checking.toCheck}
+            now={input.now}
+            onClose={() => setCheckingFor(null)}
+            onMarkHandled={(opIds) => {
+              // Closed first, so a second tap cannot clear the next ones unseen.
+              setCheckingFor(null);
+              onMarkRejectedHandled?.(opIds);
+            }}
+          />
+        ) : openRejected === null ? null : (
           <Sheet
             title={translateOpType(openRejected.type)}
             subtitle={
@@ -315,7 +335,7 @@ export function SyncStatusScreen({
         </View>
         <View style={styles.heroText}>
           <Text style={styles.headline} accessibilityRole="header" testID="sync-headline">
-            {t(SYNC_TITLE_KEY[titleState])}
+            {t(syncTitleKey(input))}
           </Text>
           <Text style={styles.answer} testID="sync-reassurance-text">
             {reassuranceMessage(input, 'phone')}
@@ -414,6 +434,12 @@ export function SyncStatusScreen({
         </View>
       ) : null}
 
+      {clock === null ? null : (
+        <View style={styles.section}>
+          <Banner variant="warning" message={clock} testID="sync-clock" />
+        </View>
+      )}
+
       {updateNeeded ? (
         <View style={styles.section} testID="sync-update-needed">
           <Text style={styles.sectionTitle}>{t('sync.updateNeeded.title')}</Text>
@@ -453,9 +479,8 @@ export function SyncStatusScreen({
           <Text style={styles.sectionTitle}>
             {t('sync.rejected.title', { count: refused.length })}
           </Text>
-          <Text style={styles.sectionText}>{t('sync.rejected.explain')}</Text>
           <OpRows
-            rows={refused.slice(0, rejectedShown)}
+            rows={shownRefused}
             now={input.now}
             held={false}
             onOpen={onOpenRejected}
@@ -483,7 +508,76 @@ export function SyncStatusScreen({
           <OpRows rows={held} now={input.now} held onOpen={onOpenRejected} testID="sync-held" />
         </View>
       )}
+
+      {input.colleagueRefusals.length === 0 ? null : (
+        // A colleague's refused work: who and how much. What it was only its maker reads, or an owner
+        // once that person has left.
+        <Rows style={[styles.rows, styles.section]} testID="sync-colleague-refusals">
+          {input.colleagueRefusals.map((refusals) => (
+            <ListRow
+              key={refusals.userId}
+              leading={
+                <View style={[styles.rowIcon, styles.rowIconColleague]}>
+                  <Icon name="warning" size={size.iconInline} color={color.warning} />
+                </View>
+              }
+              primaryText={keepNumbersWhole(colleagueRefusalLine(refusals))}
+              onPress={
+                refusals.toCheck === null ? undefined : () => setCheckingFor(refusals.userId)
+              }
+              showChevron={refusals.toCheck !== null}
+              testID={`sync-colleague-refusals-${refusals.userId}`}
+            />
+          ))}
+        </Rows>
+      )}
     </AppShell>
+  );
+}
+
+/** What was refused of someone who left, for the owner to read and mark checked in their place. */
+function LeaverRefusalsSheet({
+  refusals,
+  rows,
+  now,
+  onClose,
+  onMarkHandled,
+}: {
+  readonly refusals: ColleagueRefusals;
+  readonly rows: readonly RejectedOpRow[];
+  readonly now: number;
+  readonly onClose: () => void;
+  readonly onMarkHandled: (opIds: readonly string[]) => void;
+}): React.JSX.Element {
+  const [limit, setLimit] = useState(REJECTED_SHOWN);
+  const shown = rows.slice(0, limit);
+  return (
+    <Sheet
+      title={keepNumbersWhole(colleagueRefusalLine(refusals))}
+      closeLabel={t('core.action.close')}
+      onClose={onClose}
+      footer={
+        <Button
+          label={t('sync.rejected.handled')}
+          onPress={() => onMarkHandled(refusedOpIds(shown))}
+          testID="sync-leaver-handled"
+        />
+      }
+      testID="sync-leaver"
+    >
+      <OpRows rows={shown} now={now} held={false} testID="sync-leaver-op" />
+      {rows.length > limit ? (
+        <View style={styles.sectionAction}>
+          <TextButton
+            label={t('sync.rejected.more', {
+              count: Math.min(rows.length - limit, REJECTED_SHOWN),
+            })}
+            onPress={() => setLimit((before) => before + REJECTED_SHOWN)}
+            testID="sync-leaver-more"
+          />
+        </View>
+      ) : null}
+    </Sheet>
   );
 }
 
@@ -502,7 +596,8 @@ function OpRows({
   readonly rows: readonly RejectedOpRow[];
   readonly now: number;
   readonly held: boolean;
-  readonly onOpen: (row: RejectedOpRow) => void;
+  /** Opens a row's detail; without it the rows only tell. */
+  readonly onOpen?: ((row: RejectedOpRow) => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   return (
@@ -530,7 +625,7 @@ function OpRows({
             }
             primaryText={held ? opType : translateRejection(row.rejectionCode, row.rejectionReason)}
             secondaryText={held ? [...(subject === null ? [] : [subject]), time].join(' · ') : what}
-            onPress={() => onOpen(row)}
+            onPress={onOpen === undefined ? undefined : () => onOpen(row)}
             testID={`${testID}-${row.opId}`}
           />
         );
@@ -547,6 +642,7 @@ const HERO: Record<SyncTitleState, { readonly icon: IconName; readonly tone: Her
   heldForOwner: { icon: 'pending', tone: 'neutral' },
   syncing: { icon: 'syncSyncing', tone: 'neutral' },
   offline: { icon: 'syncOffline', tone: 'neutral' },
+  unreached: { icon: 'syncOffline', tone: 'neutral' },
   attention: { icon: 'warning', tone: 'warning' },
 };
 
@@ -613,6 +709,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rowIconHeld: { backgroundColor: color.surfaceAlt },
+  rowIconColleague: { backgroundColor: color.warningBg },
   disabledReason: {
     ...type.bodySm,
     color: color.textMuted,

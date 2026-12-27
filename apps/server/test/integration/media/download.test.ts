@@ -2,8 +2,14 @@
 // the §2.2 existence-oracle defense (every out-of-scope/incomplete/nonexistent id → an
 // indistinguishable 404), headers, and 304. Fixtures are asserted to EXIST (owner handle) before a
 // 404 is believed — an empty store would pass the 404 legs vacuously (testing-guide T-14b).
+import type { SignedOperation } from '@bolusi/schemas';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
+import type { TenantDb } from '@bolusi/db-server';
+
+import { serverModuleRegistry } from '../../../src/deps.js';
+import { mayReadMedia } from '../../../src/media/reads.js';
+import { insertOperationRow } from '../../../src/oplog/persist.js';
 import {
   buildImage,
   detUuidV7,
@@ -166,6 +172,127 @@ describe('download is limited to who may read a change naming it (audit 2026-12-
     // Also named by a change every device reads: now it is the store's.
     await named(owners.mediaId, 'platform.conflict_detected');
     expect((await h.app.request(downloadReq(owners.mediaId, other.auth))).status).toBe(200);
+  });
+
+  test("a supplier's nota, which prints buy prices, opens for who buys, not for who receives", async () => {
+    const registry = serverModuleRegistry.operations;
+    const receives = [registry.readPermissionFor('purchasing.nota_photographed')!];
+    const uploader = await h.seedDevice('dl-nota-up');
+    const { mediaId } = await h.seedCompleteMedia({
+      tenantId: uploader.tenantId,
+      storeId: uploader.storeId,
+      deviceId: uploader.deviceId,
+      userId: uploader.userId,
+      bytes: buildImage(300, 'image/jpeg', 'dl-nota'),
+      seed: 'dl-nota',
+    });
+    await h.db
+      .insertInto('mediaReads')
+      .values({
+        tenantId: uploader.tenantId,
+        mediaId,
+        opType: 'purchasing.nota_photographed',
+        deviceId: uploader.deviceId,
+      })
+      .execute();
+    const may = (readSet: readonly string[]) =>
+      mayReadMedia(
+        h.db as unknown as TenantDb,
+        registry,
+        { id: mediaId, deviceId: uploader.deviceId },
+        { deviceId: uploader.deviceId, readSet },
+      );
+    expect(await may(receives)).toBe(false);
+    expect(await may([...receives, 'purchasing.buy'])).toBe(true);
+  });
+});
+
+describe('a photo of a change that also goes to another store', () => {
+  test('opens at that store for whoever reads the change, and nowhere else', async () => {
+    const taker = await h.seedDevice('dl-other-taker');
+    const at = async (seed: string) => {
+      const storeId = await h.seedStore(taker.tenantId, seed);
+      return h.seedDeviceInTenant(seed, { tenantId: taker.tenantId, storeId });
+    };
+    const sender = await at('dl-other-sender');
+    const third = await at('dl-other-third');
+    const status = async (mediaId: string, reader: typeof sender) =>
+      (await h.app.request(downloadReq(mediaId, reader.auth))).status;
+
+    let seq = 0;
+    const change = async (
+      mediaId: string,
+      type: string,
+      to: string | null,
+      by: Pick<typeof taker, 'deviceId' | 'userId' | 'storeId'> = taker,
+    ) => {
+      seq += 1;
+      const op = {
+        id: detUuidV7(`dl-other-op-${String(seq)}`),
+        tenantId: taker.tenantId,
+        storeId: by.storeId,
+        userId: by.userId,
+        deviceId: by.deviceId,
+        seq: 100 + seq,
+        type,
+        entityType: 'any',
+        entityId: detUuidV7(`dl-other-entity-${String(seq)}`),
+        schemaVersion: 1,
+        payload: { photo: { mediaId } },
+        timestamp: 1,
+        location: null,
+        source: 'ui',
+        agentInitiated: false,
+        agentConversationId: null,
+        previousHash: 'a'.repeat(64),
+        hash: String(seq).padStart(64, '0'),
+        signature: 's',
+      } as SignedOperation;
+      await h.db.transaction().execute((trx) =>
+        insertOperationRow(trx, {
+          op,
+          serverSeq: 1_000 + seq,
+          receivedAt: 1,
+          jcs: '{}',
+          clockSkewFlagged: false,
+          otherStoreId: to,
+        }),
+      );
+    };
+    const photo = async (seed: string) =>
+      (
+        await h.seedCompleteMedia({
+          tenantId: taker.tenantId,
+          storeId: taker.storeId,
+          deviceId: taker.deviceId,
+          userId: taker.userId,
+          bytes: buildImage(300, 'image/jpeg', seed),
+          seed,
+        })
+      ).mediaId;
+
+    // `platform.conflict_detected` is read by every device; `money.cash_moved` by none seeded here.
+    const reported = await photo('dl-other-reported');
+    await change(reported, 'platform.conflict_detected', sender.storeId);
+    expect(await status(reported, sender)).toBe(200);
+    expect(await status(reported, third)).toBe(404);
+
+    // Without the read permission of the change, not at the store it went to either.
+    const unread = await photo('dl-other-unread');
+    await change(unread, 'money.cash_moved', sender.storeId);
+    expect(await status(unread, sender)).toBe(404);
+
+    // A change of the taker's own store, beside the same type about another photo sent there.
+    const kept = await photo('dl-other-kept');
+    await change(kept, 'platform.conflict_detected', null);
+    expect(await status(kept, sender)).toBe(404);
+
+    // Another device naming it in a change it sends to that store opens nothing.
+    const forged = await photo('dl-other-forged');
+    await change(forged, 'platform.conflict_detected', sender.storeId, third);
+    expect(await status(forged, sender)).toBe(404);
+    await change(forged, 'platform.conflict_detected', null);
+    expect(await status(forged, sender)).toBe(404);
   });
 });
 

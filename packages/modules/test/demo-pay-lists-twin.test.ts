@@ -316,6 +316,26 @@ const WATCHED: Readonly<Record<string, Read>> = {
     query: 'advancesById',
     input: (_, s) => ids('advanceId', 'kasbon', 'kasbon from the bank')(s),
   },
+  kasbonPeople: {
+    of,
+    query: 'kasbonPeople',
+    input: (_, s) => ({
+      ids: [
+        ...ids('advanceId', 'kasbon', 'kasbon from the bank')(s).ids,
+        ...ids('repaymentId', 'some paid back', 'more paid back')(s).ids,
+      ],
+    }),
+  },
+  paidPeople: {
+    of,
+    query: 'paidPeople',
+    input: (_, s) => ({
+      ids: [
+        ...ids('payoutId', 'half a month paid', 'this month paid')(s).ids,
+        ...ids('extraId', 'THR', 'bonus with the pay', 'bonus taken back')(s).ids,
+      ],
+    }),
+  },
   extrasById: {
     of,
     query: 'extrasById',
@@ -352,12 +372,24 @@ const WATCHED: Readonly<Record<string, Read>> = {
     },
   },
   schedules: { of, query: 'schedules' },
+  leaveUntil: {
+    of,
+    query: 'leaveUntil',
+    input: (w) => ({ after: storeDayOf(w.now()) }),
+  },
   unclosedDay: {
     of,
     query: 'unclosedDay',
     // Read the day after, as the person who clocked.
     by: 'technician',
     input: (w) => ({ at: soon(w) + DAY }),
+  },
+  personClocks: {
+    of,
+    query: 'personClocks',
+    // As the form reads them, by the person who clocked.
+    by: 'technician',
+    input: (w) => ({ userId: worker(w), at: soon(w) }),
   },
   clocksById: {
     of,

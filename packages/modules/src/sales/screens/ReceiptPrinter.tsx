@@ -40,6 +40,7 @@ export function ReceiptPrinterScreen({
       chrome={chrome}
       title={tsales('sales.receipt.printer')}
       help={tsales('sales.receipt.bluetoothHint')}
+      dirty={false}
       onBack={onClose}
       busy={false}
       errorCode={null}
@@ -64,7 +65,11 @@ export function ReceiptPrinterScreen({
             {settings.failed ? (
               <Banner
                 variant="warning"
-                message={tsales('sales.receipt.bluetoothOff')}
+                message={tsales(
+                  settings.needsLocation
+                    ? 'sales.receipt.locationOff'
+                    : 'sales.receipt.bluetoothOff',
+                )}
                 testID={`${testID}.off`}
               />
             ) : settings.loading ? (
@@ -111,6 +116,15 @@ export function ReceiptPrinterScreen({
               />
             )}
           </View>
+          {settings.printsAlone === null ? null : (
+            <SwitchRow
+              label={tsales('sales.receipt.alone')}
+              caption={tsales('sales.receipt.aloneHint')}
+              value={settings.printsAlone}
+              onValueChange={settings.setPrintsAlone}
+              testID={`${testID}.alone`}
+            />
+          )}
           {settings.opensDrawer === null ? null : (
             <SwitchRow
               label={tsales('sales.receipt.drawer')}

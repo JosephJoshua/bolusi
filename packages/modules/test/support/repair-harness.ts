@@ -16,6 +16,8 @@ import {
   bytesToHex,
   createModuleRuntime,
   insertOpLogRow,
+  ledSpan,
+  markSyncResult,
   operationFromSignedCoreJcs,
   createProjectionEngine,
   SearchIndexCache,
@@ -31,9 +33,10 @@ import {
   type ModulePermissionManifest,
   type ModuleRuntime,
   type OpRuleContext,
+  type LimitAmounts,
 } from '@bolusi/core';
 
-import { APPROVAL_PERMISSION } from '../../src/approvals/index.js';
+import { APPROVAL_OP, APPROVAL_PERMISSION } from '../../src/approvals/constants.js';
 import {
   approvalsModule,
   inventoryModule,
@@ -48,10 +51,14 @@ import { PURCHASING_PERMISSION } from '../../src/purchasing/index.js';
 import { repairModule, REPAIR_PERMISSION } from '../../src/repair/index.js';
 import { salesModule, SALES_PERMISSION } from '../../src/sales/index.js';
 import { DEFAULT_INTAKE_OPTIONS } from '../../src/repair/intake-options.js';
+import { permissionsFor, PRESET_ROLE_ABILITIES } from '../../src/role-abilities.js';
 import { SqliteOpStore } from './harness.js';
 
 const CASHIER_ROLE = 'role-cashier';
 const TECHNICIAN_ROLE = 'role-technician';
+const ACCOUNTANT_ROLE = 'role-accountant';
+/** The business's accountant, who only reads Laporan. */
+export const ACCOUNTANT_ID = '01920000-0000-7000-8000-0000000ffffe';
 const OWNER_ROLE = 'role-owner';
 const STORE_OWNER_ROLE = 'role-store-owner';
 const MANAGER_ROLE = 'role-manager';
@@ -99,7 +106,16 @@ export interface RepairHarness {
     extra?: Partial<
       Pick<
         OpRuleContext<never>,
-        'holdsPermission' | 'receivedAt' | 'bySystem' | 'storeKind' | 'deviceSyncedAt' | 'unheard'
+        | 'holdsPermission'
+        | 'receivedAt'
+        | 'bySystem'
+        | 'storeKind'
+        | 'deviceSyncedAt'
+        | 'unheard'
+        | 'pulled'
+        | 'stands'
+        | 'refusedBefore'
+        | 'unheardFrom'
       >
     >,
   ) => Promise<void>;
@@ -234,6 +250,8 @@ export interface RepairHarness {
    * test can try many next steps from one state. Search caches are not taken back.
    */
   attempt<T>(work: () => Promise<T>): Promise<T>;
+  /** Someone leaves: they hold nothing at this store any more. */
+  deactivate(userId: string): void;
   close(): Promise<void>;
 }
 
@@ -290,6 +308,12 @@ export async function openRepairHarness(
     readonly decisionProven?: (userId: string) => boolean;
     /** The app's approval PIN prompt (core port.ts `retryAfterDecision`). */
     readonly askDecision?: DecisionPrompt;
+    /** What the Manajer role's limits are here, over `MANAGER_LIMITS`. */
+    readonly managerLimits?: Partial<LimitAmounts>;
+    /** What the Manajer role holds here besides its own. */
+    readonly managerAlso?: readonly string[];
+    /** The device's own store, when it is only visiting the harness's (a store visit). */
+    readonly homeStoreId?: string;
     /** Where the device is; nowhere known when left out. */
     readonly location?: Location;
   } = {},
@@ -330,6 +354,18 @@ export async function openRepairHarness(
     randomBytes: (n) => prngBytes(prng, n),
   });
 
+  const users = new Map<string, { status: 'active' | 'deactivated' }>(
+    [
+      cashierId!,
+      technicianId!,
+      technician2Id!,
+      zeroUserId!,
+      ownerId!,
+      storeOwnerId!,
+      MANAGER_ID,
+      ACCOUNTANT_ID,
+    ].map((id) => [id, { status: 'active' }]),
+  );
   const evaluator = new PermissionEvaluator(
     assemblePermissionRegistry([
       repairModule as unknown as ModulePermissionManifest,
@@ -347,17 +383,7 @@ export async function openRepairHarness(
       load: () =>
         Promise.resolve({
           tenantId,
-          users: new Map(
-            [
-              cashierId!,
-              technicianId!,
-              technician2Id!,
-              zeroUserId!,
-              ownerId!,
-              storeOwnerId!,
-              MANAGER_ID,
-            ].map((id) => [id, { status: 'active' as const }]),
-          ),
+          users,
           roles: new Map<string, DirectoryRole>([
             [
               CASHIER_ROLE,
@@ -386,6 +412,7 @@ export async function openRepairHarness(
               TECHNICIAN_ROLE,
               role([P.read, P.work, I.read, I.useParts, W.clock, PLATFORM_PERMISSION.setLocale]),
             ],
+            [ACCOUNTANT_ROLE, role([...permissionsFor(new Set(PRESET_ROLE_ABILITIES.accountant))])],
             [
               OWNER_ROLE,
               role(
@@ -478,8 +505,9 @@ export async function openRepairHarness(
                   P.editCustomer,
                   S.discount,
                   PLATFORM_PERMISSION.setLocale,
+                  ...(options.managerAlso ?? []),
                 ]),
-                limits: new Map([[storeId, MANAGER_LIMITS]]),
+                limits: new Map([[storeId, { ...MANAGER_LIMITS, ...options.managerLimits }]]),
               },
             ],
           ]),
@@ -487,6 +515,7 @@ export async function openRepairHarness(
             [cashierId!, [{ roleId: CASHIER_ROLE, storeId }]],
             [technicianId!, [{ roleId: TECHNICIAN_ROLE, storeId }]],
             [technician2Id!, [{ roleId: TECHNICIAN_ROLE, storeId }]],
+            [ACCOUNTANT_ID, [{ roleId: ACCOUNTANT_ROLE, storeId }]],
             [zeroUserId!, []],
             [ownerId!, [{ roleId: OWNER_ROLE, storeId: null }]],
             [storeOwnerId!, [{ roleId: STORE_OWNER_ROLE, storeId }]],
@@ -522,6 +551,7 @@ export async function openRepairHarness(
     syncScheduler: { schedule: () => undefined },
     // The device's live search cache, fed by this engine's applies (local and pulled).
     search: new SearchIndexCache(engine.invalidation),
+    ...(options.homeStoreId === undefined ? {} : { homeStoreId: options.homeStoreId }),
     ...(options.decisionProven === undefined ? {} : { decisionProven: options.decisionProven }),
     ...(options.askDecision === undefined ? {} : { askDecision: () => options.askDecision! }),
     ...(options.readHere === undefined
@@ -560,6 +590,38 @@ export async function openRepairHarness(
       userId: cashierId!,
       deviceId,
     };
+  };
+
+  /**
+   * Whether the server takes the approval as it is about to be made, with every op of its decision
+   * and nothing left over (core `ledSpan`): so each kind's `records` names what its command writes.
+   */
+  const requireLedWhole = async (input: unknown, userId: string): Promise<void> => {
+    const made = await attempt(async () => {
+      try {
+        await runtime.commands.execute(
+          approvalsModule.commands['approveRequest'] as never,
+          input as never,
+          runtime.commands.createContext(userId),
+        );
+      } catch {
+        return [];
+      }
+      const rows = await db
+        .selectFrom('operations')
+        .select(['signedCoreJcs', 'hash', 'signature'])
+        .where('deviceId', '=', deviceId)
+        .orderBy('seq', 'asc')
+        .execute();
+      const ops = rows.map((row) => operationFromSignedCoreJcs(row.signedCoreJcs, row));
+      return ops.slice(ops.map((op) => op.type).lastIndexOf(APPROVAL_OP.approved));
+    });
+    if (made.length === 0) return;
+    const { unitFor } = runtime.registry.operations;
+    const span = await ledSpan(made, 0, (type) => unitFor(type), db);
+    if (span?.complete !== true || span.end !== made.length - 1) {
+      throw new Error(`the approval's decision is not named: ${JSON.stringify({ span, made })}`);
+    }
   };
 
   return {
@@ -681,6 +743,7 @@ export async function openRepairHarness(
       })) as { rows: readonly QueryRow[]; nextCursor: string | null };
     },
     approvals: async (command, input, userId) => {
+      if (command === 'approveRequest') await requireLedWhole(input, userId);
       const outcome = await runtime.commands.execute(
         approvalsModule.commands[command] as never,
         input as never,
@@ -753,6 +816,9 @@ export async function openRepairHarness(
       sizeBytes: 9_000_000,
     }),
     attempt,
+    deactivate: (userId) => {
+      users.set(userId, { status: 'deactivated' });
+    },
     close: async () => {
       await db.destroy();
       await driver.close();
@@ -841,4 +907,14 @@ export async function paidHandover(
     checklist: accessoriesBack(ticket.peripherals),
     ...extra,
   };
+}
+
+/** The server refused this op of the device's own: marked as its sync marks it, and folded away. */
+export async function refuseOwnOp(h: RepairHarness, op: SignedOperation): Promise<void> {
+  await markSyncResult(h.db as never, {
+    id: op.id,
+    currentStatus: 'local',
+    event: { kind: 'rejected', rejectionCode: 'RULE_VIOLATED', rejectionReason: '' },
+  });
+  await h.engine.refoldRefused(op);
 }

@@ -137,6 +137,8 @@ export function KtpStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.ktp.title')}
+      dirty="asks"
+      over
       onBack={() => discard.requestLeave(onDone)}
       overlay={discard.overlay ?? undefined}
       primaryLabel={tsales('sales.ktp.save')}
@@ -230,6 +232,7 @@ export function KtpViewStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.ktp.title')}
+      dirty={false}
       onBack={onBack}
       busy={false}
       errorCode={null}

@@ -1,6 +1,7 @@
 // Photos of paper being read by the server's AI (docs/ai.md), for every screen that fills a form
 // from paper: each page is asked about every few seconds while the server does not have its photo
-// yet (still uploading, or no connection), then says where it stands. The server keeps each
+// yet (still uploading, or no connection), then says where it stands. Asking is what sends the photo
+// (device `sendForReading`), so a form need not have saved it first. The server keeps each
 // reading, so asking again never pays twice.
 import type { ThumbnailRef } from '@bolusi/schemas';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -9,7 +10,7 @@ import type { PaperPageStage, PaperReadOutcome } from './paper-read.js';
 
 /** How often a photo is asked about while the server does not have it yet. */
 export const PAPER_POLL_MS = 5_000;
-/** How many times before the screen says the photo will be read once the device is online. */
+/** How many times before the screen says the photo is still not sent, and offers to ask again. */
 export const PAPER_POLLS = 24;
 
 export type { PaperPageStage, PaperReadOutcome } from './paper-read.js';
@@ -28,6 +29,8 @@ export interface PaperPages<R> {
   readonly add: (mediaId: string, ref: ThumbnailRef) => void;
   /** Ask again about the pages not read yet. */
   readonly again: () => void;
+  /** Stop waiting for the pages still being read: they count as not read yet, to ask again later. */
+  readonly stopWaiting: () => void;
   /** Take a page away, its reading with it. */
   readonly remove: (mediaId: string) => void;
 }
@@ -38,19 +41,15 @@ export function usePaperPages<R>(
 ): PaperPages<R> {
   const [pages, setPages] = useState<readonly PaperPage<R>[]>([]);
   const asking = useRef(
-    new Map<string, { token: number; timer: ReturnType<typeof setTimeout> | null }>(),
+    new Map<
+      string,
+      /** `unsent`: the server last said it has no such photo yet, or could not be reached. */
+      { token: number; timer: ReturnType<typeof setTimeout> | null; unsent: boolean }
+    >(),
   );
   const nextToken = useRef(0);
   const empty = useRef(isEmpty);
   empty.current = isEmpty;
-  useEffect(
-    () => () => {
-      for (const ask of asking.current.values()) if (ask.timer !== null) clearTimeout(ask.timer);
-      asking.current.clear();
-    },
-    [],
-  );
-
   const setStage = (mediaId: string, stage: PaperPageStage, result: R | null = null) =>
     setPages((now) =>
       now.map((page) => (page.mediaId === mediaId ? { ...page, stage, result } : page)),
@@ -62,7 +61,7 @@ export function usePaperPages<R>(
       const before = asking.current.get(mediaId);
       if (before?.timer != null) clearTimeout(before.timer);
       const token = (nextToken.current += 1);
-      asking.current.set(mediaId, { token, timer: null });
+      asking.current.set(mediaId, { token, timer: null, unsent: before?.unsent ?? false });
       setStage(mediaId, 'reading');
       const once = async (left: number): Promise<void> => {
         let outcome: PaperReadOutcome<R>;
@@ -72,14 +71,17 @@ export function usePaperPages<R>(
           outcome = { kind: 'notYet' };
         }
         if (asking.current.get(mediaId)?.token !== token) return;
+        if (outcome.kind === 'notYet' && left > 1) {
+          asking.current.set(mediaId, {
+            token,
+            unsent: true,
+            timer: setTimeout(() => void once(left - 1), PAPER_POLL_MS),
+          });
+          return;
+        }
+        asking.current.delete(mediaId);
         if (outcome.kind === 'notYet') {
-          if (left <= 1) setStage(mediaId, 'later');
-          else {
-            asking.current.set(mediaId, {
-              token,
-              timer: setTimeout(() => void once(left - 1), PAPER_POLL_MS),
-            });
-          }
+          setStage(mediaId, 'later');
           return;
         }
         if (outcome.kind !== 'read') setStage(mediaId, outcome.kind);
@@ -90,6 +92,21 @@ export function usePaperPages<R>(
     },
     [read],
   );
+
+  // Nothing is asked while the screen is gone or the PC's idle lock hides it; back in sight, the
+  // pages still being read are asked about again.
+  const askRef = useRef(ask);
+  askRef.current = ask;
+  useEffect(() => {
+    const waiting = asking.current;
+    for (const mediaId of [...waiting.keys()]) askRef.current(mediaId);
+    return () => {
+      for (const [mediaId, { timer, unsent }] of waiting) {
+        if (timer !== null) clearTimeout(timer);
+        waiting.set(mediaId, { token: 0, timer: null, unsent });
+      }
+    };
+  }, []);
 
   const add = useCallback(
     (mediaId: string, ref: ThumbnailRef) => {
@@ -105,16 +122,31 @@ export function usePaperPages<R>(
 
   const again = (): void => {
     for (const page of pages) {
-      if (page.stage === 'later' || page.stage === 'unavailable') ask(page.mediaId);
+      if (page.stage === 'later' || page.stage === 'stopped' || page.stage === 'unavailable') {
+        ask(page.mediaId);
+      }
+    }
+  };
+
+  const forget = (mediaId: string): void => {
+    const asked = asking.current.get(mediaId);
+    if (asked?.timer != null) clearTimeout(asked.timer);
+    asking.current.delete(mediaId);
+  };
+
+  const stopWaiting = (): void => {
+    for (const page of pages) {
+      if (page.stage !== 'reading') continue;
+      const unsent = asking.current.get(page.mediaId)?.unsent === true;
+      forget(page.mediaId);
+      setStage(page.mediaId, unsent ? 'later' : 'stopped');
     }
   };
 
   const remove = (mediaId: string): void => {
-    const asked = asking.current.get(mediaId);
-    if (asked?.timer != null) clearTimeout(asked.timer);
-    asking.current.delete(mediaId);
+    forget(mediaId);
     setPages((now) => now.filter((page) => page.mediaId !== mediaId));
   };
 
-  return { pages, add, again, remove };
+  return { pages, add, again, stopWaiting, remove };
 }

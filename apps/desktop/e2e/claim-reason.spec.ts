@@ -114,7 +114,7 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.ticket.action.markRepaired').click();
     const submit = page.getByTestId('repair.desk.work.after.submit');
     await expect(submit).toBeDisabled();
-    await expect(page.getByText('Pilih alasannya terlebih dahulu.')).toBeVisible();
+    await expect(page.getByText('Pilih alasannya dulu.')).toBeVisible();
     await check(`finish-empty-${size}`);
     await page.getByTestId('repair.desk.work.after.claimReason.part').click();
     // The one part the earlier repair took is picked already.

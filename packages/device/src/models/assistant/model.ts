@@ -15,11 +15,13 @@ import {
   type ConversationsRes,
   type MediaRef,
   type MemoriesRes,
+  type NewerDraft,
   type ReminderDraft,
   type SummaryRes,
   storeDayOf,
 } from '@bolusi/schemas';
 import { formatDayTime, t } from '@bolusi/i18n';
+import type { DraftEnd } from '@bolusi/modules/screen-kit';
 
 import { aiDayName } from '../ai-limits/model.js';
 import { fileSize } from '../chat/words.js';
@@ -61,6 +63,8 @@ export interface AssistantAnswer {
   readonly drafts: readonly AnsweredDraft[];
   /** What it remembered from the question, for the person to see and take back. */
   readonly remembered: readonly AiMemory[];
+  /** The answers whose drafts the person no longer wanted, by this one's turn. */
+  readonly dropped: readonly string[];
   /** What it no longer remembers since: an earlier answer stops showing it as remembered. */
   readonly forgot: readonly string[];
   /** The evening summary the answer is, shown in place of its words; null for any other answer. */
@@ -91,7 +95,8 @@ export const askedBack = (outcome: AssistantOutcome | null): boolean =>
 /** A drafted piece of work, shown under the answer as the card that saves it. */
 export interface AnsweredDraft {
   readonly key: string;
-  readonly draft: AiDraft;
+  /** `newer` is work this app is too old to show: a line in its place says to update the app. */
+  readonly draft: AiDraft | (NewerDraft & { readonly kind: 'newer' });
   /** The answer that drafted it; what is saved from it carries the AI mark. Null if not kept. */
   readonly turnId: string | null;
 }
@@ -103,17 +108,22 @@ export interface AnsweredWork extends AnsweredDraft {
   readonly draft: Exclude<AiDraft, ReminderDraft>;
 }
 
-/** The answers whose drafts a later answer of the conversation corrected: those are not saved. */
-export function correctedAnswers(
+/** The answers whose drafts a later one corrected, or the person dropped: those are not saved. */
+export function endedDrafts(
   turns: readonly { readonly outcome: AssistantOutcome | null }[],
-): ReadonlySet<string> {
-  return new Set(
+): ReadonlyMap<string, DraftEnd> {
+  return new Map(
     turns.flatMap(({ outcome }) =>
       outcome?.kind !== 'answered'
         ? []
-        : outcome.answer.drafts.flatMap(({ draft }) =>
-            draft.kind === 'repair.message' ? [] : (draft.replaces ?? []),
-          ),
+        : [
+            ...outcome.answer.dropped.map((id) => [id, 'dropped'] as const),
+            ...outcome.answer.drafts.flatMap(({ draft }) =>
+              draft.kind === 'repair.message'
+                ? []
+                : (draft.replaces ?? []).map((id) => [id, 'corrected'] as const),
+            ),
+          ],
     ),
   );
 }
@@ -128,7 +138,7 @@ export function forgottenLater(
 }
 
 /** Why there is no answer, as the screen says it. */
-export type AssistantFailure = 'offline' | 'denied' | 'budget' | 'unavailable';
+export type AssistantFailure = 'offline' | 'denied' | 'budget' | 'off' | 'unavailable';
 
 /** The same of a question: also that a file of it cannot be read. */
 export type AskFailure = AssistantFailure | `file.${AskFileTrouble}`;
@@ -193,12 +203,16 @@ export function assistantAnswer(res: AskRes, summary?: SummaryRes): AssistantAns
     ),
     followUps: res.followUps ?? [],
     choices: res.choices ?? [],
-    drafts: (res.drafts ?? []).map((draft, index) => ({
+    drafts: [
+      ...(res.drafts ?? []),
+      ...(res.newerDraft === undefined ? [] : [{ kind: 'newer' as const, ...res.newerDraft }]),
+    ].map((draft, index) => ({
       key: `${draft.kind}:${String(index)}`,
       draft,
       turnId: res.turnId ?? null,
     })),
     remembered: res.remembered ?? [],
+    dropped: res.dropped ?? [],
     forgot: res.forgot ?? [],
     summary: summary === undefined ? null : summaryView(summary),
     conversationId: res.conversationId ?? null,
@@ -369,6 +383,8 @@ export function conversationTurns(res: ConversationRes): readonly AssistantTurn[
           followUps: turn.followUps,
           ...(turn.choices === undefined ? {} : { choices: turn.choices }),
           ...(turn.drafts === undefined ? {} : { drafts: turn.drafts }),
+          ...(turn.newerDraft === undefined ? {} : { newerDraft: turn.newerDraft }),
+          ...(turn.dropped === undefined ? {} : { dropped: turn.dropped }),
           ...(turn.remembered === undefined ? {} : { remembered: turn.remembered }),
           conversationId: res.id,
           turnId: turn.id,

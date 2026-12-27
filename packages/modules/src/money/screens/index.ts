@@ -34,4 +34,6 @@ export { PaymentMethodForm, PaymentMethodList, PaymentMethodsSurface } from './P
 export { MoneyCategoriesSurface } from './MoneyCategories.js';
 export { RecurringCostsSurface } from './RecurringCosts.js';
 export { BooksSurface, type BooksSurfaceProps } from './Books.js';
+export { TaxPaymentList, TaxPaymentSurface, type TaxPaymentSurfaceProps } from './TaxPayments.js';
+export type { TaxPaymentOpen } from '../tax-payments.js';
 export type { MoneyEntryRow, PaymentAccountRow } from '../queries.js';

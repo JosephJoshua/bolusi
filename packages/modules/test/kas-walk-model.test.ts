@@ -15,7 +15,7 @@ import { afterEach, expect, test } from 'vitest';
 
 import type { ApprovalRow } from '../src/approvals/queries.js';
 import { CASH_ACCOUNT, MONEY_APPROVAL_KIND } from '../src/money/constants.js';
-import { countToSave, resumeCount } from '../src/money/kas.js';
+import { countToSave, differenceToSettle, resumeCount } from '../src/money/kas.js';
 import { countsExpected } from '../src/money/rules.js';
 import type { CashCountRow } from '../src/money/queries.js';
 import type { RepairHarness } from './support/repair-harness.js';
@@ -28,8 +28,13 @@ const LIMIT = 300_000;
 const PRICE = 100_000;
 
 // An owner settling the count their phone has, while a later count of the same drawer is still on its
-// way: the later one, which shows the difference again, is left to settle. Every other refusal is a finding.
-const EXPECTED_REFUSALS = new Set(['money.cash_adjusted: money.refusal.countSuperseded']);
+// way: the later one, which shows the difference again, is left to settle. And the counter's first count
+// of a drawer the owner put money into before, unheard here: the count stands, but is no opening money.
+// Every other refusal is a finding.
+const EXPECTED_REFUSALS = new Set([
+  'money.cash_adjusted: money.refusal.countSuperseded',
+  'money.drawer_opened: money.refusal.openingNotFirst',
+]);
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -463,10 +468,16 @@ async function expectedMismatch(h: RepairHarness, drawer: string): Promise<strin
 async function countBlind(h: RepairHarness, drawer: string, counted: number): Promise<void> {
   const kasir = h.cashierId;
   const expectedSeen = await drawerBook(h, drawer);
-  await h.money('countCash', { counted, drawer, note: '', expectedSeen }, kasir);
-  const row = (await h.moneyQuery('cashDrawer', { drawer, counts: 1 }, kasir)).rows[0] as
-    { counts: CashCountRow[] } | undefined;
-  const form = resumeCount(row?.counts ?? [], h.now(), { userId: kasir, blind: true });
+  const openCheck = async (): Promise<ReturnType<typeof resumeCount>> => {
+    const row = (await h.moneyQuery('cashDrawer', { drawer, counts: 1 }, kasir)).rows[0] as
+      { counts: CashCountRow[] } | undefined;
+    return resumeCount(row?.counts ?? [], h.now(), { userId: kasir, blind: true });
+  };
+  // A check left open earlier today is taken up again; only without one does the form save a new one.
+  if ((await openCheck()) === null) {
+    await h.money('countCash', { counted, drawer, note: '', expectedSeen }, kasir);
+  }
+  const form = await openCheck();
   if (form === null) return;
   const follows = countToSave(form, counted, 'Sudah dihitung ulang');
   if (follows === null) return;
@@ -480,9 +491,9 @@ async function countBlind(h: RepairHarness, drawer: string, counted: number): Pr
 /** Settle the latest count of a drawer this phone holds, by the difference it shows. */
 async function settle(h: RepairHarness, drawer: string): Promise<boolean> {
   const row = (await h.moneyQuery('cashDrawer', { drawer, counts: 1 }, h.storeOwnerId)).rows[0] as
-    { counts: { id: string; difference: number; settled: number }[] } | undefined;
-  const latest = row?.counts[0];
-  if (latest === undefined || latest.settled !== 0 || latest.difference === 0) return false;
+    { counts: CashCountRow[] } | undefined;
+  const latest = differenceToSettle(row?.counts ?? []);
+  if (latest === null) return false;
   await h.money(
     'adjustCash',
     { amount: latest.difference, countId: latest.id, reason: 'Selisih' },

@@ -19,14 +19,16 @@ import type { DocumentPrinter } from '../../screen-kit/index.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { useApplyOpname } from '../opname/actions.js';
+import { opnameStageChip, readApprovals, refusedApprovalText } from '../opname/approval.js';
 import { useSheetScanOffered } from '../opname/sheet-scan-form.js';
 import type { OpnameRow, OpnameSheetPrintRow } from '../opname/queries.js';
 import {
-  OPNAME_STAGE_CHIP,
   opnameProgressText,
   opnameScopeText,
   sheetLabel,
+  sheetOpensOn,
   sheetPrintedText,
+  type SheetFilter,
 } from '../opname/view.js';
 import type { CategoryRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
@@ -73,24 +75,28 @@ export function OpnameWork({
   const [task, setTask] = useState<Task | null>(null);
   // The paper sheet being typed in; null while counting on the screen.
   const [typing, setTyping] = useState<OpnameSheetPrintRow | null>(null);
+  const [filter, setFilter] = useState<SheetFilter>('all');
 
   const query = useInventoryQuery(async (rt) => {
-    const [sheet, review, papers] = await Promise.all([
+    const [sheet, review, papers, approvals] = await Promise.all([
       rt.query('opnameSheet', { opnameId: initial.id }),
       runs ? rt.query('opnameReview', { opnameId: initial.id }) : null,
       rt.query('opnameSheets', { opnameId: initial.id }),
+      readApprovals(rt, [initial.id]),
     ]);
     return {
       sheet: sheet.rows[0] ?? null,
       review: review?.rows[0] ?? null,
       papers: papers.rows,
+      approval: approvals[initial.id],
     };
   }, `desk.opname.work:${initial.id}`);
   const loaded = query.status === 'ready' ? query.data : null;
   const opname = loaded?.sheet?.opname ?? initial;
   const review = loaded?.review ?? null;
   const open = opname.stage === 'counting' || opname.stage === 'submitted';
-  const chip = OPNAME_STAGE_CHIP[opname.stage];
+  const chip = opnameStageChip(runtime, opname, loaded?.approval);
+  const refused = opname.stage === 'submitted' ? refusedApprovalText(loaded?.approval) : null;
   const closed =
     opname.closedAt === null
       ? null
@@ -160,7 +166,10 @@ export function OpnameWork({
               label: sheetLabel(paper),
               icon: Keyboard,
               separated: i === 0 && printer !== null,
-              onSelect: () => setTyping(paper),
+              onSelect: () => {
+                setTyping(paper);
+                setFilter(sheetOpensOn(loaded?.sheet?.lines ?? [], paper));
+              },
             })),
             ...(typing === null
               ? []
@@ -189,17 +198,13 @@ export function OpnameWork({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <RecordNumber value={opname.opnameNumber} size="title" />
             <span data-testid={`${testId}.stage`}>
-              <Chip
-                label={ti(`inventory.opname.stage.${opname.stage}`)}
-                icon={CHIP_ICON[chip.icon]}
-                tone={chip.tone}
-              />
+              <Chip label={chip.label} icon={CHIP_ICON[chip.icon]} tone={chip.tone} />
             </span>
             <span className="break-words text-body text-text">
               {opnameScopeText(opname, categories)}
             </span>
-            {/* The review's own filters count what is left, damaged parts included. */}
-            {review === null ? (
+            {/* Counting is blind: what is short or over shows only with the review. */}
+            {review === null || tab === 'count' ? (
               <Progress
                 done={opname.countedCount}
                 total={opname.partCount}
@@ -249,7 +254,11 @@ export function OpnameWork({
             ))}
           </p>
           {opname.closeNote === null || opname.closeNote === '' ? null : (
-            <p className="mt-1 break-words text-small text-text">{opname.closeNote}</p>
+            <p className="mt-1 break-words text-small text-text" data-testid={`${testId}.note`}>
+              {open
+                ? ti('inventory.opname.sheet.recountNote', { note: opname.closeNote })
+                : opname.closeNote}
+            </p>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -266,7 +275,7 @@ export function OpnameWork({
           {opname.stage === 'submitted' && approves ? (
             <Button
               label={ti('inventory.opname.approve.action')}
-              variant="primary"
+              variant={refused === null ? 'primary' : 'secondary'}
               icon={ClipboardCheck}
               onClick={() => setTask('approve')}
               data-testid={`${testId}.approve`}
@@ -297,6 +306,11 @@ export function OpnameWork({
         </div>
       </div>
 
+      {refused === null ? null : (
+        <div className="px-6 py-3" data-testid={`${testId}.refused`}>
+          <Banner tone="danger" message={refused} />
+        </div>
+      )}
       {apply.message === null && apply.runner.errorCode === null ? null : (
         <div className="flex flex-col gap-2 px-6 pt-3">
           <ActionError errorCode={apply.runner.errorCode} onDismiss={apply.runner.clearError} />
@@ -339,7 +353,9 @@ export function OpnameWork({
           categories={categories}
           editable={counting}
           tools={paperTools}
-          sheetId={counting ? (typing?.sheetId ?? null) : null}
+          sheet={counting ? typing : null}
+          filter={filter}
+          onFilter={setFilter}
           testId={`${testId}.sheet`}
         />
       )}
@@ -348,6 +364,12 @@ export function OpnameWork({
         <SubmitOpnameDialog
           opname={opname}
           onClose={() => setTask(null)}
+          onRecounts={() => {
+            setTask(null);
+            setTab('count');
+            setTyping(null);
+            setFilter('recount');
+          }}
           onDone={() => {
             done('inventory.opname.done.submitted');
             if (runs) setTab('review');
@@ -357,7 +379,13 @@ export function OpnameWork({
         <ApproveOpnameDialog
           opname={opname}
           onClose={() => setTask(null)}
-          onDone={() => done('inventory.opname.done.approved')}
+          onDone={(checked) =>
+            done(
+              checked
+                ? 'inventory.opname.done.approved'
+                : 'inventory.opname.done.approvedUnchecked',
+            )
+          }
         />
       ) : task === 'print' && printer !== null && loaded?.sheet != null ? (
         <PrintSheetDialog
@@ -373,8 +401,7 @@ export function OpnameWork({
           opname={opname}
           lines={loaded.sheet.lines}
           categories={categories}
-          sheetId={typing.sheetId}
-          sheetLabel={sheetLabel(typing)}
+          sheet={typing}
           onClose={() => setTask(null)}
           onDone={() => done('inventory.opname.scan.done')}
         />
@@ -387,6 +414,7 @@ export function OpnameWork({
       ) : task !== null && typeof task === 'object' ? (
         <RecountDialog
           opnameId={opname.id}
+          ended={opname.stage === 'submitted'}
           itemIds={task.recount}
           onClose={() => setTask(null)}
           onDone={() => done('inventory.opname.done.recount')}

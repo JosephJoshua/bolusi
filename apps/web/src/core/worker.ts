@@ -10,26 +10,24 @@ import { webPlatform } from './platform.js';
 import { openWebSecrets } from './secret-store.js';
 import {
   CORE_WORKER_FAILED,
+  CORE_WORKER_NET,
   CORE_WORKER_RESTART,
   CORE_WORKER_SERVING,
   type CoreWorkerFailed,
   type CoreWorkerInit,
+  type CoreWorkerNet,
 } from './protocol.js';
 
 /** The worker's global, as far as the core needs it (the DOM typings this app builds with lack it). */
 interface WorkerScope {
   readonly navigator: {
-    readonly onLine: boolean;
     readonly storage?: { readonly getDirectory?: () => Promise<unknown> };
   };
   postMessage(message: unknown): void;
-  addEventListener(type: 'online' | 'offline', listener: () => void): void;
   addEventListener(
     type: 'message',
-    listener: (event: MessageEvent<CoreWorkerInit>) => void,
-    options: { once: boolean },
+    listener: (event: MessageEvent<CoreWorkerInit | CoreWorkerNet>) => void,
   ): void;
-  removeEventListener(type: 'online' | 'offline', listener: () => void): void;
 }
 
 const scope = self as unknown as WorkerScope;
@@ -52,17 +50,19 @@ function warn(message: string, error: unknown): void {
   });
 }
 
+let connected = true;
+const netListeners = new Set<(connected: boolean) => void>();
+
+function setConnected(online: boolean): void {
+  connected = online;
+  for (const listener of netListeners) listener(online);
+}
+
 const netInfo: NetInfoPort = {
   subscribe(listener) {
-    const online = (): void => listener(true);
-    const offline = (): void => listener(false);
-    scope.addEventListener('online', online);
-    scope.addEventListener('offline', offline);
-    listener(scope.navigator.onLine);
-    return () => {
-      scope.removeEventListener('online', online);
-      scope.removeEventListener('offline', offline);
-    };
+    netListeners.add(listener);
+    listener(connected);
+    return () => netListeners.delete(listener);
   },
 };
 
@@ -117,16 +117,20 @@ async function start(init: CoreWorkerInit, port: MessagePort): Promise<void> {
   core.onHandoff((event) => server.emit(CORE_EVENTS.handoff, event));
   core.onAskProgress((progress) => server.emit(CORE_EVENTS.askProgress, progress));
   scope.postMessage({ type: CORE_WORKER_SERVING });
-  scope.addEventListener('online', () => core.requestSync());
+  netListeners.add((online) => {
+    if (online) core.requestSync();
+  });
   await core.start();
 }
 
-scope.addEventListener(
-  'message',
-  (event: MessageEvent<CoreWorkerInit>) => {
-    const [port] = event.ports;
-    if (port === undefined) return;
-    start(event.data, port).catch((error: unknown) => warn('core failed to start', error));
-  },
-  { once: true },
-);
+scope.addEventListener('message', (event: MessageEvent<CoreWorkerInit | CoreWorkerNet>) => {
+  const message = event.data;
+  if ('type' in message) {
+    if (message.type === CORE_WORKER_NET) setConnected(message.online);
+    return;
+  }
+  const [port] = event.ports;
+  if (port === undefined) return;
+  connected = message.online;
+  start(message, port).catch((error: unknown) => warn('core failed to start', error));
+});

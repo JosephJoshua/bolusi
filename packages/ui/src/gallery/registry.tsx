@@ -482,6 +482,22 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
       ),
     },
   ],
+  MonthCalendar: [
+    {
+      id: 'chosen',
+      render: (l) => (
+        <componentInventory.MonthCalendar
+          value={GALLERY_NOW - 86_400_000}
+          max={GALLERY_NOW}
+          now={GALLERY_NOW}
+          say={() => l.primaryText}
+          labels={{ choose: l.fieldPlaceholder, previous: l.back, next: l.action }}
+          onChoose={() => undefined}
+          testID="gallery.month"
+        />
+      ),
+    },
+  ],
   DateField: [
     {
       id: 'empty',
@@ -685,8 +701,12 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
         <componentInventory.QuantityStepper
           label={l.primaryText}
           value={1}
+          text="1"
           min={1}
-          onChange={noop}
+          max={10}
+          onChangeText={noop}
+          onBlur={noop}
+          onStep={noop}
           decreaseLabel={l.primaryText}
           increaseLabel={l.primaryText}
           caption={l.hint}
@@ -699,10 +719,32 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
         <componentInventory.QuantityStepper
           label={l.primaryText}
           value={1240}
+          text="1240"
+          min={0}
           max={1240}
-          onChange={noop}
+          onChangeText={noop}
+          onBlur={noop}
+          onStep={noop}
           decreaseLabel={l.primaryText}
           increaseLabel={l.primaryText}
+        />
+      ),
+    },
+    {
+      id: 'wrong',
+      render: (l) => (
+        <componentInventory.QuantityStepper
+          label={l.primaryText}
+          value={1}
+          text="89912345"
+          min={1}
+          max={10}
+          onChangeText={noop}
+          onBlur={noop}
+          onStep={noop}
+          decreaseLabel={l.primaryText}
+          increaseLabel={l.primaryText}
+          problem={l.hint}
         />
       ),
     },

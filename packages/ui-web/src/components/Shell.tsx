@@ -158,6 +158,18 @@ export function Sidebar({
     return () => window.removeEventListener('keydown', onKey);
   }, [onToggle]);
 
+  // A folded place's row gives way to the place's sections; opened from the keyboard, the keyboard
+  // stays on the section now open.
+  const list = useRef<HTMLElement>(null);
+  const unfolded = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (unfolded.current === null || unfolded.current.isConnected) return;
+    unfolded.current = null;
+    // A page that takes the keyboard itself, such as its search, keeps it.
+    if (document.activeElement !== document.body) return;
+    list.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+  });
+
   const toggle =
     onToggle === undefined || toggleLabels === undefined ? null : (
       <SidebarToggle
@@ -184,6 +196,7 @@ export function Sidebar({
         </div>
       )}
       <nav
+        ref={list}
         aria-label={label}
         className={clsx(
           // The icon rail is denser, so most places fit a short window (1024×520) as they are; when
@@ -223,6 +236,9 @@ export function Sidebar({
                 }}
                 collapsed={collapsed}
                 expanded={false}
+                onKeyOpen={(row) => {
+                  unfolded.current = row;
+                }}
               />
             );
           }
@@ -277,6 +293,7 @@ function SidebarItem({
   collapsed,
   nested = false,
   expanded,
+  onKeyOpen,
 }: {
   readonly item: NavItem;
   readonly collapsed: boolean;
@@ -284,6 +301,8 @@ function SidebarItem({
   readonly nested?: boolean;
   /** A place's folded row. */
   readonly expanded?: boolean | undefined;
+  /** Runs before the item opens from the keyboard. */
+  readonly onKeyOpen?: ((row: HTMLElement) => void) | undefined;
 }): React.JSX.Element {
   return (
     <Tooltip
@@ -303,7 +322,11 @@ function SidebarItem({
             : undefined
         }
         aria-expanded={expanded}
-        onClick={item.onSelect}
+        onClick={(event) => {
+          // A click with no presses counted came from Enter or the space bar.
+          if (event.detail === 0) onKeyOpen?.(event.currentTarget);
+          item.onSelect();
+        }}
         data-testid={`nav.${item.key}`}
         className={clsx(
           'relative flex cursor-pointer items-center gap-3 rounded-sm text-body font-semibold transition-colors',
@@ -466,7 +489,7 @@ export function PageHeader({
       {/* Never narrower than what it holds, or that would lie under the actions. */}
       <div className="flex min-w-min flex-1 basis-48 items-center">{children}</div>
       {actions === undefined ? null : (
-        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-3 text-button-end">
+        <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-3 text-button-end">
           {actions}
         </div>
       )}

@@ -1,26 +1,31 @@
 // One item's actions on the phone and the PC: counting what is on the shelf (Koreksi stok), moving
 // damaged parts to Rusak and back, archiving or restoring the item, and its Modal awal. The screens only draw them.
+import { amountDigits, formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import { acceptsRupiahText, groupedRupiah, parseRupiah } from '../shared/rupiah.js';
 
-import { countNeedsReason, MAX_UNIT_COST, type RusakCause } from './constants.js';
+import { countFarAbove, countNeedsReason, MAX_UNIT_COST, type RusakCause } from './constants.js';
 import { ti } from './i18n.js';
 import { itemDetails, type ItemDetailRow, type ItemRow } from './queries.js';
 import { useInventoryRuntime } from './runtime.js';
+import { notCountText } from './typed-count.js';
 
 export interface CountStockForm {
   readonly runner: ActionRunner;
   /** What the store has on record now. */
   readonly recorded: number;
-  readonly counted: number;
+  /** Null while the box holds no usable number: empty, or a code scanned into it. */
+  readonly counted: number | null;
   readonly setCounted: (counted: number) => void;
+  /** The box holds this instead of a number. */
+  readonly setInvalid: (typed: string) => void;
+  /** Why what the box holds cannot be saved; null for a number. */
+  readonly invalid: string | null;
   readonly note: string;
   readonly setNote: (note: string) => void;
-  /** The count less the record: what saving changes. */
-  readonly difference: number;
   /** The record and the difference in words, said under the count as it changes. */
   readonly caption: string;
   readonly dirty: boolean;
@@ -28,6 +33,8 @@ export interface CountStockForm {
   readonly needsReason: boolean;
   /** A save was tried without the reason it needs. */
   readonly reasonMissing: boolean;
+  /** A save was tried with a number far above the record: saving again keeps it. */
+  readonly farAbove: boolean;
   readonly save: () => void;
 }
 
@@ -40,14 +47,21 @@ export function useCountStock(part: ItemRow, onDone: (matched: boolean) => void)
   const runner = useActionRunner();
   const recorded = part.onHand;
   const start = Math.max(0, recorded);
-  const [counted, setCounted] = useState(start);
+  const [counted, setCounted] = useState<number | null>(start);
+  const [typedWrong, setTypedWrong] = useState('');
+  const [farAbove, setFarAbove] = useState(false);
   const [note, setNote] = useState('');
   const [noReason, setNoReason] = useState(false);
-  const needsReason = countNeedsReason(counted, recorded);
+  const needsReason = counted !== null && countNeedsReason(counted, recorded);
 
   const save = (): void => {
+    if (counted === null) return;
     if (needsReason && note.trim() === '') {
       setNoReason(true);
+      return;
+    }
+    if (!farAbove && countFarAbove(counted, recorded)) {
+      setFarAbove(true);
       return;
     }
     void runner
@@ -62,28 +76,42 @@ export function useCountStock(part: ItemRow, onDone: (matched: boolean) => void)
       });
   };
 
-  const difference = counted - recorded;
+  const difference = (counted ?? recorded) - recorded;
   return {
     runner,
     recorded,
     counted,
-    setCounted,
+    setCounted: (next) => {
+      setCounted(next);
+      setFarAbove(false);
+    },
+    setInvalid: (typed) => {
+      setCounted(null);
+      setTypedWrong(typed);
+      setFarAbove(false);
+    },
     note,
     setNote: (next) => {
       setNote(next);
       setNoReason(false);
     },
-    difference,
-    caption: `${ti('inventory.count.recorded', { count: recorded })} · ${
-      difference === 0
-        ? ti('inventory.count.same')
-        : difference > 0
-          ? ti('inventory.count.more', { count: difference })
-          : ti('inventory.count.less', { count: -difference })
-    }`,
+    caption: [
+      ti('inventory.count.recorded', { count: recorded }),
+      ...(counted === null
+        ? []
+        : [
+            difference === 0
+              ? ti('inventory.count.same')
+              : difference > 0
+                ? ti('inventory.count.more', { count: difference })
+                : ti('inventory.count.less', { count: -difference }),
+          ]),
+    ].join(' · '),
+    invalid: counted === null ? notCountText(typedWrong) : null,
     dirty: counted !== start || note !== '',
     needsReason,
     reasonMissing: needsReason && noReason,
+    farAbove,
     save,
   };
 }
@@ -178,6 +206,12 @@ export function useArchiveItem(onDone: (archived: boolean) => void): {
   };
 }
 
+/** Under Modal awal's field: what the amount does, or the one it replaces. */
+export const openingNote = (saved: number | null): string =>
+  saved === null
+    ? ti('inventory.opening.note')
+    : ti('inventory.opening.was', { amount: formatMoney(saved) });
+
 export interface OpeningCostForm {
   readonly runner: ActionRunner;
   /** The typed amount, grouped as rupiah. */
@@ -185,16 +219,25 @@ export interface OpeningCostForm {
   readonly setText: (text: string) => void;
   /** The amount, or null while nothing usable is typed. */
   readonly unitCost: number | null;
+  /** Differs from what is saved. */
+  readonly dirty: boolean;
   /** A save was tried with no amount. */
   readonly missing: boolean;
   readonly save: () => void;
 }
 
-/** Modal awal: what the part's counted stock cost a piece, for an owner to type once. */
-export function useOpeningCost(itemId: string, onDone: () => void): OpeningCostForm {
+/**
+ * Modal awal: what the part's counted stock cost a piece, typed by an owner. `saved` is the one
+ * typed before, to correct; null for the first.
+ */
+export function useOpeningCost(
+  itemId: string,
+  saved: number | null,
+  onDone: () => void,
+): OpeningCostForm {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
-  const [digits, setDigits] = useState('');
+  const [digits, setDigits] = useState(saved === null ? '' : String(saved));
   const [missing, setMissing] = useState(false);
   const unitCost = parseRupiah(digits, MAX_UNIT_COST);
   return {
@@ -202,14 +245,19 @@ export function useOpeningCost(itemId: string, onDone: () => void): OpeningCostF
     text: groupedRupiah(digits),
     setText: (next) => {
       if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
-      setDigits(next.replace(/\D/g, ''));
+      setDigits(amountDigits(next));
       setMissing(false);
     },
     unitCost,
+    dirty: unitCost !== saved,
     missing,
     save: () => {
       if (unitCost === null) {
         setMissing(true);
+        return;
+      }
+      if (unitCost === saved) {
+        onDone();
         return;
       }
       void runner

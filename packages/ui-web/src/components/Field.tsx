@@ -19,6 +19,10 @@ import { Tooltip } from './Tooltip.js';
 interface FieldFrameProps {
   readonly label: string;
   readonly hint?: string | undefined;
+  /** `warning`: the hint is something to act on, though the value may still be saved. */
+  readonly hintTone?: 'muted' | 'warning' | undefined;
+  /** What the field did to what was typed ("Paling banyak 4."), above the hint. */
+  readonly warning?: string | undefined;
   readonly error?: string | undefined;
   /** Beside the label, such as "Opsional" or a text button. */
   readonly labelAside?: ReactNode;
@@ -31,6 +35,8 @@ export function FieldFrame({
   id,
   label,
   hint,
+  hintTone,
+  warning,
   error,
   labelAside,
   labelHidden = false,
@@ -53,9 +59,20 @@ export function FieldFrame({
         </div>
       )}
       {children}
+      {warning === undefined ? null : (
+        <p role="status" className="text-small font-semibold text-warning">
+          {warning}
+        </p>
+      )}
       {error === undefined ? (
         hint === undefined ? null : (
-          <p id={`${id}-hint`} className="text-small text-text-muted">
+          <p
+            id={`${id}-hint`}
+            className={clsx(
+              'text-small',
+              hintTone === 'warning' ? 'text-warning' : 'text-text-muted',
+            )}
+          >
             {hint}
           </p>
         )

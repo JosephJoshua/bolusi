@@ -46,6 +46,7 @@ vi.mock('../src/renderer/use-core.js', async () => {
 });
 
 const { App } = await import('../src/renderer/App.js');
+const { ApprovalPinSetupDialog } = await import('../src/renderer/approval-pin.js');
 
 const CASHIER_GRANTS = [
   REPAIR_PERMISSION.read,
@@ -117,8 +118,12 @@ function renderApp(): void {
 
 const byTestId = (id: string): HTMLElement => screen.getByTestId(id);
 
-function typePin(pin: string): void {
+/** Types a PIN and waits until the pad has taken it: at this speed it might be a barcode. */
+async function typePin(pin: string): Promise<void> {
   for (const key of pin) fireEvent.keyDown(window, { key });
+  await new Promise((resolve) => setTimeout(resolve, 110));
+  // The next step's pad is drawn empty in the same render that takes this PIN.
+  await waitFor(() => expect(document.querySelector('[data-filled="6"]')).toBeNull());
 }
 
 /** The colleagues' pages, which are Tim's Karyawan rather than Pengaturan's. */
@@ -206,19 +211,20 @@ describe('Settings on the PC', () => {
     expect(items).toEqual(['desktop.settings.nav.account', 'desktop.settings.nav.computer']);
   });
 
+  const row = (id: string, name: string, more: Partial<DeviceRow> = {}): DeviceRow => ({
+    id,
+    name,
+    detail: 'Perangkat toko · disinkronkan 5 menit lalu',
+    whose: 'Perangkat toko',
+    when: 'Disinkronkan 5 menit lalu',
+    isThis: false,
+    blocked: false,
+    lastSyncAt: Date.UTC(2026, 10, 25, 1, 0),
+    ...more,
+  });
+
   it('blocks a lost device as the owner, after a confirmation naming its last sync', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
-    const row = (id: string, name: string, more: Partial<DeviceRow> = {}): DeviceRow => ({
-      id,
-      name,
-      detail: 'Perangkat toko · disinkronkan 5 menit lalu',
-      whose: 'Perangkat toko',
-      when: 'Disinkronkan 5 menit lalu',
-      isThis: false,
-      blocked: false,
-      lastSyncAt: Date.UTC(2026, 10, 25, 1, 0),
-      ...more,
-    });
     let blocked = false;
     core.answers['devices.list'] = (): DeviceList => ({
       waiting: [],
@@ -248,13 +254,29 @@ describe('Settings on the PC', () => {
     expect(screen.queryByTestId('desktop.settings.devices.block.d-hp')).toBeNull();
   });
 
+  it('says a device may be blocked already when the answer never came', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['devices.list'] = () => ({
+      waiting: [],
+      active: [row('d-hp', 'HP Ani')],
+      blocked: [],
+    });
+    core.answers['devices.block'] = () => Promise.reject(new StaffAdminError('offline'));
+    renderApp();
+    await openSettings('devices');
+    fireEvent.click(await screen.findByTestId('desktop.settings.devices.block.d-hp'));
+    const confirm = await screen.findByTestId('desktop.settings.devices.confirm');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Blokir' }));
+    await screen.findByText('Tidak ada internet. Perangkat mungkin sudah diblokir. Coba lagi.');
+  });
+
   it('says a device list needs the internet, and offers to try again', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     core.answers['devices.list'] = () => Promise.reject(new StaffAdminError('offline'));
     renderApp();
     await openSettings('devices');
     const error = await screen.findByTestId('desktop.settings.devices.error');
-    expect(error.textContent).toContain('Perlu internet');
+    expect(error.textContent).toContain('Tidak ada internet');
   });
 
   it('counts the locked colleagues beside "PIN karyawan"', async () => {
@@ -291,15 +313,15 @@ describe('Settings on the PC', () => {
     await openSettings();
     fireEvent.click(byTestId('desktop.settings.changePin'));
     await screen.findByTestId('desktop.changePin');
-    typePin('571938');
-    typePin('593026');
-    typePin('593026');
+    await typePin('571938');
+    await typePin('593026');
+    await typePin('593026');
     await waitFor(() =>
       expect(byTestId('desktop.changePin.message').textContent).toBe('PIN lama salah. Coba lagi.'),
     );
-    typePin('274816');
-    typePin('639174');
-    typePin('639174');
+    await typePin('274816');
+    await typePin('639174');
+    await typePin('639174');
     await screen.findByTestId('desktop.changePin.done');
     expect(callsTo('session.changePin')).toEqual([
       [TECH.id, '571938', '593026'],
@@ -331,7 +353,7 @@ describe('Settings on the PC', () => {
     fireEvent.click(byTestId('desktop.changePassword.save'));
     expect(byTestId('desktop.changePassword').textContent).toContain('Minimal 10 karakter.');
     expect(byTestId('desktop.changePassword').textContent).toContain(
-      'Tidak sama. Ketik ulang kata sandi baru.',
+      'Kata sandi baru tidak cocok. Ketik ulang.',
     );
     expect(callsTo('account.changePassword')).toEqual([]);
 
@@ -364,9 +386,9 @@ describe('Settings on the PC', () => {
     await openSettings();
     fireEvent.click(byTestId('desktop.settings.changePin'));
     await screen.findByTestId('desktop.changePin');
-    typePin('571938');
-    typePin('593026');
-    typePin('361548');
+    await typePin('571938');
+    await typePin('593026');
+    await typePin('361548');
     await waitFor(() =>
       expect(byTestId('desktop.changePin.message').textContent).toContain('tidak sama'),
     );
@@ -384,24 +406,89 @@ describe('Settings on the PC', () => {
 
     fireEvent.click(byTestId(`desktop.settings.staffPins.unlock.${TECH.id}`));
     fireEvent.click(await screen.findByTestId('desktop.settings.staffPins.unlockConfirm.confirm'));
-    await screen.findByText('Budi Santoso sudah dapat masuk kembali.');
+    await screen.findByText('Budi Santoso bisa masuk lagi.');
     expect(callsTo('session.clearLockout')).toEqual([[OWNER.id, TECH.id]]);
 
     fireEvent.click(byTestId(`desktop.settings.staffPins.reset.${TECH.id}`));
     fireEvent.click(await screen.findByTestId('desktop.resetPin.proceed'));
-    typePin('482915');
-    typePin('482915');
+    await typePin('482915');
+    await typePin('482915');
     await screen.findByTestId('desktop.resetPin.done');
     expect(callsTo('session.resetPin')).toEqual([[OWNER.id, TECH.id, '482915']]);
+  });
+
+  it('offers nothing for someone who works at a store this owner does not run, and says who can', async () => {
+    core = new FakeCore(
+      ready({ session: session({ ...signedIn(OWNER, ALL), tenantAdmin: false }) }),
+    );
+    core.answers['session.listPinTargets'] = () =>
+      TARGETS.map((user) => (user.id === TECH.id ? { ...user, alsoAt: ['Toko Dua'] } : user));
+    core.answers['staff.list'] = () => ({
+      ...DIRECTORY,
+      members: DIRECTORY.members.map((one) =>
+        one.id === TECH.id ? { ...one, elsewhere: { stores: ['Toko Dua'], managers: [] } } : one,
+      ),
+    });
+    renderApp();
+    await openSettings('staffPins');
+    const row = await screen.findByTestId(`desktop.settings.staffPins.row.${TECH.id}`);
+    expect(within(row).queryByRole('button')).toBeNull();
+    expect(row.textContent).toContain('Hanya pemilik utama atau pemilik semua toko itu');
+
+    fireEvent.click(byTestId('desktop.settings.nav.staff'));
+    fireEvent.click(await screen.findByTestId(`desktop.settings.staff.open.${TECH.id}`));
+    const page = await screen.findByTestId('desktop.staff.readOnly');
+    expect(page.textContent).toContain('Hanya pemilik utama atau pemilik semua toko itu');
+    expect(screen.queryByTestId('desktop.staff.edit')).toBeNull();
+  });
+
+  it('asks before “Akses web”, a first PIN or another store drops changes not saved', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['staff.list'] = () => ({
+      ...DIRECTORY,
+      members: DIRECTORY.members.map((one) =>
+        one.id === TECH.id ? { ...one, hasPin: false } : one,
+      ),
+    });
+    core.answers['staff.webLogin.read'] = () => null;
+    renderApp();
+    await openSettings('staff');
+    fireEvent.click(await screen.findByTestId(`desktop.settings.staff.open.${TECH.id}`));
+    const rename = (): void => {
+      fireEvent.change(byTestId('desktop.staff.edit.name'), { target: { value: 'Budi S.' } });
+    };
+    rename();
+    fireEvent.click(await screen.findByTestId('desktop.staff.edit.web.set'));
+    fireEvent.click(await screen.findByTestId('desktop.staff.discard.cancel'));
+    expect(screen.queryByTestId('desktop.staff.web')).toBeNull();
+    expect((byTestId('desktop.staff.edit.name') as HTMLInputElement).value).toBe('Budi S.');
+
+    fireEvent.click(byTestId('desktop.staff.edit.web.set'));
+    fireEvent.click(await screen.findByTestId('desktop.staff.discard.confirm'));
+    fireEvent.click(
+      within(await screen.findByTestId('desktop.staff.web')).getByRole('button', {
+        name: 'Kembali',
+      }),
+    );
+    // Back on the person's page, which holds what is saved.
+    const name = (await screen.findByTestId('desktop.staff.edit.name')) as HTMLInputElement;
+    expect(name.value).toBe(TECH.name);
+
+    rename();
+    fireEvent.click(byTestId('desktop.staff.edit.makePin'));
+    expect(screen.queryByTestId('desktop.resetPin')).toBeNull();
+    fireEvent.click(await screen.findByTestId('desktop.staff.discard.confirm'));
+    await screen.findByTestId('desktop.resetPin');
   });
 
   it('names a store device that has not synced since before deactivating someone, then goes ahead', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     core.answers['staff.list'] = () => DIRECTORY;
     const lastContactAt = new Date(2026, 11, 9, 8, 12).getTime();
-    core.answers['staff.unsyncedDevices'] = () => [
-      { id: 'd-pc', name: 'Komputer kasir', lastContactAt },
-    ];
+    core.answers['staff.beforeLeaving'] = () => ({
+      devices: [{ id: 'd-pc', storeId: 's-1', name: 'Komputer kasir', lastContactAt }],
+      holds: [],
+    });
     core.answers['staff.setActive'] = () => undefined;
     renderApp();
     await openSettings('staff');
@@ -411,10 +498,91 @@ describe('Settings on the PC', () => {
     await waitFor(() =>
       expect(confirm.textContent).toContain('Komputer kasir belum disinkronkan sejak'),
     );
-    expect(confirm.textContent).toContain('Karyawan ini tidak dapat masuk lagi');
-    expect(callsTo('staff.unsyncedDevices')).toEqual([[OWNER.id, TECH.id]]);
+    expect(confirm.textContent).toContain('Karyawan ini tidak bisa masuk lagi');
+    expect(callsTo('staff.beforeLeaving')).toEqual([[OWNER.id, TECH.id]]);
     fireEvent.click(within(confirm).getByRole('button', { name: 'Nonaktifkan' }));
     await waitFor(() => expect(callsTo('staff.setActive')).toEqual([[OWNER.id, TECH.id, false]]));
+  });
+
+  describe('with two stores', () => {
+    const WORKPLACES = {
+      homeStoreId: 's-1',
+      stores: [
+        { id: 's-1', name: 'Toko Sorong' },
+        { id: 's-2', name: 'Toko Manokwari' },
+      ],
+      people: [
+        { id: TECH.id, name: TECH.name, roleIds: ['r-tech'], storeIds: ['s-1'] },
+        { id: 'u-far', name: 'Melki Wonda', roleIds: ['r-tech'], storeIds: ['s-2'] },
+      ],
+    };
+    beforeEach(() => {
+      core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+      core.answers['staff.list'] = () => DIRECTORY;
+      core.answers['staff.workplaces'] = () => WORKPLACES;
+      core.answers['staff.update'] = () => undefined;
+    });
+
+    it('moves someone to the other store after saying what that takes, and only its own devices', async () => {
+      const device = (id: string, storeId: string, name: string) => ({
+        id,
+        storeId,
+        name,
+        lastContactAt: null,
+      });
+      core.answers['staff.beforeLeaving'] = () => ({
+        devices: [
+          device('d-1', 's-1', 'Komputer Sorong'),
+          device('d-2', 's-2', 'Komputer Manokwari'),
+        ],
+        holds: [],
+      });
+      renderApp();
+      await openSettings('staff');
+      fireEvent.click(await screen.findByTestId(`desktop.settings.staff.open.${TECH.id}`));
+      fireEvent.click(
+        within(await screen.findByTestId('desktop.staff.place.s-1')).getByRole('checkbox'),
+      );
+      fireEvent.click(await screen.findByTestId('desktop.staff.edit.save'));
+      // Nobody is left without a place to work.
+      expect((await screen.findByTestId('desktop.staff.places')).textContent).toContain(
+        'Pilih tempat kerja dulu.',
+      );
+      fireEvent.click(within(screen.getByTestId('desktop.staff.place.s-2')).getByRole('checkbox'));
+      fireEvent.click(screen.getByTestId('desktop.staff.edit.save'));
+      const confirm = await screen.findByTestId('desktop.staff.moveConfirm');
+      await waitFor(() => expect(confirm.textContent).toContain('Komputer Sorong belum pernah'));
+      expect(confirm.textContent).not.toContain('Komputer Manokwari');
+      expect(callsTo('staff.update')).toEqual([]);
+      expect(confirm.textContent).toContain(`Pindahkan ${TECH.name} ke Toko Manokwari?`);
+      fireEvent.click(within(confirm).getByRole('button', { name: 'Pindahkan' }));
+      await waitFor(() =>
+        expect(callsTo('staff.update')).toEqual([[OWNER.id, TECH.id, { storeIds: ['s-2'] }]]),
+      );
+      await screen.findByText(`${TECH.name} sekarang bekerja di Toko Manokwari.`);
+    });
+
+    it('has someone of the other store work here too, without adding them again', async () => {
+      renderApp();
+      await openSettings('staff');
+      fireEvent.click(await screen.findByTestId('desktop.settings.staff.add'));
+      // A name already typed is asked about first.
+      const name = await screen.findByTestId('desktop.staff.add.name');
+      fireEvent.change(name, { target: { value: 'Yuli' } });
+      fireEvent.click(await screen.findByTestId('desktop.staff.elsewhere'));
+      expect(screen.queryByTestId('desktop.staff.elsewhere.u-far')).toBeNull();
+      fireEvent.click(await screen.findByTestId('desktop.staff.discard.confirm'));
+      const row = await screen.findByTestId('desktop.staff.elsewhere.u-far');
+      expect(row.textContent).toContain('Toko Manokwari');
+      fireEvent.click(row);
+      fireEvent.click(await screen.findByTestId('desktop.staff.edit.save'));
+      await waitFor(() =>
+        expect(callsTo('staff.update')).toEqual([
+          [OWNER.id, 'u-far', { storeIds: ['s-2', 's-1'] }],
+        ]),
+      );
+      expect(callsTo('staff.create')).toEqual([]);
+    });
   });
 
   it('adds a person, offers their first PIN, and says when the PC is offline', async () => {
@@ -449,15 +617,15 @@ describe('Settings on the PC', () => {
 
     // Nothing is sent before the form is right.
     fireEvent.click(byTestId('desktop.staff.add.save'));
-    expect(dialog.textContent).toContain('Tulis nama terlebih dahulu.');
+    expect(dialog.textContent).toContain('Tulis nama dulu.');
     fireEvent.change(byTestId('desktop.staff.add.name'), { target: { value: 'Maria Kambu' } });
     fireEvent.click(byTestId('desktop.staff.add.save'));
-    expect(dialog.textContent).toContain('Pilih jabatan terlebih dahulu.');
+    expect(dialog.textContent).toContain('Pilih jabatan dulu.');
     expect(callsTo('staff.create')).toEqual([]);
 
     fireEvent.click(within(byTestId('desktop.staff.add.role.cashier')).getByRole('checkbox'));
     fireEvent.click(byTestId('desktop.staff.add.save'));
-    await screen.findByText(/belum terhubung internet/);
+    await screen.findByText(/Tidak ada internet/);
 
     online = true;
     fireEvent.click(byTestId('desktop.staff.add.save'));
@@ -493,7 +661,9 @@ describe('Settings on the PC', () => {
       directory = {
         ...directory,
         roles: directory.roles.map((role) =>
-          role.id === roleId ? { ...role, limits: limits as typeof role.limits } : role,
+          role.id === roleId
+            ? { ...role, limits: { ...role.limits!, ...(limits as object) } }
+            : role,
         ),
       };
       return undefined;
@@ -512,16 +682,38 @@ describe('Settings on the PC', () => {
 
     fireEvent.change(credit, { target: { value: '100.000' } });
     fireEvent.click(byTestId('desktop.settings.limits.save'));
-    await screen.findByText(/belum terhubung internet/);
+    await screen.findByText(/Tidak ada internet/);
 
     online = true;
     fireEvent.click(byTestId('desktop.settings.limits.save'));
     await screen.findByTestId('toast');
-    expect(callsTo('staff.setLimits').at(-1)).toEqual([
-      OWNER.id,
-      'r-manager',
-      { priceDrop: 50_000, refund: 25_000, credit: 100_000, stockLoss: 0, advance: 0 },
-    ]);
+    expect(callsTo('staff.setLimits').at(-1)).toEqual([OWNER.id, 'r-manager', { refund: 25_000 }]);
+
+    // A save that fails re-reads, with what another owner set meanwhile: only the typed amount is
+    // still a change.
+    online = false;
+    fireEvent.change(byTestId('desktop.settings.limits.manager.credit'), {
+      target: { value: '70.000' },
+    });
+    directory = {
+      ...directory,
+      roles: directory.roles.map((role) =>
+        role.id === 'r-manager' ? { ...role, limits: { ...role.limits!, priceDrop: 0 } } : role,
+      ),
+    };
+    fireEvent.click(byTestId('desktop.settings.limits.save'));
+    await screen.findByText(/Tidak ada internet/);
+    const priceDrop = byTestId('desktop.settings.limits.manager.priceDrop') as HTMLInputElement;
+    await waitFor(() => expect(priceDrop.value).not.toContain('50.000'));
+    online = true;
+    fireEvent.click(byTestId('desktop.settings.limits.save'));
+    await waitFor(() =>
+      expect(callsTo('staff.setLimits').at(-1)).toEqual([
+        OWNER.id,
+        'r-manager',
+        { credit: 70_000 },
+      ]),
+    );
   });
 
   it('renames this PC as the owner signed in, and keeps the dialog open while offline', async () => {
@@ -541,12 +733,12 @@ describe('Settings on the PC', () => {
     // A blank name is not sent.
     fireEvent.change(field, { target: { value: '   ' } });
     fireEvent.click(byTestId('desktop.rename.save'));
-    expect(byTestId('desktop.rename').textContent).toContain('Isi nama terlebih dahulu');
+    expect(byTestId('desktop.rename').textContent).toContain('Isi nama dulu');
     expect(callsTo('device.rename')).toEqual([]);
 
     fireEvent.change(field, { target: { value: ' Kasir depan ' } });
     fireEvent.click(byTestId('desktop.rename.save'));
-    await screen.findByText(/belum terhubung internet/);
+    await screen.findByText(/Tidak ada internet/);
     expect(byTestId('desktop.device.name').textContent).toBe('PC Kasir');
 
     online = true;
@@ -573,9 +765,7 @@ describe('Settings on the PC', () => {
     expect(options[0]!.getAttribute('aria-checked')).toBe('true');
 
     fireEvent.click(within(choice).getByText('English'));
-    await waitFor(() =>
-      expect(byTestId('desktop.settings').textContent).toContain('Applies to everyone'),
-    );
+    await waitFor(() => expect(byTestId('desktop.settings').textContent).toContain('Language'));
     expect(callsTo('device.setLocale')).toEqual([[TECH.id, 'en']]);
     // Still on "This computer", with the side menu in English too.
     expect(byTestId('desktop.settings.computer')).toBeTruthy();
@@ -635,18 +825,15 @@ describe('Settings on the PC', () => {
     const discount = await screen.findByTestId('desktop.roles.ability.repairDiscount');
     fireEvent.click(discount);
     fireEvent.click(byTestId('desktop.roles.save'));
-    await screen.findByText(/belum terhubung internet/);
+    await screen.findByText(/Tidak ada internet/);
 
     online = true;
     fireEvent.click(byTestId('desktop.roles.save'));
     await waitFor(() => expect(callsTo('staff.updateRole')).toHaveLength(2));
     const [actor, roleId, change] = callsTo('staff.updateRole').at(-1)!;
     expect([actor, roleId]).toEqual([OWNER.id, 'r-cashier']);
-    expect((change as { permissionIds: string[] }).permissionIds).toEqual(
-      expect.arrayContaining([...cashierPermissions, 'repair.discount', 'repair.quote_change']),
-    );
-    // A first discount makes the role limited (Rp 0 until limits are set), not unlimited.
-    expect((change as { limited?: boolean }).limited).toBe(true);
+    // Only what was switched; a first discount makes the role limited (Rp 0 until limits are set).
+    expect(change).toEqual({ switchOn: ['repairDiscount'], limited: true });
   });
 
   it('adds a role under a name no role has, starting from the chosen one', async () => {
@@ -710,11 +897,11 @@ describe('the approval PIN on the PC', () => {
     fireEvent.change(before, { target: { value: '35.000' } });
     fireEvent.click(byTestId('repair.desk.fees.save'));
     await screen.findByTestId('desktop.approvalAsk');
-    typePin('730264');
+    await typePin('730264');
     await waitFor(() =>
       expect(byTestId('desktop.approvalAsk.message').textContent).toBe('PIN salah. Coba lagi.'),
     );
-    typePin('730265');
+    await typePin('730265');
     await screen.findByTestId('toast');
     expect(opened).toEqual(['730264', '730265']);
     expect(tries).toBe(2);
@@ -767,7 +954,7 @@ describe('the approval PIN on the PC', () => {
     fireEvent.change(before, { target: { value: '35.000' } });
     fireEvent.click(byTestId('repair.desk.fees.save'));
     await screen.findByTestId('desktop.approvalAsk');
-    typePin('730264');
+    await typePin('730264');
     await waitFor(() => expect(callsTo('session.openDecision')).toHaveLength(1));
     fireEvent.click(await screen.findByTestId(`desktop.approvalAsk.${button}`));
     // The main owner proves it with their account password, then types the new PIN twice.
@@ -776,8 +963,8 @@ describe('the approval PIN on the PC', () => {
     });
     fireEvent.click(byTestId('desktop.approvalSetup.passwordNext'));
     await screen.findByTestId('desktop.approvalSetup.pad');
-    typePin('418273');
-    typePin('418273');
+    await typePin('418273');
+    await typePin('418273');
     fireEvent.click(await screen.findByTestId('desktop.approvalSetup.finish'));
     await screen.findByTestId('toast');
     expect(callsTo('approvalPin.set')).toEqual([
@@ -818,18 +1005,50 @@ describe('the approval PIN on the PC', () => {
       target: { value: 'salah' },
     });
     fireEvent.click(byTestId('desktop.approvalSetup.passwordNext'));
-    typePin('418273');
-    typePin('418273');
+    await typePin('418273');
+    await typePin('418273');
     await screen.findByText('Kata sandi salah.');
     fireEvent.change(byTestId('desktop.approvalSetup.password'), { target: { value: 'benar' } });
     fireEvent.click(byTestId('desktop.approvalSetup.passwordNext'));
-    typePin('418273');
-    typePin('418273');
+    await typePin('418273');
+    await typePin('418273');
     await screen.findByTestId('desktop.approvalSetup.done');
     expect(callsTo('approvalPin.set').map((args) => args[2])).toEqual([
       { kind: 'password', password: 'salah' },
       { kind: 'password', password: 'benar' },
     ]);
+  });
+
+  it('keeps the owner whose PIN was refused, and starts clean with another', async () => {
+    render(
+      <TooltipProvider>
+        <ApprovalPinSetupDialog
+          person={{ userId: 'u-lina', name: 'Lina Kogoya' }}
+          port={{
+            open: () => Promise.resolve('failed'),
+            set: () => Promise.reject(new ApprovalPinError('wrongProof')),
+            isSet: () => Promise.resolve(false),
+          }}
+          proofKinds={['owner']}
+          owners={[
+            { userId: 'u-andi', name: 'Andi' },
+            { userId: 'u-yosua', name: 'Yosua' },
+          ]}
+          onClose={() => undefined}
+        />
+      </TooltipProvider>,
+    );
+    fireEvent.click(within(byTestId('desktop.approvalSetup.owners')).getByText('Yosua'));
+    await typePin('111999');
+    await typePin('418273');
+    await typePin('418273');
+    const wrong = 'PIN persetujuan pemilik ini salah atau belum diatur.';
+    await screen.findByText(wrong);
+    expect(byTestId('desktop.approvalSetup.owner.prompt').textContent).toContain('Yosua');
+
+    fireEvent.click(byTestId('desktop.approvalSetup.otherOwner'));
+    fireEvent.click(within(byTestId('desktop.approvalSetup.owners')).getByText('Andi'));
+    expect(screen.queryByText(wrong)).toBeNull();
   });
 
   it('is not offered to someone who makes no decisions', async () => {
@@ -866,6 +1085,38 @@ describe('repair settings on the PC', () => {
     await screen.findByTestId('toast');
     const run = callsTo('searchWords.run').find((args) => args[1] === 'changeSearchWords');
     expect(run?.[2]).toEqual({ groups: [['lcd', 'layar']] });
+  });
+
+  it('ends a search word with a comma on Enter, so two words never run into one', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, WORDS)) }));
+    renderApp();
+    await openSettings('searchWords');
+    fireEvent.click(await screen.findByTestId('desktop.settings.searchWords.add'));
+    const field = document.activeElement as HTMLTextAreaElement;
+    fireEvent.change(field, { target: { value: 'aki' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field.value).toBe('aki, ');
+    // Once is enough.
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field.value).toBe('aki, ');
+  });
+
+  it('refuses a phone line on the slip with no number in it, and takes a number', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    await openSettings('slip');
+    const phone = await screen.findByTestId('repair.desk.slip.phone');
+    fireEvent.change(phone, { target: { value: 'abc' } });
+    phone.blur();
+    fireEvent.click(byTestId('repair.desk.slip.save'));
+    // It may be out of sight above the button: the cursor goes to it.
+    await waitFor(() => expect(document.activeElement).toBe(phone));
+    await screen.findByText('Nomor HP salah. Cek lagi angkanya.');
+    const saves = () => callsTo('repair.run').filter((args) => args[1] === 'setPrintSettings');
+    expect(saves()).toEqual([]);
+    fireEvent.change(phone, { target: { value: 'WA 0812-3456-7890 / (0981) 21234' } });
+    fireEvent.click(byTestId('repair.desk.slip.save'));
+    await waitFor(() => expect(saves()).toHaveLength(1));
   });
 
   it('says how many groups a tried word shows of all of them', async () => {
@@ -932,7 +1183,7 @@ describe('repair settings on the PC', () => {
 
     // An empty new row is pointed out, not saved.
     fireEvent.click(byTestId('repair.desk.options.accessories.save'));
-    await screen.findByText('Isi nama terlebih dahulu.');
+    await screen.findByText('Isi nama dulu.');
     expect(callsTo('repair.run')).toEqual([]);
 
     fireEvent.change(added, { target: { value: 'Tali gantungan' } });

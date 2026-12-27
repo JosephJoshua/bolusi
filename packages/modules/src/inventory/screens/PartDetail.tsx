@@ -39,7 +39,7 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION, movementRecord } from '../constants.js';
-import type { StockAsk } from '../elsewhere-view.js';
+import { useArchiveMessage, useSendRusak, type StockAsk } from '../elsewhere-view.js';
 import { useArchiveItem, type RusakMove } from '../item-actions.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { itemFacts } from '../item-facts.js';
@@ -53,6 +53,7 @@ import { useItemConsignment, type ItemConsignment } from '../consignment-form.js
 import { packLine } from '../item-pack-form.js';
 import { PartCost } from './PartCost.js';
 import { StockElsewhereSection } from './StockElsewhere.js';
+import { WaitedItemSection } from './WaitedItem.js';
 import { ProductOptions } from './ProductOptions.js';
 import { reorderChip, reorderLines, useItemReorder } from '../reorder-view.js';
 import { useSetsItemWarranty } from '../../purchasing/claims/item-warranty.js';
@@ -72,7 +73,7 @@ export interface PartDetailProps {
   /** Damaged parts into Rusak, or back into stock. */
   readonly onRusak: (part: ItemRow, move: RusakMove) => void;
   /** Modal awal: what counted stock cost a piece, while the part has no cost here. */
-  readonly onSetOpening: (part: ItemDetailRow) => void;
+  readonly onSetOpening: (part: ItemDetailRow, saved: number | null) => void;
   /** Changes one of the item's sell price lists, where the app wires selling. */
   readonly onEditPrices?:
     ((part: ItemDetailRow, list: PriceEdit, cost: number | null) => void) | undefined;
@@ -144,6 +145,8 @@ export function PartDetail({
     `part:${itemId}:${String(reloadNonce)}`,
   );
   const part = query.status === 'ready' ? query.data : undefined;
+  const archiveMessage = useArchiveMessage(part, confirmArchive);
+  const sendRusak = useSendRusak();
   const shownNotice = done ?? notice;
   const consignment = useItemConsignment(
     part ?? { id: itemId, consignedBy: null, onHand: 0, rusak: 0, service: true },
@@ -216,7 +219,7 @@ export function PartDetail({
               ) : undefined
             }
             more={
-              onLabels === undefined ? undefined : (
+              onLabels === undefined || part.service ? undefined : (
                 <Button
                   label={ti('inventory.label.action')}
                   variant="secondary"
@@ -231,8 +234,8 @@ export function PartDetail({
       overlay={
         confirmArchive && part !== undefined ? (
           <ConfirmSheet
-            title={ti('inventory.archive.title')}
-            message={ti('inventory.archive.message')}
+            title={ti('inventory.archive.title', { name: part.name })}
+            message={archiveMessage}
             confirmLabel={ti('inventory.action.archive')}
             onConfirm={() => setArchived(part, true)}
             cancelLabel={t('core.action.back')}
@@ -310,6 +313,21 @@ export function PartDetail({
     );
   }
 
+  /** Broken parts a Gudang takes back, as a Kiriman from Rusak into its Rusak. */
+  function sendRusakAction(row: ItemDetailRow): React.JSX.Element | null {
+    const draft = onAskStock === undefined ? null : sendRusak(row);
+    if (draft === null || onAskStock === undefined) return null;
+    return (
+      <TextButton
+        label={ti('inventory.transfer.rusak.action')}
+        edge="start"
+        onPress={() => onAskStock(draft)}
+        disabled={runner.busy}
+        testID={`${testID}.sendRusak`}
+      />
+    );
+  }
+
   /** Whose goods it is: always said for Titip jual; for the store's own only where it can be set. */
   function consignmentRow(row: ItemDetailRow, view: ItemConsignment): React.JSX.Element | null {
     const offered = view.canSet && !row.archived;
@@ -381,6 +399,7 @@ export function PartDetail({
                       </Text>
                     </InlineAction>
                   ) : null}
+                  {sendRusakAction(row)}
                   {reorder === null ? null : (
                     <InlineAction
                       action={
@@ -404,6 +423,69 @@ export function PartDetail({
                       </View>
                     </InlineAction>
                   )}
+                  {below || low || row.archived ? (
+                    <View style={styles.chips}>
+                      {below ? (
+                        <Chip
+                          label={ti('inventory.list.belowZero')}
+                          icon="warning"
+                          tone="warning"
+                        />
+                      ) : low ? (
+                        <Chip
+                          label={reorder === null ? '' : (reorderChip(row, reorder) ?? '')}
+                          icon="warning"
+                          tone="warning"
+                          testID={`${testID}.low`}
+                        />
+                      ) : null}
+                      {row.archived ? (
+                        <Chip label={ti('inventory.list.archived')} icon="pending" tone="neutral" />
+                      ) : null}
+                    </View>
+                  ) : null}
+                </Card>
+              )}
+
+              {seesPrices ? (
+                <ItemPrices
+                  itemId={row.id}
+                  forProduct={row.productId !== null}
+                  onEdit={(list) => onEditPrices?.(row, list, cost)}
+                  cost={cost}
+                  onBack={onBack}
+                  testID={testID}
+                />
+              ) : null}
+              {row.service ? null : (
+                <WaitedItemSection itemId={row.id} testID={`${testID}.waited`} />
+              )}
+              {row.archived ? null : (
+                <StockElsewhereSection
+                  part={row}
+                  onAsk={onAskStock}
+                  testID={`${testID}.elsewhere`}
+                />
+              )}
+              {onOpenPart === undefined || onAddOption === undefined ? null : (
+                <ProductOptions
+                  part={row}
+                  onOpen={onOpenPart}
+                  onAdd={onAddOption}
+                  onBack={onBack}
+                  testID={testID}
+                />
+              )}
+              {seesCosts && !row.service ? (
+                <PartCost
+                  itemId={row.id}
+                  onBack={onBack}
+                  onSetOpening={(saved) => onSetOpening(row, saved)}
+                  testID={testID}
+                />
+              ) : null}
+              {row.service ? null : (
+                <Section title={ti('inventory.detail.buying')} testID={`${testID}.buying`}>
                   {/* A supplier's goods are never bought, so they have no buying unit. */}
                   {row.consignedBy !== null ? null : (
                     <InlineAction
@@ -433,64 +515,8 @@ export function PartDetail({
                     />
                   ) : null}
                   {consignmentRow(row, consignment)}
-                  {below || low || row.archived ? (
-                    <View style={styles.chips}>
-                      {below ? (
-                        <Chip
-                          label={ti('inventory.list.belowZero')}
-                          icon="warning"
-                          tone="warning"
-                        />
-                      ) : low ? (
-                        <Chip
-                          label={reorder === null ? '' : (reorderChip(row, reorder) ?? '')}
-                          icon="warning"
-                          tone="warning"
-                          testID={`${testID}.low`}
-                        />
-                      ) : null}
-                      {row.archived ? (
-                        <Chip label={ti('inventory.list.archived')} icon="pending" tone="neutral" />
-                      ) : null}
-                    </View>
-                  ) : null}
-                </Card>
+                </Section>
               )}
-
-              {row.archived ? null : (
-                <StockElsewhereSection
-                  part={row}
-                  onAsk={onAskStock}
-                  testID={`${testID}.elsewhere`}
-                />
-              )}
-              {onOpenPart === undefined || onAddOption === undefined ? null : (
-                <ProductOptions
-                  part={row}
-                  onOpen={onOpenPart}
-                  onAdd={onAddOption}
-                  onBack={onBack}
-                  testID={testID}
-                />
-              )}
-              {seesPrices ? (
-                <ItemPrices
-                  itemId={row.id}
-                  forProduct={row.productId !== null}
-                  onEdit={(list) => onEditPrices?.(row, list, cost)}
-                  cost={cost}
-                  onBack={onBack}
-                  testID={testID}
-                />
-              ) : null}
-              {seesCosts && !row.service ? (
-                <PartCost
-                  itemId={row.id}
-                  onBack={onBack}
-                  onSetOpening={() => onSetOpening(row)}
-                  testID={testID}
-                />
-              ) : null}
 
               {facts.length === 0 && !canManage ? null : (
                 <Section

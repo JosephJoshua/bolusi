@@ -29,3 +29,14 @@ export async function toBoard(page: Page): Promise<void> {
   if (await start.isVisible()) await page.getByTestId('nav.repair').click();
   await board.waitFor();
 }
+
+/**
+ * Searches Barang and opens the item found first. The list narrows a moment after the typing, and a
+ * press while the rows still move opens nothing, so this waits for the item to reach the top.
+ */
+export async function openFoundItem(page: Page, search: string, name: RegExp): Promise<void> {
+  await page.getByTestId('inventory.desk.search').fill(search);
+  const top = page.getByTestId('inventory.desk.parts').getByRole('row').nth(1);
+  await expect(top).toContainText(name);
+  await top.click();
+}

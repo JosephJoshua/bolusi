@@ -1,7 +1,9 @@
 // Units (module/op-units.ts): adjacent ops sharing a unit's id, complete with a part and a close.
 import { describe, expect, test } from 'vitest';
 
-import { entityUnit, findUnits, type OperationUnit } from '../../src/module/op-units.js';
+import type { SignedOperation } from '@bolusi/schemas';
+
+import { entityUnit, findUnits, ledSpan, type OperationUnit } from '../../src/module/op-units.js';
 
 const UNITS: Readonly<Record<string, OperationUnit>> = {
   'money.out': entityUnit('part'),
@@ -11,6 +13,15 @@ const UNITS: Readonly<Record<string, OperationUnit>> = {
     role: 'part',
   },
   'stock.voided': entityUnit('close'),
+  // Leads as many ops after it as its payload says, whole when they are all there.
+  'ask.approved': {
+    key: () => null,
+    role: 'lead',
+    led: async (lead, rest) => {
+      const { takes } = lead.payload as { takes: number };
+      return { count: Math.min(takes, rest.length), whole: rest.length >= takes };
+    },
+  },
 };
 const unitFor = (type: string) => UNITS[type];
 const op = (type: string, entityId: string, payload: Record<string, unknown> = {}) => ({
@@ -83,5 +94,49 @@ describe('findUnits', () => {
       { start: 0, end: 1, complete: true, carried: [] },
       { start: 3, end: 3, complete: false, carried: [] },
     ]);
+  });
+});
+
+describe('ledSpan', () => {
+  const signed = (
+    type: string,
+    entityId: string,
+    over: Partial<SignedOperation> = {},
+    payload: Record<string, unknown> = {},
+  ) =>
+    ({ ...op(type, entityId, payload), deviceId: 'd', timestamp: 1, ...over }) as SignedOperation;
+  const command = (...ops: SignedOperation[]) => ops.map((one, seq) => ({ ...one, seq }));
+  const approved = (takes: number) => signed('ask.approved', 'q', {}, { takes });
+  const span = (ops: SignedOperation[], start = 0) => ledSpan(ops, start, unitFor, null as never);
+
+  test('takes its decision along, and no op after it', async () => {
+    const ops = command(approved(1), signed('notes.created', 'a'), signed('notes.created', 'b'));
+    expect(await span(ops)).toEqual({ start: 0, end: 1, complete: true });
+    // An op that leads nothing has no span.
+    expect(await span(ops, 1)).toBeNull();
+  });
+
+  test('is incomplete while its decision, or a unit in it, is not all there', async () => {
+    expect(await span(command(approved(1)))).toEqual({ start: 0, end: 0, complete: false });
+    const half = command(approved(1), signed('money.out', 'a'));
+    expect(await span(half)).toMatchObject({ complete: false });
+    const all = command(approved(2), signed('money.out', 'a'), signed('pay.record', 'a'));
+    expect(await span(all)).toEqual({ start: 0, end: 2, complete: true });
+  });
+
+  test('never another person’s op, another store’s, another command’s or another lead', async () => {
+    for (const next of [
+      signed('notes.created', 'a', { userId: 'other' }),
+      signed('notes.created', 'a', { storeId: 'other' }),
+      signed('notes.created', 'a', { timestamp: 2 }),
+      approved(0),
+    ]) {
+      expect(await span(command(approved(1), next))).toMatchObject({ end: 0, complete: false });
+    }
+  });
+
+  test('a lead starts something new: no unit runs across it', () => {
+    const ops = [op('money.out', 'a'), op('ask.approved', 'q'), op('pay.record', 'a')];
+    expect(findUnits(ops, unitFor).map((unit) => unit.complete)).toEqual([false, false]);
   });
 });

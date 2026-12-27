@@ -113,7 +113,7 @@ describe('the pin-verifier wire (api/02-auth §5.4)', () => {
     const result = await port(doFetch as unknown as typeof fetch, undefined, () =>
       Promise.resolve('bps_1'),
     ).upload('user-b', 'ref-9', VERIFIER, 'owner-a');
-    expect(result).toStrictEqual({ userId: 'user-b', applied: false });
+    expect(result).toStrictEqual({ userId: 'user-b', applied: false, refused: true });
   });
 
   test('a 403 while nothing proves who made the change keeps it for their next sign-in here', async () => {

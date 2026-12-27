@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Banner } from './Banner.js';
 import { Button } from './Button.js';
 import { Dialog } from './Dialog.js';
+import { useFocusOnceReady } from './dialog-focus.js';
 import { IconButton } from './IconButton.js';
 import { useWebcam } from './webcam.js';
 
@@ -172,6 +173,8 @@ export function VideoRecorderDialog({
   };
 
   const state = webcam.state;
+  const starter = useRef<HTMLButtonElement>(null);
+  useFocusOnceReady(starter, state.kind === 'live');
   const problem = state.kind === 'starting' || state.kind === 'live' ? null : state.kind;
 
   return (
@@ -229,6 +232,7 @@ export function VideoRecorderDialog({
           />
         ) : (
           <Button
+            ref={starter}
             label={labels.start}
             icon={Circle}
             variant="primary"

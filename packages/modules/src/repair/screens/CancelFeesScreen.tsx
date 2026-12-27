@@ -4,7 +4,7 @@
  * in and may still change it, with the reason on record. Leaving with unsaved changes asks first.
  */
 import { formatMoney } from '@bolusi/i18n';
-import { ConfirmSheet, TextInput, Text } from '@bolusi/ui';
+import { ConfirmSheet, TextInput } from '@bolusi/ui';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
@@ -91,6 +91,7 @@ function FeesForm({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.fees.title')}
+      dirty="asks"
       onBack={() => (dirty ? setPendingLeave(() => onClose) : onClose())}
       primaryLabel={tn('repair.fees.save')}
       onPrimary={() => form.save(onClose)}
@@ -120,7 +121,6 @@ function FeesForm({
       }
       testID={testID}
     >
-      <Text style={repairStyles.muted}>{tn('repair.fees.intro')}</Text>
       {FIELDS.map(({ key, label }) => (
         <View key={key} style={repairStyles.gap}>
           <TextInput
@@ -129,7 +129,7 @@ function FeesForm({
             value={moneyText(fees[key])}
             onChangeText={(next) => {
               if (!acceptsRupiahText(next)) return;
-              form.setFee(key, parseRupiah(next.replace(/\D/g, '')));
+              form.setFee(key, parseRupiah(next));
             }}
             keyboardType="number-pad"
             selectTextOnFocus

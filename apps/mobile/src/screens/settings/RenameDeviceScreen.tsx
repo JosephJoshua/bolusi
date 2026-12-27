@@ -11,7 +11,8 @@ import {
   RENAME_PROBLEM_KEY,
 } from '@bolusi/device/models/settings/rename';
 import { t } from '@bolusi/i18n';
-import { AppShell, Banner, Button, TextInput, color, space, type, Text } from '@bolusi/ui';
+import { useDiscardConfirm } from '@bolusi/modules/screen-kit/screens/discard';
+import { AppShell, Banner, Button, TextInput, space } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -31,6 +32,17 @@ export function RenameDeviceScreen({
   const [failure, setFailure] = useState<StaffAdminFailure | null>(null);
   const problem = deviceNameProblem(name);
   const nameProblem = attempted && problem !== null ? t(RENAME_PROBLEM_KEY[problem]) : undefined;
+
+  const { requestLeave, overlay } = useDiscardConfirm({
+    dirty: name.trim() !== current,
+    copy: {
+      title: t('auth.staff.discardTitle'),
+      message: t('auth.staff.discardMessage'),
+      confirm: t('auth.staff.discard'),
+      keep: t('auth.staff.keepEditing'),
+    },
+    testID: 'rename-device',
+  });
 
   const save = (): void => {
     setAttempted(true);
@@ -52,7 +64,7 @@ export function RenameDeviceScreen({
       scrollable
       title={t('auth.rename.titlePhone')}
       titleVariant="detail"
-      onBack={() => (busy ? undefined : onClose())}
+      onBack={() => (busy ? undefined : requestLeave(onClose))}
       backLabel={t('core.action.back')}
       syncChip={null}
       avatar={<View testID="rename-device-no-avatar" />}
@@ -73,6 +85,7 @@ export function RenameDeviceScreen({
           testID="rename-device-save"
         />
       }
+      overlay={overlay}
       testID="rename-device-screen"
     >
       <View style={styles.form}>
@@ -92,9 +105,6 @@ export function RenameDeviceScreen({
           autoFocus
           testID="rename-device-name"
         />
-        {nameProblem === undefined ? (
-          <Text style={styles.hint}>{t('auth.rename.hint')}</Text>
-        ) : null}
       </View>
     </AppShell>
   );
@@ -102,5 +112,4 @@ export function RenameDeviceScreen({
 
 const styles = StyleSheet.create({
   form: { paddingTop: space.md },
-  hint: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
 });

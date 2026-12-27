@@ -6,19 +6,27 @@ import { useEffect, useState } from 'react';
 
 import {
   useActionRunner,
+  useLiveQuery,
   useToast,
   type ActionRunner,
+  type LiveSource,
   type QueryState,
 } from '../../screen-kit/index.js';
 import { INVENTORY_PERMISSION, MAX_TRANSFER_LINES } from '../constants.js';
 import { ti } from '../i18n.js';
 import type { ItemRow } from '../queries.js';
-import { roundToPack } from '../reorder.js';
 import type { PartSource } from '../reorder-plan.js';
 import { reordersOf } from '../reorder-view.js';
 import { overStockHint } from '../take-part.js';
 import { useInventoryQuery, useInventoryRuntime, type InventoryRuntime } from '../runtime.js';
-import { storeName, unaskedLine, type SendDraft, type SendLine, type StoreChoice } from './form.js';
+import {
+  overRusakLine,
+  storeName,
+  unaskedLine,
+  type SendDraft,
+  type SendLine,
+  type StoreChoice,
+} from './form.js';
 import type { StockRequestDetailRow, StockRequestLine, StockRequestRow } from './requests.js';
 
 /** Where a request stands: waiting for the asked store, or how it closed. */
@@ -59,14 +67,18 @@ export function requestTitle(
 
 /**
  * A part on the request: how many were asked, right-aligned on its row, and for the store asked its
- * own stock under the name, saying how many it is short ("Stok di sini 1 · kurang 1").
+ * own stock under the name, saying how many it is short ("Stok di sini 1 · kurang 1"). Once closed
+ * the stock no longer matters: an answered one says how many of those asked were sent.
  */
 export function requestLineText(
-  row: Pick<StockRequestRow, 'direction'>,
-  line: Pick<StockRequestLine, 'qty' | 'onHand'>,
+  row: Pick<StockRequestRow, 'direction' | 'closedAs'>,
+  line: Pick<StockRequestLine, 'qty' | 'onHand' | 'sentQty'>,
 ): { readonly qty: string; readonly meta: string | null; readonly short: boolean } {
-  const qty = ti('inventory.request.qty', { count: line.qty });
-  if (row.direction === 'out') return { qty, meta: null, short: false };
+  const qty =
+    line.sentQty === null || line.sentQty >= line.qty
+      ? ti('inventory.request.qty', { count: line.qty })
+      : ti('inventory.request.qtyOf', { sent: line.sentQty, count: line.qty });
+  if (row.direction === 'out' || row.closedAs !== null) return { qty, meta: null, short: false };
   const here = ti('inventory.request.detail.line', { onHand: line.onHand });
   const short = line.qty - Math.max(0, line.onHand);
   return short > 0
@@ -86,6 +98,10 @@ export function sendBlocker(draft: SendDraft, asking: boolean): string | null {
     );
   }
   if (!draft.lines.some((line) => line.qty > 0)) return ti('inventory.request.form.addPartFirst');
+  const over = overRusakLine(draft);
+  if (over !== null) {
+    return ti('inventory.transfer.rusak.over', { name: over.name, count: over.onHand });
+  }
   const off = unaskedLine(draft);
   if (off === null) return null;
   return off.asked === undefined
@@ -99,9 +115,20 @@ export function sendConsequence(
   asking: boolean,
   stores: readonly StoreChoice[],
 ): string {
-  return asking
-    ? ti('inventory.request.form.nothingMoves', { store: storeName(stores, draft.toStoreId ?? '') })
-    : ti('inventory.transfer.form.stockLeaves');
+  const store = storeName(stores, draft.toStoreId ?? '');
+  if (asking) return ti('inventory.request.form.nothingMoves', { store });
+  return draft.toStoreId === null
+    ? ti(
+        draft.place === 'rusak'
+          ? 'inventory.transfer.rusak.leaves'
+          : 'inventory.transfer.form.stockLeaves',
+      )
+    : ti(
+        draft.place === 'rusak'
+          ? 'inventory.transfer.rusak.goesTo'
+          : 'inventory.transfer.form.goesTo',
+        { store },
+      );
 }
 
 /** "Untuk permintaan Toko Manokwari · 20/07/2026": the request a send answers, or null. */
@@ -152,11 +179,13 @@ export function requestSearch(stores: readonly StoreChoice[]): {
   };
 }
 
-/** The request's size: "3 barang · 7 pcs". */
-export const requestSize = (row: Pick<StockRequestRow, 'lineCount' | 'qty'>): string =>
+/** The request's size: "3 barang · 7 pcs", or "3 barang · 3 dari 7 pcs dikirim" when partly sent. */
+export const requestSize = (row: Pick<StockRequestRow, 'lineCount' | 'qty' | 'sentQty'>): string =>
   joinFactsWhole([
     ti('inventory.transfer.list.parts', { count: row.lineCount }),
-    ti('inventory.request.qty', { count: row.qty }),
+    row.sentQty === null || row.sentQty >= row.qty
+      ? ti('inventory.request.qty', { count: row.qty })
+      : ti('inventory.request.sentOf', { sent: row.sentQty, count: row.qty }),
   ]);
 
 /**
@@ -201,6 +230,31 @@ export function useStockRequests(reload: number): QueryState<readonly StockReque
     `stockRequests:${String(hour)}:${String(reload)}`,
   );
 }
+
+const NO_SOURCE: LiveSource = { subscribe: () => () => undefined };
+
+/**
+ * How many requests other stores wait on this one to answer, kept live: the count on Barang, Kiriman
+ * and Permintaan, for whoever may send. 0 for anyone else.
+ */
+export function useRequestsAsked(runtime: InventoryRuntime | null): number {
+  const sends = runtime !== null && runtime.hasPermission(INVENTORY_PERMISSION.transfer);
+  const state = useLiveQuery<LiveSource, number>(
+    runtime ?? NO_SOURCE,
+    async () =>
+      runtime === null || !sends
+        ? 0
+        : (
+            await runtime.query('listStockRequests', { now: (runtime.now ?? Date.now)() })
+          ).rows.filter((row) => row.direction === 'in' && row.closedAs === null).length,
+    `requestsAsked:${sends ? 'on' : 'off'}`,
+  );
+  return state.status === 'ready' ? state.data : 0;
+}
+
+/** That count read aloud. */
+export const requestsAskedLabel = (count: number): string =>
+  ti('inventory.request.toAnswer', { count });
 
 export function useStockRequest(
   requestId: string,
@@ -295,6 +349,8 @@ export function sendLineCaption(
   line: SendLine,
   asking: boolean,
   asked: AskedStoreStock | null = null,
+  /** Broken parts going back to a Gudang: the count is of Rusak. */
+  rusak = false,
 ): { readonly text: string; readonly warning: boolean } | undefined {
   if (asking) {
     const there = asked?.onHand.get(line.itemId);
@@ -309,8 +365,17 @@ export function sendLineCaption(
     const short = there !== undefined && line.qty > there;
     return { text: joinFactsWhole(facts), warning: short };
   }
+  if (rusak) {
+    return {
+      text: ti('inventory.transfer.rusak.here', { count: line.onHand }),
+      warning: line.qty > line.onHand,
+    };
+  }
   const over = overStockHint(line, line.qty);
-  if (over !== null) return { text: over, warning: true };
+  if (over !== null) {
+    const here = ti('inventory.request.detail.line', { onHand: line.onHand });
+    return { text: joinFactsWhole([here, over]), warning: true };
+  }
   if (line.asked === undefined) return undefined;
   // Fewer than asked because there are no more here: say so, so the lower count is not a slip.
   if (line.qty < line.asked && line.onHand < line.asked) {
@@ -445,21 +510,12 @@ export async function lowStockLines(
     const row = waitedReorders.get(item.id);
     if (lines.length >= room || row === undefined || !from(row.source)) continue;
     taken.add(item.id);
-    const short = roundToPack(
-      item.tickets.length +
-        item.bookings.length +
-        (row.set === 0 ? 0 : row.upTo) -
-        Math.max(0, item.onHand) -
-        row.coming -
-        row.drafted,
-      row.packSize,
-    );
-    if (short > 0) {
+    if (row.qty > 0) {
       lines.push({
         itemId: item.id,
         name: item.name,
         onHand: item.onHand,
-        qty: short,
+        qty: row.qty,
         waiting: [
           ...item.tickets.map((ticket) => ticket.ticketNumber),
           ...item.bookings.map(({ at }) =>

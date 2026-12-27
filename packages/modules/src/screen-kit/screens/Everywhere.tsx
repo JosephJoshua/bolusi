@@ -16,6 +16,8 @@ export function EverywhereSearch({
   onOpen,
   onBack,
   words,
+  initialText = '',
+  onText,
   testID = 'everywhere',
 }: {
   readonly chrome: ScreenChrome;
@@ -25,14 +27,18 @@ export function EverywhereSearch({
   /** Other words for a search that picks a record instead of opening it (a card in the chat). */
   readonly words?:
     { readonly title: string; readonly placeholder: string; readonly hint: string } | undefined;
+  /** What was searched last: the search opens on it. */
+  readonly initialText?: string | undefined;
+  readonly onText?: ((text: string) => void) | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText);
   const found = useEverywhereSearch(sources, text);
   return (
     <FlowScreen
       chrome={chrome}
       title={words?.title ?? t('core.everywhere.title')}
+      dirty={false}
       onBack={onBack}
       busy={false}
       errorCode={null}
@@ -41,11 +47,15 @@ export function EverywhereSearch({
     >
       <SearchField
         value={text}
-        onChangeText={setText}
+        onChangeText={(next) => {
+          setText(next);
+          onText?.(next);
+        }}
         placeholder={words?.placeholder ?? t('core.everywhere.placeholder')}
         accessibilityLabel={words?.title ?? t('core.everywhere.title')}
         clearLabel={t('core.action.clearSearch')}
-        autoFocus
+        // Back on what was found, no keyboard covers it.
+        autoFocus={initialText === ''}
         testID={`${testID}.field`}
       />
       {found.status === 'idle' ? (

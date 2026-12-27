@@ -78,8 +78,17 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.kas.tabs.positions').click();
     const panel = page.getByTestId('repair.desk.opening');
     await panel.scrollIntoViewIfNeeded();
-    await expect(page.getByTestId('repair.desk.opening.none')).toBeVisible();
+    await expect(page.getByTestId('repair.desk.opening.ask')).toBeVisible();
     await check(`empty-${size}`);
+
+    // ── a store that owed nothing says so, and can take it back ───────────────────────────────
+    await page.getByTestId('repair.desk.opening.answerNone').click();
+    const answered = page.getByTestId('repair.desk.opening.answered');
+    await expect(answered).toContainText('Tidak ada utang atau bon lama.');
+    await answered.scrollIntoViewIfNeeded();
+    await check(`answered-none-${size}`);
+    await page.getByTestId('repair.desk.opening.answerChange').click();
+    await expect(answered).toHaveCount(0);
 
     // ── the sheet: what is entered, what needs fixing ─────────────────────────────────────────
     await page.getByTestId('repair.desk.opening.import').click();
@@ -90,7 +99,7 @@ for (const [width, height] of [
       '3.325.000',
     );
     await expect(dialog.getByTestId('repair.desk.openingImport.fix.8')).toContainText(
-      'Karyawan dengan nama ini tidak ditemukan.',
+      'Nama karyawan tidak ditemukan.',
     );
     await expect(dialog.getByTestId('repair.desk.openingImport.fix.9')).toContainText(
       'Nomor HP pelanggan belum diisi.',
@@ -126,7 +135,7 @@ for (const [width, height] of [
       .click();
     const cancel = page.getByTestId('repair.desk.openingCancel');
     await cancel.getByRole('button', { name: 'Batalkan catatan' }).click();
-    await expect(cancel).toContainText('Tulis alasan terlebih dahulu.');
+    await expect(cancel).toContainText('Tulis alasan dulu.');
     await page.getByTestId('repair.desk.openingCancel.reason').fill('Jumlahnya salah');
     await check(`cancel-${size}`);
     await cancel.getByRole('button', { name: 'Batalkan catatan' }).click();

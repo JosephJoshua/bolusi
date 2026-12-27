@@ -20,11 +20,28 @@ import {
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { NESTED_DAY_PRESETS } from '../days.js';
 import { useListDownload } from '../download.js';
 import type { ListDownload } from '../sheet.js';
 import { FlowScreen, type ScreenChrome } from './views.js';
 
-export { useFilterStep, useListFilterStep, type OnFilterStep } from '../filter-step.js';
+export {
+  useFilterStep,
+  useListFilterStep,
+  useListNarrowing,
+  type ListNarrowing,
+  type OnFilterStep,
+} from '../filter-step.js';
+
+/** The quick day choices of a phone's filter step, as one group; `pickedDayBounds` reads the answer. */
+export const dayFilterGroup = (key: string, label: string): FilterGroup => ({
+  key,
+  label,
+  options: NESTED_DAY_PRESETS.map((preset) => ({
+    value: preset,
+    label: t(`core.table.filter.${preset}`),
+  })),
+});
 
 export { pickedCount } from '../table-view.js';
 
@@ -189,6 +206,7 @@ export function ListSearchBar({
   placeholder,
   shortPlaceholder,
   clearLabel,
+  onSubmit,
   actions: own,
   download,
   narrowed,
@@ -201,6 +219,8 @@ export function ListSearchBar({
   /** Already-localized: what can be searched without the verb, for a field too narrow for the full one. */
   readonly shortPlaceholder?: string | undefined;
   readonly clearLabel: string;
+  /** The keyboard's search key, or Enter. */
+  readonly onSubmit?: (() => void) | undefined;
   readonly actions: readonly ListAction[];
   /**
    * "Unduh Excel" for the owners, last on the row: the list's sheet and every row its search and
@@ -261,6 +281,7 @@ export function ListSearchBar({
           placeholder={shown}
           accessibilityLabel={t('core.action.search')}
           clearLabel={clearLabel}
+          onSubmit={onSubmit}
           testID={`${testID}.search`}
         />
       </View>
@@ -380,6 +401,7 @@ export function ListFilterStep<S extends string>({
     <FlowScreen
       chrome={chrome}
       title={t('core.list.filterTitle')}
+      dirty={false}
       onBack={onCancel}
       primaryLabel={t('core.list.show')}
       onPrimary={() => onApply(draft, order)}

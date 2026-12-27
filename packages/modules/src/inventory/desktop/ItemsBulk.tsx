@@ -80,17 +80,20 @@ export function MoveItemsDialog({
 export function ArchiveItemsDialog({
   many,
   items,
+  message,
   onClose,
 }: {
   readonly many: ItemsBulk;
   readonly items: readonly BulkRow[];
+  /** What the question says of them (`archiveManyMessage`). */
+  readonly message: string;
   readonly onClose: () => void;
 }): React.JSX.Element {
   return (
     <ConfirmDialog
       open
       title={ti('inventory.many.archiveTitle', { count: items.length })}
-      message={ti('inventory.archive.message')}
+      message={message}
       confirmLabel={ti('inventory.action.archive')}
       cancelLabel={t('core.action.back')}
       closeLabel={t('core.action.close')}

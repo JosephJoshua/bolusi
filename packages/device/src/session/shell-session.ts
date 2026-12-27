@@ -33,8 +33,12 @@ import {
 
 import type { SessionPort } from './port.js';
 
-/** Why the shell is showing the lock. Mirrors api/02-auth §6.2's `session_ended` reasons. */
-export type LockReason = 'idle_lock' | 'manual_lock';
+/**
+ * Why the shell is showing the lock: left alone, locked by hand, the person's session was ended by
+ * the server, or they may no longer sign in on this device (deactivated, or moved to another store).
+ * The log records the last two as `manual_lock` (api/02-auth §6.2).
+ */
+export type LockReason = 'idle_lock' | 'manual_lock' | 'session_ended' | 'removed';
 
 export interface ShellSessionDeps {
   readonly session: SessionPort<UserWorkspace>;
@@ -47,6 +51,8 @@ export interface ShellSessionSnapshot {
   readonly userId: string | null;
   readonly locked: boolean;
   readonly lockReason: LockReason | null;
+  /** Who may no longer sign in here, for the `removed` lock to name; null for every other lock. */
+  readonly removedUserId: string | null;
   /** The ACTIVE user's workspace. Null when nobody is signed in — never a stale one. */
   readonly workspace: UserWorkspace | null;
   /**
@@ -60,6 +66,7 @@ export class ShellSession {
   readonly #deps: ShellSessionDeps;
   #locked = false;
   #lockReason: LockReason | null = null;
+  #lockedUserId: string | null = null;
   #workspace: UserWorkspace | null = null;
   #deviceWork: UserWorkspace | null = null;
   #listeners = new Set<() => void>();
@@ -74,6 +81,7 @@ export class ShellSession {
       userId,
       locked: this.#locked,
       lockReason: this.#lockReason,
+      removedUserId: this.#lockReason === 'removed' ? this.#lockedUserId : null,
       // Belt and braces: if the session is gone the workspace is not the shell's to show, whatever
       // is cached here. The gate already routes a null session to the switcher; this makes a
       // rendering bug incapable of leaking the previous user's screen behind it.
@@ -114,11 +122,25 @@ export class ShellSession {
    * session ends and the screen locks before `session_ended` is appended, so a failed append rejects
    * (for the caller to report) with the lock already in place.
    */
-  async lockNow(): Promise<void> {
+  async lockNow(reason: Exclude<LockReason, 'idle_lock'> = 'manual_lock'): Promise<void> {
     if (this.#locked || this.#deps.session.current === null) return;
+    this.#lockedUserId = this.#deps.session.current.userId;
     const recording = this.#deps.session.manualLock();
-    this.#applyLock('manual_lock');
+    this.#applyLock(reason);
     await recording;
+  }
+
+  /**
+   * Who may sign in here was read again: someone signed in who may not is locked out, and a session
+   * the server ended because its person left says so.
+   */
+  async keepSignIns(userIds: readonly string[]): Promise<void> {
+    const active = this.#deps.session.current?.userId;
+    if (active !== undefined && !userIds.includes(active)) return this.lockNow('removed');
+    if (this.#lockReason !== 'session_ended' || this.#lockedUserId === null) return;
+    if (userIds.includes(this.#lockedUserId)) return;
+    this.#lockReason = 'removed';
+    this.#emit();
   }
 
   /**

@@ -20,7 +20,6 @@ import {
 import { zOptionalText } from '../../shared/optional-text.js';
 import {
   billItemsQuery,
-  billsWithRefQuery,
   getBillQuery,
   nextBillNumberQuery,
   type BillDetailRow,
@@ -122,27 +121,6 @@ async function billPayload(ctx: CommandContext, input: BillInput) {
 }
 
 /**
- * The same supplier's nota number on another standing bill is the same nota entered twice, which
- * would be owed and paid twice.
- */
-async function requireNewNota(
-  ctx: CommandContext,
-  input: Pick<BillInput, 'supplierId' | 'supplierRef'>,
-  billId: string | null,
-): Promise<void> {
-  if (input.supplierRef === null) return;
-  const same = (
-    await ctx.query(billsWithRefQuery, {
-      supplierId: input.supplierId,
-      supplierRef: input.supplierRef,
-    })
-  ).rows;
-  if (same.some((bill) => bill.id !== billId)) {
-    throw invalid('supplierRef', 'already recorded');
-  }
-}
-
-/**
  * The deliveries' prices once this bill stands as `next` (or is withdrawn, for null): every bill
  * for its order counts, the one being changed as it will be.
  */
@@ -176,7 +154,6 @@ export async function recordBillHandler(
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ billId: string; billNumber: string }>> {
   const payload = await billPayload(ctx, input);
-  await requireNewNota(ctx, input, null);
   const { billNumber } = (await ctx.query(nextBillNumberQuery, { deviceId: ctx.deviceId }))
     .rows[0]!;
   const billId = ctx.newId();
@@ -218,7 +195,6 @@ export async function recordOpeningBillHandler(
   if (input.dueOn !== null && input.dueOn < input.billedOn) {
     throw invalid('dueOn', 'due before the bill date');
   }
-  await requireNewNota(ctx, input, null);
   const { billNumber } = (await ctx.query(nextBillNumberQuery, { deviceId: ctx.deviceId }))
     .rows[0]!;
   const billId = ctx.newId();
@@ -273,7 +249,6 @@ export async function editBillHandler(
       );
     });
   if (unchanged) throw invalid('lines', 'nothing changed');
-  await requireNewNota(ctx, input, bill.id);
   // Moved to another order, the old order's deliveries go back to what its other bills say.
   const left =
     bill.orderId !== null && bill.orderId !== payload.orderId

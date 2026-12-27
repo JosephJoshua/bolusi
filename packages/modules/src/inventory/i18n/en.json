@@ -49,7 +49,9 @@
     "consignmentPriced": "Payout set",
     "stockTakenBack": "Titip jual goods taken back",
     "stockOwned": "Goods owner recorded",
-    "itemExchanged": "Goods back in an exchange"
+    "itemExchanged": "Goods back in an exchange",
+    "transferDamageReported": "Broken items reported",
+    "transferDamageWithdrawn": "Broken report taken back"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -65,6 +67,7 @@
     "categoryInvalid": "This category’s fields or name format aren’t right yet.",
     "optionInvalid": "This option is incomplete. Pick a category with a stock-per-option field and fill in one value.",
     "optionTaken": "This item already has that option.",
+    "optionsNeedField": "This item has options, such as colours. The new category needs the same stock-per-option field.",
     "wrongSource": "The order details do not match.",
     "transferNotFound": "This shipment is not in this store.",
     "transferMismatch": "The shipment details do not match.",
@@ -101,7 +104,8 @@
     "adjustmentMismatch": "The adjustment does not match the count.",
     "notCounted": "An opening cost is only for counted stock.",
     "openingCostTaken": "This item already has a buy price at this store.",
-    "stockMovedOn": "Some of these items were already used or moved, so the receipt cannot be voided.",
+    "openingCostSentOn": "This item was already sent to another store or returned at the old buy price, so its opening price can no longer be changed.",
+    "stockMovedOn": "Some of these items already left, or a count since found fewer, so the receipt cannot be voided.",
     "notReversed": "The items from this receipt have not been taken out of stock.",
     "alreadyVoided": "This receipt has already been voided.",
     "priceAfterArrival": "The shipping price can no longer change: this item has already arrived with its price.",
@@ -109,6 +113,7 @@
     "arrivalBeforeSent": "The expected arrival cannot be before the day it was sent.",
     "requestNotFound": "This stock request was not found.",
     "requestClosed": "This request was already answered or withdrawn.",
+    "requestClosedSent": "This request was already answered or withdrawn, but the items still count as sent. Cancel that transfer if they have not left.",
     "requestMismatch": "This Kiriman does not match its request.",
     "barcodeNotShops": "This code is not the shop barcode for this item.",
     "hasBarcode": "This item already has a barcode.",
@@ -121,7 +126,11 @@
     "notConsignedHere": "This item is not Titip jual from this supplier.",
     "consignmentBackdated": "This device’s clock is behind. Check the clock and try again.",
     "ownerNotYours": "Only the server records whose goods a movement is.",
-    "replacedStands": "The transfer it replaces is not cancelled yet."
+    "replacedStands": "The transfer it replaces is not cancelled yet.",
+    "categoryHasOptions": "Items in this category keep stock per option, so its stock field can’t be removed or changed.",
+    "damageDecided": "The sending store’s owner already decided who pays.",
+    "damageByOwner": "The sending store’s owner decided this, so it can’t be voided here.",
+    "rusakToGudang": "Broken items can only go to a Gudang."
   },
   "list": {
     "requested": "{count} already requested",
@@ -150,7 +159,8 @@
     "noLow": "Nothing needs ordering.",
     "low": "To order",
     "noSlow": "No parts have been sitting still.",
-    "noNotOrdered": "No parts are set to not be ordered again."
+    "noNotOrdered": "No parts are set to not be ordered again.",
+    "noUnpriced": "Every item has a price."
   },
   "place": {
     "stock": "Stock"
@@ -165,7 +175,8 @@
     "notOrdered": "Not ordered again",
     "consigned": "Titip jual",
     "ownGoods": "The store’s own",
-    "allGoods": "All"
+    "allGoods": "All",
+    "unpriced": "No price yet"
   },
   "action": {
     "add": "Add item",
@@ -208,7 +219,12 @@
     "optionTitle": "Add options",
     "optionsHint": "Each {label} becomes its own item with its own stock.",
     "optionsEmpty": "Pick a {label} first.",
-    "optionsNames": "Items to add"
+    "optionsNames": "Items to add",
+    "nameUsed": "“{name}” is already on the list. To add stock, open that item.",
+    "barcodeShared": "Every option gets this barcode. When it is scanned, pick one of them.",
+    "productName": "Product name",
+    "nameAsk": "This name is already on the list. Save anyway?",
+    "saveAnyway": "Save anyway"
   },
   "count": {
     "title": "Correct stock",
@@ -220,7 +236,10 @@
     "save": "Save correction",
     "more": "{count} more",
     "less": "{count} fewer",
-    "same": "Matches"
+    "same": "Matches",
+    "notNumber": "Enter a number, at most {max}.",
+    "farAbove": "This is far above the recorded stock. Press Save correction again if it is right.",
+    "isBarcode": "That is a barcode, not a count. Clear it, then type how many."
   },
   "detail": {
     "stockHere": "Stock in this store",
@@ -237,7 +256,8 @@
     "rusak": "Rusak: {count}",
     "options": "Options",
     "addOption": "Add option",
-    "thisOption": "This item"
+    "thisOption": "This item",
+    "buying": "Buying"
   },
   "movement": {
     "counted": "Corrected to {count}",
@@ -263,15 +283,24 @@
     "unsold": "Back from sale {sale}",
     "warrantySwap": "Warranty swap {sale}",
     "consignmentIn": "Titip jual from {source}",
-    "consignmentOut": "Taken back by {source}"
+    "consignmentOut": "Taken back by {source}",
+    "returnUndone": "Return result {return} undone",
+    "transferOutRusak": "Broken items sent on {transfer}",
+    "transferInRusak": "Broken items received from {transfer}"
   },
   "stepper": {
     "decrease": "Fewer",
     "increase": "More"
   },
   "archive": {
-    "title": "Archive this item?",
-    "message": "It can no longer be taken for repairs. Its history stays."
+    "title": "Archive {name}?",
+    "message": "It can no longer be taken for repairs. Its history stays.",
+    "stock": "This item still has stock: {stores}.",
+    "waited": "Repairs or bookings waiting for this item: {count}.",
+    "here": "{count} in this store",
+    "there": "{count} in {store}",
+    "unread": "Stock in other stores cannot be read yet.",
+    "many": "{count} of them still have stock in this store, {pieces} in all."
   },
   "use": {
     "title": "Parts",
@@ -290,7 +319,7 @@
     "picked": "Selected",
     "fitsDevice": "Fits {model}",
     "otherParts": "Other parts",
-    "overStock": "{extra} more than in stock.",
+    "overStock": "{extra} more than in stock. Check the quantity.",
     "searchMore": "Search to see more parts.",
     "putBackRusakMessage": "{name} goes to Rusak and can no longer be used.",
     "rusakNote": "Damage",
@@ -344,13 +373,12 @@
     "namePlaceholder": "For example: LCD",
     "nameRequired": "Write the category’s name first.",
     "isPart": "Sparepart",
-    "isPartCaption": "Can be taken for a servisan.",
+    "isPartCaption": "Can be taken for a repair.",
     "service": "Jasa",
     "serviceSwitch": "Service category",
     "serviceCaption": "Sold with no stock, such as Pasang tempered glass or Ongkir. Cannot be changed once saved.",
     "serviceFixedCaption": "A Jasa category: sold with no stock. Cannot be changed.",
     "fields": "Fields",
-    "fieldsHint": "What every item in this category fills in.",
     "addField": "Add field",
     "fieldLabel": "Field name",
     "fieldLabelPlaceholder": "For example: Quality",
@@ -386,7 +414,8 @@
       "phonesTwice": "One phones field is enough.",
       "formatUnknown": "The format names a field that doesn’t exist: {label}.",
       "formatEmpty": "Write the name format.",
-      "formatStocked": "The name must include {label} so each option can be told apart."
+      "formatStocked": "The name must include {label} so each option can be told apart.",
+      "nameTaken": "This category already exists."
     },
     "dragHandle": "Drag to reorder",
     "moveUp": "Move up",
@@ -430,9 +459,13 @@
     "receiptNoLabel": "{qty} pcs",
     "missing": "Not filled in",
     "setOpening": "Set opening cost",
+    "fixOpening": "Change opening cost",
     "currency": "Rp",
     "payout": "Payout",
-    "payoutSince": "In force since {date}"
+    "payoutSince": "In force since {date}",
+    "oddLast": "Last price {last}. Check it again.",
+    "oddAsk": "Is the buy price of {name} right? Press again to save.",
+    "oddAskMany": "{count} buy prices are far from their last ones. Are they right? Press again to save."
   },
   "bulk": {
     "open": "Add many",
@@ -443,7 +476,9 @@
       "code": "Code",
       "barcode": "Barcode",
       "tags": "Labels",
-      "stock": "Stock"
+      "stock": "Stock",
+      "cost": "Buy price",
+      "price": "{name} price"
     },
     "problem": {
       "tooLong": "At most {max} characters.",
@@ -451,11 +486,18 @@
       "phoneUnknown": "{phones} is not in the phone list yet, so it is saved as typed.",
       "phoneNear": "{phones} is not in the phone list yet. Did you mean {near}?",
       "wholeNumber": "Write a whole number, such as 5.",
-      "nameOrFields": "Fill in the fields or type a name first."
+      "nameOrFields": "Fill in the fields or type a name first.",
+      "sameAsRow": "Same as row {n}.",
+      "nameListed": "“{name}” is already on the list.",
+      "barcodeListed": "{name} already uses this barcode.",
+      "excelNumber": "Excel cut this barcode short. Set its column to Text, then copy again.",
+      "amount": "Write an amount in rupiah, such as 35.000.",
+      "costNeedsStock": "Fill in the stock first, or leave the buy price empty.",
+      "priceZero": "A price cannot be Rp 0. Leave it empty if there is none yet."
     },
     "saved": "{count} items saved.",
-    "left": "{count} rows not saved yet; check the ones marked red.",
-    "blocked": "{count} incomplete",
+    "left": "{count} rows not saved yet. Check row {n} first.",
+    "blocked": "{count} to fix",
     "save": "Save {count} items",
     "saving": "Saving {done} of {total}…",
     "hint": {
@@ -469,7 +511,31 @@
     "switchTitle": "Change category?",
     "switchMessage": "Rows not saved yet will be removed.",
     "switchConfirm": "Change",
-    "leaveMessage": "Rows not saved yet will be lost."
+    "leaveMessage": "Rows not saved yet will be lost.",
+    "ignored": "{headings} not included yet. Fill it in after saving the items."
+  },
+  "priceSheet": {
+    "open": "Change prices",
+    "fill": "Fill in prices",
+    "title": "Prices of {count} items",
+    "cost": "Cost",
+    "costIs": "Cost {amount}",
+    "category": "Price for",
+    "save": "Save prices",
+    "saveCount": "Save prices of {count} items",
+    "saved": "Prices of {count} items saved.",
+    "left": "{count} items not saved. Check the ones marked red.",
+    "leaveMessage": "Prices that are not saved will be lost.",
+    "unmatched": "{names} not in this list, so left out.",
+    "unmatchedMore": "{names} and {count} more not in this list, so left out.",
+    "first": "These are the first {count} items. After saving, open again for the next ones.",
+    "none": "No items to price.",
+    "far": "Was {amount}. Check it again.",
+    "doubtful": "{count} prices to check",
+    "noCost": "None yet",
+    "repeated": "{names} came more than once with different prices, so they were skipped.",
+    "unknownColumns": "Unknown columns skipped: {names}.",
+    "needsHeadings": "No prices were filled in. Put headings in the first row, such as “Nama” and “Harga Umum”, then paste again."
   },
   "transfer": {
     "section": "Transfers",
@@ -504,19 +570,24 @@
       "extra": "{count} extra",
       "notSent": "Never left",
       "overHint": "More arrived than was sent.",
+      "overCancelled": "This transfer was cancelled, but its items reached the other store.",
+      "overClosed": "Items recorded as lost or returned arrived after all.",
       "history": "History",
       "arrival": "Received",
       "line": "{name} × {qty}",
-      "backCount": "{count} back in stock",
+      "backCount": "{count} back in {place}",
       "lostCount": "{count} lost",
       "entry": "{label}: {count} pcs",
       "arrivalVoided": "Receipt voided",
       "voidedBadge": "Voided",
       "voidReason": "Reason: {reason}",
-      "note": "Note: {note}"
+      "note": "Note: {note}",
+      "brokenCount": "{count} broken, awaiting a decision",
+      "paidHere": "{count} broken, this store pays",
+      "paidBy": "{count} broken, {store} pays"
     },
     "outcome": {
-      "back": "Back in stock",
+      "back": "Back in {place}",
       "lost": "Written off",
       "found": "Arrived after all",
       "arrived": "Arrived after all"
@@ -526,7 +597,8 @@
       "settle": "Record shortage",
       "settleOver": "Settle this transfer",
       "cancel": "Cancel transfer",
-      "more": "More"
+      "more": "More",
+      "decide": "Decide who pays"
     },
     "cancel": {
       "title": "Cancel this transfer?",
@@ -546,20 +618,24 @@
       "note": "Note (optional)",
       "send": "Send",
       "pickFirst": "Pick the store and the items first.",
-      "stockLeaves": "This store’s stock goes down at once."
+      "stockLeaves": "This store’s stock goes down at once.",
+      "overAsk": "Stock of {name} here is {onHand}. Really send {count}? Press again to send.",
+      "overAskMany": "{count} parts are more than the stock here. Is that right? Press again to send.",
+      "goesTo": "Goes to {store}. This store’s stock goes down at once."
     },
     "receive": {
       "title": "Receive transfer",
       "arrived": "Arrived",
-      "save": "Add to stock",
+      "save": "Add to {place}",
       "nothing": "Enter what arrived first.",
       "note": "Note (optional)",
       "sent": "Sent {count}",
-      "waiting": "Still to come {count}"
+      "waiting": "Still to come {count}",
+      "lost": "{count} written off",
+      "back": "{count} taken back by the sender"
     },
     "settle": {
-      "title": "Settle transfer",
-      "back": "Back to stock",
+      "back": "Back to {place}",
       "lost": "Lost",
       "arrived": "Arrived after all",
       "open": "{count} not arrived",
@@ -569,7 +645,9 @@
       "nothing": "Enter a quantity first.",
       "tooMany": "More than has not arrived.",
       "needReason": "Write the reason first.",
-      "overCaption": "Taken off this store’s stock"
+      "overCaption": "Taken off this store’s {place}",
+      "overLost": "Already written off, so this store’s {place} stays the same",
+      "overPart": "{count} taken off this store’s {place}, the rest was written off"
     },
     "done": {
       "sent": "Items sent.",
@@ -604,7 +682,7 @@
     "voidArrival": {
       "action": "Void last arrival",
       "title": "Void receipt",
-      "hint": "This store’s stock goes down by {count} and the transfer waits for these items again.",
+      "hint": "{count} leave this store’s {place} and the transfer waits for these items again.",
       "reason": "Reason",
       "reasonFirst": "Write a reason first.",
       "confirm": "Void arrival"
@@ -631,6 +709,75 @@
       "earlierArrived": "The earlier transfer, {number}, has arrived. Ask for a new one with what is missing.",
       "requested": "{store} already asked for {items}. Send from that request so it does not go twice.",
       "openRequest": "Open the request"
+    },
+    "place": {
+      "stock": "stock",
+      "rusak": "Rusak"
+    },
+    "broken": {
+      "chip": "Some are broken",
+      "add": "Some are broken",
+      "remove": "Remove the broken items",
+      "qty": "Broken",
+      "rest": "{count} go into stock",
+      "all": "All broken, none go into stock",
+      "photo": "Photo of the broken items",
+      "takePhoto": "Take a photo of the broken items",
+      "split": "{whole} go into stock, {broken} reported broken.",
+      "note": "What is broken (optional)",
+      "hint": "Broken items don’t go into stock. The owner of {store} decides who pays.",
+      "report": "Report as broken",
+      "reported": "Reported broken",
+      "withdrawn": "Broken report taken back",
+      "withdraw": "Take back the broken report",
+      "withdrawTitle": "Take back the broken report?",
+      "withdrawMessage": "{lines}. These items are awaited again and can be received.",
+      "waitsOn": "{count} broken items wait for the owner of {store} to decide.",
+      "toDecide": "{count} items arrived broken. Decide who pays.",
+      "ownerDecides": "{count} items arrived broken. This store’s owner decides who pays.",
+      "decideTitle": "Who pays?",
+      "open": "{count} broken",
+      "here": "This store",
+      "hereHint": "This store takes the loss, {store} doesn’t pay. The items go into Rusak here.",
+      "hereHintAmount": "This store loses {amount}, {store} doesn’t pay. The items go into Rusak here.",
+      "thereHint": "{store} takes the loss. The items go into Rusak there.",
+      "thereHintAmount": "{store} loses {amount}. The items go into Rusak there.",
+      "thereHintPriced": "{store} still pays {amount}. The items go into Rusak there.",
+      "confirmTitle": "Save this decision?",
+      "confirmLine": "{store} pays for {lines}.",
+      "confirmFinal": "This decision can’t be changed.",
+      "confirm": "Yes, save",
+      "decideNote": "Note (optional)",
+      "pickFirst": "Pick who pays first.",
+      "paidHere": "Broken, this store pays",
+      "paidBy": "Broken, {store} pays",
+      "openPhoto": "View photo",
+      "photoMissing": "The photo hasn’t reached this device yet.",
+      "photoMismatch": "This photo doesn’t match its record.",
+      "by": "{name}, {date}",
+      "done": {
+        "reported": "Broken items reported to the sending store.",
+        "receivedSome": "Added to stock. The broken ones were reported to the sending store.",
+        "decided": "Decision saved.",
+        "decidedHere": "Saved. This store pays.",
+        "decidedThere": "Saved. The receiving store pays.",
+        "withdrawn": "Broken report taken back."
+      }
+    },
+    "rusak": {
+      "action": "Send broken ones to the Gudang",
+      "doneSent": "Broken items sent to the Gudang.",
+      "title": "Send broken items",
+      "sent": "Broken items. They go into Rusak at {store}.",
+      "received": "Broken items. They go into Rusak here.",
+      "here": "Rusak here {count}",
+      "over": "{name}: only {count} in Rusak.",
+      "leaves": "This store’s Rusak goes down at once.",
+      "goesTo": "Goes to {store}. This store’s Rusak goes down at once.",
+      "done": "Added to Rusak.",
+      "pick": "Nothing in Rusak yet.",
+      "cancel": "Every item goes back into Rusak here.",
+      "parts": "{count} broken items"
     }
   },
   "pick": {
@@ -666,7 +813,8 @@
       "counting": "Counting",
       "submitted": "Waiting for approval",
       "approved": "Approved",
-      "rejected": "Cancelled"
+      "rejected": "Cancelled",
+      "unchecked": "Waiting for a check"
     },
     "list": {
       "start": "Start stock take",
@@ -719,6 +867,7 @@
       "countedBy": "Counted by {name}",
       "recount": "Recount",
       "notYou": "Recounted by someone else",
+      "undecided": "{count} broken from a transfer not decided yet. Leave them out of the count.",
       "empty": "No items match.",
       "nothing": "Nothing to count.",
       "hint": "Enter saves and moves on",
@@ -727,14 +876,19 @@
       "rusak": "Damaged",
       "countedRusak": "Damaged {count}",
       "col": {
-        "count": "Count"
-      }
+        "count": "Count",
+        "no": "No."
+      },
+      "notCount": "“{text}” is not a count. Enter a number, at most {max}.",
+      "recountNote": "Recount note: {note}"
     },
     "submit": {
       "action": "Finish counting",
       "title": "Finish counting?",
       "message": "The stock take waits for approval. {count} items are not counted.",
-      "messageAll": "The stock take waits for approval."
+      "messageAll": "The stock take waits for approval.",
+      "recount": "{count} items still need a recount. Count them before you finish.",
+      "toRecount": "See the items"
     },
     "review": {
       "col": {
@@ -767,16 +921,19 @@
     },
     "recount": {
       "title": "Ask for recount",
-      "message": "{count} items are counted again by someone else before approval.",
+      "message": "{count} items are counted again before approval. Someone else must recount items already counted.",
       "note": "Note (optional)",
-      "submit": "Ask for recount"
+      "submit": "Ask for recount",
+      "reopens": "Counting opens again, so other items can be counted too."
     },
     "approve": {
       "action": "Approve",
       "title": "Approve stock take",
       "missingAsZero": "Set uncounted stock to 0",
-      "missingAsZeroCaption": "{count} items were not counted but still have stock. When on, their stock becomes 0.",
-      "adjust": "{count} items are set to what was counted.",
+      "missingAsZeroCaption": "When on, all of it becomes 0.",
+      "leftStock": "{count} items were not counted but still have stock.",
+      "leftRusak": "Damaged pieces of {count} items were not counted.",
+      "adjust": "{count} items will be set to what was counted.",
       "adjustNone": "No differences. Stock stays.",
       "note": "Note (optional)",
       "submit": "Approve",
@@ -787,7 +944,12 @@
         "counting": "Finish counting first.",
         "recountPending": "Wait for the recount.",
         "nothingCounted": "Nothing has been counted."
-      }
+      },
+      "serverJudges": "The value short cannot be seen here. The server checks it against your limit, {amount}. Above it, a store owner needs to approve.",
+      "unpriced": "Some missing items have no buy price yet, so their value is not included.",
+      "refused": "The approval was refused. {reason}",
+      "zeroed": "{count} items nobody counted become 0.",
+      "zeroedRusak": "Uncounted damaged pieces of {count} items become 0."
     },
     "reject": {
       "action": "Cancel stock take",
@@ -807,7 +969,8 @@
       "approved": "Stock take approved. Stock is updated.",
       "rejected": "Stock take cancelled.",
       "printed": "Count sheet printed.",
-      "applied": "Stock changes applied."
+      "applied": "Stock changes applied.",
+      "approvedUnchecked": "Approval saved. Stock changes once the server has checked your limit."
     },
     "paper": {
       "print": "Print sheet",
@@ -847,7 +1010,11 @@
       "goOn": "Go on to the next item",
       "rusak": "Damaged pieces",
       "rusakAdd": "Count damaged pieces",
-      "rusakHint": "Damaged items kept apart."
+      "rusakHint": "Damaged items kept apart.",
+      "none": "None (0)",
+      "enterFirst": "Enter how many first.",
+      "notNumber": "Enter a number, at most {max}.",
+      "row": "No. {number}"
     },
     "unapplied": {
       "mine": "{count} stock changes not applied yet.",
@@ -860,11 +1027,12 @@
       "title": "Fill from photo",
       "add": "Add page",
       "reading": "Reading the sheet…",
-      "later": "The sheet is not read yet because the device is offline.",
+      "later": "The photo has not finished sending, so the sheet is not read yet.",
       "again": "Read again",
       "budget": "This month’s AI limit is used up. Type the counts from the sheet.",
       "unavailable": "AI is not available right now. Try again later or type from the sheet.",
       "denied": "Your role may not read paper with AI.",
+      "poor": "The photo is not clear. Take it again.",
       "empty": "This photo does not read as a count sheet. Take it again closer and in good light.",
       "otherSheet": "A photo is of another opname’s sheet. Its rows are not used.",
       "page": "P. {number}",
@@ -878,13 +1046,20 @@
       "colRusak": "Damaged",
       "before": "Earlier count {count}",
       "confirm": "The number is right",
+      "confirmPart": "Item is right",
+      "skip": "Leave this row out",
+      "settled": "Checked",
+      "typed": "Done",
       "noneToCheck": "No rows to check.",
       "issue": {
         "unclear": "Unclear on the photo",
+        "name": "On the sheet: {name}. Check the item",
+        "noName": "The item name could not be read",
         "repeated": "Row number read twice",
         "noPart": "Not on this sheet",
         "twice": "This part was read with different counts",
         "blocked": "Waiting for someone else’s recount",
+        "skipped": "Left out",
         "moved": "Row {row} on the sheet: {name}"
       },
       "save": "Save {count} rows",
@@ -915,7 +1090,7 @@
     },
     "causeLabel": "Why it broke",
     "causeSupplier": "Faulty from the supplier",
-    "causeSupplierHint": "Can be claimed from the supplier",
+    "causeSupplierHint": "Can go back to the supplier",
     "causeStore": "Broke at the store",
     "causeStoreHint": "Cannot be claimed",
     "causeHint": "Choose why it broke first.",
@@ -928,7 +1103,7 @@
     "moveTitle": "Choose a category for {count} items",
     "moveAsk": "Move {count} items to {name}?",
     "moved": "{count} items moved to {name}.",
-    "losing": "Details of {count} items have no field in {name} and will be removed.",
+    "losing": "Fields such as colour on {count} items will be removed, because {name} does not have them.",
     "moveConfirm": "Move",
     "archiveTitle": "Archive {count} items?",
     "archived": "{count} items archived.",
@@ -947,10 +1122,11 @@
   },
   "opening": {
     "title": "Opening cost",
-    "field": "Cost per piece",
+    "field": "Buy price per piece",
     "note": "Used as the average cost in this store.",
+    "was": "Was {amount}. The average cost is worked out again.",
     "save": "Save cost",
-    "empty": "Enter the cost per piece first.",
+    "empty": "Enter the buy price per piece first.",
     "done": "Opening cost saved."
   },
   "sheet": {
@@ -993,7 +1169,6 @@
     },
     "categories": {
       "title": "Categories",
-      "hint": "Olsera’s categories and where they go in Barang.",
       "products": "{count} products",
       "new": "{name} (new)",
       "none": "No category",
@@ -1018,9 +1193,10 @@
       "noPrice": "No sell price yet",
       "cut": "Too long, shortened",
       "variantsApart": "Variant becomes its own item",
-      "twice": "Duplicate row",
+      "twice": "Already in another row, not imported again",
       "stockedHere": "Already here, stock not added",
-      "storePrice": "This store’s price"
+      "storePrice": "This store’s price",
+      "archived": "Archived. Make it active in Items, then import again"
     },
     "empty": "None.",
     "file": "File: {name}",
@@ -1046,7 +1222,8 @@
       "categories": "{count} new categories created",
       "skip": "{count} skipped",
       "noted": "{count} to look at"
-    }
+    },
+    "leaveSaving": "The import is still running. If you leave, its result won’t be shown."
   },
   "shippingPrice": {
     "section": "Shipping price",
@@ -1063,6 +1240,7 @@
     "save": "Save",
     "useMarkup": "Use the markup price ({price})",
     "empty": "Enter a price first.",
+    "free": "Rp 0 means the receiving store pays nothing for this item. Press Save again if that is right.",
     "saved": "Shipping price saved.",
     "arrived": "Arrived",
     "hintArrived": "Arrived without a price. Once saved, it cannot change.",
@@ -1071,10 +1249,10 @@
   },
   "markup": {
     "title": "Shipping price markup",
-    "hint": "The transfer price is the warehouse’s average cost plus the category markup. Applies to transfers not yet received.",
+    "hint": "The transfer price is the warehouse’s average cost plus the category markup. Applies to the next transfers.",
     "suffix": "%",
     "placeholder": "0",
-    "bad": "Enter 0 to {max}.",
+    "bad": "Enter a whole number, 0 to {max}.",
     "save": "Save",
     "saved": "Markup saved.",
     "empty": "No categories yet."
@@ -1104,9 +1282,12 @@
     "lateOut": "{count, plural, one {# day late} other {# days late}}. Contact the carrier or the receiving store."
   },
   "request": {
+    "toAnswer": "{count} stock requests to answer",
     "section": "Requests",
     "new": "Ask for items",
     "qty": "{count} pcs",
+    "qtyOf": "{sent} of {count} pcs",
+    "sentOf": "{sent} of {count} pcs sent",
     "asked": "Requested {date} by {name}",
     "askedOn": "Requested {date}",
     "closed": {
@@ -1223,18 +1404,26 @@
       "noPrinter": "Choose the label printer first.",
       "printerMissing": "The label printer was not found. Check its cable and power, then try again.",
       "failed": "The labels did not print. Check the printer, then try again.",
+      "waiting": "The labels are waiting for the printer. Check its paper and power, and don’t print again.",
       "stuck": "The label sheet could not be prepared. Try again."
     },
     "discard": {
       "title": "Discard these labels?",
       "message": "The chosen items are not kept."
     },
-    "printNone": "Print labels"
+    "printNone": "Print labels",
+    "askPrice": "Some parts have no sell price yet. Ask the owner to set it, or print without prices."
   },
   "everywhere": {
     "items": "Items",
     "stock": "Stock {count}",
     "transfers": "Transfers"
+  },
+  "waited": {
+    "title": "Customers waiting for it",
+    "ticket": "Repair",
+    "booking": "Booking",
+    "onTheWay": "{count} on the way to this store"
   },
   "elsewhere": {
     "title": "Stock at other stores",
@@ -1248,13 +1437,13 @@
   },
   "pack": {
     "label": "Buying unit",
-    "none": "Bought by the piece",
+    "none": "Per piece",
     "value": "{name} of {size}",
     "edit": "Change",
     "defaultName": "Box",
     "name": "Buying unit name",
     "size": "Pieces in it",
-    "hint": "Stock and sales stay in pieces.",
+    "hint": "For buying and selling. Stock stays in pieces.",
     "nameMissing": "Enter the pack name.",
     "badSize": "At least 2, at most 10,000.",
     "save": "Save",
@@ -1272,13 +1461,18 @@
     "never": "Don’t order again",
     "unused": "Not used in the last {days} days",
     "enough": "Enough stock",
+    "notYetUsed": "Not used yet",
+    "coming": "{count} on the way",
+    "comingEnough": "Enough with the {count} on the way",
     "daysLeft": "Lasts {count} more days",
     "lastDay": "Runs out today",
     "used": "{count} used in {days} days",
     "from": "From {name}, {arrives}",
+    "fromUnknown": "An order usually {arrives}",
     "arrives": "arrives in about {count} days",
     "arrivesSet": "arrives in {count} days",
     "orderAt": "Order when down to {count}",
+    "pinArchived": "{name}, the supplier chosen for this item, is archived",
     "field": "Order when down to",
     "hint": "Goes to To order when stock, counting what is on its way, is below this number.",
     "neverCaption": "This item never goes to To order.",
@@ -1291,7 +1485,7 @@
     "sourceField": "Order from",
     "sourceSearch": "Search stores or suppliers",
     "sourceAuto": "Automatic",
-    "sourceAutoLast": "Last from {name}",
+    "sourceAutoLast": "Usually from {name}",
     "sourceAutoNone": "Never ordered",
     "sourceStore": "Stock request",
     "sourceSupplier": "Supplier",
@@ -1333,10 +1527,15 @@
     "remove": "Make it the store’s own",
     "held": "There is still stock, so the supplier cannot change yet.",
     "heldOwn": "This item is still in stock. Titip jual can be set once no store holds any.",
-    "noSuppliers": "No suppliers yet. Add one in Belanja first.",
+    "noSuppliers": "No suppliers yet. Add one in Purchasing first.",
     "saved": "Titip jual saved.",
     "removed": "This item is the store’s own again.",
     "pickSupplier": "Pick a supplier",
     "searchSupplier": "Search supplier name"
+  },
+  "refused": {
+    "transfer": "Transfer {number}",
+    "opname": "Stock opname {number}",
+    "items": "{name} + {count} more"
   }
 }

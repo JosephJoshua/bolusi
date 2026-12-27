@@ -24,6 +24,8 @@ export interface DeviceSettings {
   readonly receiptWidth: ReceiptRoll;
   /** Cash paid by or given back to a customer opens the drawer wired to the receipt printer. */
   readonly opensDrawer: boolean;
+  /** A sale's receipt prints by itself once it is saved. */
+  readonly receiptPrintsAlone: boolean;
   /** Null: the first one Windows lists. */
   readonly camera: MediaInputChoice | null;
   readonly microphone: MediaInputChoice | null;
@@ -36,6 +38,7 @@ const EMPTY: DeviceSettings = {
   receiptPrinter: null,
   receiptWidth: 80,
   opensDrawer: false,
+  receiptPrintsAlone: false,
   camera: null,
   microphone: null,
 };
@@ -80,6 +83,7 @@ function parse(text: string): DeviceSettings {
     receiptPrinter,
     receiptWidth,
     opensDrawer,
+    receiptPrintsAlone,
     camera,
     microphone,
   } = value as Record<string, unknown>;
@@ -90,6 +94,7 @@ function parse(text: string): DeviceSettings {
     receiptPrinter: isPrinterName(receiptPrinter) ? receiptPrinter : null,
     receiptWidth: isReceiptRoll(receiptWidth) ? receiptWidth : EMPTY.receiptWidth,
     opensDrawer: opensDrawer === true,
+    receiptPrintsAlone: receiptPrintsAlone === true,
     camera: mediaChoice(camera),
     microphone: mediaChoice(microphone),
   };

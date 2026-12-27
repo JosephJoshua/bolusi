@@ -230,10 +230,8 @@ describe('the LIVE shell reaches the User Switcher from an open session (task 14
   });
 
   test('ORIGIN DRIFT (task 145): the switcher sync chip does not move `origin` — back still lands home', async () => {
-    // The LOW folded in from the 143 review. On the live-session switcher the sync chip cannot reach
-    // Sync Status (the gate keeps showing the roster while `switching`), but a bare `setRoute` folded
-    // `syncStatus` into `origin`, so a later back landed on Sync Status instead of where the switch was
-    // opened. Repro the exact path: home → avatar → the switcher's sync chip → back.
+    // Sync Status cannot open over the switcher, so its chip only shows the state: a press that moved
+    // the route under it would make a later back land there, not where the switch was opened.
     const screen = await unlockedShell();
 
     fireOn(screen, 'ui.avatarButton');
@@ -241,10 +239,7 @@ describe('the LIVE shell reaches the User Switcher from an open session (task 14
     await settle();
     expect(screen.query('switcher-screen')).not.toBeNull();
 
-    // Tap the switcher's own header sync chip — the drift trigger. It is inert here (still the roster).
-    fireOn(screen, 'ui.syncChip');
-    await settle();
-    expect(screen.query('switcher-screen')).not.toBeNull();
+    expect(screen.get('ui.syncChip').props['onPress']).toBeUndefined();
 
     const consumed = await pressHardwareBack();
 

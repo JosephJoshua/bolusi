@@ -16,10 +16,14 @@ import { useActionRunner, usePaperPages, useToast } from '../screen-kit/index.js
 import {
   cashCountView,
   cashMoveCheck,
+  countStart,
   countToSave,
   drawerSourceLabel,
-  CASH_MOVE_LABEL,
+  isOpeningMoney,
   NEW_CASH_COUNT,
+  moveLabel,
+  overtakenBy,
+  pickedOrOnly,
   recountCash,
   resumeCount,
   seesExpected,
@@ -38,22 +42,39 @@ import {
   type CashEntryKind,
   MAX_AMOUNT,
   MONEY_PERMISSION,
+  goesThroughAccount,
   hasCategory,
   isCashOut,
+  movesOut,
 } from './constants.js';
 import { cashOutAsk, cashOutRequest } from './cash-out.js';
-import { drawerLabel, useCashDrawer } from './drawers.js';
+import { drawerLabel, useCashDrawer, useStoreDrawers } from './drawers.js';
 import { tm, type MoneyKey } from './i18n.js';
+import { useCostMonths } from './cost-months-form.js';
+import { useLateDay } from './late-day.js';
+import { recordTimes } from './late.js';
+import { keepsRecurringCosts } from './recurring-forms.js';
 import { rupiah } from './payment-entry.js';
 import type { CashCountRow, DrawerRow, PaymentAccountRow } from './queries.js';
-import { receiptEmpty, receiptFill, receiptNote } from './receipt-scan.js';
+import {
+  receiptEmpty,
+  receiptFill,
+  receiptNote,
+  takenBack,
+  type ReceiptFill,
+} from './receipt-scan.js';
 import { useSpendWarning } from './spend-warning.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
 
 /** This device's drawer as the ledger has it: what should be in it, and its counts. */
 export function useDrawer(drawer: string) {
   return useMoneyQuery(
-    async (rt) => (await rt.query('cashDrawer', { drawer })).rows[0] ?? { expected: 0, counts: [] },
+    async (rt) =>
+      (await rt.query('cashDrawer', { drawer })).rows[0] ?? {
+        expected: 0,
+        counts: [],
+        untouched: false,
+      },
     `drawer:${drawer}`,
   );
 }
@@ -75,9 +96,14 @@ export function useCashCount(onDone: () => void, now: () => number) {
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
   const cash = useCashDrawer();
+  const storeDrawers = useStoreDrawers();
   const drawer = useDrawer(cash.ref);
   const [form, setForm] = useState<CashCountForm>(NEW_CASH_COUNT);
   const [note, setNote] = useState('');
+  // Who counted the drawer after this form's check, until it is counted here again.
+  const [overtaken, setOvertaken] = useState<{ readonly by: string | null } | null>(null);
+  // This form's own closing count follows its check too, and is nobody else's.
+  const closing = useRef(false);
   // A check left open earlier today is taken up once, as the drawer's counts arrive.
   const resumed = useRef<string | null>(null);
   const counts = drawer.status === 'ready' ? drawer.data.counts : null;
@@ -90,11 +116,22 @@ export function useCashCount(onDone: () => void, now: () => number) {
     });
     if (open !== null) setForm((typed) => (typed === NEW_CASH_COUNT ? open : typed));
   }, [counts, cash.ref, now, runtime]);
+  // Counted by someone else since this form's check: the count saved next follows theirs, not the
+  // check. The form starts from there with what was typed, the reason too.
+  useEffect(() => {
+    const newer = counts === null ? null : overtakenBy(form, counts);
+    if (counts === null || newer === null || closing.current) return;
+    const me = { userId: runtime.userId, blind: countsBlind(runtime) };
+    setForm(resumeCount(counts, now(), me) ?? { ...NEW_CASH_COUNT, counted: form.counted });
+    setOvertaken({ by: runtime.nameOf(newer.countedBy) });
+  }, [counts, form, now, runtime]);
   const view = cashCountView(
     form,
     drawer.status === 'ready' ? drawer.data.expected : null,
     countsBlind(runtime),
+    countStart(drawer.status === 'ready' ? drawer.data : null),
   );
+  const untouched = drawer.status === 'ready' && drawer.data.untouched;
   const { amount } = view;
   const noteMissing = view.noteRequired && note.trim() === '';
   const save = (count: {
@@ -114,7 +151,14 @@ export function useCashCount(onDone: () => void, now: () => number) {
     );
   const submit = (): void => {
     if (amount === null) return;
+    setOvertaken(null);
     if (view.next === 'check') {
+      // The drawer's first count has no figure to keep from anyone: the counter sees what is about
+      // to be written down as its opening money, and may still correct it.
+      if (untouched) {
+        setForm({ ...form, checked: true });
+        return;
+      }
       // The first check is saved as the drawer's count before its difference shows; a recount's
       // check only shows it, and is saved with its note next.
       if (form.check !== null) {
@@ -139,11 +183,13 @@ export function useCashCount(onDone: () => void, now: () => number) {
       onDone();
       return;
     }
+    closing.current = true;
     void save({ counted: amount, note, ...follows }).then((result) => {
-      if (result !== undefined) onDone();
+      if (result === undefined) closing.current = false;
+      else onDone();
     });
   };
-  const recount = (): void => setForm(recountCash(form));
+  const recount = (): void => setForm(form.check === null ? NEW_CASH_COUNT : recountCash(form));
   return {
     runner,
     cash,
@@ -156,6 +202,18 @@ export function useCashCount(onDone: () => void, now: () => number) {
     view,
     amount,
     noteMissing,
+    /** Which drawer is counted ("Laci utama"), where the store keeps more than one. */
+    drawerLine:
+      cash.current === null || storeDrawers.filter((row) => row.active).length < 2
+        ? null
+        : drawerLabel(cash.current),
+    /** Said when someone else counted the drawer in between; null otherwise. */
+    overtaken:
+      overtaken === null
+        ? null
+        : overtaken.by === null
+          ? tm('money.count.overtaken')
+          : tm('money.count.overtakenBy', { name: overtaken.by }),
     // A saved check is on record: leaving loses only what was typed after it.
     dirty: (form.counted !== '' && !(form.checked && form.check !== null)) || note.trim() !== '',
     submit,
@@ -164,15 +222,6 @@ export function useCashCount(onDone: () => void, now: () => number) {
 
 /** Smaller amounts change no forecast worth a word. */
 const SPEND_WORTH_ASKING = 100_000;
-
-/** What the person picked, or the only choice: a guess among several could be the wrong account. */
-function pickedOrOnly(
-  options: readonly { readonly value: string }[],
-  picked: string | null,
-): string | null {
-  if (options.some((row) => row.value === picked)) return picked;
-  return options.length === 1 ? (options[0]?.value ?? null) : null;
-}
 
 /**
  * Where money moved out of an account comes from and goes: an owner's, from any account that is not
@@ -188,19 +237,33 @@ function useBankMove(
   const [toPicked, setTo] = useState<string | null>(null);
   const [feeDigits, setFee] = useState('');
   const picks = kind === FROM_BANK;
+  const mayMove = runtime.hasPermission(MONEY_PERMISSION.recordAccountMoney);
+  const every = useMoneyQuery(
+    async (rt) =>
+      mayMove ? (await rt.query('paymentAccounts', { includeInactive: true })).rows : [],
+    `accounts:every:${String(mayMove)}`,
+  );
   const banks = accounts.filter((row) => row.kind === 'transfer');
-  // Bank accounts first: that is where most of it is taken from.
-  const sources = [...banks, ...accounts.filter((row) => row.kind !== 'transfer')].map((row) => ({
+  const optionOf = (row: PaymentAccountRow) => ({
     value: paymentAccountRef(row.id),
-    label: row.name,
-  }));
-  const from = pickedOrOnly(sources, fromPicked);
+    label: row.active ? row.name : `${row.name} · ${tm('money.methods.inactive')}`,
+  });
+  // Bank accounts first: that is where most of it is taken from. One switched off may still hold
+  // money, so it stays as a source, last, and is never picked for the person.
+  const open = [...banks, ...accounts.filter((row) => row.kind !== 'transfer')].map(optionOf);
+  const closed = (every.status === 'ready' ? every.data : [])
+    .filter((row) => !row.active)
+    .map(optionOf);
+  const sources = [...open, ...closed];
+  const from = sources.some((row) => row.value === fromPicked)
+    ? fromPicked
+    : pickedOrOnly(open, null);
   const targets = [
     ...cash.drawers.map((row) => ({ value: row.ref, label: drawerLabel(row) })),
     ...banks.map((row) => ({ value: paymentAccountRef(row.id), label: row.name })),
   ].filter((row) => row.value !== from);
   return {
-    offered: sources.length > 0 && runtime.hasPermission(MONEY_PERMISSION.recordAccountMoney),
+    offered: sources.length > 0 && mayMove,
     sources: picks ? sources : [],
     from,
     fromName: picks ? (sources.find((row) => row.value === from)?.label ?? null) : null,
@@ -212,6 +275,13 @@ function useBankMove(
     setFee,
   };
 }
+
+/** What the choice of a drawer or an account asks, by kind; a cost asks where it is paid from. */
+const THROUGH_LABEL: Readonly<Partial<Record<CashEntryKind, MoneyKey>>> = {
+  income: 'money.move.receivedIn',
+  float: 'money.move.receivedIn',
+  withdrawal: 'money.move.takenFrom',
+};
 
 /** The drawer itself, among the accounts a cost or other income may go through. */
 export const DRAWER_CHOICE = 'drawer';
@@ -237,7 +307,8 @@ export function useCashMove(
   );
   const cash = useCashDrawer();
   const drawer = useDrawer(cash.ref);
-  const [kind, setKind] = useState<CashEntryKind>(prefill ? 'expense' : 'withdrawal');
+  // Opened on what a store records most: a cost left on "Setor ke pemilik" would read as the owner's.
+  const [kind, setKind] = useState<CashEntryKind>('expense');
   const [account, setAccount] = useState<string | null>(null);
   // Pindah kas, to another drawer this person uses: offered only where there is one.
   const targets = cash.drawers.filter((row) => row.ref !== cash.ref);
@@ -251,16 +322,26 @@ export function useCashMove(
     ),
     ...(bank.offered ? [FROM_BANK] : []),
   ];
-  // A cost or other income may go through a bank account instead of the drawer, for those who may
-  // record one (`money.record_account_money`, owners). QRIS and card machines only take payments.
+  // A cost, other income or the owner's own money may go through a bank account instead of the
+  // drawer, for those who may record one (`money.record_account_money`, owners). QRIS and card machines only take payments.
   const [through, setThrough] = useState<string | null>(null);
-  const throughAccounts =
-    hasCategory(kind) &&
-    runtime.hasPermission(MONEY_PERMISSION.recordAccountMoney) &&
-    accounts.status === 'ready'
+  const bankAccounts =
+    runtime.hasPermission(MONEY_PERMISSION.recordAccountMoney) && accounts.status === 'ready'
       ? accounts.data.filter((row) => row.kind === 'transfer')
       : [];
+  const throughAccounts = goesThroughAccount(kind) ? bankAccounts : [];
+  const ownerBanks = bankAccounts.length > 0;
   const via = throughAccounts.some((row) => `account:${row.id}` === through) ? through : null;
+  // Money through a bank account may be recorded late, on the day the bank shows; a drawer's cannot.
+  const late = useLateDay();
+  const mayBeLate =
+    kind === FROM_BANK
+      ? bank.to !== null && !cash.drawers.some((row) => row.ref === bank.to)
+      : via !== null;
+  const on = mayBeLate ? late.on : null;
+  // Rent paid months ahead is a cost of each month: the accounts' keeper says which.
+  const costMonths = useCostMonths(prefill?.months ?? null);
+  const paidAt = recordTimes(late.field.now, on).createdAt;
   const lists = useMoneyCategories();
   // The category picked for each kind: undefined until one is, null for "Lainnya".
   const [picked, setPicked] = useState<Readonly<Partial<Record<CashEntryKind, string | null>>>>(
@@ -275,12 +356,17 @@ export function useCashMove(
     kind === 'transfer'
       ? (targets.find((row) => row.ref === account) ?? (targets.length === 1 ? targets[0]! : null))
       : null;
-  const [digits, setDigits] = useState(
-    prefill?.amountRp === undefined || prefill.amountRp === null
-      ? ''
-      : String(Math.min(prefill.amountRp, MAX_AMOUNT)),
-  );
-  const [reason, setReason] = useState(prefill?.reason ?? '');
+  // What the form opened with: leaving asks only about what was changed since.
+  const [opened] = useState({
+    digits:
+      prefill?.amountRp === undefined || prefill.amountRp === null
+        ? ''
+        : String(Math.min(prefill.amountRp, MAX_AMOUNT)),
+    reason: prefill?.reason ?? '',
+    receipt: prefill?.receipt ?? null,
+  });
+  const [digits, setDigits] = useState(opened.digits);
+  const [reason, setReason] = useState(opened.reason);
   const amount = rupiah(digits);
   const categories = hasCategory(kind) ? categoryChoices(kind, lists) : [];
   // A filled-in category the business no longer has is left to pick.
@@ -289,6 +375,7 @@ export function useCashMove(
     pickedNow === undefined || categories.some((choice) => choice.id === pickedNow)
       ? pickedNow
       : undefined;
+  const months = kind === 'expense' ? costMonths.at(paidAt) : null;
   const check = cashMoveCheck({
     kind,
     account: kind === FROM_BANK ? bank.from : account,
@@ -332,7 +419,7 @@ export function useCashMove(
     spends ? { kind: kind === 'withdrawal' ? 'owner' : 'costs', amount } : null,
   );
   // A store cost carries its receipt photo; one asked of the owner is photographed once approved.
-  const [receipt, setReceipt] = useState<MediaRef | null>(prefill?.receipt ?? null);
+  const [receipt, setReceipt] = useState<MediaRef | null>(opened.receipt);
   const needsReceipt = kind === 'expense' && !ask.asking;
   const { depositAccount } = check;
   // Where the cost could go through a bank account instead, the drawer's shortfall says so.
@@ -358,6 +445,7 @@ export function useCashMove(
   // Each reading fills the form once, when it lands; what the person types after stays theirs.
   const [filled, setFilled] = useState<string | null>(null);
   const filledFrom = useRef<string | null>(null);
+  const filledWith = useRef<ReceiptFill>({});
   useEffect(() => {
     if (result === null || page === null || filledFrom.current === page.mediaId) return;
     filledFrom.current = page.mediaId;
@@ -373,6 +461,7 @@ export function useCashMove(
       const id = fill.category;
       setPicked((current) => ({ ...current, [kind]: id }));
     }
+    filledWith.current = fill;
     setFilled(Object.keys(fill).length > 0 ? page.mediaId : null);
   });
   const note = receiptNote(
@@ -380,7 +469,8 @@ export function useCashMove(
     result,
     amount,
     filled !== null && filled === page?.mediaId,
-    Date.now(),
+    // A receipt from the day picked is no surprise.
+    on === null ? Date.now() : late.field.value,
     { money: formatMoney, date: (day) => formatDayInText(Date.parse(`${day}T00:00:00Z`)) },
   );
   const takeReceipt = (): void => {
@@ -389,6 +479,15 @@ export function useCashMove(
       .then((captured) => {
         if (captured === undefined || captured === null) return;
         if (receipt !== null) paper.remove(receipt.mediaId);
+        // What the photo before it filled goes with it, unless the person changed it.
+        const fill = filledWith.current;
+        filledWith.current = {};
+        setDigits((now) => takenBack(now, fill.digits) ?? '');
+        setReason((now) => takenBack(now, fill.reason) ?? '');
+        setPicked(({ [kind]: now, ...others }) => {
+          const kept = takenBack(now, fill.category);
+          return kept === undefined ? others : { ...others, [kind]: kept };
+        });
         setReceipt(captured.mediaRef);
         if (scans) paper.add(captured.mediaRef.mediaId, { kind: 'signed', ...captured.mediaRef });
       });
@@ -397,7 +496,7 @@ export function useCashMove(
   // picked on the board behind it.
   const fromDrawer =
     kind !== FROM_BANK && via === null && cash.several && cash.current !== null
-      ? tm('money.move.inDrawer', { drawer: drawerLabel(cash.current) })
+      ? drawerLabel(cash.current)
       : null;
   const target =
     kind === 'transfer'
@@ -422,11 +521,28 @@ export function useCashMove(
       return;
     }
     const saved = (): void => {
+      // No drawer on the page changes with money through an account, so the account is named.
+      const message =
+        via === null
+          ? tm('money.move.saved', {
+              kind: tm(moveLabel(kind, false)),
+              amount: formatMoney(amount),
+            })
+          : tm(movesOut(kind) ? 'money.move.savedOutOf' : 'money.move.savedInto', {
+              kind: tm(moveLabel(kind, true)),
+              amount: formatMoney(amount),
+              account: throughAccounts.find((row) => `account:${row.id}` === via)?.name ?? '',
+            });
+      // Riwayat opens on today, so a record of an earlier day says which.
       toast?.({
-        message: tm('money.move.saved', {
-          kind: tm(CASH_MOVE_LABEL[kind]),
-          amount: formatMoney(amount),
-        }),
+        message:
+          on === null
+            ? message
+            : tm('money.late.saved', {
+                kind: tm(moveLabel(kind, via !== null)),
+                amount: formatMoney(amount),
+                date: formatDayInText(late.field.value),
+              }),
       });
       onDone();
     };
@@ -441,6 +557,7 @@ export function useCashMove(
             amount,
             fee: rupiah(bank.feeDigits) ?? 0,
             note: reason,
+            on,
           }),
         )
         .then((result) => {
@@ -462,6 +579,7 @@ export function useCashMove(
               category: category ?? null,
               recurring: kind === 'expense' ? (prefill?.recurring ?? null) : null,
               outsideJob: kind === 'expense' ? (prefill?.outsideJob ?? null) : null,
+              months,
               entryId: prefill?.entryId,
             }),
             aiFrom,
@@ -489,7 +607,9 @@ export function useCashMove(
             // A month of a monthly cost opened from Perlu dicek is done with the cost that pays it.
             recurring: kind === 'expense' ? (prefill?.recurring ?? null) : null,
             outsideJob: kind === 'expense' ? (prefill?.outsideJob ?? null) : null,
+            months,
             entryId: prefill?.entryId,
+            on,
           },
           aiFrom,
         ),
@@ -507,11 +627,10 @@ export function useCashMove(
     setCategory: (id: string | null) => setPicked((current) => ({ ...current, [kind]: id })),
     cash,
     drawer,
-    /** The line naming the drawer ("Laci: Laci utama") where the store keeps several; else null. */
+    /** The line naming the drawer ("Laci utama") where the store keeps several; else null. */
     fromDrawer,
     /**
-     * Where a cost is paid from or other income goes: this drawer (`DRAWER_CHOICE`) or an
-     * account. Empty when there is no choice to make.
+     * Where the money leaves or arrives: this drawer (`DRAWER_CHOICE`) or an account. Empty when there is no choice to make.
      */
     throughChoices:
       throughAccounts.length === 0
@@ -523,13 +642,24 @@ export function useCashMove(
             },
             ...throughAccounts.map((row) => ({ value: `account:${row.id}`, label: row.name })),
           ],
-    /** The question the choice answers: "Dibayar dari" a cost, "Diterima di" income. */
-    throughLabel: tm(kind === 'income' ? 'money.move.receivedIn' : 'money.move.paidFrom'),
+    /** The question the choice answers: money in, a cost, or money the owner takes. */
+    throughLabel: tm(THROUGH_LABEL[kind] ?? 'money.move.paidFrom'),
     through: via ?? DRAWER_CHOICE,
     /** Said under the choice once an account is picked: the drawer's cash does not change. */
     throughNote: via === null ? null : tm('money.move.drawerUntouched'),
+    /** The day it moved, where it may be recorded late; null for a drawer's cash. */
+    day: mayBeLate ? late.field : null,
+    /** The months a cost pays for; null where there is nothing to pick or read. */
+    months:
+      kind === 'expense' && !prefill?.outsideJob
+        ? costMonths.choice(paidAt, amount, keepsRecurringCosts(runtime))
+        : null,
     setThrough: (value: string) => setThrough(value === DRAWER_CHOICE ? null : value),
-    kinds,
+    /** The kinds by name. Where the owner may also put money in a bank, "Tambah kembalian" says so. */
+    kindChoices: kinds.map((value) => ({
+      value,
+      label: tm(moveLabel(value, value === 'float' && ownerBanks)),
+    })),
     /** "Pindah dari rekening": where from, where to, and what the bank took. */
     bank,
     /** The charge comes on top of the amount: said before saving, so it is not typed into both. */
@@ -585,7 +715,13 @@ export function useCashMove(
     /** Above the drawer's limit: saving asks a store owner (`blocked` when this person cannot). */
     ask,
     blocked,
-    dirty: digits !== '' || reason.trim() !== '' || receipt !== null || bank.feeDigits !== '',
+    dirty:
+      digits !== opened.digits ||
+      reason.trim() !== opened.reason.trim() ||
+      receipt?.mediaId !== opened.receipt?.mediaId ||
+      bank.feeDigits !== '' ||
+      costMonths.dirty ||
+      on !== null,
     submit,
   };
 }
@@ -602,10 +738,19 @@ export function useSettleCount(count: CashCountRow, onDone: () => void, other?: 
   const [reason, setReason] = useState('');
   const { live, open } = settleState(drawer.status === 'ready' ? drawer.data.counts : null, count);
   const counter = runtime.nameOf(live.countedBy);
+  // All of it was in the drawer before Bolusi: confirmed as that, with nothing to explain.
+  const opening = isOpeningMoney(live);
+  const unexplained = !opening && reason.trim() === '';
   const submit = (): void => {
-    if (reason.trim() === '' || !open) return;
+    if (unexplained || !open) return;
     void runner
-      .run(() => runtime.run('adjustCash', { amount: live.difference, countId: live.id, reason }))
+      .run(() =>
+        runtime.run('adjustCash', {
+          amount: live.difference,
+          countId: live.id,
+          reason: opening ? null : reason,
+        }),
+      )
       .then((result) => {
         if (result !== undefined) onDone();
       });
@@ -617,6 +762,11 @@ export function useSettleCount(count: CashCountRow, onDone: () => void, other?: 
     setReason,
     live,
     open,
+    opening,
+    title: tm(opening ? 'money.kas.openingTitle' : 'money.settle.title'),
+    save: tm(opening ? 'money.settle.saveOpening' : 'money.settle.save'),
+    /** Why a count settled before is back; null for one never settled. */
+    changed: open && live.settled !== 0 ? tm('money.settle.changed') : null,
     counter,
     /** Another drawer than this device's, named on a line of its own; null for its own. */
     drawerName: other === undefined ? null : drawerLabel(other),
@@ -629,7 +779,7 @@ export function useSettleCount(count: CashCountRow, onDone: () => void, other?: 
             time: keepNumbersWhole(formatDayTimeInText(live.countedAt)),
           }),
     /** What still stops settling, said by the disabled button on the phone and the PC. */
-    hint: !open ? tm('money.settle.closed') : reason.trim() === '' ? tm('money.settle.hint') : null,
+    hint: !open ? tm('money.settle.closed') : unexplained ? tm('money.settle.hint') : null,
     submit,
   };
 }

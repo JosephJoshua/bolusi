@@ -6,10 +6,12 @@ import type { MediaRef } from '@bolusi/schemas';
 import { INVENTORY_PERMISSION, MAX_UNIT_COST } from '../inventory/constants.js';
 import type { PickOption } from '../screen-kit/pick-options.js';
 import { parseRupiah } from '../shared/rupiah.js';
+import { wholeParts } from '../shared/whole-parts.js';
 import { MAX_LINE_QTY, MAX_ORDER_LINES, buysParts, type OrderStage } from './constants.js';
 import { tp, type PurchasingKey } from './i18n.js';
 import type { ItemPack } from '../inventory/item-pack.js';
 import {
+  isUnordered,
   stillToCome,
   type OrderDetailRow,
   type OrderLineRow,
@@ -220,14 +222,16 @@ export function receiveStart(order: OrderDetailRow): Readonly<Record<string, num
  * or one that did not come, carries no price.
  */
 export function receiveInput(
-  order: OrderDetailRow,
+  orderId: string,
+  /** The order's parts, and those the person added that were never ordered. */
+  goods: readonly Pick<OrderLineRow, 'itemId'>[],
   counts: Readonly<Record<string, number>>,
   note: string,
   prices: Readonly<Record<string, string>> = {},
 ) {
   return {
-    orderId: order.id,
-    lines: order.lines.map((line) => {
+    orderId,
+    lines: goods.map((line) => {
       const qty = counts[line.itemId] ?? 0;
       const unitCost = qty > 0 ? parseRupiah(prices[line.itemId] ?? '', MAX_UNIT_COST) : null;
       return { itemId: line.itemId, qty, unitCost };
@@ -355,7 +359,9 @@ export function receiveLines<L extends Pick<OrderLineRow, 'itemId' | 'name' | 'q
   lines: readonly L[],
   counts: Readonly<Record<string, number>>,
 ): { readonly shown: readonly L[]; readonly complete: string | null } {
-  const shown = lines.filter((line) => line.received < line.qty || (counts[line.itemId] ?? 0) > 0);
+  const shown = lines.filter(
+    (line) => isUnordered(line) || line.received < line.qty || (counts[line.itemId] ?? 0) > 0,
+  );
   const done = lines.filter((line) => !shown.includes(line));
   return {
     shown,
@@ -366,10 +372,17 @@ export function receiveLines<L extends Pick<OrderLineRow, 'itemId' | 'name' | 'q
   };
 }
 
+/** Whether a count brings a part to twice what was ordered or more: more likely a slip than extras. */
+export const farOverOrdered = (
+  line: Pick<OrderLineRow, 'qty' | 'received' | 'returned'>,
+  count: number,
+): boolean => count > 0 && line.qty > 0 && line.received - line.returned + count >= line.qty * 2;
+
 export function receiveHint(
   line: Pick<OrderLineRow, 'qty' | 'received'> & { readonly inPack?: ItemPack | null },
   count: number,
 ): string {
+  if (isUnordered(line)) return tp('purchasing.order.unordered');
   const extra = line.received + count - line.qty;
   if (extra > 0) return tp('purchasing.receive.over', { extra });
   // Ordered in packs, the count still arrives in pieces: both are named.
@@ -402,13 +415,17 @@ export interface OrderHistoryEntry {
  * An order's deliveries, newest first, the same on phone and PC: each with a short title
  * ("Diterima: 7 barang"), when and by whom, then each part on its own line and the note. A
  * voided delivery keeps its entry, marked "Dibatalkan", and the void is an entry of its own at the
- * time it was made ("Penerimaan dibatalkan", who, and why).
+ * time it was made ("Penerimaan dibatalkan", who, and why). A part that was never ordered says so
+ * on its line, under who brought it in.
  */
-export function orderHistory(receipts: readonly ReceiptRow[]): readonly OrderHistoryEntry[] {
+export function orderHistory(
+  order: Pick<OrderDetailRow, 'lines' | 'receipts'>,
+): readonly OrderHistoryEntry[] {
+  const ordered = new Set(order.lines.map((line) => line.itemId));
   const meta = (at: number, name: string | null): string =>
     [formatDayTime(at), name].filter((part): part is string => part !== null).join(' · ');
   const entries: (OrderHistoryEntry & { readonly at: number })[] = [];
-  for (const receipt of receipts) {
+  for (const receipt of order.receipts) {
     entries.push({
       at: receipt.at,
       key: receipt.id,
@@ -416,7 +433,12 @@ export function orderHistory(receipts: readonly ReceiptRow[]): readonly OrderHis
       meta: meta(receipt.at, receipt.userName),
       detail: [
         ...receipt.lines.map((line) =>
-          tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }),
+          tp(
+            ordered.has(line.itemId)
+              ? 'purchasing.order.receiptLine'
+              : 'purchasing.order.receiptLineUnordered',
+            { name: line.name, qty: line.qty },
+          ),
         ),
         ...(receipt.note === null ? [] : [receipt.note]),
       ].join('\n'),
@@ -439,15 +461,16 @@ export function orderHistory(receipts: readonly ReceiptRow[]): readonly OrderHis
 }
 
 /**
- * The deliveries an owner can void ("Batalkan penerimaan"), newest first: each that still stands
- * with all its parts still in stock. Empty for whoever may not void one.
+ * The deliveries "Batalkan penerimaan" lists, newest first: each that still stands, and none for
+ * whoever may not void one. One whose parts have
+ * partly left stock is here too, so its page says why it cannot be voided (`useVoidReceipt`).
  */
-export function voidableReceipts(
+export function standingReceipts(
   order: Pick<OrderDetailRow, 'receipts'>,
   who: { hasPermission(permissionId: string): boolean },
 ): readonly ReceiptRow[] {
   if (!who.hasPermission(INVENTORY_PERMISSION.voidReceipt)) return [];
-  return order.receipts.filter((receipt) => receipt.voidedAt === null && receipt.reversible);
+  return order.receipts.filter((receipt) => receipt.voidedAt === null);
 }
 
 /** How many pieces a delivery brought. */
@@ -460,22 +483,27 @@ export function receiptWhen(receipt: Pick<ReceiptRow, 'at'>): string {
   return formatDayTime(receipt.at).replaceAll(' ', '\u00a0');
 }
 
-/**
- * A delivery as the choice of which to void names it, when more than one can be: when it came and
- * its size ("21/07/2026 03.01 · 2 barang"), each fact kept on one line.
- */
 /** What a delivery brought, as a choice of it names it under its time: "LCD Redmi Note 10 × 2". */
-export function receiptItemsLine(receipt: Pick<ReceiptRow, 'lines'>): string {
+export function receiptItemsLine(receipt: {
+  readonly lines: readonly { readonly name: string; readonly qty: number }[];
+}): string {
   return receipt.lines
     .map((line) => tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }))
     .join(', ');
 }
 
-export function receiptChoiceLabel(receipt: Pick<ReceiptRow, 'at' | 'lines'>): string {
-  return tp('purchasing.receiptVoid.choice', {
-    when: receiptWhen(receipt),
-    count: receiptCount(receipt),
-  });
+/**
+ * A delivery as the choice of which to void names it, when more than one can be: when it came and
+ * its size ("21/07/2026 03.01 · 2 barang"), each fact kept on one line.
+ */
+export function receiptChoiceLabel(receipt: Pick<ReceiptRow, 'at' | 'lines' | 'userName'>): string {
+  return wholeParts([
+    tp('purchasing.receiptVoid.choice', {
+      when: receiptWhen(receipt),
+      count: receiptCount(receipt),
+    }),
+    receipt.userName,
+  ]);
 }
 
 /** Suppliers as a form offers them: the name, and the number orders go to. */

@@ -9,7 +9,7 @@
 // is judged at the moment counting ended.
 //
 // A part's usable stock and its Rusak pieces are counted apart, each against what that place had. A
-// recount is of the part: both places, by someone else.
+// recount is of the part: every place of it that was counted, by someone else.
 import type { ReadonlyProjectionDb } from '@bolusi/core';
 
 import { chunks } from '../../shared/chunks.js';
@@ -40,6 +40,7 @@ export interface OpnameHead {
   readonly submittedAt: number | null;
   readonly closedBy: string | null;
   readonly closedAt: number | null;
+  /** Its approver's note once closed; while open, the note its last recount was asked with. */
   readonly closeNote: string | null;
   readonly missingAsZero: boolean;
   /** How many stock changes its approval makes; null before approval. */
@@ -196,23 +197,13 @@ export async function opnameRecounts(
   );
 }
 
-/** Whether a recount is done: counted again after it was asked, by someone else. */
-export function recountDone(recount: OpnameRecount, latest: OpnameCount | undefined): boolean {
+/** Whether a recount is done in one place: counted again after it was asked, by someone else. */
+function recountDone(recount: OpnameRecount, latest: OpnameCount | undefined): boolean {
   return (
     latest !== undefined &&
     latest.at > recount.askedAt &&
     (recount.fromUser === null || latest.userId !== recount.fromUser)
   );
-}
-
-/** The parts still waiting for their recount; `latest` is each part's latest count of either place. */
-export function pendingRecounts(
-  recounts: ReadonlyMap<string, OpnameRecount>,
-  latest: ReadonlyMap<string, OpnameCount>,
-): string[] {
-  return [...recounts.values()]
-    .filter((recount) => !recountDone(recount, latest.get(recount.itemId)))
-    .map((recount) => recount.itemId);
 }
 
 export interface ScopeItem {
@@ -222,6 +213,7 @@ export interface ScopeItem {
   readonly barcode: string | null;
   readonly categoryId: string | null;
   readonly archived: boolean;
+  readonly createdAt: number;
 }
 
 /**
@@ -236,7 +228,7 @@ export async function scopeItems(
   if (categoryIds !== null && categoryIds.length === 0) return [];
   let query = db
     .selectFrom('inventoryItems')
-    .select(['id', 'name', 'code', 'barcode', 'categoryId', 'archived'])
+    .select(['id', 'name', 'code', 'barcode', 'categoryId', 'archived', 'createdAt'])
     .where('tenantId', '=', tenantId)
     // Jasa keeps no stock to count.
     .where(({ not, exists, selectFrom }) =>
@@ -258,6 +250,7 @@ export async function scopeItems(
     barcode: row.barcode,
     categoryId: row.categoryId,
     archived: Number(row.archived) === 1,
+    createdAt: Number(row.createdAt),
   }));
 }
 
@@ -330,6 +323,38 @@ export async function storeMovements(
   return out;
 }
 
+/** When an uncounted part is judged: when counting ended, or as it stands while it is counted. */
+export function uncountedAtOf(head: Pick<OpnameHead, 'stage' | 'submittedAt'>): number {
+  return head.stage === 'counting' || head.submittedAt === null
+    ? Number.MAX_SAFE_INTEGER
+    : head.submittedAt;
+}
+
+/**
+ * The parts an opname lists to count, of those in its scope: every part on the list, and an archived
+ * one while the store has pieces of it, so "Jadikan 0" never writes off a part nobody could count. A
+ * closed opname lists what the store had by then: a part added since is not in it.
+ */
+export function listedItems<T extends Pick<ScopeItem, 'id' | 'archived' | 'createdAt'>>(
+  items: readonly T[],
+  head: Pick<OpnameHead, 'id' | 'stage' | 'submittedAt' | 'closedAt'>,
+  counted: { has(itemId: string): boolean },
+  /** The store's moves of the archived parts. */
+  movements: ReadonlyMap<string, readonly StoreMovement[]>,
+): T[] {
+  const at = uncountedAtOf(head);
+  const held = (itemId: string): boolean =>
+    (['stock', 'rusak'] as const).some(
+      (place) => stockAt(movements.get(itemId) ?? [], at, head.id, place) !== 0,
+    );
+  return items.filter(
+    (item) =>
+      counted.has(item.id) ||
+      ((head.closedAt === null || item.createdAt <= head.closedAt) &&
+        (!item.archived || held(item.id))),
+  );
+}
+
 function after(a: StoreMovement, b: StoreMovement): boolean {
   return a.at > b.at || (a.at === b.at && a.id > b.id);
 }
@@ -379,44 +404,80 @@ export function movedBetween(
 }
 
 /**
- * The parts whose latest count, of either place, came off a paper sheet while the part moved
+ * The counts, each the latest of its part and place, that came off a paper sheet while the part moved
  * between the sheet's printing and the count being typed in. The sheet's reading cannot tell a piece
  * taken before it was counted from one taken after, so the part is counted again before approval
  * (owner decision 2026-12-10): a count on a device then judges it at the moment it is saved.
  */
-export function sheetChangedParts(
+export function sheetChangedCounts(
   counts: readonly OpnameCount[],
   movements: ReadonlyMap<string, readonly StoreMovement[]>,
-): Set<string> {
-  const changed = new Set<string>();
+): OpnameCount[] {
+  const changed: OpnameCount[] = [];
   for (const place of ['stock', 'rusak'] as const) {
     for (const count of latestCounts(counts, place).values()) {
       if (
         count.sheetId !== null &&
         movedBetween(movements.get(count.itemId) ?? [], count.countedAt, count.at, place) > 0
       ) {
-        changed.add(count.itemId);
+        changed.push(count);
       }
     }
   }
   return changed;
 }
 
-/** The parts waiting to be counted again: a recount asked, or a sheet line that changed. */
-export function partsAwaitingRecount(
+/** Since when each place of a part waits to be counted again; null for a place that does not. */
+export type AwaitedCount = Readonly<Record<StockPlace, number | null>>;
+
+/**
+ * The parts waiting to be counted again: a recount asked, or a sheet line that changed. A recount
+ * covers every place counted before it was asked, so a part sent back with Rusak pieces counted
+ * waits for both; one nobody had counted waits for its stock.
+ */
+export function awaitedRecounts(
   recounts: ReadonlyMap<string, OpnameRecount>,
   counts: readonly OpnameCount[],
   movements: ReadonlyMap<string, readonly StoreMovement[]>,
-): readonly string[] {
-  return [
-    ...new Set([
-      ...pendingRecounts(recounts, latestCounts(counts, null)),
-      ...sheetChangedParts(counts, movements),
-    ]),
-  ];
+): ReadonlyMap<string, AwaitedCount> {
+  const out = new Map<string, Record<StockPlace, number | null>>();
+  const wait = (itemId: string, place: StockPlace, since: number): void => {
+    const held = out.get(itemId) ?? { stock: null, rusak: null };
+    held[place] = Math.max(held[place] ?? since, since);
+    out.set(itemId, held);
+  };
+  const countedBefore = new Set<string>();
+  for (const count of counts) {
+    const recount = recounts.get(count.itemId);
+    if (recount !== undefined && count.at <= recount.askedAt) {
+      countedBefore.add(`${count.itemId}:${count.place}`);
+    }
+  }
+  const latest = { stock: latestCounts(counts, 'stock'), rusak: latestCounts(counts, 'rusak') };
+  for (const recount of recounts.values()) {
+    const { itemId } = recount;
+    const places = (['stock', 'rusak'] as const).filter((place) =>
+      countedBefore.has(`${itemId}:${place}`),
+    );
+    for (const place of places.length === 0 ? (['stock'] as const) : places) {
+      if (!recountDone(recount, latest[place].get(itemId))) wait(itemId, place, recount.askedAt);
+    }
+  }
+  for (const count of sheetChangedCounts(counts, movements)) {
+    wait(count.itemId, count.place, count.at);
+  }
+  return out;
 }
 
-/** The store's moves of the parts counted off a paper sheet, which `sheetChangedParts` reads. */
+/**
+ * Whether a count typed from a sheet printed at `printedAt` is that sheet's: not for a place sent
+ * back since it was printed (`awaitedSince`), which is counted again on the shelf.
+ */
+export function sheetCovers(printedAt: number, awaitedSince: number | null | undefined): boolean {
+  return awaitedSince === null || awaitedSince === undefined || printedAt > awaitedSince;
+}
+
+/** The store's moves of the parts counted off a paper sheet, which `sheetChangedCounts` reads. */
 export async function sheetCountMovements(
   db: Db,
   scope: { readonly tenantId: string; readonly storeId: string },
@@ -458,7 +519,7 @@ export function foldOpnameLines(input: {
     stock: latestCounts(input.counts, 'stock'),
     rusak: latestCounts(input.counts, 'rusak'),
   };
-  const pending = new Set(partsAwaitingRecount(input.recounts, input.counts, input.movements));
+  const awaited = awaitedRecounts(input.recounts, input.counts, input.movements);
   const lineOf = (itemId: string, place: StockPlace): OpnameLine => {
     const count = latest[place].get(itemId) ?? null;
     const moves = input.movements.get(itemId) ?? [];
@@ -473,7 +534,7 @@ export function foldOpnameLines(input: {
         count !== null && count.sheetId !== null
           ? movedBetween(moves, count.countedAt, count.at, place)
           : 0,
-      recountPending: pending.has(itemId),
+      recountPending: (awaited.get(itemId)?.[place] ?? null) !== null,
     };
   };
   return input.itemIds.flatMap((itemId) => {

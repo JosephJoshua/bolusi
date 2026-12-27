@@ -62,7 +62,15 @@ export function StatusPage({
   const load = useCallback(async () => {
     setReloading(true);
     setNotice(null);
-    setResult(await fetchStatus(code, fetcher));
+    const next = await fetchStatus(code, fetcher);
+    // What is shown stays: the store's number may be just what someone without signal needs.
+    setResult((shown) => (next.kind === 'failed' && shown?.kind === 'found' ? shown : next));
+    if (next.kind === 'failed') {
+      setNotice({
+        tone: 'warning',
+        message: `${tn('repair.customerPage.error.title')}. ${tn('repair.customerPage.error.hint')}`,
+      });
+    }
     setReloading(false);
   }, [code, fetcher]);
 
@@ -116,12 +124,16 @@ export function StatusPage({
           title={tn('repair.customerPage.notFound.title')}
           hint={tn('repair.customerPage.notFound.hint')}
           action={
-            <ButtonLink
-              href="/"
-              variant="primary"
-              size="lg"
-              label={tn('repair.customerPage.notFound.retype')}
-            />
+            <div className="flex flex-col gap-3">
+              <Button
+                variant="primary"
+                size="lg"
+                label={tn('repair.customerPage.error.retry')}
+                busy={reloading}
+                onClick={() => void load()}
+              />
+              <ButtonLink href="/" size="lg" label={tn('repair.customerPage.notFound.retype')} />
+            </div>
           }
         />
       );
@@ -260,6 +272,23 @@ function AnswerButtons({ children }: { readonly children: ReactNode }): React.JS
   );
 }
 
+function NewTotal({
+  label,
+  amount,
+}: {
+  readonly label: string;
+  readonly amount: string;
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-warning/30 pt-3">
+      <span className="text-body text-text">{label}</span>
+      <span className="whitespace-nowrap text-body font-semibold tabular-nums text-text">
+        {amount}
+      </span>
+    </div>
+  );
+}
+
 /**
  * One price rise the customer may answer here. The answer is asked once more before it is sent,
  * since agreeing commits them to pay it; a failure shows beside the buttons that sent it.
@@ -296,12 +325,9 @@ function PendingPrice({
           {line.amount}
         </p>
       </div>
-      <div className="flex items-baseline justify-between gap-4 border-t border-warning/30 pt-3">
-        <span className="text-body text-text">{tn('repair.customerPage.pending.newTotal')}</span>
-        <span className="whitespace-nowrap text-body font-semibold tabular-nums text-text">
-          {answer.newTotal}
-        </span>
-      </div>
+      {answer.newTotal === null ? null : (
+        <NewTotal label={tn('repair.customerPage.pending.newTotal')} amount={answer.newTotal} />
+      )}
       {asking === null ? (
         <AnswerButtons>
           <Button
@@ -418,11 +444,30 @@ function Found({
             </span>
             <div className="flex min-w-0 flex-col gap-1">
               <h1 className="text-title font-semibold text-text">{view.status}</h1>
+              {view.reason === null ? null : (
+                <p className="break-words text-body text-text">{view.reason}</p>
+              )}
               {view.statusHint === null ? null : (
                 <p className="text-body text-text-muted">{view.statusHint}</p>
               )}
             </div>
           </div>
+          {view.claimPath === null ? null : (
+            <div
+              data-testid="status-claim-here"
+              className="flex flex-col items-start gap-2 rounded-md bg-surface-alt p-3"
+            >
+              <p className="break-words text-body text-text">
+                {tn('repair.customerPage.claimHere')}
+              </p>
+              <ButtonLink
+                href={view.claimPath}
+                variant="secondary"
+                size="lg"
+                label={tn('repair.customerPage.claimOpen')}
+              />
+            </div>
+          )}
           {view.explanation === null ? null : (
             // What the technician noted, in plain words (the server writes it; docs/ai.md). A
             // quiet box of its own, so the status and what to do next still lead.
@@ -442,6 +487,9 @@ function Found({
           <div className="flex flex-col gap-1 border-t border-border pt-4">
             <p className="break-words text-body font-semibold text-text">{view.device}</p>
             <p className="text-small text-text-muted">{view.reference}</p>
+            {view.claim === null ? null : (
+              <p className="text-small text-text-muted">{view.claim}</p>
+            )}
           </div>
         </section>
 
@@ -458,27 +506,32 @@ function Found({
             {answerable.map(({ line, answer }) => (
               <PendingPrice key={line.lineId} line={line} answer={answer} onAnswer={onAnswer} />
             ))}
+            {view.allAgreedTotal === null ? null : (
+              <NewTotal
+                label={tn('repair.customerPage.pending.allAgreed')}
+                amount={view.allAgreedTotal}
+              />
+            )}
           </section>
         )}
 
         {storeDecides.length === 0 ? null : (
           <Block title={tn('repair.customerPage.pending.storeTitle')} testId="store-prices">
             <Rows rows={storeDecides} />
-            <p className="text-small text-text-muted">
-              {tn('repair.customerPage.pending.storeHint')}
-            </p>
           </Block>
         )}
 
         {view.money === null ? null : (
           <Block title={tn('repair.customerPage.money.title')} testId="money">
             <Rows rows={view.money.rows} />
-            <div className="flex items-start justify-between gap-4 border-t border-border pt-3">
-              <span className="text-body font-semibold text-text">{view.money.due.label}</span>
-              <span className="whitespace-nowrap text-heading font-semibold tabular-nums text-text">
-                {view.money.due.amount}
-              </span>
-            </div>
+            {view.money.due === null ? null : (
+              <div className="flex items-start justify-between gap-4 border-t border-border pt-3">
+                <span className="text-body font-semibold text-text">{view.money.due.label}</span>
+                <span className="whitespace-nowrap text-heading font-semibold tabular-nums text-text">
+                  {view.money.due.amount}
+                </span>
+              </div>
+            )}
           </Block>
         )}
 

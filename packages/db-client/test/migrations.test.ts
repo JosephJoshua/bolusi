@@ -40,6 +40,8 @@ const SPEC_TABLES = [
   'inventory_stock_requests',
   'inventory_transfer_arrival_lines',
   'inventory_transfer_arrivals',
+  'inventory_transfer_damage_lines',
+  'inventory_transfer_damages',
   'inventory_transfer_lines',
   'inventory_transfer_prices',
   'inventory_transfer_settlement_lines',
@@ -79,6 +81,7 @@ const SPEC_TABLES = [
   'pay_terms',
   'pay_thr_terms',
   'pending_pin_verifiers',
+  'person_photos',
   'phone_models',
   'pin_attempt_state',
   'pin_lockout_events',
@@ -103,6 +106,7 @@ const SPEC_TABLES = [
   'purchasing_return_settlements',
   'purchasing_return_shipping',
   'purchasing_return_tracking',
+  'purchasing_return_undone',
   'purchasing_returns',
   'purchasing_supplier_words',
   'purchasing_suppliers',
@@ -145,6 +149,7 @@ const SPEC_TABLES = [
   'sales_customer_ktp_marks',
   'sales_customer_ktps',
   'sales_emptied_carts',
+  'sales_opening_answers',
   'sales_opening_bons',
   'sales_order_links',
   'sales_order_words',
@@ -153,6 +158,7 @@ const SPEC_TABLES = [
   'sales_price_history',
   'sales_price_rules',
   'sales_prices',
+  'sales_quote_down_payments',
   'sales_quote_lines',
   'sales_quotes',
   'sales_return_lines',
@@ -171,6 +177,7 @@ const SPEC_TABLES = [
   'user_roles_directory',
   'user_work',
   'users_directory',
+  'visited_people',
 ];
 
 // Every index the spec declares (10-db §9.2/§9.4/§9.6, §10 query-pattern table).
@@ -196,6 +203,8 @@ const SPEC_INDEXES = [
   'idx_inventory_stock_requests_store',
   'idx_inventory_transfer_arrival_lines_transfer',
   'idx_inventory_transfer_arrivals_transfer',
+  'idx_inventory_transfer_damage_lines_transfer',
+  'idx_inventory_transfer_damages_transfer',
   'idx_inventory_transfer_settlement_lines_transfer',
   'idx_inventory_transfer_settlements_transfer',
   'idx_inventory_transfers_from',
@@ -259,6 +268,7 @@ const SPEC_INDEXES = [
   'idx_purchasing_refunds_supplier',
   'idx_purchasing_return_settlements_return',
   'idx_purchasing_return_shipping_return',
+  'idx_purchasing_return_undone_return',
   'idx_purchasing_returns_store',
   'idx_repair_bookings_slot',
   'idx_repair_bookings_ticket',
@@ -288,12 +298,14 @@ const SPEC_INDEXES = [
   'idx_sales_customer_categories_customer',
   'idx_sales_customer_ktp_marks_customer',
   'idx_sales_customer_ktps_customer',
+  'idx_sales_opening_answers_store',
   'idx_sales_opening_bons_customer',
   'idx_sales_order_words_said',
   'idx_sales_paket_versions_paket',
   'idx_sales_price_categories_tenant',
   'idx_sales_price_history_item',
   'idx_sales_price_rules_tenant',
+  'idx_sales_quote_down_payments_quote',
   'idx_sales_quotes_number',
   'idx_sales_quotes_written',
   'idx_sales_return_lines_sale',
@@ -393,7 +405,8 @@ describe('runClientMigrations against a fresh database', () => {
       57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
       103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121,
-      122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134,
+      122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140,
+      141, 142, 143, 144, 145, 146, 147, 148,
     ]);
 
     const rows = await driver.execute(`SELECT version, name, applied_at FROM migrations`);
@@ -527,6 +540,20 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 132, name: 'repair_sent_out', applied_at: 1_700_000_000_000 },
       { version: 133, name: 'repair_outside_jobs', applied_at: 1_700_000_000_000 },
       { version: 134, name: 'repair_store_jobs', applied_at: 1_700_000_000_000 },
+      { version: 135, name: 'repair_store_job_outcomes', applied_at: 1_700_000_000_000 },
+      { version: 136, name: 'repair_separated_customers', applied_at: 1_700_000_000_000 },
+      { version: 137, name: 'media_reading_asked', applied_at: 1_700_000_000_000 },
+      { version: 138, name: 'purchasing_return_undone', applied_at: 1_700_000_000_000 },
+      { version: 139, name: 'inventory_transfer_damage', applied_at: 1_700_000_000_000 },
+      { version: 140, name: 'money_loan_due', applied_at: 1_700_000_000_000 },
+      { version: 141, name: 'money_late_records', applied_at: 1_700_000_000_000 },
+      { version: 142, name: 'sales_opening_answers', applied_at: 1_700_000_000_000 },
+      { version: 143, name: 'money_cost_months', applied_at: 1_700_000_000_000 },
+      { version: 144, name: 'money_tax_paid', applied_at: 1_700_000_000_000 },
+      { version: 145, name: 'money_bank_accounts', applied_at: 1_700_000_000_000 },
+      { version: 146, name: 'sales_quote_down_payments', applied_at: 1_700_000_000_000 },
+      { version: 147, name: 'visited_people', applied_at: 1_700_000_000_000 },
+      { version: 148, name: 'person_photos', applied_at: 1_700_000_000_000 },
     ]);
   });
 });
@@ -542,12 +569,13 @@ describe('runner is idempotent', () => {
       57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
       103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121,
-      122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134,
+      122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140,
+      141, 142, 143, 144, 145, 146, 147, 148,
     ]);
     expect(second.applied).toEqual([]);
 
     const rows = await driver.execute(`SELECT COUNT(*) AS c FROM migrations`);
-    expect(rows.rows).toEqual([{ c: 127 }]);
+    expect(rows.rows).toEqual([{ c: 141 }]);
     // Re-running must not re-seed the singleton either.
     const state = await driver.execute(`SELECT COUNT(*) AS c FROM sync_state`);
     expect(state.rows).toEqual([{ c: 1 }]);

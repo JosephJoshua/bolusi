@@ -32,6 +32,8 @@ import { MAX_PRICE_MODELS, zOptionId } from './operations.js';
 import { readIntakeOptionSettings } from './queries.js';
 import { zPartFit } from '../inventory/operations.js';
 import type { RepairDatabase } from './schema.js';
+import { phoneSearchText } from '../shared/model-key.js';
+import { searchPhones } from './device-models.js';
 
 type Qctx = QueryContext<RepairDatabase>;
 type Db = ReadonlyProjectionDb<RepairDatabase>;
@@ -60,7 +62,7 @@ export function priceDocument(row: {
 }): SearchDocument {
   return {
     id: row.id,
-    text: row.models.map(priceModelLabel),
+    text: row.models.map((model) => phoneSearchText(priceModelLabel(model))),
     // A phone's model and its codes ("Galaxy A15", "A15"): a search that is exactly one lists only
     // the rows that carry it, not the A12 or C15 a typo away.
     codes: row.models.flatMap(({ model }) => [
@@ -147,7 +149,9 @@ export async function priceListHandler(
     let window = wanted;
     let ranked: PriceRow[] = [];
     for (;;) {
-      const ids = index.search(input.text, window, synonyms).map((hit) => hit.id);
+      const ids = searchPhones(input.text, (text) => index.search(text, window, synonyms)).map(
+        (hit) => hit.id,
+      );
       if (ids.length === 0) return { rows: [], nextCursor: null };
       const found = new Map<string, PriceRow>();
       for (let i = 0; i < ids.length; i += CHUNK) {

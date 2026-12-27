@@ -91,16 +91,17 @@ function toRow(device: RegisteredDevice, context: DeviceListContext): DeviceRow 
           ? t('auth.devices.personalUnknown')
           : t('auth.devices.personal', { name: owner });
   // `whole` keeps the time in one piece ("2 hari lalu") where the line wraps on its own.
+  const lastSyncAt = lastContact(device);
   const whenOf = (whole: boolean): string | null => {
     const keep = (time: string) => (whole ? time.replace(/ /g, '\u00A0') : time);
     return device.blocked
       ? device.blockedAt === null
         ? null
         : t('auth.devices.blockedAt', { time: keep(formatDateTime(device.blockedAt)) })
-      : device.lastSyncAt === null
+      : lastSyncAt === null
         ? t('auth.devices.neverSynced')
         : t('auth.devices.lastSync', {
-            time: keep(formatRelative(context.now - device.lastSyncAt)),
+            time: keep(formatRelative(context.now - lastSyncAt)),
           });
   };
   const when = whenOf(false);
@@ -115,8 +116,17 @@ function toRow(device: RegisteredDevice, context: DeviceListContext): DeviceRow 
     when: ownLine === null ? null : ownLine.charAt(0).toUpperCase() + ownLine.slice(1),
     isThis: device.id === context.thisDeviceId,
     blocked: device.blocked,
-    lastSyncAt: device.lastSyncAt,
+    lastSyncAt,
   };
+}
+
+/**
+ * When it last synced. The server notes a push and any other contact apart, and a device with
+ * nothing to send only makes the other: the later of the two.
+ */
+function lastContact(device: RegisteredDevice): number | null {
+  const seen = [device.lastSyncAt, device.lastSeenAt].filter((at) => at !== null);
+  return seen.length === 0 ? null : Math.max(...seen);
 }
 
 /** The confirmation's consequence line: when it last synced, and that the rest is erased. */
@@ -126,15 +136,22 @@ export function blockConsequence(row: DeviceRow): string {
     : t('auth.devices.blockBody', { time: formatDayTimeInText(row.lastSyncAt) });
 }
 
+const OFFLINE_KEY = {
+  load: 'auth.devices.failure.offline',
+  block: 'auth.devices.failure.offlineBlock',
+  decide: 'auth.devices.failure.offlineDecide',
+} as const;
+
 /** Why loading or blocking failed, in the owner's words. */
 export function devicesFailureMessage(
   reason: StaffAdminFailure,
-  /** Blocking a device (the default), or deciding on a browser someone asked for. */
-  action: 'block' | 'decide' = 'block',
+  /** Opening the list, blocking a device, or deciding on a browser someone asked for. */
+  action: 'load' | 'block' | 'decide' = 'load',
 ): string {
   return t(
     reason === 'offline'
-      ? 'auth.devices.failure.offline'
+      ? // The answer to a change may be what was lost, so it may be done; asking again is safe.
+        OFFLINE_KEY[action]
       : reason === 'denied'
         ? action === 'decide'
           ? 'auth.devices.failure.deniedDecide'

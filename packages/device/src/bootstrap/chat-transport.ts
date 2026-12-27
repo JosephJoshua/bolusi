@@ -3,24 +3,36 @@
 // bearer, the same shape as `pay-transport.ts`. A network fault is `offline`: the controller keeps
 // what waits and tries again.
 import {
+  CHAT_LEVEL,
+  CHAT_LEVEL_HEADER,
+  CHAT_PRESENCE_HOLD_MS,
   PERSON_SESSION_HEADER,
+  zChatDayResponse,
   zChatHistoryResponse,
   zChatOverseeResponse,
   zChatOverseenHistoryResponse,
   zChatPeopleResponse,
+  zChatPresence,
   zChatSyncResponse,
   zChatSearchResponse,
+  zChatTold,
   zChatVersionsResponse,
+  type ChatDayResponse,
   type ChatHistoryResponse,
   type ChatOverseeResponse,
   type ChatOverseenHistoryResponse,
   type ChatPeopleResponse,
+  type ChatPresence,
+  type ChatPresenceRequest,
   type ChatSyncRequest,
   type ChatSyncResponse,
   type ChatSearchAsk,
   type ChatSearchResponse,
+  type ChatTold,
   type ChatVersionsResponse,
 } from '@bolusi/schemas';
+
+import { fetchWhole } from './transport.js';
 
 export interface ChatTransportConfig {
   /** Base URL of the server, no trailing slash. */
@@ -49,6 +61,8 @@ export interface ChatTransport {
   versions(messageId: string): Promise<ChatAnswer<ChatVersionsResponse>>;
   /** Everything the person may read that fits, from the server's whole history. */
   search(request: ChatSearchAsk): Promise<ChatAnswer<ChatSearchResponse>>;
+  /** Where the store day (`YYYY-MM-DD`) begins in a conversation. */
+  day(conversationId: string, day: string): Promise<ChatAnswer<ChatDayResponse>>;
   people(): Promise<ChatAnswer<ChatPeopleResponse>>;
   /** Every conversation the person may look over as an owner; `refused` for anyone else. */
   oversee(): Promise<ChatAnswer<ChatOverseeResponse>>;
@@ -58,10 +72,21 @@ export interface ChatTransport {
     before: number,
     limit: number,
   ): Promise<ChatAnswer<ChatOverseenHistoryResponse>>;
+  /** The app is in front of the person now, or they just left it. */
+  active(active: boolean): Promise<ChatAnswer<ChatTold>>;
+  /** The person types in the conversation, or stopped. */
+  typing(conversationId: string, typing: boolean): Promise<ChatAnswer<ChatTold>>;
+  /**
+   * Who is there in a conversation, or who types in any of them. Held by the server until something
+   * differs from `known`; `gone` ends the question.
+   */
+  presence(request: ChatPresenceRequest, gone?: AbortSignal): Promise<ChatAnswer<ChatPresence>>;
 }
 
 /** On a weak signal a call can hang far longer than anyone waits at a screen. */
 export const CHAT_TIMEOUT_MS = 20_000;
+/** The server holds this one by itself, and then has as long to arrive as a weak signal needs. */
+const PRESENCE_TIMEOUT_MS = CHAT_PRESENCE_HOLD_MS + 10_000;
 
 interface Parser<T> {
   safeParse(value: unknown): { success: true; data: T } | { success: false };
@@ -77,6 +102,7 @@ export function createChatTransport(
       path: string,
       parser: Parser<T>,
       body?: unknown,
+      { timeoutMs = CHAT_TIMEOUT_MS, gone }: { timeoutMs?: number; gone?: AbortSignal } = {},
     ): Promise<ChatAnswer<T>> => {
       const token = await config.deviceToken();
       if (token === null) return { ok: false, reason: 'failed' };
@@ -86,25 +112,27 @@ export function createChatTransport(
       } catch {
         return { ok: false, reason: 'offline' };
       }
-      const abort = new AbortController();
-      const timer = setTimeout(() => abort.abort(), CHAT_TIMEOUT_MS);
       let response: Response;
       try {
-        response = await doFetch(`${config.baseUrl}/v1/chat${path}`, {
-          method: body === undefined ? 'GET' : 'POST',
-          signal: abort.signal,
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'X-Acting-User': actingUserId,
-            ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
-            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        response = await fetchWhole(
+          doFetch,
+          `${config.baseUrl}/v1/chat${path}`,
+          {
+            method: body === undefined ? 'GET' : 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'X-Acting-User': actingUserId,
+              [CHAT_LEVEL_HEADER]: String(CHAT_LEVEL),
+              ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+              ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
           },
-          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        });
+          timeoutMs,
+          gone,
+        );
       } catch {
         return { ok: false, reason: 'offline' };
-      } finally {
-        clearTimeout(timer);
       }
       if (response.status === 401 || response.status === 403)
         return { ok: false, reason: 'refused' };
@@ -122,6 +150,8 @@ export function createChatTransport(
         ),
       versions: (messageId) => call(`/messages/${messageId}/versions`, zChatVersionsResponse),
       search: (request) => call('/search', zChatSearchResponse, request),
+      day: (conversationId, day) =>
+        call(`/conversations/${conversationId}/day?day=${day}`, zChatDayResponse),
       people: () => call('/people', zChatPeopleResponse),
       oversee: () => call('/all', zChatOverseeResponse),
       overseeHistory: (conversationId, before, limit) =>
@@ -129,6 +159,13 @@ export function createChatTransport(
           `/all/${conversationId}/messages?before=${before}&limit=${limit}`,
           zChatOverseenHistoryResponse,
         ),
+      active: (active) => call('/active', zChatTold, { active }),
+      typing: (conversationId, typing) => call('/typing', zChatTold, { conversationId, typing }),
+      presence: (request, gone) =>
+        call('/presence', zChatPresence, request, {
+          timeoutMs: PRESENCE_TIMEOUT_MS,
+          ...(gone === undefined ? {} : { gone }),
+        }),
     };
   };
 }

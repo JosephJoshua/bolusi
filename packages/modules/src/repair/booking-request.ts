@@ -14,6 +14,7 @@ import type { Kysely } from 'kysely';
 
 import { HOUR_MS, pageHours } from './booking-machine.js';
 import { normalizePhone, phoneInvalid } from './contact.js';
+import { sameModelAnySpelling } from './device-models.js';
 import type { BookingDetailsPayload } from './operations.js';
 import type { RepairDatabase } from './schema.js';
 import { currentHours } from './store-hours.js';
@@ -50,7 +51,7 @@ export async function bookingRequestWrite(
   if (phone === null || phoneInvalid(request.phone)) return refused('phoneInvalid');
   const waiting = await db
     .selectFrom('repairBookings')
-    .select(['customerPhone', 'slotAt'])
+    .select(['customerPhone', 'slotAt', 'deviceBrand', 'deviceModel'])
     .where('tenantId', '=', link.tenantId)
     .where('storeId', '=', link.storeId)
     .where('requestedAt', 'is not', null)
@@ -64,7 +65,15 @@ export async function bookingRequestWrite(
   const theirs = waiting.filter((row) => row.customerPhone === phone);
   if (
     theirs.length >= MAX_WAITING_PER_PHONE ||
-    theirs.some((row) => Number(row.slotAt) === request.at)
+    // Another phone for the same hour is a request of its own.
+    theirs.some(
+      (row) =>
+        Number(row.slotAt) === request.at &&
+        sameModelAnySpelling(
+          { brand: row.deviceBrand, model: row.deviceModel },
+          { brand: request.brand, model: request.model },
+        ),
+    )
   ) {
     return refused('alreadySent');
   }

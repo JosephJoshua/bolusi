@@ -7,7 +7,6 @@ import {
   color,
   ConfirmSheet,
   ListRow,
-  QuantityStepper,
   Rows,
   SegmentedControl,
   space,
@@ -21,6 +20,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { useDoneNote, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
 import { tm } from '../i18n.js';
@@ -104,6 +104,7 @@ export function RecurringCostsSurface({
     <FlowScreen
       chrome={chrome}
       title={tm('money.recurring.title')}
+      dirty={false}
       onBack={onClose}
       notice={notice}
       onClearNotice={() => setNotice(null)}
@@ -183,6 +184,7 @@ function RecurringForm({
     <FlowScreen
       chrome={chrome}
       title={form.title}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={
         confirming && stop !== null ? (
@@ -243,6 +245,34 @@ function RecurringForm({
           caption={tm('money.recurring.dueDayHint')}
           testID={`${testID}.dueDay`}
         />
+        <View>
+          <Text style={styles.fieldLabel}>{tm('money.recurring.every')}</Text>
+          <SegmentedControl
+            options={form.everyChoices}
+            value={form.every}
+            onChange={form.setEvery}
+            size="compact"
+            testID={`${testID}.every`}
+          />
+        </View>
+        {form.monthChoices.length === 0 ? null : (
+          <View>
+            <Text style={styles.fieldLabel}>{tm('money.recurring.nextMonth')}</Text>
+            <SegmentedControl
+              options={form.monthChoices}
+              value={form.month ?? ''}
+              onChange={form.pickMonth}
+              layout="scroll"
+              size="compact"
+              testID={`${testID}.nextMonth`}
+            />
+            {shown === 'money.recurring.missingMonth' ? (
+              <Text style={styles.problem} testID={`${testID}.monthMissing`}>
+                {tm(shown)}
+              </Text>
+            ) : null}
+          </View>
+        )}
         {form.categories.length === 0 ? null : (
           <View>
             <Text style={styles.fieldLabel}>{tm('money.recurring.category')}</Text>
@@ -251,12 +281,17 @@ function RecurringForm({
                 value: choice.id ?? OTHER_CATEGORY,
                 label: choice.name,
               }))}
-              value={form.category ?? OTHER_CATEGORY}
+              value={form.category === undefined ? '' : (form.category ?? OTHER_CATEGORY)}
               onChange={(value) => form.setCategory(value === OTHER_CATEGORY ? null : value)}
               layout="scroll"
               size="compact"
               testID={`${testID}.category`}
             />
+            {shown === 'money.move.hintCategory' ? (
+              <Text style={styles.problem} testID={`${testID}.categoryMissing`}>
+                {tm(shown)}
+              </Text>
+            ) : null}
           </View>
         )}
         {stop === null ? null : (
@@ -281,5 +316,6 @@ const styles = StyleSheet.create({
   groups: { gap: space.lg },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
   hint: { ...type.caption, color: color.textMuted, marginTop: space.sm },
+  problem: { ...type.caption, color: color.danger, marginTop: space.sm },
   stop: { alignItems: 'flex-start' },
 });

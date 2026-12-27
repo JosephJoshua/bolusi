@@ -88,7 +88,8 @@ export function ValueText({
       numberOfLines={lines}
       lineBreakStrategyIOS="push-out"
       {...marked}
-      style={[PRETTY, style]}
+      // In the browser `textWrap` lets a line break again that `numberOfLines={1}` holds whole.
+      style={lines === 1 ? style : [PRETTY, style]}
     >
       {held(children)}
     </RNText>

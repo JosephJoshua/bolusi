@@ -1,6 +1,6 @@
 // How a sale's requests read to whoever decides them (approvals' `ApprovalDescription`): a
 // discount by the cart's total and what the customer would pay; a cancel or a return by the sale's
-// number, a return with each piece by name, both with the customer and how much only lowers their
+// number, with each piece that comes back by name, the customer and how much only lowers their
 // bon. The counter's reason shows with every request.
 import { formatMoney } from '@bolusi/i18n';
 
@@ -37,6 +37,26 @@ function moneyNotes(subject: ApprovalSubject | null, amount: number): string[] {
   return notes;
 }
 
+/** The most kinds of goods a request names before it counts the rest. */
+const PIECES_NAMED = 5;
+
+/** The pieces a request takes back, by name, so the approver knows what comes back. */
+function pieceNotes(subject: ApprovalSubject | null): string[] {
+  const lines = subject?.lines ?? [];
+  const named = lines.length <= PIECES_NAMED + 1 ? lines : lines.slice(0, PIECES_NAMED);
+  return [
+    ...named.map((line) =>
+      tsales(line.damaged ? 'sales.return.lineDamaged' : 'sales.return.line', {
+        qty: line.qty,
+        name: line.name,
+      }),
+    ),
+    ...(named.length === lines.length
+      ? []
+      : [tsales('sales.return.moreLines', { count: lines.length - named.length })]),
+  ];
+}
+
 export function describeSalesApproval(row: ApprovalRow): ApprovalDescription {
   if (row.kind === SALES_APPROVAL_KIND.cancel) {
     return {
@@ -45,7 +65,7 @@ export function describeSalesApproval(row: ApprovalRow): ApprovalDescription {
           ? tsales('sales.discount.cancelTitle', { total: formatMoney(row.amount) })
           : tsales('sales.discount.cancelTitleOf', { number: row.subject.label }),
       amount: formatMoney(row.amount),
-      notes: moneyNotes(row.subject, row.amount),
+      notes: [...pieceNotes(row.subject), ...moneyNotes(row.subject, row.amount)],
     };
   }
   if (row.kind === SALES_APPROVAL_KIND.return) {
@@ -62,15 +82,7 @@ export function describeSalesApproval(row: ApprovalRow): ApprovalDescription {
           ? tsales('sales.return.approvalTitle', { count: pieces })
           : tsales('sales.return.approvalTitleOf', { count: pieces, number: subject.label }),
       amount: formatMoney(row.amount),
-      notes: [
-        ...(subject?.lines ?? []).map((line) =>
-          tsales(line.damaged ? 'sales.return.lineDamaged' : 'sales.return.line', {
-            qty: line.qty,
-            name: line.name,
-          }),
-        ),
-        ...moneyNotes(subject, row.amount),
-      ],
+      notes: [...pieceNotes(subject), ...moneyNotes(subject, row.amount)],
     };
   }
   const total = Number(row.input['total'] ?? 0);

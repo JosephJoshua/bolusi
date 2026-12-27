@@ -29,9 +29,10 @@ import {
   actingDeviceBlocker,
   actingSession,
   actingStaffAdmin,
+  chatKeeping,
   readForActing,
 } from '../src/core/acting.js';
-import { heldPermissions } from '../src/core/permissions.js';
+import { colleaguePermissions, heldPermissions } from '../src/core/permissions.js';
 import { nodeCryptoPort } from '../src/core/crypto.js';
 import { openNodeSqliteDriver } from '@bolusi/node-sqlite';
 import { logUnhandledRejections } from '../src/core/unhandled.js';
@@ -224,6 +225,19 @@ describe('who a window call may act as', () => {
     expect(code(() => actingSession(null, 'u-1'))).toBe('NOT_AUTHENTICATED');
   });
 
+  it('may still keep the chats they had open once the screen locks, but nobody removed or since', () => {
+    const lockedFor = (...users: string[]) =>
+      ({
+        snapshot: () => ({ session: null, locked: true, users: users.map((id) => ({ id })) }),
+      }) as unknown as AppSessionController;
+    expect(code(() => chatKeeping(lockedFor('u-1', 'u-2'), 'u-1', 'u-1'))).toBeUndefined();
+    expect(code(() => chatKeeping(lockedFor('u-1', 'u-2'), 'u-2', 'u-1'))).toBe(
+      'NOT_AUTHENTICATED',
+    );
+    expect(code(() => chatKeeping(lockedFor('u-2'), 'u-1', 'u-1'))).toBe('NOT_AUTHENTICATED');
+    expect(code(() => chatKeeping(sessionAs('u-1'), null, 'u-1'))).toBeUndefined();
+  });
+
   it('keeps a slow read only if its person is still signed in when it lands', async () => {
     let now: AppSessionController | null = sessionAs('u-a');
     const slowRead = (switchTo: AppSessionController | null) => (userId: string) => {
@@ -293,6 +307,15 @@ describe('the permissions the window is told about', () => {
         ...Object.values(REPAIR_PERMISSION),
       ]),
     );
+  });
+
+  it('are known for every colleague the roster names, whoever signs in here', () => {
+    expect(
+      colleaguePermissions(
+        { 'u-own': 'Andi', 'u-tech': 'Budi' },
+        (id, permission) => id === 'u-tech' && permission === REPAIR_PERMISSION.work,
+      ),
+    ).toEqual({ 'u-own': [], 'u-tech': [REPAIR_PERMISSION.work] });
   });
 });
 

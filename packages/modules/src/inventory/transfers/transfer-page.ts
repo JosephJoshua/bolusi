@@ -6,16 +6,20 @@ import { formatDayInText, formatMoney } from '@bolusi/i18n';
 import type { QueryState } from '../../screen-kit/query-state.js';
 import type { RecordBlock, RecordPage, RecordRow } from '../../screen-kit/record-page.js';
 import { ti } from '../i18n.js';
-import { otherStoreText, type StoreChoice } from './form.js';
-import type { TransferArrivalRow, TransferDetailRow } from './queries.js';
+import { otherStoreText, storeName, type StoreChoice } from './form.js';
+import type { MediaRef } from '@bolusi/schemas';
+
+import type { TransferArrivalRow, TransferDamageRow, TransferDetailRow } from './queries.js';
 import { canPriceLine, shippingPriceLines } from './shipping-price-view.js';
 import type { ShippingPriceRow } from './shipping-price-queries.js';
 import type { TransferLineState } from './state.js';
 import { canTrack, lateHint, trackingFacts, transferChip } from './tracking-view.js';
 import {
+  brokenWarning,
   lineProgress,
   lineStatus,
   noteLine,
+  openDamage,
   overWarning,
   transferHistory,
   transferLead,
@@ -24,10 +28,14 @@ import {
 
 export type TransferMove =
   | { readonly kind: 'receive' }
+  | { readonly kind: 'decide' }
   | { readonly kind: 'settle' }
   | { readonly kind: 'track' }
   | { readonly kind: 'cancel' }
   | { readonly kind: 'voidArrival'; readonly arrival: TransferArrivalRow }
+  | { readonly kind: 'withdrawDamage'; readonly damage: TransferDamageRow }
+  /** Shows what broken pieces looked like. */
+  | { readonly kind: 'damagePhoto'; readonly photo: MediaRef }
   | { readonly kind: 'price'; readonly price: ShippingPriceRow };
 
 export function transferPage(
@@ -54,8 +62,10 @@ export function transferPage(
   const late = lateHint(row, now);
   // The late warning says "terlambat" once, unless the over warning took its place.
   const chip = transferChip(row, now, over === null);
-  const { steps, primary, settleQuietly, settleLabel } = transferLead(row, who);
+  const { steps, primary, receiveQuietly, settleQuietly, settleLabel } = transferLead(row, who);
+  const broken = brokenWarning(row, stores, steps.includes('decide'));
   const arrival = voidableArrival(row, who);
+  const report = openDamage(row, who);
   const tracks = canTrack(row, who);
   const travel = trackingFacts(row, now);
   const note = noteLine(row.note);
@@ -66,36 +76,81 @@ export function transferPage(
     chip,
     lead: null,
     when: ti('inventory.transfer.detail.sentAt', { date: formatDayInText(row.sentAt) }),
-    facts: note === null ? [] : [{ id: 'note', text: note, tone: 'text' }],
+    facts: [
+      ...(row.place === 'rusak'
+        ? [
+            {
+              id: 'rusak',
+              text:
+                row.direction === 'out'
+                  ? ti('inventory.transfer.rusak.sent', { store: storeName(stores, row.toStoreId) })
+                  : ti('inventory.transfer.rusak.received'),
+              tone: 'text' as const,
+            },
+          ]
+        : []),
+      ...(note === null ? [] : [{ id: 'note', text: note, tone: 'text' as const }]),
+    ],
     warning:
       over !== null
         ? { id: 'overHint', text: ti(over), action: null }
-        : late !== null
-          ? { id: 'lateHint', text: late, action: null }
-          : null,
+        : broken !== null
+          ? { id: 'brokenHint', text: broken, action: null }
+          : late !== null
+            ? { id: 'lateHint', text: late, action: null }
+            : null,
     primary:
       primary === null
         ? null
         : {
             id: primary,
-            label: ti(primary === 'receive' ? 'inventory.transfer.action.receive' : settleLabel),
+            label: ti(
+              primary === 'receive'
+                ? 'inventory.transfer.action.receive'
+                : primary === 'decide'
+                  ? 'inventory.transfer.action.decide'
+                  : settleLabel,
+            ),
             move: { kind: primary },
           },
     secondary: null,
     send: null,
-    // An owner's correction. A transfer with an arrival can no longer be cancelled.
     more:
-      arrival === null
+      arrival === null && report === null && !receiveQuietly
         ? null
         : {
             label: ti('inventory.transfer.action.more'),
             moves: [
-              {
-                id: 'voidArrival',
-                label: ti('inventory.transfer.voidArrival.action'),
-                danger: true,
-                move: { kind: 'voidArrival', arrival },
-              },
+              ...(receiveQuietly
+                ? [
+                    {
+                      id: 'receive',
+                      label: ti('inventory.transfer.action.receive'),
+                      move: { kind: 'receive' as const },
+                    },
+                  ]
+                : []),
+              ...(report === null
+                ? []
+                : [
+                    {
+                      id: 'withdrawDamage',
+                      label: ti('inventory.transfer.broken.withdraw'),
+                      danger: true,
+                      move: { kind: 'withdrawDamage' as const, damage: report },
+                    },
+                  ]),
+              // An owner's correction. A transfer with an arrival can no longer be cancelled.
+              ...(arrival === null
+                ? []
+                : [
+                    {
+                      id: 'voidArrival',
+                      label: ti('inventory.transfer.voidArrival.action'),
+                      danger: true,
+                      move: { kind: 'voidArrival' as const, arrival },
+                    },
+                  ]),
             ],
           },
     blocks: [
@@ -122,12 +177,17 @@ export function transferPage(
             },
           ]),
       {
-        ...linesBlock(row, prices?.query.status === 'ready' ? prices.query.data : [], setsPrices),
+        ...linesBlock(
+          row,
+          stores,
+          prices?.query.status === 'ready' ? prices.query.data : [],
+          setsPrices,
+        ),
         ...(settleQuietly
           ? {
               action: {
                 id: 'settleQuiet',
-                label: ti('inventory.transfer.action.settle'),
+                label: ti(settleLabel),
                 move: { kind: 'settle' },
               },
             }
@@ -148,7 +208,7 @@ export function transferPage(
         kind: 'history',
         id: 'history',
         title: ti('inventory.transfer.detail.history'),
-        events: transferHistory(row),
+        events: transferHistory(row, stores),
         beside: true,
       },
     ],
@@ -170,6 +230,7 @@ export function transferPage(
 /** Each part; for whoever sees harga kirim, what the store pays for it and for all of them. */
 function linesBlock(
   row: TransferDetailRow,
+  stores: readonly StoreChoice[],
   prices: readonly ShippingPriceRow[],
   setsPrices: boolean,
 ): RecordBlock<TransferMove> {
@@ -185,6 +246,7 @@ function linesBlock(
       lineRow(
         row,
         line,
+        stores,
         prices.find((price) => price.itemId === line.itemId),
         setsPrices,
       ),
@@ -207,6 +269,7 @@ function linesBlock(
 function lineRow(
   row: TransferDetailRow,
   line: TransferLineState,
+  stores: readonly StoreChoice[],
   price: ShippingPriceRow | undefined,
   setsPrices: boolean,
 ): RecordRow<TransferMove> {
@@ -214,7 +277,10 @@ function lineRow(
   return {
     id: `line.${line.itemId}`,
     title: line.name,
-    detail: [lineProgress(line), ...(costs === null ? [] : [costs.value, costs.source])].join('\n'),
+    detail: [
+      lineProgress(line, row, stores),
+      ...(costs === null ? [] : [costs.value, costs.source]),
+    ].join('\n'),
     warning: lineStatus(line, row.stage),
     amount: price == null || price.price === null ? null : price.price * price.qty,
     ...(price !== undefined && canPriceLine(price, row, { sets: setsPrices })

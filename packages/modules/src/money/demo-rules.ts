@@ -4,14 +4,15 @@
  * function is that function here too. `test/demo-money-twin.test.ts` does the same steps in the
  * made-up store and in the real module and fails where one refuses and the other does not.
  */
-import type { RuleRefusal } from '@bolusi/core';
+import { DomainError, type RuleRefusal } from '@bolusi/core';
 
-import { storeDayOf, type MediaRef } from '@bolusi/schemas';
+import { storeDayBounds, storeDayOf, type MediaRef } from '@bolusi/schemas';
 
 import { FEE_KINDS, feeStartDays } from './bank-fees.js';
 import type { BookEntryRow } from './book-entries.js';
-import { isBankMove } from './bank-moves.js';
+import { isBankMove, OWNER_MONEY_KIND } from './bank-moves.js';
 import { bookAccountOf } from './books.js';
+import { isLateDay, recordTimes } from './late.js';
 import { categoryListProblems, type MoneyCategory } from './categories.js';
 import {
   CASH_ACCOUNT,
@@ -20,6 +21,8 @@ import {
   DEPOSIT_DOCUMENT_KIND,
   DEPOSIT_SETTLING_KINDS,
   DRAWER_KIND,
+  goesThroughAccount,
+  handedToOwner,
   hasCategory,
   isCashOut,
   MONEY_PERMISSION,
@@ -37,6 +40,7 @@ import { demoLockedSettlements, demoSettlementCovers } from './demo-cards.js';
 import type { MoneyDocument } from './documents.js';
 import type { PayoutKind } from './payouts.js';
 import { dayStart, seesExpected } from './kas.js';
+import { methodNamed } from './queries.js';
 import type {
   CashCountRow,
   CashDrawer,
@@ -45,6 +49,7 @@ import type {
   MoneyEntryRow,
   PaymentAccountRow,
 } from './queries.js';
+import { startsInTime, type CostMonths } from './cost-months.js';
 import { recurringMonthStepRefusal, type RecurringMonthStage } from './recurring-machine.js';
 import {
   accountVisibleTo,
@@ -167,11 +172,12 @@ export function demoCashedOutToday(book: DemoBook, drawer: string): number {
   return book.entries
     .filter(
       (e) =>
-        e.kind === 'cash_moved' &&
-        isCashOut(e.subKind ?? '') &&
+        ((e.kind === 'cash_moved' &&
+          isCashOut(e.subKind ?? '') &&
+          (e.drawer ?? CASH_ACCOUNT) === drawer) ||
+          ((e.kind as string) === OWNER_MONEY_KIND.withdrawal && e.account === drawer)) &&
         e.voidedBy === null &&
         e.createdBy === book.actor() &&
-        (e.drawer ?? CASH_ACCOUNT) === drawer &&
         e.createdAt >= dayStart(book.now),
     )
     .reduce((sum, e) => sum + e.amount, 0);
@@ -187,7 +193,7 @@ function moveCash(book: DemoBook, input: Input): void {
   if (
     movesOut(kind) &&
     seesExpected(book.holds, book.limitOf) &&
-    (drawer || !hasCategory(kind)) &&
+    (drawer || !goesThroughAccount(kind)) &&
     amount > book.drawer(from).expected
   ) {
     throw MONEY_REFUSALS.refuseOnDevice('moveAboveDrawer', { code: 'VALIDATION_FAILED' });
@@ -195,12 +201,17 @@ function moveCash(book: DemoBook, input: Input): void {
   if (typeof entryId === 'string' && book.entries.some((e) => e.id === entryId)) {
     throw refuse('alreadyRecorded');
   }
-  if (hasCategory(kind) && !drawer) {
+  if (goesThroughAccount(kind) && !drawer) {
     if (kindOf(book, from) !== 'transfer') throw refuse('accountNotUsable');
     if (!book.holds(MONEY_PERMISSION.recordAccountMoney)) throw refuse('accountMoneyNotAllowed');
+    requireLateDay(book, input['on']);
   } else {
+    if (input['on'] != null || input['bankLine'] != null) throw refuse('lateDrawer');
     requireDrawer(book, from);
   }
+  const months = input['months'] as CostMonths | null | undefined;
+  const paidAt = recordTimes(book.now, input['on'] as string | null | undefined).createdAt;
+  if (months != null && !startsInTime(months.from, paidAt)) throw refuse('costMonths');
   if (kind === 'income' && !book.holds(MONEY_PERMISSION.recordIncome)) {
     throw refuse('incomeNotAllowed');
   }
@@ -221,14 +232,16 @@ function moveCash(book: DemoBook, input: Input): void {
   }
   if (kind === 'expense') {
     const receipt = (input['receipt'] as MoneyEntryRow['receipt'] | undefined) ?? null;
-    if (receipt === null) throw refuse('receiptRequired');
-    const used = book.entries.some(
-      (e) =>
-        e.subKind === 'expense' &&
-        e.voidedBy === null &&
-        e.receipt !== null &&
-        (e.receipt.mediaId === receipt.mediaId || e.receipt.sha256 === receipt.sha256),
-    );
+    if (receipt === null && input['bankLine'] == null) throw refuse('receiptRequired');
+    const used =
+      receipt !== null &&
+      book.entries.some(
+        (e) =>
+          e.subKind === 'expense' &&
+          e.voidedBy === null &&
+          e.receipt !== null &&
+          (e.receipt.mediaId === receipt.mediaId || e.receipt.sha256 === receipt.sha256),
+      );
     if (used) throw refuse('receiptUsed');
   }
   if (kind === 'deposit') {
@@ -459,6 +472,41 @@ export function demoTakenOff(
   document: Pick<MoneyDocument, 'kind' | 'id'>,
   change: TakenOffChange,
 ): number {
+  // Its goods' value moved between these documents by swaps ("Tukar barang").
+  const swaps = book.entries.filter(
+    (e) =>
+      e.kind === 'charge_reduced' &&
+      e.documentId !== null &&
+      book.documentMoney(e.relatedEntryId ?? '') !== null,
+  );
+  const linked = new Set([document.id]);
+  for (let size = 0; size < linked.size;) {
+    size = linked.size;
+    for (const { documentId, relatedEntryId } of swaps) {
+      if (!linked.has(documentId!) && !linked.has(relatedEntryId!)) continue;
+      linked.add(documentId!);
+      linked.add(relatedEntryId!);
+    }
+  }
+  const carried = swaps
+    .filter((e) => linked.has(e.documentId!))
+    .reduce(
+      (sum, e) => sum + Math.min(e.amount, book.documentMoney(e.relatedEntryId!)?.charged ?? 0),
+      0,
+    );
+  linked.delete(document.id);
+  return [...linked].reduce(
+    (sum, id) => sum + takenOffAlone(book, { kind: document.kind, id }, {}),
+    takenOffAlone(book, document, change) - carried,
+  );
+}
+
+/** `demoTakenOff` for the one document, whatever it was swapped with. */
+function takenOffAlone(
+  book: DemoBook,
+  document: Pick<MoneyDocument, 'kind' | 'id'>,
+  change: TakenOffChange,
+): number {
   const { reduced = 0, refund, voiding } = change;
   const mine = book.entries.filter((e) => e.documentId === document.id);
   const live = mine.filter((e) => e.voidedBy === null);
@@ -480,8 +528,19 @@ export function demoTakenOff(
     if (e.kind === 'refund_paid') move(e.account, -e.amount);
   }
   for (const out of [refund, voiding]) if (out !== undefined) move(out.account, -out.amount);
-  const overdrawn = [...net.values()].reduce((sum, left) => sum + Math.max(0, -left), 0);
-  const refunds = total('refund_paid') + (refund?.amount ?? 0);
+  // Goods brought back that paid for it have no account of their own: their worth goes back as cash,
+  // unless a later swap moved it on.
+  const swapped = live
+    .filter((e) => e.account === SYSTEM_ACCOUNT.exchangedSale)
+    .reduce((sum, e) => sum + (e.kind === 'payment_received' ? e.amount : -e.amount), 0);
+  const short = [...net.values()].reduce((sum, left) => sum + Math.max(0, -left), 0);
+  const overdrawn = Math.max(0, short - Math.max(0, swapped));
+  // A customer keeps one deposit for good, so only what went back out of it that store day counts.
+  const today = document.kind === DEPOSIT_DOCUMENT_KIND ? storeDayBounds(book.now).start : 0;
+  const refunds =
+    live
+      .filter((e) => e.kind === 'refund_paid' && e.createdAt >= today)
+      .reduce((sum, e) => sum + e.amount, 0) + (refund?.amount ?? 0);
   return (
     total('charge_reduced') +
     reduced +
@@ -610,6 +669,8 @@ function refundMoney(book: DemoBook, input: Input): void {
   const account = String(input['account']);
   const amount = Number(input['amount']);
   const money = book.documentMoney(document.id);
+  // Only a swap moves the worth of goods brought back, on to the goods taken instead.
+  if (account === SYSTEM_ACCOUNT.exchangedSale) throw refuse('notExchanged');
   // An account it was paid through gives it back, even one no longer shared with this store.
   const paidThrough = book.entries.some(
     (e) =>
@@ -659,7 +720,25 @@ function refundMoney(book: DemoBook, input: Input): void {
   );
 }
 
+/** An owner's answer to cash handed to them, as the rule judges it. */
+function answerHandover(book: DemoBook, entry: DemoEntry, outcome: unknown): void {
+  if (!book.isOwner(book.actor())) {
+    throw MONEY_REFUSALS.refuse('depositOwnersOnly', { code: 'PERMISSION_DENIED' });
+  }
+  if (entry.voidedBy !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
+  if (entry.drawer !== null && kindOf(book, entry.drawer, true) !== DRAWER_KIND) {
+    throw MONEY_REFUSALS.refuse('notCheckable');
+  }
+  if (entry.createdBy === book.actor()) throw refuse('ownEntry');
+  if (entry.checkedOutcome === outcome) throw MONEY_REFUSALS.refuse('alreadyChecked');
+  if (settledDeposits(book).has(entry.id)) {
+    throw MONEY_REFUSALS.refuse('depositSettled', { code: 'INVALID_TRANSITION' });
+  }
+}
+
 function checkPayment(book: DemoBook, input: Input): void {
+  const handed = book.entries.find((e) => e.id === input['entryId'] && handedToOwner(e));
+  if (handed !== undefined) return answerHandover(book, handed, input['outcome']);
   const entry = book.entries.find((e) => e.id === input['entryId'] && statementChecked(e));
   if (entry === undefined) throw refuse('paymentNotFound');
   if (entry.voidedBy !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
@@ -734,13 +813,20 @@ function recordBookEntry(book: DemoBook, input: Input): void {
   if (paymentAccountIdOf(account) !== null && kindOf(book, account) !== 'transfer') {
     throw refuse('accountNotUsable');
   }
+  requireLateDay(book, typed['on']);
   const standing = book.books.filter((row) => row.voidedAt === null);
   if (typed['kind'] === 'loan_paid') {
     const loanId = String(typed['loanId']);
-    if (!standing.some((row) => row.id === loanId && row.kind === 'loan_received')) {
-      throw refuse('loanNotFound');
-    }
+    const taken = requireLoan(book, loanId);
+    if (typed['on'] != null && String(typed['on']) < taken) throw refuse('beforeLoan');
     if (Number(typed['amount']) > book.owedOn(loanId)) throw refuse('aboveLoan');
+  }
+  const taxMonth = typed['taxMonth'];
+  if (taxMonth !== undefined) {
+    if (String(taxMonth) > storeDayOf(book.now).slice(0, 7)) throw refuse('taxMonthAhead');
+    if (standing.some((row) => row.taxMonth === taxMonth)) {
+      throw MONEY_REFUSALS.refuse('taxPaid', { code: 'INVALID_TRANSITION' });
+    }
   }
   if (
     typed['kind'] === 'opening_balance' &&
@@ -748,6 +834,18 @@ function recordBookEntry(book: DemoBook, input: Input): void {
   ) {
     throw MONEY_REFUSALS.refuse('openingRecorded', { code: 'INVALID_TRANSITION' });
   }
+}
+
+function requireLateDay(book: DemoBook, on: unknown): void {
+  if (on != null && !isLateDay(String(on), storeDayOf(book.now))) throw refuse('lateDay');
+}
+
+function requireLoan(book: DemoBook, loanId: string): string {
+  const loan = book.books.find((row) => row.id === loanId);
+  if (loan === undefined || loan.kind !== 'loan_received' || loan.voidedAt !== null) {
+    throw refuse('loanNotFound');
+  }
+  return storeDayOf(loan.createdAt);
 }
 
 function voidBookEntry(book: DemoBook, input: Input): void {
@@ -765,11 +863,12 @@ function voidBookEntry(book: DemoBook, input: Input): void {
 function moveBankMoney(book: DemoBook, input: Input): void {
   const from = String(input['from']);
   const to = String(input['to']);
-  const source = kindOf(book, from);
+  const source = kindOf(book, from, true);
   if (source === null || source === DRAWER_KIND) throw refuse('accountNotUsable');
   if (book.drawers.some((row) => row.ref === to)) return requireDrawer(book, to);
   if (kindOf(book, to) !== 'transfer') throw refuse('accountNotUsable');
   if (from === to) throw refuse('sameAccount');
+  requireLateDay(book, input['on']);
 }
 
 function voidBankMove(book: DemoBook, input: Input): void {
@@ -797,6 +896,18 @@ function saveAccount(book: DemoBook, input: Input, central: boolean): void {
   const saved = book.accounts.find((row) => row.id === input['accountId']);
   if (saved !== undefined && saved.central !== central) throw refuse('notThisStore');
   if (saved !== undefined && saved.kind !== input['kind']) throw refuse('accountKindChanged');
+  if (input['bank'] != null && input['kind'] !== 'transfer') throw refuse('accountNotUsable');
+  if (input['active'] === false) return;
+  if (
+    methodNamed(book.accounts, {
+      id: saved?.id,
+      name: String(input['name']),
+      central,
+      storeIds: (input['storeIds'] as string[] | undefined) ?? [],
+    }) !== undefined
+  ) {
+    throw new DomainError('VALIDATION_FAILED', { field: 'name', issue: 'already in use' });
+  }
 }
 
 function setFee(book: DemoBook, input: Input, central: boolean): void {
@@ -837,6 +948,9 @@ export function judgeMoney(book: DemoBook, name: string, input: Input): void {
       return adjustCash(book, input);
     case 'receivePayments':
       return receivePayments(book, input);
+    case 'receiveDebts':
+      for (const receipt of input['receipts'] as readonly Input[]) receivePayments(book, receipt);
+      return;
     case 'voidPayment':
       return voidEntry(book, input, 'payment_received', 'paymentNotFound');
     case 'voidCashMove':
@@ -853,12 +967,20 @@ export function judgeMoney(book: DemoBook, name: string, input: Input): void {
       return voidCardSettlement(book, input);
     case 'checkPayment':
       return checkPayment(book, input);
+    case 'checkPayments':
+      for (const entryId of input['entryIds'] as readonly string[]) {
+        checkPayment(book, { entryId, outcome: input['outcome'] });
+      }
+      return;
     case 'moveBankMoney':
       return moveBankMoney(book, input);
     case 'voidBankMove':
       return voidBankMove(book, input);
     case 'recordBookEntry':
       return recordBookEntry(book, input);
+    case 'setLoanDue':
+      requireLoan(book, String(input['loanId']));
+      return;
     case 'voidBookEntry':
       return voidBookEntry(book, input);
     case 'saveCategory':

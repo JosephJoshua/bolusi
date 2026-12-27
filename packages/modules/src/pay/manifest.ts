@@ -27,6 +27,8 @@ import {
   attendanceTodayQuery,
   clocksByIdQuery,
   schedulesQuery,
+  leaveUntilQuery,
+  personClocksQuery,
   unclosedDayQuery,
 } from './attendance-queries.js';
 import {
@@ -91,6 +93,8 @@ import {
   openingKasbonsQuery,
   kasbonQuery,
   advancesByIdQuery,
+  kasbonPeopleQuery,
+  paidPeopleQuery,
   extrasByIdQuery,
   repaymentsByIdQuery,
   payoutsByIdQuery,
@@ -282,6 +286,8 @@ export const payModuleManifest = {
     kasbonBalances: kasbonBalancesQuery,
     openingKasbons: openingKasbonsQuery,
     advancesById: advancesByIdQuery,
+    kasbonPeople: kasbonPeopleQuery,
+    paidPeople: paidPeopleQuery,
     extrasById: extrasByIdQuery,
     repaymentsById: repaymentsByIdQuery,
     payoutsById: payoutsByIdQuery,
@@ -292,7 +298,9 @@ export const payModuleManifest = {
     attendance: attendanceQuery,
     clocksById: clocksByIdQuery,
     schedules: schedulesQuery,
+    personClocks: personClocksQuery,
     unclosedDay: unclosedDayQuery,
+    leaveUntil: leaveUntilQuery,
   },
 } as const satisfies ModuleManifest<PayDatabase>;
 

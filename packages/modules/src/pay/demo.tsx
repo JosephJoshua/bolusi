@@ -3,11 +3,12 @@
  * demo beside its ledger. Uses the module's own pure pieces (the payout figures, the commission on
  * a profit) and mirrors the rules closely enough that a reviewer sees the same flow and refusals.
  */
+import type { StaffAway } from '@bolusi/schemas';
 import { storeClock, storeDayOf, storeTime } from '@bolusi/schemas';
 import { DomainError } from '@bolusi/core';
 
 import { demoClock, type DemoClock } from '../shared/demo-clock.js';
-import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
+import { MONEY_PERMISSION, movesNoStoreMoney, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { DemoMoneyLedger } from '../money/demo.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
 import type { DocumentSettlement } from '../money/settlements.js';
@@ -15,12 +16,14 @@ import {
   BPJS_DEFAULT_RATES,
   BPJS_PROGRAMMES,
   bpjsFigures,
+  NO_BPJS,
   type BpjsFigures,
   type BpjsProgramme,
   type BpjsRates,
   type BpjsTerms,
 } from './bpjs.js';
 import type { AttendanceKind } from './attendance.js';
+import type { ShiftClock } from './shifts.js';
 import type { StoreHoursRecord } from '../repair/store-hours.js';
 import { demoAttendance } from './attendance-demo.js';
 import { payoutFigures, type PayoutFigures } from './commands.js';
@@ -59,7 +62,8 @@ import type {
 } from './queries.js';
 import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { monthOf } from './queries.js';
-import { payMonthDue, unpaidMonths, type PayHistory } from './payday.js';
+import { NO_MONTH_PAY, type MonthPay } from './bpjs-records.js';
+import { awayAllMonth, monthEnd, payMonthDue, unpaidMonths, type PayHistory } from './payday.js';
 import { PAY_REFUSALS, payableMonth } from './rules.js';
 import {
   extrasFor,
@@ -96,6 +100,8 @@ export interface DemoPayOptions {
   readonly now: number;
   /** When the made-up store is open. */
   readonly storeHours?: (() => StoreHoursRecord) | undefined;
+  /** Latihan's store, where nobody left a clock out for the person practising to add. */
+  readonly practising?: boolean | undefined;
   /** The made-up store's clock, when other modules' demos share it. */
   readonly clock?: DemoClock | undefined;
   /** Budi, whom the lessons are about, has no kasbon and is not in the store today. */
@@ -125,6 +131,24 @@ export interface DemoPayOptions {
 }
 
 const DAY = 86_400_000;
+
+/**
+ * Servisan handed over and paid before the preview opens: id, number, phone, customer, days ago,
+ * charge and part cost.
+ */
+export const DEMO_PAST_SERVISAN = [
+  // Paid with last month's pay.
+  ['t-198', 'WMN-0198', 'iPhone 13', 'Yulius Asmuruf', 33, 1_500_000, 750_000],
+  ['t-199', 'WMN-0199', 'Samsung Galaxy A54', 'Dorkas Wanma', 30, 800_000, 350_000],
+  ['t-201', 'WMN-0201', 'Samsung Galaxy A55', 'Yohanes Wenda', 9, 450_000, 180_000],
+  ['t-202', 'WMN-0202', 'Oppo A78', 'Maria Rumbiak', 8, 250_000, 90_000],
+  ['t-203', 'WMN-0203', 'Xiaomi Redmi Note 13', 'Petrus Kambu', 8, 350_000, 150_000],
+  ['t-204', 'WMN-0204', 'Vivo Y36', 'Agustina Mandacan', 7, 200_000, 0],
+  ['t-205', 'WMN-0205', 'iPhone 11', 'Fransiskus Yoku', 6, 850_000, 420_000],
+  ['t-206', 'WMN-0206', 'Samsung Galaxy A15', 'Ester Ayomi', 5, 300_000, 110_000],
+  ['t-207', 'WMN-0207', 'Realme C55', 'Daniel Sawaki', 4, 180_000, 60_000],
+  ['t-209', 'WMN-0209', 'Infinix Hot 40', 'Lukas Tabuni', 2, 300_000, null],
+] as const;
 
 /** What the made-up records keep that the module's lists do not show. */
 const HIDDEN = ['userId', 'taxGross', 'taxPension', 'taxMethod', 'extraIds'] as const;
@@ -159,7 +183,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   /** What this person owes on kasbon. */
   owed: (userId: string) => number;
   /** Clocks added for them on the store day of `at`, coming in or going home. */
-  clocksAdded: (userId: string, kind: AttendanceKind, at: number) => number;
+  clocksAdded: (userId: string, kind: AttendanceKind) => readonly number[];
+  clocksOf: (userId: string) => readonly ShiftClock[];
 } {
   const { now, actor, staff, owners, notify, money, settled = false } = options;
   let ids = 0;
@@ -180,12 +205,26 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     ['u-siti', { programmes: [...BPJS_PROGRAMMES], wage: null }],
     ['u-budi', { programmes: ['kesehatan', 'jkk', 'jkm'], wage: null }],
   ]);
-  const bpjsOf = (id: string): BpjsFigures =>
+  const bpjsOf = (id: string, salary: number): BpjsFigures =>
     bpjsFigures(
       bpjs.on ? { on: true, rates: bpjs.rates } : { on: false },
       bpjsTerms.get(id) ?? null,
-      termsOf(id)?.salary ?? 0,
+      salary,
     );
+  /** The salaries a month may be paid at, as `monthPays` reads them. */
+  const awayOf = (id: string): readonly StaffAway[] | undefined =>
+    (options.former ?? []).find((person) => person.id === id)?.away;
+  const paysOf = (id: string, month: string): readonly MonthPay[] => {
+    if (awayAllMonth(awayOf(id), month)) return [NO_MONTH_PAY];
+    const set = terms.get(id) ?? [];
+    const now = set.at(-1);
+    if (now === undefined) return awayOf(id) === undefined ? [] : [NO_MONTH_PAY];
+    const then = set.filter((one) => one.at < monthEnd(month)).at(-1) ?? now;
+    return [...new Set([then.salary, now.salary])].map((salary) => ({
+      salary,
+      bpjs: bpjsOf(id, salary),
+    }));
+  };
   /** PPh 21: off, as every business starts; Siti is married with one child. */
   let taxOn = false;
   const ptkps = new Map<string, PtkpStatus>([['u-siti', 'K/1']]);
@@ -197,7 +236,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           row.voidedAt === null &&
           row.taxGross > 0 &&
           row.month.slice(0, 4) === month.slice(0, 4) &&
-          (through ? row.month <= month : row.month < month),
+          (through || row.month !== month),
       )
       .reduce<TaxYearSoFar>(
         (sum, row) => ({
@@ -436,31 +475,18 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   };
   const paidInFull = (days: number, revenue: number, cost: number | null): DemoPaidWork => {
     const doneAt = now - days * DAY;
-    return { doneAt, settled: { balance: 0, revenue, lastPaidAt: doneAt }, cost };
+    return { doneAt, settled: { balance: 0, revenue, settledAt: doneAt }, cost };
   };
-  /** Servisan handed over and paid before the preview opens: number, charge and part cost. */
-  const handedOver = (
-    [
-      // Paid with last month's pay.
-      ['t-198', 'WMN-0198', 'iPhone 13', 'Yulius Asmuruf', 33, 1_500_000, 750_000],
-      ['t-199', 'WMN-0199', 'Samsung Galaxy A54', 'Dorkas Wanma', 30, 800_000, 350_000],
-      ['t-201', 'WMN-0201', 'Samsung Galaxy A55', 'Yohanes Wenda', 9, 450_000, 180_000],
-      ['t-202', 'WMN-0202', 'Oppo A78', 'Maria Rumbiak', 8, 250_000, 90_000],
-      ['t-203', 'WMN-0203', 'Xiaomi Redmi Note 13', 'Petrus Kambu', 8, 350_000, 150_000],
-      ['t-204', 'WMN-0204', 'Vivo Y36', 'Agustina Mandacan', 7, 200_000, 0],
-      ['t-205', 'WMN-0205', 'iPhone 11', 'Fransiskus Yoku', 6, 850_000, 420_000],
-      ['t-206', 'WMN-0206', 'Samsung Galaxy A15', 'Ester Ayomi', 5, 300_000, 110_000],
-      ['t-207', 'WMN-0207', 'Realme C55', 'Daniel Sawaki', 4, 180_000, 60_000],
-      ['t-209', 'WMN-0209', 'Infinix Hot 40', 'Lukas Tabuni', 2, 300_000, null],
-    ] as const
-  ).map(([ticketId, ticketNumber, device, customer, days, revenue, cost]): DemoServisanWork => ({
-    ticketId,
-    ticketNumber,
-    device,
-    customer,
-    technicianId: 'u-budi',
-    ...paidInFull(days, revenue, cost),
-  }));
+  const handedOver = DEMO_PAST_SERVISAN.map(
+    ([ticketId, ticketNumber, device, customer, days, revenue, cost]): DemoServisanWork => ({
+      ticketId,
+      ticketNumber,
+      device,
+      customer,
+      technicianId: 'u-budi',
+      ...paidInFull(days, revenue, cost),
+    }),
+  );
   /** Sales rung up and paid for before it opens, by whoever sold them. */
   const soldPaid = (
     [
@@ -552,6 +578,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     const first = (terms.get(id) ?? [])[0];
     return {
       since: first === undefined ? null : storeDayOf(first.at),
+      away: awayOf(id),
+      owed: awayOf(id) !== undefined && commission(id).owed > 0,
       paid: payouts
         .filter((row) => row.userId === id && row.voidedAt === null)
         .map((row) => ({ month: row.month, paidOn: storeDayOf(row.createdAt) })),
@@ -569,7 +597,19 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       terms: own,
       percent: percentOf(id),
       storePercent: storeRate(),
-      commission: commission(id),
+      commission: {
+        ...commission(id),
+        before:
+          commission(id).owed -
+          [
+            ...[...earned(id), ...sold(id)]
+              .filter((row) => row.earnedAt > since)
+              .map((row) => row.commission ?? 0),
+            ...adjustments
+              .filter((row) => row.userId === id && row.createdAt > since)
+              .map((row) => row.amount),
+          ].reduce((sum, amount) => sum + amount, 0),
+      },
       servisan: earned(id)
         .filter((row) => row.earnedAt > since || row.commission === null)
         .reverse(),
@@ -585,7 +625,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       ...(can(PAY_PERMISSION.advances) ? { kasbon: kasbon(id) } : {}),
       bpjsOn: bpjs.on,
       bpjsTerms: bpjsTerms.get(id) ?? null,
-      bpjs: paidBpjs(id, month) ?? bpjsOf(id),
+      pays: paysOf(id, month),
+      bpjs: paidBpjs(id, month) ?? paysOf(id, month)[0]?.bpjs ?? NO_BPJS,
       taxOn,
       ptkp: ptkps.get(id) ?? null,
       tax: taxOf(id, month),
@@ -599,7 +640,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         .filter((open) => open !== month)
         .map((open) => ({
           month: open,
-          bpjs: bpjsOf(id),
+          pays: paysOf(id, open),
+          bpjs: paysOf(id, open)[0]?.bpjs ?? NO_BPJS,
           tax: taxOf(id, open),
           extras: extrasOf(id, open),
         })),
@@ -650,6 +692,9 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     requireOther(id);
     if (!worksHere(id)) throw PAY_REFUSALS.refuse('notStaff', { code: 'VALIDATION_FAILED' });
   };
+  const requireNotOwner = (id: string): void => {
+    if (owners.includes(id)) throw PAY_REFUSALS.refuse('owners', { code: 'VALIDATION_FAILED' });
+  };
   /** Someone paid here, or gone from it with pay records here. */
   const requirePayee = (id: string): void => {
     requireOther(id);
@@ -683,8 +728,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     return done({ extraId: id });
   };
   /** Kasbon and salaries from the owner's own money, or owed from before Bolusi, are the owners'. */
-  const isOwn = (account: string): boolean =>
-    account === SYSTEM_ACCOUNT.ownerCapital || account === SYSTEM_ACCOUNT.openingBalance;
+  const isOwn = (account: string): boolean => movesNoStoreMoney(account);
   const requireOwn = (account: string): void => {
     if (!isOwn(account) || can(MONEY_PERMISSION.recordAccountMoney)) return;
     throw MONEY_REFUSALS.refuse('payoutNotAllowed', { code: 'PERMISSION_DENIED' });
@@ -723,6 +767,13 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     ];
     return times.length === 0 ? null : Math.max(...times);
   };
+  const peopleOf = (
+    rows: readonly { readonly id: string; readonly userId: string }[],
+    ids: unknown,
+  ) =>
+    rows
+      .filter((row) => (ids as readonly string[]).includes(row.id))
+      .map((row) => ({ id: row.id, userId: row.userId, name: nameOf(row.userId) }));
   const nameOf = (id: string): string | null =>
     [...staff, ...(options.former ?? [])].find((person) => person.id === id)?.name ?? null;
 
@@ -733,6 +784,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     storeHours: options.storeHours,
     worksHere,
     nameOf,
+    practising: options.practising,
     notInYet: settled ? ['u-siti', 'u-yosua', 'u-budi'] : undefined,
   });
 
@@ -756,7 +808,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           month,
           paidThisMonth: paidFigures(id, month) !== null,
           paid: paidFigures(id, month),
-          bpjs: paidBpjs(id, month) ?? bpjsOf(id),
+          salary: paysOf(id, month)[0]?.salary ?? null,
+          bpjs: paidBpjs(id, month) ?? paysOf(id, month)[0]?.bpjs ?? NO_BPJS,
           tax: taxOf(id, month),
           extras: paidFigures(id, month) === null ? extrasOf(id, month) : NO_EXTRAS,
           thrSet: thrTerms.has(id),
@@ -801,6 +854,14 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           return due?.remind === true ? [{ userId: id, name: nameOf(id), ...due }] : [];
         })
         .sort((a, b) => a.deadline.localeCompare(b.deadline));
+    },
+    kasbonPeople: (input) => {
+      require(PAY_PERMISSION.advances);
+      return peopleOf([...advances, ...repayments], input['ids']);
+    },
+    paidPeople: (input) => {
+      require(PAY_PERMISSION.read);
+      return peopleOf([...payouts, ...extras], input['ids']);
     },
     extrasById: (input) => {
       require(PAY_PERMISSION.read);
@@ -961,6 +1022,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         throw MONEY_REFUSALS.refuse('overLimit', { code: 'PERMISSION_DENIED' });
       }
       requireStaff(userId(input));
+      requireNotOwner(userId(input));
       if (
         account === SYSTEM_ACCOUNT.openingBalance &&
         advances.some(
@@ -997,7 +1059,9 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       require(PAY_PERMISSION.advances);
       // Its money is an owner's to settle, as checking the statement is.
       require(MONEY_PERMISSION.checkPayments);
-      requireStaff(userId(input));
+      // Whoever took it owes it, also once gone: the money's own record below checks it is theirs.
+      requireOther(userId(input));
+      requireNotOwner(userId(input));
       const id = newId('kb');
       const amount = Number(input['amount']);
       const account = String(input['account']);
@@ -1117,12 +1181,13 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       ) {
         throw PAY_REFUSALS.refuse('monthPaid', { code: 'VALIDATION_FAILED' });
       }
-      const set = termsOf(id)?.salary ?? 0;
+      const pays = paysOf(id, month);
+      const salaries = pays.map((one) => one.salary);
       const salary = Number(input['salary']);
-      if (salary > set) {
+      if (salary > Math.max(0, ...salaries)) {
         throw PAY_REFUSALS.refuse('salaryAboveTerms', { code: 'VALIDATION_FAILED' });
       }
-      if (salary < set && String(input['note'] ?? '').trim() === '') {
+      if (salary < Math.min(...salaries) && String(input['note'] ?? '').trim() === '') {
         throw PAY_REFUSALS.refuse('salaryBelowTermsNote', { code: 'VALIDATION_FAILED' });
       }
       const taken = extrasOf(id, month);
@@ -1131,7 +1196,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         owed: statement(id, at).commission.owed,
         deduction: Number(input['deduction']),
         kasbon: kasbon(id).balance,
-        bpjs: bpjsOf(id),
+        bpjs: (pays.find((one) => one.salary === salary) ?? pays[0])?.bpjs ?? NO_BPJS,
         tax: {
           ...taxOf(id, month),
           method: taxMethodOf(month, Boolean(input['leaving'])),
@@ -1336,6 +1401,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     subscribe: options.subscribe,
     owed: (id: string) => kasbon(id).balance,
     clocksAdded: attendance.addedOn,
+    clocksOf: attendance.clocksOf,
   };
   return port as unknown as ReturnType<typeof demoPayRuntime>;
 }

@@ -163,6 +163,7 @@ export function OrderPane({
             start={task.start}
             onClose={close}
             onDone={() => finish('purchasing.done.billRecorded')}
+            onOpenBill={onOpenBill}
           />
         );
       case 'receive':

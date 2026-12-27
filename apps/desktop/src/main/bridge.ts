@@ -14,8 +14,11 @@ export interface PrinterInfo {
   readonly displayName: string;
 }
 
-/** None chosen yet, the chosen one is gone (unplugged, renamed), or Windows refused the job. */
-export type PrintProblem = 'noPrinter' | 'printerMissing' | 'failed';
+/**
+ * None chosen yet, the chosen one is gone (unplugged, renamed), Windows refused the job, or the job
+ * still waits in the Windows queue (printer off, out of paper, slow) and prints once it can.
+ */
+export type PrintProblem = 'noPrinter' | 'printerMissing' | 'failed' | 'waiting';
 
 export type PrintResult =
   { readonly ok: true } | { readonly ok: false; readonly problem: PrintProblem };
@@ -32,6 +35,8 @@ export interface PrinterSettings {
   readonly receiptWidth: 58 | 80;
   /** Cash paid by or given back to a customer opens the drawer wired to the receipt printer. */
   readonly opensDrawer: boolean;
+  /** A sale's receipt prints by itself once it is saved. */
+  readonly receiptPrintsAlone: boolean;
 }
 
 export interface PrintersBridge {
@@ -46,14 +51,25 @@ export interface PrintersBridge {
     html: string,
     paper: { readonly widthMm: number; readonly heightMm: number },
   ): Promise<PrintResult>;
+  /** The same page as a PDF, for the window to save; no printer is needed. */
+  pagePdf(
+    html: string,
+    paper: { readonly widthMm: number; readonly heightMm: number },
+  ): Promise<Uint8Array>;
   chooseLabel(printer: string | null): Promise<void>;
   /** TSPL bytes as one RAW job on the label printer. */
   printLabels(bytes: Uint8Array, jobName: string): Promise<PrintResult>;
   chooseReceipt(printer: string | null): Promise<void>;
   setReceiptWidth(width: 58 | 80): Promise<void>;
   setOpensDrawer(on: boolean): Promise<void>;
+  setReceiptPrintsAlone(on: boolean): Promise<void>;
   /** ESC/POS bytes as one RAW job on the receipt printer. */
   printReceipt(bytes: Uint8Array, jobName: string): Promise<PrintResult>;
+  /**
+   * The cash drawer's pulse on the receipt printer. One the printer does not take at once is taken
+   * off the queue, so the drawer never opens by itself later.
+   */
+  pulseDrawer(bytes: Uint8Array, jobName: string): Promise<PrintResult>;
 }
 
 export type UpdateState =
@@ -61,12 +77,17 @@ export type UpdateState =
   | { readonly kind: 'downloading' }
   | { readonly kind: 'ready'; readonly version: string };
 
+/** What asking for a new version found: none, one on its way or on disk, or no answer. */
+export type UpdateCheck = 'none' | 'found' | 'failed';
+
 export interface UpdatesBridge {
   /** The installed version, as Settings shows it. */
   version(): Promise<string>;
   state(): Promise<UpdateState>;
   /** Calls back on every change; returns the unsubscribe. */
   onChange(listener: (state: UpdateState) => void): () => void;
+  /** Ask for a new version now; one that is there downloads by itself. */
+  check(): Promise<UpdateCheck>;
   /** Restart into the downloaded version. */
   install(): Promise<void>;
   /** A dialog is open on the counter, so a quiet-time update must wait. */
@@ -108,6 +129,19 @@ export interface MediaBridge {
   choose(kind: 'camera' | 'microphone', choice: MediaInputChoice | null): Promise<void>;
 }
 
+/** What became of a sent file handed to this PC. */
+export type SentFileOutcome = 'opened' | 'saved' | 'cancelled' | 'noApp' | 'failed';
+
+/** A file sent in the chat, handed to the program that opens it or to a place the person picks. */
+export interface SentFilesBridge {
+  /** Opens a copy in the PC's own program for its kind. */
+  open(name: string, bytes: Uint8Array): Promise<SentFileOutcome>;
+  /** Asks where to save it, in Windows' own window. */
+  saveAs(name: string, bytes: Uint8Array): Promise<SentFileOutcome>;
+  /** The person locked or left: the opened copies are deleted. */
+  clear(): Promise<void>;
+}
+
 export interface DesktopBridge {
   readonly printers: PrintersBridge;
   readonly media: MediaBridge;
@@ -115,6 +149,8 @@ export interface DesktopBridge {
   readonly window: WindowBridge;
   readonly startup: StartupBridge;
   readonly core: CoreBridge;
+  /** The web app has none: a browser downloads. */
+  readonly sentFiles?: SentFilesBridge;
   /** A browser's notifications: the web app gives its window this; the PC app has none. */
   readonly browserPush?: BrowserPushBridge;
 }

@@ -12,7 +12,15 @@ import {
   type ChangePinPhase,
 } from '@bolusi/device/models/pin/change-pin.model';
 import { newPinPadKey } from '@bolusi/device/models/pin/new-pin';
-import { Avatar, Button, Card, Dialog, PinPad, SettingsPanel } from '@bolusi/ui-web';
+import {
+  Avatar,
+  Button,
+  Card,
+  Dialog,
+  ForgottenWhenHidden,
+  PinPad,
+  SettingsPanel,
+} from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import { CircleCheck, KeyRound, Lock } from 'lucide-react';
 import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
@@ -60,7 +68,6 @@ export function AccountPanel({
                 <p className="text-body font-semibold text-text">
                   {t('auth.pc.settings.pinTitle')}
                 </p>
-                <p className="text-small text-text-muted">{t('auth.pc.settings.pinSummary')}</p>
               </div>
             </div>
             <Button
@@ -81,7 +88,6 @@ export function AccountPanel({
               </span>
               <div className="flex min-w-0 flex-col">
                 <p className="text-body font-semibold text-text">{t('auth.password.cardTitle')}</p>
-                <p className="text-small text-text-muted">{t('auth.password.summary')}</p>
               </div>
             </div>
             <Button
@@ -93,13 +99,21 @@ export function AccountPanel({
         </Card>
       )}
       {changingPassword && changePassword !== undefined ? (
-        <ChangePasswordDialog
-          onChange={changePassword}
-          onClose={() => setChangingPassword(false)}
-        />
+        <ForgottenWhenHidden>
+          <ChangePasswordDialog
+            onChange={changePassword}
+            onClose={() => setChangingPassword(false)}
+          />
+        </ForgottenWhenHidden>
       ) : null}
       {changing && changePin !== undefined ? (
-        <ChangePinDialog person={person} changePin={changePin} onClose={() => setChanging(false)} />
+        <ForgottenWhenHidden>
+          <ChangePinDialog
+            person={person}
+            changePin={changePin}
+            onClose={() => setChanging(false)}
+          />
+        </ForgottenWhenHidden>
       ) : null}
     </SettingsPanel>
   );
@@ -138,7 +152,7 @@ function ChangePinDialog({
   const done = phase.kind === 'done';
   const submitting = phase.kind === 'submitting';
   const prompt = changePromptKey(phase);
-  const feedback = changeFeedbackKey(phase);
+  const feedback = changeFeedbackKey(phase, person.roleKeys);
   const padState = submitting ? 'busy' : changePadState(phase);
   return (
     <Dialog
@@ -168,7 +182,6 @@ function ChangePinDialog({
         >
           <CircleCheck size={40} strokeWidth={1.5} aria-hidden className="text-success" />
           <p className="text-heading font-semibold text-text">{t('auth.pin.change.done')}</p>
-          <p className="text-body text-text-muted">{t('auth.pin.change.doneBody')}</p>
         </div>
       ) : (
         <PinSteps
@@ -227,6 +240,17 @@ export function PinSteps({
       <p className="text-heading font-semibold text-text" data-testid={`${testId}.prompt`}>
         {prompt}
       </p>
+      {/* The line keeps its height, so the pad does not jump as messages come and go. */}
+      <p
+        role={danger ? 'alert' : undefined}
+        data-testid={`${testId}.message`}
+        className={clsx(
+          'min-h-[22px] text-center text-body',
+          danger ? 'text-danger' : 'text-text-muted',
+        )}
+      >
+        {message ?? ''}
+      </p>
       <PinPad
         key={key}
         state={padState}
@@ -235,17 +259,6 @@ export function PinSteps({
         deleteLabel={t('core.action.delete')}
         testId={`${testId}.pad`}
       />
-      {/* The line keeps its height, so the pad does not jump as messages come and go. */}
-      <p
-        role={danger ? 'alert' : undefined}
-        data-testid={`${testId}.message`}
-        className={clsx(
-          'min-h-[44px] text-center text-body',
-          danger ? 'text-danger' : 'text-text-muted',
-        )}
-      >
-        {message ?? ''}
-      </p>
     </div>
   );
 }

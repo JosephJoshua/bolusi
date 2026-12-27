@@ -8,20 +8,25 @@ import { useMemo, useState } from 'react';
 import { depositDocument } from '../../money/constants.js';
 import { RefundDialog } from '../../money/desktop/KasDialogs.js';
 import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
+import type { MoneyDone } from '../../money/receive-debt.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { useCustomerMoneyRuntime } from '../customer-owed.js';
-import { useDepositTake } from '../customer-deposit.js';
+import {
+  downPaymentLine,
+  useDepositTake,
+  type DepositTaken,
+  type DownPaymentFor,
+} from '../customer-deposit.js';
 import { tsales } from '../i18n.js';
 import { KtpDialog, KtpLine } from './CustomerKtp.js';
+import { ProofDialog } from './ProofDialog.js';
 
 interface DepositDialogProps {
   readonly customer: { readonly id: string; readonly name: string };
-  /** What is left of their deposit. */
-  readonly left: number;
+  /** "Terima DP": the penawaran the money is left for. */
+  readonly quote?: DownPaymentFor | undefined;
   readonly onClose: () => void;
-  /** With the amount taken or given back, for the done note. */
-  readonly onDone: (amount: number) => void;
 }
 
 const testId = 'sales.desk.deposit';
@@ -46,10 +51,23 @@ export function DepositDialog({
   );
 }
 
-function TakeDialog({ customer, onClose, onDone }: DepositDialogProps): React.JSX.Element {
-  const form = useDepositTake(customer.id, onDone);
+function TakeDialog({ customer, quote, onClose }: DepositDialogProps): React.JSX.Element {
+  const [taken, setTaken] = useState<DepositTaken | null>(null);
+  const form = useDepositTake(customer.id, setTaken, quote);
   // In place of the deposit being filled in, which is there again after it.
   const [readingKtp, setReadingKtp] = useState(false);
+  if (taken !== null) {
+    return (
+      <ProofDialog
+        kind={quote === undefined ? 'depositTaken' : 'downPayment'}
+        quote={quote}
+        done={taken}
+        change={taken.change}
+        customerId={customer.id}
+        onClose={onClose}
+      />
+    );
+  }
   if (readingKtp) {
     return (
       <KtpDialog
@@ -61,16 +79,20 @@ function TakeDialog({ customer, onClose, onDone }: DepositDialogProps): React.JS
   }
   return (
     <TaskDialog
-      title={tsales('sales.deposit.title')}
-      description={customer.name}
+      title={tsales(quote === undefined ? 'sales.deposit.title' : 'sales.downPayment.take')}
+      description={
+        quote === undefined ? customer.name : `${customer.name} · ${downPaymentLine(quote)}`
+      }
       runner={form.runner}
       dirty={form.dirty}
       discard={discard()}
       onClose={onClose}
       submitLabel={
         form.amount > 0
-          ? tsales('sales.deposit.save', { amount: formatMoney(form.amount) })
-          : tsales('sales.deposit.saveEmpty')
+          ? tsales(quote === undefined ? 'sales.deposit.save' : 'sales.downPayment.save', {
+              amount: formatMoney(form.amount),
+            })
+          : tsales(quote === undefined ? 'sales.deposit.saveEmpty' : 'sales.downPayment.take')
       }
       submitDisabled={form.input === null}
       hint={form.hint}
@@ -86,6 +108,11 @@ function TakeDialog({ customer, onClose, onDone }: DepositDialogProps): React.JS
         newKey={form.newKey}
         testId={`${testId}.pay`}
       />
+      {form.methodNote === null ? null : (
+        <p className="text-small text-text-muted" data-testid={`${testId}.methodNote`}>
+          {form.methodNote}
+        </p>
+      )}
       <KtpLine
         customerId={customer.id}
         onRead={() => setReadingKtp(true)}
@@ -96,15 +123,23 @@ function TakeDialog({ customer, onClose, onDone }: DepositDialogProps): React.JS
   );
 }
 
-function BackDialog({ customer, onClose, onDone }: DepositDialogProps): React.JSX.Element {
+function BackDialog({ customer, onClose }: DepositDialogProps): React.JSX.Element {
+  const [given, setGiven] = useState<MoneyDone | null>(null);
   const target = useMemo(
     () => ({ document: depositDocument(customer.id), customer: customer.name }),
     [customer.id, customer.name],
   );
+  if (given !== null) {
+    return (
+      <ProofDialog kind="depositBack" done={given} customerId={customer.id} onClose={onClose} />
+    );
+  }
   return (
     <RefundDialog
       target={target}
-      onDone={(amount) => onDone(amount)}
+      onDone={(_amount, entryIds) =>
+        setGiven({ documents: [target.document], entryIds, qr: [], at: Date.now() })
+      }
       onAsked={onClose}
       onClose={onClose}
     />

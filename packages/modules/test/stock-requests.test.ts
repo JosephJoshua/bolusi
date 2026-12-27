@@ -17,7 +17,11 @@ import type {
   StockRequestDetailRow,
   StockRequestRow,
 } from '../src/inventory/transfers/requests.js';
-import { lowStockLines } from '../src/inventory/transfers/request-forms.js';
+import {
+  lowStockLines,
+  requestLineText,
+  requestSize,
+} from '../src/inventory/transfers/request-forms.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 beforeAll(() => {
@@ -29,6 +33,9 @@ const open: RepairHarness[] = [];
 afterEach(async () => {
   for (const h of open.splice(0)) await h.close();
 });
+
+/** A line of facts with ordinary spaces: its figures never break off their unit. */
+const plain = (text: string): string => text.replace(/\u00a0/g, ' ');
 
 /** A Gudang (a) with 10 LCDs, and a store (b) of the same business. */
 async function stores(seed: number) {
@@ -98,6 +105,7 @@ describe('asking another store for parts', () => {
     const requestId = await ask(12);
     // Nothing moved: only asked.
     expect((await list(b))[0]).toMatchObject({ direction: 'out', qty: 12, closedAs: null });
+    expect(plain(requestSize((await list(b))[0]!))).toBe('1 barang · 12 pcs');
     // Perlu dipesan says it is asked for, and filling another request or order leaves it out.
     const requested = async () =>
       (await b.queryInventory('requestedParts', {}, b.storeOwnerId)).rows;
@@ -119,6 +127,17 @@ describe('asking another store for parts', () => {
     expect(await detail(a, requestId)).toMatchObject({ closedAs: 'sent', transferId });
     await toB();
     expect((await list(b))[0]).toMatchObject({ closedAs: 'sent', transferId });
+    // Both stores read how many of those asked were sent; what the shelf holds since says nothing.
+    for (const phone of [a, b]) {
+      expect(plain(requestSize((await list(phone))[0]!))).toBe('1 barang · 10 dari 12 pcs dikirim');
+      const answered = await detail(phone, requestId);
+      expect(answered.lines[0]).toMatchObject({ qty: 12, sentQty: 10 });
+      expect(requestLineText(answered, answered.lines[0]!)).toEqual({
+        qty: '10 dari 12 pcs',
+        meta: null,
+        short: false,
+      });
+    }
     // Answered: no longer waited on (what was sent now counts as on its way).
     expect(await requested()).toEqual([]);
     // Answered once: a second Kiriman for it is refused.
@@ -129,6 +148,83 @@ describe('asking another store for parts', () => {
         a.storeOwnerId,
       ),
     ).rejects.toMatchObject({ refusal: 'inventory.refusal.requestClosed' });
+  });
+
+  test('a Kiriman that answered it is cancelled: both stores wait again, and another may answer', async () => {
+    const { a, b, lcd, ask, list, detail, toA, toB } = await stores(7709);
+    const requestId = await ask(4);
+    await toA();
+    const send = async () =>
+      (
+        (await a.runInventory(
+          'sendTransfer',
+          { toStoreId: b.storeId, note: null, lines: [{ itemId: lcd, qty: 4 }], requestId },
+          a.storeOwnerId,
+        )) as { transferId: string }
+      ).transferId;
+    const wrong = await send();
+    await toB();
+    await a.runInventory(
+      'cancelTransfer',
+      { transferId: wrong, reason: 'Salah barang' },
+      a.storeOwnerId,
+    );
+    await toB();
+    const waiting = { closedAs: null, closedAt: null, closedByName: null, transferId: null };
+    expect(await detail(a, requestId)).toMatchObject(waiting);
+    expect((await list(b))[0]).toMatchObject(waiting);
+    expect((await b.queryInventory('requestedParts', {}, b.storeOwnerId)).rows).toEqual([
+      { itemId: lcd, qty: 4 },
+    ]);
+
+    const transferId = await send();
+    await toB();
+    for (const store of [a, b]) {
+      expect(await detail(store, requestId)).toMatchObject({ closedAs: 'sent', transferId });
+    }
+  });
+
+  test('a cancelled Kiriman the asking store had already counted in leaves the request answered', async () => {
+    const { a, b, lcd, ask, list, toA, toB } = await stores(7711);
+    const requestId = await ask(4);
+    await toA();
+    const { transferId } = (await a.runInventory(
+      'sendTransfer',
+      { toStoreId: b.storeId, note: null, lines: [{ itemId: lcd, qty: 4 }], requestId },
+      a.storeOwnerId,
+    )) as { transferId: string };
+    await toB();
+    // Neither had heard of the other.
+    await a.runInventory('cancelTransfer', { transferId, reason: 'Salah' }, a.storeOwnerId);
+    await b.runInventory(
+      'receiveTransfer',
+      { transferId, note: null, lines: [{ itemId: lcd, qty: 4 }] },
+      b.storeOwnerId,
+    );
+    await toA();
+    await toB();
+    for (const store of [a, b]) {
+      expect((await list(store))[0]).toMatchObject({ closedAs: 'sent', transferId });
+    }
+    expect((await b.queryInventory('requestedParts', {}, b.storeOwnerId)).rows).toEqual([]);
+  });
+
+  test('a Kiriman sent offline for a request withdrawn meanwhile says it still stands', async () => {
+    const { a, b, lcd, ask, toA } = await stores(7731);
+    const requestId = await ask(4);
+    await toA();
+    await a.runInventory(
+      'sendTransfer',
+      { toStoreId: b.storeId, note: null, lines: [{ itemId: lcd, qty: 4 }], requestId },
+      a.storeOwnerId,
+    );
+    await b.runInventory('withdrawStockRequest', { requestId }, b.storeOwnerId);
+    const answered = (await a.ownOps()).find(
+      (op) => op.type === 'inventory.stock_request_answered',
+    )!;
+    await expect(b.checkRule(answered)).rejects.toMatchObject({
+      refusal: 'inventory.refusal.requestClosedSent',
+    });
   });
 
   test('the asked store declines it with a reason; the store that asked may take one back', async () => {

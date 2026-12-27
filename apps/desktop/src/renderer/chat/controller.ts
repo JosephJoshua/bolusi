@@ -10,16 +10,19 @@ import {
 import type { ChatAnswer, ChatTransport } from '@bolusi/device/bootstrap/chat-transport';
 import { packChatState, unpackChatState, type ChatKept } from '@bolusi/device/models/chat/pack';
 import type {
+  ChatDayResponse,
   ChatHistoryResponse,
   ChatOverseeResponse,
   ChatOverseenHistoryResponse,
   ChatPeopleResponse,
+  ChatPresence,
   ChatSyncResponse,
   ChatSearchResponse,
+  ChatTold,
   ChatVersionsResponse,
 } from '@bolusi/schemas';
 
-import type { Client } from '../../main/rpc.js';
+import type { CoreClient } from '../core-client.js';
 
 const OFFLINE = { ok: false, reason: 'offline' } as const;
 
@@ -34,7 +37,7 @@ function answered<T>(call: Promise<ChatAnswer<T> | undefined>): Promise<ChatAnsw
   );
 }
 
-export function createWindowChat(client: Client, userId: string): ChatController {
+export function createWindowChat(client: CoreClient, userId: string): ChatController {
   const transport: ChatTransport = {
     sync: (request) =>
       answered(client.call<ChatAnswer<ChatSyncResponse> | undefined>('chat.sync', userId, request)),
@@ -60,6 +63,15 @@ export function createWindowChat(client: Client, userId: string): ChatController
       answered(
         client.call<ChatAnswer<ChatSearchResponse> | undefined>('chat.search', userId, request),
       ),
+    day: (conversationId, day) =>
+      answered(
+        client.call<ChatAnswer<ChatDayResponse> | undefined>(
+          'chat.day',
+          userId,
+          conversationId,
+          day,
+        ),
+      ),
     people: () =>
       answered(client.call<ChatAnswer<ChatPeopleResponse> | undefined>('chat.people', userId)),
     oversee: () =>
@@ -74,13 +86,30 @@ export function createWindowChat(client: Client, userId: string): ChatController
           limit,
         ),
       ),
+    active: (active) =>
+      answered(client.call<ChatAnswer<ChatTold> | undefined>('chat.active', userId, active)),
+    typing: (conversationId, typing) =>
+      answered(
+        client.call<ChatAnswer<ChatTold> | undefined>(
+          'chat.typing',
+          userId,
+          conversationId,
+          typing,
+        ),
+      ),
+    // The core's question runs out by itself: a newer one on this PC ends it at the server.
+    presence: (request) =>
+      answered(client.call<ChatAnswer<ChatPresence> | undefined>('chat.presence', userId, request)),
   };
   let keepsConversations = false;
+  let shared = false;
   const cache: ChatCache = {
+    shared: () => shared,
     async load(forUser) {
       const kept = await client.call<ChatKept | undefined>('chat.load', forUser);
       if (kept === undefined) return null;
       keepsConversations = kept.keepsConversations;
+      shared = !keepsConversations;
       return kept.state === null ? null : unpackChatState(kept.state);
     },
     async save(state) {

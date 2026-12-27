@@ -32,12 +32,13 @@ import type {
   CoreVideoOutcome,
   SessionView,
 } from '../core/api.js';
-import { CORE_EVENTS } from '../core/api.js';
-import type { Client } from '../main/rpc.js';
+import { CORE_EVENTS, type CoreMethod } from '../core/api.js';
+import type { CoreClient } from './core-client.js';
 
 import {
   compressPhoto,
   pickPhotoFile,
+  pickPhotoFiles,
   playableVideo,
   smallPicture,
   type PcCapture,
@@ -68,10 +69,12 @@ function captured(outcome: CoreCaptureOutcome): CapturedMedia {
 }
 
 export function createCoreRepairRuntime(deps: {
-  readonly client: Client;
+  readonly client: CoreClient;
   readonly session: Pick<SessionView, 'permissions' | 'colleaguePermissions' | 'limits'>;
   readonly userId: string;
   readonly storeName: string;
+  /** Another store open for a visit. */
+  readonly visiting: boolean;
   readonly capture: PcCapture;
   readonly statusSite: string;
   /**
@@ -85,7 +88,7 @@ export function createCoreRepairRuntime(deps: {
     deps.askDecision?.(about) ?? Promise.resolve(false);
   /** A module's `run`, through the core, asking for the approval PIN when a decision needs it. */
   const runVia =
-    (method: string) =>
+    (method: CoreMethod) =>
     (name: string, input: unknown, from?: CommandFrom): Promise<never> =>
       retryAfterDecision(
         () =>
@@ -95,9 +98,11 @@ export function createCoreRepairRuntime(deps: {
         ask,
       );
   const granted = new Set(deps.session.permissions);
-  const limitOf = (permission: string): number | null =>
-    granted.has(permission) ? (deps.session.limits[permission] ?? null) : 0;
-  const call = <T>(method: string, ...args: readonly unknown[]): Promise<T> =>
+  const limitOf = (permission: string): number | null => {
+    const limit = deps.session.limits[permission];
+    return limit === undefined ? 0 : limit;
+  };
+  const call = <T>(method: CoreMethod, ...args: readonly unknown[]): Promise<T> =>
     client.call<T>(method, userId, ...args);
 
   const printing: RepairPrinting = desktopPrinting(
@@ -139,6 +144,7 @@ export function createCoreRepairRuntime(deps: {
     readCountSheet: (mediaId) => call('inventory.readCountSheet', mediaId),
     stockElsewhere: (itemIds) => call('inventory.stockElsewhere', itemIds),
     loadPhoto: (ref) => call('inventory.loadPhoto', ref),
+    opnameApprovals: (opnameIds) => call('inventory.opnameApprovals', opnameIds),
     otherStores: () => call('inventory.otherStores'),
     storeKind: () => call('inventory.storeKind'),
     labelPrinter: labelPrinting(),
@@ -165,6 +171,13 @@ export function createCoreRepairRuntime(deps: {
     oftenFaulty: () => call('purchasing.oftenFaulty'),
     checkSpend,
     loadPhoto: (ref) => call('purchasing.loadPhoto', ref),
+  };
+
+  // A picture from this PC's files, or pasted or dropped into the page.
+  const keepPhoto = async (picture: Blob): Promise<CapturedMedia> => {
+    const bytes = new Uint8Array(await picture.arrayBuffer());
+    const photo = await compressPhoto({ bytes, mime: picture.type });
+    return captured(await call('media.importImage', photo));
   };
 
   // Gaji: the same person, permissions and change feed; the staff it is for are read in the core.
@@ -220,6 +233,7 @@ export function createCoreRepairRuntime(deps: {
       limitOf,
       newId,
       stores: () => call('money.stores'),
+      booksOpenFrom: () => call('money.booksOpenFrom'),
       roles: () => call('money.roles'),
       readReceipt: (mediaId, categories) => call('money.readReceipt', mediaId, categories),
       checkSpend,
@@ -228,6 +242,10 @@ export function createCoreRepairRuntime(deps: {
         read: () => call('money.drawer.read'),
         write: (drawer) => call('money.drawer.write', drawer),
       }),
+      statementQris: {
+        read: () => call('money.statementQris.read'),
+        write: (paidInto) => call('money.statementQris.write', paidInto),
+      },
       // QRIS through Xendit, made by the core like the staff calls; errors come back as QrisError.
       qris: {
         connections: () => call('money.qris.connections'),
@@ -285,6 +303,7 @@ export function createCoreRepairRuntime(deps: {
     sales,
     ticketSyncStatuses: (ticketIds) => call('repair.ticketSyncStatuses', ticketIds),
     technicians: () => call('repair.technicians'),
+    visiting: deps.visiting,
     readPriceList: (mediaId) => call('repair.readPriceList', mediaId),
     automaticStatus: () => call('repair.automaticStatus'),
     customerReplies: (ticketId) => call('repair.customerReplies', ticketId),
@@ -317,11 +336,8 @@ export function createCoreRepairRuntime(deps: {
       if (photo === null) return null;
       return captured(await call('media.importImage', await compressPhoto(photo)));
     },
-    keepPhoto: async (picture) => {
-      const bytes = new Uint8Array(await picture.arrayBuffer());
-      const photo = await compressPhoto({ bytes, mime: picture.type });
-      return captured(await call('media.importImage', photo));
-    },
+    pickPhotos: async () => (await pickPhotoFiles()).map((file) => () => keepPhoto(file)),
+    keepPhoto,
     captureSignature: (request?: CaptureRequest) =>
       capture.signature(request, async (signature) =>
         captured(await call('media.captureSignature', signature.strokes, signature.pad)),

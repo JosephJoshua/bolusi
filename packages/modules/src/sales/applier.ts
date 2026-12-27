@@ -22,6 +22,7 @@ import {
   SALES_ORDER_WORD_ENTITY,
   SALES_WARRANTY_ENTITY,
   SALES_CASH_ROUNDING_ENTITY,
+  SALES_OPENING_ANSWER_ENTITY,
   SALES_PAKET_ENTITY,
   SALES_OPENING_BON_ENTITY,
   SALES_QUOTE_ENTITY,
@@ -35,14 +36,17 @@ import type {
   CheckoutOpenedPayload,
   CheckoutOpenedPayloadV1,
   SaleRecordedPayload,
+  SaleExchangedPayload,
   SaleReturnedPayload,
   StorePricesSetPayload,
   OrderWordLearnedPayload,
   WarrantyClaimedPayload,
   WarrantySetPayload,
   CashRoundingSetPayload,
+  OpeningAnsweredPayload,
   OpeningBonRecordedPayload,
   QuoteCancelledPayload,
+  QuoteDownPaidPayload,
   QuoteWrittenPayload,
   QuoteOrderedPayload,
   OrderLinkSetPayload,
@@ -296,6 +300,21 @@ export const salesOpeningBonsTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const salesOpeningAnswersTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    none: 'integer',
+    answered_by: 'text',
+    answered_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_OPENING_ANSWER_ENTITY,
+  entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
 export const salesPaketVersionsTable: ProjectionTableManifest = {
   columns: {
     id: 'text',
@@ -325,6 +344,8 @@ export const salesReturnsTable: ProjectionTableManifest = {
     returned_by: 'text',
     returned_at: 'integer',
     exchange_sale_id: 'text',
+    kept: 'text',
+    swapSaving: 'text',
   },
   primaryKey: ['id'],
   entityType: SALES_RETURN_ENTITY,
@@ -744,7 +765,13 @@ export const checkoutOpenedApplier: Applier = async (db, op) => {
       openedBy: op.userId,
       openedAt: op.timestamp,
     })
-    .onConflict((oc) => oc.column('id').doUpdateSet({ total: payload.total, ...cart }))
+    .onConflict((oc) =>
+      oc.column('id').doUpdateSet({
+        total: payload.total,
+        ...cart,
+        openedAt: op.timestamp,
+      }),
+    )
     .execute();
 };
 
@@ -830,7 +857,8 @@ export const saleSettledApplier: Applier = async (db, op) => {
  * the sale of the goods taken instead when they were swapped.
  */
 export const saleReturnedApplier: Applier = async (db, op) => {
-  const payload = op.payload as unknown as SaleReturnedPayload & { readonly exchangeTo?: string };
+  const payload = op.payload as unknown as SaleReturnedPayload &
+    Partial<Pick<SaleExchangedPayload, 'exchangeTo' | 'kept' | 'saving'>>;
   const store = storeOf(op);
   await db
     .insertInto('salesReturns')
@@ -844,6 +872,8 @@ export const saleReturnedApplier: Applier = async (db, op) => {
       returnedBy: op.userId,
       returnedAt: op.timestamp,
       exchangeSaleId: payload.exchangeTo ?? null,
+      kept: payload.kept === undefined ? null : canonicalJson(payload.kept),
+      swapSaving: payload.saving === undefined ? null : canonicalJson(payload.saving),
     })
     .execute();
   await db
@@ -977,6 +1007,22 @@ export const openingBonVoidedApplier: Applier = async (db, op) => {
     .execute();
 };
 
+/** Every answer is kept, so who said it stays known; the latest one stands. */
+export const openingAnsweredApplier: Applier = async (db, op) => {
+  const { none } = payloadOf<OpeningAnsweredPayload>(op);
+  await db
+    .insertInto('salesOpeningAnswers')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: op.entityId,
+      none: none ? 1 : 0,
+      answeredBy: op.userId,
+      answeredAt: op.timestamp,
+    })
+    .execute();
+};
+
 export const salesQuotesTable: ProjectionTableManifest = {
   columns: {
     id: 'text',
@@ -1018,6 +1064,19 @@ export const salesQuoteLinesTable: ProjectionTableManifest = {
     unit_price: 'integer',
   },
   primaryKey: ['quote_id', 'position'],
+  entityType: SALES_QUOTE_ENTITY,
+  entityIdColumn: 'quote_id',
+  projectionVersion: 1,
+};
+
+export const salesQuoteDownPaymentsTable: ProjectionTableManifest = {
+  columns: {
+    entry_id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    quote_id: 'text',
+  },
+  primaryKey: ['entry_id'],
   entityType: SALES_QUOTE_ENTITY,
   entityIdColumn: 'quote_id',
   projectionVersion: 1,
@@ -1201,6 +1260,23 @@ export const quoteCancelledApplier: Applier = async (db, op) => {
     .set({ cancelledBy: op.userId, cancelledAt: op.timestamp, cancelReason: reason })
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
+    .execute();
+};
+
+/** "Terima DP": which of the buyer's deposit payments were left for this quote. */
+export const quoteDownPaidApplier: Applier = async (db, op) => {
+  const { entryIds } = payloadOf<QuoteDownPaidPayload>(op);
+  await db
+    .insertInto('salesQuoteDownPayments')
+    .values(
+      entryIds.map((entryId) => ({
+        entryId,
+        tenantId: op.tenantId,
+        storeId: storeOf(op),
+        quoteId: op.entityId,
+      })),
+    )
+    .onConflict((oc) => oc.column('entryId').doNothing())
     .execute();
 };
 

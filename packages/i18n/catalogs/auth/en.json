@@ -5,6 +5,11 @@
     "reenroll": "Re-enroll",
     "emptyUsers": "No one can sign in on this phone yet. Ask the store owner for help.",
     "idleLocked": "Locked after a while unused. Your work is safe.",
+    "idleLockedOnly": "Locked after a while unused.",
+    "manualLocked": "The screen is locked. Unsaved intakes are kept.",
+    "sessionEnded": "The session ended. Enter your PIN to sign in again.",
+    "removed": "This account can no longer sign in at this store. Ask the store owner.",
+    "removedNamed": "{name}’s account can no longer sign in at this store. Ask the store owner.",
     "search": "Search name",
     "noMatches": "No matching names",
     "locked": "PIN locked",
@@ -13,6 +18,7 @@
   },
   "pin": {
     "title": "Enter your PIN",
+    "notChecked": "The PIN could not be checked. Try again.",
     "wrong": "Wrong PIN.",
     "attemptsLeft": "{count, plural, one {# try left.} other {# tries left.}}",
     "wait": "Too many wrong tries. Try again in {duration}.",
@@ -26,14 +32,14 @@
       "weak": "That PIN is too easy to guess. Choose other digits.",
       "screenTitle": "Create PIN",
       "hint": "6 digits. Avoid your birthday or 123456.",
-      "failed": "The PIN couldn’t be saved. Try again."
+      "failed": "The PIN couldn’t be saved. Try again.",
+      "same": "This is your old PIN. Choose other digits."
     },
     "change": {
       "title": "Change PIN",
       "enterCurrent": "Enter your current PIN",
       "wrongCurrent": "That’s not your current PIN. Try again.",
-      "done": "Your PIN is changed",
-      "doneBody": "Use the new PIN from now on."
+      "done": "Your PIN is changed"
     },
     "reset": {
       "noUsers": "There’s no other staff on this phone yet.",
@@ -65,23 +71,27 @@
       "unlockDoneBody": "{name} can sign in again.",
       "failedTitle": "That didn’t work",
       "unlockConfirmTitle": "Unlock {name}’s PIN?",
-      "lockedBody": "Still remembers the old PIN? Just unlock it."
+      "lockedBody": "Still remembers the old PIN? Just unlock it.",
+      "alsoAt": "{name} also works at {stores}. Only the main owner, or an owner of all those stores, can unlock or replace their PIN."
     },
     "noPinTitle": "No PIN yet",
     "noPinBody": "Ask the store owner to make you a PIN.",
-    "saving": "Saving the PIN…"
+    "saving": "Saving the PIN…",
+    "lockedOutOwner": "Ask the main owner to unlock it.",
+    "lockedOutMainOwner": "Sign in with the same PIN on another device, or ask another main owner to unlock it here.",
+    "forgotOwner": "Ask the main owner to make you a new PIN. Works offline.",
+    "forgotMainOwner": "Only another main owner can make you a new PIN."
   },
   "enroll": {
     "title": "Enroll this phone",
     "progress": "{step} of {total}",
     "credentialsTitle": "Sign in with the owner account",
-    "instruction": "Make sure the phone is online.",
     "identifierField": "Account name",
     "passwordField": "Password",
     "passwordTooShort": "Passwords are at least {min} characters.",
     "submit": "Sign in",
     "storeTitle": "Choose a store",
-    "nameTitle": "Almost done",
+    "nameTitle": "Complete the registration",
     "storeLabel": "Store",
     "account": "{tenant} account",
     "deviceNameField": "Phone name",
@@ -98,12 +108,11 @@
     "pickStoreFirst": "Choose a store first.",
     "nameDeviceFirst": "Name the phone first.",
     "needsConnection": "You’re offline. Connect, then try again.",
+    "unreached": "The server can’t be reached yet. Try again.",
     "wrongCredentials": "Wrong account name or password. Try again.",
     "notOwner": "This isn’t an owner account.",
     "success": "All set",
     "successStore": "Enrolled in",
-    "successNext": "Next, choose who’s using it.",
-    "successNextPersonal": "Next, sign in with the PIN.",
     "finish": "Continue",
     "discardTitle": "Cancel enrollment?",
     "discardMessage": "What you entered will be lost.",
@@ -144,13 +153,12 @@
     "addTitle": "New staff member",
     "editTitle": "Edit staff member",
     "name": "Name",
-    "nameHint": "Shown when picking an account on the store’s devices.",
     "roles": "Role",
-    "rolesHint": "You can pick more than one.",
     "roleHint": {
       "cashier": "Take in and hand back devices, sell items and run the cash drawer",
       "technician": "Work on repairs, including before and after photos",
       "manager": "Cashier and technician work, plus limited discounts and refunds",
+      "accountant": "Only reads the reports, journal and tax of the stores they work at",
       "staff": "Notes only",
       "storeOwner": "Everything in the store, including staff, discounts and cancelling repairs"
     },
@@ -159,7 +167,8 @@
       "nameMissing": "Type the name first.",
       "nameTooLong": "That name is too long. Use at most 64 letters.",
       "nameTaken": "Someone here already has this name. Add a last name to tell them apart.",
-      "roleMissing": "Pick a role first."
+      "roleMissing": "Pick a role first.",
+      "placeMissing": "Choose a workplace first."
     },
     "failure": {
       "offline": "Changing staff needs the internet. Connect, then try again.",
@@ -184,11 +193,12 @@
     "deactivate": "Deactivate",
     "deactivateTitle": "Deactivate {name}?",
     "deactivateBody": "They can no longer sign in. Their own phone is blocked too and its data erased. Their work history stays.",
-    "deactivateUnsynced": "{devices} has not synced since {time}. Changes by {name} there will go to Perlu dicek.",
-    "deactivateUnsyncedNever": "{devices} has never synced. Changes by {name} there will go to Perlu dicek.",
+    "deactivateUnsynced": "{devices} has not synced since {time}. Changes by {name} there will wait under To check.",
+    "deactivateUnsyncedNever": "{devices} has never synced. Changes by {name} there will wait under To check.",
     "deviceList": "{first} and {last}",
     "deactivateConfirm": "Deactivate",
     "inactiveBody": "They can’t sign in until reactivated.",
+    "alsoAt": "{name} also works at {stores}. Only the main owner, or an owner of all those stores, can change their details.",
     "reactivate": "Reactivate",
     "saved": "Changes saved.",
     "deactivated": "{name} was deactivated.",
@@ -219,15 +229,35 @@
     "webLoginSaved": "Web access given to {name}. Account name: {login}.",
     "webClearTitle": "Remove web access for {name}?",
     "webClearBody": "{name} can no longer sign in on the web; approved browsers are blocked at once and their data erased.",
-    "webCleared": "Web access for {name} is removed."
+    "webCleared": "Web access for {name} is removed.",
+    "places": "Workplace",
+    "placesHint": "Tick every place they work. Pay is set in each store.",
+    "placesUnknown": "Cannot be checked without internet.",
+    "elsewhere": "Already working at another store?",
+    "elsewhereHint": "Choose the person; no need to add them again.",
+    "elsewhereTitle": "Staff of other stores",
+    "moveTitle": "{name} no longer works at {stores}?",
+    "moveBody": "They can no longer sign in at {stores}.",
+    "moveConfirm": "Remove from store",
+    "moveToTitle": "Move {name} to {stores}?",
+    "moveToConfirm": "Move",
+    "moved": "{name} now works at {stores}.",
+    "movePhone": "Their own phone, if registered there, must be registered again.",
+    "heldAt": "At {store}: {held}",
+    "placeAdds": "Will be added",
+    "placeLeaves": "No longer works here",
+    "bringTitle": "Add to {store}",
+    "bringConfirm": "Add",
+    "elsewhereSearch": "Search a name or store",
+    "elsewhereNone": "No staff member by that name."
   },
   "pc": {
+    "pickPrinter": "Pick a printer",
     "enrollTitle": "Register this computer",
-    "instruction": "Only once on this computer. Make sure it is online.",
     "deviceNameField": "Computer name",
     "deviceNamePlaceholder": "For example: Counter computer",
     "nameDeviceFirst": "Name the computer first.",
-    "emptyUsers": "No staff on this computer yet. Ask the store owner to add them.",
+    "emptyUsers": "No staff yet. Ask the store owner to add them.",
     "lock": "Lock screen",
     "opening": "Opening the store’s data…",
     "openFailed": "This computer’s data could not be opened",
@@ -235,7 +265,8 @@
     "noStorage": "This browser cannot keep Bolusi’s data",
     "noStorageHint": "Open Bolusi in an up-to-date Chrome, Edge, Firefox or Safari, in a normal window (not a private or incognito one).",
     "otherTab": "Bolusi is already open in another tab",
-    "otherTabHint": "Close that tab, then reload this page.",
+    "otherTabHint": "Close that tab first.",
+    "reload": "Reload",
     "backTo": "Back to {name}",
     "otherPerson": "Not you?",
     "showPassword": "Show password",
@@ -248,7 +279,6 @@
     "settings": {
       "account": "Account",
       "pinTitle": "PIN",
-      "pinSummary": "For signing in on the store’s phones and computers.",
       "thisPc": "This computer",
       "staffOffline": "This computer is offline. Connect it, then try again.",
       "handOverTitle": "{name}’s turn",
@@ -285,16 +315,12 @@
       "viaPhone": "Store phone",
       "start": "Start",
       "reopen": "Open the setup guide",
-      "printerReminder": "No printer chosen",
+      "printerReminder": "No slip printer chosen",
       "printerGone": "Printer not found",
       "printerReminderHint": "Slips cannot be printed from this computer yet."
     },
     "startup": {
-      "label": "Open when Windows starts",
-      "caption": "Bolusi opens as soon as the computer is switched on."
-    },
-    "language": {
-      "caption": "Applies to everyone on this device."
+      "label": "Open when Windows starts"
     },
     "media": {
       "title": "Camera and microphone",
@@ -309,7 +335,7 @@
       "micDenied": "The microphone isn’t allowed yet. Allow it in Windows Settings › Privacy › Microphone.",
       "micFailed": "The microphone won’t start. Close other apps that use it."
     },
-    "idleLocked": "Locked after a while unused. Unsaved intakes are kept."
+    "idleLocked": "Locked after a while unused. If the same person signs in again, their work continues."
   },
   "limits": {
     "loadFailed": "The limits could not be loaded.",
@@ -320,15 +346,15 @@
     "formTitle": "{role} limits",
     "intro": "Above these limits, a store owner must approve.",
     "priceDrop": "Discount",
-    "priceDropHint": "Per servisan, including price drops and cancel-fee cuts",
+    "priceDropHint": "Per repair, including price drops and cancel-fee cuts",
     "refund": "Refund",
-    "refundHint": "Per servisan, including voided payments and deposits",
+    "refundHint": "Per repair, including voided payments and deposits",
     "credit": "Pay later",
-    "creditHint": "Per servisan: what is still owed when the phone goes home",
+    "creditHint": "Per repair: what is still owed when the phone goes home",
     "stockLoss": "Stock loss",
     "stockLossHint": "Per stock count: value of missing items, at cost",
     "advance": "Kasbon",
-    "advanceHint": "Per kasbon given to one employee",
+    "advanceHint": "Per employee: all kasbon still owed, the new one included",
     "checkAmount": "That is a lot for one repair. Check the amount.",
     "save": "Save",
     "saved": "{role} limits saved.",
@@ -368,7 +394,6 @@
   "rename": {
     "titlePhone": "Rename this phone",
     "titlePc": "Rename this computer",
-    "hint": "Use a name people in the store will recognise.",
     "problem": {
       "nameMissing": "Enter a name first.",
       "nameTooLong": "64 characters at most."
@@ -384,7 +409,6 @@
   "password": {
     "title": "Change password",
     "cardTitle": "Account password",
-    "summary": "For registering a new phone or computer.",
     "current": "Current password",
     "new": "New password",
     "repeat": "Repeat the new password",
@@ -402,16 +426,13 @@
       "rateLimited": "Too many attempts. Try again later.",
       "unexpected": "The password has not changed. Try again in a moment."
     },
-    "done": "Password changed",
-    "doneBody": "Use the new password the next time a device is registered."
+    "done": "Password changed"
   },
   "roles": {
     "loadFailed": "The roles could not be loaded.",
     "offlineTitle": "Not connected to the internet",
     "offlineHint": "The roles show once this phone is online.",
     "title": "Staff roles",
-    "settingsSummary": "Choose what each role can do",
-    "intro": "Choose what this role can do.",
     "ownersFixed": "Owner roles can’t be changed.",
     "fixed": "Fixed",
     "add": "Add role",
@@ -536,8 +557,8 @@
       "payKasbonHint": "Give kasbon and take repayments",
       "payView": "See pay",
       "payViewHint": "Everyone’s salary, commission and payouts",
-      "payAttendance": "See attendance",
-      "payAttendanceHint": "Everyone’s clock-ins, late list and clocks far from the store",
+      "payAttendance": "See and keep attendance",
+      "payAttendanceHint": "See clock-ins and who is late, record leave and missed clock-ins, set work schedules",
       "payPay": "Pay salaries",
       "payPayHint": "Pay the monthly salary and commission",
       "notes": "Notes",
@@ -550,6 +571,8 @@
       "aiAskHint": "Questions about the business’s figures, using the AI budget",
       "overview": "Beranda",
       "overviewHint": "The business’s figures they may read, without AI",
+      "booksRead": "Read the books",
+      "booksReadHint": "Profit, balance, journal and tax, with pay as one total",
       "chatAnnounce": "Send announcements in Chat",
       "chatAnnounceHint": "A message each reader confirms with “Sudah dibaca”"
     },
@@ -602,8 +625,8 @@
     "settingsSummary": "See the store’s phones and computers, block a lost one",
     "thisDevice": "This device",
     "shared": "Store device",
-    "personal": "{name}’s own phone",
-    "personalUnknown": "Personal phone",
+    "personal": "{name}’s own device",
+    "personalUnknown": "Personal device",
     "unnamed": "No name",
     "lastSync": "synced {time}",
     "neverSynced": "never synced",
@@ -631,11 +654,12 @@
     "blockConfirm": "Block",
     "blocked": "{name} is blocked.",
     "empty": "No other devices yet",
-    "emptyBody": "Devices registered to this store will appear here.",
     "offlineTitle": "Not connected to the internet",
     "offlineHint": "The device list opens once this phone is online.",
     "failure": {
       "offline": "The device list needs the internet. Connect this device, then try again.",
+      "offlineBlock": "No internet. The device may already be blocked. Try again.",
+      "offlineDecide": "No internet. The decision may already be saved. Try again.",
       "denied": "Only the store owner can block devices.",
       "deniedDecide": "Only the store owner can approve browsers.",
       "rateLimited": "Too many devices blocked in one hour. Try again later.",
@@ -658,7 +682,7 @@
       "notSetTitle": "No approval PIN yet",
       "notSetBody": "Make your approval PIN first. It is different from your sign-in PIN.",
       "create": "Make approval PIN",
-      "about": "To record: {action}",
+      "about": "Action: {action}",
       "aboutDecision": "Approving: {decision}",
       "forgot": "Forgot your approval PIN?",
       "offlineNotice": "No internet yet. You can enter the PIN once connected.",
@@ -675,7 +699,7 @@
       "proofHint": {
         "current": "To change your PIN.",
         "password": "If you have none yet or forgot it.",
-        "owner": "The owner enters their approval PIN on this phone."
+        "owner": "The owner enters their approval PIN here"
       },
       "currentPrompt": "Enter your current approval PIN",
       "passwordLabel": "Account password",
@@ -691,16 +715,16 @@
       "saving": "Saving…",
       "wrongCurrent": "Wrong current approval PIN.",
       "wrongPassword": "Wrong password.",
-      "wrongOwner": "Wrong owner’s approval PIN.",
+      "wrongOwner": "This owner’s approval PIN is wrong or not set yet.",
       "offline": "Saving the approval PIN needs internet.",
       "denied": "This way is not available for your account.",
       "rateLimited": "Too many wrong tries. Try again later.",
       "failed": "The approval PIN was not saved. Try again.",
       "done": "Approval PIN saved",
-      "doneBody": "Used when you approve cancellations, discounts and other decisions on shared devices.",
       "doneNotApproved": "The decision was not approved yet. Try it again with the new approval PIN.",
       "showPassword": "Show password",
-      "hidePassword": "Hide password"
+      "hidePassword": "Hide password",
+      "otherOwner": "Choose another owner"
     }
   },
   "aiLimits": {
@@ -801,7 +825,8 @@
         "returned": "Repairs returned",
         "cancelled": "Repairs cancelled",
         "open": "Repairs in the store",
-        "late": "Late repairs"
+        "late": "Late repairs",
+        "unrepairable": "Could not be repaired"
       },
       "money": {
         "payments": "Payments received",
@@ -809,7 +834,9 @@
         "costs": "Store costs",
         "income": "Other money in",
         "cash": "Cash in drawers",
-        "profit": "Profit and loss"
+        "profit": "Profit and loss",
+        "bankFees": "Bank fees and charges",
+        "owed": "Owed by customers"
       },
       "inventory": {
         "used": "Spare parts used",
@@ -826,10 +853,12 @@
         "gudangOwed": "Stores owe the Gudang"
       }
     },
+    "questionLong": "Too long. Only the first {count} characters are sent.",
     "failure": {
       "offline": "Asking needs the internet. Connect to the internet, then try again.",
       "denied": "You may not use Ask AI yet. Ask the owner.",
-      "budget": "This month’s AI limit is used up.",
+      "budget": "This month’s AI limit is used up. The owner can raise it in Settings.",
+      "off": "Tanya AI is not switched on for this business.",
       "unavailable": "AI cannot answer right now. Try again shortly."
     },
     "example": {
@@ -846,6 +875,8 @@
     "dayRowsHide": "Hide day by day",
     "peak": "Highest {amount} ({day})",
     "peakDay": "Highest · {day}",
+    "flat": "{amount} every day",
+    "flatDays": "Every day",
     "asOf": "As of {day}",
     "filter": {
       "brand": "Brand {words}",
@@ -925,7 +956,7 @@
       "evening": "Good evening!",
       "checking": "Checking your stores…",
       "nothing": "Nothing urgent right now.",
-      "more": "See all in the summary",
+      "more": "See all",
       "approval": "Needs your approval",
       "learned": "Newly remembered",
       "examples": "Example questions",
@@ -965,8 +996,9 @@
         "tooLong": "The recording is too long. Say the question within 1 minute.",
         "unheard": "No words were heard. Try again closer to the microphone.",
         "offline": "Writing down speech needs the internet. Connect, then try again.",
-        "budget": "This month’s AI limit is used up.",
+        "budget": "This month’s AI limit is used up. The owner can raise it in Settings.",
         "denied": "You may not use Tanya AI yet. Ask the owner.",
+        "off": "Tanya AI is not switched on for this business.",
         "unavailable": "The speech could not be written down. Try again shortly."
       }
     },
@@ -986,10 +1018,10 @@
       "openCard": "Open summary",
       "look": {
         "repair": {
-          "received": "Only {value} servisan in",
-          "returned": "{value} servisan collected",
-          "cancelled": "{value} servisan cancelled",
-          "late": "{value} servisan late"
+          "received": "Only {value} repairs in",
+          "returned": "{value} repairs collected",
+          "cancelled": "{value} repairs cancelled",
+          "late": "{value} repairs late"
         },
         "money": {
           "payments": "Only {value} paid in",
@@ -997,7 +1029,7 @@
           "costs": "Store costs of {value}"
         },
         "inventory": {
-          "low": "{value} items to order",
+          "low": "Items to order: {value}",
           "slow": "{value} items not moved for 90 days"
         },
         "purchasing": {
@@ -1042,7 +1074,12 @@
       "customers": "customers",
       "whatsApp": "customers’ WhatsApp",
       "file": "the document you sent",
-      "filePrices": "the prices in the document"
+      "filePrices": "the prices in the document",
+      "accountMoney": "money in the accounts",
+      "outsideJobs": "repairs done outside",
+      "stockRequests": "stock requests between stores",
+      "storeHours": "opening hours",
+      "schedules": "staff schedules"
     },
     "list": {
       "inChat": "chat {name}",
@@ -1056,6 +1093,7 @@
       "unpaid": "Not paid yet",
       "noCustomer": "No customer name",
       "bon": "Tab",
+      "deposit": "Deposit",
       "repair": "Repair {number}",
       "sale": "Sale {number}",
       "since": "since {day}",
@@ -1087,7 +1125,12 @@
         "changes": "Change history",
         "customers": "Customers",
         "whatsApp": "Customer WhatsApp",
-        "filePrices": "Prices in the document"
+        "filePrices": "Prices in the document",
+        "accountMoney": "Money in the accounts",
+        "outsideJobs": "Repairs done outside",
+        "stockRequests": "Stock requests",
+        "storeHours": "Opening hours",
+        "schedules": "Staff schedules"
       },
       "done": "Done",
       "lastHere": "Last here {day}",
@@ -1109,7 +1152,8 @@
         "you": "You"
       },
       "unanswered": "Unanswered on WhatsApp",
-      "chatWith": "WhatsApp with {name}"
+      "chatWith": "WhatsApp with {name}",
+      "outside": "Phone at {name}"
     },
     "openScreen": "Open {name}",
     "backTo": "Back to Tanya AI",
@@ -1215,6 +1259,24 @@
       "empty": "This document is empty.",
       "tooLarge": "The document is too large. Send only the part you need.",
       "drop": "Drop photos or documents here"
+    },
+    "row": {
+      "noTechnician": "No technician",
+      "noBrand": "No brand",
+      "rest": {
+        "item": "{count} other parts",
+        "brand": "{count} other brands",
+        "supplier": "{count} other suppliers"
+      }
+    },
+    "newerDraft": "Update the app to open this form.",
+    "dropped": "Cancelled.",
+    "drop": "Never mind",
+    "dropConfirm": "Cancel what was prepared?",
+    "dropConfirmBody": "Once cancelled, it can no longer be opened.",
+    "dropFailed": {
+      "offline": "No internet. This has not been cancelled.",
+      "failed": "This has not been cancelled. Try again."
     }
   },
   "charts": {
@@ -1273,13 +1335,16 @@
     "more": "{amount} more than {than}",
     "less": "{amount} less than {than}",
     "same": "Same as {than}",
+    "whole": "{than} was {amount} for the whole day",
     "returned": "{count} picked up",
+    "refunded": "{amount} given back to customers",
     "late": "{count} late",
     "low": "{count} to order",
     "open": {
-      "kas": "Open Kas",
-      "kasAt": "Open Kas at {store}",
-      "board": "Open Servisan",
+      "kas": "Open Cash",
+      "history": "See cash day by day",
+      "kasAt": "Open Cash at {store}",
+      "board": "Open Repairs",
       "late": "See the late ones",
       "parts": "Open Barang",
       "low": "See what to order",
@@ -1298,9 +1363,9 @@
       "sat": "Saturday"
     },
     "failure": {
-      "offline": "Not connected. The figures come back once connected.",
+      "offline": "Not connected. The figures update once connected.",
       "denied": "You cannot open Beranda.",
-      "unavailable": "The figures cannot be opened yet. Try again."
+      "unavailable": "The figures cannot be updated yet. Try again."
     },
     "empty": "No figures you can see here yet.",
     "savedCharts": "Saved charts",
@@ -1321,6 +1386,11 @@
       "at": "The buy price of {parts} is entered from a device of {stores}.",
       "named": "Parts: {parts}.",
       "and": "{first} and {last}"
+    },
+    "none": {
+      "today": "No figures for today yet",
+      "week": "No figures for this week yet",
+      "month": "No figures for this month yet"
     }
   },
   "ahead": {
@@ -1362,10 +1432,12 @@
       "salary": "pay",
       "thr": "THR",
       "recurring": "recurring costs",
+      "loan": "loan instalments",
       "outside": "outside repairs",
       "stock": "buying stock",
       "costs": "daily costs",
-      "owner": "money taken by the owner"
+      "owner": "money taken by the owner",
+      "tax": "final income tax (PPh)"
     },
     "steps": "What you can do",
     "closes": "Covers what is missing",
@@ -1396,7 +1468,7 @@
     },
     "coming": "To pay",
     "comingTotal": "30-day total",
-    "comingNone": "No bills, pay or recurring costs within 30 days.",
+    "comingNone": "No bills, pay, recurring costs or loan instalments within 30 days.",
     "salary": "Pay for {count} staff",
     "thr": "THR for {count} staff",
     "bills": "Bills: {count}",
@@ -1417,7 +1489,7 @@
     "weekCosts": "Daily costs",
     "weekStock": "Buying stock",
     "weekOwner": "Taken by the owner",
-    "weekHint": "Pay, bills and recurring costs come on top. Goods that already have a bill are not counted twice. Money in is counted as in a rather quiet week, so the forecast is not too high.",
+    "weekHint": "Pay, bills, recurring costs and loan instalments come on top.",
     "owingNote": "Customer debts of {amount} are not counted, as it is not certain when they will be paid.",
     "settings": {
       "title": "Forecast settings",
@@ -1430,6 +1502,7 @@
       "otherDay": "Other payday",
       "dayExample": "Example: 25",
       "dayBad": "Enter a day from 1 to 30.",
+      "dayLast": "For the 31st, choose \"End of the month\".",
       "slip": "If pay is late, the forecast still counts it.",
       "safe": "Safe limit",
       "safeHint": "The least money you want to keep. Leave empty if you do not need one.",
@@ -1447,23 +1520,27 @@
       "open": "See the forecast"
     },
     "failure": {
-      "offline": "Seeing the cash forecast needs internet.",
+      "offline": "Not connected. The figures update once connected.",
       "denied": "You do not have access to the cash forecast.",
       "unavailable": "The cash forecast could not be counted. Try again."
     },
     "closesSafe": "Enough to reach the safe limit",
-    "openAt": "See at {store}"
+    "openAt": "See at {store}",
+    "loan": "Loan instalment",
+    "tax": "Final income tax (PPh)"
   },
   "reports": {
     "title": "Reports",
     "unpriced": "Cost and profit are incomplete: some items have no buy price yet.",
+    "outsideUnpriced": "Profit is incomplete: {count, plural, one {# outside repair has} other {# outside repairs have}} no price yet.",
     "tab": {
       "accountant": "For the accountant",
       "cashflow": "Cash flow",
       "balance": "Balance",
       "profit": "Profit",
+      "months": "Profit by month",
       "stores": "Stores",
-      "money": "Money",
+      "money": "Payments",
       "sales": "Sales",
       "repairs": "Repairs",
       "returns": "Warranty returns",
@@ -1477,8 +1554,9 @@
       "cashflow": "Cash flow",
       "balance": "Balance sheet",
       "profit": "Profit and loss",
+      "months": "Profit by month",
       "stores": "Store comparison",
-      "money": "Money",
+      "money": "Payments",
       "sales": "Sales",
       "repairs": "Repairs",
       "returns": "Warranty returns",
@@ -1491,8 +1569,9 @@
       "cashflow": "Cash flow",
       "balance": "Balance sheet",
       "profit": "Profit and loss",
+      "months": "Profit and loss",
       "stores": "Store comparison",
-      "money": "Money",
+      "money": "Payments",
       "sales": "Sales",
       "repairs": "Repairs",
       "returns": "Warranty returns",
@@ -1501,10 +1580,13 @@
       "tax": "Tax"
     },
     "period": {
+      "today": "Today",
+      "yesterday": "Yesterday",
       "thisMonth": "This month",
       "lastMonth": "Last month",
       "last7": "7 days",
       "thisYear": "This year",
+      "lastYear": "Last year",
       "monthsTitle": "Pick a month",
       "days": "Pick dates",
       "from": "From",
@@ -1519,18 +1601,19 @@
     "up": "↑ up {change}",
     "down": "↓ down {change}",
     "explain": {
-      "profit": "Income counts when a servisan is handed over or goods are sold, including what is paid later.",
+      "profit": "Income counts when a repair is handed over or goods are sold, including what is paid later.",
       "methods": "All money received from customers, DP included, before refunds.",
       "cashflow": "Money from customers is after refunds.",
-      "stockCard": "Damaged stock is not counted.",
-      "stockCardStores": "Damaged stock is not counted. Pick one store to see each item.",
+      "months": "In rupiah. The last column adds up every month. A closed month stays as it was when closed.",
+      "stockCard": "Damaged stock is not counted. Opening stock includes each item’s first count.",
+      "stockCardStores": "Damaged stock is not counted. Pick one store to see each item. Opening stock includes each item’s first count.",
       "returnTypes": "Back without a claim: the same phone in again within 30 days for the same repair.",
-      "returnParts": "Faulty parts against parts used in this period.",
+      "returnParts": "Faulty: back on a warranty claim, against those used in this period. Supplier fault: put into Rusak without a claim, such as one that was broken when fitted.",
       "returnSuppliers": "A supplier counts only when it is certain. Parts from stock of several suppliers go under Supplier not certain.",
       "returnTechnicians": "Counted for the technician of the first repair, not whoever did the claim."
     },
     "from": "from {before}",
-    "new": "New",
+    "new": "Was 0",
     "column": {
       "account": "Account",
       "debit": "Debit",
@@ -1564,8 +1647,11 @@
       "cancelled": "Cancelled",
       "person": "Staff",
       "discounts": "Discounts",
-      "voided": "Voided Kas entries",
+      "voided": "Voided cash entries",
       "emptiedCarts": "Carts emptied",
+      "discountCount": "Discounts given",
+      "salesCancelled": "Sales cancelled",
+      "salesReturned": "Sales returned",
       "damaged": "To Rusak",
       "countedShort": "Short at count",
       "refused": "Refused changes",
@@ -1590,19 +1676,20 @@
       "recounted": "Count difference",
       "closing": "Closing stock",
       "reason": "Reason",
-      "claims": "Warranty claims",
+      "claims": "Claims",
       "blamed": "Part or workmanship",
       "returnRate": "Return rate",
       "repeats": "Back without a claim",
       "used": "Used",
       "faulty": "Faulty",
       "faultRate": "Fault rate",
+      "dead": "Supplier fault",
       "partsCost": "Parts cost"
     },
     "table": {
       "trial": "Trial balance",
       "stores": "By store",
-      "methods": "How customers paid",
+      "methods": "Details",
       "owed": "Unpaid pay-later",
       "suppliers": "Owed to suppliers",
       "items": "By item",
@@ -1613,12 +1700,14 @@
       "stockStores": "Stock per store",
       "stockLosses": "Stock differences",
       "slowItems": "Slow parts",
-      "profit": "Profit and loss",
+      "profit": "Details",
+      "costs": "Store costs by category",
+      "months": "By month",
       "unpriced": "No buy price yet",
       "assets": "Assets",
       "debts": "Liabilities",
       "equity": "Owner’s share",
-      "cashflow": "Money in and out",
+      "cashflow": "Details",
       "records": "Records",
       "tax": "PPh final by month",
       "customers": "By customer",
@@ -1643,6 +1732,7 @@
         "unexplained": "Unexplained difference",
         "receivable": "Accounts receivable",
         "advances": "Staff advances",
+        "prepaid": "Prepaid costs",
         "stock": "Inventory",
         "rusak": "Damaged inventory",
         "returns": "Parts out on supplier returns",
@@ -1656,10 +1746,14 @@
         "customerDeposits": "Customer deposits",
         "gudang": "Owed to the Gudang",
         "equipment": "Equipment",
-        "loans": "Loans"
+        "loans": "Loans",
+        "customerNet": "Owed by customers (less down payments)",
+        "supplierNet": "Owed to suppliers (less paid ahead)",
+        "gudangNet": "Owed to the Gudang (net)",
+        "shelf": "Stock and Rusak"
       },
       "flow": {
-        "opening": "Money at the start",
+        "opening": "Opening balance",
         "customers": "From customers",
         "otherIncome": "Other money in",
         "ownerIn": "Owner put in",
@@ -1671,16 +1765,18 @@
         "gudang": "To the Gudang",
         "cash": "Cash differences",
         "other": "Other",
-        "closing": "Money at the end",
+        "closing": "Closing balance",
         "equipment": "Equipment bought",
         "loans": "Loans and interest",
-        "started": "Starting bank balances entered",
-        "correction": "Correction to closed months"
+        "started": "Starting cash and bank balances",
+        "correction": "Correction to closed months",
+        "tax": "Tax paid"
       },
       "asset": {
         "money": "Money in drawers and accounts",
         "receivable": "Pay later still owed",
         "advances": "Staff advances",
+        "prepaid": "Prepaid costs",
         "stock": "Stock value",
         "rusak": "Rusak stock value",
         "returns": "Parts out on supplier returns",
@@ -1704,6 +1800,10 @@
       "assetsTotal": "Total assets",
       "debtsTotal": "Total liabilities",
       "netProfit": "Net profit",
+      "cost": {
+        "other": "Other",
+        "otherAndPay": "Pay and other costs"
+      },
       "line": {
         "revenue": "Repair income",
         "sales": "Goods sold",
@@ -1718,7 +1818,8 @@
         "cash": "Cash differences",
         "depreciation": "Equipment depreciation",
         "interest": "Loan interest",
-        "correction": "Correction to closed months"
+        "correction": "Correction to closed months",
+        "tax": "Final income tax (PPh)"
       },
       "method": {
         "cash": "Cash",
@@ -1733,12 +1834,12 @@
         "over90": "Over 90 days"
       },
       "others": "Other items",
-      "noTechnician": "No technician yet",
+      "noTechnician": "No technician",
       "noCategory": "No category",
       "record": {
         "payment": "Payment",
         "cashCount": "Cash count",
-        "kas": "Kas record",
+        "kas": "Cash record",
         "count": "Stock count",
         "repriced": "Buying price difference",
         "lost": "Lost in transfer",
@@ -1758,10 +1859,23 @@
         "returnBack": "Back from a return",
         "consignmentOut": "Consignment taken back",
         "toRusak": "Moved to Damaged",
-        "fromRusak": "Moved from Damaged"
+        "fromRusak": "Moved from Damaged",
+        "salary": "Salary",
+        "commission": "Commission",
+        "salaryCommission": "Salary and commission",
+        "salaryBonus": "Salary and bonus",
+        "salaryCommissionBonus": "Salary, commission and bonus",
+        "bonus": "Bonus",
+        "thr": "THR",
+        "payKasbon": "Kasbon held back",
+        "pay": "Pay is not shown",
+        "sinceClose": "Changed after the month was closed",
+        "nota": "Bill without an order",
+        "gudangToOwner": "Gudang payment to the owner"
       },
+      "automatic": "Done by Bolusi itself",
       "otherCustomers": "Other customers",
-      "noCustomer": "Walk-in, no name",
+      "noCustomer": "No name",
       "supplierUnsure": "Supplier not certain",
       "return": {
         "part": "Faulty part",
@@ -1780,6 +1894,8 @@
       "unavailable": "The report cannot be opened yet. Try again."
     },
     "detail": "Details",
+    "times": "{count} times",
+    "returned": "{count} returned",
     "recordsCount": "{count} records",
     "recordsCut": "Only the latest {count} records are shown.",
     "recordsEmpty": "No records.",
@@ -1836,13 +1952,42 @@
         "person": "The first Rp 500 million of turnover each year is tax-free, counted from January.",
         "final": "PPh final is 0.5% of turnover, paid by the 15th of the next month.",
         "general": "This business form pays the general income tax rate, on the year’s profit. Only turnover is shown here.",
-        "omzet": "Turnover is repair income, goods sold and other income from every store."
+        "omzet": "Turnover is repair income, goods sold and other income from every store, before discounts."
       }
     },
     "busiest": "Busiest at {hour}.",
     "search": "Search {what}",
     "showMore": "Show more",
-    "shownOf": "{shown} of {total}"
+    "shownOf": "{shown} of {total}",
+    "newShort": "From 0",
+    "before": "Was {before}",
+    "unpricedBoth": "Cost and profit are incomplete: some items have no buy price and {count, plural, one {# outside repair has} other {# outside repairs have}} no cost.",
+    "monthsHint": "A closed month stays as it was when closed.",
+    "journal": {
+      "title": "Journal and ledger",
+      "hint": "One Excel file with every transaction: account summary, journal and ledger.",
+      "hintDaily": "One Excel file: account summary, journal and ledger. Charges and payments are added up by day.",
+      "hintClosed": "Records that came in after the month closed count on their own day.",
+      "file": "Journal and ledger",
+      "sheet": {
+        "accounts": "Account summary",
+        "journal": "Journal",
+        "ledger": "Ledger"
+      },
+      "column": {
+        "number": "No.",
+        "day": "Date",
+        "about": "Description",
+        "opening": "Opening balance",
+        "closing": "Closing balance",
+        "balance": "Balance"
+      },
+      "sides": "A balance below zero is a credit",
+      "stockDaily": "Stock is added up by day",
+      "allDaily": "Charges, payments and stock are added up by day",
+      "reversed": "Cancelled: {what}",
+      "openingRow": "Opening balance"
+    }
   },
   "web": {
     "push": {
@@ -1860,10 +2005,10 @@
     },
     "browserOn": "{browser} on {system}",
     "enrollTitle": "Sign in to Bolusi",
-    "instruction": "Only once in this browser. Your data stays here until you sign out.",
     "deviceNameField": "Browser name",
     "deviceNamePlaceholder": "For example: Chrome on the laptop",
     "nameDeviceFirst": "Name this browser first.",
+    "renameTitle": "Rename browser",
     "signOut": "Sign out",
     "thisBrowser": "This browser",
     "signOutTitle": "Sign out of this browser?",
@@ -1873,15 +2018,17 @@
     "signOutFailed": "Could not sign out. Try again.",
     "stay": "Stay signed in",
     "requestTitle": "Ask the owner to approve",
-    "requestLead": "You can use this browser once an owner approves it.",
     "requestSubmit": "Ask for approval",
     "waitingTitle": "Waiting for the owner’s approval",
     "waitingBody": "The owner approves it in Settings › Devices. This page opens by itself once approved.",
     "checkAgain": "Check now",
+    "stillWaiting": "Not approved yet.",
     "cancelRequest": "Cancel the request",
     "refusedTitle": "Request refused",
     "refusedBody": "The owner refused this browser. Talk to the owner if needed, then ask again.",
-    "startAgain": "Start again"
+    "startAgain": "Start again",
+    "otherStore": "This browser still holds another store’s data. Sign out of this browser, then sign in again.",
+    "revoked": "Bolusi can no longer be opened in this browser. Ask the store owner if this is a mistake."
   },
   "audit": {
     "title": "Change history",
@@ -1960,6 +2107,7 @@
       "userCreated": "Staff member added",
       "userUpdated": "Staff details changed",
       "userDeactivated": "Staff member deactivated",
+      "userPhotoRemoved": "Profile photo of a staff member removed",
       "userReactivated": "Staff member reactivated",
       "pinVerifierReplaced": "Staff PIN set",
       "approvalPinSet": "Approval PIN set",
@@ -1970,11 +2118,15 @@
       "roleLimitsChanged": "Limits changed",
       "deviceEnrolled": "Device registered",
       "deviceRenamed": "Device renamed",
+      "deviceRequestApproved": "Device request approved",
+      "deviceRequestRefused": "Device request refused",
+      "deviceRequestWithdrawn": "Device request withdrawn",
       "deviceRequested": "Device asked to register",
       "deviceRevoked": "Device blocked",
       "storeCreated": "Store added",
       "storeRenamed": "Store renamed",
       "tenantSettingsChanged": "Business settings changed",
+      "aheadChanged": "Cash forecast settings changed",
       "aiLimitsChanged": "AI spending limit changed",
       "taxChanged": "Tax settings changed",
       "monthClosed": "Books month closed",
@@ -1984,9 +2136,13 @@
       "webLoginCleared": "Web access removed",
       "authLogin": "Signed in with password",
       "permissionDenied": "Access refused",
-      "unknown": "Staff record changed"
+      "unknown": "Staff record changed",
+      "heldWorkAccepted": "Held records taken in",
+      "heldWorkDeclined": "Held records turned down"
     },
     "field": {
+      "safe": "Safe amount",
+      "payday": "Payday",
       "status": "Status",
       "name": "Name",
       "deviceName": "Device name",
@@ -2015,7 +2171,10 @@
       "underUmum": "Discount from the Umum price",
       "bonLimit": "Bon limit",
       "salary": "Pay",
-      "commissionPercent": "Commission"
+      "commissionPercent": "Commission",
+      "heldAccepted": "Records taken in",
+      "heldRefused": "Records that could not be taken in",
+      "heldDeclined": "Records turned down"
     },
     "value": {
       "active": "Active",
@@ -2034,6 +2193,26 @@
     "all": "See all",
     "lead": {
       "all": "Newest changes first"
+    },
+    "variant": {
+      "payAdvanceSettled": {
+        "forgiven": "Rest of the kasbon written off",
+        "fromPay": "Kasbon taken from pay"
+      },
+      "moneyKasbonSettled": {
+        "forgiven": "Rest of the kasbon written off",
+        "fromPay": "Kasbon taken from pay"
+      },
+      "payExtraRecorded": {
+        "thr": "THR recorded",
+        "bonus": "Bonus recorded"
+      },
+      "payLeaveRecorded": {
+        "cuti": "Annual leave recorded",
+        "izin": "Permitted leave recorded",
+        "sakit": "Sick day recorded",
+        "libur": "Day off recorded"
+      }
     }
   },
   "chat": {
@@ -2061,7 +2240,11 @@
       "renamed": "{name} renamed the group to “{title}”",
       "added": "{name} added {people}",
       "removed": "{name} removed {person}",
-      "left": "{name} left the group"
+      "left": "{name} left the group",
+      "madeAdmin": "{name} made {person} an admin",
+      "leftAdmin": "{name} is no longer an admin",
+      "unmadeAdmin": "{name} removed {person} as admin",
+      "pinned": "{name} pinned a message"
     },
     "day": {
       "today": "Today",
@@ -2077,7 +2260,8 @@
       "waiting": "Waiting to send",
       "sent": "Sent",
       "read": "Read",
-      "refused": "Not sent"
+      "refused": "Not sent",
+      "uploading": "{what} still sending"
     },
     "refused": {
       "notMember": "You are no longer in this conversation.",
@@ -2085,22 +2269,34 @@
       "notAllowed": "You are not allowed to do this.",
       "unknownPerson": "This person is no longer active.",
       "editWindowClosed": "A message can only be changed within 15 minutes of sending.",
-      "deleted": "This message was deleted."
+      "deleted": "This message was deleted.",
+      "forwardGone": "The original message is no longer there."
     },
     "retry": "Send again",
     "discard": "Discard",
     "notDone": {
-      "edit": "The change to “{text}” was not saved.",
-      "delete": "The message “{text}” was not deleted.",
+      "edit": "Not saved: the change to “{text}”.",
+      "delete": "Not deleted: the message “{text}”.",
       "deletePlain": "The message was not deleted.",
-      "create": "The group “{title}” was not made.",
-      "rename": "The group name “{title}” was not saved.",
-      "add": "{names} not added to “{title}”.",
-      "remove": "{name} not removed from “{title}”.",
+      "create": "Not made: the group “{title}”.",
+      "rename": "Not saved: the group name “{title}”.",
+      "add": "Not added to “{title}”: {names}.",
+      "remove": "Not removed from “{title}”: {name}.",
+      "admin": "Could not change {name} as admin of “{title}”.",
       "leave": "You have not left “{title}”.",
-      "open": "The chat with {name} was not made.",
-      "send": "The message “{text}” was not sent. You are not in that chat.",
-      "seen": "Got it"
+      "open": "Not made: the chat with {name}.",
+      "send": "Not sent: the message “{text}”. You are no longer in “{title}”.",
+      "seen": "Got it",
+      "sendPlain": "Not sent: the message “{text}”. You are not in that chat.",
+      "task": "Not saved: the task for {name}.",
+      "taskTaken": "{name} already made this message a task.",
+      "closed": "You are no longer in “{title}”.",
+      "closedPlain": "You are no longer in one of your chats.",
+      "closedDraft": "Not sent: “{text}”.",
+      "closedFiles": "{what} had not been sent and has been deleted.",
+      "stillAdmin": "You are still an admin of “{title}”.",
+      "lastAdmin": "A group needs at least one admin.",
+      "top": "Not kept at the top: “{title}”. {count} chats at most."
     },
     "waitingNote": "{count, plural, one {# message waiting} other {# messages waiting}} for a connection",
     "older": "Show earlier messages",
@@ -2119,7 +2315,6 @@
       "searching": "Searching…",
       "none": "Nothing found",
       "noneHint": "Try another word.",
-      "all": "Every matching message is shown ({count}).",
       "held": "No internet yet. Only messages kept on this device are shown.",
       "failed": "The search did not work. Try again.",
       "recent": "Recent searches",
@@ -2128,7 +2323,7 @@
       "forgetTitle": "Clear recent searches?",
       "forgetBody": "Your chats and messages are not deleted.",
       "inChat": "Search this chat",
-      "inChatHint": "Type a word to search the messages in this chat.",
+      "inChatHint": "Type a word to look for, or choose the date of the message.",
       "scope": "Only in {title}",
       "scopeClear": "All chats"
     },
@@ -2166,7 +2361,26 @@
       "takeBack": "Take back {emoji}",
       "count": "{emoji} {count} people",
       "who": "Reactions",
-      "yours": "Take back"
+      "yours": "Take back",
+      "more": "More reactions",
+      "less": "Back"
+    },
+    "kept": {
+      "more": "Show older",
+      "info": "Chat info",
+      "open": "Photos, videos and files",
+      "tab": {
+        "media": "Photos and videos",
+        "file": "Files",
+        "link": "Links"
+      },
+      "none": {
+        "media": "No photos or videos yet",
+        "file": "No files yet",
+        "link": "No links yet"
+      },
+      "failed": "Could not load",
+      "failedHint": "Try again later."
     },
     "newest": "Go to the newest message",
     "quoteOpen": "See the answered message",
@@ -2175,7 +2389,14 @@
       "edit": "Edit",
       "delete": "Delete message",
       "copy": "Copy",
-      "history": "See before edits"
+      "history": "See before edits",
+      "forward": "Forward",
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "info": "Message info",
+      "select": "Pick several messages",
+      "star": "Star",
+      "unstar": "Unstar"
     },
     "replyingTo": "Replying to {name}",
     "editing": "Editing message",
@@ -2202,9 +2423,14 @@
       "create": "Create group",
       "needName": "Write a group name first.",
       "needPeople": "Pick at least one person.",
+      "role": "Position",
+      "place": "Store",
       "info": "Group info",
       "rename": "Rename",
       "add": "Add members",
+      "makeAdmin": "Make admin",
+      "takeAdmin": "Remove as admin",
+      "memberMore": "Choices for {name}",
       "admin": "Admin",
       "remove": "Remove",
       "leave": "Leave group",
@@ -2240,7 +2466,16 @@
       "next": "Next photo",
       "download": "Save photo",
       "gallery": "Choose a photo from the gallery",
-      "computer": "Choose a photo from this computer"
+      "computer": "Choose a photo from this computer",
+      "most": "At most {count} photos in one message. The rest were not added.",
+      "notPhoto": "Only photos, videos and documents (PDF, Excel, Word, PowerPoint, CSV, text) can be added.",
+      "oneFile": "Videos and documents are sent one at a time, without photos.",
+      "blocked": "Photos cannot be added to this message now.",
+      "full": "{count} photos already. Remove one first.",
+      "drop": "Drop photos, a video or a document here",
+      "atMost": "{count} photos (the most)",
+      "gone": "The waiting photo or file was deleted. Add it again.",
+      "choose": "Choose photo"
     },
     "voice": {
       "name": "Voice note",
@@ -2254,12 +2489,27 @@
       "noMic": "No microphone was found.",
       "tooShort": "The recording is too short. Try again.",
       "tooLong": "The recording is too long.",
+      "speed": "Speed {rate}",
+      "ear": "Listen at the ear",
+      "seek": "Part of the voice message",
+      "listen": "Listen first",
+      "rate1": "1x",
+      "rate15": "1.5x",
+      "rate2": "2x",
       "notKept": "The recording could not be saved. Try again.",
       "unavailable": "Voice note not here yet",
       "mismatch": "Voice note is damaged",
       "seconds": "{count} sec",
       "minutes": "{count} min",
-      "minutesSeconds": "{minutes} min {seconds} sec"
+      "minutesSeconds": "{minutes} min {seconds} sec",
+      "leave": {
+        "title": "Discard this recording?",
+        "body": "The voice note has not been sent.",
+        "confirm": "Discard recording",
+        "keep": "Do not delete"
+      },
+      "heard": "Heard",
+      "atEar": "Playing at the ear"
     },
     "video": {
       "name": "Video",
@@ -2268,36 +2518,46 @@
       "hint": "Record a video to send. At most 1 minute.",
       "add": "Add a photo or a video",
       "remove": "Remove the video",
-      "failed": "The photo or video could not be added. Try again."
+      "failed": "The photo or video could not be added. Try again.",
+      "gallery": "Choose a video from the gallery",
+      "computer": "Choose a video from this computer",
+      "tooLong": "The video is too long. At most 1 minute.",
+      "tooLarge": "The video is too large. At most 48 MB.",
+      "notVideo": "Only MP4 videos can be sent.",
+      "notPc": "Only MP4 or WebM videos can be sent.",
+      "choose": "Choose video"
     },
     "card": {
-      "ticket": "Servisan",
+      "ticket": "Repairs",
       "item": "Item",
       "customer": "Customer",
       "sale": "Sale",
       "bill": "Supplier bill",
       "transfer": "Transfer",
       "pick": "Choose a store record",
-      "search": "Search a servisan, a customer, an item or a receipt number",
-      "hint": "Type a servisan number, a customer name, an item name or a receipt number.",
+      "search": "Search a repair, a customer, an item or a receipt number",
+      "hint": "Type a repair number, a customer name, an item name or a receipt number.",
       "open": "Open",
       "closed": "Cannot be opened",
       "remove": "Remove the card"
     },
     "file": {
       "name": "Document",
-      "pick": "Choose a PDF document",
-      "open": "Open the document",
+      "pick": "Choose a document",
       "remove": "Remove the document",
       "add": "Add to the message",
-      "kind": "PDF document",
+      "kind": {
+        "pdf": "PDF",
+        "sheet": "Excel",
+        "words": "Word",
+        "slides": "PowerPoint",
+        "text": "Text",
+        "csv": "CSV"
+      },
       "tooLarge": "The document is too large. At most 16 MB.",
       "notKept": "The document could not be added. Try again.",
-      "unavailable": "The document is not here yet. Try again later.",
-      "failed": "The document could not be opened.",
-      "opening": "Opening the document",
-      "save": "Save the document",
-      "saved": "Saved in Downloads."
+      "notAllowed": "This kind of file cannot be sent. Choose PDF, Excel, Word, PowerPoint (pptx), CSV or text.",
+      "notWhole": "This file cannot be sent. It is empty, damaged, has a password or holds a program."
     },
     "all": {
       "open": "All conversations",
@@ -2353,6 +2613,190 @@
       "noneHint": "Open a message’s menu, then choose “Jadikan tugas”.",
       "open": "Open message",
       "count": "{count} tasks for you"
+    },
+    "written": {
+      "time": "Written {time}",
+      "yesterday": "Written yesterday, {time}",
+      "day": "Written {day}, {time}"
+    },
+    "draft": "Draft: {text}",
+    "peerGone": "{name} is no longer active. New messages cannot be sent.",
+    "keptHere": "{count, plural, one {# message waiting} other {# messages waiting}} for a connection. Sent only while you are signed in on this device.",
+    "newestCount": "{count, plural, one {# new message} other {# new messages}}",
+    "link": {
+      "whatsApp": "Chat on WhatsApp",
+      "call": "Call",
+      "copyNumber": "Copy number",
+      "copyLink": "Copy link",
+      "failed": "This link cannot be opened.",
+      "whatsAppFailed": "WhatsApp is not installed on this device.",
+      "callFailed": "This device cannot make calls."
+    },
+    "presence": {
+      "typing": "Typing…",
+      "typingOne": "{name} is typing…",
+      "typingTwo": "{name} and {other} are typing…",
+      "typingMany": "{count} people are typing…",
+      "online": "Active now",
+      "last": "Active {when}"
+    },
+    "newLine": "New messages",
+    "forward": {
+      "mark": "Forwarded",
+      "title": "Forward to",
+      "submit": "Forward",
+      "count": "Forward ({count})",
+      "need": "Choose at least one chat.",
+      "room": "{count} chats at most.",
+      "search": "Search chats",
+      "chosen": "Chosen: {names}",
+      "empty": "No chat matches.",
+      "done": "Message forwarded."
+    },
+    "pins": {
+      "removed": "Unpinned.",
+      "position": "{index} of {total}",
+      "open": "Show the pinned message",
+      "lost": "This message cannot be opened yet. Connect to the internet first.",
+      "fullTitle": "Replace a pinned message?",
+      "fullBody": "{count} messages at most. This one goes: “{text}”.",
+      "fullConfirm": "Replace"
+    },
+    "mark": {
+      "on": "Mark as unread",
+      "off": "Mark as read",
+      "dot": "Unread"
+    },
+    "readers": {
+      "read": "Read",
+      "waiting": "Not read yet",
+      "nobody": "Nobody yet",
+      "everyone": "Everyone has read it"
+    },
+    "rowMore": "Chat options",
+    "tooLong": "A message holds up to {count} letters. The rest was left out.",
+    "location": {
+      "name": "Location",
+      "send": "Send my location",
+      "title": "Send your location?",
+      "body": "Only where you are now is sent. You are not followed.",
+      "finding": "Finding your location",
+      "accuracy": "Within about {metres} metres",
+      "accuracyKm": "Within about {km} kilometres",
+      "wide": "This place is not exact. Try again outdoors.",
+      "submit": "Send location",
+      "again": "Find again",
+      "denied": "Allow location for Bolusi in the phone settings, then try again.",
+      "off": "Location is off on this phone. Turn it on, then try again.",
+      "none": "Your location was not found. Try again outdoors.",
+      "open": "Open in Maps",
+      "failed": "Maps could not be opened."
+    },
+    "media": {
+      "open": "Open",
+      "save": "Save",
+      "share": "Share",
+      "noRoom": "This phone is almost out of storage. Delete some photos or videos first, then try again.",
+      "savedGallery": "Saved in the gallery.",
+      "savedDownloads": "Saved in Downloads.",
+      "savedPlace": "File saved.",
+      "unavailable": "The file is not here yet. Try again later.",
+      "noApp": "No app here opens this file.",
+      "openFailed": "The file could not be opened. Try again.",
+      "saveFailed": "The file could not be saved. Try again.",
+      "saveDenied": "Allow Bolusi to save to the gallery in the phone settings, then try again.",
+      "saveDeniedFile": "Allow Bolusi to save to Downloads in the phone settings, then try again.",
+      "shareFailed": "The file could not be shared. Try again."
+    },
+    "shareIn": {
+      "title": "Send to a chat",
+      "words": "Add a message",
+      "submit": "Send",
+      "count": "Send ({count})",
+      "reading": "Getting it ready",
+      "photos": "{count, plural, one {# photo} other {# photos}}",
+      "nothing": "Nothing here can be sent.",
+      "refusedType": "{name} cannot be sent. This kind of file is not supported.",
+      "refusedTypePlain": "This file cannot be sent. Its kind is not supported.",
+      "refusedSize": "{name} is too large. At most {size} MB.",
+      "refusedLong": "{name} is too long. At most 1 minute.",
+      "refusedFormat": "The video format of {name} cannot be sent. Choose the video from inside the chat.",
+      "refusedTotal": "{name} is left out. At most {size} MB at a time.",
+      "refusedMany": "At most {count} files at once. The rest are left out.",
+      "refusedUnread": "{name} could not be read. Share it again.",
+      "noChat": "Chat is not available to you on this phone.",
+      "keepFailed": "It could not be prepared. Try again.",
+      "videos": "{count, plural, one {# video} other {# videos}}",
+      "files": "{count, plural, one {# file} other {# files}}"
+    },
+    "top": {
+      "on": "Keep at the top",
+      "off": "Take from the top",
+      "mark": "At the top",
+      "full": "{count} chats are at the top already. Take one off first."
+    },
+    "star": {
+      "title": "Starred messages",
+      "chip": "Starred",
+      "mark": "Starred",
+      "none": "No starred messages yet",
+      "noneHint": "Open a message’s menu, then choose the star.",
+      "given": "{count, plural, one {# message} other {# messages}} starred.",
+      "taken": "{count, plural, one {# message} other {# messages}} unstarred."
+    },
+    "onlyUnread": {
+      "chip": "Unread",
+      "none": "Every chat is read",
+      "all": "Show all chats"
+    },
+    "select": {
+      "count": "{count} picked",
+      "leave": "Done",
+      "many": "{count, plural, one {# message} other {# messages}}",
+      "full": "{count} messages at a time at most.",
+      "copied": "{count, plural, one {# message} other {# messages}} copied.",
+      "copiedSome": "{count, plural, one {# message} other {# messages}} copied. {skipped} without text left out.",
+      "forwarded": "{count, plural, one {# message} other {# messages}} forwarded.",
+      "deleteTitle": "Delete {count, plural, one {# message} other {# messages}}?",
+      "deleteSome": "{count, plural, one {# message} other {# messages}} by others will stay.",
+      "delete": "Delete",
+      "more": "More",
+      "star": "Star"
+    },
+    "date": {
+      "none": "No messages since {day}.",
+      "later": "{asked}: no messages. These are from {day}.",
+      "offline": "No internet yet. Connect first to see older messages.",
+      "failed": "The messages did not open. Try again.",
+      "noneToday": "No messages today yet.",
+      "open": "See messages from a date…"
+    }
+  },
+  "profilePhoto": {
+    "title": "Profile photo",
+    "hint": "Colleagues see this photo in chat and in Team.",
+    "camera": "Take a photo",
+    "gallery": "Choose from the gallery",
+    "file": "Choose from this computer",
+    "remove": "Remove photo",
+    "removeOf": "Remove profile photo",
+    "removeConfirm": {
+      "title": "Remove {name}’s profile photo?",
+      "body": "Their initials show again. {name} can set a new photo.",
+      "confirm": "Remove photo"
+    },
+    "crop": {
+      "title": "Adjust photo",
+      "hint": "Drag the photo to choose the part that shows.",
+      "zoom": "Zoom",
+      "save": "Use photo"
+    },
+    "problem": {
+      "offline": "No internet. The photo has not changed.",
+      "refused": "You cannot change this photo.",
+      "failed": "The photo has not changed. Try again.",
+      "camera": "The camera is not allowed yet. Open the phone’s settings to allow it.",
+      "unreadable": "This photo cannot be opened. Choose another one."
     }
   }
 }

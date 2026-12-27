@@ -2,7 +2,9 @@
 // each figure in words beside the period before, and each table as an Excel sheet. The periods a
 // report offers, counted in store days. NODE-SAFE.
 import { formatDayTime, formatMoney, formatNumber, t, type TranslationKey } from '@bolusi/i18n';
+import { builtInCategoryName, entryKindName } from '@bolusi/modules/money';
 import { builtInLabel } from '@bolusi/modules/repair';
+import type { JournalBook } from '@bolusi/modules/screen-kit';
 import {
   drillable,
   drillList,
@@ -12,8 +14,11 @@ import {
   storeDayOf,
 } from '@bolusi/schemas';
 import type {
+  TaxPayment,
   TaxSettings,
+  JournalEntry,
   MonthAction,
+  ReportJournal,
   ReportColumn,
   ReportColumnId,
   ReportId,
@@ -25,28 +30,60 @@ import type {
 
 import { aiDayName, aiMonthName } from '../ai-limits/model.js';
 
-/** The quick periods every report offers; a month of the last year is picked apart. */
-export const REPORT_PERIODS = ['thisMonth', 'lastMonth', 'last7', 'thisYear'] as const;
-export type ReportPreset = (typeof REPORT_PERIODS)[number];
+/** The quick periods; a month of the last year is picked apart. */
+const REPORT_PRESETS = [
+  'today',
+  'yesterday',
+  'last7',
+  'thisMonth',
+  'lastMonth',
+  'thisYear',
+  'lastYear',
+] as const;
+export type ReportPreset = (typeof REPORT_PRESETS)[number];
 
-/** The quick periods a report offers: Neraca saldo closes books by month or year, never by a week. */
-export function reportPeriods(report: ReportId): readonly ReportPreset[] {
-  return report === 'accountant' ? REPORT_PERIODS.filter((one) => one !== 'last7') : REPORT_PERIODS;
+/** Whether a report counts a year, its months apart: Pajak, and Untung per bulan. */
+export function reportByYear(report: ReportId): boolean {
+  return report === 'tax' || report === 'months';
 }
 
-/** The period a report opens on when picked: the one open, unless it does not offer it. */
-export function reportPeriodFor(report: ReportId, period: string): string {
+/**
+ * The quick periods a report offers. Neraca saldo closes books by month or year, never by a day or
+ * week, and Pajak and Untung per bulan by year alone; they offer the whole of last year, which is
+ * filed early in this one. `wholeMonths`: for someone shown pay as one total (`paysAsOneTotal`),
+ * every report goes by month.
+ */
+export function reportPeriods(report: ReportId, wholeMonths = false): readonly ReportPreset[] {
+  if (reportByYear(report)) return ['thisYear', 'lastYear'];
+  if (report === 'accountant' || wholeMonths)
+    return ['thisMonth', 'lastMonth', 'thisYear', 'lastYear'];
+  return ['today', 'yesterday', 'last7', 'thisMonth', 'lastMonth', 'thisYear'];
+}
+
+/**
+ * The period a report shows, given the one the person picked: that one, unless the report does not
+ * offer it. A report by year shows the year the picked period ends in.
+ */
+export function reportPeriodFor(
+  report: ReportId,
+  period: string,
+  today: string = storeDayOf(Date.now()),
+  wholeMonths = false,
+): string {
   const asked = reportPeriodOf(period);
+  if (reportByYear(report)) {
+    return reportRange(asked, today).to.slice(0, 4) === today.slice(0, 4) ? 'thisYear' : 'lastYear';
+  }
   const offered =
     asked.kind === 'preset'
-      ? reportPeriods(report).includes(asked.preset)
-      : asked.kind === 'month' || reportTakesDays(report);
+      ? reportPeriods(report, wholeMonths).includes(asked.preset)
+      : asked.kind === 'month' || reportTakesDays(report, wholeMonths);
   return offered ? period : 'thisMonth';
 }
 
-/** Whether a report counts any days picked: the books close by month or year (Neraca saldo, Pajak). */
-export function reportTakesDays(report: ReportId): boolean {
-  return report !== 'accountant' && report !== 'tax';
+/** Whether a report counts any days picked: the books close by month or year. */
+export function reportTakesDays(report: ReportId, wholeMonths = false): boolean {
+  return !wholeMonths && report !== 'accountant' && !reportByYear(report);
 }
 
 /** A period as asked: a quick choice, a whole calendar month (`YYYY-MM`), or any store days. */
@@ -71,28 +108,18 @@ export function reportPeriodOf(key: string): ReportPeriod {
   if (key.startsWith('month:')) return { kind: 'month', month: key.slice('month:'.length) };
   const [, from, to] = /^days:([\d-]+):([\d-]+)$/.exec(key) ?? [];
   if (from !== undefined && to !== undefined) return { kind: 'days', from, to };
-  const preset = REPORT_PERIODS.find((one) => one === key);
+  const preset = REPORT_PRESETS.find((one) => one === key);
   return { kind: 'preset', preset: preset ?? 'thisMonth' };
 }
 
-/**
- * Pajak counts a year, January up to the period's end: it offers this year so far and the whole of
- * last year, as period keys.
- */
-export function taxYears(
+/** A report by year's periods by their year: this one so far, and the whole of last year. */
+export function reportYears(
   today: string,
-): readonly { readonly key: string; readonly label: string }[] {
-  const year = Number(today.slice(0, 4));
-  return [
-    { key: 'thisYear', label: String(year) },
-    { key: `month:${String(year - 1)}-12`, label: String(year - 1) },
-  ];
-}
-
-/** Which of `taxYears` a period shows: the year its last day is in. */
-export function taxYearOf(period: string, today: string): string {
-  const year = reportRange(reportPeriodOf(period), today).to.slice(0, 4);
-  return year === today.slice(0, 4) ? 'thisYear' : `month:${year}-12`;
+): readonly { readonly key: ReportPreset; readonly label: string }[] {
+  return reportPeriods('tax').map((key) => ({
+    key,
+    label: reportRange({ kind: 'preset', preset: key }, today).to.slice(0, 4),
+  }));
 }
 
 /** How many past months the month picker offers. */
@@ -126,6 +153,12 @@ export function reportRange(
   }
   if (period.kind === 'days') return { from: period.from, to: period.to };
   switch (period.preset) {
+    case 'today':
+      return { from: today, to: today };
+    case 'yesterday': {
+      const day = shiftDay(today, -1);
+      return { from: day, to: day };
+    }
     case 'thisMonth':
       return { from: `${today.slice(0, 7)}-01`, to: today };
     case 'lastMonth': {
@@ -136,6 +169,10 @@ export function reportRange(
       return { from: shiftDay(today, -6), to: today };
     case 'thisYear':
       return { from: `${today.slice(0, 4)}-01-01`, to: today };
+    case 'lastYear': {
+      const year = String(Number(today.slice(0, 4)) - 1);
+      return { from: `${year}-01-01`, to: `${year}-12-31` };
+    }
   }
 }
 
@@ -165,7 +202,7 @@ export interface ReportCell {
   readonly value: number | null;
   /** "Rp 1.200.000", "12,5%", "3": "–" where it cannot be read. */
   readonly text: string;
-  /** "naik 25%", "turun Rp 50.000", "Dari 0", or null when not compared or unchanged. */
+  /** "naik 25%", "turun Rp 50.000", "Sebelumnya 0", or null when not compared or unchanged. */
   readonly change: string | null;
   /** The same for a narrow table column, its arrow saying the direction: "↑ 25%". */
   readonly changeShort: string | null;
@@ -185,6 +222,8 @@ export interface ReportRowModel {
 }
 
 export interface ReportColumnModel {
+  /** Names the column in its table: a month's own, else its id. */
+  readonly key: string;
   readonly id: ReportColumnId;
   readonly header: string;
   readonly unit: ReportUnit;
@@ -202,7 +241,7 @@ export interface ReportTableModel {
   readonly columns: readonly ReportColumnModel[];
   readonly rows: readonly ReportRowModel[];
   readonly total: ReportRowModel | null;
-  /** Why the total has no cost: a part sold or used with no buy price yet. */
+  /** Why figures are missing (a part or an outside repair with no price yet), or what they count. */
   readonly note: string | null;
   /**
    * No figure leads the others: each row (a person's discounts, voids, Rusak) is read figure by
@@ -216,6 +255,8 @@ export interface ReportTableModel {
   readonly lead: number;
   /** Whether that figure needs its name beside it: one count among several (Kartu stok's "Stok akhir"). */
   readonly leadNamed: boolean;
+  /** Whether the note is read before the rows: what they count, or their answer (the busiest hour). */
+  readonly noteFirst: boolean;
   /** For records: the heading of each one's where and who; null for a report's tables. */
   readonly detailHeader: string | null;
 }
@@ -264,6 +305,10 @@ export interface ReportModel {
   readonly month: ReportMonthModel | null;
   /** Pajak: how the business is taxed (null settings while off); null on the other reports. */
   readonly tax: ReportTaxModel | null;
+  /** Untuk akuntan: what the jurnal's Excel holds, for whoever may take it; null otherwise. */
+  readonly journalHint: string | null;
+  /** The jurnal, when it was asked (`reportLoader`'s 'journal'). */
+  readonly journal: JournalBook | null;
 }
 
 export interface ReportTaxModel {
@@ -271,6 +316,8 @@ export interface ReportTaxModel {
   readonly canChange: boolean;
   /** "Perorangan · Bukan PKP"; null while off. */
   readonly summary: string | null;
+  /** The finished months' PPh final and whether each is paid, the earliest first. */
+  readonly payments: readonly TaxPayment[];
 }
 
 /** "Perorangan · Bukan PKP". */
@@ -311,6 +358,7 @@ const EXPLAINED: Partial<Record<ReportTableId, TranslationKey>> = {
   profit: 'auth.reports.explain.profit',
   methods: 'auth.reports.explain.methods',
   cashflow: 'auth.reports.explain.cashflow',
+  months: 'auth.reports.explain.months',
   returnTypes: 'auth.reports.explain.returnTypes',
   returnParts: 'auth.reports.explain.returnParts',
   returnSuppliers: 'auth.reports.explain.returnSuppliers',
@@ -331,21 +379,34 @@ function explainedOf(table: ReportRes['tables'][number]): string | null {
 }
 
 /** Rows with no records of their own to open. */
-const NOT_OPENED: ReadonlySet<string> = new Set([
-  'others',
-  'otherCustomers',
-  'line.correction',
-  'flow.correction',
-]);
+const NOT_OPENED: ReadonlySet<string> = new Set(['others', 'otherCustomers', 'flow.correction']);
 
 /** Reports of what stood at the end of the period, not of what happened in it. */
 const POSITION_REPORTS: ReadonlySet<ReportId> = new Set(['balance']);
 
-/** Which table's total each report leads with. */
-const HEADLINE_TABLE: Partial<Record<ReportId, ReportTableId>> = {
-  profit: 'profit',
-  cashflow: 'cashflow',
-  balance: 'equity',
+/**
+ * The total each report leads with. A statement's total names itself (laba bersih); elsewhere the
+ * figure is the column's, under the column's name (or `named`, where that name says too little).
+ */
+const HEADLINE: Partial<
+  Record<
+    ReportId,
+    {
+      readonly table: ReportTableId;
+      readonly column?: ReportColumn['id'];
+      readonly named?: ReportColumn['id'];
+    }
+  >
+> = {
+  profit: { table: 'profit' },
+  cashflow: { table: 'cashflow' },
+  balance: { table: 'equity' },
+  stores: { table: 'stores', column: 'income' },
+  money: { table: 'methods', column: 'amount', named: 'payments' },
+  sales: { table: 'items', column: 'income' },
+  repairs: { table: 'technicians', column: 'income' },
+  returns: { table: 'returnReasons', column: 'claims' },
+  stock: { table: 'stockStores', column: 'stockValue' },
 };
 
 /** A rupiah figure with the sign it carries: a Kas shortfall reads "−Rp 10.000". */
@@ -353,8 +414,14 @@ function money(value: number): string {
   return value < 0 ? `\u2212${formatMoney(-value)}` : formatMoney(value);
 }
 
+/** A drawer's difference: more cash than expected reads "+Rp 12.000", less "−Rp 12.000". */
+function differenceText(value: number): string {
+  return value > 0 ? `+${money(value)}` : money(value);
+}
+
 /** Tenths of a percent as "12,5%". */
 function percent(permille: number): string {
+  if (permille < 0) return `\u2212${percent(-permille)}`;
   const whole = permille / 10;
   return `${Number.isInteger(whole) ? formatNumber(whole) : whole.toFixed(1).replace('.', ',')}%`;
 }
@@ -376,30 +443,52 @@ export function reportValueText(unit: ReportUnit, value: number | null): string 
   }
 }
 
+/** Columns and totals that are a result, better when higher whatever side of zero it is on. */
+const RESULT_COLUMNS: ReadonlySet<ReportColumnId> = new Set(['profit', 'margin']);
+const RESULT_TERMS: ReadonlySet<string> = new Set([
+  'netProfit',
+  'flow.closing',
+  'equity.owner',
+  'asset.money',
+  'assetsTotal',
+]);
+/** How far a drawer was off: neither up nor down is better, whichever side of zero it is on. */
+const OFF_COLUMNS: ReadonlySet<ReportColumnId> = new Set(['cashDifference']);
+const OFF_TERMS: ReadonlySet<string> = new Set(['line.cash', 'flow.cash']);
+
 /**
  * How a figure moved, in the owner's words: "naik 10%", "turun Rp 35.000". A figure moves by its
- * size, so a cost that grows "naik" though it is drawn below zero; only a figure that crossed zero
- * (a profit turned loss) moves by its sign. A share moves by points; an amount that crossed or
- * started from zero moves by rupiah, as a percent of it says nothing.
+ * size, so a cost that grows "naik" though it is drawn below zero; a `result` (a profit, what the
+ * owner holds) moves by its sign, so a loss that grows "turun", as does a figure that crossed zero.
+ * A share moves by points; an amount that crossed or started from zero, or a result below it,
+ * moves by rupiah, as a percent of it says nothing. A Selisih kas (`off`) has no up or down to read
+ * as good or bad: it says what it was.
  */
 function changeOf(
   column: ReportColumn,
   now: number | null,
   before: number | null,
+  { result, off }: { readonly result: boolean; readonly off: boolean },
 ): { readonly full: string; readonly short: string } | null {
   if (!column.compares || now === null || before === null || now === before) return null;
   const crossed = (now < 0 && before > 0) || (now > 0 && before < 0);
-  const up = crossed ? now > before : Math.abs(now) > Math.abs(before);
+  const signed = crossed || (result && (now < 0 || before < 0));
+  const up = signed ? now > before : Math.abs(now) > Math.abs(before);
   const said = (change: string) => ({
     full: t(up ? 'auth.reports.up' : 'auth.reports.down', { change }),
     short: `${up ? '↑' : '↓'}\u00a0${change}`,
   });
-  const started = () => ({ full: t('auth.reports.new'), short: t('auth.reports.new') });
+  const started = () => ({ full: t('auth.reports.new'), short: t('auth.reports.newShort') });
+  if (off) {
+    if (before === 0) return started();
+    const was = t('auth.reports.before', { before: differenceText(before) });
+    return { full: was, short: was };
+  }
   if (column.unit === 'permille') {
     // The share it was, as people read it ("turun dari 30%" under 25,6%), not a difference in points.
     return said(t('auth.reports.from', { before: percent(before) }));
   }
-  if (column.unit === 'rupiah' && (crossed || before === 0)) {
+  if (column.unit === 'rupiah' && (signed || before === 0)) {
     return before === 0 && now > 0 ? started() : said(formatMoney(Math.abs(now - before)));
   }
   if (before === 0) return started();
@@ -426,6 +515,9 @@ function rowLabel(table: ReportTableId, row: ReportRow): string {
   }
   if (table === 'tax' && row.label === '') return aiMonthName(row.key);
   if (table === 'hours') return hourLabel(row.key);
+  if (table === 'costs' && row.label === '') {
+    return builtInCategoryName('expense', row.key) ?? row.key;
+  }
   if (table === 'returnTechnicians') {
     const type = row.key.slice(row.key.indexOf('|') + 1);
     return `${row.label} · ${row.detail ?? builtInLabel('repairTypes', type) ?? type}`;
@@ -436,25 +528,27 @@ function rowLabel(table: ReportTableId, row: ReportRow): string {
   return row.label;
 }
 
-/** A record's line: why it came back, then where and who. */
+/** A record's line: why it came back, then where and who, or that Bolusi made it itself. */
 function recordDetail(row: ReportRow): string | null {
   const why =
     row.term !== undefined && saysWhy('records', row) ? t(`auth.reports.row.${row.term}`) : null;
-  return [why, row.detail].filter(Boolean).join(' · ') || null;
+  const by = row.automatic === true ? t('auth.reports.row.automatic') : null;
+  return [why, row.detail, by].filter(Boolean).join(' · ') || null;
 }
 
 function rowModel(
   table: ReportTableId,
   row: ReportRow,
   columns: readonly ReportColumn[],
+  /** Whether the person may open records at all. */
+  opens: boolean,
 ): ReportRowModel {
   const figures = columns.slice(1);
   return {
     key: row.key,
     label: rowLabel(table, row),
     detail: table === 'records' ? recordDetail(row) : null,
-    // A correction is the closed months' change as one sum: there is no one record behind it.
-    opens: row.term === undefined || !NOT_OPENED.has(row.term),
+    opens: opens && (row.term === undefined || !NOT_OPENED.has(row.term)),
     cells: figures.map((column, index) => {
       const value = row.values[index] ?? null;
       const before = row.before[index] ?? null;
@@ -465,11 +559,22 @@ function rowModel(
         row.term === 'line.correction' ||
         row.term === 'flow.correction'
           ? null
-          : changeOf(column, value, before);
+          : changeOf(column, value, before, {
+              result: RESULT_COLUMNS.has(column.id) || RESULT_TERMS.has(row.term ?? ''),
+              off: OFF_COLUMNS.has(column.id) || OFF_TERMS.has(row.term ?? ''),
+            });
       return {
         value,
-        // An account sits on one side: the other is left blank, as an accountant writes it.
-        text: table === 'trial' && value === 0 ? '' : reportValueText(column.unit, value),
+        // An account sits on one side, and a month without a line has none of it: left blank.
+        text:
+          (table === 'trial' || table === 'months') && value === 0
+            ? ''
+            : table === 'months' && value !== null
+              ? // Twelve columns fit without "Rp" in each: the note says it once.
+                (value < 0 ? '\u2212' : '') + formatNumber(Math.abs(value))
+              : OFF_COLUMNS.has(column.id) && value !== null
+                ? differenceText(value)
+                : reportValueText(column.unit, value),
         change: change?.full ?? null,
         changeShort: change?.short ?? null,
         fell: change !== null && (value ?? 0) < (before ?? 0),
@@ -495,6 +600,15 @@ function unpricedTotal(table: ReportRes['tables'][number]): boolean {
   return cost >= 0 && table.total !== null && table.total.values[cost] === null;
 }
 
+/** Why a table's profit is incomplete, in one sentence: parts or outside repairs with no cost yet. */
+function unpricedNote(table: ReportRes['tables'][number]): string | null {
+  const count = table.outsideUnpriced;
+  if (count === undefined) return unpricedTotal(table) ? t('auth.reports.unpriced') : null;
+  return t(unpricedTotal(table) ? 'auth.reports.unpricedBoth' : 'auth.reports.outsideUnpriced', {
+    count,
+  });
+}
+
 export function reportModel(res: ReportRes): ReportModel {
   // Neraca is what stood on one day: its header says the day, and its tables need not repeat it.
   const standing = POSITION_REPORTS.has(res.report);
@@ -508,7 +622,7 @@ export function reportModel(res: ReportRes): ReportModel {
         : reportRangeText(res.from, res.to),
     // Pajak sets each month beside nothing but the year so far; Neraca saldo has no earlier column.
     compared:
-      res.report === 'tax' || res.report === 'accountant'
+      reportByYear(res.report) || res.report === 'accountant'
         ? ''
         : t('auth.reports.compared', {
             range: standing
@@ -518,8 +632,13 @@ export function reportModel(res: ReportRes): ReportModel {
     stores: res.stores,
     tables: res.tables.map((table) => {
       const [label, ...figures] = table.columns.map((column) => ({
+        key: column.month ?? column.id,
         id: column.id,
-        header: t(`auth.reports.column.${column.id}`),
+        header:
+          column.month === undefined
+            ? t(`auth.reports.column.${column.id}`)
+            : // One year: its months read by their names alone.
+              aiMonthName(column.month).replace(/ \d{4}$/, ''),
         unit: column.unit,
         opens: drillable(table.id, column.id),
       }));
@@ -530,11 +649,12 @@ export function reportModel(res: ReportRes): ReportModel {
           table.snapshot && !standing ? t('auth.reports.asOf', { day: aiDayName(res.to) }) : null,
         label: label!,
         columns: figures,
-        rows: table.rows.map((row) => rowModel(table.id, row, table.columns)),
-        total: table.total === null ? null : rowModel(table.id, table.total, table.columns),
+        rows: linesOf(table).map((row) => rowModel(table.id, row, table.columns, res.opens)),
+        total:
+          table.total === null ? null : rowModel(table.id, table.total, table.columns, res.opens),
         note:
           [
-            unpricedTotal(table) ? t('auth.reports.unpriced') : null,
+            unpricedNote(table),
             table.id === 'tax' ? taxNote(res) : null,
             table.id === 'hours' ? busiestNote(table) : null,
             explainedOf(table),
@@ -544,6 +664,7 @@ export function reportModel(res: ReportRes): ReportModel {
         apart: APART_TABLES.has(table.id),
         lead: leadOf(table.id, figures),
         leadNamed: LEAD_NAMED.has(table.id),
+        noteFirst: LEAD_NAMED.has(table.id) || table.id === 'hours',
         detailHeader: table.id === 'records' ? t('auth.reports.detail') : null,
       };
     }),
@@ -559,8 +680,54 @@ export function reportModel(res: ReportRes): ReportModel {
             settings: res.tax.settings,
             canChange: res.tax.canChange,
             summary: res.tax.settings === null ? null : taxSummary(res.tax.settings),
+            payments: res.tax.payments,
           },
+    journalHint: res.readsJournal === true ? journalHint(res) : null,
+    journal: res.journal === undefined ? null : journalBook(res, res.journal),
   };
+}
+
+/** What the jurnal's Excel holds, and what a closed month's leaves apart. */
+function journalHint(res: ReportRes): string {
+  const long = Date.parse(res.to) - Date.parse(res.from) > 30 * 86_400_000;
+  return [
+    t(long ? 'auth.reports.journal.hintDaily' : 'auth.reports.journal.hint'),
+    ...(res.month?.closed === undefined ? [] : [t('auth.reports.journal.hintClosed')]),
+  ].join(' ');
+}
+
+/** The jurnal in words: accounts, stores and records named as the screens name them. */
+function journalBook(res: ReportRes, journal: ReportJournal): JournalBook {
+  const stores = new Map(res.stores.map((store) => [store.id, store.name] as const));
+  const what = (entry: JournalEntry): string => {
+    const name =
+      entry.term === undefined
+        ? entryKindName(entry.kind ?? '', entry.subKind ?? null, entry.throughBank === true)
+        : t(`auth.reports.row.${entry.term}`);
+    const said =
+      entry.reversed === true ? t('auth.reports.journal.reversed', { what: name }) : name;
+    return entry.about === null ? said : `${said} · ${entry.about}`;
+  };
+  return {
+    note: t(journal.daily ? 'auth.reports.journal.allDaily' : 'auth.reports.journal.stockDaily'),
+    accounts: journal.accounts.map((account) => ({
+      name: account.term === undefined ? account.label : t(`auth.reports.row.${account.term}`),
+      opening: account.opening,
+    })),
+    entries: journal.entries.map((entry) => ({
+      day: entry.day,
+      store: stores.get(entry.storeId) ?? '',
+      what: what(entry),
+      lines: entry.lines,
+    })),
+  };
+}
+
+/** Its lines; of a year of months, only those that had anything in them. */
+function linesOf(table: ReportRes['tables'][number]): ReportRes['tables'][number]['rows'] {
+  return table.id === 'months'
+    ? table.rows.filter((row) => row.values.some((value) => value !== null && value !== 0))
+    : table.rows;
 }
 
 /** The hour with the most sales, so an owner sees when the counter needs another pair of hands. */
@@ -625,12 +792,26 @@ function monthModel(month: NonNullable<ReportRes['month']>): ReportMonthModel {
 }
 
 function headlineOf(res: ReportRes): ReportHeadline | null {
-  const id = HEADLINE_TABLE[res.report];
-  const table = res.tables.find((one) => one.id === id);
-  if (table === undefined || table.total === null) return null;
-  const total = rowModel(table.id, table.total, table.columns);
-  const cell = total.cells[0];
-  return cell === undefined ? null : { label: total.label, cell };
+  const lead = HEADLINE[res.report];
+  const table = res.tables.find((one) => one.id === lead?.table);
+  // One row alone (a business of one store) has no total: it is the total.
+  const row = table?.total ?? (table?.rows.length === 1 ? table.rows[0] : undefined);
+  if (lead === undefined || table === undefined || row === undefined) return null;
+  const total = rowModel(table.id, row, table.columns, res.opens);
+  const at =
+    lead.column === undefined
+      ? 0
+      : table.columns.findIndex((column) => column.id === lead.column) - 1;
+  const cell = total.cells[at];
+  return cell === undefined
+    ? null
+    : {
+        label:
+          lead.column === undefined
+            ? total.label
+            : t(`auth.reports.column.${lead.named ?? lead.column}`),
+        cell,
+      };
 }
 
 /** A figure whose records can be opened: its table, its column, and the row it is in. */
@@ -664,6 +845,12 @@ export function openableFigures(
   );
 }
 
+/** The store a report's file is of: the one it counts, or "Semua toko". */
+export function reportStoreText(report: ReportModel): string {
+  const [only, another] = report.stores;
+  return only !== undefined && another === undefined ? only.name : t('auth.overview.allStores');
+}
+
 /** What the server is asked for a figure's records. */
 export function reportOpenOf(figure: ReportFigure): {
   readonly table: ReportTableId;
@@ -681,5 +868,6 @@ export function reportOpenOf(figure: ReportFigure): {
 export function reportFigureTitle(figure: ReportFigure): string {
   // Laba rugi's lines name their figure themselves ("Modal sparepart").
   if (figure.table.id === 'profit') return figure.row.label;
+  if (figure.table.id === 'costs') return figure.total ? figure.table.title : figure.row.label;
   return figure.total ? figure.column.header : `${figure.column.header} · ${figure.row.label}`;
 }

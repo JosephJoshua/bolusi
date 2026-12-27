@@ -46,7 +46,15 @@ interface CardDef {
 const overDays = (period: OverviewPeriod): AiBreakdown => (period === 'today' ? 'store' : 'day');
 
 const CARDS: readonly CardDef[] = [
-  { id: 'payments', measure: 'money.payments', by: overDays, compares: true },
+  // What came in before any was given back, which is said beside it by the same rules: real money
+  // only (no Titipan moved, no goods swapped), cancelled refunds left out.
+  {
+    id: 'payments',
+    measure: 'money.payments',
+    by: overDays,
+    compares: true,
+    aside: 'money.refunds',
+  },
   {
     id: 'open',
     measure: 'repair.open',

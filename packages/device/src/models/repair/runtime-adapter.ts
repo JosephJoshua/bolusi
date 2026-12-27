@@ -8,9 +8,14 @@ import {
   CONFLICTS_TABLE,
   listDeactivatedUsers,
   listSwitcherUsers,
+  readStaffWhereabouts,
+  readVisitedPeople,
+  VISITED_PEOPLE_TABLE,
   OP_SYNC_STATUS_TABLE,
   platformModule,
+  readDeviceRegistry,
   readStaffDirectory,
+  readBooksOpenFrom,
   readStores,
   SEARCH_WORDS_TABLE,
   type CommandIdentity,
@@ -21,6 +26,7 @@ import type { ClientDatabase } from '@bolusi/db-client';
 import { approvalsModule, moneyModule, payModule, salesModule } from '@bolusi/modules';
 import type { OrderReader } from '@bolusi/modules/sales';
 import { PAY_PERMISSION, PAY_TABLE, type OwnPayResult } from '@bolusi/modules/pay';
+import { PURCHASING_TABLE } from '@bolusi/modules/purchasing';
 import { SALES_TABLE } from '@bolusi/modules/sales';
 import { APPROVALS_TABLE } from '@bolusi/modules/approvals';
 import {
@@ -31,6 +37,7 @@ import {
   type ReceiptReader,
   type SpendCheck,
   type StatementElsewhere,
+  type StatementServerRead,
 } from '@bolusi/modules/money';
 import {
   PHONE_MODELS_TABLE,
@@ -39,6 +46,7 @@ import {
   REPAIR_TABLE,
   REPAIR_TICKET_ENTITY,
   repairModule,
+  withStaffHere,
 } from '@bolusi/modules/repair';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
 import { searchWordsOperations } from '@bolusi/modules/screen-kit';
@@ -49,7 +57,7 @@ import {
   readEntitySyncStatuses,
   readLinkedRefusals,
 } from '../../bootstrap/entity-sync-statuses.js';
-import { drawerChoiceStorage } from '../../bootstrap/drawer-choice.js';
+import { drawerChoiceStorage, statementQrisStorage } from '../../bootstrap/drawer-choice.js';
 import { roleName } from '../staff/roles.js';
 import { consoleDiagnostics } from '../../ports/diagnostics.js';
 
@@ -63,6 +71,7 @@ export type RepairMediaSeams = Pick<
   | 'saveFile'
   | 'loadModelPhoto'
   | 'pickPhoto'
+  | 'pickPhotos'
   | 'readKtp'
   | 'recordVideo'
   | 'playVideo'
@@ -82,8 +91,8 @@ export interface RepairRuntimeDeps {
   readonly qris?: QrisPort | undefined;
   /** The server reading a store cost's receipt, as this user; absent, no receipt is read. */
   readonly readReceipt?: ReceiptReader | undefined;
-  /** Every store's money on an account they share, as this user; absent, none is read. */
-  readonly statementElsewhere?: StatementElsewhere | undefined;
+  /** What each store using an account recorded into it, as this user; absent, none is read. */
+  readonly statementElsewhere?: StatementServerRead | undefined;
   /** What spending would do to the forecast, as this user; absent, not said. */
   readonly checkSpend?: SpendCheck | undefined;
   /** The server reading the shop's own price list, as this user; absent, none is read. */
@@ -104,6 +113,8 @@ export interface RepairRuntimeDeps {
   readonly location?: RepairRuntime['location'];
   /** `RepairRuntime.statusSite`; absent, no status links (tests). */
   readonly statusSite?: string | null;
+  /** The runtime acts in another store its person is visiting: its people are that store's. */
+  readonly visiting?: boolean | undefined;
   /** `RepairRuntime.scanCode`; absent, the IMEI field offers no scan. */
   readonly scanCode?: RepairRuntime['scanCode'];
 }
@@ -117,11 +128,17 @@ const LIVE_TABLES = [
   ...Object.values(MONEY_TABLE),
   ...Object.values(PAY_TABLE),
   ...Object.values(SALES_TABLE),
+  // Whose a supplier or Gudang payment is, which Kas names.
+  PURCHASING_TABLE.payments,
+  PURCHASING_TABLE.refunds,
+  PURCHASING_TABLE.gudangPayments,
+  PURCHASING_TABLE.suppliers,
   APPROVALS_TABLE,
   // Perlu dicek's flagged cash, acknowledged or pulled in from another device.
   CONFLICTS_TABLE,
   OP_SYNC_STATUS_TABLE,
   PHONE_MODELS_TABLE,
+  VISITED_PEOPLE_TABLE,
 ];
 
 /**
@@ -161,39 +178,76 @@ function repairDocumentOf(payload: unknown): string | null {
 /** Pay as this user, with the store's staff: whoever is paid here holds `pay.own`. */
 function payPort(deps: RepairRuntimeDeps) {
   const port = bindModulePort(payModule, deps.runtime, deps.identity);
+  const visited = async (status: 'active' | 'deactivated') =>
+    (await readVisitedPeople(deps.db))
+      .filter((person) => person.status === status)
+      .map(({ id, name, away, excused }) => ({ id, name, away, excused }));
+  const placed = async (people: readonly { readonly id: string; readonly name: string }[]) => {
+    const whereabouts = await readStaffWhereabouts(deps.db);
+    return people.map(({ id, name }) => ({ id, name, ...whereabouts.get(id) }));
+  };
   return {
     ...port,
     staff: async () =>
-      (await listSwitcherUsers(deps.db))
-        .filter((user) => port.colleagueHasPermission(user.id, PAY_PERMISSION.own))
-        .map(({ id, name }) => ({ id, name })),
+      (deps.visiting === true
+        ? await visited('active')
+        : await placed(await listSwitcherUsers(deps.db))
+      ).filter((user) => port.colleagueHasPermission(user.id, PAY_PERMISSION.own)),
     // Who left still gets their last pay: Gaji keeps those its own records say worked here.
-    formerStaff: () => listDeactivatedUsers(deps.db),
+    formerStaff: async () =>
+      deps.visiting === true ? visited('deactivated') : placed(await listDeactivatedUsers(deps.db)),
     ...(deps.ownPay === undefined ? {} : { own: deps.ownPay }),
   };
 }
 
-/** The read with this store left out: what it recorded is read here, newer than the server has. */
-function othersOf(
-  read: StatementElsewhere | undefined,
-  storeId: string | null,
+/** The read with this store told apart; unread, whether this device is the store's only one. */
+export function othersOf(
+  read: StatementServerRead | undefined,
+  db: Kysely<ClientDatabase>,
+  { storeId, deviceId }: Pick<CommandIdentity, 'storeId' | 'deviceId'>,
 ): StatementElsewhere | undefined {
   if (read === undefined) return undefined;
   return async (ask) => {
     const outcome = await read(ask);
-    if (outcome.kind !== 'listed') return outcome;
-    const stores = outcome.res.stores.filter(({ id }) => id !== storeId);
-    return { kind: 'listed', res: { stores } };
+    if (outcome.kind === 'listed') {
+      const { stores, ledger } = outcome.res;
+      return {
+        kind: 'listed',
+        own: stores.find(({ id }) => id === storeId) ?? null,
+        others: stores.filter(({ id }) => id !== storeId),
+        ledger,
+      };
+    }
+    const devices = [...(await readDeviceRegistry(db)).values()];
+    const alone = !devices.some(
+      (device) =>
+        device.kind === 'member' &&
+        device.status === 'active' &&
+        device.storeId === storeId &&
+        device.id !== deviceId,
+    );
+    return { kind: outcome.kind, alone };
   };
 }
 
 export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
   const port = bindModulePort(repairModule, deps.runtime, deps.identity);
+  const technicians = async () =>
+    (deps.visiting === true
+      ? (await readVisitedPeople(deps.db)).filter((person) => person.status === 'active')
+      : await listSwitcherUsers(deps.db)
+    )
+      .filter((user) => port.colleagueHasPermission(user.id, REPAIR_PERMISSION.work))
+      .map(({ id, name }) => ({ id, name }));
   return {
     ...port,
+    // Nobody's servisan are also those of someone who no longer repairs there.
+    query: async (name, input) => port.query(name, await withStaffHere(input, technicians)),
+    visiting: deps.visiting,
     money: {
       ...bindModulePort(moneyModule, deps.runtime, deps.identity),
       stores: () => readStores(deps.db),
+      booksOpenFrom: () => readBooksOpenFrom(deps.db),
       roles: async () =>
         (await readStaffDirectory(deps.db)).roles
           .filter((role) => !role.ownerRole)
@@ -202,7 +256,8 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
       ...(deps.qris === undefined ? {} : { qris: deps.qris }),
       ...(deps.readReceipt === undefined ? {} : { readReceipt: deps.readReceipt }),
       checkSpend: deps.checkSpend,
-      statementElsewhere: othersOf(deps.statementElsewhere, deps.identity.storeId),
+      statementElsewhere: othersOf(deps.statementElsewhere, deps.db, deps.identity),
+      statementQris: statementQrisStorage(deps.db),
     },
     approvals: bindModulePort(approvalsModule, deps.runtime, deps.identity),
     pay: payPort(deps),
@@ -220,10 +275,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     // screen shows its tickets' sync status.
     subscribe: (listener) => deps.invalidation.subscribeTables(LIVE_TABLES, listener),
     ticketSyncStatuses: (ids) => readTicketSyncStatuses(deps.db, ids, deps.identity.userId),
-    technicians: async () =>
-      (await listSwitcherUsers(deps.db))
-        .filter((user) => port.colleagueHasPermission(user.id, REPAIR_PERMISSION.work))
-        .map(({ id, name }) => ({ id, name })),
+    technicians,
     ...deps.media,
     ...(deps.location === undefined ? {} : { location: deps.location }),
     statusSite: deps.statusSite ?? null,

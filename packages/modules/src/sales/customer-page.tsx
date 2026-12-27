@@ -3,22 +3,40 @@
 // price category they buy at, their bon limit and the bon they still owe. Each app only draws it.
 import { useState } from 'react';
 
-import { formatDay, formatMoney, formatPhone, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
+import type { Synonyms } from '@bolusi/core';
+import {
+  amountDigits,
+  formatDay,
+  formatMoney,
+  formatPhone,
+  joinFactsWhole,
+  keepCodeWhole,
+} from '@bolusi/i18n';
 
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { normalizePhone, phoneInvalid } from '../repair/contact.js';
 import { useRepairRuntime } from '../repair/runtime.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 import type { Sheet } from '../screen-kit/sheet.js';
-import type { RowsHow } from '../screen-kit/table-view.js';
+import { tableView, viewRows, type RowsHow } from '../screen-kit/table-view.js';
 import { parseRupiah } from '../shared/rupiah.js';
 
 import { categoryName } from './category-settings.js';
 import { MAX_BON_LIMIT, SALES_PERMISSION } from './constants.js';
 import type { CustomerListRow, CustomerRow, CustomerSaleRow } from './customers.js';
+import { returnedFlag, type SaleFlag } from './history.js';
 import { tsales, type SalesKey } from './i18n.js';
-import type { PriceCategoryRow } from './queries.js';
+import { quoteLive } from './machine.js';
+import { useNumberHolders } from './number-holder.js';
+import type { PriceCategoryRow, SaleCustomerRow } from './queries.js';
+import type { QuoteRow } from './quotes.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
+
+/** The customer as Jual and an intake take them. */
+export function buyerOf(row: SaleCustomerRow): SaleCustomerRow {
+  const { id, name, phone, categoryId } = row;
+  return { id, name, phone, categoryId };
+}
 
 /** The store's customers, kept live, last seen first; a new `retry` reads them again. */
 export function useCustomers(retry = 0): QueryState<readonly CustomerListRow[]> {
@@ -31,6 +49,23 @@ export function useCustomer(customerId: string, retry = 0): QueryState<CustomerR
     async (rt) => (await rt.query('customer', { customerId })).rows[0] ?? null,
     `customer:${customerId}:${retry}`,
   );
+}
+
+/**
+ * The quotes and link orders still waiting for one customer, newest first; one that was sold is
+ * listed with what they bought.
+ */
+export function useCustomerQuotes(
+  row: Pick<CustomerRow, 'id' | 'joined'> | null,
+  now: () => number,
+): readonly QuoteRow[] {
+  const query = useSalesQuery(
+    async (rt) => (await rt.query('quotes', { now: now() })).rows,
+    'customerQuotes',
+  );
+  if (row === null || query.status !== 'ready') return [];
+  const ids = new Set([row.id, ...row.joined.map((record) => record.id)]);
+  return query.data.filter((quote) => ids.has(quote.customerId) && quoteLive(quote.status));
 }
 
 /** What one customer bought here, newest first. */
@@ -108,31 +143,87 @@ export function customersShownOptions(
   );
 }
 
-/** Follow-ups whose customer's name or number holds the typed text (digits match a number too). */
-export function followUpsMatching<T extends { customerName: string; customerPhone: string }>(
-  rows: readonly T[],
-  text: string,
-): readonly T[] {
-  const typed = text.trim().toLocaleLowerCase('id');
-  if (typed === '') return rows;
-  const digits = typed.replace(/\D/g, '');
-  return rows.filter(
-    (row) =>
-      row.customerName.toLocaleLowerCase('id').includes(typed) ||
-      (digits !== '' && row.customerPhone.replace(/\D/g, '').includes(digits)),
-  );
+type SearchedCustomer = Pick<CustomerListRow, 'id' | 'name' | 'phone' | 'joined'>;
+
+/** A number as people type it: 0812…, 62812… (or +62) and 812…. */
+function numberCodes(phone: string): string[] {
+  const local = normalizePhone(phone) ?? '';
+  const digits = local.replace(/\D/g, '');
+  return local.startsWith('0') ? [digits, `62${digits.slice(1)}`, digits.slice(1)] : [digits];
 }
 
-/** Searched by name or number; a number matches by its digits too ("0812 3" finds 0812-3...). */
+/** What a customer is found by: the names and numbers of every record of theirs. */
+function customerDocument(row: SearchedCustomer): {
+  readonly text: readonly string[];
+  readonly codes: readonly string[];
+} {
+  const records = [row, ...row.joined];
+  return {
+    text: records.map((one) => one.name),
+    codes: records.flatMap((one) => (one.phone === null ? [] : numberCodes(one.phone))),
+  };
+}
+
+/** The customers found by what was typed, best first, wherever customers are searched. */
+export function customersFound<T extends SearchedCustomer>(
+  rows: readonly T[],
+  text: string,
+  synonyms: Synonyms,
+  limit = Number.MAX_SAFE_INTEGER,
+): readonly T[] {
+  return viewRows(
+    rows,
+    tableView<Record<string, never>>({}, { text, pageSize: limit }),
+    { id: (row) => row.id, document: customerDocument, value: () => null },
+    synonyms,
+  ).rows;
+}
+
+/**
+ * The follow-ups of the customers a search finds, in their own order. Until the customers are read,
+ * all of them.
+ */
+export function followUpsMatching<T extends { readonly customerId: string }>(
+  rows: readonly T[],
+  customers: readonly SearchedCustomer[] | null,
+  text: string,
+  synonyms: Synonyms,
+): readonly T[] {
+  if (text.trim() === '' || customers === null) return rows;
+  const found = new Set(
+    customersFound(customers, text, synonyms).flatMap((row) => [
+      row.id,
+      ...row.joined.map((one) => one.id),
+    ]),
+  );
+  return rows.filter((row) => found.has(row.customerId));
+}
+
+/**
+ * What a list narrowed to some customers says when a search finds nobody in it but does find
+ * customers outside it; null when the search has nobody to offer.
+ */
+export function foundOutside(
+  everyone: readonly SearchedCustomer[] | null,
+  which: CustomersShown,
+  text: string,
+  synonyms: Synonyms,
+): string | null {
+  if (which === 'all' || everyone === null || text.trim() === '') return null;
+  const count = customersFound(everyone, text, synonyms).length;
+  return count === 0
+    ? null
+    : tsales('sales.customerList.foundOutside', {
+        list: tsales(CUSTOMERS_SHOWN_LABEL[which]),
+        count,
+      });
+}
+
+/** Searched by name or number; a number matches however it is written ("+62 812 3" finds 0812-3...). */
 export function customerSearch(): RowsHow<CustomerListRow, Record<string, never>, CustomerColumn> {
   return {
     id: (row) => row.id,
-    document: (row) => ({
-      text: [row.name, ...row.joined.map((one) => one.name)],
-      codes: [row, ...row.joined].flatMap((one) =>
-        one.phone === null ? [] : [one.phone, one.phone.replace(/\D/g, '')],
-      ),
-    }),
+    document: customerDocument,
     value: (row, column) => {
       switch (column) {
         case 'name':
@@ -250,7 +341,12 @@ export interface CustomerSaleLine {
   readonly label: string;
   /** When and which sale. */
   readonly detail: string;
+  /** What the sale came to, as Riwayat lists it. */
   readonly amount: number;
+  /** "Retur Rp 45.000" or "Ditukar …" when some or all of it came back. */
+  readonly flag: SaleFlag | null;
+  /** "Total sekarang Rp 105.000": what they kept of it, once something came back. */
+  readonly now: string | null;
 }
 
 export function customerSaleLine(row: CustomerSaleRow): CustomerSaleLine {
@@ -265,6 +361,11 @@ export function customerSaleLine(row: CustomerSaleRow): CustomerSaleLine {
         : (row.items[0] ?? ''),
     detail: joinFactsWhole([formatDay(row.soldAt), keepCodeWhole(row.saleNumber)]),
     amount: row.total,
+    flag: returnedFlag(row),
+    now:
+      row.returned === 0
+        ? null
+        : tsales('sales.history.nowOf', { amount: formatMoney(row.total - row.returned) }),
   };
 }
 
@@ -363,7 +464,7 @@ export function useCustomerTermsForm(customerId: string): CustomerTermsForm {
     bonMode,
     setBonMode,
     bonDigits,
-    setBonDigits: (digits) => setBon(digits.replace(/\D/g, '')),
+    setBonDigits: (digits) => setBon(amountDigits(digits)),
     startBon: (row) => {
       const mode = bonModeOf(row.ownBonLimit);
       const digits = mode === 'own' ? String(row.ownBonLimit) : '';
@@ -393,10 +494,12 @@ export interface CustomerEditForm {
   readonly setPhone: (phone: string) => void;
   /** What is wrong with the number typed, in words; null when it may be saved. */
   readonly phoneProblem: string | null;
+  /** The other customers who have the number typed; it may still be saved. */
+  readonly holders: readonly { readonly id: string; readonly name: string }[];
   readonly changed: boolean;
   readonly ready: boolean;
   /** Starts the fields at their name and number. */
-  readonly start: (row: Pick<CustomerRow, 'name' | 'phone'>) => void;
+  readonly start: (row: Pick<CustomerRow, 'id' | 'name' | 'phone'>) => void;
   readonly save: (row: Pick<CustomerRow, 'id' | 'name' | 'phone'>, onDone: () => void) => void;
 }
 
@@ -405,7 +508,8 @@ export function useCustomerEditForm(): CustomerEditForm {
   const runner = useActionRunner();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [was, setWas] = useState<{ name: string; phone: string | null } | null>(null);
+  const [was, setWas] = useState<{ id: string; phone: string | null; name: string } | null>(null);
+  const holders = useNumberHolders(phone, was?.id ?? null);
   const typedPhone = phone.trim() === '' ? null : phone.trim();
   const phoneProblem =
     typedPhone === null
@@ -415,8 +519,9 @@ export function useCustomerEditForm(): CustomerEditForm {
       : phoneInvalid(typedPhone)
         ? tsales('sales.customers.phoneInvalid')
         : null;
-  const changed =
-    was !== null && (name.trim() !== was.name || normalizePhone(phone) !== (was.phone ?? null));
+  const newName = was !== null && name.trim() !== was.name;
+  const newPhone = was !== null && normalizePhone(phone) !== (was.phone ?? null);
+  const changed = newName || newPhone;
   return {
     canEdit: repair.hasPermission(REPAIR_PERMISSION.editCustomer),
     runner,
@@ -425,19 +530,25 @@ export function useCustomerEditForm(): CustomerEditForm {
     phone,
     setPhone,
     phoneProblem,
+    holders: normalizePhone(phone) === normalizePhone(was?.phone ?? '') ? [] : holders,
     changed,
     ready: changed && name.trim() !== '' && phoneProblem === null,
     start: (row) => {
       setName(row.name);
       setPhone(row.phone ?? '');
-      setWas({ name: row.name, phone: row.phone });
+      setWas({ id: row.id, name: row.name, phone: row.phone });
       runner.clearError();
     },
     save: (row, onDone) => {
       if (name.trim() === '' || phoneProblem !== null) return;
       void runner
         .run(() =>
-          repair.run('editCustomer', { customerId: row.id, name: name.trim(), phone: typedPhone }),
+          repair.run('editCustomer', {
+            customerId: row.id,
+            // What was left as it opened stays what the record says by now.
+            name: newName ? name.trim() : row.name,
+            phone: newPhone ? typedPhone : row.phone,
+          }),
         )
         .then((result) => {
           if (result !== undefined) onDone();

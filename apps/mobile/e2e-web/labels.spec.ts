@@ -74,3 +74,28 @@ test("one part's labels print from its page, and leaving goes back to it", async
   await page.getByTestId('inventory.labels.back').first().click();
   await expect(page.getByTestId('inventory.part.content').first()).toBeVisible();
 });
+
+test('a Jasa has nothing to stick a label on, on its page or ticked', async ({ page }) => {
+  const rows = await toItems(page, 'Pasang tempered glass');
+  await rows.filter({ hasText: 'Pasang tempered glass' }).first().click();
+  await expect(page.getByTestId('inventory.part.content').first()).toBeVisible();
+  await expect(page.getByTestId('inventory.part.labels')).toHaveCount(0);
+  await shoot(page, 'jasa');
+});
+
+test('at a Gudang the price is left off until it is asked for', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner&store=warehouse');
+  await page.getByTestId('shell-tabs.items').first().click();
+  await page
+    .getByTestId(/^inventory\.list\.row\.[^.]+$/)
+    .filter({ visible: true })
+    .first()
+    .click();
+  await page.getByTestId('inventory.part.labels').first().click();
+  await shoot(page, 'gudang');
+  const popup = page.waitForEvent('popup');
+  await page.getByText('Cetak 1 label', { exact: true }).click();
+  const sheet = await (await popup).content();
+  expect(sheet).toContain('<use href="#l0"');
+  expect(sheet).not.toMatch(/Rp \d/);
+});

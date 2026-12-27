@@ -8,7 +8,8 @@
 import type { Kysely } from 'kysely';
 
 import type { InventoryDatabase } from './schema.js';
-import { loadTransferStates } from './transfers/state.js';
+import { requestWaits, waits } from './transfers/requests.js';
+import { loadTransferStates, unanswered } from './transfers/state.js';
 
 /** Who a supply comes from: a supplier, or the Gudang or store that sends it. */
 export const REORDER_SOURCE_KINDS = ['supplier', 'store'] as const;
@@ -59,6 +60,40 @@ export interface ReorderSupplyInput {
 
 export interface ReorderSupplySource {
   supplies(input: ReorderSupplyInput): Promise<readonly ReorderSupply[]>;
+  /** Every place this source knows by name, so a pinned one is named before it ever supplied. */
+  places?(input: Pick<ReorderSupplyInput, 'db' | 'tenantId'>): Promise<readonly ReorderPlace[]>;
+}
+
+/** A place parts can come from, named; `retired` when taken off the list. */
+export interface ReorderPlace extends ReorderSource {
+  readonly name: string;
+  readonly retired: boolean;
+}
+
+/**
+ * Where a part usually comes from, by the supplies that brought or will bring it: the last one asked,
+ * but never a place taken off the list or a draft. One Kiriman does not make a store the source (an
+ * idle piece asked for once before buying, or sent over): it is once the part's last two supplies
+ * came from it, or for a Gudang once no supplier is known. A Gudang is never supplied by a store:
+ * what a store sends there is sent back.
+ */
+export function usualSupply(
+  supplies: readonly ReorderSupply[],
+  storeId: string,
+  gudangs: ReadonlySet<string>,
+): ReorderSupply | undefined {
+  const [last, before, ...rest] = supplies
+    .filter(
+      ({ asked, retired, source }) =>
+        asked &&
+        !retired &&
+        !(source.kind === 'store' && gudangs.has(storeId) && !gudangs.has(source.id)),
+    )
+    .sort((a, b) => b.askedAt - a.askedAt);
+  if (last === undefined || last.source.kind === 'supplier') return last;
+  if (before !== undefined && sourceKey(before.source) === sourceKey(last.source)) return last;
+  const supplier = [before, ...rest].find((one) => one?.source.kind === 'supplier');
+  return supplier ?? (gudangs.has(last.source.id) ? last : undefined);
 }
 
 type Db = Kysely<InventoryDatabase>;
@@ -72,10 +107,10 @@ export const transferSupplies: ReorderSupplySource = {
     const store = db as Db;
     const requests = await store
       .selectFrom('inventoryStockRequests')
-      .select(['fromStoreId', 'linesJson', 'createdAt', 'closedAs', 'transferId'])
+      .select(['fromStoreId', 'linesJson', 'createdAt', 'transferId', waits])
       .where('tenantId', '=', tenantId)
       .where('storeId', '=', storeId)
-      .where((eb) => eb.or([eb('closedAs', 'is', null), eb('createdAt', '>=', since)]))
+      .where((eb) => eb.or([requestWaits(eb), eb('createdAt', '>=', since)]))
       .execute();
     const askedFor = new Map<string, number>();
     for (const request of requests) {
@@ -100,6 +135,8 @@ export const transferSupplies: ReorderSupplySource = {
       const open = state.stage === 'sent' || state.stage === 'partial';
       // A cancelled one supplied nothing, unless parts of it have to be placed again.
       if (state.cancelled && !open) continue;
+      // Broken parts sent back to a Gudang restock nothing.
+      if (state.place === 'rusak') continue;
       const askedAt = askedFor.get(state.id) ?? state.sentAt;
       if (!open && askedAt < since) continue;
       out.push({
@@ -111,13 +148,13 @@ export const transferSupplies: ReorderSupplySource = {
         arrivedAt: firstArrival.get(state.id) ?? null,
         lines: state.lines.map((line) => ({
           itemId: line.itemId,
-          coming: open ? Math.max(0, line.missing) : 0,
+          coming: open ? unanswered(line) : 0,
           drafted: 0,
         })),
       });
     }
     for (const request of requests) {
-      if (request.closedAs !== null) continue;
+      if (Number(request.waits) === 0) continue;
       const lines = JSON.parse(request.linesJson) as readonly { itemId: string; qty: number }[];
       out.push({
         source: { kind: 'store', id: request.fromStoreId },

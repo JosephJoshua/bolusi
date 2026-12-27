@@ -10,6 +10,8 @@ import { zStoreDay } from './ai.js';
 export const REPORTS = [
   'stores',
   'profit',
+  /** Laba rugi of a year, each month a column. */
+  'months',
   'balance',
   'cashflow',
   'accountant',
@@ -22,6 +24,18 @@ export const REPORTS = [
   'tax',
 ] as const;
 export type ReportId = (typeof REPORTS)[number];
+
+/** The bookkeeping reports: what an accountant reads (`platform.read_books`). */
+export const BOOK_REPORTS = [
+  'profit',
+  'months',
+  'balance',
+  'cashflow',
+  'accountant',
+  'tax',
+] as const satisfies readonly ReportId[];
+export const isBookReport = (report: ReportId): boolean =>
+  (BOOK_REPORTS as readonly ReportId[]).includes(report);
 
 /** Every column a report can have; each names its heading (`reports.column.<id>`). */
 export const REPORT_COLUMNS = [
@@ -59,6 +73,11 @@ export const REPORT_COLUMNS = [
   'countedShort',
   /** Carts emptied before they were paid. */
   'emptiedCarts',
+  /** How many discounts and price drops `discounts` adds up. */
+  'discountCount',
+  /** Sales cancelled, and goods brought back for money (a swap is neither). */
+  'salesCancelled',
+  'salesReturned',
   'refused',
   'pieces',
   'stockValue',
@@ -79,7 +98,7 @@ export const REPORT_COLUMNS = [
   'hour',
   /** Sales made, a cancelled one left out. */
   'sales',
-  /** Kartu stok: usable pieces before the days, in, out, corrected by counts, and left after them. */
+  /** Kartu stok: usable pieces before the days (or first counted in them), in, out, corrected by counts, and left after them. */
   'opening',
   'cameIn',
   'wentOut',
@@ -95,6 +114,8 @@ export const REPORT_COLUMNS = [
   'used',
   'faulty',
   'faultRate',
+  /** Pieces bad before they served: on the shelf, on the bench or brought back by a buyer. */
+  'dead',
   'partsCost',
 ] as const;
 export type ReportColumnId = (typeof REPORT_COLUMNS)[number];
@@ -124,6 +145,9 @@ export const REPORT_TABLES = [
   'stockCard',
   'slowItems',
   'profit',
+  /** Biaya toko by category, keyed by the category's id. */
+  'costs',
+  'months',
   'unpriced',
   'assets',
   'debts',
@@ -148,6 +172,8 @@ export const REPORT_TERMS = [
   'age.over90',
   'others',
   'otherCustomers',
+  /** Done by Bolusi itself, by nobody of the business. */
+  'automatic',
   /** Sales with no customer named. */
   'noCustomer',
   'noTechnician',
@@ -160,7 +186,7 @@ export const REPORT_TERMS = [
   'return.none',
   /** Still being worked on. */
   'return.open',
-  /** Finished with no reason given. */
+  /** Finished with no reason given, or given back unrepaired, which asks none. */
   'return.unsaid',
   'record.payment',
   'record.cashCount',
@@ -185,6 +211,19 @@ export const REPORT_TERMS = [
   'record.consignmentOut',
   'record.toRusak',
   'record.fromRusak',
+  /** What a payout paid a person, or a kasbon installment held back from it. */
+  'record.salary',
+  'record.commission',
+  'record.salaryCommission',
+  'record.salaryBonus',
+  'record.salaryCommissionBonus',
+  'record.bonus',
+  'record.thr',
+  'record.payKasbon',
+  /** What a closed month's records come to now beyond what it closed with, with no record of its own. */
+  'record.sinceClose',
+  /** Pay counted in the figure, for someone who may not read how much. */
+  'record.pay',
   'line.revenue',
   'line.sales',
   'line.otherIncome',
@@ -198,12 +237,19 @@ export const REPORT_TERMS = [
   'line.cash',
   'line.depreciation',
   'line.interest',
+  'line.tax',
   /** What changed in closed months after they were closed (Tutup bulan), in the first open one. */
   'line.correction',
   'netProfit',
+  /** Store costs filed under no category, or not a cost someone recorded (a kasbon written off). */
+  'cost.other',
+  /** The same with pay in it, for someone who does not see pay apart. */
+  'cost.otherAndPay',
   'asset.money',
   'asset.receivable',
   'asset.advances',
+  /** Store costs paid for months still to come (rent a year ahead). */
+  'asset.prepaid',
   'asset.stock',
   /** Damaged parts set aside as Rusak: still worth their cost until written off or returned. */
   'asset.rusak',
@@ -240,6 +286,7 @@ export const REPORT_TERMS = [
   'flow.gudang',
   'flow.equipment',
   'flow.loans',
+  'flow.tax',
   'flow.cash',
   'flow.started',
   'flow.other',
@@ -258,6 +305,7 @@ export const REPORT_TERMS = [
   'acct.unexplained',
   'acct.receivable',
   'acct.advances',
+  'acct.prepaid',
   'acct.stock',
   'acct.rusak',
   'acct.returns',
@@ -272,6 +320,18 @@ export const REPORT_TERMS = [
   'acct.deposits',
   'acct.customerDeposits',
   'acct.gudang',
+  // The jurnal's own, one account for what goes both ways with someone (ReportJournal).
+  /** What customers owe, less what they paid ahead on a servisan or sale. */
+  'acct.customerNet',
+  /** What suppliers are owed, less what they were paid ahead or owe back. */
+  'acct.supplierNet',
+  /** What stores and their Gudang owe each other. */
+  'acct.gudangNet',
+  /** Stock and Rusak together. */
+  'acct.shelf',
+  'record.nota',
+  /** What a store paid its Gudang, which keeps no drawer: it went to the owner. */
+  'record.gudangToOwner',
 ] as const;
 export type ReportTerm = (typeof REPORT_TERMS)[number];
 
@@ -340,8 +400,11 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
   staff: [
     'cashDifference',
     'discounts',
+    'discountCount',
     'voided',
     'emptiedCarts',
+    'salesCancelled',
+    'salesReturned',
     'cancelled',
     'damaged',
     'countedShort',
@@ -351,6 +414,7 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
   stockLosses: ['stockLoss'],
   stockCard: ['cameIn', 'wentOut', 'recounted'],
   profit: ['amount'],
+  costs: ['amount'],
 };
 
 /** Whether a table's figure opens its records. */
@@ -373,6 +437,7 @@ const SALES_TABLES: ReadonlySet<ReportTableId> = new Set([
  */
 export function drillList(table: ReportTableId, column: ReportColumnId): string {
   if (SALES_TABLES.has(table)) return 'sales';
+  if (column === 'discountCount') return 'discounts';
   return column === 'records' ? 'unpaid' : column;
 }
 
@@ -412,6 +477,14 @@ export function monthEnd(month: string): string {
   const [year, number] = month.split('-').map(Number);
   const last = new Date(Date.UTC(year!, number!, 0)).getUTCDate();
   return `${month}-${String(last).padStart(2, '0')}`;
+}
+
+/** The month before, "2027-01" → "2026-12". */
+export function monthBefore(month: string): string {
+  const [year, number] = month.split('-').map(Number);
+  return number === 1
+    ? `${String(year! - 1)}-12`
+    : `${String(year)}-${String(number! - 1).padStart(2, '0')}`;
 }
 
 /** The month after, "2026-12" → "2027-01". */
@@ -470,6 +543,8 @@ export const ReportReq = z
       })
       .strict()
       .optional(),
+    /** With `accountant`: its jurnal beside the table (`ReportJournal`), for the Excel file. */
+    journal: z.literal(true).optional(),
   })
   .strict();
 export type ReportReq = z.infer<typeof ReportReq>;
@@ -483,6 +558,8 @@ export const ReportColumn = z.object({
   unit: z.enum(REPORT_UNITS),
   /** Whether the period before is counted beside it. */
   compares: z.boolean(),
+  /** The month a column counts, where each month is a column (`months`): it names the heading. */
+  month: zMonth.optional(),
 });
 export type ReportColumn = z.infer<typeof ReportColumn>;
 
@@ -499,6 +576,8 @@ export const ReportRow = z.object({
    * the repair type of a technician's row. Absent on other rows.
    */
   detail: z.string().optional(),
+  /** A record Bolusi made itself: the app says so where another names its person. */
+  automatic: z.boolean().optional(),
   /** The period before, one per column; null where the column does not compare. */
   before: z.array(zCell),
 });
@@ -513,6 +592,11 @@ export const ReportTable = z.object({
   total: ReportRow.nullable(),
   /** What stood at the end of the period (money still owed), not what happened over it. */
   snapshot: z.boolean(),
+  /**
+   * Repairs by outside technicians whose price nobody filled in yet: why their cost, and the profit
+   * it comes off, show no figure. Absent when every price is known.
+   */
+  outsideUnpriced: z.number().int().positive().optional(),
 });
 export type ReportTable = z.infer<typeof ReportTable>;
 
@@ -547,6 +631,68 @@ export function paysFinal(settings: TaxSettings, year: number): boolean {
   return settings.finalUntil !== undefined && year <= settings.finalUntil;
 }
 
+/** The day of the next month PPh final is due by. */
+const PPH_DUE_DAY = 15;
+
+/** The last day a month's PPh final can be paid on time. */
+export const pphDueOn = (month: string): string => `${monthAfter(month)}-${String(PPH_DUE_DAY)}`;
+
+/** A month's PPh final: what Bolusi counts, by when, and the payment recorded for it. */
+export const TaxPayment = z.object({
+  month: zMonth,
+  amount: z.number().int().min(0),
+  dueOn: zStoreDay,
+  paid: z
+    .object({
+      id: z.string().uuid(),
+      amount: z.number().int(),
+      on: zStoreDay,
+      /** The store that recorded it, where it is cancelled; null in a business of one store. */
+      store: z.string().nullable().default(null),
+    })
+    .nullable(),
+});
+export type TaxPayment = z.infer<typeof TaxPayment>;
+
+/** One entry of the jurnal: its lines' debits and credits are equal. */
+export const JournalEntry = z.object({
+  day: zStoreDay,
+  storeId: z.string().uuid(),
+  /** What Kas's record it is, as Kas keeps it (`money_entries.kind`, `sub_kind`); or a `term`. */
+  kind: z.string().optional(),
+  subKind: z.string().optional(),
+  term: z.enum(REPORT_TERMS).optional(),
+  /** The move went through a bank account, not a drawer. */
+  throughBank: z.boolean().optional(),
+  /** The record was cancelled later, and this puts its money back. */
+  reversed: z.boolean().optional(),
+  /** Its document, name, category and reason; null for a day's entries added up. */
+  about: z.string().nullable(),
+  /** Each account by its place in `accounts`, with the amount: a debit above zero, a credit below. */
+  lines: z.array(z.tuple([z.number().int().min(0), z.number().int()])),
+});
+export type JournalEntry = z.infer<typeof JournalEntry>;
+
+/**
+ * The jurnal behind Neraca saldo, in the order of its days: each account's opening and entries come
+ * to what Neraca saldo shows of it.
+ */
+export const ReportJournal = z.object({
+  /** Whether charges and payments are added up by day, as a period over a month has them. */
+  daily: z.boolean(),
+  accounts: z.array(
+    z.object({
+      /** A drawer's or bank account's name; empty where the app names it (`term`). */
+      label: z.string(),
+      term: z.enum(REPORT_TERMS).optional(),
+      /** What it held before the period: a debit above zero, a credit below. */
+      opening: z.number().int(),
+    }),
+  ),
+  entries: z.array(JournalEntry),
+});
+export type ReportJournal = z.infer<typeof ReportJournal>;
+
 export const ReportRes = z.object({
   report: z.enum(REPORTS),
   from: zStoreDay,
@@ -559,10 +705,22 @@ export const ReportRes = z.object({
   /** Today as a store day, so a period still running says "sampai hari ini". */
   today: zStoreDay,
   tables: z.array(ReportTable),
+  /** Whether the figures open their records: not for someone who reads only the books. */
+  opens: z.boolean(),
   /** Records asked (`open`): more than `REPORT_MAX_RECORDS`, the oldest left out. */
   cut: z.boolean().optional(),
+  /** Untuk akuntan: whether the person may take the jurnal, and the jurnal when it was asked. */
+  readsJournal: z.boolean().optional(),
+  journal: ReportJournal.optional(),
   /** Pajak: the business's tax settings (null while off), and whether the person may change them. */
-  tax: z.object({ settings: TaxSettings.nullable(), canChange: z.boolean() }).optional(),
+  tax: z
+    .object({
+      settings: TaxSettings.nullable(),
+      canChange: z.boolean(),
+      /** The finished months' PPh final, for whoever keeps every store's books. */
+      payments: z.array(TaxPayment).default([]),
+    })
+    .optional(),
   /** A calendar month's books (Tutup bulan), for a period that is one whole month. */
   month: z
     .object({

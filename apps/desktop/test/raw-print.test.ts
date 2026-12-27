@@ -19,13 +19,15 @@ afterEach(async () => {
 });
 
 /** A fake `powershell.exe`: copies the job and its names out, then exits with `code`. */
-async function fakePowershell(code: number): Promise<string> {
+async function fakePowershell(code: number, said = ''): Promise<string> {
   const path = join(dir, 'powershell');
   await writeFile(
     path,
     `#!/bin/sh
 cp "$BOLUSI_RAW_FILE" "${dir}/sent.prn"
 printf '%s\\n%s\\n%s' "$BOLUSI_RAW_PRINTER" "$BOLUSI_RAW_JOB" "$*" > "${dir}/args.txt"
+printf '%s' "$BOLUSI_RAW_KEEP" > "${dir}/keep.txt"
+echo '${said}'
 exit ${String(code)}
 `,
   );
@@ -54,6 +56,34 @@ describe.skipIf(process.platform === 'win32')('raw print', () => {
       powershell: await fakePowershell(5),
     });
     expect(result).toEqual({ ok: false, problem: 'failed' });
+  });
+
+  it('says a job the printer has not taken yet waits, and leaves it in the queue', async () => {
+    const result = await sendRaw('EPSON', new Uint8Array([1]), 'x', {
+      powershell: await fakePowershell(250, 'queued'),
+    });
+    expect(result).toEqual({ ok: false, problem: 'waiting' });
+    expect(await readFile(join(dir, 'keep.txt'), 'utf8')).toBe('1');
+  });
+
+  it('fails a job that must not wait, telling the script to take it off the queue', async () => {
+    const result = await sendRaw('Xprinter', new Uint8Array([1]), 'Buka laci kas', {
+      powershell: await fakePowershell(250, 'queued'),
+      keepWaiting: false,
+    });
+    expect(result).toEqual({ ok: false, problem: 'failed' });
+    expect(await readFile(join(dir, 'keep.txt'), 'utf8')).toBe('0');
+  });
+
+  it('never calls a job Windows already holds failed, even when watching it hangs', async () => {
+    const path = join(dir, 'hang-queued');
+    await writeFile(path, '#!/bin/sh\necho queued\nexec sleep 30\n');
+    await chmod(path, 0o755);
+    const result = await sendRaw('EPSON', new Uint8Array([1]), 'x', {
+      powershell: path,
+      timeoutMs: 1000,
+    });
+    expect(result).toEqual({ ok: false, problem: 'waiting' });
   });
 
   it('reports a PC without PowerShell as failed rather than throwing', async () => {
@@ -85,12 +115,14 @@ describe('device settings file', () => {
       receiptPrinter: null,
       receiptWidth: 80,
       opensDrawer: false,
+      receiptPrintsAlone: false,
       camera: null,
       microphone: null,
     });
     await Promise.all([
       settings.update({ printer: 'EPSON LX-310' }),
       settings.update({ labelPrinter: 'Xprinter XP-365B' }),
+      settings.update({ receiptPrintsAlone: true }),
       settings.update({ receiptPrinter: 'Xprinter XP-Q80A', receiptWidth: 58, opensDrawer: true }),
       settings.update({ paper: { preset: 'a4', widthMm: 210, heightMm: 297 } }),
       settings.update({ camera: { deviceId: 'cam-2', label: 'Logitech C270' } }),
@@ -102,6 +134,7 @@ describe('device settings file', () => {
       receiptPrinter: 'Xprinter XP-Q80A',
       receiptWidth: 58,
       opensDrawer: true,
+      receiptPrintsAlone: true,
       camera: { deviceId: 'cam-2', label: 'Logitech C270' },
       microphone: null,
     });
@@ -116,6 +149,7 @@ describe('device settings file', () => {
       receiptPrinter: null,
       receiptWidth: 80,
       opensDrawer: false,
+      receiptPrintsAlone: false,
       camera: null,
       microphone: null,
     });
@@ -130,6 +164,7 @@ describe('device settings file', () => {
       receiptPrinter: null,
       receiptWidth: 80,
       opensDrawer: false,
+      receiptPrintsAlone: false,
       camera: null,
       microphone: null,
     });

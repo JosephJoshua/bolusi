@@ -78,6 +78,7 @@ function MarginForm({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.prices.margin.title')}
+      dirty={form.dirty}
       onBack={onBack}
       help={tn('repair.prices.margin.hint')}
       primaryLabel={tn('repair.prices.margin.save')}

@@ -177,6 +177,13 @@ describe('paying a bill', () => {
     expect(drawerMoves([payout], 'cash', BUILT_IN_CATEGORY_LISTS)).toMatchObject([
       { label: 'money.kas.supplierPaid', delta: -300_000 },
     ]);
+    // Whoever reads supplier bills is told whose it is; the counter is refused.
+    const whose = (userId: string) =>
+      h.purchasingQuery('paymentParties', { ids: [paymentId] }, userId);
+    expect((await whose(h.ownerId)).rows).toEqual([
+      { id: paymentId, kind: 'supplier', partyId: supplierId, name: 'Sumber Jaya' },
+    ]);
+    await expect(whose(h.cashierId)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     // The rest, from a bank account: the bank is credited, the drawer untouched.
     const { accountId } = (await h.money(
       'saveAccount',
@@ -562,6 +569,23 @@ describe('paying from another drawer', () => {
       (await h.moneyQuery('cashDrawer', { counts: 0, drawer: ref }, h.ownerId)).rows[0].expected,
     );
   }
+
+  test('a pure Gudang has no counter, so no drawer is offered', async () => {
+    const h = await harness(7431);
+    const kinds = async () =>
+      ((await h.purchasingQuery('paymentSources', {}, h.ownerId)).rows as PaymentSourceRow[]).map(
+        (row) => row.kind,
+      );
+    expect(await kinds()).toContain('cash');
+    await h.db
+      .insertInto('metaKv')
+      .values({
+        key: 'auth.stores',
+        value: JSON.stringify([{ id: h.storeId, name: 'Gudang', kind: 'warehouse_only' }]),
+      })
+      .execute();
+    expect(await kinds()).toEqual(['owner']);
+  });
 
   test('the cash leaves the drawer it was paid from, and the payment names that drawer', async () => {
     const h = await harness(7412);
@@ -964,6 +988,24 @@ describe('money a supplier gives back ("Terima uang dari supplier")', () => {
     await expectBalancedBooks(h);
   });
 
+  test('the supplier’s page lists it, latest first, for whoever reads bills', async () => {
+    const h = await harness(7455);
+    const { supplierId } = await credited(h);
+    const back = async (amount: number, reference: string | null) =>
+      h.purchasing(
+        'receiveSupplierRefund',
+        { supplierId, amount, account: 'cash', reference, note: null },
+        h.ownerId,
+      );
+    await back(50_000, null);
+    await back(70_000, 'Nota 12');
+    const { rows } = await h.purchasingQuery('supplierRefunds', { supplierId }, h.ownerId);
+    expect(rows).toMatchObject([
+      { amount: 70_000, sourceKind: 'cash', reference: 'Nota 12' },
+      { amount: 50_000, sourceKind: 'cash', reference: null },
+    ]);
+  });
+
   test('into a bank account goes only in the owners’ book, never Kas or a store device', async () => {
     const h = await harness(7454);
     const { supplierId, credit } = await credited(h);
@@ -1040,6 +1082,33 @@ describe('money a supplier gives back ("Terima uang dari supplier")', () => {
     );
     expect(await credit()).toBe(0);
     expect(await bill(h, billId)).toMatchObject({ paid: 250_000, balance: 0 });
+  });
+
+  test('a payment whose credit was given back is not cancelled; one that made none still is', async () => {
+    const h = await harness(7456);
+    const { supplierId, record, credit } = await credited(h);
+    const billId = await record(100_000);
+    await pay(h, { supplierId, billId, amount: 100_000, source: 'owner' });
+    await h.purchasing(
+      'receiveSupplierRefund',
+      { supplierId, amount: 250_000, account: 'cash' },
+      h.ownerId,
+    );
+    const payments = await h.db.selectFrom('purchasingPayments').select(['id', 'billId']).execute();
+    const cancel = (paymentId: string | null) =>
+      h.purchasing('voidSupplierPayment', { paymentId, reason: 'Salah catat' }, h.ownerId);
+    const ahead = payments.find((row) => row.billId === null)!;
+    await expectRefused(
+      cancel(ahead.id),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.paymentRefunded',
+    );
+    expect(await credit()).toBe(50_000);
+
+    await cancel(payments.find((row) => row.billId === billId)!.id);
+    // The credit still held pays what it can of the bill, which owes the rest again.
+    expect(await bill(h, billId)).toMatchObject({ paid: 50_000, balance: 50_000 });
+    await expectBalancedBooks(h);
   });
 
   test('only who pays suppliers takes it, and only with its money in Kas', async () => {

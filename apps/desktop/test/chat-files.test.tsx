@@ -1,5 +1,5 @@
 // Files in a question to Tanya AI (screen-kit/chat-files.tsx): what is sent, and what is not.
-import { useChat, type PickedFile } from '@bolusi/modules/screen-kit';
+import { STOP_READY_MS, useChat, type PickedFile } from '@bolusi/modules/screen-kit';
 import { ASK_FILE_MAX_BYTES } from '@bolusi/schemas';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -10,6 +10,9 @@ const bytes = (head: string, size = 16) => {
   return all;
 };
 const XLSX = { name: 'harga.xlsx', bytes: bytes('PK') };
+
+/** Stop answers only once a tap on it can no longer be the second half of one on Send. */
+const stopReady = () => act(() => new Promise<void>((done) => setTimeout(done, STOP_READY_MS)));
 
 function chat() {
   const asked: { question: string; files: readonly string[]; offered: boolean }[] = [];
@@ -52,6 +55,7 @@ describe('files in a question', () => {
     expect(now().files.staged).toEqual([]);
     expect(now().turns[0]?.files).toMatchObject([{ name: 'harga.xlsx', kind: 'sheet' }]);
     // Asked again after stopping, it goes along again.
+    await stopReady();
     act(() => now().stop());
     act(() => now().again(now().turns[0]!.key));
     expect(asked[1]).toEqual(asked[0]);

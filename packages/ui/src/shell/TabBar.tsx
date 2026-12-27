@@ -17,7 +17,7 @@ import { CoachedPressable } from '../coach.js';
 import { CountBadge } from '../components/CountBadge.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { border, color, size, space, touch, type } from '../tokens.js';
-import { ViewportProvider, useViewport } from '../viewport.js';
+import { ViewportProvider, previewFontScale, useViewport } from '../viewport.js';
 
 export interface TabBarTab<K extends string> {
   readonly key: K;
@@ -120,7 +120,17 @@ export function RailFrame({
   );
 }
 
+/**
+ * A browser grows text past `maxFontSizeMultiplier`, so where the cap holds on a phone, the preview
+ * of a larger font draws the labels at their 1x size and the bar still fits.
+ */
+const PREVIEW_SCALE = previewFontScale ?? 1;
+
 const styles = StyleSheet.create({
+  uncapped: {
+    fontSize: type.caption.fontSize / PREVIEW_SCALE,
+    lineHeight: type.caption.lineHeight / PREVIEW_SCALE,
+  },
   frame: { flex: 1 },
   frameRow: { flexDirection: 'row' },
   bar: { backgroundColor: color.surface },
@@ -207,6 +217,7 @@ export function TabBar<K extends string>({
         tabs.map((tab) => tab.label),
         Math.min(width, size.contentMax),
       );
+  const uncapped = maxScale !== undefined && maxScale < PREVIEW_SCALE ? styles.uncapped : null;
   // Measured again whenever the text is (a new font size remounts it), so the latest width stands.
   const measureWord = (word: string) => (event: LayoutChangeEvent) => {
     const width = event.nativeEvent.layout.width;
@@ -229,7 +240,7 @@ export function TabBar<K extends string>({
             {[...new Set(tabs.flatMap((tab) => wordsOf(tab.label)))].map((word) => (
               <Text
                 key={word}
-                style={[styles.label, styles.labelSelected, styles.wordWidth]}
+                style={[styles.label, styles.labelSelected, styles.wordWidth, uncapped]}
                 maxFontSizeMultiplier={maxScale}
                 onLayout={measureWord(word)}
               >
@@ -268,14 +279,14 @@ export function TabBar<K extends string>({
                 )}
               </View>
               <Text
-                style={[styles.label, chosen && styles.labelSelected]}
+                style={[styles.label, chosen && styles.labelSelected, uncapped]}
                 maxFontSizeMultiplier={maxScale}
               >
                 {tab.label}
               </Text>
               {rail ? null : (
                 <Text
-                  style={[styles.label, styles.labelSelected, styles.boldWidth]}
+                  style={[styles.label, styles.labelSelected, styles.boldWidth, uncapped]}
                   maxFontSizeMultiplier={maxScale}
                   accessibilityElementsHidden
                   importantForAccessibility="no-hide-descendants"

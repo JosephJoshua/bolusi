@@ -20,6 +20,7 @@ import {
   type ReachedChat,
 } from '../chat/lookup.js';
 import { searchWords } from '../chat/service.js';
+import { appWords } from './app-reads.js';
 
 import {
   clock,
@@ -110,7 +111,10 @@ function shownMessage(
     sender: one.sender,
     mine: one.authorId === person.userId,
     at: one.at,
-    text: cut(one.text, TEXT_SHOWN_MAX),
+    text:
+      one.text === '' && one.place
+        ? appWords().t('auth.chat.location.name')
+        : cut(one.text, TEXT_SHOWN_MAX),
     carries: [...new Set(one.media.map((item) => item.kind))],
     photo: one.photos.length === 0 ? null : cut(one.photos.join(' '), PHOTO_SHOWN_MAX),
     card: one.card === null || one.card.title === '' ? null : one.card.title,
@@ -147,6 +151,7 @@ function readMessage(
     from: one.authorId === person.userId ? `${one.sender} (the person asking)` : one.sender,
     ...(one.text === '' ? {} : { text: names.hide(cut(one.text, TEXT_READ_MAX)) }),
     ...(files.length === 0 ? {} : { sent: files }),
+    ...(one.place ? { sentLocation: 'where they were as they wrote it' } : {}),
     ...(one.photos.length === 0
       ? {}
       : { photosShow: names.hide(cut(one.photos.join(' '), PHOTOS_READ_MAX)) }),

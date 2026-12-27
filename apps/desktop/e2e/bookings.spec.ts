@@ -196,6 +196,9 @@ for (const [width, height] of [
     await tap(`${id}.form.hour.09.00`);
     await tap(`${id}.form.primary`);
     await expect(page.getByTestId(`${id}.booking.when`)).toHaveText('Besok jam 09.00');
+    // The customer is told the new hour.
+    await expect(page.getByTestId(`${id}.booking.tellMoved`)).toBeVisible();
+    await check(`${size}-moved`);
 
     // The customer comes: the intake is filled in from the booking.
     await tap(`${id}.booking.close`);

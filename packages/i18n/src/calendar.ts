@@ -18,7 +18,7 @@ export interface CalendarDay {
   readonly day: number;
   readonly today: boolean;
   readonly selected: boolean;
-  /** Outside `min`–`max`: shown, never chosen. */
+  /** Outside `min`–`max`, or `closed`: shown, never chosen. */
   readonly disabled: boolean;
 }
 
@@ -26,6 +26,8 @@ export interface CalendarDay {
 export interface DayBounds {
   readonly min?: number | null | undefined;
   readonly max?: number | null | undefined;
+  /** Days between them that may not be given, by their start, such as when a store is closed. */
+  readonly closed?: ((day: number) => boolean) | undefined;
 }
 
 const MONTH_KEYS = [
@@ -90,7 +92,7 @@ export function weekdayNames(): readonly string[] {
 export function dayAllowed(at: number, bounds: DayBounds): boolean {
   const min = bounds.min == null ? null : dayStart(bounds.min);
   const max = bounds.max == null ? null : dayStart(bounds.max);
-  return (min === null || at >= min) && (max === null || at <= max);
+  return (min === null || at >= min) && (max === null || at <= max) && bounds.closed?.(at) !== true;
 }
 
 /** Whether `month` has any day that may be chosen. */
@@ -133,11 +135,29 @@ export function calendarWeeks(
   return weeks;
 }
 
-/** The day a keyboard step from `at` lands on: `days` later, kept inside the bounds. */
-export function stepDay(at: number, days: number, bounds: DayBounds): number {
+const later = (at: number, days: number): number => {
   const clock = storeClock(at);
-  const next = storeTime(clock.year, clock.month, clock.day + days);
-  if (bounds.min != null && next < dayStart(bounds.min)) return dayStart(bounds.min);
-  if (bounds.max != null && next > dayStart(bounds.max)) return dayStart(bounds.max);
-  return next;
+  return storeTime(clock.year, clock.month, clock.day + days);
+};
+
+/** A closed day gives way to the nearest open one past it, looked for no further than this. */
+const LOOK_PAST_CLOSED = 366;
+
+/**
+ * The day a keyboard step from `at` lands on: `days` later, kept inside the bounds and past any day
+ * that is closed; `at` again when there is none that way.
+ */
+export function stepDay(at: number, days: number, bounds: DayBounds): number {
+  const kept = (next: number): number => {
+    if (bounds.min != null && next < dayStart(bounds.min)) return dayStart(bounds.min);
+    if (bounds.max != null && next > dayStart(bounds.max)) return dayStart(bounds.max);
+    return next;
+  };
+  const next = kept(later(at, days));
+  for (let past = 0; past < LOOK_PAST_CLOSED; past += 1) {
+    const to = later(next, days < 0 ? -past : past);
+    if (kept(to) !== to) break;
+    if (bounds.closed?.(to) !== true) return to;
+  }
+  return at;
 }

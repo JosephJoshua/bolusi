@@ -10,7 +10,11 @@ import {
   intakeOptionsChangedApplier,
   storeIntakeOptionsChangedApplier,
 } from '../src/repair/applier.js';
-import { DEFAULT_INTAKE_OPTIONS, storeIntakeOptions } from '../src/repair/intake-options.js';
+import {
+  DEFAULT_INTAKE_OPTIONS,
+  listAfterSave,
+  storeIntakeOptions,
+} from '../src/repair/intake-options.js';
 
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -302,6 +306,74 @@ describe('tickets and changing lists', () => {
       DEFAULT_INTAKE_OPTIONS.photoAngles.map(({ id }) => ({ slot: id, label: null })),
     );
     expect(t.photos).toHaveLength(6);
+  });
+});
+
+describe('a list saved on two PCs that had not synced', () => {
+  const item = (id: string, label: string) => ({ id, label });
+  const [a, b, c] = [item('a', 'Satu'), item('b', 'Dua'), item('c', 'Tiga')];
+
+  test.each([
+    ['both added', [a, b, c], [a, b, item('d', 'Empat')], [a, b, item('d', 'Empat'), c]],
+    ['one took off what the other left', [a], [a, b, c], [a, c]],
+    ['one renamed, one added', [item('a', 'Baru'), b], [a, b, c], [item('a', 'Baru'), b, c]],
+    ['both renamed one: the later', [item('a', 'X'), b], [item('a', 'Y'), b], [item('a', 'Y'), b]],
+    ['one moved, one added', [b, a], [a, b, c], [b, c, a]],
+    ['both added the same thing', [a, b, item('d', 'tiga ')], [a, b, c], [a, b, c]],
+  ])('%s', (_, first, second, both) => {
+    const before = [a, b];
+    const met = listAfterSave('checks', { items: first, before }, before);
+    expect(listAfterSave('checks', { items: second, before }, met)).toStrictEqual(both);
+  });
+
+  test('a save made before v5 still replaces the list, and a list intake needs never ends empty', () => {
+    expect(listAfterSave('checks', { items: [a] }, [b, c])).toStrictEqual([a]);
+    const photo = [
+      { id: 'front', label: null },
+      { id: 'back', label: null },
+    ];
+    expect(
+      listAfterSave('photoAngles', { items: [photo[0]!], before: photo }, [photo[1]!]),
+    ).toStrictEqual([photo[0]]);
+  });
+
+  test('keeps what each of them did, whichever save arrives first', async () => {
+    const one = await harness(21);
+    const seat = {
+      tenantId: one.tenantId,
+      storeId: one.storeId,
+      users: [
+        one.cashierId,
+        one.technicianId,
+        one.technician2Id,
+        one.zeroUserId,
+        one.ownerId,
+        one.storeOwnerId,
+      ],
+    };
+    const two = await openRepairHarness(22, seat);
+    open.push(two);
+    const checks = DEFAULT_INTAKE_OPTIONS.checks;
+    const add = (label: string) => ({ list: 'checks', items: [...checks, { id: null, label }] });
+    await one.run('changeIntakeOptions', add('Face ID'), one.ownerId);
+    await two.run('changeIntakeOptions', add('NFC'), one.ownerId);
+    await one.run('hideIntakeOptions', { list: 'checks', hidden: ['screen'] }, one.storeOwnerId);
+    await two.run('hideIntakeOptions', { list: 'checks', hidden: ['camera'] }, one.storeOwnerId);
+    const fromOne = await one.ownOps();
+    const fromTwo = await two.ownOps();
+    let arrival = 1;
+    for (const op of fromTwo) await one.deliverPulled(op, arrival++);
+    for (const op of [...fromOne].reverse()) await two.deliverPulled(op, arrival++);
+
+    const held = await settings(one);
+    expect(held.lists.checks.map((i: { label: string | null }) => i.label)).toEqual(
+      expect.arrayContaining(['Face ID', 'NFC']),
+    );
+    expect(held.lists.checks).toHaveLength(checks.length + 2);
+    expect([...held.hidden.checks].sort()).toStrictEqual(['camera', 'screen']);
+    expect(await settings(two)).toStrictEqual(held);
+    await two.engine.rebuild('repair');
+    expect(await settings(two)).toStrictEqual(held);
   });
 });
 

@@ -227,7 +227,8 @@ export async function pendingOperationCount<DB>(db: Kysely<DB>): Promise<number>
 /**
  * `pendingMediaCount` (01 §5.2, formula owned by 06-media-pipeline §4):
  * `count(attachedToOperationId != null AND uploadStatus IN ('pending','uploading','failed'))`.
- * Orphans (unattached captures) do NOT count — they are not pending work, they are debris.
+ * Captures no change names do NOT count: they are debris, or a photo a form is having read, and the
+ * form itself says where that stands.
  */
 export async function pendingMediaCount<DB>(db: Kysely<DB>): Promise<number> {
   const result = await sql<{ c: number }>`

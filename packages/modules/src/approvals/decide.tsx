@@ -1,7 +1,7 @@
 // Deciding or withdrawing an approval request, the same on the phone and the PC. A decider beyond
-// their own limit cannot approve (`beyond`); the asker can take a waiting request back. Each app
+// their own limit cannot approve, nor anyone while its record does not allow it (`held`); the asker can take a waiting request back. Each app
 // only draws the request.
-import { formatMoney } from '@bolusi/i18n';
+import { formatMoney, translateFailure } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, useDoneNote } from '../screen-kit/index.js';
@@ -23,6 +23,7 @@ export function useApprovalDecision(
   const [note, setNote] = useState('');
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const decides = request.canDecide && request.status === 'waiting';
+  const beyond = decides ? approvalBeyondLimit(request, port.limitOf) : null;
   const act = (command: ApprovalAction, notice: ApprovalsKey): void => {
     void runner
       .run(() =>
@@ -44,8 +45,13 @@ export function useApprovalDecision(
     confirmWithdraw,
     setConfirmWithdraw,
     decides,
-    /** Why this decider cannot approve it, beyond their own limit; null when they can. */
-    beyond: decides ? approvalBeyondLimit(request, port.limitOf) : null,
+    /** Why this decider cannot approve it now, in words; null when they can. Rejecting always can. */
+    held:
+      beyond !== null
+        ? ta('approvals.step.beyondLimit', { amount: formatMoney(beyond) })
+        : decides && request.held !== null
+          ? translateFailure(request.held)
+          : null,
     /** The asker can take it back while it waits, or an approved permit not used yet. */
     withdraws: approvalWithdrawable(request),
     /** The confirm before taking it back: the request by its amount, and what that means. */
@@ -131,8 +137,8 @@ export function useWithdrawRequest(port: Pick<ApprovalsPort, 'run'>, kind: strin
 
 /**
  * Answering requests straight from a list's rows, one runner for the whole list: `answerable`
- * says whether a row may be answered there (a waiting request this decider may approve within
- * their limit; one beyond it opens in full to say why), and `answer` approves or rejects it
+ * says whether a row may be answered there (a waiting request this decider may approve now, within
+ * their limit; any other opens in full to say why), and `answer` approves or rejects it
  * without a note. The decision goes through the same command, so a shared device still asks for
  * the approval PIN. `onDone` gets what happened, in words.
  */
@@ -142,6 +148,7 @@ export function useApprovalAnswers(port: ApprovalsPort, onDone: (notice: string)
   const answerable = (request: ApprovalRow): boolean =>
     request.canDecide &&
     request.status === 'waiting' &&
+    request.held === null &&
     approvalBeyondLimit(request, port.limitOf) === null;
   const answer = (request: ApprovalRow, approve: boolean): void => {
     setAnswering(request.id);

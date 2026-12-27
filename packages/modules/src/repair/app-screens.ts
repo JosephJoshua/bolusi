@@ -1,7 +1,7 @@
 // The app's screens by name (`AppScreen`): what each is called, where the menus have it, and who may
 // open it, from the same rules the phone and the PC draw their menus by. Tanya AI says where
 // something is from this, and opens it (docs/ai.md, "Help with Bolusi").
-import { AUTH_PERMISSION, PLATFORM_PERMISSION } from '@bolusi/core';
+import { AUTH_PERMISSION } from '@bolusi/core';
 import { t } from '@bolusi/i18n';
 import type { App, AppScreen, SettingsScreen, StoreKind } from '@bolusi/schemas';
 
@@ -21,6 +21,7 @@ import {
   managesWarranties,
 } from '../sales/sale-access.js';
 import { managesSearchWords } from '../search-words/copy.js';
+import { opensBeranda } from './ahead-access.js';
 import { REPAIR_PERMISSION } from './constants.js';
 import { repairAbilities, repairSettingsAccess } from './flows.js';
 import { tn } from './i18n.js';
@@ -121,7 +122,7 @@ export function openScreens(holder: ScreenHolder): ReadonlySet<AppScreen> {
     runtime: { ...may, money: may, inventory: may, purchasing: may, pay: may, sales: may },
     storeKind,
     visiting,
-    overview: hasPermission(PLATFORM_PERMISSION.viewOverview),
+    overview: opensBeranda(may),
     managesStaff: settings.staff || settings.staffPins,
     readsAudit: settings.staff,
     chat: true,

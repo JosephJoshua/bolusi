@@ -79,6 +79,11 @@ const STEPS: Steps<TwinStore> = {
       service: true,
     }),
   glass: priced('Kaca uji', 20, PRICE, 'goods'),
+  'glass by the box': (w, s) =>
+    w.inventory('owner').run('setItemPack', {
+      itemId: s['glass'].itemId,
+      pack: { name: 'Dus', size: 12 },
+    }),
   charger: priced('Charger uji', 6, 120_000, 'goods'),
   fitting: priced('Pasang kaca uji', 0, 10_000, 'work'),
   'glass cost': (w, s) =>
@@ -262,6 +267,8 @@ const STEPS: Steps<TwinStore> = {
       lines: glasses(s, 2),
       validUntil: w.now() + 3 * DAY,
     }),
+  'quote down payment': (w) =>
+    counter(w).run('takeQuoteDownPayment', { quoteId: QUOTE, payments: cash(20_000) }),
   'quote cancelled': (w) => counter(w).run('cancelQuote', { quoteId: QUOTE, reason: 'Batal' }),
   'quote to sell': (w, s) =>
     counter(w).run('writeQuote', {
@@ -270,11 +277,20 @@ const STEPS: Steps<TwinStore> = {
       lines: glasses(s, 1),
       validUntil: w.now() + 3 * DAY,
     }),
+  'quote to sell down payment': (w) =>
+    counter(w).run('takeQuoteDownPayment', { quoteId: QUOTE_SOLD, payments: cash(15_000) }),
   'quote sold': (w, s) =>
     counter(w).run('recordSale', {
       customerId: s['buyer'].customerId,
       lines: glasses(s, 1),
-      payments: cash(PRICE),
+      payments: [
+        {
+          account: 'customer_deposits',
+          amount: 15_000,
+          depositOf: s['buyer'].customerId,
+        },
+        ...cash(PRICE - 15_000),
+      ],
       quoteId: QUOTE_SOLD,
     }),
   checkout: (w, s) =>
@@ -320,7 +336,7 @@ const STEPS: Steps<TwinStore> = {
     }),
   'old bon paid in part': (w, s) =>
     w.money('counter').run('receivePayments', {
-      document: { kind: 'sales.opening_bon', id: s['old bon'].bonId, label: 'Bon lama' },
+      document: { kind: 'sales.opening_bon', id: s['old bon'].bonId, label: 'Bon sebelum Bolusi' },
       payments: cash(10_000),
     }),
   'old bon to cancel': (w, s) =>
@@ -335,6 +351,7 @@ const STEPS: Steps<TwinStore> = {
       bonId: s['old bon to cancel'].bonId,
       reason: 'Salah catat',
     }),
+  'no old debts': (w) => owner(w).run('answerOpening', { none: true }),
   'warranty shortened': (w, s) =>
     owner(w).run('setWarranties', {
       warranties: [{ categoryId: s['goods'].categoryId, days: 7 }],
@@ -352,6 +369,24 @@ const STEPS: Steps<TwinStore> = {
       categoryId: s['goods'].categoryId,
       archived: true,
     }),
+  'limit taken away': (w, s) =>
+    owner(w).run('setCustomerBonLimit', { customerId: s['buyer'].customerId, bonLimit: 0 }),
+  'handover taken back': (w, s) =>
+    w.repair('owner').run('undoHandover', {
+      ticketId: s['servisan'].ticketId,
+      reason: 'Salah servisan',
+    }),
+  'servisan let go once': (w, s) =>
+    w.repair('owner').run('returnDevice', {
+      ticketId: s['servisan'].ticketId,
+      handoverPhoto: w.receipt(),
+      signature: w.receipt(),
+      payments: [],
+      checklist: [],
+      unpaidReason: 'Bayar Jumat',
+    }),
+  'limit given again': (w, s) =>
+    owner(w).run('setCustomerBonLimit', { customerId: s['buyer'].customerId, bonLimit: 90_000 }),
 };
 
 const of = 'sales';
@@ -375,6 +410,7 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
   priceCategories: { of, query: 'priceCategories' },
   bonOverLimit: { of, query: 'bonOverLimit' },
   bonOverdue: { of, query: 'bonOverdue', input: (w) => ({ now: soon(w) }) },
+  openBalances: { of: 'money', query: 'openBalances' },
   'bonOverdue, a month later': {
     of,
     query: 'bonOverdue',
@@ -396,6 +432,20 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
       },
   },
   openingCustomers: { of, query: 'openingCustomers' },
+  openingAnswer: { of, query: 'openingAnswer' },
+  saleBuyers: {
+    of,
+    query: 'saleBuyers',
+    input: (_, s) => ({
+      saleIds: ['sale', 'bon', 'reseller bon'].flatMap((name) => s[name]?.saleId ?? []),
+    }),
+  },
+  openingBonCustomers: {
+    of,
+    query: 'openingBonCustomers',
+    input: (_, s) => ({ bonIds: s['old bon'] ? [s['old bon'].bonId] : [] }),
+    by: 'counter',
+  },
   itemPrices: { of, query: 'itemPrices', input: (_, s) => ({ itemIds: items(s) }) },
   priceRules: { of, query: 'priceRules' },
   priceRuleCosts: { of, query: 'priceRuleCosts' },
@@ -406,6 +456,11 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
   daySales: {
     of,
     query: 'daySales',
+    input: (w) => ({ from: today(w), to: today(w) + DAY }),
+  },
+  dayReturns: {
+    of,
+    query: 'dayReturns',
     input: (w) => ({ from: today(w), to: today(w) + DAY }),
   },
   findSales: { of, query: 'findSales', input: () => ({ text: 'kaca uji', limit: 200 }) },
@@ -427,10 +482,15 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
   cashRounding: { of, query: 'cashRounding' },
   pakets: { of, query: 'pakets' },
   'pakets, taken off too': { of, query: 'pakets', input: () => ({ withArchived: true }) },
-  saleByNumber: {
+  claimedSale: {
     of,
-    query: 'saleByNumber',
-    input: (_, s) => s['sale'] && { saleNumber: s['sale'].saleNumber },
+    query: 'claimedSale',
+    input: (_, s) => s['claimed'] && { claimId: s['claimed'].claimId },
+  },
+  salesByNumber: {
+    of,
+    query: 'salesByNumber',
+    input: (_, s) => s['sale'] && { text: s['sale'].saleNumber, limit: 1 },
   },
   orderWords: {
     of,

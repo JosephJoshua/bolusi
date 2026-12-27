@@ -80,7 +80,7 @@ export async function runPush(
   }
 
   const queue = deps.tenantQueue ?? ((_tenantId, task) => task());
-  const { results } = await queue(identity.tenantId, () =>
+  const { results, systemOps } = await queue(identity.tenantId, () =>
     processPushBatch(
       {
         forTenant: deps.forTenant,
@@ -112,14 +112,14 @@ export async function runPush(
   // reaches that store and the second store it names (a transfer's destination pulls it too); a
   // tenant-scoped (storeId null) op reaches the whole tenant. Live devices are poked, the rest woken
   // (api/04-push §3/§6) through the shared announcer, so a sync push and a directory write reach
-  // devices the same way. Duplicates and rejections change no reader's view, so an all-duplicate or
+  // devices the same way. What the server wrote itself reaches its stores too. Duplicates and rejections change no reader's view, so an all-duplicate or
   // all-rejected push announces nothing.
   const accepted = new Set(results.filter((r) => r.status === 'accepted').map((r) => r.id));
   announceChange(
     deps,
     scopesOfOps(
       identity.tenantId,
-      request.ops.filter((op) => accepted.has(op.id)),
+      [...request.ops.filter((op) => accepted.has(op.id)), ...systemOps],
       (type, payload) => deps.registry.otherStoreOf(type, payload),
     ),
   );

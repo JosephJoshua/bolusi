@@ -48,6 +48,23 @@ describe('calendar', () => {
     expect(storeClock(days[16]!.at)).toMatchObject({ day: 17, hours: 0, minutes: 0 });
   });
 
+  test('refuses a closed day between the bounds, and the keyboard steps over it', () => {
+    // The 19th and 20th are closed.
+    const day = (n: number) => storeTime(2026, 12, n);
+    const bounds = {
+      min: day(17),
+      max: day(21),
+      closed: (at: number) => at === day(19) || at === day(20),
+    };
+    const weeks = calendarWeeks(monthOf(NOW), { ...bounds, value: null, now: NOW });
+    const open = weeks.flat().filter((cell) => cell !== null && !cell.disabled);
+    expect(open.map((cell) => cell!.day)).toEqual([17, 18, 21]);
+    expect(stepDay(day(18), 1, bounds)).toBe(day(21));
+    expect(stepDay(day(21), -1, bounds)).toBe(day(18));
+    expect(stepDay(day(19), 0, bounds)).toBe(day(21));
+    expect(stepDay(day(18), 1, { ...bounds, max: day(20) })).toBe(day(18));
+  });
+
   test('refuses days outside the bounds and the months that hold none', () => {
     const bounds = { max: NOW };
     expect(dayAllowed(storeTime(2026, 12, 17), bounds)).toBe(true);

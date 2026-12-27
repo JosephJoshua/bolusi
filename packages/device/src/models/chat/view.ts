@@ -2,13 +2,17 @@
 // conversation's lines, with what the person did here laid over what the server last said, so a
 // message appears the moment it is written and wears a waiting mark until the server has it.
 import {
+  CHAT_PINS_MAX,
   directConversationId,
   type ChatAttachment,
   type ChatCard,
   type ChatConversation,
   type ChatEvent,
+  type ChatLocation,
   type ChatMessage,
   type ChatPhoto,
+  type ChatPin,
+  type ChatQuote,
   type ChatReaction,
   type ChatTask,
   type ChatReactionEmoji,
@@ -19,27 +23,17 @@ import {
 } from '@bolusi/schemas';
 
 import type { ChatState } from './state.js';
+import { waitingStars } from './stars.js';
 import { taskWithWaiting } from './tasks.js';
 
 /** How far one of the person's own messages got. */
-export type ChatTick = 'waiting' | 'refused' | 'sent' | 'read';
-
-export interface ChatQuote {
-  readonly id: string;
-  readonly authorId: string;
-  readonly body: string;
-  /** How many photos the answered message carries. */
-  readonly photos: number;
-  /** The answered message is a voice note. */
-  readonly voice: boolean;
-  /** The answered message carries a video. */
-  readonly video: boolean;
-  /** The name of the document the answered message carries; null when it carries none. */
-  readonly file: string | null;
-  /** The record the answered message carries as a card; null when it carries none. */
-  readonly card: ChatCard | null;
-  readonly deleted: boolean;
-}
+export type ChatTick =
+  | 'waiting'
+  | 'refused'
+  /** The server has the message, and what it carries is still on its way from here. */
+  | 'uploading'
+  | 'sent'
+  | 'read';
 
 export interface ChatLine {
   readonly id: string;
@@ -62,13 +56,27 @@ export interface ChatLine {
    * message waits to be sent: the server writes it.
    */
   readonly card: ChatCard | null;
+  /** Where its writer was as they sent it; null when it says no place, and once deleted. */
+  readonly location: ChatLocation | null;
   /** Set for a line the app wrote itself ("Budi menambahkan Ani"). */
   readonly event: ChatEvent | null;
-  /** The message this one answers; null when none, or when it is older than what is held. */
+  /** The message this one answers, as it is held here, else as the server told of it; null for none. */
   readonly quote: ChatQuote | null;
   readonly sentAt: number;
+  /** When the server took it in, which orders the lines; until then, when it was written. */
+  readonly arrivedAt: number;
+  /** The files it carries that are not on the server yet. */
+  readonly arriving: readonly string[];
   readonly edited: boolean;
   readonly deleted: boolean;
+  /** It was sent on from another conversation. */
+  readonly forwarded: boolean;
+  /** It is kept at the top of its conversation. */
+  readonly pinned: boolean;
+  /** The person starred it, their own waiting star included. */
+  readonly starred: boolean;
+  /** Several people read its conversation: a store's or a group's. */
+  readonly shared: boolean;
   /** Who reacted with what, the person's own waiting reaction included; none once deleted. */
   readonly reactions: readonly ChatReaction[];
   /** The people its words name; none once deleted. */
@@ -93,7 +101,9 @@ export interface ChatInboxRow {
   readonly unread: number;
   /** Unseen messages here that name the person. */
   readonly mentioned: number;
-  /** What the list is ordered by: the newest line's time, else when it was made. */
+  /** The person marked it unread, or was just added to it, and has not opened it since. */
+  readonly marked: boolean;
+  /** When its newest line came in, else when it was made. */
   readonly at: number;
 }
 
@@ -115,11 +125,15 @@ export function conversationsOf(state: ChatState): ReadonlyMap<string, ChatConve
           userId,
           admin: false,
           readSeq: 0,
+          startSeq: 0,
+          active: true,
         })),
         lastSeq: 0,
         unread: 0,
         muted: false,
         mentioned: 0,
+        marked: false,
+        pins: [],
       });
     } else if (change.type === 'group.create' && !all.has(change.conversationId)) {
       all.set(change.conversationId, {
@@ -129,29 +143,121 @@ export function conversationsOf(state: ChatState): ReadonlyMap<string, ChatConve
         title: change.title,
         createdAt: 0,
         members: [state.userId, ...change.memberIds.filter((id) => id !== state.userId)].map(
-          (userId) => ({ userId, admin: userId === state.userId, readSeq: 0 }),
+          (userId) => ({
+            userId,
+            admin: userId === state.userId,
+            readSeq: 0,
+            startSeq: 0,
+            active: true,
+          }),
         ),
         lastSeq: 0,
         unread: 0,
         muted: false,
         mentioned: 0,
+        marked: false,
+        pins: [],
       });
     }
   }
   // What the person just chose here stands until the server answers.
   for (const { change, refused } of state.outbox) {
-    if (refused !== null || change.type !== 'mute') continue;
-    const conversation = all.get(change.conversationId);
-    if (conversation !== undefined && conversation.muted !== change.muted) {
-      all.set(change.conversationId, { ...conversation, muted: change.muted });
+    if (refused !== null) continue;
+    if (change.type === 'message.pin' || change.type === 'message.delete') {
+      const message = heldMessage(state, change.messageId);
+      const at = message === null ? undefined : all.get(message.conversationId);
+      if (message === null || at === undefined) continue;
+      const others = at.pins.filter((pin) => pin.message.id !== message.id);
+      if (change.type === 'message.pin' && change.pinned) {
+        // Put back while it still stands at the server, it never left its place.
+        if (change.undo === true && others.length < at.pins.length) continue;
+        const pin = { seq: message.seq, message: quoteOfMessage(message) };
+        const older =
+          change.undo === true
+            ? others.findIndex(
+                (one) =>
+                  pinnedAt(state, at.id, one.message.id) < pinnedAt(state, at.id, pin.message.id),
+              )
+            : 0;
+        others.splice(older < 0 ? others.length : older, 0, pin);
+      }
+      all.set(at.id, { ...at, pins: others.slice(0, CHAT_PINS_MAX) });
+      continue;
     }
+    if (change.type === 'members.admin') {
+      const group = all.get(change.conversationId);
+      if (group === undefined) continue;
+      all.set(group.id, {
+        ...group,
+        members: group.members.map((member) =>
+          member.userId === change.userId ? { ...member, admin: change.admin } : member,
+        ),
+      });
+      continue;
+    }
+    // Opening the conversation, or writing in it, takes its unread mark away.
+    const chosen =
+      change.type === 'mute'
+        ? { muted: change.muted }
+        : change.type === 'top'
+          ? { top: change.top }
+          : change.type === 'unread'
+            ? { marked: change.marked }
+            : change.type === 'read' || change.type === 'message.send'
+              ? { marked: false }
+              : null;
+    if (chosen === null || !('conversationId' in change)) continue;
+    const conversation = all.get(change.conversationId);
+    if (conversation !== undefined) all.set(conversation.id, { ...conversation, ...chosen });
   }
   return all;
 }
 
-function tickOf(conversation: ChatConversation | undefined, me: string, seq: number): ChatTick {
+/** When a message was last pinned: the place of the line that says so, or -1 where it is not held. */
+function pinnedAt(state: ChatState, conversationId: string, messageId: string): number {
+  return (state.messages.get(conversationId) ?? []).reduce(
+    (at, { event, seq }) =>
+      event?.event === 'pinned' && event.messageId === messageId ? Math.max(at, seq) : at,
+    -1,
+  );
+}
+
+/** A message the device holds, or null. */
+export function heldMessage(state: ChatState, messageId: string): ChatMessage | null {
+  for (const held of state.messages.values()) {
+    const message = held.find(({ id }) => id === messageId);
+    if (message !== undefined) return message;
+  }
+  return null;
+}
+
+/** A held message in short, as an answer to it or its pin shows it. */
+function quoteOfMessage(message: ChatMessage): ChatQuote {
+  const deleted = message.deletedAt !== null;
+  return {
+    id: message.id,
+    authorId: message.authorId,
+    body: message.body,
+    photos: photosOf(message.media).length,
+    voice: voiceOf(message.media) !== null,
+    video: videoOf(message.media) !== null,
+    file: fileOf(message.media)?.name ?? null,
+    card: message.card,
+    location: message.location !== null,
+    deleted,
+  };
+}
+
+function tickOf(
+  conversation: ChatConversation | undefined,
+  me: string,
+  message: ChatMessage,
+): ChatTick {
+  if (message.arriving.length > 0) return 'uploading';
   const others = conversation?.members.filter((member) => member.userId !== me) ?? [];
-  return others.length > 0 && others.every((member) => member.readSeq >= seq) ? 'read' : 'sent';
+  return others.length > 0 && others.every((member) => member.readSeq >= message.seq)
+    ? 'read'
+    : 'sent';
 }
 
 const photosOf = (media: readonly ChatAttachment[]): readonly ChatPhoto[] =>
@@ -162,6 +268,88 @@ const videoOf = (media: readonly ChatAttachment[]): ChatVideo | null =>
   media.find((item) => item.kind === 'video') ?? null;
 const fileOf = (media: readonly ChatAttachment[]): ChatDocument | null =>
   media.find((item) => item.kind === 'file') ?? null;
+
+function quoteOfLine(line: ChatLine): ChatQuote {
+  return {
+    id: line.id,
+    authorId: line.authorId,
+    body: line.body,
+    photos: line.media.length,
+    voice: line.voice !== null,
+    video: line.video !== null,
+    file: line.file?.name ?? null,
+    card: line.card,
+    location: line.location !== null,
+    deleted: line.deleted,
+  };
+}
+
+/**
+ * The messages kept at the top of a conversation, the last pinned first, each as its line reads now
+ * where the device holds it (`lines`), else as the server told of it.
+ */
+export function pinsOf(
+  state: ChatState,
+  conversationId: string,
+  lines: readonly ChatLine[] = timelineOf(state, conversationId),
+): readonly ChatPin[] {
+  return (conversationsOf(state).get(conversationId)?.pins ?? []).flatMap((pin) => {
+    const line = lines.find(({ id }) => id === pin.message.id);
+    if (line === undefined) return pin;
+    return line.deleted ? [] : { seq: pin.seq, message: quoteOfLine(line) };
+  });
+}
+
+/**
+ * The place the person had read a conversation up to, asked as it opens: its "Pesan baru" line
+ * goes after it. Null when nothing there is unread; undefined while the device does not hold the
+ * conversation yet.
+ */
+export function readUpTo(state: ChatState, conversationId: string): number | null | undefined {
+  const conversation = state.conversations.get(conversationId);
+  if (conversation === undefined || !state.loaded.has(conversationId)) return undefined;
+  const mine = conversation.members.find((member) => member.userId === state.userId)?.readSeq ?? 0;
+  const through = state.outbox.reduce(
+    (most, { change, refused }) =>
+      refused === null && change.type === 'read' && change.conversationId === conversationId
+        ? Math.max(most, change.throughSeq)
+        : most,
+    mine,
+  );
+  return conversation.unread === 0 || through >= conversation.lastSeq ? null : through;
+}
+
+/**
+ * The first message after `readUpTo` that someone else wrote, over which "Pesan baru" stands.
+ * `older` is true while earlier unread messages may still be on the server alone: an older page is
+ * then due before the place is certain.
+ */
+export function firstUnread(
+  state: ChatState,
+  conversationId: string,
+  after: number | null,
+  lines: readonly ChatLine[] = timelineOf(state, conversationId),
+): { readonly messageId: string | null; readonly older: boolean } {
+  if (after === null) return { messageId: null, older: false };
+  const first = lines.find(
+    (line) =>
+      line.seq !== null && line.seq > after && !line.mine && line.event === null && !line.deleted,
+  );
+  const held = state.loaded.get(conversationId);
+  return {
+    messageId: first?.id ?? null,
+    older: held !== undefined && held.hasOlder && held.from > after,
+  };
+}
+
+/**
+ * Whether the newest line is the person's own: whoever wrote last has been at the end, so the
+ * conversation opens there and not at an older unread message.
+ */
+export function endsWithOwn(state: ChatState, conversationId: string): boolean {
+  const last = timelineOf(state, conversationId).at(-1);
+  return last !== undefined && last.mine && last.event === null && last.refused === null;
+}
 
 /** One conversation's lines, oldest first, as the person sees them now. */
 export function timelineOf(state: ChatState, conversationId: string): readonly ChatLine[] {
@@ -186,20 +374,11 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
   };
   const quoteOf = (id: string | null, lines: ReadonlyMap<string, ChatLine>): ChatQuote | null => {
     const original = id === null ? undefined : lines.get(id);
-    return original === undefined
-      ? null
-      : {
-          id: original.id,
-          authorId: original.authorId,
-          body: original.body,
-          photos: original.media.length,
-          voice: original.voice !== null,
-          video: original.video !== null,
-          file: original.file?.name ?? null,
-          card: original.card,
-          deleted: original.deleted,
-        };
+    return original === undefined ? null : quoteOfLine(original);
   };
+  const stars = waitingStars(state);
+  const pinned = new Set((conversation?.pins ?? []).map((pin) => pin.message.id));
+  const shared = conversation !== undefined && conversation.kind !== 'direct';
 
   const lines = new Map<string, ChatLine>();
   const push = (message: ChatMessage): void => {
@@ -218,11 +397,18 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       video: deleted ? null : videoOf(message.media),
       file: deleted ? null : fileOf(message.media),
       card: deleted ? null : message.card,
+      location: deleted ? null : message.location,
       event: message.event,
-      quote: quoteOf(message.replyTo, lines),
+      quote: quoteOf(message.replyTo, lines) ?? message.quote,
       sentAt: message.sentAt,
+      arrivedAt: message.receivedAt ?? message.sentAt,
+      arriving: message.arriving,
       edited: !deleted && (message.editedAt !== null || edit !== undefined),
       deleted,
+      forwarded: !deleted && message.forwarded,
+      pinned: !deleted && pinned.has(message.id),
+      starred: !deleted && (stars.get(message.id) ?? message.starred === true),
+      shared,
       reactions: deleted ? [] : reactionsOf(message),
       mentions: deleted ? [] : message.mentions,
       task: deleted ? null : taskWithWaiting(state, message.id, message.task, message.sentAt),
@@ -234,7 +420,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
           : message.acks,
       tick:
         mine && message.event === null && !deleted
-          ? tickOf(conversation, state.userId, message.seq)
+          ? tickOf(conversation, state.userId, message)
           : null,
       changeId: null,
       refused: null,
@@ -257,11 +443,18 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       video: videoOf(change.media),
       file: fileOf(change.media),
       card: change.card === null ? null : { ...change.card, storeId: null },
+      location: change.location,
       event: null,
       quote: quoteOf(change.replyTo, lines),
       sentAt: change.sentAt,
+      arrivedAt: change.sentAt,
+      arriving: [],
       edited: false,
       deleted: false,
+      forwarded: change.forwardOf !== null,
+      pinned: false,
+      starred: false,
+      shared,
       reactions: [],
       mentions: change.mentions,
       task: refused === null ? taskWithWaiting(state, change.messageId, null) : null,
@@ -275,7 +468,11 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
   return [...lines.values()];
 }
 
-/** The list of conversations, the one written in last on top. */
+/**
+ * The list of conversations: the ones the person keeps at the top, then the rest, and among each
+ * the one written in last first. One with a message of the person's own that is not sent goes
+ * before the server's order, which a phone's clock has no part in.
+ */
 export function inboxOf(state: ChatState): readonly ChatInboxRow[] {
   const read = new Map<string, number>();
   for (const { change, refused } of state.outbox) {
@@ -296,20 +493,55 @@ export function inboxOf(state: ChatState): readonly ChatInboxRow[] {
       last,
       unread: seen ? 0 : conversation.unread,
       mentioned: seen ? 0 : conversation.mentioned,
-      at: last?.sentAt ?? conversation.createdAt,
+      marked: conversation.marked,
+      at: last?.arrivedAt ?? conversation.createdAt,
     });
   }
-  return rows.sort((a, b) => b.at - a.at || a.conversation.id.localeCompare(b.conversation.id));
+  const unsent = (row: ChatInboxRow): number =>
+    row.last !== null && row.last.seq === null ? row.last.sentAt : 0;
+  return rows.sort(
+    (a, b) =>
+      Number(b.conversation.top === true) - Number(a.conversation.top === true) ||
+      unsent(b) - unsent(a) ||
+      b.conversation.lastSeq - a.conversation.lastSeq ||
+      b.conversation.createdAt - a.conversation.createdAt ||
+      a.conversation.id.localeCompare(b.conversation.id),
+  );
 }
 
 /**
  * Every unread message across the conversations the person has not muted, for the badge on the
  * chat place. A muted conversation still shows its own count in the list, and counts here only
- * for the messages that name the person.
+ * for the messages that name the person. One marked unread with nothing new in it counts once.
  */
 export function unreadTotal(state: ChatState): number {
+  return inboxOf(state).reduce(
+    (sum, row) =>
+      sum + (row.conversation.muted ? row.mentioned : row.unread || (row.marked ? 1 : 0)),
+    0,
+  );
+}
+
+/** Of `unreadTotal`, only what others wrote: a mark the person set themselves is no news to them. */
+export function unreadMessages(state: ChatState): number {
   return inboxOf(state).reduce(
     (sum, row) => sum + (row.conversation.muted ? row.mentioned : row.unread),
     0,
   );
+}
+
+/**
+ * The groups the person was just added to and has not opened, the newest first: marked unread, and
+ * nothing in them read since they came.
+ */
+export function newGroups(state: ChatState): readonly string[] {
+  return inboxOf(state).flatMap(({ conversation, marked }) => {
+    const mine = conversation.members.find((member) => member.userId === state.userId);
+    return conversation.kind === 'group' &&
+      marked &&
+      mine !== undefined &&
+      mine.readSeq <= mine.startSeq
+      ? conversation.id
+      : [];
+  });
 }

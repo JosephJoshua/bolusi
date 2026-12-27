@@ -3,7 +3,7 @@ import { PhotoSlot, SegmentedControl, space, Text, TextInput, type, color } from
 import { StyleSheet, View } from 'react-native';
 
 import { DraftCard } from '../../screen-kit/screens/draft-card.js';
-import { MAX_REASON } from '../constants.js';
+import { MAX_REASON, OTHER_CATEGORY } from '../constants.js';
 import {
   useCostDraftCard,
   useCostDraftForm,
@@ -12,7 +12,7 @@ import {
 } from '../cost-draft.js';
 import { tm } from '../i18n.js';
 
-import { AmountField, OTHER_CATEGORY, ReceiptThumb } from './KasSteps.js';
+import { AmountField, ReceiptThumb } from './KasSteps.js';
 
 const TEST_ID = 'money.draft';
 

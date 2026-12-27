@@ -41,6 +41,14 @@ import {
   fakeEnrollmentController,
 } from '../src/web/seed.js';
 
+import {
+  ensureRepairCatalog,
+  openRepairScreenHarness,
+  repairRuntimeFor,
+  settle,
+  waitUntil,
+} from './repair-support.js';
+
 const noop = (): void => undefined;
 const OWNER = DEMO_USERS[0]!;
 
@@ -150,5 +158,54 @@ describe('a device notification opens Perangkat (owner decision 2026-12-13)', ()
     await flush();
     expect(screen.query('devices-no-avatar')).toBeNull();
     expect(screen.query('sync-status-screen')).not.toBeNull();
+  });
+});
+
+describe('a record tapped while another store is open', () => {
+  test('opens in its own store: the visit is left first', async () => {
+    ensureRepairCatalog();
+    const harness = await openRepairScreenHarness(41);
+    const repair = repairRuntimeFor(harness, harness.ownerId);
+    const home = { id: harness.storeId, name: 'Bolusi Rufei' };
+    const other = { id: 'store-other', name: 'Bolusi Sanggeng' };
+    const leave = vi.fn(() => Promise.resolve());
+    const at = (visiting: typeof other | null, extra: Partial<AppProps>): React.JSX.Element => (
+      <App
+        {...props({
+          repair,
+          stores: {
+            home,
+            visiting,
+            others: () => Promise.resolve([other]),
+            visit: () => Promise.resolve('failed'),
+            leave,
+          },
+          ...extra,
+        })}
+      />
+    );
+    const servisanInFront = (): boolean =>
+      screen!.all('shell-tabs.repair')[0]?.props['accessibilityState']?.selected === true ||
+      screen!.query('shell-tabs') === null;
+    screen = render(at(other, {}));
+    await settle();
+    expect(await waitUntil(() => screen!.query('shell-tabs') !== null)).toBe(true);
+    expect(servisanInFront()).toBe(false);
+
+    const pushRoute = { route: 'home' as const, ticketId: '018f4e2a-1111-7abc-8def-000000000abc' };
+    const onPushRouteTaken = vi.fn();
+    screen.rerender(at(other, { pushRoute, onPushRouteTaken }));
+    await settle();
+    expect(onPushRouteTaken).toHaveBeenCalledTimes(1);
+    expect(leave).toHaveBeenCalledTimes(1);
+    // Not in the visited store, whose records are others'.
+    expect(servisanInFront()).toBe(false);
+
+    screen.rerender(at(null, {}));
+    await settle();
+    expect(servisanInFront()).toBe(true);
+    screen.unmount();
+    screen = null;
+    await harness.close();
   });
 });

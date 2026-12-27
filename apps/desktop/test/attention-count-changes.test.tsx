@@ -19,8 +19,10 @@ import {
 import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
 import { INVENTORY_CONFLICT_KEY } from '@bolusi/modules/inventory';
 import { MONEY_CONFLICT_KEY } from '@bolusi/modules/money';
+import { LeftAsProvider } from '@bolusi/modules/screen-kit';
+import { PAY_CONFLICT_KEY } from '@bolusi/modules/pay';
 import { setDataArriving, TooltipProvider } from '@bolusi/ui-web';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 beforeEach(() => {
@@ -45,6 +47,7 @@ function renderAttention(
   runtime: ReturnType<typeof demoRepairRuntime>,
   onOpenTicket?: (ticketId: string) => void,
   onOpenList: (list: string) => void = () => undefined,
+  openId?: string,
 ): void {
   render(
     <TooltipProvider>
@@ -54,10 +57,19 @@ function renderAttention(
           refused={0}
           onOpenList={onOpenList}
           onOpenTicket={onOpenTicket}
+          openId={openId}
         />
       </RepairRuntimeProvider>
     </TooltipProvider>,
   );
+}
+
+type Runtime = ReturnType<typeof demoRepairRuntime>;
+
+/** The flag on a record: what its row is named by, since one record can carry several. */
+async function flagOn(runtime: Runtime, entityId: string): Promise<string> {
+  const { rows } = await runtime.conflicts!.query('listConflicts', { status: 'surfaced' });
+  return rows.find((row) => row.entityId === entityId)!.id;
 }
 
 it('shows an owner the cash record that came in late, opens it, and marks it checked', async () => {
@@ -72,7 +84,7 @@ it('shows an owner the cash record that came in late, opens it, and marks it che
   );
   expect(rows[0]!.textContent).toContain('Persetujuan');
   const section = await openSection(/Catatan kas terlambat masuk/, CASH);
-  const row = within(section).getByTestId(`${CASH}.row.m-1`);
+  const row = within(section).getByTestId(`${CASH}.row.${await flagOn(runtime, 'm-1')}`);
   // What a row is on keeps its parts whole with no-break spaces; the eye reads them as spaces.
   expect(row.textContent?.replaceAll('\u00a0', ' ')).toContain('Modal kembalian');
   expect(row.textContent).toContain('Rp\u00a0200.000');
@@ -85,6 +97,62 @@ it('shows an owner the cash record that came in late, opens it, and marks it che
   const [conflict] = (await runtime.conflicts!.query('listConflicts', { status: 'acknowledged' }))
     .rows;
   expect(conflict).toMatchObject({ entityId: 'm-1', acknowledgedBy: 'u-andi' });
+});
+
+it('opens on the flagged record a clicked notification is about', async () => {
+  const runtime = demoRepairRuntime('owner', { now: Date.now() });
+  const flags = (await runtime.conflicts!.query('listConflicts', { status: 'surfaced' })).rows;
+  const flag = flags.find((one) => one.entityId === 'm-1')!;
+  renderAttention(runtime, undefined, undefined, flag.id);
+  const pane = await screen.findByTestId('repair.desk.attention.flagged');
+  expect(pane.textContent).toContain('Rp\u00a0200.000');
+  cleanup();
+
+  // One already checked, or on its way: the list, and nothing opened.
+  renderAttention(runtime, undefined, undefined, 'flag-elsewhere');
+  await screen.findByTestId(ALL);
+  expect(screen.queryByTestId('repair.desk.attention.flagged')).toBeNull();
+});
+
+it('an arrow key moves on from tab to tab, and the keyboard stays on the tabs', async () => {
+  renderAttention(demoRepairRuntime('owner', { now: Date.now() }));
+  const [first] = await screen.findAllByRole('tab');
+  first!.focus();
+  for (const nth of [1, 2]) {
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    await waitFor(() => {
+      const tab = screen.getAllByRole('tab')[nth]!;
+      expect(tab.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(tab);
+    });
+  }
+});
+
+it('checks off a clock both far and late to arrive once, with both its flags', async () => {
+  const demo = demoRepairRuntime('owner', { now: Date.now() });
+  const conflicts = demo.conflicts!;
+  // The demo flags two clocks; here both flags are the far one's.
+  const query = (async (name: 'listConflicts', input: { conflictKey?: string }) => {
+    const page = await conflicts.query(name, input as never);
+    if (input.conflictKey !== PAY_CONFLICT_KEY.clockTimeOff) return page;
+    const [far] = (
+      await conflicts.query(name, { ...input, conflictKey: PAY_CONFLICT_KEY.clockFar } as never)
+    ).rows;
+    return { ...page, rows: page.rows.map((row) => ({ ...row, entityId: far!.entityId })) };
+  }) as typeof conflicts.query;
+  renderAttention({ ...demo, conflicts: { ...conflicts, query } });
+  const CLOCKS = 'repair.desk.attention.clockFars';
+  const section = await openSection(/Absen perlu dicek/, CLOCKS);
+  const rows = within(section).getAllByTestId(/clockFars\.row\./);
+  expect(rows).toHaveLength(1);
+  fireEvent.click(rows[0]!);
+  const pane = await screen.findByTestId('repair.desk.attention.flagged');
+  fireEvent.click(within(pane).getByTestId('repair.desk.attention.flagged.check'));
+  await waitFor(() => expect(screen.queryByTestId(CLOCKS)).toBeNull());
+  const checked = (await conflicts.query('listConflicts', { status: 'acknowledged' })).rows;
+  expect(new Set(checked.map((row) => row.conflictKey))).toEqual(
+    new Set([PAY_CONFLICT_KEY.clockFar, PAY_CONFLICT_KEY.clockTimeOff]),
+  );
 });
 
 it('leaves the section out for someone who cannot check it', async () => {
@@ -109,8 +177,12 @@ it('a new PC still bringing in the store data does not say nothing waits', async
     renderAttention(demoRepairRuntime('technician', { now: Date.now() }));
     expect(await screen.findByLabelText('Memuat…')).not.toBeNull();
     expect(screen.queryByTestId('repair.desk.attention.empty')).toBeNull();
+    // Its first syncs fail: said in words instead of a spinner.
+    act(() => setDataArriving(true, true));
+    expect(await screen.findByTestId('repair.desk.attention.stalled')).not.toBeNull();
+    expect(screen.queryByLabelText('Memuat…')).toBeNull();
   } finally {
-    setDataArriving(false);
+    act(() => setDataArriving(false));
   }
 });
 
@@ -133,7 +205,7 @@ it('shows an owner what waits while what parts cost is still coming down', async
     within(table).getAllByTestId(/^repair\.desk\.attention\.all\.row\./).length,
   ).toBeGreaterThan(1);
   expect(screen.getByTestId('repair.desk.attention.prices').textContent).toBe(
-    'Harga dengan persen untung di bawah batas masih dimuat…',
+    'Memuat harga di bawah batas untung…',
   );
   arrive({ rows: [], nextCursor: null } as never);
   await waitFor(() => expect(screen.queryByTestId('repair.desk.attention.prices')).toBeNull());
@@ -145,7 +217,7 @@ it('says the prices were not checked where what parts cost is not here', async (
   expect(await screen.findByTestId(ALL)).not.toBeNull();
   await waitFor(() =>
     expect(screen.getByTestId('repair.desk.attention.prices').textContent).toBe(
-      'Harga dengan persen untung di bawah batas belum dimuat. Perlu internet.',
+      'Tidak ada internet. Harga belum dimuat.',
     ),
   );
 });
@@ -177,8 +249,8 @@ it('marks the ticked cash records checked at once, after a yes', async () => {
   );
   // Nothing ticked, nothing to mark together.
   expect(screen.queryByTestId(`${CASH}.checkTicked`)).toBeNull();
-  fireEvent.click(within(section).getByTestId(`${CASH}.check.m-1`));
-  fireEvent.click(within(section).getByTestId(`${CASH}.check.m-5`));
+  fireEvent.click(within(section).getByTestId(`${CASH}.check.${await flagOn(runtime, 'm-1')}`));
+  fireEvent.click(within(section).getByTestId(`${CASH}.check.${await flagOn(runtime, 'm-5')}`));
   fireEvent.click(await screen.findByTestId(`${CASH}.checkTicked`));
   const ask = await screen.findByTestId(`${CASH}.checkAllAsk`);
   expect(ask.textContent).toContain('Tandai 2 catatan sudah dicek?');
@@ -204,6 +276,51 @@ it('marks the ticked cash records checked at once, after a yes', async () => {
   expect(checked.map((row) => row.entityId).sort()).toEqual(['m-1', 'm-5']);
 });
 
+it('lists a record flagged for two things as two rows, each ticked alone', async () => {
+  const runtime = demoRepairRuntime('owner', { now: Date.now(), flaggedCash: ['m-1', 'm-1'] });
+  renderAttention(runtime);
+  const all = await screen.findByTestId(ALL);
+  const ids = within(all)
+    .getAllByTestId(/^repair\.desk\.attention\.all\.row\./)
+    .map((row) => row.getAttribute('data-testid'));
+  expect(new Set(ids).size).toBe(ids.length);
+  const section = await openSection(/Catatan kas terlambat masuk/, CASH);
+  expect(within(section).getAllByTestId(/\.row\./)).toHaveLength(2);
+  fireEvent.click(within(section).getByTestId(`${CASH}.check.${await flagOn(runtime, 'm-1')}`));
+  fireEvent.click(await screen.findByTestId(`${CASH}.checkTicked`));
+  const ask = await screen.findByTestId(`${CASH}.checkAllAsk`);
+  expect(ask.textContent).toContain('Tandai 1 catatan sudah dicek?');
+});
+
+it('opens again on the kind it was left on, for the same person only', async () => {
+  const runtime = demoRepairRuntime('owner', { now: Date.now() });
+  const page = (personId: string, shown: boolean) => (
+    <LeftAsProvider personId={personId}>
+      {shown ? (
+        <TooltipProvider>
+          <RepairRuntimeProvider runtime={runtime}>
+            <AttentionPage
+              now={() => Date.now()}
+              refused={0}
+              onOpenList={() => undefined}
+              onOpenTicket={() => undefined}
+            />
+          </RepairRuntimeProvider>
+        </TooltipProvider>
+      ) : null}
+    </LeftAsProvider>
+  );
+  const view = render(page('u-andi', true));
+  await openSection(/Catatan kas terlambat masuk/, CASH);
+  view.rerender(page('u-andi', false));
+  view.rerender(page('u-andi', true));
+  await screen.findByTestId(CASH);
+  view.rerender(page('u-rina', false));
+  view.rerender(page('u-rina', true));
+  await screen.findByTestId(ALL);
+  expect(screen.queryByTestId(CASH)).toBeNull();
+});
+
 it('shows an owner the count that lowered stock, with who counted and why, until checked', async () => {
   const runtime = demoRepairRuntime('owner', { now: Date.now() });
   renderAttention(runtime);
@@ -214,7 +331,7 @@ it('shows an owner the count that lowered stock, with who counted and why, until
       conflictKey: INVENTORY_CONFLICT_KEY.stockLowered,
     })
   ).rows;
-  const row = within(section).getByTestId(`${STOCK}.row.${flag!.entityId}`);
+  const row = within(section).getByTestId(`${STOCK}.row.${flag!.id}`);
   // Names and amounts are kept from breaking across lines by no-break spaces.
   const said = row.textContent?.replaceAll('\u00a0', ' ');
   expect(said).toContain('Redmi Note 10');
@@ -250,21 +367,21 @@ it('searches the section open and hides what does not match', async () => {
   const runtime = demoRepairRuntime('owner', { now: Date.now() });
   renderAttention(runtime);
   const section = await openSection(/Catatan kas terlambat masuk/, CASH);
-  expect(within(section).getByTestId(`${CASH}.row.m-1`)).toBeTruthy();
+  const row = `${CASH}.row.${await flagOn(runtime, 'm-1')}`;
+  expect(within(section).getByTestId(row)).toBeTruthy();
   const search = screen.getByTestId('repair.desk.attention.search');
   fireEvent.change(search, { target: { value: 'kembalian' } });
-  await waitFor(() => expect(screen.getByTestId(`${CASH}.row.m-1`)).toBeTruthy());
+  await waitFor(() => expect(screen.getByTestId(row)).toBeTruthy());
   fireEvent.change(search, { target: { value: 'zzqx' } });
-  await waitFor(() => expect(screen.queryByTestId(`${CASH}.row.m-1`)).toBeNull());
+  await waitFor(() => expect(screen.queryByTestId(row)).toBeNull());
   // The tab still counts what waits, whatever the search hides.
   expect(screen.getByRole('tab', { name: /Catatan kas terlambat masuk/ })).toBeTruthy();
 });
 
 it('opens the servisan a flagged record is on, from its pane', async () => {
   const opened: string[] = [];
-  renderAttention(demoRepairRuntime('owner', { now: Date.now() }), (ticketId) =>
-    opened.push(ticketId),
-  );
+  const runtime = demoRepairRuntime('owner', { now: Date.now() });
+  renderAttention(runtime, (ticketId) => opened.push(ticketId));
   const table = await openSection(
     /Harga tanpa jenis perbaikan/,
     'repair.desk.attention.noRepairTypes',
@@ -273,5 +390,5 @@ it('opens the servisan a flagged record is on, from its pane', async () => {
   fireEvent.click(row!);
   fireEvent.click(await screen.findByTestId('repair.desk.attention.flagged.openTicket'));
   expect(opened).toHaveLength(1);
-  expect(row!.getAttribute('data-testid')).toContain(opened[0]!);
+  expect(row!.getAttribute('data-testid')).toContain(await flagOn(runtime, opened[0]!));
 });

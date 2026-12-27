@@ -7,7 +7,11 @@ import { Hono } from 'hono';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { resolveActingUser } from '../auth/acting-user.js';
-import { mintControlSession } from '../auth/control-sessions.js';
+import {
+  mintControlSession,
+  refuseOpenDeviceRequests,
+  revokeControlSessions,
+} from '../auth/control-sessions.js';
 import { storesGranting } from '../auth/permissions.js';
 import { appendAudit } from '../identity/audit.js';
 import { IdentityError, withIdentityErrors } from '../identity/errors.js';
@@ -24,12 +28,24 @@ import {
 } from '@bolusi/schemas';
 import { sha256Hex } from '../crypto/index.js';
 import { ApiError } from '../errors.js';
-import { purgeExpiredIdempotency, runIdempotent } from '../identity/idempotency.js';
+import {
+  purgeExpiredIdempotency,
+  runIdempotent,
+  type StoredResponse,
+} from '../identity/idempotency.js';
 import { registerDevice } from '../identity/register-device.js';
 import { claimHashOf } from './device-requests.js';
 import { ipRateKey } from '../middleware/rate-limit.js';
 import { zJson } from '../middleware/validator-hook.js';
-import { createWithTenant } from '../tenant.js';
+import { createWithTenant, tenantIdFromContext } from '../tenant.js';
+
+/**
+ * An account name with its capitals made small, exactly as `auth_find_login_credential` does (A to Z
+ * only, migration 0204): any wider folding here would give one account several counts of failures.
+ */
+function foldLoginName(name: string): string {
+  return name.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+}
 
 export function createAuthRouter(deps: ServerDeps) {
   const withTenant = createWithTenant(deps.forTenant);
@@ -53,7 +69,8 @@ export function createAuthRouter(deps: ServerDeps) {
           // §9: 5 failures / identifier / 15 min → locked. Each attempt reserves a failure slot
           // (one atomic count) BEFORE the password is checked, and a success hands it back. Checking first and
           // counting the failure after the KDF let concurrent wrong guesses all pass the check.
-          const failKey = `login-fail:${body.loginIdentifier}`;
+          // An account answers to its name in any capitals, so those share one count.
+          const failKey = `login-fail:${foldLoginName(body.loginIdentifier)}`;
           enforce(
             await deps.identityRateStore.hit(
               failKey,
@@ -256,45 +273,121 @@ export function createAuthRouter(deps: ServerDeps) {
           return c.json(outcome.body as object, outcome.status as 200 | 201);
         }),
       )
+      // ---- POST /v1/auth/claim/withdraw (no token): the browser gives up waiting ----
+      // Proven as collecting is: by the secret the browser asked with. It can only close its own
+      // request, never one already collected.
+      .post('/claim/withdraw', zJson(DeviceClaimReq), (c) =>
+        withIdentityErrors(c, async () => {
+          const body = c.req.valid('json');
+          const t = deps.now();
+          const res = await deps.forTenant(body.tenantId, async (db): Promise<DeviceRequestRes> => {
+            const request = await db
+              .selectFrom('deviceRequests')
+              .select(['id', 'status', 'userId', 'storeId', 'registeredAt'])
+              .where('claimHash', '=', claimHashOf(body.key))
+              .where('deviceId', '=', body.deviceId)
+              // Locked: an owner deciding meanwhile, or this browser collecting, goes first or waits.
+              .forUpdate()
+              .executeTakeFirst();
+            // A wrong key, device or business all read the same: nothing to withdraw.
+            if (request === undefined) throw new ApiError('NOT_FOUND');
+            if (request.status === 'refused' || request.registeredAt !== null) {
+              return {
+                requestId: request.id,
+                status: request.status as DeviceRequestRes['status'],
+              };
+            }
+            // Closed as a refusal nobody decided: owners no longer see it and nothing collects it.
+            await db
+              .updateTable('deviceRequests')
+              .set({ status: 'refused', decidedBy: null, decidedAt: BigInt(t) })
+              .where('id', '=', request.id)
+              .execute();
+            await appendAudit(db, body.tenantId, {
+              actorUserId: request.userId,
+              action: 'device.request_withdrawn',
+              entityType: 'device_request',
+              entityId: request.id,
+              after: { userId: request.userId, storeId: request.storeId },
+              at: t,
+            });
+            return { requestId: request.id, status: 'refused' };
+          });
+          return c.json(res);
+        }),
+      )
       .post('/password', zJson(PasswordChangeReq), (c) =>
         withIdentityErrors(c, async () => {
           const body = c.req.valid('json');
           const t = deps.now();
+          const tenantId = tenantIdFromContext(c);
+          await deps.forTenant(tenantId, (db) => purgeExpiredIdempotency(db, tenantId, t));
           return withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
-            // §9: 5 / user / day.
-            enforce(
-              await deps.identityRateStore.hit(
-                `password:${acting.userId}`,
-                IDENTITY_LIMITS.passwordPerUserDay.limit,
-                IDENTITY_LIMITS.passwordPerUserDay.windowMs,
+            /** Whether `password` is theirs now: 5 / user / day of each kind of asking (§9). */
+            const isTheirs = async (password: string, asking: string): Promise<boolean> => {
+              enforce(
+                await deps.identityRateStore.hit(
+                  `${asking}:${acting.userId}`,
+                  IDENTITY_LIMITS.passwordPerUserDay.limit,
+                  IDENTITY_LIMITS.passwordPerUserDay.windowMs,
+                  t,
+                ),
+              );
+              const user = await db
+                .selectFrom('users')
+                .select(['passwordVerifier'])
+                .where('id', '=', acting.userId)
+                .executeTakeFirst();
+              return (
+                user !== undefined &&
+                user.passwordVerifier !== null &&
+                (await deps.passwordKdf.verify(password, user.passwordVerifier))
+              );
+            };
+            const change = async (): Promise<StoredResponse> => {
+              if (!(await isTheirs(body.currentPassword, 'password'))) {
+                throw new IdentityError('AUTH_INVALID_CREDENTIALS');
+              }
+              const newVerifier = await deps.passwordKdf.createVerifier(body.newPassword);
+              await db
+                .updateTable('users')
+                .set({ passwordVerifier: newVerifier })
+                .where('id', '=', acting.userId)
+                .execute();
+              await revokeControlSessions(
+                db,
+                acting.userId,
                 t,
-              ),
-            );
-            const user = await db
-              .selectFrom('users')
-              .select(['passwordVerifier'])
-              .where('id', '=', acting.userId)
-              .executeTakeFirst();
-            if (user === undefined || user.passwordVerifier === null) {
-              throw new IdentityError('AUTH_INVALID_CREDENTIALS');
+                c.req.header('Authorization')?.replace(/^Bearer /i, ''),
+              );
+              await refuseOpenDeviceRequests(db, acting.userId, acting.userId, t);
+              await appendAudit(db, acting.tenantId, {
+                actorUserId: acting.userId,
+                action: 'password.changed',
+                entityType: 'user',
+                entityId: acting.userId,
+                at: t,
+              });
+              return { status: 200, body: { userId: acting.userId } };
+            };
+            if (body.key !== undefined) {
+              const key = `password:${acting.userId}:${body.key}`;
+              const { replay } = await runIdempotent(db, {
+                tenantId,
+                endpoint: 'POST /v1/auth/password',
+                key,
+                // Never of the passwords: a plain hash of one kept here could be guessed.
+                requestHash: sha256Hex(key),
+                now: t,
+                execute: change,
+              });
+              // Asked again after its answer was lost: done, while the new password is theirs.
+              if (!replay || (await isTheirs(body.newPassword, 'password-again'))) {
+                return c.json({ userId: acting.userId });
+              }
             }
-            if (!(await deps.passwordKdf.verify(body.currentPassword, user.passwordVerifier))) {
-              throw new IdentityError('AUTH_INVALID_CREDENTIALS');
-            }
-            const newVerifier = await deps.passwordKdf.createVerifier(body.newPassword);
-            await db
-              .updateTable('users')
-              .set({ passwordVerifier: newVerifier })
-              .where('id', '=', acting.userId)
-              .execute();
-            await appendAudit(db, acting.tenantId, {
-              actorUserId: acting.userId,
-              action: 'password.changed',
-              entityType: 'user',
-              entityId: acting.userId,
-              at: t,
-            });
+            await change();
             return c.json({ userId: acting.userId });
           });
         }),

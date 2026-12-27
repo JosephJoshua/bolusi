@@ -4,7 +4,10 @@
  * to the books, and a step per form; an entry is cancelled, never edited. The lists and forms are
  * shared with the PC (book-forms.tsx).
  */
+import { t } from '@bolusi/i18n';
+import type { TaxPayment } from '@bolusi/schemas';
 import {
+  EmptyState,
   Fact,
   FactGrid,
   ListRow,
@@ -32,16 +35,20 @@ import {
   bookFacts,
   bookHeadline,
   bookSections,
+  bookVoidExplain,
   bookVoidLabel,
   loanPayments,
   sourceLabel,
   useBookForm,
   useBooks,
   useBookVoid,
+  useLoanDueForm,
+  type LoanDueFields,
 } from '../book-forms.js';
 import type { BookKind } from '../books.js';
 import { MAX_DOCUMENT_LABEL } from '../constants.js';
 import { tm } from '../i18n.js';
+import { DayField } from '../../screen-kit/screens/day-field.js';
 import { AmountField } from './KasSteps.js';
 
 /** Past this font scale a row's figure moves under its text. */
@@ -51,6 +58,7 @@ type BooksView =
   | { readonly kind: 'list' }
   | { readonly kind: 'detail'; readonly id: string }
   | { readonly kind: 'form'; readonly entry: BookKind; readonly loanId?: string | undefined }
+  | { readonly kind: 'due'; readonly id: string }
   | { readonly kind: 'void'; readonly id: string; readonly back: BooksView };
 
 export interface BooksSurfaceProps {
@@ -84,9 +92,11 @@ export function BooksSurface({
   const parentOf = (current: BooksView): BooksView =>
     current.kind === 'void'
       ? current.back
-      : current.kind === 'form' && current.loanId !== undefined
-        ? { kind: 'detail', id: current.loanId }
-        : { kind: 'list' };
+      : current.kind === 'due'
+        ? { kind: 'detail', id: current.id }
+        : current.kind === 'form' && current.loanId !== undefined
+          ? { kind: 'detail', id: current.loanId }
+          : { kind: 'list' };
 
   const back = useCallback((): boolean => {
     if (view.kind === 'list') return false;
@@ -108,6 +118,7 @@ export function BooksSurface({
       <FlowScreen
         chrome={chrome}
         title={tm('money.book.title')}
+        dirty={false}
         onBack={onClose}
         busy={false}
         errorCode={null}
@@ -138,11 +149,25 @@ export function BooksSurface({
       />
     );
   }
+  if (view.kind === 'due') {
+    const loan = entryOf(view.id);
+    if (loan !== undefined) {
+      return (
+        <LoanDueStep
+          chrome={chrome}
+          loan={loan}
+          onDone={done(parentOf(view))}
+          onCancel={() => setView(parentOf(view))}
+          onRegisterDiscardGuard={registerGuard}
+        />
+      );
+    }
+  }
   if (view.kind === 'void') {
     const entry = entryOf(view.id);
     if (entry !== undefined) {
       return (
-        <VoidStep
+        <BookVoidStep
           chrome={chrome}
           entry={entry}
           onDone={done(entry.kind === 'loan_paid' ? view.back : { kind: 'list' })}
@@ -167,6 +192,10 @@ export function BooksSurface({
             setNotice(null);
             setView({ kind: 'form', entry: 'loan_paid', loanId: entry.id });
           }}
+          onDue={() => {
+            setNotice(null);
+            setView({ kind: 'due', id: entry.id });
+          }}
           onVoid={(id) => {
             setNotice(null);
             setView({ kind: 'void', id, back: view });
@@ -182,6 +211,7 @@ export function BooksSurface({
     <FlowScreen
       chrome={chrome}
       title={tm('money.book.title')}
+      dirty={false}
       onBack={onClose}
       notice={notice}
       onClearNotice={() => setNotice(null)}
@@ -196,14 +226,16 @@ export function BooksSurface({
           first={index === 0}
           title={section.title}
           action={
-            <TextButton
-              label={section.addLabel}
-              onPress={() => {
-                setNotice(null);
-                setView({ kind: 'form', entry: section.add });
-              }}
-              testID={`${testID}.${section.id}.add`}
-            />
+            section.add === null ? undefined : (
+              <TextButton
+                label={section.addLabel}
+                onPress={() => {
+                  setNotice(null);
+                  setView({ kind: 'form', entry: section.add! });
+                }}
+                testID={`${testID}.${section.id}.add`}
+              />
+            )
           }
           testID={`${testID}.${section.id}`}
         >
@@ -258,6 +290,7 @@ function BookDetail({
   onClearNotice,
   onBack,
   onPay,
+  onDue,
   onVoid,
 }: {
   readonly chrome: ScreenChrome;
@@ -268,6 +301,7 @@ function BookDetail({
   readonly onClearNotice: () => void;
   readonly onBack: () => void;
   readonly onPay: () => void;
+  readonly onDue: () => void;
   readonly onVoid: (id: string) => void;
 }): React.JSX.Element {
   const testID = 'money.bookDetail';
@@ -281,6 +315,7 @@ function BookDetail({
     <FlowScreen
       chrome={chrome}
       title={title}
+      dirty={false}
       onBack={onBack}
       notice={notice}
       onClearNotice={onClearNotice}
@@ -297,7 +332,7 @@ function BookDetail({
         <Text style={styles.headlineValue}>{headline.value}</Text>
       </View>
       <FactGrid>
-        {bookFacts(entry, books.banks, now).map((fact, index) => (
+        {bookFacts(entry, books, now).map((fact, index) => (
           <Fact
             key={fact.label}
             label={fact.label}
@@ -306,6 +341,16 @@ function BookDetail({
           />
         ))}
       </FactGrid>
+      {loan && (entry.owed ?? 0) > 0 ? (
+        <View style={styles.dueRow}>
+          <TextButton
+            label={tm(entry.due === null ? 'money.book.due.set' : 'money.book.due.change')}
+            edge="start"
+            onPress={onDue}
+            testID={`${testID}.due`}
+          />
+        </View>
+      ) : null}
       {loan ? (
         <Section title={tm('money.book.payments')} testID={`${testID}.payments`}>
           {live.length === 0 ? (
@@ -342,11 +387,12 @@ function BookDetail({
   );
 }
 
-function BookFormStep({
+export function BookFormStep({
   chrome,
   kind,
   books,
   loan,
+  tax,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
@@ -354,12 +400,14 @@ function BookFormStep({
   readonly chrome: ScreenChrome;
   readonly kind: BookKind;
   readonly books: NonNullable<ReturnType<typeof useBooks>>;
-  readonly loan: BookEntryRow | undefined;
+  readonly loan?: BookEntryRow | undefined;
+  /** The month a tax payment is for, with what Bolusi counts. */
+  readonly tax?: TaxPayment | undefined;
   readonly onDone: (notice: string) => void;
   readonly onCancel: () => void;
   readonly onRegisterDiscardGuard: (guard: DiscardGuard | null) => void;
 }): React.JSX.Element {
-  const form = useBookForm(kind, books, loan);
+  const form = useBookForm(kind, books, { loan, tax });
   const testID = 'money.bookForm';
   const discard = useDiscardConfirm({
     dirty: form.dirty,
@@ -372,17 +420,34 @@ function BookFormStep({
     onRegisterDiscardGuard,
     testID,
   });
-  const { noBank } = form;
+  // Another device recorded the last one while this step was open: nothing to fill in here.
+  if (form.noBank !== null) {
+    return (
+      <FlowScreen
+        chrome={chrome}
+        title={form.title}
+        dirty={false}
+        onBack={onCancel}
+        primaryLabel={t('core.action.back')}
+        onPrimary={onCancel}
+        busy={false}
+        errorCode={null}
+        onClearError={() => undefined}
+        testID={testID}
+      >
+        <EmptyState title={form.noBank} testID={`${testID}.noBank`} />
+      </FlowScreen>
+    );
+  }
   return (
     <FlowScreen
       chrome={chrome}
       title={form.title}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={form.saveLabel}
       onPrimary={() => form.save(onDone)}
-      primaryDisabled={noBank}
-      primaryHint={tm('money.book.noBank')}
       question={form.summary}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
@@ -420,6 +485,17 @@ function BookFormStep({
             )}
           </View>
         )}
+        {form.day === null ? null : (
+          <DayField
+            label={tm('money.late.day')}
+            value={form.day.value}
+            onChange={form.day.set}
+            now={form.day.now}
+            min={form.day.min}
+            max={form.day.now}
+            testID={`${testID}.day`}
+          />
+        )}
         <AmountField
           label={form.amountLabel}
           digits={form.amount}
@@ -435,6 +511,7 @@ function BookFormStep({
             testID={`${testID}.interest`}
           />
         )}
+        {form.due === null ? null : <LoanDueInputs due={form.due} optional testID={testID} />}
         {form.months === null ? null : (
           <TextInput
             label={form.monthsLabel}
@@ -450,7 +527,98 @@ function BookFormStep({
   );
 }
 
-function VoidStep({
+/** The instalment's amount and the day it is due; `optional` says they may stay empty. */
+function LoanDueInputs({
+  due,
+  optional = false,
+  testID,
+}: {
+  readonly due: LoanDueFields;
+  readonly optional?: boolean;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <>
+      <AmountField
+        label={tm(optional ? 'money.book.due.amountOptional' : 'money.book.due.amount')}
+        digits={due.amount}
+        onChange={due.setAmount}
+        errorMessage={due.amountError ?? undefined}
+        testID={`${testID}.installment`}
+      />
+      {optional && due.amount === '' ? null : (
+        <TextInput
+          label={tm('money.book.due.day')}
+          placeholder={tm('money.book.due.dayExample')}
+          value={due.day}
+          onChangeText={due.setDay}
+          keyboardType="number-pad"
+          errorMessage={due.dayError ?? undefined}
+          testID={`${testID}.dueDay`}
+        />
+      )}
+    </>
+  );
+}
+
+function LoanDueStep({
+  chrome,
+  loan,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly loan: BookEntryRow;
+  readonly onDone: (notice: string) => void;
+  readonly onCancel: () => void;
+  readonly onRegisterDiscardGuard: (guard: DiscardGuard | null) => void;
+}): React.JSX.Element {
+  const form = useLoanDueForm(loan);
+  const testID = 'money.loanDue';
+  const discard = useDiscardConfirm({
+    dirty: form.dirty,
+    copy: {
+      title: tm('money.discard.title'),
+      message: tm('money.discard.message'),
+      confirm: tm('money.discard.confirm'),
+      keep: tm('money.discard.keep'),
+    },
+    onRegisterDiscardGuard,
+    testID,
+  });
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={form.title}
+      dirty="asks"
+      onBack={() => discard.requestLeave(onCancel)}
+      overlay={discard.overlay}
+      primaryLabel={tm('money.book.due.save')}
+      onPrimary={() => form.save(onDone)}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      <View style={styles.groups}>
+        <Text style={styles.empty}>{tm('money.book.due.explain')}</Text>
+        <LoanDueInputs due={form.due} testID={testID} />
+        {form.remove === null ? null : (
+          <TextButton
+            label={tm('money.book.due.remove')}
+            tone="danger"
+            edge="start"
+            onPress={() => form.remove?.(onDone)}
+            testID={`${testID}.remove`}
+          />
+        )}
+      </View>
+    </FlowScreen>
+  );
+}
+
+export function BookVoidStep({
   chrome,
   entry,
   onDone,
@@ -468,6 +636,7 @@ function VoidStep({
     <FlowScreen
       chrome={chrome}
       title={label}
+      dirty={form.reason.trim() !== ''}
       onBack={onCancel}
       primaryLabel={label}
       primaryVariant="destructive"
@@ -478,7 +647,7 @@ function VoidStep({
       testID={testID}
     >
       <View style={styles.groups}>
-        <Text style={styles.body}>{tm('money.book.voidExplain')}</Text>
+        <Text style={styles.body}>{bookVoidExplain(entry)}</Text>
         <TextInput
           label={tm('money.book.voidReason')}
           value={form.reason}
@@ -502,6 +671,7 @@ const styles = StyleSheet.create({
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   error: { ...type.caption, color: color.danger, marginTop: space.xs },
   body: { ...type.body, color: color.text },
+  dueRow: { marginTop: space.md, alignItems: 'flex-start' },
   voidRow: { marginTop: space['2xl'], alignItems: 'center' },
   headline: { marginBottom: space.lg },
   headlineLabel: { ...type.caption, color: color.textMuted },

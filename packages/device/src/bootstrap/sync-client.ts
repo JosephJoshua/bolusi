@@ -26,6 +26,7 @@
 import {
   clearHeldText,
   HELD_TEXT_KEPT_MS,
+  deleteMeta,
   drainPendingVerifiers,
   mediaRefsInPayload,
   OP_SYNC_STATUS_TABLE,
@@ -60,7 +61,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import type { FirstSyncProgress } from '../models/sync-status/model.js';
 
 import type { Bootstrapped } from './bootstrap.js';
-import { createFetchBundleRefresh } from './bundle.js';
+import { BUNDLE_ETAG_META_KEY, createFetchBundleRefresh } from './bundle.js';
 import { createPhoneCatalogRefresher } from './phone-catalog.js';
 import { createFetchPinVerifierUpload } from './pin-verifier-transport.js';
 import {
@@ -167,8 +168,10 @@ export interface SyncClient {
    * headless background pass (a killed app woken by the OS), which `requestBackground` then drives.
    */
   startForBackgroundPass(): Promise<void>;
-  /** (e) pull-to-refresh. */
+  /** (e) "Sinkronkan sekarang". */
   requestManual(): void;
+  /** (e) the same for a page pulled down: settles with what it failed with, or null once through. */
+  syncNow(): Promise<string | null>;
   /**
    * Bring the server's directory (people, roles, stores) here now, after a change to it made
    * online, and let a cycle fetch the rest behind it: the person who made the change does not wait
@@ -233,6 +236,8 @@ class SyncClientImpl implements SyncClient {
   private lease: BackgroundLease | null = null;
   private stopped = false;
   private manual: ManualSyncStatus = { busy: false, error: null };
+  /** The last cycle ended in backoff, so the next one that gets through also reconnects realtime. */
+  private failing = false;
   /** Counts presses, so only the latest one's outcome is shown. */
   private manualPresses = 0;
 
@@ -362,11 +367,15 @@ class SyncClientImpl implements SyncClient {
   }
 
   requestManual(): void {
+    void this.syncNow();
+  }
+
+  syncNow(): Promise<string | null> {
     this.manualPresses += 1;
     const press = this.manualPresses;
     this.manual = { busy: true, error: null };
     this.triggers.requestManual();
-    void this.afterManual(press);
+    return this.afterManual(press);
   }
 
   async refreshDirectory(): Promise<void> {
@@ -434,9 +443,21 @@ class SyncClientImpl implements SyncClient {
 
   async settle(): Promise<void> {
     await this.loop.settle().catch(() => undefined);
-    this.currentSyncState = await readSyncState(this.deps.db.db);
+    this.adopt(await readSyncState(this.deps.db.db));
     if (this.currentSyncState.lastSuccessfulSyncAt !== null) this.firstSyncProgress = null;
     this.notify();
+  }
+
+  /**
+   * Take in what a cycle left behind. One that got through reached the server, whatever the network
+   * report says: a browser can miss the event that it is back, and would read offline for good.
+   */
+  private adopt(state: SyncState): void {
+    const before = this.currentSyncState.lastSuccessfulSyncAt;
+    if (state.lastSuccessfulSyncAt !== null && state.lastSuccessfulSyncAt !== before) {
+      this.connected = true;
+    }
+    this.currentSyncState = state;
   }
 
   private request(reason: SyncTriggerReason): void {
@@ -450,17 +471,17 @@ class SyncClientImpl implements SyncClient {
    * Once the press's attempt (and a retry it asked for) has settled: through unless the loop backed
    * off, in which case the error it recorded.
    */
-  private async afterManual(press: number): Promise<void> {
+  private async afterManual(press: number): Promise<string | null> {
     await this.loop.settle().catch(() => undefined);
     const state = await readSyncState(this.deps.db.db).catch(() => this.currentSyncState);
-    if (press !== this.manualPresses) return;
     const failed = this.loop.state === 'backoff' && !state.syncDisabled;
-    this.manual = {
-      busy: false,
-      error: failed ? (state.lastSyncError ?? MANUAL_SYNC_FALLBACK_ERROR) : null,
-    };
-    this.currentSyncState = state;
-    this.notify();
+    const error = failed ? (state.lastSyncError ?? MANUAL_SYNC_FALLBACK_ERROR) : null;
+    if (press === this.manualPresses) {
+      this.manual = { busy: false, error };
+      this.adopt(state);
+      this.notify();
+    }
+    return error;
   }
 
   /**
@@ -525,8 +546,13 @@ class SyncClientImpl implements SyncClient {
     // settles — success OR backoff — re-read `sync_state` and notify, and the banner reflects the
     // real column: `lastSuccessfulSyncAt` from a durable write, never a default (T-19).
     await this.loop.settle().catch(() => undefined);
-    this.currentSyncState = await readSyncState(this.deps.db.db).catch(() => this.currentSyncState);
+    this.adopt(await readSyncState(this.deps.db.db).catch(() => this.currentSyncState));
     if (this.currentSyncState.lastSuccessfulSyncAt !== null) this.firstSyncProgress = null;
+    const recovered = this.failing && this.loop.state === 'idle';
+    this.failing = this.loop.state === 'backoff';
+    if (recovered && !this.stopped && !this.currentSyncState.syncDisabled) {
+      this.realtime?.reconnect();
+    }
     this.notify();
     this.deps.onCycleSettled?.();
   }
@@ -679,7 +705,9 @@ export function createSyncClientForApp(
     ...createFetchPersonTransport(deviceLeg),
     // The same queue the bundle check sends: a send twice is one change on the server.
     sendPendingPins: async () => {
-      await drainPendingVerifiers(app.db.db, uploadPin);
+      await drainPendingVerifiers(app.db.db, uploadPin, () =>
+        deleteMeta(app.db.db, BUNDLE_ETAG_META_KEY),
+      );
     },
   });
   const phoneCatalog = createPhoneCatalogRefresher({

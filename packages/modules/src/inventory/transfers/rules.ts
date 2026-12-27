@@ -16,13 +16,17 @@ import {
   INVENTORY_TRANSFER_ARRIVAL_ENTITY,
   INVENTORY_TRANSFER_ENTITY,
   type SettlementOutcome,
+  type StockPlace,
 } from '../constants.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
 import { requireReversed, requireVoidReason, takenOffList } from '../rules.js';
 import type { InventoryDatabase } from '../schema.js';
+import { requireCharged } from './damage.js';
 import {
+  damageByOwner,
   loadTransferState,
   settlementFits,
+  stillToCome,
   transferActions,
   transferUndone,
   type TransferState,
@@ -72,11 +76,15 @@ function requireOtherStore(state: TransferState, field: string, storeId: string)
   }
 }
 
-/** Each part is this business's and had not left the list as the op's device knew (`takenOffList`). */
+/**
+ * Each part is this business's and, unless what moves is broken, had not left the list as the op's
+ * device knew (`takenOffList`): a part no longer sold may still lie in Rusak.
+ */
 export async function requireParts(
   ctx: Pick<Parameters<Rule>[1], 'db' | 'unheard'>,
   op: SignedOperation,
   itemIds: readonly string[],
+  place: StockPlace = 'stock',
 ): Promise<void> {
   const parts = await ctx.db
     .selectFrom('inventoryItems')
@@ -93,7 +101,7 @@ export async function requireParts(
         details: { entityType: INVENTORY_ITEM_ENTITY, entityId: itemId },
       });
     }
-    if (await takenOffList(ctx, op, part)) {
+    if (place === 'stock' && (await takenOffList(ctx, op, part))) {
       throw refuse('itemArchived', { details: { entityId: itemId } });
     }
   }
@@ -111,6 +119,7 @@ export const transferSentRule: Rule = async (op, ctx) => {
     transferNumber: string;
     toStoreId: string;
     lines: readonly { itemId: string }[];
+    place?: 'rusak';
     replaces?: readonly string[];
   }>(op);
   // The server also refuses another business's store (scope); a phone knows only its own.
@@ -120,10 +129,18 @@ export const transferSentRule: Rule = async (op, ctx) => {
       details: { field: 'toStoreId', issue: 'the sending store' },
     });
   }
+  // Broken parts only go back to a Gudang, which claims them from the supplier or writes them off.
+  if (payload.place === 'rusak' && (await ctx.storeKind(payload.toStoreId)) === 'store') {
+    throw refuse('rusakToGudang', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'toStoreId', issue: 'not a Gudang' },
+    });
+  }
   await requireParts(
     ctx,
     op,
     payload.lines.map((line) => line.itemId),
+    payload.place,
   );
   // Whatever the sending device had heard: goods sent again in place of others never leave twice.
   for (const transferId of payload.replaces ?? []) {
@@ -153,7 +170,7 @@ export const transferSentRule: Rule = async (op, ctx) => {
   });
 };
 
-export const transferReceivedRule: Rule = async (op, { db }) => {
+export const transferReceivedRule: Rule = async (op, { db, bySystem }) => {
   const taken = await db
     .selectFrom('inventoryTransferArrivals')
     .select('id')
@@ -163,11 +180,21 @@ export const transferReceivedRule: Rule = async (op, { db }) => {
   const payload = payloadOf<{
     transferId: string;
     fromStoreId: string;
+    settlementId?: string;
     lines: readonly { itemId: string; qty: number }[];
   }>(op);
   const state = await loadTransferState(db, op.tenantId, payload.transferId);
   if (state === undefined || state.toStoreId !== op.storeId) throw notFound(payload.transferId);
   requireOtherStore(state, 'fromStoreId', payload.fromStoreId);
+  if (payload.settlementId !== undefined) {
+    await requireCharged(
+      db,
+      op,
+      { ...payload, settlementId: payload.settlementId },
+      bySystem === true,
+    );
+    return;
+  }
   // Received after the sender cancelled, on a phone that had not heard of it: the parts are here
   // whatever either clock says, so the arrival stands and the Kiriman reads over for the sending
   // owner to settle as arrived. A phone that knew of the cancel is not offered receiving.
@@ -180,10 +207,10 @@ export const transferReceivedRule: Rule = async (op, { db }) => {
         details: { field: 'lines', issue: `${line.itemId} is not on the transfer` },
       });
     }
-    if (sent.arrived + line.qty > sent.sent) {
+    if (line.qty > stillToCome(sent)) {
       throw refuse('moreThanSent', {
         code: 'VALIDATION_FAILED',
-        details: { field: 'qty', issue: `only ${String(sent.sent - sent.arrived)} still to come` },
+        details: { field: 'qty', issue: `only ${String(stillToCome(sent))} still to come` },
       });
     }
   }
@@ -197,7 +224,7 @@ export const transferArrivalVoidedRule: Rule = async (op, { db }) => {
   requireVoidReason(op);
   const arrival = await db
     .selectFrom('inventoryTransferArrivals')
-    .select(['transferId', 'voidedAt'])
+    .select(['transferId', 'voidedAt', 'settlementId'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
@@ -214,6 +241,8 @@ export const transferArrivalVoidedRule: Rule = async (op, { db }) => {
       details: { field: 'arrivalId', issue: 'already voided' },
     });
   }
+  // Who pays for broken pieces is the sending owner's word, not this store's to undo.
+  if (arrival.settlementId !== null) throw damageByOwner(op.entityId);
   const state = await loadTransferState(db, op.tenantId, arrival.transferId);
   if (state === undefined) throw notFound(arrival.transferId);
   requireOtherStore(state, 'fromStoreId', payloadOf<{ fromStoreId: string }>(op).fromStoreId);

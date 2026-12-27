@@ -4,7 +4,7 @@
 // approval code (`referenceRequired`). A QRIS line on a method connected to Xendit is paid by
 // showing the customer a QR (qris-hooks.tsx): it is never recorded from here, since the server
 // records the payment once Xendit confirms it, unless the counter falls back to taking it by hand.
-import { formatMoney, formatNumber } from '@bolusi/i18n';
+import { amountDigits, formatNumber } from '@bolusi/i18n';
 import { QRIS_MIN_AMOUNT } from '@bolusi/schemas';
 
 import {
@@ -23,6 +23,8 @@ export interface PaymentLine {
   /** `cash` or `account:<id>`. */
   readonly account: string;
   readonly amount: string;
+  /** Somebody typed the amount: it stays as typed, whatever is due (`followDue`). */
+  readonly amountTyped?: boolean | undefined;
   /** Cash handed over, for the change; cash lines only. */
   readonly tendered: string;
   readonly reference: string;
@@ -99,6 +101,33 @@ const NO_QR_ACCOUNTS: ReadonlySet<string> = new Set();
  */
 export const LARGEST_NOTE = 100_000;
 
+const NOTES = [10_000, 20_000, 50_000, LARGEST_NOTE] as const;
+
+/** What a customer most likely hands over for `amount`, in one press; the exact amount first. */
+export interface CashShortcut {
+  /** The digits it fills in. */
+  readonly tendered: string;
+  readonly label: string;
+}
+
+/**
+ * "Uang pas", then the notes over the amount: the single notes that cover it, or the next whole
+ * 50.000 and 100.000 for a bill above the largest note.
+ */
+export function cashShortcuts(amount: number): readonly CashShortcut[] {
+  if (amount <= 0) return [];
+  const over =
+    amount < LARGEST_NOTE
+      ? NOTES.filter((note) => note > amount).slice(0, 3)
+      : [...new Set([50_000, LARGEST_NOTE].map((note) => Math.ceil(amount / note) * note))].filter(
+          (sum) => sum > amount,
+        );
+  return [
+    { tendered: String(amount), label: tm('money.pay.exact') },
+    ...over.map((sum) => ({ tendered: String(sum), label: formatNumber(sum) })),
+  ];
+}
+
 /** Whether the change on a cash line is big enough that the counter should check what was typed. */
 export function changeLooksWrong(tendered: number, amount: number): boolean {
   return tendered - amount >= LARGEST_NOTE;
@@ -131,7 +160,7 @@ export function changeToCheck(payments: readonly PaymentInput[]): ChangeToCheck 
 
 /** The digits of what was typed into an amount field, or null when it is too long to be money. */
 export function digitsOf(text: string): string | null {
-  const digits = text.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  const digits = amountDigits(text).replace(/^0+(?=\d)/, '');
   return digits.length > MAX_DIGITS ? null : digits;
 }
 
@@ -142,7 +171,7 @@ export function digitsText(digits: string): string {
 
 /** Whole rupiah from typed digits; null when empty. */
 export function rupiah(text: string): number | null {
-  const digits = text.replace(/\D/g, '');
+  const digits = amountDigits(text);
   return digits === '' ? null : Number(digits);
 }
 
@@ -274,6 +303,17 @@ export function newPaymentLine(
   };
 }
 
+/** The lines a payment starts with: the DP from the customer's deposit, then the rest. */
+export function startingLines(due: number, downPaid: number): readonly PaymentLine[] {
+  const ahead = Math.min(due, downPaid);
+  return [
+    ...(ahead > 0
+      ? [{ ...newPaymentLine('downPaid', ahead, DEPOSIT_METHOD), amountTyped: true }]
+      : []),
+    ...(due > ahead ? [newPaymentLine('line0', due - ahead)] : []),
+  ];
+}
+
 /**
  * The highest number any kept line's `line<n>` key holds: new lines are keyed past it, whichever
  * lines were removed before they were kept, so no two lines share a key.
@@ -342,6 +382,60 @@ export function referenceMissing(
   );
 }
 
+/**
+ * Money the counter has in hand by a line, which is never dropped because the rest became bon or
+ * goods brought back cover it: an amount somebody typed, or up to `due` (all there is to pay) by cash
+ * counted out, an approval code off the card machine, or the customer's deposit. Nothing for a line
+ * that only stands at what is due.
+ */
+export function moneyInHand(
+  line: PaymentLine,
+  deposit: PaymentDeposit | null = null,
+  due: number = rupiah(line.amount) ?? 0,
+): number {
+  const amount = rupiah(line.amount) ?? 0;
+  // Typed down to nothing, the cash counted out beside it is still in the drawer.
+  if (line.amountTyped === true && (amount > 0 || line.tendered === '')) return amount;
+  if (line.tendered !== '') return Math.min(due, rupiah(line.tendered) ?? 0);
+  if (line.reference.trim() !== '') return Math.min(due, amount);
+  if (line.account === DEPOSIT_METHOD && depositOffered(deposit)) {
+    return Math.min(due, deposit.left);
+  }
+  return 0;
+}
+
+/** Whether one line that follows what is due holds money by what is typed beside its amount. */
+export function holdsTyped(lines: readonly PaymentLine[]): boolean {
+  const [line] = lines;
+  return (
+    lines.length === 1 &&
+    line !== undefined &&
+    line.amountTyped !== true &&
+    (line.tendered !== '' || line.reference.trim() !== '')
+  );
+}
+
+/**
+ * A payment on one line is all of what is due, so it follows it as the cart changes, its method and
+ * the cash handed over kept, until somebody types its amount or its QR is shown. With nothing due it
+ * goes, unless it holds money in hand (`moneyInHand`), which the counter lowers. From the customer's
+ * deposit it takes at most what is left.
+ */
+export function followDue(
+  lines: readonly PaymentLine[],
+  due: number,
+  deposit: PaymentDeposit | null = null,
+): readonly PaymentLine[] {
+  const [line] = lines;
+  if (lines.length !== 1 || line === undefined) return lines;
+  if (line.amountTyped === true || line.qr !== undefined) return lines;
+  if (due <= 0) return moneyInHand(line, deposit) > 0 ? lines : [];
+  const amount = String(
+    line.account === DEPOSIT_METHOD && depositOffered(deposit) ? Math.min(due, deposit.left) : due,
+  );
+  return line.amount === amount ? lines : [{ ...line, amount }];
+}
+
 export interface PaymentMethod {
   /** `cash` or `account:<id>`. */
   readonly account: string;
@@ -360,7 +454,7 @@ export function paymentMethods(
       ? [
           {
             account: DEPOSIT_METHOD,
-            label: tm('money.method.customerDepositsLeft', { amount: formatMoney(deposit.left) }),
+            label: tm('money.method.customerDeposits'),
           },
         ]
       : []),

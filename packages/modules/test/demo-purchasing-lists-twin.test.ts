@@ -311,6 +311,12 @@ const STEPS: Steps<TwinStore> = {
       creditId: s['one credited'].settlementId,
       ...VOID,
     }),
+  'refusal undone': (w, s) =>
+    owner(w).run('undoReturnAnswer', {
+      returnId: s['returned'].returnId,
+      settlementId: s['one refused'].settlementId,
+      ...VOID,
+    }),
   'given back': (w, s) =>
     owner(w).run('receiveSupplierRefund', {
       supplierId: s['other supplier'].supplierId,
@@ -468,11 +474,14 @@ const WATCHED: Readonly<Record<string, Read>> = {
   getBill: one('getBill', 'billId', 'bill of it', 'billId'),
   'getBill, from before Bolusi': one('getBill', 'billId', 'old bill', 'billId'),
   'getBill, cancelled': one('getBill', 'billId', 'second bill', 'billId'),
-  billsWithRef: one('billsWithRef', 'supplierId', 'supplier', 'supplierId', {
-    supplierRef: 'n-2',
-  }),
   orderBills: one('orderBills', 'orderId', 'draft', 'orderId'),
   supplierPayment: one('supplierPayment', 'paymentId', 'bill paid in part', 'paymentId'),
+  supplierPaymentGivenBack: one(
+    'supplierPaymentGivenBack',
+    'paymentId',
+    'bill paid in part',
+    'paymentId',
+  ),
   'supplierPayment, cancelled': one(
     'supplierPayment',
     'paymentId',
@@ -488,6 +497,21 @@ const WATCHED: Readonly<Record<string, Read>> = {
   supplierCredit: one('supplierCredit', 'supplierId', 'supplier', 'supplierId'),
   'supplierCredit, the other': one('supplierCredit', 'supplierId', 'other supplier', 'supplierId'),
   supplierConsignment: one('supplierConsignment', 'supplierId', 'supplier', 'supplierId'),
+  consignmentDebts: { of, query: 'consignmentDebts' },
+  supplierRefunds: one('supplierRefunds', 'supplierId', 'supplier', 'supplierId'),
+  'supplierRefunds, the other': one(
+    'supplierRefunds',
+    'supplierId',
+    'other supplier',
+    'supplierId',
+  ),
+  'supplierConsignment, behind what is owed': one(
+    'supplierConsignment',
+    'supplierId',
+    'supplier',
+    'supplierId',
+    { since: 'unpaid' },
+  ),
   'supplierConsignment, from the start': one(
     'supplierConsignment',
     'supplierId',
@@ -499,6 +523,8 @@ const WATCHED: Readonly<Record<string, Read>> = {
   listReturns: { of, query: 'listReturns', input: () => all },
   'listReturns, all': { of, query: 'listReturns', input: () => ({ ...all, filter: 'all' }) },
   getReturn: one('getReturn', 'returnId', 'returned', 'returnId'),
+  'answeredReturn, undone since': one('answeredReturn', 'answerId', 'one refused', 'settlementId'),
+  'answeredReturn, standing': one('answeredReturn', 'answerId', 'one credited', 'settlementId'),
   returnCredits: one('returnCredits', 'returnId', 'returned', 'returnId'),
   returnShipping: one('returnShipping', 'returnId', 'returned', 'returnId'),
   claimable: { of, query: 'claimable' },
@@ -507,6 +533,15 @@ const WATCHED: Readonly<Record<string, Read>> = {
   shippingDrawers: { of, query: 'shippingDrawers', input: (w) => ({ at: soon(w) }) },
   gudangAccounts: { of, query: 'gudangAccounts', input: (w) => ({ gudangIds: [w.gudangId] }) },
   gudangAccount: { of, query: 'gudangAccount', input: (w) => ({ gudangId: w.gudangId }) },
+  paymentParties: {
+    of,
+    query: 'paymentParties',
+    input: (_, s) => ({
+      ids: ['bill paid in part', 'paid from the bank', 'Gudang paid'].flatMap(
+        (name) => s[name]?.paymentId ?? [],
+      ),
+    }),
+  },
   gudangPayment: one('gudangPayment', 'paymentId', 'Gudang paid', 'paymentId'),
 };
 

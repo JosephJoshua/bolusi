@@ -36,9 +36,10 @@ import {
   type RowsHow,
 } from '../../screen-kit/table-view.js';
 import { transferSheet } from '../sheets.js';
-import { INVENTORY_PERMISSION, type TransferStage } from '../constants.js';
+import { INVENTORY_PERMISSION, transferStagesOf, type TransferStage } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
+import { useRequestsAsked } from '../transfers/request-forms.js';
 import {
   otherStoreId,
   otherStoreText,
@@ -66,8 +67,6 @@ interface TransferFacets {
 
 const NO_FACETS: TransferFacets = { directions: [], stores: [], stages: [], sent: null };
 const DIRECTIONS: readonly TransferRow['direction'][] = ['out', 'in'];
-const OPEN_STAGES: readonly TransferStage[] = ['sent', 'partial', 'over'];
-const ALL_STAGES: readonly TransferStage[] = [...OPEN_STAGES, 'done', 'cancelled'];
 const TRANSFER_SORTABLE = ['store', 'number', 'progress'] as const;
 type TransferColumn = (typeof TRANSFER_SORTABLE)[number];
 
@@ -124,6 +123,7 @@ export function TransfersPage({
     readonly notice: InventoryKey | null;
   } | null>(openRequestId === undefined ? null : { requestId: openRequestId, notice: null });
   const requests = filter === 'requests';
+  const toAnswer = useRequestsAsked(runtime);
   // The transfer list's own filter: the requests tab reads the open transfers underneath.
   const transferFilter = requests ? 'open' : filter;
   const [markups, setMarkups] = useState(false);
@@ -170,7 +170,7 @@ export function TransfersPage({
   );
   const setFacets = (patch: Partial<TransferFacets>): void =>
     setView(changeView(view, { facets: { ...view.facets, ...patch } }));
-  const stageOptions = transferFilter === 'open' ? OPEN_STAGES : ALL_STAGES;
+  const stageOptions = transferStagesOf(transferFilter);
 
   const closePane = (): void => {
     setSelectedId(null);
@@ -270,7 +270,11 @@ export function TransfersPage({
 
   const tabs = (
     <Tabs<KirimanView>
-      items={KIRIMAN_VIEWS.map((value) => ({ value, label: viewLabel(value) }))}
+      items={KIRIMAN_VIEWS.map((value) => ({
+        value,
+        label: viewLabel(value),
+        ...(value === 'requests' && toAnswer > 0 ? { count: toAnswer, waiting: true } : {}),
+      }))}
       value={filter}
       onChange={(next) => {
         // A stage the other tab cannot hold is dropped, so no hidden filter empties it.

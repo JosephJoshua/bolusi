@@ -81,9 +81,14 @@ export function judgeSale(
     readonly bon: number;
     readonly rounding: number;
     readonly roundingStep: number;
+    /** The quote it is sold from while it holds: its discount carries over, on no smaller a cart. */
+    readonly quote: { readonly discount: number; readonly total: number } | null;
   },
 ): void {
-  judgeCart(book, sale);
+  const { quote } = sale;
+  const quoted =
+    quote !== null && sale.discount <= quote.discount && sale.gross >= quote.total + quote.discount;
+  judgeCart(book, quoted ? { ...sale, discount: 0 } : sale);
   if (
     sale.rounding !== 0 &&
     !roundingAllowed(sale.gross - sale.discount, sale.rounding, sale.roundingStep)
@@ -106,7 +111,7 @@ export function judgeQuote(book: DemoSalesBook, quote: DemoCart, validUntil: num
 
 export function judgeSaleCancel(book: DemoSalesBook, sale: SaleRow): void {
   if (book.countedSince(sale.id, sale.soldAt)) throw refuse('drawerClosed');
-  if (!within(book, MONEY_PERMISSION.refund, sale.total - sale.returnedAmount)) {
+  if (!within(book, MONEY_PERMISSION.refund, sale.left)) {
     throw refuse('cancelOverLimit', 'PERMISSION_DENIED');
   }
 }
@@ -119,12 +124,19 @@ export function judgeSaleReturn(
   forGoods: boolean,
 ): void {
   if (
-    !withinReturnDays(sale.soldAt, book.now, RETURN_DAYS) &&
+    !withinReturnDays(sale.returnDaysFrom, book.now, RETURN_DAYS) &&
     !book.holds(SALES_PERMISSION.returnLate)
   ) {
     throw refuse('pastReturnDays', 'PERMISSION_DENIED');
   }
   if (!forGoods && !within(book, MONEY_PERMISSION.refund, amount)) {
+    throw refuse('returnOverLimit', 'PERMISSION_DENIED');
+  }
+}
+
+/** Goods worth `rest` less taken for the ones brought back: leaving it off the bill is a refund. */
+export function judgeSwapRest(book: DemoSalesBook, rest: number): void {
+  if (rest > 0 && !within(book, MONEY_PERMISSION.refund, rest)) {
     throw refuse('returnOverLimit', 'PERMISSION_DENIED');
   }
 }

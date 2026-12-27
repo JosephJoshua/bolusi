@@ -6,7 +6,7 @@ import { ChoiceChips } from '../src/components/ChoiceChips.js';
 import { ListRow } from '../src/components/ListRow.js';
 import { PatternLock } from '../src/components/PatternLock.js';
 import { PhotoSlot } from '../src/components/PhotoSlot.js';
-import { QuantityStepper } from '../src/components/QuantityStepper.js';
+import { QuantityStepper, type QuantityStepperProps } from '../src/components/QuantityStepper.js';
 import { pickColumns } from '../src/components/OptionGrid.js';
 import { SegmentedControl } from '../src/components/SegmentedControl.js';
 import { StepHeader } from '../src/components/StepHeader.js';
@@ -333,38 +333,41 @@ describe('PatternLock', () => {
 });
 
 describe('QuantityStepper', () => {
-  const stepper = (value: number, onChange: (n: number) => void) => (
+  const stepper = (value: number, given: Partial<QuantityStepperProps> = {}) => (
     <QuantityStepper
       testID="qty"
       label="Jumlah"
       value={value}
-      onChange={onChange}
+      text={String(value)}
+      onChangeText={vi.fn()}
+      onBlur={vi.fn()}
+      onStep={vi.fn()}
       min={1}
       max={10}
       decreaseLabel="Kurangi"
       increaseLabel="Tambah"
+      {...given}
     />
   );
 
   test('the buttons step within the limits and stop at them', () => {
-    const onChange = vi.fn();
-    const r = render(stepper(1, onChange));
+    const onStep = vi.fn();
+    const r = render(stepper(1, { onStep }));
     expect(r.get('qty.decrease').props['accessibilityState']).toEqual({ disabled: true });
     fire(r.get('qty.increase'), 'onPress');
-    expect(onChange).toHaveBeenLastCalledWith(2);
+    expect(onStep).toHaveBeenLastCalledWith(1);
+    expect(render(stepper(10)).get('qty.increase').props['accessibilityState']).toEqual({
+      disabled: true,
+    });
   });
 
-  // Regression: typing "0" with the value already at the minimum left "0" in the box while the
-  // value stayed 1, so a take read 0 and recorded 1.
-  test('a typed number out of range shows the nearest allowed one', () => {
-    const onChange = vi.fn();
-    const r = render(stepper(1, onChange));
-    fire(r.get('qty.input'), 'onChangeText', '0');
-    expect(r.get('qty.input').props['value']).toBe('1');
-    expect(onChange).toHaveBeenLastCalledWith(1);
-    fire(r.get('qty.input'), 'onChangeText', '99');
-    expect(r.get('qty.input').props['value']).toBe('10');
-    expect(onChange).toHaveBeenLastCalledWith(10);
+  test('a text that is no count stays in the box, with why in place of a quiet caption', () => {
+    const r = render(
+      stepper(1, { text: '89912345', problem: 'Ini barcode.', caption: 'Dikirim 2' }),
+    );
+    expect(r.get('qty.input').props['value']).toBe('89912345');
+    expect(textsIn(r.get('qty.limited'))).toEqual(['Ini barcode.']);
+    expect(r.query('qty.caption')).toBeNull();
   });
 });
 

@@ -8,11 +8,13 @@
 //   (by phone time) still counts: the parts are on the shelf, so refusing it would leave the stock
 //   wrong. Receiving more than was ordered is allowed (two phones offline, or the supplier sent
 //   extra); the order then reads "Diterima lebih", and the server flags the delivery for the
-//   owner in Perlu dicek (receiptMakesOrderOver). An order that came in full cannot be cancelled.
+//   owner in Perlu dicek (receiptMakesOrderOver). So is receiving a part of the business's list
+//   that was never ordered: it is flagged too, and never counts toward what was ordered. An order
+//   that came in full cannot be cancelled.
 // - An order number is the drafting device's own (shared/device-number.ts).
 import type { Kysely } from 'kysely';
 
-import { defineRefusals, type OpRule } from '@bolusi/core';
+import { defineRefusals, isUnheard, type OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { requireReversed, requireVoidReason } from '../inventory/rules.js';
@@ -26,7 +28,8 @@ import {
 } from './constants.js';
 import { orderActions } from './order-form.js';
 import { ownershipRefusal } from '../inventory/ownership-machine.js';
-import { orderStage } from './queries.js';
+import { extraPieces, orderStage } from './queries.js';
+import { sentBackOf } from './returns/sent-back.js';
 import type { PurchasingDatabase } from './schema.js';
 
 type Rule = OpRule<PurchasingDatabase>;
@@ -41,11 +44,11 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'orderNotFound',
     'receiptNotFound',
     'receiptVoided',
+    'receiptReturned',
     'itemNotFound',
     'notDraft',
     'notOrdered',
     'alreadyCancelled',
-    'notOnOrder',
     'receiptMismatch',
     'nothingToCancel',
     'numberNotThisDevice',
@@ -85,6 +88,10 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'creditVoided',
     'creditRefunded',
     'settlementNotCredit',
+    'answerNotFound',
+    'answerUndone',
+    'answerBackdated',
+    'answerIsCredit',
     // Sending a return and noting how it travels (returns/rules.ts, claims/operations.ts).
     'returnSendNotAllowed',
     'returnShippingPaid',
@@ -95,8 +102,10 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'consignedItem',
     'notConsignedHere',
   ] as const,
-  // A draft names a part archived since it was written. The order itself stays valid.
-  ['partArchived'] as const,
+  // A draft names a part archived since it was written: the order itself stays valid. A supplier's
+  // name is taken: two devices offline may still each add it. A payment's credit was given back: a
+  // refund recorded offline meanwhile leaves the bills owing it again (payments/balances.ts).
+  ['partArchived', 'supplierNameUsed', 'paymentRefunded'] as const,
 );
 const { refuse } = PURCHASING_REFUSALS;
 
@@ -344,7 +353,8 @@ async function linesArrived(
   return lines.map((line) => ({ qty: line.qty, received: arrived.get(line.itemId) ?? 0 }));
 }
 
-export const orderReceivedRule: Rule = async (op, { db }) => {
+export const orderReceivedRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
   const taken = await db
     .selectFrom('purchasingReceipts')
     .select('id')
@@ -381,13 +391,16 @@ export const orderReceivedRule: Rule = async (op, { db }) => {
         .execute()
     ).map((row) => row.itemId),
   );
-  const extra = payload.lines.find((line) => !onOrder.has(line.itemId));
-  if (extra !== undefined) {
-    throw refuse('notOnOrder', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'lines', issue: `${extra.itemId} is not on the order` },
-    });
-  }
+  // Goods the supplier sent that were never ordered are on the shelf too: they come in with the
+  // delivery, and the server flags it for the owner (receiptMakesOrderOver).
+  const unordered = payload.lines.map((line) => line.itemId).filter((id) => !onOrder.has(id));
+  if (unordered.length === 0) return;
+  await requireItems(db, op, unordered);
+  // One made Titip jual while the phone was offline stands: refusing it would leave the ordered
+  // parts of the delivery out of stock too, and the owner sees it flagged with the rest.
+  const known: string[] = [];
+  for (const itemId of unordered) if (!(await isUnheard(ctx, [itemId]))) known.push(itemId);
+  await requireOwnGoods(db, op, known);
 };
 
 /**
@@ -429,8 +442,8 @@ export const receiptVoidedRule: Rule = async (op, { db }) => {
 };
 
 /**
- * Whether an accepted delivery brought one of its parts in above what the order asked for, counting
- * every delivery on the order so far. Read after the delivery is folded, so it counts itself; a
+ * Whether an accepted delivery brought a part the order never asked for, or one above what it asked
+ * for, counting every delivery on the order so far. Read after the delivery is folded, so it counts itself; a
  * later delivery of other parts on an order already over does not flag it again.
  */
 export async function receiptMakesOrderOver(db: Db, op: SignedOperation): Promise<boolean> {
@@ -455,6 +468,8 @@ export async function receiptMakesOrderOver(db: Db, op: SignedOperation): Promis
     .where('tenantId', '=', op.tenantId)
     .where('orderId', '=', payload.orderId)
     .execute();
+  const asked = new Set(ordered.map((line) => line.itemId));
+  if (payload.lines.some((line) => !asked.has(line.itemId))) return true;
   const came = await db
     .selectFrom('purchasingReceiptLines as l')
     .innerJoin('purchasingReceipts as r', 'r.id', 'l.receiptId')
@@ -465,8 +480,15 @@ export async function receiptMakesOrderOver(db: Db, op: SignedOperation): Promis
     .groupBy('l.itemId')
     .execute();
   const arrived = new Map(came.map((row) => [row.itemId, Number(row.qty)]));
+  const back = (await sentBackOf(db, op.tenantId, [payload.orderId])).get(payload.orderId);
   return ordered.some(
-    (line) => brought.has(line.itemId) && (arrived.get(line.itemId) ?? 0) > Number(line.qty),
+    (line) =>
+      brought.has(line.itemId) &&
+      extraPieces({
+        qty: Number(line.qty),
+        received: arrived.get(line.itemId) ?? 0,
+        returned: back?.get(line.itemId) ?? 0,
+      }) > 0,
   );
 }
 

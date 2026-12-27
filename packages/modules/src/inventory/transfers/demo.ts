@@ -5,7 +5,9 @@ import type { ReorderSupply } from '../reorder-supplies.js';
 import { storeDayBounds } from '@bolusi/schemas';
 import { DomainError } from '@bolusi/core';
 
-import type { MovementKind, SettlementOutcome } from '../constants.js';
+import type { MediaRef } from '@bolusi/schemas';
+
+import type { MovementKind, SettlementOutcome, StockPlace } from '../constants.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
 import type { MovementRow } from '../queries.js';
 import type { FlaggedTransferRecord } from './flags.js';
@@ -16,13 +18,25 @@ import {
   type StockRequestDetailRow,
   type StockRequestRow,
 } from './requests.js';
-import { excessLines, lineState, transferActions, transferStage } from './state.js';
+import type { BrokenPayer } from './damage.js';
+import {
+  damageByOwner,
+  excessLines,
+  lineState,
+  reportProgress,
+  stillToCome,
+  transferActions,
+  transferStage,
+  cameIn,
+  unanswered,
+} from './state.js';
 
 /** This demo store and the business's other ones. */
 export const DEMO_STORE_ID = 'store-sorong';
 export const DEMO_OTHER_STORES = [
   { id: 'store-manokwari', name: 'Toko Manokwari' },
   { id: 'store-jayapura', name: 'Toko Jayapura' },
+  { id: 'store-gudang', name: 'Gudang Sorong', kind: 'warehouse' },
 ] as const;
 
 const OTHER_STORE_STAFF = { userId: 'u-yohanes', name: 'Yohanes Mandacan' };
@@ -44,6 +58,8 @@ interface DemoTransfer {
   readonly number: string;
   readonly from: string;
   readonly to: string;
+  /** Rusak for broken parts sent back to a Gudang. */
+  readonly place: StockPlace;
   readonly note: string | null;
   readonly sentAt: number;
   readonly sentBy: Who;
@@ -62,7 +78,18 @@ interface DemoTransfer {
     by: Who;
     note: string | null;
     lines: { itemId: string; qty: number }[];
+    /** What a decision on broken pieces charged to the receiver. */
+    settlementId?: string;
     voided?: { at: number; by: Who; reason: string | null };
+  }[];
+  readonly damages: {
+    id: string;
+    at: number;
+    by: Who;
+    note: string | null;
+    photo: MediaRef | null;
+    lines: { itemId: string; qty: number }[];
+    withdrawn?: { at: number; by: Who };
   }[];
   readonly settlements: {
     id: string;
@@ -88,6 +115,8 @@ export interface DemoTransfersOptions {
   };
   /** What this store has of a part now, so a void never leaves stock below zero. */
   readonly onHand: (itemId: string) => number;
+  /** What it has of the part in Rusak. */
+  readonly inRusak: (itemId: string) => number;
   /** A shelf movement, as the inventory demo records one. */
   readonly record: (
     itemId: string,
@@ -134,6 +163,19 @@ const invalid = (field: string, issue: string) =>
 export const DEMO_LOST_SETTLEMENT_ID = '01920000-0000-7000-8000-00000000f1a1';
 export const DEMO_VOIDED_ARRIVAL_ID = '01920000-0000-7000-8000-00000000f1a2';
 
+/** The photo of the charger that came in broken. */
+const DEMO_DAMAGE_PHOTO: MediaRef = {
+  mediaId: '01920000-0000-7000-8000-00000000f1a3',
+  sha256: 'd'.repeat(64),
+  mime: 'image/jpeg',
+  sizeBytes: 210_000,
+  type: 'image',
+  capturedAt: 0,
+  location: null,
+  userId: OTHER_STORE_STAFF.userId,
+  deviceId: '01920000-0000-7000-8000-00000000f1a4',
+};
+
 export function demoTransfers(options: DemoTransfersOptions) {
   const { now, clock, actor, require, permissions: allow, record, item, newId } = options;
   const transfers: DemoTransfer[] = [];
@@ -148,6 +190,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
     at: number,
     by: Who,
     id = newId('tr'),
+    place: StockPlace = 'stock',
   ): DemoTransfer => {
     counter += 1;
     const t: DemoTransfer = {
@@ -155,12 +198,14 @@ export function demoTransfers(options: DemoTransfersOptions) {
       number: `TR-K7Q-${String(counter).padStart(4, '0')}`,
       from: DEMO_STORE_ID,
       to,
+      place,
       note,
       sentAt: at,
       sentBy: by,
       cancelled: null,
       lines: lines.map((line) => ({ ...line, name: item(line.itemId).name, sent: line.qty })),
       arrivals: [],
+      damages: [],
       settlements: [],
     };
     for (const line of t.lines) {
@@ -168,6 +213,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
         useKind: 'transfer',
         useId: t.id,
         useLabel: t.number,
+        place,
         at,
       });
     }
@@ -196,6 +242,15 @@ export function demoTransfers(options: DemoTransfersOptions) {
           lost: by('lost', line.itemId),
           found: by('found', line.itemId),
           arrivedLate: by('arrived', line.itemId),
+          damaged: by('damaged', line.itemId),
+          charged: by('charged', line.itemId),
+          broken:
+            total(
+              t.damages.filter((d) => d.withdrawn === undefined).flatMap((d) => d.lines),
+              line.itemId,
+            ) -
+            by('damaged', line.itemId) -
+            by('charged', line.itemId),
         },
         t.cancelled !== null,
       ),
@@ -213,10 +268,12 @@ export function demoTransfers(options: DemoTransfersOptions) {
       fromStoreId: t.from,
       toStoreId: t.to,
       stage,
+      place: t.place,
+      brokenQty: lines.reduce((sum, line) => sum + Math.max(0, line.broken), 0),
       lineCount: lines.length,
       sentQty: lines.reduce((sum, line) => sum + line.sent, 0),
-      arrivedQty: lines.reduce((sum, line) => sum + line.arrived, 0),
-      missingQty: lines.reduce((sum, line) => sum + Math.max(0, line.missing), 0),
+      arrivedQty: lines.reduce((sum, line) => sum + cameIn(line), 0),
+      missingQty: lines.reduce((sum, line) => sum + unanswered(line), 0),
       sentAt: t.sentAt,
       sentBy: t.sentBy.userId,
       sentByName: t.sentBy.name,
@@ -231,6 +288,10 @@ export function demoTransfers(options: DemoTransfersOptions) {
   const detail = (t: DemoTransfer): TransferDetailRow => {
     const state = states(t);
     const nameOf = (itemId: string) => nameOn(t, itemId);
+    const progress = reportProgress(
+      t.damages.filter((d) => d.withdrawn === undefined),
+      state.lines,
+    );
     const newest = <T extends { at: number }>(rows: readonly T[]) =>
       [...rows].sort((a, b) => b.at - a.at);
     return {
@@ -249,6 +310,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
         userId: a.by.userId,
         userName: a.by.name,
         note: a.note,
+        settlementId: a.settlementId ?? null,
         lines: a.lines.map((line) => ({ ...line, name: nameOf(line.itemId) })),
         voidedAt: a.voided?.at ?? null,
         voidedByName: a.voided?.by.name ?? null,
@@ -262,6 +324,19 @@ export function demoTransfers(options: DemoTransfersOptions) {
         reason: s.reason,
         lines: s.lines.map((line) => ({ ...line, name: nameOf(line.itemId) })),
       })),
+      damages: newest(t.damages).map((d) => ({
+        id: d.id,
+        at: d.at,
+        userId: d.by.userId,
+        userName: d.by.name,
+        note: d.note,
+        photo: d.photo,
+        lines: d.lines.map((line) => ({ ...line, name: nameOf(line.itemId) })),
+        withdrawnAt: d.withdrawn?.at ?? null,
+        withdrawnByName: d.withdrawn?.by.name ?? null,
+        open: progress.get(d.id)?.open ?? false,
+        waits: progress.get(d.id)?.waits ?? false,
+      })),
       can: transferActions(state),
     };
   };
@@ -273,9 +348,9 @@ export function demoTransfers(options: DemoTransfersOptions) {
   };
 
   /** As the rule: each part is on the list. */
-  const requireParts = (lines: readonly { itemId: string }[]): void => {
+  const requireParts = (lines: readonly { itemId: string }[], fromRusak = false): void => {
     for (const { itemId } of lines) {
-      if (item(itemId).archived) throw INVENTORY_REFUSALS.refuse('itemArchived');
+      if (!fromRusak && item(itemId).archived) throw INVENTORY_REFUSALS.refuse('itemArchived');
     }
   };
 
@@ -292,10 +367,12 @@ export function demoTransfers(options: DemoTransfersOptions) {
   const owner = me();
   // On its way here from Manokwari: nothing counted in yet.
   transfers.push({
-    id: newId('tr'),
+    // Fixed: Latihan's "Terima kiriman" points at it (repair/lessons.ts).
+    id: 'tr-incoming',
     number: 'TR-M2X-0018',
     from: DEMO_OTHER_STORES[0].id,
     to: DEMO_STORE_ID,
+    place: 'stock',
     note: 'Titipan untuk servisan Pak Daniel.',
     sentAt: now - 4 * 24 * hour,
     sentBy: OTHER_STORE_STAFF,
@@ -322,6 +399,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
         voided: { at: now - 29 * hour, by: owner, reason: 'Dicatat di Kiriman yang salah' },
       },
     ],
+    damages: [],
     settlements: [],
   });
   // To Jayapura this morning: still on its way, by sea cargo within the week.
@@ -413,6 +491,29 @@ export function demoTransfers(options: DemoTransfersOptions) {
     reason: 'Pecah di kapal',
     lines: [{ itemId: glass, outcome: 'lost', qty: 1 }],
   });
+  // To Manokwari: one of two chargers came in broken, waiting for the owner to say who pays.
+  const damaged = send(
+    DEMO_OTHER_STORES[0].id,
+    [{ itemId: charger, qty: 2 }],
+    null,
+    now - 28 * hour,
+    owner,
+  );
+  damaged.arrivals.push({
+    id: newId('ar'),
+    at: now - 4 * hour,
+    by: OTHER_STORE_STAFF,
+    note: null,
+    lines: [{ itemId: charger, qty: 1 }],
+  });
+  damaged.damages.push({
+    id: newId('dm'),
+    at: now - 4 * hour,
+    by: OTHER_STORE_STAFF,
+    note: 'Kabelnya putus, dus penyok.',
+    photo: DEMO_DAMAGE_PHOTO,
+    lines: [{ itemId: charger, qty: 1 }],
+  });
   // Done, and one cancelled, for the full list.
   const done = send(
     DEMO_OTHER_STORES[0].id,
@@ -491,6 +592,12 @@ export function demoTransfers(options: DemoTransfersOptions) {
       },
     },
   ];
+  /** What the Kiriman that answered a request took along of a part; null when none did. */
+  const sentFor = (r: DemoRequest, itemId: string): number | null => {
+    const answer = transfers.find((t) => t.id === r.closed?.transferId);
+    if (answer === undefined) return null;
+    return states(answer).lines.find((line) => line.itemId === itemId)?.sent ?? 0;
+  };
   const requestRow = (r: DemoRequest): StockRequestRow => ({
     id: r.id,
     direction: r.asker === DEMO_STORE_ID ? 'out' : 'in',
@@ -498,6 +605,10 @@ export function demoTransfers(options: DemoTransfersOptions) {
     fromStoreId: r.asked,
     lineCount: r.lines.length,
     qty: r.lines.reduce((sum, line) => sum + line.qty, 0),
+    sentQty: r.lines.reduce<number | null>((sum, line) => {
+      const sent = sentFor(r, line.itemId);
+      return sent === null ? null : (sum ?? 0) + sent;
+    }, null),
     note: r.note,
     createdAt: r.at,
     createdByName: r.by.name,
@@ -513,6 +624,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
       ...line,
       name: item(line.itemId).name,
       onHand: options.onHand(line.itemId),
+      sentQty: sentFor(r, line.itemId),
     })),
   });
   const findRequest = (requestId: unknown, direction: 'in' | 'out'): DemoRequest => {
@@ -563,6 +675,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
             at: one.at,
             arrivedByName: null,
             arrivedAt: null,
+            rusak: null,
           })),
       );
       const voided: FlaggedTransferRecord[] = transfers.flatMap((t) =>
@@ -581,11 +694,33 @@ export function demoTransfers(options: DemoTransfersOptions) {
                   at: one.voided.at,
                   arrivedByName: one.by.name,
                   arrivedAt: one.at,
+                  rusak: null,
                 },
               ],
         ),
       );
-      return { rows: [...settled, ...voided], nextCursor: null };
+      const back: FlaggedTransferRecord[] = transfers.flatMap((t) =>
+        t.arrivals.flatMap((one) =>
+          t.place !== 'rusak' || one.voided !== undefined || !ids.has(one.id)
+            ? []
+            : [
+                {
+                  id: one.id,
+                  kind: 'rusakBack' as const,
+                  transferId: t.id,
+                  transferNumber: t.number,
+                  lines: one.lines.map((line) => ({ name: nameOn(t, line.itemId), qty: line.qty })),
+                  reason: one.note,
+                  userName: one.by.name,
+                  at: one.at,
+                  arrivedByName: null,
+                  arrivedAt: null,
+                  rusak: null,
+                },
+              ],
+        ),
+      );
+      return { rows: [...settled, ...voided, ...back], nextCursor: null };
     },
     getTransfer: (input) => {
       const t = transfers.find((one) => one.id === input['transferId']);
@@ -624,9 +759,18 @@ export function demoTransfers(options: DemoTransfersOptions) {
         throw invalid('toStoreId', 'unknown');
       const lines = (input['lines'] as { itemId: string; qty: number }[]).filter((l) => l.qty > 0);
       if (lines.length === 0) throw invalid('lines', 'empty');
-      requireParts(lines);
+      requireParts(lines, input['place'] === 'rusak');
       for (const line of lines) options.stocked(line.itemId);
       const note = (input['note'] as string | null | undefined) ?? null;
+      const place: StockPlace = input['place'] === 'rusak' ? 'rusak' : 'stock';
+      if (place === 'rusak') {
+        if (!DEMO_OTHER_STORES.some((store) => store.id === to && 'kind' in store)) {
+          throw INVENTORY_REFUSALS.refuse('rusakToGudang');
+        }
+        if (lines.some((line) => line.qty > options.inRusak(line.itemId))) {
+          throw INVENTORY_REFUSALS.refuse('moreThanInRusak', { code: 'VALIDATION_FAILED' });
+        }
+      }
       const requestId = input['requestId'];
       const answered = typeof requestId === 'string' ? findRequest(requestId, 'in') : null;
       if (answered !== null && answered.asker !== to) {
@@ -640,6 +784,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
         clock(),
         who,
         typeof drafted === 'string' ? drafted : undefined,
+        place,
       );
       if (answered !== null) {
         answered.closed = {
@@ -692,11 +837,33 @@ export function demoTransfers(options: DemoTransfersOptions) {
       const t = find(input['transferId']);
       const { lines } = states(t);
       const asked = (input['lines'] as { itemId: string; qty: number }[]).filter((l) => l.qty > 0);
-      for (const line of asked) {
-        const current = lines.find((one) => one.itemId === line.itemId);
-        if (current === undefined || line.qty > current.sent - current.arrived) {
+      const broken = (input['broken'] ?? null) as {
+        lines: { itemId: string; qty: number }[];
+        photo: MediaRef;
+        note?: string | null;
+      } | null;
+      for (const itemId of new Set([...asked, ...(broken?.lines ?? [])].map((l) => l.itemId))) {
+        const current = lines.find((one) => one.itemId === itemId);
+        const came = [...asked, ...(broken?.lines ?? [])]
+          .filter((line) => line.itemId === itemId)
+          .reduce((sum, line) => sum + line.qty, 0);
+        if (current === undefined || came > stillToCome(current)) {
           throw invalid('lines', 'more than sent');
         }
+      }
+      if (broken !== null) {
+        t.damages.push({
+          id: newId('dm'),
+          at: clock(),
+          by: who,
+          note: broken.note ?? null,
+          photo: broken.photo,
+          lines: broken.lines,
+        });
+      }
+      if (asked.length === 0) {
+        if (broken === null) throw invalid('lines', 'empty');
+        return { arrivalId: null };
       }
       const arrival = {
         id: newId('ar'),
@@ -712,9 +879,67 @@ export function demoTransfers(options: DemoTransfersOptions) {
           useId: arrival.id,
           useLabel: t.number,
           transferId: t.id,
+          place: t.place,
         });
       }
       return { arrivalId: arrival.id };
+    },
+    withdrawTransferDamage: (input) => {
+      const who = require(allow.receive);
+      const t = find(input['transferId']);
+      const report = t.damages.find((one) => one.id === input['damageId']);
+      if (report === undefined || t.to !== DEMO_STORE_ID) throw invalid('damageId', 'unknown');
+      if (detail(t).damages.find((one) => one.id === report.id)?.open !== true) {
+        throw INVENTORY_REFUSALS.refuse('damageDecided');
+      }
+      report.withdrawn = { at: clock(), by: who };
+      return { damageId: report.id };
+    },
+    decideBroken: (input) => {
+      const who = require(allow.settle);
+      const t = find(input['transferId']);
+      const { lines } = states(t);
+      const asked = input['lines'] as { itemId: string; qty: number; payer: BrokenPayer }[];
+      for (const line of asked) {
+        if (line.qty > (lines.find((one) => one.itemId === line.itemId)?.broken ?? 0)) {
+          throw INVENTORY_REFUSALS.refuse('nothingToSettle', { code: 'VALIDATION_FAILED' });
+        }
+      }
+      const settlement = {
+        id: newId('st'),
+        at: clock(),
+        by: who,
+        reason: (input['note'] as string | null | undefined) ?? null,
+        lines: asked.map(({ itemId, qty, payer }) => ({
+          itemId,
+          qty,
+          outcome: payer === 'sender' ? ('damaged' as const) : ('charged' as const),
+        })),
+      };
+      t.settlements.push(settlement);
+      for (const line of settlement.lines) {
+        if (line.outcome !== 'damaged') continue;
+        record(line.itemId, 'received', line.qty, {
+          useKind: 'transfer_settlement',
+          useId: settlement.id,
+          useLabel: t.number,
+          transferId: t.id,
+          place: 'rusak',
+        });
+      }
+      // The other store's arrival, as the server writes it; its stock is not shown here.
+      const charged = settlement.lines.filter((line) => line.outcome === 'charged');
+      if (charged.length > 0) {
+        t.arrivals.push({
+          id: newId('ar'),
+          at: settlement.at,
+          by: who,
+          note: null,
+          settlementId: settlement.id,
+          lines: charged.map(({ itemId, qty }) => ({ itemId, qty })),
+        });
+      }
+      return { settlementId: settlement.id };
     },
     voidTransferArrival: (input) => {
       const who = require(allow.voidReceipt);
@@ -724,7 +949,9 @@ export function demoTransfers(options: DemoTransfersOptions) {
       if (arrival.voided !== undefined) {
         throw INVENTORY_REFUSALS.refuse('alreadyVoided', { code: 'VALIDATION_FAILED' });
       }
-      if (arrival.lines.some((line) => options.onHand(line.itemId) < line.qty)) {
+      if (arrival.settlementId !== undefined) throw damageByOwner(arrival.id);
+      const held = t.place === 'rusak' ? options.inRusak : options.onHand;
+      if (arrival.lines.some((line) => held(line.itemId) < line.qty)) {
         throw INVENTORY_REFUSALS.refuse('stockMovedOn', { code: 'VALIDATION_FAILED' });
       }
       arrival.voided = {
@@ -738,6 +965,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
           useId: arrival.id,
           useLabel: t.number,
           transferId: t.id,
+          place: t.place,
         });
       }
       return { arrivalId: arrival.id };
@@ -770,6 +998,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
           useId: settlement.id,
           useLabel: t.number,
           transferId: t.id,
+          place: t.place,
         };
         if (line.outcome === 'back') record(line.itemId, 'received', line.qty, extra);
         if (line.outcome === 'arrived') record(line.itemId, 'sent', -line.qty, extra);
@@ -790,8 +1019,11 @@ export function demoTransfers(options: DemoTransfersOptions) {
           useKind: 'transfer_cancel',
           useId: t.id,
           useLabel: t.number,
+          place: t.place,
         });
       }
+      // The store that asked for it waits again.
+      for (const r of requests) if (r.closed?.transferId === t.id) r.closed = null;
       return { transferId: t.id };
     },
     trackTransfer: (input) => {
@@ -819,7 +1051,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
     const here = { name: null, retired: false, asked: true };
     return [
       ...transfers
-        .filter((t) => t.to === DEMO_STORE_ID && t.cancelled === null)
+        .filter((t) => t.to === DEMO_STORE_ID && t.cancelled === null && t.place === 'stock')
         .map((t) => {
           const { lines, stage } = states(t);
           const open = stage === 'sent' || stage === 'partial';
@@ -831,7 +1063,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
             arrivedAt: arrived.length === 0 ? null : Math.min(...arrived),
             lines: lines.map((line) => ({
               itemId: line.itemId,
-              coming: open ? Math.max(0, line.missing) : 0,
+              coming: open ? unanswered(line) : 0,
               drafted: 0,
             })),
           };
@@ -843,6 +1075,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
           source: { kind: 'store' as const, id: r.asked },
           askedAt: r.at,
           arrivedAt: null,
+          rusak: null,
           lines: r.lines.map((line) => ({ itemId: line.itemId, coming: line.qty, drafted: 0 })),
         })),
     ];
@@ -851,12 +1084,12 @@ export function demoTransfers(options: DemoTransfersOptions) {
   /** What of a part is on Kiriman still in transit to this store. */
   const onTheWay = (itemId: string): number =>
     transfers
-      .filter((t) => t.to === DEMO_STORE_ID)
+      .filter((t) => t.to === DEMO_STORE_ID && t.place === 'stock')
       .map(states)
       .filter((state) => state.stage === 'sent' || state.stage === 'partial')
       .flatMap((state) => state.lines)
       .filter((line) => line.itemId === itemId)
-      .reduce((sum, line) => sum + line.missing, 0);
+      .reduce((sum, line) => sum + unanswered(line), 0);
 
   /** A part on a Kiriman this store sent, as the rule on its harga kirim finds it. */
   const sentLine = (transferId: string, itemId: string): { readonly arrived: number } => {
@@ -872,10 +1105,19 @@ export function demoTransfers(options: DemoTransfersOptions) {
     return line;
   };
 
+  /** As the count sheet's `undecidedPieces`: broken here, and nobody has said who pays. */
+  const undecided = (itemId: string): number =>
+    transfers
+      .filter((t) => t.to === DEMO_STORE_ID)
+      .flatMap((t) => states(t).lines)
+      .filter((line) => line.itemId === itemId)
+      .reduce((sum, line) => sum + Math.max(0, line.broken), 0);
+
   return {
     queries,
     commands,
     onTheWay,
+    undecided,
     supplies,
     sentLine,
     otherStores: () => Promise.resolve(DEMO_OTHER_STORES),

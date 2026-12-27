@@ -199,6 +199,35 @@ function RecurringDialog({
           />
         </div>
         <p className="-mt-2 text-small text-text-muted">{tm('money.recurring.amountHint')}</p>
+        <div className="flex flex-col gap-2">
+          <span className="text-small font-semibold text-text">{tm('money.recurring.every')}</span>
+          <Segmented
+            label={tm('money.recurring.every')}
+            options={form.everyChoices}
+            value={form.every}
+            onChange={form.setEvery}
+            testId={`${testId}.every`}
+          />
+        </div>
+        {form.monthChoices.length === 0 ? null : (
+          <div className="flex flex-col gap-2">
+            <span className="text-small font-semibold text-text">
+              {tm('money.recurring.nextMonth')}
+            </span>
+            <Segmented
+              label={tm('money.recurring.nextMonth')}
+              options={form.monthChoices}
+              value={form.month}
+              onChange={form.pickMonth}
+              testId={`${testId}.nextMonth`}
+            />
+            {shown === 'money.recurring.missingMonth' ? (
+              <p className="text-small text-danger" data-testid={`${testId}.monthMissing`}>
+                {tm(shown)}
+              </p>
+            ) : null}
+          </div>
+        )}
         {form.categories.length === 0 ? null : (
           <div className="flex flex-col gap-2">
             <span className="text-small font-semibold text-text">
@@ -210,10 +239,15 @@ function RecurringDialog({
                 value: choice.id ?? OTHER_CATEGORY,
                 label: choice.name,
               }))}
-              value={form.category ?? OTHER_CATEGORY}
+              value={form.category === undefined ? null : (form.category ?? OTHER_CATEGORY)}
               onChange={(id) => form.setCategory(id === OTHER_CATEGORY ? null : id)}
               testId={`${testId}.category`}
             />
+            {shown === 'money.move.hintCategory' ? (
+              <p className="text-small text-danger" data-testid={`${testId}.categoryMissing`}>
+                {tm(shown)}
+              </p>
+            ) : null}
           </div>
         )}
       </MoneyDialog>

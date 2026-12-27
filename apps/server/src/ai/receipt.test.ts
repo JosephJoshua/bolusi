@@ -17,12 +17,24 @@ const CATEGORIES = [
 ];
 
 describe('a receipt reply', () => {
-  test('anything but the agreed shape is refused, so the gateway asks once more', () => {
-    expect(() => parseReceipt('not json')).toThrow('not JSON');
-    expect(() => parseReceipt(JSON.stringify({ ...READING, totalRp: 1.5 }))).toThrow('totalRp');
-    expect(() => parseReceipt(JSON.stringify({ ...READING, date: '30/11/2026' }))).toThrow('date');
-    expect(() => parseReceipt(JSON.stringify({ ...READING, extra: 1 }))).toThrow();
-    expect(parseReceipt(JSON.stringify(READING))).toEqual(READING);
+  const reply = (over: object = {}) =>
+    parseReceipt(
+      JSON.stringify({ ...READING, legible: 'clear', dateSure: true, ...over }),
+      '2026-12-01',
+    );
+
+  test('that is no reading is refused; an odd value is only left out', () => {
+    expect(() => parseReceipt('not json', '2026-12-01')).toThrow('not JSON');
+    expect(reply()).toEqual(READING);
+    expect(reply({ totalRp: 1.5 })).toEqual({ ...READING, totalRp: null, sure: false });
+    expect(reply({ what: 'b'.repeat(300) }).what).toHaveLength(100);
+  });
+
+  test('says no date it is unsure of, nor one that has not come yet', () => {
+    expect(reply({ date: '30/11/2026' }).date).toBeNull();
+    expect(reply({ dateSure: false }).date).toBeNull();
+    expect(reply({ date: '2026-12-24' }).date).toBeNull();
+    expect(reply({ legible: 'poor' })).toEqual({ ...READING, date: null, sure: false });
   });
 
   test('a category the device did not offer is dropped', () => {
@@ -34,12 +46,14 @@ describe('a receipt reply', () => {
     expect(checkReceipt(READING, []).reading.categoryId).toBeNull();
   });
 
-  test('the categories reach the model as a list of ids and names', () => {
+  test('the categories and today’s date reach the model', () => {
     const request = receiptRequest(
       { kind: 'image', mimeType: 'image/jpeg', base64: '' },
       CATEGORIES,
+      '2026-12-01',
     );
     const text = request.messages[0]!.parts.find((part) => part.kind === 'text');
     expect(text).toMatchObject({ text: expect.stringContaining('- water: Air minum') });
+    expect(text).toMatchObject({ text: expect.stringContaining('Today is 2026-12-01.') });
   });
 });

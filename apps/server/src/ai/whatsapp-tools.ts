@@ -36,7 +36,6 @@ import {
   over,
   tool,
   ToolRefusal,
-  wordsIn,
   type ToolOutcome,
   type ToolRun,
   type WhatsAppRead,
@@ -195,31 +194,14 @@ function markCustomers({ names }: ToolRun, reach: Reach, rows: readonly FoundWha
   for (const one of rows) for (const name of reach.namesOf(one)) names.mark(name);
 }
 
-/** An Indonesian mobile number however it is typed. */
-const MOBILE = /(?<!\d)(?:\+?62|0)[ .-]?8(?:[ .-]?\d){7,11}(?!\d)/g;
-/** A part of a name long enough to be one: "Maria" of "Maria Kambu". */
-const NAME_PART = 3;
-
 /**
  * A message as the model reads it: its customer's name, whole or a part, and every phone number are
  * marks, and so is a contact card. Another person named in it is not known to be one.
  */
 function hidden({ names }: ToolRun, reach: Reach, one: FoundWhatsApp): string {
   if (one.kind === 'contacts') return names.mark(one.text) ?? '';
-  const label = names.mark(reach.labelOf(one));
-  const text = names.hide(
-    cut(one.text, TEXT_READ_MAX).replace(MOBILE, (number) => names.mark(number)!),
-  );
-  const parts = reach
-    .namesOf(one)
-    .flatMap(wordsIn)
-    .filter((part) => part.length >= NAME_PART && /^\p{L}+$/u.test(part));
-  return label === null || parts.length === 0
-    ? text
-    : text.replace(
-        new RegExp(`(?<![\\p{L}\\d])(?:${parts.join('|')})(?![\\p{L}\\d])`, 'giu'),
-        (word) => names.mark(word)!,
-      );
+  names.mark(reach.labelOf(one));
+  return names.hideTyped(cut(one.text, TEXT_READ_MAX), reach.namesOf(one));
 }
 
 function readMessage(on: ToolRun, reach: Reach, one: FoundWhatsApp, alone: boolean): object {

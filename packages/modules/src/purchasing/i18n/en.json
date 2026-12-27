@@ -29,9 +29,12 @@
     "returnTracked": "Return shipment noted",
     "returnShippingPaid": "Return shipping paid",
     "consignmentReceived": "Titip jual goods received",
-    "consignmentTakenBack": "Titip jual goods taken back"
+    "consignmentTakenBack": "Titip jual goods taken back",
+    "returnAnswerVoided": "Return result undone, items at the supplier again"
   },
   "refusal": {
+    "receiptReturned": "Some of this delivery was already returned to the supplier, so it cannot be voided.",
+    "supplierNameUsed": "A supplier with this name is already on the list.",
     "alreadyRecorded": "This was already recorded.",
     "supplierNotFound": "This supplier is not on the list.",
     "orderNotFound": "This order is not in this store.",
@@ -39,7 +42,6 @@
     "notDraft": "This order was already placed, so it can no longer be changed.",
     "notOrdered": "This order is not placed yet, or was cancelled.",
     "alreadyCancelled": "This order was already cancelled.",
-    "notOnOrder": "A part is not on this order.",
     "receiptMismatch": "The quantity does not match what was received.",
     "nothingToCancel": "Everything on this order has arrived, so it can’t be cancelled.",
     "numberNotThisDevice": "This order number wasn’t made on this device.",
@@ -60,6 +62,7 @@
     "sourceNotUsable": "This account can’t be used to pay suppliers.",
     "paymentNotFound": "This payment isn’t in this store.",
     "paymentVoided": "This payment was already cancelled.",
+    "paymentRefunded": "The supplier already paid this payment’s credit back, so it cannot be cancelled.",
     "drawerSettled": "A drawer count after this payment was already settled, so it can’t be cancelled any more.",
     "returnNotFound": "This return was not found in this store.",
     "returnMismatch": "The items do not match this return.",
@@ -72,7 +75,7 @@
     "creditNotAllowed": "Only whoever records supplier bills can credit returned items.",
     "creditMissing": "This credit note does not match a credited settlement of this return.",
     "aboveCredit": "That is more than this supplier’s credit.",
-    "moneyNotRecorded": "This payment is saved only together with its money in Kas.",
+    "moneyNotRecorded": "This payment is saved only together with its money in Cash.",
     "receiptNotFound": "This delivery is not in this store.",
     "receiptVoided": "This delivery has already been voided.",
     "notAGudang": "This store is not a Gudang. Pick one of the business’s Gudangs.",
@@ -84,7 +87,11 @@
     "returnShippingPaid": "The shipping for this return is already recorded.",
     "consignmentMismatch": "The Titip jual details do not match. Try again.",
     "consignedItem": "Titip jual items are not ordered. Receive them from the supplier’s page.",
-    "notConsignedHere": "This item is not this supplier’s Titip jual."
+    "notConsignedHere": "This item is not this supplier’s Titip jual.",
+    "answerNotFound": "This return result is not in this store.",
+    "answerUndone": "This return result was already undone.",
+    "answerBackdated": "This device’s clock is behind. Check the clock and try again.",
+    "answerIsCredit": "This return result is a credit. Void the credit instead."
   },
   "stage": {
     "draft": "Draft",
@@ -96,6 +103,7 @@
     "cancelled": "Cancelled"
   },
   "message": {
+    "waiting": "Hello {supplier}, we are still waiting for these items:",
     "greeting": "Hello {supplier}, we would like to order:",
     "line": "{n}. {name}: {qty} pcs",
     "note": "Note: {note}",
@@ -135,7 +143,6 @@
     "created": "Created {date}",
     "ordered": "Ordered {date}",
     "fromAi": "Filled in by Tanya AI",
-    "overHint": "More came than ordered. Return it or add it to the bill.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} of {qty}",
     "receiptTitle": "Received: {count} items",
@@ -145,12 +152,23 @@
     "costLine": "{qty} × {price}",
     "costLineAverage": "{qty} pieces, {price} each on average",
     "costTotal": "Total cost of what arrived",
+    "costBill": "Change on bill {number}",
     "costUnpriced": "{count} items have no buy price yet",
     "returnOver": "Return the extra",
     "receiptVoidedTitle": "Receipt voided",
     "voidedBadge": "Voided",
     "voidReason": "Reason: {reason}",
-    "packQty": "{packs} {pack} ({qty} pcs)"
+    "packQty": "{packs} {pack} ({qty} pcs)",
+    "unordered": "Not ordered",
+    "receiptLineUnordered": "{name} × {qty} (not ordered)",
+    "returnUnordered": "Return goods",
+    "over": "More came than was ordered.",
+    "cameUnordered": "Something came that was never ordered.",
+    "overReturn": "Send it back to the supplier.",
+    "overReturnOrBill": "Send it back to the supplier or add it to a bill.",
+    "overBill": "Add it to a bill.",
+    "sentBack": "{qty} sent back",
+    "unorderedSentBack": "Not ordered, all sent back"
   },
   "cancel": {
     "title": "Cancel this order?",
@@ -188,6 +206,8 @@
     "ordered": "Ordered {qty}",
     "orderedSoFar": "Ordered {qty}, {received} arrived",
     "over": "{extra} more than ordered.",
+    "manyAsk": "{ordered} of {name} ordered, {count} arrived. Is that right? Press again to save.",
+    "manyAskMany": "{count} parts came at twice the order or more. Is that right? Press again to save.",
     "note": "Note",
     "nothing": "Enter how many parts arrived first.",
     "save": "Receive",
@@ -197,7 +217,7 @@
       "camera": "Supplier nota photo",
       "reading": "Reading the nota…",
       "readingHint": "The photo is sent when the device is online.",
-      "later": "The nota is not read yet because the device is offline. The photo is kept on the order.",
+      "later": "The photo has not finished sending, so the nota is not read yet. It is kept on the order.",
       "again": "Read again",
       "add": "Add a page",
       "budget": "This month’s AI limit is used up. Fill the counts and prices from the nota by hand.",
@@ -211,7 +231,7 @@
       "totalMatch": "Matches the lines",
       "totalOff": "Lines add up to {lines}, {diff} apart",
       "onRow": "Line {number} on the nota",
-      "noPart": "Not an ordered part",
+      "noPart": "Not received",
       "page": "P. {number}",
       "pageOf": "Page {number} of {pages}",
       "photoUnavailable": "Photo not available yet",
@@ -239,7 +259,7 @@
       "whySums": "Line sums do not add up",
       "whyOver": "More than ordered",
       "confirmRead": "Reading is right",
-      "confirmNone": "Not ordered, keep it out",
+      "confirmNone": "Not received",
       "confirmMissing": "Did not come",
       "totalLabel": "Nota total",
       "receivedLabel": "Received",
@@ -252,13 +272,43 @@
       "onPage": "See page {number}",
       "discount": "Nota discount {amount} not yet taken off prices",
       "shipping": "Shipping {amount} not yet in prices",
-      "outside": "{amount} not on ordered parts",
+      "outside": "{amount} is not received",
       "settled": "Checked",
       "undo": "Undo",
       "suggest": "Maybe: {name}",
-      "addShort": "Add"
+      "addShort": "Add",
+      "whyPack": "Enter the count and price per piece",
+      "whyPrices": "Lines priced apart, filled with the average",
+      "together": "Lines {rows} combined",
+      "togetherOn": "Already counted on line {number}",
+      "and": "{first} and {last}",
+      "whyRepeats": "May be the same page photographed twice",
+      "whyTyped": "The nota says {count} pcs",
+      "notReadMany": "{count} pages are not read yet. Their photos are kept on the order.",
+      "poor": "The photo is not clear. Take it again.",
+      "poorPages": "The photo of page {pages} is not clear. Take it again.",
+      "poorMany": "The photos of {count} pages are not clear. Take them again.",
+      "waiting": "Wait until the nota is read.",
+      "stopWaiting": "Go on without waiting",
+      "stopped": "The nota has not been read yet.",
+      "emptyPages": "Nothing could be read on page {pages}. Take it again.",
+      "emptyMany": "Nothing could be read on {count} pages. Take them again.",
+      "repeat": "Page {page} is the same as page {of}.",
+      "repeatMessage": "Page {page} is the same as page {of}, so its goods are counted twice.",
+      "repeatTitle": {
+        "receive": "Receive the goods anyway?",
+        "order": "Add to the order anyway?"
+      },
+      "repeatConfirm": {
+        "receive": "Receive anyway",
+        "order": "Add anyway"
+      }
     },
-    "complete": "Already in full: {names}"
+    "complete": "Already in full: {names}",
+    "add": "Add item",
+    "addNamed": "Add: {name}",
+    "addOther": "Add another item",
+    "addedTitle": "Other items that came along ({count})"
   },
   "supplier": {
     "pick": "Pick a supplier",
@@ -268,7 +318,7 @@
     "editTitle": "Edit supplier",
     "active": "Active",
     "archived": "Archived",
-    "empty": "No suppliers yet.",
+    "empty": "No active suppliers.",
     "noArchived": "No archived suppliers.",
     "showArchived": "Show archived suppliers",
     "showActive": "Show active suppliers",
@@ -285,7 +335,13 @@
     "warranty": "Warranty length (days)",
     "warrantyNone": "None",
     "warrantyDays": "{count}-day warranty",
-    "warrantyTooLong": "At most {max} days."
+    "warrantyTooLong": "At most {max} days.",
+    "still": {
+      "bills": "Bills of {amount} are unpaid.",
+      "consignment": "Consignment of {amount} is unpaid.",
+      "goods": "{count} consignment pieces are still in this store.",
+      "returns": "{count} returns are still with the supplier."
+    }
   },
   "done": {
     "placed": "Order placed. Send it to the supplier on WhatsApp.",
@@ -314,7 +370,6 @@
     "close": "Close order",
     "copied": "Message copied. Paste it into the supplier’s chat.",
     "copyFailed": "The message couldn’t be copied.",
-    "emptyHint": "Orders to suppliers show up here.",
     "currency": "Rp",
     "searchHint": "Search supplier or number",
     "filter": {
@@ -334,6 +389,8 @@
     "discardMessage": "The price you typed will be lost."
   },
   "bill": {
+    "billedRest": "This order already has a bill. Only items not billed yet are listed below.",
+    "billedAll": "Every item on this order is already on another bill.",
     "tab": "Bills",
     "listEmpty": "No supplier bills yet.",
     "new": "Record bill",
@@ -381,7 +438,8 @@
     "statusVoid": "Voided",
     "voidTitle": "Void this bill?",
     "voidAction": "Void bill",
-    "voidHint": "A voided bill stays in the history but no longer counts.",
+    "voidHint": "The bill no longer counts.",
+    "voidHintPaid": "{amount} becomes supplier credit.",
     "voidReason": "Reason",
     "voidConfirm": "Void bill",
     "voidReasonFirst": "Write the reason first.",
@@ -422,7 +480,7 @@
     "fromCredit": "From supplier credit",
     "givenBack": "Money back from the supplier",
     "credit": "Supplier credit of {amount} goes to the next bill.",
-    "listEmptyUnpaid": "Every bill is paid.",
+    "listEmptyUnpaid": "Every supplier bill is paid.",
     "listEmptyOverdue": "No bill is overdue.",
     "statusLate": "Overdue",
     "statusOpen": "Unpaid",
@@ -432,7 +490,9 @@
     "packPrice": "Price per {pack}",
     "packPieces": "{qty} {pack} = {pieces} pieces",
     "linePacked": "{qty} {pack} × {price} · {pieces} pieces",
-    "packQty": "Number of {pack}"
+    "packQty": "Number of {pack}",
+    "see": "See the bill",
+    "notaTaken": "This nota is already recorded in bill {number}."
   },
   "pay": {
     "title": "Pay supplier",
@@ -443,7 +503,9 @@
     "owner": "Owner’s own money",
     "reference": "Transfer reference",
     "amountFirst": "Enter the amount paid first.",
-    "aboveDrawer": "{drawer} holds only {amount}.",
+    "drawerShort": "Not enough cash in the drawer.",
+    "aboveOnlyDrawer": "{drawer} holds only {amount}. Pay a smaller amount first.",
+    "aboveDrawer": "{drawer} holds only {amount}. Choose another source or a smaller amount.",
     "aboveBalance": "More than is left to pay. The rest becomes supplier credit.",
     "payments": "Payments",
     "line": "{date} · {source}",
@@ -451,10 +513,16 @@
     "void": "Cancel",
     "voidLabel": "Cancel payment of {amount}, {date}",
     "voidTitle": "Cancel this payment?",
-    "voidHint": "The bill is owed this amount again, and the money goes back to {source}.",
-    "voidHintOwner": "The bill is owed this amount again, and the money goes back to the owner.",
     "voidConfirm": "Cancel payment",
-    "balanceHint": "Left on the bill: {amount}"
+    "balanceHint": "Left on the bill: {amount}",
+    "voidOwed": "The bill is owed this amount again.",
+    "voidConsignment": "This amount is owed for consignment again.",
+    "voidCredit": "The supplier credit goes down by this amount.",
+    "voidBack": "The money goes back to {source}.",
+    "voidBackOwner": "The money goes back to the owner.",
+    "aboveTitle": "Pay more than is owed?",
+    "aboveMessage": "{owed} is owed. The extra {more} is kept for the next payment.",
+    "aboveKeep": "Change the amount"
   },
   "refund": {
     "title": "Receive money from supplier",
@@ -464,8 +532,10 @@
     "into": "Into",
     "save": "Receive {amount}",
     "amountFirst": "Enter the amount received first.",
+    "noAccount": "This store has no account to receive this money yet.",
     "aboveCredit": "At most {amount}, this supplier’s credit.",
-    "hint": "The supplier’s credit goes down by this amount."
+    "hint": "The supplier’s credit goes down by this amount.",
+    "received": "Money received from the supplier"
   },
   "view": {
     "orders": "Orders",
@@ -490,7 +560,8 @@
       "replaced": "Replaced {qty}",
       "refused": "Refused {qty}",
       "credited": "Credited {qty}",
-      "open": "{qty} still with the supplier"
+      "open": "{qty} still with the supplier",
+      "unbilled": "Not billed {qty}"
     },
     "place": {
       "stock": "Stock",
@@ -499,18 +570,20 @@
     "outcome": {
       "replaced": "Replaced",
       "refused": "Refused",
-      "credited": "Credited"
+      "credited": "Credited",
+      "unbilled": "Not billed"
     },
     "history": "Outcomes",
     "historyTitle": "{outcome}: {count} pcs",
     "creditLine": "Credit {amount}",
     "creditBill": "Lowers {bill}",
-    "creditHeld": "Held as supplier credit",
+    "creditHeld": "Added to supplier credit",
     "settleAction": "Record outcome",
     "done": {
       "sent": "Return sent. Stock is lowered.",
       "settled": "Outcome recorded.",
-      "creditVoided": "Credit voided."
+      "creditVoided": "Credit voided.",
+      "undone": "Return result undone."
     },
     "form": {
       "title": "New return",
@@ -542,10 +615,10 @@
       "refusedHint": "The items go back into stock.",
       "refusedRusakHint": "The items go back to Damaged.",
       "refusedBothHint": "The items go back where they came from, Stock or Damaged.",
-      "creditedHint": "The credit lowers a bill, or is held for the next one.",
+      "creditedHint": "For items already on a bill. The credit pays the supplier’s unpaid bills. What is left is kept for the next one.",
       "amount": "Credit amount",
       "against": "Credit goes to",
-      "held": "Hold as supplier credit",
+      "held": "Add to supplier credit",
       "billOwed": "{bill} · {amount} left",
       "reference": "Credit note no.",
       "note": "Note",
@@ -553,21 +626,31 @@
       "pickOutcome": "Pick the outcome first.",
       "nothing": "Fill in a quantity first.",
       "tooMany": "That is more than is still with the supplier.",
-      "needAmount": "Fill in the credit amount first."
+      "needAmount": "Fill in the credit amount first.",
+      "unbilledHint": "The supplier has the parts and no bill counts them, so there is nothing to pay."
     },
     "pickPart": "Pick an item",
     "pickOne": "Pick a return to see it.",
     "overReason": "Over order {order}",
+    "unorderedReason": "Not on order {order}",
     "voidCredit": "Void credit",
     "voidCreditTitle": "Void credit",
     "voidCreditHint": "The return result is voided too and the items count as at the supplier again. Record it again with the right credit.",
     "creditVoided": "Credit voided",
     "creditRecorded": "Recorded by {name}, {date}",
-    "creditVoidedBy": "Voided by {name}, {date}"
+    "creditVoidedBy": "Voided by {name}, {date}",
+    "undo": "Undo return result",
+    "undoReplaced": "The replacement leaves stock and the return waits for the supplier’s answer again.",
+    "undoRefused": "The items leave the store and the return waits for the supplier’s answer again.",
+    "undoBlocked": "These items already left, or a count since found fewer, so this return result cannot be undone. Correct the stock if its count is wrong.",
+    "undone": "{outcome}, undone",
+    "undoUnbilled": "The return waits for the supplier again."
   },
   "receiptVoid": {
+    "pick": "Pick the delivery to void",
     "choice": "{when} · {count} items",
     "which": "Choose a delivery",
+    "blocked": "Some of these items already left, or a count since found fewer, so the delivery cannot be cancelled. For what is still here, return it to the supplier or correct its stock.",
     "pickFirst": "Choose a delivery first.",
     "title": "Void receipt",
     "hint": "Stock goes down by {count} items and the order waits for them again.",
@@ -598,7 +681,7 @@
     "returned": "Sent back",
     "paid": "Paid",
     "unpriced": "{count, plural, one {# item has} other {# items have}} no shipping price yet. The owner sets it at the Gudang.",
-    "unpricedLine": "{count, plural, one {# item} other {# items}} without a price yet",
+    "unpricedLine": "{count, plural, one {# piece} other {# pieces}} without a price yet",
     "sentBackLine": "Sent back {date}",
     "arrivedLine": "Received {date}",
     "pay": "Pay the Gudang",
@@ -610,31 +693,39 @@
     "voidHintOwner": "The Gudang bill goes up by this amount again, and the money goes back to the owner."
   },
   "restock": {
+    "allLeft": "Every item was left out.",
+    "pickFirst": "Choose a supplier for the items below.",
+    "saveNone": "Create draft order",
+    "usualStore": "Usually requested from {name}. Choose a supplier to order it.",
+    "leave": "Leave out",
+    "takeBack": "Put back",
+    "left": "Not included",
+    "changeSupplier": "Change supplier",
     "action": "Make orders from To order",
     "button": "To order",
     "title": "To order",
-    "lead": "For servisan waiting and stock until the next order, less what is already ordered or asked for. Drafts are not sent to suppliers yet; quantities can be changed on the drafts.",
+    "lead": "For repairs waiting and stock until the next order, less what is already ordered or asked for. Drafts are not sent to suppliers yet; quantities can be changed on the drafts.",
     "line": "{count} pcs",
     "stock": "{count} in stock",
     "coming": "{count} already ordered or asked for",
     "none": "Nothing needs ordering.",
     "unknown": "No source yet",
-    "unknownHint": "Not included. Add these to an order yourself.",
+    "unknownHint": "Choose a supplier to include it.",
     "save": "Make {count} order drafts",
     "footer": "Nothing goes to suppliers yet. Quantities can be changed on the drafts.",
     "done": "{count} order drafts made.",
-    "leadShort": "For servisan waiting and stock until the next order, less what is already ordered.",
+    "leadShort": "For repairs waiting and stock until the next order, less what is already ordered.",
     "toDraft": "Goes onto draft {number}",
-    "otherDrafts": "{count} more drafts to this supplier in Belanja",
+    "otherDrafts": "{count} more drafts to this supplier in Purchasing",
     "saveInto": "Save to {count} draft orders",
     "saveOne": "Add to the order draft",
     "doneInto": "{count} draft orders saved.",
     "archivedRemoved": "{count} archived items were taken off the drafts.",
-    "saveBoth": "Make orders and requests",
+    "saveBoth": "Create orders",
     "saveAsks": "Send {count} stock requests",
     "asked": "{count} stock requests sent.",
     "askHint": "Sent now as a stock request.",
-    "idle": "Has not moved at {name} for over {days} days.",
+    "idle": "At {name}, not used for more than {days} days.",
     "fromStore": "Ask {name} for {count}",
     "fromSupplier": "Order {count} from {name}",
     "notAsked": "Do not ask {name}",
@@ -649,10 +740,11 @@
     "overdue": "{count} bills are overdue.",
     "orders": "Open orders",
     "returns": "Open returns",
-    "more": "{count} more in Belanja.",
+    "more": "{count} more in Purchasing.",
     "newOrder": "Order parts",
     "payOverdue": "Pay bill",
     "nothing": "No open orders, bills or returns.",
+    "nothingNoBills": "No order or return is open.",
     "notFound": "Supplier not found.",
     "credit": "Credit with supplier",
     "take": "Take back"
@@ -667,7 +759,7 @@
     "emptyHint": "Parts that came faulty from a supplier show here.",
     "pieces": "{count} pcs",
     "unknownSupplier": "Supplier not known",
-    "unknownHint": "Pick the supplier when making the return.",
+    "unknownHint": "Choose a supplier to include it.",
     "send": "Make return",
     "all": "See all",
     "lateAll": "The supplier’s warranty has passed.",
@@ -726,7 +818,7 @@
     "needSomething": "Fill in the courier, tracking number or a photo.",
     "kasReason": "Shipping for return {number}",
     "paidFrom": "Paid from the drawer",
-    "aboveLimit": "Above today’s drawer limit. Record this shipping in Kas.",
+    "aboveLimit": "Above today’s drawer limit. Record this shipping in Cash.",
     "mainDrawer": "Main drawer"
   },
   "attention": {
@@ -745,7 +837,7 @@
     "page": "Page {number}",
     "removePage": "Remove page {number}",
     "budget": "This month’s AI limit is used up. Fill the order in by hand.",
-    "later": "The nota is not read yet because the device is offline.",
+    "later": "The photo has not finished sending, so the nota is not read yet.",
     "unavailable": "AI is not available right now. Try again later or fill the order in by hand.",
     "lines": "Items on the nota",
     "supplier": "Supplier on the nota: {name}",
@@ -760,7 +852,10 @@
     "kept": "Nota photo: {count} pages",
     "place": "Order and receive items",
     "skipped": "{count} nota lines are not ordered.",
-    "lineQty": "On the nota: {text} · {qty} pcs"
+    "lineQty": "On the nota: {text} · {qty} pcs",
+    "removeTitle": "Remove page {number}?",
+    "removeMessage": "The goods read from this page and what you checked go too.",
+    "whyPack": "Counted by the dozen or box. Enter the pieces on the order"
   },
   "consignment": {
     "title": "Titip jual",
@@ -769,6 +864,8 @@
     "stock": "Stock {count}",
     "rusak": "Rusak {count}",
     "sold": "Sold {count}",
+    "lost": "Missing {count}",
+    "soldLost": "Sold {count}, missing {lost}",
     "payoutEach": "Payout {amount}",
     "receive": "Receive consignment",
     "takeBack": "Take back",
@@ -812,6 +909,9 @@
       "item": "{n}. {name}",
       "received": "Left with us {qty}",
       "sold": "Sold {qty} x {price} = {amount}",
+      "lost": "Missing {qty} x {price} = {amount}",
+      "lostMixed": "Missing {qty} = {amount}",
+      "soldLost": "Sold {qty}, missing {lost} = {amount}",
       "soldMixed": "Sold {qty} = {amount}",
       "soldNone": "None sold yet",
       "takenBack": "Taken back {qty}",
@@ -823,21 +923,26 @@
       "period": "Sold in total: {amount}",
       "before": "Left from before: {amount}",
       "ahead": "Paid ahead: {amount}",
-      "settled": "Paid in full."
+      "settled": "Paid in full.",
+      "returned": "Returned by customers: {amount}",
+      "cameBack": "Returned by customers {qty} = {amount}"
     },
     "itemCount": "{count} items",
     "ahead": "Paid ahead",
     "settled": "Paid in full",
     "neverPaid": "Never paid yet.",
-    "dateField": "From"
+    "dateField": "From",
+    "cameBack": "Returned by customers {count}",
+    "debt": "Consignment {supplier}",
+    "openDebt": "Consignment {supplier}, {amount} unpaid. Open supplier"
   },
   "aiDraft": {
     "title": "Supplier order · not placed yet",
     "savedTitle": "Order {number}",
     "noSupplier": "No supplier picked yet",
     "line": "{qty} × {name}",
-    "unmatched": "Not ordered, not on the parts list yet:",
-    "finish": "Add in Belanja",
+    "unmatched": "Not ordered, unclear which part:",
+    "finish": "Add in Purchasing",
     "placed": "Recorded",
     "kept": "Kept as a draft",
     "cancelled": "Cancelled",
@@ -855,5 +960,10 @@
     "itemTimes": "Often faulty: {faulty} times in {days} days",
     "supplier": "Its parts are often faulty: {faulty} of {used} in {days} days",
     "supplierTimes": "Its parts are often faulty: {faulty} times in {days} days"
+  },
+  "refused": {
+    "order": "Order {number}",
+    "bill": "Bill {number}",
+    "return": "Return {number}"
   }
 }

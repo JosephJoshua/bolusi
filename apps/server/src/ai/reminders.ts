@@ -3,7 +3,6 @@
 // sends, so it is what they were shown.
 import type { TenantDb } from '@bolusi/db-server';
 import {
-  AiDraft,
   nextReminderAt,
   Reminder,
   REMINDERS_MAX,
@@ -14,6 +13,7 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 
 import { ApiError } from '../errors.js';
+import { readDrafts } from './conversations.js';
 import { uuidv7 } from '../uuidv7.js';
 
 import { AskTrace, type Unattended } from './trace.js';
@@ -93,11 +93,9 @@ async function draftOf(
     .where('t.id', '=', turnId)
     .where('c.userId', '=', userId)
     .executeTakeFirst();
-  const drafts = z.array(AiDraft).safeParse(row?.drafts);
-  const draft = (drafts.success ? drafts.data : []).find(
-    (one) => one.kind === 'assistant.reminder',
-  );
-  if (draft === undefined) return null;
+  const { drafts, dropped } = readDrafts(row?.drafts);
+  const draft = drafts.find((one) => one.kind === 'assistant.reminder');
+  if (draft === undefined || dropped) return null;
   const trace = AskTrace.safeParse(row?.trace);
   return {
     draft,

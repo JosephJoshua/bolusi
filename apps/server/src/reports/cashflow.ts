@@ -25,6 +25,7 @@ const FLOWS = [
   'flow.gudang',
   'flow.equipment',
   'flow.loans',
+  'flow.tax',
   'flow.cash',
   'flow.started',
   'flow.other',
@@ -40,6 +41,8 @@ const FLOW_OF_ACCOUNT: Readonly<Record<string, Flow>> = {
   [SYSTEM_ACCOUNT.ownerCapital]: 'flow.ownerIn',
   [SYSTEM_ACCOUNT.ownerDraw]: 'flow.ownerOut',
   [SYSTEM_ACCOUNT.expense]: 'flow.costs',
+  // Rent paid months ahead left the drawer or bank once.
+  [SYSTEM_ACCOUNT.prepaidCosts]: 'flow.costs',
   [SYSTEM_ACCOUNT.bankFees]: 'flow.costs',
   [SYSTEM_ACCOUNT.salaries]: 'flow.salaries',
   [SYSTEM_ACCOUNT.staffAdvances]: 'flow.advances',
@@ -50,6 +53,7 @@ const FLOW_OF_ACCOUNT: Readonly<Record<string, Flow>> = {
   [SYSTEM_ACCOUNT.equipment]: 'flow.equipment',
   [SYSTEM_ACCOUNT.loanPayable]: 'flow.loans',
   [SYSTEM_ACCOUNT.interest]: 'flow.loans',
+  [SYSTEM_ACCOUNT.incomeTax]: 'flow.tax',
   // A bank account's balance when Bolusi started, entered later: money already there.
   [SYSTEM_ACCOUNT.openingBalance]: 'flow.started',
 };
@@ -77,8 +81,11 @@ export interface DayFlow {
   readonly day: string;
   readonly flow: Flow;
   readonly amount: number;
-  /** Paid for a Biaya rutin, so known ahead rather than usual. */
-  readonly recurring: boolean;
+  /**
+   * Paid for a Biaya rutin or several months at once, a loan's monthly instalment or an outside technician's repair, so known ahead rather than usual. A
+   * repair another of these stores did is neither: what one paid, the other took in.
+   */
+  readonly known: boolean;
 }
 
 /** Every flow of the stores' money over the days, by store day. */
@@ -116,9 +123,17 @@ export async function dayFlows(
     .select([
       'm.day',
       'c.other',
-      sql<boolean>`EXISTS (SELECT 1 FROM money_recurring_settled s WHERE s.entry_id = m.entry_id)`.as(
-        'recurring',
-      ),
+      sql<boolean>`EXISTS (SELECT 1 FROM money_recurring_settled s WHERE s.entry_id = m.entry_id)
+        OR EXISTS (SELECT 1 FROM money_entries e WHERE e.id = m.entry_id AND e.cost_months > 1)
+        OR EXISTS (
+          SELECT 1 FROM money_owner_entries p JOIN money_owner_entries l ON l.id = p.loan_id
+          WHERE p.id = m.entry_id AND l.due_day IS NOT NULL)
+        OR EXISTS (
+          SELECT 1 FROM money_entries e
+            JOIN repair_outside_jobs j ON j.id = e.related_entry_id
+            LEFT JOIN repair_store_jobs s ON s.id = j.store_job_id
+          WHERE e.id = m.entry_id AND e.kind = 'cash_moved'
+            AND (s.to_store_id IS NULL OR s.to_store_id <> ALL(${[...ids]}::uuid[])))`.as('known'),
       sql<string>`SUM(m.amount)`.as('amount'),
     ])
     .groupBy(['m.day', 'c.other', sql`3`])
@@ -130,7 +145,53 @@ export async function dayFlows(
     // left is always the money Neraca holds.
     flow: (row.other === null ? undefined : FLOW_OF_ACCOUNT[row.other]) ?? 'flow.other',
     amount: Number(row.amount),
-    recurring: row.recurring,
+    known: row.known,
+  }));
+}
+
+/**
+ * What these stores paid a Gudang among them over the days (below zero). No Gudang keeps a drawer, so
+ * read as one business it went to the owner, as neraca saldo has it (accountant.ts).
+ */
+async function paidWithin(db: TenantDb, ids: readonly string[], period: Period): Promise<number> {
+  const row = await db
+    .selectFrom(ledgerLines(db))
+    .innerJoin('purchasingGudangPayments as p', 'p.id', 'l.entryId')
+    .select(sql<string>`COALESCE(SUM(l.debit - l.credit), 0)`.as('paid'))
+    .where('l.storeId', 'in', [...ids])
+    .where('p.gudangId', 'in', [...ids])
+    .where(isMoney)
+    .where('l.at', '>=', String(period.fromMs))
+    .where('l.at', '<', String(period.beforeMs))
+    .executeTakeFirst();
+  return Number(row?.paid ?? 0);
+}
+
+/**
+ * Cash said to be handed to the owner that never reached them, once it became a kasbon or a loss
+ * (money `settledFrom`): no drawer moves again, but what left it was for that, not for the owner.
+ */
+async function neverReachedOwner(
+  db: TenantDb,
+  ids: readonly string[],
+  period: Period,
+): Promise<{ readonly flow: Flow; readonly amount: number }[]> {
+  const owner = SYSTEM_ACCOUNT.ownerDraw;
+  const rows = await db
+    .selectFrom(ledgerLines(db))
+    .select([
+      sql<string>`SUM(credit - debit) FILTER (WHERE account = ${owner})`.as('amount'),
+      sql<string>`MIN(account) FILTER (WHERE account <> ${owner})`.as('other'),
+    ])
+    .where('storeId', 'in', [...ids])
+    .where('at', '>=', String(period.fromMs))
+    .where('at', '<', String(period.beforeMs))
+    .groupBy('entryId')
+    .having(sql<boolean>`BOOL_OR(account = ${owner}) AND NOT BOOL_OR${isMoney}`)
+    .execute();
+  return rows.map((row) => ({
+    flow: FLOW_OF_ACCOUNT[row.other] ?? 'flow.other',
+    amount: Number(row.amount),
   }));
 }
 
@@ -138,6 +199,13 @@ async function flowsIn(db: TenantDb, ids: readonly string[], period: Period) {
   const flows = new Map<ReportTerm, number>(FLOWS.map((flow) => [flow, 0]));
   for (const { flow, amount } of await dayFlows(db, ids, period)) {
     flows.set(flow, flows.get(flow)! + amount);
+  }
+  const drawn = await paidWithin(db, ids, period);
+  flows.set('flow.gudang', flows.get('flow.gudang')! - drawn);
+  flows.set('flow.ownerOut', flows.get('flow.ownerOut')! + drawn);
+  for (const { flow, amount } of await neverReachedOwner(db, ids, period)) {
+    flows.set('flow.ownerOut', flows.get('flow.ownerOut')! + amount);
+    flows.set(flow, flows.get(flow)! - amount);
   }
   return flows;
 }

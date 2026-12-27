@@ -1,5 +1,5 @@
 // Beranda's cards: each figure said against the period before, in words, with its chart.
-import { AI_REST_ROW_KEY } from '@bolusi/schemas';
+import { AI_REST_ROW_KEY, type MeasureRes, type OverviewCard } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import { demoOverview } from './demo-overview.js';
@@ -10,10 +10,64 @@ test('today is said against the same weekday last week, in words', () => {
   const payments = model.cards.find((card) => card.id === 'payments')!;
   // The same name as the measure, so a chart kept from Tanya AI reads as the same figure.
   expect(payments.figure.title).toBe('Pembayaran masuk');
-  expect(payments.comparison).toMatch(/^Rp [\d.]+ lebih (banyak|sedikit) dari Senin\u00a0lalu$/);
+  expect(payments.comparison).toBe('Senin\u00a0lalu, sehari penuh: Rp\u00a0610.000');
   // Today alone splits by store: no day chart, so no legend.
   expect(payments.figure.days).toBeNull();
   expect(payments.legend).toBeNull();
+});
+
+/** The demo's cards with some of their figures replaced. */
+function cardsWith(
+  period: 'today' | 'week' | 'month',
+  change: (card: OverviewCard) => Partial<Record<'current' | 'previous', number>>,
+) {
+  const res = demoOverview(period, null);
+  const as = (result: MeasureRes, total: number | undefined): MeasureRes =>
+    total === undefined ? result : { ...result, total, rows: total === 0 ? [] : result.rows };
+  return overviewModel(
+    {
+      ...res,
+      cards: res.cards.map((card) => {
+        const { current, previous } = change(card);
+        return {
+          ...card,
+          current: as(card.current, current),
+          previous: card.previous === null ? null : as(card.previous, previous),
+        };
+      }),
+    },
+    period,
+  );
+}
+
+test('a day still running names the whole day behind it, never "lebih sedikit"', () => {
+  const comparisonOf = (period: 'today' | 'week', id: string, current: number, previous: number) =>
+    cardsWith(period, (card) => (card.id === id ? { current, previous } : {})).cards.find(
+      (card) => card.id === id,
+    )!.comparison;
+  expect(comparisonOf('today', 'payments', 0, 2_670_000)).toBe(
+    'Senin\u00a0lalu, sehari penuh: Rp\u00a02.670.000',
+  );
+  expect(comparisonOf('today', 'received', 2, 7)).toBe('Senin\u00a0lalu, sehari penuh: 7 servisan');
+  // Ahead of a whole day already, or the same as it, is true at any hour.
+  expect(comparisonOf('today', 'payments', 3_000_000, 2_670_000)).toBe(
+    'Rp\u00a0330.000 lebih banyak dari Senin\u00a0lalu',
+  );
+  // The demo's today is a Monday, so its week is that one running day.
+  expect(comparisonOf('week', 'payments', 0, 2_670_000)).toBe(
+    'Senin\u00a0lalu, sehari penuh: Rp\u00a02.670.000',
+  );
+});
+
+test('nothing is compared with days before the business had any record', () => {
+  const before = cardsWith('month', () => ({ previous: 0 }));
+  expect(before.cards.map((card) => card.comparison)).toStrictEqual(before.cards.map(() => null));
+  const payments = before.cards.find((card) => card.id === 'payments')!;
+  expect(payments.legend).toBeNull();
+  expect(payments.figure.days!.points.every((point) => point.compare === null)).toBe(true);
+  // One figure that was nothing among others that were not is still a comparison.
+  const some = cardsWith('today', (card) => (card.id === 'costs' ? { previous: 0 } : {}));
+  expect(some.cards.find((card) => card.id === 'costs')!.comparison).toMatch(/lebih banyak dari/);
 });
 
 test('a month is drawn day by day with last month in grey beside each day', () => {
@@ -39,6 +93,21 @@ test('a card says its second figure, and an overdue debt as a warning', () => {
   });
   // What stood at the end of today is not compared.
   expect(model.cards.find((card) => card.id === 'cash')!.comparison).toBeNull();
+});
+
+test('money given back is said under Pembayaran masuk, and not at all when none was', () => {
+  const asideOf = (period: 'today' | 'month', store: string) => {
+    const { stores } = overviewModel(demoOverview(period, null), period);
+    const storeId = stores.find(({ name }) => name === store)!.id;
+    return overviewModel(demoOverview(period, storeId), period).cards.find(
+      (card) => card.id === 'payments',
+    )!.aside;
+  };
+  expect(asideOf('month', 'Toko Sorong Kota')).toStrictEqual({
+    text: 'Rp\u00a0150.000 dikembalikan ke pelanggan',
+    warning: false,
+  });
+  expect(asideOf('today', 'Toko Sorong Kota')).toBeNull();
 });
 
 test("this device's store opens its lists, another store only its Kas", () => {
@@ -94,6 +163,17 @@ test("this device's store opens its lists, another store only its Kas", () => {
   expect(every.cards.every((card) => card.store === null)).toBe(true);
 });
 
+test('money of a week or a month opens Riwayat, where past days are, not today', () => {
+  const store = overviewModel(demoOverview('week', null), 'week').stores.find(
+    (one) => one.name === 'Toko Sorong Kota',
+  )!;
+  for (const period of ['week', 'month'] as const) {
+    const { cards } = overviewModel(demoOverview(period, store.id), period);
+    const places = Object.fromEntries(cards.map((card) => [card.id, card.place]));
+    expect(places).toMatchObject({ payments: 'history', costs: 'history', cash: 'kas' });
+  }
+});
+
 test("at the Gudang, what the stores owe it opens nothing: it is no bill of the Gudang's", () => {
   const every = demoOverview('today', null);
   const sentani = overviewModel(every, 'today').stores.find((s) => s.name === 'Toko Sorong Kota')!;
@@ -126,7 +206,7 @@ test('Untung rugi reads as a result for the month, beside the whole of last mont
   expect(profit.figure.totalDanger).toBe(false);
   expect(profit.figure.rows.map((row) => row.danger)).toStrictEqual([false, true]);
   expect(profit.aside).toStrictEqual({
-    text: 'Laba belum lengkap: 2 barang belum ada harga beli',
+    text: 'Laba belum lengkap: 2 barang belum ada harga belinya',
     warning: true,
   });
   // Every store together: the parts are named, and this device's store is the one to choose.
@@ -183,7 +263,7 @@ test('Untung rugi names the first few unpriced parts and counts the rest, a fold
   expect(
     overviewModel({ ...every, deviceStoreId: null }, 'month').cards.find((c) => c.id === 'profit')!
       .unpriced?.note,
-  ).toBe('Sparepart: LCD iPhone 11, Baterai Samsung A55, Konektor cas Type-C dan 2 lagi.');
+  ).toBe('Sparepart: LCD iPhone 11, Baterai Samsung A55, Konektor cas Type-C dan 2 lainnya.');
   // Another store's parts are named only: its own devices price them.
   const abepura = overviewModel(
     demoOverview('month', '01920000-0000-7000-8000-00000000d002'),
@@ -208,7 +288,7 @@ test('unpriced parts counted only in another store name that store, not this dev
   expect(profit.unpriced?.note).toBe(
     'Harga beli LCD iPhone 11 dan Konektor cas Type-C diisi dari perangkat Toko Abepura.',
   );
-  // Counted here too: choosing this device's store opens them.
+  // Counted in both: each is named, since which part waits in which store is not told.
   const here = {
     ...res,
     cards: res.cards.map((card) =>
@@ -217,5 +297,16 @@ test('unpriced parts counted only in another store name that store, not this dev
   };
   expect(
     overviewModel(here, 'month').cards.find((card) => card.id === 'profit')!.unpriced?.note,
+  ).toBe(
+    'Harga beli LCD iPhone 11 dan Konektor cas Type-C diisi dari perangkat Toko Abepura dan Toko Sorong Kota.',
+  );
+  const own = {
+    ...res,
+    cards: res.cards.map((card) =>
+      card.id === 'profit' ? { ...card, asideStoreIds: [res.deviceStoreId!] } : card,
+    ),
+  };
+  expect(
+    overviewModel(own, 'month').cards.find((card) => card.id === 'profit')!.unpriced?.note,
   ).toBe('Pilih Toko Sorong Kota untuk mengisi harga beli LCD iPhone 11 dan Konektor cas Type-C.');
 });

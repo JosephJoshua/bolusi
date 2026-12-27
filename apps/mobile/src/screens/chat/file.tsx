@@ -1,130 +1,122 @@
 /**
- * A document (a PDF) in a conversation, drawn as a voice note and a video are: one round button,
- * the file's name and its size. Pressing the button fetches it, checks it and hands it to what the
- * phone opens a PDF with.
+ * A document in a conversation: a card with an icon and a name for its kind, the file's name and its
+ * size, pressed to open it, and under it "Simpan" and "Bagikan". Each press fetches the file and
+ * checks it first.
  */
 import { fileSize } from '@bolusi/device/models/chat/words';
 import { t } from '@bolusi/i18n';
-import { useStaffChatFile, type StaffChatFiles } from '@bolusi/modules/screen-kit';
-import type { ChatDocument } from '@bolusi/schemas';
-import { Icon, Text, border, color, radius, size, space, touch, type } from '@bolusi/ui';
+import {
+  documentKindName,
+  useStaffChatHand,
+  type StaffChatHandoff,
+} from '@bolusi/modules/screen-kit';
+import { documentKind, type ChatDocument } from '@bolusi/schemas';
+import { Icon, Text, border, color, radius, size, space, type, type IconName } from '@bolusi/ui';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { ChatHandRow } from './hand.js';
 import { CHAT_VOICE_WIDTH } from './voice.js';
 
-function Words({
-  file,
-  trouble,
-  testID,
-}: {
-  readonly file: ChatDocument;
-  readonly trouble?: string | undefined;
-  readonly testID: string;
-}): React.JSX.Element {
-  return (
-    <View style={styles.words}>
-      <Text style={styles.name}>{file.name}</Text>
-      {trouble === undefined ? (
-        <Text style={styles.size}>
-          {t('auth.chat.file.kind')} · {fileSize(file.sizeBytes)}
-        </Text>
-      ) : (
-        <Text style={styles.trouble} testID={`${testID}-trouble`}>
-          {trouble}
-        </Text>
-      )}
-    </View>
-  );
-}
+/** A document is pictured by its kind. */
+export const DOCUMENT_ICON: Record<ReturnType<typeof documentKind>, IconName> = {
+  pdf: 'document',
+  sheet: 'sheetFile',
+  words: 'wordFile',
+  slides: 'slideFile',
+  text: 'document',
+};
 
-/** The document staged above the field: it only stands for the file. */
+/** What stands for the file: staged above the field, and in its bubble's card. */
 export function ChatStagedFile({
   file,
+  busy = false,
   testID,
 }: {
   readonly file: ChatDocument;
+  /** It is on its way to be opened. */
+  readonly busy?: boolean;
   readonly testID: string;
 }): React.JSX.Element {
   return (
-    <View style={[styles.row, styles.staged]} testID={testID}>
+    <View style={styles.row} testID={testID}>
       <View style={styles.tile}>
-        <Icon name="document" size={size.iconInline} color={color.primary} />
+        {busy ? (
+          <ActivityIndicator color={color.primary} />
+        ) : (
+          <Icon
+            name={DOCUMENT_ICON[documentKind(file.mime)]}
+            size={size.iconInline}
+            color={color.primary}
+          />
+        )}
       </View>
-      <Words file={file} testID={testID} />
+      <View style={styles.words}>
+        <Text style={styles.name}>{file.name}</Text>
+        <Text style={styles.size}>
+          {documentKindName(file.mime)} · {fileSize(file.sizeBytes)}
+        </Text>
+      </View>
     </View>
   );
 }
 
 export function ChatFileRow({
   file,
-  open,
+  handoff,
   onLongPress,
   testID,
 }: {
   readonly file: ChatDocument;
-  readonly open: StaffChatFiles['open'];
+  readonly handoff: StaffChatHandoff;
   readonly onLongPress?: (() => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
-  const opener = useStaffChatFile(open, file);
+  const hand = useStaffChatHand(handoff, file);
   return (
-    <View style={styles.row} testID={testID}>
+    <View style={styles.sent} testID={testID}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t('auth.chat.file.open')}
-        accessibilityState={{ busy: opener.stage === 'opening' }}
-        onPress={opener.press}
+        accessibilityLabel={`${t('auth.chat.media.open')} ${file.name}`}
+        accessibilityState={{ busy: hand.busy === 'open' }}
+        onPress={() => hand.press('open')}
         onLongPress={onLongPress}
-        style={({ pressed }) => [styles.button, pressed ? styles.pressed : null]}
+        style={({ pressed }) => [styles.card, pressed ? styles.pressed : null]}
         testID={`${testID}-open`}
       >
-        {opener.stage === 'opening' ? (
-          <ActivityIndicator color={color.primary} />
-        ) : (
-          <Icon name="openFile" size={size.iconInline} color={color.primary} />
-        )}
+        <ChatStagedFile file={file} busy={hand.busy === 'open'} testID={`${testID}-about`} />
+        <Icon name="chevron" size={size.iconInline} color={color.primary} />
       </Pressable>
-      <Words
-        file={file}
-        trouble={
-          opener.stage === 'unavailable'
-            ? t('auth.chat.file.unavailable')
-            : opener.stage === 'failed'
-              ? t('auth.chat.file.failed')
-              : undefined
-        }
-        testID={testID}
-      />
+      <ChatHandRow hand={hand} onLongPress={onLongPress} testID={testID} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { minWidth: CHAT_VOICE_WIDTH, flexDirection: 'row', alignItems: 'center', gap: space.md },
-  button: {
-    width: touch.min,
-    height: touch.min,
-    borderRadius: radius.full,
-    backgroundColor: color.surface,
-    borderWidth: border.hairline,
-    borderColor: color.textMuted,
+  // Room for a name such as "Desember.xlsx" on one line at the largest letters.
+  sent: { width: CHAT_VOICE_WIDTH + space.lg, maxWidth: '100%' },
+  // As a record's card is drawn: what opens when it is pressed looks the same.
+  card: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: space.sm,
+    padding: space.sm,
+    borderRadius: radius.md,
+    borderWidth: border.hairline,
+    borderColor: color.border,
+    backgroundColor: color.surface,
   },
-  // What only stands for the file has no ring: nothing happens when it is pressed.
+  pressed: { opacity: 0.7 },
+  // Only the room there is, so a long name wraps inside it.
+  row: { flexShrink: 1, flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm },
   tile: {
-    width: touch.min,
-    height: touch.min,
+    width: size.avatarRow,
+    height: size.avatarRow,
     borderRadius: radius.md,
     backgroundColor: color.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // Takes the room beside the remove button and no more, so a long name wraps inside it.
-  staged: { flex: 1, minWidth: 0 },
-  pressed: { opacity: 0.7 },
-  words: { flex: 1 },
-  name: { ...type.bodyBold, color: color.text },
-  size: { ...type.body, color: color.text },
-  trouble: { ...type.body, color: color.danger },
+  words: { flexShrink: 1 },
+  name: { ...type.bodySm, fontWeight: '600', color: color.text },
+  size: { ...type.bodySm, color: color.text },
 });

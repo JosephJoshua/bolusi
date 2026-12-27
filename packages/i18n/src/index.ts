@@ -34,6 +34,8 @@ export {
 
 export { isPresetRoleKey, translateRoleKey } from './role.js';
 
+export { amountDigits } from './amount-text.js';
+
 export {
   formatDate,
   formatDateTime,

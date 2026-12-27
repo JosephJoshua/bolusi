@@ -3,9 +3,22 @@
 // only copies the row numbers and what is written in the boxes, and says which rows it could not
 // read clearly; putting a count on its part happens on the device, by the printed row number, and
 // the person checks the counts before the usual save. Nothing here touches stock.
-import { CountSheetReading, type ReadCountSheetRes } from '@bolusi/schemas';
+import { COUNT_SHEET_MAX, CountSheetReading, type ReadCountSheetRes } from '@bolusi/schemas';
 
 import type { AiRequest } from './gateway.js';
+import {
+  LEGIBLE_RULE,
+  LEGIBLE_SCHEMA,
+  allUsed,
+  asReading,
+  isLegible,
+  replyFields,
+  replyLines,
+  textOf,
+  textOrNull,
+  topOf,
+  wholeOrNull,
+} from './paper-reply.js';
 import type { AiPart } from './providers.js';
 
 /** A sheet page holds about sixty rows, a few tokens each; a full page fits well inside this. */
@@ -17,6 +30,7 @@ hand: "Jumlah" (how many pieces were counted) and "Rusak" (damaged pieces). Copy
 Never guess, correct or fill in a number.
 
 Rules:
+${LEGIBLE_RULE}
 - One entry in "lines" per printed row that has anything written in its boxes, top to bottom.
   "row" is the printed row number from the "No." column, "name" the part's name printed on that
   row, copied as printed.
@@ -24,6 +38,9 @@ Rules:
   Use null for an empty box. A dash or a zero written in a box is 0.
 - "sure" is false when a written number is blurred, crossed out, overwritten, between two rows, or
   could be read two ways (1 or 7, 4 or 9). Give your best reading in that case, never skip it.
+- "corrected" is true when a number in the row was crossed out, scribbled over, overwritten or
+  written a second time, even when the final one is clear. Then give only the number that stands:
+  a crossed-out number is never part of it, so 12 crossed out beside 10 is 10, not 1210.
 - "top" is where the middle of the row sits down the photo, in thousandths of the photo's height:
   0 at the top edge, 1000 at the bottom edge. Use null if you cannot tell.
 - "reference" is the opname number printed at the top of the sheet (for example "OP-W4M-0003"),
@@ -35,20 +52,22 @@ Rules:
 const SCHEMA: Record<string, unknown> = {
   type: 'object',
   additionalProperties: false,
-  required: ['reference', 'lines'],
+  required: ['legible', 'reference', 'lines'],
   properties: {
+    legible: LEGIBLE_SCHEMA,
     reference: { type: ['string', 'null'] },
     lines: {
       type: 'array',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['row', 'name', 'count', 'damaged', 'sure', 'top'],
+        required: ['row', 'name', 'count', 'damaged', 'corrected', 'sure', 'top'],
         properties: {
           row: { type: 'integer' },
           name: { type: 'string' },
           count: { type: ['integer', 'null'] },
           damaged: { type: ['integer', 'null'] },
+          corrected: { type: 'boolean' },
           sure: { type: 'boolean' },
           top: { type: ['integer', 'null'] },
         },
@@ -68,19 +87,35 @@ export function countSheetRequest(photo: AiPart & { kind: 'image' }): AiRequest<
   };
 }
 
+/** The most rows one photo of a sheet is read into. */
+const MAX_ROWS = 1_000;
+
 export function parseCountSheet(text: string): CountSheetReading {
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw new Error('the reply is not JSON');
-  }
-  const parsed = CountSheetReading.safeParse(json);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    throw new Error(`${issue?.path.join('.') ?? 'reply'}: ${issue?.message ?? 'does not fit'}`);
-  }
-  return parsed.data;
+  const reply = replyFields(text);
+  const legible = isLegible(reply);
+  return asReading(CountSheetReading, {
+    reference: textOrNull(reply['reference'], 100),
+    lines: replyLines(reply, MAX_ROWS).flatMap((line) => {
+      // Without its printed number a row is no row of the sheet: it stays to count again.
+      const row = wholeOrNull(line['row'], 1, 10_000);
+      if (row === null) return [];
+      const boxes = {
+        count: wholeOrNull(line['count'], 0, COUNT_SHEET_MAX),
+        damaged: wholeOrNull(line['damaged'], 0, COUNT_SHEET_MAX),
+      };
+      return [
+        {
+          row,
+          name: textOf(line['name'], 200),
+          ...boxes,
+          // One written over is always looked at: its digits may have run into the ones struck out.
+          sure:
+            legible && line['sure'] === true && line['corrected'] !== true && allUsed(line, boxes),
+          top: topOf(line['top']),
+        },
+      ];
+    }),
+  });
 }
 
 /** The server's own check over a reading: a row number read twice belongs to no part. */

@@ -16,7 +16,7 @@ import {
 
 import { tn } from '../i18n.js';
 import { STORE_BASIC_SETTING, useMissingStoreBasics, type StoreBasic } from '../store-basics.js';
-import { STORE_SETUP_KEY, type StoreSetupStep } from '../store-setup.js';
+import { STORE_SETUP_KEY, setupTitle, type StoreSetupStep } from '../store-setup.js';
 import { Section } from './parts.js';
 
 const ICON: Readonly<Record<StoreSetupStep, IconName>> = {
@@ -34,10 +34,13 @@ const ICON: Readonly<Record<StoreSetupStep, IconName>> = {
 
 export function StoreSetupRows<Step extends StoreSetupStep>({
   steps,
+  limitRoles,
   onOpen,
   testID,
 }: {
   readonly steps: readonly Step[];
+  /** The jabatan, by key, the limits step is about. */
+  readonly limitRoles?: readonly string[] | undefined;
   readonly onOpen: (step: Step) => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -48,7 +51,7 @@ export function StoreSetupRows<Step extends StoreSetupStep>({
         <ListRow
           key={step}
           leading={<Icon name={ICON[step]} size={size.iconInline} color={color.textMuted} />}
-          primaryText={tn(STORE_SETUP_KEY[step].title)}
+          primaryText={setupTitle(step, limitRoles)}
           secondaryText={tn(STORE_SETUP_KEY[step].summary)}
           onPress={() => onOpen(step)}
           bleed={bleed}

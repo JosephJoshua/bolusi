@@ -20,7 +20,13 @@ export {
   type PlaceMapInput,
   type PlaceSections,
 } from './place-map.js';
-export { AHEAD_PERMISSIONS, opensAhead } from './ahead-access.js';
+export {
+  AHEAD_PERMISSIONS,
+  opensAhead,
+  opensBeranda,
+  paysAsOneTotal,
+  readableReports,
+} from './ahead-access.js';
 export * from './constants.js';
 export * from './intake-options.js';
 export { builtInLabel, statusLabel } from './labels.js';
@@ -47,6 +53,7 @@ export {
   type ClaimReason,
   type ClaimReasonKind,
 } from './claim-reason.js';
+export { finishersOf } from './paid-work.js';
 // The module's translator, for device code that names a servisan outside the screens (sync problems).
 export { registerRepairCatalog, tn } from './i18n.js';
 // The phone catalog as the parts list's "fits" picker searches it, bound by the device core.
@@ -104,6 +111,7 @@ export {
   type OutsideJobMoney,
   type OutsideJobStage,
 } from './outside-jobs.js';
+export { currentHours } from './store-hours.js';
 export { asksToStop, dueMessages, ticketsMessagedAt, type DueMessage } from './auto-messages.js';
 export type { AutomaticStatus, AutomaticStatusOutcome } from './automatic-status.js';
 export type { CustomerRepliesReader } from './customer-replies.js';
@@ -129,6 +137,8 @@ export type {
 } from './queries.js';
 export type { OpenTicketInput, OpenTicketResult, ReturnDeviceInput } from './commands.js';
 export * from './flows.js';
+export { leaverLines, type LeaverHolds } from './leaver-lines.js';
+export { mayCheckFlag } from './flag-checks.js';
 export {
   arrivedPart,
   awaitedPart,
@@ -145,4 +155,7 @@ export {
   type FollowUpKind,
   type FollowUpRow,
 } from './follow-ups.js';
-export { keptCustomerSql } from '../shared/same-customer.js';
+export { greetingName } from './greeting.js';
+export { customerContacts, keptCustomerSql } from '../shared/same-customer.js';
+export { wasClosed } from './store-hours.js';
+export { withStaffHere } from './queue.js';

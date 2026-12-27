@@ -74,7 +74,7 @@ export function ChatPeople({ state, mode, onBack }: ChatPeopleProps): React.JSX.
       <View style={styles.bleed}>
         <ListRow
           primaryText={pick.name}
-          secondaryText={pick.stores === '' ? undefined : pick.stores}
+          secondaryText={pick.about ?? (pick.stores === '' ? undefined : pick.stores)}
           leading={<Avatar userId={pick.userId} initials={pick.initials} size="row" />}
           onPress={() => onPerson(pick.userId)}
           {...(many ? { checked: chosen.has(pick.userId) } : {})}

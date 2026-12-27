@@ -23,6 +23,7 @@ export {
   type MediaSurfacePort,
   type MediaSurfacing,
 } from './drain.js';
+export { isDocumentContent } from './document.js';
 export {
   fetchAndVerifyMedia,
   type MediaFetchOutcome,
@@ -30,6 +31,7 @@ export {
 } from './download.js';
 export {
   EncryptingMediaFile,
+  scratchFiles,
   type IncrementalSha256,
   type RawMediaFileIo,
   type RawReadHandle,
@@ -46,6 +48,7 @@ export {
   type MediaChunkResponse,
   type MediaCompleteResponse,
   type MediaFilePort,
+  type ScratchFilePort,
   type MediaInitRequest,
   type MediaInitResponse,
   type MediaStatusResponse,
@@ -71,6 +74,7 @@ export {
   clearBackoffForRetry,
   findMediaItem,
   markFailed,
+  markReadingAsked,
   markUploaded,
   markUploading,
   recoverInterruptedUploads,

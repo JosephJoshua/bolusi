@@ -87,7 +87,8 @@ export function quoteStepRefusal(
   if (step === 'agree') {
     return quote.status === 'open' && quote.origin === 'store' ? null : 'quoteNotAgreeable';
   }
-  if (quoteLive(quote.status)) return null;
+  // Past its last day it may still hold the buyer's DP, so it is withdrawn like one still waiting.
+  if (quoteLive(quote.status) || quote.status === 'expired') return null;
   return quote.status === 'cancelled' ? 'quoteCancelled' : 'quoteClosed';
 }
 

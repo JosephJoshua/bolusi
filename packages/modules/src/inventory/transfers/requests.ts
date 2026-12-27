@@ -2,6 +2,7 @@
 // or another store for parts, mostly what runs low. Nothing moves until the asked store answers it
 // with a Kiriman, partly if need be, which closes it; or says no, with why. The store that asked may
 // take it back while it waits. Both stores see it (`otherStore`).
+import { sql, type ExpressionBuilder, type SqlBool } from 'kysely';
 import { z } from 'zod';
 
 import {
@@ -32,7 +33,7 @@ import { partsHere } from '../queries.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
 import type { InventoryDatabase } from '../schema.js';
 import { requireParts } from './rules.js';
-import { loadTransferState } from './state.js';
+import { loadTransferState, loadTransferStates } from './state.js';
 
 const { refuse } = INVENTORY_REFUSALS;
 const P = INVENTORY_PERMISSION;
@@ -124,7 +125,60 @@ const stockRequestedApplier: ProjectionApplier<InventoryDatabase> = async (db, o
     .execute();
 };
 
-/** The first answer stands: a second one (two phones, offline) changes nothing. */
+type RequestBuilder = ExpressionBuilder<InventoryDatabase, 'inventoryStockRequests'>;
+
+/** Whether the Kiriman that answered it was cancelled. */
+const answerCancelled = (eb: RequestBuilder) =>
+  eb.exists(
+    eb
+      .selectFrom('inventoryTransfers')
+      .select(sql<SqlBool>`1`.as('one'))
+      .whereRef('inventoryTransfers.id', '=', 'inventoryStockRequests.transferId')
+      .where('inventoryTransfers.cancelledAt', 'is not', null),
+  );
+
+/**
+ * Still waiting for an answer: not closed, or answered with a Kiriman that was cancelled and brought
+ * nothing, so the store that asked waits again and may be sent another. One counted in on a phone
+ * that had not heard of the cancel did bring its parts: that request stays answered.
+ */
+export function requestWaits(eb: RequestBuilder) {
+  return eb.or([
+    eb('inventoryStockRequests.closedAs', 'is', null),
+    eb.and([
+      answerCancelled(eb),
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('inventoryTransferArrivals')
+            .select(sql<SqlBool>`1`.as('one'))
+            .whereRef(
+              'inventoryTransferArrivals.transferId',
+              '=',
+              'inventoryStockRequests.transferId',
+            )
+            .where('inventoryTransferArrivals.voidedAt', 'is', null),
+        ),
+      ),
+    ]),
+  ]);
+}
+
+/** `requestWaits` as a column, 1 or 0. */
+export const waits = (eb: ExpressionBuilder<InventoryDatabase, 'inventoryStockRequests'>) =>
+  eb
+    .case()
+    .when(requestWaits(eb))
+    .then(sql<number>`1`)
+    .else(sql<number>`0`)
+    .end()
+    .as('waits');
+
+/**
+ * The first answer stands: a second one (two phones, offline) changes nothing, unless the first was
+ * a Kiriman since cancelled. An arrival of that one does not count here, so every device keeps the
+ * same answer whether it hears of the arrival before or after the second.
+ */
 function closedApplier(
   closedAs: RequestClosing,
   details: (payload: Record<string, unknown>) => {
@@ -142,17 +196,22 @@ function closedApplier(
         ...details(op.payload as Record<string, unknown>),
       })
       .where('id', '=', op.entityId)
-      .where('closedAs', 'is', null)
+      .where((eb) => eb.or([eb('closedAs', 'is', null), answerCancelled(eb)]))
       .execute();
   };
 }
 
 type Rule = OpRule<InventoryDatabase>;
 
-async function openRequest(db: Parameters<Rule>[1]['db'], op: SignedOperation) {
+async function openRequest(
+  db: Parameters<Rule>[1]['db'],
+  op: SignedOperation,
+  closed: 'requestClosed' | 'requestClosedSent' = 'requestClosed',
+) {
   const request = await db
     .selectFrom('inventoryStockRequests')
     .selectAll()
+    .select(waits)
     .where('tenantId', '=', op.tenantId)
     .where('id', '=', op.entityId)
     .executeTakeFirst();
@@ -162,8 +221,8 @@ async function openRequest(db: Parameters<Rule>[1]['db'], op: SignedOperation) {
       details: { entityType: INVENTORY_STOCK_REQUEST_ENTITY, entityId: op.entityId },
     });
   }
-  if (request.closedAs !== null) {
-    throw refuse('requestClosed', { details: { entityId: op.entityId } });
+  if (Number(request.waits) === 0) {
+    throw refuse(closed, { details: { entityId: op.entityId } });
   }
   return request;
 }
@@ -218,7 +277,8 @@ const stockRequestedRule: Rule = async (op, ctx) => {
 
 /** Answered by the asked store, with a Kiriman it sent to the store that asked in the same save. */
 const stockRequestAnsweredRule: Rule = async (op, { db }) => {
-  const request = await openRequest(db, op);
+  // A Kiriman sent offline stands when the request closed meanwhile: its sender is told so.
+  const request = await openRequest(db, op, 'requestClosedSent');
   const { toStoreId, transferId } = payloadOf<z.output<typeof stockRequestAnsweredPayload>>(op);
   if (request.fromStoreId !== op.storeId) throw mismatch('storeId', 'not the store asked');
   if (request.storeId !== toStoreId) throw mismatch('toStoreId', 'not the store that asked');
@@ -331,6 +391,8 @@ export interface StockRequestRow {
   readonly fromStoreId: string;
   readonly lineCount: number;
   readonly qty: number;
+  /** How many of them the Kiriman that answered it took along; null when none did. */
+  readonly sentQty: number | null;
   readonly note: string | null;
   readonly createdAt: number;
   readonly createdByName: string | null;
@@ -347,6 +409,8 @@ export interface StockRequestLine {
   readonly qty: number;
   /** This store's stock of it now. */
   readonly onHand: number;
+  /** How many the Kiriman that answered it took along; null when none did. */
+  readonly sentQty: number | null;
 }
 
 export interface StockRequestDetailRow extends StockRequestRow {
@@ -359,15 +423,13 @@ function requestRecords(qctx: Qctx, now: number, requestId?: string) {
   let query = qctx.db
     .selectFrom('inventoryStockRequests')
     .selectAll()
+    .select(waits)
     .where('tenantId', '=', qctx.tenantId)
     .where((eb) => eb.or([eb('storeId', '=', qctx.storeId), eb('fromStoreId', '=', qctx.storeId)]));
   query =
     requestId === undefined
       ? query.where((eb) =>
-          eb.or([
-            eb('closedAs', 'is', null),
-            eb('closedAt', '>=', now - REQUEST_CLOSED_DAYS * DAY),
-          ]),
+          eb.or([requestWaits(eb), eb('closedAt', '>=', now - REQUEST_CLOSED_DAYS * DAY)]),
         )
       : query.where('id', '=', requestId);
   return query.orderBy('createdAt', 'desc').orderBy('id', 'desc').execute();
@@ -377,7 +439,33 @@ function linesOf(record: RequestRecord): readonly { itemId: string; qty: number 
   return JSON.parse(record.linesJson) as { itemId: string; qty: number }[];
 }
 
-async function requestRows(qctx: Qctx, records: readonly RequestRecord[]) {
+/** What the Kiriman that answered each request took along, by part. */
+async function sentParts(
+  qctx: Qctx,
+  records: readonly RequestRecord[],
+): Promise<ReadonlyMap<string, ReadonlyMap<string, number>>> {
+  const answered = records.flatMap(({ id, transferId, waits: open }) =>
+    transferId === null || Number(open) !== 0 ? [] : [{ id, transferId }],
+  );
+  const states = await loadTransferStates(
+    qctx.db,
+    qctx.tenantId,
+    answered.map((one) => one.transferId),
+  );
+  return new Map(
+    answered.flatMap(({ id, transferId }) => {
+      const state = states.get(transferId);
+      if (state === undefined) return [];
+      return [[id, new Map(state.lines.map((line) => [line.itemId, line.sent]))] as const];
+    }),
+  );
+}
+
+async function requestRows(
+  qctx: Qctx,
+  records: readonly RequestRecord[],
+  sentOf: Awaited<ReturnType<typeof sentParts>>,
+) {
   const names = await userNames(
     qctx.db,
     records.flatMap((record) =>
@@ -386,6 +474,9 @@ async function requestRows(qctx: Qctx, records: readonly RequestRecord[]) {
   );
   return records.map((record): StockRequestRow => {
     const lines = linesOf(record);
+    // Waiting again reads as never answered: the Kiriman it was sent is cancelled.
+    const closed = Number(record.waits) === 0;
+    const sent = sentOf.get(record.id);
     return {
       id: record.id,
       direction: record.storeId === qctx.storeId ? 'out' : 'in',
@@ -393,14 +484,19 @@ async function requestRows(qctx: Qctx, records: readonly RequestRecord[]) {
       fromStoreId: record.fromStoreId,
       lineCount: lines.length,
       qty: lines.reduce((sum, line) => sum + line.qty, 0),
+      sentQty:
+        sent === undefined
+          ? null
+          : lines.reduce((sum, line) => sum + (sent.get(line.itemId) ?? 0), 0),
       note: record.note,
       createdAt: Number(record.createdAt),
       createdByName: names.get(record.createdBy) ?? null,
-      closedAs: record.closedAs as RequestClosing | null,
-      closedAt: record.closedAt === null ? null : Number(record.closedAt),
-      closedByName: record.closedBy === null ? null : (names.get(record.closedBy) ?? null),
-      closeReason: record.closeReason,
-      transferId: record.transferId,
+      closedAs: closed ? (record.closedAs as RequestClosing) : null,
+      closedAt: closed ? Number(record.closedAt) : null,
+      closedByName:
+        closed && record.closedBy !== null ? (names.get(record.closedBy) ?? null) : null,
+      closeReason: closed ? record.closeReason : null,
+      transferId: closed ? record.transferId : null,
     };
   });
 }
@@ -427,7 +523,7 @@ export async function requestedPartsHandler(
     .select('linesJson')
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
-    .where('closedAs', 'is', null)
+    .where(requestWaits)
     .execute();
   const qty = new Map<string, number>();
   for (const row of waiting) {
@@ -452,10 +548,11 @@ export const listStockRequestsQuery = {
   handler: async (
     input: z.output<typeof listStockRequestsInput>,
     qctx: Qctx,
-  ): Promise<QueryPage<StockRequestRow>> => ({
-    rows: await requestRows(qctx, await requestRecords(qctx, input.now)),
-    nextCursor: null,
-  }),
+  ): Promise<QueryPage<StockRequestRow>> => {
+    const records = await requestRecords(qctx, input.now);
+    const rows = await requestRows(qctx, records, await sentParts(qctx, records));
+    return { rows, nextCursor: null };
+  },
 } as const;
 
 export const getStockRequestInput = z.object({ requestId: z.string().min(1) }).strict();
@@ -470,7 +567,9 @@ export const getStockRequestQuery = {
   ): Promise<QueryPage<StockRequestDetailRow>> => {
     const record = (await requestRecords(qctx, 0, input.requestId))[0];
     if (record === undefined) return { rows: [], nextCursor: null };
-    const [row] = await requestRows(qctx, [record]);
+    const sentOf = await sentParts(qctx, [record]);
+    const sent = sentOf.get(record.id);
+    const [row] = await requestRows(qctx, [record], sentOf);
     const lines = linesOf(record);
     const parts = await partsHere(
       qctx,
@@ -485,6 +584,7 @@ export const getStockRequestQuery = {
             name: parts.get(line.itemId)?.name ?? '',
             qty: line.qty,
             onHand: parts.get(line.itemId)?.onHand ?? 0,
+            sentQty: sent === undefined ? null : (sent.get(line.itemId) ?? 0),
           })),
         },
       ],
@@ -555,6 +655,9 @@ export async function waitingRequest(
       entityId: requestId,
     });
   }
+  // Said here, before anything is recorded: the rule's own words are for a Kiriman already sent.
+  if (request.closedAs !== null)
+    throw refuse('requestClosed', { details: { entityId: requestId } });
   return request;
 }
 

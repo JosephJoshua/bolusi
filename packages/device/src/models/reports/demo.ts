@@ -5,13 +5,16 @@ import {
   REPORT_MAX_RECORDS,
   monthAfter,
   paysFinal,
+  pphDueOn,
   PPH_FINAL_PERMILLE,
   PPH_FREE_OMZET,
+  type TaxPayment,
   type TaxSettings,
   monthRule,
   monthEnd,
   monthStart,
   wholeMonth,
+  type JournalEntry,
   type ReportColumnId,
   type ReportOpen,
   type ReportId,
@@ -313,6 +316,98 @@ function storesTable({ stores, scale }: Counted): ReportTable {
   };
 }
 
+/** Biaya toko by category: the built-ins first, the business's own among them, "Lainnya" last. */
+const COST_CATEGORIES = [
+  ['rent', '', 40, 0],
+  ['utilities', '', 22, 38],
+  ['transport', '', 14, 22],
+  ['01920000-0000-7000-8000-0000000000c1', 'Kebersihan dan keamanan', 10, 18],
+  ['internet', '', 8, 14],
+  ['none', '', 6, 8],
+] as const;
+
+function costsTable(costs: ReportRow): ReportTable {
+  const now = split(
+    costs.values[0] ?? 0,
+    COST_CATEGORIES.map(([, , weight]) => weight),
+  );
+  const before = split(
+    costs.before[0] ?? 0,
+    COST_CATEGORIES.map(([, , , weight]) => weight),
+  );
+  return {
+    id: 'costs',
+    columns: [
+      { id: 'category', unit: 'text', compares: false },
+      { id: 'amount', unit: 'rupiah', compares: true },
+    ],
+    rows: COST_CATEGORIES.map(([key, label], at) =>
+      row(key, label, [now[at]!], [before[at]!], key === 'none' ? 'cost.other' : undefined),
+    ),
+    total: row('', 'Total', costs.values, costs.before, 'total'),
+    snapshot: false,
+  };
+}
+
+/** Untung per bulan: each month's Laba rugi beside the others, as the server sets them. */
+function monthsTables(
+  range: { readonly from: string; readonly to: string },
+  storeId: string | null,
+  today: string,
+  closed: readonly string[],
+): ReportTable[] {
+  const months: { readonly month: string; readonly table: ReportTable }[] = [];
+  for (
+    let month = range.from.slice(0, 7);
+    month <= range.to.slice(0, 7);
+    month = monthAfter(month)
+  ) {
+    const to = monthEnd(month) < range.to ? monthEnd(month) : range.to;
+    const res = demoReport('profit', { from: monthStart(month), to }, storeId, today, closed);
+    months.push({ month, table: res.tables.find((table) => table.id === 'profit')! });
+  }
+  const cell = (table: ReportTable, line: string) =>
+    table.rows.find((one) => one.key === line)?.values[0] ?? 0;
+  const rowOf = (key: string, term: ReportTerm, values: number[]) =>
+    row(
+      key,
+      '',
+      [...values, values.reduce((sum, value) => sum + value, 0)],
+      [...values, 0].map(() => null),
+      term,
+    );
+  return [
+    {
+      id: 'months',
+      columns: [
+        { id: 'line', unit: 'text', compares: false },
+        ...months.map(({ month }) => ({
+          id: 'month' as const,
+          unit: 'rupiah' as const,
+          compares: false,
+          month,
+        })),
+        { id: 'amount', unit: 'rupiah', compares: false },
+      ],
+      rows: ([...LINES, 'correction'] as const)
+        .map((line) =>
+          rowOf(
+            line,
+            `line.${line}`,
+            months.map(({ table }) => cell(table, line)),
+          ),
+        )
+        .filter((one) => one.values.some((value) => value !== 0)),
+      total: rowOf(
+        '',
+        'netProfit',
+        months.map(({ table }) => table.total?.values[0] ?? 0),
+      ),
+      snapshot: false,
+    },
+  ];
+}
+
 function profitTables({ stores, scale }: Counted): ReportTable[] {
   const rows = LINES.map((line) =>
     row(
@@ -336,6 +431,7 @@ function profitTables({ stores, scale }: Counted): ReportTable[] {
       total: row('', 'Total', [sum('values')], [sum('before')], 'netProfit'),
       snapshot: false,
     },
+    costsTable(rows.find((one) => one.key === 'costs')!),
     {
       id: 'unpriced',
       columns: [
@@ -955,12 +1051,45 @@ const RETURNS: Readonly<
   ],
 };
 
-/** Where each repair's failed parts came from: the part, pieces used of it, and its suppliers' shares. */
+/** Where each repair's failed parts came from: the part, pieces used of it, those bad from the start,
+ * and its suppliers' shares. */
 const RETURNED_PARTS = [
-  { type: 'lcd', key: 'p1', name: 'LCD Samsung A10 OLED', share: 0.6, used: [21, 19], from: 'u1' },
-  { type: 'lcd', key: 'p2', name: 'LCD Oppo A3s OEM', share: 0.4, used: [34, 30], from: 'unsure' },
-  { type: 'battery', key: 'p3', name: 'Baterai iPhone 11', share: 1, used: [26, 28], from: 'u2' },
-  { type: 'port', key: 'p4', name: 'Flexible cas Vivo Y12', share: 1, used: [18, 15], from: 'u2' },
+  {
+    type: 'lcd',
+    key: 'p1',
+    name: 'LCD Samsung A10 OLED',
+    share: 0.6,
+    used: [21, 19],
+    dead: [1, 0],
+    from: 'u1',
+  },
+  {
+    type: 'lcd',
+    key: 'p2',
+    name: 'LCD Oppo A3s OEM',
+    share: 0.4,
+    used: [34, 30],
+    dead: [0, 0],
+    from: 'unsure',
+  },
+  {
+    type: 'battery',
+    key: 'p3',
+    name: 'Baterai iPhone 11',
+    share: 1,
+    used: [26, 28],
+    dead: [2, 1],
+    from: 'u2',
+  },
+  {
+    type: 'port',
+    key: 'p4',
+    name: 'Flexible cas Vivo Y12',
+    share: 1,
+    used: [18, 15],
+    dead: [0, 1],
+    from: 'u2',
+  },
 ] as const;
 const RETURN_SUPPLIERS = [
   ['u1', 'Sinar Jaya Cell'],
@@ -998,6 +1127,7 @@ function returnTables(counted: Counted): ReportTable[] {
         // Two parts of one repair share its failures, the second taking what the first left.
         faulty: one.key === 'p2' ? failed - Math.round(failed * 0.6) : first,
         used: Math.max(failed, Math.round(one.used[when] * factor)),
+        dead: one.dead[when],
       };
     });
     return { types, parts };
@@ -1046,7 +1176,7 @@ function returnTables(counted: Counted): ReportTable[] {
   const faults = (parts: typeof now.parts) => {
     const faulty = sum(parts.map((part) => part.faulty));
     const used = sum(parts.map((part) => part.used));
-    return [faulty, used, rate(faulty, used)];
+    return [faulty, used, rate(faulty, used), sum(parts.map((part) => part.dead))];
   };
   const whole = (one: typeof now) => [
     claims(one),
@@ -1102,15 +1232,15 @@ function returnTables(counted: Counted): ReportTable[] {
     ),
     table(
       'returnParts',
-      [label('item'), ...counts('faulty', 'used'), share('faultRate')],
+      [label('item'), ...counts('faulty', 'used'), share('faultRate'), ...counts('dead')],
       now.parts
         .map((part, i) => row(part.key, part.name, faults([part]), faults([before.parts[i]!])))
-        .filter((part) => part.values[0]! > 0)
-        .sort((a, b) => b.values[0]! - a.values[0]!),
+        .filter((part) => part.values[0]! + part.values[3]! > 0)
+        .sort((a, b) => b.values[0]! - a.values[0]! || b.values[3]! - a.values[3]!),
     ),
     table(
       'returnSuppliers',
-      [label('supplier'), ...counts('faulty', 'used'), share('faultRate')],
+      [label('supplier'), ...counts('faulty', 'used'), share('faultRate'), ...counts('dead')],
       RETURN_SUPPLIERS.map(([key, name]) =>
         row(
           key,
@@ -1141,14 +1271,27 @@ const PEOPLE: Record<
   string,
   readonly (readonly [string, string, boolean, readonly number[], readonly number[]])[]
 > = {
-  // Potongan harga, Kas dibatalkan, Ke Rusak, Kurang saat dihitung, Ditolak, Keranjang dikosongkan.
+  // Potongan harga, Catatan kas batal, Ke Rusak, Kurang saat dihitung, Ditolak, Keranjang
+  // dikosongkan, Jumlah potongan, Penjualan batal, Retur penjualan.
   [STORES[0].id]: [
-    ['s1', 'Maria Kaisiepo', true, [150_000, 3, 0, 2, 1, 4], [100_000, 1, 0, 0, 0, 1]],
-    ['t2', 'Ferdinand Rumbiak', false, [250_000, 0, 3, 0, 0, 0], [300_000, 0, 1, 0, 2, 0]],
+    [
+      's1',
+      'Maria Kaisiepo',
+      true,
+      [150_000, 3, 0, 2, 1, 4, 3, 1, 2],
+      [100_000, 1, 0, 0, 0, 1, 2, 0, 1],
+    ],
+    [
+      't2',
+      'Ferdinand Rumbiak',
+      false,
+      [250_000, 0, 3, 0, 0, 0, 2, 0, 0],
+      [300_000, 0, 1, 0, 2, 0, 2, 0, 0],
+    ],
   ],
   [STORES[1].id]: [
-    ['t3', 'Agustina Mansawan', true, [0, 1, 0, 0, 0, 1], [0, 0, 0, 0, 1, 2]],
-    ['t1', 'Yohanis Wenda', false, [50_000, 0, 2, 0, 0, 0], [0, 0, 1, 0, 0, 0]],
+    ['t3', 'Agustina Mansawan', true, [0, 1, 0, 0, 0, 1, 0, 0, 1], [0, 0, 0, 0, 1, 2, 0, 1, 0]],
+    ['t1', 'Yohanis Wenda', false, [50_000, 0, 2, 0, 0, 0, 1, 0, 0], [0, 0, 1, 0, 0, 0, 0, 0, 0]],
   ],
 };
 
@@ -1162,8 +1305,11 @@ function staffTables(counted: Counted): ReportTable[] {
       const figures = (pick: 'values' | 'before', slips: readonly number[]) => [
         counts ? lineOf(store, 'cash', scale, pick === 'values' ? 'now' : 'before') : 0,
         k(slips[0]! * scale),
+        slips[6]!,
         slips[1]!,
         slips[5]!,
+        slips[7]!,
+        slips[8]!,
         cancelledOf(key, pick),
         slips[2]!,
         slips[3]!,
@@ -1179,8 +1325,11 @@ function staffTables(counted: Counted): ReportTable[] {
         { id: 'person', unit: 'text', compares: false },
         { id: 'cashDifference', unit: 'rupiah', compares: true },
         { id: 'discounts', unit: 'rupiah', compares: true },
+        { id: 'discountCount', unit: 'count', compares: true },
         { id: 'voided', unit: 'count', compares: true },
         { id: 'emptiedCarts', unit: 'count', compares: true },
+        { id: 'salesCancelled', unit: 'count', compares: true },
+        { id: 'salesReturned', unit: 'count', compares: true },
         { id: 'cancelled', unit: 'count', compares: true },
         { id: 'damaged', unit: 'count', compares: true },
         { id: 'countedShort', unit: 'count', compares: true },
@@ -1384,6 +1533,22 @@ function withMonth(res: ReportRes, closed: readonly string[], scale: number): Re
   };
 }
 
+/** A report as an accountant reads it (`platform.read_books`). */
+export const withBooksOnly = (res: ReportRes): ReportRes => ({
+  ...res,
+  opens: false,
+  ...(res.tax === undefined ? {} : { tax: { ...res.tax, canChange: false } }),
+  ...(res.month === undefined
+    ? {}
+    : {
+        month: {
+          month: res.month.month,
+          ...(res.month.closed === undefined ? {} : { closed: res.month.closed }),
+          cannot: 'notOwner' as const,
+        },
+      }),
+});
+
 /** A demo report as the server would answer it, for every store or one. */
 export function demoReport(
   report: ReportId,
@@ -1394,7 +1559,72 @@ export function demoReport(
   tax: TaxSettings | null = null,
 ): ReportRes {
   if (report === 'tax') return taxReport(range, today, tax);
-  return withMonth(countedReport(report, range, storeId, today), closed, scaleOf(range, storeId));
+  const res = countedReport(report, range, storeId, today);
+  if (report === 'months') {
+    return { ...res, tables: monthsTables(range, storeId, today, closed) };
+  }
+  return withMonth(
+    report === 'accountant' ? { ...res, readsJournal: true } : res,
+    closed,
+    scaleOf(range, storeId),
+  );
+}
+
+/** What each of Neraca saldo's rows the demo has is moved against in the jurnal. */
+const AGAINST: Partial<Record<ReportTerm, { readonly kind: string; readonly subKind?: string }>> = {
+  'line.revenue': { kind: 'charge_recorded' },
+  'line.sales': { kind: 'charge_recorded' },
+  'line.otherIncome': { kind: 'cash_moved', subKind: 'income' },
+  'line.costs': { kind: 'cash_moved', subKind: 'expense' },
+  'line.salaries': { kind: 'salary_paid' },
+  'line.cash': { kind: 'cash_adjusted' },
+  'acct.draw': { kind: 'cash_moved', subKind: 'withdrawal' },
+  'acct.capital': { kind: 'cash_moved', subKind: 'float' },
+};
+const FROM_STOCK: ReadonlySet<ReportTerm> = new Set(['line.parts', 'line.goods', 'line.stock']);
+
+/** The jurnal behind the demo's Neraca saldo: each line's moves once a week, against cash or stock. */
+export function withDemoJournal(res: ReportRes): ReportRes {
+  const rows = res.tables[0]?.rows ?? [];
+  const accounts = rows.map(({ label, term, values }) => ({
+    label,
+    ...(term === undefined ? {} : { term }),
+    opening: (values[0] ?? 0) - (values[1] ?? 0),
+  }));
+  const at = (term: ReportTerm) => accounts.findIndex((one) => one.term === term);
+  const days: string[] = [];
+  for (let day = Date.parse(res.from); day <= Date.parse(res.to); day += 7 * 86_400_000) {
+    days.push(new Date(day).toISOString().slice(0, 10));
+  }
+  const entries: JournalEntry[] = [];
+  accounts.forEach((account, index) => {
+    const { term } = account;
+    if (term === undefined) return;
+    const stock = FROM_STOCK.has(term);
+    const kind = AGAINST[term];
+    if (!stock && kind === undefined) return;
+    const other = at(stock ? 'acct.stock' : 'acct.cash');
+    split(
+      account.opening,
+      days.map(() => 1),
+    ).forEach((amount, week) => {
+      if (amount === 0) return;
+      entries.push({
+        day: days[week]!,
+        storeId: res.stores[week % res.stores.length]!.id,
+        ...(stock ? { term: term === 'line.stock' ? 'record.count' : 'record.used' } : kind),
+        about: null,
+        lines: [
+          [index, amount],
+          [other, -amount],
+        ],
+      });
+      account.opening -= amount;
+      accounts[other]!.opening += amount;
+    });
+  });
+  entries.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  return { ...res, journal: { daily: days.length > 5, accounts, entries } };
 }
 
 /** A year back the stores took a little less: periods of an earlier year count 85%. */
@@ -1427,7 +1657,8 @@ function taxReport(
     beforeTo: compared.to,
     stores: [...STORES].sort((a, b) => a.name.localeCompare(b.name)),
     today,
-    tax: { settings, canChange: true },
+    opens: true,
+    tax: { settings, canChange: true, payments: [] },
   };
   if (settings === null) return { ...base, tables: [] };
   const year = Number(range.to.slice(0, 4));
@@ -1455,8 +1686,16 @@ function taxReport(
   });
   const figure = (id: 'omzet' | 'taxable' | 'pph') =>
     ({ id, unit: 'rupiah', compares: false }) as const;
+  // Every finished month to pay: the practice store's own book says which are (money/demo.ts).
+  const payments = rows.flatMap((one): TaxPayment[] => {
+    const amount = Number(one.values[2] ?? 0);
+    return amount > 0 && one.key < today.slice(0, 7)
+      ? [{ month: one.key, amount, dueOn: pphDueOn(one.key), paid: null }]
+      : [];
+  });
   return {
     ...base,
+    tax: { ...base.tax, payments },
     tables: [
       {
         id: 'tax',
@@ -1496,7 +1735,7 @@ function countedReport(
     stores,
     scale: (daysIn(range.from, range.to) / 30) * yearFactor(range.to, today),
   };
-  const tables: Record<Exclude<ReportId, 'tax'>, (counted: Counted) => ReportTable[]> = {
+  const tables: Record<Exclude<ReportId, 'tax' | 'months'>, (counted: Counted) => ReportTable[]> = {
     stores: (one) => [storesTable(one)],
     profit: profitTables,
     balance: balanceTables,
@@ -1517,7 +1756,8 @@ function countedReport(
     beforeTo: compared.to,
     stores: [...stores].sort((a, b) => a.name.localeCompare(b.name)),
     today,
-    tables: report === 'tax' ? [] : tables[report](counted),
+    opens: true,
+    tables: report === 'tax' || report === 'months' ? [] : tables[report](counted),
   };
 }
 
@@ -1529,7 +1769,11 @@ export function demoRecords(
   open: ReportOpen,
   today: string,
 ): ReportRes {
-  const base = countedReport(report, range, storeId, today);
+  const base = {
+    ...countedReport(report, range, storeId, today),
+    // With Koreksi bulan lalu, which opens too.
+    tables: demoReport(report, range, storeId, today).tables,
+  };
   const end = Date.parse(`${range.to < today ? range.to : today}T12:00:00+09:00`);
   const several =
     storeId === null &&
@@ -1620,6 +1864,23 @@ export function demoRecords(
       });
       break;
     }
+    case 'discounts':
+    case 'discountCount': {
+      columns.push({ id: 'discounts', unit: 'rupiah', compares: false });
+      const many = valueOf('discountCount');
+      // Bills brought down and sales rung up at a discount, as the server lists them together.
+      rows = (many === 0 ? [] : split(valueOf('discounts'), Array(many).fill(1))).map((value, i) =>
+        record(i, i % 2 === 0 ? ticket(i) : `J-${String(4410 - i * 7)}`, [value]),
+      );
+      break;
+    }
+    case 'salesCancelled':
+    case 'salesReturned':
+      columns.push({ id: 'amount', unit: 'rupiah', compares: false });
+      rows = Array.from({ length: counted(cell) }, (_, i) =>
+        record(i, `J-${String(4410 - i * 7)}`, [k(45_000 + ((i * 35_000) % 200_000))]),
+      );
+      break;
     case 'voided':
       columns.push({ id: 'amount', unit: 'rupiah', compares: false });
       rows = Array.from({ length: counted(cell) }, (_, i) =>
@@ -1761,7 +2022,14 @@ export function demoRecords(
         );
         break;
       }
-      if (open.table === 'profit') {
+      if (open.table === 'profit' && open.row === 'correction') {
+        // The late bill of the month before, on its own day.
+        columns.push({ id: 'amount', unit: 'rupiah', compares: false });
+        const late = record(0, '', [cell], 'Listrik', 'record.kas');
+        rows = [{ ...late, values: [start - 3 * 86_400_000, cell] }];
+        break;
+      }
+      if (open.table === 'profit' || open.table === 'costs') {
         // The records add up to the line they open, as the server's do.
         columns.push({ id: 'amount', unit: 'rupiah', compares: false });
         rows = split(cell, [45, 30, 25]).map((value, i) =>

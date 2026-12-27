@@ -1,6 +1,6 @@
 /**
  * The Xendit part of a QRIS method's dialog on the PC, the phone's QrisConnectSection over the same
- * `useQrisConnection`: connect it with the Xendit secret key, or disconnect it after asking.
+ * `useQrisConnection`: connect it with the Xendit secret key (the form's own button does it), or disconnect it after asking.
  */
 import { t } from '@bolusi/i18n';
 import { Button, Chip, ConfirmDialog, SecretField } from '@bolusi/ui-web';
@@ -13,12 +13,24 @@ import { QRIS_FAILURE_KEY } from '../qris.js';
 
 export function QrisConnectSection({
   control,
+  name,
+  incomplete,
   testId = 'money.desk.methodForm.qris',
 }: {
   readonly control: QrisConnectionControl;
+  /** The method, as the counter sees it. */
+  readonly name: string;
+  /** Saving was tried with part of a key typed. */
+  readonly incomplete: boolean;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   const { state, connection, failure } = control;
+  const keyError =
+    failure !== null
+      ? tm(QRIS_FAILURE_KEY[failure])
+      : incomplete
+        ? tm('money.qris.keyIncomplete')
+        : undefined;
   const [asking, setAsking] = useState(false);
   return (
     <section className="flex flex-col gap-2 border-t border-border pt-4" data-testid={testId}>
@@ -69,28 +81,36 @@ export function QrisConnectSection({
         </div>
       ) : (
         <>
-          <p className="text-body text-text-muted">{tm('money.qris.connectHint')}</p>
-          <div className="flex flex-col items-start gap-3">
-            <SecretField
-              className="w-full"
-              label={tm('money.qris.secretKey')}
-              showLabel={tm('money.qris.showKey')}
-              hideLabel={tm('money.qris.hideKey')}
-              value={control.secretKey}
-              onChange={(event) => control.setSecretKey(event.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              error={failure === null ? undefined : tm(QRIS_FAILURE_KEY[failure])}
-              data-testid={`${testId}.key`}
-            />
-            <Button
-              label={tm('money.qris.connect')}
-              disabled={!control.keyTyped}
-              busy={control.busy}
-              onClick={() => void control.connect()}
-              data-testid={`${testId}.connect`}
-            />
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-body text-text-muted">{tm('money.qris.connectHint')}</p>
+            {control.connecting ? null : (
+              <Button
+                label={tm('money.qris.offer')}
+                variant="secondary"
+                className="shrink-0"
+                onClick={control.startConnecting}
+                data-testid={`${testId}.offer`}
+              />
+            )}
           </div>
+          {control.connecting ? (
+            <div className="flex flex-col items-start gap-3">
+              <p className="text-body text-text">{tm('money.qris.connectTurns', { name })}</p>
+              <SecretField
+                className="w-full"
+                label={tm('money.qris.secretKey')}
+                showLabel={tm('money.qris.showKey')}
+                hideLabel={tm('money.qris.hideKey')}
+                value={control.secretKey}
+                onChange={(event) => control.setSecretKey(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                error={keyError}
+                autoFocus
+                data-testid={`${testId}.key`}
+              />
+            </div>
+          ) : null}
         </>
       )}
       {connection !== null && failure !== null ? (

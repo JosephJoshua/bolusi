@@ -86,7 +86,7 @@ for (const [width, height] of [
     await nav('Kas');
     await page.getByTestId('money.desk.kas.count').click();
     await expect(page.getByTestId('money.desk.count')).toContainText(
-      'Masih ada 2 keranjang di Jual pada perangkat ini.',
+      'Masih ada 2 keranjang aktif di Jual pada perangkat ini.',
     );
     await check(`count-${size}`);
   });

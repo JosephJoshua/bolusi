@@ -63,6 +63,63 @@ describe('a query touching data the device does not hold says so', () => {
     }
   });
 
+  test('whoever receives without buying opens an order and takes its delivery', async () => {
+    let buysHere = true;
+    const h = await openRepairHarness(4505, undefined, {
+      readHere: (read) => read !== 'purchasing.buy' || buysHere,
+    });
+    try {
+      const { supplierId } = (await h.purchasing(
+        'addSupplier',
+        { name: 'Toko LCD', phone: null, note: null },
+        h.ownerId,
+      )) as { supplierId: string };
+      const { itemId } = (await h.runInventory(
+        'addItem',
+        { name: 'LCD', code: null, fits: [] },
+        h.ownerId,
+      )) as { itemId: string };
+      const { orderId } = (await h.purchasing(
+        'draftOrder',
+        { supplierId, note: null, lines: [{ itemId, qty: 5 }], place: true },
+        h.storeOwnerId,
+      )) as { orderId: string };
+      buysHere = false;
+      const listed = await h.purchasingQuery('listOrders', {}, h.cashierId);
+      expect(listed.rows.map((row) => row['id'])).toEqual([orderId]);
+      expect((await h.purchasingQuery('getOrder', { orderId }, h.cashierId)).rows).toHaveLength(1);
+      const received = { orderId, lines: [{ itemId, qty: 1 }] };
+      await h.purchasing('receiveOrder', received, h.cashierId);
+      const item = await h.queryInventory('getItem', { itemId }, h.cashierId);
+      expect(item.rows[0]).toMatchObject({ onHand: 1 });
+    } finally {
+      await h.close();
+    }
+  });
+
+  test('Perlu dibeli is planned without servisan on a device that holds none', async () => {
+    let repairsHere = true;
+    const h = await openRepairHarness(4506, undefined, {
+      readHere: (read) => read !== 'repair.read' || repairsHere,
+    });
+    try {
+      const { itemId } = (await h.runInventory(
+        'addItem',
+        { name: 'LCD', code: null, fits: [] },
+        h.ownerId,
+      )) as { itemId: string };
+      repairsHere = false;
+      const plan = await h.queryInventory(
+        'itemReorders',
+        { now: h.now(), itemIds: [itemId] },
+        h.ownerId,
+      );
+      expect(plan.rows).toHaveLength(1);
+    } finally {
+      await h.close();
+    }
+  });
+
   test('an owner cancels an ordinary cash record without the owners’ book, a bank’s only with it', async () => {
     let bookHere = true;
     const h = await openRepairHarness(4504, undefined, {

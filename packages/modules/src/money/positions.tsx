@@ -1,18 +1,24 @@
 // Posisi kas, the same on the phone and the PC: where the store's money sits. Each drawer shows
 // the cash in it now; then every drawer and QRIS, EDC or bank account shows what came in and went
-// out over the period. An account has no balance, since Bolusi never sees the bank's own side of
-// it (fees, the owner's own transfers). Each app only draws the rows.
+// out over the period. Whoever keeps the owners' book also sees what each bank account should hold,
+// to set beside the bank's own figure. Each app only draws the rows.
 import { formatDayTime, formatSignedMoney, joinFactsWhole } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import type { QueryState } from '../screen-kit/index.js';
 
-import { DRAWER_KIND } from './constants.js';
+import { DRAWER_KIND, paymentAccountRef } from './constants.js';
 import { shiftDay } from './day-records.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { dayStart } from './kas.js';
-import type { DepositUseRow, DepositsHeldRow, MoneyPositionRow } from './queries.js';
+import type {
+  DepositUseRow,
+  DepositsHeldRow,
+  MoneyPositionRow,
+  PaymentAccountRow,
+} from './queries.js';
 import { useMoneyQuery } from './runtime.js';
+import { ownOnly, paidIntoFrom, qrisOf } from './statement-check.js';
 
 export const POSITION_PERIODS = ['today', 'week', 'month'] as const;
 export type PositionPeriod = (typeof POSITION_PERIODS)[number];
@@ -80,10 +86,43 @@ export function positionLines(rows: readonly MoneyPositionRow[]): {
   };
 }
 
+/** A bank account and what it holds by the books, with the QRIS paid into it. */
+export type BankNow = DrawerNow;
+
+/**
+ * The bank accounts whose books are whole on this device: its own store's alone, with the balance it
+ * started with recorded. A QRIS counts in the account it is paid into.
+ */
+export function banksNow(
+  rows: readonly MoneyPositionRow[],
+  accounts: readonly PaymentAccountRow[],
+  stores: number,
+  paidInto: ReturnType<typeof paidIntoFrom>,
+): readonly BankNow[] {
+  const balances = new Map(rows.map((row) => [row.ref, row] as const));
+  const rowOf = ({ id }: PaymentAccountRow) => balances.get(paymentAccountRef(id));
+  const banks = accounts.filter(({ kind }) => kind === 'transfer');
+  const qris = accounts.filter(({ kind }) => kind === 'qris');
+  return banks.flatMap((bank) => {
+    const own = rowOf(bank);
+    const { through } = qrisOf(bank, banks, qris, paidInto);
+    if (own?.balance == null || !own.started) return [];
+    if (![bank, ...through].every((row) => ownOnly(row, stores))) return [];
+    return [
+      {
+        ref: own.ref,
+        name: bank.name,
+        balance: through.reduce((sum, row) => sum + (rowOf(row)?.balance ?? 0), own.balance),
+      },
+    ];
+  });
+}
+
 /** Posisi kas as read: the places, and the customers' deposits held inside their money. */
 export interface PositionsRead {
   /** The rows as the query gives them; `positionLines` words them for a phone's rows. */
   readonly rows: readonly MoneyPositionRow[];
+  readonly banks: readonly BankNow[];
   /** Null when no customer has a deposit left: nothing is said then. */
   readonly deposits: DepositsHeldRow | null;
   /** What their deposits paid over the period, newest first. */
@@ -130,10 +169,13 @@ export function useMoneyPositions(now: () => number, again = 0): MoneyPositions 
   const { from, to } = periodRange(period, now());
   const query = useMoneyQuery(
     async (rt): Promise<PositionsRead> => {
-      const [positions, held, uses] = await Promise.all([
+      const [positions, held, uses, accounts, stores, paidInto] = await Promise.all([
         rt.query('moneyPositions', { from, to }),
         rt.query('depositsHeld', {}),
         rt.query('depositUses', { from, to }),
+        rt.query('paymentAccounts', {}),
+        rt.stores(),
+        rt.statementQris?.read(),
       ]);
       const deposits = held.rows[0] ?? null;
       const customers = await rt.customersOf(
@@ -141,6 +183,7 @@ export function useMoneyPositions(now: () => number, again = 0): MoneyPositions 
       );
       return {
         rows: positions.rows,
+        banks: banksNow(positions.rows, accounts.rows, stores.length, paidIntoFrom(paidInto)),
         deposits: deposits === null || deposits.total === 0 ? null : deposits,
         uses: uses.rows.map((row) => depositUse(row, customers)),
       };

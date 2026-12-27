@@ -36,7 +36,7 @@ import { syncChipAccessibilityLabels } from '../sync-status/chip-a11y.js';
 
 import {
   attemptsLeft,
-  PIN_MESSAGE_KEY,
+  pinHelpKeys,
   pinMessage,
   pinPadState,
   pinView,
@@ -60,6 +60,8 @@ export interface PinScreenProps {
   /** Injected — the caller owns the tick. See the header. */
   readonly now: number;
   readonly lastAttempt: LastAttempt;
+  /** The last PIN could not be checked, right or wrong: the pad says to try again. */
+  readonly notChecked?: boolean | undefined;
   /**
    * Fires on the 6th digit. Gated by ONE thing: `PinPad`'s `state` — when `pinPadState(view)` is
    * `'locked'` (i.e. `delayed`), the pad disables its keys and never reaches `onComplete`, and on
@@ -72,7 +74,6 @@ export interface PinScreenProps {
   readonly syncChip: SyncChipState;
   /** Count of unsent `local` ops — the `pending` chip shows it and its a11y label announces it. */
   readonly pendingCount: number;
-  readonly onOpenSync: () => void;
 }
 
 export function PinScreen({
@@ -83,11 +84,11 @@ export function PinScreen({
   row,
   now,
   lastAttempt,
+  notChecked = false,
   onSubmit,
   onSwitchUser,
   syncChip,
   pendingCount,
-  onOpenSync,
 }: PinScreenProps): React.JSX.Element {
   const view = pinView(row, now, lastAttempt);
   const [forgotOpen, setForgotOpen] = useState(false);
@@ -109,7 +110,6 @@ export function PinScreen({
           state={syncChip}
           pendingCount={pendingCount}
           accessibilityLabels={syncChipAccessibilityLabels({ pendingCount })}
-          onPress={onOpenSync}
         />
       }
       avatar={<View testID="pin-no-avatar" />}
@@ -132,7 +132,7 @@ export function PinScreen({
             onClose={() => setForgotOpen(false)}
             testID="pin-forgot-sheet"
           >
-            <Text style={styles.sheetText}>{t('auth.pin.forgot')}</Text>
+            <Text style={styles.sheetText}>{t(pinHelpKeys(roleKeys ?? []).forgot)}</Text>
           </Sheet>
         ) : null
       }
@@ -155,7 +155,7 @@ export function PinScreen({
               tone="warning"
               icon="lock"
               title={t('auth.pin.lockedOutTitle')}
-              message={t(PIN_MESSAGE_KEY.lockedOut)}
+              message={t(pinHelpKeys(roleKeys ?? []).lockedOut)}
             />
           )}
         </View>
@@ -163,7 +163,7 @@ export function PinScreen({
         <PinEntry
           person={{ id: userId, name: userName, roleKeys }}
           prompt={t('auth.pin.title')}
-          message={pinMessage(view)}
+          message={notChecked ? t('auth.pin.notChecked') : pinMessage(view)}
           state={pinPadState(view)}
           onComplete={onSubmit}
           backspaceLabel={t('core.action.delete')}

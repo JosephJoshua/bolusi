@@ -1,7 +1,7 @@
 // Beranda on the PC (docs/ai.md, "Beranda"): the first page for an owner or Manajer. The latest
 // evening summary's points to look at, then a period and a store switch over the built-in cards,
 // each said against the period before, then the charts they kept from Tanya AI. With Tanya AI off
-// for this person only the cards show. Every figure is counted on the server as it opens. Online only: no figure is
+// for this person only the cards show. Every figure is counted on the server as it opens and again while it stays open. Online only: no figure is
 // kept on the PC, so with no connection the page says so and offers to try again.
 import {
   chartsFailure,
@@ -20,11 +20,16 @@ import type {
 import { formatTime, t } from '@bolusi/i18n';
 import {
   useAheadHeadline,
+  useKeepFresh,
   useLoaded,
+  useLeftAs,
   useOverview,
   useSavedCharts,
+  type PageLive,
   type VisitStore,
 } from '@bolusi/modules/screen-kit';
+import { windowFront } from '@bolusi/modules/screen-kit/desktop/front';
+import { useKeptPane } from '@bolusi/modules/screen-kit/desktop/kept-pane';
 import { OVERVIEW_PERIODS, type OverviewPeriod } from '@bolusi/schemas';
 import {
   Banner,
@@ -44,7 +49,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { clsx } from 'clsx';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { AheadCard } from './AheadPage.js';
 import { FigureCard } from './FigureCard.js';
@@ -56,6 +61,7 @@ const SUMMARY_LOOKS = 3;
 
 export function BerandaPage({
   controls,
+  live,
   assistant,
   onAsk,
   onOpen,
@@ -63,6 +69,8 @@ export function BerandaPage({
   onOpenAhead,
 }: {
   readonly controls: OverviewControls;
+  /** What tells the open page to count again (keep-fresh.tsx). */
+  readonly live: PageLive;
   /** Tanya AI's parts (Ask, evening summary, saved charts), absent when it is off for this person. */
   readonly assistant?: AssistantControls | undefined;
   /** Opens Tanya AI, where charts are made. */
@@ -84,21 +92,35 @@ export function BerandaPage({
   const overview = useOverview<OverviewModel, OverviewPeriod, ChartsFailure>(
     controls.overview,
     'today',
+    'overview',
   );
   const [removing, setRemoving] = useState<SavedChart | null>(null);
   // The store switch offers what the cards for every store covered, kept while one store is shown.
-  const [stores, setStores] = useState<OverviewModel['stores']>([]);
+  const [stores, setStores] = useLeftAs<OverviewModel['stores']>('overview.stores', []);
   useEffect(() => {
     if (overview.storeId === null && overview.state.kind === 'listed') {
       setStores(overview.state.overview.stores);
     }
-  }, [overview.state, overview.storeId]);
+  }, [overview.state, overview.storeId, setStores]);
   const shown = 'overview' in overview.state ? overview.state.overview : overview.state.last;
   const overviewFailed =
     overview.state.kind === 'listed' || overview.state.kind === 'loading'
       ? null
       : overview.state.kind;
-  const failure = overviewFailed ?? chartsFailure(charts.state) ?? charts.removeFailed;
+  const pane = useRef<HTMLDivElement>(null);
+  useKeptPane(pane, 'overview.scroll', shown !== null);
+  const readFailure = overviewFailed ?? chartsFailure(charts.state);
+  const failure = readFailure ?? charts.removeFailed;
+  useKeepFresh(live, windowFront, {
+    failure: readFailure,
+    refresh: () => {
+      summary.refresh();
+      ahead.reload();
+      overview.refresh();
+      charts.refresh();
+    },
+    changed: overview.refresh,
+  });
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
       <PageHeader
@@ -115,33 +137,36 @@ export function BerandaPage({
           )
         }
       />
-      <div className="min-h-0 flex-1 scroll-pane-6 pb-6">
+      {/* Over the scrolling cards, so it is read however far down the page is. */}
+      {failure === null ? null : (
+        <div className="px-6 pb-4">
+          <Banner
+            tone={failure === 'offline' ? 'warning' : 'danger'}
+            icon={failure === 'offline' ? WifiOff : CircleAlert}
+            message={
+              overviewFailed === null
+                ? t(`auth.charts.failure.${failure}`)
+                : t(`auth.overview.failure.${overviewFailed}`)
+            }
+            action={
+              <Button
+                variant="text"
+                label={t('auth.charts.retry')}
+                onClick={() => {
+                  summary.reload();
+                  ahead.reload();
+                  overview.reload();
+                  charts.reload();
+                }}
+                data-testid={`${TEST_ID}.retry`}
+              />
+            }
+          />
+        </div>
+      )}
+      <div ref={pane} className="min-h-0 flex-1 scroll-pane-6 pb-6">
         <div className="flex flex-col gap-4">
-          {failure === null ? null : (
-            <Banner
-              tone={failure === 'offline' ? 'warning' : 'danger'}
-              icon={failure === 'offline' ? WifiOff : CircleAlert}
-              message={
-                overviewFailed === null
-                  ? t(`auth.charts.failure.${failure}`)
-                  : t(`auth.overview.failure.${overviewFailed}`)
-              }
-              action={
-                <Button
-                  variant="text"
-                  label={t('auth.charts.retry')}
-                  onClick={() => {
-                    summary.reload();
-                    ahead.reload();
-                    overview.reload();
-                    charts.reload();
-                  }}
-                  data-testid={`${TEST_ID}.retry`}
-                />
-              }
-            />
-          )}
-          {'summary' in summary.state ? (
+          {'summary' in summary.state && !summary.state.summary.blank ? (
             <SummaryCard latest={summary.state} onOpen={onOpenSummary} />
           ) : null}
           {ahead.headline === null || onOpenAhead === undefined ? null : (
@@ -167,10 +192,11 @@ export function BerandaPage({
                 value={overview.storeId ?? ''}
                 onChange={(id) => overview.setStoreId(id === '' ? null : id)}
                 label={t('auth.overview.storeLabel')}
+                crowded="menu"
                 testId={`${TEST_ID}.store`}
               />
             ) : null}
-            {overview.state.kind === 'listed' ? (
+            {overview.state.kind !== 'loading' && overview.state.at !== null ? (
               <p className="ml-auto text-small text-text-muted" data-testid={`${TEST_ID}.updated`}>
                 {t('auth.overview.updated', { time: formatTime(overview.state.at) })}
               </p>
@@ -183,7 +209,15 @@ export function BerandaPage({
                 <Skeleton className="h-40" />
                 <Skeleton className="h-40" />
               </div>
-            ) : null
+            ) : (
+              // In the cards' place, so a saved chart's figure is not read as the period's.
+              <p
+                className="rounded-md border border-border px-4 py-8 text-center text-body text-text-muted"
+                data-testid={`${TEST_ID}.noFigures`}
+              >
+                {t(`auth.overview.none.${overview.period}`)}
+              </p>
+            )
           ) : shown.cards.length === 0 ? (
             <StatePanel
               icon={ChartColumn}

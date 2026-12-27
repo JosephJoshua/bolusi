@@ -39,6 +39,18 @@ describe('RenameDeviceScreen', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  test('back asks before dropping a new name, and just closes without one', () => {
+    const { screen, press, type, onClose } = mount(() => Promise.resolve());
+    type('Kasir depan');
+    press('rename-device-screen.back');
+    expect(onClose).not.toHaveBeenCalled();
+    press('rename-device.discard.cancel');
+    expect(screen.get('rename-device-name.field').props['value']).toBe('Kasir depan');
+    type('HP Kasir 1');
+    press('rename-device-screen.back');
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   test('a blank name says so and sends nothing; the same name just closes', async () => {
     const onRename = vi.fn(() => Promise.resolve());
     const { screen, press, type, onClose } = mount(onRename);

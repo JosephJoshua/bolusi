@@ -30,6 +30,14 @@ const rowWith = (page: Page, text: string) =>
 
 test('the requests read at a glance, the one to send first', async ({ page }) => {
   await openRequests(page);
+  // The one to answer is counted on the way there: Barang, Kiriman, Permintaan.
+  await expect(
+    page.getByTestId('shell-tabs.items').filter({ visible: true }).first(),
+  ).toContainText('1');
+  await expect(page.getByTestId('items.sections.transfers.count').first()).toHaveText('1');
+  await expect(page.getByTestId('inventory.requests.filter.requests.count').first()).toHaveText(
+    '1',
+  );
   const rows = page.locator('[data-testid^="inventory.requests.row."]');
   await expect(rows.first()).toContainText('Dari Toko Manokwari');
   await expect(rows.first()).toContainText('Perlu dikirim');
@@ -64,6 +72,7 @@ test('a request asked of this store is sent as a Kiriman, short parts and all', 
   // Back from the new Kiriman lands on the requests it came from.
   await tap(page, 'inventory.transfer.back');
   await expect(rowWith(page, 'Dari Toko Manokwari')).toContainText('Sudah dikirim');
+  await expect(page.getByTestId('inventory.requests.filter.requests.count')).toHaveCount(0);
   await rowWith(page, 'Dari Toko Manokwari').click();
   await expect(page.getByTestId('inventory.request.send')).toHaveCount(0);
   await tap(page, 'inventory.request.transfer');
@@ -74,7 +83,7 @@ test('a request asked of this store is declined with its reason', async ({ page 
   await openRequests(page);
   await rowWith(page, 'Perlu dikirim').click();
   await tap(page, 'inventory.request.decline');
-  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
   await page
     .getByTestId('inventory.declineRequest.reason.field')
     .first()
@@ -88,9 +97,9 @@ test('a request asked of this store is declined with its reason', async ({ page 
 test('a request is filled from Perlu dipesan and sent to another store', async ({ page }) => {
   await openRequests(page);
   await tap(page, 'inventory.requests.new');
-  await expect(page.getByText('Pilih toko terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Pilih toko dulu.')).toBeVisible();
   await tap(page, 'inventory.ask.store.store-jayapura');
-  await expect(page.getByText('Tambah barang terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tambah barang dulu.')).toBeVisible();
   await tap(page, 'inventory.ask.fillLow');
   await expect(toast(page)).toContainText('barang ditambahkan');
   // A part a waiting servisan named comes first, saying which servisan waits.

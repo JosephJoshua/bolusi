@@ -8,11 +8,13 @@ import { useEffect, useState } from 'react';
 
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { useSettledValue } from '../../screen-kit/index.js';
+import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 import { MAX_SALE_QTY } from '../constants.js';
 import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   orderApplyLabel,
+  orderLineMissing,
   orderNote,
   orderFillStatus,
   orderSaidText,
@@ -22,15 +24,22 @@ import {
 } from '../order-fill.js';
 import type { CartPick } from '../sale.js';
 
-export function OrderFillDialog({
-  fill,
-  onClose,
-  testId,
-}: {
+interface OrderFillDialogProps {
   readonly fill: OrderFill;
   readonly onClose: () => void;
   readonly testId: string;
-}): React.JSX.Element {
+}
+
+export function OrderFillDialog(props: OrderFillDialogProps): React.JSX.Element {
+  return (
+    <UnreadFields>
+      <OrderFillDialogFrame {...props} />
+    </UnreadFields>
+  );
+}
+
+function OrderFillDialogFrame({ fill, onClose, testId }: OrderFillDialogProps): React.JSX.Element {
+  const unread = useHasUnread();
   const [changing, setChanging] = useState<string | null>(null);
   const status = orderFillStatus(fill);
   const note = orderNote(fill);
@@ -74,7 +83,7 @@ export function OrderFillDialog({
             <Button
               label={orderApplyLabel(fill)}
               variant="primary"
-              disabled={fill.ready === 0 || fill.busy}
+              disabled={!fill.canApply || unread}
               onClick={() => {
                 fill.apply();
                 onClose();
@@ -197,7 +206,7 @@ function OrderLine({
   readonly onPicked: (pick: CartPick | null) => void;
   readonly testId: string;
 }): React.JSX.Element {
-  const learned = line.found === 'learned' && line.pick?.itemId === line.suggested;
+  const learned = line.found === 'learned' && !line.byHand;
   return (
     <li className="flex flex-col gap-2 py-2" data-testid={testId}>
       <div className="flex items-end gap-4">
@@ -210,8 +219,7 @@ function OrderLine({
             }
             data-testid={`${testId}.name`}
           >
-            {line.pick?.name ??
-              tsales(line.suggested === null ? 'sales.order.notFound' : 'sales.order.leftOut')}
+            {line.pick?.name ?? orderLineMissing(line)}
           </span>
           <span className="text-small text-text-muted">
             {line.pick === null ? (

@@ -1,13 +1,13 @@
 // "Pesanan", shared by the phone and the PC: the store's quotes, the open ones first, searched by
 // number, buyer or item; one opened shows its lines and what became of it, prints or goes to the
 // buyer by WhatsApp, is taken into the cart to be sold, or is withdrawn. Screens only draw it.
-import { formatDayInText, keepCodeWhole } from '@bolusi/i18n';
+import { DomainError } from '@bolusi/core';
+import { formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import {
   useActionRunner,
-  useDoneNote,
   useLiveQuery,
   type LiveSource,
   useShopSynonyms,
@@ -16,13 +16,18 @@ import {
   type QueryState,
   type ReceiptPrinter,
 } from '../screen-kit/index.js';
+import { stockText } from '../inventory/labels.js';
 import { everyRow, tableView, viewRows, type RowsHow } from '../screen-kit/table-view.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { DAY_MS, MAX_DISCOUNT_REASON, SALES_PERMISSION } from './constants.js';
+import { useBankAccounts } from '../money/bank-account-form.js';
+import type { DownPaymentFor } from './customer-deposit.js';
+import { takesPayments } from './customer-owed.js';
 import { tsales, type SalesKey } from './i18n.js';
 import { quoteDocument, quoteMessage, type QuotePaper } from './quote-document.js';
 import { quoteAllows, quoteLive } from './machine.js';
 import type { QuoteDetail, QuoteRow, QuoteStatus } from './quotes.js';
+import { usePaperOutput } from './paper-output.js';
 import { useSalesQuery, useSalesRuntime, type SalesRuntime } from './runtime.js';
 
 /** The list's filter: what still waits for the buyer, what was sold, or everything. */
@@ -30,10 +35,15 @@ export type QuoteFilter = 'active' | 'sold' | 'all';
 
 export const QUOTE_FILTERS: readonly QuoteFilter[] = ['active', 'sold', 'all'];
 
+/** Still to be dealt with: waiting for the buyer, or past its last day with their DP on it. */
+function quoteWaits(row: Pick<QuoteRow, 'status' | 'downPaid'>): boolean {
+  return quoteLive(row.status) || (row.status === 'expired' && row.downPaid > 0);
+}
+
 function inFilter(row: QuoteRow, filter: QuoteFilter): boolean {
   if (filter === 'all') return true;
   if (filter === 'sold') return row.status === 'sold';
-  return quoteLive(row.status);
+  return quoteWaits(row);
 }
 
 /** How quotes are searched: number, buyer, item names are not on the row, amount. */
@@ -134,10 +144,10 @@ export function quoteFlag(
   return null;
 }
 
-/** What sets a listed quote apart: ordered from the buyer's link, agreed by the buyer. */
+/** What sets a listed quote apart: ordered from the buyer's link, agreed by the buyer, its DP. */
 export function quoteMarks(
-  row: Pick<QuoteRow, 'origin' | 'agreedAt' | 'status'>,
-): { readonly kind: 'link' | 'agreed'; readonly text: string }[] {
+  row: Pick<QuoteRow, 'origin' | 'agreedAt' | 'status' | 'downPaid'>,
+): { readonly kind: 'link' | 'agreed' | 'downPaid'; readonly text: string }[] {
   const live = quoteLive(row.status);
   return [
     ...(row.origin === 'link'
@@ -145,6 +155,14 @@ export function quoteMarks(
       : []),
     ...(live && row.agreedAt !== null
       ? [{ kind: 'agreed' as const, text: tsales('sales.quote.agreedByCustomer') }]
+      : []),
+    ...(row.downPaid > 0
+      ? [
+          {
+            kind: 'downPaid' as const,
+            text: tsales('sales.downPayment.mark', { amount: formatMoney(row.downPaid) }),
+          },
+        ]
       : []),
   ];
 }
@@ -177,6 +195,47 @@ export function quoteRowDetail(row: QuoteRow): string {
   ].join(' · ');
 }
 
+/**
+ * What a quote still waiting asks for and this store cannot give now ("Stok tinggal 5, kurang 7"); null while
+ * there is enough, for a Jasa, and once the quote is sold or closed.
+ */
+export function quoteShort(
+  quote: Pick<QuoteDetail, 'status' | 'lines'>,
+  line: QuoteDetail['lines'][number],
+): string | null {
+  if (!quoteLive(quote.status) || line.onHand === null) return null;
+  // The same item may be quoted on more than one line.
+  const wanted = quote.lines.reduce(
+    (sum, one) => sum + (one.itemId === line.itemId ? one.qty : 0),
+    0,
+  );
+  if (line.onHand >= wanted) return null;
+  return line.onHand <= 0
+    ? tsales('sales.quote.shortNone')
+    : tsales('sales.quote.short', {
+        stock: stockText(line.onHand),
+        missing: wanted - line.onHand,
+      });
+}
+
+/** "1 barang kurang stok" beside the step that sells it; null when the store has it all. */
+export function quoteShortItems(quote: Pick<QuoteDetail, 'status' | 'lines'>): string | null {
+  const short = new Set(
+    quote.lines.filter((line) => quoteShort(quote, line) !== null).map((line) => line.itemId),
+  );
+  return short.size === 0 ? null : tsales('sales.quote.shortItems', { count: short.size });
+}
+
+/** "Batalkan penawaran" says what it does: its prices end, and a DP on it becomes Titipan. */
+export function quoteCancelWhat(quote: Pick<QuoteDetail, 'downPaid'>): string {
+  return [
+    tsales('sales.quote.cancelWhat'),
+    ...(quote.downPaid === 0
+      ? []
+      : [tsales('sales.downPayment.cancelWhat', { amount: formatMoney(quote.downPaid) })]),
+  ].join(' ');
+}
+
 /** The validity choices the save step offers, in days. */
 export const QUOTE_DAY_CHOICES = [3, 7, 14, 30] as const;
 
@@ -192,11 +251,19 @@ export interface QuoteView {
   /** The cart may take it to be sold: it still holds and nothing was sold from it. */
   readonly canSell: boolean;
   readonly canCancel: boolean;
+  /** "Terima DP" on it: what is still to pay; null when none may be taken. */
+  readonly downPayment: DownPaymentFor | null;
   readonly canPrint: boolean;
   readonly printing: boolean;
   readonly print: () => void;
   /** The message for the buyer and their WhatsApp number. Null until read. */
   readonly message: { readonly text: string; readonly number: string | null } | null;
+  /** The quote as a PDF for the buyer; null where this device makes none. */
+  readonly pdf: {
+    readonly label: string;
+    readonly busy: boolean;
+    readonly make: () => void;
+  } | null;
   /** Why the last print did not go out. */
   readonly problem: string | null;
   /** What was done, where no toast can say it. */
@@ -219,61 +286,71 @@ export function useQuoteView(
   const runner = useActionRunner();
   const [nonce, setNonce] = useState(0);
   const query = useSalesQuery(
-    async (rt): Promise<QuoteDetail | null> =>
-      quoteId === null
-        ? null
-        : ((await rt.query('quote', { quoteId, now: now() })).rows[0] ?? null),
+    async (rt): Promise<QuoteDetail | null> => {
+      if (quoteId === null) return null;
+      const quote = (await rt.query('quote', { quoteId, now: now() })).rows[0];
+      if (quote === undefined) throw new DomainError('ENTITY_NOT_FOUND', { entityId: quoteId });
+      return quote;
+    },
     `quote:${quoteId ?? ''}:${String(nonce)}`,
   );
   const quote = query.status === 'ready' ? query.data : null;
-  const [storeName, setStoreName] = useState('');
-  useEffect(() => {
-    let live = true;
-    void printer?.store().then((store) => {
-      if (live) setStoreName(store.name);
-    });
-    return () => {
-      live = false;
-    };
-  }, [printer]);
-  const [printing, setPrinting] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const output = usePaperOutput(`quote:${quoteId ?? ''}`, printer, documents);
   const [cancelReason, setCancelReason] = useState('');
-  const { note, say } = useDoneNote();
-  const paper: QuotePaper | null = quote;
-  const live = quote !== null && quoteLive(quote.status);
+  const { say } = output;
+  const payTo = useBankAccounts();
+  const paper: QuotePaper | null = quote === null ? null : { ...quote, payTo };
+  const waits = quote !== null && quoteWaits(quote);
+  const sells = runtime.hasPermission(SALES_PERMISSION.sell);
   return {
     query,
     quote,
     retry: () => setNonce((n) => n + 1),
-    canSell: live && runtime.hasPermission(SALES_PERMISSION.sell),
-    canCancel:
+    canSell: waits && sells,
+    canCancel: waits && quoteAllows('cancel', quote) && sells,
+    // Money is left with the store only by someone it can reach (deposit-document.ts).
+    downPayment:
       quote !== null &&
-      quoteAllows('cancel', quote) &&
-      runtime.hasPermission(SALES_PERMISSION.sell),
+      quoteLive(quote.status) &&
+      quote.customerPhone !== null &&
+      quote.total > quote.downPaid &&
+      sells &&
+      takesPayments(runtime.hasPermission)
+        ? {
+            quoteId: quote.id,
+            quoteNumber: quote.quoteNumber,
+            open: quote.total - quote.downPaid,
+          }
+        : null,
     canPrint: documents !== null,
-    printing,
+    printing: output.page === 'quote',
     print: () => {
-      if (paper === null || documents === null || printing) return;
-      setPrinting(true);
-      setProblem(null);
-      documents
-        .print((header) => quoteDocument(paper, header))
-        .then(
-          (result) => {
-            if (result.kind === 'problem') setProblem(result.message);
-            else if (result.kind === 'done') say(tsales('sales.quote.printed'));
-          },
-          () => setProblem(tsales('sales.quote.printFailed')),
-        )
-        .finally(() => setPrinting(false));
+      if (paper === null) return;
+      output.printPage('quote', (header) => quoteDocument(paper, header), {
+        done: tsales('sales.quote.printed'),
+        failed: tsales('sales.quote.printFailed'),
+      });
     },
+    pdf:
+      output.pdf === null
+        ? null
+        : {
+            label: tsales(`sales.pdf.quote.${output.pdf.goes}`),
+            busy: output.page === 'quotePdf',
+            make: () => {
+              if (paper === null) return;
+              output.pdf?.make('quotePdf', (header) => quoteDocument(paper, header));
+            },
+          },
     message:
       paper === null
         ? null
-        : { text: quoteMessage(paper, storeName), number: whatsAppNumber(paper.customerPhone) },
-    problem,
-    note,
+        : {
+            text: quoteMessage(paper, output.store.name),
+            number: whatsAppNumber(paper.customerPhone),
+          },
+    problem: output.problem,
+    note: output.note,
     say,
     cancelReason,
     setCancelReason: (reason) => setCancelReason(reason.slice(0, MAX_DISCOUNT_REASON)),
@@ -298,9 +375,17 @@ export function useQuoteView(
 export function quoteCartLine(quote: {
   readonly detail: QuoteDetail | null;
   readonly holds: boolean;
+  /** An item the cart has more of than quoted: the rest is at the list price now. */
+  readonly over: { readonly name: string; readonly qty: number } | null;
 }): { readonly message: string; readonly variant: 'info' | 'warning' } | null {
   const detail = quote.detail;
   if (detail === null) return null;
+  if (quote.holds && quote.over !== null) {
+    return {
+      message: tsales('sales.quote.overQuoted', { name: quote.over.name, count: quote.over.qty }),
+      variant: 'warning',
+    };
+  }
   if (quote.holds) {
     return {
       message: tsales('sales.quote.holdsUntil', { date: formatDayInText(detail.validUntil) }),

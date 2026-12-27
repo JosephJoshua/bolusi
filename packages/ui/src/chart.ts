@@ -148,6 +148,22 @@ export function axisLabelIndices(count: number, room: number): readonly number[]
 }
 
 /**
+ * The room a label under the axis gets: `least`, or as wide as the longest label in tabular text of
+ * `fontSize`, so a date that carries its year ("25 Jan 2027") neither wraps nor sticks out.
+ */
+export function axisLabelWidth(
+  points: readonly TrendPoint[],
+  fontSize: number,
+  least: number,
+): number {
+  const longest = Math.max(0, ...points.map((point) => point.axisLabel.length));
+  return Math.max(least, Math.ceil(longest * fontSize * AXIS_CHAR));
+}
+
+/** A little over the width of an average character, as a share of the font size. */
+const AXIS_CHAR = 0.58;
+
+/**
  * The labels whose boxes (each `width` wide, starting at `left(i)`) do not touch the next one kept,
  * walking back from the last: an edge label pulled in to stay inside drops its crowded neighbour.
  */
@@ -167,6 +183,24 @@ export function keepApart(
     }
   }
   return kept;
+}
+
+/**
+ * The labels under the axis: as many as fit without touching, each `width` wide and starting at
+ * `left(i)`, on an even rhythm that ends on the last point.
+ */
+export function axisLabels(
+  count: number,
+  room: number,
+  left: (index: number) => number,
+  width: number,
+): readonly number[] {
+  // An edge label is pulled in to stay inside; fewer labels then leave it the room it needs.
+  for (let fit = Math.floor(room / width); fit > 2; fit -= 1) {
+    const indices = axisLabelIndices(count, fit);
+    if (keepApart(indices, left, width).length === indices.length) return indices;
+  }
+  return keepApart(axisLabelIndices(count, Math.min(2, room / width)), left, width);
 }
 
 /** The highest value drawn, the comparison included. */

@@ -113,6 +113,28 @@ describe('making a role', () => {
     expect(bundle.bundle.rolesSnapshot.find((r) => r.id === roleId)?.name).toBe('Kasir senior');
   });
 
+  test('a role asked for again after its answer was lost is the same role', async () => {
+    const { owner, manager } = await setup();
+    const asked = {
+      name: 'Kasir senior',
+      copyFromRoleId: manager,
+      key: '0190a000-0000-7000-8000-0000000000ab',
+    };
+    const first = await call(owner, 'POST', '', asked);
+    const again = await call(owner, 'POST', '', asked);
+    expect([first.status, again.status]).toEqual([201, 201]);
+    expect(await again.json()).toEqual(await first.json());
+    const audit = await h.idb.db
+      .selectFrom('identityAudit')
+      .select('entityId')
+      .where('action', '=', 'role.created')
+      .execute();
+    expect(audit).toHaveLength(1);
+    // Another request for the same name is refused as before.
+    const another = { ...asked, key: '0190a000-0000-7000-8000-0000000000ac' };
+    expect((await call(owner, 'POST', '', another)).status).toBe(422);
+  });
+
   test('refused: a taken or preset name, an owner role to copy, and anyone but the main owner', async () => {
     const { p, owner, storeOwner, cashier } = await setup();
     expect((await call(owner, 'POST', '', { name: 'X', copyFromRoleId: cashier })).status).toBe(
@@ -166,6 +188,63 @@ describe('editing a role', () => {
       .executeTakeFirstOrThrow();
     expect(audit.after).toStrictEqual({ permissionIds, limited: true });
     expect((audit.before as { limited: boolean }).limited).toBe(false);
+  });
+
+  test('two owners with the page open: each save changes only the switches it flipped', async () => {
+    const { owner, cashier } = await setup();
+    const start = abilitiesOf((await roleRow(cashier))!.permissionIds);
+    expect(start.has('repairPrice') && !start.has('repairWork')).toBe(true);
+    expect((await call(owner, 'PATCH', `/${cashier}`, { switchOff: ['repairPrice'] })).status).toBe(
+      200,
+    );
+    h.clock.advance(1);
+    expect((await call(owner, 'PATCH', `/${cashier}`, { switchOn: ['repairWork'] })).status).toBe(
+      200,
+    );
+    const held = (await roleRow(cashier))!.permissionIds;
+    const expected = new Set([...start, 'repairWork']);
+    expected.delete('repairPrice');
+    expect(held).toStrictEqual(permissionsFor(expected));
+
+    // The log says what each save found and left.
+    const audit = await h.idb.db
+      .selectFrom('identityAudit')
+      .select(['before', 'after'])
+      .where('action', '=', 'role.updated')
+      .orderBy('id')
+      .execute();
+    const ids = (side: unknown) => (side as { permissionIds: string[] }).permissionIds;
+    expect(audit).toHaveLength(2);
+    expect(ids(audit[0]!.before)).toStrictEqual(permissionsFor(start));
+    expect(ids(audit[1]!.before)).toStrictEqual(ids(audit[0]!.after));
+    expect(ids(audit[1]!.after)).toStrictEqual(held);
+
+    // Asked again after its answer was lost, it changes nothing.
+    await call(owner, 'PATCH', `/${cashier}`, { switchOn: ['repairWork'] });
+    expect((await roleRow(cashier))!.permissionIds).toStrictEqual(held);
+  });
+
+  test('a switch flipped on a role that moved keeps what it needs; off takes what needs it', async () => {
+    const { owner, cashier } = await setup();
+    const now = async () => abilitiesOf((await roleRow(cashier))!.permissionIds);
+    // One owner takes stock away; the other, still seeing it, gives counting.
+    await call(owner, 'PATCH', `/${cashier}`, { switchOff: ['stockView'] });
+    expect((await now()).has('salesSell')).toBe(false);
+    await call(owner, 'PATCH', `/${cashier}`, { switchOn: ['stockCount'] });
+    expect([...(await now())]).toEqual(expect.arrayContaining(['stockView', 'stockCount']));
+    // The other way round, a switch given meanwhile goes with what it needs.
+    await call(owner, 'PATCH', `/${cashier}`, { switchOff: ['stockView'] });
+    expect((await now()).has('stockCount')).toBe(false);
+
+    const before = await roleRow(cashier);
+    for (const body of [
+      { switchOn: ['ownerPowers'] },
+      { switchOff: ['auth.user_create'] },
+      { switchOn: ['notes'], permissionIds: [] },
+    ]) {
+      expect((await call(owner, 'PATCH', `/${cashier}`, body)).status).toBe(422);
+    }
+    expect(await roleRow(cashier)).toStrictEqual(before);
   });
 
   test('a made role is renamed; a preset keeps its name', async () => {

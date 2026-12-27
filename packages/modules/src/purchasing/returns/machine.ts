@@ -3,7 +3,7 @@
 // is offered exactly when the stage lets the rule take it.
 //
 // A return leaves with its parts "at the supplier" and is settled once every part has an outcome
-// (replaced, refused or credited). Voiding a settlement puts its parts back out, so a settled
+// (replaced, refused, credited or never billed). Voiding a settlement puts its parts back out, so a settled
 // return can be out again: the stage is read from the parts, never stored.
 
 /** Where a return stands. */

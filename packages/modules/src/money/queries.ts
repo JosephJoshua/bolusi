@@ -1,6 +1,6 @@
 // The `money` queries. Every read is constrained to the caller's store; central accounts are read
 // only when this store uses them. Postgres hands `bigint` columns back as strings, hence `Number`.
-import { expressionBuilder, sql, type Kysely } from 'kysely';
+import { expressionBuilder, sql, type ExpressionBuilder, type Kysely } from 'kysely';
 import { z } from 'zod';
 
 import {
@@ -12,9 +12,16 @@ import {
 } from '@bolusi/core';
 import { storeDayBounds, zMediaRef, zMsEpoch, zUuid, type MediaRef } from '@bolusi/schemas';
 
-import { lockedSettlements, standingSettlements } from './card-windows.js';
+import {
+  lockedSettlements,
+  matchedAs,
+  standingSettlements,
+  type MatchedAs,
+} from './card-windows.js';
+import { heldIn, startedAccounts } from './bank-ledger.js';
 import { BOOK_KINDS } from './books.js';
 import type { MoneyCategory } from './categories.js';
+import type { CostMonths } from './cost-months.js';
 import {
   BANK_FEE_KIND,
   CASH_ACCOUNT,
@@ -29,10 +36,12 @@ import {
   type EntryKind,
   drawerRef,
   paymentAccountIdOf,
+  paymentAccountRef,
   type PaymentAccountKind,
   type PaymentCheckOutcome,
   type PaymentProvider,
 } from './constants.js';
+import { asReaderMaySee, seesExpected } from './kas.js';
 import type { MoneyDocumentSources } from './documents.js';
 import type { MoneyPayoutSources } from './payouts.js';
 import {
@@ -42,7 +51,15 @@ import {
   cashedOut,
   cashOutLimitOf,
   centralStoreIds,
+  countShrankUnsettled,
   countsExpected,
+  drawerUntouched,
+  openingParts,
+  openingToSettle,
+  otherPaymentsOf,
+  otherRefundsOf,
+  paymentAwaitsOwner,
+  type PaymentAwaiting,
   drawerTotal,
   documentBalance,
   drawerOpenTo,
@@ -55,7 +72,7 @@ import {
   depositHeld,
   depositLeft,
 } from './rules.js';
-import { zAccountRef } from './operations.js';
+import { zAccountRef, type BankAccount } from './operations.js';
 import type { MoneyDatabase } from './schema.js';
 import { aiDraftedIds } from '../shared/ai-drafted.js';
 import { customerRecords, underKept } from '../shared/same-customer.js';
@@ -78,6 +95,8 @@ export interface PaymentAccountRow {
   readonly central: boolean;
   /** Central accounts: the stores that use it, empty for every store. */
   readonly storeIds: readonly string[];
+  /** Transfer methods: the bank account a customer pays into; absent while not filled in. */
+  readonly bank?: BankAccount | undefined;
 }
 
 export const paymentAccountsInput = z
@@ -115,6 +134,7 @@ export async function paymentAccountsHandler(
       active: Number(row.active) === 1,
       central: row.storeId === null,
       storeIds: row.storeId === null ? centralStoreIds(row.storeIdsJson) : [],
+      ...(row.bankJson === null ? {} : { bank: JSON.parse(row.bankJson) as BankAccount }),
     }))
     // Own accounts are this store's by the query; central ones only where they are shared.
     .filter(
@@ -122,6 +142,37 @@ export async function paymentAccountsHandler(
         !account.central || everyStore || accountVisibleTo({ ...account, storeId: null }, store),
     );
   return { rows: accounts, nextCursor: null };
+}
+
+/** The methods every store has, by the names a counter reads, in either language. */
+const BUILT_IN_METHODS = ['Tunai', 'Cash', 'Titipan', 'Deposit'];
+
+/**
+ * Another method on offer in a same store that a cashier cannot tell apart from this one by its
+ * name; undefined when none is. `methods` are those of the stores it is offered in.
+ */
+export function methodNamed(
+  methods: readonly PaymentAccountRow[],
+  method: Pick<PaymentAccountRow, 'name' | 'central' | 'storeIds'> & {
+    /** Absent for one not saved yet. */
+    readonly id: string | undefined;
+  },
+): Pick<PaymentAccountRow, 'name'> | undefined {
+  const key = (name: string): string => name.replace(/\s+/g, '').toLowerCase();
+  const { storeIds } = method;
+  // The counter already picks between these two everywhere ("Tunai", "Titipan").
+  const builtIn = BUILT_IN_METHODS.find((name) => key(name) === key(method.name));
+  if (builtIn !== undefined) return { name: builtIn };
+  return methods.find(
+    (row) =>
+      row.active &&
+      row.id !== method.id &&
+      key(row.name) === key(method.name) &&
+      (!method.central ||
+        storeIds.length === 0 ||
+        (row.central &&
+          (row.storeIds.length === 0 || row.storeIds.some((id) => storeIds.includes(id))))),
+  );
 }
 
 export const paymentAccountsQuery = {
@@ -182,8 +233,9 @@ export interface MoneyEntryRow {
   readonly amount: number;
   /**
    * A month's pay read by someone who may not see what one person was paid (`readsAmount`, money
-   * payouts.ts): `amount` is 0, and Kas names the record without one. Never set on a sum the drawer's
-   * figure needs: those are read from the ledger's lines.
+   * payouts.ts), or a settled difference read by someone who counts blind: `amount` is 0, and Kas
+   * names the record without one. Never set on a sum the drawer's figure needs: those are read from
+   * the ledger's lines.
    */
   readonly amountHidden: boolean;
   readonly subKind: CashEntryKind | null;
@@ -199,6 +251,8 @@ export interface MoneyEntryRow {
   readonly drawer: string | null;
   /** A cost's or other income's category; null for "Lainnya" and every other record. */
   readonly category: string | null;
+  /** The months a store cost pays for, when several; null for every other record. */
+  readonly months: CostMonths | null;
   /** A store cost's receipt photo; null for everything else, and for costs before it was asked. */
   readonly receipt: MediaRef | null;
   /** A cash count counted blind and again: the first figure checked; null for everything else. */
@@ -210,11 +264,22 @@ export interface MoneyEntryRow {
    * whoever sees the drawer's figure (`seesExpected`); absent for everyone else and other records.
    */
   readonly countDifference?: number;
+  /** How much of that difference the drawer already held before Bolusi; absent with it. */
+  readonly countOpening?: number;
+  /**
+   * A settled difference that is the drawer's opening money, all of it (`whole`) or this much;
+   * null for every other record.
+   */
+  readonly opening?: { readonly amount: number; readonly whole: boolean } | null;
   readonly createdBy: string;
   /** Who recorded it, from the device's staff list; null for someone it does not know. */
   readonly createdByName: string | null;
+  /** When the money moved: a record entered late stands on the day it names (late.ts). */
   readonly createdAt: number;
+  /** When a record entered late was written down; null for one made as the money moved. */
+  readonly recordedAt: number | null;
   readonly voidedBy: string | null;
+  readonly voidedByName: string | null;
   readonly voidedAt: number | null;
   readonly voidReason: string | null;
   /** Confirmed by its provider (`xendit`): no statement check needed. */
@@ -267,7 +332,9 @@ function entryRow(
   names: ReadonlyMap<string, string>,
   drafted: ReadonlySet<string>,
   voidLocks: ReadonlyMap<string, MoneyEntryRow['voidLock']>,
+  openings: ReadonlyMap<string, number>,
 ): MoneyEntryRow {
+  const opening = openings.get(row['id'] as string);
   const num = (value: unknown) => (value === null || value === undefined ? null : Number(value));
   return {
     id: row['id'] as string,
@@ -285,6 +352,10 @@ function entryRow(
     // A guided entry's name (books.ts) reads as a document's would.
     documentLabel: ((row['documentLabel'] ?? row['name']) as string | null) ?? null,
     category: (row['category'] as string | null) ?? null,
+    months:
+      row['costFrom'] == null
+        ? null
+        : { from: row['costFrom'] as string, count: Number(row['costMonths']) },
     receipt: receiptOf(row['receiptJson']),
     firstCounted: num(row['firstCounted']),
     checkedCount:
@@ -294,7 +365,9 @@ function entryRow(
     createdBy: row['createdBy'] as string,
     createdByName: names.get(row['createdBy'] as string) ?? null,
     createdAt: Number(row['createdAt']),
+    recordedAt: num(row['recordedAt']),
     voidedBy: (row['voidedBy'] as string | null) ?? null,
+    voidedByName: names.get((row['voidedBy'] as string | null) ?? '') ?? null,
     voidedAt: num(row['voidedAt']),
     voidReason: (row['voidReason'] as string | null) ?? null,
     provider: (row['provider'] as PaymentProvider | null) ?? null,
@@ -304,6 +377,8 @@ function entryRow(
     checkedAt: num(row['checkedAt']),
     aiDrafted: drafted.has(row['id'] as string),
     voidLock: voidLocks.get(row['id'] as string) ?? null,
+    opening:
+      opening === undefined ? null : { amount: opening, whole: opening === Number(row['amount']) },
   };
 }
 
@@ -420,18 +495,31 @@ async function paymentLocks(
 }
 
 /** The records as the screens read them, each with the name of whoever recorded it. */
+/** What these settled differences booked as their drawer's opening money; none is left out. */
+async function openingOf(qctx: Qctx, ids: readonly string[]): Promise<ReadonlyMap<string, number>> {
+  if (ids.length === 0) return new Map();
+  const lines = await qctx.db
+    .selectFrom('moneyLines')
+    .select(['entryId', 'credit'])
+    .where('entryId', 'in', [...ids])
+    .where('account', '=', SYSTEM_ACCOUNT.openingBalance)
+    .execute();
+  return new Map(lines.map((line) => [line.entryId, Number(line.credit)]));
+}
+
 export async function entryRows(
   qctx: Qctx,
   rows: readonly {
     readonly id: string;
     readonly createdBy: string;
     readonly checkedBy?: string | null;
+    readonly voidedBy?: string | null;
   }[],
 ): Promise<MoneyEntryRow[]> {
   const names = await userNames(
     qctx.db,
     rows.flatMap((row) =>
-      row.checkedBy == null ? [row.createdBy] : [row.createdBy, row.checkedBy],
+      [row.createdBy, row.checkedBy, row.voidedBy].filter((userId) => userId != null),
     ),
   );
   const drafted = await aiDraftedIds(
@@ -439,13 +527,17 @@ export async function entryRows(
     rows.map((row) => row.id),
   );
   const records = rows as unknown as readonly Record<string, unknown>[];
-  const [moves, payments, settlements] = await Promise.all([
+  const [moves, payments, settlements, openings] = await Promise.all([
     cashMoveLocks(qctx, records),
     paymentLocks(qctx, records),
     settlementLocks(qctx, records),
+    openingOf(
+      qctx,
+      records.filter((row) => row['kind'] === 'cash_adjusted').map((row) => row['id'] as string),
+    ),
   ]);
   const locks = new Map([...moves, ...payments, ...settlements]);
-  return records.map((row) => entryRow(row, names, drafted, locks));
+  return records.map((row) => entryRow(row, names, drafted, locks, openings));
 }
 
 export const documentMoneyInput = z.object({ kind: z.string().min(1).max(40), id: zUuid }).strict();
@@ -574,6 +666,8 @@ export interface CashCountRow {
   readonly checkedCount: string | null;
   /** What the drawer should have held as the counting device knew it; null before it was kept. */
   readonly expectedSeen: number | null;
+  /** How much of what it was over the drawer already held before Bolusi (rules.ts `openingParts`). */
+  readonly opening: number;
 }
 
 export interface CashDrawer {
@@ -581,6 +675,19 @@ export interface CashDrawer {
   readonly expected: number;
   /** The latest counts, newest first. */
   readonly counts: readonly CashCountRow[];
+  /**
+   * Never counted and never held money here: what its first count finds is its opening money. False
+   * where the counts were not asked for.
+   */
+  readonly untouched: boolean;
+}
+
+/** Whether the caller sees what a drawer should hold (kas.ts `seesExpected`), or counts it blind. */
+function readsDrawer(qctx: Pick<Qctx, 'hasPermission' | 'limitOf'>): boolean {
+  return seesExpected(
+    (permission) => qctx.hasPermission(permission),
+    (permission) => qctx.limitOf(permission),
+  );
 }
 
 export function cashBalance(qctx: Qctx, drawer: string): Promise<number> {
@@ -663,6 +770,10 @@ async function cashDrawerHandler(
     input.drawer,
     counts.map((count) => ({ id: count.id, createdAt: Number(count.createdAt) })),
   );
+  const opening =
+    counts.length === 0
+      ? new Map<string, number>()
+      : await openingParts(qctx.db, store, input.drawer);
   const rows: CashCountRow[] = [];
   for (const [n, count] of counts.entries()) {
     const counted = Number(count.amount);
@@ -682,10 +793,20 @@ async function cashDrawerHandler(
       firstCounted: count.firstCounted === null ? null : Number(count.firstCounted),
       checkedCount: count.relatedEntryId,
       expectedSeen: count.expectedSeen === null ? null : Number(count.expectedSeen),
+      opening: opening.get(count.id) ?? 0,
     });
   }
   return {
-    rows: [{ expected: await cashBalance(qctx, input.drawer), counts: rows }],
+    rows: [
+      {
+        expected: await cashBalance(qctx, input.drawer),
+        counts: rows,
+        untouched:
+          input.counts > 0 &&
+          rows.length === 0 &&
+          (await drawerUntouched(qctx.db, store, input.drawer)),
+      },
+    ],
     nextCursor: null,
   };
 }
@@ -787,7 +908,24 @@ export const storeStartQuery = {
   },
 } as const;
 
-/** The drawer a count of this store was of, read by an adjustment's command to name it. */
+/** Whether a drawer was never counted and never held money here, read by a count's command. */
+export const drawerUntouchedQuery = {
+  name: 'drawerUntouched',
+  permission: MONEY_PERMISSION.countCash,
+  input: z.object({ drawer: zAccountRef }).strict(),
+  handler: async (
+    input: { readonly drawer: string },
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly untouched: boolean }>> => ({
+    rows: [{ untouched: await drawerUntouched(qctx.db, storeOf(qctx), input.drawer) }],
+    nextCursor: null,
+  }),
+} as const;
+
+/**
+ * The drawer a count of this store was of, when it was made and how much of its difference is the
+ * drawer's opening money, read by an adjustment's command to name them.
+ */
 export const countDrawerQuery = {
   name: 'countDrawer',
   permission: MONEY_PERMISSION.adjustCash,
@@ -795,7 +933,9 @@ export const countDrawerQuery = {
   handler: async (
     input: { readonly countId: string },
     qctx: Qctx,
-  ): Promise<QueryPage<{ readonly drawer: string; readonly countedAt: number }>> => {
+  ): Promise<
+    QueryPage<{ readonly drawer: string; readonly countedAt: number; readonly opening: number }>
+  > => {
     const row = await qctx.db
       .selectFrom('moneyEntries')
       .select(['drawer', 'createdAt'])
@@ -803,11 +943,11 @@ export const countDrawerQuery = {
       .where('storeId', '=', storeOf(qctx))
       .where('kind', '=', 'cash_counted')
       .executeTakeFirst();
+    if (row === undefined) return { rows: [], nextCursor: null };
+    const drawer = row.drawer ?? CASH_ACCOUNT;
+    const opening = await openingToSettle(qctx.db, storeOf(qctx), drawer, input.countId);
     return {
-      rows:
-        row === undefined
-          ? []
-          : [{ drawer: row.drawer ?? CASH_ACCOUNT, countedAt: Number(row.createdAt) }],
+      rows: [{ drawer, countedAt: Number(row.createdAt), opening }],
       nextCursor: null,
     };
   },
@@ -916,10 +1056,12 @@ export interface MoneyPositionRow {
   readonly name: string | null;
   readonly main: boolean;
   /**
-   * A drawer's cash by its book now. Null for an account: Bolusi never sees a bank's fees or the
-   * owner's own transfers, so a running balance there would look exact and be wrong.
+   * A drawer's cash by its book now, and what a QRIS or bank account holds by both books for whoever
+   * reads the owners'. Null for everyone else, whose books lack what the owners moved.
    */
   readonly balance: number | null;
+  /** Whether a bank account's balance at the start is recorded: without it `balance` is short. */
+  readonly started: boolean;
   /** Money in and out over the period, leaving out records later cancelled. */
   readonly in: number;
   readonly out: number;
@@ -934,7 +1076,8 @@ const CARD_TOTAL_READERS = [
 
 /**
  * The drawers this person uses, then the store's QRIS, EDC and bank accounts: what each took in
- * and paid out over a period, and each drawer's cash now. A drawer someone does not use is not
+ * and paid out over a period, and each drawer's cash now. Someone who counts blind gets no drawer
+ * at all: its cash, and what moved it, are the figure they count without. A drawer someone does not use is not
  * theirs to read (`drawerOpenTo`), as its records are not. Payouts whose amount is not this
  * reader's (`hiddenPayoutKinds`) are left out of what went in and out.
  */
@@ -945,7 +1088,7 @@ async function moneyPositionsHandler(
 ): Promise<QueryPage<MoneyPositionRow>> {
   const store = storeOf(qctx);
   const everyDrawer = (await drawersHandler({ includeInactive: true }, qctx)).rows;
-  const drawers = everyDrawer.filter((row) => row.usable);
+  const drawers = readsDrawer(qctx) ? everyDrawer.filter((row) => row.usable) : [];
   const keepsAccounts = qctx.hasPermission(MONEY_PERMISSION.recordAccountMoney);
   // The counter reads a card machine's slip unaided (`cardMachines`), so whoever checks nothing is
   // not told here what the machine took.
@@ -954,6 +1097,7 @@ async function moneyPositionsHandler(
     await paymentAccountsHandler({ includeInactive: false, everyStore: false }, qctx)
   ).rows.filter((row) => row.kind !== 'edc' || seesCards);
   const refs = [...drawers.map((row) => row.ref), ...accounts.map((row) => `account:${row.id}`)];
+  if (refs.length === 0) return { rows: [], nextCursor: null };
   const moved = await qctx.db
     .selectFrom('moneyLines as l')
     .innerJoin('moneyEntries as e', 'e.id', 'l.entryId')
@@ -1021,17 +1165,24 @@ async function moneyPositionsHandler(
       name: drawer.name,
       main: drawer.main,
       balance,
+      started: true,
       ...flow(drawer.ref),
     });
   }
+  const kept = keepsAccounts
+    ? accounts.filter(({ kind }) => kind !== 'edc').map(({ id }) => paymentAccountRef(id))
+    : [];
+  const held = await heldIn(qctx.db, [store], kept, input.to);
+  const started = kept.length === 0 ? new Set() : await startedAccounts(qctx.db, [store]);
   for (const account of accounts) {
-    const ref = `account:${account.id}`;
+    const ref = paymentAccountRef(account.id);
     rows.push({
       ref,
       kind: account.kind,
       name: account.name,
       main: false,
-      balance: null,
+      balance: kept.includes(ref) ? (held.get(ref) ?? 0) : null,
+      started: started.has(ref),
       ...flow(ref),
     });
   }
@@ -1214,6 +1365,7 @@ interface EntryPageRow {
   readonly createdAt: number;
   readonly createdBy: string;
   readonly checkedBy?: string | null;
+  readonly voidedBy?: string | null;
 }
 
 async function moneyEntriesHandler(
@@ -1252,7 +1404,7 @@ async function moneyEntriesHandler(
       ]),
     );
   }
-  // A cost or other income through a QRIS, EDC or bank account is the owners' own business: it
+  // A move through a bank account (`goesThroughAccount`) is the owners' own business: it
   // stays with those who may record one.
   if (!qctx.hasPermission(MONEY_PERMISSION.recordAccountMoney)) {
     query = query.where((eb) =>
@@ -1315,22 +1467,33 @@ async function moneyEntriesHandler(
   });
   const entries = await entryRows(qctx, rows);
   // A count's difference shows the drawer's figure at that moment: only to those who see it.
-  const seesDrawer =
-    qctx.hasPermission(MONEY_PERMISSION.adjustCash) ||
-    qctx.hasPermission(MONEY_PERMISSION.voidPayment);
+  const seesDrawer = readsDrawer(qctx);
   const counts = seesDrawer ? entries.filter((entry) => entry.kind === 'cash_counted') : [];
   // Each drawer's book read once for the counts of it on this page.
   const expected = new Map<string, number>();
+  const openings = new Map<string, number>();
   for (const drawer of new Set(counts.map((entry) => entry.drawer ?? CASH_ACCOUNT))) {
     const ofDrawer = counts.filter((entry) => (entry.drawer ?? CASH_ACCOUNT) === drawer);
     const figures = await countsExpected(qctx.db, storeOf(qctx), drawer, ofDrawer);
     ofDrawer.forEach((entry, n) => expected.set(entry.id, figures[n]!));
+    for (const [id, part] of await openingParts(qctx.db, storeOf(qctx), drawer)) {
+      openings.set(id, part);
+    }
   }
   return {
-    rows: entries.map((entry) => {
-      const figure = expected.get(entry.id);
-      return figure === undefined ? entry : { ...entry, countDifference: entry.amount - figure };
-    }),
+    rows: asReaderMaySee(
+      entries.map((entry) => {
+        const figure = expected.get(entry.id);
+        return figure === undefined
+          ? entry
+          : {
+              ...entry,
+              countDifference: entry.amount - figure,
+              countOpening: openings.get(entry.id) ?? 0,
+            };
+      }),
+      seesDrawer,
+    ),
     nextCursor,
   };
 }
@@ -1381,6 +1544,19 @@ export const paymentChecksInput = z
   .strict();
 
 const CHECKS_SORT = 'createdAt.asc';
+
+/** Whether a standing kasbon or loss settled this entry (`DEPOSIT_SETTLING_KINDS`). */
+function settledDepositExists(eb: ExpressionBuilder<MoneyDatabase, 'moneyEntries'>) {
+  return eb.exists(
+    eb
+      .selectFrom('moneyEntries as s')
+      .select('s.id')
+      .whereRef('s.relatedEntryId', '=', 'moneyEntries.id')
+      .whereRef('s.storeId', '=', 'moneyEntries.storeId')
+      .where('s.kind', 'in', [...DEPOSIT_SETTLING_KINDS])
+      .where('s.voidedAt', 'is', null),
+  );
+}
 
 async function paymentChecksHandler(
   input: z.output<typeof paymentChecksInput>,
@@ -1434,21 +1610,29 @@ async function paymentChecksHandler(
       ]),
     )
     // A deposit found missing and settled as a kasbon or a loss waits on nobody now.
-    .where((eb) =>
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom('moneyEntries as s')
-            .select('s.id')
-            .whereRef('s.relatedEntryId', '=', 'moneyEntries.id')
-            .whereRef('s.storeId', '=', 'moneyEntries.storeId')
-            .where('s.kind', 'in', [...DEPOSIT_SETTLING_KINDS])
-            .where('s.voidedAt', 'is', null),
-        ),
-      ),
-    )
+    .where((eb) => eb.not(settledDepositExists(eb)))
     .orderBy('createdAt', 'asc')
     .orderBy('id', 'asc');
+  // The store's own QRIS is checked a day at a time (`qrisDays`): here only one found missing.
+  if (input.between === undefined && (input.open || input.matchedSince !== undefined)) {
+    query = query.where((eb) =>
+      eb.or([
+        eb('checkedOutcome', '=', 'missing'),
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('moneyAccounts as q')
+              .select('q.id')
+              .whereRef('q.tenantId', '=', 'moneyEntries.tenantId')
+              .where('q.kind', '=', 'qris')
+              .where(
+                sql<boolean>`'account:' || ${sql.ref('q.id')} = ${sql.ref('moneyEntries.account')}`,
+              ),
+          ),
+        ),
+      ]),
+    );
+  }
   if (input.matchedSince !== undefined) {
     query = query
       .where('checkedOutcome', '=', 'matched')
@@ -1482,6 +1666,62 @@ export const paymentChecksQuery = {
   permission: MONEY_PERMISSION.checkPayments,
   input: paymentChecksInput,
   handler: paymentChecksHandler,
+} as const;
+
+export const cashHandoversInput = z.object({ createdBy: zUuid.optional() }).strict();
+
+/** The most handovers read at once: what one owner can work through on Perlu dicek. */
+const HANDOVERS_MAX = 200;
+
+/**
+ * Cash handed to the owner out of a drawer ("Setor ke pemilik") that waits for an owner to say it
+ * reached them, or that they said did not and is not settled yet, oldest first. Not the reader's
+ * own: nobody confirms their own record. `createdBy` keeps those of one person.
+ */
+async function cashHandoversHandler(
+  input: z.output<typeof cashHandoversInput>,
+  qctx: Qctx,
+): Promise<QueryPage<MoneyEntryRow>> {
+  const rows = await qctx.db
+    .selectFrom('moneyEntries')
+    .selectAll()
+    .where('storeId', '=', storeOf(qctx))
+    .where('kind', '=', 'cash_moved')
+    .where('subKind', '=', 'withdrawal')
+    .where('voidedAt', 'is', null)
+    .where('createdBy', '!=', qctx.userId)
+    .$if(input.createdBy !== undefined, (query) => query.where('createdBy', '=', input.createdBy!))
+    .where((eb) => eb.or([eb('checkedOutcome', 'is', null), eb('checkedOutcome', '=', 'missing')]))
+    .where((eb) =>
+      eb.or([
+        eb('drawer', 'is', null),
+        eb('drawer', '=', CASH_ACCOUNT),
+        eb.exists(
+          eb
+            .selectFrom('moneyAccounts as a')
+            .select('a.id')
+            .whereRef('a.tenantId', '=', 'moneyEntries.tenantId')
+            .where('a.kind', '=', DRAWER_KIND)
+            .where(
+              sql<boolean>`'account:' || ${sql.ref('a.id')} = ${sql.ref('moneyEntries.drawer')}`,
+            ),
+        ),
+      ]),
+    )
+    .where((eb) => eb.not(settledDepositExists(eb)))
+    .orderBy('createdAt', 'asc')
+    .orderBy('id', 'asc')
+    // One person's are added up, so none is left out.
+    .$if(input.createdBy === undefined, (query) => query.limit(HANDOVERS_MAX))
+    .execute();
+  return { rows: await entryRows(qctx, rows), nextCursor: null };
+}
+
+export const cashHandoversQuery = {
+  name: 'cashHandovers',
+  permission: MONEY_PERMISSION.checkPayments,
+  input: cashHandoversInput,
+  handler: cashHandoversHandler,
 } as const;
 
 /**
@@ -1551,8 +1791,10 @@ export interface OpenBalanceRow {
   readonly documentLabel: string;
   /** Above zero the customer owes it ("Belum lunas"); below, the store owes it back. */
   readonly balance: number;
-  /** When the charge was recorded (the phone went home unpaid), or the first money on it. */
+  /** When the phone last went home, the charge was recorded, or the first money came on it. */
   readonly since: number;
+  /** Owed back, but a payment on it waits for an owner first (`paymentAwaitsOwner`); else null. */
+  readonly awaiting: PaymentAwaiting | null;
 }
 
 export const openBalancesInput = z.object({}).strict();
@@ -1581,6 +1823,10 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
         const documentKind = group.documentKind ?? '';
         let documentId = group.documentId ?? '';
         let balance = Number(group.balance);
+        let since = Number(group.chargedAt ?? group.firstAt);
+        const lookup = { tenantId: qctx.tenantId, storeId: store, documentId };
+        const db = qctx.db as unknown as Kysely<never>;
+        const source = sources[documentKind];
         if (documentKind === DEPOSIT_DOCUMENT_KIND) {
           // A deposit is the store's to hold; only one spent past what was in it (two phones
           // offline) is listed, as the customer owes it: once, over all their records.
@@ -1591,11 +1837,12 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
         } else if (group.chargedAt === null) {
           // Uncharged: a DP on an unfinished repair is money paid ahead, not a debt. Only a
           // delivered document counts, against the charge it should have had.
-          const source = sources[documentKind];
-          const lookup = { tenantId: qctx.tenantId, storeId: store, documentId };
-          const db = qctx.db as unknown as Kysely<never>;
           if (source === undefined || !(await source.delivered(db, lookup))) continue;
           balance += (await source.charge(db, lookup))?.amount ?? 0;
+        } else if (balance > 0 && source?.owedSince !== undefined) {
+          const owedSince = await source.owedSince(db, lookup, since);
+          if (owedSince === null) continue;
+          since = owedSince;
         }
         if (balance === 0) continue;
         rows.push({
@@ -1603,7 +1850,11 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
           documentId,
           documentLabel: group.documentLabel,
           balance,
-          since: Number(group.chargedAt ?? group.firstAt),
+          since,
+          awaiting:
+            balance < 0
+              ? await paymentAwaitsOwner(qctx.db, store, { kind: documentKind, id: documentId })
+              : null,
         });
       }
       return {
@@ -1614,9 +1865,69 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
   } as const;
 }
 
+// ── paidTwice (what a flagged payment may repeat) ─────────────────────────────────────────────
+
+/** A payment or refund two devices may both have recorded, and the others it may be the same money as. */
+export interface PaidTwice {
+  readonly entryId: string;
+  readonly others: readonly string[];
+}
+
+/**
+ * Which of these flagged records still may be recorded twice (rules.ts `otherPaymentsOf`, and
+ * `otherRefundsOf` for a refund).
+ */
+export const paidTwiceQuery = {
+  name: 'paidTwice',
+  permission: MONEY_PERMISSION.read,
+  input: z.object({ entryIds: z.array(zUuid).min(1).max(100) }).strict(),
+  handler: async (
+    input: { readonly entryIds: readonly string[] },
+    qctx: Qctx,
+  ): Promise<QueryPage<PaidTwice>> => {
+    const rows: PaidTwice[] = [];
+    for (const entryId of input.entryIds) {
+      const others = [
+        ...(await otherPaymentsOf(qctx.db, storeOf(qctx), entryId)),
+        ...(await otherRefundsOf(qctx.db, storeOf(qctx), entryId)),
+      ];
+      if (others.length > 0) rows.push({ entryId, others });
+    }
+    return { rows, nextCursor: null };
+  },
+} as const;
+
+// ── countsShrunk (the flagged counts still in doubt) ─────────────────────────────────────────
+
+/**
+ * Which of these flagged counts still show less of a difference than the unsettled one before them
+ * (rules.ts `countShrankUnsettled`): a payment from between the two that came in later explains it.
+ */
+export const countsShrunkQuery = {
+  name: 'countsShrunk',
+  permission: MONEY_PERMISSION.read,
+  input: z.object({ countIds: z.array(zUuid).min(1).max(100) }).strict(),
+  handler: async (
+    input: { readonly countIds: readonly string[] },
+    qctx: Qctx,
+  ): Promise<QueryPage<string>> => {
+    const rows: string[] = [];
+    for (const countId of input.countIds) {
+      if (await countShrankUnsettled(qctx.db, storeOf(qctx), countId)) rows.push(countId);
+    }
+    return { rows, nextCursor: null };
+  },
+} as const;
+
 // ── voidCount (what cancelling a payment counts against a limit) ─────────────────────────────
 
 export const voidCountInput = z.object({ entryId: zUuid }).strict();
+
+/** What cancelling a payment means: what it counts, and whether its money was already found. */
+export interface VoidCount {
+  readonly counted: number;
+  readonly matched: MatchedAs | null;
+}
 
 /**
  * What cancelling this payment now would count against a limited role's limit, as its rule counts
@@ -1630,7 +1941,7 @@ export function createVoidCountQuery(sources: MoneyDocumentSources) {
     handler: async (
       input: z.output<typeof voidCountInput>,
       qctx: Qctx,
-    ): Promise<QueryPage<{ readonly counted: number }>> => {
+    ): Promise<QueryPage<VoidCount>> => {
       const entry = await qctx.db
         .selectFrom('moneyEntries')
         .select(['id', 'amount', 'account', 'documentKind', 'documentId'])
@@ -1647,7 +1958,12 @@ export function createVoidCountQuery(sources: MoneyDocumentSources) {
         at: Number.MAX_SAFE_INTEGER,
       };
       return {
-        rows: [{ counted: await voidCounted(qctx.db, sources, scope, entry) }],
+        rows: [
+          {
+            counted: await voidCounted(qctx.db, sources, scope, entry),
+            matched: await matchedAs(qctx.db, storeOf(qctx), entry.id),
+          },
+        ],
         nextCursor: null,
       };
     },

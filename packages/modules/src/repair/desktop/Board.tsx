@@ -36,6 +36,7 @@ import { ChoiceFacet, DayFacet, TableFrame } from '../../screen-kit/desktop/tabl
 import { changeView, pageWindow, tableView, type TableView } from '../../screen-kit/table-view.js';
 import {
   statusesFor,
+  useOnChange,
   useTick,
   refusedMessage,
   useTicked,
@@ -44,6 +45,8 @@ import {
 } from '../../screen-kit/index.js';
 import {
   amountOwed,
+  owedAfterPickup,
+  rowBalance,
   assignsInBulk,
   BOARD_EMPTY_KEY,
   boardFilter,
@@ -57,7 +60,8 @@ import {
   flagsMissing,
   flagsUncollected,
   checksPhones,
-  repairAbilities,
+  readerAbilities,
+  endedUnrepaired,
   ticketStatus,
   lateBefore,
   OVERDUE_KEY,
@@ -77,7 +81,13 @@ import type { CostPrefill } from '../../money/kas.js';
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import { SEARCH_TICKETS_MAX, type PhoneCheckRow, type TicketSummaryRow } from '../queries.js';
 import { tn } from '../i18n.js';
-import { reminderNthLine, statusLabel, outcomeText, outsideLine } from '../labels.js';
+import {
+  reminderNthLine,
+  statusLabel,
+  technicianLabel,
+  outcomeText,
+  outsideLine,
+} from '../labels.js';
 import { readApprovals, useRepairQuery, useRepairRuntime, type RepairRuntime } from '../runtime.js';
 import { useNextTicket } from '../queue-hooks.js';
 import { TechnicianWorkDialog } from './TechnicianWork.js';
@@ -100,8 +110,14 @@ import {
   type TicketFacets,
 } from '../table.js';
 
-import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
+import {
+  ActionError,
+  QueryPanel,
+  overlayOpen,
+  typingInField,
+} from '../../screen-kit/desktop/index.js';
 import { StatusChip, TwoLines } from './parts.js';
+import { useIncomingPhones } from '../store-jobs-view.js';
 import { IncomingPhones } from './IncomingPhones.js';
 import { AssignManyDialog } from './steps.js';
 import { TicketPane } from './TicketPane.js';
@@ -206,7 +222,7 @@ export function RepairBoardPage({
   now: clock = Date.now,
 }: RepairBoardPageProps): React.JSX.Element {
   const runtime = useRepairRuntime();
-  const can = useMemo(() => repairAbilities(runtime.hasPermission), [runtime]);
+  const can = useMemo(() => readerAbilities(runtime), [runtime]);
   const next = useNextTicket(onSelectTicket);
   const [teamOpen, setTeamOpen] = useState(false);
   const state = filters ?? boardFilters(can);
@@ -216,7 +232,6 @@ export function RepairBoardPage({
   const setFacets = (patch: Partial<TicketFacets>): void =>
     update({ facets: { ...facets, ...patch } });
   const [reloadNonce, setReloadNonce] = useState(0);
-  const searchRef = useRef<HTMLInputElement>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   // Closing the pane hands the keyboard back to the table, where the person left it.
@@ -225,6 +240,11 @@ export function RepairBoardPage({
     tableRef.current?.focus();
   };
   const searching = text.trim() !== '';
+  const incoming = useIncomingPhones(
+    onTakeStoreJob !== undefined && can.intake && (searching || view === 'active')
+      ? text.trim()
+      : null,
+  );
   // Re-read now and then, so a phone passes into "not collected" on a board nobody touches.
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
   const scope = JSON.stringify([
@@ -241,7 +261,7 @@ export function RepairBoardPage({
   const [refused, setRefused] = useState<readonly BulkRefusal[]>([]);
   const bulkAssign = assignsInBulk(can, view, searching);
   const clearTicks = ticked.clear;
-  useEffect(() => {
+  useOnChange(() => {
     clearTicks();
     setRefused([]);
   }, [scope, clearTicks]);
@@ -271,7 +291,7 @@ export function RepairBoardPage({
         reviewDays: reminders.reviewDays,
         lateBefore: lateBefore(lateLimit, readAt),
       };
-      const requests = await readApprovals(rt);
+      const requests = await readApprovals(rt, readAt);
       const approvalWaiting = new Set(requests.map((row) => row.targetId));
       if (searching) {
         const kept = await searchedRows(rt);
@@ -402,12 +422,6 @@ export function RepairBoardPage({
         event.preventDefault();
         onNewIntake();
       } else if (
-        (event.key === '/' || (event.key === 'k' && event.ctrlKey)) &&
-        !typingInField(event.target)
-      ) {
-        event.preventDefault();
-        searchRef.current?.focus();
-      } else if (
         event.key === 'Escape' &&
         selectedTicketId !== null &&
         !typingInField(event.target)
@@ -425,6 +439,7 @@ export function RepairBoardPage({
       boardColumns({
         statuses: loaded?.statuses ?? {},
         showCancel,
+        nobodys: !searching && view === 'unassigned',
         searching,
         // Late work to everyone; the counter and owners call the customer about a phone left too long.
         overdue:
@@ -486,9 +501,7 @@ export function RepairBoardPage({
                 />
               ),
             }
-          : view === 'active'
-            ? { hint: tn('repair.board.emptyHint') }
-            : {})}
+          : {})}
     />
   );
 
@@ -568,7 +581,8 @@ export function RepairBoardPage({
         title={tn('repair.board.title')}
         actions={
           <>
-            {can.assign ? (
+            {/* Everyone's open work is for owners and Manajer, who also choose who repairs what. */}
+            {can.setSkills ? (
               <Button
                 label={tn('repair.team.title')}
                 variant="secondary"
@@ -610,7 +624,6 @@ export function RepairBoardPage({
         }
       >
         <SearchField
-          ref={searchRef}
           value={text}
           onChange={(next) =>
             update(
@@ -644,7 +657,8 @@ export function RepairBoardPage({
         <div className={listPaneGrid(selectedTicketId !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
             <div className="px-6">
-              {searching ? (
+              {/* A phone waiting to be taken in was found instead: no "0" over it. */}
+              {searching && loaded?.total === 0 && incoming.phones.length > 0 ? null : searching ? (
                 <p
                   role="status"
                   className="flex h-10 items-center text-body text-text-muted"
@@ -702,11 +716,8 @@ export function RepairBoardPage({
                 ) : null}
               </div>
             ) : null}
-            {onTakeStoreJob === undefined ||
-            !can.intake ||
-            searching ||
-            view !== 'active' ? null : (
-              <IncomingPhones onTake={onTakeStoreJob} />
+            {onTakeStoreJob === undefined ? null : (
+              <IncomingPhones onTake={onTakeStoreJob} incoming={incoming} />
             )}
             <TableFrame
               view={state}
@@ -728,7 +739,13 @@ export function RepairBoardPage({
               onActivate={() => paneRef.current?.querySelector<HTMLElement>('section')?.focus()}
               bodyRef={tableRef}
               empty={empty}
-              problem={problem}
+              problem={
+                problem ??
+                // The phone searched for is the one waiting above the table.
+                (searching && facetCount(facets) === 0 && incoming.phones.length > 0 ? (
+                  <StatePanel icon={ClipboardList} title={tn('repair.board.noOtherMatches')} />
+                ) : undefined)
+              }
               label={tn('repair.board.title')}
               testId="repair.desk.board.table"
               checks={
@@ -742,6 +759,11 @@ export function RepairBoardPage({
                   : undefined
               }
             />
+            {next.runner.errorCode === null ? null : (
+              <div className="mx-6 my-2" data-testid="repair.desk.board.takeNext.error">
+                <ActionError errorCode={next.runner.errorCode} onDismiss={next.runner.clearError} />
+              </div>
+            )}
             {refused.length === 0 ? null : (
               <Banner
                 tone="danger"
@@ -814,6 +836,7 @@ type Column = ColumnDef<TicketSummaryRow, unknown>;
 function boardColumns({
   statuses,
   showCancel,
+  nobodys,
   searching,
   overdue: overdueOf,
   approvalWaiting,
@@ -844,6 +867,8 @@ function boardColumns({
   readonly showReady: boolean;
   /** The owners' cancelled view: who cancelled and why, and the fee charged. */
   readonly showCancel: boolean;
+  /** "Belum ada teknisi": a name here is who held it before they left. */
+  readonly nobodys: boolean;
 }): Column[] {
   const device = (row: TicketSummaryRow): string =>
     [row.deviceBrand, row.deviceModel].filter((s) => s !== '').join(' ');
@@ -916,12 +941,16 @@ function boardColumns({
       cell: ({ row: { original: row } }) =>
         showCancel ? (
           <span className="text-body text-text">{row.cancelledByName ?? '–'}</span>
-        ) : row.technicianName === null ? (
+        ) : row.technicianId === null ? (
           <span className="whitespace-nowrap text-body text-text-muted">
             {tn('repair.ticket.unassigned')}
           </span>
         ) : (
-          <span className="text-body text-text">{row.technicianName}</span>
+          <span className="text-body text-text">
+            {nobodys
+              ? tn('repair.leaver.before', { name: technicianLabel(row) })
+              : technicianLabel(row)}
+          </span>
         ),
     },
     {
@@ -940,6 +969,7 @@ function boardColumns({
         const lost = missing(row);
         const due = step(row);
         const away = outside(row);
+        const ended = endedUnrepaired(row);
         const warning = lost
           ? tn('repair.board.missing')
           : row.failedMessage !== null
@@ -952,7 +982,9 @@ function boardColumns({
                   ? tn('repair.board.feeChanged')
                   : late !== null
                     ? tn(OVERDUE_KEY[late.kind], { days: late.days })
-                    : null;
+                    : owedAfterPickup(row) > 0
+                      ? tn('repair.board.unpaid')
+                      : null;
         // The Siap column folded away, the days ready ride beside the status, as they read there.
         const folded = table.getColumn('received')?.getIsVisible() === false;
         const bookedFor = bookedHour(row);
@@ -989,6 +1021,11 @@ function boardColumns({
           ) : showReminded && row.reminders > 0 ? (
             <span className="text-small text-text-muted" data-testid="repair.desk.board.reminded">
               {tn('repair.board.reminded', { count: row.reminders })}
+            </span>
+          ) : ended !== null ? (
+            // Under "Sudah diambil": why it is charged a fee, or nothing.
+            <span className="text-small text-text-muted" data-testid="repair.desk.board.ended">
+              {statusLabel(ended)}
             </span>
           ) : null;
         return (
@@ -1031,12 +1068,25 @@ function boardColumns({
       accessorFn: amountOwed,
       header: tn('repair.price.total'),
       // The last to give way: beside an open servisan, whose pane shows the price, on a small screen.
-      meta: { track: '116px', align: 'end', fold: 4 },
-      cell: ({ getValue }) => (
-        <span className="tabular text-body font-semibold text-text">
-          {formatMoney(getValue() as number)}
-        </span>
-      ),
+      meta: { track: '132px', align: 'end', fold: 4 },
+      cell: ({ row: { original: row } }) => {
+        const rest = rowBalance(row);
+        return (
+          <span className="flex flex-col items-end">
+            <span className="tabular text-body font-semibold text-text">
+              {formatMoney(amountOwed(row))}
+            </span>
+            {rest === null ? null : (
+              <span
+                className={`tabular whitespace-nowrap text-small ${rest.kind === 'owed' ? 'font-semibold text-warning' : 'text-text-muted'}`}
+                data-testid={`repair.desk.board.${rest.kind}`}
+              >
+                {tn('repair.board.collect', { amount: formatMoney(rest.amount) })}
+              </span>
+            )}
+          </span>
+        );
+      },
     },
   ];
 }

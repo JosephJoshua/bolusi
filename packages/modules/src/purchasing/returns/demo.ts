@@ -5,7 +5,7 @@ import { DomainError, tablePage } from '@bolusi/core';
 
 import type { StockPlace } from '../../inventory/constants.js';
 import { demoSynonyms } from '../../shared/demo-search-words.js';
-import type { ReturnOutcome } from '../constants.js';
+import { bringsStock, type ReturnOutcome, type StockOutcome } from '../constants.js';
 import { PURCHASING_REFUSALS } from '../rules.js';
 import type { PaymentPart } from '../payments/balances.js';
 import {
@@ -15,8 +15,10 @@ import {
   type ReturnDetailRow,
   type ReturnRow,
   type ReturnSettlementRow,
+  type UndoneAnswerRow,
 } from './queries.js';
-import type { ReturnLineState } from './state.js';
+import { requireStandingAnswer } from './rules.js';
+import { answeredPieces, answerStock, type ReturnLineState } from './state.js';
 
 type Input = Record<string, unknown>;
 
@@ -80,12 +82,29 @@ export interface DemoReturnsOptions {
     line: { readonly itemId: string; readonly qty: number; readonly place: StockPlace },
     of: { readonly id: string; readonly label: string },
   ) => void;
+  /** Takes what an answer brought in back off the made-up shelf, refused once some moved on. */
+  readonly undoStock: (
+    outcome: StockOutcome,
+    lines: readonly StockLine[],
+    of: { readonly id: string; readonly label: string },
+  ) => void;
+  readonly reversible: (
+    sourceId: string,
+    lines: readonly {
+      readonly itemId: string;
+      readonly qty: number;
+      readonly place?: StockPlace | undefined;
+    }[],
+  ) => boolean;
 }
+
+type StockLine = ReturnType<typeof answerStock>[number];
 
 export function demoReturns(options: DemoReturnsOptions) {
   const returns: DemoReturn[] = [];
   const settlements: DemoSettlement[] = [];
   const credits: DemoCredit[] = [];
+  const undone: { answer: DemoSettlement; by: Person; at: number; reason: string }[] = [];
   let counter = 0;
   const person = (): Person => ({ userId: options.actor().userId, name: options.actor().name });
 
@@ -97,20 +116,28 @@ export function demoReturns(options: DemoReturnsOptions) {
           .flatMap((s) => s.lines)
           .filter((l) => l.itemId === line.itemId)
           .reduce((sum, l) => sum + l.qty, 0);
-      const replaced = count('replaced');
-      const refused = count('refused');
-      const credited = count('credited');
+      const counts = {
+        replaced: count('replaced'),
+        refused: count('refused'),
+        credited: count('credited'),
+        unbilled: count('unbilled'),
+      };
       return {
         itemId: line.itemId,
         name: line.name,
         place: line.place,
         sent: line.qty,
-        replaced,
-        refused,
-        credited,
-        open: line.qty - replaced - refused - credited,
+        ...counts,
+        open: line.qty - answeredPieces(counts),
       };
     });
+  /** As `sentBackOf`: pieces of an order's part away at the supplier or credited. */
+  const sentBack = (orderId: string, itemId: string): number =>
+    returns
+      .filter((ret) => ret.orderId === orderId)
+      .flatMap(linesOf)
+      .filter((line) => line.itemId === itemId)
+      .reduce((sum, line) => sum + line.sent - line.replaced - line.refused, 0);
   const row = (ret: DemoReturn): ReturnRow => {
     const lines = linesOf(ret);
     return {
@@ -126,6 +153,17 @@ export function demoReturns(options: DemoReturnsOptions) {
       open: lines.reduce((sum, line) => sum + line.open, 0),
     };
   };
+  const answerOf = (ret: DemoReturn, s: DemoSettlement) => ({
+    id: s.id,
+    outcome: s.outcome,
+    at: s.at,
+    userName: s.by.name,
+    note: s.note,
+    lines: s.lines.map((l) => ({
+      ...l,
+      name: ret.lines.find((line) => line.itemId === l.itemId)?.name ?? '',
+    })),
+  });
   const detail = (ret: DemoReturn): ReturnDetailRow => ({
     ...row(ret),
     sentBy: ret.sentBy.userId,
@@ -135,15 +173,20 @@ export function demoReturns(options: DemoReturnsOptions) {
       .filter((s) => s.returnId === ret.id)
       .sort((a, b) => b.at - a.at)
       .map((s): ReturnSettlementRow => ({
-        id: s.id,
-        outcome: s.outcome,
-        at: s.at,
-        userName: s.by.name,
-        note: s.note,
-        lines: s.lines.map((l) => ({
-          ...l,
-          name: ret.lines.find((line) => line.itemId === l.itemId)?.name ?? '',
-        })),
+        ...answerOf(ret, s),
+        reversible:
+          s.outcome === 'unbilled' ||
+          (bringsStock(s.outcome) &&
+            options.reversible(s.id, answerStock(s.outcome, s.lines, ret.lines))),
+      })),
+    undone: undone
+      .filter(({ answer }) => answer.returnId === ret.id)
+      .sort((a, b) => b.at - a.at)
+      .map(({ answer, by, at, reason }): UndoneAnswerRow => ({
+        ...answerOf(ret, answer),
+        undoneAt: at,
+        undoneByName: by.name,
+        reason,
       })),
   });
   const find = (returnId: unknown): DemoReturn => {
@@ -229,6 +272,7 @@ export function demoReturns(options: DemoReturnsOptions) {
   };
 
   return {
+    sentBack,
     /** Credit notes, which lower what the store owes the supplier like a payment does. */
     creditParts: (): readonly PaymentPart[] => credits.filter((credit) => credit.voidedAt === null),
     queries: {
@@ -255,6 +299,15 @@ export function demoReturns(options: DemoReturnsOptions) {
         const found = returns.find((ret) => ret.id === input['returnId']);
         return Promise.resolve({
           rows: found === undefined ? [] : [detail(found)],
+          nextCursor: null,
+        });
+      },
+      answeredReturn: (input: Input) => {
+        const answer = [...settlements, ...undone.map((one) => one.answer)].find(
+          (one) => one.id === input['answerId'],
+        );
+        return Promise.resolve({
+          rows: answer === undefined ? [] : [{ returnId: answer.returnId }],
           nextCursor: null,
         });
       },
@@ -292,7 +345,7 @@ export function demoReturns(options: DemoReturnsOptions) {
         if (credit?.billId != null) options.requireBill(credit.billId, ret.supplierId);
         const done = settle(input);
         const outcome = input['outcome'] as ReturnOutcome;
-        if (outcome !== 'credited') {
+        if (bringsStock(outcome)) {
           for (const { itemId, qty } of settlements.find((s) => s.id === done.settlementId)!
             .lines) {
             const { place } = ret.lines.find((line) => line.itemId === itemId)!;
@@ -304,6 +357,30 @@ export function demoReturns(options: DemoReturnsOptions) {
           }
         }
         return Promise.resolve(done);
+      },
+      undoReturnAnswer: (input: Input) => {
+        const ret = find(input['returnId']);
+        const id = String(input['settlementId']);
+        const answer = settlements.find((s) => s.id === id);
+        requireStandingAnswer(
+          id,
+          answer,
+          undone.some((one) => one.answer.id === id),
+        );
+        if (bringsStock(answer.outcome)) {
+          options.undoStock(answer.outcome, answerStock(answer.outcome, answer.lines, ret.lines), {
+            id: answer.id,
+            label: ret.returnNumber,
+          });
+        }
+        settlements.splice(settlements.indexOf(answer), 1);
+        undone.push({
+          answer,
+          by: person(),
+          at: options.clock(),
+          reason: String(input['reason'] ?? '').trim(),
+        });
+        return Promise.resolve({ settlementId: answer.id });
       },
       // The credit and the settlement it closed parts with go together: the parts are out again.
       voidSupplierCredit: (input: Input) => {

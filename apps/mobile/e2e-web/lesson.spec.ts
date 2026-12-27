@@ -435,7 +435,6 @@ test('a Manajer learns Catat biaya', async ({ page }) => {
     ['Tekan Uang keluar/masuk.', 'money.kas.move'],
     ['Tulis jumlahnya: Rp\u00a050.000', 'money.move.amount', '50000'],
     ['Tulis keterangan: token\u00a0listrik', 'money.move.reason', 'token listrik'],
-    ['Pilih Biaya toko.', 'money.move.kind.expense'],
     ['Pilih Listrik & air.', 'money.move.category.utilities'],
     ['Foto notanya.', 'money.move.receipt'],
     ['Tekan Simpan.', 'money.move.primary'],
@@ -547,7 +546,7 @@ test('an owner learns Terima kiriman', async ({ page }) => {
   await follow(page, 'owner', 'unpack', [
     ['Tekan Barang.', 'shell-tabs.items'],
     ['Tekan Kiriman.', 'items.sections.transfers'],
-    ['Pilih kiriman dari Toko Manokwari.', 'inventory.transfers.row.tr-101'],
+    ['Pilih kiriman dari Toko Manokwari.', 'inventory.transfers.row.tr-incoming'],
     ['Tekan Terima barang.', 'inventory.transfer.receive'],
     ['LCD yang datang 2. Jumlahnya benar.', READ],
     [

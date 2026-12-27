@@ -312,7 +312,7 @@ function ClosureDialog({
       hint={form.problem}
       testId={id}
     >
-      <div className="grid grid-cols-2 gap-3">
+      <div className="flex w-72 flex-col gap-3">
         <DayField
           label={tn('repair.storeHours.from')}
           value={form.from}
@@ -336,6 +336,14 @@ function ClosureDialog({
           />
         )}
       </div>
+      {form.affected === 0 ? null : (
+        <div data-testid={`${id}.affected`}>
+          <Banner
+            tone="warning"
+            message={tn('repair.storeHours.affected', { count: form.affected })}
+          />
+        </div>
+      )}
       <TextField
         label={tn('repair.storeHours.note')}
         value={form.note}
@@ -345,14 +353,6 @@ function ClosureDialog({
         autoComplete="off"
         data-testid={`${id}.note`}
       />
-      {form.affected === 0 ? null : (
-        <div data-testid={`${id}.affected`}>
-          <Banner
-            tone="warning"
-            message={tn('repair.storeHours.affected', { count: form.affected })}
-          />
-        </div>
-      )}
     </TaskDialog>
   );
 }

@@ -18,7 +18,11 @@ import idCatalog from '../src/inventory/i18n/id.json' with { type: 'json' };
 import { inventoryModule, serverStockCost } from '../src/index.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { movementTitle } from '../src/inventory/labels.js';
-import { MOVEMENT_RECORD, movementRecord } from '../src/inventory/constants.js';
+import {
+  INVENTORY_CONFLICT_KEY,
+  MOVEMENT_RECORD,
+  movementRecord,
+} from '../src/inventory/constants.js';
 import {
   lineProgress,
   lineStatus,
@@ -27,7 +31,11 @@ import {
 } from '../src/inventory/transfers/view.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
 import { reorderPlan, transferSupplies } from '../src/inventory/index.js';
-import { settlesLost, type FlaggedTransferRecord } from '../src/inventory/transfers/flags.js';
+import {
+  readFlaggedTransfers,
+  settlesLost,
+  type FlaggedTransferRecord,
+} from '../src/inventory/transfers/flags.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 import { canTrack, transferLate } from '../src/inventory/transfers/tracking-view.js';
 
@@ -163,7 +171,7 @@ describe('sending', () => {
     const item = (await a.queryInventory('getItem', { itemId: lcd }, a.storeOwnerId)).rows[0];
     const latest = item.movements[0];
     expect(latest.qty).toBe(-5);
-    expect(movementTitle(latest)).toBe(`Dikirim melalui ${transferNumber}`);
+    expect(movementTitle(latest)).toBe(`Dikirim lewat ${transferNumber}`);
   });
 
   test('both histories open the Kiriman: the send at the sender, the arrival at the receiver', async () => {
@@ -507,7 +515,7 @@ describe('settling what did not arrive', () => {
         reason: 'Satu pecah di jalan',
       },
     ]);
-    const settled = transferHistory(settledRow).filter((entry) =>
+    const settled = transferHistory(settledRow, STORES).filter((entry) =>
       entry.key.startsWith(`${settledRow.settlements[0]!.id}:`),
     );
     expect(settled.map((entry) => [entry.title, entry.detail])).toEqual(
@@ -626,7 +634,9 @@ describe('settling what did not arrive', () => {
     const row = await transfer(a, transferId);
     const last = row.settlements.find((one) => one.reason === null)!;
     expect(last.lines.map((line) => line.outcome).sort()).toEqual(['arrived', 'found']);
-    const rows = transferHistory(row).filter((entry) => entry.key.startsWith(`${last.id}:`));
+    const rows = transferHistory(row, STORES).filter((entry) =>
+      entry.key.startsWith(`${last.id}:`),
+    );
     expect(rows).toHaveLength(1);
     expect(rows[0]!.title).toMatch(/^Sampai belakangan: .*2/);
   });
@@ -722,7 +732,8 @@ describe('cancelling', () => {
     expect(await onHand(a, battery)).toBe(2);
     for (const phone of [a, b]) {
       const row = await transfer(phone, transferId);
-      expect(row.stage).toBe('cancelled');
+      // The goods are at B, so it is not read as cancelled.
+      expect(row.stage).toBe('done');
       expect(row.missingQty).toBe(0);
     }
   });
@@ -790,7 +801,7 @@ describe('cancelling', () => {
     }
     // Perlu dipesan at B counts them as coming.
     const plan = await reorderPlan(
-      { db: b.db as never, tenantId: b.tenantId, storeId: b.storeId, storeKind: 'store' },
+      { db: b.db as never, tenantId: b.tenantId, storeId: b.storeId, gudangs: new Set() },
       { now: b.now(), itemIds: [lcd], supplies: [transferSupplies] },
     );
     expect(plan.get(lcd)?.coming).toBe(5);
@@ -804,6 +815,294 @@ describe('cancelling', () => {
   });
 });
 
+const PHOTO = {
+  mediaId: '01920000-0000-7000-8000-00000000f0f0',
+  sha256: 'a'.repeat(64),
+  mime: 'image/jpeg',
+  type: 'image',
+  sizeBytes: 1_000,
+  capturedAt: 1,
+  location: null,
+  userId: '01920000-0000-7000-8000-00000000f0f1',
+  deviceId: '01920000-0000-7000-8000-00000000f0f2',
+} as const;
+
+describe('pieces reported broken', () => {
+  const report = (h: RepairHarness, transferId: string, itemId: string, broken: number, good = 0) =>
+    h.runInventory(
+      'receiveTransfer',
+      {
+        transferId,
+        lines: [{ itemId, qty: good }],
+        note: null,
+        broken: { lines: [{ itemId, qty: broken }], photo: PHOTO, note: null },
+      },
+      h.storeOwnerId,
+    );
+  const decide = (h: RepairHarness, to: string, transferId: string, itemId: string, qty: number) =>
+    h.runInventory(
+      'decideBroken',
+      { transferId, toStoreId: to, note: null, lines: [{ itemId, qty, payer: 'sender' }] },
+      h.storeOwnerId,
+    );
+  const progress = async (h: RepairHarness, transferId: string) =>
+    [...(await transfer(h, transferId)).damages]
+      .sort((one, other) => one.at - other.at)
+      .map(({ open: whole, waits }) => ({ open: whole, waits }));
+
+  test('the count sheet says which broken pieces belong to nobody yet', async () => {
+    const { a, b, sync } = await twoStores(7376);
+    const lcd = await addItem(a, 'LCD', 5);
+    const { transferId } = (await a.runInventory(
+      'sendTransfer',
+      { toStoreId: b.storeId, lines: [{ itemId: lcd, qty: 4 }], note: null },
+      a.storeOwnerId,
+    )) as { transferId: string };
+    await sync(a, b);
+    await report(b, transferId, lcd, 2, 2);
+    const { opnameId } = (await b.runInventory(
+      'startOpname',
+      { categoryIds: null, note: null },
+      b.storeOwnerId,
+    )) as { opnameId: string };
+    const undecided = async () =>
+      (await b.queryInventory('opnameSheet', { opnameId }, b.storeOwnerId)).rows[0].lines.map(
+        (line: { undecided: number }) => line.undecided,
+      );
+    expect(await undecided()).toEqual([2]);
+    await sync(b, a);
+    await decide(a, b.storeId, transferId, lcd, 2);
+    await sync(a, b);
+    expect(await undecided()).toEqual([0]);
+  });
+
+  test('a decision answers the oldest report first; only one not answered can be taken back', async () => {
+    const { a, b, sync, lcd, transferId } = await sent(7361);
+    await report(b, transferId, lcd, 1);
+    b.advance(60_000);
+    await report(b, transferId, lcd, 2);
+    await sync(b, a);
+    a.advance(b.now() - a.now() + 60_000);
+    await decide(a, b.storeId, transferId, lcd, 1);
+    await sync(a, b);
+    expect(await progress(b, transferId)).toEqual([
+      { open: false, waits: false },
+      { open: true, waits: true },
+    ]);
+    const reports = [...(await transfer(b, transferId)).damages].sort((x, y) => x.at - y.at);
+    b.advance(a.now() - b.now() + 60_000);
+    const withdraw = (damageId: string) =>
+      b.runInventory(
+        'withdrawTransferDamage',
+        { transferId, fromStoreId: a.storeId, damageId },
+        b.storeOwnerId,
+      );
+    // The one decided reads as waiting on nobody, though two pieces of the part still wait.
+    await expectRefused(
+      withdraw(reports[0]!.id),
+      'INVALID_TRANSITION',
+      'inventory.refusal.damageDecided',
+    );
+    await withdraw(reports[1]!.id);
+    expect((await transfer(b, transferId)).brokenQty).toBe(0);
+  });
+
+  test('a report decided in part waits still, but can no longer be taken back', async () => {
+    const { a, b, sync, lcd, transferId } = await sent(7363);
+    await report(b, transferId, lcd, 3);
+    await sync(b, a);
+    a.advance(b.now() - a.now() + 60_000);
+    await decide(a, b.storeId, transferId, lcd, 1);
+    expect(await progress(a, transferId)).toEqual([{ open: false, waits: true }]);
+  });
+
+  test('a report that crosses a cancel stands, and settles to nothing missing', async () => {
+    const { a, b, sync, lcd, battery, transferId } = await sent(7365);
+    await a.runInventory('cancelTransfer', { transferId, reason: null }, a.storeOwnerId);
+    // B's phone had not heard of the cancel: 3 came good, 2 broken.
+    b.advance(a.now() - b.now() + 10 * 60_000);
+    await report(b, transferId, lcd, 2, 3);
+    const reported = await lastOp(b, 'inventory.transfer_damage_reported');
+    await a.checkRule(reported, undefined, { unheard: (ids) => Promise.resolve(new Set(ids)) });
+    // One that had heard of it reports nothing broken from a Kiriman that never came.
+    await expectRefused(a.checkRule(reported), 'INVALID_TRANSITION');
+    await sync(b, a);
+    a.advance(b.now() - a.now() + 60_000);
+    expect(await transfer(a, transferId)).toMatchObject({ stage: 'over', brokenQty: 2 });
+    await decide(a, b.storeId, transferId, lcd, 2);
+    await a.runInventory(
+      'settleTransfer',
+      { transferId, reason: null, lines: [{ itemId: lcd, outcome: 'arrived', qty: 5 }] },
+      a.storeOwnerId,
+    );
+    await sync(a, b);
+    // Ten less the five that left after all; the batteries came back with the cancel.
+    expect([await onHand(a, lcd), await onHand(b, lcd)]).toEqual([5, 3]);
+    expect(await onHand(a, battery)).toBe(4);
+    for (const phone of [a, b]) {
+      expect(await transfer(phone, transferId)).toMatchObject({ brokenQty: 0, missingQty: 0 });
+      expect((await transfer(phone, transferId)).stage).not.toBe('over');
+    }
+  });
+});
+
+describe('broken parts back to a Gudang', () => {
+  const setAside = (h: RepairHarness, itemId: string, qty: number) =>
+    h.runInventory('moveToRusak', { itemId, qty, note: 'Retak', cause: 'store' }, h.storeOwnerId);
+  const back = (h: RepairHarness, to: string, itemId: string, qty: number) =>
+    h.runInventory(
+      'sendTransfer',
+      { toStoreId: to, note: null, place: 'rusak', lines: [{ itemId, qty }] },
+      h.storeOwnerId,
+    ) as Promise<{ transferId: string }>;
+  const inRusak = async (h: RepairHarness, itemId: string) =>
+    (await h.queryInventory('getItem', { itemId }, h.storeOwnerId)).rows[0].rusak as number;
+
+  test('what arrived after a cancel is settled though Rusak no longer holds it', async () => {
+    const { a, b, sync } = await twoStores(7371);
+    const lcd = await addItem(a, 'LCD', 5);
+    await setAside(a, lcd, 2);
+    const { transferId } = await back(a, b.storeId, lcd, 2);
+    await sync(a, b);
+    await b.runInventory(
+      'receiveTransfer',
+      { transferId, lines: [{ itemId: lcd, qty: 2 }], note: null },
+      b.storeOwnerId,
+    );
+    a.advance(b.now() - a.now() + 60_000);
+    await a.runInventory('cancelTransfer', { transferId, reason: null }, a.storeOwnerId);
+    // Sent once more before the arrival of the first is known here.
+    await back(a, b.storeId, lcd, 2);
+    await sync(b, a);
+    expect((await transfer(a, transferId)).stage).toBe('over');
+    await a.runInventory(
+      'settleTransfer',
+      { transferId, reason: null, lines: [{ itemId: lcd, outcome: 'arrived', qty: 2 }] },
+      a.storeOwnerId,
+    );
+    expect(await inRusak(a, lcd)).toBe(-2);
+    expect((await transfer(a, transferId)).stage).toBe('done');
+    // A new send still never takes more than Rusak holds.
+    await expectRefused(
+      back(a, b.storeId, lcd, 1),
+      'VALIDATION_FAILED',
+      'inventory.refusal.moreThanInRusak',
+    );
+  });
+
+  test('a supplier fault stays claimable after a cancel, and at the Gudang once its owner says so', async () => {
+    const { a, b, sync } = await twoStores(7375);
+    const lcd = await addItem(a, 'LCD', 5);
+    const lots = async (h: RepairHarness) =>
+      ((await h.purchasingQuery('claimable', {}, h.ownerId)).rows as { qty: number }[]).map(
+        (lot) => lot.qty,
+      );
+    await a.runInventory(
+      'moveToRusak',
+      { itemId: lcd, qty: 2, note: 'Retak', cause: 'supplier' },
+      a.storeOwnerId,
+    );
+    expect(await lots(a)).toEqual([2]);
+    a.advance(1_000);
+    const first = await back(a, b.storeId, lcd, 2);
+    expect(await lots(a)).toEqual([]);
+    a.advance(1_000);
+    await a.runInventory(
+      'cancelTransfer',
+      { transferId: first.transferId, reason: null },
+      a.storeOwnerId,
+    );
+    expect(await lots(a)).toEqual([2]);
+
+    a.advance(1_000);
+    const { transferId } = await back(a, b.storeId, lcd, 2);
+    await sync(a, b);
+    await b.runInventory(
+      'receiveTransfer',
+      { transferId, lines: [{ itemId: lcd, qty: 2 }], note: null },
+      b.storeOwnerId,
+    );
+    expect(await lots(b)).toEqual([]);
+    const [arrival] = (await transfer(b, transferId)).arrivals;
+    const flagged = async () =>
+      (await b.queryInventory('flaggedTransferRecords', { ids: [arrival!.id] }, b.storeOwnerId))
+        .rows[0].rusak as { movementIds: string[]; cause: string | null };
+    expect(await flagged()).toMatchObject({ cause: null });
+    for (const movementId of (await flagged()).movementIds) {
+      await b.runInventory('changeRusakCause', { movementId, cause: 'supplier' }, b.storeOwnerId);
+    }
+    expect((await flagged()).cause).toBe('supplier');
+    expect(await lots(b)).toEqual([2]);
+  });
+
+  test('a part taken off the list still goes back from Rusak, never from stock', async () => {
+    const { a, b } = await twoStores(7373);
+    const lcd = await addItem(a, 'LCD', 5);
+    await setAside(a, lcd, 2);
+    a.advance(1_000);
+    await a.runInventory(
+      'editItem',
+      { itemId: lcd, name: 'LCD', code: null, fits: [], archived: true },
+      a.storeOwnerId,
+    );
+    a.advance(1_000);
+    await back(a, b.storeId, lcd, 2);
+    expect(await inRusak(a, lcd)).toBe(0);
+    await expectRefused(
+      a.runInventory(
+        'sendTransfer',
+        { toStoreId: b.storeId, note: null, lines: [{ itemId: lcd, qty: 1 }] },
+        a.storeOwnerId,
+      ),
+      'INVALID_TRANSITION',
+      'inventory.refusal.itemArchived',
+    );
+  });
+});
+
+test('two flags on one Kiriman record are one row, checked together', async () => {
+  const flag = (id: string, conflictKey: string) => ({
+    id,
+    conflictKey,
+    entityId: 'arrival',
+    authors: [],
+  });
+  const rows: Record<string, readonly unknown[]> = {
+    [INVENTORY_CONFLICT_KEY.rusakSentBack]: [flag('c1', INVENTORY_CONFLICT_KEY.rusakSentBack)],
+    [INVENTORY_CONFLICT_KEY.transferArrivalVoided]: [
+      flag('c2', INVENTORY_CONFLICT_KEY.transferArrivalVoided),
+    ],
+  };
+  const port = {
+    userId: 'u1',
+    hasPermission: () => true,
+    query: (name: string, input: { conflictKey?: string }) =>
+      Promise.resolve({
+        rows:
+          name === 'listConflicts'
+            ? (rows[input.conflictKey ?? ''] ?? [])
+            : [{ id: 'arrival', kind: 'arrivalVoided' }],
+        nextCursor: null,
+      }),
+  };
+  const found = await readFlaggedTransfers(port as never, port as never);
+  const [one, ...more] = found!.arrivalVoided;
+  expect(more).toEqual([]);
+  expect([one!.conflictId, ...one!.otherConflictIds].sort()).toEqual(['c1', 'c2']);
+});
+
+/** Sent from this store to Toko B, from its stock. */
+const KIRIMAN = {
+  place: 'stock',
+  direction: 'out',
+  fromStoreId: 'a',
+  toStoreId: 'b',
+} as const;
+const STORES = [
+  { id: 'a', name: 'Toko A' },
+  { id: 'b', name: 'Toko B' },
+] as unknown as Parameters<typeof lineProgress>[2];
+
 describe('how a part on a transfer reads', () => {
   const line = (change: Partial<TransferDetailRow['lines'][number]>) => ({
     itemId: 'i',
@@ -815,6 +1114,9 @@ describe('how a part on a transfer reads', () => {
     lost: 0,
     found: 0,
     arrivedLate: 0,
+    broken: 0,
+    damaged: 0,
+    charged: 0,
     missing: 3,
     ...change,
   });
@@ -827,7 +1129,7 @@ describe('how a part on a transfer reads', () => {
 
   test('a settled part says what came of it, not only what arrived', () => {
     const settled = line({ arrived: 1, back: 1, lost: 1, missing: 0 });
-    expect(lineProgress(settled)).toBe('1 dari 3 sampai · 1 kembali ke stok');
+    expect(lineProgress(settled, KIRIMAN, STORES)).toBe('1 dari 3 sampai · 1 kembali ke stok');
     // What was lost stays the thing to look at.
     expect(lineStatus(settled, 'done')).toBe('1 hilang');
   });

@@ -12,7 +12,7 @@ import { SALES_PERMISSION } from '../sales/constants.js';
 import type { CategoryPrice, PriceCategoryRow } from '../sales/queries.js';
 import { useSalesQuery, useSalesRuntime } from '../sales/runtime.js';
 
-import { stockedField } from './categories.js';
+import { stockedField, withoutValue } from './categories.js';
 import { listInput, NO_FILTER } from './list-filter.js';
 import type { CategoryRow, ItemRow, OptionRow } from './queries.js';
 import { useInventoryQuery } from './runtime.js';
@@ -68,14 +68,6 @@ interface Grouped {
   readonly hasMore: boolean;
   /** Ids to read prices for: each product's and each option's, each lone item's. */
   readonly priced: readonly string[];
-}
-
-/** A product's name: an option's name without its value (the colour), however it was written. */
-export function withoutValue(name: string, value: string): string {
-  const at = name.toLowerCase().lastIndexOf(value.toLowerCase());
-  if (value === '' || at < 0) return name;
-  const rest = `${name.slice(0, at)} ${name.slice(at + value.length)}`.replace(/\s+/g, ' ').trim();
-  return rest === '' ? name : rest;
 }
 
 /**

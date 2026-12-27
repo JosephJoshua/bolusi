@@ -127,6 +127,24 @@ describe('follow-ups after pickup', () => {
     ).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
   });
 
+  test('a phone that came back under its warranty is left to its claim', async () => {
+    const h = await harness(7609);
+    const ticketId = await wentHome(h, 1);
+    h.advance(27 * DAY);
+    const [row] = await due(h);
+    expect(row?.ticketId).toBe(ticketId);
+    await h.run(
+      'openTicket',
+      intake(h, {
+        customer: { customerId: row!.customerId },
+        claimOf: ticketId,
+        quoteLines: [{ kind: 'labour', description: 'Klaim garansi', amount: 0 }],
+      }),
+      h.ownerId,
+    );
+    expect(await kinds(h)).toEqual([]);
+  });
+
   test('a technician has no list: following up is the counter’s', async () => {
     const h = await harness(7605);
     await wentHome(h, 1);
@@ -179,4 +197,24 @@ describe('the message', () => {
       'Halo Yakob, sudah 3 bulan sejak HP Xiaomi Redmi Note 12 diperbaiki.',
     );
   });
+});
+
+test('a customer recorded twice is written to under the record kept', async () => {
+  const h = await harness(7631);
+  await wentHome(h, 1);
+  h.advance(27 * DAY);
+  const [before] = await due(h);
+  const { customerId: into } = (await h.run(
+    'registerCustomer',
+    { name: 'Ibu Ana Wanma', phone: null },
+    h.cashierId,
+  )) as { customerId: string };
+  await h.run('joinCustomers', { customerId: before!.customerId, into }, h.ownerId);
+  const [row] = await due(h);
+  // The record kept has no number, so theirs is the one on the other.
+  expect(row).toMatchObject({
+    customerName: 'Ibu Ana Wanma',
+    customerPhone: before!.customerPhone,
+  });
+  expect(followUpMessage(row!, null)).toContain('Ibu Ana,');
 });

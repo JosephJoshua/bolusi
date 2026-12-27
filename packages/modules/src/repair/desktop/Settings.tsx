@@ -632,11 +632,7 @@ export function CancelFeesSettings({ onDirtyChange }: RepairSettingsProps): Reac
   const [reload, setReload] = useState(0);
   const fees = useCancelFees(reload);
   return (
-    <SettingsPanel
-      title={tn('repair.fees.title')}
-      lead={tn('repair.fees.intro')}
-      testId="repair.desk.fees"
-    >
+    <SettingsPanel title={tn('repair.fees.title')} testId="repair.desk.fees">
       <QueryPanel query={fees} onRetry={() => setReload((n) => n + 1)}>
         {(saved) => <FeesForm saved={saved} onDirtyChange={onDirtyChange} />}
       </QueryPanel>
@@ -1112,11 +1108,7 @@ export function SlipSettings({ onDirtyChange }: RepairSettingsProps): React.JSX.
   const [reload, setReload] = useState(0);
   const settings = usePrintSettings(reload);
   return (
-    <SettingsPanel
-      title={tn('repair.printSettings.title')}
-      lead={tn('repair.desk.settings.slipLead')}
-      testId="repair.desk.slip"
-    >
+    <SettingsPanel title={tn('repair.printSettings.title')} testId="repair.desk.slip">
       <QueryPanel query={settings} onRetry={() => setReload((n) => n + 1)}>
         {(saved) => <SlipForm saved={saved} onDirtyChange={onDirtyChange} />}
       </QueryPanel>
@@ -1136,9 +1128,17 @@ function SlipForm({
   useReportDirty(dirty, onDirtyChange);
   const storeName = usePrintStoreName();
   const testId = 'repair.desk.slip';
+  const fields = useRef<HTMLDivElement>(null);
+  const save = (): void => {
+    settings.save();
+    // Refused: the first field to fix may be out of sight, so the cursor goes there.
+    requestAnimationFrame(() =>
+      fields.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+    );
+  };
 
   return (
-    <div className="flex flex-1 flex-col gap-6">
+    <div ref={fields} className="flex flex-1 flex-col gap-6">
       <Card>
         <Section title={tn('repair.printSettings.header')} testId={`${testId}.header`}>
           {!settings.canPickLogo && form.logo === null ? null : (
@@ -1189,6 +1189,7 @@ function SlipForm({
               label={tn('repair.printSettings.phone')}
               value={form.phone}
               onChange={(event) => edit({ phone: event.target.value })}
+              error={settings.phoneError}
               maxLength={100}
               inputMode="tel"
               data-testid={`${testId}.phone`}
@@ -1239,7 +1240,7 @@ function SlipForm({
           dirty={dirty}
           busy={runner.busy}
           saved={settings.notice}
-          onSave={() => settings.save()}
+          onSave={save}
           onDiscard={settings.discard}
           saveLabel={tn('repair.printSettings.save')}
           testId={testId}

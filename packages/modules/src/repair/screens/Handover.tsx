@@ -38,6 +38,7 @@ import { tn } from '../i18n.js';
 import {
   capturedThumbnailRef,
   amountOwed,
+  ticketBalance,
   repairAbilities,
   staleStep,
   ticketStatus,
@@ -117,7 +118,7 @@ export function Handover({
     restored,
   );
   const { runner, accounts, due, qris, payment, checks, ready, changeCheck } = handover;
-  const bon = bonNotice(payment, due);
+  const bon = bonNotice(payment);
   const stale =
     ticket === undefined ? null : staleStep({ kind: 'handover' }, ticket, can, runtime.userId);
   // The payment section shows: something is left to pay and the handover can still finish.
@@ -211,6 +212,7 @@ export function Handover({
       chrome={chrome}
       wide
       title={tn('repair.handover.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={
         <>
@@ -287,6 +289,7 @@ export function Handover({
                     ) : null}
                     <DownPaymentRows
                       total={amountOwed(shown)}
+                      balance={ticketBalance(shown)}
                       reduced={shown.reduced}
                       refunds={shown.refunds}
                       downPayment={shown.downPayment}
@@ -363,7 +366,7 @@ export function Handover({
               <Section
                 title={tn('repair.handover.payment')}
                 action={
-                  payment.access.kind === 'none' ? undefined : (
+                  !payment.canPayLater ? undefined : (
                     <TextButton
                       label={tn(
                         payment.unpaid ? 'repair.handover.payNow' : 'repair.handover.payLater',
@@ -379,10 +382,34 @@ export function Handover({
                 }
                 testID={`${testID}.payment`}
               >
+                {payment.unpaid && !payment.payingPart ? null : (
+                  <PaymentLines
+                    lines={payment.lines}
+                    entry={payment.entry}
+                    partial={payment.unpaid}
+                    optional={payment.unpaid}
+                    deposit={payment.deposit}
+                    accounts={accounts}
+                    onChange={payment.setLines}
+                    newKey={payment.newKey}
+                    qris={payment.qris}
+                    testID={`${testID}.pay`}
+                  />
+                )}
                 {payment.unpaid ? (
-                  <View style={styles.payLater}>
+                  <View style={[styles.payLater, payment.payingPart && styles.rest]}>
                     {bon === null ? null : (
                       <Banner variant={bon.tone} message={bon.text} testID={`${testID}.bon`} />
+                    )}
+                    {payment.payingPart ? null : (
+                      <View style={styles.payPart}>
+                        <TextButton
+                          label={tn('repair.handover.payPart')}
+                          icon="add"
+                          onPress={payment.payPart}
+                          testID={`${testID}.payPart`}
+                        />
+                      </View>
                     )}
                     {payment.needsReason ? (
                       <TextInput
@@ -393,7 +420,7 @@ export function Handover({
                         testID={`${testID}.unpaidReason`}
                       />
                     ) : null}
-                    {payLaterLines(payment, due).map((line) => (
+                    {payLaterLines(payment).map((line) => (
                       <Text
                         key={line.id}
                         style={repairStyles.muted}
@@ -412,18 +439,7 @@ export function Handover({
                       />
                     ) : null}
                   </View>
-                ) : (
-                  <PaymentLines
-                    lines={payment.lines}
-                    entry={payment.entry}
-                    deposit={payment.deposit}
-                    accounts={accounts}
-                    onChange={payment.setLines}
-                    newKey={payment.newKey}
-                    qris={payment.qris}
-                    testID={`${testID}.pay`}
-                  />
-                )}
+                ) : null}
               </Section>
             ) : null}
             {/* Its own gap when nothing comes before it in its column: the start of a section. */}
@@ -510,6 +526,10 @@ const styles = StyleSheet.create({
   },
   totalLabel: { ...type.bodyBold, color: color.text },
   payLater: { gap: space.sm },
+  // What is left to pay later, under what is paid now.
+  rest: { marginTop: space.lg },
+  // The text, not the hit box, lines up with the lines around it.
+  payPart: { alignItems: 'flex-start', marginLeft: -space.sm },
   proof: { marginTop: space.xl },
   photoWarning: { marginTop: space.md },
 });

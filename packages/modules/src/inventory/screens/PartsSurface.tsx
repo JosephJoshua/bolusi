@@ -10,6 +10,8 @@ import type { RecordOpener } from '../../screen-kit/record-opener.js';
 import { EmptyState, ListDetail, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { leaveStep } from '../../screen-kit/screens/leave-step.js';
+import { useListNarrowing } from '../../screen-kit/screens/list-tools.js';
 import {
   type BulkRefusal,
   type BulkRow,
@@ -35,12 +37,15 @@ import {
   type ItemRow,
   type PartFilter,
 } from '../queries.js';
+import { usePriceSheetList, type PricedItem } from '../price-sheet.js';
+import { PriceSheetStep } from './PriceSheetStep.js';
 import { useInventoryRuntime } from '../runtime.js';
 import { CategoryForm, CategoryList } from './CategoryScreens.js';
 import { CountStep } from './CountStep.js';
 import { OpeningCostStep } from './OpeningCostStep.js';
 import { RusakStep } from './RusakStep.js';
-import type { PriceEdit } from '../../sales/item-prices.js';
+import { WithPurchasing, type PurchasingRuntime } from '../../purchasing/runtime.js';
+import { ofOption, type PriceEdit } from '../../sales/item-prices.js';
 import { PriceStep } from '../../sales/screens/ItemPrices.js';
 import type { RusakMove } from '../item-actions.js';
 import { FilterStep } from './FilterStep.js';
@@ -60,7 +65,7 @@ type View =
   | { readonly kind: 'edit'; readonly part: ItemDetailRow }
   | { readonly kind: 'count'; readonly part: ItemRow }
   | { readonly kind: 'rusak'; readonly part: ItemRow; readonly move: RusakMove }
-  | { readonly kind: 'opening'; readonly part: ItemDetailRow }
+  | { readonly kind: 'opening'; readonly part: ItemDetailRow; readonly saved: number | null }
   | {
       readonly kind: 'prices';
       readonly part: ItemDetailRow;
@@ -70,6 +75,12 @@ type View =
   | { readonly kind: 'filter' }
   | { readonly kind: 'categories' }
   | { readonly kind: 'category'; readonly category?: CategoryRow | undefined }
+  /** Many items' sell prices at once: the ticked ones, or those with none yet. */
+  | {
+      readonly kind: 'priceSheet';
+      readonly items: readonly PricedItem[];
+      readonly more: boolean;
+    }
   /** The items ticked on the list, going to one category together. */
   | { readonly kind: 'move' }
   /** Cetak label, from the ticked items (`partId` null) or from one part's page. */
@@ -87,6 +98,8 @@ type View =
 export type StockShow = PartFilter | { readonly part: string };
 
 export interface PartsSurfaceProps {
+  /** Belanja beside Barang: null for whoever has none here, so no mount forgets it. */
+  readonly purchasing: PurchasingRuntime | null;
   readonly chrome: ScreenChrome;
   readonly place: PlaceHeader;
   readonly onRegisterPlaceStep?: ((step: PlaceStep | null) => void) | undefined;
@@ -127,7 +140,15 @@ function labelsFrom(partId: string | null): View {
   return partId === null ? { kind: 'list' } : { kind: 'part', itemId: partId };
 }
 
-export function PartsSurface({
+export function PartsSurface({ purchasing, ...props }: PartsSurfaceProps): React.JSX.Element {
+  return (
+    <WithPurchasing runtime={purchasing}>
+      <PartsViews {...props} />
+    </WithPurchasing>
+  );
+}
+
+function PartsViews({
   chrome,
   place,
   onRegisterPlaceStep,
@@ -136,13 +157,16 @@ export function PartsSurface({
   openRecord,
   onAskStock,
   onOrderLow,
-}: PartsSurfaceProps): React.JSX.Element {
+}: Omit<PartsSurfaceProps, 'purchasing'>): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const [view, setView] = useState<View>({ kind: 'list' });
   useToastScope(shownPart(view));
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   const [filter, setFilter] = useState<ListFilter>(NO_FILTER);
+  const narrowing = useListNarrowing();
   const labels = useLabelsHere();
+  const priceList = usePriceSheetList();
+  const pricesShown = useRef(new Set<string>()).current;
   const { say: sayLabels } = useDoneNote();
   const { note: categoryNotice, say: setCategoryNotice } = useDoneNote();
   const guardRef = useRef<DiscardGuard | null>(null);
@@ -228,6 +252,7 @@ export function PartsSurface({
         case 'filter':
         case 'move':
         case 'olsera':
+        case 'priceSheet':
           leave({ kind: 'list' });
           return;
         case 'labels':
@@ -270,16 +295,24 @@ export function PartsSurface({
       : undefined;
   const list = (
     <PartList
+      narrowing={narrowing}
       chrome={chrome}
       filter={filter}
       onOpenFilters={() => setView({ kind: 'filter' })}
       place={place}
       onOpenPart={(itemId) => {
-        if (itemId !== openId) openPart(itemId);
+        // A form in the open part asks before another part replaces it.
+        if (itemId !== openId) leaveStep(() => openPart(itemId));
       }}
       onAddPart={() => setView({ kind: 'add' })}
       onImportOlsera={importOlsera}
       onOrderLow={onOrderLow}
+      onPrices={
+        priceList === null
+          ? undefined
+          : (items, more) => setView({ kind: 'priceSheet', items, more })
+      }
+      pricesShown={pricesShown}
       selectedId={split ? openId : null}
       ticks={ticks}
     />
@@ -296,7 +329,7 @@ export function PartsSurface({
         onEdit={(part) => setView({ kind: 'edit', part })}
         onCount={(part) => setView({ kind: 'count', part })}
         onRusak={(part, move) => setView({ kind: 'rusak', part, move })}
-        onSetOpening={(part) => setView({ kind: 'opening', part })}
+        onSetOpening={(part, saved) => setView({ kind: 'opening', part, saved })}
         onEditPrices={(part, list, cost) => setView({ kind: 'prices', part, list, cost })}
         onOpenPart={(itemId) => openPart(itemId)}
         onAddOption={(part) => setView({ kind: 'addOption', part })}
@@ -349,6 +382,22 @@ export function PartsSurface({
             }}
           />
         );
+      case 'priceSheet':
+        return priceList === null ? null : (
+          <PriceSheetStep
+            chrome={chrome}
+            items={view.items}
+            more={view.more}
+            list={priceList}
+            onDone={() => {
+              for (const item of view.items) pricesShown.add(item.id);
+              clearTicks();
+              setView({ kind: 'list' });
+            }}
+            onCancel={() => setView({ kind: 'list' })}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
       case 'labels':
         return labels === null ? null : (
           <LabelStep
@@ -396,10 +445,10 @@ export function PartsSurface({
           <PriceStep
             chrome={chrome}
             // An option's own price is the option's; the rest are its product's, shared by all.
-            itemId={view.list === 'option' ? view.part.id : (view.part.productId ?? view.part.id)}
+            itemId={ofOption(view.list) ? view.part.id : (view.part.productId ?? view.part.id)}
             itemName={productName(view.part)}
-            optionName={view.list === 'option' ? (optionValue(view.part) ?? undefined) : undefined}
-            forProduct={view.list !== 'option' && view.part.productId !== null}
+            optionName={ofOption(view.list) ? (optionValue(view.part) ?? undefined) : undefined}
+            forProduct={!ofOption(view.list) && view.part.productId !== null}
             list={view.list}
             cost={view.cost}
             onDone={(saved) =>
@@ -425,6 +474,7 @@ export function PartsSurface({
           <OpeningCostStep
             chrome={chrome}
             part={view.part}
+            saved={view.saved}
             onDone={() => openPart(view.part.id, 'inventory.opening.done')}
             onCancel={() => openPart(view.part.id)}
             onRegisterDiscardGuard={registerGuard}

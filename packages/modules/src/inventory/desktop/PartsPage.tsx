@@ -40,13 +40,19 @@ import { StockFigure } from './StockFigure.js';
 import {
   refusedMessage,
   useDoneNote,
+  useOnChange,
   useToast,
   useSettledValue,
   useTicked,
   type BulkRefusal,
   useToastScope,
 } from '../../screen-kit/index.js';
-import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
+import {
+  QueryPanel,
+  overlayOpen,
+  typingInField,
+  useScanner,
+} from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { changeView, pageWindow, tableView, type TableView } from '../../screen-kit/table-view.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
@@ -74,10 +80,12 @@ import {
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { stockViewFacts } from '../reorder-view.js';
 import { requestedFact, requestedParts } from '../transfers/request-forms.js';
+import { archiveManyMessage } from '../elsewhere-view.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
 import { PartDialog } from './dialogs.js';
 import { ArchiveItemsDialog, MoveItemsDialog } from './ItemsBulk.js';
+import { MAX_SHEET_ITEMS, nextToPrice, type PricedItem } from '../price-sheet.js';
 import { useItemsBulk } from '../item-bulk.js';
 import { PartPane } from './PartPane.js';
 import { LabelDialog } from './LabelDialog.js';
@@ -101,6 +109,10 @@ export interface PartsPageProps {
   readonly onBulkAdd?: (() => void) | undefined;
   /** The page that brings a product list exported from Olsera into Barang. */
   readonly onImportOlsera?: (() => void) | undefined;
+  /** The sheet of these items' sell prices; absent for whoever sets none. */
+  readonly onPrices?: ((items: readonly PricedItem[], more: boolean) => void) | undefined;
+  /** Items a saved price sheet held: Isi harga goes on past them. */
+  readonly pricesShown: Set<string>;
   /** A part to open in the side pane; a new object opens it again. */
   readonly openPart?: { readonly itemId: string } | undefined;
   /** Opens the servisan or sale a stock movement was for. */
@@ -142,6 +154,8 @@ export function PartsPage({
   onOpenCategories,
   onBulkAdd,
   onImportOlsera,
+  onPrices,
+  pricesShown,
   openPart,
   openRecord,
   onOrderLow,
@@ -153,7 +167,7 @@ export function PartsPage({
   const text = view.text;
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(openPart?.itemId ?? null);
-  useEffect(() => {
+  useOnChange(() => {
     if (openPart !== undefined) setSelectedId(openPart.itemId);
   }, [openPart]);
   useToastScope(selectedId);
@@ -216,7 +230,7 @@ export function PartsPage({
   const loaded = query.status === 'ready' ? query.data : null;
   const stale = loaded !== null && loaded.scope !== scope;
 
-  // Ticked items for a bulk step, for whoever manages the list; cleared whenever the list shown
+  // Ticked items for a bulk step, for whoever manages the list or prints labels; cleared whenever the list shown
   // changes, so nothing off screen is ever acted on.
   const ticked = useTicked();
   const [manyTask, setManyTask] = useState<'move' | 'archive' | null>(null);
@@ -226,12 +240,16 @@ export function PartsPage({
   const [labelling, setLabelling] = useState<readonly { id: string; name: string }[] | null>(null);
   const [refused, setRefused] = useState<readonly BulkRefusal[]>([]);
   const clearTicks = ticked.clear;
-  useEffect(() => {
+  useOnChange(() => {
     clearTicks();
     setRefused([]);
   }, [scope, clearTicks]);
-  const tickedRows = (loaded?.rows ?? [])
-    .filter((row) => ticked.ids.has(row.id))
+  const tickedItems = (loaded?.rows ?? []).filter((row) => ticked.ids.has(row.id));
+  const tickedRows = tickedItems.map((row) => ({ id: row.id, name: row.name }));
+  // An archived item is no longer sold and a Jasa has nothing to stick one on: neither gets a label.
+  const printsLabels = labels !== null && shownFilter.stock !== 'archived';
+  const labelRows = tickedItems
+    .filter((row) => !row.service)
     .map((row) => ({ id: row.id, name: row.name }));
   const many = useItemsBulk((outcome) => {
     setManyTask(null);
@@ -261,12 +279,6 @@ export function PartsPage({
       if (event.key === 'F2' && canManage) {
         event.preventDefault();
         setAdding(true);
-      } else if (
-        (event.key === '/' || (event.key === 'k' && event.ctrlKey)) &&
-        !typingInField(event.target)
-      ) {
-        event.preventDefault();
-        searchRef.current?.focus();
       } else if (event.key === 'Escape' && selectedId !== null && !typingInField(event.target)) {
         closePane();
       }
@@ -276,14 +288,31 @@ export function PartsPage({
   }, [canManage, selectedId]);
 
   /** A scanned or typed code that names one item opens it; otherwise the search shows near ones. */
-  const openCode = async (): Promise<void> => {
-    if (typed === '') return;
+  const openCode = async (code: string): Promise<void> => {
+    if (code === '') return;
     const found = await runtime
-      .query('findByCode', { code: typed })
+      .query('findByCode', { code })
       .then((page) => page.rows)
       .catch(() => []);
     if (found.length === 1 && found[0] !== undefined) open(found[0].id);
   };
+  // A scanned code takes the place of what was searched before, and the next one takes its place.
+  const [scans, setScans] = useState(0);
+  useEffect(() => {
+    if (scans > 0) searchRef.current?.select();
+  }, [scans]);
+  const enterCode = (code: string): void => {
+    setScans((count) => count + 1);
+    void openCode(code);
+  };
+  useScanner({
+    page: searchRef,
+    search: searchRef,
+    onScan: (code) => {
+      onViewChange(changeView(view, { text: code }));
+      enterCode(code);
+    },
+  });
 
   const categoryName = useMemo(() => {
     const names = new Map(shownCategories.map((c) => [c.id, c.name]));
@@ -298,6 +327,20 @@ export function PartsPage({
   // On Perlu dipesan, ordering is the step to take: it leads, and adding a part steps back.
   const ordersLow =
     onOrderLow !== undefined && shownFilter.stock === 'low' && (loaded?.rows.length ?? 0) > 0;
+  // On Belum ada harga, filling the prices in is the step to take, for every item on its pages.
+  const fillsPrices =
+    onPrices !== undefined && shownFilter.stock === 'unpriced' && (loaded?.rows.length ?? 0) > 0;
+  const fillPrices = async (): Promise<void> => {
+    const now = runtime.now?.() ?? Date.now();
+    const { items, more } = await nextToPrice(
+      (window) =>
+        runtime.query('listItems', { ...listInput(shownFilter, searchText, window, now), sort }),
+      MAX_SHEET_ITEMS,
+      pricesShown,
+    );
+    onPrices?.(items, more);
+  };
+  const leads = ordersLow || fillsPrices;
   // Every item the view lets through, on all pages.
   const download: ListDownload = listDownload(
     itemSheet(
@@ -461,10 +504,10 @@ export function PartsPage({
         trail={place?.trail}
         trailLabel={t('core.nav.trail')}
         actions={
-          canManage || canSetUp || labels !== null || ordersLow ? (
+          canManage || canSetUp || labels !== null || leads ? (
             <>
               {/* At a Gudang, Cetak label is the everyday step: it stays out, the setup folds. */}
-              {labels === null ? null : (
+              {labels === null || fillsPrices ? null : (
                 <Button
                   label={ti('inventory.label.action')}
                   icon={Barcode}
@@ -504,9 +547,10 @@ export function PartsPage({
               {canManage ? (
                 <Button
                   label={ti('inventory.action.add')}
-                  variant={ordersLow ? 'secondary' : 'primary'}
+                  variant={leads ? 'secondary' : 'primary'}
                   icon={Plus}
-                  shortcut="F2"
+                  // Beside "Isi harga" the key's hint leaves the search box its words at 1024.
+                  shortcut={fillsPrices ? undefined : 'F2'}
                   onClick={() => setAdding(true)}
                   data-testid="inventory.desk.add"
                 />
@@ -520,6 +564,15 @@ export function PartsPage({
                   data-testid="inventory.desk.orderLow"
                 />
               ) : null}
+              {fillsPrices ? (
+                <Button
+                  label={ti('inventory.priceSheet.fill')}
+                  variant="primary"
+                  icon={Tags}
+                  onClick={() => void fillPrices()}
+                  data-testid="inventory.desk.fillPrices"
+                />
+              ) : null}
             </>
           ) : undefined
         }
@@ -528,7 +581,7 @@ export function PartsPage({
           className="w-full max-w-[520px]"
           onSubmit={(event) => {
             event.preventDefault();
-            void openCode();
+            enterCode(typed);
           }}
         >
           <SearchField
@@ -586,7 +639,7 @@ export function PartsPage({
               label={ti('inventory.list.title')}
               testId="inventory.desk.table"
               checks={
-                canManage && !stale
+                (canManage || printsLabels || (onPrices !== undefined && !archivedView)) && !stale
                   ? {
                       ids: ticked.ids,
                       onChange: ticked.set,
@@ -610,15 +663,24 @@ export function PartsPage({
               countLabel={t('core.bulk.selected', { count: tickedRows.length })}
               actions={
                 <>
-                  {labels === null ? null : (
+                  {!printsLabels || labelRows.length === 0 ? null : (
                     <Button
                       label={ti('inventory.label.action')}
                       size="sm"
-                      onClick={() => setLabelling(tickedRows)}
+                      onClick={() => setLabelling(labelRows)}
                       data-testid="inventory.desk.many.labels"
                     />
                   )}
-                  {orderingView === null ? null : (
+                  {onPrices === undefined || archivedView ? null : (
+                    <Button
+                      label={ti('inventory.priceSheet.open')}
+                      size="sm"
+                      disabled={many.bulk.busy}
+                      onClick={() => onPrices(tickedItems, false)}
+                      data-testid="inventory.desk.many.prices"
+                    />
+                  )}
+                  {!canManage || orderingView === null ? null : (
                     <Button
                       label={ti(
                         orderingView === 'slow' ? 'inventory.many.never' : 'inventory.many.again',
@@ -629,14 +691,16 @@ export function PartsPage({
                       data-testid={`inventory.desk.many.${orderingView === 'slow' ? 'never' : 'again'}`}
                     />
                   )}
-                  <Button
-                    label={ti('inventory.many.move')}
-                    size="sm"
-                    disabled={many.bulk.busy}
-                    onClick={() => setManyTask('move')}
-                    data-testid="inventory.desk.many.moveOpen"
-                  />
-                  {archivedView ? (
+                  {!canManage ? null : (
+                    <Button
+                      label={ti('inventory.many.move')}
+                      size="sm"
+                      disabled={many.bulk.busy}
+                      onClick={() => setManyTask('move')}
+                      data-testid="inventory.desk.many.moveOpen"
+                    />
+                  )}
+                  {!canManage ? null : archivedView ? (
                     <Button
                       label={ti('inventory.action.restore')}
                       size="sm"
@@ -647,6 +711,7 @@ export function PartsPage({
                   ) : (
                     <Button
                       label={ti('inventory.action.archive')}
+                      variant="dangerText"
                       size="sm"
                       disabled={many.bulk.busy}
                       onClick={() => setManyTask('archive')}
@@ -689,7 +754,12 @@ export function PartsPage({
           }}
         />
       ) : manyTask === 'archive' ? (
-        <ArchiveItemsDialog many={many} items={tickedRows} onClose={() => setManyTask(null)} />
+        <ArchiveItemsDialog
+          many={many}
+          items={tickedRows}
+          message={archiveManyMessage(tickedItems)}
+          onClose={() => setManyTask(null)}
+        />
       ) : null}
       {labelling !== null && labels !== null ? (
         <LabelDialog

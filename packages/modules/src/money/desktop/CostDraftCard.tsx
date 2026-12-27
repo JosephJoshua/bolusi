@@ -11,7 +11,8 @@ import {
 } from '../cost-draft.js';
 import { tm } from '../i18n.js';
 
-import { OTHER_CATEGORY, ReasonField, ReceiptTile } from './KasDialogs.js';
+import { OTHER_CATEGORY } from '../constants.js';
+import { ReasonField, ReceiptTile } from './KasDialogs.js';
 import { AmountField } from './parts.js';
 
 const TEST_ID = 'money.desk.draft';

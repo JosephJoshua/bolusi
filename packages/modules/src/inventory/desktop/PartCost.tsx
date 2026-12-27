@@ -18,27 +18,29 @@ export function PartCostSection({
   onSetOpening,
 }: {
   readonly itemId: string;
-  /** Opens Modal awal, offered while counted stock has no buy price here. */
-  readonly onSetOpening: () => void;
+  /** Opens Modal awal: for counted stock with no buy price here, or to correct the one typed. */
+  readonly onSetOpening: (saved: number | null) => void;
 }): React.JSX.Element {
   const [reloadNonce, setReloadNonce] = useState(0);
   const query = useInventoryQuery(
     async (rt) => (await rt.query('itemCost', { itemId })).rows[0],
     `desk.itemCost:${itemId}:${String(reloadNonce)}`,
   );
-  // Modal awal is the section's action, on its right edge, while counted stock has no cost.
-  const opening = query.status === 'ready' && (query.data?.openingFrom ?? null) !== null;
+  // Modal awal is the section's action, on its right edge.
+  const cost = query.status === 'ready' ? query.data : undefined;
+  const saved = cost?.opening?.unitCost ?? null;
+  const opening = saved !== null || (cost?.openingFrom ?? null) !== null;
   return (
     <Section
       title={ti('inventory.cost.title')}
       action={
         opening ? (
           <Button
-            label={ti('inventory.cost.setOpening')}
+            label={ti(saved === null ? 'inventory.cost.setOpening' : 'inventory.cost.fixOpening')}
             variant="text"
             size="sm"
             className="-my-1"
-            onClick={onSetOpening}
+            onClick={() => onSetOpening(saved)}
             data-testid="inventory.desk.part.cost.setOpening"
           />
         ) : undefined
@@ -46,7 +48,7 @@ export function PartCostSection({
       testId="inventory.desk.part.cost"
     >
       <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
-        {(cost) => (cost === undefined ? null : <CostBody cost={cost} />)}
+        {(row) => (row === undefined ? null : <CostBody cost={row} />)}
       </QueryPanel>
     </Section>
   );

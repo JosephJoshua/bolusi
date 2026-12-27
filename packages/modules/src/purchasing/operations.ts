@@ -50,7 +50,7 @@ import {
   supplierEditedRule,
 } from './rules.js';
 import type { PurchasingDatabase } from './schema.js';
-import { MAX_NOTA_WORD, notaWord } from './nota-match.js';
+import { foldNota, MAX_NOTA_WORD } from './nota-match.js';
 import { zItemPack } from '../inventory/item-pack.js';
 import { zOptionalPayloadText } from '../shared/optional-text.js';
 
@@ -138,7 +138,7 @@ export const receiptVoidedPayload = z
 
 export const notaPhotographedPayload = z.object({ photo: zMediaRef }).strict();
 
-/** Each nota line, folded by `notaWord`, and the part a person received it as. */
+/** Each nota line, folded by `foldNota`, and the part a person received it as. */
 export const supplierWordsKeptPayload = z
   .object({
     words: z
@@ -149,7 +149,7 @@ export const supplierWordsKeptPayload = z
               .string()
               .min(1)
               .max(MAX_NOTA_WORD)
-              .refine((word) => word === notaWord(word), 'not folded'),
+              .refine((word) => word === foldNota(word), 'not folded'),
             itemId: z.string().min(1),
           })
           .strict(),
@@ -265,6 +265,8 @@ export const PURCHASING_OPERATIONS: Readonly<
     rule: notaPhotographedRule,
     permission: P.buy,
     read: I.receive,
+    // It prints what each part cost.
+    mediaRead: P.buy,
     entityType: PURCHASING_ORDER_ENTITY,
   },
   [PURCHASING_OP.supplierWordsKept]: {

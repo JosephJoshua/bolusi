@@ -123,7 +123,7 @@ export function outsidePaidLine(job: {
 export interface OutsideJobView {
   readonly job: OutsideJob;
   readonly value: string;
-  /** Who did it and when the phone came back from them. */
+  /** Who did it and when the phone came back from them, or for a lost one, when they handed it on. */
   readonly from: string;
   readonly paid: ReturnType<typeof outsidePaidLine>;
   /** What the price's button says; null for someone who may not say it. */
@@ -162,7 +162,7 @@ export function useOutsideJobs(
           : job.price === 0
             ? tn('repair.outside.cost.free')
             : formatMoney(job.price),
-      from: tn('repair.outside.doneBy', {
+      from: tn(job.lost ? 'repair.outside.doneThere' : 'repair.outside.doneBy', {
         name: job.technician,
         day: formatDayInText(job.backAt),
       }),

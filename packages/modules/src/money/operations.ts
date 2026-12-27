@@ -34,8 +34,11 @@ import {
   CASH_MOVE_KINDS,
   CASH_MOVE_KINDS_V1,
   CATEGORY_KINDS,
+  BANK_NUMBER,
   MAX_ACCOUNT_NAME,
+  MAX_BANK_HOLDER,
   MAX_AMOUNT,
+  MAX_BANK_LINE,
   MAX_DRAWER_ROLES,
   MAX_REASON,
   MAX_REFERENCE,
@@ -74,19 +77,28 @@ import {
   bankChargeUnit,
   bankChargedApplier,
   bankChargedPayload,
+  bankChargedPayloadV1,
   bankMoveUnit,
   bankMoveVoidedApplier,
   bankMovedApplier,
   bankMovedPayload,
+  bankMovedPayloadV1,
+  ownerMoneyMovedApplier,
+  ownerMoneyMovedPayload,
 } from './bank-moves.js';
-import { bookRecordedPayload } from './books.js';
+import { bookRecordedPayload, bookRecordedPayloadV1, bookRecordedPayloadV2 } from './books.js';
+import { zCostMonths } from './cost-months.js';
+import { zLateDay } from './late.js';
+import { loanDueSetApplier, loanDueSetPayload } from './loan-due.js';
 import {
   accountSavedRule,
   bookRecordedRule,
   bankChargedRule,
   bankMoveVoidedRule,
   bankMovedRule,
+  ownerMoneyMovedRule,
   bookVoidedRule,
+  loanDueSetRule,
   categoriesChangedRule,
   centralAccountSavedRule,
   createMoneyRules,
@@ -96,6 +108,7 @@ import type { MoneyDatabase } from './schema.js';
 import {
   recurringCostSavedApplier,
   recurringCostSavedPayload,
+  recurringCostSavedPayloadV1,
   recurringCostSavedRule,
   recurringCostSettledApplier,
   recurringCostSettledPayload,
@@ -120,6 +133,19 @@ const accountFields = {
   active: z.boolean(),
 };
 
+/** The bank account behind a transfer method, as a customer's bill names it. */
+export const zBankAccount = z
+  .object({
+    bank: z.string().trim().min(1).max(MAX_ACCOUNT_NAME),
+    /** Digits alone: how they are grouped is the reader's. */
+    number: z.string().regex(BANK_NUMBER),
+    holder: z.string().trim().min(1).max(MAX_BANK_HOLDER),
+  })
+  .strict();
+export type BankAccount = z.output<typeof zBankAccount>;
+/** Transfer methods only; null to take it off, absent to leave it as it was. */
+export const zMethodBank = zBankAccount.nullable().optional();
+
 /** A store's own account: a payment method, or one of its cash drawers. */
 export const accountSavedPayload = z
   .object({
@@ -132,6 +158,7 @@ export const accountSavedPayload = z
      * owner; null or absent for the default (`DEFAULT_CASH_OUT_LIMIT`).
      */
     cashOutLimit: zMoneyIdr.min(0).max(MAX_AMOUNT).nullable().optional(),
+    bank: zMethodBank,
   })
   .strict();
 /** Central accounts are payment methods: a drawer is always one store's. */
@@ -140,6 +167,7 @@ export const centralAccountSavedPayload = z
     ...accountFields,
     /** The stores that use it; empty for every store. */
     storeIds: z.array(zUuid).max(500),
+    bank: zMethodBank,
   })
   .strict();
 
@@ -159,8 +187,14 @@ export const chargeReducedPayload = z
     ...chargeReducedFields,
     /** Made room for an owner's refund, which names it (`reducedBy`): neither stands alone. */
     forRefund: z.literal(true).optional(),
+    /** The share of a sale's cancel or return, whose unit it is in: neither stands alone. */
+    goodsBack: z.literal(true).optional(),
   })
-  .strict();
+  .strict()
+  .refine((payload) => payload.forRefund === undefined || payload.goodsBack === undefined, {
+    message: 'made for a refund or for goods brought back, not both',
+    path: ['goodsBack'],
+  });
 
 /** Where a customer's payment went: an account, or their own deposit ("Titipan"). */
 export const zPaymentAccountRef = z.union([
@@ -261,16 +295,59 @@ export const cashMovedPayloadV4 = z
   );
 
 /** v5: a store cost that pays an outside technician names the repair it pays (outside-job.ts). */
-export const cashMovedPayload = z
-  .object({ ...cashMovedV4Fields, outsideJob: zUuid.nullable() })
+const cashMovedV5Fields = { ...cashMovedV4Fields, outsideJob: zUuid.nullable() };
+const onlyCostPaysTechnician = {
+  message: 'only a store cost pays an outside technician',
+  path: ['outsideJob'],
+};
+export const cashMovedPayloadV5 = z
+  .object(cashMovedV5Fields)
   .strict()
   .refine(
     (payload) => payload.shippingOfReturn === null || payload.kind === 'expense',
     onlyCostPaysShipping,
   )
-  .refine((payload) => payload.outsideJob === null || payload.kind === 'expense', {
-    message: 'only a store cost pays an outside technician',
-    path: ['outsideJob'],
+  .refine(
+    (payload) => payload.outsideJob === null || payload.kind === 'expense',
+    onlyCostPaysTechnician,
+  );
+
+/**
+ * v6: the earlier day money through a bank account moved, when recorded late (late.ts); and the
+ * bank's words of the statement line it is recorded from, which stand in for a cost's receipt.
+ */
+const cashMovedV6Fields = {
+  ...cashMovedV5Fields,
+  on: zLateDay,
+  bankLine: z.string().trim().min(1).max(MAX_BANK_LINE).nullable(),
+};
+export const cashMovedPayloadV6 = z
+  .object(cashMovedV6Fields)
+  .strict()
+  .refine(
+    (payload) => payload.shippingOfReturn === null || payload.kind === 'expense',
+    onlyCostPaysShipping,
+  )
+  .refine(
+    (payload) => payload.outsideJob === null || payload.kind === 'expense',
+    onlyCostPaysTechnician,
+  );
+
+/** v7: a store cost that pays for several months names them (cost-months.ts). */
+export const cashMovedPayload = z
+  .object({ ...cashMovedV6Fields, months: zCostMonths.nullable() })
+  .strict()
+  .refine(
+    (payload) => payload.shippingOfReturn === null || payload.kind === 'expense',
+    onlyCostPaysShipping,
+  )
+  .refine(
+    (payload) => payload.outsideJob === null || payload.kind === 'expense',
+    onlyCostPaysTechnician,
+  )
+  .refine((payload) => payload.months === null || payload.kind === 'expense', {
+    message: 'only a store cost pays for several months',
+    path: ['months'],
   });
 
 /**
@@ -344,8 +421,31 @@ export const cashAdjustedPayloadV2 = z.object(cashAdjustedV2Fields).strict();
  * v3 names when its count was made: the short or over is booked on the count's day, however much
  * later it is settled (Joseph 2026-12-10), the same whether or not the count is here yet.
  */
+const cashAdjustedV3Fields = { ...cashAdjustedV2Fields, countedAt: z.number().int().positive() };
+export const cashAdjustedPayloadV3 = z.object(cashAdjustedV3Fields).strict();
+/**
+ * v4 names how much of it the drawer already held when the store started on Bolusi (`opening`,
+ * rules.ts `openingParts`): that part is no profit. One that is nothing else needs no reason.
+ */
 export const cashAdjustedPayload = z
-  .object({ ...cashAdjustedV2Fields, countedAt: z.number().int().positive() })
+  .object({
+    ...cashAdjustedV3Fields,
+    opening: zMoneyIdr.min(0).max(MAX_AMOUNT),
+    reason: zReason.nullable(),
+  })
+  .strict()
+  .refine((payload) => payload.opening <= Math.max(0, payload.amount), {
+    message: 'opening money is part of what was over',
+    path: ['opening'],
+  })
+  .refine((payload) => payload.reason !== null || payload.opening === payload.amount, {
+    message: 'a difference is settled with its reason',
+    path: ['reason'],
+  });
+
+/** What a drawer held at its very first count, made in the same command, its book still empty. */
+export const drawerOpenedPayload = z
+  .object({ drawer: zAccountRef, amount: zAmount, countId: zUuid })
   .strict();
 
 /** A card machine's settlement slip: the machine, the total it prints and its photo. */
@@ -367,10 +467,22 @@ export const supplierPaidPayload = z.object({ amount: zAmount, account: zPayoutA
  * A kasbon may also be one a person already owed when the store started on Bolusi: no money moves,
  * the owners' starting balance stands against it (pay's `giveAdvance`).
  */
-export const kasbonGrantedPayload = z
+export const kasbonGrantedPayloadV3 = z
   .object({
     amount: zAmount,
     account: z.union([zPayoutAccount, z.literal(SYSTEM_ACCOUNT.openingBalance)]),
+  })
+  .strict();
+
+/** v4: or cash handed to the owner that never reached them, off what the owner took. */
+export const kasbonGrantedPayload = z
+  .object({
+    amount: zAmount,
+    account: z.union([
+      zPayoutAccount,
+      z.literal(SYSTEM_ACCOUNT.openingBalance),
+      z.literal(SYSTEM_ACCOUNT.ownerDraw),
+    ]),
   })
   .strict();
 
@@ -389,9 +501,15 @@ export const kasbonSettledPayload = z
   })
   .strict();
 
-/** "Catat sebagai kerugian": the deposit it settles, its amount and bank account, and why. */
+/** Where a missing deposit was said to be: its bank account, or with the owner (`settledFrom`). */
+export const zSettledFrom = z.union([zAccountRef, z.literal(SYSTEM_ACCOUNT.ownerDraw)]);
+
+/** "Catat sebagai kerugian": the deposit it settles, its amount, where it was to be, and why. */
 export const depositLossRecordedPayload = z
-  .object({ deposit: zUuid, amount: zAmount, account: zAccountRef, reason: zReason })
+  .object({ deposit: zUuid, amount: zAmount, account: zSettledFrom, reason: zReason })
+  .strict();
+export const depositLossRecordedPayloadV1 = depositLossRecordedPayload
+  .extend({ account: zAccountRef })
   .strict();
 
 /** A customer's deposit from before Bolusi: their deposit document, the amount and a note. */
@@ -413,8 +531,16 @@ const refundUnit: OperationUnit['key'] = (op) => {
   const id = (op.payload as { readonly reducedBy?: unknown }).reducedBy;
   return typeof id === 'string' ? id : exchangeOf(op);
 };
-const reductionUnit: OperationUnit['key'] = (op) =>
-  (op.payload as { readonly forRefund?: unknown }).forRefund === true ? op.entityId : null;
+/** What a reduction stands only with: its refund, or the cancel or return of the sale it is on. */
+const reductionUnit: OperationUnit['key'] = (op) => {
+  const { forRefund, goodsBack, document } = op.payload as {
+    readonly forRefund?: unknown;
+    readonly goodsBack?: unknown;
+    readonly document?: { readonly id?: unknown };
+  };
+  if (forRefund === true) return op.entityId;
+  return goodsBack === true && typeof document?.id === 'string' ? document.id : null;
+};
 
 const NOT_REVERSIBLE = 'Not reversible: money moved. A mistake is corrected by a new record.';
 
@@ -460,15 +586,20 @@ export function createMoneyOperations(
           ? kasbonGrantedPayload
           : supplierPaidPayload;
     // v2: recorded before its record and judged alone (payouts.ts); a month's pay is unchanged, and
-    // a supplier's refund was born at v1 that way. A kasbon's v3 may be one owed before Bolusi.
+    // a supplier's refund was born at v1 that way. A kasbon's v3 may be one owed before Bolusi, its v4
+    // cash an owner never got.
     const version =
       kind === 'salary_paid' || kind === 'supplier_refunded'
         ? { schemaVersion: 1 }
         : kind === 'kasbon_granted'
           ? {
-              schemaVersion: 3,
+              schemaVersion: 4,
               minPushVersion: 2,
-              payloadByVersion: { 1: supplierPaidPayload, 2: supplierPaidPayload },
+              payloadByVersion: {
+                1: supplierPaidPayload,
+                2: supplierPaidPayload,
+                3: kasbonGrantedPayloadV3,
+              },
             }
           : { schemaVersion: 2, minPushVersion: 2, payloadByVersion: { 1: payload } };
     const voidVersion =
@@ -553,8 +684,9 @@ export function createMoneyOperations(
   }
   return {
     [MONEY_OP.bookRecorded]: {
-      schemaVersion: 1,
+      schemaVersion: 3,
       payload: bookRecordedPayload,
+      payloadByVersion: { 1: bookRecordedPayloadV1, 2: bookRecordedPayloadV2 },
       reversal: 'Cancelled by money.book_voided.',
       apply: bookRecordedApplier,
       rule: bookRecordedRule,
@@ -568,6 +700,16 @@ export function createMoneyOperations(
       reversal: 'Not reversible: record the entry again if it was real.',
       apply: bookVoidedApplier,
       rule: bookVoidedRule,
+      permission: MONEY_PERMISSION.recordAccountMoney,
+      read: MONEY_PERMISSION.recordAccountMoney,
+      entityType: MONEY_OWNER_ENTRY_ENTITY,
+    },
+    [MONEY_OP.loanDueSet]: {
+      schemaVersion: 1,
+      payload: loanDueSetPayload,
+      reversal: 'Superseded by the next money.loan_due_set; none is asked for with a null one.',
+      apply: loanDueSetApplier,
+      rule: loanDueSetRule,
       permission: MONEY_PERMISSION.recordAccountMoney,
       read: MONEY_PERMISSION.recordAccountMoney,
       entityType: MONEY_OWNER_ENTRY_ENTITY,
@@ -604,8 +746,9 @@ export function createMoneyOperations(
       read: MONEY_PERMISSION.read,
     },
     [MONEY_OP.bankMoved]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: bankMovedPayload,
+      payloadByVersion: { 1: bankMovedPayloadV1 },
       unit: bankMoveUnit,
       reversal: 'Cancelled by money.bank_move_voided.',
       apply: bankMovedApplier,
@@ -614,9 +757,20 @@ export function createMoneyOperations(
       read: MONEY_PERMISSION.recordAccountMoney,
       entityType: MONEY_OWNER_ENTRY_ENTITY,
     },
-    [MONEY_OP.bankCharged]: {
+    [MONEY_OP.ownerMoneyMoved]: {
       schemaVersion: 1,
+      payload: ownerMoneyMovedPayload,
+      reversal: 'Cancelled by money.bank_move_voided.',
+      apply: ownerMoneyMovedApplier,
+      rule: ownerMoneyMovedRule,
+      permission: MONEY_PERMISSION.recordAccountMoney,
+      read: MONEY_PERMISSION.recordAccountMoney,
+      entityType: MONEY_OWNER_ENTRY_ENTITY,
+    },
+    [MONEY_OP.bankCharged]: {
+      schemaVersion: 2,
       payload: bankChargedPayload,
+      payloadByVersion: { 1: bankChargedPayloadV1 },
       unit: bankChargeUnit,
       reversal: 'Cancelled by money.bank_move_voided.',
       apply: bankChargedApplier,
@@ -724,8 +878,10 @@ export function createMoneyOperations(
       // A Cocokkan mutasi decision, which an owner also makes visiting another store.
       anyStore: true,
       ...entry,
-      schemaVersion: 1,
+      // v2: also for cash handed to the owner that never reached them.
+      schemaVersion: 2,
       payload: depositLossRecordedPayload,
+      payloadByVersion: { 1: depositLossRecordedPayloadV1 },
       reversal:
         'Final: the loss stays recorded. A deposit found later is recorded as other income.',
       rule: rules.depositLossRecordedRule,
@@ -758,7 +914,7 @@ export function createMoneyOperations(
       // In the kasbon's unit (pay's kasbonFromDeposit): only beside that kasbon's money and record.
       unit: entityUnit('part'),
       payload: depositKasbonRecordedPayload,
-      reversal: 'Cancelling the kasbon (pay) opens the deposit again in Cocokkan mutasi.',
+      reversal: 'Cancelling the kasbon (pay) opens the deposit again.',
       apply: depositKasbonRecordedApplier,
       rule: rules.depositKasbonRecordedRule,
       permission: MONEY_PERMISSION.checkPayments,
@@ -801,13 +957,15 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashMoved]: {
       ...entry,
-      schemaVersion: 5,
+      schemaVersion: 7,
       payload: cashMovedPayload,
       payloadByVersion: {
         1: cashMovedPayloadV1,
         2: cashMovedPayloadV2,
         3: cashMovedPayloadV3,
         4: cashMovedPayloadV4,
+        5: cashMovedPayloadV5,
+        6: cashMovedPayloadV6,
       },
       // A cost that pays a return's shipping stands only beside the return's record of it.
       unit: { key: shippingReturnOf, role: 'part' },
@@ -832,8 +990,9 @@ export function createMoneyOperations(
       scope: 'tenant',
     },
     [MONEY_OP.recurringCostSaved]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: recurringCostSavedPayload,
+      payloadByVersion: { 1: recurringCostSavedPayloadV1 },
       reversal: 'Superseded by the next money.recurring_cost_saved; stopped with active false.',
       apply: recurringCostSavedApplier,
       rule: recurringCostSavedRule,
@@ -875,13 +1034,26 @@ export function createMoneyOperations(
       // Settling a counted Selisih kas is the owner's decision, made visiting another store too.
       anyStore: true,
       ...entry,
-      schemaVersion: 3,
+      schemaVersion: 4,
       minPushVersion: 3,
       payload: cashAdjustedPayload,
-      payloadByVersion: { 1: cashAdjustedPayloadV1, 2: cashAdjustedPayloadV2 },
+      payloadByVersion: {
+        1: cashAdjustedPayloadV1,
+        2: cashAdjustedPayloadV2,
+        3: cashAdjustedPayloadV3,
+      },
       reversal: 'Reversed by an opposite money.cash_adjusted.',
       rule: rules.cashAdjustedRule,
       permission: MONEY_PERMISSION.adjustCash,
+      read: MONEY_PERMISSION.read,
+    },
+    [MONEY_OP.drawerOpened]: {
+      ...entry,
+      schemaVersion: 1,
+      payload: drawerOpenedPayload,
+      reversal: 'Not reversible: the drawer was counted. A later count settles what it is off by.',
+      rule: rules.drawerOpenedRule,
+      permission: MONEY_PERMISSION.countCash,
       read: MONEY_PERMISSION.read,
     },
     [MONEY_OP.cardSettled]: {

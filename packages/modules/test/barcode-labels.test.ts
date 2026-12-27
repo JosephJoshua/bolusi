@@ -50,6 +50,18 @@ describe('Code 128', () => {
     expect(encoded.widths.slice(-13, -7).join('')).toBe('111224');
   });
 
+  test('an odd last digit goes in subset B, so a 13-digit factory code gets full-width bars', () => {
+    // Start C (105), 89, 99, 38, 80, 61, 60, Code B (100), "5" (21): check 2359 mod 103 = 93.
+    const encoded = encodeCode128('8999388061605')!;
+    expect(encoded.tspl).toBe('!105899938806160!1005');
+    // Start, 6 pairs, the change, the digit, check: 10 symbols of 11 modules, and the stop's 13.
+    expect(encoded.modules).toBe(10 * 11 + 13);
+    expect(encoded.widths.slice(-13, -7).join('')).toBe('111341');
+    expect(labelLayout('LCD A14', '8999388061605')!.barcode.module).toBe(2);
+    // Too short to gain from it.
+    expect(encodeCode128('123')?.tspl).toBe('!104123');
+  });
+
   test('letters go in subset B; a quote cannot be printed', () => {
     expect(encodeCode128('LCD-A14')?.tspl).toBe('!104LCD-A14');
     expect(encodeCode128('AB"C')).toBeNull();
@@ -69,7 +81,7 @@ describe('the label', () => {
     expect(long).toHaveLength(3);
     expect(long[2]!.endsWith('...')).toBe(true);
     for (const line of long) expect(line.length).toBeLessThanOrEqual(LABEL_NAME_COLUMNS);
-    expect(labelNameLines('Kabel “Fast” Ñ')).toEqual(['Kabel ?Fast? N']);
+    expect(labelNameLines('Kabel “Fast” – Ñ 🔥')).toEqual(["Kabel 'Fast' - N"]);
   });
 
   test("a shop code fits at 2-dot bars, centred; a code too long for 40 mm doesn't", () => {
@@ -117,11 +129,18 @@ describe('the label', () => {
   test('a shelf label never prints without its price', () => {
     const line = { itemId: 'a', name: 'Softcase', barcode: null, copies: 1, price: 35_000 };
     const unpriced = { ...line, itemId: 'b', price: null };
-    const form = (lines: (typeof line | typeof unpriced)[], withPrice: boolean) =>
-      labelBlocker({ lines, fitting: lines, withPrice, installed: true });
+    const form = (
+      lines: (typeof line | typeof unpriced)[],
+      withPrice: boolean,
+      setsPrices = true,
+    ) => labelBlocker({ lines, fitting: lines, withPrice, installed: true, setsPrices });
     expect(form([line], true)).toBeNull();
     expect(form([line, unpriced], true)).toBe(
-      'Ada barang yang belum ada harga jualnya. Atur harganya, atau cetak tanpa harga.',
+      'Ada barang belum punya harga jual. Atur dulu, atau cetak tanpa harga.',
+    );
+    // Someone who may not set prices is told who can.
+    expect(form([line, unpriced], true, false)).toBe(
+      'Ada barang yang belum ada harga jualnya. Minta pemilik mengaturnya, atau cetak tanpa harga.',
     );
     expect(form([line, unpriced], false)).toBeNull();
   });

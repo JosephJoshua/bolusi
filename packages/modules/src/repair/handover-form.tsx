@@ -7,7 +7,7 @@ import { useChangeCheck } from '../money/change-check.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
 import { REPAIR_PERMISSION } from './constants.js';
-import { ticketBalance, type HandoverDraft } from './flows.js';
+import { amountOwed, ticketBalance, type HandoverDraft } from './flows.js';
 import { freeHandoverHintKey, useFreeHandover, type FreeHandover } from './free-handover.js';
 import type { RepairKey } from './i18n.js';
 import { useHandoverChecks } from './handover-checks.js';
@@ -25,15 +25,18 @@ import {
 /** What the handover reads off the servisan: its bill, what was paid, and what the checks cover. */
 export type HandoverTicket = Pick<
   TicketDetailRow,
+  | 'location'
   | 'customerId'
   | 'customerPhone'
   | 'outcome'
+  | 'location'
   | 'peripherals'
   | 'unrepairableReason'
   | 'quoteTotal'
   | 'cancelFee'
   | 'reduced'
   | 'downPayment'
+  | 'paymentsReadable'
   | 'refunds'
   | 'claimOfTicketId'
   | 'ticketNumber'
@@ -85,8 +88,11 @@ export function useHandoverForm(
   // Until the store's methods load, a method picked earlier would read as cash.
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? [];
-  const balance =
-    ticket === undefined ? { kind: 'due' as const, amount: 0 } : ticketBalance(ticket);
+  const balance = (ticket === undefined ? null : ticketBalance(ticket)) ?? {
+    kind: 'due' as const,
+    // Whoever may not read what was paid still settles the whole bill, never nothing.
+    amount: ticket === undefined || ticket.paymentsReadable ? 0 : amountOwed(ticket),
+  };
   const due = balance.kind === 'due' ? balance.amount : 0;
   const qris = useTicketQris(ticketId, ticket?.ticketNumber ?? null);
   const payment = useHandoverPayment(
@@ -97,9 +103,7 @@ export function useHandoverForm(
     useCustomerDeposit(ticket?.customerId ?? null),
     restored?.payment,
     ticket === undefined || ticket.forStore === null ? null : ticket.customerName,
-    ticket === undefined
-      ? null
-      : { id: ticket.customerId, phone: ticket.customerPhone, now: form.now },
+    ticket === undefined ? null : { id: ticket.customerId, now: form.now },
   );
   const checks = useHandoverChecks(ticket, restored?.ticked);
   const free = useFreeHandover(ticketId);

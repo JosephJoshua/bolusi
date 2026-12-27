@@ -5,19 +5,32 @@
 import type { Page } from '@playwright/test';
 
 import { atRest, expect, shoot as check, type ShootOptions, test } from './qa';
+import { pressHardwareBack, withHardwareBack } from './shell.js';
 
 const shoot = (page: Page, name: string, options?: ShootOptions) =>
   check(page, 'chat', name, options);
 const open = (page: Page, state: string) => page.goto(`/?screen=chat&state=${state}`);
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 
-test('the list shows who wrote last, what is unread and what still waits', async ({ page }) => {
+test('the list shows who wrote last, what is unread and what still waits', async ({
+  page,
+}, testInfo) => {
   await open(page, 'ready');
   await expect(page.getByTestId('chat-inbox').first()).toContainText('Bolusi Sorong');
   await expect(page.getByTestId('chat-unread').first()).toBeVisible();
   // A change the server turned down is said until the person has read it.
-  await expect(page.getByTestId('chat-not-done').first()).toContainText('tidak disimpan');
+  await expect(page.getByTestId('chat-not-done').first()).toContainText('Gagal disimpan');
   await shoot(page, 'inbox-not-done');
+  // On a short screen the notice leaves a chat on show under it, and goes as the list is scrolled.
+  await page.setViewportSize({ width: 360, height: 640 });
+  const newest = page.locator('[data-testid^="chat-row-"]').first();
+  if (testInfo.project.name === 'phone') await expect(newest).toBeInViewport();
+  await page.mouse.move(180, 400);
+  await page.mouse.wheel(0, 400);
+  await expect(page.getByTestId('chat-not-done').first()).not.toBeInViewport();
+  await expect(newest).toBeInViewport({ ratio: 1 });
+  await page.mouse.wheel(0, -400);
+  await page.setViewportSize({ width: 360, height: 780 });
   await page.getByRole('button', { name: 'Mengerti' }).first().click();
   await expect(page.getByTestId('chat-not-done')).toHaveCount(0);
   await shoot(page, 'inbox');
@@ -34,7 +47,7 @@ test('the list shows who wrote last, what is unread and what still waits', async
 
 test('a message is written, answered and waits with a clock until it is sent', async ({ page }) => {
   await open(page, 'direct');
-  await expect(page.getByTestId('chat-not-done').first()).toContainText('tidak disimpan');
+  await expect(page.getByTestId('chat-not-done').first()).toContainText('Gagal disimpan');
   await shoot(page, 'direct-not-done');
   await page.getByRole('button', { name: 'Mengerti' }).first().click();
   await expect(page.getByTestId('chat-not-done')).toHaveCount(0);
@@ -112,6 +125,115 @@ test('a message swiped to the right is answered, and a pressed quote finds its m
   await shoot(page, 'quote-found');
 });
 
+test('what is being written waits in its chat, and comes back after another is rewritten', async ({
+  page,
+}) => {
+  await open(page, 'ready');
+  // Words that were refused can be copied before the notice goes.
+  await tap(page, 'chat-not-done-copy');
+  await tap(page, 'chat-not-done-seen');
+  await expect(page.getByTestId('chat-not-done')).toHaveCount(0);
+  await expect(page.getByTestId('chat-inbox').first()).toContainText('Draf: Laporan minggu ini');
+  // However long the draft, one line of it.
+  const draft = page.getByText('Draf: Laporan minggu ini', { exact: false }).last();
+  expect(
+    await draft.evaluate(
+      (node) => node.clientHeight / parseFloat(getComputedStyle(node).lineHeight),
+    ),
+  ).toBeLessThan(1.5);
+  await shoot(page, 'inbox-draft');
+  await page.getByText('Ani Wijayanti', { exact: true }).first().click();
+  const field = page.getByTestId('chat-composer.field').first();
+  await field.fill('Belum selesai');
+  await page.getByText('Sudah selesai, silakan diserahkan.').first().click();
+  await tap(page, 'chat-action-edit');
+  await expect(field).toHaveValue('Sudah selesai, silakan diserahkan.');
+  await tap(page, 'chat-target-close');
+  await expect(field).toHaveValue('Belum selesai');
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(page.getByTestId('chat-inbox').first()).toContainText('Draf: Belum selesai');
+  await page.getByText('Ani Wijayanti', { exact: true }).first().click();
+  await expect(field).toHaveValue('Belum selesai');
+});
+
+test('a colleague who left can be read and not written to', async ({ page }) => {
+  await open(page, 'left');
+  await expect(page.getByTestId('chat-closed').first()).toContainText('sudah tidak aktif');
+  await expect(page.getByTestId('chat-composer.field')).toHaveCount(0);
+  // The late line says when it was written, and the photo that it is still on its way.
+  await expect(page.getByTestId('chat-room').first()).toContainText('Ditulis');
+  await expect(page.getByTestId('chat-room').first()).toContainText('Foto masih dikirim ·');
+  await expect(page.getByTestId('chat-room').first()).toContainText('Foto belum sampai');
+  await shoot(page, 'left');
+  await page.locator('[data-testid^="chat-photos-"][data-testid$=".0"]').first().click();
+  await expect(page.getByTestId('chat-viewer-hand-share')).toHaveCount(0);
+});
+
+test('the send button stays in sight on a short screen with the keyboard up', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 360 });
+  await open(page, 'direct');
+  // The app has the whole window, as on a phone: the harness's own strip is taken out. The strip
+  // marks every screenshot, so none is taken here.
+  await page.addStyleTag({ content: '[data-testid="rnw-approx-label"] { display: none }' });
+  await tap(page, 'chat-not-done-seen');
+  await page.getByText('Pelanggan membayar dengan QRIS', { exact: false }).first().click();
+  await tap(page, 'chat-action-reply');
+  await page
+    .getByTestId('chat-composer.field')
+    .first()
+    .fill(['Baik.', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam'].join('\n'));
+  await expect(page.getByTestId('chat-composer.send').first()).toBeInViewport({ ratio: 1 });
+});
+
+test('a notice, the quote and the field all fit a short screen with the keyboard up', async ({
+  page,
+}) => {
+  await open(page, 'direct');
+  await expect(page.getByTestId('chat-not-done').first()).toBeVisible();
+  await page.getByText('Pelanggan membayar dengan QRIS', { exact: false }).first().click();
+  await tap(page, 'chat-action-reply');
+  await page.setViewportSize({ width: 360, height: 360 });
+  // The harness's own strip out, as in the test above, so no screenshot here either.
+  await page.addStyleTag({ content: '[data-testid="rnw-approx-label"] { display: none }' });
+  const field = page.getByTestId('chat-composer.field').first();
+  await field.fill(['Baik.', 'Satu', 'Dua', 'Tiga'].join('\n'));
+  await expect(page.getByTestId('chat-composer.send').first()).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('chat-target').first()).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('chat-not-done-seen').first()).toBeInViewport({ ratio: 1 });
+});
+
+test('the cursor goes to the field each time a message is answered, the same one too', async ({
+  page,
+}) => {
+  await open(page, 'direct');
+  const field = page.getByTestId('chat-composer.field').first();
+  await expect(field).toBeVisible();
+  await expect(field).not.toBeFocused();
+  for (let time = 0; time < 2; time += 1) {
+    await page.getByText('Pelanggan membayar dengan QRIS', { exact: false }).first().click();
+    await tap(page, 'chat-action-reply');
+    await expect(field).toBeFocused();
+    await field.blur();
+  }
+});
+
+test('back from the search for a record, the chat stands at its newest line', async ({ page }) => {
+  await open(page, 'group');
+  await page
+    .getByTestId('chat-lines')
+    .first()
+    .evaluate((node) => {
+      node.scrollTop = 400;
+    });
+  await expect(page.getByTestId('chat-newest').first()).toBeVisible();
+  await tap(page, 'chat-composer.attach');
+  await tap(page, 'chat-photo-source-card');
+  await expect(page.getByTestId('chat-card-search').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(page.getByTestId('chat-lines').first()).toBeVisible();
+  await expect(page.getByTestId('chat-newest')).toHaveCount(0);
+});
+
 test('a store chat and a group show who wrote each line', async ({ page }) => {
   await open(page, 'store');
   await expect(page.getByTestId('chat-room').first()).toContainText('Pesan dihapus');
@@ -144,7 +266,7 @@ test('a chat or a group starts from the list of colleagues', async ({ page }) =>
 
   await open(page, 'new-group');
   await tap(page, 'chat-people-submit');
-  await expect(page.getByText('Tulis nama grup terlebih dahulu.').first()).toBeVisible();
+  await expect(page.getByText('Tulis nama grup dulu.').first()).toBeVisible();
   await shoot(page, 'new-group-problem');
   await page.getByTestId('chat-group-name.field').first().fill('Kasir Sorong');
   await page.getByText('Ani Wijayanti').first().click();
@@ -154,11 +276,40 @@ test('a chat or a group starts from the list of colleagues', async ({ page }) =>
   await expect(page.getByTestId('chat-room').first()).toContainText('Kasir Sorong');
 });
 
+test("the phone's back closes a search before it leaves Chat", async ({ page }) => {
+  await withHardwareBack(page);
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.chat');
+  const search = page.getByTestId('chat-search.field').first();
+  await search.fill('masih dua');
+  await expect(page.getByText('Masih dua.', { exact: false }).first()).toBeVisible();
+  // The tabs stay under the finds.
+  await expect(page.getByTestId('shell-tabs.chat').first()).toBeVisible();
+  await pressHardwareBack(page);
+  await expect(search).toHaveValue('');
+  await expect(page.getByTestId('chat-inbox').first()).toContainText('Teknisi Papua Barat');
+});
+
+test('back out of a chat asks while a voice note is being recorded there', async ({ page }) => {
+  await open(page, 'group');
+  await tap(page, 'chat-composer.speak');
+  await expect(page.getByTestId('chat-voice-recording').first()).toBeVisible();
+  const back = page.getByRole('button', { name: 'Kembali' }).first();
+  await back.click();
+  await expect(page.getByText('Hapus rekaman ini?').first()).toBeVisible();
+  await shoot(page, 'voice-leave');
+  await tap(page, 'chat-voice-leave.discard.cancel');
+  await expect(page.getByTestId('chat-voice-recording').first()).toBeVisible();
+  await back.click();
+  await tap(page, 'chat-voice-leave.discard.confirm');
+  await expect(page.getByTestId('chat-inbox').first()).toBeVisible();
+});
+
 test('Chat is a tab of the app with its unread count, and a conversation takes the whole screen', async ({
   page,
 }) => {
   await page.goto('/?screen=repair&state=owner');
-  await expect(page.getByTestId('shell-tabs.chat.count').first()).toHaveText('3');
+  await expect(page.getByTestId('shell-tabs.chat.count').first()).toHaveText('4');
   await tap(page, 'shell-tabs.chat');
   await expect(page.getByTestId('chat-inbox').first()).toContainText('Teknisi Papua Barat');
   await shoot(page, 'tab');
@@ -188,9 +339,10 @@ test('photos go out with a message, show in its bubble and open whole', async ({
   await tap(page, 'chat-photo-source-camera');
   await tap(page, 'chat-composer.attach');
   await tap(page, 'chat-photo-source-file');
-  await expect(page.getByTestId('chat-staged').first().getByRole('button')).toHaveCount(2);
+  // Several are chosen from the gallery together.
+  await expect(page.getByTestId('chat-staged').first().getByRole('button')).toHaveCount(4);
   await page.getByRole('button', { name: 'Hapus foto' }).first().click();
-  await expect(page.getByTestId('chat-staged').first().getByRole('button')).toHaveCount(1);
+  await expect(page.getByTestId('chat-staged').first().getByRole('button')).toHaveCount(3);
   await shoot(page, 'photo-staged');
 
   // A photo needs no words to be sent.
@@ -234,10 +386,11 @@ test('a voice note is recorded in place of the field, sent, and played from its 
   await page.waitForTimeout(600);
   await shoot(page, 'voice-sent');
 
-  // A pressed voice note offers no copy and no edit.
+  // Pressed beside its line, which skips, a voice note offers no copy and no edit.
   await page
     .getByRole('button', { name: /Eko Prasetyo, Pesan suara/ })
     .last()
+    .getByText(/ detik$/)
     .click();
   await expect(page.getByTestId('chat-actions').first()).toBeVisible();
   await expect(page.getByTestId('chat-action-reply').first()).toBeVisible();
@@ -273,8 +426,9 @@ test('a short video is recorded, staged above the field and sent with its words'
 
 test('a PDF is chosen, staged above the field with its name, and sent', async ({ page }) => {
   await open(page, 'group');
-  // Eko's document: one button, the file's name and its size.
-  await expect(page.getByRole('button', { name: 'Buka dokumen' }).first()).toBeVisible();
+  // Eko's document: the file's name, kind and size, and what the phone can do with it.
+  const documents = page.locator('[data-testid^="chat-file-"][data-testid$="-open"]');
+  await expect(documents).toHaveCount(1);
   await expect(page.getByTestId('chat-room').first()).toContainText(
     'Daftar harga LCD Desember.pdf',
   );
@@ -294,7 +448,7 @@ test('a PDF is chosen, staged above the field with its name, and sent', async ({
   // A document needs no words to be sent.
   await tap(page, 'chat-composer.send');
   await expect(page.getByTestId('chat-staged')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Buka dokumen' })).toHaveCount(2);
+  await expect(documents).toHaveCount(2);
   await page.waitForTimeout(600);
   await shoot(page, 'file-sent');
 });
@@ -382,7 +536,7 @@ test('a customer, a sale, a bill and a Kiriman go as cards too, each read by wha
   // Another store's customer: nobody here reads the name, only whose store's customer it is.
   await expect(page.getByRole('button', { name: /Buka Pelanggan/ })).toHaveCount(0);
   await expect(page.getByText('Bolusi Manokwari').first()).toBeVisible();
-  await expect(page.getByLabel('Tidak dapat dibuka').first()).toBeVisible();
+  await expect(page.getByLabel('Tidak bisa dibuka').first()).toBeVisible();
   await page.waitForTimeout(400);
   await shoot(page, 'card-transfer-bill');
 });
@@ -535,7 +689,7 @@ test('a chat is muted from its row or its info, marked in the list and left off 
   page,
 }) => {
   await page.goto('/?screen=repair&state=owner');
-  await expect(page.getByTestId('shell-tabs.chat.count').first()).toHaveText('3');
+  await expect(page.getByTestId('shell-tabs.chat.count').first()).toHaveText('4');
   await tap(page, 'shell-tabs.chat');
   await page.getByRole('button', { name: 'Mengerti' }).first().click();
   // A long press on a row offers what can be done with the whole chat.
@@ -554,7 +708,7 @@ test('a chat is muted from its row or its info, marked in the list and left off 
   await expect(row).toHaveAccessibleName(/Dibisukan/);
   await expect(page.getByTestId('chat-room')).toHaveCount(0);
   // Of its two unread messages only the one that names the person still counts.
-  await expect(page.getByTestId('shell-tabs.chat.count').first()).toHaveText('2');
+  await expect(page.getByTestId('shell-tabs.chat.count').first()).toHaveText('3');
   await page.waitForTimeout(300);
   await shoot(page, 'mute-inbox');
 
@@ -638,7 +792,9 @@ test('a message becomes a task for someone, is marked done, and the tasks are li
 }) => {
   await open(page, 'ready');
   // The list of chats says how many tasks wait for the person.
-  await expect(page.getByTestId('chat-tasks-open').first()).toContainText('2 tugas untuk Anda');
+  await expect(page.getByTestId('chat-tasks-open').first()).toHaveAccessibleName(
+    'Tugas, 2 tugas untuk Anda',
+  );
   await shoot(page, 'task-inbox');
   await tap(page, 'chat-tasks-open');
   await expect(page.getByTestId('chat-tasks-mine').first()).toContainText('Pak Yance');
@@ -694,10 +850,181 @@ test('an owner reads every conversation, with what was deleted and what was writ
   await expect(room.getByTestId('chat-removed').first()).toContainText('Dihapus');
   await expect(room.getByTestId('chat-all-earlier').first()).toContainText('280 ribu');
   await expect(room.getByTestId('chat-all-read-only').first()).toContainText(
-    'Anda hanya dapat membaca',
+    'Anda hanya bisa membaca',
   );
   // Nothing is written from here.
   await expect(page.getByTestId('chat-composer')).toHaveCount(0);
   await page.waitForTimeout(300);
   await shoot(page, 'all-room');
+});
+
+test('a chat with unread messages opens at "Pesan baru", who is there under its name', async ({
+  page,
+}) => {
+  await open(page, 'store');
+  const line = page.getByTestId('chat-new-line').first();
+  await expect(line).toBeVisible();
+  await expect(line).toHaveText('Pesan baru');
+  await atRest(line);
+  await shoot(page, 'new-line');
+  // It stays there while the messages under it are read.
+  await expect(page.getByTestId('chat-room.subtitle').first()).toHaveText('4 anggota');
+
+  await open(page, 'direct');
+  await expect(page.getByTestId('chat-room.subtitle').first()).toHaveText('Sedang aktif');
+  await expect(page.getByTestId('chat-new-line')).toHaveCount(0);
+  await open(page, 'group');
+  await expect(page.getByTestId('chat-room.subtitle').first()).toHaveText('Citra mengetik…');
+  await shoot(page, 'typing');
+});
+
+test('the pins of a chat are gone through one by one, and a fourth asks which goes', async ({
+  page,
+}) => {
+  await open(page, 'store');
+  const bar = page.getByTestId('chat-pin-open').first();
+  await expect(bar).toContainText('1 dari 3');
+  await bar.click();
+  await expect(bar).toContainText('1 dari 3');
+  await bar.click();
+  await expect(bar).toContainText('2 dari 3');
+  await bar.click();
+  await expect(bar).toContainText('3 dari 3');
+  await page.waitForTimeout(500);
+  await shoot(page, 'pin-gone-to');
+
+  await tap(page, 'chat-newest');
+  await page.waitForTimeout(400);
+  await page.getByText('Mohon cetak ulang notanya.').first().click();
+  await tap(page, 'chat-action-more');
+  await tap(page, 'chat-action-pin');
+  await expect(page.getByTestId('chat-pins-full').first()).toContainText(
+    'Ganti pesan yang disematkan?',
+  );
+  await shoot(page, 'pin-full');
+  await tap(page, 'chat-pins-full.confirm');
+  await expect(page.getByTestId('chat-pin-text').first()).toContainText('Mohon cetak ulang');
+  await expect(bar).toContainText('1 dari 3');
+  await tap(page, 'chat-pin-remove');
+  await expect(page.getByTestId('chat-room').first()).toContainText('Sematan dilepas.');
+  // Taken back before it was sent, so the one it was to replace is still there.
+  await expect(page.getByTestId('chat-pin-text').first()).not.toContainText('Mohon cetak ulang');
+  await expect(bar).toContainText('1 dari 3');
+});
+
+test('a message is sent on to the chats chosen for it, five at most', async ({ page }) => {
+  await open(page, 'group');
+  await expect(page.getByTestId('chat-forwarded').first()).toBeVisible();
+  await page.getByText('Speakernya berbunyi seperti ini.').first().click();
+  await tap(page, 'chat-action-forward');
+  await tap(page, 'chat-forward-submit');
+  await expect(page.getByTestId('chat-forward-note').first()).toHaveText(
+    'Pilih minimal satu chat.',
+  );
+  await page.getByTestId('chat-forward-search').first().locator('input').fill('Ani');
+  const ani = page.getByTestId('chat-forward').getByRole('checkbox');
+  await expect(ani).toHaveCount(1);
+  await ani.click();
+  await page.getByTestId('chat-forward-search').first().locator('input').fill('Yohana');
+  await expect(ani).toHaveCount(0);
+  await expect(page.getByTestId('chat-forward-chosen').first()).toHaveText(
+    'Dipilih: Ani Wijayanti',
+  );
+  await shoot(page, 'forward-none');
+  await page.getByTestId('chat-forward-search').first().locator('input').fill('');
+  await page
+    .getByTestId('chat-forward')
+    .getByRole('checkbox', { name: /Joseph/ })
+    .click();
+  await expect(page.getByTestId('chat-forward-submit').first()).toContainText('Teruskan (2)');
+  await shoot(page, 'forward');
+  await tap(page, 'chat-forward-submit');
+  await expect(page.getByTestId('chat-forward')).toHaveCount(0);
+  await expect(page.getByTestId('chat-room').first()).toContainText('Pesan diteruskan.');
+  await page.waitForTimeout(300);
+  await shoot(page, 'forwarded');
+});
+
+test("who has read one of the person's own messages is listed", async ({ page }) => {
+  await open(page, 'store');
+  // By its edge: the address in it opens the browser.
+  await page
+    .locator('[data-testid^="chat-message-"]')
+    .filter({ hasText: 'Rp 85.000 sebuah' })
+    .click({ position: { x: 4, y: 4 } });
+  await tap(page, 'chat-action-more');
+  await shoot(page, 'message-rare');
+  await tap(page, 'chat-action-info');
+  await expect(page.getByTestId('chat-info-read').first()).toContainText('Dibaca (2)');
+  await expect(page.getByTestId('chat-info-waiting').first()).toContainText('Joseph');
+  await shoot(page, 'message-info');
+});
+
+test('more reactions are behind "+", and one of them is given', async ({ page }) => {
+  await open(page, 'group');
+  await page.getByText('Speakernya berbunyi seperti ini.').first().click();
+  await shoot(page, 'reaction-usual');
+  await tap(page, 'chat-react-open');
+  await expect(
+    page.getByTestId('chat-react-all').getByRole('button', { name: /^Beri/ }),
+  ).toHaveCount(30);
+  await shoot(page, 'reaction-more');
+  await tap(page, 'chat-react-more-0');
+  await expect(page.getByTestId('chat-reactions').last()).toContainText('✅');
+  await page.getByText('Speakernya berbunyi seperti ini.').first().click();
+  await tap(page, 'chat-react-1');
+  await page.getByText('Speakernya berbunyi seperti ini.').first().click();
+  await shoot(page, 'reaction-own');
+});
+
+test('a chat is marked unread and read from its row, and who types shows in the list', async ({
+  page,
+}) => {
+  await open(page, 'ready');
+  await page.getByRole('button', { name: 'Mengerti' }).first().click();
+  const row = (name: string) =>
+    page.locator('[data-testid^="chat-row-"]').filter({ hasText: name }).first();
+  await expect(row('Teknisi Papua Barat')).toContainText('Citra mengetik…');
+  await expect(row('Dewi Lestari').getByTestId('chat-marked')).toBeVisible();
+  await shoot(page, 'inbox-typing');
+  const press = async (name: string) => {
+    await row(name).scrollIntoViewIfNeeded();
+    await atRest(row(name));
+    await row(name).click({ delay: 700 });
+    await expect(page.getByTestId('chat-row-mark').first()).toBeVisible();
+    await page.waitForTimeout(300);
+  };
+  await press('Teknisi Papua Barat');
+  await expect(page.getByTestId('chat-row-mark').first()).toContainText('Tandai belum dibaca');
+  await shoot(page, 'mark-menu');
+  await tap(page, 'chat-row-mark');
+  await expect(row('Teknisi Papua Barat').getByTestId('chat-marked')).toBeVisible();
+  await expect(page.getByTestId('chat-row-menu')).toHaveCount(0);
+  await shoot(page, 'inbox-marked');
+  await press('Bolusi Sorong');
+  await expect(page.getByTestId('chat-row-mark').first()).toContainText('Tandai sudah dibaca');
+  await tap(page, 'chat-row-mark');
+  await expect(row('Bolusi Sorong').getByTestId('chat-unread')).toHaveCount(0);
+  // Not here now: when they last were.
+  await row('Joseph').click();
+  await expect(page.getByTestId('chat-room.subtitle').first()).toContainText('Aktif ');
+  await shoot(page, 'last-seen');
+});
+
+test('ten photos are as many as a message takes, and the phone says so', async ({ page }) => {
+  await open(page, 'group');
+  for (let round = 0; round < 4; round += 1) {
+    await tap(page, 'chat-composer.attach');
+    await tap(page, 'chat-photo-source-file');
+    await expect(page.getByTestId('chat-photo-sources')).toHaveCount(0);
+    await expect(page.locator('[data-testid^="chat-staged-remove-"]')).toHaveCount(
+      Math.min(10, (round + 1) * 3),
+    );
+  }
+  await expect(page.getByTestId('chat-photos-full').first()).toHaveText('10 foto (maksimal)');
+  await shoot(page, 'photos-full');
+  await tap(page, 'chat-composer.send');
+  await expect(page.getByTestId('chat-photos-full')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await shoot(page, 'photos-sent');
 });

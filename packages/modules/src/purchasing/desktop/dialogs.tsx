@@ -2,6 +2,7 @@
 // what came, and keep the suppliers. The rules and the form's state are the phone's (`order-form`).
 import { formatMoney, t } from '@bolusi/i18n';
 import {
+  Banner,
   Button,
   ChoiceList,
   ConfirmDialog,
@@ -16,15 +17,16 @@ import { useState } from 'react';
 import { SpendWarningNote } from '../../money/desktop/SpendWarningNote.js';
 import { draftOrders, useOrderSpendWarning } from '../order-spend.js';
 import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
-import { INVENTORY_PERMISSION, MAX_UNIT_COST } from '../../inventory/constants.js';
+import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { PartDialog } from '../../inventory/desktop/dialogs.js';
 import { useInventoryRuntime } from '../../inventory/runtime.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
-import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { NotaOrderDialog } from './NotaOrderDialog.js';
 import { FaultyNote } from './FaultyNote.js';
 import { NotaReview } from './nota-review.js';
+import { AddGoodsDialog } from './add-goods.js';
+import { OrderedLines } from './ordered-lines.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import { useSaveOrder, useSupplierForm, useVoidReceipt } from '../actions.js';
 import { MAX_WARRANTY_DAYS } from '../claims/claimable.js';
@@ -47,8 +49,6 @@ import {
   fromNota,
   receiptChoiceLabel,
   receiptItemsLine,
-  receiveHint,
-  receiveLines,
   removeLine,
   setLineUnit,
   setQty,
@@ -58,13 +58,20 @@ import {
   supplierOptions,
   type OrderDraft,
 } from '../order-form.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { useOftenFaulty } from '../often-faulty.js';
 import type { OrderDetailRow, ReceiptRow, SupplierRow } from '../queries.js';
-import { notaGap, receivedRp, useReceiveForm, type ReceiveForm } from '../receive-form.js';
+import {
+  notaGap,
+  notaUnchecked,
+  receivedRp,
+  useReceiveForm,
+  type ReceiveForm,
+} from '../receive-form.js';
+import { useRepeatAsk } from './repeat-page.js';
 import { usePurchasingQuery } from '../runtime.js';
-import { parseRupiah } from '../../shared/rupiah.js';
 
-export function discardCopy(): DiscardCopy {
+function orderDiscardCopy(): DiscardCopy {
   return {
     title: tp('purchasing.discard.title'),
     message: tp('purchasing.discard.message'),
@@ -131,7 +138,7 @@ export function OrderDialog({
         description={order?.orderNumber}
         runner={runner}
         dirty={draftChanged(draft, start)}
-        discard={discardCopy()}
+        discard={orderDiscardCopy()}
         onClose={onClose}
         // Goods on a nota are already here: the order is placed and goes straight to Terima barang.
         submitLabel={tp(nota ? 'purchasing.notaOrder.place' : 'purchasing.action.place')}
@@ -338,26 +345,54 @@ export interface ReceiveDialogProps {
  */
 /** What the receive dialog says beside its buttons: what is missing, else what is left to look at. */
 function receiveDialogHint(form: ReceiveForm, reviewing: boolean): string | null {
+  if (form.waiting !== null) return form.waiting;
   if (form.total === 0) return tp('purchasing.receive.nothing');
+  if (form.odd.message !== null) return form.odd.message;
   if (!reviewing || form.nota === null) return null;
-  return notaGap(form.nota.summary);
+  const { summary } = form.nota;
+  const left = [notaGap(summary), notaUnchecked(summary)].filter((one) => one !== null);
+  return left.length === 0 ? null : left.join(' · ');
 }
 
 export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): React.JSX.Element {
   const form = useReceiveForm(order, onDone);
-  const lines = receiveLines(order.lines, form.counts);
   const reviewing = form.nota !== null && form.nota.pages.length > 0;
+  const saving = useRepeatAsk(
+    form.nota?.repeat ?? null,
+    'receive',
+    form.save,
+    'purchasing.desk.receive.nota',
+  );
+  // A part never ordered being added: for a nota line (its `key`), or by hand.
+  const [adding, setAdding] = useState<{
+    readonly key: string | null;
+    readonly text: string;
+  } | null>(null);
+  const addOther = (
+    <Button
+      edge="start"
+      label={tp('purchasing.receive.addOther')}
+      icon={Plus}
+      variant="text"
+      size="sm"
+      onClick={() => setAdding({ key: null, text: '' })}
+      data-testid="purchasing.desk.receive.addOther"
+    />
+  );
   return (
     <TaskDialog
       title={tp('purchasing.receive.title')}
       description={`${order.orderNumber} · ${order.supplierName}`}
       runner={form.runner}
       dirty={form.dirty}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.receive.save')}
-      onSubmit={form.save}
-      submitDisabled={form.total === 0}
+      // A price far from the last one is asked about first, then a page received before.
+      onSubmit={() => {
+        if (form.odd.passes()) saving.go();
+      }}
+      submitDisabled={form.total === 0 || form.waiting !== null}
       hint={receiveDialogHint(form, reviewing)}
       summary={
         reviewing ? (
@@ -374,11 +409,25 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
       size={reviewing ? 'xl' : 'md'}
       testId="purchasing.desk.receive"
     >
+      {saving.dialog}
+      {adding === null ? null : (
+        <AddGoodsDialog
+          text={adding.text}
+          picked={new Set(form.goods.map((line) => line.itemId))}
+          onPick={(item) => {
+            form.addGoods(item, adding.key);
+            setAdding(null);
+          }}
+          onClose={() => setAdding(null)}
+          testId="purchasing.desk.receive.add"
+        />
+      )}
       {reviewing ? (
         <NotaReview
           form={form}
           nota={form.nota!}
-          order={order}
+          onAdd={(row) => setAdding({ key: row.key, text: row.text })}
+          addOther={addOther}
           testId="purchasing.desk.receive.nota"
         />
       ) : (
@@ -394,49 +443,12 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
               data-testid="purchasing.desk.receive.nota.take"
             />
           )}
-          {lines.shown.map((line, index) => (
-            // The count and its price side by side: the price waits until something came. Someone
-            // who only counts it in sees the count alone.
-            <div
-              key={line.itemId}
-              className={
-                form.pricesShown
-                  ? 'grid grid-cols-[minmax(0,1fr)_12rem] items-start gap-4'
-                  : 'grid grid-cols-1'
-              }
-            >
-              <QtyField
-                label={line.name}
-                value={form.counts[line.itemId] ?? 0}
-                onChange={(qty) => form.setCount(line.itemId, qty)}
-                max={MAX_LINE_QTY}
-                autoFocus={index === 0 && form.nota === null}
-                hint={receiveHint(line, form.counts[line.itemId] ?? 0)}
-                testId={`purchasing.desk.receive.line.${line.itemId}`}
-              />
-              {form.pricesShown ? (
-                <MoneyField
-                  label={tp('purchasing.receive.price')}
-                  prefix={tp('purchasing.desk.currency')}
-                  value={parseRupiah(form.prices[line.itemId] ?? '', MAX_UNIT_COST)}
-                  onChange={(price) =>
-                    form.setPrice(line.itemId, price === null ? '' : String(price))
-                  }
-                  max={MAX_UNIT_COST}
-                  disabled={(form.counts[line.itemId] ?? 0) === 0}
-                  data-testid={`purchasing.desk.receive.line.${line.itemId}.price`}
-                />
-              ) : null}
-            </div>
-          ))}
-          {lines.complete === null ? null : (
-            <p
-              className="text-small text-text-muted"
-              data-testid="purchasing.desk.receive.complete"
-            >
-              {lines.complete}
-            </p>
-          )}
+          <OrderedLines
+            form={form}
+            autoFocus={form.nota === null}
+            testId="purchasing.desk.receive"
+          />
+          <div>{addOther}</div>
           <TextArea
             label={tp('purchasing.receive.note')}
             value={form.note}
@@ -469,6 +481,7 @@ export function SupplierDialog({
     runner,
     name,
     setName,
+    nameTaken,
     phone,
     setPhone,
     note,
@@ -490,7 +503,7 @@ export function SupplierDialog({
         )}
         runner={runner}
         dirty={changed}
-        discard={discardCopy()}
+        discard={entryDiscardCopy()}
         onClose={onClose}
         submitLabel={tp('purchasing.supplier.save')}
         onSubmit={() => save(supplier?.archived ?? false)}
@@ -526,6 +539,7 @@ export function SupplierDialog({
           label={tp('purchasing.supplier.name')}
           value={name}
           onChange={(event) => setName(event.target.value)}
+          error={nameTaken}
           maxLength={MAX_SUPPLIER_NAME}
           autoFocus
           data-testid={`${testId}.name`}
@@ -590,7 +604,7 @@ export function VoidReceiptDialog({
   onDone,
 }: {
   readonly order: OrderDetailRow;
-  /** The deliveries that can be voided, newest first; with more than one, the dialog asks which. */
+  /** The deliveries that stand, newest first; with more than one, the dialog asks which. */
   readonly receipts: readonly ReceiptRow[];
   readonly onClose: () => void;
   readonly onDone: () => void;
@@ -601,6 +615,7 @@ export function VoidReceiptDialog({
   const receipt = receipts.find((row) => row.id === chosenId) ?? null;
   const form = useVoidReceipt(order, receipt, onDone);
   const { runner, reason, setReason, save } = form;
+  const stuck = form.blocked && receipts.length === 1;
   const testId = 'purchasing.desk.voidReceipt';
   return (
     <TaskDialog
@@ -609,14 +624,16 @@ export function VoidReceiptDialog({
       description={receipts.length > 1 ? order.orderNumber : form.reference}
       runner={runner}
       dirty={reason.trim() !== ''}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
-      submitLabel={tp('purchasing.receiptVoid.confirm')}
-      destructive
-      onSubmit={save}
-      submitDisabled={!form.ready}
+      // The only delivery cannot be voided: there is nothing to press but the way back.
+      nothingToKeep={stuck}
+      submitLabel={stuck ? t('core.action.back') : tp('purchasing.receiptVoid.confirm')}
+      destructive={!stuck}
+      onSubmit={stuck ? onClose : save}
+      submitDisabled={!stuck && !form.ready}
       hint={
-        form.ready
+        form.ready || form.blocked
           ? null
           : tp(
               receipt === null
@@ -646,17 +663,23 @@ export function VoidReceiptDialog({
       {receipt === null ? null : (
         <>
           {receipts.length > 1 ? null : <p className="text-body text-text">{form.summary}</p>}
-          <p className="text-body text-text-muted">{form.consequence}</p>
+          {form.blocked ? (
+            <Banner tone="warning" message={form.consequence} />
+          ) : (
+            <p className="text-body text-text-muted">{form.consequence}</p>
+          )}
         </>
       )}
-      <TextArea
-        label={tp('purchasing.bill.voidReason')}
-        value={reason}
-        onChange={(event) => setReason(event.target.value)}
-        maxLength={MAX_PURCHASING_NOTE}
-        rows={2}
-        data-testid={`${testId}.reason`}
-      />
+      {form.blocked ? null : (
+        <TextArea
+          label={tp('purchasing.bill.voidReason')}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          maxLength={MAX_PURCHASING_NOTE}
+          rows={2}
+          data-testid={`${testId}.reason`}
+        />
+      )}
     </TaskDialog>
   );
 }

@@ -1,4 +1,4 @@
-/** "Sering rusak" under a part or supplier being ordered (phone); nothing when `note` is null. */
+/** A warning line, as "Sering rusak" under a part being ordered (phone); nothing when `note` is null. */
 import { Icon, Text, color, size, space, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 

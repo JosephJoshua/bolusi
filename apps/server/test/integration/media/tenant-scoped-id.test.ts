@@ -200,8 +200,11 @@ describe('media id is tenant-scoped (D23 §2)', () => {
     );
     expect((await h.app.request(completeReq(id, a.auth))).status).toBe(200);
 
-    // …and a complete id re-initted is still 409 MEDIA_IMMUTABLE (api/03 §3.1), tenant-scoping or not.
-    const afterComplete = await h.app.request(initReq(id, body, a.auth));
+    // …and a complete id re-initted differently is still 409 MEDIA_IMMUTABLE (api/03 §3.1),
+    // tenant-scoping or not.
+    const afterComplete = await h.app.request(
+      initReq(id, { ...body, sha256: 'b'.repeat(64) }, a.auth),
+    );
     expect(afterComplete.status).toBe(409);
     expect((await readError(afterComplete)).error.code).toBe('MEDIA_IMMUTABLE');
   });

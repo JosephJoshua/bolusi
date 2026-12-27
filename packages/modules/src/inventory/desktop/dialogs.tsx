@@ -6,9 +6,15 @@ import { ChipGrid, Switch, TextArea, TextField } from '@bolusi/ui-web';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { MAX_FIELD_VALUE, type CategoryField } from '../categories.js';
-import { MAX_COUNTED_QTY, TAG_FACET } from '../constants.js';
+import { MAX_COUNTED_QTY, MAX_TYPED_COUNT, TAG_FACET } from '../constants.js';
 import { RusakCausePicker } from './RusakCausePicker.js';
-import { useCountStock, useMoveRusak, useOpeningCost, type RusakMove } from '../item-actions.js';
+import {
+  openingNote,
+  useCountStock,
+  useMoveRusak,
+  useOpeningCost,
+  type RusakMove,
+} from '../item-actions.js';
 import { ti } from '../i18n.js';
 import { useItemForm } from '../item-form.js';
 import { useInventoryCatalog } from '../model-options.js';
@@ -38,6 +44,8 @@ export interface PartDialogProps {
   readonly categoryId?: string | null | undefined;
   /** For a new item: the name searched for and not found. */
   readonly name?: string | undefined;
+  /** Added while it is being received: the delivery counts it in, so its stock is not asked too. */
+  readonly arriving?: boolean | undefined;
   readonly onClose: () => void;
   /** Saved; a new item opens beside the list, or joins the order it was added from. */
   readonly onDone: (itemId: string, name: string) => void;
@@ -54,11 +62,12 @@ export function PartDialog({
   optionOf,
   categoryId,
   name,
+  arriving,
   onClose,
   onDone,
   saveLabel,
 }: PartDialogProps): React.JSX.Element {
-  const form = useItemForm({ part, optionOf, categoryId, name });
+  const form = useItemForm({ part, optionOf, categoryId, name, arriving });
   const { optionField } = form;
   const catalog = useInventoryCatalog();
   const { draft, set, category, categories, fields, autoName, builtName, nameMissing } = form;
@@ -102,7 +111,10 @@ export function PartDialog({
       dirty={form.dirty}
       discard={discardCopy()}
       onClose={onClose}
-      submitLabel={saveLabel ?? ti('inventory.action.save')}
+      hint={form.asksName ? ti('inventory.form.nameAsk') : undefined}
+      submitLabel={
+        form.asksName ? ti('inventory.form.saveAnyway') : (saveLabel ?? ti('inventory.action.save'))
+      }
       onSubmit={() => save(false)}
       // Added from an order's search, the one item goes back to the order: no "Tambah lagi".
       secondary={
@@ -171,15 +183,8 @@ export function PartDialog({
           testId={`${testId}.fits`}
         />
       ) : null}
-      {optionField !== null ? (
+      {optionField === null ? null : (
         <div data-testid={`${testId}.options`}>
-          <p className="mb-1 text-small font-semibold text-text">
-            {ti(
-              form.canCount && form.options.length > 0
-                ? 'inventory.form.stock'
-                : 'inventory.form.optionsNames',
-            )}
-          </p>
           {form.options.length === 0 ? (
             <p
               className={`rounded-sm bg-surface-alt px-3 py-2 text-small ${form.tried ? 'text-danger' : 'text-text-muted'}`}
@@ -187,29 +192,27 @@ export function PartDialog({
               {ti('inventory.form.optionsEmpty', { label: optionField.label })}
             </p>
           ) : form.canCount ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {form.options.map((option) => (
-                <QtyField
-                  key={option.value}
-                  label={option.value}
-                  value={option.stock}
-                  onChange={(n) => form.setOptionStock(option.value, n)}
-                  max={MAX_COUNTED_QTY}
-                  testId={`${testId}.option.${option.value}`}
-                />
-              ))}
-            </div>
-          ) : (
-            <ul className="rounded-sm bg-surface-alt px-3 py-2">
-              {form.options.map((option) => (
-                <li key={option.value} className="text-body font-semibold text-text">
-                  {option.name}
-                </li>
-              ))}
-            </ul>
-          )}
+            <>
+              <p className="mb-1 text-small font-semibold text-text">
+                {ti('inventory.form.stock')}
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {form.options.map((option) => (
+                  <QtyField
+                    key={option.value}
+                    label={option.value}
+                    value={option.stock}
+                    onChange={(n) => form.setOptionStock(option.value, n)}
+                    max={MAX_COUNTED_QTY}
+                    testId={`${testId}.option.${option.value}`}
+                  />
+                ))}
+              </div>
+            </>
+          ) : null}
         </div>
-      ) : autoName ? (
+      )}
+      {form.optionOf !== null ? null : autoName ? (
         <div data-testid={`${testId}.autoName`}>
           <p className="mb-1 text-small font-semibold text-text">{ti('inventory.form.autoName')}</p>
           <div className="flex items-center gap-3 rounded-sm bg-surface-alt px-3 py-2">
@@ -239,7 +242,7 @@ export function PartDialog({
       ) : (
         <div>
           <TextField
-            label={ti('inventory.form.name')}
+            label={ti(optionField === null ? 'inventory.form.name' : 'inventory.form.productName')}
             placeholder={ti('inventory.form.namePlaceholder')}
             value={draft.name}
             onChange={(event) => set({ name: event.target.value })}
@@ -248,7 +251,7 @@ export function PartDialog({
             autoFocus={!form.adding || categories.length === 0}
             data-testid={`${testId}.name`}
           />
-          {category === null ? null : (
+          {!form.canAutoName ? null : (
             <button
               type="button"
               onClick={() => set({ nameAuto: true })}
@@ -258,6 +261,25 @@ export function PartDialog({
               {ti('inventory.form.useAutoName')}
             </button>
           )}
+        </div>
+      )}
+      {form.nameNote === null ? null : (
+        <p className="text-small text-warning" role="status" data-testid={`${testId}.nameUsed`}>
+          {form.nameNote}
+        </p>
+      )}
+      {form.options.length === 0 || nameMissing ? null : (
+        <div data-testid={`${testId}.newItems`}>
+          <p className="mb-1 text-small font-semibold text-text">
+            {ti('inventory.form.optionsNames')}
+          </p>
+          <ul className="rounded-sm bg-surface-alt px-3 py-2">
+            {form.options.map((option) => (
+              <li key={option.value} className="text-body text-text">
+                {option.name}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -378,12 +400,15 @@ export function CountDialog({ part, onClose, onDone }: CountDialogProps): React.
     runner,
     counted,
     setCounted,
+    setInvalid,
+    invalid,
     note,
     setNote,
     caption,
     dirty,
     needsReason,
     reasonMissing,
+    farAbove,
     save,
   } = useCountStock(part, onDone);
   return (
@@ -396,15 +421,19 @@ export function CountDialog({ part, onClose, onDone }: CountDialogProps): React.
       onClose={onClose}
       submitLabel={ti('inventory.count.save')}
       onSubmit={save}
+      submitDisabled={counted === null}
       testId="inventory.desk.count"
     >
       <QtyField
         label={ti('inventory.count.counted')}
         value={counted}
         onChange={setCounted}
-        max={MAX_COUNTED_QTY}
+        onInvalid={setInvalid}
+        max={MAX_TYPED_COUNT}
         autoFocus
-        hint={caption}
+        hint={farAbove ? ti('inventory.count.farAbove') : caption}
+        hintTone={farAbove ? 'warning' : 'muted'}
+        error={invalid ?? undefined}
         testId="inventory.desk.count.counted"
       />
       <TextArea
@@ -621,23 +650,27 @@ export function ItemPackDialog({
   );
 }
 
-/** Modal awal: what the part's counted stock cost a piece, while it has no buy price here. */
+/** Modal awal: what the part's counted stock cost a piece, or a mistyped one corrected. */
 export function OpeningCostDialog({
   part,
+  saved,
   onClose,
   onDone,
 }: {
-  readonly part: Pick<ItemRow, 'id'>;
+  readonly part: Pick<ItemRow, 'id' | 'name'>;
+  /** The one typed before, to correct; null for the first. */
+  readonly saved: number | null;
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const form = useOpeningCost(part.id, onDone);
+  const form = useOpeningCost(part.id, saved, onDone);
   const testId = 'inventory.desk.opening';
   return (
     <TaskDialog
       title={ti('inventory.opening.title')}
+      description={part.name}
       runner={form.runner}
-      dirty={form.text !== ''}
+      dirty={form.dirty}
       discard={discardCopy()}
       onClose={onClose}
       submitLabel={ti('inventory.opening.save')}
@@ -647,7 +680,7 @@ export function OpeningCostDialog({
     >
       <TextField
         label={ti('inventory.opening.field')}
-        hint={ti('inventory.opening.note')}
+        hint={openingNote(saved)}
         prefix={ti('inventory.cost.currency')}
         inputClassName="tabular text-right"
         value={form.text}

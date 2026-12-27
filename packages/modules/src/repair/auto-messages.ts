@@ -7,11 +7,17 @@
 //   price   a rise the customer can answer on the status page, two minutes after it was asked for,
 //           so a slip taken back with Batalkan never reaches them
 //   pickup  two hours after the phone was ready, then on the store's reminder days, until the
-//           phone counts as not collected
+//           phone counts as not collected; held while the latest Cek HP did not find the phone, and
+//           on a day the store is closed
 //
 // `occasion` names the moment a message is for, so the server sends each one once.
 import type { Kysely } from 'kysely';
 
+import {
+  customerContacts,
+  type CustomerContact,
+  type CustomerRecord,
+} from '../shared/same-customer.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import {
   AUTO_READY_AFTER_MS,
@@ -22,7 +28,7 @@ import {
 } from './constants.js';
 import { customerAnswersPrice } from './customer-status.js';
 import { readyToCollect, standingOf } from './machine.js';
-import { storeUncollectedDays } from './queries.js';
+import { notFoundCheck, storeUncollectedDays } from './queries.js';
 import {
   DEFAULT_REMINDER_SETTINGS,
   dayClock,
@@ -30,6 +36,8 @@ import {
   reminderStep,
 } from './reminders.js';
 import type { RepairDatabase } from './schema.js';
+import { currentHours, openOn } from './store-hours.js';
+import { readStoreHours } from './store-hours.queries.js';
 
 const DAY_MS = 86_400_000;
 
@@ -62,7 +70,7 @@ export async function dueMessages(
   ticketId?: string,
 ): Promise<DueMessage[]> {
   const { tenantId, storeId } = store;
-  const agreed = await db
+  const agreedNow = await db
     .selectFrom('repairTicketMessages as m')
     .innerJoin('repairTickets as t', 't.id', 'm.ticketId')
     .innerJoin('repairCustomers as c', 'c.id', 't.customerId')
@@ -74,9 +82,11 @@ export async function dueMessages(
       't.readyAt',
       't.statusCode',
       't.claimOfTicketId',
+      't.customerId',
       'c.name',
       'c.phone',
     ])
+    .select((eb) => notFoundCheck(eb, storeId).as('missingSince'))
     .where('m.agreed', '=', 1)
     .where('m.tenantId', '=', tenantId)
     .where('m.storeId', '=', storeId)
@@ -86,9 +96,12 @@ export async function dueMessages(
     .$if(ticketId !== undefined, (qb) => qb.where('t.id', '=', ticketId as string))
     .orderBy('t.id')
     .execute();
+  if (agreedNow.length === 0) return [];
+  const contactOf = await customerContacts(db, storeId);
+  const agreed = await notStopped(db, storeId, agreedNow, contactOf);
   if (agreed.length === 0) return [];
   const ids = agreed.map((row) => row.id);
-  const [waiting, reminders, settings, uncollectedDays] = await Promise.all([
+  const [waiting, reminders, settings, uncollectedDays, hours] = await Promise.all([
     db
       .selectFrom('repairQuoteLines')
       .select(['id', 'ticketId', 'amount', 'createdAt', 'askedAt'])
@@ -113,7 +126,9 @@ export async function dueMessages(
       .where('storeId', '=', storeId)
       .executeTakeFirst(),
     storeUncollectedDays(db, store),
+    readStoreHours(db, store),
   ]);
+  const open = openOn(currentHours(hours), now) !== null;
   const remindedAt = new Map(reminders.map((row) => [row.ticketId, Number(row.at)]));
   const days =
     settings === undefined
@@ -122,14 +137,15 @@ export async function dueMessages(
   const clock = dayClock(now);
 
   return agreed.flatMap((ticket): DueMessage[] => {
-    const to = whatsAppNumber(ticket.phone);
+    const customer = contactOf(ticket);
+    const to = whatsAppNumber(customer.phone);
     const { statusCode } = ticket;
     if (to === null || statusCode === null) return [];
     const cancelled = ticket.outcome === 'cancelled';
     const message = {
       ticketId: ticket.id,
       to,
-      customerName: ticket.name,
+      customerName: customer.name,
       statusCode,
       cancelled,
       lineIds: [],
@@ -154,6 +170,10 @@ export async function dueMessages(
       ];
     }
     if (!readyToCollect(standingOf(ticket)) || ticket.readyAt === null) return [];
+    // Not on its shelf at the latest check: staff look for it before the customer comes for it.
+    if (ticket.missingSince !== null) return [];
+    // Nobody is there to hand it over today: they are told on the next open day.
+    if (!open) return [];
     const readyAt = Number(ticket.readyAt);
     // Not collected for this long is the owners' to decide, as in "Perlu dikabari".
     if (readyAt < now - uncollectedDays * DAY_MS) return [];
@@ -178,14 +198,82 @@ export async function dueMessages(
   });
 }
 
-/** The words a customer sends to stop the messages; anything else is an ordinary reply. */
-export function asksToStop(text: string): boolean {
-  return /^(berhenti|stop)$/i.test(text.replace(/[^\p{L}\s]/gu, '').trim());
+/**
+ * Without the servisan whose customer wrote BERHENTI since their Ya about another servisan, under
+ * another of their records: the stop came before the records were joined, so it was not recorded on
+ * this one.
+ */
+async function notStopped<Row extends CustomerRecord & { readonly id: string }>(
+  db: Db,
+  storeId: string,
+  rows: readonly Row[],
+  contactOf: (own: CustomerRecord) => CustomerContact,
+): Promise<readonly Row[]> {
+  const shared = rows.flatMap((row) => {
+    const contact = contactOf(row);
+    return contact.names.length > 1 ? [contact.keptId] : [];
+  });
+  if (shared.length === 0) return rows;
+  const said = await db
+    .selectFrom('repairTicketEvents as e')
+    .innerJoin('repairTickets as t', 't.id', 'e.ticketId')
+    .innerJoin('repairCustomers as c', 'c.id', 't.customerId')
+    .select(['e.ticketId', 'e.at', 'e.detailJson', 't.customerId', 'c.name', 'c.phone'])
+    .where('e.storeId', '=', storeId)
+    .where('t.storeId', '=', storeId)
+    .where('e.kind', '=', REPAIR_OP.messagesAgreedSet)
+    .where((eb) => eb.or([eb('c.id', 'in', shared), eb('c.joinedInto', 'in', shared)]))
+    .orderBy('e.at')
+    .orderBy('e.id')
+    .execute();
+  const yesAt = new Map<string, number>();
+  const stopAt = new Map<string, number>();
+  for (const event of said) {
+    const { agreed, byCustomer } = JSON.parse(event.detailJson) as {
+      agreed?: boolean;
+      byCustomer?: boolean;
+    };
+    if (agreed === true) yesAt.set(event.ticketId, Number(event.at));
+    else if (byCustomer === true) stopAt.set(contactOf(event).keptId, Number(event.at));
+  }
+  return rows.filter(
+    (row) => (stopAt.get(contactOf(row).keptId) ?? -1) <= (yesAt.get(row.id) ?? 0),
+  );
 }
 
 /**
- * The servisan in the store whose customer still gets automatic messages at `number`, leaving out one
- * whose customer said Ya after `writtenAt`.
+ * What people put around BERHENTI without changing what they ask. Any other word may make it about
+ * something else ("HP saya berhenti di logo", "jangan berhenti"), so it stays an ordinary reply.
+ */
+const AROUND_STOP = new Set(
+  (
+    'tolong mohon minta mau ingin saya sy aku ya iya dong deh saja aja ok oke halo hai maaf ' +
+    'kak ka kakak pak bapak bu ibu mas mbak bang abang min admin ' +
+    'kirim kirimi kirimkan mengirim dikirim terima menerima pesan pesannya chat wa whatsapp kabar otomatis ' +
+    'terimakasih kasih makasih trims'
+  ).split(' '),
+);
+const MAX_STOP_WORDS = 7;
+
+/** Whether a customer's reply asks to stop the messages; anything else is an ordinary reply. */
+export function asksToStop(text: string): boolean {
+  if (text.includes('?')) return false;
+  const words = text
+    .toLowerCase()
+    .replace(/[^\p{L}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter((word) => word !== '');
+  const stops = (word: string) => word === 'berhenti' || word === 'stop';
+  return (
+    words.length <= MAX_STOP_WORDS &&
+    words.some(stops) &&
+    words.every((word) => stops(word) || AROUND_STOP.has(word))
+  );
+}
+
+/**
+ * The servisan in the store whose customer still gets automatic messages and has `number` on any of
+ * their records, leaving out one whose customer said Ya after `writtenAt`.
  */
 export async function ticketsMessagedAt(
   db: Db,
@@ -197,7 +285,7 @@ export async function ticketsMessagedAt(
     .selectFrom('repairTicketMessages as m')
     .innerJoin('repairTickets as t', 't.id', 'm.ticketId')
     .innerJoin('repairCustomers as c', 'c.id', 't.customerId')
-    .select(['t.id', 'c.phone'])
+    .select(['t.id', 't.customerId', 'c.name', 'c.phone'])
     .where('m.agreed', '=', 1)
     .where('m.tenantId', '=', store.tenantId)
     .where('m.storeId', '=', store.storeId)
@@ -216,5 +304,8 @@ export async function ticketsMessagedAt(
     )
     .orderBy('t.id')
     .execute();
-  return rows.filter((row) => whatsAppNumber(row.phone) === number).map((row) => row.id);
+  const contactOf = await customerContacts(db, store.storeId);
+  return rows
+    .filter((row) => contactOf(row).phones.some((phone) => whatsAppNumber(phone) === number))
+    .map((row) => row.id);
 }

@@ -9,7 +9,7 @@ import { z } from 'zod';
 import type { QueryContext, QueryPage, ReadonlyProjectionDb } from '@bolusi/core';
 
 import { consignmentTermsOf } from '../../inventory/consignment.js';
-import { consignmentEntries } from '../../inventory/consignment-owed.js';
+import { consignmentEntries, type ConsignmentEntry } from '../../inventory/consignment-owed.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { termsInForce } from '../../inventory/cost.js';
 import { heldHere } from '../../inventory/queries.js';
@@ -17,6 +17,7 @@ import type { InventoryDatabase } from '../../inventory/schema.js';
 import { userNames } from '../../shared/user-names.js';
 import { PURCHASING_PERMISSION } from '../constants.js';
 import { consignmentBalances } from '../payments/balances.js';
+import { paymentRows, type PaymentRow } from '../payments/queries.js';
 import type { PurchasingDatabase } from '../schema.js';
 import type { ConsignmentDirection } from './operations.js';
 
@@ -25,10 +26,15 @@ type Qctx = QueryContext<PurchasingDatabase>;
 /** How many of the latest visits the page lists. */
 export const CONSIGNMENT_VISITS_SHOWN = 10;
 
+/** How many of the latest payments the page lists. */
+export const CONSIGNMENT_PAYMENTS_SHOWN = 20;
+
 export interface ConsignmentItemRow {
   readonly itemId: string;
   readonly name: string;
-  /** On this store's shelf, and set aside damaged. */
+  /** Still this supplier's Titip jual; false once it became the store's own or another's. */
+  readonly theirs: boolean;
+  /** Theirs on this store's shelf, and set aside damaged: none of an item no longer theirs. */
   readonly onHand: number;
   readonly rusak: number;
   /** Pieces the supplier left and took back since the statement's start. */
@@ -39,6 +45,8 @@ export interface ConsignmentItemRow {
    * those that came back), what they come to, and the payout a piece now. Null otherwise.
    */
   readonly gone: number | null;
+  /** Of `gone`, those missing at a count or lost on a Kiriman, less those found again. */
+  readonly missing: number | null;
   readonly amount: number | null;
   readonly payout: number | null;
 }
@@ -57,8 +65,13 @@ export interface SupplierConsignmentRow {
   readonly items: readonly ConsignmentItemRow[];
   readonly visits: readonly ConsignmentVisitRow[];
   /**
-   * Where the statement starts: the day asked for, or the last payment for Titip jual; null for
-   * the whole history (asked for, or never paid).
+   * The latest payments for Titip jual, cancelled ones included, for whoever reads the money: no
+   * bill shows them, so a mistyped one is cancelled from here. Empty otherwise.
+   */
+  readonly payments: readonly PaymentRow[];
+  /**
+   * Where the statement starts: the day asked for, or a payment for Titip jual; null for the whole
+   * history (asked for, or never paid).
    */
   readonly since: number | null;
   /** When Titip jual was last paid, for whoever reads the money; null when never (or not read). */
@@ -86,25 +99,56 @@ export interface SupplierConsignmentRow {
 export const supplierConsignmentInput = z
   .object({
     supplierId: z.string().min(1),
-    /** Count pieces from the last payment for Titip jual, from the very start, or from a moment. */
+    /**
+     * Count pieces from the last payment for Titip jual, from the last one that left nothing owed
+     * (`unpaid`: every piece behind what is owed now), from the very start, or from a moment.
+     */
     since: z
-      .union([z.literal('lastPayment'), z.literal('start'), z.number().int().positive()])
+      .union([
+        z.literal('lastPayment'),
+        z.literal('unpaid'),
+        z.literal('start'),
+        z.number().int().positive(),
+      ])
       .default('lastPayment'),
   })
   .strict();
 
-async function lastPaidAt(qctx: Qctx, supplierId: string): Promise<number | null> {
-  const row = await qctx.db
+interface MoneyAt {
+  readonly at: number;
+  readonly amount: number;
+}
+
+/** When a payment for Titip jual last left nothing owed for the pieces gone by then; else null. */
+export function lastSettledAt(
+  owed: readonly MoneyAt[],
+  payments: readonly MoneyAt[],
+): number | null {
+  const upTo = (rows: readonly MoneyAt[], at: number): number =>
+    rows.reduce((sum, row) => (row.at <= at ? sum + row.amount : sum), 0);
+  return payments.reduce<number | null>(
+    (last, { at }) =>
+      (last === null || at > last) && upTo(owed, at) <= upTo(payments, at) ? at : last,
+    null,
+  );
+}
+
+/** Whether pieces on an entry went missing (or were found again), rather than sold or used. */
+const isMissing = (entry: Pick<ConsignmentEntry, 'kind'>): boolean =>
+  entry.kind === 'counted' || entry.kind === 'lost' || entry.kind === 'found';
+
+/** What was paid for Titip jual: a bill's payment says nothing about what sold. */
+async function standingPayments(qctx: Qctx, supplierId: string): Promise<MoneyAt[]> {
+  const rows = await qctx.db
     .selectFrom('purchasingPayments')
-    .select((eb) => eb.fn.max('createdAt').as('at'))
+    .select(['createdAt', 'amount'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId)
     .where('supplierId', '=', supplierId)
     .where('voidedAt', 'is', null)
-    // Only money paid for Titip jual: a bill's payment says nothing about what sold.
     .where('consignment', '=', 1)
-    .executeTakeFirst();
-  return row?.at == null ? null : Number(row.at);
+    .execute();
+  return rows.map((row) => ({ at: Number(row.createdAt), amount: Number(row.amount) }));
 }
 
 export async function supplierConsignmentHandler(
@@ -116,11 +160,8 @@ export async function supplierConsignmentHandler(
   const readsMoney =
     qctx.hasPermission(INVENTORY_PERMISSION.readCost) &&
     qctx.hasPermission(PURCHASING_PERMISSION.bills);
-  const lastPaid = readsMoney ? await lastPaidAt(qctx, supplierId) : null;
-  const since =
-    input.since === 'lastPayment' ? lastPaid : input.since === 'start' ? null : input.since;
-  const from = since ?? Number.NEGATIVE_INFINITY;
-
+  const paid = readsMoney ? await standingPayments(qctx, supplierId) : [];
+  const lastPaid = paid.reduce<number | null>((last, { at }) => Math.max(last ?? 0, at), null);
   const moves = await qctx.db
     .selectFrom('purchasingConsignmentMoves as m')
     .innerJoin('purchasingConsignmentMoveLines as l', 'l.moveId', 'm.id')
@@ -139,6 +180,15 @@ export async function supplierConsignmentHandler(
         { supplierIds: [supplierId] },
       )
     : [];
+  const since =
+    input.since === 'lastPayment'
+      ? lastPaid
+      : input.since === 'unpaid'
+        ? lastSettledAt(entries, paid)
+        : input.since === 'start'
+          ? null
+          : input.since;
+  const from = since ?? Number.NEGATIVE_INFINITY;
 
   // The supplier's items now, and any that still carry pieces or figures from when they were.
   const current = await inventory
@@ -161,7 +211,10 @@ export async function supplierConsignmentHandler(
     for (const row of past) names.set(row.id, row.name);
   }
   const itemIds = [...names.keys()];
-  const held = await heldHere(qctx, itemIds);
+  const theirs = new Set(current.map((row) => row.id));
+  // An item changes hands only while no store holds a piece, so whatever is here of one that is no
+  // longer theirs belongs to its owner now.
+  const held = await heldHere(qctx, [...theirs]);
   const terms = readsMoney
     ? await consignmentTermsOf(
         qctx.db as unknown as ReadonlyProjectionDb<InventoryDatabase>,
@@ -188,6 +241,9 @@ export async function supplierConsignmentHandler(
   );
   const recent = entries.filter((entry) => entry.at >= from);
   const gone = sum(recent.map((entry) => ({ itemId: entry.itemId, n: entry.pieces })));
+  const missing = sum(
+    recent.filter(isMissing).map((entry) => ({ itemId: entry.itemId, n: entry.pieces })),
+  );
   const amount = sum(recent.map((entry) => ({ itemId: entry.itemId, n: entry.amount })));
 
   const items: ConsignmentItemRow[] = itemIds
@@ -196,24 +252,21 @@ export async function supplierConsignmentHandler(
       return {
         itemId,
         name: names.get(itemId) ?? '',
+        theirs: theirs.has(itemId),
         onHand: held.get(itemId)?.onHand ?? 0,
         rusak: held.get(itemId)?.rusak ?? 0,
         received: received.get(itemId) ?? 0,
         takenBack: takenBack.get(itemId) ?? 0,
         gone: readsMoney ? (gone.get(itemId) ?? 0) : null,
+        missing: readsMoney ? (missing.get(itemId) ?? 0) : null,
         amount: readsMoney ? (amount.get(itemId) ?? 0) : null,
         payout: readsMoney && now?.supplierId === supplierId ? now.payout : null,
       };
     })
-    // A past item shows only while something of it is still here or in the statement.
+    // A past item shows only while something of it is in the statement.
     .filter(
       (item) =>
-        current.some((row) => row.id === item.itemId) ||
-        item.onHand !== 0 ||
-        item.rusak !== 0 ||
-        (item.gone ?? 0) !== 0 ||
-        item.received !== 0 ||
-        item.takenBack !== 0,
+        item.theirs || (item.gone ?? 0) !== 0 || item.received !== 0 || item.takenBack !== 0,
     )
     .sort((a, b) => a.name.localeCompare(b.name) || (a.itemId < b.itemId ? -1 : 1));
 
@@ -246,7 +299,15 @@ export async function supplierConsignmentHandler(
     const period = recent.reduce((all, entry) => all + entry.amount, 0);
     money = { ...balance, period, carried: balance.total - balance.paid - period };
   }
-  return { rows: [{ items, visits, since, lastPaidAt: lastPaid, money }], nextCursor: null };
+  const payments = readsMoney
+    ? (await paymentRows(qctx, { consignmentOf: supplierId }))
+        .reverse()
+        .slice(0, CONSIGNMENT_PAYMENTS_SHOWN)
+    : [];
+  return {
+    rows: [{ items, visits, payments, since, lastPaidAt: lastPaid, money }],
+    nextCursor: null,
+  };
 }
 
 /**
@@ -258,4 +319,51 @@ export const supplierConsignmentQuery = {
   permission: INVENTORY_PERMISSION.receive,
   input: supplierConsignmentInput,
   handler: supplierConsignmentHandler,
+} as const;
+
+// ── consignmentDebts ───────────────────────────────────────────────────────────────────────────
+
+/** A supplier this store still owes for Titip jual. */
+export interface ConsignmentDebtRow {
+  readonly supplierId: string;
+  readonly supplierName: string;
+  readonly owed: number;
+}
+
+/**
+ * Whom the store still owes for Titip jual, by name: it has no bill, so Tagihan lists it beside
+ * them. Empty for whoever may not read costs, as on the supplier's page.
+ */
+export const consignmentDebtsQuery = {
+  name: 'consignmentDebts',
+  permission: PURCHASING_PERMISSION.bills,
+  input: z.object({}).strict(),
+  handler: async (
+    _input: Record<string, never>,
+    qctx: Qctx,
+  ): Promise<QueryPage<ConsignmentDebtRow>> => {
+    if (!qctx.hasPermission(INVENTORY_PERMISSION.readCost)) return { rows: [], nextCursor: null };
+    const owed = new Map(
+      [...(await consignmentBalances(qctx))].flatMap(([supplierId, balance]) =>
+        balance.owed > 0 ? [[supplierId, balance.owed] as const] : [],
+      ),
+    );
+    if (owed.size === 0) return { rows: [], nextCursor: null };
+    const suppliers = await qctx.db
+      .selectFrom('purchasingSuppliers')
+      .select(['id', 'name'])
+      .where('tenantId', '=', qctx.tenantId)
+      .where('id', 'in', [...owed.keys()])
+      .execute();
+    return {
+      rows: suppliers
+        .map((row) => ({
+          supplierId: row.id,
+          supplierName: row.name,
+          owed: owed.get(row.id) ?? 0,
+        }))
+        .sort((a, b) => a.supplierName.localeCompare(b.supplierName)),
+      nextCursor: null,
+    };
+  },
 } as const;

@@ -24,9 +24,11 @@ import {
 import { memo, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { tableView, viewRows } from '../../screen-kit/table-view.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
+import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { ti } from '../i18n.js';
 import { useOlseraImport, type ImportView, type OlseraImport } from '../olsera-import.js';
@@ -53,6 +55,17 @@ export function OlseraImportStep({
   const [asking, setAsking] = useState(false);
   const [settingCategories, setSettingCategories] = useState(false);
 
+  const saving = flow.phase === 'saving';
+  // A file read and looked through is work; leaving while it saves would hide what was refused.
+  const discard = useDiscardConfirm({
+    dirty: flow.phase === 'preview' || saving,
+    copy: {
+      ...entryDiscardCopy(),
+      ...(saving ? { message: ti('inventory.olsera.leaveSaving') } : {}),
+    },
+    testID,
+  });
+
   const pick = async (): Promise<void> => {
     const file = await runtime.pickSpreadsheet?.();
     if (file !== null && file !== undefined) await flow.read(file);
@@ -73,6 +86,7 @@ export function OlseraImportStep({
       return (
         <FlowScreen
           {...shared}
+          dirty={false}
           onBack={onBack}
           primaryLabel={ti('inventory.olsera.pick.action')}
           onPrimary={() => void pick()}
@@ -95,6 +109,7 @@ export function OlseraImportStep({
       return (
         <FlowScreen
           {...shared}
+          dirty={false}
           onBack={onBack}
           primaryLabel={ti('inventory.olsera.result.done')}
           onPrimary={onBack}
@@ -110,14 +125,16 @@ export function OlseraImportStep({
       );
     case 'preview':
     case 'saving': {
-      const saving = flow.phase === 'saving';
       if (settingCategories && !saving) {
         // Each Olsera category's place in Barang, a step of its own so the preview keeps its room.
         const close = () => setSettingCategories(false);
         return (
           <FlowScreen
+            key="categories"
             {...shared}
             title={ti('inventory.olsera.categories.title')}
+            dirty={false}
+            over
             onBack={close}
             primaryLabel={ti('inventory.olsera.result.done')}
             onPrimary={close}
@@ -142,8 +159,10 @@ export function OlseraImportStep({
       const progress = flow.progress;
       return (
         <FlowScreen
+          key="preview"
           {...shared}
-          onBack={saving ? () => undefined : onBack}
+          dirty="asks"
+          onBack={() => discard.requestLeave(onBack)}
           primaryLabel={
             saving && progress !== null
               ? ti('inventory.olsera.saving', {
@@ -158,7 +177,8 @@ export function OlseraImportStep({
           busy={saving}
           scrollKey="preview"
           overlay={
-            asking ? (
+            discard.overlay ??
+            (asking ? (
               <ConfirmSheet
                 title={ti('inventory.olsera.confirm.title', {
                   count: formatNumber(flow.importing),
@@ -174,7 +194,7 @@ export function OlseraImportStep({
                 onCancel={() => setAsking(false)}
                 testID={`${testID}.confirm`}
               />
-            ) : undefined
+            ) : undefined)
           }
         >
           <Preview

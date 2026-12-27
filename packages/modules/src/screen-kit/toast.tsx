@@ -14,7 +14,8 @@
 // moves to another screen or another record (a step or a task dialog opening counts: `FlowScreen`
 // and `TaskDialog` name themselves), so a note never follows them about. A new note replaces earlier plain ones; toasts still offering
 // Batalkan stack under it (newest nearest the bottom, at most `TOAST_STACK`), each going after its
-// own window. Each app draws them (`ToastHost` on the phone
+// own window. News (an answer to a request the person made) is about no screen: it stays longer,
+// wherever they go, with "Lihat" when it has a record to open. Each app draws them (`ToastHost` on the phone
 // and on the PC) from `useShownToasts`.
 import {
   createContext,
@@ -30,8 +31,10 @@ import {
 
 /** How long a done note stays. */
 export const TOAST_MS = 5_000;
-/** How long Batalkan stays offered: a little longer, so it can be reached. */
+/** How long Batalkan stays offered, and a note to act on: a little longer, so it can be reached. */
 export const UNDO_WINDOW_MS = 8_000;
+/** How long news stays: it comes unasked, so there is time to look up and read it. */
+export const NEWS_MS = 20_000;
 /** At most this many show at once; a newer one pushes the oldest out. */
 export const TOAST_STACK = 2;
 
@@ -45,19 +48,37 @@ export interface ToastOffer {
    * off this one: once something newer happened to the record, this step is no longer the last.
    */
   readonly subjects?: readonly string[] | undefined;
+  /**
+   * The record whose own page the step opens, when that page is in another place: the toast waits
+   * for it (at most its own window) instead of going with the place it was raised in.
+   */
+  readonly lands?: string | undefined;
   /** `neutral` for a step that is no good news (a payment flagged missing): no success tick. */
   readonly tone?: ToastNoteTone | undefined;
+  /** Something that came in, not a step done here; `open` shows its record, when it has one. */
+  readonly news?:
+    | {
+        /** A second line: who answered, on which record, in what words. */
+        readonly detail?: string | undefined;
+        readonly open?: (() => void) | undefined;
+      }
+    | undefined;
+  /** Something to act on rather than a step done: it stays as long as one with Batalkan. */
+  readonly long?: boolean | undefined;
 }
 
-export type ToastNoteTone = 'success' | 'neutral';
+export type ToastNoteTone = 'success' | 'neutral' | 'danger';
 
 /** The toast on screen, with what a press of Batalkan, its close and its timing out do. */
 export interface ShownToast {
   readonly key: number;
   readonly message: string;
+  readonly detail: string | undefined;
   readonly tone: ToastNoteTone;
   /** Batalkan, when the step can be taken back. */
   readonly undo: (() => void) | undefined;
+  /** "Lihat", for news with a record to open; the toast goes as it opens. */
+  readonly open: (() => void) | undefined;
   /** Whether the reverse is being recorded right now. */
   readonly undoing: boolean;
   /** The reverse failed: the error, for the host to name. */
@@ -99,7 +120,9 @@ function Expiry({
   readonly drop: (key: number) => void;
 }): null {
   const { key, undoing, failed } = held;
-  const lasts = held.offer.undo === undefined ? TOAST_MS : UNDO_WINDOW_MS;
+  const { undo, news, long } = held.offer;
+  const lasts =
+    news !== undefined ? NEWS_MS : undo === undefined && long !== true ? TOAST_MS : UNDO_WINDOW_MS;
   useEffect(() => {
     if (undoing) return;
     const timer = setTimeout(() => drop(key), lasts);
@@ -156,7 +179,10 @@ export function ToastProvider({
           )
           .filter(
             (toast) =>
-              toast.offer.undo !== undefined || toast.failed !== undefined || toast.undoing,
+              toast.offer.undo !== undefined ||
+              toast.offer.news !== undefined ||
+              toast.failed !== undefined ||
+              toast.undoing,
           ),
         next,
       ];
@@ -181,13 +207,20 @@ export function ToastProvider({
         .filter((s) => s.over)
         .map((s) => s.subject)
         .join('\u0000') || null;
+    // A place may name its record in its own words ("board:<id>"), so it is looked for within.
+    const travels = (toast: Held): boolean =>
+      toast.place === null && toast.offer.lands !== undefined && !where.includes(toast.offer.lands);
     const stays = (toast: Held): boolean =>
-      toast.place === where && (over === null || toast.over === over);
+      toast.offer.news !== undefined ||
+      travels(toast) ||
+      (toast.place === where && (over === null || toast.over === over));
     if (held.every(stays)) return;
     setHeld((current) =>
       current
         .map((toast) =>
-          toast.place === null || toast.undoing ? { ...toast, place: where, over } : toast,
+          (toast.place === null && !travels(toast)) || toast.undoing
+            ? { ...toast, place: where, over }
+            : toast,
         )
         .filter(stays),
     );
@@ -202,15 +235,24 @@ export function ToastProvider({
       held.map((toast): ShownToast => {
         const { key, offer } = toast;
         const reverse = offer.undo;
+        const opens = offer.news?.open;
         const patch = (change: Partial<Held>): void =>
           setHeld((current) => current.map((t) => (t.key === key ? { ...t, ...change } : t)));
         return {
           key,
           message: offer.message,
+          detail: offer.news?.detail,
           tone: offer.tone ?? 'success',
           undoing: toast.undoing,
           failed: toast.failed,
           dismiss: () => drop(key),
+          open:
+            opens === undefined
+              ? undefined
+              : () => {
+                  drop(key);
+                  opens();
+                },
           undo:
             reverse === undefined
               ? undefined
@@ -287,6 +329,7 @@ export function useDoneNote<T>(words?: (note: T) => string): DoneNote<T> {
       undo?: () => Promise<void>,
       subjects?: readonly string[],
       tone?: ToastNoteTone,
+      lands?: string,
     ) => {
       if (show === null || message === null) {
         setNote(message);
@@ -294,7 +337,13 @@ export function useDoneNote<T>(words?: (note: T) => string): DoneNote<T> {
       }
       setNote(null);
       const put = wordsRef.current;
-      show({ message: put === undefined ? String(message) : put(message), undo, subjects, tone });
+      show({
+        message: put === undefined ? String(message) : put(message),
+        undo,
+        subjects,
+        tone,
+        lands,
+      });
     },
     [show],
   );
@@ -303,11 +352,12 @@ export function useDoneNote<T>(words?: (note: T) => string): DoneNote<T> {
 
 export interface DoneNote<T> {
   readonly note: T | null;
-  /** `subjects`: the records the step changed (see `ToastOffer.subjects`). */
+  /** `subjects`: the records the step changed; `lands`: whose page it opens (see `ToastOffer`). */
   readonly say: (
     message: T | null,
     undo?: () => Promise<void>,
     subjects?: readonly string[],
     tone?: ToastNoteTone,
+    lands?: string,
   ) => void;
 }

@@ -58,7 +58,10 @@ export function useCorrectDetails(
     }
     void runner
       .run(() =>
-        runtime.run('correctTicketDetails', toCorrectionInput(ticket, draft, options, reason)),
+        runtime.run(
+          'correctTicketDetails',
+          toCorrectionInput(ticket, initial, draft, options, reason),
+        ),
       )
       .then((result) => {
         if (result !== undefined) done.onDone();

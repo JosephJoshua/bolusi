@@ -11,9 +11,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { MonthGrid, type SayDay } from './DateField.js';
 import { OverflowText } from './OverflowText.js';
 import { Tooltip } from './Tooltip.js';
-
-const POPOVER =
-  'z-50 origin-(--radix-popover-content-transform-origin) rounded-sm border border-border bg-surface shadow-lg focus:outline-none data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out';
+import { POPOVER } from './popover.js';
+import { usePortalHost } from './PortalHost.js';
 
 /**
  * A facet's button and popover. Empty, it reads as the facet's name; with a choice, it shows the
@@ -37,6 +36,7 @@ export function FilterPopover({
   readonly width?: number;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
+  const portalHost = usePortalHost();
   const active = summary !== null;
   return (
     <RadixPopover.Root>
@@ -78,7 +78,7 @@ export function FilterPopover({
           </Tooltip>
         ) : null}
       </div>
-      <RadixPopover.Portal>
+      <RadixPopover.Portal container={portalHost}>
         <RadixPopover.Content
           align="start"
           sideOffset={6}
@@ -285,6 +285,7 @@ export function ColumnsMenu({
   readonly iconOnly?: boolean;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
+  const portalHost = usePortalHost();
   return (
     <RadixMenu.Root>
       {/* In a toolbar short of room only the icon shows, so the filters beside it keep theirs. */}
@@ -298,7 +299,7 @@ export function ColumnsMenu({
           </button>
         </RadixMenu.Trigger>
       </Tooltip>
-      <RadixMenu.Portal>
+      <RadixMenu.Portal container={portalHost}>
         <RadixMenu.Content
           align="end"
           sideOffset={6}

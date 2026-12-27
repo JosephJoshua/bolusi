@@ -181,6 +181,21 @@ const exchange = (w: World, saleId: string, role: DemoRepairRole, qty = 1) =>
       payments: cash(120_000 - qty * PRICE),
     },
   });
+/** One piece swapped for a charger that costs no more, so nothing is paid. */
+const exchangeFree = (w: World, saleId: string, role: DemoRepairRole) =>
+  w.sales(role).run('exchangeSale', {
+    back: { saleId, ...back(w, 1) },
+    sale: { customerId: null, lines: [{ itemId: w.charger, qty: 1 }], payments: [] },
+  });
+/** Money an owner hands back on a sale whose goods stay with the customer. */
+const goodwill = (w: World, sale: { saleId: string; saleNumber: string }, amount: number) =>
+  w.money('owner').run('refund', {
+    document: { kind: 'sales.sale', id: sale.saleId, label: sale.saleNumber },
+    account: 'cash',
+    amount,
+    reason: 'Lecet',
+    reference: null,
+  });
 const quote = async (w: World, input: object = {}) =>
   w.sales('counter').run('writeQuote', {
     quoteId: CART,
@@ -311,6 +326,10 @@ const takeOff = async (w: World, itemId: string) => {
 const storePrice = (w: World, more: object = {}, role: DemoRepairRole = 'owner') =>
   w.sales(role).run('setStorePrices', {
     prices: [{ itemId: w.glass, categoryId: w.tenantId, price: 40_000, ...more }],
+  });
+const manyPrices = (w: World, more: object = {}, role: DemoRepairRole = 'owner') =>
+  w.sales(role).run('setManyPrices', {
+    prices: [{ itemId: w.glass, categoryId: w.tenantId, price: 45_000, ...more }],
   });
 const priceRule = (
   w: World,
@@ -522,6 +541,46 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'exchanged by the counter': async (w) => exchange(w, (await sell(w, 2)).saleId, 'counter'),
   'exchanged for more than was bought': async (w) =>
     exchange(w, (await sell(w, 1)).saleId, 'owner', 2),
+  'returned after an owner gave some of it back': async (w) => {
+    const sale = await sell(w, 2);
+    await goodwill(w, sale, 20_000);
+    return new Told((await giveBack(w, sale.saleId, 2)).amount);
+  },
+  'returned after an owner gave all of it back': async (w) => {
+    const sale = await sell(w, 2);
+    await goodwill(w, sale, 70_000);
+    return new Told((await giveBack(w, sale.saleId, 1)).amount);
+  },
+  'cancelled after an owner gave some of it back': async (w) => {
+    const sale = await sell(w, 2);
+    await goodwill(w, sale, 20_000);
+    await cancel(w, sale.saleId);
+    // What is left to give back is all that is.
+    return goodwill(w, sale, 50_000);
+  },
+  'exchanged at full worth after an owner gave some of it back': async (w) => {
+    const sale = await sell(w, 1);
+    await goodwill(w, sale, 20_000);
+    return exchange(w, sale.saleId, 'counter');
+  },
+  'returned by a manager past their limit over a swap': async (w) => {
+    await setPrice(w, w.glass, 20_000);
+    const { saleId } = await sell(w, 3, { payments: cash(60_000) });
+    await giveBack(w, saleId, 1, 'manager');
+    const swapped = await w.sales('counter').run('exchangeSale', {
+      back: { saleId, ...back(w, 2) },
+      sale: { customerId: null, lines: [{ itemId: w.glass, qty: 2 }], payments: [] },
+    });
+    return giveBack(w, swapped.saleId, 1, 'manager');
+  },
+  'swapped for less by the counter': async (w) => {
+    await setPrice(w, w.charger, 20_000);
+    return exchangeFree(w, (await sell(w, 1)).saleId, 'counter');
+  },
+  'swapped for less by a manager': async (w) => {
+    await setPrice(w, w.charger, 20_000);
+    return exchangeFree(w, (await sell(w, 1)).saleId, 'manager');
+  },
   'claimed with no warranty': async (w) => claim(w, (await sell(w, 2)).saleId, 1),
   claimed: async (w) => {
     await warranty(w, 30);
@@ -541,6 +600,8 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
       itemId: NOBODY,
       prices: [{ categoryId: w.tenantId, price: 1_000 }],
     }),
+  'prices of many items by the counter': (w) => manyPrices(w, {}, 'counter'),
+  'prices of many items, one not there': (w) => manyPrices(w, { itemId: NOBODY }),
   'a price by the counter': (w) =>
     w.sales('counter').run('setPrices', {
       itemId: w.glass,
@@ -575,6 +636,75 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
       w.sales('counter').run('cancelQuote', { quoteId: quoteId ?? CART, reason: 'Batal' }),
     );
   },
+  'the counter selling a quote with a discount given on it': async (w) => {
+    const discount = { amount: 5_000, reason: 'Langganan' };
+    const customerId = await buyer(w);
+    const lines = [{ itemId: w.glass, qty: 2 }];
+    await w.sales('owner').run('writeQuote', {
+      quoteId: CART,
+      customerId,
+      lines,
+      discount,
+      validUntil: w.now() + 3 * DAY,
+    });
+    const cart = { customerId, lines, discount, quoteId: CART };
+    await sell(w, 2, { ...cart, payments: cash(2 * PRICE - 5_000) });
+  },
+  'a quote with a discount given on it, sold with fewer goods': async (w) => {
+    const discount = { amount: 5_000, reason: 'Langganan' };
+    const customerId = await buyer(w);
+    await w.sales('owner').run('writeQuote', {
+      quoteId: CART,
+      customerId,
+      lines: [{ itemId: w.glass, qty: 2 }],
+      discount,
+      validUntil: w.now() + 3 * DAY,
+    });
+    await sell(w, 1, { customerId, discount, quoteId: CART, payments: cash(PRICE - 5_000) });
+  },
+  'a quote open again once its sale is cancelled': async (w) => {
+    const customerId = await buyer(w);
+    await quote(w, { customerId });
+    const status = async () => {
+      const [{ status: now, saleNumber }] = await rowsOf(w, 'quote', {
+        quoteId: CART,
+        now: w.now(),
+      });
+      return [now, saleNumber === null];
+    };
+    const { saleId } = await sell(w, 2, { customerId, quoteId: CART });
+    const sold = await status();
+    await cancel(w, saleId);
+    return new Told([sold, await status()]);
+  },
+  'Titipan left on two quotes': async (w) => {
+    const customerId = await buyer(w);
+    const second = '01920000-0000-7000-8000-00000000abce';
+    await quote(w, { customerId });
+    await quote(w, { customerId, quoteId: second });
+    for (const quoteId of [CART, second]) {
+      await w.sales('counter').run('takeQuoteDownPayment', { quoteId, payments: cash(20_000) });
+    }
+    await sell(w, 1, {
+      customerId,
+      payments: [
+        { account: 'customer_deposits', amount: 30_000, depositOf: customerId },
+        ...cash(PRICE - 30_000),
+      ],
+    });
+    const mine = (await rowsOf(w, 'quotes', { now: w.now() })).filter(
+      (row) => row.customerId === customerId,
+    );
+    return new Told(mine.map((row) => row.downPaid));
+  },
+  'a DP on a quote': async (w) => {
+    await quote(w);
+    return w
+      .sales('counter')
+      .run('takeQuoteDownPayment', { quoteId: CART, payments: cash(20_000) });
+  },
+  'a DP on a quote that is not there': (w) =>
+    w.sales('counter').run('takeQuoteDownPayment', { quoteId: NOBODY, payments: cash(20_000) }),
   'an old bon twice': async (w) => {
     const customerId = await buyer(w);
     return twice(() =>
@@ -586,6 +716,14 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
       }),
     );
   },
+  'no old debts, said by the owner': async (w) => {
+    await w.sales('owner').run('answerOpening', { none: true });
+    const said = (await rowsOf(w, 'openingAnswer'))[0].none;
+    await w.sales('owner').run('answerOpening', { none: false });
+    return new Told([said, (await rowsOf(w, 'openingAnswer'))[0]]);
+  },
+  'no old debts, said by the counter': (w) =>
+    w.sales('counter').run('answerOpening', { none: true }),
   'counted lower': (w) => count(w, 3),
   'counted lower with no note': (w) => count(w, 3, {}),
   'counted higher with no note': (w) => count(w, 8, {}),
@@ -629,8 +767,6 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     w.inventory('owner').run('editItem', { itemId: NOBODY, name: 'P', fits: [], archived: false }),
   'a minimum for an item that is not there': (w) =>
     w.inventory('owner').run('setMinimum', { itemId: NOBODY, minimum: 2 }),
-  'a first cost twice': (w) =>
-    twice(() => w.inventory('owner').run('setOpeningCost', { itemId: w.glass, unitCost: 10_000 })),
   'a first cost before any count': async (w) => {
     const { itemId } = await w.inventory('owner').run('addItem', { name: 'P', fits: [] });
     return w.inventory('owner').run('setOpeningCost', { itemId, unitCost: 10_000 });
@@ -798,6 +934,12 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await twoCategories(w);
     return pricesNow(w);
   },
+  'prices of many items at once, one cleared': async (w) => {
+    await manyPrices(w);
+    const first = await pricesNow(w);
+    await manyPrices(w, { price: null });
+    return [first, await pricesNow(w)];
+  },
   "a store's own price by a manager": (w) => storePrice(w, {}, 'manager'),
   "a store's own price by the store's owner": (w) => storePrice(w, {}, 'storeOwner'),
   "a store's own price by the counter": (w) => storePrice(w, {}, 'counter'),
@@ -964,6 +1106,16 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     });
     return checkout(w, { lines: [{ itemId: w.glass, qty: 1 }] });
   },
+  'a cart paid by QR, then sold after its price went up': async (w) => {
+    const { saleNumber } = await checkout(w);
+    await w.money('counter').run('receivePayments', {
+      document: { kind: 'sales.sale', id: CART, label: saleNumber },
+      payments: cash(2 * PRICE),
+    });
+    await setPrice(w, w.glass, 45_000);
+    await sell(w, 2, { checkoutId: CART, payments: [] });
+    return new Told((await rowsOf(w, 'sale', { saleId: CART }))[0].total);
+  },
   'a cart opened, then sold': async (w) => {
     const first = await checkout(w);
     const sale = await sell(w, 2, { checkoutId: CART });
@@ -1033,6 +1185,62 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await paket(w, { paketId, archived: true });
     return paketsNow(w, paketId);
   },
+  'every piece of a paket swapped for its own product': async (w) => {
+    const items = [
+      { itemId: w.glass, qty: 1 },
+      { itemId: w.charger, qty: 1 },
+    ];
+    const chargerPrice = 120_000;
+    await setPrice(w, w.charger, chargerPrice);
+    const { paketId } = await paket(w, { items, price: PRICE + chargerPrice - 10_000 });
+    const { saleId } = await sell(w, 1, {
+      lines: items,
+      pakets: [{ paketId, count: 1 }],
+      payments: cash(PRICE + chargerPrice - 10_000),
+    });
+    const swapped = await w.sales('counter').run('exchangeSale', {
+      back: {
+        saleId,
+        reason: 'Tukar warna',
+        lines: items.map((line) => ({ ...line, damaged: false })),
+      },
+      sale: { customerId: null, lines: items, payments: [] },
+    });
+    const [sale] = await rowsOf(w, 'sale', { saleId: swapped.saleId });
+    const saved = sale.pakets.map(({ name, count, saving }: Record<string, unknown>) => ({
+      name,
+      count,
+      saving,
+    }));
+    const { amount } = await giveBack(w, swapped.saleId, 1);
+    return [swapped.total, swapped.left, saved, amount];
+  },
+  'a paket piece swapped for its own product, then brought back': async (w) => {
+    const items = [
+      { itemId: w.glass, qty: 1 },
+      { itemId: w.charger, qty: 1 },
+    ];
+    const chargerPrice = 120_000;
+    await setPrice(w, w.charger, chargerPrice);
+    const price = PRICE + chargerPrice - 10_000;
+    const { paketId } = await paket(w, { items, price });
+    const { saleId } = await sell(w, 1, {
+      lines: items,
+      pakets: [{ paketId, count: 1 }],
+      payments: cash(price),
+    });
+    const swapped = await w.sales('counter').run('exchangeSale', {
+      back: { saleId, ...back(w, 1) },
+      sale: { customerId: null, lines: [{ itemId: w.glass, qty: 1 }], payments: [] },
+    });
+    const now = async (id: string) => {
+      const [sale] = await rowsOf(w, 'sale', { saleId: id });
+      return [sale.left, sale.returnedAmount, sale.swaps.kept.length, sale.swaps.carried.length];
+    };
+    const before = [await now(saleId), await now(swapped.saleId)];
+    const { amount } = await giveBack(w, swapped.saleId, 1);
+    return [swapped.total, swapped.left, before, amount];
+  },
   'a paket sold': async (w) => {
     const { paketId } = await paket(w);
     return sell(w, 1, {
@@ -1043,6 +1251,20 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
       pakets: [{ paketId, count: 1 }],
       payments: cash(140_000),
     });
+  },
+  'a paket sold from the quote that held it, once it was taken off the list': async (w) => {
+    const { paketId } = await paket(w);
+    const cart = {
+      customerId: await buyer(w),
+      lines: [
+        { itemId: w.glass, qty: 1 },
+        { itemId: w.charger, qty: 1 },
+      ],
+      pakets: [{ paketId, count: 1 }],
+    };
+    await quote(w, cart);
+    await paket(w, { paketId, archived: true });
+    return sell(w, 1, { ...cart, quoteId: CART, payments: cash(140_000) });
   },
   'a paket sold once it was taken off the list': async (w) => {
     const { paketId } = await paket(w);

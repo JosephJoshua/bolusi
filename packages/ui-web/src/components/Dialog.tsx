@@ -4,9 +4,11 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { clsx } from 'clsx';
 import { X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject, SyntheticEvent } from 'react';
 
 import { ActionRow, type ActionRowProps } from './ActionRow.js';
+import { useDialogFocus, useNoClickThrough } from './dialog-focus.js';
+import { usePortalHost } from './PortalHost.js';
 
 export interface DialogProps {
   readonly open: boolean;
@@ -25,7 +27,11 @@ export interface DialogProps {
   readonly note?: ActionRowProps['note'];
   /** At the start of the buttons' line: a total, or a quiet move such as Arsipkan. */
   readonly aside?: ActionRowProps['aside'];
+  /** It holds something typed or taken, for whatever must know before it is lost. */
+  readonly unsaved?: boolean | undefined;
   readonly children?: ReactNode;
+  /** What has the cursor as it opens, such as a search's field; else where `useDialogFocus` starts. */
+  readonly initialFocus?: RefObject<HTMLElement | null> | undefined;
   readonly testId?: string | undefined;
 }
 
@@ -38,6 +44,10 @@ const WIDTH = {
   xl: 'top-1/2 h-[calc(100vh-32px)] w-[calc(100vw-32px)] max-w-[1600px]',
 };
 
+function markTouched(event: SyntheticEvent<HTMLElement>): void {
+  event.currentTarget.dataset['touched'] = 'true';
+}
+
 export function Dialog({
   open,
   onRequestClose,
@@ -49,9 +59,14 @@ export function Dialog({
   footer,
   note,
   aside,
+  unsaved = false,
   children,
+  initialFocus,
   testId,
 }: DialogProps): React.JSX.Element {
+  const portalHost = usePortalHost();
+  const focus = useDialogFocus(open, initialFocus);
+  useNoClickThrough(open);
   // A dialog that only asks (a confirm) has no body: its question ends at the footer.
   const hasBody = children !== undefined && children !== null;
   return (
@@ -61,11 +76,16 @@ export function Dialog({
         if (!next) onRequestClose();
       }}
     >
-      <RadixDialog.Portal>
+      <RadixDialog.Portal container={portalHost}>
         <RadixDialog.Overlay className="fixed inset-0 z-50 bg-overlay/40 data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out" />
         {/* Overlay and content share a layer, so a dialog opened from another one dims it. */}
         <RadixDialog.Content
+          {...focus}
           data-testid={testId}
+          data-unsaved={unsaved || undefined}
+          // Not every dialog says what it holds, so one the person used counts as holding something.
+          onInputCapture={markTouched}
+          onClickCapture={markTouched}
           // A stray click beside a dialog must not throw away what was typed in it; it closes
           // through its own buttons or Escape (which a dialog with input can intercept).
           onPointerDownOutside={(event) => event.preventDefault()}
@@ -102,6 +122,7 @@ export function Dialog({
           {/* A window-filling dialog lays its body out itself, each pane scrolling on its own. */}
           {hasBody ? (
             <div
+              data-dialog-body
               className={clsx(
                 'min-h-0 flex-1 py-4',
                 size === 'xl' ? 'flex flex-col px-6' : 'scroll-pane-6',

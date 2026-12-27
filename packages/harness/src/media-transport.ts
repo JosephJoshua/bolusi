@@ -88,7 +88,7 @@ export class HarnessMediaTransport implements MediaTransportPort {
    * api/03 §8's `MEDIA_IMMUTABLE` hash comparison, expressed as the loop's question (ports.ts): a
    * conditional `GET /v1/media/:id` with `If-None-Match: "<sha256>"` — `304` ⇒ bytes match (`true`),
    * `200` ⇒ server holds different bytes (`false`). Any other response cannot confirm ⇒ rejects, and
-   * the loop treats that as LOCAL_CORRUPT-class (fail closed).
+   * the loop asks again later (fail closed).
    */
   async matchesServerHash(mediaId: string, sha256: string): Promise<boolean> {
     const response = await this.raw('GET', `${MEDIA_BASE}/${mediaId}`, {

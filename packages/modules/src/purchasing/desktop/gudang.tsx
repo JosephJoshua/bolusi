@@ -3,11 +3,12 @@
 // the phone's (gudang/account.tsx, pay.tsx).
 import { formatDayInText, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import { Banner, Button, IconButton, Section, StatePanel } from '@bolusi/ui-web';
-import { SearchX, Warehouse, X } from 'lucide-react';
+import { Handshake, SearchX, Warehouse, X, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { useDoneNote } from '../../screen-kit/index.js';
 import { QueryPanel } from '../../screen-kit/desktop/index.js';
+import type { ConsignmentDebtRow } from '../consignment/queries.js';
 import { PURCHASING_PERMISSION } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import {
@@ -39,31 +40,98 @@ export function GudangLines({
     <ul className="border-b border-border" data-testid={`${testId}.gudangs`}>
       {gudangs.map(({ gudang, account }) => (
         <li key={gudang.id}>
-          <button
-            type="button"
-            onClick={() => onOpen(gudang)}
-            aria-label={tp('purchasing.gudang.openLabel', { name: gudang.name })}
-            aria-pressed={openId === gudang.id}
-            className={`flex w-full items-center gap-3 px-6 py-3 text-left ${
-              openId === gudang.id ? 'bg-info-bg' : 'hover:bg-surface-alt'
-            }`}
-            data-testid={`${testId}.gudang.${gudang.id}`}
-          >
-            <Warehouse aria-hidden className="size-5 shrink-0 text-text-muted" />
-            <span className="min-w-0 flex-1 text-body font-semibold text-text">
-              {tp('purchasing.gudang.title', { name: gudang.name })}
-            </span>
-            <span
-              className={`tabular shrink-0 text-body ${
-                account.owed > 0 ? 'font-semibold text-text' : 'text-text-muted'
-              }`}
-            >
-              {gudangStandingText(account)}
-            </span>
-          </button>
+          <AccountLine
+            icon={Warehouse}
+            title={tp('purchasing.gudang.title', { name: gudang.name })}
+            standing={gudangStandingText(account)}
+            owing={account.owed > 0}
+            open={openId === gudang.id}
+            label={tp('purchasing.gudang.openLabel', { name: gudang.name })}
+            onOpen={() => onOpen(gudang)}
+            testId={`${testId}.gudang.${gudang.id}`}
+          />
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Whom the store still owes for Titip jual, which has no bill: a line each, opening the supplier. */
+export function ConsignmentDebtLines({
+  debts,
+  onOpen,
+  testId,
+}: {
+  readonly debts: readonly ConsignmentDebtRow[];
+  readonly onOpen: (supplierId: string) => void;
+  readonly testId: string;
+}): React.JSX.Element | null {
+  if (debts.length === 0) return null;
+  return (
+    <ul className="border-b border-border" data-testid={`${testId}.titip`}>
+      {debts.map((debt) => (
+        <li key={debt.supplierId}>
+          <AccountLine
+            icon={Handshake}
+            title={tp('purchasing.consignment.debt', { supplier: debt.supplierName })}
+            standing={tp('purchasing.consignment.owedLine', { amount: formatMoney(debt.owed) })}
+            owing
+            open={false}
+            label={tp('purchasing.consignment.openDebt', {
+              supplier: debt.supplierName,
+              amount: formatMoney(debt.owed),
+            })}
+            onOpen={() => onOpen(debt.supplierId)}
+            testId={`${testId}.titip.${debt.supplierId}`}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** What the store owes someone outside its bills: whose account, and how it stands. */
+function AccountLine({
+  icon: Icon,
+  title,
+  standing,
+  owing,
+  open,
+  label,
+  onOpen,
+  testId,
+}: {
+  readonly icon: LucideIcon;
+  readonly title: string;
+  readonly standing: string;
+  readonly owing: boolean;
+  /** Open beside the list. */
+  readonly open: boolean;
+  readonly label: string;
+  readonly onOpen: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={label}
+      aria-pressed={open}
+      className={`flex w-full items-center gap-3 px-6 py-3 text-left ${
+        open ? 'bg-info-bg' : 'hover:bg-surface-alt'
+      }`}
+      data-testid={testId}
+    >
+      <Icon aria-hidden className="size-5 shrink-0 text-text-muted" />
+      <span className="min-w-0 flex-1 text-body font-semibold text-text">{title}</span>
+      <span
+        className={`tabular shrink-0 text-body ${
+          owing ? 'font-semibold text-text' : 'text-text-muted'
+        }`}
+      >
+        {standing}
+      </span>
+    </button>
   );
 }
 

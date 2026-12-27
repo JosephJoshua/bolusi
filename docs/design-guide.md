@@ -130,7 +130,8 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   their text with half the row empty. A short checklist is a `CheckGrid`. Lint
   `bolusi/single-choice-control` refuses `ToggleChip`s used as radios, on the
   phone and the PC. On the PC one choice is `Segmented`: one line, and a list
-  of radio rows when the options do not fit beside each other; it never wraps
+  of radio rows when the options do not fit beside each other, or for a filter
+  over a page one button that opens them (`crowded="menu"`); it never wraps
   into ragged lines (layout check `uneven-choice`).
 - Height is the scarce thing on a phone. Every row must carry something:
   - One level of tabs. A place's sections are the tabs; a list's views and
@@ -337,7 +338,7 @@ Feedback has four forms, the same on the phone and the PC:
 - **Toast** says a step is done ("Servisan mulai dikerjakan."): one short line at
   the bottom (on the PC, the bottom left of the page, clear of a side pane) that goes
   by itself after 5 seconds, with "Batalkan" (8 seconds) when the step can be taken
-  back. Quick steps in a row stack, newest at the bottom, at most two, each with its
+  back. An answer about paper that comes after its dialog was closed stays 8 seconds. Quick steps in a row stack, newest at the bottom, at most two, each with its
   own timer. A toast stays with the screen its step lands on and goes when the person
   moves to another screen or another record (opening a step, `FlowScreen`, or a
   task dialog, `TaskDialog`, counts): a screen that moves between records
@@ -368,14 +369,17 @@ adding one, and use the glossary below for every term.
 - Address the user as "Anda", and leave the pronoun out when the sentence
   works without it ("Melebihi batas Anda", "PIN berhasil diganti").
 - Standard words, not chat words: jika (not kalau or bila), agar (biar), gunakan
-  (pakai), ingin (mau), belum dapat or tidak dapat (nggak bisa), saja (aja).
+  (pakai), ingin (mau), tidak (nggak), saja (aja). Spoken words, not stiff
+  ones: bisa (not dapat), punya (memiliki), dulu (terlebih dahulu), lewat
+  (melalui).
   Write "HP pelanggan" or "HP tersebut" rather than piling up "-nya".
 - Say what happened or what to do, in plain words: "Belum dikonfirmasi
   pelanggan: Rp 180.000", not "Usulan belum diputuskan".
 - Buttons are verbs or direct answers: "Mulai kerjakan", "Serahkan HP",
   "Setuju" / "Tidak setuju". No "OK", no "Submit", no "Proses".
-- Validation names the next step: "Tulis alasan terlebih dahulu." Errors say
-  what failed and what to try: "Foto belum dapat disimpan. Coba lagi."
+- Validation names the next step: "Tulis alasan dulu." Errors say what
+  failed and what to try: "Foto gagal disimpan. Coba lagi." Without internet:
+  "Tidak ada internet." Leaving unsaved work asks "Keluar tanpa menyimpan?".
 - State the consequence before an irreversible step, in one sentence:
   "Servisan dihentikan dan biaya perbaikan tidak ditagih."
 - No translated-English structure ("Apakah Anda yakin…"), no bureaucratic
@@ -383,6 +387,9 @@ adding one, and use the glossary below for every term.
 - **One message, said once.** One short sentence per element; two only when
   the second tells the person what to do. No paragraph explains the screen.
   Never repeat what the title, a label or the button already says.
+- **One heading per page or dialog.** It names what the person does here, and
+  the fields or the list follow it directly. A line under it needs a fact the
+  person acts on; a line that only describes the screen is deleted.
 
 ### Glossary
 
@@ -408,7 +415,7 @@ words where staff really say them. Do not coin forms like "tersinkron".
 | Refund                          | pengembalian dana; button "Kembalikan uang"    | refund                                       |
 | Sync                            | disinkronkan, belum disinkronkan, sinkronkan   | tersinkron, terkirim                         |
 | Upload                          | dikirim, mengirim foto                         | upload, unggah                               |
-| Offline / online                | tanpa internet, belum terhubung internet       | offline, online                              |
+| Offline / online                | tanpa internet, tidak ada internet             | offline, online                              |
 | Form field                      | kolom                                          | isian, field                                 |
 | Webcam                          | kamera (webcam only to tell two cameras apart) |                                              |
 | Sign in                         | masuk; PIN                                     | login                                        |

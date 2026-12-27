@@ -450,7 +450,7 @@ describe('glossary gate (design guide §8)', () => {
       source('inventory', 'id', {
         opname: { zero: 'Isi 0 bila tidak ada.', title: 'Stock opname' },
       }),
-      source('money', 'id', { methods: { off: 'Tidak dipakai', edit: 'Bisa diubah' } }),
+      source('money', 'id', { methods: { off: 'Tidak dipakai', edit: 'Dapat diubah' } }),
     ]);
     expect(errors).toEqual([
       expect.stringContaining('key \'auth.switcher.title\' says "pengguna"; use karyawan'),
@@ -458,7 +458,7 @@ describe('glossary gate (design guide §8)', () => {
       expect.stringContaining('says "bila"; use jika'),
       expect.stringContaining('says "Stock"; use stok'),
       expect.stringContaining('says "dipakai"; use digunakan'),
-      expect.stringContaining('says "Bisa"; use dapat'),
+      expect.stringContaining('says "Dapat"; use bisa'),
     ]);
   });
 

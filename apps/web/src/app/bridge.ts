@@ -12,10 +12,12 @@ import { browserPush } from './push.js';
 
 import {
   CORE_WORKER_FAILED,
+  CORE_WORKER_NET,
   CORE_WORKER_RESTART,
   CORE_WORKER_SERVING,
   type CoreWorkerFailed,
   type CoreWorkerInit,
+  type CoreWorkerNet,
 } from '../core/protocol.js';
 
 /** The web app's version, from its package.json at build time (vite `define`). */
@@ -44,14 +46,27 @@ function startCore(): void {
     else if (type === CORE_WORKER_FAILED)
       once((event.data as CoreWorkerFailed).storage ? 'unavailable' : 'noStorage');
     // The core erased this browser (it was blocked): start again on an empty one.
-    else if (type === CORE_WORKER_RESTART) window.location.reload();
+    else if (type === CORE_WORKER_RESTART) {
+      // Nothing is left to keep, so nothing on the page may hold the reload back to ask about it.
+      window.addEventListener(
+        'beforeunload',
+        (leaving) => leaving.stopImmediatePropagation(),
+        true,
+      );
+      window.location.reload();
+    }
   });
   worker.addEventListener('error', () => once('unavailable'));
   const init: CoreWorkerInit = {
     apiBaseUrl: window.location.origin,
     appVersion: __APP_VERSION__,
+    online: navigator.onLine,
   };
   worker.postMessage(init, [channel.port2]);
+  const tell = (online: boolean): void =>
+    worker.postMessage({ type: CORE_WORKER_NET, online } satisfies CoreWorkerNet);
+  window.addEventListener('online', () => tell(true));
+  window.addEventListener('offline', () => tell(false));
 }
 
 function connect(): void {

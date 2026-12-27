@@ -3,22 +3,12 @@
  * shelf label, and where on the A4 sheet the first one goes. The print dialog it opens shows the
  * sheet itself. The rules live in label-form.tsx, shared with the PC's dialog.
  */
-import {
-  Banner,
-  border,
-  color,
-  QuantityStepper,
-  Rows,
-  space,
-  SwitchRow,
-  Text,
-  TextButton,
-  type,
-} from '@bolusi/ui';
+import { Banner, border, color, Rows, space, SwitchRow, Text, TextButton, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import type { BulkRow, DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { LABEL_SHEET, LABELS_PER_SHEET, MAX_LABEL_COPIES } from '../barcode-label.js';
 import { ti } from '../i18n.js';
@@ -83,6 +73,7 @@ export function LabelStep({
 
   return (
     <FlowScreen
+      dirty="asks"
       chrome={
         form.problem === null
           ? chrome

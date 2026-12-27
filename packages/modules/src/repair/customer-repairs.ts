@@ -4,7 +4,7 @@
 // Platform-free, so the phone and the counter PC list the same rows with the same words.
 import { formatDay, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
 
-import { amountOwed, ticketStatus } from './flows.js';
+import { amountOwed, endedUnrepaired, ticketStatus } from './flows.js';
 import { statusLabel } from './labels.js';
 import type { TicketSummaryRow } from './queries.js';
 
@@ -32,6 +32,7 @@ export interface PastRepairLine {
 }
 
 export function pastRepairLine(row: TicketSummaryRow): PastRepairLine {
+  const ended = endedUnrepaired(row);
   return {
     id: row.id,
     device: [row.deviceBrand, row.deviceModel].filter((s) => s.trim() !== '').join(' '),
@@ -42,9 +43,7 @@ export function pastRepairLine(row: TicketSummaryRow): PastRepairLine {
         formatDay(row.createdAt),
         keepCodeWhole(row.ticketNumber),
         // A cancelled phone that went home says it was cancelled, not only "Sudah diambil".
-        ...(row.location === 'returned' && row.outcome === 'cancelled'
-          ? [statusLabel('cancelled')]
-          : []),
+        ...(ended === null ? [] : [statusLabel(ended)]),
         statusLabel(ticketStatus(row)),
       ]),
       row.complaint.trim(),

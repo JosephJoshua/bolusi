@@ -90,7 +90,7 @@ export function useSupplierRefund(
       : amount > credit
         ? tp('purchasing.refund.aboveCredit', { amount: formatMoney(credit) })
         : draft.account === ''
-          ? tp('purchasing.refund.amountFirst')
+          ? tp('purchasing.refund.noAccount')
           : null;
   return {
     draft,

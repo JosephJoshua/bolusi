@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { Package, ShoppingCart, Wrench } from 'lucide-react';
@@ -70,7 +71,7 @@ describe('PageHeader', () => {
 });
 
 describe('Sidebar', () => {
-  function places(active: string, select = vi.fn()): (NavItem | NavGroup)[] {
+  function places(active: string, select: (key: string) => void = vi.fn()): (NavItem | NavGroup)[] {
     const item = (key: string, label: string, icon = Package): NavItem => ({
       key,
       label,
@@ -102,6 +103,22 @@ describe('Sidebar', () => {
     expect(r.queryByTestId('nav.purchasing')).toBeNull();
     fireEvent.click(row);
     expect(select).toHaveBeenCalledWith('parts');
+  });
+
+  test('a place opened with Enter keeps the keyboard, on the section now open', () => {
+    function Shell(): React.JSX.Element {
+      const [active, setActive] = useState('repair');
+      return <Sidebar label="Menu" nav={places(active, setActive)} />;
+    }
+    const r = render(
+      <TooltipProvider>
+        <Shell />
+      </TooltipProvider>,
+    );
+    r.getByTestId('nav.parts').focus();
+    fireEvent.click(r.getByTestId('nav.parts'));
+    expect(document.activeElement).toBe(r.getByTestId('nav.parts'));
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('page');
   });
 
   test('the place on show unfolds its sections under its name', () => {

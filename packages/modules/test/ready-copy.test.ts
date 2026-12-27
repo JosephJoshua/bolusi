@@ -60,6 +60,7 @@ const DEVICE_OWN = new Set([
   'user_roles_directory',
   'user_work',
   'users_directory',
+  'visited_people',
 ]);
 
 const dirs: string[] = [];

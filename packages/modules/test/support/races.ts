@@ -13,6 +13,7 @@ import { sql, type Kysely } from 'kysely';
 import {
   DomainError,
   findUnits,
+  ledSpan,
   refusalKeyOf,
   registerModules,
   sameCommand,
@@ -54,8 +55,11 @@ export interface Races<R, S> {
   sharedBy?(h: RepairHarness, record: R): Promise<unknown>;
   /** Situations of one name are gone on from once. */
   situation(standing: S): string;
-  /** What is wrong with a record, which `step` brought from `before` to `standing`. */
-  wrongWith(standing: S, before: S, step: string): readonly string[];
+  /**
+   * What is wrong with a record, which `step` brought from `before` to `standing`. `flagged` are the
+   * refusals its ops stand despite, which an owner sees.
+   */
+  wrongWith(standing: S, before: S, step: string, flagged: ReadonlySet<string>): readonly string[];
   /** The projection tables every device must fold alike. */
   readonly tables: readonly string[];
 }
@@ -199,17 +203,19 @@ async function raceOn<R, S>(
 
   /**
    * Judges a device's push as the server does: each op alone by its rule, against what was taken
-   * before it, and a unit whole or not at all. `unheard` are the records another device changed.
+   * before it, and a unit whole or not at all, an approval's decision with it. `unheard` are the records another device changed.
    */
   const judge = async (pushed: Ops, unheard: ReadonlySet<string>) => {
     const taken: SignedOperation[] = [];
     const verdicts: string[] = [];
+    const flagged = new Set<string>();
     const refusalOf = async (op: SignedOperation): Promise<string | null> => {
       try {
         await server.checkRule(op, undefined, {
           holdsPermission: async (userId, permission) => server.hasPermission(userId, permission),
           unheard: (ids) => Promise.resolve(new Set(ids.filter((id) => unheard.has(id)))),
           deviceSyncedAt: heard,
+          stands: (refusal) => void flagged.add(refusal),
         });
         return null;
       } catch (error) {
@@ -217,9 +223,13 @@ async function raceOn<R, S>(
         throw error;
       }
     };
-    const units = findUnits(pushed, (type) => operations.unitFor(type), sameCommand);
+    const unitFor = (type: string) => operations.unitFor(type);
     for (let index = 0; index < pushed.length; index += 1) {
-      const unit = units.find(({ start }) => start === index);
+      // From here on: what a lead (an approval) took along is no part of a later unit.
+      const [next] = findUnits(pushed.slice(index), unitFor, sameCommand);
+      const unit =
+        (await ledSpan(pushed, index, unitFor, server.db as never)) ??
+        (next?.start === 0 ? { start: index, end: index + next.end } : undefined);
       const run = unit === undefined ? [pushed[index]!] : pushed.slice(unit.start, unit.end + 1);
       const refusal = await server.attempt(async () => {
         for (const op of run) {
@@ -238,7 +248,7 @@ async function raceOn<R, S>(
       taken.push(...run);
       verdicts.push(...run.map((op) => op.type));
     }
-    return { taken, verdicts };
+    return { taken, verdicts, flagged };
   };
 
   // Taken back like everything else: each device is handed the ops it holds before its steps.
@@ -279,7 +289,9 @@ async function raceOn<R, S>(
               const signed = firstBy === early ? 'later' : 'earlier';
               const where = `${[...path, one].join(' > ')}, then unheard and signed ${signed} "${two}" (${verdicts})`;
               problems.push(
-                ...races.wrongWith(ended, after, two).map((wrong) => `${where}: ${wrong}`),
+                ...races
+                  .wrongWith(ended, after, two, followed.flagged)
+                  .map((wrong) => `${where}: ${wrong}`),
               );
 
               if (

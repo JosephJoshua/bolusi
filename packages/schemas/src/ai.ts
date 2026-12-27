@@ -94,6 +94,8 @@ export const NotaLine = z
   .object({
     text: z.string().min(1).max(200),
     qty: z.number().int().min(1).max(100_000).nullable(),
+    /** The count's unit as written ("pcs", "lsn"). Absent from readings kept before it was asked. */
+    unit: z.string().max(30).nullable().optional(),
     unitRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
     lineRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
     sure: z.boolean(),
@@ -408,6 +410,9 @@ export const AI_MEASURES = [
   'inventory.unpriced',
   'purchasing.gudangOwed',
   'inventory.owedToGudang',
+  'repair.unrepairable',
+  'money.bankFees',
+  'money.owed',
 ] as const;
 export type AiMeasure = (typeof AI_MEASURES)[number];
 
@@ -434,6 +439,9 @@ export const AI_MEASURE_UNITS: Readonly<Record<AiMeasure, 'count' | 'rupiah'>> =
   'inventory.unpriced': 'count',
   'purchasing.gudangOwed': 'rupiah',
   'inventory.owedToGudang': 'rupiah',
+  'repair.unrepairable': 'count',
+  'money.bankFees': 'rupiah',
+  'money.owed': 'rupiah',
 };
 
 export const AI_BREAKDOWNS = [
@@ -523,9 +531,17 @@ export const MeasureRes = z.object({
   snapshot: z.literal(true).optional(),
   /**
    * One row per store, day, technician, phone brand, category or part (one row for `total`),
-   * largest first; days in order.
+   * largest first; days in order. `label` is Indonesian where the server words it: a row of none
+   * (key '') and the folded tail (`folded` rows, key '*') are named by the app that shows them.
    */
-  rows: z.array(z.object({ key: z.string(), label: z.string(), value: z.number().int() })),
+  rows: z.array(
+    z.object({
+      key: z.string(),
+      label: z.string(),
+      value: z.number().int(),
+      folded: z.number().int().optional(),
+    }),
+  ),
   total: z.number().int(),
 });
 export type MeasureRes = z.infer<typeof MeasureRes>;

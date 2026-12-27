@@ -10,7 +10,7 @@ import { useDoneNote } from '../../screen-kit/index.js';
 import {
   ChipRow,
   ChoiceChips,
-  QuantityStepper,
+  InlineAction,
   TextButton,
   TextInput,
   ToggleChip,
@@ -24,6 +24,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { MAX_FIELD_VALUE, type CategoryField } from '../categories.js';
 import { MAX_COUNTED_QTY, TAG_FACET } from '../constants.js';
@@ -46,6 +47,8 @@ export interface PartFormProps {
   readonly categoryId?: string | null | undefined;
   /** For a new item: the name searched for and not found. */
   readonly name?: string | undefined;
+  /** Added while it is being received: the delivery counts it in, so its stock is not asked too. */
+  readonly arriving?: boolean | undefined;
   readonly onDone: (itemId: string, name: string) => void;
   readonly onCancel: () => void;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
@@ -62,6 +65,7 @@ export function PartForm({
   optionOf,
   categoryId,
   name,
+  arriving,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
@@ -70,7 +74,7 @@ export function PartForm({
   testID = 'inventory.form',
 }: PartFormProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
-  const form = useItemForm({ part, optionOf, categoryId, name });
+  const form = useItemForm({ part, optionOf, categoryId, name, arriving });
   const { optionField } = form;
   const catalog = useInventoryCatalog();
   const { draft, set, runner, category, categories, fields, autoName, builtName, nameMissing } =
@@ -113,8 +117,12 @@ export function PartForm({
             ? 'inventory.form.addTitle'
             : 'inventory.form.editTitle',
       )}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
-      primaryLabel={saveLabel ?? ti('inventory.action.save')}
+      question={form.asksName ? ti('inventory.form.nameAsk') : undefined}
+      primaryLabel={
+        form.asksName ? ti('inventory.form.saveAnyway') : (saveLabel ?? ti('inventory.action.save'))
+      }
       onPrimary={() => save()}
       // Added from an order's search, the one item goes back to the order: no "Tambah lagi".
       secondary={
@@ -212,49 +220,46 @@ export function PartForm({
             testID={`${testID}.fits`}
           />
         ) : null}
-        {optionField !== null ? (
-          <View testID={`${testID}.options`}>
-            <Text style={styles.label}>
-              {ti(
-                form.canCount && form.options.length > 0
-                  ? 'inventory.form.stock'
-                  : 'inventory.form.optionsNames',
-              )}
+        {optionField === null ? null : form.options.length === 0 ? (
+          <View style={styles.nameBox} testID={`${testID}.options`}>
+            <Text style={form.tried ? styles.errorText : styles.namePending}>
+              {ti('inventory.form.optionsEmpty', { label: optionField.label })}
             </Text>
-            {form.options.length === 0 ? (
-              <View style={styles.nameBox}>
-                <Text style={form.tried ? styles.errorText : styles.namePending}>
-                  {ti('inventory.form.optionsEmpty', { label: optionField.label })}
-                </Text>
-              </View>
-            ) : form.canCount ? (
-              <View style={styles.optionRows}>
-                {form.options.map((option) => (
-                  <QuantityStepper
-                    key={option.value}
-                    label={option.value}
-                    value={option.stock}
-                    onChange={(n) => form.setOptionStock(option.value, n)}
-                    max={MAX_COUNTED_QTY}
-                    decreaseLabel={ti('inventory.stepper.decrease')}
-                    increaseLabel={ti('inventory.stepper.increase')}
-                    testID={`${testID}.option.${option.value}`}
-                  />
-                ))}
-              </View>
-            ) : (
-              <View style={styles.nameBox}>
-                {form.options.map((option) => (
-                  <Text key={option.value} style={styles.name}>
-                    {option.name}
-                  </Text>
-                ))}
-              </View>
-            )}
           </View>
-        ) : autoName ? (
+        ) : form.canCount ? (
+          <View testID={`${testID}.options`}>
+            <Text style={styles.label}>{ti('inventory.form.stock')}</Text>
+            <View style={styles.optionRows}>
+              {form.options.map((option) => (
+                <QuantityStepper
+                  key={option.value}
+                  label={option.value}
+                  value={option.stock}
+                  onChange={(n) => form.setOptionStock(option.value, n)}
+                  max={MAX_COUNTED_QTY}
+                  decreaseLabel={ti('inventory.stepper.decrease')}
+                  increaseLabel={ti('inventory.stepper.increase')}
+                  testID={`${testID}.option.${option.value}`}
+                />
+              ))}
+            </View>
+          </View>
+        ) : null}
+        {form.optionOf !== null ? null : autoName ? (
           <View testID={`${testID}.autoName`}>
-            <Text style={styles.label}>{ti('inventory.form.autoName')}</Text>
+            <InlineAction
+              action={
+                <TextButton
+                  label={ti('inventory.form.editName')}
+                  icon="edit"
+                  edge="end"
+                  onPress={form.editName}
+                  testID={`${testID}.editName`}
+                />
+              }
+            >
+              <Text style={styles.labelBeside}>{ti('inventory.form.autoName')}</Text>
+            </InlineAction>
             <View style={styles.nameBox}>
               <Text
                 style={nameMissing ? styles.namePending : styles.name}
@@ -266,20 +271,24 @@ export function PartForm({
             {form.tried && nameMissing ? (
               <Text style={styles.error}>{ti('inventory.form.nameRequired')}</Text>
             ) : null}
-            <View style={styles.inlineAction}>
-              <TextButton
-                label={ti('inventory.form.editName')}
-                icon="edit"
-                onPress={form.editName}
-                testID={`${testID}.editName`}
-              />
-            </View>
           </View>
         ) : (
           <View>
             <TextInput
-              label={ti('inventory.form.name')}
+              label={ti(
+                optionField === null ? 'inventory.form.name' : 'inventory.form.productName',
+              )}
               placeholder={ti('inventory.form.namePlaceholder')}
+              labelAction={
+                !form.canAutoName ? undefined : (
+                  <TextButton
+                    label={ti('inventory.form.useAutoName')}
+                    edge="end"
+                    onPress={() => set({ nameAuto: true })}
+                    testID={`${testID}.useAutoName`}
+                  />
+                )
+              }
               value={draft.name}
               onChangeText={(text) => set({ name: text })}
               maxLength={MAX_PART_NAME}
@@ -289,15 +298,23 @@ export function PartForm({
               }
               testID={`${testID}.name`}
             />
-            {category === null ? null : (
-              <View style={styles.inlineAction}>
-                <TextButton
-                  label={ti('inventory.form.useAutoName')}
-                  onPress={() => set({ nameAuto: true })}
-                  testID={`${testID}.useAutoName`}
-                />
-              </View>
-            )}
+          </View>
+        )}
+        {form.nameNote === null ? null : (
+          <Text style={styles.warning} testID={`${testID}.nameUsed`}>
+            {form.nameNote}
+          </Text>
+        )}
+        {form.options.length === 0 || nameMissing ? null : (
+          <View testID={`${testID}.newItems`}>
+            <Text style={styles.label}>{ti('inventory.form.optionsNames')}</Text>
+            <View style={styles.nameBox}>
+              {form.options.map((option) => (
+                <Text key={option.value} style={styles.name}>
+                  {option.name}
+                </Text>
+              ))}
+            </View>
           </View>
         )}
         <TextInput
@@ -426,6 +443,7 @@ const styles = StyleSheet.create({
   olsera: { alignSelf: 'flex-start' },
   fields: { gap: space.lg },
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
+  labelBeside: { ...type.caption, color: color.textMuted },
   nameBox: {
     borderRadius: radius.sm,
     backgroundColor: color.surfaceAlt,
@@ -435,10 +453,9 @@ const styles = StyleSheet.create({
   name: { ...type.bodyBold, color: color.text },
   namePending: { ...type.bodySm, color: color.textMuted },
   error: { ...type.caption, color: color.danger, marginTop: space.xs },
+  warning: { ...type.bodySm, color: color.warning },
   product: { ...type.heading, color: color.text },
   errorText: { ...type.bodySm, color: color.danger },
   hint: { ...type.caption, color: color.textMuted, marginTop: space.xs },
   optionRows: { gap: space.md },
-  // Text buttons line their text up with the field's left edge, not their hit box.
-  inlineAction: { flexDirection: 'row', marginTop: space.xs, marginLeft: -space.sm },
 });

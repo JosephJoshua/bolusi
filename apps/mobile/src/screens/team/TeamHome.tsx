@@ -16,6 +16,7 @@ import {
 } from '@bolusi/modules/pay/screens';
 import type { PlaceSections } from '@bolusi/modules/repair';
 import { useToastScope, type DiscardGuard, type PlaceStep } from '@bolusi/modules/screen-kit';
+import { Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
 import { SegmentedControl, space } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -34,6 +35,8 @@ export interface TeamHomeProps {
   readonly opensOn?: Section | null | undefined;
   /** Someone whose pay to show open in Gaji; back from them leaves Tim. */
   readonly payOf?: string | undefined;
+  /** Whose pay shows in Gaji now; null on its list. */
+  readonly onPayPerson?: ((userId: string | null) => void) | undefined;
   /** Absensi's and Gaji's runtime; null where the build has no pay. */
   readonly pay: PayRuntime | null;
   readonly staff: StaffPages;
@@ -51,6 +54,7 @@ export function TeamHome({
   sections: shown,
   opensOn = null,
   payOf,
+  onPayPerson,
   pay,
   staff,
   audit,
@@ -162,7 +166,7 @@ export function TeamHome({
     <>
       {shown.includes('attendance') && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
-          <View style={section === 'attendance' ? styles.fill : styles.hidden}>
+          <Shown when={section === 'attendance'}>
             <AttendanceSurface
               chrome={chrome}
               place={placeAt('attendance')}
@@ -170,22 +174,23 @@ export function TeamHome({
               onRegisterBack={registerAttendanceBack}
               onRegisterDiscardGuard={registerAttendanceGuard}
             />
-          </View>
+          </Shown>
         </PayRuntimeProvider>
       ) : null}
       {shown.includes('pay') && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
-          <View style={section === 'pay' ? styles.fill : styles.hidden}>
+          <Shown when={section === 'pay'}>
             <PaySurface
               openUserId={payOf}
               onReturn={onBack}
+              onPerson={onPayPerson}
               chrome={chrome}
               place={placeAt('pay')}
               now={now}
               onRegisterPlaceStep={setPayStep}
               onRegisterDiscardGuard={registerPayGuard}
             />
-          </View>
+          </Shown>
         </PayRuntimeProvider>
       ) : null}
       {section === 'staff' ? (
@@ -211,7 +216,5 @@ export function TeamHome({
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  hidden: { display: 'none' },
   sections: { marginBottom: space.md },
 });

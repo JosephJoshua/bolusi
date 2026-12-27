@@ -6,10 +6,11 @@
 // "server" (a harness that runs each op's rule before folding it, in arrival order), then fold the
 // same ops on another device in a different order, and check both land on what the server judged.
 import { sql, type Kysely } from 'kysely';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 
 import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
+import { REPAIR_OP } from '../src/repair/constants.js';
 import {
   intake,
   openRepairHarness,
@@ -60,6 +61,8 @@ async function devices(seed: number) {
   open.push(a, b, server, other);
   const delivered = new Map<RepairHarness, Set<string>>();
   const arrival = new Map<RepairHarness, number>();
+  /** What the server took, and from whom. */
+  const taken: { from: RepairHarness; op: SignedOperation }[] = [];
   /** Hands `to` every op of `from` it has not had yet, in `from`'s order. */
   const sync = async (from: RepairHarness, to: RepairHarness): Promise<SignedOperation[]> => {
     const seen = delivered.get(to) ?? new Set<string>();
@@ -70,7 +73,17 @@ async function devices(seed: number) {
       const n = (arrival.get(to) ?? 0) + 1;
       arrival.set(to, n);
       // The server runs each op's rule against its records before accepting it.
-      if (to === server) await server.checkRule(op);
+      if (to === server) {
+        await server.checkRule(op, undefined, {
+          unheard: (ids) => {
+            const heard = delivered.get(from);
+            const news = taken.filter((one) => one.from !== from && heard?.has(one.op.id) !== true);
+            const changed = new Set(news.map((one) => one.op.entityId));
+            return Promise.resolve(new Set(ids.filter((id) => changed.has(id))));
+          },
+        });
+        taken.push({ from, op });
+      }
       await to.deliverPulled(op, n);
     }
     return fresh;
@@ -561,4 +574,179 @@ test('a technician assigned after an undo keeps the servisan, though signed befo
   expect(ticket.technicianId).toBe(counter.technician2Id);
   expect(ticket.outcome).toBe('repaired');
   await expectSameAsServer(ctx, [counter, bench]);
+});
+
+describe('a customer’s name corrected on one device and their number on another', () => {
+  const corrected = async (h: RepairHarness, ticketId: string) => {
+    const ticket = await ticketOf(h, ticketId);
+    return {
+      name: ticket.customerName,
+      phone: ticket.customerPhone,
+      history: ticket.events
+        .filter((event: { kind: string }) => event.kind === REPAIR_OP.ticketDetailsCorrected)
+        .map((event: { detail: { changes: unknown } }) => event.detail.changes),
+    };
+  };
+  const renamed = { field: 'customerName', from: 'Yohanis Wenda', to: 'Yohana Wenda' };
+  const renumbered = { field: 'customerPhone', from: '081244556677', to: '081311112222' };
+
+  test('both corrections stand everywhere, and each says only what it changed', async () => {
+    const ctx = await devices(501);
+    const { a: owner, b: front, server, sync } = ctx;
+    const { ticketId, customerId } = (await owner.run(
+      'openTicket',
+      intake(owner),
+      owner.cashierId,
+    )) as { ticketId: string; customerId: string };
+    await sync(owner, front);
+    await sync(owner, server);
+    const customer = { name: 'Yohanis Wenda', phone: '081244556677' };
+    await owner.run(
+      'correctTicketDetails',
+      { ticketId, customer: { ...customer, name: 'Yohana Wenda' } },
+      owner.ownerId,
+    );
+    await front.run(
+      'correctTicketDetails',
+      { ticketId, customer: { ...customer, phone: '0813 1111 2222' } },
+      front.cashierId,
+    );
+    await sync(owner, server);
+    await sync(front, server);
+    await sync(owner, front);
+    await sync(front, owner);
+    for (const h of [owner, front, server]) {
+      expect(await corrected(h, ticketId)).toEqual({
+        name: 'Yohana Wenda',
+        phone: '081311112222',
+        history: [[renamed], [renumbered]],
+      });
+    }
+    await expectSameAsServer(ctx, [front, owner]);
+
+    // A name put right once more on Pelanggan stands when an older change folds the servisan again.
+    await owner.run('setCustomerWaiting', { ticketId, waiting: true }, owner.cashierId);
+    front.advance(3_600_000);
+    await front.run(
+      'editCustomer',
+      { customerId, name: 'Yohana W.', phone: '081311112222' },
+      front.ownerId,
+    );
+    expect((await front.ownOps()).at(-1)!.payload).toEqual({ name: 'Yohana W.' });
+    await sync(front, server);
+    await sync(owner, server);
+    await sync(owner, front);
+    for (const h of [front, server]) {
+      expect((await ticketOf(h, ticketId)).customerName).toBe('Yohana W.');
+    }
+  });
+
+  test('a correction signed before each named its own part folds as it did', async () => {
+    const { a: owner, server, sync } = await devices(511);
+    const { ticketId } = (await owner.run('openTicket', intake(owner), owner.cashierId)) as {
+      ticketId: string;
+    };
+    await sync(owner, server);
+    const customer = { name: 'Yohana Wenda', phone: '081244556677' };
+    await owner.run('correctTicketDetails', { ticketId, customer }, owner.ownerId);
+    const old = (await owner.ownOps())
+      .slice(-2)
+      .map((op) =>
+        op.type === REPAIR_OP.ticketDetailsCorrected
+          ? { ...op, schemaVersion: 1, payload: { customer, reason: '' } }
+          : { ...op, schemaVersion: 1, payload: customer },
+      );
+    for (const [n, op] of old.entries()) {
+      await server.checkRule(op as SignedOperation);
+      await server.deliverPulled(op as SignedOperation, 900 + n);
+    }
+    expect(await corrected(server, ticketId)).toEqual({ ...customer, history: [[renamed]] });
+  });
+
+  /** One servisan of Yohanis and one of Maria, known on both devices and the server. */
+  async function twoCustomers(seed: number) {
+    const ctx = await devices(seed);
+    const { a, b, server, other, sync } = ctx;
+    const opened = async (name: string, phone: string) =>
+      (await a.run('openTicket', intake(a, { customer: { name, phone } }), a.cashierId)) as {
+        ticketId: string;
+        customerId: string;
+      };
+    const mine = await opened('Yohanis Wenda', '081244556677');
+    const maria = await opened('Maria Kogoya', '081255667788');
+    for (const h of [b, server, other]) await sync(a, h);
+    return { ...ctx, ...mine, maria: maria.customerId };
+  }
+  type World = Awaited<ReturnType<typeof twoCustomers>>;
+  const details = (h: RepairHarness, w: World, customer: unknown) =>
+    h.run('correctTicketDetails', { ticketId: w.ticketId, customer } as never, h.cashierId);
+  const CHANGES = {
+    'a new name': (h: RepairHarness, w: World) =>
+      details(h, w, { name: 'Yohana Wenda', phone: '081244556677' }),
+    'another name': (h: RepairHarness, w: World) =>
+      details(h, w, { name: 'Yohan Wenda', phone: '081244556677' }),
+    'a new number': (h: RepairHarness, w: World) =>
+      details(h, w, { name: 'Yohanis Wenda', phone: '081311112222' }),
+    'a move to Maria': (h: RepairHarness, w: World) => details(h, w, { customerId: w.maria }),
+    'an edit on Pelanggan': (h: RepairHarness, w: World) =>
+      h.run(
+        'editCustomer',
+        { customerId: w.customerId, name: 'Yohanis W.', phone: '081244556677' },
+        h.ownerId,
+      ),
+  };
+  const kinds = Object.keys(CHANGES) as (keyof typeof CHANGES)[];
+  const pairs = kinds.flatMap((x, n) => kinds.slice(n).map((y) => [x, y] as const));
+
+  test.each(pairs)('%s and %s end the same in every order', async (x, y) => {
+    // Whichever clock is ahead, and whichever reaches a device first.
+    for (const [n, ahead] of [0, 3_600_000].entries()) {
+      const w = await twoCustomers(520 + n * 10);
+      w.a.advance(ahead);
+      await CHANGES[x](w.a, w);
+      await CHANGES[y](w.b, w);
+      await w.sync(w.a, w.server);
+      await w.sync(w.b, w.server);
+      await w.sync(w.b, w.other);
+      await w.sync(w.a, w.other);
+      const heard = await dump(w.server);
+      expect(await dump(w.other)).toStrictEqual(heard);
+      await w.sync(w.b, w.a);
+      expect(await dump(w.a)).toStrictEqual(heard);
+      await w.other.engine.rebuild('repair');
+      expect(await dump(w.other)).toStrictEqual(heard);
+      // Nobody else's record is ever renamed.
+      const maria = await w.server.db
+        .selectFrom('repairCustomers')
+        .select(['name', 'phone'])
+        .where('id', '=', w.maria)
+        .executeTakeFirstOrThrow();
+      expect(maria).toEqual({ name: 'Maria Kogoya', phone: '081255667788' });
+    }
+  });
+
+  test('a rename signed by an older app leaves the customer the servisan moved to alone', async () => {
+    const w = await twoCustomers(541);
+    await CHANGES['a move to Maria'](w.b, w);
+    await w.sync(w.b, w.server);
+    w.a.advance(3_600_000);
+    await CHANGES['a new name'](w.a, w);
+    const old = (await w.a.ownOps()).slice(-2).map((op) => {
+      if (op.type !== REPAIR_OP.ticketDetailsCorrected) return op;
+      const payload = { ...(op.payload as Record<string, unknown>) };
+      delete payload['customerOf'];
+      return { ...op, schemaVersion: 2, payload } as SignedOperation;
+    });
+    for (const [n, op] of old.entries()) await w.server.deliverPulled(op, 900 + n);
+    expect(await corrected(w.server, w.ticketId)).toMatchObject({
+      name: 'Maria Kogoya',
+      phone: '081255667788',
+    });
+    const { name } = await w.server.db
+      .selectFrom('repairCustomers')
+      .select('name')
+      .where('id', '=', w.customerId)
+      .executeTakeFirstOrThrow();
+    expect(name).toBe('Yohana Wenda');
+  });
 });

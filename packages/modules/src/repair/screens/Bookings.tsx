@@ -5,7 +5,7 @@
  * phone; "Link janji" is the page customers ask on. The rules live in `bookings-view`.
  */
 import type { StoreHours } from '@bolusi/schemas';
-import { formatPhone, formatTime, keepNumbersWhole, t, translateErrorCode } from '@bolusi/i18n';
+import { formatTime, keepNumbersWhole, t, translateErrorCode } from '@bolusi/i18n';
 import {
   AppShell,
   BottomActions,
@@ -64,13 +64,13 @@ import {
   bookingPartFlag,
   bookingStepLabel,
   bookingTime,
-  bookingTimeInText,
-  bookingWaitsReply,
+  bookingCancelAsk,
   bookingsCount,
+  proposeHint,
   useBookingForm,
   useBookingView,
   useBookings,
-  useBookingsToday,
+  type BookingsToday,
   useProposeTime,
   type BookingDay,
   type BookingFormPart,
@@ -84,14 +84,23 @@ import { bookingLinkShown, useBookingLinkForm } from '../booking-link-form.js';
 import { INTAKE_PROBLEM_KEY, type IntakeDraft, type IntakeProblem } from '../flows.js';
 import { tn } from '../i18n.js';
 import { useRepairRuntime } from '../runtime.js';
+import { CallPhone } from './call-phone.js';
 import { ConditionStep, CustomerStep, DeviceStep } from './IntakeSteps.js';
 import { AwaitedPartPicker } from './TicketSteps.js';
 import { FieldError, repairStyles } from './parts.js';
 
 type Step =
   | { readonly kind: 'list' }
-  /** `unsent`: an answer was recorded, but WhatsApp did not open to tell the customer. */
-  | { readonly kind: 'booking'; readonly bookingId: string; readonly unsent?: boolean }
+  /**
+   * `unsent`: an answer was recorded, but WhatsApp did not open to tell the customer. `movedTo`: the
+   * hour it was just moved to, for the customer to be told.
+   */
+  | {
+      readonly kind: 'booking';
+      readonly bookingId: string;
+      readonly unsent?: boolean;
+      readonly movedTo?: number | null;
+    }
   | { readonly kind: 'propose'; readonly booking: ListedBooking }
   | { readonly kind: 'link' }
   /** `null` makes a new one; saving opens the booking, new or changed. */
@@ -105,8 +114,10 @@ export interface BookingsSurfaceProps {
   readonly onArrive: (draft: IntakeDraft) => void;
   /** The servisan a booking became. */
   readonly onOpenTicket: (ticketId: string) => void;
-  /** A booking to open, from its notification: a new `nonce` for each tap. */
+  /** A booking to open (its notification, its customer's page): a new `nonce` for each ask. */
   readonly openBooking?: { readonly nonce: number; readonly bookingId: string } | null | undefined;
+  /** Backing out of the booking `openBooking` asked for: the shell goes back to where it was asked. */
+  readonly onReturn?: (() => void) | undefined;
   readonly onRegisterPlaceStep?: ((step: PlaceStep | null) => void) | undefined;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   readonly testID?: string | undefined;
@@ -121,6 +132,7 @@ export function BookingsSurface({
   onArrive,
   onOpenTicket,
   openBooking = null,
+  onReturn,
   onRegisterPlaceStep,
   onRegisterDiscardGuard,
   testID = 'repair.bookings',
@@ -135,6 +147,21 @@ export function BookingsSurface({
     setOpened(openBooking);
     setStep(opensAt(openBooking));
   }
+  // The booking another place asked for, until it closes.
+  const asked = useRef<string | null>(null);
+  const askedNonce = openBooking?.nonce;
+  useEffect(() => {
+    asked.current = openBooking?.bookingId ?? null;
+  }, [askedNonce]);
+  const closeBooking = useCallback(
+    (bookingId: string): void => {
+      setStep({ kind: 'list' });
+      const returns = asked.current === bookingId;
+      asked.current = null;
+      if (returns) onReturn?.();
+    },
+    [onReturn],
+  );
   const guardRef = useRef<DiscardGuard | null>(null);
   const formBackRef = useRef<(() => boolean) | null>(null);
   const registerFormBack = useCallback((back: (() => boolean) | null): void => {
@@ -148,12 +175,14 @@ export function BookingsSurface({
     [onRegisterDiscardGuard],
   );
   const stepBack = useCallback((): void => {
-    setStep(
-      (step.kind === 'form' || step.kind === 'propose') && step.booking !== null
-        ? { kind: 'booking', bookingId: step.booking.id }
-        : { kind: 'list' },
-    );
-  }, [step]);
+    if (step.kind === 'booking') closeBooking(step.bookingId);
+    else
+      setStep(
+        (step.kind === 'form' || step.kind === 'propose') && step.booking !== null
+          ? { kind: 'booking', bookingId: step.booking.id }
+          : { kind: 'list' },
+      );
+  }, [step, closeBooking]);
   useEffect(() => {
     if (step.kind === 'list') {
       onRegisterPlaceStep?.(null);
@@ -179,7 +208,7 @@ export function BookingsSurface({
         booking={step.booking}
         now={now}
         hours={bookings.hours}
-        onSaved={(bookingId) => setStep({ kind: 'booking', bookingId })}
+        onSaved={(bookingId, movedTo) => setStep({ kind: 'booking', bookingId, movedTo })}
         onBack={stepBack}
         onRegisterStepBack={registerFormBack}
         onRegisterDiscardGuard={registerGuard}
@@ -218,12 +247,13 @@ export function BookingsSurface({
         chrome={chrome}
         bookingId={step.bookingId}
         unsent={step.unsent === true}
+        movedTo={step.movedTo ?? null}
         now={now}
         onArrive={onArrive}
         onOpenTicket={onOpenTicket}
         onChange={(booking) => setStep({ kind: 'form', booking })}
         onPropose={(booking) => setStep({ kind: 'propose', booking })}
-        onBack={() => setStep({ kind: 'list' })}
+        onBack={() => closeBooking(step.bookingId)}
         onRegisterStepBack={registerFormBack}
         testID={`${testID}.booking`}
       />
@@ -441,7 +471,7 @@ function BookingRowView({
   // Under "Tidak datang" every row did not come: only what was done about it is said.
   const stands = bookingFlag(row);
   const flags = [
-    row.status === 'missed' && stands?.icon === 'warning' ? null : stands,
+    row.status === 'missed' && !row.closed && stands?.icon === 'warning' ? null : stands,
     bookingPartFlag(row, 'row'),
   ].filter((flag) => flag !== null);
   const button =
@@ -531,6 +561,7 @@ function BookingDetailStep({
   chrome,
   bookingId,
   unsent,
+  movedTo,
   now,
   onArrive,
   onOpenTicket,
@@ -543,19 +574,21 @@ function BookingDetailStep({
   readonly onRegisterStepBack: (back: (() => boolean) | null) => void;
   readonly bookingId: string;
   readonly unsent: boolean;
+  readonly movedTo: number | null;
   readonly onChange: (booking: ListedBooking) => void;
   readonly onPropose: (booking: ListedBooking) => void;
   readonly onBack: () => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const view = useBookingView(bookingId, now);
+  const view = useBookingView(bookingId, now, true, movedTo);
   const { booking, moves } = view;
   const [cancelling, setCancelling] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [failed, setFailed] = useState(unsent);
   const [picking, setPicking] = useState(false);
   const asked = booking?.status === 'requested';
-  const cancelLabel = tn(asked ? 'repair.booking.decline' : 'repair.booking.cancel');
+  const cancelAsk = booking === null ? null : bookingCancelAsk(booking, now());
+  const cancelLabel = cancelAsk?.confirm ?? '';
   const flag = booking === null ? null : bookingFlag(booking);
   const perform = (move: BookingMove, row: ListedBooking): void => {
     switch (move) {
@@ -576,6 +609,7 @@ function BookingDetailStep({
         return;
       case 'confirm':
       case 'remind':
+      case 'tellMoved':
       case 'resend': {
         setFailed(false);
         void view[move](row, openLink, messageLink).then((opened) => setFailed(opened === false));
@@ -613,6 +647,7 @@ function BookingDetailStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.booking.title')}
+      dirty={false}
       onBack={onBack}
       bottomAction={
         booking === null || moves.lead === null ? undefined : (
@@ -644,27 +679,18 @@ function BookingDetailStep({
       errorCode={view.runner.errorCode}
       onClearError={view.runner.clearError}
       overlay={
-        cancelling && booking !== null ? (
+        cancelling && booking !== null && cancelAsk !== null ? (
           <ConfirmSheet
-            title={tn(asked ? 'repair.booking.declineTitle' : 'repair.booking.cancelTitle', {
-              name: booking.customerName,
-            })}
-            message={tn(asked ? 'repair.booking.declineMessage' : 'repair.booking.cancelMessage', {
-              time: bookingTimeInText(booking.at, now()),
-            })}
+            title={cancelAsk.title}
+            message={cancelAsk.message}
             confirmLabel={cancelLabel}
             cancelLabel={t('core.action.back')}
             onConfirm={() => {
               setCancelling(false);
-              if (asked) {
-                setFailed(false);
-                void view
-                  .decline(booking, openLink, messageLink)
-                  .then((opened) => setFailed(opened === false));
-                return;
-              }
-              void view.cancel().then((done) => {
-                if (done) onBack();
+              setFailed(false);
+              void view.cancel(booking, openLink, messageLink).then((opened) => {
+                setFailed(opened === false);
+                if (opened === true && !asked) onBack();
               });
             }}
             onCancel={() => setCancelling(false)}
@@ -713,19 +739,16 @@ function BookingDetailStep({
               {bookingTime(row.at, now())}
             </Text>
             <Text style={styles.who}>{row.customerName}</Text>
-            <Text style={styles.phone}>
-              {row.customerPhone === null
-                ? tn('repair.booking.noPhone')
-                : keepNumbersWhole(formatPhone(row.customerPhone))}
-            </Text>
+            {row.customerPhone === null ? (
+              <Text style={styles.phone}>{tn('repair.booking.noPhone')}</Text>
+            ) : (
+              <CallPhone phone={row.customerPhone} testID={`${testID}.phone`} />
+            )}
             {flag === null ? null : (
               <View style={styles.flag}>
                 <Chip label={flag.text} icon={flag.icon} tone={flag.tone} />
               </View>
             )}
-            {bookingWaitsReply(row) ? (
-              <Text style={styles.log}>{tn('repair.booking.replyHint')}</Text>
-            ) : null}
             <View style={styles.facts}>
               <FactGrid>
                 <Fact label={tn('repair.booking.device')} value={row.device} wide />
@@ -811,7 +834,7 @@ function BookingFormStep({
   readonly booking: ListedBooking | null;
   readonly now: () => number;
   readonly hours: StoreHours;
-  readonly onSaved: (bookingId: string) => void;
+  readonly onSaved: (bookingId: string, movedTo: number | null) => void;
   readonly onBack: () => void;
   /** The phone's back button goes a step back; false at the first, where it leaves. */
   readonly onRegisterStepBack: (back: (() => boolean) | null) => void;
@@ -900,6 +923,7 @@ function BookingFormStep({
             ? 'repair.booking.rebook'
             : 'repair.booking.edit',
       )}
+      dirty="asks"
       onBack={() => {
         if (!stepBack()) discard.requestLeave(onBack);
       }}
@@ -971,6 +995,7 @@ function TimeFields({
             now={now()}
             min={now()}
             max={time.lastDay}
+            closed={time.closedOn}
             say={(at) => bookingDayLabel(at, now())}
             startOpen={time.day === null}
             errorMessage={time.day === null ? time.timeProblem : undefined}
@@ -1025,6 +1050,7 @@ function ProposeStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.booking.propose')}
+      dirty={propose.dirty}
       onBack={onBack}
       primaryLabel={tn('repair.booking.proposeSend')}
       onPrimary={propose.send}
@@ -1033,12 +1059,7 @@ function ProposeStep({
       onClearError={propose.runner.clearError}
       testID={testID}
     >
-      <Text style={styles.hint}>
-        {tn('repair.booking.proposeHint', {
-          name: booking.customerName,
-          time: bookingTimeInText(booking.at, now()),
-        })}
-      </Text>
+      <Text style={styles.hint}>{proposeHint(booking, now())}</Text>
       <TimeFields time={propose.time} now={now} testID={testID} />
     </FlowScreen>
   );
@@ -1073,6 +1094,7 @@ function BookingLinkStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.booking.link.title')}
+      dirty={false}
       onBack={onBack}
       {...(act === null ? {} : { primaryLabel: act.label, onPrimary: act.onPress })}
       busy={link.runner.busy}
@@ -1116,9 +1138,6 @@ function BookingLinkStep({
                 accessibilityLabel={tn('repair.booking.link.qr')}
                 testID={`${testID}.qr`}
               />
-              <Text style={[styles.linkText, styles.centred]}>
-                {tn('repair.booking.link.qrHint')}
-              </Text>
               <Text style={styles.url} selectable testID={`${testID}.url`}>
                 {bookingLinkShown(url)}
               </Text>
@@ -1223,15 +1242,14 @@ function HourGrid({
 
 /** On the board: how many customers wait for an answer or still come today; a press opens "Janji". */
 export function BookingsTodayStrip({
-  now,
+  today,
   onOpen,
   testID,
 }: {
-  readonly now: () => number;
+  readonly today: BookingsToday;
   readonly onOpen: () => void;
   readonly testID: string;
 }): React.JSX.Element | null {
-  const today = useBookingsToday(now);
   const count = bookingsCount(today);
   if (count === null) return null;
   const { requests, next } = today;
@@ -1249,10 +1267,12 @@ export function BookingsTodayStrip({
         <Text style={styles.stripText}>
           {requests > 0 || next === null
             ? tn('repair.booking.askedHint')
-            : tn(next.late ? 'repair.booking.lateToday' : 'repair.booking.nextToday', {
-                time: formatTime(next.at),
-                name: next.customerName,
-              })}
+            : next.closed
+              ? tn('repair.booking.closed')
+              : tn(next.late ? 'repair.booking.lateToday' : 'repair.booking.nextToday', {
+                  time: formatTime(next.at),
+                  name: next.customerName,
+                })}
         </Text>
       </View>
       <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
@@ -1308,7 +1328,6 @@ const styles = StyleSheet.create({
   hint: { ...type.body, color: color.textMuted, marginBottom: space.lg },
   qr: { alignItems: 'center', rowGap: space.sm },
   linkText: { ...type.body, color: color.textMuted, marginTop: space.xs },
-  centred: { textAlign: 'center' },
   url: { ...type.bodyBold, color: color.text, textAlign: 'center', alignSelf: 'stretch' },
   linkActions: {
     flexDirection: 'row',

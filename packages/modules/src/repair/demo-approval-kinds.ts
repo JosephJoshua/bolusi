@@ -4,23 +4,43 @@
  * servisan, Kas, sales and kasbon. Who may ask and decide, and what is asked, stay the real kind's.
  */
 import type { DemoDecision } from '../approvals/demo.js';
-import type { ApprovalSubject } from '../approvals/kinds.js';
+import type { ApprovalSubject, DecisionBlock } from '../approvals/kinds.js';
 import {
   CASH_ACCOUNT,
   isCashOut,
   MONEY_APPROVAL_KIND,
+  MONEY_PERMISSION,
   type CASH_OUT_REQUEST_KINDS,
 } from '../money/constants.js';
+import { voidBasis } from '../money/approval-kinds.js';
 import type { DemoMoneyLedger } from '../money/demo.js';
-import { clockCorrectionBasis } from '../pay/approval-kinds.js';
-import { correctableAt, type AttendanceKind } from '../pay/attendance.js';
+import { clocksBeside } from '../pay/approval-copy.js';
+import { clockBlocked, clockCorrectionBasis } from '../pay/approval-kinds.js';
+import type { AttendanceKind } from '../pay/attendance.js';
 import { PAY_APPROVAL_KIND } from '../pay/constants.js';
+import type { ShiftClock } from '../pay/shifts.js';
 import { SALES_APPROVAL_KIND, SALES_DOCUMENT_KIND } from '../sales/constants.js';
-import { replacedPayment } from './commands.js';
-import { REPAIR_APPROVAL_KIND } from './constants.js';
-import { discountsStanding, handoverBalance } from './demo-rules.js';
-import { finishedRepair, handoverSubjectOf } from './flows.js';
-import { readyToCollect, servisanOpen, stepAllowed } from './machine.js';
+import { ticketBlocked } from './approval-kinds.js';
+import { REPAIR_APPROVAL_KIND, type QuoteLineKind } from './constants.js';
+import { demoStep, discountsStanding, handoverBalance, judgeDiscountAsk } from './demo-rules.js';
+import {
+  downPaymentBasis,
+  downPaymentFix,
+  downPaymentFixRefusal,
+  downPaymentSubject,
+  fixAsAsked,
+  fixCounted,
+  paymentsAskedOf,
+} from './down-payment-fix.js';
+import {
+  cancelAnsweredSubject,
+  cancelStanding,
+  cancelSubjectOf,
+  discountSubjectOf,
+  finishedRepair,
+  handoverSubjectOf,
+} from './flows.js';
+import { readyToCollect, servisanOpen } from './machine.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import {
   cancelBase,
@@ -29,7 +49,7 @@ import {
   type CancelFees,
   type TicketDetailRow,
 } from './queries.js';
-import { freeHandoverNeedsOwner } from './rules.js';
+import { REPAIR_REFUSALS, freeHandoverNeedsOwner } from './rules.js';
 
 type Input = Readonly<Record<string, unknown>>;
 type Run = (name: string, input: Input) => unknown;
@@ -49,7 +69,7 @@ export interface DemoApprovalFacts {
     readonly rungUp: (saleId: string) => boolean;
     readonly standing: (
       saleId: string,
-    ) => { readonly total: number; readonly returned: number } | null;
+    ) => { readonly left: number; readonly returned: number } | null;
     readonly returnable: (input: Input) => number | null;
     readonly subject: (input: Input) => ApprovalSubject | null;
     readonly handoverBon: (
@@ -59,8 +79,10 @@ export interface DemoApprovalFacts {
   };
   /** What an employee owes on kasbon. */
   readonly kasbon: (userId: string) => number;
-  /** Clocks added for someone on the store day of `at`, coming in or going home. */
-  readonly clocksAdded: (userId: string, kind: AttendanceKind, at: number) => number;
+  /** When each clock was added for someone, coming in or going home. */
+  readonly clocksAdded: (userId: string, kind: AttendanceKind) => readonly number[];
+  /** Every clock someone made or had added. */
+  readonly clocksOf: (userId: string) => readonly ShiftClock[];
   /** The modules' own commands, which an approval runs. */
   readonly run: {
     readonly repair: Run;
@@ -87,6 +109,12 @@ export function demoApprovalKinds(
     (input: Input): T | null => {
       const ticket = facts.ticket(String(input['ticketId']));
       return ticket === undefined ? null : read(ticket, input);
+    };
+  const stepBlocked =
+    (check: (ticket: TicketDetailRow, input: Input) => void) =>
+    (input: Input): DecisionBlock | null => {
+      const ticket = facts.ticket(String(input['ticketId']));
+      return ticket === undefined ? null : ticketBlocked(() => check(ticket, input));
     };
   const ticketBasis = (t: TicketDetailRow): string =>
     [t.outcome, t.location, t.quoteTotal, t.quoteLines.length, t.customerId].join('|');
@@ -115,19 +143,29 @@ export function demoApprovalKinds(
     (money(id)?.entries ?? [])
       .filter((entry) => entry.kind === 'payment_received' && entry.voidedAt === null)
       .sort((a, b) => a.createdAt - b.createdAt);
-  const downPaymentTakenOff = (t: TicketDetailRow, input: Input): number | null => {
-    const live = livePayments(t.id);
-    if (live.length === 0) return null;
-    const amount = Number(input['amount']);
-    const account = (input['account'] as string | undefined) ?? live[0]?.account ?? CASH_ACCOUNT;
-    const replaced = amount > 0 ? replacedPayment(live, account) : undefined;
-    return facts.ledger().takenOff.byFix(t.id, {
-      voiding: live,
-      ...(replaced === undefined ? {} : { paying: { replaces: replaced.id, amount } }),
-    });
+  const fixOf = (input: Input) => ({
+    amount: Number(input['amount']),
+    account: input['account'] as string | undefined,
+  });
+  const downPaymentAsked = (t: TicketDetailRow, input: Input, basis: string) => {
+    const ids = new Set(paymentsAskedOf(basis));
+    const before = (money(t.id)?.entries ?? [])
+      .filter((entry) => ids.has(entry.id))
+      .sort((a, b) => a.createdAt - b.createdAt);
+    return ids.size === 0 || before.length !== ids.size
+      ? {}
+      : {
+          downPayment: downPaymentSubject(before, fixOf(input), (account) =>
+            account === CASH_ACCOUNT ? null : (facts.methodName(account) ?? null),
+          ),
+        };
   };
 
   const documentOf = (input: Input): Document => input['document'] as Document;
+  const documentSubject = (input: Input) => {
+    const label = money(documentOf(input).id)?.entries.find((e) => e.documentLabel !== null);
+    return label?.documentLabel == null ? null : { label: label.documentLabel, lines: [] };
+  };
   /** Any money moving on a document moves it; null with no money on it. */
   const documentBasis = ({ id }: Document): string | null => {
     const entries = money(id)?.entries;
@@ -160,7 +198,7 @@ export function demoApprovalKinds(
   const standing = (input: Input) => facts.sales().standing(String(input['saleId']));
   const leftOf = (input: Input): number | null => {
     const sale = standing(input);
-    return sale === null ? null : sale.total - sale.returned;
+    return sale === null ? null : sale.left;
   };
   const offSale = (input: Input, amount: number | null): number =>
     amount === null
@@ -178,13 +216,42 @@ export function demoApprovalKinds(
       amount: onTicket((_, input) => -Number(input['amount'])),
       counted: onTicket((t, input) => discountsStanding(t) - Number(input['amount'])),
       basis: onTicket(ticketBasis),
+      subject: onTicket(discountSubjectOf),
+      blocked: stepBlocked((t, input) =>
+        judgeDiscountAsk(
+          t,
+          {
+            kind: input['kind'] as QuoteLineKind,
+            description: String(input['description']),
+            amount: Number(input['amount']),
+          },
+          money(t.id),
+        ),
+      ),
       apply: (input, lineId) => run.repair('changeQuote', { ...input, lineId }),
     },
     [REPAIR_APPROVAL_KIND.cancel]: {
       amount: onTicket((t, input) => (servisanOpen(t) ? belowBase(t, input) : null)),
       counted: onTicket(dropWithDiscounts),
       basis: onTicket(ticketBasis),
-      open: onTicket((t) => stepAllowed('cancel', t)),
+      subject: (input, may, request) => {
+        const t = facts.ticket(String(input['ticketId']));
+        if (t === undefined) return null;
+        const { status, decidedAt } = request;
+        if (status !== 'waiting') {
+          const since = t.events
+            .filter((event) => decidedAt !== null && event.at >= decidedAt)
+            .map((event) => ({ kind: event.kind, detail: event.detail }));
+          return cancelAnsweredSubject(
+            t.ticketNumber,
+            status === 'approved' ? cancelStanding(since) : null,
+          );
+        }
+        if (!servisanOpen(t)) return null;
+        const paid = may(MONEY_PERMISSION.read) ? Math.max(0, -(money(t.id)?.balance ?? 0)) : null;
+        return cancelSubjectOf(t.ticketNumber, feeOf(t, input), paid);
+      },
+      blocked: stepBlocked((t) => demoStep('cancel', t)),
       apply: (input) => run.repair('cancelTicket', input),
     },
     [REPAIR_APPROVAL_KIND.cancelFee]: {
@@ -193,7 +260,7 @@ export function demoApprovalKinds(
       ),
       counted: onTicket(dropWithDiscounts),
       basis: onTicket(feeBasis),
-      open: onTicket((t) => stepAllowed('cancelFee', t)),
+      blocked: stepBlocked((t) => demoStep('cancelFee', t)),
       apply: (input) => run.repair('changeCancelFee', input),
     },
     [REPAIR_APPROVAL_KIND.cancelFeeCharged]: {
@@ -210,20 +277,22 @@ export function demoApprovalKinds(
         const moved = documentBasis({ kind: REPAIR_DOCUMENT_KIND, id: t.id });
         return moved === null ? null : `${feeBasis(t)}|${moved}`;
       }),
-      open: onTicket((t) => stepAllowed('cancelFee', t)),
+      blocked: stepBlocked((t) => demoStep('cancelFee', t)),
       apply: (input) => run.repair('changeCancelFee', input),
     },
     [REPAIR_APPROVAL_KIND.undoHandover]: {
       amount: onTicket(billed),
       basis: onTicket(ticketBasis),
-      open: onTicket((t) =>
-        stepAllowed('undoHandover', { ...t, at: facts.now(), claimed: facts.claimed(t.id) }),
+      blocked: stepBlocked((t) =>
+        demoStep('undoHandover', { ...t, at: facts.now(), claimed: facts.claimed(t.id) }),
       ),
       apply: (input) => run.repair('undoHandover', input),
     },
     [REPAIR_APPROVAL_KIND.payLater]: {
-      amount: onTicket((t) =>
-        readyToCollect(t) ? Math.max(0, handoverBalance(t, money(t.id), [])) : null,
+      amount: onTicket((t, input) =>
+        readyToCollect(t)
+          ? Math.max(0, handoverBalance(t, money(t.id), []) - Number(input['paidNow'] ?? 0))
+          : null,
       ),
       basis: onTicket(ticketBasis),
       subject: onTicket((t) =>
@@ -237,10 +306,33 @@ export function demoApprovalKinds(
       basis: onTicket(ticketBasis),
     },
     [REPAIR_APPROVAL_KIND.downPayment]: {
-      amount: onTicket(downPaymentTakenOff),
-      basis: onTicket((t) =>
-        [ticketBasis(t), ...livePayments(t.id).map((entry) => entry.id)].join('|'),
-      ),
+      amount: onTicket((t, input) => {
+        const live = livePayments(t.id);
+        return live.length === 0
+          ? null
+          : facts.ledger().takenOff.byFix(t.id, fixAsAsked(live, fixOf(input)));
+      }),
+      counted: onTicket((t, input) => {
+        const voids = fixCounted(downPaymentFix(livePayments(t.id), fixOf(input)));
+        return voids === null ? 0 : facts.ledger().takenOff.byFix(t.id, voids);
+      }),
+      basis: onTicket((t) => downPaymentBasis(ticketBasis(t), livePayments(t.id))),
+      subject: (input, may, request) => {
+        const t = facts.ticket(String(input['ticketId']));
+        if (t === undefined) return null;
+        const asked = may(MONEY_PERMISSION.read) ? downPaymentAsked(t, input, request.basis) : {};
+        return { label: t.ticketNumber, lines: [], ...asked };
+      },
+      blocked: onTicket((t, input) => {
+        const of = money(t.id);
+        const refused = downPaymentFixRefusal(downPaymentFix(livePayments(t.id), fixOf(input)), {
+          charged: of?.charged ?? 0,
+          refunded: (of?.entries ?? []).some((entry) => entry.kind === 'refund_paid'),
+        });
+        return refused === null
+          ? null
+          : { refusal: REPAIR_REFUSALS.refuse(refused), forGood: true };
+      }),
       apply: (input) => run.repair('correctDownPayment', input),
     },
     [MONEY_APPROVAL_KIND.voidPayment]: {
@@ -249,10 +341,12 @@ export function demoApprovalKinds(
         const entry = livePayment(input);
         return entry === null ? 0 : facts.ledger().takenOff.byVoid(entry);
       },
-      basis: (input) =>
-        livePayment(input) === null
-          ? null
-          : `${String(input['entryId'])}|${documentBasis(documentOf(input)) ?? ''}`,
+      basis: (input) => {
+        const entry = livePayment(input);
+        const { id } = documentOf(input);
+        return entry === null ? null : voidBasis(entry.id, entry.amount, money(id)?.balance ?? 0);
+      },
+      subject: documentSubject,
       apply: ({ entryId, reason }) => run.money('voidPayment', { entryId, reason }),
     },
     [MONEY_APPROVAL_KIND.refund]: {
@@ -272,6 +366,7 @@ export function demoApprovalKinds(
           ? null
           : documentBasis(documentOf(input));
       },
+      subject: documentSubject,
       apply: ({ document, account, amount, reason, reference }) =>
         run.money('refund', { document, account, amount, reason, reference }),
     },
@@ -280,6 +375,7 @@ export function demoApprovalKinds(
       counted: (input) =>
         facts.ledger().takenOff.by(documentOf(input), { reduced: Number(input['amount']) }),
       basis: (input) => documentBasis(documentOf(input)),
+      subject: documentSubject,
       apply: (input) => run.money('reduceCharge', input),
     },
     [MONEY_APPROVAL_KIND.cashOut]: {
@@ -327,9 +423,16 @@ export function demoApprovalKinds(
       amount: () => 0,
       basis: (input) => {
         const clock = clockOf(input);
-        return clockCorrectionBasis(clock, facts.clocksAdded(clock.userId, clock.kind, clock.at));
+        return clockCorrectionBasis(clock, facts.clocksAdded(clock.userId, clock.kind));
       },
-      open: (input) => correctableAt(clockOf(input).at, facts.now()),
+      subject: (input) => {
+        const clock = clockOf(input);
+        return { label: clocksBeside(facts.clocksOf(clock.userId), clock), lines: [] };
+      },
+      blocked: (input) => {
+        const clock = clockOf(input);
+        return clockBlocked(clock, facts.clocksOf(clock.userId), facts.now());
+      },
       apply: (input) => run.pay('correctClock', input),
     },
   };

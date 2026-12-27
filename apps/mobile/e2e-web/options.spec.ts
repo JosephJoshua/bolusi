@@ -51,8 +51,17 @@ test('a new product takes several colours, each with its own stock', async ({ pa
   await colours.getByText('Hitam').click();
   await colours.getByText('Bening').click();
   await expect(page.getByTestId('inventory.form.options').first()).toContainText('Bening');
-  await page.getByTestId('inventory.form.options').first().scrollIntoViewIfNeeded();
+  await page.getByTestId('inventory.form.autoName').first().scrollIntoViewIfNeeded();
   await shoot('new-product');
+  // The colour alone names no product: a phone or a typed name does, and each name is read first.
+  await tap(page, 'inventory.form.primary');
+  await expect(page.getByText('Tulis nama barang dulu.').first()).toBeVisible();
+  const names = page.getByTestId('inventory.form.newItems').first();
+  await tap(page, 'inventory.form.editName');
+  await page.getByTestId('inventory.form.name.field').first().fill('Case motif bunga');
+  await expect(names).toContainText('Case motif bunga Bening');
+  await names.scrollIntoViewIfNeeded();
+  await shoot('new-product-typed');
   await tap(page, 'inventory.form.primary');
   await expect(page.getByTestId('inventory.part.options').first()).toContainText('Bening');
   await shoot('new-product-saved');
@@ -104,7 +113,7 @@ test('a barcode another item already has is noted under the field, and the item 
   await page.getByTestId('inventory.form.name.field').first().fill('Baterai Redmi 9 KW');
   await page.getByTestId('inventory.form.barcode.field').first().fill('6941059648208');
   const note = page.getByTestId('inventory.form.barcodeUsed').first();
-  await expect(note).toContainText('Barcode ini juga digunakan Baterai');
+  await expect(note).toContainText('Barcode ini juga di Baterai');
   await note.scrollIntoViewIfNeeded();
   await shoot('barcode-used');
   await tap(page, 'inventory.form.primary');

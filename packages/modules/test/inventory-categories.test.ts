@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 
+import { categoryProblems } from '../src/inventory/category-form.js';
 import { losingValues, movedDetails } from '../src/inventory/item-bulk.js';
 import { itemDetails, type ItemDetailRow } from '../src/inventory/queries.js';
 import {
@@ -87,6 +88,22 @@ describe('names from a format', () => {
         { brand: 'Oppo', model: 'A57' },
       ]),
     ).toBe('Xiaomi Redmi Note 10/10S/Poco M5s/Oppo A57');
+  });
+
+  test('an empty field takes its separator along, a filled one keeps it', () => {
+    const fields: CategoryField[] = [
+      { id: 'hp', label: 'HP', kind: 'phones', options: [] },
+      { id: 'w', label: 'Warna', kind: 'one', options: [] },
+      { id: 'q', label: 'Kualitas', kind: 'one', options: [] },
+    ];
+    const name = (nameFormat: string, values: Record<string, string[]>, fits = A14) =>
+      formatItemName({ fields, nameFormat }, values, fits);
+    const phone = name('{HP}', {});
+    expect(name('LCD {HP} - {Warna}', {})).toBe(`LCD ${phone}`);
+    expect(name('LCD {HP} - {Warna} - {Kualitas}', { q: ['OEM'] })).toBe(`LCD ${phone} - OEM`);
+    expect(name('{Warna} - {HP}', {})).toBe(phone);
+    expect(name('LCD {HP} ({Warna})', {})).toBe(`LCD ${phone}`);
+    expect(name('LCD {HP} - {Warna}', { w: ['Hitam'] })).toBe(`LCD ${phone} - Hitam`);
   });
 
   test('a format may only name the fields the category has', () => {
@@ -384,4 +401,51 @@ describe('moving ticked items to another category', () => {
       name: 'Baterai Samsung Galaxy A14/A14 5G OEM',
     });
   });
+
+  test('a name is kept when the new category could not say as much', async () => {
+    const h = await harness(7122);
+    const lcd = await addCategory(h);
+    const other = await addCategory(h, {
+      name: 'Aksesoris',
+      isPart: false,
+      fields: [],
+      nameFormat: 'Aksesoris',
+    });
+    const itemId = await addItem(h, {
+      nameAuto: true,
+      categoryId: lcd,
+      values: { q: ['OEM'], x: ['+ frame'] },
+      fits: A14,
+    });
+    const before = await item(h, itemId);
+    const target = (await h.queryInventory('listCategories', {}, h.ownerId)).rows.find(
+      (row) => row['id'] === other,
+    ) as unknown as Parameters<typeof movedDetails>[1];
+    await h.runInventory(
+      'editItem',
+      { itemId, archived: false, ...movedDetails(before, target) },
+      h.storeOwnerId,
+    );
+    expect(await item(h, itemId)).toMatchObject({
+      categoryId: other,
+      nameAuto: false,
+      name: before.name,
+    });
+  });
+});
+
+test('a category’s name is told apart from the others, not from its own', () => {
+  const draft = {
+    name: ' lcd ',
+    isPart: true,
+    service: false,
+    fields: [],
+    nameFormat: 'LCD',
+    formatTouched: true,
+    formatLabels: {},
+  };
+  expect(categoryProblems(draft, new Set(['lcd'])).name).toBe(
+    'inventory.category.problem.nameTaken',
+  );
+  expect(categoryProblems(draft, new Set(['baterai'])).name).toBeNull();
 });

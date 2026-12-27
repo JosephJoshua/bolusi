@@ -1,7 +1,7 @@
 // User management (§5.4): LAST_ADMIN_PROTECTED (crown jewel), create validation, and the
 // pin-verifier door (§5.3 bounds + greatest-asOf merge). Auth is a control session (the acting
 // user is the session user) except where a device + X-Acting-User is needed.
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import {
   asDecider,
@@ -1071,4 +1071,101 @@ test('a store named twice on create or edit is refused as invalid, not a server 
     .where('userId', '=', staff)
     .execute();
   expect(stores).toStrictEqual([{ storeId: s1 }]);
+});
+
+test('where people work: only stores and people the asker may move, and never a peer owner', async () => {
+  const s = await twoStores();
+  const person = (name: string, storeIds: string[], roleKeys: string[]) =>
+    seedUser(h, { tenantId: s.tenantId, name, storeIds, roleKeys });
+  const here = await person('Ani', [s.storeA], ['cashier']);
+  const both = await person('Budi', [s.storeA, s.storeB], ['technician']);
+  const there = await person('Citra', [s.storeB], ['cashier']);
+  const peer = await person('Dodi', [s.storeA], ['store_owner']);
+  const gone = await person('Eka', [s.storeA], ['cashier']);
+  await h.idb.db
+    .updateTable('users')
+    .set({ status: 'deactivated' })
+    .where('id', '=', gone)
+    .execute();
+  const read = async (userId: string) => {
+    const res = await h.app.request('http://srv.test/v1/users/workplaces', {
+      headers: bearer(await seedControlSession(h, { tenantId: s.tenantId, userId })),
+    });
+    if (res.status !== 200) return res.status;
+    const body = (await res.json()) as {
+      stores: { id: string }[];
+      people: { userId: string; storeIds: string[] }[];
+    };
+    return {
+      stores: body.stores.map((store) => store.id).sort(),
+      people: body.people.map((one) => one.userId),
+      both: body.people.find((one) => one.userId === both)?.storeIds.sort(),
+    };
+  };
+
+  // Budi also works at a store that is not this owner's, so he is not theirs to move.
+  expect(await read(s.storeOwner)).toEqual({ stores: [s.storeA], people: [here], both: undefined });
+  expect(await read(s.ownerUserId)).toEqual({
+    stores: [s.storeA, s.storeB].sort(),
+    people: [here, both, there, peer, s.storeOwner],
+    both: [s.storeA, s.storeB].sort(),
+  });
+  expect(await read(here)).toBe(403);
+});
+
+test('a store owner cannot move their staff into a store that is not theirs, nor take from it', async () => {
+  const s = await twoStores();
+  const person = (name: string, storeId: string) =>
+    seedUser(h, { tenantId: s.tenantId, name, storeIds: [storeId], roleKeys: ['cashier'] });
+  const here = await person('Ani', s.storeA);
+  const there = await person('Citra', s.storeB);
+  const token = await seedControlSession(h, { tenantId: s.tenantId, userId: s.storeOwner });
+  for (const userId of [here, there]) {
+    const res = await h.app.request(`http://srv.test/v1/users/${userId}`, {
+      method: 'PATCH',
+      headers: bearer(token),
+      body: JSON.stringify({ storeIds: [s.storeA, s.storeB] }),
+    });
+    expect(res.status).toBe(403);
+  }
+});
+
+test('two changes of someone’s stores at once: the second starts from what the first left', async () => {
+  const s = await twoStores();
+  const token = await seedControlSession(h, { tenantId: s.tenantId, userId: s.ownerUserId });
+  const userId = await seedUser(h, {
+    tenantId: s.tenantId,
+    name: 'Ani',
+    storeIds: [s.storeA, s.storeB],
+    roleKeys: ['cashier'],
+  });
+  const patch = (storeIds: string[]) =>
+    h.app.request(`http://srv.test/v1/users/${userId}`, {
+      method: 'PATCH',
+      headers: bearer(token),
+      body: JSON.stringify({ storeIds }),
+    });
+
+  // The quota is asked once a change has read where they work. Each change waits there for the
+  // other, which cannot come while the person is held by the first.
+  let arrived = 0;
+  let meet = (): void => undefined;
+  const met = new Promise<void>((resolve) => (meet = resolve));
+  const hit = h.rateStore.hit.bind(h.rateStore);
+  vi.spyOn(h.rateStore, 'hit').mockImplementation(async (key, ...rest) => {
+    if (key.startsWith('users:')) {
+      arrived += 1;
+      if (arrived === 2) meet();
+      await Promise.race([met, new Promise((resolve) => setTimeout(resolve, 500))]);
+    }
+    return hit(key, ...rest);
+  });
+  const answers = await Promise.all([patch([s.storeA]), patch([s.storeB])]);
+  expect(answers.map((res) => res.status)).toEqual([200, 200]);
+
+  const read = (table: 'userStores' | 'userRoles') =>
+    h.idb.db.selectFrom(table).select('storeId').where('userId', '=', userId).execute();
+  const stores = await read('userStores');
+  expect(stores).toHaveLength(1);
+  expect(await read('userRoles')).toEqual(stores);
 });

@@ -127,7 +127,7 @@ describe('a LYING server cannot corrupt local state', () => {
     const row = await readStatus(h.db, 'adv-3');
     expect(row.uploadStatus).not.toBe('uploaded');
     expect(row.uploadStatus).toBe('failed');
-    expect(row.lastErrorCode).toBe('LOCAL_CORRUPT');
+    expect(row.lastErrorCode).toBe('MEDIA_NOT_FOUND');
     expect(row.uploadedAt).toBeNull(); // the prune clock never started
   });
 

@@ -15,9 +15,35 @@ import {
   MONEY_PERMISSION,
   SYSTEM_ACCOUNT,
 } from './constants.js';
+import { loanDue, type LoanDue } from './loan-due.js';
 import type { MoneyDatabase } from './schema.js';
 
-export const recordBookEntryInput = z.object({ entry: bookRecordedPayload }).strict();
+/** A new loan may come with its monthly instalment. */
+export const recordBookEntryInput = z
+  .object({ entry: bookRecordedPayload, due: loanDue.nullish() })
+  .strict()
+  .refine((input) => input.due == null || input.entry.kind === 'loan_received', {
+    path: ['due'],
+    message: 'only a loan has instalments',
+  });
+
+const dueOp = (ctx: CommandContext, loanId: string, due: LoanDue | null) =>
+  ctx.op({
+    type: MONEY_OP.loanDueSet,
+    entityType: MONEY_OWNER_ENTRY_ENTITY,
+    entityId: loanId,
+    payload: { due },
+  });
+
+export const setLoanDueInput = z.object({ loanId: zUuid, due: loanDue.nullable() }).strict();
+
+/** Sets a loan's monthly instalment, or takes it off. */
+export function setLoanDueHandler(
+  input: z.output<typeof setLoanDueInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return { ops: [dueOp(ctx, input.loanId, input.due)], result: null };
+}
 
 /** Records one guided entry; its id comes back, so a form can show it. */
 export function recordBookEntryHandler(
@@ -33,6 +59,7 @@ export function recordBookEntryHandler(
         entityId: id,
         payload: input.entry as unknown as Record<string, unknown>,
       }),
+      ...(input.due == null ? [] : [dueOp(ctx, id, input.due)]),
     ],
     result: { id },
   };
@@ -72,9 +99,16 @@ export interface BookEntryRow {
   readonly interest: number;
   readonly lifeMonths: number | null;
   readonly loanId: string | null;
+  /** A tax payment's month, `2026-12`. */
+  readonly taxMonth: string | null;
   /** A loan's: what is still owed on it. Null for every other entry. */
   readonly owed: number | null;
+  /** A loan's monthly instalment, and the store day it is asked for from. */
+  readonly due: LoanDue | null;
+  readonly dueFrom: string | null;
+  /** The day it counts from; `recordedAt` when it was written down, if that was later (late.ts). */
   readonly createdAt: number;
+  readonly recordedAt: number | null;
   readonly createdBy: string;
   readonly voidedAt: number | null;
   readonly voidReason: string | null;
@@ -124,8 +158,15 @@ export const bookEntriesQuery = {
         interest: Number(row.interest ?? 0),
         lifeMonths: row.lifeMonths === null ? null : Number(row.lifeMonths),
         loanId: row.loanId,
+        taxMonth: row.taxMonth,
         owed: row.kind === 'loan_received' ? (owedOf.get(row.id) ?? 0) : null,
+        due:
+          row.dueDay === null
+            ? null
+            : { day: Number(row.dueDay), installment: Number(row.installment) },
+        dueFrom: row.dueFrom,
         createdAt: Number(row.createdAt),
+        recordedAt: row.recordedAt === null ? null : Number(row.recordedAt),
         createdBy: row.createdBy,
         voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
         voidReason: row.voidReason,

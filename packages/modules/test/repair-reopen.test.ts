@@ -166,7 +166,7 @@ describe('Buka lagi: an owner takes a cancel back', () => {
     await cancel(h, working, 0);
     const again = await ticketOf(h, working);
     expect(reopenTarget(again)).toBe('waiting_for_parts');
-    expect(reopenExplain(again)).toBe('Status servisan menjadi Tunggu sparepart.');
+    expect(reopenExplain(again)).toBe('Kembalikan status servisan ke Tunggu sparepart.');
     await h.run(
       'reopenCancelled',
       { ticketId: working, reason: 'Pelanggan jadi servis' },

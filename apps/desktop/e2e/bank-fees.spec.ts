@@ -1,4 +1,4 @@
-// "Potongan bank" on the PC: an owner sets what the bank keeps of a QRIS and of a card machine in Metode
+// "Biaya bank" on the PC: an owner sets what the bank keeps of a QRIS and of a card machine in Metode
 // pembayaran, once. Checked against the layout rules at the counter sizes. Screenshots go to
 // e2e/artifacts/bank-fees/.
 import { mkdtempSync } from 'node:fs';
@@ -77,7 +77,7 @@ for (const [width, height] of [
     await navButton(page, 'Pengaturan').first().click();
     await page.getByRole('button', { name: 'Metode pembayaran' }).click();
     const list = page.getByTestId('money.desk.methods.list');
-    await expect(list).toContainText('Potongan 0,7%');
+    await expect(list).toContainText('Biaya bank 0,7%');
     await check(`methods-${size}`);
     await list.getByText('QRIS BCA').click();
     const fee = page.getByTestId('money.desk.methodForm.fee');
@@ -87,17 +87,33 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.methodForm.fee.percent').fill('0,65');
     await fee.getByText('Berlaku sejak').scrollIntoViewIfNeeded();
     await check(`qris-own-${size}`);
-    await page.getByTestId('money.desk.methodForm.qris.disconnect').scrollIntoViewIfNeeded();
+    // Xendit is only offered: its key is asked for once someone wants it.
+    await page.getByTestId('money.desk.methodForm.qris.offer').scrollIntoViewIfNeeded();
     await check(`qris-own-end-${size}`);
+    await page.getByTestId('money.desk.methodForm.qris.offer').click();
+    await page.getByTestId('money.desk.methodForm.qris.key').scrollIntoViewIfNeeded();
+    await check(`qris-xendit-key-${size}`);
     await fee.getByText('Usaha mikro').click();
     await page.getByTestId('money.desk.methodForm.submit').click();
-    await expect(list).toContainText('Potongan 0,3%');
+    await expect(list).toContainText('Biaya bank 0,3%');
     await list.getByText('EDC Mandiri').click();
     await page.getByTestId('money.desk.methodForm.fee.percent').fill('1,5');
     await fee.scrollIntoViewIfNeeded();
     await check(`edc-typed-${size}`);
     await page.getByTestId('money.desk.methodForm.submit').click();
-    await expect(list).toContainText('Potongan 1,5%');
+    // A transfer keeps the bank account customers pay into, all three parts or none.
+    await list.getByText('Transfer BRI').click();
+    const bank = 'money.desk.methodForm.bank';
+    await page.getByTestId(`${bank}.holder`).fill('');
+    await page.getByTestId('money.desk.methodForm.submit').click();
+    await expect(page.getByText('Isi nama pemilik rekening.')).toBeVisible();
+    await page.getByTestId(bank).scrollIntoViewIfNeeded();
+    await check(`transfer-bank-${size}`);
+    await page.getByTestId(`${bank}.holder`).fill('Bolusi Cell Sorong');
+    await page.getByTestId('money.desk.methodForm.submit').click();
+    await expect(list).toContainText('a.n. Bolusi Cell Sorong');
+    await check(`transfer-saved-${size}`);
+    await expect(list).toContainText('Biaya bank 1,5%');
     await check(`methods-saved-${size}`);
   });
 }

@@ -205,6 +205,14 @@ const missing = async (w: World, outcome: string | null = 'missing'): Promise<st
   if (outcome !== null) await w.money('owner').run('checkPayment', { entryId, outcome });
   return entryId;
 };
+/** 50.000 the counter took out for the owner, who says it never came. */
+const handed = async (w: World): Promise<string> => {
+  const { entryId } = await w
+    .money('counter')
+    .run('moveCash', { kind: 'withdrawal', amount: 50_000, reason: 'Untuk pemilik' });
+  await w.money('owner').run('checkPayment', { entryId, outcome: 'missing' });
+  return entryId;
+};
 const asKasbon = async (
   w: World,
   depositId: string,
@@ -262,6 +270,7 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'two kasbon by a manager, above the limit together': (w) => twice(() => give(w, {}, 'manager')),
   'a kasbon by the counter': (w) => give(w, {}, 'counter'),
   'a kasbon for themselves': (w) => give(w, { userId: w.userOf('manager') }, 'manager'),
+  'a kasbon for an owner': (w) => give(w, { userId: w.userOf('owner') }, 'manager'),
   'a kasbon for someone who does not work here': (w) => give(w, { userId: NOBODY }),
   'a kasbon with an installment above it': (w) => give(w, { installment: 700_000 }),
   'a kasbon of more than the drawer holds': (w) => give(w, { amount: 90_000_000 }),
@@ -568,6 +577,19 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await w.pay('owner').run('voidAdvance', { id: advanceId, ...REASON });
     return asKasbon(w, depositId);
   },
+  'cash an owner never got made a kasbon': async (w) => {
+    const before = await kasbonOf(w, 'counter');
+    await asKasbon(w, await handed(w), { account: 'owner_draw' });
+    return new Told((await kasbonOf(w, 'counter')) - before);
+  },
+  'cash an owner never got made a kasbon from the drawer': async (w) =>
+    asKasbon(w, await handed(w), { account: 'cash' }),
+  'cash an owner never got made a kasbon again once cancelled': async (w) => {
+    const depositId = await handed(w);
+    const { advanceId } = await asKasbon(w, depositId, { account: 'owner_draw' });
+    await w.pay('owner').run('voidAdvance', { id: advanceId, ...REASON });
+    return asKasbon(w, depositId, { account: 'owner_draw' });
+  },
 
   // ── days off and forgotten clocks ──
   'a schedule set by a manager': (w) => schedule(w, {}, 'manager'),
@@ -578,6 +600,11 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'a clock added by the counter': (w) => addClock(w, {}, 'counter'),
   'their own clock added by a manager': (w) =>
     addClock(w, { userId: w.userOf('manager') }, 'manager'),
+  'a clock added twice': (w) => twice(() => addClock(w)),
+  'a clock out added before the clock in': async (w) => {
+    await clock(w, 'in');
+    return addClock(w, { at: w.now() - 3 * 60_000 });
+  },
   'a clock added ahead of time': (w) => addClock(w, { at: w.now() + 3_600_000 }),
   'a clock added after too long': (w) => addClock(w, { at: w.now() - 63 * 86_400_000 }),
   'a clock added for someone who does not work here': (w) => addClock(w, { userId: NOBODY }),
@@ -594,6 +621,7 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'their own leave recorded by a manager': (w) =>
     leave(w, { userId: w.userOf('manager') }, 'manager'),
   'leave of someone who does not work here': (w) => leave(w, { userId: NOBODY }),
+  'leave recorded over leave': (w) => twice(() => leave(w)),
   'leave cancelled twice': async (w) => {
     const { leaveId } = await leave(w);
     return twice(() => w.pay('owner').run('voidLeave', { id: leaveId }));
@@ -605,6 +633,29 @@ test.each(Object.entries(STEPS))('%s', async (name, step) => {
   const { store } = await realStore(Object.keys(STEPS).indexOf(name) + 1);
   const real = await ending(await staffed(store), step, read);
   expect(await ending(await staffed(await madeUpStore(true)), step, read)).toBe(real);
+});
+
+test('back after midnight, once home the evening before, is that same day in both stores', async () => {
+  const night = storeTime(2024, 9, 12, 0, 11);
+  const { store, harness } = await realStore(1);
+  const until = (at: number) => harness.advance(at - harness.now());
+  const real = await staffed(store);
+  until(storeTime(2024, 9, 11, 8, 4));
+  await clock(real, 'in');
+  until(storeTime(2024, 9, 11, 17, 20));
+  await clock(real, 'out');
+  until(night);
+  await clock(real, 'in');
+  // The made-up store stamps its clock in a minute on.
+  until(night + 120_000);
+  const madeUp = await staffed(await madeUpStore(true, night));
+  await clock(madeUp, 'in');
+  const day = async (w: World, at: number) =>
+    (await w.pay('owner').query('attendanceToday', { at })).rows[0].clocks
+      .filter((row: Fields) => row['userId'] === w.worker)
+      .map((row: Fields) => row['kind']);
+  expect(await day(real, night + 120_000)).toEqual(['in', 'out', 'in']);
+  expect(await day(madeUp, night + 120_000)).toEqual(['in', 'out', 'in']);
 });
 
 test('every command of Gaji is done in both stores', () => {

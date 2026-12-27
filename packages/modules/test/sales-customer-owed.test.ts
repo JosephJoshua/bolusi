@@ -1,14 +1,28 @@
+import { registerMoneyCatalog } from '../src/money/i18n.js';
+import moneyEn from '../src/money/i18n/en.json' with { type: 'json' };
+import moneyId from '../src/money/i18n/id.json' with { type: 'json' };
 import { initI18n, keepCodeWhole } from '@bolusi/i18n';
 import { beforeAll, describe, expect, test } from 'vitest';
 
-import { customerBill, owedLine, type CustomerDebt } from '../src/sales/customer-owed.js';
+import { MONEY_PERMISSION } from '../src/money/constants.js';
+import enMoneyCatalog from '../src/money/i18n/en.json' with { type: 'json' };
+import idMoneyCatalog from '../src/money/i18n/id.json' with { type: 'json' };
+import {
+  customerBill,
+  owedBackLine,
+  owedLine,
+  theirDebts,
+  type CustomerDebt,
+} from '../src/sales/customer-owed.js';
 import { registerSalesCatalog } from '../src/sales/i18n.js';
 import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
+  registerMoneyCatalog({ id: moneyId, en: moneyEn });
   registerSalesCatalog({ id: idCatalog, en: enCatalog });
+  registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
 });
 
 const DAY = 86_400_000;
@@ -21,16 +35,37 @@ function debt(over: Partial<CustomerDebt>): CustomerDebt {
     documentLabel: 'J-K7Q-0042',
     balance: 50_000,
     since: NOW - 3 * DAY,
+    awaiting: null,
     customer: 'Yakobus Mandowen',
     dueOn: null,
+    bon: true,
     ...over,
   };
 }
 
-/** A category's days, for a customer with or without a bon limit. */
-const terms = (bonDays: number, bonLimit = 0) => ({ bonDays, bonLimit });
+const terms = (bonDays: number) => ({ bonDays });
 
 describe('a customer debt as their page lists it', () => {
+  test('a bon from before Bolusi that fell due before a sale is paid first, though entered later', () => {
+    const sale = debt({ documentId: 'sale', since: NOW - 3 * DAY });
+    const opening = {
+      ...sale,
+      documentKind: 'sales.opening_bon',
+      documentId: 'opening',
+      since: NOW - DAY,
+    };
+    const listed = theirDebts(
+      [sale, opening].map((row) => ({ ...row, customer: null })),
+      [
+        { documentKind: sale.documentKind, documentId: 'sale', dueOn: null },
+        { documentKind: opening.documentKind, documentId: 'opening', dueOn: NOW - 9 * DAY },
+      ],
+      new Set(),
+      'Yakobus Mandowen',
+    );
+    expect(listed.map((row) => row.documentId)).toEqual(['opening', 'sale']);
+  });
+
   test('a sale on bon falls due by the category days and opens its sale', () => {
     const line = owedLine(debt({}), terms(14), NOW);
     expect(line).toMatchObject({
@@ -55,11 +90,19 @@ describe('a customer debt as their page lists it', () => {
     });
   });
 
-  test('a servisan falls due like any bon once the customer has a bon limit', () => {
+  test('a servisan on bon falls due like any bon', () => {
     const repair = debt({ documentKind: 'repair.ticket', documentLabel: 'K7Q-0010' });
-    expect(owedLine(repair, terms(2, 500_000), NOW).overdue).toBe(true);
-    // Without one it is an owner's one-off word, with no day to pay by.
-    expect(owedLine(repair, terms(2), NOW).overdue).toBe(false);
+    expect(owedLine(repair, terms(2), NOW).overdue).toBe(true);
+    // An owner's one-off word has no day to pay by.
+    expect(owedLine({ ...repair, bon: false }, terms(2), NOW).overdue).toBe(false);
+  });
+
+  test('a bon is on time all of the day it falls due, at the store', () => {
+    // Noon at the store (WIT, UTC+9), taken three days ago for three days.
+    expect(owedLine(debt({}), terms(3), NOW).overdue).toBe(false);
+    const midnight = Date.UTC(2026, 11, 16, 15);
+    expect(owedLine(debt({}), terms(3), midnight - 2).overdue).toBe(false);
+    expect(owedLine(debt({}), terms(3), midnight).overdue).toBe(true);
   });
 
   test('Titipan spent past what was in it is owed with no due date', () => {
@@ -86,6 +129,7 @@ describe('a customer debt as their page lists it', () => {
       ],
       terms(14),
       null,
+      [{ bank: 'BCA', number: '1234567890', holder: 'Bolusi Cell' }],
     );
     const lines = bill!.text.split('\n');
     expect(lines[1]).toMatch(/^- Bon J-K7Q-0042: Rp 50\.000, jatuh tempo /);
@@ -93,5 +137,39 @@ describe('a customer debt as their page lists it', () => {
     expect(lines[2]).toMatch(/^- Bon sebelum Bolusi: Rp 50\.000, jatuh tempo 17\/12\/2026$/);
     expect(lines[3]).toBe('- Kekurangan titipan: Rp 50.000');
     expect(lines[4]).toBe('Total: Rp 150.000');
+    expect(lines[5]).toBe('Transfer ke BCA\u00a01234567890 a.n.\u00a0Bolusi Cell');
+  });
+});
+
+describe('money the store owes a customer back', () => {
+  const credit = debt({
+    documentKind: 'repair.ticket',
+    documentLabel: 'K7Q-0010',
+    balance: -150_000,
+  });
+  const may =
+    (...held: string[]) =>
+    (id: string) =>
+      held.includes(id);
+
+  test('opens giving it back in Kas for who may, and only the board for who may not', () => {
+    const line = owedBackLine(credit, may(MONEY_PERMISSION.receive));
+    expect(line).toMatchObject({
+      label: `Servisan ${keepCodeWhole('K7Q-0010')}`,
+      amount: 150_000,
+      note: null,
+      inKas: { kind: 'refund', target: { document: { id: 'd', label: 'K7Q-0010' } } },
+    });
+    expect(owedBackLine(credit, may()).inKas).toBeNull();
+  });
+
+  test('waits for an owner while its payment may be recorded twice', () => {
+    const twice = { ...credit, awaiting: 'paidTwice' as const };
+    const line = owedBackLine(twice, may(MONEY_PERMISSION.receive));
+    expect(line.note).toContain('dua kali');
+    expect(line.inKas).toBeNull();
+    expect(
+      owedBackLine(twice, may(MONEY_PERMISSION.receive, MONEY_PERMISSION.refund)).inKas,
+    ).not.toBeNull();
   });
 });

@@ -257,6 +257,10 @@ export interface SalesReturnsTable {
   returnedAt: number;
   /** "Tukar barang": the sale of the goods taken instead, which their value paid; else null. */
   exchangeSaleId: string | null;
+  /** JSON of its pieces swapped for the same product (`zKeptPieces`), whose paket stays; else null. */
+  kept: string | null;
+  /** JSON of the paket saving the new sale takes off itself (`zSwapSaving`); else null. */
+  swapSaving: string | null;
 }
 
 /** One item of a return: how many came back and whether they went to Rusak. */
@@ -290,6 +294,17 @@ export interface SalesWarrantiesTable {
  * "Pembulatan tunai": the step one store rounds a sale paid all in cash to, every setting keyed by
  * its op, so a sale reads the step in force when it was made. None yet: the default step.
  */
+/** Each answer to whether the store had debts from before Bolusi; the latest one stands. */
+export interface SalesOpeningAnswersTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** 1: there were none. 0: that answer was taken back. */
+  none: number;
+  answeredBy: string;
+  answeredAt: number;
+}
+
 export interface SalesCashRoundingTable {
   id: string;
   tenantId: string;
@@ -445,6 +460,15 @@ export interface SalesQuoteLinesTable {
   unitPrice: number;
 }
 
+/** A payment left on a quote as its DP; the money is on the customer's deposit (`moneyEntries`). */
+export interface SalesQuoteDownPaymentsTable {
+  /** The payment in the money ledger. */
+  entryId: string;
+  tenantId: string;
+  storeId: string;
+  quoteId: string;
+}
+
 export interface SalesDatabase {
   salesPriceCategories: SalesPriceCategoriesTable;
   salesCustomerCategories: SalesCustomerCategoriesTable;
@@ -467,12 +491,14 @@ export interface SalesDatabase {
   salesPaketVersions: SalesPaketVersionsTable;
   salesSalePakets: SalesSalePaketsTable;
   salesOpeningBons: SalesOpeningBonsTable;
+  salesOpeningAnswers: SalesOpeningAnswersTable;
   salesQuotes: SalesQuotesTable;
   salesOrderLinks: SalesOrderLinksTable;
   salesCustomerKtps: SalesCustomerKtpsTable;
   salesCustomerKtpMarks: SalesCustomerKtpMarksTable;
   salesEmptiedCarts: SalesEmptiedCartsTable;
   salesQuoteLines: SalesQuoteLinesTable;
+  salesQuoteDownPayments: SalesQuoteDownPaymentsTable;
   /** Read only: a warranty is set per item category (inventory owns the list). */
   inventoryCategories: InventoryCategoriesTable;
   /** Read only: what is priced is the business's item list (inventory owns it). */

@@ -1,5 +1,6 @@
 // Tanya AI reading Chat (docs/ai.md, "What it can look up"): it finds what Chat itself lets the
 // person read and nothing else, and what it read is shown again only while that still holds.
+import { CHAT_LEVEL } from '@bolusi/schemas';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
@@ -87,6 +88,7 @@ const change = (userId: string, one: object) =>
       { tenantId: shop.tenantId, userId, deviceId: null },
       { cursor: 0, want: [], changes: [{ ...one, changeId: uuidv7(NOV30) } as never] },
       NOV30,
+      CHAT_LEVEL,
     ),
   );
 
@@ -98,9 +100,11 @@ const say = (userId: string, conversationId: string, body: string) =>
     body,
     media: [],
     card: null,
+    location: null,
     replyTo: null,
     mentions: [],
     announcement: false,
+    forwardOf: null,
     sentAt: NOV30,
   });
 
@@ -171,7 +175,9 @@ test('a search keeps to a person, a chat, days, and what was not read', async ()
   const mine = await find(shop.manager, { from_person: 'me', from: '2026-11-30' });
   expect(mine.rows.map((one) => one.from)).toEqual(['M (the person asking)']);
 
-  // What the manager wrote last was the last thing they read there.
+  for (const conversationId of [chats.sorong, chats.belanja, chats.pair]) {
+    await change(shop.manager, { type: 'read', conversationId, throughSeq: 1_000 });
+  }
   expect((await find(shop.manager, { unread: true, chat: 'sorong' })).found).toBe(0);
   await say(andi, chats.sorong, 'sudah sampai pak');
   expect(texts(await find(shop.manager, { unread: true }))).toEqual(['sudah sampai pak']);

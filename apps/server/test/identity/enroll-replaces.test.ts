@@ -371,3 +371,37 @@ test("the server's own signer cannot be replaced: 404, and it stays active", asy
   expect((await deviceRow(systemId))?.status).toBe('active');
   expect(await deviceRow(attempt.deviceId)).toBeUndefined();
 });
+
+test("the owners hear of another person's registration ending, not of one's own or one never used", async () => {
+  const { p, control, storeId } = await setup();
+  const manager = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Sam',
+    storeIds: [storeId],
+    roleKeys: ['store_owner'],
+  });
+  const managerControl = await seedControlSession(h, { tenantId: p.tenantId, userId: manager });
+  const blockedBy = new Map<string, string | null>();
+  h.hooks.register((ctx) => void blockedBy.set(ctx.deviceId, ctx.blockedBy));
+
+  const registered = async (token: string, used: boolean) => {
+    const body = enrollBody(storeId);
+    expect((await enroll(h, token, body, uuidv7(h.clock.now()))).status).toBe(201);
+    if (used) {
+      await h.idb.db
+        .updateTable('devices')
+        .set({ lastSeenAt: BigInt(h.clock.now()) })
+        .where('id', '=', body.deviceId)
+        .execute();
+    }
+    return body.deviceId;
+  };
+  const own = await registered(control, true);
+  const lost = await registered(managerControl, false);
+  const others = await registered(managerControl, true);
+  for (const replacesDeviceId of [own, lost, others]) {
+    const body = enrollBody(storeId, { replacesDeviceId });
+    expect((await enroll(h, control, body, uuidv7(h.clock.now()))).status).toBe(201);
+  }
+  expect([own, lost, others].map((id) => blockedBy.get(id))).toEqual([null, null, p.ownerUserId]);
+});

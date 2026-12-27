@@ -1,28 +1,27 @@
 // Putting what AI read off photos of a filled count sheet on the opname's parts (docs/ai.md). The
 // model only copies each row's printed number, its part name and the boxes; which part a row is, is
-// decided here: the part the sheet numbers so, checked against the printed name with the search's
-// fuzzy match, or, when the numbering has moved since printing, the part the name best fits. Nothing
+// decided here by the printed name, not the number alone: parts added, archived or renamed since the
+// sheet was printed move every number after them. A name written exactly is that part; one read a
+// little differently has to be plainly one part (core search/goods.ts) or a person says so. Nothing
 // is saved from it: the person checks the counts, and a row that cannot be trusted is left for them
 // to count again.
-import { compileQuery, MIN_SCORE, scoreDocument } from '@bolusi/core';
+import { goodsRanker, likeliestGoods } from '@bolusi/core';
 import type { ReadCountSheetRes } from '@bolusi/schemas';
 
 import type { CategoryRow } from '../queries.js';
 import type { OpnameSheetLine } from './queries.js';
 import { countBlocked, sheetGroups } from './view.js';
 
-/** A name that fits a part this well is that part even when the row number says another. */
-const SURE_NAME = 0.75;
-
 /**
  * Why a row read is not put on its part as it is:
  * - `unclear`: the model could not read a box clearly.
+ * - `name`: its name could not be read, or is not plainly the part it is put on.
  * - `repeated`: its row number was read twice on one photo, so which row it is, is a guess.
  * - `noPart`: neither its number nor its name is a part on this sheet.
  * - `twice`: two rows put different counts on one part.
  * - `blocked`: the part is waiting for someone else's recount.
  */
-export type SheetScanIssue = 'unclear' | 'repeated' | 'noPart' | 'twice' | 'blocked';
+export type SheetScanIssue = 'unclear' | 'name' | 'repeated' | 'noPart' | 'twice' | 'blocked';
 
 export interface SheetScanRow {
   /** `page.index`, both from 0. */
@@ -66,34 +65,31 @@ export function matchSheetScan(
   userId: string,
 ): SheetScan {
   const numbered = sheetGroups(lines, categories).flatMap((group) => group.lines);
-  const queries = new Map<string, ReturnType<typeof compileQuery>>();
-  const queryOf = (text: string) => {
-    if (!queries.has(text)) queries.set(text, compileQuery(text));
-    return queries.get(text) ?? null;
-  };
-  const fit = (printed: string, part: OpnameSheetLine): number => {
-    const a = queryOf(printed);
-    const b = queryOf(part.name);
-    return Math.max(
-      a === null ? 0 : scoreDocument(a, documentOf(part.name)),
-      b === null ? 0 : scoreDocument(b, documentOf(printed)),
-    );
-  };
+  const named = new Map<string, OpnameSheetLine[]>();
+  for (const line of numbered) {
+    const name = foldName(line.name);
+    named.set(name, [...(named.get(name) ?? []), line]);
+  }
+  const byId = new Map(numbered.map((line) => [line.itemId, line]));
+  const rank = goodsRanker(numbered.map((line) => ({ id: line.itemId, name: line.name })));
   const partFor = (
     row: number,
     printed: string,
-  ): { line: OpnameSheetLine; moved: boolean } | null => {
+  ): { line: OpnameSheetLine; moved: boolean; sure: boolean } | null => {
     const at = numbered[row - 1];
-    // A name the model could not copy leaves the number to decide.
-    if (at !== undefined && (printed.trim() === '' || fit(printed, at) >= MIN_SCORE)) {
-      return { line: at, moved: false };
-    }
-    let best: { line: OpnameSheetLine; score: number } | null = null;
-    for (const line of numbered) {
-      const score = fit(printed, line);
-      if (score >= SURE_NAME && (best === null || score > best.score)) best = { line, score };
-    }
-    return best === null ? null : { line: best.line, moved: true };
+    const on = (line: OpnameSheetLine, sure: boolean) => ({ line, moved: line !== at, sure });
+    // A name the model could not copy leaves only the number, which may have moved.
+    if (printed.trim() === '') return at === undefined ? null : on(at, false);
+    const same = named.get(foldName(printed)) ?? [];
+    if (at !== undefined && same.includes(at)) return on(at, true);
+    if (same.length > 0) return on(same[0]!, same.length === 1);
+    const ranked = rank(printed);
+    const best = likeliestGoods(ranked);
+    if (best === null) return null;
+    if (best.sure) return on(byId.get(best.id)!, true);
+    // Several may be it: the one the number says, when it is among them.
+    const numberFits = at !== undefined && ranked.some((one) => one.id === at.itemId);
+    return on(numberFits ? at : byId.get(best.id)!, false);
   };
 
   const otherSheets: number[] = [];
@@ -113,9 +109,11 @@ export function matchSheetScan(
           ? 'noPart'
           : countBlocked(part.line, userId)
             ? 'blocked'
-            : line.sure
-              ? null
-              : 'unclear';
+            : !part.sure
+              ? 'name'
+              : line.sure
+                ? null
+                : 'unclear';
       read.push({
         key: `${p}.${index}`,
         page: p,
@@ -136,20 +134,23 @@ export function matchSheetScan(
     });
   });
 
-  // One part on two rows: the same counts are one page taken twice and kept once; different counts
-  // are a question for the person.
+  // One part on two rows read surely with the same counts is one page taken twice, kept once. Any
+  // other second row is a question for the person: a guessed one may be another part's, so it stays
+  // in view beside the sure one, and different counts mark them both.
   const byPart = new Map<string, SheetScanRow[]>();
+  const dropped = new Set<string>();
   for (const row of read) {
     if (row.itemId === null || row.issue === 'repeated') continue;
-    byPart.set(row.itemId, [...(byPart.get(row.itemId) ?? []), row]);
+    const had = byPart.get(row.itemId) ?? [];
+    const again =
+      row.issue === null && had.some((one) => one.issue === null && sameCounts(one, row));
+    if (again) dropped.add(row.key);
+    else byPart.set(row.itemId, [...had, row]);
   }
-  const dropped = new Set<string>();
   const twice = new Set<string>();
   for (const rows of byPart.values()) {
-    if (rows.length < 2) continue;
-    const same = rows.every((r) => r.count === rows[0]!.count && r.damaged === rows[0]!.damaged);
-    if (same) for (const r of rows.slice(1)) dropped.add(r.key);
-    else for (const r of rows) twice.add(r.key);
+    if (rows.every((row) => sameCounts(row, rows[0]!))) continue;
+    for (const row of rows) twice.add(row.key);
   }
   return {
     rows: read
@@ -159,8 +160,12 @@ export function matchSheetScan(
   };
 }
 
-function documentOf(text: string) {
-  return { id: '', text: [text], rank: 0 };
+const sameCounts = (a: SheetScanEdit, b: SheetScanEdit): boolean =>
+  a.count === b.count && a.damaged === b.damaged;
+
+/** A part name as printed, however the model spaced or cased it. */
+function foldName(text: string): string {
+  return text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 /** An opname number as printed, however the model spaced or cased it. */
@@ -175,32 +180,69 @@ export interface SheetScanEdit {
   readonly damaged: number | null;
 }
 
+/** The counts a save sends, and what it does with each row. */
+export interface SheetScanSave {
+  readonly counts: readonly {
+    readonly itemId: string;
+    readonly counted: number;
+    readonly rusak: boolean;
+  }[];
+  /** The rows whose counts are sent, by key. */
+  readonly saved: ReadonlySet<string>;
+  /** The rows held back because another row says other counts of their part, by key. */
+  readonly differ: ReadonlySet<string>;
+}
+
 /**
- * The counts a save sends: each row on a part with a number, read clearly or typed by the person.
- * A row with an issue the person did not settle is left out and counted again.
+ * What a save sends: each row on a part with a number, read clearly or settled by the person. A row
+ * with an issue the person did not settle is not sent, to count again. Rows that say different
+ * counts of one part are none of them sent until all but one are left out (both boxes emptied); a
+ * guess nobody settled holds back only a row nobody settled either.
  */
 export function sheetScanCounts(
   scan: SheetScan,
   edits: ReadonlyMap<string, SheetScanEdit>,
-): { readonly itemId: string; readonly counted: number; readonly rusak: boolean }[] {
-  const counts: { itemId: string; counted: number; rusak: boolean }[] = [];
-  const seen = new Set<string>();
-  for (const row of scan.rows) {
-    if (row.itemId === null || row.issue === 'blocked' || row.issue === 'repeated') continue;
+): SheetScanSave {
+  const rows = scan.rows.flatMap((row) => {
+    if (row.itemId === null || row.issue === 'blocked' || row.issue === 'repeated') return [];
     const edit = edits.get(row.key);
-    if (row.issue !== null && edit === undefined) continue;
-    const count = edit === undefined ? row.count : edit.count;
-    const damaged = edit === undefined ? row.damaged : edit.damaged;
-    if (count !== null && !seen.has(`${row.itemId}:false`)) {
-      seen.add(`${row.itemId}:false`);
-      counts.push({ itemId: row.itemId, counted: count, rusak: false });
+    // Both boxes emptied by the person: this row is left out.
+    if (edit !== undefined && edit.count === null && edit.damaged === null) return [];
+    const settled = edit !== undefined;
+    return [
+      {
+        key: row.key,
+        itemId: row.itemId,
+        count: settled ? edit.count : row.count,
+        damaged: settled ? edit.damaged : row.damaged,
+        settled,
+        stands: settled || row.issue === null || row.issue === 'twice',
+      },
+    ];
+  });
+  const counts: { itemId: string; counted: number; rusak: boolean }[] = [];
+  const saved = new Set<string>();
+  const differ = new Set<string>();
+  const sent = new Set<string>();
+  for (const row of rows) {
+    if (!row.stands) continue;
+    const rivals = rows.filter(
+      (one) => one.itemId === row.itemId && (one.stands || !row.settled) && !sameCounts(one, row),
+    );
+    if (rivals.length > 0) {
+      differ.add(row.key);
+      continue;
     }
-    if (damaged !== null && !seen.has(`${row.itemId}:true`)) {
-      seen.add(`${row.itemId}:true`);
-      counts.push({ itemId: row.itemId, counted: damaged, rusak: true });
+    if (row.count === null && row.damaged === null) continue;
+    saved.add(row.key);
+    if (sent.has(row.itemId)) continue;
+    sent.add(row.itemId);
+    if (row.count !== null) counts.push({ itemId: row.itemId, counted: row.count, rusak: false });
+    if (row.damaged !== null) {
+      counts.push({ itemId: row.itemId, counted: row.damaged, rusak: true });
     }
   }
-  return counts;
+  return { counts, saved, differ };
 }
 
 /**

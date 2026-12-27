@@ -1,16 +1,19 @@
 // Purchasing's commands on the phone and the PC: saving and placing an order, cancelling it,
 // receiving what came, pricing a delivered part, saving or voiding a supplier bill, saving a
 // supplier, and sending and settling a return. Paying a supplier lives in `pay.tsx`. The screens only lay the forms out.
-import { joinFactsWhole } from '@bolusi/i18n';
-import { useState } from 'react';
+import { formatMoney, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
+import { useRef, useState } from 'react';
 
-import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+import { refusedAtField, useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
+import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { useOddCostCheck, type OddCostCheck } from '../inventory/odd-cost-check.js';
 import { useInventoryRuntime } from '../inventory/runtime.js';
-import { billGap, billInput, dueOnOf, type BillDraft } from './bills/bill-form.js';
+import { billGap, billInput, dueOnOf, draftUnitCost, type BillDraft } from './bills/bill-form.js';
+import { linePieces } from './bills/landed.js';
 import type { BillDetailRow, BillRow } from './bills/queries.js';
 import { MAX_WARRANTY_DAYS } from './claims/claimable.js';
-import { PURCHASING_PERMISSION } from './constants.js';
+import { PURCHASING_PERMISSION, buysParts, opensBills, type ReturnOutcome } from './constants.js';
 import { tp, type PurchasingKey } from './i18n.js';
 import {
   draftOf,
@@ -22,8 +25,16 @@ import {
   receiveInput,
   type OrderDraft,
 } from './order-form.js';
-import type { OrderDetailRow, ReceiptCostRow, ReceiptRow, SupplierRow } from './queries.js';
 import {
+  orderGoods,
+  type OrderDetailRow,
+  type OrderLineRow,
+  type ReceiptCostRow,
+  type ReceiptRow,
+  type SupplierRow,
+} from './queries.js';
+import {
+  OUTCOME_LABEL,
   returnInput,
   returnProblem,
   settleReturnInput,
@@ -32,8 +43,9 @@ import {
   type ReturnDraft,
   type SettleReturnDraft,
   type SettleReturnProblem,
+  returnOutcomes,
 } from './returns/return-form.js';
-import type { ReturnCreditRow, ReturnDetailRow } from './returns/queries.js';
+import type { ReturnCreditRow, ReturnDetailRow, ReturnSettlementRow } from './returns/queries.js';
 import { usePurchasingQuery, usePurchasingRuntime } from './runtime.js';
 
 /** Saves a new or changed order, placing it at once when `place`. */
@@ -111,6 +123,7 @@ export function useReceiveOrder(
 ): {
   readonly runner: ActionRunner;
   readonly save: (
+    goods: readonly Pick<OrderLineRow, 'itemId'>[],
     counts: Readonly<Record<string, number>>,
     note: string,
     prices: Readonly<Record<string, string>>,
@@ -121,11 +134,11 @@ export function useReceiveOrder(
   const runner = useActionRunner();
   return {
     runner,
-    save: (counts, note, prices, notaWords = []) => {
+    save: (goods, counts, note, prices, notaWords = []) => {
       void runner
         .run(() =>
           runtime.run('receiveOrder', {
-            ...receiveInput(order, counts, note, prices),
+            ...receiveInput(order.id, goods, counts, note, prices),
             notaWords: notaWords.map(({ itemId, text }) => ({ itemId, text })),
           }),
         )
@@ -139,14 +152,25 @@ export function useReceiveOrder(
 /** Fills in or fixes what a piece of one delivered part cost. */
 export function usePriceStock(
   line: ReceiptCostRow,
+  unitCost: number | null,
   onDone: () => void,
-): { readonly runner: ActionRunner; readonly save: (unitCost: number | null) => void } {
+): {
+  readonly runner: ActionRunner;
+  /** Whether the price stands far from the one before it. */
+  readonly odd: OddCostCheck;
+  readonly save: () => void;
+} {
   const inventory = useInventoryRuntime();
   const runner = useActionRunner();
+  const odd = useOddCostCheck(
+    [{ itemId: line.itemId, name: line.name, unitCost }],
+    line.movementId,
+  );
   return {
     runner,
-    save: (unitCost) => {
-      if (unitCost === null) return;
+    odd,
+    save: () => {
+      if (unitCost === null || !odd.passes()) return;
       void runner
         .run(() => inventory.run('priceStock', { movementId: line.movementId, unitCost }))
         .then((result) => {
@@ -164,8 +188,12 @@ export function useSaveBill(
   onDone: (billId: string) => void,
 ): {
   readonly runner: ActionRunner;
+  /** The bill that already has this nota's number, said under it; null while none was met. */
+  readonly notaTaken: { readonly text: string; readonly billId: string | null } | null;
   /** What still keeps the bill from being saved. */
   readonly gap: PurchasingKey | null;
+  /** Which prices stand far from the last ones. */
+  readonly odd: OddCostCheck;
   /** The day it is due by its terms. */
   readonly due: ReturnType<typeof dueOnOf>;
   readonly save: () => void;
@@ -173,13 +201,49 @@ export function useSaveBill(
   const runtime = usePurchasingRuntime();
   const runner = useActionRunner();
   const gap = billGap(draft, at);
+  const odd = useOddCostCheck(
+    draft.lines.map((line) => ({
+      itemId: line.itemId,
+      name: line.name,
+      unitCost: draftUnitCost(line),
+    })),
+  );
+  const refused = refusedAtField(runner, 'purchasing.refusal.notaUsed');
+  // The refusal was about the nota as typed then: another number or supplier is not refused yet.
+  const nota = `${draft.supplierId ?? ''}:${draft.supplierRef.trim()}`;
+  const [tried, setTried] = useState<string | null>(null);
+  const taken = refused.shown && tried === nota;
+  const holder = usePurchasingQuery(
+    async (rt) => {
+      if (!taken) return null;
+      const { rows } = await rt.query('listBills', {
+        filter: 'open',
+        supplierIds: draft.supplierId === null ? [] : [draft.supplierId],
+        text: draft.supplierRef.trim(),
+      });
+      const same = draft.supplierRef.trim().toLowerCase();
+      return rows.find((bill) => bill.supplierRef?.trim().toLowerCase() === same) ?? null;
+    },
+    `notaTaken:${String(taken)}:${nota}`,
+  );
+  const held = holder.status === 'ready' ? holder.data : null;
   return {
-    runner,
+    runner: refused.runner,
+    notaTaken: !taken
+      ? null
+      : held === null
+        ? { text: tp('purchasing.refusal.notaUsed'), billId: null }
+        : {
+            text: tp('purchasing.bill.notaTaken', { number: keepCodeWhole(held.billNumber) }),
+            billId: held.id,
+          },
     gap,
+    odd,
     due: dueOnOf(draft, at),
     save: () => {
-      if (gap !== null) return;
+      if (gap !== null || !odd.passes()) return;
       const input = billInput(draft, at);
+      setTried(nota);
       void runner
         .run(async () =>
           billId === undefined
@@ -250,6 +314,61 @@ export function useVoidSupplierCredit(
   };
 }
 
+/** Undoes a supplier's answer entered wrong, with why: its parts leave the store and are out again. */
+export function useUndoReturnAnswer(
+  row: ReturnDetailRow,
+  answer: ReturnSettlementRow,
+  onDone: () => void,
+): {
+  readonly runner: ActionRunner;
+  readonly reason: string;
+  readonly setReason: (reason: string) => void;
+  /** Which answer, on one line: "Diganti: 2 pcs". */
+  readonly title: string;
+  /** Its parts, as the history names them. */
+  readonly summary: string;
+  /** Some of its parts have left the store, so it cannot be undone: `consequence` says so. */
+  readonly blocked: boolean;
+  readonly consequence: string;
+  readonly ready: boolean;
+  readonly save: () => void;
+} {
+  const runtime = usePurchasingRuntime();
+  const runner = useActionRunner();
+  const [reason, setReason] = useState('');
+  const blocked = !answer.reversible;
+  return {
+    runner,
+    reason,
+    setReason,
+    title: tp('purchasing.return.historyTitle', {
+      outcome: tp(OUTCOME_LABEL[answer.outcome]),
+      count: answer.lines.reduce((sum, line) => sum + line.qty, 0),
+    }),
+    summary: receiptItemsLine(answer),
+    blocked,
+    consequence: tp(
+      blocked
+        ? 'purchasing.return.undoBlocked'
+        : answer.outcome === 'replaced'
+          ? 'purchasing.return.undoReplaced'
+          : answer.outcome === 'unbilled'
+            ? 'purchasing.return.undoUnbilled'
+            : 'purchasing.return.undoRefused',
+    ),
+    ready: !blocked && reason.trim() !== '',
+    save: () => {
+      void runner
+        .run(() =>
+          runtime.run('undoReturnAnswer', { returnId: row.id, settlementId: answer.id, reason }),
+        )
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
 /** Voids a delivery received by mistake, with why: its parts leave stock and the order waits again. */
 export function useVoidReceipt(
   order: OrderDetailRow,
@@ -265,7 +384,9 @@ export function useVoidReceipt(
   readonly reference: string;
   /** What the delivery brought, as the confirm names it ("LCD Redmi Note 10 × 2"). */
   readonly summary: string;
-  /** What voiding it does, in one sentence. */
+  /** Some of its parts have left stock, so it cannot be voided: `consequence` says so. */
+  readonly blocked: boolean;
+  /** What voiding it does, or why it cannot be, in one sentence. */
   readonly consequence: string;
   /** A save waits for the delivery and the reason. */
   readonly ready: boolean;
@@ -275,6 +396,7 @@ export function useVoidReceipt(
   const runner = useActionRunner();
   const [reason, setReason] = useState('');
   const when = receipt === null ? '' : receiptWhen(receipt);
+  const blocked = receipt !== null && !receipt.reversible;
   return {
     runner,
     reason,
@@ -282,9 +404,14 @@ export function useVoidReceipt(
     when,
     reference: joinFactsWhole([order.orderNumber, when]),
     summary: receipt === null ? '' : receiptItemsLine(receipt),
+    blocked,
     consequence:
-      receipt === null ? '' : tp('purchasing.receiptVoid.hint', { count: receiptCount(receipt) }),
-    ready: receipt !== null && reason.trim() !== '',
+      receipt === null
+        ? ''
+        : blocked
+          ? tp('purchasing.receiptVoid.blocked')
+          : tp('purchasing.receiptVoid.hint', { count: receiptCount(receipt) }),
+    ready: receipt !== null && !blocked && reason.trim() !== '',
     save: () => {
       if (receipt === null) return;
       void runner
@@ -300,6 +427,8 @@ export interface SupplierForm {
   readonly runner: ActionRunner;
   readonly name: string;
   readonly setName: (name: string) => void;
+  /** Another supplier has this name, said under it. */
+  readonly nameTaken: string | undefined;
   readonly phone: string;
   readonly setPhone: (phone: string) => void;
   readonly note: string;
@@ -337,11 +466,20 @@ export function useSupplierForm(
   onDone: (supplierId: string, notice: string, archived: boolean) => void,
 ): SupplierForm {
   const runtime = usePurchasingRuntime();
-  const runner = useActionRunner();
+  const { runner, shown: nameTaken } = refusedAtField(
+    useActionRunner(),
+    'purchasing.refusal.supplierNameUsed',
+  );
+  const still = useSupplierStill(supplier?.archived === false ? supplier.id : null);
   const [name, setName] = useState(supplier?.name ?? '');
   const [phone, setPhone] = useState(supplier?.phone ?? '');
   const [note, setNote] = useState(supplier?.note ?? '');
   const details = { name: name.trim(), phone: phone.trim() || null, note: note.trim() || null };
+  /**
+   * The new supplier once added, with the details saved: a try whose days failed after it goes on
+   * with that one.
+   */
+  const added = useRef<{ readonly supplierId: string; readonly details: string } | null>(null);
   const setsWarranty = runtime.hasPermission(PURCHASING_PERMISSION.buy);
   const [warranty, setWarranty] = useState(warrantyText(supplier?.warrantyDays ?? null));
   const days = warrantyDaysOf(warranty);
@@ -354,7 +492,11 @@ export function useSupplierForm(
   return {
     runner,
     name,
-    setName,
+    nameTaken: nameTaken ? tp('purchasing.refusal.supplierNameUsed') : undefined,
+    setName: (next) => {
+      setName(next);
+      if (nameTaken) runner.clearError();
+    },
     phone,
     setPhone,
     note,
@@ -375,18 +517,20 @@ export function useSupplierForm(
         .run(async () => {
           // The details are saved only when they or the archive changed: days alone are their own
           // record, which whoever buys may set without editing the supplier.
-          const supplierId =
+          const text = JSON.stringify(details);
+          const saved = supplier?.id ?? added.current?.supplierId;
+          const edited =
             supplier === undefined
+              ? added.current?.details !== text
+              : detailsChanged || archived !== was;
+          const supplierId =
+            saved === undefined
               ? (await runtime.run('addSupplier', details)).supplierId
-              : detailsChanged || archived !== was
-                ? (
-                    await runtime.run('editSupplier', {
-                      supplierId: supplier.id,
-                      archived,
-                      ...details,
-                    })
-                  ).supplierId
-                : supplier.id;
+              : edited
+                ? (await runtime.run('editSupplier', { supplierId: saved, archived, ...details }))
+                    .supplierId
+                : saved;
+          if (supplier === undefined) added.current = { supplierId, details: text };
           if (warrantyChanged) await runtime.run('setSupplierWarranty', { supplierId, days });
           return supplierId;
         })
@@ -407,9 +551,51 @@ export function useSupplierForm(
     },
     archiveCopy: {
       title: tp('purchasing.supplier.archiveTitle', { name: supplier?.name ?? '' }),
-      message: tp('purchasing.supplier.archiveMessage'),
+      message: [...still, tp('purchasing.supplier.archiveMessage')].join(' '),
     },
   };
+}
+
+/**
+ * What this store still has running with a supplier, a sentence each, so archiving them says it
+ * first: bills and Titip jual to pay, their goods here, and returns they still hold.
+ */
+function useSupplierStill(supplierId: string | null): readonly string[] {
+  const runtime = usePurchasingRuntime();
+  const readsBills = opensBills(runtime);
+  const buys = buysParts(runtime);
+  const receives = runtime.hasPermission(INVENTORY_PERMISSION.receive);
+  const query = usePurchasingQuery(
+    async (rt): Promise<readonly string[]> => {
+      if (supplierId === null) return [];
+      const [credit, titip, returns] = await Promise.all([
+        readsBills ? rt.query('supplierCredit', { supplierId }) : null,
+        receives ? rt.query('supplierConsignment', { supplierId }) : null,
+        buys
+          ? rt.query('listReturns', { filter: 'open', supplierIds: [supplierId], limit: 1 })
+          : null,
+      ]);
+      const billed = credit?.rows[0]?.owed ?? 0;
+      const owed = titip?.rows[0]?.money?.owed ?? 0;
+      const goods = (titip?.rows[0]?.items ?? []).reduce(
+        (sum, item) => sum + Math.max(0, item.onHand) + Math.max(0, item.rusak),
+        0,
+      );
+      const out = returns?.total ?? 0;
+      return [
+        ...(billed > 0
+          ? [tp('purchasing.supplier.still.bills', { amount: formatMoney(billed) })]
+          : []),
+        ...(owed > 0
+          ? [tp('purchasing.supplier.still.consignment', { amount: formatMoney(owed) })]
+          : []),
+        ...(goods > 0 ? [tp('purchasing.supplier.still.goods', { count: goods })] : []),
+        ...(out > 0 ? [tp('purchasing.supplier.still.returns', { count: out })] : []),
+      ];
+    },
+    `supplierStill:${supplierId ?? ''}:${String(readsBills)}:${String(receives)}:${String(buys)}`,
+  );
+  return query.status === 'ready' ? query.data : [];
 }
 
 /** Warranty days as their field shows them: empty for none. */
@@ -450,8 +636,8 @@ export interface SettleReturnForm {
   readonly draft: SettleReturnDraft;
   readonly set: (change: Partial<SettleReturnDraft>) => void;
   readonly setCount: (itemId: string, qty: number) => void;
-  /** Only whoever records the store's bills may close parts with a credit note. */
-  readonly canCredit: boolean;
+  /** The answers offered (return-form.ts `returnOutcomes`). */
+  readonly outcomes: readonly ReturnOutcome[];
   /** The supplier's bills still owed, which a credit can lower; empty until read. */
   readonly bills: readonly BillRow[];
   readonly problem: SettleReturnProblem | null;
@@ -475,13 +661,30 @@ export function useSettleReturn(row: ReturnDetailRow, onDone: () => void): Settl
         : [],
     `returnBills:${row.supplierId}:${String(canCredit)}`,
   );
+  const order = usePurchasingQuery(
+    async (rt) => {
+      const { orderId } = row;
+      if (!canCredit || orderId === null) return null;
+      const [found, bills] = await Promise.all([
+        rt.query('getOrder', { orderId }),
+        rt.query('orderBills', { orderId, except: null }),
+      ]);
+      if (found.rows[0] === undefined) return null;
+      const billed = new Map<string, number>();
+      for (const line of bills.rows.flatMap((bill) => bill.lines)) {
+        billed.set(line.itemId, (billed.get(line.itemId) ?? 0) + linePieces(line));
+      }
+      return { goods: orderGoods(found.rows[0]), billed: bills.rows.length === 0 ? null : billed };
+    },
+    `returnOrder:${row.id}:${String(canCredit)}`,
+  );
   return {
     runner,
     draft,
     set: (change) => setDraft((now) => ({ ...now, ...change })),
     setCount: (itemId, qty) =>
       setDraft((now) => ({ ...now, counts: { ...now.counts, [itemId]: qty } })),
-    canCredit,
+    outcomes: returnOutcomes(row, canCredit, order.status === 'ready' ? order.data : null),
     bills: owed.status === 'ready' ? owed.data : [],
     problem: settleReturnProblem(row, draft),
     dirty: JSON.stringify(draft) !== JSON.stringify(start),

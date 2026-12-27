@@ -16,6 +16,7 @@ import {
   formatMoney,
   formatShortDate,
   formatTime,
+  keepCodeWhole,
   keepNumbersWhole,
   t,
   translateErrorCode,
@@ -28,45 +29,70 @@ import {
   describeRepairApproval,
   type CashOutPlaces,
 } from './approval-copy.js';
-import { isClockApproval } from '../pay/approval-copy.js';
+import { describePayApproval, isClockApproval, type KasbonAsked } from '../pay/approval-copy.js';
+import { kasbonWith, salaryNow } from '../pay/forms.js';
+import { tpay } from '../pay/i18n.js';
 import { repairApprovalKinds } from './approval-kinds.js';
-import type { ApprovalDescription } from '../approvals/copy.js';
+import { approvalBeyondLimit, type ApprovalDescription } from '../approvals/copy.js';
 import {
+  accountLabel,
+  CASH_MOVE_LABEL,
   dayStart as storeDayStart,
   differenceToSettle,
+  isOpeningMoney,
   drawerSourceLine,
   recordsCosts,
+  seesExpected,
 } from '../money/kas.js';
 import type { OutsideJobMoney } from './outside-jobs.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
-import { INVENTORY_PERMISSION, type RusakCause } from '../inventory/constants.js';
+import {
+  INVENTORY_CONFLICT_KEY,
+  INVENTORY_PERMISSION,
+  type RusakCause,
+} from '../inventory/constants.js';
+import { ITEM_RECORD_KIND, TRANSFER_RECORD_KIND } from '../inventory/everywhere.js';
+import { SALES_DOCUMENT_KIND } from '../sales/constants.js';
+import { useRecordPress, type NamedRecordRef } from '../screen-kit/record-links.js';
+import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import { ti } from '../inventory/i18n.js';
 import { rusakCauseLabel } from '../inventory/labels.js';
-import { claimReasonLabel, unrepairableReasonLabel } from './labels.js';
+import { claimReasonLabel, historyEntry, statusLabel, unrepairableReasonLabel } from './labels.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
 import { LOST_CART_AFTER_MS } from '../sales/queries.js';
 import { readIntoRusak, type IntoRusak } from '../inventory/into-rusak.js';
-import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-counts.js';
+import { readFlaggedCounts, type FlaggedCount } from '../inventory/lowered-counts.js';
 import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders.js';
 import { readOftenFaulty, type OftenFaulty } from '../inventory/often-faulty.js';
+import { readOddCosts, type OddCost } from '../purchasing/odd-costs.js';
 import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
-import { readCountChanges, type CountChange } from '../money/count-changes.js';
+import {
+  readCountChanges,
+  readCountsShrunk,
+  readPaidTwice,
+  readRecurringTwice,
+  type CountChange,
+  type PaidTwiceChange,
+  type RecurringTwiceChange,
+} from '../money/count-changes.js';
+import type { MoneyEntryRow } from '../money/queries.js';
 import { readFarClocks, type FarClock } from '../pay/attendance-flags.js';
 import { readOverpaidCommission, type OverpaidCommission } from '../pay/commission-flags.js';
 import {
   readStandingPay,
+  type AdvanceStands,
   type ExtraStands,
   type PayoutStands,
   type StandingPay,
 } from '../pay/stands-flags.js';
 import { readOverpaidKasbon, type OverpaidKasbon } from '../pay/kasbon-flags.js';
-import { PAY_PERMISSION } from '../pay/constants.js';
+import { PAY_APPROVAL_KIND, PAY_PERMISSION } from '../pay/constants.js';
 import type { ThrToPayRow } from '../pay/queries.js';
 import { monthText, thrFacts, thrNotice } from '../pay/statement-view.js';
 import { readArrivedLate, type ArrivedLate } from './arrived-late-flags.js';
 import { readFlaggedTransfers, type FlaggedTransfer } from '../inventory/transfers/flags.js';
-import { clockFarCopy } from '../pay/attendance-view.js';
+import { clockFarCopy, timeOffWhy } from '../pay/attendance-view.js';
 import {
   CASH_ACCOUNT,
   MONEY_APPROVAL_KIND,
@@ -91,7 +117,8 @@ import {
   flagsMissing,
   flagsUncollected,
   photoThumbnailRef,
-  repairAbilities,
+  readerAbilities,
+  ticketStatus,
   uncollectedBefore,
 } from './flows.js';
 import {
@@ -100,15 +127,19 @@ import {
   readBelowList,
   readCancelFeesLow,
   readNoRepairType,
+  readTwoDeviceChanges,
   readClaimPartsMissing,
   readPartsAfterCancel,
+  readTakenBackStoreJobs,
   readUnrepairable,
   type ClaimPartMissing,
   type AccessoryRemoval,
+  type TakenBackStoreJob,
   type BelowListTicket,
   type CancelFeeLow,
   type HandoverPhotoFlag,
   type NoRepairTypeTicket,
+  type TwoDeviceChange,
   type PartAfterCancel,
   type UnrepairableFlag,
 } from './below-list-flags.js';
@@ -134,6 +165,7 @@ import {
   type ThumbnailRef,
 } from '../screen-kit/index.js';
 import { tm } from '../money/i18n.js';
+import { readHandovers } from '../money/handovers.js';
 import { isLate, recurringDueCopy } from '../money/recurring-forms.js';
 import type { RecurringDue } from '../money/recurring.js';
 import type { QueryState } from '../screen-kit/query-state.js';
@@ -145,14 +177,22 @@ import { useRepairQuery, useRepairRuntime, type RepairRuntime } from './runtime.
  */
 export async function readApprovals(
   runtime: RepairRuntime,
+  now: number,
   targetId?: string,
 ): Promise<readonly ApprovalRow[]> {
   if (!runtime.approvals.hasPermission(APPROVAL_PERMISSION.use)) return [];
-  const input = targetId === undefined ? {} : { targetId };
+  const input = targetId === undefined ? { now } : { now, targetId };
   return (await runtime.approvals.query('approvalRequests', input)).rows;
 }
 
 const NO_SOURCE: LiveSource = { subscribe: () => () => undefined };
+
+/** Those this person may allow. One above their limit waits for an owner: they may only refuse it. */
+export const requestsToAnswer = (
+  requests: readonly ApprovalRow[],
+  limitOf: RepairRuntime['approvals']['limitOf'],
+): readonly ApprovalRow[] =>
+  requests.filter((row) => row.canDecide && approvalBeyondLimit(row, limitOf) === null);
 
 /**
  * How many approval requests wait for this person's answer, kept live: the count on Perlu dicek,
@@ -162,7 +202,10 @@ export function useRequestsWaiting(runtime: RepairRuntime | null): number {
   const state = useLiveQuery<LiveSource, number>(
     runtime ?? NO_SOURCE,
     async () =>
-      runtime === null ? 0 : (await readApprovals(runtime)).filter((row) => row.canDecide).length,
+      runtime === null
+        ? 0
+        : requestsToAnswer(await readApprovals(runtime, Date.now()), runtime.approvals.limitOf)
+            .length,
     'requestsWaiting',
   );
   return state.status === 'ready' ? state.data : 0;
@@ -174,6 +217,8 @@ export interface AttentionRequest {
   readonly ticket: TicketSummaryRow | null;
   /** A cash-out's drawer and bank account by name; null for every other kind. */
   readonly places: CashOutPlaces | null;
+  /** What a kasbon adds to and where its money comes from; absent for every other kind. */
+  readonly kasbon?: KasbonAsked | undefined;
 }
 
 /**
@@ -184,7 +229,10 @@ export function describeAttentionRequest(
   item: AttentionRequest,
   options: { readonly namesTicket?: boolean } = {},
 ): ApprovalDescription {
-  const described = describeRepairApproval(item.request, item.places);
+  const described =
+    item.kasbon === undefined
+      ? describeRepairApproval(item.request, item.places)
+      : describePayApproval(item.request, item.kasbon);
   if (options.namesTicket !== true || item.ticket === null) return described;
   return { ...described, notes: [ticketLine(item.ticket), ...described.notes] };
 }
@@ -199,7 +247,7 @@ async function cashOutPlaces(
   const drawers = rt.money.hasPermission(MONEY_PERMISSION.read)
     ? (await rt.money.query('drawers', { includeInactive: true })).rows
     : [];
-  const accounts = rt.money.hasPermission(MONEY_PERMISSION.receive)
+  const accounts = rt.money.colleagueHasPermission(rt.money.userId, MONEY_PERMISSION.receive)
     ? (await rt.money.query('paymentAccounts', { includeInactive: true })).rows
     : [];
   const several = drawers.filter((row) => row.active).length > 1;
@@ -223,6 +271,18 @@ async function cashOutPlaces(
       outBefore.set(request.id, total ?? null);
     }
   }
+  // What each drawer holds now, for a reader who sees that figure (kas.ts `seesExpected`).
+  const holds = new Map<string, number>();
+  const seesCash = seesExpected(
+    (permission) => rt.money.hasPermission(permission),
+    (permission) => rt.money.limitOf(permission),
+  );
+  if (seesCash && rt.money.hasPermission(MONEY_PERMISSION.countCash)) {
+    for (const ref of new Set(asked.map((one) => String(one.input['drawer'] ?? CASH_ACCOUNT)))) {
+      const book = (await rt.money.query('cashDrawer', { drawer: ref, counts: 0 })).rows[0];
+      if (book !== undefined) holds.set(ref, book.expected);
+    }
+  }
   return (request) => {
     if (request.kind !== MONEY_APPROVAL_KIND.cashOut) return null;
     const drawerRef = String(request.input['drawer'] ?? CASH_ACCOUNT);
@@ -234,6 +294,7 @@ async function cashOutPlaces(
       category:
         request.input['kind'] !== 'expense' || categories === null ? null : (item ?? 'other'),
       dayOut: outBefore.get(request.id) ?? null,
+      holds: holds.get(drawerRef) ?? null,
       from: drawer === null ? null : drawerSourceLine(drawer, several),
       to:
         typeof account === 'string'
@@ -241,6 +302,44 @@ async function cashOutPlaces(
           : null,
     };
   };
+}
+
+/** Each kasbon asked, with its source named and the monthly cut it would come to. */
+async function kasbonsAsked(
+  rt: RepairRuntime,
+  requests: readonly ApprovalRow[],
+): Promise<ReadonlyMap<string, KasbonAsked>> {
+  const asked = requests.filter((row) => row.kind === PAY_APPROVAL_KIND.advance);
+  const { pay } = rt;
+  if (asked.length === 0 || pay === undefined) return new Map();
+  const drawers = rt.money.hasPermission(MONEY_PERMISSION.read)
+    ? (await rt.money.query('drawers', { includeInactive: true })).rows
+    : [];
+  // As cashOutPlaces: who gives kasbon may not take payments, and still decides the request.
+  const accounts = rt.money.hasPermission(MONEY_PERMISSION.receive)
+    ? (await rt.money.query('paymentAccounts', { includeInactive: true })).rows
+    : [];
+  const several = drawers.filter((row) => row.active).length > 1;
+  const out = new Map<string, KasbonAsked>();
+  for (const request of asked) {
+    const account = String(request.input['account'] ?? CASH_ACCOUNT);
+    const drawer = drawers.find((row) => row.ref === account) ?? null;
+    const before = (await pay.query('kasbon', { userId: request.targetId })).rows[0] ?? null;
+    out.set(request.id, {
+      from:
+        account === CASH_ACCOUNT || drawer !== null
+          ? drawerSourceLine(drawer, several)
+          : tpay('pay.approval.from', { place: accountLabel(account, accounts, []) }),
+      cut: kasbonWith(before, {
+        amount: request.amount,
+        installment: Number(request.input['installment'] ?? 0),
+      }).installment,
+      salary: pay.hasPermission(PAY_PERMISSION.read)
+        ? await salaryNow(pay, request.targetId)
+        : null,
+    });
+  }
+  return out;
 }
 
 /** A servisan holding parts in another Kualitas than its customer agreed to. */
@@ -289,6 +388,8 @@ export interface Attention {
    * settles them, so they wait on whoever may settle.
    */
   readonly transfersOver: number | null;
+  /** Kiriman this store sent with pieces reported broken: whoever may settle says who pays. */
+  readonly transfersBroken: number | null;
   /** Kiriman to or from this store still on their way after the day they should have arrived by. */
   readonly transfersLate: number | null;
   /** The store's stock opname, when its counting ended and it waits on this person to approve it. */
@@ -309,6 +410,11 @@ export interface Attention {
    */
   readonly recurring: readonly RecurringDue[] | null;
   /**
+   * Cash handed to the owner ("Setor ke pemilik") that no owner said they got, and what they said
+   * they did not; null for whoever is no owner. A state: each leaves once received or settled.
+   */
+  readonly handovers: readonly MoneyEntryRow[] | null;
+  /**
    * THR near its last day or past it, the soonest first; null for whoever does not pay it. A state:
    * each leaves once paid.
    */
@@ -317,6 +423,8 @@ export interface Attention {
   readonly kasDifference: number | null;
   /** What those counts are off by together, over or short; null with `kasDifference`. */
   readonly kasDifferenceAmount: number | null;
+  /** Drawers whose first count found money from before Bolusi, still to be confirmed as that. */
+  readonly kasOpening: number | null;
   /**
    * Claim deadlines about to pass and returns a supplier has not answered; null for whoever does
    * not buy parts. States like `bon`: each leaves once sent or settled.
@@ -336,17 +444,27 @@ export interface Attention {
  * store costs their nota does not back, counts that lowered stock, parts put into Rusak by hand,
  * servisan whose first price came in below the price list, servisan finished with a price and no
  * repair type, cancels charging less than their record shows, and accessories taken off a
- * servisan's list. Each is checked off the same way.
+ * servisan's list, and servisan two devices changed at once. Each is checked off the same way.
  */
 export const FLAGGED_KINDS = [
   'paidAfterCancel',
+  'paidTwice',
+  'refundedTwice',
   'cash',
   'countRedone',
   'cardAfterMatch',
+  'voidedAfterMatch',
+  'recurringTwice',
+  'cashOutBackdated',
   'accountClosed',
   'refundedUnheard',
+  'refundedForRefused',
+  'takenOffTwice',
+  'refundedTooMuch',
+  'outsideJobMissing',
   'nota',
   'stock',
+  'oddCount',
   'rusak',
   'price',
   'noRepairType',
@@ -355,17 +473,21 @@ export const FLAGGED_KINDS = [
   'claimPart',
   'oftenFaulty',
   'accessory',
+  'storeJobBack',
   'unrepairable',
   'handoverPhoto',
   'order',
   'billPrice',
+  'oddCost',
   'clock',
   'kasbonOverpaid',
   'commissionOverpaid',
   'payOffline',
   'transferLost',
   'arrivalVoided',
+  'rusakBack',
   'arrivedLate',
+  'twoDevices',
 ] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
 
@@ -387,7 +509,10 @@ export interface AttentionLine {
   readonly noteChip?: 'warning' | 'danger' | undefined;
   /** Who and when, muted: "Siti Rahayu · 20 menit lalu". */
   readonly meta: string;
-  /** `warning` marks what went wrong (a part in another Kualitas); `struck` a voided record. */
+  /**
+   * `warning` marks what went wrong (a part in another Kualitas); `struck` a voided record, whose
+   * value alone is struck through: its words still say what it was.
+   */
   readonly tone: 'text' | 'warning' | 'struck';
 }
 
@@ -412,6 +537,8 @@ export interface ReportSpot {
 
 export interface FlaggedRow {
   readonly conflictId: string;
+  /** The record's other flags, checked off with it (a clock both far and late to arrive). */
+  readonly otherConflictIds?: readonly string[] | undefined;
   /** The record's own id, which names its row. */
   readonly entityId: string;
   /** Its name in a bulk result ("Biaya toko", a part). */
@@ -441,26 +568,64 @@ export interface FlaggedRow {
   readonly orderId?: string | undefined;
   /** The report that counts what the record is about, which the opened record offers to open. */
   readonly report?: ReportSpot | undefined;
-  /** What keeps coming back faulty, on a "Sering kembali rusak" row. */
+  /** What keeps coming back faulty, on a "Sering rusak" row. */
   readonly faultyKind?: OftenFaulty['kind'] | undefined;
   /** The servisan the record is on, which the opened record offers to open (to undo or reopen). */
   readonly ticketId?: string | undefined;
+  /** A cash record, which the opened record offers to open in Kas. */
+  readonly kasEntry?: MoneyEntryRow | undefined;
+  /** What Kas opens `kasEntry` for: to cancel it, or only to read it. */
+  readonly kasFor?: 'cancel' | 'read' | undefined;
+  /**
+   * Any other record it is about, which the opened row offers to open: what a payment was for, the
+   * item counted, the Kiriman, the sale.
+   */
+  readonly record?: NamedRecordRef | undefined;
   /** The person whose pay the record is on, which the opened record offers to open in Gaji. */
   readonly payUserId?: string | undefined;
   /**
    * A move into Rusak: why the parts broke as recorded (null on a move made before causes were
    * asked), and whether this person may say otherwise (an owner).
    */
-  readonly rusak?: { readonly cause: RusakCause | null; readonly mayChange: boolean } | undefined;
+  readonly rusak?:
+    | {
+        readonly cause: RusakCause | null;
+        readonly mayChange: boolean;
+        readonly movementIds: readonly string[];
+      }
+    | undefined;
+}
+
+const OPEN_RECORD: Readonly<Record<string, RepairKey>> = {
+  [REPAIR_DOCUMENT_KIND]: 'repair.attention.openTicket',
+  [SALES_DOCUMENT_KIND]: 'repair.attention.openSale',
+  [ITEM_RECORD_KIND]: 'repair.attention.openItem',
+  [TRANSFER_RECORD_KIND]: 'repair.attention.openTransfer',
+};
+
+/** The way to a flagged row's `record`; null where the person here cannot open it. */
+export function useOpenRecord(): (
+  row: FlaggedRow,
+) => { readonly label: string; readonly open: () => void } | null {
+  const pressOf = useRecordPress();
+  return ({ record }) => {
+    const key = record === undefined ? undefined : OPEN_RECORD[record.kind];
+    const open = record === undefined ? undefined : pressOf(record);
+    return key === undefined || open === undefined ? null : { label: tn(key), open };
+  };
 }
 
 /**
- * Something on the servisan or in someone's pay is still to be put right, so opening it leads and
+ * Something on the servisan, a record or in someone's pay is still to be put right, so opening it leads and
  * "Tandai sudah dicek" stands second: checked first, the flag would go with nothing done about it.
  */
 export function recordLeads(row: FlaggedRow): boolean {
   return (
-    (row.ticketId !== undefined || row.payUserId !== undefined || row.report !== undefined) &&
+    (row.ticketId !== undefined ||
+      row.payUserId !== undefined ||
+      row.report !== undefined ||
+      row.kasEntry !== undefined ||
+      row.record !== undefined) &&
     row.line.noteWarns === true
   );
 }
@@ -524,9 +689,13 @@ function cashRow(change: CountChange, readAt: number): FlaggedRow {
   const on = change.line.details.filter(
     (detail) => !normalizeText(label).includes(normalizeText(detail)) && detail !== by,
   );
+  const { documentKind, documentId } = change.entry;
   return {
     conflictId: change.conflictId,
     entityId: change.entry.id,
+    ...(documentKind === null || documentId === null
+      ? {}
+      : { record: { kind: documentKind, id: documentId, at: change.entry.createdAt } }),
     label,
     photo: null,
     at: change.entry.createdAt,
@@ -534,7 +703,7 @@ function cashRow(change: CountChange, readAt: number): FlaggedRow {
     line: {
       what: label,
       value: change.line.amount,
-      on: on.length === 0 ? null : on.join(' · '),
+      on: on.length === 0 ? null : keepCodeWhole(on.join(' · ')),
       note: null,
       meta: metaLine(by, change.entry.createdAt, readAt),
       tone: change.line.voided ? 'struck' : 'text',
@@ -562,6 +731,59 @@ function paidAfterCancelRow(change: CountChange, readAt: number): FlaggedRow {
   };
 }
 
+/**
+ * A payment another device also recorded: the payment, then whose the other is, how much and when,
+ * and the way to Kas to cancel one if the customer paid once.
+ */
+function paidTwiceRow(twice: PaidTwiceChange, readAt: number): FlaggedRow {
+  return {
+    ...twiceRow(twice, readAt, 'paidTwice'),
+    kasEntry: twice.change.cancellable ? twice.change.entry : undefined,
+    kasFor: 'cancel',
+  };
+}
+
+/**
+ * Money another device also gave back on the same document: the refund, then whose the other is. The
+ * cash left both times, so there is nothing to cancel: the document shows what the customer now owes.
+ */
+const refundedTwiceRow = (twice: PaidTwiceChange, readAt: number): FlaggedRow =>
+  twiceRow(twice, readAt, 'refundedTwice');
+
+/** A record and the latest of those it may repeat, named in its note; any more are listed. */
+function twiceRow(
+  { change, others }: PaidTwiceChange,
+  readAt: number,
+  kind: 'paidTwice' | 'refundedTwice',
+): FlaggedRow {
+  const row = cashRow(change, readAt);
+  const someone = tn('repair.attention.paidTwice.someone');
+  const other = others[0]!;
+  return {
+    ...row,
+    line: {
+      ...row.line,
+      note: tn(`repair.attention.${kind}.note`, {
+        name: other.createdByName ?? someone,
+        amount: formatMoney(other.amount),
+        time: factDateTime(other.createdAt),
+      }),
+      noteWarns: true,
+    },
+    facts: [
+      ...row.facts,
+      ...others.slice(1).map((entry) => ({
+        label: tn(`repair.attention.${kind}.other`),
+        value: [
+          formatMoney(entry.amount),
+          entry.createdByName ?? someone,
+          factDateTime(entry.createdAt),
+        ].join(' · '),
+      })),
+    ],
+  };
+}
+
 /** A card payment that came in after its machine's settlement was matched without it. */
 function cardAfterMatchRow(change: CountChange, readAt: number): FlaggedRow {
   const row = cashRow(change, readAt);
@@ -570,6 +792,98 @@ function cardAfterMatchRow(change: CountChange, readAt: number): FlaggedRow {
   return {
     ...row,
     line: { ...row.line, note: tn('repair.attention.cardAfterMatch.note'), noteWarns: true },
+  };
+}
+
+/** A payment cancelled after its money was found: why, who cancelled it, and to look again. */
+function voidedAfterMatchRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  const { voidedAt, voidedByName } = change.entry;
+  if (voidedAt === null) return row;
+  return {
+    ...row,
+    kasEntry: change.entry,
+    kasFor: 'read',
+    line: {
+      ...row.line,
+      note: tn('repair.attention.voidedAfterMatch.note'),
+      noteWarns: true,
+      meta: metaLine(voidedByName, voidedAt, readAt),
+    },
+    facts: [
+      {
+        label: tn('repair.attention.fact.recordedAt'),
+        value: factDateTime(change.entry.createdAt),
+      },
+      { label: tn('repair.attention.fact.cancelledAt'), value: factDateTime(voidedAt) },
+      ...(voidedByName === null
+        ? []
+        : [{ label: tn('repair.attention.voidedAfterMatch.by'), value: voidedByName }]),
+    ],
+  };
+}
+
+/**
+ * A monthly cost recorded for a month already done: the cost, with whose record or skip came first,
+ * and the way to cancel it in Kas. Once only one stands, there is nothing left to warn of.
+ */
+function recurringTwiceRow(
+  { change, name, month, other, skipped }: RecurringTwiceChange,
+  readAt: number,
+): FlaggedRow {
+  const row = cashRow(change, readAt);
+  const onMonth = { ...row, line: { ...row.line, on: `${name} · ${monthText(month)}` } };
+  if (change.line.voided || (other === null && skipped === null)) return onMonth;
+  const someone = tn('repair.attention.recurringTwice.someone');
+  return {
+    ...onMonth,
+    kasEntry: change.cancellable ? change.entry : undefined,
+    kasFor: 'cancel',
+    line: {
+      ...onMonth.line,
+      note:
+        other === null
+          ? tn('repair.attention.recurringTwice.skipped', { name: skipped?.byName ?? someone })
+          : tn('repair.attention.recurringTwice.paid', { name: other.createdByName ?? someone }),
+      noteWarns: true,
+    },
+    facts: [
+      ...row.facts,
+      ...(other === null
+        ? []
+        : [
+            {
+              label: tn('repair.attention.recurringTwice.other'),
+              value: `${formatMoney(other.amount)} · ${factDateTime(other.createdAt)}`,
+            },
+          ]),
+    ],
+  };
+}
+
+/** Cash taken out, or a drawer counted, under a clock set back: the record, and what to look at. */
+function cashOutBackdatedRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  // Put right already: cancelled.
+  if (change.line.voided) return row;
+  return {
+    ...row,
+    // A count's amount is all the drawer held, not what may be missing from it.
+    stake: change.entry.kind === 'cash_counted' ? null : row.stake,
+    kasEntry: change.entry,
+    kasFor: 'read',
+    line: {
+      ...row.line,
+      note: tn(
+        change.entry.kind === 'cash_counted'
+          ? 'repair.attention.cashOutBackdated.count'
+          : 'repair.attention.cashOutBackdated.note',
+        {
+          name: change.entry.createdByName ?? tn('repair.attention.cashOutBackdated.someone'),
+        },
+      ),
+      noteWarns: true,
+    },
   };
 }
 
@@ -584,6 +898,8 @@ function countRedoneRow(change: CountChange, readAt: number): FlaggedRow {
     ...row,
     // Its amount is all the drawer held, not what is missing from it.
     stake: null,
+    // Its own arrival says nothing: the flag may come from an earlier count that came in later.
+    facts: row.facts.filter(({ label }) => label !== tn('repair.attention.fact.arrivedAt')),
     line: {
       ...row.line,
       on: on.length === 0 ? null : on.join(' · '),
@@ -622,6 +938,44 @@ function refundedUnheardRow(change: CountChange, readAt: number): FlaggedRow {
   return {
     ...row,
     line: { ...row.line, note: tn('repair.attention.refundedUnheard.note'), noteWarns: true },
+  };
+}
+
+/** Money given back at a cancel or handover the server refused: the refund, and what to look for. */
+function refundedForRefusedRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  return {
+    ...row,
+    line: { ...row.line, note: tn('repair.attention.refundedForRefused.note'), noteWarns: true },
+  };
+}
+
+/** Goods taken back by a phone that had not heard their bill was lowered: what came off, and where to look. */
+function takenOffTwiceRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  return {
+    ...row,
+    line: { ...row.line, note: tn('repair.attention.takenOffTwice.note'), noteWarns: true },
+  };
+}
+
+/** Cash given back for a return, cancel or payment that no longer stands: what, and where to look. */
+function refundedTooMuchRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  return {
+    ...row,
+    line: { ...row.line, note: tn('repair.attention.refundedTooMuch.note'), noteWarns: true },
+  };
+}
+
+/** Cash paid for an outside repair that is not on record: the cost, and what to check. */
+function outsideJobMissingRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  // Put right already: cancelled.
+  if (change.line.voided) return row;
+  return {
+    ...row,
+    line: { ...row.line, note: tn('repair.attention.outsideJobMissing.note'), noteWarns: true },
   };
 }
 
@@ -697,21 +1051,28 @@ function worthText(worth: number | null): readonly string[] {
 }
 
 function stockRow(
-  { conflictId, movement }: LoweredCount,
+  { conflictId, movement }: FlaggedCount,
   readAt: number,
   worth: number | null,
 ): FlaggedRow {
   const counted = movement.counted ?? 0;
+  const more = movement.qty > 0;
   return {
     conflictId,
     entityId: movement.id,
+    record: { kind: ITEM_RECORD_KIND, id: movement.itemId },
     label: movement.itemName,
     photo: null,
     at: movement.at,
     stake: worth,
     line: {
       what: movement.itemName,
-      value: tn('repair.attention.loweredCounts.value', { count: -movement.qty }),
+      value: tn(
+        more ? 'repair.attention.oddCounts.value' : 'repair.attention.loweredCounts.value',
+        {
+          count: Math.abs(movement.qty),
+        },
+      ),
       on: [
         tn('repair.attention.loweredCounts.counted', {
           counted,
@@ -734,8 +1095,8 @@ function stockRow(
 }
 
 /**
- * Parts put into Rusak by hand: the part and how many, where from (a servisan it came back off, or
- * set aside from stock), what was wrong with it, then who and when. Its photo, when there is one,
+ * Parts put into Rusak: the part and how many, where from (a servisan or a sale it came back from,
+ * or set aside from stock), what was wrong with it, then who and when. Its photo, when there is one,
  * is in the opened record.
  */
 function rusakRow(
@@ -744,12 +1105,14 @@ function rusakRow(
   mayChange: boolean,
   worth: number | null,
 ): FlaggedRow {
-  const fromUse = movement.kind === 'put_back' && movement.useLabel !== null;
+  const fromUse =
+    (movement.kind === 'put_back' || movement.kind === 'sold') && movement.useLabel !== null;
   const cause = movement.rusakCause;
   return {
-    rusak: { cause, mayChange },
+    rusak: { cause, mayChange, movementIds: [movement.id] },
     conflictId,
     entityId: movement.id,
+    record: { kind: ITEM_RECORD_KIND, id: movement.itemId },
     label: movement.itemName,
     photo: movement.photo,
     photoOf: 'part',
@@ -883,6 +1246,48 @@ function noRepairTypeRow(
         ? []
         : [{ label: tn('repair.attention.fact.by'), value: finishedBy }]),
     ],
+  };
+}
+
+/**
+ * A servisan two devices changed at once: both changes, the servisan, how it stands now that both
+ * are in, then who made them and when the later one was.
+ */
+function twoDevicesRow(change: TwoDeviceChange, readAt: number): FlaggedRow {
+  const { conflictId, ticket, changes, at } = change;
+  const status = tn('repair.attention.twoDevices.now', {
+    status: statusLabel(ticketStatus(ticket)),
+  });
+  const people = [...new Set(changes.flatMap((event) => event.actorName ?? []))];
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    label: ticket.ticketNumber,
+    at,
+    stake: null,
+    ticketId: ticket.id,
+    line: {
+      what:
+        changes.length === 0
+          ? ticket.ticketNumber
+          : changes
+              .map((event, n) => {
+                const { title } = historyEntry(event);
+                return n === 0 ? title : `${title.charAt(0).toLowerCase()}${title.slice(1)}`;
+              })
+              .join(` ${tn('repair.attention.twoDevices.and')} `),
+      value: null,
+      on: ticketLine(ticket),
+      note: status,
+      meta: metaLine(people.length === 0 ? null : people.join(', '), at, readAt),
+      tone: 'text',
+    },
+    // Who did what, so two short names head the columns.
+    facts: changes.map((event) => ({
+      label: event.actorName ?? tn('repair.attention.fact.by'),
+      value: `${historyEntry(event).title} · ${factDateTime(event.at)}`,
+    })),
   };
 }
 
@@ -1108,6 +1513,48 @@ function accessoryRow(removal: AccessoryRemoval, readAt: number): FlaggedRow {
 }
 
 /**
+ * Another store's phone taken in here after that store recorded it back or lost: the phone and what
+ * the repair is billed at, the servisan, then when that store closed it and who took it in.
+ */
+function storeJobBackRow(
+  { conflictId, ticket, closedAt }: TakenBackStoreJob,
+  readAt: number,
+): FlaggedRow {
+  const device = `${ticket.deviceBrand} ${ticket.deviceModel}`.trim();
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    label: [ticket.ticketNumber, device].filter((part) => part !== '').join(' · '),
+    at: ticket.createdAt,
+    stake: null,
+    ticketId: ticket.id,
+    line: {
+      what: device,
+      value: ticket.quoteTotal === 0 ? null : formatMoney(ticket.quoteTotal),
+      on: ticketLine(ticket),
+      note: tn('repair.attention.storeJobBack.note', { name: ticket.customerName }),
+      meta: metaLine(null, ticket.createdAt, readAt),
+      tone: 'text',
+    },
+    facts: [
+      {
+        label: tn('repair.attention.storeJobBack.takenIn'),
+        value: factDateTime(ticket.createdAt),
+      },
+      ...(closedAt === null
+        ? []
+        : [
+            {
+              label: tn('repair.attention.storeJobBack.closed', { name: ticket.customerName }),
+              value: factDateTime(closedAt),
+            },
+          ]),
+    ],
+  };
+}
+
+/**
  * A handover whose photo does not look like the intake photo: what the look saw, the servisan,
  * then who handed it back and when. The opened record shows the two photos side by side.
  */
@@ -1153,8 +1600,9 @@ function handoverPhotoRow(flag: HandoverPhotoFlag, readAt: number): FlaggedRow {
  */
 function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
   const { receipt, over } = delivery;
-  const extra = over.reduce((sum, line) => sum + line.received - line.qty, 0);
+  const extra = over.reduce((sum, line) => sum + line.extra, 0);
   const parts = over.map((line) => line.name).join(', ');
+  const sentBack = over.reduce((sum, line) => sum + line.returned, 0);
   return {
     conflictId: delivery.conflictId,
     entityId: receipt.id,
@@ -1164,10 +1612,24 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
     at: receipt.at,
     stake: null,
     line: {
-      what: parts === '' ? delivery.orderNumber : parts,
-      value: extra > 0 ? tn('repair.attention.orderOver.value', { count: extra }) : null,
+      what: parts,
+      value: tn(
+        over.every((line) => line.ordered === 0)
+          ? 'repair.attention.orderOver.unorderedValue'
+          : 'repair.attention.orderOver.value',
+        { count: extra },
+      ),
       on: `${delivery.orderNumber} · ${delivery.supplierName}`,
-      note: receipt.note,
+      note:
+        [
+          delivery.cancelled ? tn('repair.attention.orderOver.cancelled') : null,
+          sentBack === 0
+            ? null
+            : tn('repair.attention.orderOver.sentBackNote', { count: sentBack }),
+          receipt.note,
+        ]
+          .filter(Boolean)
+          .join(' ') || null,
       meta: metaLine(receipt.userName, receipt.at, readAt),
       tone: 'text',
     },
@@ -1175,15 +1637,37 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
       // One part over (the usual case) reads as two short facts; several name each part.
       ...(over.length === 1
         ? [
-            { label: tn('repair.attention.fact.ordered'), value: String(over[0]!.qty) },
+            {
+              label: tn('repair.attention.fact.ordered'),
+              value:
+                over[0]!.ordered === 0
+                  ? tn('repair.attention.orderOver.never')
+                  : String(over[0]!.ordered),
+            },
             { label: tn('repair.attention.fact.arrived'), value: String(over[0]!.received) },
+            ...(over[0]!.returned === 0
+              ? []
+              : [
+                  {
+                    label: tn('repair.attention.fact.sentBack'),
+                    value: String(over[0]!.returned),
+                  },
+                ]),
           ]
         : over.map((line) => ({
             label: line.name,
-            value: tn('repair.attention.orderOver.arrived', {
-              received: line.received,
-              ordered: line.qty,
-            }),
+            value:
+              line.ordered === 0
+                ? [
+                    tn('repair.attention.orderOver.unordered', { received: line.received }),
+                    ...(line.returned === 0
+                      ? []
+                      : [tn('repair.attention.orderOver.sentBack', { count: line.returned })]),
+                  ].join(', ')
+                : tn('repair.attention.orderOver.arrived', {
+                    received: line.received,
+                    ordered: line.ordered,
+                  }),
           }))),
       { label: tn('repair.attention.fact.receivedAt'), value: factDateTime(receipt.at) },
       ...(receipt.userName === null
@@ -1233,17 +1717,48 @@ function billPriceRow(delivery: RepricedDelivery, readAt: number): FlaggedRow {
 }
 
 /**
+ * A buy price typed far from the item's last one: both prices, then who typed it and when. The order
+ * it came in on opens to put it right.
+ */
+function oddCostRow(odd: OddCost, readAt: number): FlaggedRow {
+  return {
+    conflictId: odd.conflictId,
+    entityId: odd.movementId,
+    label: odd.itemName,
+    photo: null,
+    orderId: odd.orderId ?? undefined,
+    at: odd.typedAt,
+    stake: Math.abs(odd.unitCost - odd.lastCost) * odd.qty,
+    line: {
+      what: odd.itemName,
+      value: tn('repair.attention.billRepriced.value', { amount: formatMoney(odd.unitCost) }),
+      on: tn('repair.attention.oddCosts.last', { last: formatMoney(odd.lastCost) }),
+      note: null,
+      meta: metaLine(odd.typedBy, odd.typedAt, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.arrived'), value: String(odd.qty) },
+      { label: tn('repair.attention.fact.recordedAt'), value: factDateTime(odd.typedAt) },
+      ...(odd.typedBy === null
+        ? []
+        : [{ label: tn('repair.attention.fact.by'), value: odd.typedBy }]),
+    ],
+  };
+}
+
+/**
  * A flagged clock: who and how far, or how far its time was from when it reached the server; clock in
  * or out, then when. The photo they took is in the opened record, with where the device was.
  */
-function clockRow(
-  { conflictId, clock, why, detectedAt, syncedAt }: FarClock,
-  readAt: number,
-): FlaggedRow {
+function clockRow(flag: FarClock, readAt: number): FlaggedRow {
+  const { conflictIds, clock, why, detectedAt, syncedAt } = flag;
+  const [conflictId = '', ...otherConflictIds] = conflictIds;
   const copy = clockFarCopy(clock);
-  const off = Math.round(Math.abs(detectedAt - clock.at) / 60_000);
+  const timeOff = why === 'timeOff' ? timeOffWhy(flag) : null;
   return {
     conflictId,
+    otherConflictIds,
     entityId: clock.id,
     label: copy.name,
     photo: clock.photo,
@@ -1252,12 +1767,9 @@ function clockRow(
     stake: null,
     line: {
       what: copy.name,
-      value:
-        why === 'timeOff'
-          ? tn('repair.attention.clockFar.timeOff', { minutes: off })
-          : copy.distance,
+      value: timeOff?.value ?? copy.distance,
       on: copy.kind,
-      note: why === 'timeOff' ? tn('repair.attention.clockFar.timeOffNote') : null,
+      note: timeOff?.note ?? null,
       meta: metaLine(null, clock.at, readAt),
       tone: 'text',
     },
@@ -1332,13 +1844,15 @@ const PAY_OFFLINE_NOTE = {
   bonusNotOpen: 'repair.attention.payOffline.bonusChanged',
   thrPaid: 'repair.attention.payOffline.thrPaid',
   thrChangedNote: 'repair.attention.payOffline.thrChanged',
-} as const satisfies Record<PayoutStands | ExtraStands, RepairKey>;
+  overLimit: 'repair.attention.payOffline.overLimit',
+  notStaff: 'repair.attention.payOffline.left',
+} as const satisfies Record<PayoutStands | ExtraStands | AdvanceStands, RepairKey>;
 
 /** The rupiah handed out beyond what was due, when one figure says it. */
 function payOfflineStake(one: StandingPay): number | null {
   if (one.kind === 'advance') return one.advance.voidedAt === null ? one.advance.amount : null;
   if (one.kind === 'extra') {
-    return one.why === 'thrPaid' && one.extra.voidedAt === null ? one.extra.amount : null;
+    return one.why !== 'thrChangedNote' && one.extra.voidedAt === null ? one.extra.amount : null;
   }
   const { paid, salary, salarySet, voidedAt } = one.payout;
   if (voidedAt !== null) return null;
@@ -1387,7 +1901,11 @@ function payOfflineRow(one: StandingPay, readAt: number): FlaggedRow {
               amount: formatMoney(one.payout.paid),
             })
           : one.kind === 'extra'
-            ? tn('repair.attention.payOffline.thr')
+            ? tn(
+                one.extra.kind === 'thr'
+                  ? 'repair.attention.payOffline.thr'
+                  : 'repair.attention.payOffline.bonus',
+              )
             : tn('repair.attention.payOffline.kasbon'),
       ...(voided
         ? { note: null }
@@ -1399,7 +1917,7 @@ function payOfflineRow(one: StandingPay, readAt: number): FlaggedRow {
                   })
                 : one.kind === 'extra'
                   ? tn(PAY_OFFLINE_NOTE[one.why])
-                  : tn('repair.attention.payOffline.overLimit', {
+                  : tn(PAY_OFFLINE_NOTE[one.why], {
                       amount: formatMoney(one.advance.balance),
                     }),
             noteWarns: true as const,
@@ -1459,16 +1977,22 @@ function kasbonOverpaidRow(
 }
 
 /**
- * A Kiriman flagged: the parts written off as lost, or those a voided arrival had counted in, with
- * how many; the Kiriman; why; then who did it and when. A voided arrival also says who received it.
+ * A Kiriman flagged: the parts written off as lost, those a voided arrival had counted in, or broken ones
+ * another store sent back or charged to this one, with how many; the Kiriman; why; then who did it and when. A voided arrival also says who received it.
  */
-function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): FlaggedRow {
+function transferRow(
+  { conflictId, otherConflictIds, record }: FlaggedTransfer,
+  readAt: number,
+): FlaggedRow {
   const count = record.lines.reduce((sum, line) => sum + line.qty, 0);
   const parts = record.lines.map((line) => line.name).join(', ');
   const lost = record.kind === 'lost';
+  const voided = record.kind === 'arrivalVoided';
   return {
     conflictId,
+    otherConflictIds,
     entityId: record.id,
+    record: { kind: TRANSFER_RECORD_KIND, id: record.transferId },
     label: record.transferNumber,
     photo: null,
     at: record.at,
@@ -1476,7 +2000,13 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
     line: {
       what: parts === '' ? record.transferNumber : parts,
       value: tn(
-        lost ? 'repair.attention.transferLost.value' : 'repair.attention.arrivalVoided.value',
+        lost
+          ? 'repair.attention.transferLost.value'
+          : voided
+            ? 'repair.attention.arrivalVoided.value'
+            : record.kind === 'rusakCharged'
+              ? 'repair.attention.rusakBack.charged'
+              : 'repair.attention.rusakBack.value',
         {
           count,
         },
@@ -1509,7 +2039,11 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
           ]),
       {
         label: tn(
-          lost ? 'repair.attention.transferLost.recordedAt' : 'repair.attention.fact.cancelledAt',
+          lost
+            ? 'repair.attention.transferLost.recordedAt'
+            : voided
+              ? 'repair.attention.fact.cancelledAt'
+              : 'repair.attention.fact.receivedAt',
         ),
         value: factDateTime(record.at),
       },
@@ -1518,7 +2052,11 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
         : [
             {
               label: tn(
-                lost ? 'repair.attention.fact.by' : 'repair.attention.arrivalVoided.cancelledBy',
+                lost
+                  ? 'repair.attention.fact.by'
+                  : voided
+                    ? 'repair.attention.arrivalVoided.cancelledBy'
+                    : 'repair.attention.arrivalVoided.receivedBy',
               ),
               value: record.userName,
             },
@@ -1563,6 +2101,7 @@ function arrivedLateRow(late: ArrivedLate, readAt: number): FlaggedRow {
   return {
     conflictId: late.conflictId,
     entityId: late.entityId,
+    record: late.record,
     label: `${what} ${late.number}`,
     photo: null,
     at: late.at,
@@ -1625,13 +2164,23 @@ async function readPieceCosts(
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
   const [
     paidAfterCancel,
+    paidTwice,
+    refundedTwice,
     cash,
     countRedone,
     cardAfterMatch,
+    voidedAfterMatch,
+    recurringTwice,
+    cashOutBackdated,
     accountClosed,
     refundedUnheard,
+    refundedForRefused,
+    takenOffTwice,
+    refundedTooMuch,
+    outsideJobMissing,
     nota,
     stock,
+    oddCount,
     rusak,
     price,
     noRepairType,
@@ -1640,25 +2189,38 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     claimPart,
     oftenFaulty,
     accessory,
+    storeJobBack,
     unrepairable,
     handoverPhoto,
     order,
     billPrice,
+    oddCost,
     clock,
     kasbon,
     commission,
     payOffline,
     transfers,
     arrivedLate,
+    twoDevices,
   ] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.paidAfterCancel),
+    readPaidTwice(rt.money, rt.conflicts),
+    readPaidTwice(rt.money, rt.conflicts, 'refundedTwice'),
     readCountChanges(rt.money, rt.conflicts),
-    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.countRedone),
+    readCountsShrunk(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cardAfterMatch),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.voidedAfterMatch),
+    readRecurringTwice(rt.money, rt.conflicts),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cashOutBackdated),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.accountClosed),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.refundedUnheard),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.refundedForRefused),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.takenOffTwice),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.refundedTooMuch),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.outsideJobMissing),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
-    readLoweredCounts(rt.inventory, rt.conflicts),
+    readFlaggedCounts(rt.inventory, rt.conflicts, INVENTORY_CONFLICT_KEY.stockLowered),
+    readFlaggedCounts(rt.inventory, rt.conflicts, INVENTORY_CONFLICT_KEY.oddCount),
     readIntoRusak(rt.inventory, rt.conflicts),
     readBelowList(rt, rt.conflicts),
     readNoRepairType(rt, rt.conflicts),
@@ -1667,6 +2229,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readClaimPartsMissing(rt, rt.conflicts),
     readOftenFaulty(rt.inventory, rt.purchasing, rt.conflicts),
     readAccessoryRemovals(rt, rt.conflicts),
+    readTakenBackStoreJobs(rt, rt.conflicts),
     readUnrepairable(rt, rt.conflicts, now),
     readHandoverPhotoFlags(rt, rt.conflicts),
     opensPurchasing(rt.inventory, rt.purchasing)
@@ -1675,16 +2238,20 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     opensPurchasing(rt.inventory, rt.purchasing)
       ? readRepricedDeliveries(rt.purchasing, rt.conflicts)
       : null,
+    readOddCosts(rt.inventory, rt.purchasing, rt.conflicts),
     readFarClocks(rt.pay, rt.conflicts),
     readOverpaidKasbon(rt.pay, rt.conflicts),
     readOverpaidCommission(rt.pay, rt.conflicts, now),
     readStandingPay(rt.pay, rt.conflicts, now),
     readFlaggedTransfers(rt.inventory, rt.conflicts),
     readArrivedLate(rt, rt.conflicts),
+    readTwoDeviceChanges(rt, rt.conflicts),
   ]);
   const costs = await readPieceCosts(
     rt.inventory,
-    [...(stock ?? []), ...(rusak ?? [])].map(({ movement }) => movement.itemId),
+    [...(stock ?? []), ...(oddCount ?? []), ...(rusak ?? [])].map(
+      ({ movement }) => movement.itemId,
+    ),
   );
   const worth = ({ itemId, qty }: { readonly itemId: string; readonly qty: number }) => {
     const cost = costs.get(itemId);
@@ -1697,6 +2264,14 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       kind: 'paidAfterCancel',
       rows: byTime((paidAfterCancel ?? []).map((change) => paidAfterCancelRow(change, now))),
     },
+    {
+      kind: 'paidTwice',
+      rows: byTime((paidTwice ?? []).map((twice) => paidTwiceRow(twice, now))),
+    },
+    {
+      kind: 'refundedTwice',
+      rows: byTime((refundedTwice ?? []).map((twice) => refundedTwiceRow(twice, now))),
+    },
     { kind: 'cash', rows: byTime((cash ?? []).map((change) => cashRow(change, now))) },
     {
       kind: 'countRedone',
@@ -1707,12 +2282,40 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       rows: byTime((cardAfterMatch ?? []).map((change) => cardAfterMatchRow(change, now))),
     },
     {
+      kind: 'voidedAfterMatch',
+      rows: byTime((voidedAfterMatch ?? []).map((change) => voidedAfterMatchRow(change, now))),
+    },
+    {
+      kind: 'recurringTwice',
+      rows: byTime((recurringTwice ?? []).map((twice) => recurringTwiceRow(twice, now))),
+    },
+    {
+      kind: 'cashOutBackdated',
+      rows: byTime((cashOutBackdated ?? []).map((change) => cashOutBackdatedRow(change, now))),
+    },
+    {
       kind: 'accountClosed',
       rows: byTime((accountClosed ?? []).map((change) => accountClosedRow(change, now))),
     },
     {
       kind: 'refundedUnheard',
       rows: byTime((refundedUnheard ?? []).map((change) => refundedUnheardRow(change, now))),
+    },
+    {
+      kind: 'refundedForRefused',
+      rows: byTime((refundedForRefused ?? []).map((change) => refundedForRefusedRow(change, now))),
+    },
+    {
+      kind: 'takenOffTwice',
+      rows: byTime((takenOffTwice ?? []).map((change) => takenOffTwiceRow(change, now))),
+    },
+    {
+      kind: 'refundedTooMuch',
+      rows: byTime((refundedTooMuch ?? []).map((change) => refundedTooMuchRow(change, now))),
+    },
+    {
+      kind: 'outsideJobMissing',
+      rows: byTime((outsideJobMissing ?? []).map((change) => outsideJobMissingRow(change, now))),
     },
     { kind: 'nota', rows: byTime((nota ?? []).map((change) => notaRow(change, now))) },
     {
@@ -1758,6 +2361,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       rows: byTime((accessory ?? []).map((removal) => accessoryRow(removal, now))),
     },
     {
+      kind: 'storeJobBack',
+      rows: byTime((storeJobBack ?? []).map((job) => storeJobBackRow(job, now))),
+    },
+    {
       kind: 'unrepairable',
       rows: byTime((unrepairable ?? []).map((flag) => unrepairableRow(flag, now))),
     },
@@ -1770,6 +2377,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       kind: 'billPrice',
       rows: byTime((billPrice ?? []).map((delivery) => billPriceRow(delivery, now))),
     },
+    { kind: 'oddCost', rows: byTime((oddCost ?? []).map((odd) => oddCostRow(odd, now))) },
     { kind: 'clock', rows: byTime((clock ?? []).map((far) => clockRow(far, now))) },
     {
       kind: 'kasbonOverpaid',
@@ -1792,8 +2400,30 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       rows: byTime((transfers?.arrivalVoided ?? []).map((one) => transferRow(one, now))),
     },
     {
+      kind: 'rusakBack',
+      rows: byTime(
+        (transfers?.rusakBack ?? []).map((one) => ({
+          ...transferRow(one, now),
+          // What came broken from another store is claimed here, so its owner says why it broke.
+          ...(one.record.rusak === null
+            ? {}
+            : {
+                rusak: {
+                  ...one.record.rusak,
+                  mayChange:
+                    rt.inventory?.hasPermission(INVENTORY_PERMISSION.restoreRusak) === true,
+                },
+              }),
+        })),
+      ),
+    },
+    {
       kind: 'arrivedLate',
       rows: byTime((arrivedLate ?? []).map((late) => arrivedLateRow(late, now))),
+    },
+    {
+      kind: 'twoDevices',
+      rows: byTime((twoDevices ?? []).map((change) => twoDevicesRow(change, now))),
     },
   ];
   return groups.filter((group) => group.rows.length > 0);
@@ -1808,7 +2438,7 @@ const ORDER_PAGES_MAX = 5;
  * a store's device that comes down only after the owner signs in, and nothing else waits for it.
  */
 export async function readAttention(rt: RepairRuntime, now: number): Promise<Attention> {
-  const waiting = (await readApprovals(rt)).filter((row) => row.canDecide);
+  const waiting = (await readApprovals(rt, now)).filter((row) => row.canDecide);
   // Every servisan a request is on, read a page of ids at a time.
   const ids = [...new Set(waiting.map((row) => row.targetId))];
   const tickets: TicketSummaryRow[] = [];
@@ -1822,6 +2452,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
   }
   const byId = new Map(tickets.map((ticket) => [ticket.id, ticket]));
   const placesOf = await cashOutPlaces(rt, waiting);
+  const kasbonOf = await kasbonsAsked(rt, waiting);
   // Oldest first: whoever asked first has waited longest.
   const requests = [...waiting]
     .sort((a, b) => a.requestedAt - b.requestedAt)
@@ -1829,9 +2460,10 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       request,
       ticket: byId.get(request.targetId) ?? null,
       places: placesOf(request),
+      kasbon: kasbonOf.get(request.id),
     }));
 
-  const can = repairAbilities(rt.hasPermission);
+  const can = readerAbilities(rt);
   let uncollected: number | null = null;
   if (flagsUncollected(can)) {
     const days = (await rt.query('uncollectedDays', {})).rows[0]!.days;
@@ -1886,13 +2518,14 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     ordersOverdue = open.filter((order) => order.overdueDays !== null).length;
   }
 
-  // Only "over" waits on the sender: what is still on its way waits on the receiving store.
-  const transfersOver =
+  // Only "over" and broken pieces wait on the sender: what is still on its way waits on the
+  // receiving store.
+  const settled =
     inventory?.hasPermission(INVENTORY_PERMISSION.settleTransfer) === true
-      ? (await inventory.query('listTransfers', { direction: 'out', filter: 'open' })).rows.filter(
-          (row) => row.stage === 'over',
-        ).length
+      ? (await inventory.query('listTransfers', { direction: 'out', filter: 'open' })).rows
       : null;
+  const transfersOver = settled?.filter((row) => row.stage === 'over').length ?? null;
+  const transfersBroken = settled?.filter((row) => row.brokenQty > 0).length ?? null;
 
   // Late ones wait on whoever sends or receives them: they chase the carrier or the other store.
   const transfersLate =
@@ -1926,6 +2559,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     ? ((await rt.money.query('recurringDue', { at: now })).rows as readonly RecurringDue[])
     : null;
 
+  const handovers = await readHandovers(rt.money);
   const thr = await readThrToPay(rt.pay, now);
 
   const lostCarts =
@@ -1951,15 +2585,18 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     partlyReceived,
     ordersOverdue,
     transfersOver,
+    transfersBroken,
     transfersLate,
     opnameWaiting,
     opnameUnapplied,
     lostCarts,
     bon,
     recurring,
+    handovers,
     thr,
     kasDifference: kasDifference?.drawers ?? null,
     kasDifferenceAmount: kasDifference?.amount ?? null,
+    kasOpening: kasDifference?.openings ?? null,
     claims: await readClaimReminders(inventory, purchasing, now),
     flagged,
     margins: null,
@@ -2019,18 +2656,23 @@ async function readBon(
 /** The store's drawers whose latest count is off and still waits to be settled, and by how much. */
 async function readKasDifferences(
   money: RepairRuntime['money'],
-): Promise<{ readonly drawers: number; readonly amount: number }> {
+): Promise<{ readonly drawers: number; readonly amount: number; readonly openings: number }> {
   const drawers = (await money.query('drawers', {})).rows.filter((row) => row.active);
   let waiting = 0;
   let amount = 0;
+  let openings = 0;
   for (const drawer of drawers) {
     const read = (await money.query('cashDrawer', { drawer: drawer.ref })).rows[0];
     const count = read === undefined ? null : differenceToSettle(read.counts);
     if (count === null) continue;
+    if (isOpeningMoney(count)) {
+      openings += 1;
+      continue;
+    }
     waiting += 1;
-    amount += Math.abs(count.difference);
+    amount += Math.abs(count.difference - count.opening);
   }
-  return { drawers: waiting, amount };
+  return { drawers: waiting, amount, openings };
 }
 
 /** 1 when the store's open opname waits on this approver, else 0. */
@@ -2098,11 +2740,13 @@ export const ATTENTION_COUNTS = [
   'ordersOverdue',
   'partlyReceived',
   'transfersOver',
+  'transfersBroken',
   'transfersLate',
   'opnameWaiting',
   'opnameUnapplied',
   'lostCarts',
   'kasDifference',
+  'kasOpening',
   'refused',
 ] as const;
 export type AttentionCount = (typeof ATTENTION_COUNTS)[number];
@@ -2115,11 +2759,13 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   ordersOverdue: 'repair.attention.ordersOverdue',
   partlyReceived: 'repair.attention.partlyReceived',
   transfersOver: 'repair.attention.transfersOver',
+  transfersBroken: 'repair.attention.transfersBroken',
   transfersLate: 'repair.attention.transfersLate',
   opnameWaiting: 'repair.attention.opnameWaiting',
   opnameUnapplied: 'repair.attention.opnameUnapplied',
   lostCarts: 'repair.attention.lostCarts',
   kasDifference: 'repair.attention.kasDifference',
+  kasOpening: 'repair.attention.kasOpening',
   refused: 'repair.attention.refused',
 };
 
@@ -2132,11 +2778,13 @@ export const ATTENTION_COUNTED_KEY: Readonly<Record<AttentionCount, RepairKey>> 
   ordersOverdue: 'repair.attention.counted.orders',
   partlyReceived: 'repair.attention.counted.orders',
   transfersOver: 'repair.attention.counted.transfers',
+  transfersBroken: 'repair.attention.counted.transfers',
   transfersLate: 'repair.attention.counted.transfers',
   opnameWaiting: 'repair.attention.counted.opnames',
   opnameUnapplied: 'repair.attention.counted.opnames',
   lostCarts: 'repair.attention.counted.carts',
   kasDifference: 'repair.attention.counted.drawers',
+  kasOpening: 'repair.attention.counted.drawers',
   refused: 'repair.attention.counted.changes',
 };
 
@@ -2147,9 +2795,11 @@ export const ATTENTION_COUNTED_KEY: Readonly<Record<AttentionCount, RepairKey>> 
  */
 export const VISIT_DECIDES: ReadonlySet<AttentionCount> = new Set<AttentionCount>([
   'kasDifference',
+  'kasOpening',
   'opnameWaiting',
   'opnameUnapplied',
   'transfersOver',
+  'transfersBroken',
 ]);
 
 /** How many of `key` wait; `refused` is this person's own refused changes, which the shell knows. */
@@ -2169,6 +2819,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.partlyReceived ?? 0;
     case 'transfersOver':
       return attention.transfersOver ?? 0;
+    case 'transfersBroken':
+      return attention.transfersBroken ?? 0;
     case 'transfersLate':
       return attention.transfersLate ?? 0;
     case 'opnameWaiting':
@@ -2179,6 +2831,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.lostCarts ?? 0;
     case 'kasDifference':
       return attention.kasDifference ?? 0;
+    case 'kasOpening':
+      return attention.kasOpening ?? 0;
     case 'refused':
       return refused;
   }
@@ -2221,7 +2875,7 @@ export function pricesWaitText(prices: {
     : unchecked;
 }
 
-/** Perlu dicek with how many came back beside each "Sering kembali rusak", once the server says. */
+/** Perlu dicek with how many came back beside each "Sering rusak", once the server says. */
 function useFaultyCounts(query: QueryState<Attention>): QueryState<Attention> {
   const { purchasing } = useRepairRuntime();
   const asks =
@@ -2259,11 +2913,22 @@ export function attentionEmpty(attention: Attention, refused: number): boolean {
     (attention.bon ?? []).length === 0 &&
     (attention.outsidePay ?? []).length === 0 &&
     (attention.recurring ?? []).length === 0 &&
+    (attention.handovers ?? []).length === 0 &&
     (attention.thr ?? []).length === 0 &&
     (attention.claims?.claims ?? []).length === 0 &&
     (attention.claims?.unanswered ?? []).length === 0 &&
     ATTENTION_COUNTS.every((key) => attentionCount(key, attention, refused) === 0)
   );
+}
+
+/** Marks every flag of a record checked: a second one left standing would bring it back. */
+async function acknowledgeFlags(
+  conflicts: NonNullable<ReturnType<typeof useRepairRuntime>['conflicts']>,
+  row: Pick<FlaggedRow, 'conflictId' | 'otherConflictIds'>,
+): Promise<void> {
+  for (const conflictId of [row.conflictId, ...(row.otherConflictIds ?? [])]) {
+    await conflicts.run('acknowledgeConflict', { conflictId, note: null });
+  }
 }
 
 /**
@@ -2280,9 +2945,10 @@ export function useMarkCountChecked(onDone: () => void): {
   const mark = async (row: FlaggedRow): Promise<void> => {
     const conflicts = runtime.conflicts;
     if (conflicts === undefined) return;
-    const done = await runner.run(() =>
-      conflicts.run('acknowledgeConflict', { conflictId: row.conflictId, note: null }),
-    );
+    const done = await runner.run(async () => {
+      await acknowledgeFlags(conflicts, row);
+      return true;
+    });
     if (done === undefined) return;
     say(tn('repair.attention.countChanges.checked'));
     onDone();
@@ -2311,8 +2977,12 @@ export function useChangeRusakCause(onDone: () => void): {
     const inventory = runtime.inventory;
     const before = shown(row);
     if (inventory === undefined || cause === before) return;
-    const record = (to: RusakCause) =>
-      inventory.run('changeRusakCause', { movementId: row.entityId, cause: to });
+    const record = async (to: RusakCause): Promise<true> => {
+      for (const movementId of row.rusak?.movementIds ?? []) {
+        await inventory.run('changeRusakCause', { movementId, cause: to });
+      }
+      return true;
+    };
     void runner
       .run(() => record(cause))
       .then((done) => {
@@ -2352,7 +3022,10 @@ export function useMarkAllCountsChecked(onDone: () => void): {
     void bulk
       .run(
         rows.map((row) => ({ id: row.conflictId, name: row.label })),
-        (conflictId) => conflicts.run('acknowledgeConflict', { conflictId, note: null }),
+        async (conflictId) => {
+          const row = rows.find((one) => one.conflictId === conflictId);
+          if (row !== undefined) await acknowledgeFlags(conflicts, row);
+        },
       )
       .then((outcome) => {
         if (outcome === null) return;
@@ -2378,12 +3051,29 @@ export function ticketLine(
     .join(' · ');
 }
 
+/** Cash someone handed to the owner: who, how much and when, and whether it is still missing. */
+function handoverLine(entry: MoneyEntryRow, readAt: number): AttentionLine {
+  const missing = entry.checkedOutcome === 'missing';
+  return {
+    what: entry.createdByName ?? tm(CASH_MOVE_LABEL.withdrawal),
+    value: formatMoney(entry.amount),
+    on: null,
+    note: tn(
+      missing ? 'repair.attention.handoverMissing.flagged' : 'repair.attention.handover.ask',
+    ),
+    meta: attentionTime(entry.createdAt, readAt),
+    tone: missing ? 'warning' : 'text',
+  };
+}
+
 /**
  * The kinds of row in Perlu dicek, in the order the phone and the PC offer them to read one at a
  * time. All of them together are ranked by `rankedAttention`.
  */
 export const ATTENTION_SECTIONS = [
   'requests',
+  'handover',
+  'handoverMissing',
   'wrongGrades',
   'bon',
   'outsidePay',
@@ -2392,13 +3082,23 @@ export const ATTENTION_SECTIONS = [
   'claimSoon',
   'unanswered',
   'paidAfterCancel',
+  'paidTwice',
+  'refundedTwice',
   'cash',
   'countRedone',
   'cardAfterMatch',
+  'voidedAfterMatch',
+  'recurringTwice',
+  'cashOutBackdated',
   'accountClosed',
   'refundedUnheard',
+  'refundedForRefused',
+  'takenOffTwice',
+  'refundedTooMuch',
+  'outsideJobMissing',
   'nota',
   'stock',
+  'oddCount',
   'rusak',
   'price',
   'noRepairType',
@@ -2408,17 +3108,21 @@ export const ATTENTION_SECTIONS = [
   'oftenFaulty',
   'margins',
   'accessory',
+  'storeJobBack',
   'unrepairable',
   'handoverPhoto',
   'order',
   'billPrice',
+  'oddCost',
   'clock',
   'kasbonOverpaid',
   'commissionOverpaid',
   'payOffline',
   'transferLost',
   'arrivalVoided',
+  'rusakBack',
   'arrivedLate',
+  'twoDevices',
 ] as const;
 export type AttentionSection = (typeof ATTENTION_SECTIONS)[number];
 
@@ -2431,17 +3135,35 @@ export const ATTENTION_SECTION_COPY: Readonly<
   bon: { title: 'repair.attention.bon.title', id: 'bonCustomer' },
   outsidePay: { title: 'repair.attention.outsidePay.title', id: 'outsidePay' },
   recurring: { title: 'repair.attention.recurring.title', id: 'recurringCost' },
+  handover: { title: 'repair.attention.handover.title', id: 'handover' },
+  handoverMissing: { title: 'repair.attention.handoverMissing.title', id: 'handoverMissing' },
   thr: { title: 'repair.attention.thr.title', id: 'thr' },
   claimSoon: { title: 'repair.attention.claimSoon.title', id: 'claimSoon' },
   unanswered: { title: 'repair.attention.unanswered.title', id: 'unanswered' },
   paidAfterCancel: { title: 'repair.attention.paidAfterCancel.title', id: 'paidAfterCancel' },
+  paidTwice: { title: 'repair.attention.paidTwice.title', id: 'paidTwice' },
+  refundedTwice: { title: 'repair.attention.refundedTwice.title', id: 'refundedTwice' },
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   countRedone: { title: 'repair.attention.countRedone.title', id: 'countRedone' },
   cardAfterMatch: { title: 'repair.attention.cardAfterMatch.title', id: 'cardAfterMatch' },
+  voidedAfterMatch: { title: 'repair.attention.voidedAfterMatch.title', id: 'voidedAfterMatch' },
+  recurringTwice: { title: 'repair.attention.recurringTwice.title', id: 'recurringTwice' },
+  cashOutBackdated: { title: 'repair.attention.cashOutBackdated.title', id: 'cashOutBackdated' },
   accountClosed: { title: 'repair.attention.accountClosed.title', id: 'accountClosed' },
   refundedUnheard: { title: 'repair.attention.refundedUnheard.title', id: 'refundedUnheard' },
+  refundedForRefused: {
+    title: 'repair.attention.refundedForRefused.title',
+    id: 'refundedForRefused',
+  },
+  takenOffTwice: { title: 'repair.attention.takenOffTwice.title', id: 'takenOffTwice' },
+  refundedTooMuch: { title: 'repair.attention.refundedTooMuch.title', id: 'refundedTooMuch' },
+  outsideJobMissing: {
+    title: 'repair.attention.outsideJobMissing.title',
+    id: 'outsideJobMissing',
+  },
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
+  oddCount: { title: 'repair.attention.oddCounts.title', id: 'oddCount' },
   rusak: { title: 'repair.attention.intoRusak.title', id: 'intoRusak' },
   price: { title: 'repair.attention.belowList.title', id: 'belowList' },
   noRepairType: { title: 'repair.attention.noRepairType.title', id: 'noRepairType' },
@@ -2450,11 +3172,13 @@ export const ATTENTION_SECTION_COPY: Readonly<
   claimPart: { title: 'repair.attention.claimPart.title', id: 'claimPart' },
   oftenFaulty: { title: 'repair.attention.oftenFaulty.title', id: 'oftenFaulty' },
   accessory: { title: 'repair.attention.accessoryRemoved.title', id: 'accessoryRemoved' },
+  storeJobBack: { title: 'repair.attention.storeJobBack.title', id: 'storeJobBack' },
   unrepairable: { title: 'repair.attention.unrepairable.title', id: 'unrepairable' },
   handoverPhoto: { title: 'repair.attention.handoverPhoto.title', id: 'handoverPhoto' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },
   billPrice: { title: 'repair.attention.billRepriced.title', id: 'billRepriced' },
+  oddCost: { title: 'repair.attention.oddCosts.title', id: 'oddCost' },
   clock: { title: 'repair.attention.clockFar.title', id: 'clockFar' },
   kasbonOverpaid: { title: 'repair.attention.kasbonOverpaid.title', id: 'kasbonOverpaid' },
   commissionOverpaid: {
@@ -2464,7 +3188,9 @@ export const ATTENTION_SECTION_COPY: Readonly<
   payOffline: { title: 'repair.attention.payOffline.title', id: 'payOffline' },
   transferLost: { title: 'repair.attention.transferLost.title', id: 'transferLost' },
   arrivalVoided: { title: 'repair.attention.arrivalVoided.title', id: 'arrivalVoided' },
+  rusakBack: { title: 'repair.attention.rusakBack.title', id: 'rusakBack' },
   arrivedLate: { title: 'repair.attention.arrivedLate.title', id: 'arrivedLate' },
+  twoDevices: { title: 'repair.attention.twoDevices.title', id: 'twoDevice' },
 };
 
 /** One row of a section, with what it opens. */
@@ -2514,6 +3240,18 @@ type AttentionRecord =
       readonly id: string;
       readonly line: AttentionLine;
       readonly due: RecurringDue;
+    }
+  | {
+      readonly section: 'handover';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly entry: MoneyEntryRow;
+    }
+  | {
+      readonly section: 'handoverMissing';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly entry: MoneyEntryRow;
     }
   | {
       readonly section: 'thr';
@@ -2575,7 +3313,12 @@ function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
                 : [description.title, ...description.notes].join(' · '))),
     // The reason is what the owner decides on, so it reads in text colour, not with who and when.
     note: request.reason,
-    meta: metaLine(request.requestedByName, request.requestedAt, readAt),
+    // A forgotten clock is its own person's ask, named in what it is about already.
+    meta: metaLine(
+      isClockApproval(request) ? null : request.requestedByName,
+      request.requestedAt,
+      readAt,
+    ),
     tone: 'text',
   };
 }
@@ -2686,7 +3429,9 @@ function outsidePayLine(job: OutsideJobMoney): AttentionLine {
     value: left === null ? null : formatMoney(left),
     on: ticketLine({ ...job, customerName: '' }),
     note: null,
-    meta: tn('repair.attention.outsidePay.back', { day: formatDayInText(job.backAt) }),
+    meta: tn(`repair.attention.outsidePay.${job.lost ? 'handed' : 'back'}`, {
+      day: formatDayInText(job.backAt),
+    }),
     tone: job.stage === 'overpaid' ? 'warning' : 'text',
   };
 }
@@ -2730,6 +3475,21 @@ export function marginLine({ row, title, phones }: MarginFlag): AttentionLine {
     meta: '',
     tone: 'text',
   };
+}
+
+/** The row a tapped notification opens: the request, or the record this flag is on, once it is here. */
+export function askedItem(
+  attention: Attention,
+  readAt: number,
+  id: string,
+): AttentionItem | undefined {
+  return attentionGroups(attention, readAt)
+    .flatMap((group) => group.items)
+    .find((item) =>
+      item.section === 'requests'
+        ? item.request.request.id === id
+        : 'flagged' in item && item.flagged.conflictId === id,
+    );
 }
 
 /** The sections with something in them, in `ATTENTION_SECTIONS` order, each row ready to draw. */
@@ -2790,6 +3550,19 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         due,
       })),
     },
+    ...(['handover', 'handoverMissing'] as const).map((section) => ({
+      section,
+      items: (attention.handovers ?? [])
+        .filter((entry) => (entry.checkedOutcome === 'missing') === (section === 'handoverMissing'))
+        .map((entry) => ({
+          section,
+          id: entry.id,
+          line: handoverLine(entry, readAt),
+          stake: entry.amount,
+          since: entry.createdAt,
+          entry,
+        })),
+    })),
     {
       section: 'thr',
       items: (attention.thr ?? []).map((row) => ({

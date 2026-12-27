@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
+import { initI18n, t } from '@bolusi/i18n';
+import { setDataArriving } from '@bolusi/ui/arrival';
 import { markFresh } from '@bolusi/ui/fresh';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -311,5 +313,35 @@ describe('DataTable ticks', () => {
     expect(onChange.mock.lastCall![0].size).toBe(3);
     fireEvent.click(screen.getByTestId('t.checkAll'));
     expect(onChange.mock.lastCall![0].size).toBe(0);
+  });
+});
+
+describe("a new PC's first sync", () => {
+  beforeAll(() => initI18n({ locale: 'id' }));
+  afterEach(() => {
+    cleanup();
+    setDataArriving(false);
+  });
+
+  it('that never comes through is said in words, not loading rows without end', () => {
+    setDataArriving(true);
+    const table = (
+      <DataTable
+        rows={[]}
+        columns={COLUMNS}
+        getRowId={(row) => row.id}
+        label="Rows"
+        testId="t"
+        selectedId={null}
+        onSelect={() => undefined}
+        empty="Kosong"
+      />
+    );
+    const { container } = render(table);
+    expect(container.querySelector('.animate-pulse')).not.toBeNull();
+    act(() => setDataArriving(true, true));
+    expect(container.querySelector('.animate-pulse')).toBeNull();
+    expect(container.textContent).toContain(t('sync.firstSync.stalled'));
+    expect(container.textContent).not.toContain('Kosong');
   });
 });

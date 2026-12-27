@@ -161,7 +161,9 @@ describe('parts on the PC', () => {
     // Baterai has no Jenis field, so the Type-C and Micro USB details would go.
     fireEvent.click(within(dialog).getByText('Baterai'));
     const losing = await screen.findByTestId('inventory.desk.many.losing');
-    expect(losing.textContent).toMatch(/Nilai kolom pada \d+ barang tidak ada di kategori Baterai/);
+    expect(losing.textContent).toMatch(
+      /Kolom seperti warna pada \d+ barang akan dihapus, karena tidak ada di kategori Baterai/,
+    );
     fireEvent.click(within(losing).getByRole('button', { name: 'Pindahkan' }));
     const toast = await screen.findByTestId('toast');
     expect(toast.textContent).toMatch(/\d+ barang dipindahkan ke Baterai\./);
@@ -217,7 +219,7 @@ describe('parts on the PC', () => {
     await screen.findByTestId('inventory.desk.form');
     // Without a category the name is typed.
     fireEvent.click(byTestId('inventory.desk.form.submit'));
-    expect(await screen.findByText('Tulis nama barang terlebih dahulu.')).toBeTruthy();
+    expect(await screen.findByText('Tulis nama barang dulu.')).toBeTruthy();
     fireEvent.change(byTestId('inventory.desk.form.name'), {
       target: { value: 'Lem T7000 50 ml' },
     });
@@ -235,6 +237,31 @@ describe('parts on the PC', () => {
     ).toBeTruthy();
   });
 
+  it('a name the list already has is said under it, and asked about once', async () => {
+    await renderApp(OWNER);
+    await openParts();
+    const add = async (): Promise<void> => {
+      fireEvent.click(byTestId('inventory.desk.add'));
+      await screen.findByTestId('inventory.desk.form');
+      fireEvent.change(byTestId('inventory.desk.form.name'), { target: { value: 'Obeng uji' } });
+      fireEvent.click(byTestId('inventory.desk.form.submit'));
+    };
+    await add();
+    await waitFor(() => expect(screen.queryByTestId('inventory.desk.form')).toBeNull());
+    await add();
+    expect((await screen.findByTestId('inventory.desk.form.hint')).textContent).toMatch(
+      /^Nama ini sudah ada di daftar\. Tetap\ssimpan\?$/,
+    );
+    const note = byTestId('inventory.desk.form.nameUsed');
+    const follows = (id: string): number =>
+      byTestId(id).compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(follows('inventory.desk.form.name')).toBeTruthy();
+    expect(follows('inventory.desk.form.code')).toBeFalsy();
+    expect(byTestId('inventory.desk.form.submit').textContent).toMatch(/^Tetap\ssimpan$/);
+    fireEvent.click(byTestId('inventory.desk.form.submit'));
+    await waitFor(() => expect(screen.queryByTestId('inventory.desk.form')).toBeNull());
+  });
+
   it('notes a barcode another item already has, and keeps saving', async () => {
     await renderApp(OWNER);
     await openParts();
@@ -247,15 +274,15 @@ describe('parts on the PC', () => {
       target: { value: '6941059648208' },
     });
     expect(
-      await screen.findByText(/^Barcode ini juga digunakan Baterai .*Redmi 9.*\. Saat dipindai/),
+      await screen.findByText(/^Barcode ini juga di Baterai .*Redmi 9.*\. Pilih salah satu/),
     ).toBeTruthy();
     // A barcode nobody has: no note.
     fireEvent.change(byTestId('inventory.desk.form.barcode'), { target: { value: '1234567890' } });
-    await waitFor(() => expect(screen.queryByText(/juga digunakan Baterai/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/juga di Baterai/)).toBeNull());
     fireEvent.change(byTestId('inventory.desk.form.barcode'), {
       target: { value: '6941059648208' },
     });
-    await screen.findByText(/juga digunakan Baterai/);
+    await screen.findByText(/juga di Baterai/);
     fireEvent.click(byTestId('inventory.desk.form.submit'));
     await waitFor(() => expect(screen.queryByTestId('inventory.desk.form')).toBeNull());
     await waitFor(() =>

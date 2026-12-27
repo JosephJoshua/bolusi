@@ -16,7 +16,7 @@ import { NOTES_PERMISSION } from '../src/notes/constants.js';
 import { PAY_PERMISSION } from '../src/pay/constants.js';
 import { REPAIR_PERMISSION } from '../src/repair/constants.js';
 import { readAttention } from '../src/repair/attention.js';
-import { DEMO_REPAIR_ROLES } from '../src/repair/demo.js';
+import { DEMO_REPAIR_ROLES, demoRepairRuntime } from '../src/repair/demo.js';
 import { opensAttention } from '../src/repair/flows.js';
 import { outcomeOf } from '../src/repair/lesson.js';
 import { lessonsFor, lessonsHere } from '../src/repair/lessons.js';
@@ -68,6 +68,17 @@ describe('the practice store', () => {
     const next = practiceRuntime(start, NOW);
     expect(await read(next)).toBeNull();
     expect(await count(next)).toBe(seeded);
+  });
+
+  test('opens on nobody’s forgotten clock out from the day before', async () => {
+    const start = { tasks: ['receive'] as const, hasPermission: everything, limitOf: unlimited };
+    const { rows } = await practiceRuntime(start, NOW, 'counter').pay!.query('unclosedDay', {
+      at: NOW,
+    });
+    expect(rows).toEqual([]);
+    // The preview's counter forgot hers, so Absen can show how it asks.
+    const demo = demoRepairRuntime('counter', { now: NOW });
+    expect((await demo.pay!.query('unclosedDay', { at: NOW })).rows).toHaveLength(1);
   });
 
   test('offers only what the person may do for real, and not the person’s own pay', () => {

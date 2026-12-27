@@ -118,6 +118,33 @@ describe('setting a phone up as someone’s own', () => {
     expect(ok.status).toBe(201);
   });
 
+  test('someone who also works where the person setting it up has no say is not offered', async () => {
+    // A personal phone carries every store its person works at: Sam owns A, and Budi is a Manajer
+    // at B too, so setting Budi's phone up would hand Sam what only B's owner may see.
+    const p = await provision(h, {
+      tenantName: 'T',
+      storeNames: ['A', 'B'],
+      ownerName: 'Olivia',
+      ownerLogin: OWNER_LOGIN,
+    });
+    const [a, b] = p.storeIds as [string, string];
+    const person = (name: string, storeIds: string[], role: string) =>
+      seedUser(h, { tenantId: p.tenantId, name, storeIds, roleKeys: [role] });
+    const sam = await person('Sam', [a], 'store_owner');
+    const budi = await person('Budi', [a, b], 'manager');
+    const ani = await person('Ani', [a], 'manager');
+    await writeVerifier(budi, p.tenantId);
+    await writeVerifier(ani, p.tenantId);
+    const enrollAs = async (userId: string, personalUserId: string) => {
+      const control = await seedControlSession(h, { tenantId: p.tenantId, userId });
+      return (await enrolled(control, enrollBody(a, { personalUserId }))).status;
+    };
+    expect(await enrollAs(sam, budi)).toBe(422);
+    expect(await enrollAs(sam, ani)).toBe(201);
+    // The main owner holds every store.
+    expect(await enrollAs(p.ownerUserId, budi)).toBe(201);
+  });
+
   test('a peer owner is not offered, as their phone decides in their name; the main owner may', async () => {
     // Two store owners see the same, but a phone set up as Sam's own takes Sam's decisions with no
     // approval PIN, so only the main owner (who manages owners) may set one up for him.

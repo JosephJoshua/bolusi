@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import { useActionRunner, useDoneNote } from '../screen-kit/index.js';
 import { REPAIR_PERMISSION } from './constants.js';
-import { boardFilter, lateDays } from './flows.js';
+import { boardFilter, lateDays, takeableFilter } from './flows.js';
 import { tn } from './i18n.js';
 import { storeIntakeOptions } from './intake-options.js';
 import { optionLabel } from './labels.js';
@@ -38,7 +38,7 @@ export function useNextTicket(onTaken: (ticketId: string) => void) {
     if (!works) return null;
     const queue = (
       await rt.query('listTickets', {
-        filter: boardFilter('unassigned', rt.userId, 0),
+        filter: takeableFilter(rt.userId),
         sort: 'queue.asc',
         limit: NEXT_LOOKAHEAD,
       })
@@ -69,6 +69,9 @@ export function useNextTicket(onTaken: (ticketId: string) => void) {
             });
           },
           [next.id],
+          undefined,
+          // Taken on Mulai, its page opens in Servisan: Batalkan goes there with it.
+          next.id,
         );
         onTaken(next.id);
       });
@@ -223,7 +226,9 @@ export function useTechnicianWork(now: number, enabled: boolean) {
       const days = late.rows[0]!.days;
       return {
         technicians: technicianWork(people, open, (ticket) => lateDays(ticket, days, now) !== null),
-        unassigned: open.filter((ticket) => ticket.technicianId === null).length,
+        unassigned: open.filter(
+          (ticket) => !people.some((person) => person.id === ticket.technicianId),
+        ).length,
         lateLimit: days,
       };
     },

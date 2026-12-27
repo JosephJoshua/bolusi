@@ -46,18 +46,29 @@ import type { CryptoPort } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import type { SystemSigner } from '../oplog/system-op.js';
+import type { Standing } from '../oplog/types.js';
 import {
   INVENTORY_INTO_RUSAK,
+  INVENTORY_ODD_COST,
+  INVENTORY_ODD_COUNT,
   INVENTORY_STOCK_LOWERED,
   INVENTORY_TRANSFER_ARRIVAL_VOIDED,
+  INVENTORY_RUSAK_SENT_BACK,
   INVENTORY_TRANSFER_LOST,
 } from './inventory-conflicts.js';
 import { INVENTORY_OFTEN_FAULTY } from './often-faulty-conflicts.js';
 import {
   MONEY_CARD_AFTER_MATCH,
+  MONEY_CASH_OUT_BACKDATED,
+  MONEY_COUNT_BACKDATED,
   MONEY_CHANGED_AFTER_COUNT,
   MONEY_COUNT_REDONE,
   MONEY_PAID_AFTER_CANCEL,
+  MONEY_PAID_TWICE,
+  MONEY_RECURRING_TWICE,
+  MONEY_REFUNDED_FOR_REFUSED,
+  MONEY_REFUNDED_TWICE,
+  MONEY_VOIDED_AFTER_MATCH,
 } from './money-conflicts.js';
 import {
   PAY_CLOCK_FAR,
@@ -83,7 +94,7 @@ export type DetectConflictsFn = (
   db: TenantDb,
   tenantId: string,
   accepted: readonly SignedOperation[],
-  stands?: ReadonlyMap<string, string>,
+  stands?: ReadonlyMap<string, Standing>,
 ) => Promise<DetectConflictsResult>;
 
 /**
@@ -198,13 +209,25 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       // One op carries one Rule-2 flag: money paid on a cancelled servisan is graver than a record
       // that came in after a count.
       MONEY_PAID_AFTER_CANCEL,
+      // Money that may never have come in, which the counter must not hand back.
+      MONEY_PAID_TWICE,
+      // The same money handed out twice.
+      MONEY_REFUNDED_TWICE,
+      MONEY_REFUNDED_FOR_REFUSED,
+      // Before the count it may also move: its false date is why it does.
+      MONEY_CASH_OUT_BACKDATED,
+      MONEY_COUNT_BACKDATED,
       MONEY_CHANGED_AFTER_COUNT,
       MONEY_COUNT_REDONE,
       MONEY_CARD_AFTER_MATCH,
+      MONEY_VOIDED_AFTER_MATCH,
+      MONEY_RECURRING_TWICE,
       INVENTORY_STOCK_LOWERED,
+      INVENTORY_ODD_COUNT,
       INVENTORY_INTO_RUSAK,
       INVENTORY_TRANSFER_LOST,
       INVENTORY_TRANSFER_ARRIVAL_VOIDED,
+      INVENTORY_RUSAK_SENT_BACK,
       // One op carries one flag: a correction that leaves the price below the list and removes an
       // accessory is flagged below the list, the graver of the two.
       REPAIR_BELOW_LIST,
@@ -221,7 +244,9 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       SALES_RETURN_ARRIVED_LATE,
       SALES_CLAIM_ARRIVED_LATE,
       PURCHASING_ORDER_OVER,
+      // A bill that changed a typed price says both already.
       PURCHASING_BILL_REPRICED,
+      INVENTORY_ODD_COST,
       PAY_CLOCK_FAR,
       PAY_CLOCK_TIME_OFF,
       PAY_KASBON_OVERPAID,

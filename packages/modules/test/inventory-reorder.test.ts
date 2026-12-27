@@ -29,9 +29,19 @@ import {
   roundToPack,
 } from '../src/inventory/reorder.js';
 import { reorderPlan } from '../src/inventory/reorder-plan.js';
-import { transferSupplies } from '../src/inventory/reorder-supplies.js';
+import {
+  transferSupplies,
+  usualSupply,
+  type ReorderSupply,
+} from '../src/inventory/reorder-supplies.js';
 import { SLOW_DAYS } from '../src/inventory/slow-items.js';
-import { AUTO_SOURCE, sourceOptions, stockViewFacts } from '../src/inventory/reorder-view.js';
+import {
+  reorderLines,
+  AUTO_SOURCE,
+  sourceOptions,
+  stockViewFacts,
+  typedMinimum,
+} from '../src/inventory/reorder-view.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const DAY = DAY_MS;
@@ -166,6 +176,7 @@ describe('the numbers', () => {
     const base = {
       perDay: 1,
       onHand: 12,
+      waiting: 0,
       coming: 0,
       drafted: 0,
       set: null,
@@ -199,6 +210,13 @@ describe('the numbers', () => {
       needed: false,
       daysLeft: null,
     });
+    // Who waits is served first, also for a part never used or no longer ordered; a coming one is theirs.
+    const waited = { ...base, perDay: 0, onHand: 0, waiting: 2 };
+    expect(reorder(waited)).toMatchObject({ needed: true, qty: 2, daysLeft: 0 });
+    expect(reorder({ ...waited, set: 0 })).toMatchObject({ needed: true, qty: 2 });
+    expect(reorder({ ...waited, coming: 2 })).toMatchObject({ needed: false, qty: 0 });
+    expect(reorder({ ...waited, onHand: 2 })).toMatchObject({ needed: false, qty: 0 });
+    expect(reorder({ ...base, waiting: 3 }).qty).toBe(18);
     expect(roundToPack(-3, 10)).toBe(0);
     expect(roundToPack(1, 10)).toBe(10);
   });
@@ -322,6 +340,89 @@ describe('Perlu dipesan', () => {
   });
 });
 
+test('the number saved is only one that was typed', () => {
+  // Opened to change the source: Bolusi keeps counting, also for a part never sold.
+  expect(typedMinimum({ set: null }, '6', '6')).toBeUndefined();
+  expect(typedMinimum({ set: null }, '0', '0')).toBeUndefined();
+  expect(typedMinimum({ set: 8 }, '8', '8')).toBeUndefined();
+  expect(typedMinimum({ set: null }, '6', '9')).toBe(9);
+  // "Jangan dipesan lagi" taken off, with no number typed.
+  expect(typedMinimum({ set: 0 }, '4', '4')).toBeNull();
+  expect(typedMinimum({ set: null }, '6', '')).toBe('bad');
+  expect(typedMinimum({ set: null }, '6', '0')).toBe('bad');
+});
+
+describe('where a part usually comes from', () => {
+  const supply = (kind: 'supplier' | 'store', id: string, askedAt: number, more = {}) =>
+    ({
+      source: { kind, id },
+      name: null,
+      retired: false,
+      asked: true,
+      askedAt,
+      arrivedAt: null,
+      lines: [],
+      ...more,
+    }) satisfies ReorderSupply;
+  const gudangs = new Set(['gudang']);
+  const usual = (supplies: ReorderSupply[], storeId = 'toko') =>
+    usualSupply(supplies, storeId, gudangs)?.source.id;
+
+  test('one request to a store does not replace the supplier; the second in a row does', () => {
+    const bought = supply('supplier', 'mitra', 1);
+    expect(usual([bought, supply('store', 'sorong', 2)])).toBe('mitra');
+    expect(usual([bought, supply('store', 'gudang', 2)])).toBe('mitra');
+    expect(usual([bought, supply('store', 'gudang', 2), supply('store', 'gudang', 3)])).toBe(
+      'gudang',
+    );
+    expect(usual([bought, supply('store', 'sorong', 2), supply('store', 'biak', 3)])).toBe('mitra');
+  });
+
+  test('with no supplier, the Gudang at once and a store from its second time', () => {
+    expect(usual([supply('store', 'gudang', 1)])).toBe('gudang');
+    expect(usual([supply('store', 'sorong', 1)])).toBeUndefined();
+    expect(usual([supply('store', 'sorong', 1), supply('store', 'sorong', 2)])).toBe('sorong');
+  });
+
+  test('never an archived supplier or a draft, nor at a Gudang what a store sent back', () => {
+    expect(
+      usual([
+        supply('supplier', 'mitra', 1),
+        supply('supplier', 'lama', 2, { retired: true }),
+        supply('supplier', 'baru', 3, { asked: false }),
+      ]),
+    ).toBe('mitra');
+    const back = [supply('store', 'toko', 2), supply('store', 'toko', 3)];
+    expect(usual(back, 'gudang')).toBeUndefined();
+    expect(usual([supply('supplier', 'mitra', 1), ...back], 'gudang')).toBe('mitra');
+  });
+
+  test('a pinned supplier is named before its first order, and counts no more once archived', async () => {
+    const h = await harness(7611);
+    const lcd = await addItem(h, 'LCD Vivo Y12', 5);
+    const { supplierId } = (await h.purchasing(
+      'addSupplier',
+      { name: 'Mitra Ponsel', phone: null, note: null },
+      h.storeOwnerId,
+    )) as { supplierId: string };
+    await h.runInventory(
+      'setReorderSource',
+      { itemId: lcd, source: { kind: 'supplier', id: supplierId } },
+      h.storeOwnerId,
+    );
+    expect(await numbers(h, lcd)).toMatchObject({
+      source: { id: supplierId, name: 'Mitra Ponsel', pinned: true },
+      archivedPin: null,
+    });
+    await h.purchasing(
+      'editSupplier',
+      { supplierId, name: 'Mitra Ponsel', phone: null, note: null, archived: true },
+      h.storeOwnerId,
+    );
+    expect(await numbers(h, lcd)).toMatchObject({ source: null, archivedPin: 'Mitra Ponsel' });
+  });
+});
+
 describe('a Gudang', () => {
   test('counts what it sends the stores as use; a shop does not', async () => {
     const h = await harness(7604);
@@ -340,10 +441,10 @@ describe('a Gudang', () => {
     }
     const scope = { db: h.db as never, tenantId: h.tenantId, storeId: h.storeId };
     const options = { now: h.now(), itemIds: [lcd], supplies: [transferSupplies] };
-    const asGudang = (await reorderPlan({ ...scope, storeKind: 'warehouse_only' }, options)).get(
+    const asGudang = (await reorderPlan({ ...scope, gudangs: new Set([h.storeId]) }, options)).get(
       lcd,
     );
-    const asShop = (await reorderPlan({ ...scope, storeKind: 'store' }, options)).get(lcd);
+    const asShop = (await reorderPlan({ ...scope, gudangs: new Set() }, options)).get(lcd);
     expect(asGudang).toMatchObject({ used: 20, onHand: 30 });
     expect(asShop).toMatchObject({ used: 0, onHand: 30, needed: false });
   });
@@ -453,7 +554,7 @@ describe('"Pesan dari"', () => {
       'supplier:sup-b',
       'supplier:sup-x',
     ]);
-    expect(options[0]!.detail).toBe('Terakhir dari Bintang Part');
+    expect(options[0]!.detail).toBe('Biasanya dari Bintang Part');
     expect(choices.get('supplier:sup-x')).toEqual({ kind: 'supplier', id: 'sup-x', name: 'Lama' });
   });
 });
@@ -475,6 +576,8 @@ describe('Lama tidak keluar and Tidak dipesan lagi', () => {
     h.advance((SLOW_DAYS + 5) * DAY);
     await h.runInventory('takePart', { itemId: busy, qty: 1, use: await use(h) }, h.technicianId);
     h.advance(60_000);
+    // Counted in only now: the store has not had it for long, so it is not slow.
+    await addItem(h, 'Speaker Vivo Y12', 6);
 
     const view = async (filter: 'slow' | 'notOrdered'): Promise<string[]> => {
       const page = await h.queryInventory('listItems', { filter, now: h.now() }, h.storeOwnerId);
@@ -511,5 +614,58 @@ describe('Lama tidak keluar and Tidak dipesan lagi', () => {
     expect(notOrdered.get(once)).not.toContain('Tidak dipesan lagi');
     // Other views say nothing.
     expect((await stockViewFacts(runtime, 'active', rows, h.now())).size).toBe(0);
+  });
+});
+
+describe('what a part’s reordering says', () => {
+  const row: ReorderRow = {
+    itemId: 'p',
+    onHand: 3,
+    coming: 0,
+    drafted: 0,
+    used: 0,
+    shelfDays: 2,
+    perDay: 0,
+    set: null,
+    source: null,
+    archivedPin: null,
+    lastSource: null,
+    arrival: { days: 14, safety: 7, from: 'default', orders: 0 },
+    orderEveryDays: 7,
+    packSize: null,
+    worked: 0,
+    orderAt: 0,
+    target: 0,
+    qty: 0,
+    needed: false,
+    daysLeft: null,
+    runsOutFirst: false,
+  } as unknown as ReorderRow;
+
+  test('a new item has not been used yet, and waits for no order', () => {
+    expect(reorderLines(row, null)).toEqual({ value: 'Belum pernah terpakai', facts: [] });
+    // On the shelf all along, it is unused and says since when.
+    expect(reorderLines({ ...row, shelfDays: 60 }, null).value).toBe(
+      'Tidak terpakai 60 hari terakhir',
+    );
+  });
+
+  test('how long an order takes says whose days they are', () => {
+    expect(reorderLines({ ...row, used: 4, perDay: 0.1, daysLeft: 30 }, null).facts).toEqual([
+      'Terpakai 4 dalam 60 hari',
+      'Pesanan biasanya datang dalam sekitar 14 hari',
+    ]);
+  });
+
+  test('enough only with what is on its way says how much that is', () => {
+    const low = { ...row, onHand: 1, set: 5, orderAt: 5, coming: 10 };
+    expect(reorderLines(low, null)).toEqual({
+      value: 'Cukup dengan 10 yang sedang datang',
+      facts: ['Pesan saat sisa 5'],
+    });
+    expect(reorderLines({ ...low, onHand: 0 }, null)).toEqual({
+      value: 'Stok habis',
+      facts: ['10 sedang datang', 'Pesan saat sisa 5'],
+    });
   });
 });

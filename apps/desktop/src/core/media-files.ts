@@ -6,6 +6,7 @@ import {
   EncryptingMediaFile,
   hexToBytes,
   MediaFileCipher,
+  scratchFiles,
   type MediaFilePort,
   type RawMediaFileIo,
   type Sha256Factory,
@@ -57,6 +58,7 @@ function rawIo(store: FileStore): RawMediaFileIo {
 export type CoreMediaFiles = Pick<
   MediaClientDeps,
   | 'files'
+  | 'scratch'
   | 'freeSpaceBytes'
   | 'moveToDocuments'
   | 'writeToCache'
@@ -78,13 +80,14 @@ export function createMediaFiles(
   const cache = 'media-cache';
   const scratch = 'media-capture';
 
+  const io = rawIo(store);
   let enc: EncryptingMediaFile | null = null;
   const resolveEnc = async (): Promise<EncryptingMediaFile> => {
     if (enc !== null) return enc;
     const hex = await dbKeyHex();
     if (hex === null) throw new Error('media encryption unavailable: no database key');
     const cipher = new MediaFileCipher(deriveMediaFileKey(aead, hexToBytes(hex)), aead);
-    enc = new EncryptingMediaFile(cipher, rawIo(store), sha256);
+    enc = new EncryptingMediaFile(cipher, io, sha256);
     return enc;
   };
 
@@ -98,6 +101,7 @@ export function createMediaFiles(
 
   return {
     files,
+    scratch: scratchFiles(io),
     freeSpaceBytes: () => store.freeSpaceBytes(),
     writeToCache(data, mediaId, extension) {
       const path = `${scratch}/${mediaId}.${extension}`;

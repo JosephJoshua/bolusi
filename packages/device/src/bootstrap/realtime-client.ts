@@ -87,6 +87,8 @@ export interface RealtimeClientConfig extends RealtimeTransportConfig {
 /** The controller lifecycle the sync client drives ALONGSIDE the loop. `RealtimeController` satisfies it. */
 export interface RealtimeHandle {
   start(): void;
+  /** The server can be reached again after a failed sync: connect now, not at the end of a backoff. */
+  reconnect(): void;
   stop(): void;
 }
 

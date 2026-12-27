@@ -56,6 +56,21 @@ test('the Manajer asks for their browser and waits for the owner', async () => {
   await expect(rinaPage.getByTestId('request.waiting')).toBeVisible({ timeout: 30_000 });
 });
 
+test('a request the Manajer takes back is not left with the owner', async ({ browser }) => {
+  const other = await browser.newContext();
+  const page = await other.newPage();
+  await signIn(page, manager.login.toUpperCase(), manager.password);
+  await page.getByRole('button', { name: 'Minta persetujuan' }).click();
+  await expect(page.getByTestId('request.waiting')).toBeVisible({ timeout: 30_000 });
+  const withdrawn = page.waitForResponse((answer) => answer.url().endsWith('/claim/withdraw'));
+  await page.getByTestId('request.cancel').click();
+  expect((await withdrawn).status()).toBe(200);
+  await expect(page.getByRole('heading', { name: 'Masuk ke Bolusi' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await other.close();
+});
+
 test('the owner sees it in Perlu dicek and approves it on Perangkat', async () => {
   await signIn(ownerPage, lane.credentials.ownerLogin, lane.credentials.oneTimePassword);
   await ownerPage.getByRole('button', { name: /Daftarkan ke/ }).click();
@@ -67,12 +82,13 @@ test('the owner sees it in Perlu dicek and approves it on Perangkat', async () =
   await shot(ownerPage, 'request-3a-perlu-dicek');
   await notice.click();
   const devices = ownerPage.getByTestId('desktop.settings.devices');
+  // One row: the request taken back is gone.
   const asked = devices.locator('li', { hasText: `Diminta oleh ${manager.name}` });
   await expect(asked).toBeVisible({ timeout: 30_000 });
   await shot(ownerPage, 'request-3-perangkat');
   await asked.getByRole('button', { name: 'Setujui' }).click();
   const confirm = ownerPage.getByTestId('desktop.settings.devices.decide');
-  await expect(confirm).toContainText(`${manager.name} dapat masuk`);
+  await expect(confirm).toContainText(`${manager.name} bisa masuk`);
   await shot(ownerPage, 'request-4-approve');
   await confirm.getByRole('button', { name: 'Setujui' }).click();
   await expect(ownerPage.getByText('sudah disetujui')).toBeVisible({ timeout: 30_000 });
@@ -88,9 +104,12 @@ test('the Manajer’s browser carries on to the PIN, as theirs', async () => {
     throw error;
   });
   // One person's own browser: nobody to switch to.
-  await rinaPage.getByRole('button', { name: 'Menu akun' }).click();
   // The menu holds the whole page while it is open: seen open before it is read, gone before going on.
-  await expect(rinaPage.getByRole('menu')).toBeVisible();
+  // The offer of Latihan may arrive just as it opens, and putting that off closes the menu.
+  await expect(async () => {
+    await rinaPage.getByRole('button', { name: 'Menu akun' }).click({ timeout: 5_000 });
+    await expect(rinaPage.getByRole('menu')).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
   await expect(rinaPage.getByRole('menuitem', { name: 'Ganti karyawan' })).toHaveCount(0);
   await rinaPage.keyboard.press('Escape');
   await expect(rinaPage.getByRole('menu')).toHaveCount(0);
@@ -106,7 +125,7 @@ test('the owner sees the web sign-in under Karyawan', async () => {
     .first()
     .click();
   const web = ownerPage.getByTestId('desktop.staff.edit.web');
-  await expect(web).toContainText(`Nama akun web: ${manager.login}`, { timeout: 30_000 });
+  await expect(web).toContainText(`Akun web: ${manager.login}`, { timeout: 30_000 });
   await web.scrollIntoViewIfNeeded();
   await shot(ownerPage, 'request-5-staff');
   await web.getByRole('button', { name: 'Ganti kata sandi' }).click();

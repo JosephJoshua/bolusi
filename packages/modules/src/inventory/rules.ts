@@ -9,6 +9,8 @@ import type { SignedOperation } from '@bolusi/schemas';
 
 import {
   categoryProblem,
+  losesStockedField,
+  parseFields,
   stockedField,
   valueKey,
   type CategoryField,
@@ -16,6 +18,7 @@ import {
   type FieldValues,
 } from './categories.js';
 import {
+  countFarAbove,
   countNeedsReason,
   type OutsideStockSinkKind,
   INVENTORY_CATEGORY_ENTITY,
@@ -28,6 +31,7 @@ import {
   INTO_RUSAK_KINDS,
   type RecordedWithStockSourceKind,
   RESTOCK_SOURCE_KINDS,
+  RUSAK_SOURCE_KINDS,
   STOCK_OWNERSHIP,
   type StockPlace,
   type StockSinkKind,
@@ -186,28 +190,50 @@ export async function onHandBefore(
   place: StockPlace,
   before: { readonly at: number; readonly id: string },
 ): Promise<number> {
+  return (await heldAround(db, op, itemId, place, before)).before;
+}
+
+/**
+ * What `onHandBefore` reads, and the least the place held from that moment until it was next
+ * counted: what a movement recorded there since, on another device or by a clock set back, left.
+ */
+async function heldAround(
+  db: Db,
+  op: Pick<SignedOperation, 'tenantId' | 'storeId'>,
+  itemId: string,
+  place: StockPlace,
+  moment: { readonly at: number; readonly id: string },
+): Promise<{ readonly before: number; readonly leastSince: number }> {
   const rows = await db
     .selectFrom('inventoryMovements')
     .select(['id', 'kind', 'qty', 'place', 'fromPlace', 'counted', 'at'])
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
     .where('itemId', '=', itemId)
-    .where('id', '<>', before.id)
-    .where('at', '<=', before.at)
+    .where('id', '<>', moment.id)
     .execute();
-  const earlier = rows
+  const ordered = rows
     .map((row) => ({ ...row, at: Number(row.at), qty: Number(row.qty) }))
-    .filter((row) => row.at < before.at || (row.at === before.at && row.id < before.id))
     .sort((a, b) => (a.at === b.at ? (a.id < b.id ? -1 : 1) : a.at - b.at));
   let onHand = 0;
-  for (const row of earlier) {
+  let before: number | null = null;
+  let least = 0;
+  for (const row of ordered) {
+    if (before === null && (row.at > moment.at || (row.at === moment.at && row.id > moment.id))) {
+      before = onHand;
+      least = onHand;
+    }
     if (row.kind === 'counted') {
-      if (row.place === place) onHand = Number(row.counted ?? onHand + row.qty);
+      if (row.place !== place) continue;
+      // A count says what is there, whatever moved before it.
+      if (before !== null) break;
+      onHand = Number(row.counted ?? onHand + row.qty);
     } else {
       onHand += placeQty({ qty: row.qty, place: row.place, fromPlace: row.fromPlace }, place);
+      if (before !== null) least = Math.min(least, onHand);
     }
   }
-  return onHand;
+  return before === null ? { before: onHand, leastSince: onHand } : { before, leastSince: least };
 }
 
 /**
@@ -227,8 +253,20 @@ export async function countLowersStock(db: Db, op: SignedOperation): Promise<boo
 }
 
 /**
+ * Whether a single count finds far more than the store held of a part it already had, which reads as
+ * a slip (`inventory:odd_count`). A first count is how stock is entered, whatever its number.
+ */
+export async function countOddlyHigh(db: Db, op: SignedOperation): Promise<boolean> {
+  const { itemId, counted } = payloadOf<{ itemId: string; counted: number }>(op);
+  const held = await onHandBefore(db, op, itemId, 'stock', { at: op.timestamp, id: op.entityId });
+  return held > 0 && countFarAbove(counted, held);
+}
+
+/**
  * Parts moved out of a place never number more than it held when they were moved: out of Rusak no
- * more than Rusak held, into Rusak no more than the stock held.
+ * more than Rusak held, into Rusak no more than the stock held. Rusak has no sales to run it below
+ * zero, so what left it since counts too: one broken part never goes out on two devices, or twice by
+ * a clock set back.
  */
 export async function requireHeld(
   db: Db,
@@ -236,7 +274,8 @@ export async function requireHeld(
   place: StockPlace,
   move: { readonly itemId: string; readonly qty: number; readonly at: number; readonly id: string },
 ): Promise<void> {
-  const held = await onHandBefore(db, op, move.itemId, place, move);
+  const { before, leastSince } = await heldAround(db, op, move.itemId, place, move);
+  const held = place === 'rusak' ? Math.min(before, leastSince) : before;
   if (move.qty > held) {
     throw refuse(place === 'rusak' ? 'moreThanInRusak' : 'moreThanInStock', {
       code: 'VALIDATION_FAILED',
@@ -274,18 +313,20 @@ async function requireCategoryOf(db: Db, op: SignedOperation): Promise<void> {
 
 /**
  * An option of a product: its category has a stocked field and the option names one value of it,
- * no other option of the product holds that value, and they all share the category. A product id is
- * never an item's own id, so a sell price set on the product never lands on one option.
+ * no other option of the product holds that value, and their categories tell options apart by the
+ * same field ("Warna"). They move to another category one by one (`moveOptions`), and one added
+ * offline in the old category still belongs, so a product may stand in two such categories. A
+ * product id is never an item's own id, so a sell price set on the product never lands on one option.
  */
 export function checkOption(
-  item: { readonly categoryId: string | null; readonly values: FieldValues },
+  item: { readonly values: FieldValues },
   product: {
     /** The fields of the item's category; null when it has none. */
     readonly fields: readonly CategoryField[] | null;
     readonly idIsAnItem: boolean;
-    /** Its other options on the list. */
+    /** Its other options on the list, each with its category's fields. */
     readonly others: readonly {
-      readonly categoryId: string | null;
+      readonly fields: readonly CategoryField[] | null;
       readonly values: FieldValues;
     }[];
   },
@@ -298,8 +339,11 @@ export function checkOption(
   if (value.length !== 1) throw invalid('one option value');
   if (product.idIsAnItem) throw invalid('product id is an item');
   for (const other of product.others) {
-    if (other.categoryId !== item.categoryId) throw invalid('options share a category');
-    const held = other.values[field.id] ?? [];
+    const theirs = other.fields === null ? null : stockedField({ fields: other.fields });
+    if (theirs === null || valueKey(theirs.label) !== valueKey(field.label)) {
+      throw invalid('options told apart by one field');
+    }
+    const held = other.values[theirs.id] ?? [];
     if (held.some((v) => valueKey(v) === valueKey(value[0]!))) {
       throw refuse('optionTaken', {
         code: 'VALIDATION_FAILED',
@@ -316,6 +360,8 @@ async function requireSoundOption(db: Db, op: SignedOperation): Promise<void> {
     values: FieldValues;
   }>(op);
   if (productId === undefined || productId === null) return;
+  const fieldsOf = (fields: string | null | undefined) =>
+    fields == null ? null : (JSON.parse(fields) as CategoryField[]);
   const category = await db
     .selectFrom('inventoryCategories')
     .select('fields')
@@ -329,20 +375,21 @@ async function requireSoundOption(db: Db, op: SignedOperation): Promise<void> {
     .where('id', '=', productId)
     .executeTakeFirst();
   const others = await db
-    .selectFrom('inventoryItems')
-    .select(['categoryId', 'fieldValues'])
-    .where('tenantId', '=', op.tenantId)
-    .where('productId', '=', productId)
-    .where('id', '!=', op.entityId)
-    .where('archived', '=', 0)
+    .selectFrom('inventoryItems as i')
+    .leftJoin('inventoryCategories as c', 'c.id', 'i.categoryId')
+    .select(['c.fields', 'i.fieldValues'])
+    .where('i.tenantId', '=', op.tenantId)
+    .where('i.productId', '=', productId)
+    .where('i.id', '!=', op.entityId)
+    .where('i.archived', '=', 0)
     .execute();
   checkOption(
-    { categoryId, values },
+    { values },
     {
-      fields: category === undefined ? null : (JSON.parse(category.fields) as CategoryField[]),
+      fields: fieldsOf(category?.fields),
       idIsAnItem: clash !== undefined,
       others: others.map((other) => ({
-        categoryId: other.categoryId,
+        fields: fieldsOf(other.fields),
         values: JSON.parse(other.fieldValues) as FieldValues,
       })),
     },
@@ -422,7 +469,7 @@ function servicePart() {
 export const categoryEditedRule: Rule = async (op, { db }) => {
   const row = await db
     .selectFrom('inventoryCategories')
-    .select(['id', 'service'])
+    .select(['id', 'service', 'fields'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .executeTakeFirst();
@@ -434,6 +481,24 @@ export const categoryEditedRule: Rule = async (op, { db }) => {
   }
   requireSoundCategory(op);
   if (Number(row.service) === 1 && payloadOf<{ isPart: boolean }>(op).isPart) throw servicePart();
+  // Options are told apart by the stocked field: it stays while the list has some.
+  if (losesStockedField(parseFields(row.fields), payloadOf<CategoryShape>(op).fields)) {
+    const option = await db
+      .selectFrom('inventoryItems')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('categoryId', '=', op.entityId)
+      .where('productId', 'is not', null)
+      .where('archived', '=', 0)
+      .limit(1)
+      .executeTakeFirst();
+    if (option !== undefined) {
+      throw refuse('categoryHasOptions', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'fields', issue: 'options are told apart by the stocked field' },
+      });
+    }
+  }
 };
 
 export const stockCountedRule: Rule = async (op, { db }) => {
@@ -495,6 +560,10 @@ async function checkUse(
     holdsPermission: (userId, permissionId, options) =>
       ctx.holdsPermission(userId, permissionId, options),
     deviceSyncedAt: ctx.deviceSyncedAt ?? null,
+    unheardFrom: async (types, ids) => (await ctx.unheardFrom?.(types, ids)) ?? null,
+    ...(ctx.pulled === undefined
+      ? {}
+      : { pulled: (ids: readonly string[], types?: readonly string[]) => ctx.pulled!(ids, types) }),
   });
   // The label is only for display, but it is signed: it must say what the use really is.
   if (label !== payload.use.label) {
@@ -594,15 +663,17 @@ export function stockReceivedRule(sources: AllStockSourceTargets): Rule {
     const payload = payloadOf<ReceivedPayload>(op);
     await requireStocked(ctx.db, op, payload.itemId);
     await requireOwnership(ctx.db, op, payload.itemId, STOCK_OWNERSHIP[payload.source.kind]);
-    // Only parts a supplier refused go back to Rusak; that source checks it is where they left.
-    if (payload.place === 'rusak' && payload.source.kind !== 'return_refused') {
+    // Broken parts come into Rusak only from the sources that can bring them, each of which checks
+    // the place itself.
+    if (payload.place === 'rusak' && !RUSAK_SOURCE_KINDS.includes(payload.source.kind)) {
       throw refuse('wrongSource', {
         code: 'VALIDATION_FAILED',
-        details: { field: 'place', issue: 'only parts refused on a return come back to Rusak' },
+        details: { field: 'place', issue: 'nothing broken comes from it' },
       });
     }
     const { label } = await sources[payload.source.kind].check({
       op,
+      bySystem: ctx.bySystem === true,
       sourceId: payload.source.id,
       itemId: payload.itemId,
       qty: payload.qty,
@@ -778,16 +849,18 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
 
 /**
  * Modal awal: a price on a count's movement, for stock that was counted rather than bought
- * (a new item with shelf stock, a correction). Only while the part has no cost in this store, so it
- * starts the average and never moves one that came from what the stock really cost. The permission
- * is reading costs (owners by default), checked as the type's own.
+ * (a new item with shelf stock, a correction). First set only while the part has no cost in this
+ * store, so it starts the average; once set, a mistyped one is corrected on the same count, whatever
+ * was bought since, until pieces went to another store or back to a supplier: those left at a cost
+ * frozen from it (`FROZEN_SEND_KINDS`), which a new price would no longer match. The permission is reading costs (owners by default), checked as
+ * the type's own.
  */
 export const openingCostSetRule: Rule = async (op, { db }) => {
   const payload = payloadOf<{ readonly itemId: string }>(op);
   await requireOwnership(db, op, payload.itemId, 'buy');
   const movement = await db
     .selectFrom('inventoryMovements')
-    .select(['kind', 'itemId', 'counted', 'place'])
+    .select(['kind', 'itemId', 'counted', 'place', 'at'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
@@ -804,6 +877,31 @@ export const openingCostSetRule: Rule = async (op, { db }) => {
       details: { entityType: INVENTORY_MOVEMENT_ENTITY, entityId: op.entityId },
     });
   }
+  const already = await db
+    .selectFrom('inventoryCosts')
+    .select('movementId')
+    .where('tenantId', '=', op.tenantId)
+    .where('movementId', '=', op.entityId)
+    .executeTakeFirst();
+  if (already !== undefined) {
+    const sentOn = await db
+      .selectFrom('inventoryMovements')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', op.storeId ?? '')
+      .where('itemId', '=', payload.itemId)
+      .where('kind', '=', 'sent')
+      .where('useKind', 'in', [...FROZEN_SEND_KINDS])
+      .where('at', '>=', movement.at)
+      .executeTakeFirst();
+    if (sentOn !== undefined) {
+      throw refuse('openingCostSentOn', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'unitCost', issue: 'pieces left at a cost frozen from it' },
+      });
+    }
+    return;
+  }
   // A price on a receipt an owner voided is no longer what the stock cost (cost.ts foldCost).
   const priced = await db
     .selectFrom('inventoryCosts as c')
@@ -814,7 +912,6 @@ export const openingCostSetRule: Rule = async (op, { db }) => {
     .where('c.tenantId', '=', op.tenantId)
     .where('c.storeId', '=', op.storeId ?? '')
     .where('c.itemId', '=', payload.itemId)
-    .where('c.movementId', '<>', op.entityId)
     .where((eb) =>
       eb.not(
         eb.exists(
@@ -837,22 +934,116 @@ export const openingCostSetRule: Rule = async (op, { db }) => {
   }
 };
 
+/** Pieces of one part at one of the store's places: its usable stock unless it says Rusak. */
+interface PlacedPieces {
+  readonly itemId: string;
+  readonly qty: number;
+  readonly place?: StockPlace;
+}
+
 /**
- * A receipt's parts can leave stock again only while they are all still there: the store held at
- * least as many when it was voided, and holds as many now (a take synced since counts too). Once
- * some were taken, counted down or sent on, reversing would leave stock below zero.
+ * How far counts since a record's parts came in lowered their place, net: a part counted down and
+ * found again counts nothing. An open stok opname's count is judged as its approval would apply it.
+ */
+async function countedDownSince(
+  db: Db,
+  op: Pick<SignedOperation, 'tenantId' | 'storeId'>,
+  sourceId: string,
+  itemId: string,
+  place: StockPlace,
+  until: { readonly at: number; readonly id: string },
+): Promise<number> {
+  const storeId = op.storeId ?? '';
+  const rows = await db
+    .selectFrom('inventoryMovements')
+    .select(['id', 'kind', 'qty', 'place', 'fromPlace', 'counted', 'at', 'useId'])
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeId)
+    .where('itemId', '=', itemId)
+    .execute();
+  const after = (
+    a: { readonly at: number; readonly id: string | null },
+    b: { readonly at: number; readonly id: string | null },
+  ): boolean => a.at > b.at || (a.at === b.at && (a.id ?? '') > (b.id ?? ''));
+  const ordered = rows
+    .map((row) => ({ ...row, at: Number(row.at), qty: Number(row.qty) }))
+    .sort((a, b) => (after(a, b) ? 1 : -1));
+  const came = ordered.find((row) => row.useId === sourceId && row.kind !== 'reversed');
+  if (came === undefined) return 0;
+  const counts = await db
+    .selectFrom('inventoryOpnameCounts as c')
+    .innerJoin('inventoryOpnames as o', 'o.id', 'c.opnameId')
+    .select(['c.id', 'c.counted', 'c.countedAt', 'c.at'])
+    .where('c.tenantId', '=', op.tenantId)
+    .where('c.storeId', '=', storeId)
+    .where('c.itemId', '=', itemId)
+    .where('c.place', '=', place)
+    .where('o.stage', 'in', ['counting', 'submitted'])
+    .execute();
+  // A part counted again in the same opname stands at its latest count.
+  const latest = counts
+    .map((row) => ({ ...row, at: Number(row.at) }))
+    .sort((a, b) => (after(a, b) ? -1 : 1))[0];
+  if (latest !== undefined) {
+    ordered.push({
+      id: latest.id,
+      kind: 'counted',
+      qty: 0,
+      place,
+      fromPlace: null,
+      counted: Number(latest.counted),
+      at: Number(latest.countedAt),
+      useId: null,
+    });
+    ordered.sort((a, b) => (after(a, b) ? 1 : -1));
+  }
+  let onHand = 0;
+  let net = 0;
+  for (const row of ordered) {
+    if (row.kind === 'counted') {
+      if (row.place === place) {
+        const now = Number(row.counted ?? onHand + row.qty);
+        if (after(row, came) && !after(row, until)) net += now - onHand;
+        onHand = now;
+      }
+    } else {
+      onHand += placeQty({ qty: row.qty, place: row.place, fromPlace: row.fromPlace }, place);
+    }
+  }
+  return Math.max(0, -net);
+}
+
+/**
+ * The parts a record brought in can leave stock again only while they are all still there: the
+ * store held at least as many when it was taken back, and holds as many now (a take synced since
+ * counts too). Once some were taken or sent on, reversing would leave stock below zero; and once a
+ * count since found fewer than the app said, the missing pieces already left with that count, so
+ * reversing would take them off twice.
  */
 export async function requireReversible(
   db: Db,
   op: Pick<SignedOperation, 'tenantId' | 'storeId' | 'timestamp' | 'entityId'>,
-  lines: readonly { readonly itemId: string; readonly qty: number }[],
+  /** The record that brought them in, which its movements are filed under. */
+  sourceId: string,
+  lines: readonly PlacedPieces[],
 ): Promise<void> {
   for (const line of lines) {
-    const then = await onHandBefore(db, op, line.itemId, 'stock', {
+    const place = line.place ?? 'stock';
+    const down = await countedDownSince(db, op, sourceId, line.itemId, place, {
       at: op.timestamp,
       id: op.entityId,
     });
-    const now = await onHandBefore(db, op, line.itemId, 'stock', {
+    if (down > 0) {
+      throw refuse('stockMovedOn', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'lines', issue: `${line.itemId}: counted down by ${String(down)}` },
+      });
+    }
+    const then = await onHandBefore(db, op, line.itemId, place, {
+      at: op.timestamp,
+      id: op.entityId,
+    });
+    const now = await onHandBefore(db, op, line.itemId, place, {
       at: Number.MAX_SAFE_INTEGER,
       id: op.entityId,
     });
@@ -865,19 +1056,23 @@ export async function requireReversible(
   }
 }
 
+/** Comes before every id, and is one: the server's id columns take nothing but uuids. */
+const NO_ENTITY = '00000000-0000-0000-0000-000000000000';
+
 /**
  * Whether a receipt's parts could all leave this store's stock now (`requireReversible`): what a
  * screen offers to void.
  */
 export async function isReversible(
   db: Db,
-  scope: { readonly tenantId: string; readonly storeId: string },
-  lines: readonly { readonly itemId: string; readonly qty: number }[],
+  scope: { readonly tenantId: string; readonly storeId: string; readonly sourceId: string },
+  lines: readonly PlacedPieces[],
 ): Promise<boolean> {
   try {
     await requireReversible(
       db,
-      { ...scope, timestamp: Number.MAX_SAFE_INTEGER, entityId: '' },
+      { ...scope, timestamp: Number.MAX_SAFE_INTEGER, entityId: NO_ENTITY },
+      scope.sourceId,
       lines,
     );
     return true;
@@ -889,8 +1084,8 @@ export async function isReversible(
 
 /**
  * A receipt's parts leave stock once, as they came, on the way to voiding it: the same part and
- * quantity the receipt brought into this store, while the receipt still stands and all its parts
- * are still there. They come before the void, which then requires them (`requireReversed`), so a
+ * quantity the receipt brought into this store, from the place it brought them to, while the
+ * receipt still stands and all its parts are still there. They come before the void, which then requires them (`requireReversed`), so a
  * receipt never ends voided with its parts still counted in stock.
  */
 export function receiptReversedRule(sources: AllStockSourceTargets): Rule {
@@ -899,6 +1094,7 @@ export function receiptReversedRule(sources: AllStockSourceTargets): Rule {
     const payload = payloadOf<{
       readonly itemId: string;
       readonly qty: number;
+      readonly place?: 'rusak';
       readonly source: {
         readonly kind: VoidableSourceKind;
         readonly id: string;
@@ -907,7 +1103,7 @@ export function receiptReversedRule(sources: AllStockSourceTargets): Rule {
     }>(op);
     const came = await ctx.db
       .selectFrom('inventoryMovements')
-      .select(['qty', 'useLabel'])
+      .select(['qty', 'useLabel', 'place'])
       .where('tenantId', '=', op.tenantId)
       .where('storeId', '=', op.storeId ?? '')
       .where('useId', '=', payload.source.id)
@@ -921,7 +1117,11 @@ export function receiptReversedRule(sources: AllStockSourceTargets): Rule {
         details: { entityType: INVENTORY_MOVEMENT_ENTITY, entityId: payload.source.id },
       });
     }
-    if (Number(came.qty) !== payload.qty || came.useLabel !== payload.source.label) {
+    if (
+      Number(came.qty) !== payload.qty ||
+      came.useLabel !== payload.source.label ||
+      came.place !== (payload.place ?? 'stock')
+    ) {
       throw refuse('wrongSource', {
         code: 'VALIDATION_FAILED',
         details: { field: 'qty', issue: 'not as it came in' },
@@ -953,7 +1153,15 @@ export function receiptReversedRule(sources: AllStockSourceTargets): Rule {
         details: { field: 'source.id', issue: 'already voided' },
       });
     }
-    await requireReversible(ctx.db, op, [payload]);
+    await sources[payload.source.kind].checkVoid?.({
+      db: ctx.db,
+      tenantId: op.tenantId,
+      storeId: op.storeId ?? '',
+      sourceId: payload.source.id,
+      itemId: payload.itemId,
+      qty: payload.qty,
+    });
+    await requireReversible(ctx.db, op, payload.source.id, [payload]);
   };
 }
 
@@ -1078,6 +1286,7 @@ interface SentPayload {
   readonly itemId: string;
   readonly qty: number;
   readonly sink: { readonly kind: StockSinkKind; readonly id: string; readonly label: string };
+  readonly place?: 'rusak';
 }
 
 /**
@@ -1114,6 +1323,12 @@ export const stockSentRule: Rule = async (op, ctx) => {
       code: 'VALIDATION_FAILED',
       details: { field: 'sink.id', issue: 'already sent' },
     });
+  }
+  // What a store sends back broken lowers what it owes the Gudang: never more than its Rusak held.
+  // Pieces an owner settles as arrived after all are at the Gudang whatever Rusak holds now: as with
+  // stock, it goes below zero until a count.
+  if (payload.place === 'rusak' && payload.sink.kind === 'transfer') {
+    await requireHeld(ctx.db, op, 'rusak', { ...payload, at: op.timestamp, id: op.entityId });
   }
 };
 
@@ -1312,13 +1527,14 @@ export function stockReturnedRule(sinks: StockSinkTargets): Rule {
 }
 
 /**
- * Only a move into Rusak of this store has a cause to change: parts set aside, put back damaged or
- * come back faulty from a sale. Parts a supplier refused, or a count of Rusak, have none.
+ * Only a move into Rusak of this store has a cause to change: parts set aside, put back damaged,
+ * come back faulty from a sale, or broken on a Kiriman from another store. Parts a supplier refused,
+ * or a count of Rusak, have none.
  */
 export const rusakCauseChangedRule: Rule = async (op, { db }) => {
   const movement = await db
     .selectFrom('inventoryMovements')
-    .select(['kind', 'place', 'qty'])
+    .select(['kind', 'place', 'qty', 'useKind'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
@@ -1327,7 +1543,10 @@ export const rusakCauseChangedRule: Rule = async (op, { db }) => {
     movement === undefined ||
     movement.place !== 'rusak' ||
     Number(movement.qty) <= 0 ||
-    !(INTO_RUSAK_KINDS as readonly string[]).includes(movement.kind)
+    !(
+      (INTO_RUSAK_KINDS as readonly string[]).includes(movement.kind) ||
+      (movement.kind === 'received' && movement.useKind === 'transfer_arrival')
+    )
   ) {
     throw refuse('notIntoRusak', {
       code: 'ENTITY_NOT_FOUND',

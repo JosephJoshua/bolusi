@@ -84,7 +84,10 @@ for (const [width, height] of [
     await check(`${size}-ticket-waiting`);
     await page.keyboard.press('Escape');
 
-    // Each technician's work.
+    // Each technician's work: an owner's or a Manajer's to see, not the Kasir's.
+    await expect(page.getByTestId('repair.desk.board.team')).toHaveCount(0);
+    await switchTo('Andi Pratama');
+    await page.getByTestId('nav.repair').click();
     await page.getByTestId('repair.desk.board.team').click();
     const team = page.getByTestId('repair.desk.team');
     await expect(team).toContainText('Budi Santoso');
@@ -133,7 +136,7 @@ for (const [width, height] of [
           `input[data-testid="${id}"], [data-testid="${id}"] input, textarea[data-testid="${id}"], [data-testid="${id}"] textarea`,
         )
         .first();
-    await input('repair.desk.intake.name').fill('Ester Mandowen');
+    await input('repair.desk.intake.name').fill('Ester Mandacan');
     await input('repair.desk.intake.brand').fill('Samsung');
     await input('repair.desk.intake.model').fill('Galaxy A12');
     await input('repair.desk.intake.complaint').fill('Layar pecah');

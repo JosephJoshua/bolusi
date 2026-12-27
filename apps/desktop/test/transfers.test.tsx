@@ -59,7 +59,7 @@ async function switchTo(name: string): Promise<void> {
 
 async function openTransfers(): Promise<void> {
   await openPlace('Barang');
-  fireEvent.click(await screen.findByRole('button', { name: 'Kiriman' }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Kiriman/ }));
   await screen.findByTestId('inventory.desk.transfers.table');
 }
 
@@ -79,7 +79,7 @@ describe('Kiriman on the PC', () => {
 
     await switchTo('Budi Santoso');
     await openPlace('Barang');
-    expect(screen.queryByRole('button', { name: 'Kiriman' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Kiriman/ })).toBeNull();
   });
 
   it('searches, filters by direction and resets in the shared table', async () => {
@@ -149,7 +149,7 @@ describe('Kiriman on the PC', () => {
     await screen.findByTestId('inventory.desk.send');
     expect(byTestId('inventory.desk.send.submit')).toHaveProperty('disabled', true);
     expect(byTestId('inventory.desk.send.hint').textContent).toBe(
-      'Pilih toko tujuan dan barang terlebih dahulu.',
+      'Pilih toko tujuan dan barang\u00A0dulu.',
     );
     fireEvent.click(await screen.findByRole('radio', { name: 'Toko Jayapura' }));
     const search = byTestId('inventory.desk.send.part.search');
@@ -157,7 +157,7 @@ describe('Kiriman on the PC', () => {
     fireEvent.keyDown(search, { key: 'Enter' });
     await screen.findByLabelText('Baterai Xiaomi Redmi 9/Note 9 Original');
     expect(byTestId('inventory.desk.send.hint').textContent).toBe(
-      'Stok toko ini langsung berkurang.',
+      'Dikirim ke Toko Jayapura. Stok toko ini langsung berkurang.',
     );
     fireEvent.click(byTestId('inventory.desk.send.submit'));
 
@@ -169,6 +169,30 @@ describe('Kiriman on the PC', () => {
     expect(screen.getByText('Barang dikirim.')).toBeTruthy();
     // Nothing has arrived yet, so the sender may still take it back.
     expect(byTestId('inventory.desk.transfer.cancel')).toBeTruthy();
+  });
+
+  it('asks once before sending more of a part than the stock here holds', async () => {
+    await renderApp(OWNER);
+    await openTransfers();
+    fireEvent.keyDown(window, { key: 'F2' });
+    await screen.findByTestId('inventory.desk.send');
+    fireEvent.click(await screen.findByRole('radio', { name: 'Toko Jayapura' }));
+    const search = byTestId('inventory.desk.send.part.search');
+    fireEvent.change(search, { target: { value: '6941059648208' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    const qty = await screen.findByLabelText('Baterai Xiaomi Redmi 9/Note 9 Original');
+    fireEvent.change(qty, { target: { value: '500' } });
+    fireEvent.click(byTestId('inventory.desk.send.submit'));
+    expect(byTestId('inventory.desk.send.hint').textContent).toMatch(
+      /^Stok Baterai .* di sini \d+\. Benar kirim 500\? Tekan lagi/,
+    );
+    // Another count is another question.
+    fireEvent.change(qty, { target: { value: '400' } });
+    expect(byTestId('inventory.desk.send.hint').textContent).not.toContain('Tekan lagi');
+    fireEvent.click(byTestId('inventory.desk.send.submit'));
+    expect(byTestId('inventory.desk.send.hint').textContent).toContain('Benar kirim 400?');
+    fireEvent.click(byTestId('inventory.desk.send.submit'));
+    await waitFor(() => expect(screen.queryByTestId('inventory.desk.send')).toBeNull());
   });
 
   it('settles a short transfer, asking why once a part is written off', async () => {
@@ -184,9 +208,7 @@ describe('Kiriman on the PC', () => {
     const lost = within(dialog).getByLabelText('Hilang');
     fireEvent.change(back, { target: { value: '0' } });
     fireEvent.change(lost, { target: { value: '1' } });
-    expect(byTestId('inventory.desk.settle.hint').textContent).toBe(
-      'Tulis alasan terlebih dahulu.',
-    );
+    expect(byTestId('inventory.desk.settle.hint').textContent).toBe('Tulis alasan dulu.');
     expect(byTestId('inventory.desk.settle.submit')).toHaveProperty('disabled', true);
     fireEvent.change(byTestId('inventory.desk.settle.reason'), {
       target: { value: 'Jatuh di jalan.' },

@@ -92,7 +92,7 @@ for (const [width, height] of [
     await page.getByTestId(`${id}.fri.open`).fill('13.00');
     await check(`per-day-${size}`);
     await page.getByRole('button', { name: 'Simpan jam buka' }).click();
-    await expect(page.getByTestId('toast')).toContainText('Jam buka toko disimpan.');
+    await expect(page.getByTestId('toast')).toContainText('Jam buka disimpan.');
     await check(`saved-${size}`);
 
     // Two customers come at 10.00 tomorrow.

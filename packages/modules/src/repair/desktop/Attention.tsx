@@ -6,7 +6,9 @@
 // a price under the owner's margin opens beside it with its answers.
 // What else waits sits under the table as links to the page where it is worked off. One search
 // runs over the section open, and requests filter by kind, in the shared table.
-import { t } from '@bolusi/i18n';
+import type { MoneyEntryRow } from '../../money/queries.js';
+import type { OpenedReturn } from '../../purchasing/claims/claim-list.js';
+import { holdLastWord, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -26,22 +28,25 @@ import {
   Tabs,
   type ColumnDef,
 } from '@bolusi/ui-web';
-import { useDataArriving } from '@bolusi/ui/arrival';
+import { useDataArriving, useDataStalled } from '@bolusi/ui/arrival';
 import { Check, ClipboardCheck, Clock, CloudOff, RefreshCw, TriangleAlert, X } from 'lucide-react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { ApprovalDialog } from '../../approvals/desktop/ApprovalViews.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
 import { useApprovalAnswers } from '../../approvals/decide.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { windowFront } from '../../screen-kit/desktop/front.js';
+import { useKeptPane } from '../../screen-kit/desktop/kept-pane.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
-import { refusedMessage, useDoneNote, useTick } from '../../screen-kit/index.js';
+import { refusedMessage, useDoneNote, useLeftAs, useTick } from '../../screen-kit/index.js';
 import {
   ATTENTION_SECTION_COPY,
   VISIT_DECIDES,
   attentionEmpty,
+  askedItem,
   attentionGroups,
   comparePhotos,
   flaggedPhotoCopy,
@@ -59,6 +64,7 @@ import {
   type AttentionRequest,
   type AttentionSection,
   recordLeads,
+  useOpenRecord,
   type ReportSpot,
   type FlaggedRow,
 } from '../attention.js';
@@ -68,18 +74,21 @@ import {
   bandOf,
   rankedAttention,
   rankedKinds,
+  kindTitle,
+  RANKED_SEARCH,
+  rankedRowId,
   type RankedRow,
 } from '../attention-rank.js';
 import type { RusakCause } from '../../inventory/constants.js';
 import { RusakCausePicker } from '../../inventory/desktop/RusakCausePicker.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { useHeldWork, type HeldWorkPort } from '../held-work.js';
-import { STORE_SETUP_KEY, useStoreSetup, type StoreSetup } from '../store-setup.js';
+import { setupTitle, useStoreSetup, type StoreSetup } from '../store-setup.js';
 import { StoreSetupList } from './StoreSetupList.js';
 import { useWaitingBrowsers, type WaitingBrowsersPort } from '../waiting-browsers.js';
 import { tn } from '../i18n.js';
 import { answersInPlace } from '../approval-copy.js';
-import { useRepairRuntime } from '../runtime.js';
+import { moneyRuntimeOf, useRepairRuntime } from '../runtime.js';
 import { photoLabels, usePhotoState } from './parts.js';
 import { capturedThumbnailRef, type ThumbnailRef } from '../../screen-kit/index.js';
 import type { MediaRef } from '@bolusi/schemas';
@@ -94,6 +103,15 @@ import {
   useSkipRecurringMonth,
   type RecurringDue,
 } from '../../money/recurring-forms.js';
+import {
+  HANDOVER_ANSWER_KEY,
+  handoverAnswers,
+  handoverCopy,
+  useHandoverAnswer,
+} from '../../money/handovers.js';
+import type { PaymentCheckOutcome } from '../../money/constants.js';
+import { MoneyRuntimeProvider } from '../../money/runtime.js';
+import { SettleDepositDialog } from '../../money/desktop/PaymentChecks.js';
 import { HeldWorkPanel } from './HeldWorkPanel.js';
 import { MarginPane } from './MarginPane.js';
 import { TicketPane } from './TicketPane.js';
@@ -107,10 +125,17 @@ export interface AttentionPageProps {
   /** This person's own changes the server refused, still to be looked at. */
   readonly refused: number;
   readonly onOpenList: (list: AttentionCount) => void;
+  /**
+   * A request or a flag to open as its row would (a clicked notification), once Perlu dicek has it:
+   * one still on its way opens when it arrives, unless this person opened something else first.
+   */
+  readonly openId?: string | undefined;
   /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   /** Opens someone's pay in Gaji; absent where this person does not run it. */
   readonly onOpenPay?: ((userId: string) => void) | undefined;
+  /** A cash record opened in Kas, to cancel it or to read it; absent where Kas does not open from here. */
+  readonly onOpenEntry?: ((entry: MoneyEntryRow, opensTo: 'cancel' | 'read') => void) | undefined;
   /** The report behind a flagged record; absent where Laporan does not open. */
   readonly onOpenReport?: ((report: ReportSpot) => void) | undefined;
   /** Opens a servisan a flagged record is on. */
@@ -123,10 +148,10 @@ export interface AttentionPageProps {
    */
   readonly onRecordCost?: ((prefill: CostPrefill) => void) | undefined;
   /**
-   * Belanja's Retur list, where "Siap diklaim" sits, or one return opened there; absent where
+   * Belanja's Retur with one return open, or one supplier's parts of "Siap diklaim"; absent where
    * Belanja does not open.
    */
-  readonly onOpenReturns?: ((returnId?: string) => void) | undefined;
+  readonly onOpenReturns?: ((open: OpenedReturn) => void) | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
   /** Opens a part taken for a servisan on its Barang page; without it the part's name only reads. */
@@ -156,8 +181,10 @@ export function AttentionPage({
   now,
   refused,
   onOpenList,
+  openId,
   onOpenOrder,
   onOpenPay,
+  onOpenEntry,
   onOpenReport,
   onOpenTicket,
   onOpenCustomer,
@@ -174,7 +201,7 @@ export function AttentionPage({
   visiting = false,
 }: AttentionPageProps): React.JSX.Element {
   const held = useHeldWork(heldWork);
-  const waiting = useWaitingBrowsers(browsers);
+  const waiting = useWaitingBrowsers(browsers, windowFront);
   const heldShown =
     held.groups.length > 0 || held.failed || held.stillRefused > 0 || waiting.length > 0;
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -191,13 +218,18 @@ export function AttentionPage({
   // The row open beside the table.
   const [open, setOpen] = useState<AttentionItem | null>(null);
   // The one kind being read, or null for all of them ranked.
-  const [chosen, setChosen] = useState<AttentionSection | null>(null);
+  // Still picked, and as far down, on the way back from what a row opened.
+  const [chosen, setChosen] = useLeftAs<AttentionSection | null>(
+    visiting ? 'attention.visit.kind' : 'attention.kind',
+    null,
+  );
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const tableRef = useRef<HTMLDivElement>(null);
   const loaded = query.status === 'ready' ? query.data : null;
   // A new PC's first sync is still bringing the store's records: an empty worklist is not news yet.
   const arriving = useDataArriving();
-  const setupSteps = useStoreSetup(setup?.port, now);
+  const stalled = useDataStalled();
+  const { steps: setupSteps, limitRoles } = useStoreSetup(setup?.port, now);
   // A first sync still bringing the store's records would list them as missing.
   const setupShown = !arriving && setup !== undefined && setupSteps.length > 0;
   const waitingForData =
@@ -228,7 +260,9 @@ export function AttentionPage({
   // is now, and closes once the row has left the section.
   const shownOpen =
     open?.section === 'margins'
-      ? (groups.flatMap((group) => group.items).find((item) => item.id === open.id) ?? null)
+      ? (groups
+          .flatMap((group) => group.items)
+          .find((item) => rankedRowId(item) === rankedRowId(open)) ?? null)
       : open;
   // What a row is on and why get columns of their own, so a section reads across like a table; a
   // column out of sight (folded beside an open pane, or hidden) moves back under the row's title.
@@ -287,22 +321,11 @@ export function AttentionPage({
         sectionItems,
         { ...view, page: 1, pageSize: Number.MAX_SAFE_INTEGER },
         {
-          id: (item) => item.id,
-          document: (item) => ({
-            text: [
-              kindTitle(item),
-              item.line.what,
-              item.line.on ?? '',
-              item.line.note ?? '',
-              item.line.meta,
-            ],
-            codes: [itemTicketNumber(item)],
-          }),
+          ...RANKED_SEARCH,
           matches: (item, facets) =>
             item.section !== 'requests' ||
             facets.kinds.length === 0 ||
             facets.kinds.includes(item.request.request.kind),
-          value: () => null,
         },
         synonyms,
       ),
@@ -320,12 +343,12 @@ export function AttentionPage({
       leads.set(row, { title, count: view.text === '' ? count : null });
     });
   }
-  const columns = attentionColumns(
-    foldedUnder,
-    filled,
-    answerCell,
-    current === null ? leads : null,
+  useKeptPane(
+    tableRef,
+    `${visiting ? 'attention.visit' : 'attention'}.scroll.${current?.section ?? 'all'}`,
+    shown.rows.length > 0,
   );
+  const columns = attentionColumns(foldedUnder, filled, answerCell, current === null);
   const kindOptions =
     current?.section === 'requests'
       ? [
@@ -350,6 +373,30 @@ export function AttentionPage({
     reload();
   });
   const [askingAll, setAskingAll] = useState<readonly FlaggedRow[] | null>(null);
+  // Each row opens where it is worked off.
+  const [asked, setAsked] = useState(openId);
+  const select = (item: RankedRow): void => {
+    setAsked(undefined);
+    if (item.section === 'list') onOpenList(item.id);
+    else if (item.section === 'requests' && (visiting || answersInPlace(item.request.request)))
+      setDeciding(item.request);
+    // A customer's bon is followed up on their page.
+    else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
+    // A THR is paid on the person's page in Gaji.
+    else if (item.section === 'thr') onOpenPay?.(item.thr.userId);
+    // A claim is sent from Belanja's "Siap diklaim"; a return is chased there.
+    else if (item.section === 'claimSoon') onOpenReturns?.({ claimsOf: item.claim.key });
+    else if (item.section === 'unanswered') onOpenReturns?.({ returnId: item.waiting.id });
+    // Another store's servisan is worked on its own devices.
+    else if (!(visiting && (item.section === 'wrongGrades' || item.section === 'outsidePay')))
+      setOpen(item);
+  };
+  useEffect(() => {
+    if (asked === undefined || loaded === null) return;
+    const item = askedItem(loaded, readAt, asked);
+    if (item !== undefined) select(item);
+    // Looked up again each time the list is read; the handlers of that moment open it.
+  }, [asked, loaded]);
   const close = (): void => {
     setOpen(null);
     tableRef.current?.focus();
@@ -361,12 +408,19 @@ export function AttentionPage({
     reload();
   });
   const skips = !visiting && keepsRecurringCosts(runtime.money);
+  // Cash handed to the owner: their answer, and the one that never came being settled.
+  const handover = useHandoverAnswer(runtime.money, () => {
+    setOpen(null);
+    reload();
+  });
+  const [settling, setSettling] = useState<MoneyEntryRow | null>(null);
+  const settleRuntime = useMemo(() => moneyRuntimeOf(runtime, () => null), [runtime]);
 
   const flaggedRows =
     current === null
       ? []
       : current.items.flatMap((item) => ('flagged' in item ? [item.flagged] : []));
-  const tickedRows = flaggedRows.filter((row) => ticked.has(row.entityId));
+  const tickedRows = flaggedRows.filter((row) => ticked.has(row.conflictId));
   const section =
     current === null
       ? `${TEST_ID}.all`
@@ -461,8 +515,17 @@ export function AttentionPage({
         <div className={listPaneGrid(shownOpen !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
             {notice}
-            <HeldWorkPanel held={held} readAt={readAt} testId={TEST_ID} />
-            {query.status !== 'ready' || waitingForData ? (
+            {current === null ? (
+              <HeldWorkPanel held={held} readAt={readAt} testId={TEST_ID} />
+            ) : null}
+            {waitingForData && stalled ? (
+              <StatePanel
+                icon={CloudOff}
+                title={t('sync.firstSync.stalled')}
+                hint={t('sync.firstSync.stalledHint')}
+                testId={`${TEST_ID}.stalled`}
+              />
+            ) : query.status !== 'ready' || waitingForData ? (
               <QueryPanel query={waitingForData ? LOADING : query} onRetry={reload}>
                 {() => null}
               </QueryPanel>
@@ -473,6 +536,7 @@ export function AttentionPage({
                   <Section title={tn('repair.setup.title')} className="px-6 pb-4" testId={SETUP_ID}>
                     <StoreSetupList
                       steps={setupSteps}
+                      limitRoles={limitRoles}
                       onOpen={setup.onOpen}
                       columns={2}
                       testId={SETUP_ID}
@@ -491,7 +555,6 @@ export function AttentionPage({
                 <StatePanel
                   icon={ClipboardCheck}
                   title={tn('repair.attention.empty')}
-                  hint={tn('repair.attention.emptyHint')}
                   testId={`${TEST_ID}.empty`}
                 />
               )
@@ -516,7 +579,7 @@ export function AttentionPage({
                         className="flex min-h-8 shrink-0 items-center rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
                         data-testid={`${SETUP_ID}.${step}`}
                       >
-                        {tn(STORE_SETUP_KEY[step].title)}
+                        {setupTitle(step, limitRoles)}
                       </button>
                     ))}
                   </nav>
@@ -543,7 +606,7 @@ export function AttentionPage({
                     </div>
                     <section className="flex min-h-0 flex-1 flex-col">
                       <TableFrame
-                        key={current?.section ?? 'all'}
+                        listKey={current?.section ?? 'all'}
                         view={view}
                         onViewChange={setView}
                         rows={shown.rows}
@@ -552,7 +615,7 @@ export function AttentionPage({
                         paged={false}
                         columns={columns}
                         lockedColumns={['kind', 'what']}
-                        getRowId={(item) => item.id}
+                        getRowId={rankedRowId}
                         // A worklist being checked off, not a record to take away.
                         download={null}
                         lead={
@@ -594,35 +657,25 @@ export function AttentionPage({
                         onResetFilters={() => setView(changeView(view, { facets: NO_KINDS }))}
                         selectedId={
                           current === null || shownOpen?.section === current.section
-                            ? (shownOpen?.id ?? null)
+                            ? shownOpen === null
+                              ? null
+                              : rankedRowId(shownOpen)
                             : null
                         }
-                        onSelect={(item) => {
-                          if (item.section === 'list') onOpenList(item.id);
-                          else if (
-                            item.section === 'requests' &&
-                            (visiting || answersInPlace(item.request.request))
-                          )
-                            setDeciding(item.request);
-                          // A customer's bon is followed up on their page.
-                          else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
-                          // A THR is paid on the person's page in Gaji.
-                          else if (item.section === 'thr') onOpenPay?.(item.thr.userId);
-                          // A claim is sent from Belanja's "Siap diklaim"; a return is chased there.
-                          else if (item.section === 'claimSoon') onOpenReturns?.();
-                          else if (item.section === 'unanswered') onOpenReturns?.(item.waiting.id);
-                          // Another store's servisan is worked on its own devices.
-                          else if (!(
-                            visiting &&
-                            (item.section === 'wrongGrades' || item.section === 'outsidePay')
-                          ))
-                            setOpen(item);
-                        }}
+                        onSelect={select}
                         bodyRef={tableRef}
                         // Two lines a row when some text in the section wraps, one when all of
                         // it is short; a line more for each column whose text moved under the title.
                         rowHeight={56}
                         rowAlign="start"
+                        rowHeading={
+                          current === null
+                            ? (item) => {
+                                const lead = leads.get(item);
+                                return lead === undefined ? null : <BandTitle lead={lead} />;
+                              }
+                            : undefined
+                        }
                         onHiddenChange={setHiddenColumns}
                         empty={null}
                         label={
@@ -668,7 +721,8 @@ export function AttentionPage({
               request={deciding.request}
               description={describeAttentionRequest(deciding, { namesTicket: visiting })}
               askedAt={attentionTime(deciding.request.requestedAt, readAt)}
-              onDone={() => {
+              onDone={(notice) => {
+                done.say(notice);
                 setDeciding(null);
                 reload();
               }}
@@ -682,7 +736,8 @@ export function AttentionPage({
             <div className={LIST_PANE}>
               {'flagged' in shownOpen ? (
                 <FlaggedPane
-                  key={shownOpen.id}
+                  key={rankedRowId(shownOpen)}
+                  why={kindTitle(shownOpen)}
                   row={shownOpen.flagged}
                   busy={check.runner.busy}
                   cause={
@@ -712,6 +767,19 @@ export function AttentionPage({
                           }
                         }
                   }
+                  onOpenEntry={
+                    onOpenEntry === undefined || shownOpen.flagged.kasEntry === undefined
+                      ? null
+                      : () => {
+                          if (shownOpen.flagged.kasEntry !== undefined) {
+                            onOpenEntry(
+                              shownOpen.flagged.kasEntry,
+                              shownOpen.flagged.kasFor ?? 'cancel',
+                            );
+                          }
+                        }
+                  }
+                  opensRecord={!visiting}
                   onOpenReport={
                     onOpenReport === undefined || shownOpen.flagged.report === undefined
                       ? null
@@ -734,7 +802,7 @@ export function AttentionPage({
                 />
               ) : shownOpen.section === 'recurring' ? (
                 <RecurringPane
-                  key={shownOpen.id}
+                  key={rankedRowId(shownOpen)}
                   due={shownOpen.due}
                   busy={skipper.runner.busy}
                   onRecord={
@@ -745,9 +813,18 @@ export function AttentionPage({
                   onSkip={skips ? () => setSkipping(shownOpen.due) : null}
                   onClose={close}
                 />
+              ) : shownOpen.section === 'handover' || shownOpen.section === 'handoverMissing' ? (
+                <HandoverPane
+                  key={rankedRowId(shownOpen)}
+                  entry={shownOpen.entry}
+                  busy={handover.runner.busy}
+                  onAnswer={(outcome) => handover.answer(shownOpen.entry, outcome)}
+                  onSettle={() => setSettling(shownOpen.entry)}
+                  onClose={close}
+                />
               ) : shownOpen.section === 'margins' ? (
                 <MarginPane
-                  key={shownOpen.id}
+                  key={rankedRowId(shownOpen)}
                   flag={shownOpen.margin}
                   answers={answers}
                   now={now}
@@ -757,7 +834,7 @@ export function AttentionPage({
               ) : (
                 <TicketPane
                   // A fresh pane per row: a request's opens on that request's answer.
-                  key={shownOpen.id}
+                  key={rankedRowId(shownOpen)}
                   ticketId={
                     shownOpen.section === 'requests'
                       ? shownOpen.request.request.targetId
@@ -780,6 +857,21 @@ export function AttentionPage({
           )}
         </div>
       </div>
+      {settling === null ? null : (
+        <MoneyRuntimeProvider runtime={settleRuntime}>
+          <SettleDepositDialog
+            entry={settling}
+            accounts={[]}
+            onClose={() => setSettling(null)}
+            onDone={(note) => {
+              setSettling(null);
+              setOpen(null);
+              done.say(note);
+              reload();
+            }}
+          />
+        </MoneyRuntimeProvider>
+      )}
       <ConfirmDialog
         open={skipping !== null}
         title={
@@ -873,9 +965,6 @@ function RecurringPane({
           <Fact label={tm('money.recurring.amount')} value={copy.amount} />
           <Fact label={tm('money.recurring.dueLabel')} value={copy.dueDate} />
         </FactGrid>
-        {onRecord === null ? null : (
-          <p className="text-body text-text-muted">{tm('money.recurring.recordHint')}</p>
-        )}
       </div>
       {onRecord === null && onSkip === null ? null : (
         <footer className="flex items-center justify-end gap-2 border-t border-border px-6 py-3">
@@ -903,18 +992,95 @@ function RecurringPane({
   );
 }
 
+/**
+ * Cash someone handed to the owner, open beside the table: how much, from whom and when, with the
+ * owner's answer. One already answered "Belum" can still come, or be settled.
+ */
+function HandoverPane({
+  entry,
+  busy,
+  onAnswer,
+  onSettle,
+  onClose,
+}: {
+  readonly entry: MoneyEntryRow;
+  readonly busy: boolean;
+  readonly onAnswer: (outcome: PaymentCheckOutcome) => void;
+  readonly onSettle: () => void;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const copy = handoverCopy(entry);
+  const testId = `${TEST_ID}.handover.open`;
+  return (
+    <section
+      aria-label={copy.title}
+      data-testid={testId}
+      tabIndex={-1}
+      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+    >
+      <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="break-words text-title font-bold text-text">{copy.title}</h2>
+          <p className="mt-1 text-body text-text-muted">{copy.status}</p>
+        </div>
+        <Button
+          edge="end"
+          label={t('core.action.close')}
+          icon={X}
+          variant="text"
+          onClick={onClose}
+          data-testid={`${testId}.close`}
+        />
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col gap-6 scroll-pane-6 py-4">
+        <FactGrid>
+          {copy.facts.map((fact) => (
+            <Fact key={fact.label} label={fact.label} value={fact.value} />
+          ))}
+        </FactGrid>
+      </div>
+      <footer className="flex items-center justify-end gap-2 border-t border-border px-6 py-3">
+        {copy.settles ? (
+          <Button
+            label={tm('money.handover.settle')}
+            variant="secondary"
+            disabled={busy}
+            onClick={onSettle}
+            data-testid={`${testId}.settle`}
+          />
+        ) : null}
+        {handoverAnswers(entry).map((outcome) => (
+          <Button
+            key={outcome}
+            label={tm(HANDOVER_ANSWER_KEY[outcome])}
+            variant={outcome === 'matched' ? 'primary' : 'secondary'}
+            disabled={busy}
+            onClick={() => onAnswer(outcome)}
+            data-testid={`${testId}.${outcome}`}
+          />
+        ))}
+      </footer>
+    </section>
+  );
+}
+
 /** A flagged record open beside the table: what it is, and marking it checked as the step. */
 function FlaggedPane({
+  why,
   row,
   busy,
   cause,
   onCheck,
   onOpenOrder,
   onOpenPay,
+  onOpenEntry,
+  opensRecord,
   onOpenReport,
   onOpenTicket,
   onClose,
 }: {
+  /** Why it waits: the kind of record it is. */
+  readonly why: string;
   readonly row: FlaggedRow;
   readonly busy: boolean;
   /** A move into Rusak an owner has open: why it broke, changed by picking the other. */
@@ -927,14 +1093,21 @@ function FlaggedPane({
   readonly onOpenOrder: (() => void) | null;
   /** Opens the person's pay in Gaji, to put it right there; null when it is not about pay. */
   readonly onOpenPay: (() => void) | null;
+  /** Opens the cash record in Kas; null when it is not about one. */
+  readonly onOpenEntry: (() => void) | null;
+  /** False on a store visit: the record is the other store's. */
+  readonly opensRecord: boolean;
   readonly onOpenReport: (() => void) | null;
   readonly onOpenTicket: (() => void) | null;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const { line } = row;
+  const recordOf = useOpenRecord();
+  const record = opensRecord ? recordOf(row) : null;
   const testId = `${TEST_ID}.flagged`;
-  const opensFirst =
-    (onOpenTicket !== null || onOpenPay !== null || onOpenReport !== null) && recordLeads(row);
+  const opensOther =
+    onOpenTicket !== null || onOpenPay !== null || onOpenEntry !== null || onOpenReport !== null;
+  const opensFirst = (opensOther || record !== null) && recordLeads(row);
   const checkButton = (
     <Button
       label={tn('repair.attention.countChanges.check')}
@@ -953,17 +1126,22 @@ function FlaggedPane({
     >
       <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">
         <div className="min-w-0 flex-1">
-          <h2
+          <h2 className="text-title font-bold text-text">{why}</h2>
+          <p
             className={
               line.tone === 'struck'
-                ? 'text-title font-bold text-text-muted line-through'
-                : 'text-title font-bold text-text'
+                ? 'mt-1 break-words text-body font-semibold text-text-muted line-through'
+                : 'mt-1 break-words text-body font-semibold text-text'
             }
           >
             {line.what}
-          </h2>
+          </p>
           {line.value === null ? null : (
-            <p className="tabular mt-1 text-title font-bold text-text">{line.value}</p>
+            <p
+              className={`tabular mt-1 text-title font-bold ${line.tone === 'struck' ? 'text-text-muted line-through' : 'text-text'}`}
+            >
+              {line.value}
+            </p>
           )}
         </div>
         <Button
@@ -1026,7 +1204,7 @@ function FlaggedPane({
           ))}
         </FactGrid>
       </div>
-      <footer className="flex justify-end gap-2 border-t border-border px-6 py-3">
+      <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-6 py-3">
         {opensFirst ? checkButton : null}
         {onOpenTicket === null ? null : (
           <Button
@@ -1044,6 +1222,14 @@ function FlaggedPane({
             data-testid={`${testId}.openPay`}
           />
         )}
+        {onOpenEntry === null ? null : (
+          <Button
+            label={tn('repair.attention.openEntry')}
+            variant={opensFirst ? 'primary' : 'secondary'}
+            onClick={onOpenEntry}
+            data-testid={`${testId}.openEntry`}
+          />
+        )}
         {onOpenOrder === null ? null : (
           <Button
             label={tn('repair.attention.orderOver.open')}
@@ -1058,6 +1244,14 @@ function FlaggedPane({
             variant={opensFirst ? 'primary' : 'secondary'}
             onClick={onOpenReport}
             data-testid={`${testId}.openReport`}
+          />
+        )}
+        {record === null ? null : (
+          <Button
+            label={record.label}
+            variant={opensFirst && !opensOther ? 'primary' : 'secondary'}
+            onClick={record.open}
+            data-testid={`${testId}.openRecord`}
           />
         )}
         {opensFirst ? null : checkButton}
@@ -1184,8 +1378,9 @@ function ComparePhotos({
 }
 
 /**
- * What happened, bold: warning-coloured for what went wrong, struck for a voided record. What it is
- * on, why, and who and when follow under it only while their own columns are out of sight.
+ * What happened, bold: warning-coloured for what went wrong, muted for a voided record, whose value
+ * is struck. What went wrong, what it is on, why, and who and when follow under it only while their
+ * own columns are out of sight.
  */
 function WhatCell({
   line,
@@ -1200,6 +1395,7 @@ function WhatCell({
   readonly withNote: boolean;
   readonly withMeta: boolean;
 }): React.JSX.Element {
+  const warns = line.note !== null && line.noteWarns === true;
   return (
     <span className="block min-w-0" data-testid={testId}>
       <OverflowText
@@ -1209,28 +1405,35 @@ function WhatCell({
           line.tone === 'warning'
             ? 'text-body font-semibold text-warning'
             : line.tone === 'struck'
-              ? 'text-body text-text-muted line-through'
+              ? 'text-body text-text-muted'
               : 'text-body font-semibold text-text'
         }
       />
+      {!withNote || !warns ? null : <WarningNote text={line.note!} className="text-small" />}
       {!withOn || line.on === null ? null : (
         <OverflowText text={line.on} className="text-small text-text-muted" />
       )}
-      {!withNote || line.note === null ? null : line.noteChip !== undefined ? (
+      {!withNote || line.note === null || warns ? null : line.noteChip !== undefined ? (
         <NoteChip label={line.note} tone={line.noteChip} />
       ) : (
-        // Why it is asked, read before answering on the row, whole.
-        <OverflowText
-          text={line.note}
-          lines={3}
-          className={
-            line.noteWarns === true
-              ? 'text-small font-semibold text-warning'
-              : 'text-small text-text'
-          }
-        />
+        <OverflowText text={line.note} lines={3} className="text-small text-text" />
       )}
       {!withMeta || line.meta === '' ? null : <MetaLine meta={line.meta} />}
+    </span>
+  );
+}
+
+/** What went wrong and what to do about it, whole on its row: never cut. */
+function WarningNote({
+  text,
+  className,
+}: {
+  readonly text: string;
+  readonly className: string;
+}): React.JSX.Element {
+  return (
+    <span className={`block break-words font-semibold text-warning ${className}`}>
+      {holdLastWord(text)}
     </span>
   );
 }
@@ -1246,16 +1449,15 @@ function MetaLine({ meta }: { readonly meta: string }): React.JSX.Element {
   );
 }
 
-/** A group of the ranked list as its first row names it; no count while a search narrows it. */
+/** A group of the ranked list as the heading over its first row names it; no count while a search narrows it. */
 interface BandLead {
   readonly title: string;
   readonly count: number | null;
 }
 
-function BandTitle({ lead }: { readonly lead: BandLead | undefined }): React.JSX.Element | null {
-  if (lead === undefined) return null;
+function BandTitle({ lead }: { readonly lead: BandLead }): React.JSX.Element {
   return (
-    <span className="block text-body font-semibold text-text">
+    <span className="text-body font-semibold text-text">
       {/* The count stays with the title's last word when the title wraps. */}
       {lead.title}
       {lead.count === null ? null : (
@@ -1268,19 +1470,6 @@ function BandTitle({ lead }: { readonly lead: BandLead | undefined }): React.JSX
       )}
     </span>
   );
-}
-
-/** What kind of record a row is; a list says so itself. */
-function kindTitle(item: RankedRow): string {
-  return item.section === 'list' ? '' : tn(ATTENTION_SECTION_COPY[item.section].title);
-}
-
-/** The servisan number a row is on, for search by code; none for a flagged record. */
-function itemTicketNumber(item: RankedRow): string {
-  if (item.section === 'requests') return item.request.ticket?.ticketNumber ?? '';
-  if (item.section === 'wrongGrades') return item.ticket.ticket.ticketNumber;
-  if (item.section === 'outsidePay') return item.job.ticketNumber;
-  return '';
 }
 
 /** A deadline as its chip: a clock while it is close, the warning sign once it has passed. */
@@ -1312,11 +1501,11 @@ function attentionColumns(
     readonly wideValue: boolean;
   },
   answer: ((item: RankedRow) => ReactNode) | null,
-  /** All kinds together: each row says which kind it is, and the first of a group names the group. */
-  leads: ReadonlyMap<RankedRow, BandLead> | null,
+  /** All kinds together: each row says which kind it is. */
+  saysKind: boolean,
 ): ColumnDef<RankedRow, unknown>[] {
   const columns: ColumnDef<RankedRow, unknown>[] = [
-    ...(leads !== null
+    ...(saysKind
       ? [
           {
             id: 'kind',
@@ -1325,7 +1514,6 @@ function attentionColumns(
             meta: { track: 'minmax(150px, 1.5fr)', fold: 4 },
             cell: ({ row: { original: item } }) => (
               <span className="block min-w-0">
-                <BandTitle lead={leads.get(item)} />
                 {item.section === 'list' ? null : (
                   <OverflowText
                     text={kindTitle(item)}
@@ -1376,16 +1564,10 @@ function attentionColumns(
       cell: ({ row: { original: item } }) =>
         item.line.note === null ? null : item.line.noteChip !== undefined ? (
           <NoteChip label={item.line.note} tone={item.line.noteChip} />
+        ) : item.line.noteWarns === true ? (
+          <WarningNote text={item.line.note} className="text-body" />
         ) : (
-          <OverflowText
-            text={item.line.note}
-            lines={3}
-            className={
-              item.line.noteWarns === true
-                ? 'text-body font-semibold text-warning'
-                : 'text-body text-text-muted'
-            }
-          />
+          <OverflowText text={item.line.note} lines={3} className="text-body text-text-muted" />
         ),
     },
     {
@@ -1412,7 +1594,13 @@ function attentionColumns(
       },
       cell: ({ row: { original: item } }) =>
         item.line.value === null ? null : (
-          <span className="tabular text-body font-semibold text-text">
+          <span
+            className={
+              item.line.tone === 'struck'
+                ? 'tabular text-body text-text-muted line-through'
+                : 'tabular text-body font-semibold text-text'
+            }
+          >
             {item.section === 'list' ? item.counted : item.line.value}
           </span>
         ),

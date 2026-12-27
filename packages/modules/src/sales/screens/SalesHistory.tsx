@@ -20,7 +20,6 @@ import {
   ConfirmSheet,
   EmptyState,
   ListRow,
-  QuantityStepper,
   Rows,
   size,
   space,
@@ -30,17 +29,20 @@ import {
   TextButton,
   TextInput,
   type,
+  numeric,
+  pullControl,
+  usePullRefresh,
 } from '@bolusi/ui';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import type { DocumentPrinter, PlaceStep, ReceiptPrinter } from '../../screen-kit/index.js';
-import { dayStart } from '../../money/kas.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { ta } from '../../approvals/i18n.js';
 import { ti } from '../../inventory/i18n.js';
 import { RusakCausePicker } from '../../inventory/screens/RusakCausePicker.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
   QueryView,
@@ -50,15 +52,22 @@ import {
 } from '../../screen-kit/screens/views.js';
 import {
   saleItemsLine,
-  saleFlag,
+  rowAmount,
+  saleFlagLine,
   saleRowDetail,
+  returnedLine,
   saleWhoLines,
+  firstDayOf,
+  useDayOfSale,
   useSalesDay,
+  type SaleToOpen,
+  useSaleByNumber,
   useSalesSearch,
 } from '../history.js';
 import { tsales } from '../i18n.js';
 import { paketsSaving } from '../paket.js';
 import { paketLabel } from '../paket-copy.js';
+import { useInventoryRuntime } from '../../inventory/runtime.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { takesPayments, useCustomerBonOwed } from '../customer-owed.js';
 import { useMoneyRuntime } from '../../money/runtime.js';
@@ -71,6 +80,7 @@ import {
   returnByLine,
   returnHint,
   returnsTitle,
+  saleAfterReturns,
   useSaleReturn,
   type PiecesForm,
   type SaleReturn,
@@ -81,7 +91,7 @@ import {
   type ExchangeStart,
   type SaleExchange,
 } from '../sale-exchange.js';
-import type { DaySaleRow, SaleClaimRow, SaleReturnRow } from '../queries.js';
+import { rowTime, type DaySaleRow, type SaleClaimRow, type SaleReturnRow } from '../queries.js';
 import { claimHint, claimTerm, useWarrantyClaim, type WarrantyClaim } from '../warranty-claim.js';
 import { ReceiptActions } from './ReceiptActions.js';
 
@@ -100,8 +110,7 @@ export interface SalesHistorySurfaceProps {
   /** "Tukar barang": Jual picks what replaces the pieces; absent where this device does not sell. */
   readonly onExchange?: ((start: ExchangeStart) => void) | undefined;
   /** A sale to show from another place (a Kas record), on its own day. */
-  readonly open?:
-    { readonly nonce: number; readonly saleId: string; readonly soldAt: number } | null | undefined;
+  readonly open?: (SaleToOpen & { readonly nonce: number }) | null | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -117,19 +126,28 @@ export function SalesHistorySurface({
   open = null,
   testID = 'sales.history',
 }: SalesHistorySurfaceProps): React.JSX.Element {
+  const pull = usePullRefresh();
   const [day, setDay] = useState<number | null>(null);
-  const [opened, setOpened] = useState<string | null>(null);
+  // The sale open, with what is open over it ("Batalkan penjualan", "Retur barang"): one value, so
+  // a step opened on one sale never stands over another.
+  const [opened, setShown] = useState<OpenedSale | null>(null);
+  const setOpened = (saleId: string | null): void =>
+    setShown(saleId === null ? null : { saleId, over: null });
+  // The host drops its ask once taken up; the day may still be on its way.
+  const [asked, setAsked] = useState<SaleToOpen | null>(null);
   const [openedNonce, setOpenedNonce] = useState<number | null>(null);
   if (open !== null && open.nonce !== openedNonce) {
     setOpenedNonce(open.nonce);
-    setDay(dayStart(open.soldAt));
+    setDay(firstDayOf(open));
     setOpened(open.saleId);
+    setAsked(open);
   }
-  // "Batalkan penjualan" or "Retur barang" open over the sale.
-  const [over, setOver] = useState<SaleStep | null>(null);
+  useDayOfSale(asked, setDay);
   const [text, setText] = useState('');
   const history = useSalesDay(now, day, setDay);
   const search = useSalesSearch(history, text);
+  const openNumber = useSaleByNumber(setOpened);
+  const scan = useInventoryRuntime().scanCode;
   const rows = search.rows;
   const saleRow = (row: DaySaleRow, when: string, rowTestID: string) => (
     <AmountRow
@@ -137,8 +155,9 @@ export function SalesHistorySurface({
       label={saleItemsLine(row)}
       detail={`${row.saleNumber} · ${saleRowDetail(row, when)}`}
       detailWide
-      flag={saleFlag(row, history.owed.get(row.id) ?? 0)}
-      value={row.total}
+      flag={saleFlagLine(row, history.owed.get(row.id) ?? 0)}
+      value={rowAmount(row)}
+      signed={row.back !== undefined}
       tone={row.cancelled ? 'struck' : undefined}
       onPress={() => setOpened(row.id)}
       freshId={row.id}
@@ -151,22 +170,22 @@ export function SalesHistorySurface({
       opened === null
         ? null
         : {
-            back: () => (over !== null ? setOver(null) : setOpened(null)),
+            back: () => setShown(opened.over === null ? null : { ...opened, over: null }),
             listBeside: false,
           },
     );
-  }, [opened, over, onRegisterStep]);
+  }, [opened, onRegisterStep]);
 
   if (opened !== null) {
     return (
       <SaleDetailStep
         chrome={chrome}
-        saleId={opened}
+        saleId={opened.saleId}
         printer={receiptPrinter}
         documents={documentPrinter}
         now={now}
-        over={over}
-        onOver={setOver}
+        over={opened.over}
+        onOver={(over) => setShown((now) => overSale(now, opened.saleId, over))}
         onBack={() => setOpened(null)}
         onOpenCustomer={onOpenCustomer}
         onExchange={onExchange}
@@ -184,7 +203,26 @@ export function SalesHistorySurface({
           onChangeText={setText}
           placeholder={tsales('sales.history.search')}
           clearLabel={t('core.action.clearSearch')}
-          actions={[]}
+          actions={
+            scan === undefined
+              ? []
+              : [
+                  {
+                    icon: 'scan',
+                    label: tsales('sales.history.scan'),
+                    onPress: () => {
+                      void scan()
+                        .then(async (code) => {
+                          if (code === null || code.trim() === '') return;
+                          if (!(await openNumber(code))) setText(code.trim());
+                        })
+                        // Nothing read: the search stays as it was.
+                        .catch(() => undefined);
+                    },
+                    testID: `${testID}.scan`,
+                  },
+                ]
+          }
           download={history.download(() => rows, search.on)}
           narrowed={text.trim() !== ''}
           testID={testID}
@@ -238,13 +276,14 @@ export function SalesHistorySurface({
             <ScrollView
               style={styles.list}
               contentContainerStyle={styles.listContent}
+              refreshControl={pullControl(pull)}
               testID={`${testID}.list`}
             >
               <Rows>
                 {rows.map((row) =>
                   saleRow(
                     row,
-                    search.on ? formatDayTime(row.soldAt, now()) : formatTime(row.soldAt),
+                    search.on ? formatDayTime(rowTime(row), now()) : formatTime(rowTime(row)),
                     `${testID}.row.${row.id}`,
                   ),
                 )}
@@ -269,21 +308,12 @@ const ACTION_BLEED = { left: space.lg, right: space.lg };
 
 export type SaleStep = 'cancel' | 'return' | 'exchange' | 'claim' | 'pay';
 
-/** One sale as it was rung up: its lines, its payments, and the receipt again. */
-export function SaleDetailStep({
-  chrome,
-  saleId,
-  printer,
-  documents,
-  now,
-  over,
-  onOver,
-  onBack,
-  onOpenCustomer,
-  onExchange,
-  onOpenSale,
-  testID,
-}: {
+export interface OpenedSale {
+  readonly saleId: string;
+  readonly over: SaleStep | null;
+}
+
+interface SaleDetailProps {
   readonly chrome: ScreenChrome;
   readonly saleId: string;
   readonly printer: ReceiptPrinter | null;
@@ -300,7 +330,39 @@ export function SaleDetailStep({
   /** Opens the other sale of an exchange. */
   readonly onOpenSale: (saleId: string) => void;
   readonly testID: string;
-}): React.JSX.Element {
+}
+
+/** Opens or closes a step over a sale; one that ends after its sale was left changes nothing. */
+export function overSale<T extends OpenedSale>(
+  now: T | null,
+  saleId: string,
+  over: SaleStep | null,
+): T | null {
+  return now?.saleId === saleId ? { ...now, over } : now;
+}
+
+/**
+ * One sale as it was rung up: its lines, its payments, and the receipt again. What is typed on it
+ * (a reason, the pieces that came back) is that sale's alone, so each sale starts afresh.
+ */
+export function SaleDetailStep(props: SaleDetailProps): React.JSX.Element {
+  return <SaleDetail key={props.saleId} {...props} />;
+}
+
+function SaleDetail({
+  chrome,
+  saleId,
+  printer,
+  documents,
+  now,
+  over,
+  onOver,
+  onBack,
+  onOpenCustomer,
+  onExchange,
+  onOpenSale,
+  testID,
+}: SaleDetailProps): React.JSX.Element {
   const receipt = useSaleReceipt(saleId, printer, documents);
   const cancel = useSaleCancel(saleId);
   const giveBackGoods = useSaleReturn(saleId, now());
@@ -314,9 +376,10 @@ export function SaleDetailStep({
   // "Terima pembayaran" for what is still owed on its bon, the page's main step while it is.
   const takesBon =
     canTake && receipt.bonLeft > 0 && receipt.customerId !== null && cancel.cancelled === null;
-  if (over === 'pay' && sale !== null && takesBon) {
+  if (over === 'pay' && sale !== null) {
     return (
       <SaleBonPayStep
+        printer={printer}
         chrome={chrome}
         customerId={receipt.customerId!}
         customerName={sale.customerName ?? ''}
@@ -371,6 +434,7 @@ export function SaleDetailStep({
     );
   }
   const giveBack = cancel.giveBack;
+  const after = sale === null ? null : saleAfterReturns(giveBackGoods.done, cancel);
   const cashBack = giveBack !== null && giveBack.cashTotal > 0;
   const dueText =
     receipt.bonDueAt === null
@@ -383,6 +447,7 @@ export function SaleDetailStep({
       chrome={chrome}
       // The number alone: a long title would split it at a large font.
       title={sale === null ? tsales('sales.history.title') : sale.saleNumber}
+      dirty={false}
       onBack={onBack}
       primaryLabel={
         cashBack
@@ -417,6 +482,24 @@ export function SaleDetailStep({
     >
       {sale === null ? null : (
         <>
+          <Text style={styles.leadTotal} testID={`${testID}.lead`}>
+            {formatMoney(sale.total)}
+          </Text>
+          {cancel.cancelled !== null || receipt.bonLeft <= 0 ? null : (
+            <Text style={styles.leadOwed} testID={`${testID}.unpaid`}>
+              {[
+                tsales('sales.history.detail.unpaid', { amount: formatMoney(receipt.bonLeft) }),
+                dueText,
+              ]
+                .filter((line) => line !== undefined)
+                .join('\n')}
+            </Text>
+          )}
+          {cancel.cancelled !== null || giveBackGoods.done.length === 0 ? null : (
+            <Text style={styles.leadOwed} testID={`${testID}.returned`}>
+              {returnedLine(giveBackGoods.done)}
+            </Text>
+          )}
           {receipt.customerId === null || onOpenCustomer === undefined ? (
             <Text style={styles.facts} testID={`${testID}.facts`}>
               {[formatDayTime(sale.soldAt, now()), ...saleWhoLines(sale)].join('\n')}
@@ -433,14 +516,11 @@ export function SaleDetailStep({
                 <Fact
                   label={tsales('sales.receipt.customer')}
                   value={sale.customerName ?? ''}
-                  action={
-                    <TextButton
-                      label={tsales('sales.history.detail.open')}
-                      accessibilityLabel={tsales('sales.history.detail.customer')}
-                      onPress={() => onOpenCustomer(receipt.customerId!)}
-                      testID={`${testID}.customer`}
-                    />
-                  }
+                  opens={{
+                    label: tsales('sales.history.detail.customer'),
+                    onPress: () => onOpenCustomer(receipt.customerId!),
+                    testID: `${testID}.customer`,
+                  }}
                   wide
                   testID={`${testID}.buyer`}
                 />
@@ -452,14 +532,11 @@ export function SaleDetailStep({
               <Fact
                 label={tsales('sales.exchange.fromLabel')}
                 value={exchange.from.saleNumber}
-                action={
-                  <TextButton
-                    label={tsales('sales.history.detail.open')}
-                    accessibilityLabel={`${tsales('sales.history.detail.open')} ${exchange.from.saleNumber}`}
-                    onPress={() => onOpenSale(exchange.from!.saleId)}
-                    testID={`${testID}.exchangedFromOpen`}
-                  />
-                }
+                opens={{
+                  label: `${tsales('sales.history.detail.open')} ${exchange.from.saleNumber}`,
+                  onPress: () => onOpenSale(exchange.from!.saleId),
+                  testID: `${testID}.exchangedFromOpen`,
+                }}
                 wide
                 testID={`${testID}.exchangedFrom`}
               />
@@ -484,7 +561,6 @@ export function SaleDetailStep({
             <>
               <CancelStatus cancel={cancel} testID={`${testID}.cancelStatus`} />
               <ReturnStatus sale={giveBackGoods} testID={`${testID}.returnStatus`} />
-              <ReceiptActions receipt={receipt} testID={testID} />
             </>
           ) : null}
           <Section title={tsales('sales.history.detail.items')} testID={`${testID}.items`}>
@@ -540,6 +616,22 @@ export function SaleDetailStep({
                 strong
                 testID={`${testID}.total`}
               />
+              {after === null ? null : (
+                <>
+                  <AmountRow
+                    label={after.label}
+                    value={-after.returned}
+                    signed
+                    testID={`${testID}.returned`}
+                  />
+                  <AmountRow
+                    label={tsales('sales.history.afterReturns')}
+                    value={after.left}
+                    strong
+                    testID={`${testID}.afterReturns`}
+                  />
+                </>
+              )}
             </Rows>
           </Section>
           <Section title={tsales('sales.history.detail.payments')} testID={`${testID}.payments`}>
@@ -563,9 +655,17 @@ export function SaleDetailStep({
               {sale.bon > 0 ? (
                 <AmountRow
                   label={tsales('sales.receipt.bon')}
-                  detail={receipt.bonPaid.length === 0 ? dueText : undefined}
+                  detail={receipt.leftLabel === null ? dueText : undefined}
                   value={sale.bon}
                   testID={`${testID}.bon`}
+                />
+              ) : null}
+              {receipt.reducedAmount > 0 ? (
+                <AmountRow
+                  label={tsales('sales.receipt.reduced')}
+                  value={-receipt.reducedAmount}
+                  signed
+                  testID={`${testID}.reduced`}
                 />
               ) : null}
               {receipt.bonPaid.map((payment, index) => (
@@ -579,9 +679,9 @@ export function SaleDetailStep({
                   testID={`${testID}.bonPaid.${String(index)}`}
                 />
               ))}
-              {receipt.bonPaid.length > 0 && receipt.bonLeft > 0 ? (
+              {receipt.leftLabel !== null ? (
                 <AmountRow
-                  label={tsales('sales.history.detail.bonLeft')}
+                  label={receipt.leftLabel}
                   detail={dueText}
                   value={receipt.bonLeft}
                   strong
@@ -604,8 +704,17 @@ export function SaleDetailStep({
                   testID={`${testID}.refund.${String(index)}`}
                 />
               ))}
+              {after === null || after.toGiveBack === 0 ? null : (
+                <AmountRow
+                  label={tsales('sales.history.detail.toGiveBack')}
+                  value={after.toGiveBack}
+                  strong
+                  testID={`${testID}.toGiveBack`}
+                />
+              )}
             </Rows>
           </Section>
+          <ReceiptActions receipt={receipt} testID={testID} />
           <SaleReturns returns={giveBackGoods.done} onOpenSale={onOpenSale} testID={testID} />
           <SaleClaims claims={claim.done} testID={testID} />
           {/* Apart from the receipt and its money, as a transfer's cancel is. */}
@@ -658,6 +767,7 @@ function SaleBonPayStep({
   customerId,
   customerName,
   saleId,
+  printer,
   onBack,
   testID,
 }: {
@@ -665,6 +775,7 @@ function SaleBonPayStep({
   readonly customerId: string;
   readonly customerName: string;
   readonly saleId: string;
+  readonly printer: ReceiptPrinter | null;
   readonly onBack: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -678,7 +789,8 @@ function SaleBonPayStep({
           : owed
       }
       money={null}
-      doneNote={tsales('sales.bon.oldPaid')}
+      customerId={customerId}
+      printer={printer}
       onDone={onBack}
       testID={testID}
     />
@@ -709,7 +821,11 @@ function CancelSaleStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.cancel.title')}
-      onBack={onBack}
+      dirty={cancel.dirty}
+      onBack={() => {
+        cancel.clear();
+        onBack();
+      }}
       // The step is the confirm: one red press, as with a servisan's cancel. While an owner or
       // Manajer is asked, nothing more is pressed here.
       primaryLabel={
@@ -730,7 +846,7 @@ function CancelSaleStep({
     >
       <CancelStatus cancel={cancel} testID={`${testID}.status`} />
       <Text style={styles.facts}>{cancel.hint}</Text>
-      <BackByList lines={cancel.backBy} testID={`${testID}.backBy`} />
+      <BackByList lines={cancel.backBy} amounts testID={`${testID}.backBy`} />
       <View style={styles.reason}>
         <TextInput
           label={tsales('sales.cancel.reason')}
@@ -768,7 +884,11 @@ function ReturnSaleStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.return.title')}
-      onBack={onBack}
+      dirty={sale.dirty}
+      onBack={() => {
+        sale.clear();
+        onBack();
+      }}
       primaryLabel={held ? undefined : returnActionLabel(sale)}
       onPrimary={held ? undefined : () => sale.run(onBack)}
       primaryDisabled={!sale.ready}
@@ -971,7 +1091,11 @@ function ExchangeStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.exchange.title')}
-      onBack={onBack}
+      dirty={exchange.dirty}
+      onBack={() => {
+        exchange.clear();
+        onBack();
+      }}
       primaryLabel={tsales('sales.exchange.next')}
       onPrimary={() => {
         if (start !== null) onNext(start);
@@ -1076,7 +1200,11 @@ function ClaimStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.claim.title')}
-      onBack={onBack}
+      dirty={claim.dirty}
+      onBack={() => {
+        claim.clear();
+        onBack();
+      }}
       primaryLabel={tsales('sales.claim.primary')}
       onPrimary={() => claim.run(onBack)}
       primaryDisabled={!claim.ready}
@@ -1309,6 +1437,8 @@ const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
   facts: { ...type.bodySm, color: color.textMuted },
   customer: { marginTop: space.md },
+  leadTotal: { ...type.title, color: color.text, ...numeric },
+  leadOwed: { ...type.bodySm, color: color.warning, fontWeight: '600', marginBottom: space.xs },
   warning: { color: color.warning, fontWeight: '600' },
   reason: { marginTop: space.md, marginBottom: space.sm },
   cause: { marginTop: space.sm, marginBottom: space.md },
@@ -1338,6 +1468,9 @@ const styles = StyleSheet.create({
   returnTotalLabel: { ...type.body, color: color.text, fontWeight: '600' },
   returnPartLabel: { ...type.body, color: color.textMuted },
   paketNote: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
+  // The one amount of a cancel: it leads, as a sum does.
+  backLabel: { ...type.bodyBold, color: color.text },
+  backAmount: { ...type.heading, color: color.text, ...numeric, marginLeft: 'auto' },
   returnPartAmount: { ...type.body, color: color.textMuted, marginLeft: 'auto' },
   returnTotalAmount: { ...type.body, color: color.text, fontWeight: '600', marginLeft: 'auto' },
   cancelled: {
@@ -1358,15 +1491,18 @@ const styles = StyleSheet.create({
 /** How money taken off a sale goes back, by way, as a return or a cancel says it beforehand. */
 function BackByList({
   lines,
+  amounts = false,
   testID,
 }: {
   readonly lines: readonly ReturnBackLine[];
+  /** No sum stands above it: each amount is said, even of a single way, and leads. */
+  readonly amounts?: boolean;
   readonly testID: string;
 }): React.JSX.Element | null {
   if (lines.length === 0) return null;
   // One way back needs no amount: it is the whole sum just above.
   const [only] = lines;
-  if (lines.length === 1 && only !== undefined) {
+  if (!amounts && lines.length === 1 && only !== undefined) {
     return (
       // Right under the sum (the block's own small gap), as that sum's caption.
       <View testID={testID}>
@@ -1381,8 +1517,11 @@ function BackByList({
       <Text style={styles.backByCaption}>{tsales('sales.return.backBy')}</Text>
       {lines.map((line) => (
         <View key={line.key} style={styles.returnTotalRow}>
-          <Text style={styles.returnPartLabel}>{line.label}</Text>
-          <Text style={styles.returnPartAmount} testID={`${testID}.${line.key}`}>
+          <Text style={amounts ? styles.backLabel : styles.returnPartLabel}>{line.label}</Text>
+          <Text
+            style={amounts ? styles.backAmount : styles.returnPartAmount}
+            testID={`${testID}.${line.key}`}
+          >
             {formatMoney(line.amount)}
           </Text>
         </View>

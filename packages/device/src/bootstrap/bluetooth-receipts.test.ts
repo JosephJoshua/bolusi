@@ -58,6 +58,9 @@ describe('a phone’s Bluetooth receipt printer', () => {
     const again = bluetoothReceipts({ db: db.db, port, dialog });
     expect(await again.printers!.chosen()).toBe('AA:01');
     expect(await again.width()).toBe(80);
+    expect(await again.printers!.printsAlone()).toBe(false);
+    await receipts.printers!.setPrintsAlone(true);
+    expect(await again.printers!.printsAlone()).toBe(true);
     await expect(again.print(job)).resolves.toBe('done');
     expect(port.send).toHaveBeenCalledWith('AA:01', job.bytes);
     expect(dialog).not.toHaveBeenCalled();

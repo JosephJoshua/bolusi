@@ -20,6 +20,13 @@ const DRAFT_PLACE = {
   replaces: z.array(z.string().uuid()).max(AI_DRAFT_MAX_REPLACED).optional(),
 };
 
+/**
+ * What stands for a draft this app is too old to read (read-known.ts): the answers whose drafts it
+ * corrects, so those stay closed though this one cannot be shown. The server never sends it.
+ */
+export const NewerDraft = z.object({ replaces: DRAFT_PLACE.replaces.unwrap() });
+export type NewerDraft = z.infer<typeof NewerDraft>;
+
 /** The most rupiah a drafted store cost may hold; the Kas form judges the drawer. */
 export const AI_DRAFT_MAX_RP = 1_000_000_000;
 

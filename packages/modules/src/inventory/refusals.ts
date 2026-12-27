@@ -8,6 +8,10 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   // Products with options (rules.ts requireSoundOption).
   'optionInvalid',
   'optionTaken',
+  // Moving a product to a category that could not tell its options apart (item-bulk.tsx).
+  'optionsNeedField',
+  // Its stocked field told options apart (rules.ts categoryEditedRule).
+  'categoryHasOptions',
   'itemNotFound',
   'itemArchived',
   // Jasa (rules.ts requireStocked, requireSoundService): sold with no stock, fixed once made.
@@ -41,6 +45,8 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'moreThanInStock',
   // Changing why a move into Rusak broke (rules.ts rusakCauseChangedRule).
   'notIntoRusak',
+  // Correcting Modal awal (rules.ts openingCostSetRule).
+  'openingCostSentOn',
   // Transfers between stores (transfers/rules.ts).
   'transferNotFound',
   'transferMismatch',
@@ -51,6 +57,10 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'wrongStore',
   'notOnTransfer',
   'moreThanSent',
+  // Broken pieces of a Kiriman (transfers/damage.ts), and broken parts sent back (transfers/rules.ts).
+  'damageDecided',
+  'damageByOwner',
+  'rusakToGudang',
   'nothingToCancel',
   'nothingToSettle',
   // Kiriman tracking (transfers/tracking.ts).
@@ -58,6 +68,7 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   // Permintaan barang (transfers/requests.ts).
   'requestNotFound',
   'requestClosed',
+  'requestClosedSent',
   'requestMismatch',
   // Harga kirim (transfers/shipping-price.ts).
   'priceAfterArrival',

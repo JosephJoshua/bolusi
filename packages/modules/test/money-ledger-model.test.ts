@@ -131,6 +131,8 @@ class Model {
   readonly payments: Payment[] = [];
   readonly moves: Move[] = [];
   readonly counts: Count[] = [];
+  /** Accounts whose book ever moved, and drawers ever counted. */
+  readonly touched = new Set<string>();
   /** Per servisan: refunds given, and charges taken off by a refund beyond the credit. */
   readonly refunded = [0, 0];
   readonly reduced = [0, 0];
@@ -143,6 +145,7 @@ class Model {
     return this.balance.get(account) ?? 0;
   }
   add(account: string, amount: number): void {
+    this.touched.add(account);
     this.balance.set(account, this.bal(account) + amount);
   }
   paidIn(doc: number, account?: string): number {
@@ -336,21 +339,26 @@ async function runSteps(seed: number, steps: readonly Step[]): Promise<void> {
       }
       case 'count': {
         const at = drawers[s.drawer]!;
-        const counted = Math.max(0, m.bal(at) + s.off);
+        const expected = m.bal(at);
+        const counted = Math.max(0, expected + s.off);
         // Seen up front, a count that is off says why (the form asks), so none is an open check.
         const { entryId } = (await h.money(
           'countCash',
           { counted, drawer: at, note: 'Dihitung' },
           owner,
         )) as { entryId: string };
-        m.counts.push({ id: entryId, drawer: at, counted, seq: m.seq, settled: false });
+        // The first count of a drawer whose book is empty is its opening money, and settled by that.
+        const opens = !m.touched.has(at) && counted > 0;
+        m.touched.add(at);
+        m.counts.push({ id: entryId, drawer: at, counted, seq: m.seq, settled: opens });
+        if (opens) m.add(at, counted);
         const latest = (await h.moneyQuery('cashDrawer', { drawer: at, counts: 1 }, owner)).rows[0];
         expect(latest.counts[0], why).toMatchObject({
           id: entryId,
           counted,
-          expected: m.bal(at),
-          difference: counted - m.bal(at),
-          settled: 0,
+          expected,
+          difference: counted - expected,
+          settled: opens ? counted : 0,
         });
         break;
       }
@@ -461,9 +469,11 @@ test('an adjustment folded before its count still corrects the drawer that was c
   const { drawer } = (await a.money('saveDrawer', { name: 'Laci aksesoris' }, a.ownerId)) as {
     drawer: string;
   };
+  const float = { kind: 'float', amount: 1_000, reason: 'Modal', drawer };
+  await a.money('moveCash', float, a.ownerId);
   const { entryId: countId } = (await a.money(
     'countCash',
-    { counted: 20_000, drawer },
+    { counted: 21_000, drawer },
     a.ownerId,
   )) as {
     entryId: string;
@@ -486,8 +496,9 @@ test('an adjustment folded before its count still corrects the drawer that was c
     SELECT account, SUM(debit - credit) AS net FROM money_lines GROUP BY account ORDER BY account
   `.execute(b.db);
   expect(lines.rows.map((row) => [row.account, Number(row.net)])).toEqual([
-    [drawer, 20_000],
-    ['cash_over_short', -20_000],
+    [drawer, 21_000],
+    ['opening_balance', -20_000],
+    ['owner_capital', -1_000],
   ]);
 });
 

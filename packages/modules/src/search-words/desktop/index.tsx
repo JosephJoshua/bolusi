@@ -195,9 +195,14 @@ function RowList({ editor }: { readonly editor: SearchWordsEditor }): React.JSX.
               value={row.text}
               placeholder={t('platform.searchWords.placeholder')}
               onChange={(event) => editor.change(row.key, event.target.value)}
-              // One group per field: Enter does not start a line, and long groups wrap to fit.
+              // One group per field, its words apart by commas: Enter ends a word, not the line.
               onKeyDown={(event) => {
-                if (event.key === 'Enter') event.preventDefault();
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                const field = event.currentTarget;
+                if (/(^|[,;])\s*$/.test(field.value.slice(0, field.selectionStart))) return;
+                field.setRangeText(', ', field.selectionStart, field.selectionEnd, 'end');
+                editor.change(row.key, field.value);
               }}
               style={{ fieldSizing: 'content', resize: 'none' } as CSSProperties}
               autoFocus={editor.focusKey === row.key}

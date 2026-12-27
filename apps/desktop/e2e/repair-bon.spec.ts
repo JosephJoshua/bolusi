@@ -93,6 +93,50 @@ for (const [width, height] of [
       await expect(page.getByTestId('repair.desk.handover.askPayLater')).toHaveCount(asked);
       await notice.scrollIntoViewIfNeeded();
       await check(`${name}-${String(width)}x${String(height)}`);
+      if (name === 'over') {
+        // Part of it paid now brings the rest within the limit, and nobody is asked.
+        await page.getByTestId('repair.desk.handover.payPart').click();
+        const line = 'repair.desk.handover.pay.line0';
+        await page.getByTestId(`${line}.methods.cash`).click();
+        await page.getByTestId(`${line}.amount`).fill('5000');
+        await expect(notice).toHaveText('Rp 10.000 masuk bon. Sisa batas bon Rp 0.');
+        await expect(page.getByTestId('repair.desk.handover.askPayLater')).toHaveCount(0);
+        await notice.scrollIntoViewIfNeeded();
+        await check(`part-${String(width)}x${String(height)}`);
+        return;
+      }
+      // Gone home on bon: the servisan says what is owed and by when, and takes the payment itself.
+      const checks = page.getByTestId('repair.desk.handover.checks').getByRole('button');
+      for (const line of await checks.all()) await line.click();
+      await page.getByTestId('repair.desk.handover.photo').click();
+      const camera = page.getByTestId('desktop.camera');
+      await camera.getByTestId('desktop.camera.shoot').click();
+      await camera.getByTestId('desktop.camera.use').click();
+      await page.getByTestId('repair.desk.handover.signature').click();
+      // Measured once the dialog stopped moving, or the stroke lands beside the pad.
+      await page.getByTestId('desktop.signature.pad').hover();
+      const pad = (await page.getByTestId('desktop.signature.pad').boundingBox())!;
+      await page.mouse.move(pad.x + pad.width * 0.2, pad.y + pad.height * 0.6);
+      await page.mouse.down();
+      await page.mouse.move(pad.x + pad.width * 0.8, pad.y + pad.height * 0.3, { steps: 8 });
+      await page.mouse.up();
+      await page.getByTestId('desktop.signature.use').click();
+      await page.getByTestId('repair.desk.handover.submit').click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Kembali' }).click();
+      const pane = page.getByTestId('repair.desk.ticket');
+      await expect(page.getByTestId('repair.desk.ticket.unpaid')).toContainText('Belum lunas');
+      await expect(page.getByTestId('repair.desk.ticket.debt')).toContainText('Jatuh tempo');
+      await page.getByTestId('repair.desk.ticket.debt').scrollIntoViewIfNeeded();
+      await check(`owed-${String(width)}x${String(height)}`);
+      await page.getByTestId('repair.desk.ticket.receive').click();
+      await expect(page.getByTestId('money.desk.receive.pay')).toBeVisible();
+      await check(`receive-${String(width)}x${String(height)}`);
+      await page.keyboard.press('Escape');
+      // The list says it too, once the servisan beside it is closed.
+      await page.getByTestId('repair.desk.ticket.close').click();
+      await expect(pane).toHaveCount(0);
+      await expect(page.getByTestId('repair.desk.board.owed')).toContainText('Rp');
+      await check(`owed-board-${String(width)}x${String(height)}`);
     });
   }
 }

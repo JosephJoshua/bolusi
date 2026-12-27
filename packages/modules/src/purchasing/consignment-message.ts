@@ -8,7 +8,7 @@ import { formatMoney } from '@bolusi/i18n';
 
 import { paperDate } from '../screen-kit/paper-dates.js';
 
-import type { SupplierConsignmentRow } from './consignment/queries.js';
+import type { ConsignmentItemRow, SupplierConsignmentRow } from './consignment/queries.js';
 import { tp } from './i18n.js';
 
 export interface StatementInput {
@@ -23,29 +23,64 @@ export interface StatementInput {
 
 /**
  * The money lines under the items, the same on the screen and in the message: what the period's
- * pieces come to, what stood before it (still unpaid, or already paid toward it), and what is left
- * to pay. "Lunas" when nothing is.
+ * pieces come to (or what came back, when customers returned more than was sold), what else counts
+ * toward it (still unpaid from before, or everything paid beyond what stood before), and what is
+ * left to pay or was paid too much, so the lines always add up. "Lunas" when neither is left.
  */
 export function statementMoneyLines(money: NonNullable<SupplierConsignmentRow['money']>): {
-  readonly key: 'period' | 'before' | 'paid' | 'ahead' | 'owed' | 'settled';
+  readonly key: 'period' | 'returned' | 'before' | 'paid' | 'ahead' | 'owed' | 'settled';
   readonly text: string;
 }[] {
   const line = (
-    key: 'period' | 'before' | 'paid' | 'ahead' | 'owed',
+    key: 'period' | 'returned' | 'before' | 'paid' | 'ahead' | 'owed',
     amount: number,
   ): { key: typeof key; text: string } => ({
     key,
     text: tp(`purchasing.consignment.message.${key}`, { amount: formatMoney(amount) }),
   });
   return [
-    line('period', money.period),
+    money.period < 0 ? line('returned', -money.period) : line('period', money.period),
     ...(money.carried > 0 ? [line('before', money.carried)] : []),
-    ...(money.carried < 0 ? [line('paid', Math.min(-money.carried, money.period))] : []),
-    ...(money.ahead > 0 ? [line('ahead', money.ahead)] : []),
+    ...(money.carried < 0 ? [line('paid', -money.carried)] : []),
     money.owed > 0
       ? line('owed', money.owed)
-      : { key: 'settled' as const, text: tp('purchasing.consignment.message.settled') },
+      : money.ahead > 0
+        ? line('ahead', money.ahead)
+        : { key: 'settled' as const, text: tp('purchasing.consignment.message.settled') },
   ];
+}
+
+/** Pieces gone, by how: missing ones (at a count, or on a Kiriman) are never called sold. */
+export function piecesGone(item: Pick<ConsignmentItemRow, 'gone' | 'missing'>): {
+  readonly sold: number;
+  readonly lost: number;
+} {
+  const gone = item.gone ?? 0;
+  const lost = Math.min(gone, Math.max(0, item.missing ?? 0));
+  return { sold: gone - lost, lost };
+}
+
+/** What the pieces gone come to: sold, or lost at the store, which it owes for as well. */
+function goneLine(item: ConsignmentItemRow, rupiah: number): string {
+  const { sold, lost } = piecesGone(item);
+  const amount = formatMoney(rupiah);
+  if (sold > 0 && lost > 0) {
+    return tp('purchasing.consignment.message.soldLost', { qty: sold, lost, amount });
+  }
+  const qty = sold + lost;
+  // Pieces that went at more than one payout: the sum says it.
+  if (item.payout === null || qty * item.payout !== rupiah) {
+    return tp(
+      lost > 0
+        ? 'purchasing.consignment.message.lostMixed'
+        : 'purchasing.consignment.message.soldMixed',
+      { qty, amount },
+    );
+  }
+  return tp(
+    lost > 0 ? 'purchasing.consignment.message.lost' : 'purchasing.consignment.message.sold',
+    { qty, price: formatMoney(item.payout), amount },
+  );
 }
 
 export function statementMessage(input: StatementInput): string {
@@ -74,21 +109,18 @@ export function statementMessage(input: StatementInput): string {
     lines.push(
       gone === 0 && amount === 0
         ? tp('purchasing.consignment.message.soldNone')
-        : item.payout !== null && gone * item.payout === amount
-          ? tp('purchasing.consignment.message.sold', {
-              qty: gone,
-              price: formatMoney(item.payout),
-              amount: formatMoney(amount),
+        : gone < 0
+          ? tp('purchasing.consignment.message.cameBack', {
+              qty: -gone,
+              amount: formatMoney(-amount),
             })
-          : // Pieces went at more than one payout: the sum says it.
-            tp('purchasing.consignment.message.soldMixed', {
-              qty: gone,
-              amount: formatMoney(amount),
-            }),
+          : goneLine(item, amount),
     );
     if (item.takenBack > 0) {
       lines.push(tp('purchasing.consignment.message.takenBack', { qty: item.takenBack }));
     }
+    // Nothing of theirs is left of an item that is no longer their Titip jual.
+    if (!item.theirs) return;
     lines.push(
       item.rusak === 0
         ? tp('purchasing.consignment.message.left', { qty: item.onHand })

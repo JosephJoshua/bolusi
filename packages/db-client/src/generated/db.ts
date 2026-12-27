@@ -344,6 +344,7 @@ export interface InventoryTransferArrivals {
   at: number;
   id: string | null;
   note: string | null;
+  settlementId: string | null;
   storeId: string;
   tenantId: string;
   transferId: string;
@@ -351,6 +352,28 @@ export interface InventoryTransferArrivals {
   voidedAt: number | null;
   voidedBy: string | null;
   voidReason: string | null;
+}
+
+export interface InventoryTransferDamageLines {
+  damageId: string;
+  itemId: string;
+  position: number;
+  qty: number;
+  tenantId: string;
+  transferId: string;
+}
+
+export interface InventoryTransferDamages {
+  at: number;
+  id: string | null;
+  note: string | null;
+  photo: string;
+  storeId: string;
+  tenantId: string;
+  transferId: string;
+  userId: string;
+  withdrawnAt: number | null;
+  withdrawnBy: string | null;
 }
 
 export interface InventoryTransferLines {
@@ -378,6 +401,7 @@ export interface InventoryTransfers {
   cancelReason: string | null;
   id: string | null;
   note: string | null;
+  place: Generated<string>;
   sentAt: number;
   sentBy: string;
   storeId: string;
@@ -432,6 +456,7 @@ export interface MediaItems {
   location: string | null;
   mimeType: string;
   nextAttemptAt: number | null;
+  readingAskedAt: number | null;
   sha256: string;
   storeId: string | null;
   tenantId: string;
@@ -454,6 +479,7 @@ export interface Migrations {
 
 export interface MoneyAccounts {
   active: number;
+  bankJson: string | null;
   cashOutLimit: number | null;
   createdAt: number;
   id: string | null;
@@ -482,6 +508,8 @@ export interface MoneyEntries {
   checkedAt: number | null;
   checkedBy: string | null;
   checkedOutcome: string | null;
+  costFrom: string | null;
+  costMonths: number | null;
   createdAt: number;
   createdBy: string;
   documentId: string | null;
@@ -495,6 +523,7 @@ export interface MoneyEntries {
   provider: string | null;
   reason: string | null;
   receiptJson: string | null;
+  recordedAt: number | null;
   reference: string | null;
   relatedEntryId: string | null;
   storeId: string;
@@ -536,14 +565,19 @@ export interface MoneyOwnerEntries {
   amount: number;
   createdAt: number;
   createdBy: string;
+  dueDay: number | null;
+  dueFrom: string | null;
   id: string | null;
+  installment: number | null;
   interest: number | null;
   kind: string;
   lifeMonths: number | null;
   loanId: string | null;
   moveId: string | null;
   name: string | null;
+  recordedAt: number | null;
   storeId: string;
+  taxMonth: string | null;
   tenantId: string;
   toAccount: string | null;
   voidedAt: number | null;
@@ -570,6 +604,8 @@ export interface MoneyRecurringCosts {
   category: string | null;
   createdAt: number;
   dueDay: number;
+  dueMonth: string | null;
+  everyMonths: Generated<number>;
   id: string | null;
   name: string;
   storeId: string;
@@ -876,6 +912,12 @@ export interface PendingPinVerifiers {
   verifierRef: string | null;
 }
 
+export interface PersonPhotos {
+  body: string;
+  userId: string | null;
+  version: string;
+}
+
 export interface PhoneModels {
   announcedYear: number | null;
   brand: string;
@@ -1172,6 +1214,20 @@ export interface PurchasingReturnTracking {
   updatedBy: string;
 }
 
+export interface PurchasingReturnUndone {
+  id: string | null;
+  note: string | null;
+  outcome: string;
+  reason: string;
+  returnId: string;
+  settledAt: number;
+  settledBy: string;
+  storeId: string;
+  tenantId: string;
+  undoneAt: number;
+  undoneBy: string;
+}
+
 export interface PurchasingSuppliers {
   archived: number;
   createdAt: number;
@@ -1251,6 +1307,7 @@ export interface RepairCustomers {
   joinedInto: string | null;
   name: string;
   phone: string | null;
+  separatedFrom: string | null;
   storeId: string;
   tenantId: string;
   updatedAt: number;
@@ -1394,6 +1451,7 @@ export interface RepairStoreIntakeOptions {
 }
 
 export interface RepairStoreJobs {
+  claimOf: string | null;
   closedAt: number | null;
   closedBy: string | null;
   complaint: string | null;
@@ -1403,6 +1461,7 @@ export interface RepairStoreJobs {
   deviceModel: string | null;
   devicePasscode: string | null;
   id: string | null;
+  lostAt: number | null;
   note: string | null;
   price: number | null;
   repaired: number | null;
@@ -1665,6 +1724,15 @@ export interface SalesEmptiedCarts {
   total: number | null;
 }
 
+export interface SalesOpeningAnswers {
+  answeredAt: number;
+  answeredBy: string;
+  id: string | null;
+  none: number;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SalesOpeningBons {
   amount: number;
   customerId: string;
@@ -1753,6 +1821,13 @@ export interface SalesPrices {
   tenantId: string;
 }
 
+export interface SalesQuoteDownPayments {
+  entryId: string | null;
+  quoteId: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SalesQuoteLines {
   itemId: string;
   name: string;
@@ -1801,11 +1876,13 @@ export interface SalesReturns {
   amount: number;
   exchangeSaleId: string | null;
   id: string | null;
+  kept: string | null;
   reason: string;
   returnedAt: number;
   returnedBy: string;
   saleId: string;
   storeId: string;
+  swapSaving: string | null;
   tenantId: string;
 }
 
@@ -1961,6 +2038,14 @@ export interface UserWork {
   work: string;
 }
 
+export interface VisitedPeople {
+  grants: string;
+  id: string | null;
+  name: string;
+  status: string;
+  whereabouts: string;
+}
+
 export interface DB {
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
@@ -1991,6 +2076,8 @@ export interface DB {
   inventoryStockRequests: InventoryStockRequests;
   inventoryTransferArrivalLines: InventoryTransferArrivalLines;
   inventoryTransferArrivals: InventoryTransferArrivals;
+  inventoryTransferDamageLines: InventoryTransferDamageLines;
+  inventoryTransferDamages: InventoryTransferDamages;
   inventoryTransferLines: InventoryTransferLines;
   inventoryTransferPrices: InventoryTransferPrices;
   inventoryTransfers: InventoryTransfers;
@@ -2030,6 +2117,7 @@ export interface DB {
   payTerms: PayTerms;
   payThrTerms: PayThrTerms;
   pendingPinVerifiers: PendingPinVerifiers;
+  personPhotos: PersonPhotos;
   phoneModels: PhoneModels;
   pinAttemptState: PinAttemptState;
   pinLockoutEvents: PinLockoutEvents;
@@ -2055,6 +2143,7 @@ export interface DB {
   purchasingReturnSettlements: PurchasingReturnSettlements;
   purchasingReturnShipping: PurchasingReturnShipping;
   purchasingReturnTracking: PurchasingReturnTracking;
+  purchasingReturnUndone: PurchasingReturnUndone;
   purchasingSuppliers: PurchasingSuppliers;
   purchasingSupplierWords: PurchasingSupplierWords;
   quarantinedOps: QuarantinedOps;
@@ -2096,6 +2185,7 @@ export interface DB {
   salesCustomerKtpMarks: SalesCustomerKtpMarks;
   salesCustomerKtps: SalesCustomerKtps;
   salesEmptiedCarts: SalesEmptiedCarts;
+  salesOpeningAnswers: SalesOpeningAnswers;
   salesOpeningBons: SalesOpeningBons;
   salesOrderLinks: SalesOrderLinks;
   salesOrderWords: SalesOrderWords;
@@ -2104,6 +2194,7 @@ export interface DB {
   salesPriceHistory: SalesPriceHistory;
   salesPriceRules: SalesPriceRules;
   salesPrices: SalesPrices;
+  salesQuoteDownPayments: SalesQuoteDownPayments;
   salesQuoteLines: SalesQuoteLines;
   salesQuotes: SalesQuotes;
   salesReturnLines: SalesReturnLines;
@@ -2122,4 +2213,5 @@ export interface DB {
   userRolesDirectory: UserRolesDirectory;
   usersDirectory: UsersDirectory;
   userWork: UserWork;
+  visitedPeople: VisitedPeople;
 }

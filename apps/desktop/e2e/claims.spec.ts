@@ -55,7 +55,7 @@ async function check(name: string): Promise<void> {
 /** Closes the dialog on show, dropping what was typed into it. */
 async function leave(testId: string): Promise<void> {
   await page.getByTestId(testId).getByRole('button', { name: 'Kembali', exact: true }).click();
-  const discard = page.getByRole('button', { name: /^(Buang|Keluar)$/ });
+  const discard = page.getByRole('button', { name: /^Keluar$/ });
   // The question comes only when something was filled in.
   await discard.click({ timeout: 1500 }).catch(() => undefined);
   await expect(page.getByTestId(testId)).toHaveCount(0);
@@ -94,6 +94,12 @@ for (const [width, height] of [
     await expect(page.getByTestId('repair.desk.attention')).toBeVisible();
     await page.getByRole('tab', { name: /Klaim garansi supplier/ }).click();
     await check(`attention-claim-soon-${size}`);
+    // A row opens its supplier's parts on Retur, and "Kembali" returns to the list.
+    await page.getByTestId('repair.desk.attention').getByRole('row').nth(1).click();
+    await expect(page.getByTestId('purchasing.desk.claimGroup')).toBeVisible();
+    await check(`attention-claims-of-supplier-${size}`);
+    await page.getByTestId('purchasing.desk.claimGroup.close').click();
+    await page.getByTestId('desktop.backTo').click();
     await page.getByRole('tab', { name: /Retur belum dijawab/ }).click();
     await check(`attention-unanswered-${size}`);
 
@@ -107,10 +113,10 @@ for (const [width, height] of [
       exact: true,
     });
     await expect(move).toBeDisabled();
-    await expect(page.getByText('Pilih penyebab rusak terlebih dahulu.')).toBeVisible();
+    await expect(page.getByText('Pilih penyebab rusak dulu.')).toBeVisible();
     await check(`to-rusak-empty-${size}`);
     await page.getByTestId('inventory.desk.toRusak.cause.supplier').click();
-    await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+    await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
     await check(`to-rusak-cause-${size}`);
     await leave('inventory.desk.toRusak');
 
@@ -124,6 +130,13 @@ for (const [width, height] of [
       .first()
       .click();
     await page.getByTestId('inventory.desk.take.submit').click();
+    // Cancelling the servisan names the part still out first.
+    await expect(page.locator('[data-testid^="repair.desk.ticket.parts.putBack."]')).toBeVisible();
+    await page.getByTestId('repair.desk.ticket.more').click();
+    await page.getByRole('menuitem', { name: 'Batalkan servisan' }).click();
+    await expect(page.getByTestId('repair.desk.cancel.partsOut')).toContainText('LCD Oppo A16');
+    await check(`cancel-parts-out-${size}`);
+    await leave('repair.desk.cancel');
     await page.locator('[data-testid^="repair.desk.ticket.parts.putBack."]').first().click();
     await page
       .getByTestId('inventory.desk.putBack.condition')

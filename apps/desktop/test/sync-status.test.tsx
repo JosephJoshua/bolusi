@@ -1,13 +1,15 @@
 // The title bar's sync status reads its age again as time passes, not only when a new snapshot
 // arrives: a server that hangs sends none, and "baru saja" must still become "5 menit lalu".
-import type { SyncState } from '@bolusi/core';
+import { APP_UPDATE_REQUIRED_ERROR_CODE, type SyncState } from '@bolusi/core';
 import type { SyncStatusInput } from '@bolusi/device/models/sync-status/model';
 import { initI18n } from '@bolusi/i18n';
 import { TooltipProvider } from '@bolusi/ui-web';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 
 import { SyncStatusButton } from '../src/renderer/SyncStatus.js';
+
+import { fakePrinters, fakeUpdates, setBridge } from './fake-printers.js';
 
 const NOW = 1_700_000_000_000;
 
@@ -17,6 +19,7 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  delete (window as { bolusi?: unknown }).bolusi;
   vi.useRealTimers();
 });
 
@@ -46,6 +49,7 @@ function input(): SyncStatusInput {
     pendingOperationCount: 1,
     pendingMediaCount: 0,
     rejected: [],
+    colleagueRefusals: [],
     quarantined: [],
     media: [],
     isOffline: false,
@@ -99,7 +103,7 @@ test('a "Sinkronkan sekarang" that did not get through says so in the panel', ()
   );
   expect(
     screen.getByTestId('desktop.sync.manualError').textContent?.replaceAll('\u00a0', ' '),
-  ).toBe('Koneksi bermasalah. Perubahan Anda tetap tersimpan di perangkat ini.');
+  ).toBe('Tidak ada internet. Perubahan tetap tersimpan di perangkat ini.');
 });
 
 test('work held for the owner is listed apart from what was refused', () => {
@@ -182,4 +186,166 @@ test('only what is waiting is counted, and the filled action follows it', () => 
     '2 belum disinkronkan',
   );
   expect(screen.queryByTestId('desktop.sync.waiting.photos')).toBeNull();
+});
+
+/** The panel of a device whose data waits for a newer app. */
+function renderUpdateNeeded(): void {
+  const needed = input();
+  render(
+    <TooltipProvider>
+      <SyncStatusButton
+        input={{
+          ...needed,
+          manualSyncBusy: false,
+          state: { ...needed.state, lastSyncError: APP_UPDATE_REQUIRED_ERROR_CODE },
+        }}
+        open
+        onOpenChange={() => undefined}
+        onSyncNow={() => undefined}
+        onReenrol={() => undefined}
+        onMarkRejectedHandled={() => undefined}
+      />
+    </TooltipProvider>,
+  );
+}
+
+test('a PC whose data waits for a newer app looks for it at once, and again when asked', async () => {
+  const updates = fakeUpdates();
+  setBridge(fakePrinters(), updates);
+  renderUpdateNeeded();
+  expect(updates.check).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Periksa pembaruan' }));
+  expect(updates.check).toHaveBeenCalledTimes(2);
+  expect(
+    await screen.findByText('Belum ada pembaruan untuk komputer ini. Coba lagi nanti.'),
+  ).toBeTruthy();
+});
+
+test('a browser whose data waits for a newer app is told to reload', () => {
+  delete (window as { bolusi?: unknown }).bolusi;
+  renderUpdateNeeded();
+  expect(screen.getByRole('button', { name: 'Muat ulang' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Periksa pembaruan' })).toBeNull();
+});
+
+test('the reload waits until the browser holds the newest version', async () => {
+  delete (window as { bolusi?: unknown }).bolusi;
+  const reload = vi.fn();
+  vi.stubGlobal('location', { ...window.location, reload });
+  const worker = Object.assign(new EventTarget(), { state: 'installing' });
+  const update = vi.fn(() => Promise.resolve());
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    value: { getRegistration: () => Promise.resolve({ update, installing: worker }) },
+  });
+  try {
+    renderUpdateNeeded();
+    fireEvent.click(screen.getByRole('button', { name: 'Muat ulang' }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reload).not.toHaveBeenCalled();
+    worker.state = 'activated';
+    worker.dispatchEvent(new Event('statechange'));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  } finally {
+    delete (navigator as { serviceWorker?: unknown }).serviceWorker;
+    vi.unstubAllGlobals();
+  }
+});
+
+test('an update needed is said once, with its own button as the only one', () => {
+  setBridge(fakePrinters());
+  const base = input();
+  render(
+    <TooltipProvider>
+      <SyncStatusButton
+        input={{
+          ...base,
+          state: { ...base.state, lastSyncError: APP_UPDATE_REQUIRED_ERROR_CODE },
+          loopState: 'backoff',
+          manualSyncBusy: false,
+          manualSyncError: APP_UPDATE_REQUIRED_ERROR_CODE,
+        }}
+        open
+        onOpenChange={() => undefined}
+        onSyncNow={() => undefined}
+        onReenrol={() => undefined}
+        onMarkRejectedHandled={() => undefined}
+      />
+    </TooltipProvider>,
+  );
+  expect(screen.queryByTestId('desktop.sync.manualError')).toBeNull();
+  expect(screen.queryByTestId('desktop.sync.now')).toBeNull();
+  expect(screen.getByTestId('desktop.sync.update')).toBeTruthy();
+});
+
+test("a colleague's refused work is one line, and nothing here can mark it checked", () => {
+  render(
+    <TooltipProvider>
+      <SyncStatusButton
+        input={{
+          ...input(),
+          loopState: 'idle',
+          manualSyncBusy: false,
+          pendingOperationCount: 0,
+          colleagueRefusals: [{ userId: 'user-rina', name: 'Rina', count: 4, toCheck: null }],
+        }}
+        open
+        onOpenChange={() => undefined}
+        onSyncNow={() => undefined}
+        onReenrol={() => undefined}
+        onMarkRejectedHandled={() => undefined}
+      />
+    </TooltipProvider>,
+  );
+  expect(
+    screen.getByTestId('desktop.sync.colleagueRefusals').textContent?.replaceAll('\u00a0', ' '),
+  ).toBe('Rina: 4 catatan ditolak');
+  expect(screen.getByTestId('desktop.sync.dialog').textContent).toContain(
+    'Perubahan Anda sudah disinkronkan',
+  );
+  // The title bar claims no more than the panel does.
+  expect(screen.getByTestId('desktop.sync').getAttribute('aria-label')).toBe(
+    'Perubahan Anda sudah disinkronkan',
+  );
+  expect(screen.queryByTestId('desktop.sync.rejected.handled')).toBeNull();
+});
+
+test('an owner opens the refused work of someone who left and marks it checked', async () => {
+  const marked = vi.fn();
+  const refused = {
+    opId: 'op-1',
+    with: ['op-2'],
+    type: 'repair.ticket_cancelled',
+    at: NOW,
+    rejectionCode: 'RULE_VIOLATED',
+    rejectionReason: null,
+    subject: 'Servisan K7Q-0042',
+  };
+  render(
+    <TooltipProvider>
+      <SyncStatusButton
+        input={{
+          ...input(),
+          colleagueRefusals: [
+            { userId: 'user-rina', name: 'Rina', count: 1, toCheck: [refused] },
+            { userId: 'user-budi', name: 'Budi', count: 2, toCheck: null },
+          ],
+        }}
+        open
+        onOpenChange={() => undefined}
+        onSyncNow={() => undefined}
+        onReenrol={() => undefined}
+        onMarkRejectedHandled={marked}
+      />
+    </TooltipProvider>,
+  );
+  // One button: Budi still works here, so that is theirs to check.
+  act(() => screen.getByTestId('desktop.sync.colleague.open').click());
+  const dialog = await screen.findByTestId('desktop.sync.colleague.dialog');
+  expect(dialog.textContent).toContain('Servisan K7Q-0042');
+  act(() => screen.getByTestId('desktop.sync.colleague.handled').click());
+  expect(marked).toHaveBeenCalledWith(['op-1', 'op-2']);
+  // It closes, so a second click cannot clear what was not on screen.
+  expect(screen.queryByTestId('desktop.sync.colleague.dialog')).toBeNull();
 });

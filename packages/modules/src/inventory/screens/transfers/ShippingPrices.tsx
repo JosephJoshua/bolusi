@@ -69,7 +69,7 @@ export function LinePriceSheet({
         keyboardType="number-pad"
         selectTextOnFocus
         prefix={ti('inventory.cost.currency')}
-        errorMessage={form.missing ? ti('inventory.shippingPrice.empty') : undefined}
+        errorMessage={form.error}
         testID={`${testID}.amount`}
       />
       <Text style={styles.hint}>{form.hint}</Text>

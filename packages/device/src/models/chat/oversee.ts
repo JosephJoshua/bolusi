@@ -123,11 +123,19 @@ export function overseenEntries(
     storeId: conversation.storeId,
     title: conversation.title,
     createdAt: 0,
-    members: conversation.memberIds.map((userId) => ({ userId, admin: false, readSeq: 0 })),
+    members: conversation.memberIds.map((userId) => ({
+      userId,
+      admin: false,
+      readSeq: 0,
+      startSeq: 0,
+      active: true,
+    })),
     lastSeq: messages[messages.length - 1]?.seq ?? 0,
     unread: 0,
     muted: false,
     mentioned: 0,
+    marked: false,
+    pins: [],
   };
   // The lines are drawn from a state of this one conversation alone, as if nothing was deleted;
   // the person's own waiting changes have no part in what an owner reads here.

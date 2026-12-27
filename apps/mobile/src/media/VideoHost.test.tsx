@@ -72,6 +72,11 @@ function Preview({
   return <View testID="fake-viewfinder" />;
 }
 
+function Broken({ failed }: { readonly failed: () => void }): null {
+  useEffect(failed, [failed]);
+  return null;
+}
+
 function fakeMedia(
   render: 'local' | 'unavailable' = 'local',
   importAs: 'imported' | 'refused_too_large' = 'imported',
@@ -99,8 +104,14 @@ function fakeMedia(
 
 function mount(platform: VideoPlatform | null, media: MediaClient | null) {
   let latest: VideoHost | null = null;
-  function Probe(): React.JSX.Element | null {
-    const host = useVideoHost({ media, platform, identity: IDENTITY });
+  function Probe({
+    userId = IDENTITY.userId,
+  }: {
+    /** Who is signed in; null while the phone is locked. */
+    readonly userId?: string | null;
+  }): React.JSX.Element | null {
+    const identity = userId === null ? null : { ...IDENTITY, userId };
+    const host = useVideoHost({ media, platform, identity });
     latest = host;
     const surface = host.surface;
     return surface === null ? null : (
@@ -123,7 +134,10 @@ function mount(platform: VideoPlatform | null, media: MediaClient | null) {
     );
   }
   mounted = render(<Probe />);
-  return { host: () => latest! };
+  return {
+    host: () => latest!,
+    signedIn: (userId: string | null) => mounted!.rerender(<Probe userId={userId} />),
+  };
 }
 
 const settle = async (): Promise<void> => {
@@ -211,6 +225,30 @@ describe('recording the ownership video', () => {
     expect(mounted!.query('video-too-large')).not.toBeNull();
   });
 
+  test('a camera that will not open says so, and can be tried again', async () => {
+    const { platform } = fakeCamera();
+    const { media } = fakeMedia();
+    let fails = true;
+    const { host } = mount(
+      {
+        ...platform,
+        renderPreview: (publish, failed) =>
+          fails ? <Broken failed={failed} /> : platform.renderPreview(publish, failed),
+      },
+      media,
+    );
+    await act(async () => {
+      void host().recordVideo(REQUEST);
+    });
+    await settle();
+    expect(mounted!.query('video-failed')).not.toBeNull();
+    fails = false;
+    act(() => host().surface!.onRetry());
+    await settle();
+    expect(mounted!.query('video-failed')).toBeNull();
+    expect(mounted!.query('video-start')).not.toBeNull();
+  });
+
   test('a declined camera or microphone says so', async () => {
     const camera = fakeCamera(false);
     const { media } = fakeMedia();
@@ -248,6 +286,30 @@ describe('playing a stored clip', () => {
     await settle();
     expect(closed).toBe(true);
     expect(mounted!.query('video-screen')).toBeNull();
+  });
+
+  test('is off the screen while the phone is locked, back for its watcher, closed for anyone else', async () => {
+    const { host, signedIn } = mount(fakeCamera().platform, fakeMedia().media);
+    let closed = false;
+    await act(async () => {
+      void host()
+        .playVideo(ref, { title: 'Video kepemilikan' })
+        .then(() => (closed = true));
+    });
+    await settle();
+    const playing = (): boolean => mounted!.query('fake-player:file:///plain/v-9.mp4') !== null;
+    signedIn(null);
+    expect(playing()).toBe(false);
+    signedIn(IDENTITY.userId);
+    expect(playing()).toBe(true);
+
+    signedIn(null);
+    signedIn('u-2');
+    await settle();
+    expect(playing()).toBe(false);
+    expect(closed).toBe(true);
+    signedIn(IDENTITY.userId);
+    expect(playing()).toBe(false);
   });
 
   test('one not on this phone yet says so', async () => {

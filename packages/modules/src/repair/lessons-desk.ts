@@ -393,7 +393,7 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
   unpack: [
     press('nav.parts', 'repair.lesson.arrive.tab'),
     press('nav.transfers', 'repair.lesson.send.transfers'),
-    press('inventory.desk.transfers.table.row.tr-101', 'repair.lesson.unpack.pick'),
+    press('inventory.desk.transfers.table.row.tr-incoming', 'repair.lesson.unpack.pick'),
     press('inventory.desk.transfer.receive', 'repair.lesson.arrive.open'),
     {
       on: UNPACK,
@@ -526,9 +526,13 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
     },
     press('desktop.reports.tabs.profit', 'repair.lesson.figures.report'),
     {
-      on: 'desktop.reports.headline',
+      on: 'desktop.reports.headline.profit',
       steps: [
-        { target: 'desktop.reports.headline', look: true, say: 'repair.lesson.figures.profit' },
+        {
+          target: 'desktop.reports.headline.profit',
+          look: true,
+          say: 'repair.lesson.figures.profit',
+        },
       ],
     },
   ],

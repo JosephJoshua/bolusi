@@ -240,7 +240,8 @@ export type PutBackCondition = (typeof PUT_BACK_CONDITIONS)[number];
 export function usePutBack(
   use: PartUse,
   part: UsedPartRow,
-  onDone: () => void,
+  /** `said`: what the page says it did, back on the shelf or into Rusak. */
+  onDone: (said: string) => void,
 ): {
   readonly qty: number;
   readonly setQty: (qty: number) => void;
@@ -259,6 +260,7 @@ export function usePutBack(
   readonly setCause: (cause: RusakCause) => void;
   /** A damaged part with no cause, or neither note nor photo, yet: what stops the save, said under it. */
   readonly missing: string | null;
+  readonly dirty: boolean;
   readonly putBack: () => void;
   readonly runner: ActionRunner;
 } {
@@ -279,6 +281,8 @@ export function usePutBack(
         ? ti('inventory.use.rusakProofHint')
         : null;
   return {
+    dirty:
+      qty !== 1 || condition !== 'good' || note.trim() !== '' || photo !== null || cause !== null,
     qty,
     setQty,
     condition,
@@ -315,7 +319,8 @@ export function usePutBack(
           }),
         )
         .then((result) => {
-          if (result !== undefined) onDone();
+          if (result === undefined) return;
+          onDone(ti(rusak ? 'inventory.rusak.toRusak.done' : 'inventory.done.putBack'));
         });
     },
     runner,

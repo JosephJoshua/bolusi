@@ -102,7 +102,8 @@ describe('a month’s pay in Kas', () => {
       );
     };
     expect(await cashOf(h.managerId)).toMatchObject({ in: 5_000_000, out: 0 });
-    expect(await cashOf(h.cashierId)).toMatchObject({ in: 5_000_000, out: 0 });
+    // Who counts blind is not given the drawer at all.
+    expect(await cashOf(h.cashierId)).toBeUndefined();
     expect(await cashOf(h.storeOwnerId)).toMatchObject({ in: 5_000_000, out: SALARY });
   });
 });

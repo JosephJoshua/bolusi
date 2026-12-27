@@ -27,18 +27,20 @@ import type { ApprovalsPort } from '../approvals/runtime.js';
 import type { InventoryRuntime } from '../inventory/runtime.js';
 import type { PurchasingRuntime } from '../purchasing/runtime.js';
 import type { PayPort, PayRuntime } from '../pay/runtime.js';
-import { SALES_DOCUMENT_KIND } from '../sales/constants.js';
 import { tsales } from '../sales/i18n.js';
 import type { KtpReader } from '../sales/ktp.js';
-import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
+import { PAY_PERMISSION } from '../pay/constants.js';
 import type { SalesPort, SalesRuntime } from '../sales/runtime.js';
 import { useCashDrawerOf, type CashDrawer, type DrawerHere } from '../money/drawers.js';
 import type { ConflictsPort } from '../money/count-changes.js';
 import type { MoneyPort, MoneyRuntime } from '../money/runtime.js';
-import { DEPOSIT_METHOD, NO_METHOD, type PaymentDeposit } from '../money/payment-entry.js';
+import { DEPOSIT_METHOD, type PaymentDeposit } from '../money/payment-entry.js';
+import { methodsByHand, useXenditMethods, type MethodsByHand } from '../money/qris-hooks.js';
 import type { PaymentAccountRow } from '../money/queries.js';
 import type { HandoverQris } from './handover-payment.js';
+import type { LivePayment } from './down-payment-fix.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
+import { documentCustomers, moneyParties } from './money-parties.js';
 import { NO_HOURS_SET, currentHours, type StoreHoursRecord } from './store-hours.js';
 import type { repairModule } from './manifest.js';
 import { ShopWordsProvider, type SearchWordsPort } from '../screen-kit/shop-words.js';
@@ -77,18 +79,22 @@ export interface SlipOutput {
 }
 
 /**
- * Why a print did not go out: no printer picked yet, the picked one is gone, it refused the job, or
- * the phone's print dialog or PDF never got ready (the system's print call hung).
+ * Why a print did not go out: no printer picked yet, the picked one is gone, it refused the job,
+ * the job still waits in the PC's print queue and comes out once the printer is ready, or the
+ * phone's print dialog or PDF never got ready (the system's print call hung).
  */
 export type PrinterProblemReason =
   | 'noPrinter'
   | 'printerMissing'
   | 'failed'
+  | 'waiting'
   | 'stuck'
   /** A phone's Bluetooth is off, or Bolusi may not use it. */
-  | 'bluetoothOff';
+  | 'bluetoothOff'
+  /** An older Android looks for printers only with Lokasi on and allowed. */
+  | 'locationOff';
 
-/** Thrown by `RepairPrinting.output` when the job did not reach the printer. */
+/** Thrown by `RepairPrinting.output` when the printer did not take the job. */
 export class PrinterProblem extends Error {
   override readonly name = 'PrinterProblem';
   constructor(readonly reason: PrinterProblemReason) {
@@ -152,6 +158,9 @@ export interface ReceiptOutput {
         /** Whether cash paid by or given back to a customer opens the drawer wired to this printer; off until turned on. */
         opensDrawer(): Promise<boolean>;
         setOpensDrawer(on: boolean): Promise<void>;
+        /** Whether a sale's receipt prints by itself once it is saved; off until turned on. */
+        printsAlone(): Promise<boolean>;
+        setPrintsAlone(on: boolean): Promise<void>;
         /** Sends the drawer's pulse to the picked printer. */
         pulseDrawer(bytes: Uint8Array, jobName: string): Promise<void>;
       }
@@ -213,6 +222,8 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   ticketSyncStatuses(ticketIds: readonly string[]): Promise<EntitySyncStatuses>;
   /** Active colleagues who hold `repair.work` in this store, by name. */
   technicians(): Promise<readonly RepairTechnician[]>;
+  /** Another store open for a visit, to read and to make its decisions. */
+  readonly visiting?: boolean | undefined;
   readonly capturePhoto: PhotoCapture;
   /**
    * Ask the server to hold a handover photo just taken against the servisan's intake photo
@@ -270,6 +281,9 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   readonly videoKept?: ((ref: VideoMediaRef) => Promise<boolean>) | undefined;
   /** Pick a picture from the device's gallery (a photo, the store logo). Absent ⇒ this build cannot. */
   readonly pickPhoto?: PhotoCapture | undefined;
+  /** Pick several at once, at most so many, each kept when asked. Absent ⇒ one at a time. */
+  readonly pickPhotos?:
+    ((most: number) => Promise<readonly (() => Promise<CapturedMedia>)[]>) | undefined;
   /** Keeps a picture pasted into the page as one picked from the files is. Absent ⇒ none is. */
   readonly keepPhoto?: ((picture: Blob) => Promise<CapturedMedia>) | undefined;
   /** Reads the NIK and name off a KTP just photographed. Absent ⇒ both are typed. */
@@ -349,6 +363,17 @@ export function useUncollectedLimit(reloadKey = 0): QueryState<{ readonly days: 
     async (rt) => (await rt.query('uncollectedDays', {})).rows[0]!,
     `uncollectedDays:${String(reloadKey)}`,
   );
+}
+
+/** Whether `technicianId` no longer repairs here: what they held waits to be given out again. */
+export function useHolderLeft(technicianId: string | null): boolean {
+  const left = useRepairQuery(
+    async (rt) =>
+      technicianId !== null &&
+      !(await rt.technicians()).some((person) => person.id === technicianId),
+    `holderLeft:${String(technicianId)}`,
+  );
+  return left.status === 'ready' && left.data;
 }
 
 /** After how many days this store's unfinished servisan is late; `reloadKey` re-reads after a failure. */
@@ -556,6 +581,11 @@ export function usePaymentAccounts(): readonly PaymentAccountRow[] | null {
   return accounts.status === 'error' ? NO_ACCOUNTS : null;
 }
 
+/** The same methods for a DP taken before its servisan is saved, which no QR can be shown for. */
+export function useMethodsByHand(accounts: readonly PaymentAccountRow[] | null): MethodsByHand {
+  return methodsByHand(accounts ?? NO_ACCOUNTS, useXenditMethods(useRepairRuntime().money.qris));
+}
+
 /**
  * QRIS at a servisan's handover: the port, the servisan as the ledger names it (null until its
  * number is known), and the ids of the payments the ledger already holds for it, so a QR payment
@@ -621,93 +651,32 @@ export interface PaymentMethodChoice {
   readonly reference: string;
 }
 
-/**
- * The method a down payment step records through: none for a new DP until it is picked (cash where
- * that is all the store takes); for a correction, the one the DP came in by, until another is picked.
- */
-export function useDownPaymentMethod(
+/** A payment on a servisan that still counts, as fixing its DP reads it. */
+export interface LiveDownPayment extends LivePayment {
+  readonly reference: string | null;
+}
+
+const NO_PAYMENTS: readonly LiveDownPayment[] = [];
+
+/** The payments a DP fix changes, oldest first; none while they load, or for a new DP. */
+export function useDownPaymentsTaken(
   ticketId: string,
-  mode: 'record' | 'correct',
-): readonly [PaymentMethodChoice, (method: PaymentMethodChoice) => void] {
-  const [picked, setPicked] = useState<PaymentMethodChoice | null>(null);
-  const original = useRepairQuery(async (rt): Promise<PaymentMethodChoice | null> => {
-    if (mode === 'record') return null;
-    const money = (
-      await rt.money.query('documentMoney', { kind: REPAIR_DOCUMENT_KIND, id: ticketId })
-    ).rows[0];
-    const first = money?.entries.find(
-      (entry) => entry.kind === 'payment_received' && entry.voidedAt === null,
-    );
-    return first?.account == null
-      ? null
-      : { account: first.account, reference: first.reference ?? '' };
-  }, `downPaymentMethod:${ticketId}:${mode}`);
-  const fallback = original.status === 'ready' ? original.data : null;
-  return [picked ?? fallback ?? { account: NO_METHOD, reference: '' }, setPicked];
+  correcting: boolean,
+): readonly LiveDownPayment[] {
+  const query = useRepairQuery(
+    async (rt) =>
+      correcting
+        ? (
+            (await rt.money.query('documentMoney', { kind: REPAIR_DOCUMENT_KIND, id: ticketId }))
+              .rows[0]?.entries ?? []
+          ).filter((entry) => entry.kind === 'payment_received' && entry.voidedAt === null)
+        : NO_PAYMENTS,
+    `downPaymentsTaken:${ticketId}:${String(correcting)}`,
+  );
+  return query.status === 'ready' ? query.data : NO_PAYMENTS;
 }
 
 /** A model photo's uri once loaded; null while loading or when there is none to show. */
-/**
- * Who each servisan is for, by id: the Kas lists name the customer, not only the servisan number
- * money records carry (their labels never hold a name). Someone who cannot read repairs gets none.
- */
-export async function servisanCustomers(
-  port: ModulePort<typeof repairModule>,
-  documents: readonly { readonly kind: string; readonly id: string }[],
-): Promise<ReadonlyMap<string, string>> {
-  const ids = [
-    ...new Set(documents.filter((d) => d.kind === REPAIR_DOCUMENT_KIND).map((d) => d.id)),
-  ];
-  const names = new Map<string, string>();
-  for (let start = 0; start < ids.length; start += SERVISAN_PAGE) {
-    const page = ids.slice(start, start + SERVISAN_PAGE);
-    const result = await port
-      .query('listTickets', { filter: { ids: page }, limit: page.length })
-      .catch(() => null);
-    if (result === null) return names;
-    for (const row of result.rows) names.set(row.id, row.customerName);
-  }
-  return names;
-}
-const SERVISAN_PAGE = 100;
-
-/**
- * The customers of the sales among `documents`: a sale left on bon is owed in Kas under their name.
- * Few sales are ever open at once, so each is read on its own.
- */
-async function saleCustomers(
-  port: SalesPort | undefined,
-  documents: readonly { readonly kind: string; readonly id: string }[],
-): Promise<ReadonlyMap<string, string>> {
-  const ids = [
-    ...new Set(documents.filter((d) => d.kind === SALES_DOCUMENT_KIND).map((d) => d.id)),
-  ];
-  const names = new Map<string, string>();
-  if (port === undefined) return names;
-  for (const saleId of ids) {
-    const row = (await port.query('sale', { saleId }).catch(() => null))?.rows[0];
-    if (row?.customerName != null) names.set(saleId, row.customerName);
-  }
-  return names;
-}
-
-/** Whose each deposit among `documents` is ("Titipan"): the document is the customer. */
-async function depositCustomers(
-  port: SalesPort | undefined,
-  documents: readonly { readonly kind: string; readonly id: string }[],
-): Promise<ReadonlyMap<string, string>> {
-  const ids = [
-    ...new Set(documents.filter((d) => d.kind === DEPOSIT_DOCUMENT_KIND).map((d) => d.id)),
-  ];
-  const names = new Map<string, string>();
-  if (port === undefined) return names;
-  for (const customerId of ids) {
-    const row = (await port.query('customer', { customerId }).catch(() => null))?.rows[0];
-    if (row !== undefined) names.set(customerId, row.name);
-  }
-  return names;
-}
-
 /** Opens the drawer wired to this device's receipt printer, where Settings turned that on. */
 export async function openCashDrawer(repair: Pick<RepairRuntime, 'printing'>): Promise<void> {
   const direct = repair.printing?.receipt?.printers;
@@ -746,12 +715,11 @@ export function moneyRuntimeOf(
     loadThumbnail: repair.loadThumbnail,
     nameOf,
     customersOf: async (documents) =>
-      new Map([
-        ...(await servisanCustomers(repair, documents)),
-        ...(await saleCustomers(repair.sales, documents)),
-        ...(await depositCustomers(repair.sales, documents)),
-      ]),
+      new Map([...(await documentCustomers(repair, documents))].map(([id, one]) => [id, one.name])),
+    partiesOf: (entries) => moneyParties(repair, entries),
     kasbonFromDeposit: kasbonFromDepositOf(repair.pay),
+    takesKasbon: (userId) =>
+      repair.pay?.colleagueHasPermission(userId, PAY_PERMISSION.manage) !== true,
   };
 }
 
@@ -778,6 +746,7 @@ export function payRuntimeOf(
     loadThumbnail: repair.loadThumbnail,
     location: repair.location,
     conflicts: repair.conflicts,
+    visiting: repair.visiting,
   };
 }
 

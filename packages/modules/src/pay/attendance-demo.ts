@@ -6,7 +6,7 @@ import { STORE_UTC_OFFSET_MS, storeDayBounds, storeDayOf, type MediaRef } from '
 
 import {
   LATE_GRACE_MINUTES,
-  clockDistance,
+  clockDistanceThen,
   spotOf,
   correctableAt,
   leaveLastDay,
@@ -14,6 +14,7 @@ import {
   type ClockPlace,
   type LeaveKind,
   type Spot,
+  type SpotSet,
 } from './attendance.js';
 import type {
   AttendanceRead,
@@ -26,6 +27,7 @@ import { PAY_PERMISSION } from './constants.js';
 import { PAY_REFUSALS } from './rules.js';
 import { NO_HOURS_SET, type StoreHoursRecord } from '../repair/store-hours.js';
 import { STORE_WEEK, type ScheduleSet, type WorkWeek } from './schedule.js';
+import { clockProblem, clocksNow, clocksWithin, openDays, shiftRange } from './shifts.js';
 
 /** The demo's clock out made far from the store, which its Perlu dicek flags. */
 export const DEMO_FAR_CLOCK_ID = 'att-far';
@@ -82,6 +84,8 @@ export function demoAttendance(options: {
   readonly nameOf?: ((userId: string) => string | null) | undefined;
   /** Whoever has not clocked in today. */
   readonly notInYet?: readonly string[] | undefined;
+  /** Latihan: Siti clocked out yesterday, so no lesson opens on a clock out to add. */
+  readonly practising?: boolean | undefined;
 }) {
   const { now, actor, notify, storeHours, worksHere, notInYet = ['u-siti', 'u-yosua'] } = options;
   let photos = 0;
@@ -110,6 +114,7 @@ export function demoAttendance(options: {
     spot: STORE_SPOT,
   };
   // Set long before the demo's month, so every demo day is judged by it.
+  const spots: SpotSet[] = [{ from: 0, spot: setting.spot }];
   const starts: StartTimeSet[] = [
     { from: 0, startMinutes: setting.startMinutes, graceMinutes: setting.graceMinutes },
   ];
@@ -172,7 +177,7 @@ export function demoAttendance(options: {
       const left = day + habit.left * MINUTE + (n % 9) * MINUTE;
       // Yesterday Yosua clocked out from home (below).
       // Siti went home yesterday without clocking out, so her Absen asks when.
-      const forgot = day === lastOpen && habit.userId === 'u-siti';
+      const forgot = options.practising !== true && day === lastOpen && habit.userId === 'u-siti';
       if (isToday || left > now || forgot || (day === lastOpen && habit.userId === 'u-yosua')) {
         continue;
       }
@@ -230,13 +235,11 @@ export function demoAttendance(options: {
   const rowOf = (clock: DemoClock): ClockRow => ({
     ...clock,
     name: options.nameOf?.(clock.userId) ?? null,
-    distance: clockDistance(clock.place, setting.spot),
+    distance: clockDistanceThen(clock.place, spots, clock.at),
     added: null,
   });
-  const allClocks = (from: number, to: number): readonly ClockRow[] =>
-    [...clocks.map(rowOf), ...corrections]
-      .filter((clock) => clock.at >= from && clock.at < to)
-      .sort((a, b) => a.at - b.at);
+  const allClocks = (): readonly ClockRow[] =>
+    [...clocks.map(rowOf), ...corrections].sort((a, b) => a.at - b.at);
   const between = (from: number, to: number, withLeave = false): AttendanceRead => {
     const firstDay = storeDayOf(from);
     const lastDay = storeDayOf(to - 1);
@@ -249,7 +252,7 @@ export function demoAttendance(options: {
       starts,
       schedules,
       hours: storeHours?.() ?? NO_HOURS_SET,
-      clocks: allClocks(from, to),
+      clocks: clocksWithin(allClocks(), { from, to }),
       leaves: withLeave
         ? leaves.filter((leave) => leave.fromDay <= lastDay && leave.toDay >= firstDay)
         : [],
@@ -264,8 +267,17 @@ export function demoAttendance(options: {
     },
     attendanceToday: (input) => {
       require(PAY_PERMISSION.clock);
-      const bounds = storeDayBounds(Number(input['at']));
-      return [between(bounds.start, bounds.end)];
+      const at = Number(input['at']);
+      const bounds = storeDayBounds(at);
+      const read = between(bounds.start, bounds.end, true);
+      return [
+        {
+          ...read,
+          clocks: clocksNow(allClocks(), at),
+          leaves: read.leaves.filter((leave) => leave.userId === actor().userId),
+          firstClocks: [],
+        },
+      ];
     },
     attendance: (input) => {
       require(PAY_PERMISSION.attendance);
@@ -293,12 +305,32 @@ export function demoAttendance(options: {
   };
   queries['unclosedDay'] = (input) => {
     require(PAY_PERMISSION.clock);
-    const to = storeDayBounds(Number(input['at'])).start;
-    const last = allClocks(to - 7 * DAY, to)
-      .filter((clock) => clock.userId === actor().userId)
-      .at(-1);
-    return last?.kind === 'in' ? [{ inAt: last.at }] : [];
+    const at = Number(input['at']);
+    const from = storeDayBounds(at).start - 7 * DAY;
+    return openDays(
+      allClocks().filter((clock) => clock.userId === actor().userId && clock.at >= from),
+      at,
+    ).map((inAt) => ({ inAt }));
   };
+  queries['personClocks'] = (input) => {
+    require(PAY_PERMISSION.clock);
+    const { start, end } = storeDayBounds(Number(input['at']));
+    const { from, to } = shiftRange({ from: start, to: end });
+    return allClocks()
+      .filter((clock) => clock.userId === input['userId'] && clock.at >= from && clock.at < to)
+      .map(({ kind, at }) => ({ kind, at }));
+  };
+  queries['leaveUntil'] = (input) => {
+    require(PAY_PERMISSION.attendance);
+    const toDay = leaves
+      .map((leave) => leave.toDay)
+      .sort()
+      .at(-1);
+    return toDay === undefined || toDay <= String(input['after']) ? [] : [{ toDay }];
+  };
+  /** Every clock of someone's, their own and those added. */
+  const clocksOf = (userId: string): readonly ClockRow[] =>
+    allClocks().filter((clock) => clock.userId === userId);
   const requireStaff = (userId: string): void => {
     if (worksHere?.(userId) !== false) return;
     throw PAY_REFUSALS.refuse('notStaff', { code: 'VALIDATION_FAILED' });
@@ -331,13 +363,21 @@ export function demoAttendance(options: {
       if (!correctableAt(at, now + ticks * MINUTE)) {
         throw PAY_REFUSALS.refuse('clockTime', { code: 'VALIDATION_FAILED' });
       }
-      requireStaff(userId);
+      // Whoever left still gets a clock of a day they worked here.
+      if (
+        !clocks.some((clock) => clock.userId === userId && clock.at >= storeDayBounds(at).start)
+      ) {
+        requireStaff(userId);
+      }
+      const kind = input['kind'] as AttendanceKind;
+      const problem = clockProblem(clocksOf(userId), { kind, at });
+      if (problem !== null) throw PAY_REFUSALS.refuse(problem, { code: 'VALIDATION_FAILED' });
       const id = `corr-new-${String((n += 1))}`;
       corrections.push({
         id,
         userId,
         name: options.nameOf?.(userId) ?? null,
-        kind: input['kind'] as AttendanceKind,
+        kind,
         at,
         photo: null,
         place: null,
@@ -386,8 +426,10 @@ export function demoAttendance(options: {
         graceMinutes: (input['graceMinutes'] as number | undefined) ?? LATE_GRACE_MINUTES,
         spot: (input['spot'] as Spot | null) ?? null,
       };
+      const from = now + (ticks += 1) * MINUTE;
+      spots.push({ from, spot: setting.spot });
       starts.push({
-        from: now + (ticks += 1) * MINUTE,
+        from,
         startMinutes: setting.startMinutes,
         graceMinutes: setting.graceMinutes,
       });
@@ -400,14 +442,21 @@ export function demoAttendance(options: {
       requireOther(userId);
       requireStaff(userId);
       const fromDay = input['fromDay'] as string;
-      const days = input['days'] as number;
+      const toDay = leaveLastDay({ fromDay, days: input['days'] as number });
+      if (
+        leaves.some(
+          (leave) => leave.userId === userId && leave.fromDay <= toDay && leave.toDay >= fromDay,
+        )
+      ) {
+        throw PAY_REFUSALS.refuse('leaveOverlap', { code: 'VALIDATION_FAILED' });
+      }
       const id = `leave-new-${String((n += 1))}`;
       leaves.push({
         id,
         userId,
         kind: input['kind'] as LeaveKind,
         fromDay,
-        toDay: leaveLastDay({ fromDay, days }),
+        toDay,
         note: (input['note'] as string | null | undefined) ?? null,
         createdBy: actor().userId,
         createdAt: now + (ticks += 1) * MINUTE,
@@ -428,16 +477,10 @@ export function demoAttendance(options: {
       return null;
     },
   };
-  /** The clocks of `kind` added for someone on the store day of `at`, as an ask for one counts them. */
-  const addedOn = (userId: string, kind: AttendanceKind, at: number): number => {
-    const day = storeDayBounds(at);
-    return corrections.filter(
-      (clock) =>
-        clock.userId === userId &&
-        clock.kind === kind &&
-        clock.at >= day.start &&
-        clock.at < day.end,
-    ).length;
-  };
-  return { queries, commands, addedOn };
+  /** When each clock of `kind` was added for someone, as an ask for one counts them. */
+  const addedOn = (userId: string, kind: AttendanceKind): readonly number[] =>
+    corrections
+      .filter((clock) => clock.userId === userId && clock.kind === kind)
+      .map((clock) => clock.at);
+  return { queries, commands, addedOn, clocksOf };
 }

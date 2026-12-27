@@ -100,6 +100,7 @@ function WordsForm({
     <FlowScreen
       chrome={chrome}
       title={t('platform.searchWords.title')}
+      dirty="asks"
       onBack={() => requestLeave(onClose)}
       primaryLabel={t('core.action.save')}
       onPrimary={editor.save}

@@ -409,7 +409,7 @@ test('a phone nobody collected shows in its own list, and the message opens What
   expect(app.windows()).toHaveLength(1);
 });
 
-test('the page gets only the narrow print, update, startup, camera, window and core calls, through the real preload', async () => {
+test('the page gets only the narrow print, update, startup, camera, chat file, window and core calls, through the real preload', async () => {
   const shape = await page.evaluate(() => {
     const bridge = (window as { bolusi?: Record<string, Record<string, unknown>> }).bolusi;
     return {
@@ -419,23 +419,28 @@ test('the page gets only the narrow print, update, startup, camera, window and c
       window: bridge?.['window'] === undefined ? null : Object.keys(bridge['window']).sort(),
       startup: bridge?.['startup'] === undefined ? null : Object.keys(bridge['startup']).sort(),
       media: bridge?.['media'] === undefined ? null : Object.keys(bridge['media']).sort(),
+      sentFiles:
+        bridge?.['sentFiles'] === undefined ? null : Object.keys(bridge['sentFiles']).sort(),
       node: typeof (window as { require?: unknown }).require,
       process: typeof (window as { process?: unknown }).process,
     };
   });
   expect(shape).toEqual({
-    keys: ['core', 'media', 'printers', 'startup', 'updates', 'window'],
+    keys: ['core', 'media', 'printers', 'sentFiles', 'startup', 'updates', 'window'],
     printers: [
       'choose',
       'chooseLabel',
       'chooseReceipt',
       'list',
+      'pagePdf',
       'printLabels',
       'printPage',
       'printRaw',
       'printReceipt',
+      'pulseDrawer',
       'setOpensDrawer',
       'setPaper',
+      'setReceiptPrintsAlone',
       'setReceiptWidth',
       'settings',
     ],
@@ -443,6 +448,7 @@ test('the page gets only the narrow print, update, startup, camera, window and c
     window: ['bringForward', 'fullscreen', 'onFullscreenChange'],
     startup: ['get', 'set'],
     media: ['choices', 'choose'],
+    sentFiles: ['clear', 'open', 'saveAs'],
     node: 'undefined',
     process: 'undefined',
   });
@@ -552,6 +558,8 @@ test('takes the customer signature at handover, over the handover dialog', async
   await page.getByTestId('repair.desk.handover.signature').click();
   const pad = page.getByTestId('desktop.signature.pad');
   await expect(page.getByTestId('desktop.signature.use')).toBeDisabled();
+  // Measured once the dialog stopped moving, or the stroke lands beside the pad.
+  await pad.hover();
   const box = (await pad.boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.6);
   await page.mouse.down();
@@ -579,7 +587,7 @@ test('a free repair: the counter asks an owner, with why, at handover', async ()
   const shots = join(import.meta.dirname, 'artifacts', 'free-handover');
   await shoot(page, { path: join(shots, 'ask.png') });
   await page.getByTestId('repair.desk.handover.askFree').click();
-  await expect(dialog).toContainText('Menunggu persetujuan pemilik toko.');
+  await expect(dialog).toContainText('Menunggu persetujuan pemilik.');
   await expect(page.getByTestId('repair.desk.handover.askFree')).toHaveCount(0);
   await expect(page.getByTestId('repair.desk.handover.submit')).toBeDisabled();
   await shoot(page, { path: join(shots, 'waiting.png') });
@@ -597,7 +605,7 @@ test('the pane lists each repair type with its warranty, and the counter changes
   // A part repair added later asks its grade too.
   await page.getByTestId('repair.desk.repairTypes.submit').click();
   await expect(page.getByTestId('repair.desk.repairTypes')).toContainText(
-    'Pilih kualitas sparepart terlebih dahulu.',
+    'Pilih kualitas sparepart dulu.',
   );
   await page
     .getByTestId('repair.desk.repairTypes.grade.screen')
@@ -792,6 +800,22 @@ test('a stock opname counts from the keyboard, ends its counting, and is approve
   await expect(
     sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted'),
   ).toContainText(String(left - 2));
+  // "12+7" and an unknown barcode are refused as typed, not read as another number.
+  for (const [typed, said] of [
+    ['12+7', '12+7'],
+    ['8991234567890', 'Ini barcode, bukan jumlah.'],
+  ] as const) {
+    await boxes.first().fill(typed);
+    await page.keyboard.press('Enter');
+    await expect(boxes.first()).toHaveValue(typed);
+    await expect(sheet.getByTestId('inventory.desk.opname.work.sheet.notCount')).toContainText(
+      said,
+    );
+  }
+  await page.keyboard.press('Escape');
+  await expect(
+    sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted'),
+  ).toContainText(String(left - 2));
   // Rusak pieces have a box of their own; counting them leaves the part's stock uncounted.
   const rusak = sheet.getByRole('textbox', { name: /^Jumlah rusak / }).first();
   await rusak.fill('1');
@@ -836,10 +860,10 @@ test('a stock opname counts from the keyboard, ends its counting, and is approve
   const changed = sheet.locator('input[data-count-item]');
   const changedLeft = await changed.count();
   expect(changedLeft).toBeGreaterThan(0);
-  // Typed again, even the same number, it is a count made after the part moved.
-  const same = await changed.first().inputValue();
+  // The number from before it moved is not offered again.
+  await expect(changed.first()).toHaveValue('');
   await changed.first().click();
-  await page.keyboard.type(same);
+  await page.keyboard.type('2');
   await page.keyboard.press('Enter');
   await expect(changed).toHaveCount(changedLeft - 1);
 
@@ -876,7 +900,7 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
   await toBoard(page);
   await page.keyboard.press('F2');
   await page.getByTestId('repair.desk.intake').waitFor();
-  await input('repair.desk.intake.name').fill('Ester Mandowen');
+  await input('repair.desk.intake.name').fill('Ester Mandacan');
   await input('repair.desk.intake.brand').fill('Samsung');
   await input('repair.desk.intake.model').fill('Galaxy A12');
   await input('repair.desk.intake.complaint').fill('Layar pecah');
@@ -894,7 +918,7 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
   );
   await input('repair.desk.intake.line.0.amount').fill('400000');
   const listed = page.getByTestId('repair.desk.intake.line.0.listed');
-  await expect(listed).toContainText('Di bawah harga daftar (Rp 450.000)');
+  await expect(listed).toContainText('Di bawah daftar harga (Rp 450.000)');
   await page.getByTestId('repair.desk.intake.lines').scrollIntoViewIfNeeded();
   await shoot(page, { path: 'e2e/artifacts/intake-below-owner.png' });
   await listed.getByTestId('repair.desk.intake.line.0.listed.toDiscount').click();
@@ -928,6 +952,58 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
   await shoot(page, { path: 'e2e/artifacts/price-change-listed.png' });
 });
 
+test('a price is added to the total, more DP is taken, and a lower DP names the wrong payment', async () => {
+  const shots = join(import.meta.dirname, 'artifacts', 'down-payment');
+  const input = (id: string) =>
+    page.locator(
+      `input[data-testid="${id}"], [data-testid="${id}"] input, textarea[data-testid="${id}"], [data-testid="${id}"] textarea`,
+    );
+  await page.getByText('Yohanis Wenda').first().click();
+  await page.getByRole('button', { name: 'Ubah harga' }).first().click();
+  const change = 'repair.desk.price.change';
+  await expect(page.getByTestId(change)).toContainText('Tambah biaya');
+  await input(`${change}.description`).fill('Ganti baterai');
+  await input(`${change}.amount`).fill('150');
+  await input(`${change}.reason`).fill('Baterai kembung');
+  await page.getByTestId(`${change}.agreed`).click();
+  // "150" for 150 ribu is asked about once.
+  await expect(page.getByTestId(change)).toContainText('Yakin Rp\u00A0150, bukan Rp\u00A0150.000?');
+  await expect(page.getByTestId(`${change}.small.keep`)).toHaveText('Ya, Rp\u00A0150');
+  await expect(page.getByTestId(`${change}.unconfirmed`)).toHaveCount(0);
+  await shoot(page, { path: join(shots, 'price-small.png') });
+  await input(`${change}.amount`).fill('150000');
+  await expect(page.getByTestId(`${change}.newTotal`)).toContainText('Total Rp');
+  await shoot(page, { path: join(shots, 'price-added.png') });
+  await page.getByTestId(`${change}.agreed`).click();
+  await expect(page.getByTestId(change)).toBeHidden();
+
+  const pay = async (mode: 'record' | 'add', amount: string, method: string): Promise<void> => {
+    await page.getByTestId(`repair.desk.ticket.downPayment.${mode}`).click();
+    const form = `repair.desk.downPayment.${mode}`;
+    await input(`${form}.amount`).fill(amount);
+    await page.getByTestId(`${form}.method`).getByText(method, { exact: true }).click();
+    if (mode === 'add') {
+      await expect(page.getByTestId(`${form}.change`)).toHaveText('DP menjadi Rp\u00A0150.000.');
+      await shoot(page, { path: join(shots, 'add.png') });
+    }
+    await page.getByTestId(`${form}.submit`).click();
+    await expect(page.getByTestId(form)).toBeHidden();
+  };
+  await pay('record', '100000', 'QRIS BCA');
+  await pay('add', '50000', 'Tunai');
+  await page.getByTestId('repair.desk.ticket.downPayment.add').scrollIntoViewIfNeeded();
+  await shoot(page, { path: join(shots, 'ticket.png') });
+  await page.getByTestId('repair.desk.ticket.downPayment.correct').click();
+  const fix = 'repair.desk.downPayment.correct';
+  await input(`${fix}.amount`).fill('120000');
+  await expect(page.getByTestId(`${fix}.submit`)).toBeDisabled();
+  await page.getByTestId(`${fix}.wrongPayment`).getByText('Tunai').click();
+  await expect(page.getByTestId(`${fix}.change`)).toHaveText(
+    'Rp\u00A030.000 dikurangi dari Tunai.',
+  );
+  await shoot(page, { path: join(shots, 'wrong-payment.png') });
+});
+
 test('the owner raises the prices shown on the sheet, checks them, and saves', async () => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();
@@ -947,7 +1023,7 @@ test('the owner raises the prices shown on the sheet, checks them, and saves', a
   await shoot(page, { path: join(import.meta.dirname, 'artifacts', 'prices', 'adjust.png') });
   await page.getByTestId('repair.desk.prices.adjust.apply').click();
   await expect(amount).toContainText(rupiah(before + 10_000));
-  await expect(page.getByTestId('toast')).toContainText('harga diubah. Periksa, lalu simpan.');
+  await expect(page.getByTestId('toast')).toContainText('harga diubah. Cek, lalu simpan.');
   await shoot(page, { path: join(import.meta.dirname, 'artifacts', 'prices', 'adjusted.png') });
 
   // Batalkan puts the old prices back; applied again, they save with the sheet's Simpan.
@@ -1029,7 +1105,7 @@ test('an owner checks a servisan whose first price came in below the list', asyn
   // The count is a badge beside the label, never "(1)" in it.
   await expect(tab).toHaveText('Harga di bawah daftar1');
   await tab.click();
-  const flagged = page.getByTestId('repair.desk.attention.belowLists.row.t-3');
+  const flagged = page.locator('[data-testid^="repair.desk.attention.belowLists.row."]');
   await expect(flagged).toContainText('K7Q-0010');
   await flagged.click();
   await expect(page.getByTestId('repair.desk.attention.flagged')).toBeVisible();
@@ -1045,8 +1121,8 @@ test('an owner sees a bill that was paid on a servisan already cancelled', async
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
   await page.getByTestId('nav.attention').click();
   await page.getByRole('tab', { name: /Dibayar setelah batal/ }).click();
-  const row = page.getByTestId('repair.desk.attention.paidAfterCancels.row.m-paid-cancelled');
-  await expect(row).toContainText('K7Q-0007');
+  const row = page.locator('[data-testid^="repair.desk.attention.paidAfterCancels.row."]');
+  await expect(row).toContainText(/K7Q-\u2060?0007/);
   await row.click();
   await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText(
     'kembalikan uangnya di servisan.',
@@ -1064,12 +1140,12 @@ test('the owner answers a price whose part now costs too much for the margin', a
   const tab = page.getByRole('tab', { name: /Persen untung di bawah batas/ });
   await expect(tab).toHaveText('Persen untung di bawah batas2');
   await tab.click();
-  const a14 = page.getByTestId('repair.desk.attention.margins.row.p-3');
+  const a14 = page.getByTestId('repair.desk.attention.margins.row.margins.p-3');
   await expect(a14).toContainText('Untung\u00a017%, batas\u00a030%');
   await expect(a14).toContainText('LCD Samsung A14 Original · beli Rp 430.000');
   await a14.click();
   const pane = page.getByTestId('repair.desk.attention.margin');
-  await expect(pane).toContainText('Dipelajari dari 4 servisan');
+  await expect(pane).toContainText('Dari 4 servisan');
   await expect(pane).toContainText('Rp 615.000');
   await page.waitForTimeout(400);
   await shoot(page, { path: 'e2e/artifacts/attention-margins.png' });
@@ -1094,7 +1170,7 @@ test('the owner answers a price whose part now costs too much for the margin', a
   await page.getByTestId('repair.desk.attention.margin.use').click();
   await expect(a14).toHaveCount(0);
   // Keep the other as it is.
-  await page.getByTestId('repair.desk.attention.margins.row.p-14').click();
+  await page.getByTestId('repair.desk.attention.margins.row.margins.p-14').click();
   await page.getByTestId('repair.desk.attention.margin.keep').click();
   await expect(tab).toHaveCount(0);
 
@@ -1126,7 +1202,7 @@ test('the owner answers a price whose part now costs too much for the margin', a
   const choosing = page.getByTestId('repair.desk.prices.parts.part');
   await choosing.getByTestId('repair.desk.prices.parts.part.learn').click();
   await expect(priced).toContainText('LCD Samsung A14 Original');
-  await expect(priced).toContainText('Dipelajari dari 4 servisan');
+  await expect(priced).toContainText('Dari 4 servisan');
   await page.keyboard.press('Escape');
   await expect(parts).toHaveCount(0);
 });
@@ -1138,7 +1214,7 @@ test('an owner checks a store cost against its nota', async () => {
   await page.getByTestId('nav.attention').click();
   const tab = page.getByRole('tab', { name: /Biaya tidak sesuai nota/ });
   await tab.click();
-  const flagged = page.getByTestId('repair.desk.attention.notaMismatchs.row.m-cost');
+  const flagged = page.locator('[data-testid^="repair.desk.attention.notaMismatchs.row."]');
   await expect(flagged).toContainText('Total nota');
   await page.waitForTimeout(400);
   await shoot(page, { path: 'e2e/artifacts/attention-nota-list.png' });
@@ -1241,7 +1317,7 @@ test('a store owner reopens a cancelled servisan (Buka lagi) with why', async ()
   });
   await page.setViewportSize({ width: 1366, height: 768 });
   await expect(page.getByTestId('repair.desk.reopenCancelled.submit')).toBeDisabled();
-  await expect(dialog).toContainText('Tulis alasan terlebih dahulu.');
+  await expect(dialog).toContainText('Tulis alasan dulu.');
   await page.getByTestId('repair.desk.reopenCancelled.reason').fill('Pelanggan jadi servis');
   await expect(page.getByTestId('repair.desk.reopenCancelled.submit')).toBeEnabled();
   await page.waitForTimeout(300);
@@ -1268,11 +1344,9 @@ test('a store owner closes a servisan whose phone is lost (HP hilang)', async ()
   await shoot(page, { path: join(import.meta.dirname, 'artifacts', 'lost', 'offered.png') });
   await lost.click();
   const dialog = page.getByTestId('repair.desk.lost');
-  await expect(dialog).toContainText('Tidak ada biaya yang ditagih');
-  // The DP it holds goes back through Kas.
-  await expect(page.getByTestId('repair.desk.lost.downPayment')).toContainText(
-    /Ada DP Rp.50\.000\. Kembalikan uang pelanggan melalui Kas\./,
-  );
+  await expect(dialog).toContainText('Servisan ditutup tanpa biaya');
+  // The DP it holds goes back once the loss is recorded.
+  await expect(dialog).toContainText(/Ada DP Rp.50\.000\. Kembalikan setelah HP ditandai hilang\./);
   await expect(page.getByTestId('repair.desk.lost.submit')).toBeDisabled();
   await page.getByTestId('repair.desk.lost.reason').fill('Dicuri dari rak');
   await page
@@ -1290,6 +1364,8 @@ test('a store owner closes a servisan whose phone is lost (HP hilang)', async ()
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText('Servisan ditutup: HP hilang.').first()).toBeVisible();
   await expect(page.getByTestId('repair.desk.ticket')).toContainText('Hilang');
+  // Giving the DP back is the one step left.
+  await expect(page.getByTestId('repair.desk.ticket.refund')).toBeVisible();
   await shoot(page, { path: join(import.meta.dirname, 'artifacts', 'lost', 'lost.png') });
   await page.setViewportSize({ width: 1024, height: 520 });
   await shoot(page, { path: join(import.meta.dirname, 'artifacts', 'lost', 'lost-small.png') });

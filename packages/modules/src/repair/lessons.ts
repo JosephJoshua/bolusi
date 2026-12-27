@@ -884,7 +884,7 @@ const unpack: Lesson = {
     },
     {
       on: 'inventory.transfers.row.*',
-      steps: [{ target: 'inventory.transfers.row.tr-101', say: 'repair.lesson.unpack.pick' }],
+      steps: [{ target: 'inventory.transfers.row.tr-incoming', say: 'repair.lesson.unpack.pick' }],
     },
     {
       on: 'inventory.transfer.receive',
@@ -1178,8 +1178,10 @@ const figures: Lesson = {
       ],
     },
     {
-      on: 'reports-headline',
-      steps: [{ target: 'reports-headline', look: true, say: 'repair.lesson.figures.profit' }],
+      on: 'reports-headline-profit',
+      steps: [
+        { target: 'reports-headline-profit', look: true, say: 'repair.lesson.figures.profit' },
+      ],
     },
   ],
 };

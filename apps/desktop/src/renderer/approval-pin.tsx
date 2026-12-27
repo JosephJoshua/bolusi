@@ -22,7 +22,7 @@ import {
 } from '@bolusi/device/models/approval-pin/model';
 import { newPinPadKey, newPinPadState } from '@bolusi/device/models/pin/new-pin';
 import { t } from '@bolusi/i18n';
-import { Button, Card, ChoiceList, Dialog, SecretField } from '@bolusi/ui-web';
+import { Button, Card, ChoiceList, Dialog, ForgottenWhenHidden, SecretField } from '@bolusi/ui-web';
 import { CircleCheck, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
@@ -80,8 +80,8 @@ export function useDecisionPrompt(input: {
     setOpen(null);
     current?.resolve(opened);
   }, []);
-  // Leaving the screen (a lock, a switch) answers "not approved".
-  useEffect(() => () => pending.current?.resolve(false), []);
+  // Leaving the screen (a lock, a switch) answers "not approved" and closes the prompt with it.
+  useEffect(() => () => finish(false), [finish]);
   return {
     ask,
     prompt:
@@ -276,13 +276,15 @@ export function ApprovalPinCard({
         />
       </div>
       {setting !== null ? (
-        <ApprovalPinSetupDialog
-          person={person}
-          port={port}
-          proofKinds={setting}
-          owners={owners}
-          onClose={() => setSetting(null)}
-        />
+        <ForgottenWhenHidden>
+          <ApprovalPinSetupDialog
+            person={person}
+            port={port}
+            proofKinds={setting}
+            owners={owners}
+            onClose={() => setSetting(null)}
+          />
+        </ForgottenWhenHidden>
       ) : null}
     </Card>
   );
@@ -394,6 +396,7 @@ function SetupBody({
         <ProofStep
           person={person}
           proofKind={phase.proofKind}
+          refusedOwnerId={phase.ownerId}
           failure={phase.failure}
           tries={phase.tries}
           owners={owners}
@@ -429,7 +432,8 @@ function SetupBody({
         />
       );
     }
-    case 'done':
+    case 'done': {
+      const note = setupDoneKey(phase);
       return (
         <div
           className="flex flex-col items-center gap-2 py-4 text-center"
@@ -437,15 +441,17 @@ function SetupBody({
         >
           <CircleCheck size={40} strokeWidth={1.5} aria-hidden className="text-success" />
           <p className="text-heading font-semibold text-text">{t('auth.approval.setup.done')}</p>
-          <p className="text-body text-text-muted">{t(setupDoneKey(phase))}</p>
+          {note === null ? null : <p className="text-body text-text-muted">{t(note)}</p>}
         </div>
       );
+    }
   }
 }
 
 function ProofStep({
   person,
   proofKind,
+  refusedOwnerId,
   failure,
   tries,
   owners,
@@ -453,6 +459,8 @@ function ProofStep({
 }: {
   readonly person: Person;
   readonly proofKind: ProofKind;
+  /** The owner whose PIN was just refused, whose pad `failure` is about. */
+  readonly refusedOwnerId: string | null;
   readonly failure: SetupFailure | null;
   readonly tries: number;
   readonly owners: readonly ConfirmingOwner[];
@@ -460,7 +468,7 @@ function ProofStep({
 }): React.JSX.Element {
   const [password, setPassword] = useState('');
   const [ownerId, setOwnerId] = useState<string | null>(
-    owners.length === 1 ? owners[0]!.userId : null,
+    refusedOwnerId ?? (owners.length === 1 ? owners[0]!.userId : null),
   );
   const message = failure === null ? undefined : t(setupFailureKey(failure, proofKind));
   if (proofKind === 'current') {
@@ -494,7 +502,8 @@ function ProofStep({
           value={password}
           maxLength={128}
           autoFocus
-          error={message}
+          // Typing again answers it.
+          error={password === '' ? message : undefined}
           onChange={(event) => setPassword(event.target.value)}
           data-testid="desktop.approvalSetup.password"
         />
@@ -532,16 +541,31 @@ function ProofStep({
       </div>
     );
   }
+  // Another owner's pad starts clean: the refusal was not theirs.
+  const refused = owner.userId === refusedOwnerId ? message : undefined;
   return (
-    <PinSteps
-      person={{ userId: owner.userId, name: owner.name }}
-      prompt={t('auth.approval.setup.ownerPrompt', { name: owner.name })}
-      message={message ?? t('auth.approval.setup.proofHint.owner')}
-      danger={failure !== null}
-      padState={failure === null ? 'entry' : 'error'}
-      padKey={`owner-${owner.userId}-${tries}`}
-      onComplete={(pin) => onProof({ kind: 'owner', userId: owner.userId, pin })}
-      testId="desktop.approvalSetup.owner"
-    />
+    <>
+      <PinSteps
+        person={{ userId: owner.userId, name: owner.name }}
+        prompt={t('auth.approval.setup.ownerPrompt', { name: owner.name })}
+        message={refused ?? t('auth.approval.setup.proofHint.owner')}
+        danger={refused !== undefined}
+        padState={refused === undefined ? 'entry' : 'error'}
+        padKey={`owner-${owner.userId}-${tries}`}
+        onComplete={(pin) => onProof({ kind: 'owner', userId: owner.userId, pin })}
+        testId="desktop.approvalSetup.owner"
+      />
+      {owners.length === 1 ? null : (
+        <div className="mt-3 flex justify-center">
+          <Button
+            label={t('auth.approval.setup.otherOwner')}
+            variant="text"
+            size="sm"
+            onClick={() => setOwnerId(null)}
+            data-testid="desktop.approvalSetup.otherOwner"
+          />
+        </div>
+      )}
+    </>
   );
 }

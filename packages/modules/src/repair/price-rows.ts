@@ -2,8 +2,8 @@
 // rows that price a phone, read by the price list's queries and by the servisan rules alike.
 import type { QueryContext } from '@bolusi/core';
 
-import { namesModelNumbers, saysModelNumber } from '../shared/model-key.js';
-import { catalogKeys, samePhone } from './device-models.js';
+import { namesModelNumbers, saysModelNumber, writtenPhoneKey } from '../shared/model-key.js';
+import { catalogLookupKeys, samePhone } from './device-models.js';
 import type { RepairDatabase } from './schema.js';
 
 type Qctx = Pick<QueryContext<RepairDatabase>, 'db' | 'tenantId' | 'storeId'>;
@@ -90,6 +90,27 @@ export function toPriceRow(row: ListedRow): PriceRow {
 }
 
 /**
+ * The rows that price any of these phones (`samePhone`). A list with a row of its own for the name
+ * as written ("A13 4G" beside "A13") prices that phone's repair by that row alone.
+ */
+export function rowsForPhones<
+  T extends { readonly repairType: string; readonly models: readonly PriceModel[] },
+>(rows: readonly T[], phones: readonly PriceModel[]): T[] {
+  const written = (one: PriceModel): string => writtenPhoneKey(one.brand, one.model);
+  const keep = new Set<T>();
+  for (const phone of phones) {
+    const own = rows.filter((row) => row.models.some((one) => samePhone(one, phone)));
+    const asked = written(phone);
+    const exact = own.filter((row) => row.models.some((one) => written(one) === asked));
+    const separate = new Set(exact.map((row) => row.repairType));
+    for (const row of own) {
+      if (!separate.has(row.repairType) || exact.includes(row)) keep.add(row);
+    }
+  }
+  return rows.filter((row) => keep.has(row));
+}
+
+/**
  * This store's rows for these phones, each with when it last changed (its store price too): the
  * servisan rules price a repair from the rows as they stood when it was priced.
  */
@@ -98,9 +119,7 @@ export async function pricesForModels(
   models: readonly PriceModel[],
   repairType: string | null = null,
 ): Promise<(PriceRow & { readonly changedAt: number })[]> {
-  const keys = [
-    ...new Set(models.flatMap((m) => catalogKeys(m.brand, m.model)).filter((k) => k !== '')),
-  ];
+  const keys = [...new Set(models.flatMap((m) => catalogLookupKeys(m.brand, m.model)))];
   if (keys.length === 0) return [];
   let query = priceRows(qctx).where((eb) =>
     eb(
@@ -115,13 +134,12 @@ export async function pricesForModels(
   );
   if (repairType !== null) query = query.where('p.repairType', '=', repairType);
   const rows = await query.orderBy('p.repairType').orderBy('p.grade').orderBy('p.id').execute();
-  return (
-    rows
-      .map((row) => ({
-        ...toPriceRow(row),
-        changedAt: Math.max(Number(row.updatedAt), Number(row.storeUpdatedAt ?? 0)),
-      }))
-      // The keys only narrow the read: they take a Redmi 12 for the Xiaomi 12.
-      .filter((row) => row.models.some((one) => models.some((asked) => samePhone(one, asked))))
+  // The keys only narrow the read: they take a Redmi 12 for the Xiaomi 12, an S10+ for the S10.
+  return rowsForPhones(
+    rows.map((row) => ({
+      ...toPriceRow(row),
+      changedAt: Math.max(Number(row.updatedAt), Number(row.storeUpdatedAt ?? 0)),
+    })),
+    models,
   );
 }

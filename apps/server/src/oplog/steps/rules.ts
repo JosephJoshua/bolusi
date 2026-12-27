@@ -19,14 +19,23 @@ import type { TenantDb } from '@bolusi/db-server';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { allowanceWithDirectory, evaluateWithDirectory } from '../../auth/permissions.js';
-import type { DeviceRecord, OpRegistry } from '../types.js';
+import { departuresOf, type Departure } from '../../identity/departures.js';
+import { booksOpenFrom } from '../../reports/months.js';
+import type { DeviceRecord, OpRegistry, Standing } from '../types.js';
 import { isDecisionPermission } from './decision.js';
+import { asTheyWere } from './departed.js';
 import type { AuthorLookup } from './permission.js';
 import { actingStoreOf, storeKindIn } from './scope.js';
 
-/** `stands`: accepted, though this refusal would hold had its device heard of everything. */
+/** `stands`: accepted, though a rule would refuse it, for this reason. */
 export type RuleOutcome =
-  { readonly refused: string } | { readonly refused: null; readonly stands: string | null };
+  | { readonly refused: string }
+  | {
+      readonly refused: null;
+      readonly stands: Standing | null;
+      /** It names a record that is not here but may still come, so it waits while it may. */
+      readonly lacks: boolean;
+    };
 
 /**
  * Of `entityIds`, those another device changed that `op`'s device had not heard of: changed by an op
@@ -44,6 +53,27 @@ async function changedUnheard(
     .distinct()
     .execute();
   return new Set(rows.map((row) => row.entityId));
+}
+
+/** Whether the device's pull cursor is past every such change others made (`pulled`). */
+async function pulledAll(
+  db: TenantDb,
+  op: SignedOperation,
+  cursor: number,
+  entityIds: readonly string[],
+  types?: readonly string[],
+): Promise<boolean> {
+  if (cursor === 0) return false;
+  const ahead = await db
+    .selectFrom('operations')
+    .select('id')
+    .where('entityId', 'in', [...entityIds])
+    .where('deviceId', '!=', op.deviceId)
+    .where('serverSeq', '>', String(cursor))
+    .$if(types !== undefined, (query) => query.where('type', 'in', [...types!]))
+    .limit(1)
+    .executeTakeFirst();
+  return ahead === undefined;
 }
 
 /** When the first such change of these types was made, by its device's clock (`unheardFrom`). */
@@ -135,12 +165,32 @@ async function knewWhenMade(
   return Math.min(knewUntil, madeAfter);
 }
 
+/**
+ * How `userId` stopped working at `storeId`, when `op`'s device had not read a list of staff without
+ * them when it made the op ({@link knewWhenMade} guards its stamp). Null while they work there.
+ */
+async function leftUnheard(
+  db: TenantDb,
+  op: SignedOperation,
+  storeId: string,
+  directoryHeardAt: number,
+  userId: string,
+): Promise<Departure | null> {
+  const last = (await departuresOf(db, userId, storeId)).at(-1);
+  if (last === undefined || last.returnedAt !== null) return null;
+  const knew = await knewWhenMade(db, op, storeId, directoryHeardAt);
+  return knew !== null && last.leftAt > knew ? last : null;
+}
+
 export async function checkRules(
   db: TenantDb,
   op: SignedOperation,
   device: Pick<DeviceRecord, 'storeId'> & {
     /** What the device knew up to when it pushed ({@link deviceKnewUntil}); null: never synced. */
     readonly knewUntil?: number | null;
+    readonly lastPullCursor?: number;
+    /** Absent for the server's own ops, which hand nothing to anyone. */
+    readonly directoryHeardAt?: number;
   },
   registry: OpRegistry,
   lookup: AuthorLookup,
@@ -148,6 +198,8 @@ export async function checkRules(
   receivedAt: number,
   /** Told when the rule finds the author holds a `decision` permission it asks about (decision.ts). */
   onDecision: () => void = () => undefined,
+  /** The ops of a type refused earlier in this push (core `OpRuleContext.refusedBefore`). */
+  refusedBefore: (type: string) => Promise<readonly SignedOperation[]> = () => Promise.resolve([]),
 ): Promise<RuleOutcome> {
   const used = (userId: string, permissionId: string | null, held: boolean): boolean => {
     if (held && userId === op.userId && isDecisionPermission(permissionId)) onDecision();
@@ -156,7 +208,8 @@ export async function checkRules(
   // The store the op is judged in: the device's, or the one a store visit writes into.
   const storeId = actingStoreOf(op, device);
   const knewUntil = await knewWhenMade(db, op, storeId, device.knewUntil ?? null);
-  let stands: string | null = null;
+  let stands: Standing | null = null;
+  let lacks = false;
   try {
     await registry.checkRule(op, {
       db,
@@ -165,10 +218,16 @@ export async function checkRules(
       // Up to when the device knew what the server held when it made the op.
       deviceSyncedAt: knewUntil,
       unheard: (entityIds) => changedUnheard(db, op, knewUntil, entityIds),
+      pulled: (entityIds, types) => pulledAll(db, op, device.lastPullCursor ?? 0, entityIds, types),
       unheardFrom: (types, entityIds) => changedUnheardFrom(db, op, knewUntil, types, entityIds),
+      refusedBefore,
       // One op carries one flag: its rule asks the gravest first.
       stands: (refusal) => {
-        stands ??= refusal;
+        if (stands?.lacks !== false) stands = { refusal, lacks: false };
+      },
+      standsWithout: (refusal) => {
+        stands ??= { refusal, lacks: true };
+        lacks = true;
       },
       // Someone the op names (an assigned technician) must work at this store and hold the
       // permission there, by the server's directory: the same test the author passed.
@@ -187,6 +246,24 @@ export async function checkRules(
           }).allowed,
         );
       },
+      heldUntilLeaving: async (userId, permissionId) => {
+        const heardAt = device.directoryHeardAt;
+        if (storeId === null || heardAt === undefined) return false;
+        const departure = await leftUnheard(db, op, storeId, heardAt, userId);
+        if (departure === null) return false;
+        const then = asTheyWere(db, op.tenantId, lookup, departure);
+        return evaluateWithDirectory(await then.directory(userId), {
+          userId,
+          tenantId: op.tenantId,
+          storeId,
+          permissionId,
+        }).allowed;
+      },
+      goneSince: async (userId, at) => {
+        if (storeId === null) return false;
+        const last = (await departuresOf(db, userId, storeId)).at(-1);
+        return last !== undefined && last.returnedAt === null && last.leftAt < at;
+      },
       sha256: (data) => crypto.sha256(data),
       // The roles the user holds at this store by the server's directory; none for someone who
       // does not work here.
@@ -201,6 +278,7 @@ export async function checkRules(
         });
       },
       storeKind: (storeId) => storeKindIn(db, storeId),
+      monthOpen: async (month) => month >= (await booksOpenFrom(db)),
       // The limit a limited role has at this store by the server's current directory: an owner who
       // lowered it since the device acted is the one who counts.
       withinLimit: async (userId, permissionId, amount, options) => {
@@ -222,7 +300,7 @@ export async function checkRules(
         );
       },
     });
-    return { refused: null, stands };
+    return { refused: null, stands, lacks };
   } catch (error) {
     if (error instanceof DomainError) return { refused: refusalKeyOf(error) ?? error.message };
     throw error;

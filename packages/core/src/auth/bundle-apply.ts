@@ -3,7 +3,7 @@
 // The mirrors are OVERWRITTEN wholesale (users/roles/grants) — the bundle is the truth, no fold, no
 // merge, no conflicts (03-state-machines §6). The ONE exception is `user_pin_verifiers`, which
 // merges by the §5.3 greatest-`asOf` rule against any local write, so a PIN changed offline on this
-// device is not clobbered by a staler bundle snapshot. Verifier minimization is already done by the
+// device is not clobbered by a staler bundle snapshot while it waits to be sent. Verifier minimization is already done by the
 // server (bundle.ts) — only this store's active users carry a verifier — so this persists what the
 // bundle contains and DELETES the rest (deactivation / unassignment remove the verifier, §5.2).
 //
@@ -16,12 +16,15 @@ import { TENANT_ID_META_KEY } from '../authz/directory.js';
 import { clampIdleLockSeconds } from './constants.js';
 import type { DeviceBundle } from './ports.js';
 import {
+  BOOKS_OPEN_FROM_META_KEY,
   deleteMeta,
   deleteVerifier,
   DEVICE_ID_META_KEY,
   FIRST_PIN_USER_META_KEY,
   PERSONAL_USER_META_KEY,
   PIN_HOLDERS_META_KEY,
+  STAFF_OTHER_STORES_META_KEY,
+  STAFF_WHEREABOUTS_META_KEY,
   readMeta,
   IDLE_LOCK_SECONDS_META_KEY,
   readVerifier,
@@ -48,7 +51,7 @@ import {
  * yields the same tables. The tenant lands in `meta_kv` (single-tenant device, 10-db §9.5) so the
  * evaluator's `tenantId` matches (authz/directory.ts).
  */
-export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Promise<void> {
+export async function applyBundle<DB>(db: Kysely<DB>, received: DeviceBundle): Promise<void> {
   // Runtime-validate the server bundle BEFORE any field reaches the client DB (task 161). This is the
   // SINGLE writer of the directory tables, so parsing here gates EVERY path that applies a bundle from
   // one place (§2.8): enrollment (`runEnrollment` → here) and every steady-state refresh
@@ -58,7 +61,9 @@ export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Pro
   // closed) instead of being stored verbatim or surfacing as a NOT NULL / decrypt failure mid-apply.
   // The §5.3 verifier bounds stay owned by `assertVerifierInBounds` below (SEC-AUTH-01) — the schema
   // validates the verifier's shape only, so it does not duplicate or fork that guard.
-  DeviceBundleSchema.parse(bundle);
+  // What it does not know (a newer server's field) is dropped here. Verifiers are read from the list as
+  // it came, typed for the bounds check below; the schema refuses any field it does not know on one.
+  const bundle = DeviceBundleSchema.parse(received);
 
   await writeMeta(db, TENANT_ID_META_KEY, bundle.tenant.id);
 
@@ -90,6 +95,10 @@ export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Pro
     String(clampIdleLockSeconds(bundle.settings.idleLockSeconds)),
   );
 
+  if (bundle.booksOpenFrom !== undefined) {
+    await writeMeta(db, BOOKS_OPEN_FROM_META_KEY, bundle.booksOpenFrom);
+  }
+
   // Whose own device this is: the switcher offers only them, and nobody else's PIN is kept here.
   if (bundle.personalUserId === undefined || bundle.personalUserId === null) {
     if ((await readMeta(db, PERSONAL_USER_META_KEY)) !== null) {
@@ -105,6 +114,31 @@ export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Pro
   } else {
     await writeMeta(db, PIN_HOLDERS_META_KEY, JSON.stringify(bundle.pinHolders));
   }
+
+  await writeMeta(
+    db,
+    STAFF_WHEREABOUTS_META_KEY,
+    JSON.stringify(
+      Object.fromEntries(
+        bundle.users
+          .filter(
+            ({ away, excused, elsewhereUntil }) =>
+              away !== undefined || excused !== undefined || elsewhereUntil !== undefined,
+          )
+          .map(({ id, away, excused, elsewhereUntil }) => [id, { away, excused, elsewhereUntil }]),
+      ),
+    ),
+  );
+
+  await writeMeta(
+    db,
+    STAFF_OTHER_STORES_META_KEY,
+    JSON.stringify(
+      Object.fromEntries(
+        bundle.users.flatMap(({ id, alsoAt = [] }) => (alsoAt.length === 0 ? [] : [[id, alsoAt]])),
+      ),
+    ),
+  );
 
   await replaceUsersDirectory(
     db,
@@ -133,7 +167,7 @@ export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Pro
   );
   await replaceUserRolesDirectory(db, grants);
 
-  await applyVerifiers(db, bundle);
+  await applyVerifiers(db, received);
 }
 
 /**
@@ -144,6 +178,9 @@ export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Pro
  * One exception: an ACTIVE user whose server row is still empty but who made a first PIN on THIS
  * phone keeps it. That PIN has not reached the server yet (its upload waits for the next contact);
  * deleting it would leave the person with no PIN anywhere.
+ *
+ * A newer PIN made here stands over the server's: this bundle may have been read before it arrived.
+ * One the server refused is gone from here already (pin-flows.ts `drainPendingVerifiers`).
  *
  * And once the server has a PIN for the owner who enrolled this phone, their right to make their own
  * first PIN here ends (`FIRST_PIN_USER_META_KEY`), so it cannot outlive its purpose.

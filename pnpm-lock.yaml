@@ -625,6 +625,9 @@ importers:
       canonicalize:
         specifier: 'catalog:'
         version: 3.0.0
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.3
       kysely:
         specifier: 'catalog:'
         version: 0.29.3

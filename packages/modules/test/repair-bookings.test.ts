@@ -290,6 +290,31 @@ describe('what a customer asked for on the store page', () => {
     expect((await booking(h, id)).at).toBe(tenOn(h, 2));
   });
 
+  test('turned down without having seen that a colleague agreed, the agreement stands', async () => {
+    const h = await harness(26);
+    const id = await ask(h, tenOn(h, 1));
+    // Two PCs answer the one request; the server judges them in the order they arrive.
+    await h.run('confirmBooking', { bookingId: id, at: tenOn(h, 1) }, h.cashierId);
+    await expectRefused(
+      h.run('cancelBooking', { bookingId: id, declines: true }, h.cashierId),
+      'bookingAgreed',
+    );
+    expect(bookingStatus(await booking(h, id), h.now())).toBe('booked');
+    // Whoever sees it agreed may still cancel it.
+    await h.run('cancelBooking', { bookingId: id }, h.cashierId);
+    expect(bookingStatus(await booking(h, id), h.now())).toBe('cancelled');
+  });
+
+  test('agreed to without having seen it turned down, whoever agreed is told', async () => {
+    const h = await harness(27);
+    const id = await ask(h, tenOn(h, 1));
+    await h.run('cancelBooking', { bookingId: id, declines: true }, h.cashierId);
+    await expectRefused(
+      h.run('confirmBooking', { bookingId: id, at: tenOn(h, 1) }, h.cashierId),
+      'bookingCancelled',
+    );
+  });
+
   test('another time is proposed, still ahead, and agreed to once the customer says yes', async () => {
     const h = await harness(23);
     const id = await ask(h, tenOn(h, 1));

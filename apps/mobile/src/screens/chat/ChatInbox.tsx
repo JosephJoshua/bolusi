@@ -5,17 +5,26 @@
 import { conversationsOf } from '@bolusi/device/models/chat/view';
 import { faceOf, namesOf, titleMatches } from '@bolusi/device/models/chat/rules';
 import { refusedNotices } from '@bolusi/device/models/chat/refusals';
-import { CHAT_SEARCH_FILTERS, findsOf, type ChatFind } from '@bolusi/device/models/chat/search';
+import {
+  CHAT_SEARCH_FILTERS,
+  findsOf,
+  starredNow,
+  type ChatFind,
+} from '@bolusi/device/models/chat/search';
 import type { ChatState } from '@bolusi/device/models/chat/state';
 import { openTaskCount } from '@bolusi/device/models/chat/tasks';
-import { inboxEntries, tickLabel, type ChatInboxEntry } from '@bolusi/device/models/chat/words';
+import { inboxEntries, typingText, type ChatInboxEntry } from '@bolusi/device/models/chat/words';
 import { t } from '@bolusi/i18n';
-import { CHAT_SEARCH_PAGE, type StaffChatSearch } from '@bolusi/modules/screen-kit';
-import type { ChatSearchKind } from '@bolusi/schemas';
+import type {
+  StaffChatDay,
+  StaffChatSearch,
+  StaffChatTyping,
+  StaffChatUnread,
+} from '@bolusi/modules/screen-kit';
+import { CHAT_TOPS_MAX, type ChatSearchKind } from '@bolusi/schemas';
 import {
   AppShell,
   type AppShellBack,
-  Banner,
   Button,
   ChipRow,
   CoachedPressable,
@@ -44,6 +53,8 @@ import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { CARD_ICON } from './card.js';
+import { NotDoneBanner, WaitingBanner } from './banners.js';
+import { DaySheet, TopRow } from './lists.js';
 import { ChatFaceView, TickIcon } from './parts.js';
 
 /** What a kind of find is called on its chip, and pictured as beside a find. */
@@ -63,6 +74,8 @@ type Row =
   | { readonly kind: 'recents'; readonly key: string }
   | { readonly kind: 'find'; readonly key: string; readonly find: ChatFind }
   | { readonly kind: 'nothing'; readonly key: string }
+  /** After the unread chats: the way back to all of them. */
+  | { readonly kind: 'all'; readonly key: string }
   | { readonly kind: 'note'; readonly key: string; readonly text: string; readonly busy: boolean };
 
 export interface ChatInboxProps {
@@ -71,6 +84,10 @@ export interface ChatInboxProps {
   readonly offline: boolean;
   /** Messages written here that the server does not have yet. */
   readonly waiting: number;
+  /** Other people use this device too: what waits goes out only while the person is signed in. */
+  readonly shared: boolean;
+  /** Puts text on the device's clipboard; absent where the device cannot. */
+  readonly copyText?: ((text: string) => void) | undefined;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   /** The search of every message, held by the screen above so it outlives a visit to a find. */
@@ -87,10 +104,28 @@ export interface ChatInboxProps {
   readonly onForget: () => void;
   /** Mutes a conversation or sounds it again. */
   readonly onMute: (conversationId: string, muted: boolean) => void;
+  /** Keeps a conversation at the top of the list, or lets it go; absent on the search of one. */
+  readonly onTop?: ((conversationId: string, top: boolean) => void) | undefined;
+  /** Only the unread chats; absent on the search of one. */
+  readonly unreadOnly?: StaffChatUnread | undefined;
+  /** Marks a conversation unread for the person, or read; absent on the search of one. */
+  readonly onMark?: ((conversationId: string, unread: boolean) => void) | undefined;
+  /** Who types in which conversation now. */
+  readonly typing?: StaffChatTyping | undefined;
   /** The person has read that a change of theirs was refused. */
   readonly onSeen: (changeId: string) => void;
   /** Searching one conversation only: the screen is that search and nothing else. */
-  readonly scope?: { readonly title: string; readonly onBack: () => void } | undefined;
+  readonly scope?:
+    | {
+        readonly conversationId: string;
+        readonly title: string;
+        readonly onBack: () => void;
+        /** Goes to the first message of a day. */
+        readonly day: StaffChatDay;
+        /** When the conversation was made: no day before it has a message. */
+        readonly since: number | undefined;
+      }
+    | undefined;
 }
 
 export function ChatInbox({
@@ -98,6 +133,8 @@ export function ChatInbox({
   now,
   offline,
   waiting,
+  shared,
+  copyText,
   syncChip,
   avatar,
   search,
@@ -108,14 +145,21 @@ export function ChatInbox({
   recent,
   onForget,
   onMute,
+  onTop,
+  unreadOnly,
+  onMark,
+  typing,
   onSeen,
   scope,
 }: ChatInboxProps): React.JSX.Element {
+  const searchedId = scope?.conversationId ?? null;
   const query = search.text;
   const tasks = useMemo(() => openTaskCount(state), [state]);
   // The recent searches show once the person goes to the field, and stay while nothing is asked.
   const [wantsRecent, setWantsRecent] = useState(scope !== undefined);
   const [forgetting, setForgetting] = useState(false);
+  const [pickingDay, setPickingDay] = useState(false);
+  const onlyUnread = unreadOnly?.on === true;
   /** The conversation whose own choices are open (a long press on its row). */
   const [menuOf, setMenuOf] = useState<string | null>(null);
   const names = useMemo(() => namesOf(state), [state]);
@@ -130,24 +174,57 @@ export function ChatInbox({
     () =>
       scope !== undefined
         ? []
-        : query.trim() === ''
-          ? entries
-          : entries.filter((e) => titleMatches(e.title, query)),
-    [entries, query, scope],
+        : onlyUnread
+          ? entries.filter((entry) => entry.unread > 0 || entry.marked)
+          : query.trim() === ''
+            ? entries
+            : entries.filter((e) => titleMatches(e.title, query)),
+    [entries, query, scope, onlyUnread],
   );
   // Nothing from the server yet: with no connection the list cannot be known to be empty.
   const unknown = state.cursor === 0 && entries.length === 0;
   const searching = search.stage !== 'idle';
   const finds = useMemo(
-    () => findsOf(search.finds, state, names, t('auth.chat.you'), now, query),
-    [search.finds, state, names, now, query],
+    () =>
+      findsOf(
+        starredNow(
+          search.finds,
+          state,
+          {
+            text: query,
+            kinds: [...search.kinds],
+            starred: search.starred,
+            conversationId: searchedId,
+          },
+          search.hasMore,
+        ),
+        state,
+        names,
+        t('auth.chat.you'),
+        now,
+        query,
+      ),
+    [
+      search.finds,
+      search.kinds,
+      search.starred,
+      search.hasMore,
+      state,
+      names,
+      now,
+      query,
+      searchedId,
+    ],
   );
   const rows = useMemo((): readonly Row[] => {
-    const named: Row[] = (query.trim() === '' && searching ? [] : shown).map((entry) => ({
-      kind: 'conversation',
-      key: entry.id,
-      entry,
-    }));
+    const named: Row[] = ((query.trim() === '' && searching) || search.starred ? [] : shown).map(
+      (entry) => ({
+        kind: 'conversation',
+        key: entry.id,
+        entry,
+      }),
+    );
+    if (onlyUnread) return named.length === 0 ? [] : [...named, { kind: 'all', key: 'all' }];
     if (!searching) {
       if (!wantsRecent || recent.length === 0) return named;
       return [
@@ -170,7 +247,13 @@ export function ChatInbox({
     // Within one conversation every find is a message: the heading would say nothing.
     const heading: readonly Row[] =
       scope === undefined
-        ? [{ kind: 'heading', key: 'h-finds', text: t('auth.chat.find.messages') }]
+        ? [
+            {
+              kind: 'heading',
+              key: 'h-finds',
+              text: t(search.starred ? 'auth.chat.star.title' : 'auth.chat.find.messages'),
+            },
+          ]
         : [];
     const held: Row[] =
       search.stage === 'held'
@@ -196,18 +279,15 @@ export function ChatInbox({
       ...heading,
       ...held,
       ...found,
-      ...(search.loadingMore
-        ? [note(t('auth.chat.find.searching'), true)]
-        : // The end is said only of a list long enough to have been fetched in pages.
-          !search.hasMore && found.length > CHAT_SEARCH_PAGE
-          ? [note(t('auth.chat.find.all', { count: found.length }))]
-          : []),
+      ...(search.loadingMore ? [note(t('auth.chat.find.searching'), true)] : []),
     ];
   }, [
     query,
     searching,
     shown,
     finds,
+    onlyUnread,
+    search.starred,
     search.stage,
     search.loadingMore,
     search.hasMore,
@@ -227,7 +307,15 @@ export function ChatInbox({
               ? { title: t('auth.chat.find.inChatHint') }
               : entries.length === 0
                 ? { title: t('auth.chat.empty.title'), hint: t('auth.chat.empty.body') }
-                : { title: t('auth.chat.pick.empty') },
+                : onlyUnread
+                  ? {
+                      title: t('auth.chat.onlyUnread.none'),
+                      createLabel: t('auth.chat.onlyUnread.all'),
+                      onCreate: unreadOnly?.off,
+                      ctaVariant: 'secondary',
+                      testID: 'chat-unread-none',
+                    }
+                  : { title: t('auth.chat.pick.empty') },
         }
       : { kind: 'ready', items: rows };
 
@@ -239,6 +327,10 @@ export function ChatInbox({
     [search, onOpen],
   );
   const setText = search.setText;
+  const clearFilters = search.clearFilters;
+  const unreadOff = unreadOnly?.off;
+  // Nothing starred at all, rather than nothing among it that fits.
+  const noStars = search.starred && query.trim() === '' && search.kinds.length === 0;
   const renderRow = useCallback(
     (row: Row) => {
       if (row.kind === 'recents') {
@@ -290,11 +382,36 @@ export function ChatInbox({
           </View>
         );
       }
+      if (row.kind === 'all') {
+        return (
+          <View style={styles.note}>
+            <TextButton
+              label={t('auth.chat.onlyUnread.all')}
+              onPress={() => unreadOff?.()}
+              testID="chat-unread-all"
+            />
+          </View>
+        );
+      }
       if (row.kind === 'nothing') {
         return (
           <EmptyState
-            title={t('auth.chat.find.none')}
-            hint={t('auth.chat.find.noneHint')}
+            title={t(noStars ? 'auth.chat.star.none' : 'auth.chat.find.none')}
+            hint={
+              noStars
+                ? t('auth.chat.star.noneHint')
+                : query.trim() === ''
+                  ? undefined
+                  : t('auth.chat.find.noneHint')
+            }
+            {...(noStars || clearFilters === undefined
+              ? {}
+              : {
+                  // A chip that narrows the search may be scrolled out of its row.
+                  createLabel: t('core.list.clearFilters'),
+                  onCreate: clearFilters,
+                  ctaVariant: 'secondary' as const,
+                })}
             testID="chat-find-none"
           />
         );
@@ -315,9 +432,15 @@ export function ChatInbox({
         );
       }
       const conversation = conversations.get(row.entry.id);
+      const types = typing?.get(row.entry.id);
       return (
         <InboxRow
           entry={row.entry}
+          typing={
+            types === undefined || conversation === undefined
+              ? null
+              : typingText(types, conversation.kind, names)
+          }
           face={
             conversation === undefined
               ? { kind: 'store' as const }
@@ -328,7 +451,19 @@ export function ChatInbox({
         />
       );
     },
-    [conversations, onOpen, openFind, setText, scope, state.userId],
+    [
+      clearFilters,
+      conversations,
+      names,
+      noStars,
+      onOpen,
+      openFind,
+      setText,
+      scope,
+      state.userId,
+      typing,
+      unreadOff,
+    ],
   );
 
   const back: AppShellBack =
@@ -349,6 +484,35 @@ export function ChatInbox({
             testID="chat-row-menu"
           >
             <View style={styles.menu}>
+              {onTop === undefined ? null : (
+                <TopRow
+                  top={menu.top}
+                  full={!menu.top && entries.filter((entry) => entry.top).length >= CHAT_TOPS_MAX}
+                  onTop={(top) => {
+                    onTop(menu.id, top);
+                    setMenuOf(null);
+                  }}
+                />
+              )}
+              {onMark === undefined ? null : (
+                <ListRow
+                  primaryText={t(
+                    menu.marked || menu.unread > 0 ? 'auth.chat.mark.off' : 'auth.chat.mark.on',
+                  )}
+                  leading={
+                    <Icon
+                      name={menu.marked || menu.unread > 0 ? 'read' : 'markUnread'}
+                      size={size.iconInline}
+                      color={color.text}
+                    />
+                  }
+                  onPress={() => {
+                    onMark(menu.id, !(menu.marked || menu.unread > 0));
+                    setMenuOf(null);
+                  }}
+                  testID="chat-row-mark"
+                />
+              )}
               <ListRow
                 primaryText={t(menu.muted ? 'auth.chat.mute.off' : 'auth.chat.mute.on')}
                 secondaryText={t(menu.muted ? 'auth.chat.mute.offNote' : 'auth.chat.mute.note')}
@@ -367,6 +531,13 @@ export function ChatInbox({
               />
             </View>
           </Sheet>
+        ) : scope !== undefined && pickingDay ? (
+          <DaySheet
+            day={scope.day}
+            since={scope.since}
+            now={now}
+            onClose={() => setPickingDay(false)}
+          />
         ) : forgetting ? (
           <ConfirmSheet
             title={t('auth.chat.find.forgetTitle')}
@@ -384,20 +555,8 @@ export function ChatInbox({
         ) : undefined
       }
       banner={
-        refused !== undefined ? (
-          <Banner
-            variant="danger"
-            message={refused.text}
-            actionLabel={t('auth.chat.notDone.seen')}
-            onAction={() => onSeen(refused.changeId)}
-            testID="chat-not-done"
-          />
-        ) : waiting > 0 && offline ? (
-          <Banner
-            variant="warning"
-            message={t('auth.chat.waitingNote', { count: waiting })}
-            testID="chat-waiting"
-          />
+        refused === undefined && waiting > 0 && offline ? (
+          <WaitingBanner count={waiting} shared={shared} />
         ) : undefined
       }
       // While searching the thing to press is a find, so the bar steps aside.
@@ -417,6 +576,12 @@ export function ChatInbox({
         header={
           unknown ? null : (
             <View style={styles.search}>
+              {refused === undefined ? null : (
+                // Scrolls with the list: held over it, the notice left a short screen no chat.
+                <View style={styles.notice}>
+                  <NotDoneBanner notice={refused} copyText={copyText} onSeen={onSeen} />
+                </View>
+              )}
               <SearchField
                 value={query}
                 onChangeText={search.setText}
@@ -432,6 +597,22 @@ export function ChatInbox({
                 testID="chat-search"
               />
               <ChipRow bleed testID="chat-find-kinds">
+                {unreadOnly === undefined ? null : (
+                  <ToggleChip
+                    label={t('auth.chat.onlyUnread.chip')}
+                    icon="markUnread"
+                    selected={onlyUnread}
+                    onToggle={unreadOnly.toggle}
+                    testID="chat-only-unread"
+                  />
+                )}
+                <ToggleChip
+                  label={t('auth.chat.star.chip')}
+                  icon="star"
+                  selected={search.starred}
+                  onToggle={search.toggleStarred}
+                  testID="chat-find-starred"
+                />
                 {CHAT_SEARCH_FILTERS.map((kind) => (
                   <ToggleChip
                     key={kind}
@@ -443,7 +624,26 @@ export function ChatInbox({
                   />
                 ))}
               </ChipRow>
-              {searching || scope !== undefined || onTasks === undefined ? null : (
+              {searching || scope === undefined ? null : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('auth.chat.date.open')}
+                  onPress={() => setPickingDay(true)}
+                  style={({ pressed }) => [
+                    styles.row,
+                    styles.place,
+                    pressed ? styles.pressed : null,
+                  ]}
+                  testID="chat-day-open"
+                >
+                  <View style={styles.tasksFace}>
+                    <Icon name="calendar" size={size.iconInline} color={color.primary} />
+                  </View>
+                  <Text style={styles.title}>{t('auth.chat.date.open')}</Text>
+                  <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
+                </Pressable>
+              )}
+              {searching || onlyUnread || scope !== undefined || onTasks === undefined ? null : (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={[
@@ -453,41 +653,39 @@ export function ChatInbox({
                     .filter((part) => part !== null)
                     .join(', ')}
                   onPress={onTasks}
-                  style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
+                  style={({ pressed }) => [
+                    styles.row,
+                    styles.place,
+                    pressed ? styles.pressed : null,
+                  ]}
                   testID="chat-tasks-open"
                 >
                   <View style={styles.tasksFace}>
                     <Icon name="task" size={size.iconInline} color={color.primary} />
                   </View>
-                  <View style={styles.words}>
-                    <Text style={[styles.title, tasks > 0 ? styles.titleUnread : null]}>
-                      {t('auth.chat.task.title')}
-                    </Text>
-                    {tasks > 0 ? (
-                      <Text style={[styles.previewText, styles.previewUnread]}>
-                        {t('auth.chat.task.count', { count: tasks })}
-                      </Text>
-                    ) : null}
-                  </View>
+                  <Text style={[styles.title, tasks > 0 ? styles.titleUnread : null]}>
+                    {t('auth.chat.task.title')}
+                  </Text>
                   {tasks > 0 ? <CountBadge count={tasks} unseen /> : null}
                   <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
                 </Pressable>
               )}
-              {searching || scope !== undefined || onAll === undefined ? null : (
+              {searching || onlyUnread || scope !== undefined || onAll === undefined ? null : (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`${t('auth.chat.all.open')}, ${t('auth.chat.all.openHint')}`}
                   onPress={onAll}
-                  style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
+                  style={({ pressed }) => [
+                    styles.row,
+                    styles.place,
+                    pressed ? styles.pressed : null,
+                  ]}
                   testID="chat-all-open"
                 >
                   <View style={styles.tasksFace}>
                     <Icon name="reveal" size={size.iconInline} color={color.primary} />
                   </View>
-                  <View style={styles.words}>
-                    <Text style={styles.title}>{t('auth.chat.all.open')}</Text>
-                    <Text style={styles.previewText}>{t('auth.chat.all.openHint')}</Text>
-                  </View>
+                  <Text style={styles.title}>{t('auth.chat.all.open')}</Text>
                   <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
                 </Pressable>
               )}
@@ -566,26 +764,35 @@ const FindRow = memo(function FindRow({
 
 const InboxRow = memo(function InboxRow({
   entry,
+  typing,
   face,
   onOpen,
   onMenu,
 }: {
   readonly entry: ChatInboxEntry;
+  /** Who types in it now, in place of its newest line; null when nobody does. */
+  readonly typing: string | null;
   readonly face: ReturnType<typeof faceOf>;
   readonly onOpen: (conversationId: string) => void;
   /** A long press: the conversation's own choices. */
   readonly onMenu: (conversationId: string) => void;
 }): React.JSX.Element {
   const unread = entry.unread > 0;
+  const { draft } = entry;
+  const drafted = draft === null ? entry.preview : t('auth.chat.draft', { text: draft });
+  const said = typing ?? drafted;
   return (
     <CoachedPressable
       accessibilityRole="button"
       accessibilityLabel={[
         entry.title,
+        entry.about,
+        entry.top ? t('auth.chat.top.mark') : null,
         unread ? t('auth.chat.unread', { count: entry.unread }) : null,
+        entry.marked ? t('auth.chat.mark.dot') : null,
         entry.muted ? t('auth.chat.mute.mark') : null,
         entry.mentioned ? t('auth.chat.mention.mark') : null,
-        entry.preview,
+        said,
         entry.time,
       ]
         .filter((part) => part !== null && part !== '')
@@ -598,34 +805,63 @@ const InboxRow = memo(function InboxRow({
       <ChatFaceView face={face} />
       <View style={styles.words}>
         <View style={styles.line}>
-          <ValueText lines={1} style={[styles.title, unread ? styles.titleUnread : null]}>
+          <ValueText
+            lines={1}
+            style={[styles.title, unread || entry.marked ? styles.titleUnread : null]}
+          >
             {entry.title}
           </ValueText>
+          {entry.top ? (
+            <Icon
+              name="pinned"
+              size={size.iconInline}
+              color={color.textMuted}
+              testID="chat-top-mark"
+            />
+          ) : null}
           {entry.muted ? (
             <Icon name="muted" size={size.iconInline} color={color.textMuted} />
           ) : null}
           {entry.time === '' ? null : (
-            <Text style={[styles.time, unread && !entry.muted ? styles.timeUnread : null]}>
+            <Text
+              style={[
+                styles.time,
+                (unread || entry.marked) && !entry.muted ? styles.timeUnread : null,
+              ]}
+            >
               {entry.time}
             </Text>
           )}
         </View>
-        {entry.preview === '' && !unread ? null : (
+        {entry.about === null ? null : (
+          <ValueText lines={1} style={styles.about} testID="chat-row-about">
+            {entry.about}
+          </ValueText>
+        )}
+        {said === '' && !unread && !entry.marked ? null : (
           <View style={styles.line}>
             <View style={styles.preview}>
-              {entry.tick === null ? null : (
-                <TickIcon tick={entry.tick} label={tickLabel(entry.tick)} />
+              {entry.tick === null ||
+              entry.tickLabel === null ||
+              draft !== null ||
+              typing !== null ? null : (
+                <TickIcon tick={entry.tick} label={entry.tickLabel} />
               )}
               <ValueText
                 lines={1}
                 style={[
                   styles.previewText,
-                  entry.previewQuiet ? styles.previewQuiet : null,
-                  unread ? styles.previewUnread : null,
-                  entry.tick === 'refused' ? styles.previewRefused : null,
+                  ...(typing !== null
+                    ? [styles.previewTyping]
+                    : [
+                        entry.previewQuiet && draft === null ? styles.previewQuiet : null,
+                        unread ? styles.previewUnread : null,
+                        entry.tick === 'refused' ? styles.previewRefused : null,
+                        draft === null ? null : styles.previewDraft,
+                      ]),
                 ]}
               >
-                {entry.preview}
+                {said}
               </ValueText>
             </View>
             {entry.mentioned ? (
@@ -644,6 +880,13 @@ const InboxRow = memo(function InboxRow({
                 unseen={!entry.muted}
                 silent={entry.muted}
                 testID="chat-unread"
+              />
+            ) : entry.marked ? (
+              <View
+                accessibilityRole="image"
+                accessibilityLabel={t('auth.chat.mark.dot')}
+                style={[styles.dot, entry.muted ? styles.dotSilent : null]}
+                testID="chat-marked"
               />
             ) : null}
           </View>
@@ -668,6 +911,10 @@ const styles = StyleSheet.create({
   recents: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingTop: space.sm },
   recentsTitle: { flex: 1, paddingTop: 0 },
   recent: { minHeight: touch.min },
+  // One line high, so the first chats show under them on a short screen.
+  place: { minHeight: touch.min, paddingVertical: 0 },
+  // Edge to edge.
+  notice: { marginHorizontal: -space.lg },
   // In the column the faces stand in, so the words line up with the names under them.
   recentIcon: { width: size.avatarRow, alignItems: 'center' },
   note: {
@@ -700,6 +947,7 @@ const styles = StyleSheet.create({
   words: { flex: 1, gap: space.xs / 2 },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   title: { flex: 1, ...type.body, color: color.text },
+  about: { ...type.caption, color: color.textMuted },
   titleUnread: { ...type.bodyBold },
   time: { ...type.caption, color: color.textMuted },
   timeUnread: { color: color.primary, fontWeight: '600' },
@@ -712,4 +960,14 @@ const styles = StyleSheet.create({
   previewQuiet: { fontStyle: 'italic' },
   previewUnread: { color: color.text },
   previewRefused: { color: color.danger },
+  previewTyping: { color: color.primary },
+  // The person's own mark: a dot as wide as a count's badge is high, without a number.
+  dot: {
+    width: space.md,
+    height: space.md,
+    borderRadius: radius.full,
+    backgroundColor: color.primary,
+  },
+  dotSilent: { backgroundColor: color.textMuted },
+  previewDraft: { color: color.primary, fontWeight: '600' },
 });

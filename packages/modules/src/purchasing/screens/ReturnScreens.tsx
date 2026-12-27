@@ -3,10 +3,10 @@
  * Rusak, and why), a return as it stands (what is still with the supplier and what came of the
  * rest), and the step that records what the supplier did with some of the parts.
  */
-import { formatMoney } from '@bolusi/i18n';
+import { amountDigits, formatMoney } from '@bolusi/i18n';
 import {
+  Banner,
   ListRow,
-  QuantityStepper,
   Rows,
   SegmentedControl,
   Text,
@@ -19,9 +19,10 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { type DiscardGuard } from '../../screen-kit/index.js';
+import type { DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { PickField } from '../../screen-kit/screens/pick.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
   QueryView,
@@ -29,19 +30,22 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
-import { useSendReturn, useSettleReturn, useVoidSupplierCredit } from '../actions.js';
+import {
+  useSendReturn,
+  useSettleReturn,
+  useUndoReturnAnswer,
+  useVoidSupplierCredit,
+} from '../actions.js';
 import {
   MAX_PAYMENT,
   MAX_PAYMENT_REFERENCE,
   MAX_PURCHASING_NOTE,
   MAX_RETURN_REASON,
-  RETURN_OUTCOMES,
-  type ReturnOutcome,
 } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { supplierOptions } from '../order-form.js';
 import { wholeParts } from '../../shared/whole-parts.js';
-import type { ReturnCreditRow, ReturnDetailRow } from '../returns/queries.js';
+import type { ReturnCreditRow, ReturnDetailRow, ReturnSettlementRow } from '../returns/queries.js';
 import {
   OUTCOME_LABEL,
   PLACE_LABEL,
@@ -116,6 +120,7 @@ export function ReturnForm({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.return.form.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tp('purchasing.return.form.send')}
@@ -256,6 +261,8 @@ export interface ReturnDetailProps {
   readonly onShipping: (row: ReturnDetailRow, shipping: ReturnShippingRow) => void;
   /** Batalkan kredit: a credit note entered wrong (only for whoever reads the store's bills). */
   readonly onVoidCredit: (row: ReturnDetailRow, credit: ReturnCreditRow) => void;
+  /** Batalkan hasil retur: an answer entered wrong (owners). */
+  readonly onUndoAnswer: (row: ReturnDetailRow, answer: ReturnSettlementRow) => void;
   readonly notice: PurchasingKey | null;
   readonly onClearNotice: () => void;
   readonly hideBack?: boolean | undefined;
@@ -269,6 +276,7 @@ export function ReturnDetail({
   onSettle,
   onShipping,
   onVoidCredit,
+  onUndoAnswer,
   notice,
   onClearNotice,
   hideBack = false,
@@ -292,6 +300,8 @@ export function ReturnDetail({
         return onShipping(row, to.shipping);
       case 'voidCredit':
         return onVoidCredit(row, to.credit);
+      case 'undoAnswer':
+        return onUndoAnswer(row, to.answer);
     }
   };
   return (
@@ -335,6 +345,7 @@ export function VoidCreditStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.return.voidCreditTitle')}
+      dirty={reason.trim() !== ''}
       onBack={onCancel}
       primaryLabel={tp('purchasing.return.voidCredit')}
       primaryVariant="destructive"
@@ -365,6 +376,74 @@ export function VoidCreditStep({
   );
 }
 
+// ── undoing an answer ─────────────────────────────────────────────────────────────────────────
+
+export interface UndoAnswerStepProps {
+  readonly chrome: ScreenChrome;
+  readonly row: ReturnDetailRow;
+  readonly answer: ReturnSettlementRow;
+  readonly onDone: () => void;
+  readonly onCancel: () => void;
+  readonly testID?: string | undefined;
+}
+
+/** Batalkan hasil retur: an answer entered wrong, with why. It stays in the history. */
+export function UndoAnswerStep({
+  chrome,
+  row,
+  answer,
+  onDone,
+  onCancel,
+  testID = 'purchasing.undoAnswer',
+}: UndoAnswerStepProps): React.JSX.Element {
+  const form = useUndoReturnAnswer(row, answer, onDone);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tp('purchasing.return.undo')}
+      dirty={form.reason.trim() !== ''}
+      onBack={onCancel}
+      // An answer that cannot be undone says why and what to do: there is nothing to press.
+      {...(form.blocked
+        ? {}
+        : {
+            primaryLabel: tp('purchasing.return.undo'),
+            primaryVariant: 'destructive' as const,
+            onPrimary: form.save,
+            primaryDisabled: !form.ready,
+            primaryHint: tp('purchasing.bill.voidReasonFirst'),
+          })}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.value}>{form.title}</Text>
+      <Text style={styles.meta}>{form.summary}</Text>
+      <Text style={styles.meta}>{wholeParts([row.supplierName, row.returnNumber])}</Text>
+      {form.blocked ? (
+        <View style={styles.field}>
+          <Banner variant="warning" message={form.consequence} testID={`${testID}.blocked`} />
+        </View>
+      ) : (
+        <>
+          <Text style={[styles.meta, styles.field]}>{form.consequence}</Text>
+          <View style={styles.field}>
+            <TextInput
+              label={tp('purchasing.bill.voidReason')}
+              value={form.reason}
+              onChangeText={form.setReason}
+              multiline
+              maxLength={MAX_RETURN_REASON}
+              testID={`${testID}.reason`}
+            />
+          </View>
+        </>
+      )}
+    </FlowScreen>
+  );
+}
+
 // ── settling ───────────────────────────────────────────────────────────────────────────────────
 
 export interface SettleReturnStepProps {
@@ -385,14 +464,12 @@ export function SettleReturnStep({
   const form = useSettleReturn(row, onDone);
   const { draft } = form;
   const lines = openReturnLines(row);
-  const outcomes: readonly ReturnOutcome[] = RETURN_OUTCOMES.filter(
-    (outcome) => outcome !== 'credited' || form.canCredit,
-  );
 
   return (
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.return.settle.title')}
+      dirty={form.dirty}
       onBack={onCancel}
       primaryLabel={tp('purchasing.return.settle.save')}
       onPrimary={form.save}
@@ -409,7 +486,7 @@ export function SettleReturnStep({
       <Section title={tp('purchasing.return.settle.outcome')} testID={`${testID}.outcome`}>
         {/* Each answer says what it does with the parts, so the choice is made knowing it. */}
         <Rows style={styles.bleed}>
-          {outcomes.map((outcome) => (
+          {form.outcomes.map((outcome) => (
             <ListRow
               key={outcome}
               primaryText={tp(OUTCOME_LABEL[outcome])}
@@ -428,8 +505,7 @@ export function SettleReturnStep({
             label={tp('purchasing.return.settle.amount')}
             value={rupiahFieldText(draft.amount, MAX_PAYMENT)}
             onChangeText={(text) => {
-              if (acceptsRupiahText(text, MAX_PAYMENT))
-                form.set({ amount: text.replace(/\D/g, '') });
+              if (acceptsRupiahText(text, MAX_PAYMENT)) form.set({ amount: amountDigits(text) });
             }}
             keyboardType="number-pad"
             selectTextOnFocus

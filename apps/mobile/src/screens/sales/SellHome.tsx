@@ -13,6 +13,7 @@ import {
   ti,
   type InventoryRuntime,
 } from '@bolusi/modules/inventory/screens';
+import type { KasOpenTarget } from '@bolusi/modules/money';
 import type { PlaceSections } from '@bolusi/modules/repair';
 import { MoneyRuntimeProvider, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import {
@@ -21,8 +22,10 @@ import {
   type PlaceStep,
   type ReceiptPrinter,
   usePlaceOpen,
+  useReturnToOpener,
   useToastScope,
 } from '@bolusi/modules/screen-kit';
+import { Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
 import { RepairRuntimeProvider, type RepairRuntime } from '@bolusi/modules/repair/screens';
 import {
   CustomersSurface,
@@ -44,6 +47,9 @@ import { StyleSheet, View } from 'react-native';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
 
+/** A section, or Pelanggan on those who have not paid. */
+export type SellOpenTarget = PlaceSections['sell'] | 'owing';
+
 export interface SellHomeProps {
   readonly sales: SalesRuntime;
   readonly inventory: InventoryRuntime;
@@ -59,15 +65,19 @@ export interface SellHomeProps {
   /** A customer opened on their page from another place (the search, Perlu dicek). */
   readonly openCustomer?:
     { readonly nonce: number; readonly customerId: string } | null | undefined;
-  /** Back from the page of such a customer: to the place that opened it, if one did. */
+  /** Back from such a sale's or customer's page: to the place that opened it, if one did. */
   readonly onReturn?: (() => void) | undefined;
   /** A quote to open in Pesanan, once per nonce (a tapped link-order notification). */
   readonly openQuote?: { readonly nonce: number; readonly quoteId: string } | null | undefined;
   /** A section another place asks for. */
-  readonly openSection?: PlaceOpen<Section> | null | undefined;
+  readonly openSection?: PlaceOpen<SellOpenTarget> | null | undefined;
   /** Link orders and agreed quotes waiting in Pesanan, counted on its section. */
   readonly ordersWaiting?: number | undefined;
   readonly onOpenTicket: (ticketId: string) => void;
+  /** Takes in a phone of a customer's from their page; absent where this person takes none in. */
+  readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Opens Kas from a customer's page; absent where this person has no Kas here. */
+  readonly onOpenKas?: ((target: KasOpenTarget | null) => void) | undefined;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   readonly onOpenSyncStatus: () => void;
@@ -93,6 +103,8 @@ export function SellHome({
   now,
   repair,
   onOpenTicket,
+  onNewServisan,
+  onOpenKas,
   openSale = null,
   openCustomer: customerAsked = null,
   onReturn,
@@ -113,17 +125,69 @@ export function SellHome({
   const [picked, setSection] = useState<Section>(shown[0] ?? 'history');
   // A section taken away (a grant changed) falls back to one still here.
   const section: Section = shown.includes(picked) ? picked : (shown[0] ?? 'history');
+  // The sale opened in Riwayat, and where back from it goes.
+  const [saleAsk, setSaleAsk] = useState<{
+    readonly nonce: number;
+    readonly saleId: string;
+    readonly soldAt: number;
+    readonly onBack: (() => void) | undefined;
+  } | null>(null);
   const [saleNonce, setSaleNonce] = useState<number | null>(null);
   if (openSale !== null && openSale.nonce !== saleNonce) {
     setSaleNonce(openSale.nonce);
+    const { saleId, soldAt } = openSale;
+    setSaleAsk((current) => ({
+      nonce: (current?.nonce ?? 0) + 1,
+      saleId,
+      soldAt,
+      onBack: onReturn,
+    }));
     setSection('history');
   }
-  usePlaceOpen(openSection, setSection);
+  // A struk scanned in Jual: Riwayat shows its sale, back returning to the cart.
+  const openScannedSale = useCallback((saleId: string, soldAt: number) => {
+    setSaleAsk((current) => ({
+      nonce: (current?.nonce ?? 0) + 1,
+      saleId,
+      soldAt,
+      onBack: () => setSection('sale'),
+    }));
+    setSection('history');
+  }, []);
+  const [customersOwing, setCustomersOwing] = useState<PlaceOpen<'owing'> | null>(null);
+  usePlaceOpen(openSection, (target) => {
+    if (target !== 'owing') {
+      setSection(target);
+      return;
+    }
+    setCustomersOwing((current) => ({ nonce: (current?.nonce ?? 0) + 1, target }));
+    setSection('customers');
+  });
+  // The quote opened in Pesanan, and where back from it goes.
+  const [quoteAsk, setQuoteAsk] = useState<{
+    readonly nonce: number;
+    readonly quoteId: string;
+    readonly onBack: (() => void) | undefined;
+  } | null>(null);
   const [quoteNonce, setQuoteNonce] = useState<number | null>(null);
   if (openQuote !== null && openQuote.nonce !== quoteNonce && shown.includes('quotes')) {
     setQuoteNonce(openQuote.nonce);
+    setQuoteAsk((current) => ({
+      nonce: (current?.nonce ?? 0) + 1,
+      quoteId: openQuote.quoteId,
+      onBack: onReturn,
+    }));
     setSection('quotes');
   }
+  const openCustomerQuote = useCallback((quoteId: string) => {
+    setQuoteAsk((current) => ({
+      nonce: (current?.nonce ?? 0) + 1,
+      quoteId,
+      onBack: () => setSection('customers'),
+    }));
+    setSection('quotes');
+  }, []);
+  const [steps, setSteps] = useState<Readonly<Record<Section, PlaceStep | null>>>(NO_STEPS);
   // A sale's buyer opened from Riwayat: Pelanggan shows them, back returning to the sale.
   const [customerOpen, setCustomerOpen] = useState<{
     readonly nonce: number;
@@ -141,11 +205,13 @@ export function SellHome({
   const [askedNonce, setAskedNonce] = useState<number | null>(null);
   if (customerAsked !== null && customerAsked.nonce !== askedNonce) {
     setAskedNonce(customerAsked.nonce);
+    // From a quote's page, back shows the quote again.
+    const opener: Section = section === 'quotes' && steps.quotes !== null ? 'quotes' : 'customers';
     setCustomerOpen((current) => ({
       nonce: (current?.nonce ?? 0) + 1,
       customerId: customerAsked.customerId,
       onBack: () => {
-        setSection('customers');
+        setSection(opener);
         onReturn?.();
       },
     }));
@@ -160,6 +226,8 @@ export function SellHome({
   // A quote in Pesanan turned into a sale: Jual takes it into the cart.
   const sellQuote = useCallback((quote: QuoteDetail) => {
     setSellTo({ nonce: Date.now(), quote });
+    // Its page closes because it is being sold, not to go back.
+    setQuoteAsk(null);
     setSection('sale');
   }, []);
   // "Tukar barang" on a sale: Jual picks what replaces the pieces brought back.
@@ -167,7 +235,6 @@ export function SellHome({
     setSellTo({ nonce: Date.now(), exchange });
     setSection('sale');
   }, []);
-  const [steps, setSteps] = useState<Readonly<Record<Section, PlaceStep | null>>>(NO_STEPS);
   const registerSaleStep = useCallback(
     (step: PlaceStep | null) =>
       setSteps((current) => (current.sale === step ? current : { ...current, sale: step })),
@@ -191,6 +258,16 @@ export function SellHome({
   );
   // The section shown publishes its open step to the shell, so back closes it.
   const step = steps[section];
+  useReturnToOpener(
+    saleAsk === null ? null : { nonce: saleAsk.nonce, page: true },
+    steps.history,
+    saleAsk?.onBack,
+  );
+  useReturnToOpener(
+    quoteAsk === null ? null : { nonce: quoteAsk.nonce, page: true },
+    steps.quotes,
+    quoteAsk?.onBack,
+  );
   useEffect(() => {
     onRegisterSurfaceNav?.(
       step === null
@@ -233,7 +310,7 @@ export function SellHome({
       <InventoryRuntimeProvider runtime={inventory}>
         <SalesRuntimeProvider runtime={sales}>
           {sells ? (
-            <View style={section === 'sale' ? styles.fill : styles.hidden}>
+            <Shown when={section === 'sale'}>
               <SaleSurface
                 chrome={chrome}
                 place={place}
@@ -243,29 +320,32 @@ export function SellHome({
                 keeping={keeping}
                 receiptPrinter={receiptPrinter}
                 documentPrinter={documentPrinter}
+                onOpenSale={shown.includes('history') ? openScannedSale : undefined}
               />
-            </View>
+            </Shown>
           ) : null}
           {shown.includes('quotes') ? (
-            <View style={section === 'quotes' ? styles.fill : styles.hidden}>
-              <QuotesSurface
-                chrome={chrome}
-                place={place}
-                now={now}
-                receiptPrinter={receiptPrinter}
-                documentPrinter={documentPrinter}
-                onRegisterStep={registerQuotesStep}
-                onSell={sells ? sellQuote : undefined}
-                open={openQuote}
-              />
-            </View>
+            <Shown when={section === 'quotes'}>
+              <RepairRuntimeProvider runtime={repair}>
+                <QuotesSurface
+                  chrome={chrome}
+                  place={place}
+                  now={now}
+                  receiptPrinter={receiptPrinter}
+                  documentPrinter={documentPrinter}
+                  onRegisterStep={registerQuotesStep}
+                  onSell={sells ? sellQuote : undefined}
+                  open={quoteAsk}
+                />
+              </RepairRuntimeProvider>
+            </Shown>
           ) : null}
           {shown.includes('prices') ? (
-            <View style={section === 'prices' ? styles.fill : styles.hidden}>
+            <Shown when={section === 'prices'}>
               <PriceCheck chrome={chrome} place={place} />
-            </View>
+            </Shown>
           ) : null}
-          <View style={section === 'history' ? styles.fill : styles.hidden}>
+          <Shown when={section === 'history'}>
             <SalesHistorySurface
               chrome={chrome}
               place={place}
@@ -275,25 +355,29 @@ export function SellHome({
               onRegisterStep={registerHistoryStep}
               onOpenCustomer={openCustomer}
               onExchange={sells ? sellExchange : undefined}
-              open={openSale}
+              open={saleAsk}
             />
-          </View>
-          <View style={section === 'customers' ? styles.fill : styles.hidden}>
+          </Shown>
+          <Shown when={section === 'customers'}>
             <RepairRuntimeProvider runtime={repair}>
               <CustomersSurface
                 chrome={chrome}
                 place={place}
                 onOpenTicket={onOpenTicket}
+                onNewServisan={onNewServisan}
+                onOpenKas={onOpenKas}
+                onOpenQuote={shown.includes('quotes') ? openCustomerQuote : undefined}
                 now={now}
                 receiptPrinter={receiptPrinter}
                 documentPrinter={documentPrinter}
                 open={customerOpen}
+                openList={customersOwing}
                 onRegisterStep={registerCustomersStep}
                 onSell={sells ? sellToCustomer : undefined}
                 onExchange={sells ? sellExchange : undefined}
               />
             </RepairRuntimeProvider>
-          </View>
+          </Shown>
         </SalesRuntimeProvider>
       </InventoryRuntimeProvider>
     </MoneyRuntimeProvider>
@@ -319,7 +403,5 @@ const NO_STEPS: Readonly<Record<Section, PlaceStep | null>> = {
 };
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  hidden: { display: 'none' },
   sections: { marginBottom: space.md },
 });

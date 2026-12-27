@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import {
   readStores,
+  ReadNotHereError,
   type QueryContext,
   type QueryPage,
   type ReadonlyProjectionDb,
@@ -15,8 +16,9 @@ import { zMediaRef, type MediaRef } from '@bolusi/schemas';
 
 import { ticketsWaitingForParts } from '../repair/awaited-part.js';
 import { bookingsNeedingParts, type WaitingBooking } from '../repair/booking-part.js';
+import { REPAIR_PERMISSION } from '../repair/constants.js';
 import type { RepairDatabase } from '../repair/schema.js';
-import { compactModel } from '../shared/model-key.js';
+import { compactModel, modelLookupKeys } from '../shared/model-key.js';
 import {
   MAX_FIELD_LABEL,
   parseFields,
@@ -41,12 +43,14 @@ import {
   type StockSinkKind,
   type StockSourceKind,
 } from './constants.js';
-import { costOnUse, openingCount } from './cost.js';
-import { loadTransferStates } from './transfers/state.js';
+import { costOnUse, openingCount, openingPriced } from './cost.js';
+import { loadTransferStates, unanswered } from './transfers/state.js';
 import type { InventoryDatabase } from './schema.js';
 import { itemSearchSource } from './search.js';
 import { costedItems } from './use-costs.js';
 import { packOf, type ItemPack } from './item-pack.js';
+import { cameBackReasons } from '../sales/came-back-reasons.js';
+import type { SalesDatabase } from '../sales/schema.js';
 import { slowItems, type SlowItem } from './slow-items.js';
 import { stockByPart } from './stock-sql.js';
 import { DAY_MS, REORDER_USE_DAYS } from './reorder.js';
@@ -56,6 +60,8 @@ import {
   type ReorderRow,
   type ReorderSourcesView,
   type SourceArrival,
+  gudangsOf,
+  waitingPieces,
 } from './reorder-plan.js';
 import { transferSupplies, type ReorderSupplySource } from './reorder-supplies.js';
 
@@ -325,6 +331,7 @@ async function toMovements(
     rows.map((row) => row.userId),
   );
   const transfers = await transfersOf(qctx, rows);
+  const reasons = await cameBackReasons(qctx as unknown as QueryContext<never>, rows);
   return rows.map((row) => ({
     id: row.id,
     itemId: row.itemId,
@@ -337,7 +344,7 @@ async function toMovements(
     useId: row.useId,
     useLabel: row.useLabel,
     transferId: row.useId === null ? null : (transfers.get(row.useId) ?? null),
-    note: row.note,
+    note: row.note ?? reasons.get(row.id) ?? null,
     photo: photoOf(row.photoJson),
     rusakCause: causeOf(row.rusakCause),
     userId: row.userId,
@@ -480,6 +487,15 @@ export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierF
           .execute();
   const lotIds = new Set(lots.map((row) => row.id));
   const delivery = (row: MovementRecord) => ({ receiptId: row.useId!, at: Number(row.at) });
+  // Pieces a supplier was wrongly said to refuse never came back to Rusak, and those of a cancelled
+  // Kiriman never left it.
+  const undone = new Set(
+    moved.flatMap((row) =>
+      row.kind === 'reversed' || (row.kind === 'received' && row.useKind === 'transfer_cancel')
+        ? [row.useId]
+        : [],
+    ),
+  );
   return items.map(toPart).map((item) => {
     const own = moved.filter((row) => row.itemId === item.id);
     return {
@@ -487,7 +503,7 @@ export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierF
       lots: named.filter((row) => row.itemId === item.id),
       moves: own.flatMap((row) => {
         const qty = placeQty({ ...row, qty: Number(row.qty) }, 'rusak');
-        if (qty === 0) return [];
+        if (qty === 0 || (row.useId !== null && undone.has(row.useId))) return [];
         const kind = lotIds.has(row.id)
           ? ('lot' as const)
           : row.kind === 'sent' && row.useKind === 'supplier_return'
@@ -514,7 +530,8 @@ export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierF
  * `active`: on the list; `low`: "Perlu dipesan", to order now (`now` needed); `belowZero`: more
  * taken than the store had, for the owner to sort out; `outOfStock`: none here (below zero
  * included); `archived`: taken off the list; `slow`: on the shelf and not moved for `SLOW_DAYS`
- * (slow-items.ts, `now` needed); `notOrdered`: set to "Jangan dipesan lagi" at this store.
+ * (slow-items.ts, `now` needed); `notOrdered`: set to "Jangan dipesan lagi" at this store;
+ * `unpriced`: no Umum price here, so Jual cannot sell it.
  */
 export const PART_FILTERS = [
   'active',
@@ -524,6 +541,7 @@ export const PART_FILTERS = [
   'archived',
   'slow',
   'notOrdered',
+  'unpriced',
 ] as const;
 export type PartFilter = (typeof PART_FILTERS)[number];
 
@@ -554,6 +572,8 @@ const itemsNarrowing = z
     partsOnly: z.boolean().default(false),
     /** Only items that keep stock, leaving Jasa out (Kiriman, Belanja, labels). */
     stockOnly: z.boolean().default(false),
+    /** Only items with pieces in Rusak here (broken parts going back to a Gudang). */
+    inRusak: z.boolean().default(false),
     /**
      * Whose goods: `own` for the business's (what an order or a bill may list), `consigned` for any
      * supplier's Titip jual, or a supplier's id for that supplier's. Null lists both.
@@ -681,8 +701,11 @@ export async function onTheWay(qctx: Qctx): Promise<ReadonlyMap<string, number>>
   const out = new Map<string, number>();
   for (const state of states.values()) {
     if (state.stage !== 'sent' && state.stage !== 'partial') continue;
+    // Broken parts sent back to a Gudang never count as coming, nor pieces that arrived broken.
+    if (state.place === 'rusak') continue;
     for (const line of state.lines) {
-      if (line.missing > 0) out.set(line.itemId, (out.get(line.itemId) ?? 0) + line.missing);
+      const coming = unanswered(line);
+      if (coming > 0) out.set(line.itemId, (out.get(line.itemId) ?? 0) + coming);
     }
   }
   return out;
@@ -797,6 +820,29 @@ function filtered(
       ),
     );
   }
+  if (input.filter === 'unpriced') {
+    // As sales/pricing.ts: its own price or its product's, here or on the business's list.
+    const sales = qctx.db as unknown as ReadonlyProjectionDb<SalesDatabase>;
+    const onList = sales
+      .selectFrom('salesPrices')
+      .select('itemId')
+      .where('tenantId', '=', qctx.tenantId)
+      .where('categoryId', '=', qctx.tenantId);
+    const here = sales
+      .selectFrom('salesStorePrices')
+      .select('itemId')
+      .where('tenantId', '=', qctx.tenantId)
+      .where('storeId', '=', qctx.storeId ?? '')
+      .where('categoryId', '=', qctx.tenantId);
+    query = query.where((eb) =>
+      eb.and(
+        [onList, here].flatMap((priced) => [
+          eb('p.id', 'not in', priced),
+          eb(eb.fn.coalesce('p.productId', 'p.id'), 'not in', priced),
+        ]),
+      ),
+    );
+  }
   if (input.categoryId === NO_CATEGORY) query = query.where('p.categoryId', 'is', null);
   else if (input.categoryId !== null) query = query.where('p.categoryId', '=', input.categoryId);
   if (input.partsOnly) query = onlyParts(query);
@@ -805,6 +851,14 @@ function filtered(
     query = query.where('p.consignmentSupplierId', 'is not', null);
   } else if (input.owner !== null) {
     query = query.where('p.consignmentSupplierId', '=', input.owner);
+  }
+  if (input.inRusak) {
+    query = query.where('p.id', 'in', (eb) =>
+      eb
+        .selectFrom(stockByPart(qctx, 'rusak').as('d'))
+        .select('d.itemId')
+        .where('d.onHand', '>', 0),
+    );
   }
   // Jasa never runs low, out or below zero: it keeps no stock.
   if (
@@ -1111,6 +1165,7 @@ export interface ImportMatchRow {
   readonly values: FieldValues;
   /** True once this store has any movement of it (a count, a delivery, a use). */
   readonly stockedHere: boolean;
+  readonly archived: boolean;
 }
 
 /** Every item of the business, archived ones too, for an import's preview to match against. */
@@ -1127,6 +1182,7 @@ export async function importMatchesHandler(
       'p.productId',
       'p.categoryId',
       'p.fieldValues',
+      'p.archived',
       // One index lookup per part: whether it ever moved in this store.
       eb
         .exists(
@@ -1151,6 +1207,7 @@ export async function importMatchesHandler(
       categoryId: row.categoryId,
       values: parseValues(row.fieldValues),
       stockedHere: Boolean(row.moved),
+      archived: Number(row.archived) === 1,
     })),
     nextCursor: null,
   };
@@ -1163,10 +1220,80 @@ export const importMatchesQuery = {
   handler: importMatchesHandler,
 } as const;
 
+// ── sameItems ─────────────────────────────────────────────────────────────────────────────────
+
+export const sameItemsInput = z
+  .object({
+    names: z.array(z.string().trim().min(1)).max(400),
+    barcodes: z.array(z.string().trim().min(1)).max(400),
+  })
+  .strict();
+
+/** An active item that already has one of the names or barcodes asked about. */
+export interface SameItemRow {
+  readonly id: string;
+  readonly name: string;
+  readonly barcode: string | null;
+}
+
+/** Items already on the list under these names or barcodes, whatever their letters' case. */
+export async function sameItemsHandler(
+  input: z.output<typeof sameItemsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<SameItemRow>> {
+  if (input.names.length === 0 && input.barcodes.length === 0)
+    return { rows: [], nextCursor: null };
+  const lower = (values: readonly string[]) => values.map((value) => value.toLowerCase());
+  const rows = await qctx.db
+    .selectFrom('inventoryItems')
+    .select(['id', 'name', 'barcode'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('archived', '=', 0)
+    .where((eb) =>
+      eb.or([
+        ...(input.names.length === 0
+          ? []
+          : [eb(eb.fn<string>('lower', ['name']), 'in', lower(input.names))]),
+        ...(input.barcodes.length === 0
+          ? []
+          : [eb(eb.fn<string>('lower', ['barcode']), 'in', lower(input.barcodes))]),
+      ]),
+    )
+    .orderBy('id')
+    .execute();
+  return { rows, nextCursor: null };
+}
+
+export const sameItemsQuery = {
+  name: 'sameItems',
+  permission: INVENTORY_PERMISSION.read,
+  input: sameItemsInput,
+  handler: sameItemsHandler,
+} as const;
+
 // ── itemReorders ──────────────────────────────────────────────────────────────────────────────
 
 /** The reorder sources wired into the module (purchasing's supplier orders); Kiriman are its own. */
 export type ReorderSupplies = readonly ReorderSupplySource[];
+
+/**
+ * What servisan here wait for. Nothing for someone who may not read servisan, or on a device that
+ * does not hold them: the parts are then planned by their use alone.
+ */
+async function waitingHere(
+  qctx: Qctx,
+  storeId: string,
+  now: number,
+): Promise<{ readonly waiting?: Awaited<ReturnType<typeof waitingPieces>> }> {
+  if (!qctx.hasPermission(REPAIR_PERMISSION.read)) return {};
+  try {
+    const db = qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>;
+    return { waiting: await waitingPieces(db, { tenantId: qctx.tenantId, storeId }, now) };
+  } catch (cause) {
+    if (cause instanceof ReadNotHereError) return {};
+    throw cause;
+  }
+}
 
 /** This store's reorder plan (reorder-plan.ts), for every part that may need ordering or `itemIds`. */
 async function planHere(
@@ -1177,11 +1304,16 @@ async function planHere(
 ): Promise<ReadonlyMap<string, ReorderRow>> {
   if (qctx.storeId === null) return new Map();
   const stores = await readStores(qctx.db);
-  const storeKind = stores.find((store) => store.id === qctx.storeId)?.kind ?? 'store';
   const plan = await reorderPlan(
-    { db: qctx.db, tenantId: qctx.tenantId, storeId: qctx.storeId, storeKind },
+    {
+      db: qctx.db,
+      tenantId: qctx.tenantId,
+      storeId: qctx.storeId,
+      gudangs: gudangsOf(stores),
+    },
     {
       now,
+      ...(await waitingHere(qctx, qctx.storeId, now)),
       ...(itemIds === undefined ? {} : { itemIds }),
       supplies: [transferSupplies, ...supplies],
     },
@@ -1344,6 +1476,8 @@ export async function waitedItemsHandler(
   { now }: z.output<typeof waitedItemsInput>,
   qctx: Qctx,
 ): Promise<QueryPage<WaitedItemRow>> {
+  // Someone who may not read servisan does not hold them on this device.
+  if (!qctx.hasPermission(REPAIR_PERMISSION.read)) return { rows: [], nextCursor: null };
   const db = qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>;
   const scope = { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' };
   type Waiting = { tickets: WaitedItemRow['tickets']; bookings: WaitedItemRow['bookings'] };
@@ -1619,15 +1753,24 @@ export async function itemsFittingHandler(
   const keys = [compactModel(input.brand, input.model), compactModel(input.model)].filter(
     (key) => key !== '',
   );
-  const ids = (
-    await qctx.db
-      .selectFrom('inventoryItemFits')
-      .select('itemId')
-      .distinct()
-      .where('tenantId', '=', qctx.tenantId)
-      .where('modelKey', 'in', keys)
-      .execute()
-  ).map((row) => row.itemId);
+  if (keys.length === 0) return { rows: [], nextCursor: null };
+  const fits = await qctx.db
+    .selectFrom('inventoryItemFits')
+    .select(['itemId', 'brand', 'model'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('modelKey', 'in', [
+      ...modelLookupKeys(input.brand, input.model),
+      ...modelLookupKeys(input.model),
+    ])
+    .execute();
+  // The stored key takes an S10+ for the S10; the names do not.
+  const ids = [
+    ...new Set(
+      fits
+        .filter((fit) => keys.includes(compactModel(fit.brand, fit.model)))
+        .map((fit) => fit.itemId),
+    ),
+  ];
   if (ids.length === 0) return { rows: [], nextCursor: null };
   const rows = await onlyParts(partsWithStock(qctx, ids))
     .where('p.archived', '=', 0)
@@ -1895,6 +2038,8 @@ export interface ItemCostRow {
    * a cost yet. Null once there is one, or with no counted stock.
    */
   readonly openingFrom: string | null;
+  /** The Modal awal typed for it, and the count it stands on, to correct a mistyped one. */
+  readonly opening: { readonly movementId: string; readonly unitCost: number } | null;
   /**
    * Titip jual: the supplier whose goods it is and what a piece pays them now ("harga setor"),
    * since when. Null for the business's own; `average` is then its buy cost.
@@ -1937,6 +2082,7 @@ export async function itemCostHandler(
       label: row.label,
     }));
   const firstCount = openingCount(rows, fold);
+  const opened = openingPriced(rows);
   const current = [...terms].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)).at(-1);
   const consignment =
     current === undefined || current.supplierId === null || current.payout === null
@@ -1950,6 +2096,10 @@ export async function itemCostHandler(
         // Titip jual has no deliveries with a buy price.
         receipts: consignment === null ? receipts : [],
         openingFrom: consignment === null ? (firstCount?.id ?? null) : null,
+        opening:
+          consignment !== null || opened === undefined || opened.unitCost === null
+            ? null
+            : { movementId: opened.id, unitCost: opened.unitCost },
         consignment,
       },
     ],
@@ -1962,6 +2112,37 @@ export const itemCostQuery = {
   permission: INVENTORY_PERMISSION.readCost,
   input: itemCostInput,
   handler: itemCostHandler,
+} as const;
+
+// ── averageCosts ───────────────────────────────────────────────────────────────────────────────
+
+export const averageCostsInput = z
+  .object({ itemIds: z.array(z.string().min(1)).min(1).max(200) })
+  .strict();
+
+/** A part's average cost here per piece, as `itemCost` says it; null before any priced receipt. */
+export interface AverageCostRow {
+  readonly itemId: string;
+  readonly average: number | null;
+}
+
+/** What each of many parts costs this store now, beside the sell prices being typed for them. */
+export async function averageCostsHandler(
+  input: z.output<typeof averageCostsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<AverageCostRow>> {
+  const costed = await costedItems(qctx.db, costScope(qctx), input.itemIds);
+  return {
+    rows: [...costed].map(([itemId, { fold }]) => ({ itemId, average: fold.average })),
+    nextCursor: null,
+  };
+}
+
+export const averageCostsQuery = {
+  name: 'averageCosts',
+  permission: INVENTORY_PERMISSION.readCost,
+  input: averageCostsInput,
+  handler: averageCostsHandler,
 } as const;
 
 // ── useCost ────────────────────────────────────────────────────────────────────────────────────

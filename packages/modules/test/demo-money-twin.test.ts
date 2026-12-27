@@ -3,10 +3,11 @@
  * written there a second time (money/demo-rules.ts). Each step here is done in both, by the same
  * person: they refuse for the same reason, or both let it through and the drawer moves the same.
  */
-import { storeDayOf, storeMonth } from '@bolusi/schemas';
+import { addStoreDays, monthAfter, storeDayOf, storeMonth } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import { moneyModule } from '../src/index.js';
+import { addMonths } from '../src/money/recurring-machine.js';
 import type { DemoRepairRole } from '../src/repair/demo.js';
 import { intake } from './support/repair-harness.js';
 import {
@@ -146,6 +147,17 @@ const missing = async (w: World, outcome: string | null = 'missing'): Promise<st
   if (outcome !== null) await w.money('owner').run('checkPayment', { entryId, outcome });
   return entryId;
 };
+/** 50.000 out of the drawer for the owner, answered by an owner unless `outcome` is null. */
+const handed = async (
+  w: World,
+  outcome: string | null = 'missing',
+  by: DemoRepairRole = 'counter',
+): Promise<string> => {
+  const { entryId } = await move(w, by, { kind: 'withdrawal', amount: 50_000 });
+  if (outcome !== null) await w.money('owner').run('checkPayment', { entryId, outcome });
+  return entryId;
+};
+const OFF_OWNER = { account: 'owner_draw' };
 const writeOff = (w: World, depositId: string, over: object = {}, role: DemoRepairRole = 'owner') =>
   w.money(role).run('writeOffDeposit', {
     depositId,
@@ -388,6 +400,16 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await go();
     return go();
   },
+  'check payments together': async (w) => {
+    const ids: string[] = [];
+    for (const amount of [10_000, 20_000]) {
+      ids.push((await move(w, 'counter', { kind: 'deposit', account: w.bank, amount })).entryId);
+    }
+    const go = (entryIds: readonly string[]) =>
+      w.money('owner').run('checkPayments', { entryIds, outcome: 'matched' });
+    await go(ids);
+    return go(ids);
+  },
   'check a cost': async (w) => {
     const { entryId } = await move(w, 'counter', {
       kind: 'expense',
@@ -434,6 +456,20 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     const all = await w.purchasing('owner').query('paymentSources', {});
     return new Told(all.rows.filter((row) => row.name === 'BCA pusat').length);
   },
+  'one payment over several bills': (w) =>
+    w.money('counter').run('receiveDebts', {
+      receipts: [10_000, 5_000].map((amount) => ({
+        document: w.ticket,
+        payments: [{ account: 'cash', amount }],
+      })),
+    }),
+  'one payment over several bills, the last of them refused': (w) =>
+    w.money('counter').run('receiveDebts', {
+      receipts: ['cash', `account:${NOBODY}`].map((account) => ({
+        document: w.ticket,
+        payments: [{ account, amount: 10_000, reference: '123' }],
+      })),
+    }),
   'money through an account for another store only': async (w) => {
     const { accountId } = await elsewhere(w);
     return w.money('counter').run('receivePayments', {
@@ -517,6 +553,37 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     const depositId = await missing(w);
     await writeOff(w, depositId);
     return w.money('owner').run('voidCashMove', { entryId: depositId, reason: 'x' });
+  },
+  'cash for the owner that never came written off': async (w) => {
+    await writeOff(w, await handed(w), OFF_OWNER);
+  },
+  'cash for the owner that never came written off twice': async (w) => {
+    const depositId = await handed(w);
+    await writeOff(w, depositId, OFF_OWNER);
+    return writeOff(w, depositId, OFF_OWNER);
+  },
+  'cash for the owner written off from the drawer': async (w) =>
+    writeOff(w, await handed(w), { account: 'cash' }),
+  'cash for the owner not answered written off': async (w) =>
+    writeOff(w, await handed(w, null), OFF_OWNER),
+  'cash for the owner that came written off': async (w) =>
+    writeOff(w, await handed(w, 'matched'), OFF_OWNER),
+  'cash for the owner answered twice alike': async (w) => {
+    const entryId = await handed(w, 'matched');
+    return w.money('owner').run('checkPayment', { entryId, outcome: 'matched' });
+  },
+  'cash for the owner answered by a manager': async (w) =>
+    w.money('manager').run('checkPayment', { entryId: await handed(w, null), outcome: 'matched' }),
+  'their own cash answered by an owner': (w) => handed(w, 'matched', 'owner'),
+  'cash for the owner cancelled, then answered': async (w) => {
+    const entryId = await handed(w, null);
+    await w.money('owner').run('voidCashMove', { entryId, reason: 'x' });
+    return w.money('owner').run('checkPayment', { entryId, outcome: 'matched' });
+  },
+  'cash for the owner written off, then cancelled': async (w) => {
+    const entryId = await handed(w);
+    await writeOff(w, entryId, OFF_OWNER);
+    return w.money('owner').run('voidCashMove', { entryId, reason: 'x' });
   },
   'an old Titipan': async (w) => {
     const customerId = await customer(w);
@@ -750,6 +817,86 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     });
     return w.money('owner').run('voidBookEntry', { entryId: id, reason: 'x' });
   },
+  'PPh final paid twice for one month': async (w) => {
+    const pay = () =>
+      w.money('owner').run('recordBookEntry', {
+        entry: {
+          kind: 'tax_paid',
+          taxMonth: storeMonth(w.now()),
+          amount: 50_000,
+          source: w.bank,
+        },
+      });
+    const { id } = await pay();
+    await w.money('owner').run('voidBookEntry', { entryId: id, reason: 'x' });
+    await pay();
+    return pay();
+  },
+  'PPh final paid for a month still to come': (w) =>
+    w.money('owner').run('recordBookEntry', {
+      entry: {
+        kind: 'tax_paid',
+        taxMonth: monthAfter(storeMonth(w.now())),
+        amount: 50_000,
+        source: w.bank,
+      },
+    }),
+  'a loan instalment set, on a loan cancelled': async (w) => {
+    const { id } = await w.money('owner').run('recordBookEntry', {
+      entry: { kind: 'loan_received', name: 'KUR', amount: 1_000_000, source: w.bank },
+      due: { day: 5, installment: 100_000 },
+    });
+    const set = (due: object | null) => w.money('owner').run('setLoanDue', { loanId: id, due });
+    await set(null);
+    await set({ day: 7, installment: 200_000 });
+    await w.money('owner').run('voidBookEntry', { entryId: id, reason: 'x' });
+    return set(null);
+  },
+  'records entered late, on a day they may stand on': async (w) => {
+    const ago = (days: number) => addStoreDays(storeDayOf(w.now()), -days);
+    await move(w, 'owner', { kind: 'withdrawal', amount: 10_000, drawer: w.bank, on: ago(2) });
+    const { id } = await w.money('owner').run('recordBookEntry', {
+      entry: { kind: 'loan_received', name: 'KUR', amount: 90_000, source: w.bank, on: ago(5) },
+    });
+    return w.money('owner').run('recordBookEntry', {
+      entry: {
+        kind: 'loan_paid',
+        loanId: id,
+        amount: 10_000,
+        interest: 0,
+        source: w.bank,
+        on: ago(6),
+      },
+    });
+  },
+  'a line of the bank’s file recorded, on the bank’s word': (w) =>
+    move(w, 'owner', { kind: 'expense', amount: 15_000, drawer: w.bank, bankLine: 'BIAYA ADM' }),
+  'a line of the bank’s file does not stand in for a receipt from the drawer': (w) =>
+    move(w, 'owner', { kind: 'expense', amount: 15_000, bankLine: 'BIAYA ADM' }),
+  'rent paid from the drawer for months to come': (w) =>
+    move(w, 'owner', {
+      kind: 'expense',
+      amount: 12_000,
+      receipt: w.receipt(),
+      months: { from: addMonths(storeMonth(w.now()), 1), count: 12 },
+    }),
+  'months too far from the payment': (w) =>
+    move(w, 'owner', {
+      kind: 'expense',
+      amount: 12_000,
+      receipt: w.receipt(),
+      months: { from: addMonths(storeMonth(w.now()), 13), count: 3 },
+    }),
+  'a drawer move entered late': (w) =>
+    move(w, 'owner', { kind: 'float', amount: 10_000, on: storeDayOf(w.now() - 86_400_000) }),
+  'a record from tomorrow': (w) =>
+    move(w, 'owner', { kind: 'float', amount: 10_000, drawer: w.bank, on: '2099-01-01' }),
+  'the owner takes money from the bank, and puts money in': async (w) => {
+    await move(w, 'owner', { kind: 'float', amount: 50_000, drawer: w.bank });
+    await move(w, 'owner', { kind: 'withdrawal', amount: 90_000_000, drawer: w.bank });
+  },
+  'a cashier takes money from the bank': (w) =>
+    move(w, 'counter', { kind: 'withdrawal', amount: 10_000, drawer: w.bank }),
   'book void twice': async (w) => {
     const { id } = await w.money('owner').run('recordBookEntry', {
       entry: { kind: 'loan_received', name: 'KUR', amount: 1_000_000, source: w.bank },

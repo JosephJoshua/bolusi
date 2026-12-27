@@ -5,11 +5,11 @@
  * with the PC (customer-page.tsx).
  */
 import { openLink } from '../../screen-kit/screens/open-link.js';
+import { CallPhone } from '../../repair/screens/call-phone.js';
 import { HistoryRow } from '../../screen-kit/screens/history-row.js';
 import {
   formatDayInText,
   formatMoney,
-  formatPhone,
   joinFactsWhole,
   keepNumbersWhole,
   t,
@@ -19,6 +19,7 @@ import {
   Amount,
   AmountRow,
   Button,
+  ButtonRow,
   AppShell,
   ConfirmSheet,
   Fact,
@@ -40,8 +41,14 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
+import { ComingBookings } from '../../repair/screens/ComingBookings.js';
 import { PastRepairs } from '../../repair/screens/PastRepairs.js';
-import { useDoneNote, type PlaceStep } from '../../screen-kit/index.js';
+import {
+  useDoneNote,
+  usePlaceOpen,
+  type PlaceOpen,
+  type PlaceStep,
+} from '../../screen-kit/index.js';
 import { ListSearchBar, useRowsShown } from '../../screen-kit/screens/list-tools.js';
 import { RecordRow } from '../../screen-kit/screens/record-row.js';
 import {
@@ -66,8 +73,11 @@ import {
   categoryLabel,
   customerRowDetails,
   joinedFacts,
+  buyerOf,
   customerSaleLine,
   customerSearch,
+  foundOutside,
+  useCustomerQuotes,
   customerSheet,
   customersShown,
   BON_MODES,
@@ -84,6 +94,7 @@ import {
   type CustomerColumn,
   type CustomersShown,
 } from '../customer-page.js';
+import { quoteRowDetail } from '../quote-list.js';
 import type { CustomerListRow, CustomerRow } from '../customers.js';
 import {
   bonOver,
@@ -92,9 +103,13 @@ import {
   takesPayments,
   useCustomerBill,
   useCustomerMoneyRuntime,
+  owedBackLine,
+  useCustomerBalances,
   useCustomerOwed,
   type CustomerDebt,
 } from '../customer-owed.js';
+import { tm } from '../../money/i18n.js';
+import type { KasOpenTarget } from '../../money/kas.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
 import { DepositBackStep, DepositTakeStep } from './CustomerDeposit.js';
@@ -102,8 +117,11 @@ import { KtpFact, KtpStep, KtpViewStep } from './CustomerKtp.js';
 import { reachable } from '../../repair/contact.js';
 import { depositAccess } from '../customer-deposit.js';
 import { sendByWhatsApp } from './ReceiptActions.js';
+import { useCanAddCustomer, useNewCustomer } from '../sale.js';
+import { NewCustomerFields } from './NewCustomerFields.js';
+import { SameNumber } from './SameNumber.js';
 import type { ExchangeStart } from '../sale-exchange.js';
-import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
+import { overSale, SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import type { FollowUpRow } from '../../repair/follow-ups.js';
 import { useFollowUps, type FollowUpsView } from '../../repair/follow-ups-view.js';
@@ -135,17 +153,26 @@ export interface CustomersSurfaceProps {
     | { readonly nonce: number; readonly customerId: string; readonly onBack: () => void }
     | null
     | undefined;
+  /** A list another place asks for: those who have not paid, from "Tagih bon pelanggan". */
+  readonly openList?: PlaceOpen<CustomersShown> | null | undefined;
   /** Published while a customer or one of its steps is open; null on the list. */
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
   /** Starts a sale to the customer at Jual; absent where this device does not sell. */
   readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Takes in a phone of theirs; absent where this person takes none in. */
+  readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Opens a quote of theirs in Pesanan; absent where this person sees none. */
+  readonly onOpenQuote?: ((quoteId: string) => void) | undefined;
   /** "Tukar barang" on one of their sales; absent where this device does not sell. */
   readonly onExchange?: ((start: ExchangeStart) => void) | undefined;
+  /** Opens Kas, on giving back money or on its board; absent where this person has no Kas here. */
+  readonly onOpenKas?: ((target: KasOpenTarget | null) => void) | undefined;
   readonly testID?: string | undefined;
 }
 
 type Shown =
   | { readonly kind: 'list' }
+  | { readonly kind: 'new'; readonly searched: string }
   | { readonly kind: 'pay'; readonly id: string }
   | { readonly kind: 'depositTake'; readonly id: string }
   | { readonly kind: 'depositBack'; readonly id: string }
@@ -153,7 +180,8 @@ type Shown =
   | { readonly kind: 'category'; readonly id: string }
   | { readonly kind: 'bon'; readonly id: string }
   | { readonly kind: 'edit'; readonly id: string }
-  | { readonly kind: 'join'; readonly id: string }
+  /** `find`: what the search opens on, a number typed that another record already has. */
+  | { readonly kind: 'join'; readonly id: string; readonly find?: string }
   | { readonly kind: 'ktp'; readonly id: string }
   | { readonly kind: 'ktpView'; readonly id: string }
   | {
@@ -175,12 +203,19 @@ export function CustomersSurface({
   receiptPrinter = null,
   documentPrinter = null,
   open = null,
+  openList = null,
   onRegisterStep,
   onSell,
+  onNewServisan,
+  onOpenQuote,
   onExchange,
+  onOpenKas,
   testID = 'sales.customers',
 }: CustomersSurfaceProps): React.JSX.Element {
   const [shown, setShown] = useState<Shown>({ kind: 'list' });
+  // How the list was left, still there back from a customer.
+  const [which, setWhich] = useState<CustomersShown>('all');
+  const [text, setText] = useState('');
   // Where back from the customer's page goes when another section opened it.
   const [returnTo, setReturnTo] = useState<(() => void) | null>(null);
   const [openedNonce, setOpenedNonce] = useState<number | null>(null);
@@ -188,7 +223,14 @@ export function CustomersSurface({
     setOpenedNonce(open.nonce);
     setShown({ kind: 'customer', id: open.customerId });
     setReturnTo(() => open.onBack);
+    setText('');
   }
+  usePlaceOpen(openList, (list) => {
+    setWhich(list);
+    setText('');
+    setShown({ kind: 'list' });
+    setReturnTo(null);
+  });
   const leavePage = useCallback((): void => {
     setShown({ kind: 'list' });
     if (returnTo !== null) {
@@ -206,7 +248,7 @@ export function CustomersSurface({
     }
     onRegisterStep?.({
       back: () =>
-        shown.kind === 'customer'
+        shown.kind === 'customer' || shown.kind === 'new'
           ? leavePage()
           : setShown(
               shown.kind === 'sale' && shown.over !== null
@@ -226,8 +268,23 @@ export function CustomersSurface({
           place={place}
           categories={categoryRows}
           now={now}
+          which={which}
+          onWhich={setWhich}
+          text={text}
+          onText={setText}
           onOpen={(id) => setShown({ kind: 'customer', id })}
+          onNew={(searched) => setShown({ kind: 'new', searched })}
           testID={testID}
+        />
+      );
+    case 'new':
+      return (
+        <NewStep
+          chrome={chrome}
+          searched={shown.searched}
+          onBack={() => setShown({ kind: 'list' })}
+          onDone={(id) => setShown({ kind: 'customer', id })}
+          testID={`${testID}.new`}
         />
       );
     case 'customer':
@@ -246,6 +303,9 @@ export function CustomersSurface({
           onDepositTake={() => setShown({ kind: 'depositTake', id: shown.id })}
           onDepositBack={() => setShown({ kind: 'depositBack', id: shown.id })}
           onSell={onSell}
+          onNewServisan={onNewServisan}
+          onOpenQuote={onOpenQuote}
+          onOpenKas={onOpenKas}
           onOpenTicket={onOpenTicket}
           onOpenSale={(saleId) => setShown({ kind: 'sale', id: shown.id, saleId, over: null })}
           now={now}
@@ -261,7 +321,9 @@ export function CustomersSurface({
           documents={documentPrinter}
           now={now}
           over={shown.over}
-          onOver={(over) => setShown({ ...shown, over })}
+          onOver={(over) =>
+            setShown((now) => (now.kind === 'sale' ? overSale(now, shown.saleId, over)! : now))
+          }
           onBack={() => setShown({ kind: 'customer', id: shown.id })}
           onExchange={onExchange}
           onOpenSale={(saleId) => setShown({ ...shown, saleId, over: null })}
@@ -272,6 +334,7 @@ export function CustomersSurface({
       return (
         <PayStep
           chrome={chrome}
+          printer={receiptPrinter}
           customerId={shown.id}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.pay`}
@@ -281,6 +344,7 @@ export function CustomersSurface({
       return (
         <DepositTakeStep
           chrome={chrome}
+          printer={receiptPrinter}
           customerId={shown.id}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.depositTake`}
@@ -290,6 +354,7 @@ export function CustomersSurface({
       return (
         <DepositBackStep
           chrome={chrome}
+          printer={receiptPrinter}
           customerId={shown.id}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.depositBack`}
@@ -318,6 +383,7 @@ export function CustomersSurface({
         <EditStep
           chrome={chrome}
           customerId={shown.id}
+          onJoin={(find) => setShown({ kind: 'join', id: shown.id, find })}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.edit`}
         />
@@ -328,6 +394,7 @@ export function CustomersSurface({
           chrome={chrome}
           customerId={shown.id}
           categories={categoryRows}
+          find={shown.find}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.join`}
         />
@@ -352,22 +419,32 @@ function CustomerList({
   place,
   categories,
   now,
+  which,
+  onWhich: setWhich,
+  text,
+  onText: setText,
   onOpen,
+  onNew,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly place: PlaceHeader;
+  readonly which: CustomersShown;
+  readonly onWhich: (which: CustomersShown) => void;
+  readonly text: string;
+  readonly onText: (text: string) => void;
   readonly categories: readonly PriceCategoryRow[];
   readonly now: () => number;
   readonly onOpen: (customerId: string) => void;
+  /** "Tambah pelanggan", from what was searched for. */
+  readonly onNew: (searched: string) => void;
   readonly testID: string;
 }): React.JSX.Element {
+  const canAdd = useCanAddCustomer();
   const followUps = useFollowUps(now);
   const dueRows = followUps.query.status === 'ready' ? followUps.query.data : NO_FOLLOW_UPS;
   const synonyms = useShopSynonyms();
   const [retry, setRetry] = useState(0);
-  const [text, setText] = useState('');
-  const [which, setWhich] = useState<CustomersShown>('all');
   const query = useCustomers(retry);
   const { limit, more } = useRowsShown(text);
   const how = useMemo(() => customerSearch(), []);
@@ -403,6 +480,29 @@ function CustomerList({
           ),
         );
 
+  // Searched inside a narrowed list that has no match, while other customers do match.
+  const outside = useMemo(
+    () => foundOutside(everyone, which, text, synonyms),
+    [everyone, which, text, synonyms],
+  );
+  const searchAll = useMemo(
+    () =>
+      outside === null
+        ? null
+        : {
+            title: outside,
+            createLabel: tsales('sales.customerList.searchAll'),
+            onCreate: () => setWhich('all'),
+            ctaVariant: 'secondary' as const,
+            testID: `${testID}.outside`,
+          },
+    [outside, setWhich, testID],
+  );
+  const due = useMemo(
+    () => followUpsMatching(dueRows, everyone, text, synonyms),
+    [dueRows, everyone, text, synonyms],
+  );
+
   const listState = useMemo((): ListState<CustomerListRow> => {
     switch (query.status) {
       case 'loading':
@@ -431,13 +531,14 @@ function CustomerList({
       case 'ready':
         if (query.data.length === 0)
           return { kind: 'empty', empty: { title: tsales('sales.customerList.empty') } };
+        if (shown?.total === 0 && searchAll !== null) return { kind: 'empty', empty: searchAll };
         if (all !== null && all.length === 0)
           return { kind: 'empty', empty: { title: tsales(CUSTOMERS_SHOWN_NONE[which]) } };
         if (shown !== null && shown.rows.length === 0)
           return { kind: 'empty', empty: { title: t('core.status.noMatches') } };
         return { kind: 'ready', items: shown?.rows ?? [] };
     }
-  }, [query, all, shown, which, place.onOpenSyncStatus]);
+  }, [query, all, shown, which, searchAll, place.onOpenSyncStatus]);
 
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
@@ -455,7 +556,22 @@ function CustomerList({
   );
 
   return (
-    <AppShell title={place.title} syncChip={chrome.syncChip} avatar={chrome.avatar} testID={testID}>
+    <AppShell
+      title={place.title}
+      syncChip={chrome.syncChip}
+      avatar={chrome.avatar}
+      bottomAction={
+        canAdd ? (
+          <Button
+            label={tsales('sales.customers.add')}
+            onPress={() => onNew(text)}
+            fill
+            testID={`${testID}.add`}
+          />
+        ) : undefined
+      }
+      testID={testID}
+    >
       {place.sections}
       <ListSearchBar
         value={text}
@@ -487,7 +603,8 @@ function CustomerList({
       {which === 'followUp' ? (
         <FollowUpList
           view={followUps}
-          text={text}
+          matching={due}
+          searchAll={searchAll}
           onOpen={open}
           onOpenSyncStatus={place.onOpenSyncStatus}
           testID={`${testID}.followUps`}
@@ -507,18 +624,21 @@ function CustomerList({
 }
 
 /**
- * The customers due a follow-up today, each with the message a tap away; searched by name or number
- * like the customers. Sending it takes the row off the list.
+ * The customers due a follow-up today, each with the message a tap away; `matching` the search over
+ * the customers. Sending it takes the row off the list.
  */
 function FollowUpList({
   view,
-  text,
+  matching,
+  searchAll,
   onOpen,
   onOpenSyncStatus,
   testID,
 }: {
   readonly view: FollowUpsView;
-  readonly text: string;
+  readonly matching: readonly FollowUpRow[];
+  /** Said when only customers outside this list match; null when none do. */
+  readonly searchAll: Extract<ListState<FollowUpRow>, { kind: 'empty' }>['empty'] | null;
   readonly onOpen: (customerId: string) => void;
   readonly onOpenSyncStatus: () => void;
   readonly testID: string;
@@ -551,15 +671,20 @@ function FollowUpList({
           },
         };
       case 'ready': {
-        if (query.data.length === 0)
-          return { kind: 'empty', empty: { title: tsales('sales.customerList.noneFollowUp') } };
-        const rows = followUpsMatching(query.data, text);
-        return rows.length === 0
-          ? { kind: 'empty', empty: { title: t('core.status.noMatches') } }
-          : { kind: 'ready', items: rows };
+        if (matching.length > 0) return { kind: 'ready', items: matching };
+        if (searchAll !== null) return { kind: 'empty', empty: searchAll };
+        return {
+          kind: 'empty',
+          empty: {
+            title:
+              query.data.length === 0
+                ? tsales('sales.customerList.noneFollowUp')
+                : t('core.status.noMatches'),
+          },
+        };
       }
     }
-  }, [query, text, onOpenSyncStatus, view.retry]);
+  }, [query, matching, searchAll, onOpenSyncStatus, view.retry]);
   const send = (row: FollowUpRow): void => {
     setFailed(false);
     void view
@@ -674,6 +799,9 @@ function CustomerPage({
   onDepositTake,
   onDepositBack,
   onSell,
+  onNewServisan,
+  onOpenQuote,
+  onOpenKas,
   onOpenTicket,
   onOpenSale,
   now,
@@ -692,6 +820,11 @@ function CustomerPage({
   readonly onDepositTake: () => void;
   readonly onDepositBack: () => void;
   readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Takes in a phone of theirs; absent where this person takes none in. */
+  readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Opens a quote of theirs in Pesanan; absent where this person sees none. */
+  readonly onOpenQuote?: ((quoteId: string) => void) | undefined;
+  readonly onOpenKas?: ((target: KasOpenTarget | null) => void) | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale: (saleId: string) => void;
   readonly now: () => number;
@@ -704,9 +837,12 @@ function CustomerPage({
   const found = customer.status === 'ready' ? customer.data : null;
   const title = found !== null ? found.name : tsales('sales.customerList.title');
   // What they owe is read once here: the page lists it, and taking the money is its one primary.
-  const owed = useCustomerOwed(customerId, found?.name ?? '');
-  const owedRows = owed.status === 'ready' ? owed.data : NO_OWED;
+  const balances = useCustomerBalances(customerId, found?.name ?? '');
+  const owedRows = balances.status === 'ready' ? balances.data.owed : NO_OWED;
+  const owedBack = balances.status === 'ready' ? balances.data.owedBack : NO_OWED;
   const canTake = takesPayments(useRepairRuntime().hasPermission);
+  const owing = canTake && owedRows.length > 0;
+  const sell = found === null || onSell === undefined ? undefined : () => onSell(buyerOf(found));
   const link = useOrderLinkForm(found);
   const [linkAsk, setLinkAsk] = useState<'replace' | 'off' | null>(null);
   const joining = useJoinCustomers();
@@ -718,6 +854,7 @@ function CustomerPage({
       chrome={chrome}
       account
       title={title}
+      dirty={false}
       onBack={onBack}
       overlay={
         parting !== null ? (
@@ -761,24 +898,21 @@ function CustomerPage({
       }
       // Money they owe is taken first; otherwise the likeliest next step is selling to them.
       primaryLabel={
-        canTake && owedRows.length > 0
+        owing
           ? tsales('sales.customerList.pay')
-          : found !== null && onSell !== undefined
-            ? tsales('sales.customerList.sell')
-            : undefined
+          : sell === undefined
+            ? undefined
+            : tsales('sales.customerList.sell')
       }
-      onPrimary={
-        canTake && owedRows.length > 0
-          ? onPay
-          : found !== null && onSell !== undefined
-            ? () =>
-                onSell({
-                  id: found.id,
-                  name: found.name,
-                  phone: found.phone,
-                  categoryId: found.categoryId,
-                })
-            : undefined
+      onPrimary={owing ? onPay : sell}
+      secondary={
+        owing && sell !== undefined
+          ? {
+              label: tsales('sales.customerList.sell'),
+              onPress: sell,
+              testID: `${testID}.sell`,
+            }
+          : undefined
       }
       busy={link.runner.busy || joining.runner.busy}
       errorCode={link.runner.errorCode ?? joining.runner.errorCode}
@@ -809,7 +943,11 @@ function CustomerPage({
               onJoin={joining.canJoin ? onJoin : undefined}
               onSeparate={setParting}
               onKtp={onKtp}
+              onNewServisan={onNewServisan}
+              onOpenQuote={onOpenQuote}
               owedRows={owedRows}
+              owedBack={owedBack}
+              onOpenKas={onOpenKas}
               onDepositTake={onDepositTake}
               onDepositBack={onDepositBack}
               onOpenTicket={onOpenTicket}
@@ -837,7 +975,11 @@ function CustomerBody({
   onJoin,
   onSeparate,
   onKtp,
+  onNewServisan,
+  onOpenQuote,
   owedRows,
+  owedBack,
+  onOpenKas,
   onDepositTake,
   onDepositBack,
   onOpenTicket,
@@ -859,7 +1001,11 @@ function CustomerBody({
   readonly onJoin?: (() => void) | undefined;
   readonly onSeparate: (record: JoinedRecord) => void;
   readonly onKtp: (step: 'ktp' | 'ktpView') => void;
+  readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
+  readonly onOpenQuote?: ((quoteId: string) => void) | undefined;
   readonly owedRows: readonly CustomerDebt[];
+  readonly owedBack: readonly CustomerDebt[];
+  readonly onOpenKas?: ((target: KasOpenTarget | null) => void) | undefined;
   readonly onDepositTake: () => void;
   readonly onDepositBack: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
@@ -870,7 +1016,9 @@ function CustomerBody({
   readonly testID: string;
 }): React.JSX.Element {
   const sales = useCustomerSales(row.id);
-  const deposits = depositAccess(useRepairRuntime().hasPermission);
+  const quotes = useCustomerQuotes(row, clock);
+  const { hasPermission } = useRepairRuntime();
+  const deposits = depositAccess(hasPermission);
   // Money is left only by someone the store can reach.
   const canReach = reachable([row, ...row.joined]);
   const bill = useCustomerBill(row, owedRows);
@@ -883,6 +1031,16 @@ function CustomerBody({
     );
   };
   const now = clock();
+  const bothDeposits = deposits.take && deposits.giveBack && row.deposit > 0;
+  const takeDeposit = (
+    <TextButton
+      label={tsales(row.deposit > 0 ? 'sales.deposit.addShort' : 'sales.deposit.takeShort')}
+      accessibilityLabel={tsales(row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take')}
+      onPress={onDepositTake}
+      edge={bothDeposits ? 'start' : undefined}
+      testID={`${testID}.deposit.take`}
+    />
+  );
   const change = (onPress: () => void, id: string) => (
     <TextButton
       label={tsales('sales.customerList.change')}
@@ -907,97 +1065,34 @@ function CustomerBody({
             )
           }
         >
-          <Text style={styles.phone} testID={`${testID}.phone`}>
-            {row.phone === null ? tsales('sales.customerList.noPhone') : formatPhone(row.phone)}
-          </Text>
+          {row.phone === null ? (
+            <Text style={styles.phone} testID={`${testID}.phone`}>
+              {tsales('sales.customerList.noPhone')}
+            </Text>
+          ) : (
+            <CallPhone phone={row.phone} testID={`${testID}.phone`} />
+          )}
         </InlineAction>
+        {row.phone === null && onEdit === undefined && deposits.take ? (
+          <Text style={styles.since} testID={`${testID}.noPhoneAsk`}>
+            {tsales('sales.customerList.noPhoneAsk')}
+          </Text>
+        ) : null}
         <Text style={styles.since}>
           {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
         </Text>
       </View>
-      <FactGrid>
-        {row.joined.map((record) => (
-          <Fact
-            key={record.id}
-            label={tsales('sales.join.alsoAs')}
-            value={joinedLine(record)}
-            action={
-              onJoin === undefined ? undefined : (
-                <TextButton
-                  label={tsales('sales.join.separate')}
-                  accessibilityLabel={tsales('sales.join.separateTitle', { name: record.name })}
-                  onPress={() => onSeparate(record)}
-                  testID={`${testID}.joined.${record.id}.separate`}
-                />
-              )
-            }
-            wide
-            testID={`${testID}.joined.${record.id}`}
+      {onNewServisan === undefined ? null : (
+        <ButtonRow testID={`${testID}.next`}>
+          <Button
+            label={tn('repair.action.newIntake')}
+            variant="secondary"
+            size="compact"
+            onPress={() => onNewServisan(buyerOf(row))}
+            testID={`${testID}.newServisan`}
           />
-        ))}
-        <Fact
-          label={tsales('sales.customerList.category')}
-          value={categoryLabel(categories, row.categoryId) ?? categoryNameOf(categories, row)}
-          action={canSetCategory ? change(onCategory, 'category') : undefined}
-          wide
-          testID={`${testID}.category`}
-        />
-        <Fact
-          label={tsales('sales.customerList.bon')}
-          value={bonLimitText(row)}
-          action={canSetBon ? change(onBon, 'bon') : undefined}
-          wide
-          testID={`${testID}.bon`}
-        >
-          {/* Under the limit it is over, not far below at the debts. */}
-          {bonOver(row) === null ? null : (
-            <Text style={styles.warning} testID={`${testID}.owes`}>
-              {bonOver(row)}
-            </Text>
-          )}
-        </Fact>
-        {canReach && (row.deposit > 0 || deposits.take) ? (
-          <Fact
-            label={tsales('sales.deposit.label')}
-            value={row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')}
-            // Taking more sits beside the label, as "Ubah" does; giving it back goes under the amount.
-            action={
-              deposits.take ? (
-                <TextButton
-                  label={tsales(
-                    row.deposit > 0 ? 'sales.deposit.addShort' : 'sales.deposit.takeShort',
-                  )}
-                  accessibilityLabel={tsales(
-                    row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take',
-                  )}
-                  onPress={onDepositTake}
-                  testID={`${testID}.deposit.take`}
-                />
-              ) : undefined
-            }
-            wide
-            testID={`${testID}.deposit`}
-          >
-            {row.deposit > 0 && deposits.giveBack ? (
-              <View style={styles.depositActions}>
-                <TextButton
-                  label={tsales('sales.deposit.giveBack')}
-                  onPress={onDepositBack}
-                  edge="start"
-                  testID={`${testID}.deposit.back`}
-                />
-              </View>
-            ) : null}
-          </Fact>
-        ) : null}
-        <KtpFact
-          row={row}
-          onRead={() => onKtp('ktp')}
-          onSee={() => onKtp('ktpView')}
-          testID={`${testID}.ktp`}
-        />
-        <OrderLinkFact link={link} onAsk={onLinkAsk} testID={`${testID}.link`} />
-      </FactGrid>
+        </ButtonRow>
+      )}
       {owedRows.length === 0 ? null : (
         <Section
           title={tsales('sales.customerList.owed')}
@@ -1013,6 +1108,11 @@ function CustomerBody({
           }
           testID={`${testID}.owed`}
         >
+          {bonOver(row) === null ? null : (
+            <Text style={styles.warning} testID={`${testID}.owes`}>
+              {bonOver(row)}
+            </Text>
+          )}
           <Rows>
             {owedRows.length > 1 ? (
               <AmountRow
@@ -1052,6 +1152,76 @@ function CustomerBody({
           ) : null}
         </Section>
       )}
+      {owedBack.length === 0 ? null : (
+        <Section title={tm('money.kas.owedBack')} testID={`${testID}.owedBack`}>
+          <Rows>
+            {owedBack.map((credit) => {
+              const line = owedBackLine(credit, hasPermission);
+              return (
+                <AmountRow
+                  key={line.id}
+                  label={line.label}
+                  detail={line.note === null ? line.detail : undefined}
+                  flag={line.note === null ? null : { text: line.note, tone: 'warning' }}
+                  detailWide
+                  value={line.amount}
+                  onPress={onOpenKas === undefined ? undefined : () => onOpenKas(line.inKas)}
+                  testID={`${testID}.owedBack.row.${line.id}`}
+                />
+              );
+            })}
+          </Rows>
+        </Section>
+      )}
+      {quotes.length === 0 || onOpenQuote === undefined ? null : (
+        <Section
+          title={tsales('sales.quotes.title')}
+          count={quotes.length}
+          testID={`${testID}.quotes`}
+        >
+          <Rows>
+            {quotes.map((quote) => (
+              <AmountRow
+                key={quote.id}
+                label={quote.quoteNumber}
+                detail={quoteRowDetail(quote)}
+                detailWide
+                value={quote.total}
+                onPress={() => onOpenQuote(quote.id)}
+                testID={`${testID}.quotes.row.${quote.id}`}
+              />
+            ))}
+          </Rows>
+        </Section>
+      )}
+      {canReach && (row.deposit > 0 || deposits.take) ? (
+        <FactGrid>
+          <Fact
+            label={tsales('sales.deposit.label')}
+            value={row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')}
+            // Taking one sits beside the label, as "Ubah" does; with giving back, both stand together
+            // under the amount.
+            action={deposits.take && !bothDeposits ? takeDeposit : undefined}
+            wide
+            testID={`${testID}.deposit`}
+          >
+            {row.deposit > 0 && deposits.giveBack ? (
+              <View style={styles.depositActions}>
+                {deposits.take ? takeDeposit : null}
+                {deposits.giveBack ? (
+                  <TextButton
+                    label={tsales('sales.deposit.giveBack')}
+                    onPress={onDepositBack}
+                    edge={deposits.take ? undefined : 'start'}
+                    testID={`${testID}.deposit.back`}
+                  />
+                ) : null}
+              </View>
+            ) : null}
+          </Fact>
+        </FactGrid>
+      ) : null}
+      <ComingBookings records={[row, ...row.joined]} now={clock} testID={`${testID}.bookings`} />
       <PastRepairs
         customerId={row.id}
         ticketId=""
@@ -1074,6 +1244,8 @@ function CustomerBody({
                   label={line.label}
                   detail={line.detail}
                   detailWide
+                  flag={line.flag}
+                  note={line.now}
                   value={line.amount}
                   onPress={() => onOpenSale(line.id)}
                   testID={`${testID}.sales.row.${line.id}`}
@@ -1083,6 +1255,50 @@ function CustomerBody({
           </Rows>
         </Section>
       ) : null}
+      <Section title={tsales('sales.customerList.settings')} testID={`${testID}.settings`}>
+        <FactGrid>
+          {row.joined.map((record) => (
+            <Fact
+              key={record.id}
+              label={tsales('sales.join.alsoAs')}
+              value={joinedLine(record)}
+              action={
+                onJoin === undefined ? undefined : (
+                  <TextButton
+                    label={tsales('sales.join.separate')}
+                    accessibilityLabel={tsales('sales.join.separateTitle', { name: record.name })}
+                    onPress={() => onSeparate(record)}
+                    testID={`${testID}.joined.${record.id}.separate`}
+                  />
+                )
+              }
+              wide
+              testID={`${testID}.joined.${record.id}`}
+            />
+          ))}
+          <Fact
+            label={tsales('sales.customerList.category')}
+            value={categoryLabel(categories, row.categoryId) ?? categoryNameOf(categories, row)}
+            action={canSetCategory ? change(onCategory, 'category') : undefined}
+            wide
+            testID={`${testID}.category`}
+          />
+          <Fact
+            label={tsales('sales.customerList.bon')}
+            value={bonLimitText(row)}
+            action={canSetBon ? change(onBon, 'bon') : undefined}
+            wide
+            testID={`${testID}.bon`}
+          />
+          <KtpFact
+            row={row}
+            onRead={() => onKtp('ktp')}
+            onSee={() => onKtp('ktpView')}
+            testID={`${testID}.ktp`}
+          />
+          <OrderLinkFact link={link} onAsk={onLinkAsk} testID={`${testID}.link`} />
+        </FactGrid>
+      </Section>
       <HistoryRow record={{ id: row.id, name: row.name }} testID={`${testID}.history`} />
       {onJoin === undefined ? null : (
         <View style={styles.clear}>
@@ -1176,11 +1392,13 @@ function OrderLinkFact({
 function PayStep({
   chrome,
   customerId,
+  printer,
   onDone,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly customerId: string;
+  readonly printer: ReceiptPrinter | null;
   readonly onDone: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -1193,6 +1411,8 @@ function PayStep({
       chrome={chrome}
       owed={name === '' ? { status: 'loading' } : owed}
       money={money}
+      customerId={customerId}
+      printer={printer}
       onDone={onDone}
       testID={testID}
     />
@@ -1210,18 +1430,20 @@ function JoinStep({
   chrome,
   customerId,
   categories,
+  find,
   onDone,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly customerId: string;
   readonly categories: readonly PriceCategoryRow[];
+  readonly find: string | undefined;
   readonly onDone: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const customer = useCustomer(customerId);
   const row = customer.status === 'ready' ? customer.data : null;
-  const picker = useJoinPicker(row ?? { id: customerId, name: '', phone: null });
+  const picker = useJoinPicker(row ?? { id: customerId, name: '', phone: null }, find);
   const joining = useJoinCustomers();
   const { say } = useDoneNote();
   const [other, setOther] = useState<CustomerListRow | null>(null);
@@ -1230,6 +1452,7 @@ function JoinStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.join.action')}
+      dirty={false}
       onBack={onDone}
       busy={joining.runner.busy}
       errorCode={joining.runner.errorCode}
@@ -1303,21 +1526,69 @@ function JoinStep({
 }
 
 /** Fixing their name or number. */
+/** "Tambah pelanggan": the till's own form, opening the customer's page once saved. */
+function NewStep({
+  chrome,
+  searched,
+  onBack,
+  onDone,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly searched: string;
+  readonly onBack: () => void;
+  readonly onDone: (customerId: string) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const { say } = useDoneNote();
+  const form = useNewCustomer(
+    (customer) => onDone(customer.id),
+    () => say(tsales('sales.customers.added')),
+    searched,
+  );
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.customers.newTitle')}
+      dirty={form.dirty}
+      onBack={onBack}
+      primaryLabel={tsales('sales.customerList.save')}
+      onPrimary={form.save}
+      primaryDisabled={!form.ready}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      <NewCustomerFields
+        form={form}
+        holderAction={(name) => tsales('sales.customers.openHolder', { name })}
+        testID={testID}
+      />
+    </FlowScreen>
+  );
+}
+
 function EditStep({
   chrome,
   customerId,
+  onJoin,
   onDone,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly customerId: string;
+  /** "Gabungkan" with whoever has the number typed, found by it. */
+  readonly onJoin: (find: string) => void;
   readonly onDone: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const customer = useCustomer(customerId);
   const form = useCustomerEditForm();
+  const { canJoin } = useJoinCustomers();
   const { say } = useDoneNote();
   const row = customer.status === 'ready' ? customer.data : null;
+  const [joinAsked, setJoinAsked] = useState(false);
   const started = useRef(false);
   useEffect(() => {
     if (row !== null && !started.current) {
@@ -1329,7 +1600,23 @@ function EditStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.customerList.editTitle')}
+      dirty={form.changed}
       onBack={onDone}
+      overlay={
+        // Joining leaves this form, and what was typed with it.
+        joinAsked ? (
+          <ConfirmSheet
+            title={tsales('sales.join.leaveTitle')}
+            message={tsales('sales.join.leaveHint')}
+            confirmLabel={tsales('sales.join.leaveConfirm')}
+            tone="primary"
+            onConfirm={() => onJoin(form.phone.trim())}
+            cancelLabel={tsales('sales.customerList.discard.keep')}
+            onCancel={() => setJoinAsked(false)}
+            testID={`${testID}.join.confirm`}
+          />
+        ) : undefined
+      }
       primaryLabel={tsales('sales.customerList.save')}
       primaryDisabled={!form.ready}
       onPrimary={() => {
@@ -1362,6 +1649,14 @@ function EditStep({
           errorMessage={form.phoneProblem ?? undefined}
           testID={`${testID}.phone`}
         />
+        {form.holders.length === 0 ? null : (
+          <SameNumber
+            name={form.holders.map((one) => one.name).join(', ')}
+            action={tsales('sales.join.confirm')}
+            onAct={canJoin ? () => setJoinAsked(true) : undefined}
+            testID={`${testID}.sameNumber`}
+          />
+        )}
       </View>
     </FlowScreen>
   );
@@ -1403,6 +1698,7 @@ function TermsStep({
       <FlowScreen
         chrome={chrome}
         title={tsales('sales.customerList.chooseCategory')}
+        dirty={false}
         onBack={onDone}
         busy={form.runner.busy}
         errorCode={form.runner.errorCode}
@@ -1438,6 +1734,7 @@ function TermsStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.customerList.bonTitle')}
+      dirty={form.bonDirty}
       onBack={onDone}
       primaryLabel={tsales('sales.customerList.save')}
       onPrimary={() => form.saveBon(done(tsales('sales.customerList.bonSaved')))}

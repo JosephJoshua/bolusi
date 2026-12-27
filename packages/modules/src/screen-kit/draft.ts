@@ -1,4 +1,6 @@
 // Work Tanya AI filled in, as every kind's card shares it.
+import { t } from '@bolusi/i18n';
+
 /** A line of the card: plain words, or ones that stand back or want a look. */
 export type DraftLine = string | { readonly said: string; readonly tone: 'muted' | 'warning' };
 
@@ -12,6 +14,13 @@ export interface DraftStanding {
   readonly elsewhere?: boolean | undefined;
   /** The answers whose drafts this one corrects: one of them already saved is cancelled first. */
   readonly replaces?: readonly string[] | undefined;
-  /** A later answer corrected this one: only that one is saved. */
-  readonly corrected?: boolean | undefined;
+  /** Why it is no longer to be saved; absent while it is. */
+  readonly corrected?: DraftEnd | undefined;
 }
+
+/** A later answer corrected it, so only that one is saved, or the person no longer wants it. */
+export type DraftEnd = 'corrected' | 'dropped';
+
+/** What a card no longer to be saved says; `corrected` is the kind's own words for the first. */
+export const draftEndSaid = (end: DraftEnd, corrected: string): string =>
+  end === 'dropped' ? t('auth.assistant.dropped') : corrected;

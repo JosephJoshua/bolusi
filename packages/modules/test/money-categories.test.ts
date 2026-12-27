@@ -97,7 +97,13 @@ describe('the category lists', () => {
   test('a list never drops a category, nor names two the same, nor leaves one unnamed', () => {
     const before = BUILT_IN_CATEGORY_LISTS.expense;
     expect(categoryListProblems('expense', before, before)).toEqual([]);
-    expect(categoryListProblems('expense', before.slice(1), before)).toEqual(['dropped']);
+    expect(categoryListProblems('expense', before.slice(1), before)).toEqual([]);
+    expect(categoryListProblems('expense', before.slice(2), before)).toEqual(['dropped']);
+    // "Sewa toko" is missing only from a list an older app saved; one somebody renamed is not.
+    const renamed = before.map((item) =>
+      item.id === 'rent' ? { ...item, name: 'Kontrak' } : item,
+    );
+    expect(categoryListProblems('expense', before.slice(1), renamed)).toEqual(['dropped']);
     const twice = [
       ...before,
       { id: 'a', name: 'Sewa', active: true },

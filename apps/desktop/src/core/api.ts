@@ -22,6 +22,8 @@ export interface SessionView {
   readonly pinRows: Readonly<Record<string, PinAttemptRow | null>>;
   readonly locked: boolean;
   readonly lockReason: LockReason | null;
+  /** Whose account the `removed` lock is about. */
+  readonly removedName: string | null;
   readonly workspace: UserWorkspace | null;
   /** Drafts that belong to this PC (an intake anyone here may carry on), null while locked. */
   readonly deviceDrafts: Readonly<Record<string, unknown>> | null;
@@ -62,7 +64,10 @@ export interface SessionView {
   readonly permissions: readonly string[];
   /** The same for each colleague, for pickers. */
   readonly colleaguePermissions: Readonly<Record<string, readonly string[]>>;
-  /** For each of those permissions, how far the person may use it (`ModulePort.limitOf`). */
+  /**
+   * How far the person may use each permission they hold (`ModulePort.limitOf`), one a store visit
+   * does not offer too: an approval there counts against it. Left out, they do not hold it.
+   */
   readonly limits: Readonly<Record<string, number | null>>;
 }
 
@@ -103,6 +108,7 @@ export interface RepairChange {
 /** What "Keluar" on a personal device came to. */
 export type SignOutOutcome = 'signedOut' | 'offline' | 'failed';
 
+export type { CoreMethod } from './host.js';
 export type { WebPushSubscription } from '../main/bridge.js';
 
 /**
@@ -153,8 +159,11 @@ export type HandoffOpened =
 
 /** What the core passes on from the paired phone, by the pairing's id. */
 export type HandoffEvent =
-  /** The phone opened the page; or the pairing ended (expired, or replaced elsewhere). */
-  | { readonly id: string; readonly type: 'paired' | 'expired' }
+  /**
+   * The phone opened the page; the pairing ended (expired, or replaced elsewhere); this PC lost its
+   * line to the server (`cut`), or has it `back`.
+   */
+  | { readonly id: string; readonly type: 'paired' | 'expired' | 'cut' | 'back' }
   | {
       readonly id: string;
       readonly type: 'photo';

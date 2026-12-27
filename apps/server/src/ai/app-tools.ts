@@ -2,7 +2,8 @@
 // up"): pay, attendance, requests to approve, stock movements, Kiriman, Stok opname, supplier orders
 // and returns. Each runs the screen's own query as the person (app-reads.ts), and its rows are
 // worded as that screen words them.
-import { formatNumber } from '@bolusi/i18n';
+import type { TenantDb } from '@bolusi/db-server';
+import { formatMoney, formatNumber } from '@bolusi/i18n';
 import { approvalsModule, inventoryModule, payModule, purchasingModule } from '@bolusi/modules';
 import {
   APPROVAL_PERMISSION,
@@ -20,20 +21,25 @@ import {
 } from '@bolusi/modules/inventory';
 import {
   attendanceDays,
+  clocksNow,
   isDayOff,
   clockTimes,
+  everExpected,
   formerStillListed,
+  inNight,
   lateTallies,
   lateText,
   leaveKindText,
   ownStatement,
   PAY_PERMISSION,
   tpay,
+  type ThrDue,
+  type ThrHoliday,
   type PayKey,
   type PersonDay,
 } from '@bolusi/modules/pay';
 import { orderChip, PURCHASING_PERMISSION, tp } from '@bolusi/modules/purchasing';
-import { REPAIR_PERMISSION, REPAIR_TICKET_ENTITY } from '@bolusi/modules/repair';
+import { REPAIR_PERMISSION, REPAIR_TICKET_ENTITY, wasClosed } from '@bolusi/modules/repair';
 import { SALES_SALE_ENTITY } from '@bolusi/modules/sales';
 import { storeDayOf, type ChatCardRef } from '@bolusi/schemas';
 import { z } from 'zod';
@@ -61,6 +67,7 @@ import {
   type EntryOf,
   type Figure,
 } from './entry-kit.js';
+import { whereaboutsAt } from '../identity/departures.js';
 import { searchItems } from './records.js';
 import {
   day,
@@ -124,6 +131,7 @@ const taxFigure = (amount: number): Figure =>
 const LEFT = 'Sudah tidak bekerja';
 const COMMISSION_OWED = 'Komisi belum dibayar';
 const TOTAL_PAID = 'Total dibayar';
+const BONUS = 'Bonus';
 
 /** A store's staff now, and those who left: a last pay or a kasbon may still be theirs. */
 interface StoreStaff {
@@ -131,27 +139,115 @@ interface StoreStaff {
   readonly former: readonly Staff[];
 }
 
+const holidayName = (holiday: ThrHoliday): string => tpay(`pay.thr.holiday.${holiday}`);
+
+/** A THR or bonus given and not taken back, as the pay tables keep it. */
+interface Extra {
+  readonly kind: string;
+  readonly amount: number;
+  /** Null for a bonus that goes with a month's pay. */
+  readonly account: string | null;
+  readonly note: string | null;
+  readonly holiday: string | null;
+  readonly holidayDay: string | null;
+  readonly createdAt: number;
+}
+
+/** "THR Natal 2026 Rp 3.000.000 sudah dibayar 5 Des", "Bonus: lembur Rp 100.000, ikut gaji". */
+function extraSaid(one: Extra, now: number): string {
+  const what =
+    one.kind === 'thr' && one.holiday !== null
+      ? tpay('pay.thr.given', {
+          holiday: holidayName(one.holiday as ThrHoliday),
+          year: (one.holidayDay ?? '').slice(0, 4),
+        })
+      : tpay('pay.bonus.given', { reason: one.note ?? '' });
+  const when =
+    one.account === null ? 'ikut gaji bulanan' : `sudah dibayar ${shortDay(one.createdAt, now)}`;
+  return `${what} ${formatMoney(one.amount)}, ${when}`;
+}
+
+/** A THR this close is one to pay; one further off is only the next. */
+const THR_NEAR_MS = 180 * 86_400_000;
+
+/** The next THR to pay: its amount under its holiday and year, and by when. */
+function thrToPay(
+  due: ThrDue | null,
+  set: boolean,
+  now: number,
+): { readonly figures: Figure[]; readonly facts: string[] } {
+  if (due === null) return { figures: [], facts: set ? [] : [tpay('pay.thr.unset')] };
+  const name = tpay('pay.thr.given', {
+    holiday: holidayName(due.holiday),
+    year: due.day.slice(0, 4),
+  });
+  const by = tpay(due.late ? 'pay.thr.late' : 'pay.thr.dueBy', {
+    date: shortDay(dayStart(due.deadline), now),
+  });
+  // Paid this year, the next one is a year off: nothing is waiting to be paid.
+  if (dayStart(due.deadline) - now > THR_NEAR_MS) {
+    return { figures: [], facts: [`Berikutnya ${name}: ${by}`] };
+  }
+  return { figures: [figure(`${name} belum dibayar`, due.amount)], facts: [`${name}: ${by}`] };
+}
+
+/** The THR given in the year up to `at` and the bonuses of its month, by person, newest first. */
+async function extrasGiven(
+  db: TenantDb,
+  storeId: string,
+  at: number,
+): Promise<ReadonlyMap<string, readonly Extra[]>> {
+  const day = storeDayOf(at);
+  const month = dayStart(`${day.slice(0, 7)}-01`);
+  const rows = await db
+    .selectFrom('payExtras')
+    .select(['userId', 'kind', 'amount', 'account', 'note', 'holiday', 'holidayDay', 'createdAt'])
+    .where('storeId', '=', storeId)
+    .where('voidedAt', 'is', null)
+    .where('createdAt', '>=', String(dayStart(`${day.slice(0, 4)}-01-01`)))
+    .where('createdAt', '<=', String(at))
+    .orderBy('createdAt', 'desc')
+    .execute();
+  const byPerson = new Map<string, Extra[]>();
+  for (const { userId, ...row } of rows) {
+    const one = { ...row, amount: Number(row.amount), createdAt: Number(row.createdAt) };
+    if (one.kind !== 'thr' && one.createdAt < month) continue;
+    byPerson.set(userId, [...(byPerson.get(userId) ?? []), one]);
+  }
+  return byPerson;
+}
+
 /** What each person earned and owes at a store, for whoever reads everyone's pay. */
 async function payRows(
-  { db }: ToolRun,
+  { db, now }: ToolRun,
   app: AppReads,
   storeId: string,
   { staff, former }: StoreStaff,
   when: { readonly at: number; readonly current: boolean; readonly named: boolean },
 ): Promise<EntryOf[]> {
   const people = [...staff, ...former];
+  const whereabouts = await whereaboutsAt(
+    db,
+    storeId,
+    people.map((one) => one.id),
+  );
   const page = await app.read(payModule.queries.payPeople, storeId, {
     userIds: people.map((one) => one.id),
     at: when.at,
+    away: Object.fromEntries([...whereabouts].map(([id, one]) => [id, [...(one.away ?? [])]])),
   });
   const names = new Map(people.map((one) => [one.id, one.name]));
   const left = new Set(former.map((one) => one.id));
-  // Gaji shows the salary as it is set now; a month gone by had its own.
+  // Gaji shows the salary of the month it is paying; a month gone by had its own.
   const then = when.current ? null : await salariesAt(db, storeId, when.at);
+  const extras = await extrasGiven(db, storeId, when.at);
   return page.rows[0]!.people.flatMap((one): EntryOf[] => {
+    const given = extras.get(one.userId) ?? [];
+    const thr =
+      when.current && !left.has(one.userId) ? thrToPay(one.thrDue, one.thrSet, now) : null;
     const salary =
       then === null
-        ? (one.terms?.salary ?? null)
+        ? (one.paid?.salary ?? one.salary)
         : (one.paid?.salary ?? then.get(one.userId) ?? null);
     const kasbon = when.current ? one.kasbon?.balance : undefined;
     const owed = when.current ? one.commissionOwed : 0;
@@ -159,7 +255,12 @@ async function payRows(
       ? one.paid !== null ||
         (when.current &&
           formerStillListed(one.lastPayRecord, { kasbon: kasbon ?? 0, commission: owed }, when.at))
-      : one.paid !== null || salary !== null || owed !== 0 || (kasbon ?? 0) !== 0 || when.named;
+      : one.paid !== null ||
+        salary !== null ||
+        owed !== 0 ||
+        (kasbon ?? 0) !== 0 ||
+        given.length > 0 ||
+        when.named;
     if (!listed) return [];
     return [
       {
@@ -170,6 +271,8 @@ async function payRows(
         facts: facts(
           left.has(one.userId) ? LEFT : null,
           salary === null ? tpay('pay.board.noTerms') : null,
+          ...given.map((extra) => extraSaid(extra, now)),
+          ...(thr?.facts ?? []),
         ),
         // The first three stand for everyone, so they can be compared down the list.
         figures: [
@@ -186,12 +289,15 @@ async function payRows(
             : [
                 ...said(
                   figure(COMMISSION_OWED, owed),
+                  figure(BONUS, one.paid.bonus),
                   figure('Dipotong kasbon', one.paid.deduction),
                   figure(tpay('pay.payout.bpjs'), one.paid.bpjs),
                   taxFigure(one.paid.pph21),
                 ),
                 figure(TOTAL_PAID, one.paid.paid),
               ]),
+          ...(when.current ? said(figure('Bonus ikut gaji berikutnya', one.extras.bonus)) : []),
+          ...(thr?.figures ?? []),
         ],
       },
     ];
@@ -239,21 +345,32 @@ async function ownPay(on: ToolRun, app: AppReads): Promise<ToolOutcome> {
     db,
     { tenantId: person.tenantId, storeId: person.storeId, userId: person.userId },
     now,
+    (await whereaboutsAt(db, person.storeId, [person.userId])).get(person.userId)?.away,
   );
   const standing = own.payouts.filter((one) => one.voidedAt === null);
+  const thr = own.terms === null ? null : thrToPay(own.thrDue, own.thrTerms !== null, now);
   return entries(on, app, 'pay', [
     {
       id: `${person.storeId}:${person.userId}`,
       storeId: person.storeId,
       title: 'Gaji Anda',
       status: paid(own.paidThisMonth),
-      facts: facts(own.terms === null ? tpay('pay.board.noTerms') : null),
+      facts: facts(
+        own.terms === null ? tpay('pay.board.noTerms') : null,
+        ...own.given
+          .filter((one) => one.voidedAt === null)
+          .slice(0, 6)
+          .map((one) => extraSaid(one, now)),
+        ...(thr?.facts ?? []),
+      ),
       figures: [
         ...(own.terms === null ? [] : [figure(tpay('pay.terms.salary'), own.terms.salary)]),
         ...said(
           figure(COMMISSION_OWED, own.commission.owed),
           kasbonFigure(own.kasbon?.balance ?? 0),
+          figure('Bonus ikut gaji berikutnya', own.extras.bonus),
         ),
+        ...(thr?.figures ?? []),
       ],
     },
     ...standing.slice(0, 6).map((one): EntryOf => ({
@@ -265,6 +382,7 @@ async function ownPay(on: ToolRun, app: AppReads): Promise<ToolOutcome> {
       figures: said(
         figure(tpay('pay.payout.salary'), one.salary),
         figure(tpay('pay.payout.commission'), one.commission),
+        figure(BONUS, one.bonus),
         figure('Dipotong kasbon', one.deduction),
         figure(tpay('pay.payout.bpjs'), one.bpjs),
         taxFigure(one.pph21),
@@ -282,7 +400,7 @@ function monthName(of: string): string {
 }
 
 /** "18 Des", or "18 Des 2025" in another year: a day inside a row's words. */
-function shortDay(ms: number, now: number): string {
+export function shortDay(ms: number, now: number): string {
   const [year = '', index = '', date = ''] = storeDayOf(ms).split('-');
   const short = `${String(Number(date))} ${monthOnly(index).slice(0, 3)}`;
   return year === storeDayOf(now).slice(0, 4) ? short : `${short} ${year}`;
@@ -301,6 +419,7 @@ function daysAbout(from: string, to: string, now: number): string {
 /** How someone's day went, in a word or two. */
 function dayStatus(one: PersonDay): { readonly text: string; readonly alert: boolean } | null {
   if (one.late > 0) return { text: lateText(one.late), alert: true };
+  if (one.unclosed) return { text: tpay('pay.attendance.unclosed'), alert: true };
   if (one.leave !== null) return { text: leaveKindText(one.leave.kind), alert: false };
   if (one.dayOff) return { text: tpay('pay.schedule.dayOff'), alert: false };
   return one.absent ? { text: tpay('pay.attendance.absent'), alert: true } : null;
@@ -334,52 +453,87 @@ async function attendanceRows(
   app: AppReads,
   storeId: string,
   asked: { readonly from: string; readonly to: string; readonly name?: string | undefined },
-  former: readonly Staff[],
 ): Promise<AttendanceOf> {
   const today = storeDayOf(on.now);
+  // In the small hours the evening before may still be running: whoever is on it is here today.
+  const night = asked.from === today && inNight(on.now);
   const page = await app.read(payModule.queries.attendance, storeId, {
-    from: dayStart(asked.from),
+    from: dayStart(asked.from) - (night ? DAY_MS : 0),
     to: dayStart(asked.to) + DAY_MS,
   });
-  const { schedules } = page.rows[0]!;
-  const staff = await staffOf(on.db, storeId);
-  const names = new Map([...former, ...staff].map((one) => [one.id, one.name]));
+  const { schedules, hours } = page.rows[0]!;
+  const paidHere = await staffOf(on.db, storeId);
+  const former = await formerStaff(on.db, storeId);
+  const whereabouts = await whereaboutsAt(
+    on.db,
+    storeId,
+    [...paidHere, ...former].map((one) => one.id),
+  );
+  const placed = (one: Staff) => ({ ...one, ...whereabouts.get(one.id) });
+  const staff = paidHere.map(placed);
+  const left = former.map(placed);
+  const names = new Map([...left, ...staff].map((one) => [one.id, one.name]));
   const accounted = await accountedFor(
     on.db,
     staff.map((one) => one.id),
     asked,
   );
-  const days = attendanceDays(page.rows[0]!, (id) => names.get(id) ?? null, [], {
-    firstDay: asked.from,
-    lastDay: asked.to,
-    today,
-    staff,
-  }).map((of) => ({
-    ...of,
-    people: of.people.filter((one) => !one.absent || !accounted(one.userId, of.day)),
-  }));
+  const days = attendanceDays(
+    night ? { ...page.rows[0]!, clocks: clocksNow(page.rows[0]!.clocks, on.now) } : page.rows[0]!,
+    (id) => names.get(id) ?? null,
+    [],
+    {
+      firstDay: asked.from,
+      lastDay: asked.to,
+      today,
+      now: on.now,
+      staff: everExpected(staff, left),
+    },
+  );
   if (asked.from === asked.to) {
-    const people = days[0]?.people ?? [];
+    const evening = days
+      .filter((of) => of.day !== asked.from)
+      .flatMap((of) => of.people.filter((one) => one.clocks.length > 0));
+    const onShift = new Set(evening.map((one) => one.userId));
+    const people = [
+      ...evening,
+      ...(days.find((of) => of.day === asked.from)?.people ?? []).filter(
+        (one) => !onShift.has(one.userId),
+      ),
+    ];
     const here = new Set(people.map((one) => one.userId));
     const others = staff.filter((one) => !here.has(one.id));
     // Today is not over: whoever has not clocked in yet is not missing, only not here yet.
     const expected =
       asked.from === today ? others.filter((one) => !accounted(one.id, asked.from)) : [];
     const off = expected.filter((one) => isDayOff(schedules, one.id, asked.from));
-    const waited = expected.filter((one) => !off.includes(one));
+    const working = expected.filter((one) => !off.includes(one));
+    // Nobody is waited for on a day the store is closed.
+    const closed = wasClosed(hours, asked.from);
+    const waited = closed ? [] : working;
     const rows = [
       ...people.map((one): EntryOf => ({
         id: `${storeId}:${one.userId}`,
         storeId,
         title: one.name,
         status: dayStatus(one),
-        facts: facts(clockTimes(one), one.leave?.note),
+        facts: facts(
+          clockTimes(one),
+          one.unclosed && one.late > 0 ? tpay('pay.attendance.unclosed') : null,
+          one.leave?.note,
+        ),
       })),
       ...waited.map((one): EntryOf => ({
         id: `${storeId}:${one.id}`,
         storeId,
         title: one.name,
         status: { text: 'Belum absen', alert: true },
+      })),
+      ...(closed ? working : []).map((one): EntryOf => ({
+        id: `${storeId}:${one.id}`,
+        storeId,
+        title: one.name,
+        status: { text: 'Toko tutup', alert: false },
       })),
       ...off.map((one): EntryOf => ({
         id: `${storeId}:${one.id}`,
@@ -504,7 +658,7 @@ async function opnamesOf(app: AppReads, storeId: string, during: ReturnType<type
 }
 
 /** Every store's name: a Kiriman may come from one the person does not ask about. */
-async function everyStore({ db }: ToolRun): Promise<ReadonlyMap<string, string>> {
+export async function everyStore({ db }: ToolRun): Promise<ReadonlyMap<string, string>> {
   const rows = await db.selectFrom('stores').select(['id', 'name']).execute();
   return new Map(rows.map((row) => [row.id, row.name]));
 }
@@ -512,7 +666,7 @@ async function everyStore({ db }: ToolRun): Promise<ReadonlyMap<string, string>>
 export const APP_TOOLS = {
   staff_pay: tool({
     description:
-      "Read staff pay (Gaji) of one month: monthly salary, unpaid commission, kasbon still owed, whether that month is paid and what was paid. mine = the person's own pay slips. Someone who only keeps kasbon sees only kasbon. Use it for gaji, komisi, kasbon.",
+      "Read staff pay (Gaji) of one month: monthly salary, unpaid commission, kasbon still owed, whether that month is paid and what was paid; THR and bonus given (each with its day), and the next THR still to pay. A THR said to be paid is never paid again. mine = the person's own pay slips. Someone who only keeps kasbon sees only kasbon. Use it for gaji, komisi, kasbon, THR, bonus.",
     args: z.object({
       whose: z.enum(['staff', 'mine']).describe('"mine" only for the pay of the person asking'),
       name: z.string().optional().describe("a staff member's name"),
@@ -539,11 +693,13 @@ export const APP_TOOLS = {
         throw new ToolRefusal('This person may read kasbon only as it stands now.');
       }
       const byName = args.name !== undefined;
-      const former = named(await formerStaff(on.db), args.name);
       const rows: EntryOf[] = [];
       for (const id of ids) {
-        const people = { staff: named(await staffOf(on.db, id), args.name), former };
-        if (people.staff.length + former.length === 0) continue;
+        const people = {
+          staff: named(await staffOf(on.db, id), args.name),
+          former: named(await formerStaff(on.db, id), args.name),
+        };
+        if (people.staff.length + people.former.length === 0) continue;
         rows.push(
           ...(reads.includes(id)
             ? await payRows(on, app, id, people, { at: moment, current, named: byName })
@@ -600,12 +756,11 @@ export const APP_TOOLS = {
       }
       const ids = await storesFor(on, PAY_PERMISSION.attendance, args.storeIds);
       const app = appReads(on);
-      const former = await formerStaff(on.db);
       const rows: EntryOf[] = [];
       const counts: Record<string, DayCount> = {};
       const elsewhere = new Set<string>();
       for (const id of ids) {
-        const read = await attendanceRows(on, app, id, args, former);
+        const read = await attendanceRows(on, app, id, args);
         rows.push(...read.rows);
         if (read.count !== null) counts[storeNameOf(on, id)] = read.count;
         for (const name of read.elsewhere) elsewhere.add(name);
@@ -753,7 +908,7 @@ export const APP_TOOLS = {
 
   find_transfers: tool({
     description:
-      'List goods sent between stores (Kiriman): number, from and to, pieces, what has not arrived. open = still on the way, short or over; all = the finished and cancelled ones too.',
+      'List goods sent between stores (Kiriman): number, from and to, pieces, what has not arrived. open = still on the way, short or over; all = the finished and cancelled ones too. It holds only goods already sent: what a store asked for (permintaan barang, "minta barang") is stock_requests.',
     args: z.object({
       which: z.enum(['open', 'all']),
       words: z.string().optional().describe('Kiriman number or a store name'),
@@ -791,7 +946,9 @@ export const APP_TOOLS = {
             status: {
               text:
                 row.stage === 'partial'
-                  ? `${formatNumber(row.missingQty)} dari ${pieces(row.sentQty)} belum sampai`
+                  ? row.missingQty === 0
+                    ? ti('inventory.transfer.broken.chip')
+                    : `${formatNumber(row.missingQty)} dari ${pieces(row.sentQty)} belum sampai`
                   : ti(`inventory.transfer.stage.${row.stage}`),
               alert: row.stage === 'partial' || row.stage === 'over',
               ...(row.stage === 'done' ? { good: true as const } : {}),
@@ -967,7 +1124,7 @@ export const APP_TOOLS = {
       rows.sort((a, b) => overdue.get(b.id)! - overdue.get(a.id)! || newestFirst(a, b));
       const detailed: EntryOf[] = [];
       for (const row of rows) {
-        const lines =
+        const order =
           rows.length > DETAILED_MAX
             ? undefined
             : (
@@ -975,10 +1132,15 @@ export const APP_TOOLS = {
                   orderId: row.id,
                   now: on.now,
                 })
-              ).rows[0]?.lines;
+              ).rows[0];
         detailed.push({
           ...row,
-          lines: goods((lines ?? []).map((line) => `${pieces(line.qty)} ${line.name}`)),
+          lines: goods([
+            ...(order?.lines ?? []).map((line) => `${pieces(line.qty)} ${line.name}`),
+            ...(order?.unordered ?? []).map(
+              (line) => `${pieces(line.received)} ${line.name} (datang, tidak dipesan)`,
+            ),
+          ]),
         });
       }
       return entries(on, app, 'orders', detailed, {}, { found: count });

@@ -14,11 +14,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 /** The pause after the last key before the server is asked. */
 export const CHAT_SEARCH_PAUSE_MS = 300;
 /** How many finds the server is asked for at a time. */
-export const CHAT_SEARCH_PAGE = 30;
-const PAGE = CHAT_SEARCH_PAGE;
+const PAGE = 30;
 
 export type StaffChatSearchStage =
-  /** Nothing asked: no words and no kind. */
+  /** Nothing asked: no words, no kind and no star. */
   | 'idle'
   | 'searching'
   /** The finds are the server's: everything that fits, as far as loaded. */
@@ -32,6 +31,9 @@ export interface StaffChatSearch {
   readonly setText: (text: string) => void;
   readonly kinds: readonly ChatSearchKind[];
   readonly toggleKind: (kind: ChatSearchKind) => void;
+  /** Only messages the person starred. */
+  readonly starred: boolean;
+  readonly toggleStarred: () => void;
   readonly stage: StaffChatSearchStage;
   readonly finds: readonly ChatMessage[];
   /** Older finds remain on the server. */
@@ -39,6 +41,8 @@ export interface StaffChatSearch {
   readonly loadingMore: boolean;
   readonly more: () => void;
   readonly clear: () => void;
+  /** Looks among everything again, with the same words; absent where nothing narrows the search. */
+  readonly clearFilters: (() => void) | undefined;
   /** The person opened a find: what they typed is kept among their recent searches. */
   readonly keep: () => void;
 }
@@ -65,6 +69,7 @@ export function useStaffChatSearch({
 }): StaffChatSearch {
   const [text, setText] = useState('');
   const [kinds, setKinds] = useState<readonly ChatSearchKind[]>([]);
+  const [starred, setStarred] = useState(false);
   const [stage, setStage] = useState<StaffChatSearchStage>('idle');
   const [finds, setFinds] = useState<readonly ChatMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -74,7 +79,7 @@ export function useStaffChatSearch({
   const heldNow = useRef(held);
   heldNow.current = held;
   const typed = text.trim();
-  const asking = typed !== '' || kinds.length > 0;
+  const asking = typed !== '' || kinds.length > 0 || starred;
 
   useEffect(() => {
     asked.current += 1;
@@ -90,7 +95,7 @@ export function useStaffChatSearch({
     setFinds([]);
     setHasMore(false);
     setStage('searching');
-    const ask = { text: typed, kinds: [...kinds], conversationId, limit: PAGE };
+    const ask = { text: typed, kinds: [...kinds], starred, conversationId, limit: PAGE };
     const timer = setTimeout(() => {
       void search(ask).then((answer) => {
         if (asked.current !== mine) return;
@@ -110,7 +115,7 @@ export function useStaffChatSearch({
       });
     }, CHAT_SEARCH_PAUSE_MS);
     return () => clearTimeout(timer);
-  }, [search, typed, kinds, conversationId, asking]);
+  }, [search, typed, kinds, starred, conversationId, asking]);
 
   const more = useCallback(() => {
     const last = finds[finds.length - 1];
@@ -120,6 +125,7 @@ export function useStaffChatSearch({
     void search({
       text: typed,
       kinds: [...kinds],
+      starred,
       conversationId,
       limit: PAGE,
       before: last.seq,
@@ -130,17 +136,22 @@ export function useStaffChatSearch({
       setFinds((was) => [...was, ...answer.value.messages]);
       setHasMore(answer.value.hasMore);
     });
-  }, [search, finds, stage, hasMore, loadingMore, typed, kinds, conversationId]);
+  }, [search, finds, stage, hasMore, loadingMore, typed, kinds, starred, conversationId]);
 
   const toggleKind = useCallback(
     (kind: ChatSearchKind) =>
       setKinds((was) => (was.includes(kind) ? was.filter((k) => k !== kind) : [...was, kind])),
     [],
   );
+  const toggleStarred = useCallback(() => setStarred((was) => !was), []);
+  const clearFilters = useCallback(() => {
+    setKinds([]);
+    setStarred(false);
+  }, []);
   const clear = useCallback(() => {
     setText('');
-    setKinds([]);
-  }, []);
+    clearFilters();
+  }, [clearFilters]);
 
   const keep = useCallback(() => {
     if (typed !== '') remember?.(typed);
@@ -151,12 +162,15 @@ export function useStaffChatSearch({
     setText,
     kinds,
     toggleKind,
+    starred,
+    toggleStarred,
     stage,
     finds,
     hasMore,
     loadingMore,
     more,
     clear,
+    clearFilters: kinds.length > 0 || starred ? clearFilters : undefined,
     keep,
   };
 }

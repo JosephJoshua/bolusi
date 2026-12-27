@@ -4,7 +4,7 @@
 import type { StockTransferDraft } from '@bolusi/schemas';
 import { useState } from 'react';
 
-import type { DraftLine, DraftStanding } from '../../screen-kit/draft.js';
+import { draftEndSaid, type DraftLine, type DraftStanding } from '../../screen-kit/draft.js';
 import { ti } from '../i18n.js';
 import { useInventoryQuery } from '../runtime.js';
 import { useSendTransfer } from './actions.js';
@@ -87,8 +87,12 @@ export function useTransferCard(draft: DraftedTransfer): TransferCardState {
   const known = read.status === 'ready' ? read.data : null;
   if (known !== null && known.transfer !== null) return { kind: 'sent', transfer: known.transfer };
   const closed = { kind: 'closed', earlier: null } as const;
-  if (draft.corrected === true) {
-    return { ...closed, said: ti('inventory.transfer.ai.corrected'), tone: 'muted' };
+  if (draft.corrected !== undefined) {
+    return {
+      ...closed,
+      said: draftEndSaid(draft.corrected, ti('inventory.transfer.ai.corrected')),
+      tone: 'muted',
+    };
   }
   if (draft.elsewhere === true) {
     const said = ti('inventory.transfer.ai.elsewhere', { store: draft.store?.name ?? '' });
@@ -199,6 +203,7 @@ export function useTransferDraftForm(
   // Kept until the card has read the transfer back, so its button is never pressable in between.
   const [landed, setLanded] = useState(false);
   const sending = useSendTransfer(() => setLanded(true));
+  const asks = sending.asks(send);
   const [editing, setEditing] = useState(false);
   // What it held as its fields were opened, to go back to.
   const [before, setBefore] = useState(start);
@@ -238,9 +243,10 @@ export function useTransferDraftForm(
         : answersLine({ ...send, requestId: answers.id, requestedAt: answers.createdAt }, [
             { id: draft.toStoreId, name: draft.toStoreName },
           ]),
-    /** Goods that store asked for apart from this, else what the button does. */
+    /** What the press asks first, goods that store asked for apart from this, or what it does. */
     hint:
-      asked === undefined
+      asks ??
+      (asked === undefined
         ? ti('inventory.transfer.form.stockLeaves')
         : ti('inventory.transfer.ai.requested', {
             store: draft.toStoreName,
@@ -248,7 +254,8 @@ export function useTransferDraftForm(
               .filter((line) => askedFor(asked, line) > 0)
               .map((line) => line.name)
               .join(', '),
-          }),
+          })),
+    hintWarns: asks !== null || asked !== undefined,
     /** The request to send from instead. */
     requestId: asked?.id ?? null,
     ready: canSend(send),

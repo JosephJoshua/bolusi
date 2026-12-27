@@ -1,7 +1,8 @@
 /** A supplier order Tanya AI filled in, checked and placed inside the chat (phone). */
-import { color, QuantityStepper, Rows, space, Text, TextButton, type } from '@bolusi/ui';
+import { color, Rows, space, Text, TextButton, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import { DraftCard } from '../../screen-kit/screens/draft-card.js';
 import { PickField } from '../../screen-kit/screens/pick.js';
 import { MAX_LINE_QTY } from '../constants.js';

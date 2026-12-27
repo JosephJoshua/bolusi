@@ -195,7 +195,7 @@ const GOODS: AskRes = {
           value: { value: -1, unit: 'change' },
           facts: ['Budi Santoso'],
         }),
-        entry('s2', 'Dikirim melalui KR-A1-0012', {
+        entry('s2', 'Dikirim lewat KR-A1-0012', {
           ...SORONG,
           at: on(27),
           value: { value: -3, unit: 'change' },
@@ -226,7 +226,7 @@ const CHANGED: AskRes = {
           ...SORONG,
           at: on(30),
           status: { text: 'Ditolak', alert: true },
-          facts: ['Oleh Budi Santoso', 'Pembuat perubahan ini tidak memiliki izin'],
+          facts: ['Oleh Budi Santoso', 'Pembuat perubahan ini tidak punya izin'],
         }),
         entry('c2', 'Harga jual diatur: LCD Samsung Galaxy A14/A14 5G Original + frame', {
           storeId: '',

@@ -12,15 +12,13 @@ export const MAX_BOOKING_NAME = 80;
 export const MAX_BOOKING_DEVICE = 60;
 export const MAX_BOOKING_PROBLEM = 500;
 
-export const zPublicBookingPage = z
-  .object({
-    store: z.object({ name: z.string(), address: z.string(), phone: z.string() }).strict(),
-    /** The server's clock, so a phone set to the wrong day still offers the right hours. */
-    now: zMsEpoch,
-    /** When the store is open, and the dates it is closed among the days it offers. */
-    hours: z.object({ week: zStoreWeek, closures: z.array(zClosedDays) }).strict(),
-  })
-  .strict();
+export const zPublicBookingPage = z.object({
+  store: z.object({ name: z.string(), address: z.string(), phone: z.string() }),
+  /** The server's clock, so a phone set to the wrong day still offers the right hours. */
+  now: zMsEpoch,
+  /** When the store is open, and the dates it is closed among the days it offers. */
+  hours: z.object({ week: zStoreWeek, closures: z.array(zClosedDays) }),
+});
 export type PublicBookingPage = Omit<z.infer<typeof zPublicBookingPage>, 'hours'> & {
   readonly hours: StoreHours;
 };

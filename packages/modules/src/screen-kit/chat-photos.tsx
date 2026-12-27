@@ -5,7 +5,7 @@ import { ASK_ATTACHED_MAX, type AiDraft, type AskPhoto, type MediaRef } from '@b
 import { useCallback, useRef, useState } from 'react';
 
 import { useLive } from './charts.js';
-import { useShare, type PickedFile, type Places } from './chat-files.js';
+import { useShare, useStaged, type PickedFile, type Places } from './chat-files.js';
 import { capturedThumbnailRef, type CapturedMedia, type PhotoCapture } from './media.js';
 import { useThumbnailState, type ThumbnailLoader, type ThumbnailState } from './thumbnail.js';
 
@@ -64,8 +64,8 @@ export function useChatPhotos(
   others: number,
 ): ChatPhotos {
   const share = useShare(places);
-  const keys = useRef(new Set<string>());
-  const [staged, setStaged] = useState<readonly QuestionPhoto[]>([]);
+  const [staged, setStaged] = useStaged<QuestionPhoto>('assistant.photos', share);
+  const keys = useRef(new Set(staged.map((photo) => photo.key)));
   // Those being taken, picked or made ready; each has its place among the most a question holds.
   const [coming, setComing] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -110,7 +110,7 @@ export function useChatPhotos(
         });
       return true;
     },
-    [live, parts, share],
+    [live, parts, setStaged, share],
   );
   const add = useCallback(
     (source: ChatPhotoSource) => {
@@ -124,16 +124,16 @@ export function useChatPhotos(
       if (keys.current.delete(key)) share.give(1);
       setStaged((was) => was.filter((photo) => photo.key !== key));
     },
-    [share],
+    [setStaged, share],
   );
   const clear = useCallback(() => {
     generation.current += 1;
     share.clear();
     keys.current.clear();
-    setStaged([]);
+    setStaged(() => []);
     setComing(0);
     setFailed(false);
-  }, [share]);
+  }, [setStaged, share]);
 
   const held = staged.length + coming;
   const full = held + others >= ASK_ATTACHED_MAX;

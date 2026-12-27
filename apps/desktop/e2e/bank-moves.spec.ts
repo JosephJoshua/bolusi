@@ -76,10 +76,23 @@ for (const [width, height] of [
 
     await navButton(page, 'Kas').first().click();
     await page.getByTestId('money.desk.kas.move').click();
+    // A year of rent paid from the bank is a cost of each month.
+    await page.getByTestId('money.desk.move.kind.expense').click();
+    await page.getByTestId('money.desk.move.amount').fill('1200000');
+    await page.getByTestId('money.desk.move.through').getByText('Transfer BRI').click();
+    await page.getByTestId('money.desk.move.months.12').click();
+    await expect(page.getByTestId('money.desk.move.monthsNote')).toContainText('per bulan');
+    await page.getByTestId('money.desk.move.monthsNote').scrollIntoViewIfNeeded();
+    await check(`cost-months-${size}`);
     await page.getByTestId('money.desk.move.kind').getByText('Pindah dari rekening').click();
     await page.getByTestId('money.desk.move.amount').fill('500000');
     await check(`form-to-pick-${size}`);
     await page.getByTestId('money.desk.move.bankFrom').getByText('Transfer BRI').click();
+    await page.getByTestId('money.desk.move.bankFee').fill('7.5');
+    await expect(page.getByText('Jumlah belum jelas.', { exact: false })).toBeVisible();
+    await expect(page.getByTestId('money.desk.move.submit')).toBeDisabled();
+    await page.getByText('Jumlah belum jelas.', { exact: false }).scrollIntoViewIfNeeded();
+    await check(`form-unclear-fee-${size}`);
     await page.getByTestId('money.desk.move.bankFee').fill('7500');
     await page.getByTestId('money.desk.move.bankFee').scrollIntoViewIfNeeded();
     await check(`form-filled-${size}`);

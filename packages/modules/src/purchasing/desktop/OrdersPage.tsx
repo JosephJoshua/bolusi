@@ -52,7 +52,7 @@ import {
   type OrderFilter,
   type OrderRow,
 } from '../queries.js';
-import { ORDER_STAGES, type OrderStage } from '../constants.js';
+import { orderStagesOf, type OrderStage } from '../constants.js';
 import { EMPTY_BILL, type BelanjaTab } from '../bills/bill-form.js';
 import {
   BILL_COLUMNS,
@@ -67,7 +67,8 @@ import { usePurchasingQuery, usePurchasingRuntime, type PurchasingRuntime } from
 import { billSheet, orderSheet, returnSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type PageWindow } from '../../screen-kit/sheet.js';
 import { BillDialog, BillPane, billColumns } from './bills.js';
-import { GudangLines, GudangPane } from './gudang.js';
+import { ConsignmentDebtLines, GudangLines, GudangPane } from './gudang.js';
+import { useConsignmentDebts } from '../consignment-page.js';
 import { useGudangAccounts } from '../gudang/account.js';
 
 /** The pane's id for a Gudang's account, beside the bills' own ids. */
@@ -75,6 +76,7 @@ const GUDANG_PANE = 'gudang:';
 import { OrderDialog } from './dialogs.js';
 import {
   NO_SUPPLIER_FACETS,
+  SupplierStandingDialog,
   SuppliersPanel,
   type SupplierRecord,
   type SuppliersView,
@@ -93,10 +95,6 @@ interface Facets {
 }
 
 const NO_FACETS: Facets = { suppliers: [], stages: [], on: null };
-
-/** The stages each tab can hold, to offer as a filter. */
-const OPEN_STAGES: readonly OrderStage[] = ['draft', 'ordered', 'partial'];
-const DONE_STAGES = ORDER_STAGES.filter((stage) => !OPEN_STAGES.includes(stage));
 
 const facetCount = (facets: Facets): number =>
   facets.suppliers.length + facets.stages.length + (facets.on === null ? 0 : 1);
@@ -130,6 +128,8 @@ export interface OrdersPageProps {
   readonly openOrderId?: string | undefined;
   /** A new order filled in by Tanya AI: the order form opens on it, to check and place. */
   readonly newOrder?: OrderDraft | undefined;
+  /** A supplier's parts ready to claim to open on Retur, by `ClaimGroup.key` (Perlu dicek). */
+  readonly openClaimsOf?: string | undefined;
   /** A return to a supplier to open beside Retur (an item's stock history). */
   readonly openReturnId?: string | undefined;
   /** A supplier's bill to open beside Tagihan (a card in the chat). */
@@ -149,6 +149,7 @@ export function OrdersPage({
   openOrderId,
   newOrder,
   openSupplierId,
+  openClaimsOf,
   openReturnId,
   openBillId,
   restock = false,
@@ -288,6 +289,9 @@ export function OrdersPage({
 
   // A Gudang's account opens in the pane as a bill does, under its own kind of id.
   const gudangs = useGudangAccounts();
+  const debts = useConsignmentDebts();
+  /** The supplier opened from what the store owes them for Titip jual. */
+  const [owedSupplier, setOwedSupplier] = useState<string | null>(null);
   const gudangOpen =
     selectedId !== null && selectedId.startsWith(GUDANG_PANE)
       ? selectedId.slice(GUDANG_PANE.length)
@@ -304,6 +308,10 @@ export function OrdersPage({
   };
   // A record from a supplier's page: a bill on Tagihan (the unpaid ones), a return on Retur, an
   // order on Berjalan, open beside the table.
+  const orderFrom = (supplierId: string): void => {
+    setOrderStart({ ...EMPTY_ORDER, supplierId });
+    setTask('new');
+  };
   const openRecord = (record: SupplierRecord): void => {
     if (record.kind === 'bill') setBillFilter('unpaid');
     onFilterChange(
@@ -345,7 +353,7 @@ export function OrdersPage({
   const facets = view.facets;
   const setFacets = (patch: Partial<Facets>): void =>
     setView(changeView(view, { facets: { ...facets, ...patch } }));
-  const stageOptions = tab === 'open' ? OPEN_STAGES : DONE_STAGES;
+  const stageOptions = orderStagesOf(tab);
   const facetFilters = (
     <>
       <ChoiceFacet
@@ -395,7 +403,6 @@ export function OrdersPage({
     <StatePanel
       icon={ShoppingCart}
       title={tp('purchasing.list.emptyOpen')}
-      hint={buys ? tp('purchasing.desk.emptyHint') : undefined}
       action={
         buys ? (
           <Button
@@ -527,10 +534,7 @@ export function OrdersPage({
                 onViewChange={setSuppliersView}
                 openSupplierId={openSupplierId}
                 onOpenRecord={openRecord}
-                onNewOrder={(supplierId) => {
-                  setOrderStart({ ...EMPTY_ORDER, supplierId });
-                  setTask('new');
-                }}
+                onNewOrder={orderFrom}
                 label={tp('purchasing.supplier.listTitle')}
               />
             ) : returns ? (
@@ -539,6 +543,7 @@ export function OrdersPage({
                   <ClaimsPanel
                     key={reloadNonce}
                     openRecord={openClaimRecord}
+                    openGroup={openClaimsOf}
                     onMakeReturn={(draft) => {
                       setReturnStart(draft);
                       setTask('newReturn');
@@ -576,6 +581,26 @@ export function OrdersPage({
               </>
             ) : bills ? (
               <>
+                <ConsignmentDebtLines
+                  debts={billsView.text.trim() === '' ? debts : []}
+                  onOpen={setOwedSupplier}
+                  testId={testId}
+                />
+                {owedSupplier === null ? null : (
+                  <SupplierStandingDialog
+                    supplierId={owedSupplier}
+                    onClose={() => setOwedSupplier(null)}
+                    onOpenRecord={(record) => {
+                      setOwedSupplier(null);
+                      openRecord(record);
+                    }}
+                    onNewOrder={orderFrom}
+                    onArchived={(notice) => {
+                      setOwedSupplier(null);
+                      toast?.({ message: notice });
+                    }}
+                  />
+                )}
                 <GudangLines
                   gudangs={billsView.text.trim() === '' ? gudangs : []}
                   openId={gudangOpen}
@@ -757,6 +782,10 @@ export function OrdersPage({
             setTask('none');
             setSelectedId(billId);
             setNotice('purchasing.done.billRecorded');
+          }}
+          onOpenBill={(billId) => {
+            setTask('none');
+            setSelectedId(billId);
           }}
         />
       ) : task === 'newReturn' ? (

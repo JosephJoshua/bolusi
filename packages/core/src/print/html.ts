@@ -166,14 +166,21 @@ function copy(doc: PrintDocument, label: string | null, paper: PaperSettings): s
   )}</div></section>`;
 }
 
-function styles(paper: PaperSettings): string {
+/** Text as a CSS string: everything but plain letters and digits escaped, so it stays a string. */
+const cssText = (text: string): string =>
+  `"${[...text].map((c) => (/[A-Za-z0-9 ]/.test(c) ? c : `\\${c.codePointAt(0)!.toString(16)} `)).join('')}"`;
+
+function styles(doc: PrintDocument, paper: PaperSettings): string {
   // A small sheet (A5, a half form) keeps the type size but gets tighter margins and vertical
   // spacing, so an ordinary slip still fits one sheet. Plain paper otherwise gets room to breathe.
   const small = Math.min(paper.widthMm, paper.heightMm) < 160;
   const pad = small ? 9 : 13;
   const v = (mm: number): string => `${Math.round(mm * (small ? 0.7 : 1) * 10) / 10}mm`;
   return `
-@page { size: ${paper.widthMm}mm ${paper.heightMm}mm; margin: ${pad}mm; }
+@page { size: ${paper.widthMm}mm ${paper.heightMm}mm; margin: ${pad}mm;
+  /* In the margin of every sheet, so a loose second sheet still says what it belongs to. */
+  @bottom-right { content: ${cssText(`${doc.title} · ${doc.reference}`)}; font: 7pt "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: #555; vertical-align: top; padding-top: 1.5mm; } }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { background: #fff; }
 body { font: 9pt/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #111;
@@ -229,7 +236,9 @@ main.columns h2:first-child, aside > h2:first-child { margin-top: ${v(4)}; }
   color: #555; border-bottom: 0.4pt solid #ccc; padding: ${v(4)} 0 ${v(1.5)}; break-after: avoid; page-break-after: avoid; }
 .grid tr { break-inside: avoid; page-break-inside: avoid; }
 .grid .fit { width: 1%; white-space: nowrap; }
+.grid .fit + .fit { padding-left: 2mm; }
 .grid .num { text-align: right; }
+.grid .num:last-child { padding-right: 0; }
 .grid .write { width: 24mm; padding-right: 0; }
 .grid td.write { border-bottom: 0.8pt solid #111; }
 /* A sheet to write on: the printed words sit on the line the pen writes along. */
@@ -264,7 +273,7 @@ export function renderHtml(doc: PrintDocument, paper: PaperSettings): string {
     paper.carbonless || doc.copies.length === 0 ? [null] : [...doc.copies];
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(
     doc.jobName,
-  )}</title><style>${styles(paper)}</style></head><body>${copies
+  )}</title><style>${styles(doc, paper)}</style></head><body>${copies
     .map((label) => copy(doc, label, paper))
     .join('')}</body></html>`;
 }

@@ -24,6 +24,7 @@
 // available and making the entry check unskippable. Column gating that lived here would have to
 // post-process rows the handler already built — i.e. fetch-then-hide, which is the exact thing
 // §9.2 forbids ("a gated field is ABSENT from the row object — never null, never masked").
+import { limitOfAllowance } from '../authz/limits.js';
 import type { Kysely } from 'kysely';
 
 import { describeParseFailure } from '../errors/describe-parse-failure.js';
@@ -202,6 +203,8 @@ export class QueryRuntime<DB> implements QueryExecutorPort {
       // this?"; it can only ask about the caller.
       hasPermission: (permissionId: string): boolean =>
         this.#enforcement.hasPermission(identity, permissionId),
+      limitOf: (permissionId: string): number | null =>
+        limitOfAllowance(this.#enforcement.allowance(identity, permissionId)),
       rolesHeld: (): readonly string[] => this.#enforcement.rolesHeld(identity),
       ...(this.#search !== undefined ? { search: this.#search } : {}),
     });

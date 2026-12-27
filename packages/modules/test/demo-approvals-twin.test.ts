@@ -4,11 +4,19 @@
  * stores, by the same people: they refuse for the same reason, or both let it through, and what was
  * asked, who may answer it, and what it did end the same.
  */
+import { initI18n } from '@bolusi/i18n';
 import { expect, test } from 'vitest';
 
 import { approvalKinds } from '../src/index.js';
+import enPayCatalog from '../src/pay/i18n/en.json' with { type: 'json' };
+import idPayCatalog from '../src/pay/i18n/id.json' with { type: 'json' };
+import { registerPayCatalog } from '../src/pay/i18n.js';
 import type { DemoRepairRole } from '../src/repair/demo.js';
 import { ending, madeUpStore, NOBODY, realStore, type TwinStore } from './support/twin-stores.js';
+
+// A forgotten clock's request says the day's other clocks in words.
+initI18n({ locale: 'id' });
+registerPayCatalog({ id: idPayCatalog, en: enPayCatalog });
 
 type Fields = Readonly<Record<string, unknown>>;
 type Step = (w: World) => Promise<unknown>;
@@ -140,9 +148,13 @@ async function requests(w: World): Promise<string> {
           ...(row.mine ? ['mine'] : []),
           ...(row.canDecide ? ['decides'] : []),
           ...(row.openPermit ? ['permit'] : []),
+          ...(row.held === null ? [] : [row.held]),
           ...(row.subject === null
             ? []
-            : [`about ${pieces} of ${row.subject.customer ?? 'nobody'} ${row.subject.owed}`]),
+            : [
+                `about ${pieces} of ${row.subject.customer ?? 'nobody'} ${row.subject.owed}`,
+                JSON.stringify([row.subject.total, row.subject.cancel]),
+              ]),
           ...(row.note === null ? [] : [row.note]),
         ].join(' '),
       );
@@ -207,6 +219,7 @@ const askDiscount = asks('repair.discount', 'counter', (w) => ({
   amount: -25_000,
   customerAgreed: true,
 }));
+const askWaiting = (w: World) => askDiscount(w, { customerAgreed: false });
 const askCancel = asks('repair.cancel', 'counter', onTicket);
 const askFee = asks('repair.cancelFee', 'manager', (w) => ({ ...onTicket(w), fee: 0 }));
 const askChargedFee = asks('repair.cancelFeeCharged', 'manager', (w) => ({
@@ -293,6 +306,13 @@ const change = does('changeQuote', 'counter', () => ({
 }));
 const discount = (w: World, amount: number) =>
   change(w, { kind: 'discount', amount: -amount }, 'owner');
+const agree = async (w: World, over: Fields = {}) => {
+  const [ticket] = (await w.repair('owner').query('getTicket', { ticketId: w.ticketId })).rows;
+  const lineId = ticket.quoteLines.at(-1).id as string;
+  return does('applyProposal', 'counter', () => ({ lineId, customerAgreed: true }))(w, over);
+};
+const sendOut = does('sendDeviceOut', 'counter', (w) => ({ to: 'Pak Budi', photo: w.receipt() }));
+const comeBack = does('takeDeviceBack', 'counter', () => ({ note: '' }));
 const cancel = does('cancelTicket', 'owner', () => REASON);
 const dp = does('recordDownPayment', 'counter', () => ({ amount: 100_000 }));
 const give = does('returnDevice', 'counter', (w) => ({
@@ -414,6 +434,24 @@ const STEPS: Readonly<Record<string, Step>> = {
   'a discount that raises the price': over(askDiscount, { kind: 'labour', amount: 25_000 }),
   'a discount of the wrong sign': over(askDiscount, { amount: 25_000 }),
   'a discount below nothing': over(askDiscount, { amount: -800_000 }),
+  'a waiting discount approved, asked again': then(askWaiting, approve, askWaiting),
+  'a waiting discount approved, agreed by the counter': then(askWaiting, approve, agree),
+  'a waiting discount approved, agreed for more': then(askWaiting, approve, (w) =>
+    agree(w, { amount: -30_000 }),
+  ),
+  'a waiting discount of an owner, agreed by the counter': then(
+    (w) =>
+      change(
+        w,
+        { kind: 'discount', description: 'Potongan', amount: -25_000, customerAgreed: false },
+        'owner',
+      ),
+    agree,
+  ),
+  'a cancel asked, the phone out for repair': then(start, askCancel, sendOut),
+  'a cancel approved with the phone out for repair': then(start, askCancel, sendOut, approve),
+  'a cancel asked, the phone out and back': then(start, askCancel, sendOut, comeBack, approve),
+  'a cancel asked with a DP on it': then(dp, askCancel),
   'a discount with no amount': over(askDiscount, { amount: undefined }),
   'a discount on nothing': over(askDiscount, { ticketId: NOBODY }),
   'a discount on a cancelled servisan': then(cancel, askDiscount),
@@ -554,6 +592,23 @@ const STEPS: Readonly<Record<string, Step>> = {
   'a debt approved, then part paid at the counter': then(
     repaired,
     askLater,
+    approve,
+    over(unpaid, { payments: [{ account: 'cash', amount: 100_000 }] }),
+  ),
+  'a debt asked with a part paid now, by a manager': then(
+    repaired,
+    over(askLater, { paidNow: PRICE - 80_000 }),
+    by(approve, 'manager'),
+  ),
+  'a debt approved with a part paid now, none paid': then(
+    repaired,
+    over(askLater, { paidNow: 100_000 }),
+    approve,
+    unpaid,
+  ),
+  'a debt approved with a part paid now, then paid': then(
+    repaired,
+    over(askLater, { paidNow: 100_000 }),
     approve,
     over(unpaid, { payments: [{ account: 'cash', amount: 100_000 }] }),
   ),

@@ -20,9 +20,12 @@ export interface OverviewCardModel {
   readonly id: OverviewCardId;
   /** The figure with its chart; a day chart carries the period before in grey. */
   readonly figure: AssistantFigure;
-  /** "Rp 1.200.000 lebih banyak dari Senin lalu", or null when nothing is compared. */
+  /**
+   * "Rp 1.200.000 lebih banyak dari Senin lalu", or for a running day behind it "Senin lalu
+   * sehari penuh: Rp 1.200.000"; null when nothing is compared.
+   */
   readonly comparison: string | null;
-  /** "2 diambil", "Rp 400.000 lewat jatuh tempo": a second figure, warning when it needs action. */
+  /** "2 diambil", "Rp 150.000 dikembalikan", "Rp 400.000 lewat jatuh tempo": a second figure, warning when it needs action. */
   readonly aside: { readonly text: string; readonly warning: boolean } | null;
   /** Under a day chart: what the blue and the grey are. */
   readonly legend: { readonly value: string; readonly compare: string } | null;
@@ -65,15 +68,19 @@ export interface UnpricedParts {
  */
 export type OverviewPlace = CardPlace | 'price';
 
-/** Where a whole card opens; a part to price opens from the card's unpriced list instead. */
-export type CardPlace = 'kas' | 'board' | 'late' | 'parts' | 'low' | 'bills';
+/**
+ * Where a whole card opens; a part to price opens from the card's unpriced list instead. `history` is
+ * Kas on Riwayat, day by day, for money that moved over a week or a month.
+ */
+export type CardPlace = 'kas' | 'history' | 'board' | 'late' | 'parts' | 'low' | 'bills';
 
-function placeOf(card: OverviewCard): CardPlace | null {
+function placeOf(card: OverviewCard, period: OverviewPeriod): CardPlace | null {
   const warned = (card.aside?.total ?? 0) > 0;
   switch (card.id) {
     case 'payments':
-    case 'cash':
     case 'costs':
+      return period === 'today' ? 'kas' : 'history';
+    case 'cash':
       return 'kas';
     case 'open':
       return warned ? 'late' : 'board';
@@ -91,6 +98,15 @@ function placeOf(card: OverviewCard): CardPlace | null {
       return null;
   }
 }
+
+/** Names as one says them: "A, B dan C". */
+const spoken = (names: readonly string[]): string =>
+  names.length < 2
+    ? (names[0] ?? '')
+    : t('auth.overview.profit.and', {
+        first: names.slice(0, -1).join(', '),
+        last: names[names.length - 1]!,
+      });
 
 /**
  * The parts with no buy price, most pieces first as the server lists them; a folded row ("Lainnya")
@@ -111,17 +127,11 @@ function unpricedOf(
     ...parts.map((part) => part.name),
     ...(more > 0 ? [t('auth.overview.profit.more', { count: more })] : []),
   ];
-  const list =
-    names.length < 2
-      ? (names[0] ?? '')
-      : t('auth.overview.profit.and', {
-          first: names.slice(0, -1).join(', '),
-          last: names[names.length - 1]!,
-        });
+  const list = spoken(names);
   const note = opens
     ? null
     : elsewhere.length > 0
-      ? t('auth.overview.profit.at', { stores: elsewhere.join(', '), parts: list })
+      ? t('auth.overview.profit.at', { stores: spoken(elsewhere), parts: list })
       : home === null
         ? t('auth.overview.profit.named', { parts: list })
         : t('auth.overview.profit.pick', { store: home, parts: list });
@@ -162,6 +172,27 @@ function than(period: OverviewPeriod, previous: MeasureRes): string {
   return t('auth.overview.than.today', { weekday: t(`auth.overview.weekday.${weekday}`) });
 }
 
+/** A count says what it counts: "2 servisan lebih sedikit". */
+const counted = (id: OverviewCardId | undefined, text: string): string =>
+  id === 'received' ? t('auth.overview.servisan', { count: text }) : text;
+
+const nothing = (result: MeasureRes): boolean =>
+  result.total === 0 && result.rows.every((row) => row.value === 0);
+
+/**
+ * The cards with what they are compared with, left out where the business had no records then: a
+ * month before it began, or a day on which no card counted anything.
+ */
+function comparable(cards: readonly OverviewCard[]): readonly OverviewCard[] {
+  const ofPeriod = cards.filter((card) => card.id !== 'profit');
+  const none = ofPeriod.every((card) => card.previous === null || nothing(card.previous));
+  return cards.map((card) =>
+    card.previous !== null && (card.id === 'profit' ? nothing(card.previous) : none)
+      ? { ...card, previous: null }
+      : card,
+  );
+}
+
 /** The comparison in words; never a colour alone. */
 export function comparisonLine(
   period: OverviewPeriod,
@@ -180,11 +211,18 @@ export function comparisonLine(
   }
   const diff = current.total - previous.total;
   const thanText = than(period, previous);
+  // A day still running (today, or a week that began today) is not behind a whole day yet: that
+  // day's figure is named instead.
+  if (diff < 0 && period !== 'month' && current.from === current.to) {
+    return t('auth.overview.whole', {
+      than: capitalized(than('today', previous)),
+      amount: counted(id, amount(current.unit, previous.total)),
+    });
+  }
   if (diff === 0) return t('auth.overview.same', { than: thanText });
   const difference = amount(current.unit, Math.abs(diff));
   return t(diff > 0 ? 'auth.overview.more' : 'auth.overview.less', {
-    // A count says what it counts: "2 servisan lebih sedikit".
-    amount: id === 'received' ? t('auth.overview.servisan', { count: difference }) : difference,
+    amount: counted(id, difference),
     than: thanText,
   });
 }
@@ -235,6 +273,14 @@ function asideOf(card: OverviewCard): OverviewCardModel['aside'] {
       : {
           text: t('auth.overview.overdue', { amount: formatMoney(card.aside.total) }),
           warning: true,
+        };
+  }
+  if (card.id === 'payments') {
+    return card.aside.total === 0
+      ? null
+      : {
+          text: t('auth.overview.refunded', { amount: formatMoney(card.aside.total) }),
+          warning: false,
         };
   }
   if (card.id === 'open' || card.id === 'used') {
@@ -294,7 +340,7 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
     stores: [...stores]
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name)),
-    cards: res.cards.map((card, index) => {
+    cards: comparable(res.cards).map((card, index) => {
       const base = profitFigure(card.id, assistantFigure(card.current, index), card.current);
       const figure = withCompare(
         // The store switch already says which stores: the card says only its days.
@@ -302,8 +348,10 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
         card.previous,
         card.previous === null ? '' : capitalized(than(period, card.previous)),
       );
-      const place = here ? placeOf(card) : there !== null && placeOf(card) === 'kas' ? 'kas' : null;
-      const store = place === 'kas' ? there : null;
+      const own = placeOf(card, period);
+      const inKas = own === 'kas' || own === 'history';
+      const place = here ? own : there !== null && inKas ? 'kas' : null;
+      const store = inKas ? there : null;
       return {
         id: card.id,
         figure: { ...figure, key: card.id },
@@ -328,9 +376,10 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
           card,
           here,
           home,
-          // Counted only in other stores: choosing this device's would show nothing to price.
+          // In this device's store alone the list is priced here once it is chosen; else every
+          // store some of it is priced in is named, since which part is where is not known.
           card.asideStoreIds === undefined ||
-            (res.deviceStoreId !== null && card.asideStoreIds.includes(res.deviceStoreId))
+            card.asideStoreIds.every((id) => id === res.deviceStoreId)
             ? []
             : card.asideStoreIds.flatMap((id) => stores.get(id) ?? []),
         ),

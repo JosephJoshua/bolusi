@@ -82,6 +82,7 @@ export const ScrollView = React.forwardRef<unknown, AnyProps>(function ScrollVie
   return React.createElement('ScrollView', props);
 });
 ScrollView.displayName = 'ScrollView';
+export const RefreshControl = hostComponent('RefreshControl');
 export const Switch = hostComponent('Switch');
 /** A host node: lifting content above the keyboard is native layout, not under test here. */
 export const KeyboardAvoidingView = hostComponent('KeyboardAvoidingView');

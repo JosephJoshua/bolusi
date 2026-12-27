@@ -15,7 +15,8 @@ import type { OpnameRow } from '../../opname/queries.js';
 import { opnameProgressText, opnameScopeText } from '../../opname/view.js';
 import type { CategoryRow } from '../../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
-import { stageChip } from './stage.js';
+import type { OpnameApproval } from '../../opname/approval-state.js';
+import { opnameStageChip, readApprovals } from '../../opname/approval.js';
 
 export interface OpnameListProps {
   readonly chrome: ScreenChrome;
@@ -47,9 +48,17 @@ export function OpnameList({
         rt.query('listCategories', { includeArchived: true }),
       ]);
       const open = current.rows[0] ?? null;
+      const rows = [
+        ...(open === null ? [] : [open]),
+        ...history.rows.filter((r) => r.id !== open?.id),
+      ];
       return {
         open,
-        rows: [...(open === null ? [] : [open]), ...history.rows.filter((r) => r.id !== open?.id)],
+        rows,
+        approvals: await readApprovals(
+          rt,
+          rows.map((row) => row.id),
+        ),
         categories: categories.rows,
       };
     },
@@ -94,17 +103,19 @@ export function OpnameList({
   openRef.current = onOpen;
   const open = useCallback((id: string) => openRef.current(id), []);
   const categories = loaded?.categories;
+  const approvals = loaded?.approvals;
   const renderRow = useCallback(
     (row: OpnameRow) => (
       <OpnameListRow
         row={row}
         categories={categories ?? []}
+        approval={approvals?.[row.id]}
         selected={row.id === selectedId}
         onOpen={open}
         testID={`${testID}.row.${row.id}`}
       />
     ),
-    [open, selectedId, categories, testID],
+    [open, selectedId, categories, approvals, testID],
   );
 
   return (
@@ -139,6 +150,7 @@ export function OpnameList({
 interface OpnameListRowProps {
   readonly row: OpnameRow;
   readonly categories: readonly CategoryRow[];
+  readonly approval: OpnameApproval | undefined;
   readonly selected: boolean;
   readonly onOpen: (opnameId: string) => void;
   readonly testID: string;
@@ -147,11 +159,12 @@ interface OpnameListRowProps {
 const OpnameListRow = memo(function OpnameListRow({
   row,
   categories,
+  approval,
   selected,
   onOpen,
   testID,
 }: OpnameListRowProps): React.JSX.Element {
-  const chip = stageChip(row.stage);
+  const chip = opnameStageChip(useInventoryRuntime(), row, approval);
   const scope = opnameScopeText(row, categories);
   const meta = `${row.opnameNumber} · ${formatDay(row.startedAt)}`;
   return (

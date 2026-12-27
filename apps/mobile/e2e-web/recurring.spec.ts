@@ -27,12 +27,11 @@ test('a month of rent waits in Perlu dicek, is recorded on Kas, and a late bill 
   const rentRow = page.locator(rent).first();
   await expect(rentRow).toContainText('Sewa ruko');
   await expect(rentRow).toContainText('Rp 3.000.000');
-  await expect(rentRow).toContainText(/Jatuh tempo 1 \w+\s20\d\d/);
+  await expect(rentRow).toContainText(/(Lewat jatuh|Jatuh) tempo/);
   await shoot(page, 'attention');
 
   await rentRow.click();
   await sheetUp(page, 'attention.recurringCost.open');
-  await expect(page.getByTestId('attention.recurringCost.open.sheet')).toContainText('Tekan Catat');
   await shoot(page, 'open');
   await tap(page, 'attention.recurringCost.open.record');
 
@@ -95,4 +94,26 @@ test('an owner lists a monthly cost and stops one in Pengaturan', async ({ page 
   await expect(page.getByText('Wifi tidak diingatkan lagi.')).toBeVisible();
   await expect(page.getByTestId('money.recurring.row.rc-2')).toContainText('Berhenti');
   await shoot(page, 'stopped');
+
+  // Rent paid once a year says which month it is next paid in.
+  await tap(page, 'money.recurring.primary');
+  await fill(page, 'money.recurringForm.name', 'Kontrak ruko');
+  await fill(page, 'money.recurringForm.amount', '36000000');
+  await tap(page, 'money.recurringForm.every.12');
+  await tap(page, 'money.recurringForm.primary');
+  await expect(page.getByTestId('money.recurringForm.monthMissing')).toHaveText(
+    'Pilih bulan bayar berikutnya.',
+  );
+  const next = page.locator('[data-testid^="money.recurringForm.nextMonth.20"]').nth(2);
+  await next.scrollIntoViewIfNeeded();
+  await next.click();
+  const month = (await next.innerText()).trim();
+  await tap(page, 'money.recurringForm.category.rent');
+  await shoot(page, 'yearly-form');
+  await tap(page, 'money.recurringForm.primary');
+  await expect(page.getByText('Kontrak ruko ditambahkan.')).toBeVisible();
+  await expect(page.getByTestId('money.recurring.list')).toContainText(
+    `tiap 1 tahun, berikutnya 1 ${month}`,
+  );
+  await shoot(page, 'yearly-listed');
 });

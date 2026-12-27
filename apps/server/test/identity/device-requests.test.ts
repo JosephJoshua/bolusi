@@ -4,6 +4,7 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
+import { sha256Hex } from '../../src/crypto/index.js';
 import { FakePushPort } from '../../src/push/port.js';
 import { uuidv7 } from '../../src/uuidv7.js';
 import {
@@ -122,6 +123,152 @@ test('an owner gives a Manajer a sign-in; the Manajer may only ask for a browser
   const { body } = await signedInRina();
   expect(body['stores']).toEqual([]);
   expect(body['requestStores']).toEqual([{ id: storeId, name: 'S' }]);
+});
+
+test('a new password ends the person’s other sign-ins, keeping the one that changed it', async () => {
+  const { owner, rina } = await setup();
+  await setWebLogin(owner, rina);
+  const elsewhere = (await signedInRina()).control;
+  h.clock.advance(1);
+  const here = (await signedInRina()).control;
+  const works = async (bearer: string) =>
+    (await call('GET', '/v1/devices/requests', { bearer })).status !== 401;
+  expect([await works(elsewhere), await works(here)]).toEqual([true, true]);
+
+  const changed = await call('POST', '/v1/auth/password', {
+    bearer: here,
+    body: { currentPassword: MANAGER_PASSWORD, newPassword: 'Rina-Password-2027' },
+  });
+  expect(changed.status).toBe(200);
+  expect([await works(elsewhere), await works(here)]).toEqual([false, true]);
+
+  // An owner giving them a new sign-in ends every one made with the old.
+  expect((await setWebLogin(owner, rina)).status).toBe(200);
+  expect(await works(here)).toBe(false);
+  expect(await works(owner)).toBe(true);
+});
+
+test('a password change asked again after its answer was lost reads as done', async () => {
+  const { owner, rina } = await setup();
+  await setWebLogin(owner, rina);
+  const here = (await signedInRina()).control;
+  const NEXT = 'Rina-Password-2027';
+  const change = async (currentPassword: string, newPassword: string, key?: string) =>
+    (
+      await call('POST', '/v1/auth/password', {
+        bearer: here,
+        body: { currentPassword, newPassword, ...(key === undefined ? {} : { key }) },
+      })
+    ).status;
+  const key = uuidv7(h.clock.now());
+  // Four mistakes first: the change itself is the fifth try of the day.
+  for (let i = 0; i < 4; i += 1) expect(await change('salah-sekali', NEXT, key)).toBe(401);
+  expect(await change(MANAGER_PASSWORD, NEXT, key)).toBe(200);
+  expect(await change(MANAGER_PASSWORD, NEXT, key)).toBe(200);
+  expect((await login(h, MANAGER_LOGIN, NEXT)).status).toBe(200);
+  const audit = await h.idb.db
+    .selectFrom('identityAudit')
+    .select('entityId')
+    .where('action', '=', 'password.changed')
+    .execute();
+  expect(audit).toHaveLength(1);
+  // Nothing kept for it holds a password, plain or hashed.
+  const kept = await h.idb.db
+    .selectFrom('idempotencyKeys')
+    .select(['key', 'requestHash', 'responseBody'])
+    .execute();
+  expect(kept).toStrictEqual([
+    {
+      key: `password:${rina}:${key}`,
+      requestHash: sha256Hex(`password:${rina}:${key}`),
+      responseBody: { userId: rina },
+    },
+  ]);
+
+  // Without that request's key it is a try like any other, and the day's are used up.
+  expect(await change(MANAGER_PASSWORD, NEXT, uuidv7(h.clock.now()))).toBe(429);
+});
+
+test('the key of a password change opens no guessing at the password', async () => {
+  const { owner, rina } = await setup();
+  await setWebLogin(owner, rina);
+  const here = (await signedInRina()).control;
+  const key = uuidv7(h.clock.now());
+  const change = async (newPassword: string, asked = key) =>
+    (
+      await call('POST', '/v1/auth/password', {
+        bearer: here,
+        body: { currentPassword: MANAGER_PASSWORD, newPassword, key: asked },
+      })
+    ).status;
+  expect(await change('Rina-Password-2027')).toBe(200);
+  // The old password under another request is wrong, whatever the new one is.
+  expect(await change('Rina-Password-2027', uuidv7(h.clock.now()))).toBe(401);
+  const answers: number[] = [];
+  for (let i = 0; i < 6; i += 1) answers.push(await change(`tebakan-nomor-${String(i)}`));
+  expect(answers).toEqual([401, 401, 401, 429, 429, 429]);
+});
+
+test('a new password refuses the browser asked for with the old one', async () => {
+  const { owner, rina, storeId } = await setup();
+  await setWebLogin(owner, rina);
+  const { control } = await signedInRina();
+  const b = browser(storeId);
+  const asked = await call('POST', '/v1/devices/requests', {
+    bearer: control,
+    key: b.key,
+    body: b.body,
+  });
+  const { requestId } = (await asked.json()) as { requestId: string };
+  expect((await setWebLogin(owner, rina)).status).toBe(200);
+  const listed = await call('GET', '/v1/devices/requests', { bearer: owner });
+  expect(((await listed.json()) as { requests: unknown[] }).requests).toEqual([]);
+  const approve = await call('POST', `/v1/devices/requests/${requestId}/approve`, {
+    bearer: owner,
+  });
+  expect(((await approve.json()) as { status: string }).status).toBe('refused');
+});
+
+test('a store owner is not shown a browser only the main owner may approve', async () => {
+  const { p, owner, rina, storeId } = await setup();
+  await setWebLogin(owner, rina);
+  const { control } = await signedInRina();
+  const b = browser(storeId);
+  await call('POST', '/v1/devices/requests', { bearer: control, key: b.key, body: b.body });
+  const sam = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Sam',
+    storeIds: [storeId],
+    roleKeys: ['store_owner'],
+  });
+  const asSam = await seedControlSession(h, { tenantId: p.tenantId, userId: sam });
+  const seen = async (bearer: string) =>
+    (
+      (await (await call('GET', '/v1/devices/requests', { bearer })).json()) as {
+        requests: unknown[];
+      }
+    ).requests.length;
+  expect([await seen(owner), await seen(asSam)]).toEqual([1, 1]);
+  // Rina works at a second store too, where Sam has no say.
+  const other = uuidv7(h.clock.now());
+  await h.idb.db
+    .insertInto('stores')
+    .values({ id: other, tenantId: p.tenantId, name: 'B', createdAt: 1n } as never)
+    .execute();
+  await h.idb.db
+    .insertInto('userStores')
+    .values({ userId: rina, storeId: other, tenantId: p.tenantId } as never)
+    .execute();
+  const { roleId } = await h.idb.db
+    .selectFrom('userRoles')
+    .select('roleId')
+    .where('userId', '=', rina)
+    .executeTakeFirstOrThrow();
+  await h.idb.db
+    .insertInto('userRoles')
+    .values({ tenantId: p.tenantId, userId: rina, roleId, storeId: other })
+    .execute();
+  expect([await seen(owner), await seen(asSam)]).toEqual([1, 0]);
 });
 
 test('giving or taking a sign-in from a shared device takes the approval PIN', async () => {
@@ -308,6 +455,64 @@ test('a refused browser is told so, and a wrong key or business finds nothing', 
     .where('id', '=', b.body.deviceId)
     .executeTakeFirst();
   expect(registered).toBeUndefined();
+});
+
+test('a browser that gives up takes its request back, with its own secret only', async () => {
+  const { p, owner, rina, storeId } = await setup();
+  await setWebLogin(owner, rina);
+  const { control } = await signedInRina();
+  const b = browser(storeId);
+  const asked = await call('POST', '/v1/devices/requests', {
+    bearer: control,
+    key: b.key,
+    body: b.body,
+  });
+  const { requestId } = (await asked.json()) as { requestId: string };
+  const mine = { tenantId: p.tenantId, deviceId: b.body.deviceId, key: b.key };
+  const waiting = async (): Promise<string[]> => {
+    const listed = await call('GET', '/v1/devices/requests', { bearer: owner });
+    return ((await listed.json()) as { requests: { id: string }[] }).requests.map((r) => r.id);
+  };
+
+  const guessed = await call('POST', '/v1/auth/claim/withdraw', {
+    body: { ...mine, key: `${b.key}x` },
+  });
+  expect(guessed.status).toBe(404);
+  expect(await waiting()).toEqual([requestId]);
+
+  const withdrawn = await call('POST', '/v1/auth/claim/withdraw', { body: mine });
+  expect(await withdrawn.json()).toEqual({ requestId, status: 'refused' });
+  expect(await waiting()).toEqual([]);
+  // An owner still looking at the old list cannot open a browser nobody waits for.
+  const late = await call('POST', `/v1/devices/requests/${requestId}/approve`, { bearer: owner });
+  expect(await late.json()).toEqual({ requestId, status: 'refused' });
+  const claim = await call('POST', '/v1/auth/claim', { body: mine });
+  expect(await claim.json()).toEqual({ requestId, status: 'refused' });
+});
+
+test('a browser already collected cannot be withdrawn', async () => {
+  const { p, owner, rina, storeId } = await setup();
+  await setWebLogin(owner, rina);
+  const { control } = await signedInRina();
+  const b = browser(storeId);
+  const asked = await call('POST', '/v1/devices/requests', {
+    bearer: control,
+    key: b.key,
+    body: b.body,
+  });
+  const { requestId } = (await asked.json()) as { requestId: string };
+  await call('POST', `/v1/devices/requests/${requestId}/approve`, { bearer: owner });
+  const mine = { tenantId: p.tenantId, deviceId: b.body.deviceId, key: b.key };
+  expect((await call('POST', '/v1/auth/claim', { body: mine })).status).toBe(201);
+
+  const withdrawn = await call('POST', '/v1/auth/claim/withdraw', { body: mine });
+  expect(await withdrawn.json()).toEqual({ requestId, status: 'approved' });
+  const device = await h.idb.db
+    .selectFrom('devices')
+    .select('status')
+    .where('id', '=', b.body.deviceId)
+    .executeTakeFirstOrThrow();
+  expect(device.status).toBe('active');
 });
 
 test('someone without a PIN cannot ask: their browser could never be opened', async () => {

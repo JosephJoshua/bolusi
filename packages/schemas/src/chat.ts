@@ -7,7 +7,10 @@
 // changed for them since their cursor.
 import { z } from 'zod';
 
+import { zLocation } from './envelope.js';
 import {
+  isVideoMime,
+  VIDEO_MAX_SIZE_BYTES,
   VOICE_NOTE_MAX_SECONDS,
   zAudioMime,
   zDocumentMime,
@@ -15,6 +18,7 @@ import {
   zVideoMime,
 } from './media.js';
 import { zStoreDay } from './ai.js';
+import { zPersonPhotoVersion } from './person-photo.js';
 import { zMsEpoch, zSha256Hex, zUuid, zUuidV7 } from './primitives.js';
 
 export const CHAT_KINDS = ['store', 'direct', 'group'] as const;
@@ -24,6 +28,10 @@ export type ChatKind = (typeof CHAT_KINDS)[number];
 export const CHAT_BODY_MAX = 4000;
 export const CHAT_TITLE_MAX = 60;
 export const CHAT_GROUP_MEMBERS_MAX = 256;
+/** How much of an answered message goes with the message that answers it. */
+export const CHAT_QUOTE_TEXT_MAX = 200;
+/** A sending time further back than this is a phone clock gone wrong: the server takes its own. */
+export const CHAT_SENT_LATE_MAX_MS = 60 * 24 * 60 * 60 * 1000;
 /** How long after sending its author may still change a message's text (the server's clock). */
 export const CHAT_EDIT_WINDOW_MS = 15 * 60 * 1000;
 /** How many changes one sync call sends, and how many messages one page brings. */
@@ -125,9 +133,27 @@ export const zChatVideo = z.strictObject({
     .nullable(),
 });
 export type ChatVideo = z.infer<typeof zChatVideo>;
+
+export type ChatVideoTrouble = 'notVideo' | 'videoTooLong' | 'videoTooLarge';
+/**
+ * Why a clip already on a device is not sent, by its own file; null when it is. A length nobody
+ * can read is refused, since the server could not be told how long it runs.
+ */
+export function chatVideoTrouble(clip: {
+  readonly mime: string;
+  readonly sizeBytes: number;
+  readonly durationMs: number | null;
+}): ChatVideoTrouble | null {
+  if (!isVideoMime(clip.mime) || clip.durationMs === null || clip.durationMs <= 0) {
+    return 'notVideo';
+  }
+  // A clip cut to a minute by the phone's own editor runs a little over it.
+  if (clip.durationMs > CHAT_VIDEO_MAX_SECONDS * 1000 + 500) return 'videoTooLong';
+  return clip.sizeBytes > VIDEO_MAX_SIZE_BYTES ? 'videoTooLarge' : null;
+}
 /** How long a sent document's name may be. */
 export const CHAT_FILE_NAME_MAX = 120;
-/** A document (a PDF): one to a message, with words beside it or none. */
+/** A document (`DOCUMENT_MIMES`): one to a message, with words beside it or none. */
 export const zChatDocument = z.strictObject({
   kind: z.literal('file'),
   ...zChatFile,
@@ -174,23 +200,92 @@ export type ChatSentCard = z.infer<typeof zChatSentCard>;
 /**
  * A record as every reader of the message may see it: what it is called (a servisan's number, an
  * item's name) and the store it belongs to, written by the server. Anything more (a customer, a
- * price, the stock) a reader's own device shows from what that person may read there.
+ * price, the stock) a reader's own device shows from what that person may read there. It is an
+ * answer, so a field the app does not know is read past.
  */
-export const zChatCard = zChatCardRef.extend({
+export const zChatCard = zChatCardRef.strip().extend({
   /** Empty for a customer: a name is only for those who may read the customer. */
   title: z.string(),
   /** The store the record belongs to; null for a record every store shares. */
   storeId: zUuid.nullable(),
 });
 export type ChatCard = z.infer<typeof zChatCard>;
+/**
+ * Where its sender was as they sent it, once: a place, never followed, and how sure the phone was
+ * of it. No picture of a map goes with it; a reader's own maps app shows the place.
+ */
+export const zChatLocation = zLocation.extend({
+  lat: zLocation.shape.lat.min(-90).max(90),
+  lng: zLocation.shape.lng.min(-180).max(180),
+  accuracyMeters: zLocation.shape.accuracyMeters.min(0).max(100_000),
+});
+export type ChatLocation = z.infer<typeof zChatLocation>;
+/** The place in the reader's maps app or browser; opened only when they ask for it. */
+export const mapsUrl = ({ lat, lng }: Pick<ChatLocation, 'lat' | 'lng'>): string =>
+  `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)},${lng.toFixed(6)}`;
+/** What a message carrying a place is found by in a search, in the languages of the app. */
+export const CHAT_LOCATION_WORDS = 'lokasi location';
 const zTitle = z.string().trim().min(1).max(CHAT_TITLE_MAX);
 
 /** What a person can answer a message with in one press: one of these, and one per person. */
 export const CHAT_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const;
-export type ChatReactionEmoji = (typeof CHAT_REACTIONS)[number];
+/** The rest a person can answer with, behind "+": work first, then feelings. */
+export const CHAT_REACTIONS_MORE = [
+  '✅',
+  '👌',
+  '👀',
+  '⏳',
+  '💯',
+  '🙌',
+  '👏',
+  '💪',
+  '🤝',
+  '🎉',
+  '🔥',
+  '⭐',
+  '💰',
+  '📦',
+  '🔧',
+  '📱',
+  '☕',
+  '🚀',
+  '👎',
+  '❌',
+  '❓',
+  '⚠️',
+  '😊',
+  '😁',
+  '😅',
+  '😍',
+  '😎',
+  '🤔',
+  '😴',
+  '😡',
+] as const;
+export const CHAT_REACTIONS_ALL = [...CHAT_REACTIONS, ...CHAT_REACTIONS_MORE] as const;
+export type ChatReactionEmoji = (typeof CHAT_REACTIONS_ALL)[number];
 
-export const zChatReaction = z.object({ userId: zUuid, emoji: z.enum(CHAT_REACTIONS) });
+export const zChatReaction = z.object({ userId: zUuid, emoji: z.enum(CHAT_REACTIONS_ALL) });
 export type ChatReaction = z.infer<typeof zChatReaction>;
+/** Reactions as a device reads them: one this app does not know yet is left out, not an error. */
+const zChatReactions = z.array(z.object({ userId: zUuid, emoji: z.string() })).transform((all) =>
+  all.flatMap((one): ChatReaction[] => {
+    const known = zChatReaction.safeParse(one);
+    return known.success ? [known.data] : [];
+  }),
+);
+
+/** How many messages one conversation keeps pinned; another takes the place of the oldest. */
+export const CHAT_PINS_MAX = 3;
+/** How many conversations one press of "Teruskan" sends a message on to. */
+export const CHAT_FORWARD_MAX = 5;
+/**
+ * How many messages are ticked at once. All of them sent on to the most chats still go in one call:
+ * 20 × 5 = `CHAT_CHANGES_MAX`.
+ */
+export const CHAT_SELECT_MAX = 20;
+/** How many chats a person keeps at the top of their list. */
+export const CHAT_TOPS_MAX = 3;
 
 /**
  * One thing a person did in chat, sent in the order they did it. `changeId` names the change in the
@@ -224,6 +319,14 @@ export const zChatChange = z.discriminatedUnion('type', [
     /** The person leaving: themselves, or someone an admin removes. */
     userId: zUuid,
   }),
+  /** An admin names another admin of the group, or takes that back, from themselves too. */
+  z.strictObject({
+    type: z.literal('members.admin'),
+    changeId: zUuid,
+    conversationId: zUuid,
+    userId: zUuid,
+    admin: z.boolean(),
+  }),
   z.strictObject({
     type: z.literal('message.send'),
     changeId: zUuid,
@@ -234,11 +337,19 @@ export const zChatChange = z.discriminatedUnion('type', [
     media: z.array(zChatAttachment).max(CHAT_MEDIA_MAX).default([]),
     /** A record sent as a card: alone in its message, with words beside it or none. */
     card: zChatSentCard.nullable().default(null),
+    /** Where the sender is: alone in its message, with words beside it or none. */
+    location: zChatLocation.nullable().default(null),
     replyTo: zUuid.nullable(),
     /** The people the words name ("@Ani"); the server keeps those who are in the conversation. */
     mentions: z.array(zUuid).max(CHAT_MENTIONS_MAX).default([]),
     /** Sent as an announcement: each reader confirms it with "Sudah dibaca". */
     announcement: z.boolean().default(false),
+    /**
+     * The message this one sends on from another conversation, or null. The server takes the words
+     * and everything carried from that message itself; what is written here is only what the
+     * sender's own device shows meanwhile.
+     */
+    forwardOf: zUuid.nullable().default(null),
     /** The phone's clock when the person pressed send. */
     sentAt: zMsEpoch,
   }),
@@ -253,6 +364,15 @@ export const zChatChange = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('message.delete'), changeId: zUuid, messageId: zUuid }),
   /** "Sudah dibaca" on an announcement: said once, never taken back. */
   z.strictObject({ type: z.literal('message.ack'), changeId: zUuid, messageId: zUuid }),
+  /** Keeps a message at the top of its conversation for everyone in it, or takes it from there. */
+  z.strictObject({
+    type: z.literal('message.pin'),
+    changeId: zUuid,
+    messageId: zUuid,
+    pinned: z.boolean(),
+    /** With `pinned`: one just taken off goes back to its own place, and the chat says nothing. */
+    undo: z.boolean().optional(),
+  }),
   /** Makes a message a task for one person, or changes whose it is and when it is due. */
   z.strictObject({
     type: z.literal('task.set'),
@@ -276,7 +396,7 @@ export const zChatChange = z.discriminatedUnion('type', [
     changeId: zUuid,
     messageId: zUuid,
     /** The person's one reaction to the message; null takes it back. */
-    emoji: z.enum(CHAT_REACTIONS).nullable(),
+    emoji: z.enum(CHAT_REACTIONS_ALL).nullable(),
   }),
   z.strictObject({
     type: z.literal('mute'),
@@ -285,12 +405,41 @@ export const zChatChange = z.discriminatedUnion('type', [
     /** Whether the person wants no notice of new messages here; theirs alone. */
     muted: z.boolean(),
   }),
+  /** The person keeps the conversation at the top of their own list, or lets it go. */
+  z.strictObject({
+    type: z.literal('top'),
+    changeId: zUuid,
+    conversationId: zUuid,
+    top: z.boolean(),
+  }),
+  /** The person stars a message for themselves, or takes the star back. Nobody else sees it. */
+  z.strictObject({
+    type: z.literal('message.star'),
+    changeId: zUuid,
+    messageId: zUuid,
+    starred: z.boolean(),
+  }),
+  /**
+   * The person marks the conversation unread for themselves, or takes that back. What they have read
+   * stays read for the others; opening the conversation (`read`) takes the mark away.
+   */
+  z.strictObject({
+    type: z.literal('unread'),
+    changeId: zUuid,
+    conversationId: zUuid,
+    marked: z.boolean(),
+  }),
   z.strictObject({
     type: z.literal('read'),
     changeId: zUuid,
     conversationId: zUuid,
     /** The newest message the person has seen, by its place in the conversation. */
     throughSeq: z.number().int().min(0),
+    /**
+     * The unread mark the person saw as they opened it (`markedAt`), null for none: one made since
+     * stays. An app that does not say takes any mark away.
+     */
+    mark: zMsEpoch.nullable().optional(),
   }),
 ]);
 export type ChatChange = z.infer<typeof zChatChange>;
@@ -324,31 +473,15 @@ export type ChatSyncRequest = z.infer<typeof zChatSyncRequest>;
 
 export const zChatMember = z.object({
   userId: zUuid,
-  /** An admin may rename the group and add or remove people. */
+  /** An admin may rename the group, take people out and name other admins. */
   admin: z.boolean(),
   /** The newest message this person has seen (0: none). */
   readSeq: z.number().int(),
+  /** Where their reading began (0: from the start): what is older was there before they came. */
+  startSeq: z.number().int().default(0),
+  /** False for the other person of a one-to-one chat once their account is closed. */
+  active: z.boolean().default(true),
 });
-
-export const zChatConversation = z.object({
-  id: zUuid,
-  kind: z.enum(CHAT_KINDS),
-  /** The store of a store conversation; null otherwise. */
-  storeId: zUuid.nullable(),
-  /** A group's name; null for a store's or a one-to-one conversation, named by what they are. */
-  title: z.string().nullable(),
-  createdAt: zMsEpoch,
-  members: z.array(zChatMember),
-  /** The place of its newest message (0: none yet). */
-  lastSeq: z.number().int(),
-  /** Messages by others the asking person has not seen. */
-  unread: z.number().int(),
-  /** The asking person muted it: it is not counted on the chat place and sends no notice. */
-  muted: z.boolean().default(false),
-  /** Unseen messages that name the asking person: counted even where the conversation is muted. */
-  mentioned: z.number().int().default(0),
-});
-export type ChatConversation = z.infer<typeof zChatConversation>;
 
 /** What a line the app writes itself says: who did what to the conversation. */
 export const zChatEvent = z.discriminatedUnion('event', [
@@ -357,6 +490,8 @@ export const zChatEvent = z.discriminatedUnion('event', [
   z.object({ event: z.literal('added'), userIds: z.array(zUuid) }),
   z.object({ event: z.literal('removed'), userId: zUuid }),
   z.object({ event: z.literal('left') }),
+  z.object({ event: z.literal('pinned'), messageId: zUuid }),
+  z.object({ event: z.literal('admin'), userId: zUuid, admin: z.boolean() }),
 ]);
 export type ChatEvent = z.infer<typeof zChatEvent>;
 
@@ -384,6 +519,65 @@ export const zChatTaskEntry = zChatTask.extend({
 });
 export type ChatTaskEntry = z.infer<typeof zChatTaskEntry>;
 
+/**
+ * The message another one answers, as every reader of the conversation may see it: its author, the
+ * start of its words and what it carried. A deleted one says only whose it was.
+ */
+export const zChatQuote = z.object({
+  id: zUuid,
+  authorId: zUuid,
+  /** The start of its words (CHAT_QUOTE_TEXT_MAX); empty once deleted. */
+  body: z.string(),
+  /** How many photos it carries. */
+  photos: z.number().int(),
+  voice: z.boolean(),
+  video: z.boolean(),
+  /** The name of the document it carries; null when it carries none. */
+  file: z.string().nullable(),
+  /** The record it carries as a card; null when it carries none. */
+  card: zChatCard.nullable(),
+  /** It carries where its writer was. */
+  location: z.boolean().default(false),
+  deleted: z.boolean(),
+});
+export type ChatQuote = z.infer<typeof zChatQuote>;
+
+/** A message kept at the top of its conversation, as every reader there may see it. */
+export const zChatPin = z.object({
+  /** Its place in the conversation, to go to it. */
+  seq: z.number().int(),
+  message: zChatQuote,
+});
+export type ChatPin = z.infer<typeof zChatPin>;
+
+export const zChatConversation = z.object({
+  id: zUuid,
+  kind: z.enum(CHAT_KINDS),
+  /** The store of a store conversation; null otherwise. */
+  storeId: zUuid.nullable(),
+  /** A group's name; null for a store's or a one-to-one conversation, named by what they are. */
+  title: z.string().nullable(),
+  createdAt: zMsEpoch,
+  members: z.array(zChatMember),
+  /** The place of its newest message (0: none yet). */
+  lastSeq: z.number().int(),
+  /** Messages by others the asking person has not seen. */
+  unread: z.number().int(),
+  /** The asking person muted it: it is not counted on the chat place and sends no notice. */
+  muted: z.boolean().default(false),
+  /** The asking person keeps it at the top of their list (at most `CHAT_TOPS_MAX`). */
+  top: z.boolean().optional(),
+  /** Unseen messages that name the asking person: counted even where the conversation is muted. */
+  mentioned: z.number().int().default(0),
+  /** The asking person marked it unread, or was just added to it: until they open it. */
+  marked: z.boolean().default(false),
+  /** When it was marked, by the server's clock: names the mark a `read` takes away. */
+  markedAt: zMsEpoch.nullable().optional(),
+  /** The messages kept at its top, the last pinned first. */
+  pins: z.array(zChatPin).default([]),
+});
+export type ChatConversation = z.infer<typeof zChatConversation>;
+
 export const zChatMessage = z.object({
   id: zUuid,
   conversationId: zUuid,
@@ -394,21 +588,34 @@ export const zChatMessage = z.object({
   body: z.string(),
   /** What was sent with it; none once deleted. */
   media: z.array(zChatAttachment).default([]),
+  /** Those of `media` whose file is not on the server yet: the device that sent it still uploads. */
+  arriving: z.array(zUuid).default([]),
   /** The record sent as a card; none once deleted, or once the record is no longer there. */
   card: zChatCard.nullable().default(null),
+  /** Where its writer was as they sent it; none once deleted. */
+  location: zChatLocation.nullable().default(null),
   event: zChatEvent.nullable(),
   /** Who reacted with what, in the order they did; none once deleted. */
-  reactions: z.array(zChatReaction).default([]),
+  reactions: zChatReactions.default([]),
   /** The people its words name; none once deleted. */
   mentions: z.array(zUuid).default([]),
   /** An announcement: its readers confirm it with "Sudah dibaca". */
   announcement: z.boolean().default(false),
+  /** It was sent on from another conversation, which is not named. */
+  forwarded: z.boolean().default(false),
+  /** The asking person starred it; not said where nobody in the conversation asks. */
+  starred: z.boolean().optional(),
   /** Who confirmed an announcement, in the order they did; none once deleted. */
   acks: z.array(zUuid).default([]),
   /** The task this message was made into; none once deleted. */
   task: zChatTask.nullable().default(null),
   replyTo: zUuid.nullable(),
+  /** What it answers, for a device that does not hold that message; null when it answers none. */
+  quote: zChatQuote.nullable().default(null),
+  /** The phone's clock when it was written, never later than `receivedAt`. */
   sentAt: zMsEpoch,
+  /** When the server took it in, which is its place in the order; null as an older app kept it. */
+  receivedAt: zMsEpoch.nullable().default(null),
   editedAt: zMsEpoch.nullable(),
   deletedAt: zMsEpoch.nullable(),
 });
@@ -429,11 +636,72 @@ export const zChatSyncResponse = z.object({
    * open ones and the ones finished lately. The device replaces what it held.
    */
   tasks: z.array(zChatTaskEntry).default([]),
+  /**
+   * Another value than last time: someone's profile photo was set or taken away, and the device
+   * reads the list of people again. Absent from a server that does not say.
+   */
+  photos: z.string().optional(),
   cursor: z.number().int(),
   /** More changed than one answer carries: ask again from `cursor`. */
   hasMore: z.boolean(),
 });
 export type ChatSyncResponse = z.infer<typeof zChatSyncResponse>;
+
+/**
+ * What an app can read of chat, said with every call. An app that says nothing (0) reads neither the
+ * line about a pinned message nor the reactions behind "+", so it is sent neither. One below 2 reads
+ * no line about a group's admins, which it is not sent, and no document but a PDF and no location:
+ * it is sent their names or a link in words instead. From 2 it keeps which messages the person
+ * starred: a cache an older app fetched lacks that and is fetched again.
+ */
+export const CHAT_LEVEL_HEADER = 'X-Chat-Level';
+export const CHAT_LEVEL = 2;
+
+/** How long after a person last had the app in front of them they still count as online. */
+export const CHAT_ONLINE_MS = 90_000;
+/** How often an app that is in front of its person says so. */
+export const CHAT_ACTIVE_EVERY_MS = 60_000;
+/** How often someone typing says so, and how long that holds without another word of it. */
+export const CHAT_TYPING_EVERY_MS = 4_000;
+export const CHAT_TYPING_MS = 7_000;
+/** How long the server holds a question about who is there before it answers that nothing changed. */
+export const CHAT_PRESENCE_HOLD_MS = 25_000;
+
+/** The app is in front of the person now, or they just left it (POST /v1/chat/active). */
+export const zChatActiveRequest = z.strictObject({ active: z.boolean() });
+/** The person types in a conversation, or stopped (POST /v1/chat/typing). Never stored. */
+export const zChatTypingRequest = z.strictObject({ conversationId: zUuid, typing: z.boolean() });
+/**
+ * Who is there in the conversation the person has open (POST /v1/chat/presence). With `known`, the
+ * mark of the answer the device shows, the server answers once something differs from it. With no
+ * conversation it is asked of all the person is in, for the list of them: who types where (`rooms`).
+ */
+export const zChatPresenceRequest = z.strictObject({
+  conversationId: zUuid.nullable(),
+  known: z.string().max(400).nullable().default(null),
+});
+export type ChatPresenceRequest = z.infer<typeof zChatPresenceRequest>;
+
+export const zChatPresence = z.object({
+  /** The others typing in it now. */
+  typing: z.array(zUuid),
+  /** The other person of a one-to-one chat; null in any other, and for someone never seen. */
+  peer: z
+    .object({
+      online: z.boolean(),
+      /** When they last had the app open. */
+      seenAt: zMsEpoch,
+    })
+    .nullable(),
+  /** The conversations someone types in, asked for the list of them; none for one conversation. */
+  rooms: z.array(z.object({ conversationId: zUuid, typing: z.array(zUuid) })).default([]),
+  /** Names this answer, to ask for the next one with. */
+  mark: z.string(),
+});
+export type ChatPresence = z.infer<typeof zChatPresence>;
+
+export const zChatTold = z.object({ ok: z.literal(true) });
+export type ChatTold = z.infer<typeof zChatTold>;
 
 /** An older page of one conversation. */
 export const zChatHistoryQuery = z.strictObject({
@@ -451,24 +719,29 @@ export type ChatHistoryResponse = z.infer<typeof zChatHistoryResponse>;
 /** What a message may be asked to carry, to be found by it. */
 export const CHAT_SEARCH_KINDS = ['image', 'video', 'audio', 'file', 'card'] as const;
 export type ChatSearchKind = (typeof CHAT_SEARCH_KINDS)[number];
+/** What a list of all one conversation holds may ask for: a message whose words hold a link too. */
+export const CHAT_HELD_KINDS = [...CHAT_SEARCH_KINDS, 'link'] as const;
+export type ChatHeldKind = (typeof CHAT_HELD_KINDS)[number];
 export const CHAT_SEARCH_TEXT_MAX = 100;
 /** How many of a person's last searches a device remembers. */
 export const CHAT_RECENT_SEARCHES_MAX = 8;
 
 /**
  * A search of everything the person may read, newest first: the words typed (a slip in a word
- * still finds it), what the message carries, one conversation or all of them. `before` asks for
- * the page of older finds, so every find is reached and none is left out.
+ * still finds it), what the message carries, whether they starred it, one conversation or all of
+ * them. `before` asks for the page of older finds, so every find is reached and none is left out.
  */
 export const zChatSearchRequest = z
   .strictObject({
     text: z.string().max(CHAT_SEARCH_TEXT_MAX).default(''),
-    kinds: z.array(z.enum(CHAT_SEARCH_KINDS)).max(CHAT_SEARCH_KINDS.length).default([]),
+    kinds: z.array(z.enum(CHAT_HELD_KINDS)).max(CHAT_HELD_KINDS.length).default([]),
+    /** Only messages the person starred. */
+    starred: z.boolean().default(false),
     conversationId: zUuid.nullable().default(null),
     before: z.number().int().min(1).nullable().default(null),
     limit: z.number().int().min(1).max(CHAT_PAGE_MAX).default(30),
   })
-  .refine((request) => request.text.trim() !== '' || request.kinds.length > 0);
+  .refine((request) => request.text.trim() !== '' || request.kinds.length > 0 || request.starred);
 export type ChatSearchRequest = z.infer<typeof zChatSearchRequest>;
 /** A search as a screen asks it; what is left out takes its default. */
 export type ChatSearchAsk = z.input<typeof zChatSearchRequest>;
@@ -479,6 +752,15 @@ export const zChatSearchResponse = z.object({
   hasMore: z.boolean(),
 });
 export type ChatSearchResponse = z.infer<typeof zChatSearchResponse>;
+
+/** Where a day begins in a conversation (GET /v1/chat/conversations/:id/day). */
+export const zChatDayQuery = z.strictObject({ day: zStoreDay });
+
+export const zChatDayResponse = z.object({
+  /** The first message people wrote on that store day, or on the next day that has one; or null. */
+  message: z.object({ id: zUuid, seq: z.number().int(), receivedAt: zMsEpoch }).nullable(),
+});
+export type ChatDayResponse = z.infer<typeof zChatDayResponse>;
 
 /**
  * A conversation as an owner looking over every chat sees it (GET /v1/chat/all): who is in it and
@@ -535,6 +817,10 @@ export const zChatPerson = z.object({
   name: z.string(),
   storeIds: z.array(zUuid),
   active: z.boolean(),
+  /** What they do ("Kasir"), to tell two people of one name apart; none from an older server. */
+  roles: z.array(z.string()).default([]),
+  /** The version of their profile photo, for whoever set one (/v1/people brings the photo). */
+  photo: zPersonPhotoVersion.optional().catch(undefined),
 });
 export type ChatPerson = z.infer<typeof zChatPerson>;
 
@@ -546,6 +832,58 @@ export const zChatPeopleResponse = z.object({
 });
 export type ChatPeopleResponse = z.infer<typeof zChatPeopleResponse>;
 
+/** The message being answered or rewritten, as the bar over the field shows it. */
+export const zChatTarget = z.object({
+  messageId: zUuid,
+  /** Whose message it is, in words ("Anda", "Ani"). */
+  author: z.string(),
+  text: z.string(),
+});
+
+/** A message being put together in one conversation, all but its words. */
+export const zChatStaged = z.object({
+  replying: zChatTarget.nullable(),
+  /** One of the person's own messages being rewritten, with its new words so far. */
+  editing: zChatTarget.extend({ words: z.string() }).nullable(),
+  photos: z.array(zChatPhoto).max(CHAT_MEDIA_MAX),
+  video: zChatVideo.nullable(),
+  file: zChatDocument.nullable(),
+  card: zChatSentCard.nullable(),
+  announces: z.boolean(),
+  /** The people picked after an "@", in order: two of one name are told apart by it. */
+  named: z.array(z.object({ userId: zUuid, name: z.string() })),
+  /** When its first file was added; the device deletes a file no message went out with after a day. */
+  filedAt: z.number().int().nullable(),
+});
+export type ChatStaged = z.infer<typeof zChatStaged>;
+
+export const CHAT_NOTHING_STAGED: ChatStaged = {
+  replying: null,
+  editing: null,
+  photos: [],
+  video: null,
+  file: null,
+  card: null,
+  announces: false,
+  named: [],
+  filedAt: null,
+};
+
+/**
+ * A conversation that closed for the person, told once, with the words and the files they had not
+ * sent there.
+ */
+export const zChatClosed = z.object({
+  conversationId: zUuid,
+  title: z.string().nullable(),
+  draft: z.string().nullable(),
+  files: zChatStaged
+    .pick({ photos: true, video: true, file: true, filedAt: true })
+    .nullable()
+    .default(null),
+});
+export type ChatClosed = z.infer<typeof zChatClosed>;
+
 /**
  * How a device keeps a person's chats between app runs (device bootstrap/chat-cache.ts): what
  * waits to be sent with where their cache stands, and each conversation with the messages held.
@@ -553,7 +891,29 @@ export type ChatPeopleResponse = z.infer<typeof zChatPeopleResponse>;
  */
 export const zChatCacheHead = z.object({
   cursor: z.number().int().min(0),
-  outbox: z.array(z.object({ change: zChatChange, refused: z.enum(CHAT_REFUSALS).nullable() })),
+  /** The `CHAT_LEVEL` of the app that fetched it: the server leaves out what that one lacks. */
+  level: z.number().int().min(0).default(0),
+  outbox: z.array(
+    z.object({
+      change: zChatChange,
+      refused: z.enum(CHAT_REFUSALS).nullable(),
+      /** What its conversation was called when it was done; null when the device did not know. */
+      title: z.string().nullable().default(null),
+    }),
+  ),
+  /** The words written in a conversation and not sent, one per conversation. */
+  drafts: z
+    .array(z.object({ conversationId: zUuid, text: z.string().max(CHAT_BODY_MAX) }))
+    .default([]),
+  /**
+   * What is with those words, per conversation, and the conversations that closed for the person.
+   * A list this app cannot read is empty: it never costs what waits to be sent.
+   */
+  staged: z
+    .array(z.object({ conversationId: zUuid, staged: zChatStaged }))
+    .default([])
+    .catch([]),
+  closed: z.array(zChatClosed).default([]).catch([]),
   people: z.array(zChatPerson).default([]),
   stores: z.array(zChatStoreName).default([]),
   /** What the person last searched their chats for, newest first. */

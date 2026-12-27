@@ -28,6 +28,7 @@ import {
   holdsMainOwnerRole,
   PIN_HOLDERS_META_KEY,
   readMeta,
+  readOtherStores,
   readStores,
   type StoreName,
 } from './repo.js';
@@ -40,6 +41,7 @@ export const STAFF_ROLE_KEYS = [
   'cashier',
   'technician',
   'manager',
+  'accountant',
   'staff',
   'store_owner',
 ] as const;
@@ -72,6 +74,15 @@ export interface StaffMember {
   readonly owner: boolean;
   /** Has a PIN on this device; a new person has none until "PIN karyawan" makes one. */
   readonly hasPin: boolean;
+  /** They work at other stores too; absent for someone of this store only. */
+  readonly elsewhere?:
+    | {
+        /** Those stores, by name. */
+        readonly stores: readonly string[];
+        /** Who may change people at every one of them; a main owner always may. */
+        readonly managers: readonly string[];
+      }
+    | undefined;
 }
 
 export interface StaffDirectory {
@@ -147,6 +158,26 @@ export async function holdsOwnerRole<DB>(db: Kysely<DB>, userId: string): Promis
 }
 
 /**
+ * Which stores this person owns, as this device's directory says (it carries owner grants at every
+ * store): a test for one store, true for all of them for an owner of the whole business.
+ */
+export async function readOwnedStores<DB>(
+  db: Kysely<DB>,
+  userId: string,
+): Promise<(storeId: string | null) => boolean> {
+  const held = await sql<Pick<RoleRow, 'scopeType' | 'permissionIds'> & { storeId: string | null }>`
+    SELECT rd.scope_type AS "scopeType", rd.permission_ids AS "permissionIds",
+      urd.store_id AS "storeId"
+    FROM user_roles_directory urd JOIN roles_directory rd ON rd.id = urd.role_id
+    WHERE urd.user_id = ${userId}
+  `.execute(db);
+  const owned = held.rows.filter(isOwnerRole);
+  const everywhere = owned.some((grant) => grant.storeId === null);
+  const at = new Set(owned.map((grant) => grant.storeId));
+  return (storeId) => everywhere || (storeId !== null && at.has(storeId));
+}
+
+/**
  * The other stores this person may visit from this device (a store visit, owner decision
  * 2026-12-09): every store of the business for a tenant-wide owner, else each store where they hold
  * an owner role. Owners only: the device's directory carries a person's owner grants at every store
@@ -157,18 +188,9 @@ export async function readVisitableStores<DB>(
   db: Kysely<DB>,
   userId: string,
 ): Promise<readonly StoreName[]> {
-  const held = await sql<Pick<RoleRow, 'scopeType' | 'permissionIds'> & { storeId: string | null }>`
-    SELECT rd.scope_type AS "scopeType", rd.permission_ids AS "permissionIds",
-      urd.store_id AS "storeId"
-    FROM user_roles_directory urd JOIN roles_directory rd ON rd.id = urd.role_id
-    WHERE urd.user_id = ${userId}
-  `.execute(db);
-  const owned = held.rows.filter(isOwnerRole);
-  if (owned.length === 0) return [];
-  const everywhere = owned.some((grant) => grant.storeId === null);
-  const at = new Set(owned.map((grant) => grant.storeId));
+  const owns = await readOwnedStores(db, userId);
   const [home, stores] = await Promise.all([readMeta(db, STORE_ID_META_KEY), readStores(db)]);
-  return stores.filter((store) => store.id !== home && (everywhere || at.has(store.id)));
+  return stores.filter((store) => store.id !== home && owns(store.id));
 }
 
 /** Every store of the business, as this device last heard from the server, and which one it is at. */
@@ -197,13 +219,52 @@ export async function mayManageOwnerPin<DB>(
   return !(await holdsOwnerRole(db, targetUserId)) || holdsMainOwnerRole(db, actorUserId);
 }
 
+/**
+ * Whether this actor holds `permissionId` at every other store this person works at, as the server
+ * asks for changing them or their PIN. Someone of this store only: nothing more to hold. The owner
+ * rights at every store that answer it come with the bundle.
+ */
+export async function reachesEveryStoreOf<DB>(
+  db: Kysely<DB>,
+  who: { readonly actorUserId: string; readonly targetUserId: string },
+  permissionId: string,
+): Promise<boolean> {
+  const stores = (await readOtherStores(db)).get(who.targetUserId) ?? [];
+  if (stores.length === 0) return true;
+  return holdsAtEvery(await readGrantsOf(db, who.actorUserId), stores, permissionId);
+}
+
+interface HeldGrant extends Pick<RoleRow, 'permissionIds'> {
+  readonly storeId: string | null;
+}
+
+async function readGrantsOf<DB>(db: Kysely<DB>, userId: string): Promise<readonly HeldGrant[]> {
+  const held = await sql<HeldGrant>`
+    SELECT rd.permission_ids AS "permissionIds", urd.store_id AS "storeId"
+    FROM user_roles_directory urd JOIN roles_directory rd ON rd.id = urd.role_id
+    WHERE urd.user_id = ${userId}
+  `.execute(db);
+  return held.rows;
+}
+
+function holdsAtEvery(
+  grants: readonly HeldGrant[],
+  storeIds: readonly string[],
+  permissionId: string,
+): boolean {
+  const at = grants
+    .filter((grant) => permissionIdsOf(grant).includes(permissionId))
+    .map((grant) => grant.storeId);
+  return at.includes(null) || storeIds.every((storeId) => at.includes(storeId));
+}
+
 function isStaffRoleKey(name: string): name is StaffRoleKey {
   return (STAFF_ROLE_KEYS as readonly string[]).includes(name);
 }
 
 /** Read the staff list and the pickable roles from the bundle's directory mirrors. */
 export async function readStaffDirectory<DB>(db: Kysely<DB>): Promise<StaffDirectory> {
-  const [roleRows, userRows, grantRows, pinHolders] = await Promise.all([
+  const [roleRows, userRows, grantRows, pinHolders, otherStores, stores] = await Promise.all([
     sql<RoleRow>`
       SELECT id, name, scope_type AS "scopeType", is_system_default AS "isSystemDefault",
         permission_ids AS "permissionIds", limits
@@ -215,13 +276,15 @@ export async function readStaffDirectory<DB>(db: Kysely<DB>): Promise<StaffDirec
     `.execute(db),
     // `here`: a grant at this store or tenant-wide. The bundle also carries owner-role grants at
     // other stores, which make the person an owner but are not a role they hold here.
-    sql<{ userId: string; roleId: string; here: number }>`
-      SELECT user_id AS "userId", role_id AS "roleId",
+    sql<{ userId: string; roleId: string; here: number; at: string }>`
+      SELECT user_id AS "userId", role_id AS "roleId", json_group_array(store_id) AS "at",
         MAX(store_id IS NULL
           OR store_id = COALESCE((SELECT value FROM meta_kv WHERE key = ${STORE_ID_META_KEY}), store_id)) AS "here"
       FROM user_roles_directory GROUP BY user_id, role_id
     `.execute(db),
     readPinHolders(db),
+    readOtherStores(db),
+    readStores(db),
   ]);
   const roleById = new Map(roleRows.rows.map((role) => [role.id, role]));
 
@@ -235,15 +298,39 @@ export async function readStaffDirectory<DB>(db: Kysely<DB>): Promise<StaffDirec
     .sort((a, b) => a.key.localeCompare(b.key, 'id'));
   const roles = [...presets, ...made];
 
-  const members = userRows.rows.map((user): StaffMember => {
+  const grantsById = new Map<string, HeldGrant[]>();
+  for (const { userId, roleId, at } of grantRows.rows) {
+    const role = roleById.get(roleId);
+    if (role === undefined) continue;
+    const held = (JSON.parse(at) as (string | null)[]).map((storeId) => ({
+      permissionIds: role.permissionIds,
+      storeId,
+    }));
+    grantsById.set(userId, [...(grantsById.get(userId) ?? []), ...held]);
+  }
+  const elsewhereOf = (userId: string): StaffMember['elsewhere'] => {
+    const ids = otherStores.get(userId);
+    if (ids === undefined) return undefined;
+    return {
+      stores: stores.filter((store) => ids.includes(store.id)).map((store) => store.name),
+      managers: [...grantsById]
+        .filter(([, held]) => holdsAtEvery(held, ids, AUTH_PERMISSION.userEdit))
+        .map(([id]) => id),
+    };
+  };
+
+  const members = userRows.rows.flatMap((user): readonly StaffMember[] => {
     const roleOf = (grant: { roleId: string }) => roleById.get(grant.roleId);
     const grants = grantRows.rows.filter((grant) => grant.userId === user.id);
+    // Moved to another store: named on the records they made here, but not this store's to
+    // reactivate. Someone deactivated keeps their roles.
+    if (user.status !== 'active' && grants.length === 0) return [];
     const held = grants
       .filter((grant) => Boolean(grant.here))
       .map(roleOf)
       .filter((role): role is RoleRow => role !== undefined)
       .sort((a, b) => roleRank(a.name) - roleRank(b.name));
-    return {
+    const member = {
       id: user.id,
       name: user.name,
       active: user.status === 'active',
@@ -256,7 +343,9 @@ export async function readStaffDirectory<DB>(db: Kysely<DB>): Promise<StaffDirec
       }),
       // A personal device holds only its person's PIN; the bundle says who else has one.
       hasPin: Boolean(user.hasPin) || pinHolders.has(user.id),
+      elsewhere: elsewhereOf(user.id),
     };
+    return [member];
   });
   members.sort((a, b) =>
     a.active !== b.active ? (a.active ? -1 : 1) : a.name.localeCompare(b.name),
@@ -314,10 +403,20 @@ export function grantableRoles(
 
 /**
  * May this actor change this person? Not themselves (their own PIN is under "Ganti PIN", and an owner
- * who removes their own role or account locks themselves out), and an owner only for a main owner.
+ * who removes their own role or account locks themselves out), an owner only for a main owner, and
+ * someone who works at more stores only for who may change people at all of them.
  */
 export function canManageMember(member: StaffMember, actor: StaffActor): boolean {
-  return member.id !== actor.userId && (actor.tenantAdmin || !member.owner);
+  return (
+    member.id !== actor.userId &&
+    (actor.tenantAdmin || (!member.owner && !heldByOtherStores(member, actor)))
+  );
+}
+
+/** Whether this person is not this actor's to change because they also work at other stores. */
+export function heldByOtherStores(member: StaffMember, actor: StaffActor): boolean {
+  if (member.elsewhere === undefined || actor.tenantAdmin) return false;
+  return !member.elsewhere.managers.includes(actor.userId);
 }
 
 /**
@@ -338,6 +437,19 @@ export const STAFF_NAME_MAX = 64;
 export interface StaffDraft {
   readonly name: string;
   readonly roleIds: readonly string[];
+}
+
+/** The stores an owner may place people in, and the active people they may move between them. */
+export interface Workplaces {
+  readonly stores: readonly StoreName[];
+  readonly people: readonly WorkplacePerson[];
+}
+
+export interface WorkplacePerson {
+  readonly id: string;
+  readonly name: string;
+  readonly roleIds: readonly string[];
+  readonly storeIds: readonly string[];
 }
 
 export type StaffDraftProblem = 'nameMissing' | 'nameTooLong' | 'nameTaken' | 'roleMissing';
@@ -520,18 +632,22 @@ export interface StaffAdminPort {
     readonly userId: string;
     readonly name?: string | undefined;
     readonly roleIds?: readonly string[] | undefined;
+    /** Every store they work at from now on. */
+    readonly storeIds?: readonly string[] | undefined;
   }): Promise<void>;
+  /** Where the people this owner may move work now. */
+  workplaces(input: { readonly actingUserId: string }): Promise<Workplaces>;
   setActive(input: {
     readonly actingUserId: string;
     readonly userId: string;
     readonly active: boolean;
   }): Promise<void>;
-  /** Set how far a limited role may go at this store, per servisan. */
+  /** Set how far a limited role may go at this store, per servisan: the amounts named, only. */
   setLimits(input: {
     readonly actingUserId: string;
     readonly storeId: string;
     readonly roleId: string;
-    readonly limits: LimitAmounts;
+    readonly limits: Partial<LimitAmounts>;
   }): Promise<void>;
   /** Rename the device this runs on (an owner who may register devices here). */
   renameDevice(input: { readonly actingUserId: string; readonly name: string }): Promise<void>;
@@ -541,12 +657,13 @@ export interface StaffAdminPort {
     readonly name: string;
     readonly copyFromRoleId: string;
   }): Promise<{ readonly roleId: string }>;
-  /** Change a role's name (made roles only), what it may do, or whether it is limited. */
+  /** Change a role's name (made roles only), the switches named, or whether it is limited. */
   updateRole(input: {
     readonly actingUserId: string;
     readonly roleId: string;
     readonly name?: string | undefined;
-    readonly permissionIds?: readonly string[] | undefined;
+    readonly switchOn?: readonly string[] | undefined;
+    readonly switchOff?: readonly string[] | undefined;
     readonly limited?: boolean | undefined;
   }): Promise<void>;
   /** Add a store (the main owner): a shop, a Gudang that also sells, or a Gudang that only keeps stock. */
@@ -597,12 +714,13 @@ export interface StaffAdminPort {
   }): Promise<void>;
   /**
    * Asked before deactivating someone: the store devices that may still hold their work not yet
-   * sent (no live connection now), with when each last reached the server.
+   * sent (no live connection now), with when each last reached the server, and what they still hold
+   * at each store.
    */
-  unsyncedDevices(input: {
+  beforeLeaving(input: {
     readonly actingUserId: string;
     readonly userId: string;
-  }): Promise<readonly UnsyncedDevice[]>;
+  }): Promise<LeavingCheck>;
   /** Work of people who have since left, held for this owner (Perlu dicek). */
   heldWork(input: { readonly actingUserId: string }): Promise<readonly HeldWorkGroup[]>;
   /** Take in or turn down one person's held changes from one device at one store, all together. */
@@ -616,9 +734,25 @@ export interface StaffAdminPort {
   }): Promise<AuditPage>;
 }
 
-/** A store device that may still hold someone's unsent work (`unsyncedDevices`). */
+/** What the server knows of someone about to stop working at a store. */
+export interface LeavingCheck {
+  readonly devices: readonly UnsyncedDevice[];
+  readonly holds: readonly {
+    readonly storeId: string;
+    readonly storeName: string;
+    /** Servisan in their hands. */
+    readonly servisan: number;
+    /** Kasbon they still owe. */
+    readonly kasbon: number;
+    /** Cash they took out of a drawer for the owner that no owner says they got. */
+    readonly handedCash: number;
+  }[];
+}
+
+/** A store device that may still hold someone's unsent work (`beforeLeaving`). */
 export interface UnsyncedDevice {
   readonly id: string;
+  readonly storeId: string;
   readonly name: string | null;
   /** When it last reached the server; null when it never has. */
   readonly lastContactAt: number | null;

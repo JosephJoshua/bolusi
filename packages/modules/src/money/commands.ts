@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 import { zMediaRef, zUuid, zUuidV7 } from '@bolusi/schemas';
 
-import { chargeVoids, createMoveBankMoneyHandler } from './bank-moves.js';
+import { chargeVoids, createMoveBankMoneyHandler, isOwnerMoney } from './bank-moves.js';
 import {
   CASH_ACCOUNT,
   CASH_MOVE_KINDS,
@@ -15,6 +15,7 @@ import {
   MAX_ACCOUNT_NAME,
   MAX_CATEGORY_NAME,
   MAX_AMOUNT,
+  MAX_BANK_LINE,
   MAX_DRAWER_ROLES,
   MAX_REASON,
   MAX_REFERENCE,
@@ -22,41 +23,58 @@ import {
   MONEY_ACCOUNT_KINDS,
   MONEY_CATEGORIES_ENTITY,
   MONEY_ENTRY_ENTITY,
+  MONEY_OWNER_ENTRY_ENTITY,
   MONEY_FEE_RATE_ENTITY,
   MONEY_OP,
   MONEY_RECURRING_ENTITY,
   MONEY_PERMISSION,
   PAYMENT_ACCOUNT_KINDS,
+  MAX_CHECKED_AT_ONCE,
   PAYMENT_CHECK_OUTCOMES,
   SYSTEM_ACCOUNT,
   depositDocument,
   drawerAccountId,
   drawerRef,
+  goesThroughAccount,
   hasCategory,
   movesOut,
   type CashMoveKind,
   type ChargeAccount,
 } from './constants.js';
+import { zLateDay } from './late.js';
 import { zCategoryId } from './categories.js';
 import { feeRateSetPayload } from './bank-fees.js';
 import { zDocument, type MoneyDocument } from './documents.js';
 import {
   zAccountRef,
+  zSettledFrom,
   zAmount,
   zSlipTotal,
+  zMethodBank,
   zPaymentAccountRef,
   zReason,
   zRoleId,
 } from './operations.js';
 import {
   countDrawerQuery,
+  drawerUntouchedQuery,
   documentMoneyQuery,
   drawerForMoveQuery,
   drawersQuery,
   moneyCategoriesQuery,
+  methodNamed,
+  type PaymentAccountRow,
+  paymentAccountsQuery,
 } from './queries.js';
 import { MONEY_REFUSALS } from './rules.js';
-import { MAX_RECURRING_NAME, RECURRING_DUE_DAY_MAX, zMonth } from './recurring.js';
+import { zCostMonths, zMonth } from './cost-months.js';
+import {
+  DUE_MONTH_ISSUE,
+  MAX_RECURRING_NAME,
+  namesDueMonth,
+  RECURRING_DUE_DAY_MAX,
+  zRecurringEvery,
+} from './recurring.js';
 import { seesExpected } from './kas.js';
 
 type OpDraft = ReturnType<CommandContext['op']>;
@@ -102,14 +120,23 @@ export function chargeOp(
   return entryOp(ctx, MONEY_OP.chargeRecorded, { document, amount, account });
 }
 
-/** An owner takes `amount` off what a customer was charged for a document, saying why. */
+/**
+ * An owner takes `amount` off what a customer was charged for a document, saying why. `goodsBack`:
+ * as the share of a sale's cancel or return, which it stands or falls with.
+ */
 export function reduceChargeOp(
   ctx: CommandContext,
   document: MoneyDocument,
   amount: number,
   reason: string,
+  { goodsBack = false }: { readonly goodsBack?: boolean } = {},
 ): OpDraft {
-  return entryOp(ctx, MONEY_OP.chargeReduced, { document, amount, reason });
+  return entryOp(ctx, MONEY_OP.chargeReduced, {
+    document,
+    amount,
+    reason,
+    ...(goodsBack ? { goodsBack } : {}),
+  });
 }
 
 /** An exchange's pieces off the sale they came from (`money.charge_exchanged`). */
@@ -193,10 +220,49 @@ export const saveAccountInput = z
     roleIds: z.array(zRoleId).max(MAX_DRAWER_ROLES).default([]),
     /** Drawers only: the most one cash-out takes without a store owner; null for the default. */
     cashOutLimit: zCashOutLimit,
+    bank: zMethodBank,
   })
   .strict();
 
-export function saveAccountHandler(
+/**
+ * Two methods in use with one name cannot be told apart at the counter. Asked on the device that
+ * saves, offline too. The server takes a second one that another device added meanwhile: refusing it
+ * would refuse the payments already taken through it.
+ */
+async function requireFreeMethodName(
+  input: {
+    readonly accountId?: string | undefined;
+    readonly name: string;
+    readonly active: boolean;
+  },
+  scope: Pick<PaymentAccountRow, 'central' | 'storeIds'>,
+  ctx: CommandContext,
+): Promise<void> {
+  if (!input.active) return;
+  const { rows } = await ctx.query(paymentAccountsQuery, {
+    includeInactive: false,
+    everyStore: scope.central,
+  });
+  if (methodNamed(rows, { ...scope, id: input.accountId, name: input.name }) !== undefined) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      { field: 'name', issue: 'already in use' },
+      'another payment method has this name',
+    );
+  }
+}
+
+export async function saveAccountHandler(
+  input: z.output<typeof saveAccountInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ accountId: string }>> {
+  if (input.kind !== DRAWER_KIND) {
+    await requireFreeMethodName(input, { central: false, storeIds: [] }, ctx);
+  }
+  return savedAccount(input, ctx);
+}
+
+function savedAccount(
   input: z.output<typeof saveAccountInput>,
   ctx: CommandContext,
 ): CommandHandlerResult<{ accountId: string }> {
@@ -214,6 +280,7 @@ export function saveAccountHandler(
           ...(input.kind === DRAWER_KIND
             ? { roleIds: [...new Set(input.roleIds)].sort(), cashOutLimit: input.cashOutLimit }
             : {}),
+          ...(input.bank === undefined ? {} : { bank: input.bank }),
         },
       }),
     ],
@@ -269,7 +336,7 @@ export function saveDrawerHandler(
   const store = ctx.storeId ?? '';
   const accountId =
     input.drawer === undefined ? ctx.newId() : (drawerAccountId(input.drawer, store) ?? '');
-  const { ops } = saveAccountHandler(
+  const { ops } = savedAccount(
     {
       accountId,
       kind: DRAWER_KIND,
@@ -284,13 +351,14 @@ export function saveDrawerHandler(
 }
 
 export const saveCentralAccountInput = z
-  .object({ ...accountFields, storeIds: z.array(zUuid).max(500).default([]) })
+  .object({ ...accountFields, storeIds: z.array(zUuid).max(500).default([]), bank: zMethodBank })
   .strict();
 
-export function saveCentralAccountHandler(
+export async function saveCentralAccountHandler(
   input: z.output<typeof saveCentralAccountInput>,
   ctx: CommandContext,
-): CommandHandlerResult<{ accountId: string }> {
+): Promise<CommandHandlerResult<{ accountId: string }>> {
+  await requireFreeMethodName(input, { central: true, storeIds: input.storeIds }, ctx);
   const accountId = input.accountId ?? ctx.newId();
   return {
     ops: [
@@ -303,6 +371,7 @@ export function saveCentralAccountHandler(
           name: input.name,
           active: input.active,
           storeIds: [...new Set(input.storeIds)].sort(),
+          ...(input.bank === undefined ? {} : { bank: input.bank }),
         },
       }),
     ],
@@ -326,6 +395,24 @@ export function receivePaymentsHandler(
   return { ops, result: { entryIds: ops.map((op) => op.entityId) } };
 }
 
+export const receiveDebtsInput = z
+  .object({ receipts: z.array(receivePaymentsInput).min(1).max(500) })
+  .strict();
+
+/**
+ * One payment over several of a customer's debts, recorded as one: all of it is saved or none, so
+ * trying again after a refusal never takes the first debt's part twice.
+ */
+export function receiveDebtsHandler(
+  input: z.output<typeof receiveDebtsInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ entryIds: string[] }> {
+  const ops = input.receipts.flatMap(({ document, payments }) =>
+    payments.map((payment) => paymentOp(ctx, document, payment)),
+  );
+  return { ops, result: { entryIds: ops.map((op) => op.entityId) } };
+}
+
 export const voidPaymentInput = z.object({ entryId: zUuid, reason: zReason }).strict();
 
 export function voidPaymentHandler(
@@ -343,7 +430,8 @@ export const checkPaymentInput = z
   .strict();
 
 /**
- * An owner ticks a non-cash payment off against the statement, or flags it as not there; `null`
+ * An owner ticks a non-cash payment off against the statement, or flags it as not there, or says
+ * whether cash handed to them reached them; `null`
  * takes an answer back (Batalkan), so the payment waits for a check again.
  */
 export function checkPaymentHandler(
@@ -356,13 +444,34 @@ export function checkPaymentHandler(
   };
 }
 
+export const checkPaymentsInput = z
+  .object({
+    entryIds: z.array(zUuid).min(1).max(MAX_CHECKED_AT_ONCE),
+    outcome: z.enum(PAYMENT_CHECK_OUTCOMES).nullable(),
+  })
+  .strict();
+
+/** The payments of a QRIS day answered for together: all of them, or none when one is refused. */
+export function checkPaymentsHandler(
+  input: z.output<typeof checkPaymentsInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return {
+    ops: [...new Set(input.entryIds)].map((entryId) =>
+      entryOp(ctx, MONEY_OP.paymentChecked, { outcome: input.outcome }, entryId),
+    ),
+    result: null,
+  };
+}
+
 export const writeOffDepositInput = z
-  .object({ depositId: zUuid, amount: zAmount, account: zAccountRef, reason: zReason })
+  .object({ depositId: zUuid, amount: zAmount, account: zSettledFrom, reason: zReason })
   .strict();
 
 /**
- * "Catat sebagai kerugian": an owner settles a deposit found missing from the statement as the
- * store's loss. Its amount and bank account are the deposit's, as the rule checks.
+ * "Catat sebagai kerugian": an owner settles a deposit found missing from the statement, or cash
+ * handed to them that never came, as the store's loss. Its amount and account are the deposit's
+ * (`settledFrom`), as the rule checks.
  */
 export function writeOffDepositHandler(
   input: z.output<typeof writeOffDepositInput>,
@@ -450,7 +559,7 @@ export type RefundInput = z.input<typeof refundInput>;
 export async function refundHandler(
   input: z.output<typeof refundInput>,
   ctx: CommandContext,
-): Promise<CommandHandlerResult<null>> {
+): Promise<CommandHandlerResult<{ entryIds: string[] }>> {
   const { kind, id } = input.document;
   const money = (await ctx.query(documentMoneyQuery, { kind, id })).rows[0]!;
   const credit = Math.max(0, -money.balance);
@@ -472,7 +581,10 @@ export async function refundHandler(
     reference: input.reference,
     ...(reduction === null ? {} : { reducedBy: reduction.entityId }),
   });
-  return { ops: reduction === null ? [refund] : [reduction, refund], result: null };
+  return {
+    ops: reduction === null ? [refund] : [reduction, refund],
+    result: { entryIds: [refund.entityId] },
+  };
 }
 
 export const reduceChargeInput = z
@@ -507,15 +619,21 @@ export const moveCashInput = z
     receipt: zMediaRef.nullable().default(null),
     /** The month of a monthly cost ("Biaya rutin") this store cost pays; costs only. */
     recurring: z.object({ id: zUuid, month: zMonth }).strict().nullable().default(null),
+    /** The months this store cost pays for, when several. */
+    months: zCostMonths.nullable().default(null),
     /** The supplier return whose shipping this store cost pays (purchasing records it beside). */
     shippingOfReturn: zUuidV7.nullable().default(null),
     /** The outside technician's repair this store cost pays (repair outside-jobs.ts). */
     outsideJob: zUuid.nullable().default(null),
+    /** The earlier day money through a bank account moved (late.ts); null for today. */
+    on: zLateDay.default(null),
+    /** The bank's words of the statement line it is recorded from, in place of a receipt. */
+    bankLine: z.string().trim().min(1).max(MAX_BANK_LINE).nullable().default(null),
   })
   .strict();
 
 /**
- * Cash out of or into the drawer, or a cost or other income through an account (an owner's).
+ * Cash out of or into the drawer, or an owner's move through a bank account (`goesThroughAccount`).
  * Nobody who sees the drawer takes out more than the book says is in it: the server records cash as it really moved (an offline device's moves may cross), so it
  * is stopped here. Someone counting blind is not checked (`cashMoveCheck`).
  */
@@ -525,10 +643,13 @@ export async function moveCashHandler(
 ): Promise<CommandHandlerResult<{ entryId: string }>> {
   const kind: CashMoveKind = input.kind;
   // Not for someone counting blind: the refusal would give the drawer away a try at a time.
-  const blind = !seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission));
-  // A cost paid from a QRIS, EDC or bank account takes nothing out of a drawer.
+  const blind = !seesExpected(
+    (permission) => ctx.colleagueHasPermission(ctx.userId, permission),
+    (permission) => ctx.limitOf(permission),
+  );
+  // What goes through a bank account takes nothing out of a drawer.
   const throughAccount =
-    hasCategory(kind) &&
+    goesThroughAccount(kind) &&
     input.drawer !== CASH_ACCOUNT &&
     !(await ctx.query(drawersQuery, { includeInactive: true })).rows.some(
       (row) => row.ref === input.drawer,
@@ -544,6 +665,24 @@ export async function moveCashHandler(
       });
     }
   }
+  // The owner's own money through a bank is the owners' business alone: their book keeps it, off the
+  // store's devices (bank-moves.ts). Apps from before still send it as a cash move.
+  if (throughAccount && isOwnerMoney(kind)) {
+    const own = ctx.op({
+      type: MONEY_OP.ownerMoneyMoved,
+      entityType: MONEY_OWNER_ENTRY_ENTITY,
+      entityId: input.entryId ?? ctx.newId(),
+      payload: {
+        kind,
+        account: input.drawer,
+        amount: input.amount,
+        reason: input.reason,
+        on: input.on,
+        bankLine: input.bankLine,
+      },
+    });
+    return { ops: [own], result: { entryId: own.entityId } };
+  }
   const op = entryOp(
     ctx,
     MONEY_OP.cashMoved,
@@ -557,6 +696,9 @@ export async function moveCashHandler(
       receipt: kind === 'expense' ? input.receipt : null,
       shippingOfReturn: kind === 'expense' ? input.shippingOfReturn : null,
       outsideJob: kind === 'expense' ? input.outsideJob : null,
+      on: input.on,
+      bankLine: input.bankLine,
+      months: kind === 'expense' ? input.months : null,
     },
     input.entryId,
   );
@@ -592,9 +734,12 @@ export const saveRecurringCostInput = z
     category: zCategoryId.nullable(),
     amount: zAmount,
     dueDay: z.number().int().min(1).max(RECURRING_DUE_DAY_MAX),
+    everyMonths: zRecurringEvery.default(1),
+    dueMonth: zMonth.nullable().default(null),
     active: z.boolean().default(true),
   })
-  .strict();
+  .strict()
+  .refine(namesDueMonth, DUE_MONTH_ISSUE);
 export type SaveRecurringCostInput = z.input<typeof saveRecurringCostInput>;
 
 /** An owner lists a monthly cost, or changes or stops one. */
@@ -615,6 +760,8 @@ export function saveRecurringCostHandler(
       category: input.category,
       amount: input.amount,
       dueDay: input.dueDay,
+      everyMonths: input.everyMonths,
+      dueMonth: input.dueMonth,
       active: input.active,
     },
   });
@@ -690,16 +837,31 @@ export const countCashInput = z
   })
   .strict();
 
-export function countCashHandler(
+/**
+ * A drawer's count. The very first one of a drawer whose book is still empty also records what it
+ * holds as the drawer's opening money, so nobody has to settle it.
+ */
+export async function countCashHandler(
   input: z.output<typeof countCashInput>,
   ctx: CommandContext,
-): CommandHandlerResult<{ entryId: string }> {
+): Promise<CommandHandlerResult<{ entryId: string }>> {
   const { drawer, ...count } = input;
   const op = entryOp(ctx, MONEY_OP.cashCounted, {
     ...count,
     ...(drawer === CASH_ACCOUNT ? {} : { drawer }),
   });
-  return { ops: [op], result: { entryId: op.entityId } };
+  const { untouched } = (await ctx.query(drawerUntouchedQuery, { drawer })).rows[0]!;
+  const opened =
+    untouched && input.counted > 0
+      ? [
+          entryOp(ctx, MONEY_OP.drawerOpened, {
+            drawer,
+            amount: input.counted,
+            countId: op.entityId,
+          }),
+        ]
+      : [];
+  return { ops: [op, ...opened], result: { entryId: op.entityId } };
 }
 
 export const settleCardsInput = z
@@ -747,7 +909,8 @@ export const adjustCashInput = z
       .max(MAX_AMOUNT)
       .refine((n) => n !== 0),
     countId: zUuid,
-    reason: zReason,
+    /** Why the count was off; null when all of it is opening money. */
+    reason: zReason.nullable(),
   })
   .strict();
 
@@ -761,6 +924,7 @@ export async function adjustCashHandler(
     ...input,
     drawer: count?.drawer ?? CASH_ACCOUNT,
     countedAt: count?.countedAt ?? 1,
+    opening: count?.opening ?? 0,
   });
   return { ops: [op], result: { entryId: op.entityId } };
 }

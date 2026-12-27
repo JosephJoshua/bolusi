@@ -20,7 +20,7 @@ export interface ResolvedPrices {
   readonly list: ReadonlyMap<string, number>;
   /** `item:category` to this store's own price. */
   readonly store: ReadonlyMap<string, number>;
-  /** `itemId` to the item category its rules are under: the tenant id when it is in none. */
+  /** `itemId` (or a product's id) to the item category its rules are under: the tenant id for none. */
   readonly ruledBy: ReadonlyMap<string, string>;
   /** `item category:price category` to the percent under Umum's price it buys at. */
   readonly rules: ReadonlyMap<string, number>;
@@ -97,6 +97,18 @@ export async function loadPrices(
     .execute()) {
     if (row.productId !== null) productOf.set(row.id, row.productId);
     ruledBy.set(row.id, row.categoryId ?? scope.tenantId);
+  }
+  // A product is no item of its own: it is ruled as its options are, which share one category.
+  const products = itemIds.filter((id) => !ruledBy.has(id));
+  if (products.length > 0) {
+    for (const row of await db
+      .selectFrom('inventoryItems')
+      .select(['productId', 'categoryId'])
+      .where('tenantId', '=', scope.tenantId)
+      .where('productId', 'in', products)
+      .execute()) {
+      ruledBy.set(row.productId!, row.categoryId ?? scope.tenantId);
+    }
   }
   const rules = await priceRulesAt(db, scope.tenantId, at);
   if (at !== undefined && rules.size > 0) {

@@ -12,3 +12,11 @@ test('overdue bon holds the counter back but not someone allowed to give it anyw
   expect(allowed.status).toBe('ok');
   expect(allowed.applied).toBe(50_000);
 });
+
+test('with no amount set, only what is not paid beside it goes on bon', () => {
+  const open = { ...terms, bonOverdue: 0 };
+  const all = { on: true, amount: null };
+  expect(bonState(all, open, true, 80_000).applied).toBe(80_000);
+  expect(bonState(all, open, true, 80_000, false, 50_000).applied).toBe(30_000);
+  expect(bonState(all, open, true, 80_000, false, 90_000).applied).toBe(0);
+});

@@ -3,11 +3,12 @@
  * limit), taking an installment back into Kas, paying the month, setting someone's salary and
  * rate, the store's commission, changing commission by hand, and cancelling a mistake.
  */
-import { formatMoney } from '@bolusi/i18n';
+import { formatMoney, t } from '@bolusi/i18n';
 import {
   Banner,
   CheckGrid,
   color,
+  ConfirmSheet,
   SegmentedControl,
   space,
   SwitchRow,
@@ -39,17 +40,28 @@ import {
   useThrTermsForm,
   useUndoForm,
   type PayAccountChoice,
+  percentFault,
+  percentTyped,
+  statementFor,
+  usePersonName,
   type PayUndo,
   type StoreRates,
 } from '../forms.js';
+import { cutAboveSalary } from '../approval-copy.js';
 import { usePayRuntime } from '../runtime.js';
 import {
+  adjustCopy,
   holidayName,
+  kasbonLimitText,
+  kasbonPlanText,
+  salaryChoices,
   monthText,
   nameWhole,
   taxHowLine,
   thrFacts,
   undoCopy,
+  undoFacts,
+  type HandedTax,
 } from '../statement-view.js';
 import { THR_HOLIDAYS, type ThrDue, type ThrHoliday, type ThrTerms } from '../thr.js';
 import { tpay } from '../i18n.js';
@@ -125,7 +137,7 @@ function AccountChips({
   );
 }
 
-/** A percent typed as digits, 0 to 100. */
+/** A whole percent, 1 to 100; a comma typed stays, for the form to refuse. */
 function PercentField({
   label,
   digits,
@@ -142,11 +154,12 @@ function PercentField({
       label={label}
       value={digits}
       onChangeText={(text) => {
-        onChange(text.replace(/\D/g, '').slice(0, 3));
+        onChange(percentTyped(text));
       }}
-      keyboardType="number-pad"
+      keyboardType="decimal-pad"
       selectTextOnFocus
       suffix="%"
+      errorMessage={percentFault(digits)}
       testID={testID}
     />
   );
@@ -173,7 +186,9 @@ export function KasbonStep({
   const runtime = usePayRuntime();
   const chosen = form.userId === null ? null : (runtime.nameOf(form.userId) ?? null);
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
-  const { runner, amount, missing, overLimit, limit } = form;
+  const { runner, amount, missing, overLimit } = form;
+  const limit = kasbonLimitText(form.limit, form.current, amount);
+  const tooMuch = cutAboveSalary(form.plan?.installment ?? null, form.salary);
   // A store with many people finds one by name in a step of its own; the form keeps what was typed.
   const [picking, setPicking] = useState(false);
   const people = form.people.map((person) => ({ id: person.id, title: person.name }));
@@ -204,6 +219,7 @@ export function KasbonStep({
           ? tpay('pay.kasbon.title')
           : tpay('pay.kasbon.titleFor', { name: chosen })
       }
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={
@@ -250,17 +266,13 @@ export function KasbonStep({
           onChange={form.setDigits}
           testID={`${testID}.amount`}
         />
-        {limit === null ? null : overLimit ? (
+        {limit === null ? null : limit.over ? (
           <View style={styles.warn}>
-            <Banner
-              variant="warning"
-              message={tpay('pay.kasbon.overLimit', { limit: formatMoney(limit) })}
-              testID={`${testID}.limit`}
-            />
+            <Banner variant="warning" message={limit.text} testID={`${testID}.limit`} />
           </View>
         ) : (
           <Text style={styles.hint} testID={`${testID}.limit`}>
-            {tpay('pay.kasbon.limit', { limit: formatMoney(limit) })}
+            {limit.text}
           </Text>
         )}
       </View>
@@ -271,11 +283,16 @@ export function KasbonStep({
           onChange={form.setInstallmentDigits}
           testID={`${testID}.installment`}
         />
-        <Text style={styles.hint}>
-          {form.months === null
-            ? tpay('pay.kasbon.installmentHintEmpty')
-            : tpay('pay.kasbon.installmentHint', { months: form.months })}
-        </Text>
+        {/* A cut above the salary is not paid off that fast: the warning stands instead. */}
+        {tooMuch === null ? (
+          <Text style={styles.hint} testID={`${testID}.plan`}>
+            {kasbonPlanText(form.current, form.plan)}
+          </Text>
+        ) : (
+          <View style={styles.warn}>
+            <Banner variant="warning" message={tooMuch} testID={`${testID}.cutAboveSalary`} />
+          </View>
+        )}
       </View>
       <AccountChips
         label={tpay('pay.kasbon.from')}
@@ -311,7 +328,7 @@ export function RepayStep({
   readonly onDone: (amount: number) => void;
 }): React.JSX.Element {
   const form = useRepayForm(userId, balance, onDone);
-  const name = usePayRuntime().nameOf(userId) ?? null;
+  const name = usePersonName()(userId);
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
   const { runner, amount, missing } = form;
 
@@ -319,6 +336,7 @@ export function RepayStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.repay.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={
@@ -334,7 +352,7 @@ export function RepayStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      {name === null ? null : (
+      {name === '' ? null : (
         <Line
           label={tpay('pay.kasbon.person')}
           value={nameWhole(name)}
@@ -378,6 +396,7 @@ export function PayMonthStep({
   name,
   at,
   onDone,
+  onPayInstead,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'pay.payout',
@@ -388,6 +407,8 @@ export function PayMonthStep({
   /** When the figures were read: commission is counted up to then. */
   readonly at: number;
   readonly onDone: (paid: number) => void;
+  /** An earlier month this one would close is paid first. */
+  readonly onPayInstead: (statement: PayStatement) => void;
 }): React.JSX.Element {
   const form = usePayMonthForm(statement, at, onDone);
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
@@ -401,6 +422,7 @@ export function PayMonthStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.payout.title', { name: nameWhole(name) })}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tpay('pay.payout.save', { amount: formatMoney(figures.paid) })}
@@ -413,6 +435,31 @@ export function PayMonthStep({
       testID={testID}
     >
       <Text style={styles.heading}>{month}</Text>
+      {form.closes === null ? null : (
+        <View style={styles.gap}>
+          <Banner
+            variant="warning"
+            message={tpay('pay.payout.closes', {
+              open: monthText(form.closes.month),
+              month,
+            })}
+            actionLabel={tpay('pay.person.payMonth', { month: monthText(form.closes.month) })}
+            onAction={() => onPayInstead(statementFor(statement, form.closes!))}
+            testID={`${testID}.closes`}
+          />
+        </View>
+      )}
+      {form.salaries.length === 0 ? null : (
+        <View style={styles.gap}>
+          <Text style={styles.fieldLabel}>{tpay('pay.payout.salaryChanged')}</Text>
+          <SegmentedControl
+            options={salaryChoices(statement.month, form.salaries)}
+            value={String(form.salary)}
+            onChange={(value) => form.setSalary(Number(value))}
+            testID={`${testID}.salaries`}
+          />
+        </View>
+      )}
       {/* The kasbon taken this month first: the sum below follows it. */}
       {kasbon.balance > 0 ? (
         <View style={styles.gap}>
@@ -553,6 +600,7 @@ export function TermsStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.terms.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tpay('pay.terms.save')}
@@ -601,6 +649,15 @@ export function TermsStep({
             testID={`${testID}.percent`}
           />
           <Text style={styles.hint}>{tpay('pay.terms.ownHint')}</Text>
+          {storePercent === null ? (
+            <View style={styles.warn}>
+              <Banner
+                variant="warning"
+                message={tpay('pay.terms.ownOff')}
+                testID={`${testID}.ownOff`}
+              />
+            </View>
+          ) : null}
         </View>
       ) : null}
       {form.bpjs === null ? null : (
@@ -694,6 +751,7 @@ export function BpjsStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.bpjs.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tpay('pay.bpjs.save')}
@@ -780,6 +838,7 @@ export function StoreCommissionStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.storeCommission.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tpay('pay.storeCommission.save')}
@@ -837,6 +896,7 @@ export function AdjustStep({
   chrome,
   userId,
   name,
+  owed,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
@@ -844,9 +904,11 @@ export function AdjustStep({
 }: StepProps & {
   readonly userId: string;
   readonly name: string;
+  /** Their commission not paid yet, which the correction changes. */
+  readonly owed: number;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const form = useAdjustForm(userId, onDone);
+  const form = useAdjustForm(userId, owed, onDone);
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
   const { runner, missing } = form;
 
@@ -854,8 +916,23 @@ export function AdjustStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.adjust.title')}
+      dirty="asks"
       onBack={leave.onBack}
-      overlay={leave.overlay}
+      overlay={
+        form.confirming === null ? (
+          leave.overlay
+        ) : (
+          <ConfirmSheet
+            {...adjustCopy(form.confirming, name)}
+            confirmLabel={tpay('pay.adjust.save')}
+            tone="primary"
+            onConfirm={form.confirm}
+            cancelLabel={t('core.action.back')}
+            onCancel={form.keep}
+            testID={`${testID}.confirm`}
+          />
+        )
+      }
       primaryLabel={tpay('pay.adjust.save')}
       onPrimary={form.submit}
       primaryDisabled={missing !== null}
@@ -924,6 +1001,7 @@ export function ThrTermsStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.thr.formTitle', { name: nameWhole(name) })}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tpay('pay.thr.save')}
@@ -958,12 +1036,31 @@ export function ThrTermsStep({
   );
 }
 
+/** How PPh 21 counts money handed over now: a hint, or a warning once December settled the year. */
+function HandedTaxNote({
+  tax,
+  settled,
+  testID,
+}: {
+  readonly tax: HandedTax;
+  readonly settled: 'pay.thr.yearSettled' | 'pay.bonus.yearSettled';
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (tax === 'none') return null;
+  if (tax === 'nextPay') return <Text style={styles.hint}>{tpay('pay.thr.taxHint')}</Text>;
+  return (
+    <View style={styles.warn}>
+      <Banner variant="warning" message={tpay(settled)} testID={`${testID}.yearSettled`} />
+    </View>
+  );
+}
+
 export function PayThrStep({
   chrome,
   userId,
   name,
   due,
-  taxOn,
+  tax,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
@@ -972,7 +1069,7 @@ export function PayThrStep({
   readonly userId: string;
   readonly name: string;
   readonly due: ThrDue;
-  readonly taxOn: boolean;
+  readonly tax: HandedTax;
   readonly onDone: () => void;
 }): React.JSX.Element {
   const form = usePayThrForm(userId, due, onDone);
@@ -983,6 +1080,7 @@ export function PayThrStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.thr.payTitle', { name: nameWhole(name) })}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tpay('pay.payout.save', { amount: formatMoney(form.amount ?? 0) })}
@@ -1006,7 +1104,7 @@ export function PayThrStep({
           onChange={form.setDigits}
           testID={`${testID}.amount`}
         />
-        {taxOn ? <Text style={styles.hint}>{tpay('pay.thr.taxHint')}</Text> : null}
+        <HandedTaxNote tax={tax} settled="pay.thr.yearSettled" testID={testID} />
       </View>
       {form.changed ? (
         <View style={styles.gap}>
@@ -1034,7 +1132,7 @@ export function BonusStep({
   chrome,
   userId,
   name,
-  taxOn,
+  tax,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
@@ -1042,7 +1140,7 @@ export function BonusStep({
 }: StepProps & {
   readonly userId: string;
   readonly name: string;
-  readonly taxOn: boolean;
+  readonly tax: HandedTax;
   readonly onDone: (when: 'now' | 'pay') => void;
 }): React.JSX.Element {
   const form = useBonusForm(userId, onDone);
@@ -1052,6 +1150,7 @@ export function BonusStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.bonus.title', { name: nameWhole(name) })}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={
@@ -1095,8 +1194,8 @@ export function BonusStep({
           onChange={form.setWhen}
           testID={`${testID}.when`}
         />
-        {taxOn && form.when === 'now' ? (
-          <Text style={styles.hint}>{tpay('pay.thr.taxHint')}</Text>
+        {form.when === 'now' ? (
+          <HandedTaxNote tax={tax} settled="pay.bonus.yearSettled" testID={testID} />
         ) : null}
       </View>
       {form.when === 'now' ? (
@@ -1118,12 +1217,15 @@ export function BonusStep({
 export function UndoStep({
   chrome,
   undo,
+  name,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'pay.undo',
 }: StepProps & {
   readonly undo: PayUndo;
+  /** Whose record it is. */
+  readonly name: string;
   readonly onDone: () => void;
 }): React.JSX.Element {
   const form = useUndoForm(undo, onDone);
@@ -1134,6 +1236,7 @@ export function UndoStep({
     <FlowScreen
       chrome={chrome}
       title={copy.title}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={copy.confirm}
@@ -1146,7 +1249,17 @@ export function UndoStep({
       onClearError={form.runner.clearError}
       testID={testID}
     >
-      <Text style={styles.body}>{copy.message}</Text>
+      <View style={styles.sum}>
+        {undoFacts(undo, name).map((fact) => (
+          <Line
+            key={fact.key}
+            label={fact.label}
+            value={fact.value}
+            testID={`${testID}.${fact.key}`}
+          />
+        ))}
+      </View>
+      <Text style={[styles.body, styles.gap]}>{copy.message}</Text>
       <View style={styles.gap}>
         <TextInput
           label={tpay('pay.undo.reason')}

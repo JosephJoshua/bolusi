@@ -19,7 +19,7 @@ import {
   askStepText,
   assistantFailure,
   assistantKept,
-  correctedAnswers,
+  endedDrafts,
   forgetQuestion,
   forgottenLater,
   memoryGroups,
@@ -51,7 +51,10 @@ import {
   useMemories,
   useReminders,
   useLearned,
+  DraftDropContext,
+  useDraftEnds,
   type ChatMemories,
+  type DraftEnd,
   useFindingVerdicts,
   useVoice,
   useVoiceLevel,
@@ -98,10 +101,12 @@ import {
   type,
   Button,
   ButtonRow,
+  useOutOfSight,
 } from '@bolusi/ui';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { useRoomSizes } from '../chat/room-size.js';
 import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
 import { AskedPhotos, AskedPhotoViewer, StagedPhotos, type PhotosOpen } from './QuestionPhotos.js';
 import {
@@ -145,8 +150,8 @@ const NO_RECORDER = (): undefined => undefined;
 export type DraftCards = (
   draft: AnsweredWork,
   leave: () => void,
-  /** A later answer here changed it: only that one is saved. */
-  corrected: boolean,
+  /** Why it is no longer to be saved; undefined while it is. */
+  corrected: DraftEnd | undefined,
 ) => ReactNode;
 
 /** Nowhere to save drafted work: it shows no card. */
@@ -168,6 +173,8 @@ export function AssistantScreen({
   toldIn,
   offline = false,
 }: AssistantScreenProps): React.JSX.Element {
+  const sizes = useRoomSizes();
+  const writing = useRef<ScrollView>(null);
   const chat = useChat<AssistantOutcome>({
     ask: controls.ask,
     keptOf: assistantKept,
@@ -189,8 +196,10 @@ export function AssistantScreen({
   };
   const { question, setQuestion } = chat;
   const verdicts = useFindingVerdicts(controls.judgeFinding);
+  // The microphone closes when a lock hides the screen.
+  const recorder = useVoiceRecorder();
   const voice = useVoice({
-    recorder: useVoiceRecorder(),
+    recorder: useOutOfSight() ? undefined : recorder,
     transcribe: controls.transcribe,
     textOf: transcribedText,
     // The words join what is typed, for the person to check and then ask.
@@ -217,6 +226,7 @@ export function AssistantScreen({
   const saves = useChartSaves(controls.saveChart);
   const [opening, setOpening] = useState<string | null>(null);
   const [openFailed, setOpenFailed] = useState<string | null>(null);
+  const [bannerTall, setBannerTall] = useState(0);
   const [removing, setRemoving] = useState<AssistantConversation | null>(null);
   const inMemories = memories.list.state.kind !== 'closed';
   const reminders = useReminders<AssistantReminder, ChartsFailure, ReminderRefusal>(controls);
@@ -284,7 +294,17 @@ export function AssistantScreen({
     else if (last !== null) open(last);
   }, [left, open, openSummary, summaryDay, toldIn]);
   const { conversationId } = chat;
-  const corrected = useMemo(() => correctedAnswers(chat.turns), [chat.turns]);
+  const drafts = useDraftEnds(
+    useMemo(() => endedDrafts(chat.turns), [chat.turns]),
+    useCallback(
+      async (turnId: string) => {
+        if (conversationId === null) return 'failed';
+        const how = await controls.dropDraft(conversationId, turnId);
+        return how === 'dropped' || how === 'offline' ? how : 'failed';
+      },
+      [controls, conversationId],
+    ),
+  );
   const later = useMemo(() => forgottenLater(chat.turns), [chat.turns]);
   const heldRecords = useMemo((): HeldRecords | undefined => {
     if (records === undefined) return undefined;
@@ -324,6 +344,13 @@ export function AssistantScreen({
       };
     };
   }, [conversationId, left, screenOpener]);
+
+  const banner =
+    openFailed !== null ? (
+      <Banner variant="danger" message={openFailed} testID="assistant-open-failed" />
+    ) : offline ? (
+      <Banner variant="warning" message={assistantFailure('offline')} testID="assistant-offline" />
+    ) : undefined;
 
   return (
     <AppShell
@@ -376,19 +403,23 @@ export function AssistantScreen({
         )
       }
       banner={
-        openFailed !== null ? (
-          <Banner variant="danger" message={openFailed} testID="assistant-open-failed" />
-        ) : offline ? (
-          <Banner
-            variant="warning"
-            message={assistantFailure('offline')}
-            testID="assistant-offline"
-          />
-        ) : undefined
+        banner === undefined ? undefined : (
+          <View onLayout={(event) => setBannerTall(event.nativeEvent.layout.height)}>{banner}</View>
+        )
       }
       bottomAction={
         reading ? undefined : (
-          <View style={styles.composerStack}>
+          // No taller than the room over the keyboard: the end, with its button, is what shows.
+          <ScrollView
+            ref={writing}
+            style={{ maxHeight: sizes.writing(banner === undefined ? 0 : bannerTall) }}
+            contentContainerStyle={styles.composerStack}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            onContentSizeChange={() => writing.current?.scrollToEnd({ animated: false })}
+            onLayout={() => writing.current?.scrollToEnd({ animated: false })}
+            testID="assistant-writing"
+          >
             {voiceProblem === null ? null : (
               <Banner
                 variant="danger"
@@ -403,7 +434,7 @@ export function AssistantScreen({
               onOpen={(index) => setViewing({ photos: photos.staged, index })}
             />
             <StagedFiles files={files} />
-            <StagedNotes photos={photos} files={files} full={chat.full} />
+            <StagedNotes photos={photos} files={files} full={chat.full} long={chat.long} />
             {voice.busy ? (
               <VoicePanel voice={voice} />
             ) : (
@@ -427,7 +458,7 @@ export function AssistantScreen({
                   chat.asking ? { label: t('auth.assistant.stop'), onPress: chat.stop } : undefined
                 }
                 speak={
-                  voice.available && !chat.asking
+                  voice.available && !chat.asking && !offline
                     ? { label: t('auth.assistant.voice.speak'), onPress: voice.start }
                     : undefined
                 }
@@ -445,7 +476,7 @@ export function AssistantScreen({
                 testID="assistant-composer"
               />
             )}
-          </View>
+          </ScrollView>
         )
       }
       overlay={
@@ -487,6 +518,17 @@ export function AssistantScreen({
             cancelLabel={t('core.action.back')}
             onCancel={() => setDropping(null)}
             testID="assistant-confirm-reminder"
+          />
+        ) : drafts.asked !== null ? (
+          <ConfirmSheet
+            title={t('auth.assistant.dropConfirm')}
+            message={t('auth.assistant.dropConfirmBody')}
+            confirmLabel={t('auth.assistant.drop')}
+            tone="destructive"
+            onConfirm={drafts.drop}
+            cancelLabel={t('core.action.back')}
+            onCancel={drafts.keep}
+            testID="assistant-confirm-drop"
           />
         ) : removing === null ? undefined : (
           <ConfirmSheet
@@ -542,26 +584,47 @@ export function AssistantScreen({
           onRate={chat.rate}
           draftCards={(answered) => {
             const { draft, turnId } = answered;
-            const replaced = turnId !== null && corrected.has(turnId);
+            const ended = drafts.endOf(turnId);
+            if (draft.kind === 'newer') {
+              return ended === undefined ? (
+                <View style={styles.newer}>
+                  <Icon name="warning" size={size.iconInline} color={color.warning} />
+                  <Text style={styles.newerText}>{t('auth.assistant.newerDraft')}</Text>
+                </View>
+              ) : null;
+            }
+            const within = (card: ReactNode): ReactNode => (
+              <DraftDropContext.Provider
+                value={
+                  turnId === null || draft.kind === 'repair.message' ? null : drafts.dropOf(turnId)
+                }
+              >
+                {card}
+              </DraftDropContext.Provider>
+            );
             if (draft.kind !== 'assistant.reminder') {
               const receipt = draftReceipt(
                 chat.turns.map((turn) => ({ ...turn, askedBack: askedBack(turn.outcome) })),
-                answered,
+                { ...answered, draft },
               );
-              return draftCards(
-                { ...answered, draft, receipt },
-                () => left?.keep(conversationId),
-                replaced,
+              return within(
+                draftCards(
+                  { ...answered, draft, receipt },
+                  () => left?.keep(conversationId),
+                  ended,
+                ),
               );
             }
-            return turnId === null ? null : (
-              <ReminderDraftCard
-                draft={draft}
-                turnId={turnId}
-                corrected={replaced}
-                reminders={reminders}
-              />
-            );
+            return turnId === null
+              ? null
+              : within(
+                  <ReminderDraftCard
+                    draft={draft}
+                    turnId={turnId}
+                    corrected={ended}
+                    reminders={reminders}
+                  />,
+                );
           }}
           news={<ReminderNews news={reminders.news} onOpen={open} />}
           isWaiting={(one) => isAsked(one, memories)}
@@ -669,7 +732,20 @@ function Opening({
       </View>
       {state.kind === 'loading' ? null : told}
       {points.length === 0 ? null : (
-        <Section title={t('auth.assistant.summary.looks')} testID="assistant-points">
+        <Section
+          title={t('auth.assistant.summary.looks')}
+          action={
+            opening?.more !== true ? undefined : (
+              <TextButton
+                label={t('auth.assistant.opening.more')}
+                onPress={onOpenSummary}
+                disabled={summaryOpening}
+                testID="assistant-points-more"
+              />
+            )
+          }
+          testID="assistant-points"
+        >
           <Rows style={styles.card}>
             {points.map((point) => (
               <Pressable
@@ -1822,6 +1898,8 @@ const styles = StyleSheet.create({
   askingMark: { height: type.bodySm.lineHeight, justifyContent: 'center' },
   askingText: { ...type.bodySm, color: color.textMuted, flex: 1 },
   muted: { ...type.bodySm, color: color.textMuted },
+  newer: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  newerText: { ...type.bodySm, color: color.warning, flexShrink: 1 },
   summaryTitle: { ...type.heading, color: color.text },
   summarySection: {
     gap: space.sm,

@@ -1,11 +1,13 @@
 // Laporan as both apps draw it: the periods offered, each figure in words beside the period before.
+import { registerMoneyCatalog } from '@bolusi/modules/money';
+import enMoney from '@bolusi/modules/money/i18n/en.json' with { type: 'json' };
+import idMoney from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
 import { comparedPeriod, drillable, REPORTS, type ReportId } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
-import { demoRecords, demoReport } from './demo.js';
+import { demoRecords, demoReport, withDemoJournal } from './demo.js';
 import {
   openableFigures,
-  REPORT_PERIODS,
   reportPeriodFor,
   reportPeriods,
   reportFigureTitle,
@@ -17,11 +19,16 @@ import {
   reportPeriodOf,
   reportRange,
   reportRangeText,
+  reportValueText,
+  reportStoreText,
+  reportYears,
 } from './model.js';
 
 test('each quick period and a picked month cover store days up to today', () => {
   const today = '2026-12-09';
   const range = (key: string) => reportRange(reportPeriodOf(key), today);
+  expect(range('today')).toStrictEqual({ from: '2026-12-09', to: '2026-12-09' });
+  expect(range('yesterday')).toStrictEqual({ from: '2026-12-08', to: '2026-12-08' });
   expect(range('thisMonth')).toStrictEqual({ from: '2026-12-01', to: '2026-12-09' });
   expect(range('lastMonth')).toStrictEqual({ from: '2026-11-01', to: '2026-11-30' });
   expect(range('last7')).toStrictEqual({ from: '2026-12-03', to: '2026-12-09' });
@@ -89,7 +96,7 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
     demoReport('stores', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30'),
   );
   expect(model.range).toBe('1\u2060–\u206030 November 2026');
-  expect(model.compared).toBe('Dibandingkan dengan 1\u2060–\u206031 Oktober 2026');
+  expect(model.compared).toBe('Dibanding 1\u2060–\u206031 Oktober 2026');
   const [table] = model.tables;
   expect(table!.title).toBe('Per toko');
   expect(table!.label.header).toBe('Toko');
@@ -107,12 +114,13 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
     change: '↑ naik 6%',
     changeShort: '↑\u00a06%',
   });
-  // A share moves by points; a shortfall keeps its sign, and growing it "naik".
+  // A share moves by points; a shortfall keeps its sign, and says what it was.
   expect(abepura.cells[3]!.text).toMatch(/^\d+(,\d)?%$/);
   expect(abepura.cells[3]!.change).toMatch(/^↓ turun dari \d+(,\d)?%$/);
   expect(abepura.cells[5]).toMatchObject({
     text: '\u2212Rp\u00a035.000',
-    change: '↑ naik Rp\u00a035.000',
+    change: 'Sebelumnya 0',
+    changeShort: 'Dari 0',
   });
   expect(table!.total!.label).toBe('Total');
 
@@ -150,9 +158,28 @@ test('a repair type built into the app is named by it; a part with no price leav
     tables: [{ ...items, total: { ...items.total!, values: [1, 1, null, null, null] } }],
   });
   expect(unpriced.tables[0]!.note).toBe(
-    'Modal dan laba belum lengkap: ada barang yang belum ada harga beli.',
+    'Modal dan laba belum lengkap: ada barang tanpa harga beli.',
   );
   expect(reportModel(sales).tables[0]!.note).toBeNull();
+
+  const [technicians] = res.tables;
+  const outside = reportModel({ ...res, tables: [{ ...technicians!, outsideUnpriced: 2 }] });
+  expect(outside.tables[0]!.note).toBe('Laba belum lengkap: biaya 2 servis di luar belum diisi.');
+
+  // Both at once is one sentence, not "belum lengkap" twice.
+  const both = reportModel({
+    ...sales,
+    tables: [
+      {
+        ...items,
+        total: { ...items.total!, values: [1, 1, null, null, null] },
+        outsideUnpriced: 2,
+      },
+    ],
+  });
+  expect(both.tables[0]!.note).toBe(
+    'Modal dan laba belum lengkap: ada barang tanpa harga beli dan 2 servis di luar tanpa biaya.',
+  );
 });
 
 test('Per jam names each hour and says which was busiest, the first of equals', () => {
@@ -218,6 +245,8 @@ test('a row opens each list once, those with something first; records read when 
     'cashDifference',
     'voided',
     'emptiedCarts',
+    'salesCancelled',
+    'salesReturned',
     'countedShort',
   ]);
 
@@ -235,6 +264,20 @@ test('a row opens each list once, those with something first; records read when 
   expect(listed.detailHeader).toBe('Keterangan');
   expect(listed.rows[0]!.detail).toBe('Toko Abepura');
   expect(listed.rows[0]!.cells[0]!.text).toMatch(/^[^ ]+\u00a0\d{2}\.\d{2}$/);
+
+  // A record Bolusi made itself says so where a person's name would stand.
+  const res = demoRecords(
+    'staff',
+    range,
+    null,
+    { table: 'staff', column: 'discounts', row: 't1' },
+    '2026-11-30',
+  );
+  const [table] = res.tables;
+  const itself = { ...table!, rows: [{ ...table!.rows[0]!, automatic: true }] };
+  expect(reportModel({ ...res, tables: [itself] }).tables[0]!.rows[0]!.detail).toBe(
+    'Toko Abepura · Otomatis oleh Bolusi',
+  );
 });
 
 test('a figure moves by its size: a growing cost goes up, a profit turned loss goes down', () => {
@@ -269,14 +312,90 @@ test('a figure moves by its size: a growing cost goes up, a profit turned loss g
   ]);
 });
 
-test('Laba rugi, Arus kas and Neraca lead with the one figure they answer', () => {
+test('a result moves by its sign: a loss that grows goes down, in rupiah', () => {
+  const res = demoReport('profit', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30');
+  const headline = (now: number, before: number) =>
+    reportModel({
+      ...res,
+      tables: [
+        { ...res.tables[0]!, total: { ...res.tables[0]!.total!, values: [now], before: [before] } },
+      ],
+    }).headline!.cell.change;
+  expect(headline(-4_000_000, -1_000_000)).toBe('↓ turun Rp\u00a03.000.000');
+  expect(headline(-1_000_000, -4_000_000)).toBe('↑ naik Rp\u00a03.000.000');
+  expect(headline(-500_000, 0)).toBe('↓ turun Rp\u00a0500.000');
+  expect(headline(-500_000, 1_000_000)).toBe('↓ turun Rp\u00a01.500.000');
+  expect(headline(3_000_000, 2_000_000)).toBe('↑ naik 50%');
+
+  const stores = demoReport('stores', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30');
+  const [table] = stores.tables;
+  const row = reportModel({
+    ...stores,
+    tables: [
+      {
+        ...table!,
+        rows: [
+          {
+            ...table!.rows[0]!,
+            values: [1, 1, -200_000, -200, 1, -20_000],
+            before: [1, 1, -50_000, -50, 1, -10_000],
+          },
+        ],
+      },
+    ],
+  }).tables[0]!.rows[0]!;
+  expect(row.cells[2]!.change).toBe('↓ turun Rp\u00a0150.000');
+  expect(row.cells[3]!.change).toMatch(/^↓ turun dari /);
+  expect(row.cells[5]!.change).toBe('Sebelumnya −Rp\u00a010.000');
+});
+
+test('a cash difference is says what it was, never up or down', () => {
+  const res = demoReport('staff', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30');
+  const [staff] = res.tables;
+  const at = staff!.columns.findIndex((column) => column.id === 'cashDifference') - 1;
+  const row = (key: string, now: number, before: number) => ({
+    key,
+    label: key,
+    values: staff!.columns.slice(1).map((_, index) => (index === at ? now : 0)),
+    before: staff!.columns.slice(1).map((_, index) => (index === at ? before : 0)),
+  });
+  const model = reportModel({
+    ...res,
+    tables: [
+      {
+        ...staff!,
+        rows: [
+          row('worse', -23_000, -20_000),
+          row('better', -10_000, -20_000),
+          row('sides', 5_000, -20_000),
+          row('gone', 0, -20_000),
+          row('first', -30_000, 0),
+        ],
+        total: null,
+      },
+    ],
+  });
+  const said = model.tables[0]!.rows.map((one) => one.cells[at]!.change?.replace(/\s/g, ' '));
+  expect(said).toStrictEqual([
+    'Sebelumnya −Rp 20.000',
+    'Sebelumnya −Rp 20.000',
+    'Sebelumnya −Rp 20.000',
+    'Sebelumnya −Rp 20.000',
+    'Sebelumnya 0',
+  ]);
+});
+
+test('each report leads with the one figure it answers', () => {
   const range = { from: '2026-11-01', to: '2026-11-30' };
-  const lead = (report: 'profit' | 'cashflow' | 'balance' | 'stores') =>
+  const lead = (report: 'profit' | 'cashflow' | 'balance' | 'stores' | 'money' | 'staff') =>
     reportModel(demoReport(report, range, null, '2026-11-30')).headline?.label ?? null;
   expect(lead('profit')).toBe('Laba bersih');
-  expect(lead('cashflow')).toBe('Uang di akhir');
+  expect(lead('cashflow')).toBe('Saldo akhir');
   expect(lead('balance')).toBe('Harta dikurangi utang');
-  expect(lead('stores')).toBeNull();
+  // Elsewhere it is a column's total, under the column's name; Kontrol staf adds nothing up.
+  expect(lead('stores')).toBe('Pendapatan');
+  expect(lead('money')).toBe('Pembayaran masuk');
+  expect(lead('staff')).toBeNull();
 });
 
 test('Neraca says the day it stood on once, in its header', () => {
@@ -284,26 +403,106 @@ test('Neraca says the day it stood on once, in its header', () => {
     demoReport('balance', { from: '2026-09-01', to: '2026-09-30' }, null, '2026-11-30'),
   );
   expect(model.range).toBe('Posisi 30\u00a0September\u00a02026');
-  expect(model.compared).toBe('Dibandingkan dengan 31\u00a0Agustus\u00a02026');
+  expect(model.compared).toBe('Dibanding 31\u00a0Agustus\u00a02026');
   expect(model.tables.every((table) => table.asOf === null)).toBe(true);
 });
 
-test('Neraca saldo offers months and years, and a week open moves to this month', () => {
-  expect(reportPeriods('accountant')).toStrictEqual(['thisMonth', 'lastMonth', 'thisYear']);
-  expect(reportPeriods('profit')).toStrictEqual(REPORT_PERIODS);
+test('Neraca saldo offers months and years, last year too, and a week open moves to this month', () => {
+  expect(reportPeriods('accountant')).toStrictEqual([
+    'thisMonth',
+    'lastMonth',
+    'thisYear',
+    'lastYear',
+  ]);
+  expect(reportPeriods('profit')).toStrictEqual([
+    'today',
+    'yesterday',
+    'last7',
+    'thisMonth',
+    'lastMonth',
+    'thisYear',
+  ]);
+  // In January an accountant asks for the whole year before.
+  expect(reportRange(reportPeriodOf('lastYear'), '2027-01-08')).toStrictEqual({
+    from: '2026-01-01',
+    to: '2026-12-31',
+  });
+  expect(reportPeriodLabel('lastYear')).toBe('Tahun lalu');
+  expect(reportPeriodFor('accountant', 'lastYear')).toBe('lastYear');
+  expect(reportPeriodFor('profit', 'lastYear')).toBe('thisMonth');
   expect(reportPeriodFor('accountant', 'last7')).toBe('thisMonth');
+  expect(reportPeriodFor('accountant', 'today')).toBe('thisMonth');
   expect(reportPeriodFor('accountant', 'month:2026-10')).toBe('month:2026-10');
   expect(reportPeriodFor('profit', 'last7')).toBe('last7');
   // Any days: every report but those kept by month or year.
   const days = reportPeriodKey({ kind: 'days', from: '2026-11-03', to: '2026-11-10' });
   expect(reportPeriodFor('stock', days)).toBe(days);
   expect(reportPeriodFor('accountant', days)).toBe('thisMonth');
-  expect(reportPeriodFor('tax', days)).toBe('thisMonth');
+  // For someone shown pay as one total, every report goes by whole months.
+  expect(reportPeriods('profit', true)).toStrictEqual(reportPeriods('accountant'));
+  expect(reportPeriodFor('profit', 'last7', '2026-12-22', true)).toBe('thisMonth');
+  expect(reportPeriodFor('profit', days, '2026-12-22', true)).toBe('thisMonth');
+  expect(reportPeriodFor('profit', 'month:2026-10', '2026-12-22', true)).toBe('month:2026-10');
   expect(reportRange(reportPeriodOf(days), '2026-12-22')).toStrictEqual({
     from: '2026-11-03',
     to: '2026-11-10',
   });
   expect(reportPeriodLabel(days)).toBe(reportRangeText('2026-11-03', '2026-11-10'));
+});
+
+test('Pajak shows whole years: the one the picked period ends in', () => {
+  const today = '2026-12-23';
+  expect(reportYears(today)).toStrictEqual([
+    { key: 'thisYear', label: '2026' },
+    { key: 'lastYear', label: '2025' },
+  ]);
+  // Last month is November: Pajak still counts up to today, never without December.
+  for (const period of ['thisMonth', 'lastMonth', 'last7', 'thisYear', 'month:2026-03']) {
+    expect(reportPeriodFor('tax', period, today)).toBe('thisYear');
+  }
+  expect(reportRange(reportPeriodOf('thisYear'), today).to).toBe(today);
+  for (const period of ['lastYear', 'month:2025-12', 'days:2025-11-03:2025-11-10']) {
+    expect(reportPeriodFor('tax', period, today)).toBe('lastYear');
+  }
+  expect(reportPeriodFor('tax', 'lastMonth', '2027-01-08')).toBe('lastYear');
+});
+
+test('a file names its one store, or every store', () => {
+  const range = { from: '2026-11-01', to: '2026-11-30' };
+  const every = reportModel(demoReport('sales', range, null, '2026-11-30'));
+  expect(reportStoreText(every)).toBe('Semua toko');
+  const [store] = every.stores;
+  expect(reportStoreText({ ...every, stores: [store!] })).toBe(store!.name);
+});
+
+test('the jurnal names its accounts and records, and adds up to the Neraca saldo beside it', () => {
+  registerMoneyCatalog({ id: idMoney, en: enMoney });
+  const range = { from: '2026-11-01', to: '2026-11-30' };
+  const res = withDemoJournal(demoReport('accountant', range, null, '2026-11-30'));
+  const { journal, journalHint } = reportModel(res);
+  expect(journalHint).toContain('setiap transaksi');
+  expect(journal!.entries.map((entry) => entry.what)).toContain('Tagihan dicatat');
+  expect(journal!.entries.map((entry) => entry.what)).toContain('Gaji');
+  const closing = journal!.accounts.map(({ name, opening }) => ({ name, amount: opening }));
+  for (const { lines } of journal!.entries) {
+    for (const [at, amount] of lines) closing[at]!.amount += amount;
+  }
+  const [trial] = reportModel(res).tables;
+  expect(closing).toEqual(
+    trial!.rows.map(({ label, cells }) => ({
+      name: label,
+      amount: cells[0]!.value! - cells[1]!.value!,
+    })),
+  );
+  // A year is added up by day, and says so; whoever may not take it is offered nothing.
+  const year = demoReport(
+    'accountant',
+    { from: '2026-01-01', to: '2026-11-30' },
+    null,
+    '2026-11-30',
+  );
+  expect(reportModel(year).journalHint).toContain('per hari');
+  expect(reportModel({ ...year, readsJournal: false }).journalHint).toBeNull();
 });
 
 test('Neraca saldo sets itself beside no earlier period, so its header names none', () => {
@@ -359,20 +558,20 @@ test('Tutup bulan says whether the month is closed, what may be done, and when i
   // November closes from 5 December.
   expect(month('2026-11-01', '2026-11-30')).toMatchObject({
     action: null,
-    hint: 'Dapat ditutup mulai 5 Desember 2026',
+    hint: 'Bisa ditutup mulai 5 Desember 2026',
   });
   // Part of a month, or a report a close does not keep, says nothing of it.
   expect(month('2026-10-01', '2026-10-15')).toBeNull();
   expect(month('2026-10-01', '2026-10-31', 'stores')).toBeNull();
 });
 
-test('Koreksi bulan lalu counts in the first open month and has no records to open', () => {
+test('Koreksi bulan lalu counts in the first open month and opens what came late', () => {
   const october = reportModel(
     demoReport('profit', { from: '2026-10-01', to: '2026-10-31' }, null, '2026-11-30'),
   );
   const table = october.tables.find((one) => one.id === 'profit')!;
   const correction = table.rows.find((row) => row.label === 'Koreksi bulan lalu')!;
-  expect(correction.opens).toBe(false);
+  expect(correction.opens).toBe(true);
   expect(correction.cells[0]!.change).toBeNull();
   const lines = table.rows.reduce((sum, row) => sum + (row.cells[0]!.value ?? 0), 0);
   expect(table.total!.cells[0]!.value).toBe(lines);
@@ -386,7 +585,7 @@ test('Koreksi bulan lalu counts in the first open month and has no records to op
 test('Pajak names each month and what it counts, as the business is taxed', () => {
   const range = { from: '2026-01-01', to: '2026-11-30' };
   const off = reportModel(demoReport('tax', range, null, '2026-11-30'));
-  expect(off.tax).toStrictEqual({ settings: null, canChange: true, summary: null });
+  expect(off.tax).toStrictEqual({ settings: null, canChange: true, summary: null, payments: [] });
   expect(off.tables).toHaveLength(0);
 
   const person = reportModel(
@@ -445,6 +644,7 @@ test('the demo reports agree with each other as the server’s do, and each figu
       return found.total?.[pick][at] ?? found.rows.reduce((sum, r) => sum + (r[pick][at] ?? 0), 0);
     };
     const line = (name: string) => figure('profit', 'profit', 'amount', `line.${name}`);
+    expect(figure('profit', 'costs', 'amount')).toBe(line('costs'));
     expect(figure('stores', 'stores', 'profit')).toBe(figure('profit', 'profit', 'amount'));
     expect(figure('stores', 'stores', 'income')).toBe(
       line('revenue') + line('sales') + line('otherIncome'),
@@ -562,7 +762,9 @@ test('Kartu stok reads by what is left, names it, and says when to pick a store'
   expect(stores.note).toContain('Pilih satu toko');
   const parts = card(stores.rows[0]!.key);
   expect(parts.label.header).toBe('Barang');
-  expect(parts.note).toBe('Tidak termasuk stok rusak.');
+  expect(parts.note).toBe(
+    'Tidak termasuk stok rusak. Stok awal termasuk hitungan pertama setiap barang.',
+  );
   // Every row, and the total, adds up; a shortfall reads with a true minus sign.
   for (const row of [...parts.rows, parts.total!]) {
     const [opening, cameIn, wentOut, recounted, closing] = row.cells.map((cell) => cell.value!);
@@ -572,4 +774,11 @@ test('Kartu stok reads by what is left, names it, and says when to pick a store'
   expect(parts.total!.cells.map((cell) => cell.value)).toStrictEqual(
     stores.rows[0]!.cells.map((cell) => cell.value),
   );
+});
+
+test('a loss carries the same minus sign in rupiah, in percent and in a count', () => {
+  expect(reportValueText('rupiah', -5_000).replace(/\s/g, ' ')).toBe('−Rp 5.000');
+  expect(reportValueText('permille', -2_240)).toBe('−224%');
+  expect(reportValueText('permille', -125)).toBe('−12,5%');
+  expect(reportValueText('count', -3)).toBe('−3');
 });

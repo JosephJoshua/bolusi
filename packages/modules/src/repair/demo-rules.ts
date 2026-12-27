@@ -10,7 +10,7 @@ import type { ClaimReason } from './claim-reason.js';
 import { REPAIR_PERMISSION, type QuoteLineKind } from './constants.js';
 import { amountOwed, finishedRepair } from './flows.js';
 import { stepRefusal, type TicketStepFacts, type TicketStepName } from './machine.js';
-import { cancelDrop, type TicketDetailRow } from './queries.js';
+import { cancelDrop, type QuoteLineRow, type TicketDetailRow } from './queries.js';
 import {
   checkLineSign,
   checkTotal,
@@ -79,16 +79,16 @@ export function judgePrice(
   ticket: TicketDetailRow,
   line: PriceLine,
   money: DocumentMoney | null,
-  { applies, lineId }: { readonly applies: boolean; readonly lineId?: string },
+  {
+    applies,
+    lineId,
+    approved = false,
+  }: { readonly applies: boolean; readonly lineId?: string; readonly approved?: boolean },
 ): void {
   checkLineSign(line.kind, line.amount);
-  requireDiscount(actor, [line.amount], discountsStanding(ticket, lineId));
+  if (!approved) requireDiscount(actor, [line.amount], discountsStanding(ticket, lineId));
   demoStep('price', ticket);
-  checkTotal(ticket.quoteTotal, line.amount);
-  const billed = money === null || money.charged === 0 ? null : money.charged - money.reduced;
-  if (line.amount < 0 && billed !== null && ticket.quoteTotal + line.amount < billed) {
-    throw refuse('priceBelowCharged');
-  }
+  judgeTotal(ticket, line.amount, money);
   if (
     applies &&
     ticket.claimOfTicketId !== null &&
@@ -97,6 +97,34 @@ export function judgePrice(
   ) {
     throw refuse('claimChargeOwnerOnly', { code: 'PERMISSION_DENIED' });
   }
+}
+
+/** The price a change leaves: not below nothing, nor below the bill already charged. */
+function judgeTotal(ticket: TicketDetailRow, amount: number, money: DocumentMoney | null): void {
+  checkTotal(ticket.quoteTotal, amount);
+  const billed = money === null || money.charged === 0 ? null : money.charged - money.reduced;
+  if (amount < 0 && billed !== null && ticket.quoteTotal + amount < billed) {
+    throw refuse('priceBelowCharged');
+  }
+}
+
+/** Refuses a discount asked for that approving could not record (`requireDiscountAskable`). */
+export function judgeDiscountAsk(
+  ticket: TicketDetailRow,
+  asked: Pick<QuoteLineRow, 'kind' | 'description' | 'amount'>,
+  money: DocumentMoney | null,
+): void {
+  demoStep('price', ticket);
+  const waits = ticket.quoteLines.some(
+    (line) =>
+      line.approved &&
+      line.status === 'proposed' &&
+      line.kind === asked.kind &&
+      line.description === asked.description &&
+      line.amount === asked.amount,
+  );
+  if (waits) throw refuse('discountWaitsCustomer');
+  judgeTotal(ticket, asked.amount, money);
 }
 
 /** Why a claim's phone came back: a claim needs it, an ordinary servisan has none. */

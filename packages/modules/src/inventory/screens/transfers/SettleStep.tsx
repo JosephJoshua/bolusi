@@ -1,17 +1,19 @@
 /**
  * SettleStep — the sending owner closes what a transfer left open. Parts that never arrived go back
  * into this store's stock or are written off with a reason; parts the other store recorded beyond
- * what was sent are settled as arrived, and come off this store's stock.
+ * what was sent are settled as arrived, and come off this store's stock unless they were written off.
  */
-import { QuantityStepper, TextInput, color, space, type, Text, numeric, Rows } from '@bolusi/ui';
+import { TextInput, color, space, type, Text, numeric, Rows } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
+import { QuantityStepper } from '../../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti } from '../../i18n.js';
 import { useSettleTransfer } from '../../transfers/actions.js';
-import { settleLines } from '../../transfers/form.js';
+import { placeWord, settleLines, settleOpen, settleTitle } from '../../transfers/form.js';
 import { MAX_TRANSFER_NOTE } from '../../transfers/operations.js';
 import type { TransferDetailRow } from '../../transfers/queries.js';
+import { overSettleCaption } from '../../transfers/view.js';
 
 export interface SettleStepProps {
   readonly chrome: ScreenChrome;
@@ -28,13 +30,14 @@ export function SettleStep({
   onCancel,
   testID = 'inventory.settle',
 }: SettleStepProps): React.JSX.Element {
-  const { runner, counts, set, reason, setReason, over, problem, writesOff, save } =
+  const { runner, counts, set, reason, setReason, over, problem, writesOff, dirty, save } =
     useSettleTransfer(transfer, onDone);
 
   return (
     <FlowScreen
       chrome={chrome}
-      title={ti('inventory.transfer.settle.title')}
+      title={settleTitle(over)}
+      dirty={dirty}
       onBack={onCancel}
       primaryLabel={ti('inventory.transfer.settle.save')}
       onPrimary={save}
@@ -57,7 +60,7 @@ export function SettleStep({
     >
       <Rows>
         {settleLines(transfer).map((line) => {
-          const open = over ? -line.missing : line.missing;
+          const open = settleOpen(line);
           const back = counts.back[line.itemId] ?? 0;
           const lost = counts.lost[line.itemId] ?? 0;
           return (
@@ -79,14 +82,20 @@ export function SettleStep({
                   max={open}
                   decreaseLabel={ti('inventory.stepper.decrease')}
                   increaseLabel={ti('inventory.stepper.increase')}
-                  caption={ti('inventory.transfer.settle.overCaption')}
+                  caption={overSettleCaption(
+                    line,
+                    counts.arrived[line.itemId] ?? 0,
+                    transfer.place,
+                  )}
                   testID={`${testID}.line.${line.itemId}.arrived`}
                 />
               ) : (
                 // Two steppers are two questions: more room between them than inside one.
                 <View style={styles.steppers}>
                   <QuantityStepper
-                    label={ti('inventory.transfer.settle.back')}
+                    label={ti('inventory.transfer.settle.back', {
+                      place: placeWord(transfer.place),
+                    })}
                     value={back}
                     onChange={(qty) => set('back', line.itemId, qty)}
                     min={0}

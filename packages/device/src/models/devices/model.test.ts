@@ -52,16 +52,31 @@ describe('deviceList', () => {
     const { active } = deviceList(
       [
         device({ id: 'd-a', personalUserId: 'u-ani' }),
-        device({ id: 'd-b', personalUserId: 'u-gone', lastSyncAt: null }),
+        device({ id: 'd-b', personalUserId: 'u-gone', lastSyncAt: null, lastSeenAt: null }),
         device({ id: 'd-c', name: '  ' }),
       ],
       context,
     );
     const byId = new Map(active.map((row) => [row.id, row]));
-    expect(byId.get('d-a')?.detail).toBe('HP pribadi Ani · disinkronkan 5 menit lalu');
-    expect(byId.get('d-b')?.detail).toBe('HP pribadi · belum pernah disinkronkan');
+    expect(byId.get('d-a')?.detail).toBe('Perangkat pribadi Ani · disinkronkan 5 menit lalu');
+    expect(byId.get('d-b')?.detail).toBe('Perangkat pribadi · belum pernah disinkronkan');
     expect(byId.get('d-c')?.name).toBe('Tanpa nama');
     expect(byId.get('d-c')?.detail).toBe('Perangkat toko · disinkronkan 5 menit lalu');
+  });
+
+  test('a device that only reads is as fresh as its last contact, in the row and the block step', () => {
+    const { active } = deviceList(
+      [
+        device({ id: 'd-a', lastSyncAt: NOW - 600 * MIN, lastSeenAt: NOW - MIN }),
+        device({ id: 'd-b', lastSyncAt: null, lastSeenAt: NOW - 2 * MIN }),
+      ],
+      context,
+    );
+    expect(active.map((row) => row.detail)).toEqual([
+      'Perangkat toko · disinkronkan 1 menit lalu',
+      'Perangkat toko · disinkronkan 2 menit lalu',
+    ]);
+    expect(active.map((row) => row.lastSyncAt)).toEqual([NOW - MIN, NOW - 2 * MIN]);
   });
 
   test('a blocked device shows when it was blocked, not when it last synced', () => {
@@ -82,7 +97,10 @@ describe('the block confirmation', () => {
   test('names the last sync and that unsent changes go too', () => {
     const [row] = deviceList([device({ id: 'd-a' })], context).active;
     expect(blockConsequence(row!)).toMatch(/^Terakhir disinkronkan .+belum disinkronkan\.$/);
-    const [never] = deviceList([device({ id: 'd-b', lastSyncAt: null })], context).active;
+    const [never] = deviceList(
+      [device({ id: 'd-b', lastSyncAt: null, lastSeenAt: null })],
+      context,
+    ).active;
     expect(blockConsequence(never!)).toBe(
       'Belum pernah disinkronkan. Saat terhubung, semua datanya dihapus.',
     );
@@ -93,5 +111,14 @@ describe('the block confirmation', () => {
       devicesFailureMessage(reason),
     );
     expect(new Set(messages).size).toBe(4);
+  });
+
+  test('a change with no answer says it may be done, not that the list cannot open', () => {
+    expect(devicesFailureMessage('offline', 'block')).toBe(
+      'Tidak ada internet. Perangkat mungkin sudah diblokir. Coba lagi.',
+    );
+    expect(devicesFailureMessage('offline', 'decide')).toBe(
+      'Tidak ada internet. Keputusan mungkin sudah tersimpan. Coba lagi.',
+    );
   });
 });

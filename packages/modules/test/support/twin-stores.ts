@@ -3,6 +3,7 @@
  * test can hold what the made-up one refuses, and does, to the real modules.
  */
 import { bindModulePort, platformModule, refusalKeyOf, type ModuleOperations } from '@bolusi/core';
+import { storeTime } from '@bolusi/schemas';
 
 import {
   approvalsModule,
@@ -21,7 +22,7 @@ import {
 } from '../../src/repair/demo.js';
 import { repairModule } from '../../src/repair/index.js';
 import { DEMO_STORE_ID } from '../../src/inventory/transfers/demo.js';
-import { openRepairHarness, type RepairHarness } from './repair-harness.js';
+import { ACCOUNTANT_ID, openRepairHarness, type RepairHarness } from './repair-harness.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- each step reads its own command's answer */
 export interface TwinPort {
@@ -75,6 +76,7 @@ export async function realStore(
     manager: harness.managerId,
     counter: harness.cashierId,
     technician: harness.technicianId,
+    accountant: ACCOUNTANT_ID,
   };
   const as =
     (module: ModuleOperations): As =>
@@ -142,6 +144,9 @@ export class Told {
 }
 
 /** The business's other store as `realStore` has it: a phone of its own, pulling what reaches it. */
+/** A Gudang both stores know, which nothing is sent from. */
+export const GUDANG_ID = '01920000-0000-7000-8000-00000000b0b1';
+
 export async function otherStore(home: RepairHarness, seed: number) {
   const away = await openRepairHarness(seed, {
     tenantId: home.tenantId,
@@ -159,7 +164,10 @@ export async function otherStore(home: RepairHarness, seed: number) {
     .insertInto('metaKv')
     .values({
       key: 'auth.stores',
-      value: JSON.stringify([{ id: away.storeId, name: 'Toko Manokwari', kind: 'store' }]),
+      value: JSON.stringify([
+        { id: away.storeId, name: 'Toko Manokwari', kind: 'store' },
+        { id: GUDANG_ID, name: 'Gudang Sorong', kind: 'warehouse' },
+      ]),
     })
     .execute();
   const seen = new Set<string>();
@@ -186,8 +194,14 @@ export async function otherStore(home: RepairHarness, seed: number) {
   };
 }
 
+/**
+ * A working day at noon. The made-up store has clocks of the day before and the real one has none,
+ * so after midnight, when that day may still run, a clock in would be of another day in each.
+ */
+const NOON = storeTime(2024, 9, 11, 12);
+
 /** `settled` as Latihan has it, where the technician has no kasbon. */
-export async function madeUpStore(settled = false, now = Date.now()): Promise<TwinStore> {
+export async function madeUpStore(settled = false, now = NOON): Promise<TwinStore> {
   const demo = demoRepairRuntime('owner', { now, settled }) as unknown as Readonly<
     Record<Exclude<ModuleName, 'repair'>, TwinPort>
   > &

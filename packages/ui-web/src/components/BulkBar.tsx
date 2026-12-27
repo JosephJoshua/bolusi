@@ -30,8 +30,14 @@ export function BulkBar({
     >
       <span className="text-body font-semibold text-text">{countLabel}</span>
       <div className="flex flex-wrap items-center gap-2">{actions}</div>
-      <span className="flex-1" />
-      <Button label={clearLabel} variant="text" size="sm" onClick={onClear} />
+      {/* Its words, not its unseen box, end on the bar's edge, also on a line of their own. */}
+      <Button
+        label={clearLabel}
+        variant="text"
+        size="sm"
+        className="-mr-2 ml-auto"
+        onClick={onClear}
+      />
     </div>
   );
 }

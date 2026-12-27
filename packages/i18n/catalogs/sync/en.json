@@ -13,9 +13,12 @@
     "offline": "Changes are saved on this phone and synced once you’re connected.",
     "lastSynced": "Last connected {relative}",
     "titleSynced": "Everything is synced",
+    "titleYoursSynced": "Your changes are synced",
     "titlePending": "Some changes aren’t synced yet",
     "titleSyncing": "Syncing",
     "titleOffline": "No connection",
+    "titleUnreached": "Not connected to the server",
+    "unreached": "The data may not be up to date. The app will try again.",
     "titleAttention": "Something needs a look",
     "titlePhotosPending": "Photos and videos aren’t synced yet",
     "titleHeldForOwner": "Waiting for the owner",
@@ -32,7 +35,6 @@
   "rejected": {
     "banner": "{count, plural, one {# change was rejected by the server. Tap to view.} other {# changes were rejected by the server. Tap to view.}}",
     "title": "Refused by the server ({count})",
-    "explain": "These changes didn’t count. Each one says why.",
     "opMeta": "{opType} · {time}",
     "opMetaSubject": "{opType} · {subject} · {time}",
     "technicalDetails": "Show details for support",
@@ -43,7 +45,11 @@
   },
   "held": {
     "title": "Waiting for the owner ({count})",
-    "explain": "Your role or rights changed before these changes were sent. The owner decides on them in Perlu dicek."
+    "explain": "Your role or rights changed before these changes were sent. The owner decides on them in To check."
+  },
+  "colleague": {
+    "refused": "{name}: {count, plural, one {# record was rejected} other {# records were rejected}}",
+    "unknown": "Another employee"
   },
   "quarantine": {
     "title": "Changes on hold",
@@ -61,7 +67,9 @@
     "chip": "Setting up store data {percent}%",
     "explain": "A new phone downloads the store history. If it stops, it picks up where it left off.",
     "explainPreparing": "If the connection drops, it carries on by itself.",
-    "explainInstalling": "If the connection drops, the download picks up where it left off."
+    "explainInstalling": "If the connection drops, the download picks up where it left off.",
+    "stalled": "The store’s data isn’t here yet",
+    "stalledHint": "This device couldn’t get the data from the server. The app will try again."
   },
   "media": {
     "failedTitle": "Photos didn’t send",
@@ -72,10 +80,16 @@
     "savedHere": "Changes are saved on this computer and will be synced automatically.",
     "offline": "Changes are saved on this computer and synced when it is online.",
     "mediaFailed": "{count, plural, one {# photo couldn’t be sent. It’s safe on this computer.} other {# photos couldn’t be sent. They’re safe on this computer.}}",
-    "rejectedExplain": "These changes didn’t count. Each one says why.",
     "rejectedBanner": "{count, plural, one {# change was rejected by the server.} other {# changes were rejected by the server.}}",
     "firstSyncInstalling": "Step 2 of 2 · Downloading and installing on this computer",
     "firstSyncExplain": "A new computer downloads the store history. If it stops, it picks up where it left off."
+  },
+  "clock": {
+    "title": "This device’s clock is wrong",
+    "fastPhone": "This phone’s clock is fast. It is really about {time}. Turn on automatic time in its settings so work can be saved while the internet is down.",
+    "slowPhone": "This phone’s clock is slow. It is really {time} or later. Turn on automatic time in its settings so work can be saved while the internet is down.",
+    "fastComputer": "This computer’s clock is fast. It is really about {time}. Turn on automatic time in its settings so work can be saved while the internet is down.",
+    "slowComputer": "This computer’s clock is slow. It is really {time} or later. Turn on automatic time in its settings so work can be saved while the internet is down."
   },
   "updateNeeded": {
     "title": "Update the app",
@@ -84,6 +98,10 @@
     "checking": "Checking for updates…",
     "none": "No update for this phone yet. Try again later.",
     "failed": "Couldn’t check for updates. Check the connection, then try again.",
+    "nonePc": "No update for this computer yet. Try again later.",
+    "downloading": "The update is downloading. You can keep working.",
+    "webBody": "Bolusi has been updated. Reload this page to receive the latest data.",
+    "reload": "Reload",
     "lastArrived": "New data last arrived {relative}"
   }
 }

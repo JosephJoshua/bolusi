@@ -7,6 +7,7 @@
 // person may read, through the list's own permission-checked reads.
 import { t } from '@bolusi/i18n';
 import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { isBookReport, type ReportId } from '@bolusi/schemas';
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 
 import { sheetFileName, XLSX_MIME, type ListDownload } from './sheet.js';
@@ -49,6 +50,27 @@ export function downloadsFor(
   return saveFile !== undefined && hasPermission(PLATFORM_PERMISSION.exportData) ? saveFile : null;
 }
 
+/**
+ * Laporan's downloads: beside whoever may download every list, someone who reads the books takes the
+ * bookkeeping reports to Excel, and nothing else.
+ */
+export function ReportDownloads({
+  report,
+  saveFile,
+  hasPermission,
+  children,
+}: {
+  readonly report: ReportId;
+  readonly saveFile: SaveFile | undefined;
+  readonly hasPermission: (permissionId: string) => boolean;
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  const save = useContext(DownloadContext);
+  const books =
+    saveFile !== undefined && isBookReport(report) && hasPermission(PLATFORM_PERMISSION.readBooks);
+  return <DownloadProvider save={save ?? (books ? saveFile : null)}>{children}</DownloadProvider>;
+}
+
 export interface ListDownloader {
   readonly start: () => void;
   /** While the rows are read and the file written; a second press waits for it. */
@@ -75,14 +97,14 @@ export function useListDownload(
     setBusy(true);
     void (async () => {
       const at = new Date();
-      const title = download.title;
-      const note = t(narrowed ? 'core.table.downloadNoteNarrowed' : 'core.table.downloadNote', {
-        title,
+      const { title, about = [], remark } = download;
+      const said = t(narrowed ? 'core.table.downloadNoteNarrowed' : 'core.table.downloadNote', {
+        title: [title, ...about].join(' · '),
         at: paperDateTime(at.getTime()),
       });
-      const file = await download.write(note);
+      const file = await download.write(remark === undefined ? said : `${said} · ${remark}`);
       const result = await save({
-        name: sheetFileName(title, at.getTime()),
+        name: sheetFileName(title, at.getTime(), about),
         mime: XLSX_MIME,
         bytes: file.bytes,
       });

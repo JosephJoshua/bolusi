@@ -4,7 +4,12 @@
 // it. What a role may do is set through the role editor's switches (@bolusi/modules role-abilities),
 // and nothing else is taken. Online only, like every directory change: devices get the change with
 // their next bundle.
-import { abilitiesOf, normalizeRolePermissions, permissionsFor } from '@bolusi/modules';
+import {
+  abilitiesOf,
+  flipSwitches,
+  normalizeRolePermissions,
+  permissionsFor,
+} from '@bolusi/modules';
 import { CreateRoleReq, UpdateRoleReq } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { Hono } from 'hono';
@@ -20,6 +25,7 @@ import { withIdentityErrors } from '../identity/errors.js';
 import { DEFAULT_ROLES } from '../identity/permissions.js';
 import { zJson } from '../middleware/validator-hook.js';
 import { announceDirectoryChange } from '../realtime/announce.js';
+import { idOfRequest } from '../request-id.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
 import { uuidv7 } from '../uuidv7.js';
 
@@ -133,11 +139,21 @@ export function createRolesRouter(deps: ServerDeps) {
           const body = c.req.valid('json');
           const t = deps.now();
           const tenantId = tenantIdFromContext(c);
-          const roleId = uuidv7(t);
 
-          await withTenant(c, async (db) => {
+          const roleId = await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
             await requireMainOwner(db, acting);
+            const id =
+              body.key === undefined
+                ? uuidv7(t)
+                : idOfRequest(['role', tenantId, acting.userId], body.key);
+            // Asked again after its answer was lost: the role it made stands.
+            const made = await db
+              .selectFrom('roles')
+              .select('id')
+              .where('id', '=', id)
+              .executeTakeFirst();
+            if (made !== undefined) return id;
             const source = await loadEditableRole(db, body.copyFromRoleId);
             await requireFreeName(db, body.name, null);
             // Copied through the switches, so a preset holding anything else starts clean.
@@ -145,7 +161,7 @@ export function createRolesRouter(deps: ServerDeps) {
             await db
               .insertInto('roles')
               .values({
-                id: roleId,
+                id,
                 tenantId,
                 name: body.name,
                 scopeType: 'store',
@@ -154,12 +170,12 @@ export function createRolesRouter(deps: ServerDeps) {
                 createdAt: BigInt(t),
               })
               .execute();
-            await writePermissions(db, tenantId, roleId, permissionIds);
+            await writePermissions(db, tenantId, id, permissionIds);
             await appendAudit(db, tenantId, {
               actorUserId: acting.userId,
               action: 'role.created',
               entityType: 'role',
-              entityId: roleId,
+              entityId: id,
               before: null,
               after: {
                 name: body.name,
@@ -169,6 +185,7 @@ export function createRolesRouter(deps: ServerDeps) {
               },
               at: t,
             });
+            return id;
           });
 
           announceDirectoryChange(deps, tenantId);
@@ -186,6 +203,7 @@ export function createRolesRouter(deps: ServerDeps) {
           await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
             await requireMainOwner(db, acting);
+            // Read under the directory's lock, so switches flipped here meet another owner's.
             const role = await loadEditableRole(db, roleId);
             const changes: Record<string, unknown> = {};
 
@@ -197,8 +215,12 @@ export function createRolesRouter(deps: ServerDeps) {
               await requireFreeName(db, body.name, role.id);
               changes['name'] = body.name;
             }
-            if (body.permissionIds !== undefined) {
-              const permissionIds = normalizeRolePermissions(body.permissionIds);
+            const { switchOn = [], switchOff = [] } = body;
+            if (body.permissionIds !== undefined || switchOn.length + switchOff.length > 0) {
+              const permissionIds =
+                body.permissionIds === undefined
+                  ? flipSwitches(role.permissionIds, { on: switchOn, off: switchOff })
+                  : normalizeRolePermissions(body.permissionIds);
               if (permissionIds === null) {
                 throw new ApiError('VALIDATION_FAILED', {
                   field: 'permissionIds',

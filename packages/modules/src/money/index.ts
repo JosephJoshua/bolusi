@@ -3,14 +3,19 @@ export { createMoneyModule, type MoneyModule } from './manifest.js';
 export * from './constants.js';
 export { categoryList, type MoneyCategory } from './categories.js';
 export {
+  builtInCategoryName,
+  entryKindName,
   keepsBooks,
   managesCategories,
   managesPaymentMethods,
   opensKas,
   recordsCosts,
+  seesExpected,
 } from './kas.js';
 export {
   landedInMatchedSettlement,
+  matchedAs,
+  matchedOn,
   settlementWindows,
   standingSettlements,
 } from './card-windows.js';
@@ -29,15 +34,24 @@ export {
   type FeeToRecord,
 } from './bank-fees.js';
 export { claimOf, storeMoneyIn, type StatementReads } from './statement-claims.js';
-export type { StatementElsewhere, StatementElsewhereOutcome } from './statement-elsewhere.js';
+export type {
+  StatementElsewhere,
+  StatementElsewhereOutcome,
+  StatementServerRead,
+} from './statement-elsewhere.js';
 export {
   MONEY_REFUSALS,
   accountVisibleTo,
+  cashOutApproved,
   centralStoreIds,
+  countAfter,
+  otherPaymentsOf,
+  otherRefundsOf,
   countShrankUnsettled,
   documentBalance,
   documentPaidIn,
   documentTotal,
+  drawerCashOutLimit,
   drawerOpenTo,
   overpaidByAccount,
   type OverpaymentEntry,
@@ -82,8 +96,10 @@ export {
 } from './drawer-choice.js';
 export type { DrawerRow } from './queries.js';
 export type { ReceiptReader, ReceiptReadOutcome } from './receipt-scan.js';
+export { bankLedger } from './bank-ledger.js';
 export type { CostPrefill, DocumentOpener, KasOpenTarget } from './kas.js';
-export { registerMoneyCatalog } from './i18n.js';
+export { registerMoneyCatalog, tm } from './i18n.js';
+export { loanInstallments } from './loan-due.js';
 export { recurringUntil } from './recurring.js';
 export {
   FORECAST_DAYS,
@@ -103,3 +119,4 @@ export {
 } from './forecast.js';
 export type { SpendCheck } from './spend-check.js';
 export { cashAdvice, type Advice, type AdviceFacts } from './advice.js';
+export { LATE_DAYS_BACK } from './late.js';

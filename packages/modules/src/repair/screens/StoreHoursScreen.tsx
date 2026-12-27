@@ -143,6 +143,7 @@ function HoursForm({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.storeHours.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onClose)}
       primaryLabel={tn('repair.storeHours.save')}
       onPrimary={() => form.save(onClose)}
@@ -355,6 +356,7 @@ function ClosureStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.storeHours.addTitle')}
+      dirty="asks"
       onBack={() => requestLeave(onBack)}
       overlay={discard.overlay}
       primaryLabel={tn('repair.storeHours.addSave')}
@@ -390,6 +392,14 @@ function ClosureStep({
           />
         </View>
       )}
+      {form.affected === 0 ? null : (
+        <View style={styles.field}>
+          <Warning
+            text={tn('repair.storeHours.affected', { count: form.affected })}
+            testID={`${testID}.affected`}
+          />
+        </View>
+      )}
       <View style={styles.field}>
         <TextInput
           label={tn('repair.storeHours.note')}
@@ -400,14 +410,6 @@ function ClosureStep({
           testID={`${testID}.note`}
         />
       </View>
-      {form.affected === 0 ? null : (
-        <View style={styles.field}>
-          <Warning
-            text={tn('repair.storeHours.affected', { count: form.affected })}
-            testID={`${testID}.affected`}
-          />
-        </View>
-      )}
     </FlowScreen>
   );
 }

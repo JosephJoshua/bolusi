@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 
 import { CORE_EVENTS, type CoreState } from '../core/api.js';
-import type { Client } from '../main/rpc.js';
+import type { CoreClient } from './core-client.js';
 
 import { connectToCore, followLocale, hasCoreBridge, latestCoreState } from './core-client.js';
 
@@ -12,7 +12,7 @@ export type CoreView =
   | { readonly mode: 'unavailable' }
   | { readonly mode: 'otherTab' }
   | { readonly mode: 'noStorage' }
-  | { readonly mode: 'live'; readonly client: Client; readonly state: CoreState | null };
+  | { readonly mode: 'live'; readonly client: CoreClient; readonly state: CoreState | null };
 
 export function useCore(): CoreView {
   // The demo needs no connection, so it shows on the first paint.

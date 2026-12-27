@@ -33,6 +33,33 @@ import { outputTestPage } from '../slip-output.js';
 import { ActionError } from '../../screen-kit/desktop/index.js';
 import { PrinterProblemBanner, usePrinterProblem } from './parts.js';
 
+/** No printer in Windows yet, with the way to look again once one is installed. */
+export function NoPrinters({
+  onSearch,
+  testId,
+}: {
+  readonly onSearch: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <div
+      className="flex items-center gap-4 rounded-sm bg-surface-alt px-4 py-3"
+      data-testid={testId}
+    >
+      <p className="min-w-0 flex-1 text-body text-text-muted">{tn('repair.printer.none')}</p>
+      <Button
+        label={tn('repair.printer.refresh')}
+        icon={RefreshCw}
+        variant="secondary"
+        size="sm"
+        onClick={onSearch}
+        className="shrink-0"
+        data-testid={`${testId}.search`}
+      />
+    </div>
+  );
+}
+
 export function PrintSettings(): React.JSX.Element | null {
   const runtime = useRepairRuntime();
   const printing = runtime.printing;
@@ -63,7 +90,7 @@ export function PrintSettings(): React.JSX.Element | null {
       <Section
         title={tn('repair.printer.title')}
         action={
-          printing.printers === undefined ? null : (
+          printing.printers === undefined || installed.length === 0 ? null : (
             <IconButton
               icon={RefreshCw}
               label={tn('repair.printer.refresh')}
@@ -77,11 +104,9 @@ export function PrintSettings(): React.JSX.Element | null {
           )
         }
       >
-        <p className="-mt-2 text-small text-text-muted">
-          {tn(
-            printing.printers === undefined ? 'repair.printer.hintBrowser' : 'repair.printer.hint',
-          )}
-        </p>
+        {printing.printers === undefined ? (
+          <p className="-mt-2 text-small text-text-muted">{tn('repair.printer.hintBrowser')}</p>
+        ) : null}
         {printing.printers === undefined ? null : (
           <Group label={tn('repair.printer.printer')}>
             {state.kind === 'loading' ? (
@@ -103,12 +128,7 @@ export function PrintSettings(): React.JSX.Element | null {
                 }
               />
             ) : installed.length === 0 ? (
-              <p
-                className="rounded-sm bg-surface-alt px-4 py-3 text-body text-text-muted"
-                data-testid={`${testId}.none`}
-              >
-                {tn('repair.printer.none')}
-              </p>
+              <NoPrinters onSearch={reload} testId={`${testId}.none`} />
             ) : (
               <ChoiceList
                 label={tn('repair.printer.printer')}

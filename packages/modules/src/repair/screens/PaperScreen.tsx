@@ -21,6 +21,7 @@ export function PaperScreen({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.paper.title')}
+      dirty={false}
       onBack={onClose}
       busy={false}
       errorCode={null}

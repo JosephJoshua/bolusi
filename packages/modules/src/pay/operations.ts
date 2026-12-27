@@ -103,7 +103,9 @@ export const zPayAccount = z.union([
 /** Money paid out: also the owner's own money, when an owner pays from their pocket. */
 export const zPayOutAccount = z.union([zPayAccount, z.literal(SYSTEM_ACCOUNT.ownerCapital)]);
 /** Where a kasbon came from: also owed already before the store started on Bolusi (owners). */
-export const zAdvanceAccount = z.union([zPayOutAccount, z.literal(SYSTEM_ACCOUNT.openingBalance)]);
+export const zGivenAccount = z.union([zPayOutAccount, z.literal(SYSTEM_ACCOUNT.openingBalance)]);
+/** Or cash handed to the owner that never reached them (owners). */
+const zAdvanceAccount = z.union([zGivenAccount, z.literal(SYSTEM_ACCOUNT.ownerDraw)]);
 const zAmount = z.number().int().min(1).max(MAX_PAY_AMOUNT);
 const zPercent = z.number().int().min(1).max(MAX_COMMISSION_PERCENT);
 const zReason = z.string().trim().min(1).max(MAX_PAY_NOTE);
@@ -149,6 +151,11 @@ export const advanceGrantedPayloadV3 = advanceGrantedPayloadV2
   .strict();
 
 /** Version 4: also owed already before the store started on Bolusi. */
+export const advanceGrantedPayloadV4 = advanceGrantedPayloadV2
+  .extend({ account: zGivenAccount })
+  .strict();
+
+/** Version 5: also cash handed to the owner that never reached them ("Jadikan kasbon"). */
 export const advanceGrantedPayload = advanceGrantedPayloadV2
   .extend({ account: zAdvanceAccount })
   .strict();
@@ -340,14 +347,16 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
   },
   [PAY_OP.advanceGranted]: {
     // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
-    // v3: may come from the owner's own money. v4: may be owed already before Bolusi.
-    schemaVersion: 4,
+    // v3: may come from the owner's own money. v4: may be owed already before Bolusi. v5: may be
+    // cash an owner never got.
+    schemaVersion: 5,
     unit: entityUnit('close'),
     payload: advanceGrantedPayload,
     payloadByVersion: {
       1: advanceGrantedPayloadV2,
       2: advanceGrantedPayloadV2,
       3: advanceGrantedPayloadV3,
+      4: advanceGrantedPayloadV4,
     },
     minPushVersion: 2,
     reversal: 'Cancelled by pay.advance_voided.',

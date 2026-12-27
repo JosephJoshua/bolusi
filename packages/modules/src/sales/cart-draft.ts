@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { RUSAK_CAUSES } from '../inventory/constants.js';
 import { MAX_DISCOUNT_REASON, MAX_SALE_LINES, MAX_SALE_QTY } from './constants.js';
+import { zKeptPieces, zSwapSaving } from './returns.js';
 
 /** How many carts a device may hold aside at once. */
 export const MAX_HELD_CARTS = 20;
@@ -17,6 +18,10 @@ const zCartLine = z
     name: z.string().max(400),
     qty: z.number().int().min(1).max(MAX_SALE_QTY),
     onHand: z.number().int().nullable(),
+    /** Counted in the item's pack (cart-packs.ts). */
+    inPacks: z.boolean().optional(),
+    /** The pieces it held before it was switched to packs (cart-packs.ts). */
+    before: z.number().int().min(1).max(MAX_SALE_QTY).optional(),
   })
   .strict();
 
@@ -44,11 +49,19 @@ const zExchange = z
     credit: z.number().int().min(0),
     /** What they take off the bon still owed on their own sale. */
     offBon: z.number().int().min(0),
+    /** What the old sale was rounded up by, which is no worth of its goods. */
+    rounding: z.number().int().min(0).optional(),
+    /** The goods picked instead keep the paket of those brought back, as the cart stands. */
+    paketKept: z.boolean().optional(),
+    /** Those goods, piece for piece: they make up no paket of this cart. */
+    kept: zKeptPieces.optional(),
+    /** What of that paket's saving this cart takes off itself (`swapSaving`). */
+    saving: zSwapSaving.optional(),
   })
   .strict();
 export type ExchangeDraft = z.infer<typeof zExchange>;
 const zTakenOffLine = zCartLine
-  .omit({ onHand: true })
+  .omit({ onHand: true, inPacks: true, before: true })
   .extend({ unitPrice: z.number().int().nullable() })
   .strict();
 export type TakenOffLine = z.infer<typeof zTakenOffLine>;
@@ -112,10 +125,9 @@ const zCart = z
   .strict();
 export type CartDraft = z.infer<typeof zCart>;
 
-// Each cart is read on its own, so one this version cannot read drops alone, not the others.
-const zSalesDraft = z
-  .object({ current: z.unknown(), held: z.array(z.unknown()).max(MAX_HELD_CARTS) })
-  .strict();
+// Each cart is read on its own, so one this version cannot read drops alone, not the others. A list
+// longer than `MAX_HELD_CARTS` is read whole: the limit is on holding one more, never a cart lost.
+const zSalesDraft = z.object({ current: z.unknown(), held: z.array(z.unknown()) }).strict();
 export interface SalesDraft {
   readonly current: CartDraft | null;
   readonly held: readonly CartDraft[];

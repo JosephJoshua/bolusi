@@ -204,16 +204,20 @@ export interface TableFrameProps<T, V extends TableView<unknown>> {
   readonly checks?: TableChecks<T> | undefined;
   /** The list's own empty state, when nothing narrows it. */
   readonly empty: ReactNode;
-  /** Shown instead of the empty state while the read failed or is not allowed. */
+  /** Shown instead of any empty state: the read failed or is not allowed, or the list says more. */
   readonly problem?: ReactNode;
   readonly rowHeight?: number;
   /** Cells sit at the top of a tall row, for rows of several lines. */
   readonly rowAlign?: 'center' | 'start' | undefined;
+  /** A heading over a row that starts a group; null for the rest. */
+  readonly rowHeading?: ((row: T) => ReactNode) | undefined;
   /** Columns out of sight, folded for room or hidden by the person, so a cell can carry them. */
   readonly onHiddenChange?: ((hidden: readonly string[]) => void) | undefined;
   readonly label: string;
   readonly testId: string;
   readonly bodyRef?: RefObject<HTMLDivElement | null> | undefined;
+  /** Which list the `lead` has open: another starts at its top, with nothing carried over. */
+  readonly listKey?: string | undefined;
 }
 
 export function TableFrame<T, V extends TableView<unknown>>({
@@ -242,10 +246,12 @@ export function TableFrame<T, V extends TableView<unknown>>({
   problem,
   rowHeight,
   rowAlign,
+  rowHeading,
   onHiddenChange,
   label,
   testId,
   bodyRef,
+  listKey,
 }: TableFrameProps<T, V>): React.JSX.Element {
   const searching = view.text.trim() !== '';
   const downloader = useListDownload(download, filtered || searching || narrowed);
@@ -335,6 +341,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
         </div>
       </div>
       <DataTable
+        key={listKey}
         rows={rows}
         columns={columns}
         getRowId={getRowId}
@@ -373,6 +380,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
         }
         {...(rowHeight === undefined ? {} : { rowHeight })}
         {...(rowAlign === undefined ? {} : { rowAlign })}
+        rowHeading={rowHeading}
         label={label}
         testId={testId}
       />

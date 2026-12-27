@@ -1,8 +1,9 @@
 // Supplier returns on the counter PC: the Retur table, a return open beside it, and its tasks as
 // dialogs (send parts back, record what the supplier did). The forms' state and checks are the
 // phone's (returns/return-form, actions).
-import { formatDay, formatMoney } from '@bolusi/i18n';
+import { formatDay, formatMoney, t } from '@bolusi/i18n';
 import {
+  Banner,
   Chip,
   ChoiceList,
   IconButton,
@@ -16,23 +17,33 @@ import {
 import { X } from 'lucide-react';
 import { useState } from 'react';
 
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
-import { useSendReturn, useSettleReturn, useVoidSupplierCredit } from '../actions.js';
+import {
+  useSendReturn,
+  useSettleReturn,
+  useUndoReturnAnswer,
+  useVoidSupplierCredit,
+} from '../actions.js';
 import {
   MAX_PAYMENT,
   MAX_PAYMENT_REFERENCE,
   MAX_PURCHASING_NOTE,
   MAX_RETURN_REASON,
-  RETURN_OUTCOMES,
 } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { supplierOptions } from '../order-form.js';
 import { wholeParts } from '../../shared/whole-parts.js';
-import type { ReturnCreditRow, ReturnDetailRow, ReturnRow } from '../returns/queries.js';
+import type {
+  ReturnCreditRow,
+  ReturnDetailRow,
+  ReturnRow,
+  ReturnSettlementRow,
+} from '../returns/queries.js';
 import {
   EMPTY_RETURN,
   OUTCOME_LABEL,
@@ -67,7 +78,7 @@ import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
 /** The credit choice that lowers no bill: held as the supplier's credit. */
 const HELD = 'held';
 
-function discardCopy(): DiscardCopy {
+function returnDiscardCopy(): DiscardCopy {
   return {
     title: tp('purchasing.return.discard.title'),
     message: tp('purchasing.return.discard.message'),
@@ -192,6 +203,13 @@ export function ReturnPane({
           onClose={close}
           onDone={() => finish('purchasing.return.done.creditVoided')}
         />
+      ) : task.kind === 'undoAnswer' ? (
+        <UndoAnswerDialog
+          row={row}
+          answer={task.answer}
+          onClose={close}
+          onDone={() => finish('purchasing.return.done.undone')}
+        />
       ) : task.kind === 'shipping' ? (
         <ShippingDialog
           row={row}
@@ -238,7 +256,7 @@ export function ReturnDialog({ onClose, onDone, initial }: ReturnDialogProps): R
       title={tp('purchasing.return.form.title')}
       runner={runner}
       dirty={returnChanged(draft)}
-      discard={discardCopy()}
+      discard={returnDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.return.form.send')}
       onSubmit={() => send(draft)}
@@ -383,7 +401,7 @@ export function SettleReturnDialog({
       description={wholeParts([row.supplierName, row.returnNumber])}
       runner={form.runner}
       dirty={form.dirty}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.return.settle.save')}
       onSubmit={form.save}
@@ -397,9 +415,10 @@ export function SettleReturnDialog({
           {tp('purchasing.return.settle.outcome')}
         </p>
         <Segmented
-          options={RETURN_OUTCOMES.filter(
-            (outcome) => outcome !== 'credited' || form.canCredit,
-          ).map((outcome) => ({ value: outcome, label: tp(OUTCOME_LABEL[outcome]) }))}
+          options={form.outcomes.map((outcome) => ({
+            value: outcome,
+            label: tp(OUTCOME_LABEL[outcome]),
+          }))}
           value={draft.outcome}
           onChange={(outcome) => form.set({ outcome })}
           label={tp('purchasing.return.settle.outcome')}
@@ -474,6 +493,61 @@ export function SettleReturnDialog({
   );
 }
 
+/** Batalkan hasil retur: an answer entered wrong, with why. It stays in the history. */
+function UndoAnswerDialog({
+  row,
+  answer,
+  onClose,
+  onDone,
+}: {
+  readonly row: ReturnDetailRow;
+  readonly answer: ReturnSettlementRow;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useUndoReturnAnswer(row, answer, onDone);
+  const testId = 'purchasing.desk.undoAnswer';
+  return (
+    <TaskDialog
+      title={tp('purchasing.return.undo')}
+      description={wholeParts([row.supplierName, row.returnNumber])}
+      runner={form.runner}
+      dirty={form.reason.trim() !== ''}
+      discard={entryDiscardCopy()}
+      onClose={onClose}
+      // An answer that cannot be undone: there is nothing to press but the way back.
+      nothingToKeep={form.blocked}
+      submitLabel={form.blocked ? t('core.action.back') : tp('purchasing.return.undo')}
+      destructive={!form.blocked}
+      onSubmit={form.blocked ? onClose : form.save}
+      submitDisabled={!form.blocked && !form.ready}
+      hint={form.ready || form.blocked ? null : tp('purchasing.bill.voidReasonFirst')}
+      size="sm"
+      testId={testId}
+    >
+      <div>
+        <p className="text-body font-semibold text-text">{form.title}</p>
+        <p className="text-body text-text">{form.summary}</p>
+      </div>
+      {form.blocked ? (
+        <Banner tone="warning" message={form.consequence} />
+      ) : (
+        <>
+          <p className="text-body text-text-muted">{form.consequence}</p>
+          <TextArea
+            label={tp('purchasing.bill.voidReason')}
+            value={form.reason}
+            onChange={(event) => form.setReason(event.target.value)}
+            maxLength={MAX_RETURN_REASON}
+            rows={2}
+            data-testid={`${testId}.reason`}
+          />
+        </>
+      )}
+    </TaskDialog>
+  );
+}
+
 /** Batalkan kredit: a credit note entered wrong, with why. Its result goes with it. */
 function VoidCreditDialog({
   credit,
@@ -494,7 +568,7 @@ function VoidCreditDialog({
       description={wholeParts([formatMoney(credit.amount), supplierName])}
       runner={runner}
       dirty={reason.trim() !== ''}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.return.voidCredit')}
       destructive

@@ -1,3 +1,6 @@
+/** A colleague, opened on their page in Gaji. */
+export const PERSON_RECORD_KIND = 'pay.employee' as const;
+
 /**
  * How a place opens a record another place keeps: a Kas line its servisan or sale, a stock movement
  * its servisan, sale or Kiriman. The host app lists the kinds it can open on this device and opens

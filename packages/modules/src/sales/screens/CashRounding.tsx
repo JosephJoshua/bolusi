@@ -43,6 +43,7 @@ export function CashRoundingSurface({
       chrome={chrome}
       title={tsales('sales.rounding.title')}
       help={tsales('sales.rounding.hint')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onClose)}
       overlay={discard.overlay}
       notice={note}

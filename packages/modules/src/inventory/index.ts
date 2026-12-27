@@ -7,9 +7,15 @@ export {
   type InventoryModuleManifest,
 } from './manifest.js';
 export * from './constants.js';
+export {
+  refusedItemsSubject,
+  refusedOpnameSubject,
+  refusedTransferSubject,
+} from './refused-subject.js';
 export type * from './schema.js';
 export type { PartUseCheck, PartUseTarget, PartUseTargets } from './part-use.js';
 export type { CountSheetReadOutcome } from './opname/sheet-scan.js';
+export type { OpnameApproval, OpnameApprovals } from './opname/approval-state.js';
 export { otherStoresStock, type StockElsewhereOutcome, type StoreStock } from './elsewhere.js';
 export type {
   StockSinkTargets,
@@ -41,12 +47,14 @@ export {
   stockJournal,
   type Lot,
   type LotEvent,
+  type StockAccount,
   type StockEntry,
   type StockEntryKind,
   type StockJournal,
 } from './stock-journal.js';
-export { countLowersStock, INVENTORY_REFUSALS, movesIntoRusak } from './rules.js';
-export { settlesLost } from './transfers/flags.js';
+export { oddCostsOf } from './odd-cost.js';
+export { countLowersStock, countOddlyHigh, INVENTORY_REFUSALS, movesIntoRusak } from './rules.js';
+export { arrivesIntoRusak, settlesLost } from './transfers/flags.js';
 export { itemDocument, itemSearchSource } from './search.js';
 export {
   COST_RECEIPTS_SHOWN,
@@ -81,6 +89,8 @@ export {
   type ReorderPlanOptions,
   type ReorderRow,
   type ReorderScope,
+  gudangsOf,
+  waitingPieces,
 } from './reorder-plan.js';
 export { registerInventoryCatalog, ti } from './i18n.js';
 export { movementChange, movementTitle } from './labels.js';

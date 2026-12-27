@@ -6,8 +6,8 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useImperativeHandle, useRef, type ReactNode, type Ref } from 'react';
 
 export interface VirtualListHandle {
-  /** Bring a row into view; it renders on the next frame. */
-  scrollToIndex(index: number): void;
+  /** Bring a row into view, no further than needed or to the middle; it renders on the next frame. */
+  scrollToIndex(index: number, align?: 'auto' | 'center'): void;
 }
 
 export function VirtualList<T>({
@@ -42,7 +42,9 @@ export function VirtualList<T>({
   });
   useImperativeHandle(
     handleRef,
-    () => ({ scrollToIndex: (index) => virtualizer.scrollToIndex(index, { align: 'auto' }) }),
+    () => ({
+      scrollToIndex: (index, align = 'auto') => virtualizer.scrollToIndex(index, { align }),
+    }),
     [virtualizer],
   );
   const rows = virtualizer.getVirtualItems();

@@ -8,6 +8,7 @@ import type { StoreKind } from '@bolusi/schemas';
 import type { InventoryModule } from './manifest.js';
 import type { PhoneModelOption } from './model-option.js';
 import type { StockElsewhereOutcome } from './elsewhere.js';
+import type { OpnameApprovals } from './opname/approval-state.js';
 import type { CountSheetReadOutcome } from './opname/sheet-scan.js';
 import type { PhotoCapture, ThumbnailLoader } from '../screen-kit/index.js';
 import {
@@ -25,8 +26,11 @@ export interface PickedFile {
   readonly bytes: Uint8Array;
 }
 
-/** Why a label job did not print: no label printer chosen, the chosen one is gone, or it failed. */
-export type LabelPrintProblem = 'noPrinter' | 'printerMissing' | 'failed';
+/**
+ * Why a label job did not print: no label printer chosen, the chosen one is gone, it failed, or it
+ * still waits in the PC's print queue and comes out once the printer is ready.
+ */
+export type LabelPrintProblem = 'noPrinter' | 'printerMissing' | 'failed' | 'waiting';
 
 /**
  * Where barcode labels print: the PC's label printer, a 40 × 30 mm thermal roll apart from the
@@ -117,6 +121,12 @@ export type InventoryRuntime = ModulePort<InventoryModule> &
      */
     readonly pickSpreadsheet?:
       ((purpose?: 'olsera' | 'opening' | 'statement') => Promise<PickedFile | null>) | undefined;
+    /**
+     * The approvals of these opnames the server has not accepted, by opname id: waiting for its
+     * check, or this person's own that it refused. Absent where nothing is sent (a demo).
+     */
+    readonly opnameApprovals?:
+      ((opnameIds: readonly string[]) => Promise<OpnameApprovals>) | undefined;
     /** Shows a photo just taken here, beside what was read from it. */
     readonly loadPhoto?: ThumbnailLoader | undefined;
     /**

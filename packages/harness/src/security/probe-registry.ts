@@ -56,6 +56,9 @@ const RULE_QRIS_STORE =
  * prober's server-checked person session when it acts as itself (auth/acting-user.ts). Anyone else
  * is claimed bare, which the server refuses as unproven.
  */
+/** One JPEG of a single dot, as a profile photo is sent. */
+const TINY_JPEG = '/9j/wAALCAABAAEBAREA/9oACAEBAAA/AAD/2Q==';
+
 const actingHeaders = (ctx: ProbeContext, userId: string): Record<string, string> => ({
   Authorization: ctx.tenantAAuth,
   'X-Acting-User': userId,
@@ -148,6 +151,34 @@ function handoffProbes(method: string, suffix: string, body?: string): EndpointP
       method,
       (ctx) => `/v1/handoff/${ctx.tenantBHandoffId}${suffix}`,
     ),
+  };
+}
+
+/** What a waiting browser does with its own request: collects it or takes it back. */
+function claimProbes(path: string): EndpointProbes {
+  return {
+    // No token: the browser's secret is the credential, looked up only inside the business named.
+    crossTenant: { kind: 'denied', verdict: NOT_FOUND, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path,
+      init: {
+        method: 'POST',
+        headers: { ...JSON_CT },
+        body: JSON.stringify({
+          tenantId: ctx.tenantBTenantId,
+          deviceId: ctx.tenantBDeviceId,
+          key: 'sec-tenant-04-claim-cross-tenant',
+        }),
+      },
+      foreignId: ctx.tenantBTenantId,
+    }),
+    unassignedStore: { kind: 'absent', reason: 'a claim carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason:
+        'bearer-exempt like login: the cross-tenant leg above already issues it with no credentials',
+    },
+    unauthenticatedRequest: unauthLeg('POST', () => path),
   };
 }
 
@@ -285,30 +316,8 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     },
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/auth/login'),
   },
-  'POST /v1/auth/claim': {
-    // No token: the browser's secret is the credential, looked up only inside the business named.
-    crossTenant: { kind: 'denied', verdict: NOT_FOUND, rule: RULE_CROSS_TENANT },
-    crossTenantRequest: (ctx) => ({
-      path: '/v1/auth/claim',
-      init: {
-        method: 'POST',
-        headers: { ...JSON_CT },
-        body: JSON.stringify({
-          tenantId: ctx.tenantBTenantId,
-          deviceId: ctx.tenantBDeviceId,
-          key: 'sec-tenant-04-claim-cross-tenant',
-        }),
-      },
-      foreignId: ctx.tenantBTenantId,
-    }),
-    unassignedStore: { kind: 'absent', reason: 'a claim carries no store scope' },
-    unauthenticated: {
-      kind: 'absent',
-      reason:
-        'bearer-exempt like login: the cross-tenant leg above already issues it with no credentials',
-    },
-    unauthenticatedRequest: unauthLeg('POST', () => '/v1/auth/claim'),
-  },
+  'POST /v1/auth/claim': claimProbes('/v1/auth/claim'),
+  'POST /v1/auth/claim/withdraw': claimProbes('/v1/auth/claim/withdraw'),
   'POST /v1/auth/password': {
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
     crossTenantRequest: (ctx) => ({
@@ -608,6 +617,22 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', (ctx) => `/v1/users/${ctx.tenantBUserId}/deactivate`),
   },
+  // Asked before moving someone between stores: only the asker's own stores and people are listed.
+  'GET /v1/users/workplaces': {
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/users/workplaces',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'the list holds only the stores where the acting user may change staff; none at all is refused (403), never an empty list',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/users/workplaces'),
+  },
   // Asked before deactivating someone: another business's person is not found, as deactivating
   // them is; a person of a store the asker may not deactivate staff at is refused.
   'GET /v1/users/:userId/unsynced-devices': {
@@ -818,6 +843,66 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/chat/search'),
   },
+  'POST /v1/chat/active': {
+    // Said and asked as the acting person, for a conversation that person is in.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/active',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ active: true }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: a conversation is reached by being in it, not by a store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/chat/active'),
+  },
+  'POST /v1/chat/typing': {
+    // Said and asked as the acting person, for a conversation that person is in.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/typing',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({
+          conversationId: '00000000-0000-7000-8000-000000000001',
+          typing: true,
+        }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: a conversation is reached by being in it, not by a store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/chat/typing'),
+  },
+  'POST /v1/chat/presence': {
+    // Said and asked as the acting person, for a conversation that person is in.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/presence',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ conversationId: '00000000-0000-7000-8000-000000000001' }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: a conversation is reached by being in it, not by a store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/chat/presence'),
+  },
   'GET /v1/chat/people': {
     // Chat is read and written as the acting person; another business's person is not one of
     // this device's, so nothing of either business's talk is reached.
@@ -851,6 +936,25 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticatedRequest: unauthLeg(
       'GET',
       () => '/v1/chat/conversations/00000000-0000-7000-8000-000000000001/messages?before=1&limit=1',
+    ),
+  },
+  'GET /v1/chat/conversations/:id/day': {
+    // Chat is read and written as the acting person; another business's person is not one of
+    // this device's, so nothing of either business's talk is reached.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/conversations/00000000-0000-7000-8000-000000000001/day?day=2026-12-01',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: a conversation is reached by being in it, not by a store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      () => '/v1/chat/conversations/00000000-0000-7000-8000-000000000001/day?day=2026-12-01',
     ),
   },
   'GET /v1/chat/messages/:id/versions': {
@@ -907,6 +1011,70 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticatedRequest: unauthLeg(
       'GET',
       () => '/v1/chat/all/00000000-0000-7000-8000-000000000001/messages?before=1&limit=1',
+    ),
+  },
+  'GET /v1/people/:id/photo': {
+    // Seen, set and removed as the acting person; another business's person is not one of this
+    // device's (people.test.ts covers whose photo each may see and remove).
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/people/00000000-0000-7000-8000-000000000001/photo',
+      init: {
+        method: 'GET',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: anyone in the business may see a photo, and each sets their own',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      () => '/v1/people/00000000-0000-7000-8000-000000000001/photo',
+    ),
+  },
+  'PUT /v1/people/me/photo': {
+    // Seen, set and removed as the acting person; another business's person is not one of this
+    // device's (people.test.ts covers whose photo each may see and remove).
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/people/me/photo',
+      init: {
+        method: 'PUT',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ jpeg: TINY_JPEG }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: anyone in the business may see a photo, and each sets their own',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('PUT', () => '/v1/people/me/photo'),
+  },
+  'DELETE /v1/people/:id/photo': {
+    // Seen, set and removed as the acting person; another business's person is not one of this
+    // device's (people.test.ts covers whose photo each may see and remove).
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/people/00000000-0000-7000-8000-000000000001/photo',
+      init: {
+        method: 'DELETE',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: anyone in the business may see a photo, and each sets their own',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'DELETE',
+      () => '/v1/people/00000000-0000-7000-8000-000000000001/photo',
     ),
   },
   'PUT /v1/ai/limits': {
@@ -1469,6 +1637,27 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticatedRequest: unauthLeg(
       'PUT',
       (ctx) => `/v1/ai/conversations/${ctx.tenantBUserId}/turns/${ctx.tenantBUserId}/feedback`,
+    ),
+  },
+  'DELETE /v1/ai/conversations/:id/turns/:turnId/draft': {
+    // A conversation is the acting person's own; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/ai/conversations/${ctx.tenantBUserId}/turns/${ctx.tenantBUserId}/draft`,
+      init: {
+        method: 'DELETE',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "a conversation is the person's own; its figures are checked per store when opened",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'DELETE',
+      (ctx) => `/v1/ai/conversations/${ctx.tenantBUserId}/turns/${ctx.tenantBUserId}/draft`,
     ),
   },
   'GET /v1/ai/memories': {
@@ -2653,5 +2842,6 @@ export const EXPECTED_MIDDLEWARE_MOUNTS: readonly string[] = [
   '/v1/*', // per-device rate limit (§13 step 7)
   '/v1/*', // wire cap + gzip decompression (§13 steps 8–9)
   '/v1/auth/claim', // per-IP pre-auth limit, its own bucket (§13 step 5)
+  '/v1/auth/claim/withdraw', // the same bucket
   '/v1/auth/login', // per-IP pre-auth limit (§13 step 5)
 ];

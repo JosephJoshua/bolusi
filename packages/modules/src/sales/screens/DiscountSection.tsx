@@ -16,21 +16,20 @@ import { discountStatusLine, pendingDiscount } from '../sale-discount.js';
 import { paketLabel } from '../paket-copy.js';
 import type { Sale } from '../sale.js';
 
-/** "Beri diskon" under the cart's total, while no discount is open. */
+/** Whether "Beri diskon" stands under the cart's total: while no discount is open. */
+export function offersDiscount(sale: Sale, opened: boolean): boolean {
+  // A cart whose QR is open is rung up as it was opened: its discount stays as it is.
+  return sale.lines.length > 0 && !sale.heldByQr && !opened && sale.discount.status === 'none';
+}
+
+/** "Beri diskon" alone under the cart's total. */
 export function DiscountOpener({
-  sale,
-  opened,
   onOpen,
   testID,
 }: {
-  readonly sale: Sale;
-  readonly opened: boolean;
   readonly onOpen: () => void;
   readonly testID: string;
-}): React.JSX.Element | null {
-  // A cart whose QR is open is rung up as it was opened: its discount stays as it is.
-  if (sale.lines.length === 0 || sale.heldByQr) return null;
-  if (opened || sale.discount.status !== 'none') return null;
+}): React.JSX.Element {
   return (
     <View style={styles.open}>
       <TextButton

@@ -6,10 +6,10 @@ import { marginOf, priceForMargin, type PricePartChoice } from './price-margins.
 import { FuzzyIndex } from '@bolusi/core';
 import { demoSynonyms } from '../shared/demo-search-words.js';
 
-import { samePhone } from './device-models.js';
+import { searchPhones } from './device-models.js';
 import type { RecordedRepairType } from './intake-options.js';
 import { listedRow } from './listed-quote.js';
-import { modelNumbersMatch } from './price-rows.js';
+import { modelNumbersMatch, rowsForPhones } from './price-rows.js';
 import { priceDocument, type PriceModel, type PriceRow } from './prices.queries.js';
 import { REPAIR_REFUSALS } from './rules.js';
 
@@ -233,9 +233,7 @@ export function demoPrices({
       device: { readonly brand: string; readonly model: string },
       types: readonly ListedType[],
     ): number => {
-      const fitting = prices
-        .filter((p) => p.models.some((model) => samePhone(model, device)))
-        .map(row);
+      const fitting = rowsForPhones(prices, [device]).map(row);
       return types.reduce((sum, type) => {
         const grade = type.grade?.item ?? null;
         const own = listedRow(fitting, type.item, grade);
@@ -258,12 +256,12 @@ export function demoPrices({
         const ordered =
           text === ''
             ? sorted(prices)
-            : search()
-                .search(text, prices.length, demoSynonyms())
-                .flatMap((hit) => {
-                  const p = byId.get(hit.id);
-                  return p !== undefined && modelNumbersMatch(p.models, text) ? [p] : [];
-                });
+            : searchPhones(text, (typed) =>
+                search().search(typed, prices.length, demoSynonyms()),
+              ).flatMap((hit) => {
+                const p = byId.get(hit.id);
+                return p !== undefined && modelNumbersMatch(p.models, text) ? [p] : [];
+              });
         const rows = ordered.filter((p) => type === null || p.repairType === type);
         return Promise.resolve({
           rows: rows.slice(offset, offset + limit).map(row),
@@ -358,12 +356,8 @@ export function demoPrices({
         const wanted = input['models'] as PriceModel[];
         const type = (input['repairType'] as string | null | undefined) ?? null;
         return Promise.resolve({
-          rows: prices
-            .filter(
-              (p) =>
-                (type === null || p.repairType === type) &&
-                p.models.some((model) => wanted.some((asked) => samePhone(model, asked))),
-            )
+          rows: rowsForPhones(prices, wanted)
+            .filter((p) => type === null || p.repairType === type)
             .map((p) => ({
               ...row(p),
               changedAt: Math.max(p.updatedAt, storeChangedAt.get(p.id) ?? 0),

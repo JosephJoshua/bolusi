@@ -7,6 +7,8 @@
 // later rename or removal never rewrites an old servisan.
 //
 // Platform-free and pure, so the command, the intake screens and the owner's editor share every rule.
+import { storeDayBounds } from '@bolusi/schemas';
+
 import { INTAKE_PHOTO_SLOTS } from './constants.js';
 
 export const INTAKE_OPTION_LISTS = [
@@ -305,6 +307,83 @@ export function sameOptions(a: readonly IntakeOption[], b: readonly IntakeOption
   );
 }
 
+/** One list as a save recorded it: the whole list, and the list the owner changed it from. */
+export interface SavedList {
+  readonly items: readonly IntakeOption[];
+  /** Missing on a save made before this was recorded: it replaces the list whole. */
+  readonly before?: readonly IntakeOption[] | undefined;
+}
+
+const sameOption = (a: IntakeOption, b: IntakeOption): boolean => sameOptions([a], [b]);
+
+/** Whether the items two lists share stand in the same order in both. */
+function sameOrder(a: readonly IntakeOption[], b: readonly IntakeOption[]): boolean {
+  const ids = (one: readonly IntakeOption[], other: readonly IntakeOption[]): string[] =>
+    one.flatMap(({ id }) => (other.some((item) => item.id === id) ? [id] : []));
+  return ids(a, b).join(' ') === ids(b, a).join(' ');
+}
+
+/**
+ * The list after a save, over the list as it stands (null before any save). Two PCs may change one
+ * list while neither knows of the other's save, so a save does only what its owner did: what they
+ * added, took off, renamed or moved. An item both changed ends as the later save has it.
+ */
+export function listAfterSave(
+  list: IntakeOptionList,
+  { items, before }: SavedList,
+  current: readonly IntakeOption[] | null,
+): readonly IntakeOption[] {
+  if (before === undefined || current === null || sameOptions(before, current)) return items;
+  const find = (from: readonly IntakeOption[], id: string) => from.find((item) => item.id === id);
+  // The same new item added on both PCs is one item.
+  const names = new Set(
+    items.flatMap(({ id, label }) =>
+      label === null || find(before, id) !== undefined ? [] : [label.trim().toLowerCase()],
+    ),
+  );
+  const kept = new Map<string, IntakeOption>();
+  for (const item of items) {
+    const was = find(before, item.id);
+    const now = find(current, item.id);
+    const untouched = was !== undefined && sameOption(was, item);
+    if (!untouched) kept.set(item.id, item);
+    else if (now !== undefined) kept.set(item.id, now);
+  }
+  for (const item of current) {
+    if (find(before, item.id) !== undefined || kept.has(item.id)) continue;
+    if (item.label !== null && names.has(item.label.trim().toLowerCase())) continue;
+    kept.set(item.id, item);
+  }
+  // Whoever moved items sets the order; the other list's items follow the one they stood after.
+  const [lead, rest] = sameOrder(before, items) ? [current, items] : [items, current];
+  const order = lead.flatMap(({ id }) => (kept.has(id) ? [id] : []));
+  rest.forEach(({ id }, n) => {
+    if (!kept.has(id) || order.includes(id)) return;
+    const after = rest
+      .slice(0, n)
+      .reverse()
+      .find((item) => order.includes(item.id));
+    order.splice(after === undefined ? 0 : order.indexOf(after.id) + 1, 0, id);
+  });
+  const merged = order.map((id) => kept.get(id)!);
+  const sorted = list === 'readyBy' ? sortReadyOptions(merged) : merged;
+  // A list no owner could save (too long, or empty where intake needs one): the later save stands.
+  const problems = intakeListProblems(list, sorted);
+  return problems.includes('tooMany') || problems.includes('empty') ? items : sorted;
+}
+
+/** What a store hides of a list after a save, by the same rule as `listAfterSave`. */
+export function hiddenAfterSave(
+  { hidden, before }: { readonly hidden: readonly string[]; readonly before?: readonly string[] },
+  current: readonly string[],
+): readonly string[] {
+  if (before === undefined) return hidden;
+  return [
+    ...current.filter((id) => hidden.includes(id) || !before.includes(id)),
+    ...hidden.filter((id) => !before.includes(id) && !current.includes(id)),
+  ];
+}
+
 function sameGrades(a: readonly GradeTerms[], b: readonly GradeTerms[]): boolean {
   return (
     a.length === b.length &&
@@ -431,7 +510,7 @@ const DAY_MS = 86_400_000;
 
 /**
  * When a repair type's warranty ends: its days after the phone went home (owner decision: warranty
- * counts from pickup). Null without a warranty, or while the phone is still in the store.
+ * counts from pickup), at the end of that store day. Null without a warranty, or while the phone is still in the store.
  */
 export function warrantyEnds(
   type: Pick<RecordedRepairType, 'warrantyDays'>,
@@ -439,7 +518,7 @@ export function warrantyEnds(
 ): number | null {
   return type.warrantyDays === 0 || returnedAt === null
     ? null
-    : returnedAt + type.warrantyDays * DAY_MS;
+    : storeDayBounds(returnedAt + type.warrantyDays * DAY_MS).end - 1;
 }
 
 /**

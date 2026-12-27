@@ -94,6 +94,7 @@ export function CategoryList({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.category.listTitle')}
+      dirty={false}
       onBack={onBack}
       primaryLabel={ti('inventory.category.add')}
       onPrimary={onAdd}
@@ -239,6 +240,7 @@ export function CategoryForm({
       title={ti(
         category === undefined ? 'inventory.category.addTitle' : 'inventory.category.editTitle',
       )}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.action.save')}
       onPrimary={save}
@@ -284,7 +286,6 @@ export function CategoryForm({
         )}
         <RevealWhen token={jumpTo('list')}>
           <Text style={styles.groupTitle}>{ti('inventory.category.fields')}</Text>
-          <Text style={styles.hint}>{ti('inventory.category.fieldsHint')}</Text>
           {draft.fields.length === 0 ? null : (
             <View style={styles.rows} testID={`${testID}.fields`}>
               <ReorderableList

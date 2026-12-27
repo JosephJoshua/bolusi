@@ -258,6 +258,7 @@ export function useOlseraImport(): OlseraImport {
           categoryId: row.categoryId,
           optionLabel: field === null ? null : (row.values[field.id]?.[0] ?? null),
           stockedHere: row.stockedHere,
+          archived: row.archived,
         };
       });
       // What matched items sell at here, so a store price is set only where it differs.

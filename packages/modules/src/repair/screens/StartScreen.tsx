@@ -208,11 +208,7 @@ function Work({
             ) : null}
           </Tiles>
           {work.now === null && next.next === null && work.mine === 0 ? (
-            <EmptyState
-              title={tn('repair.start.noWork')}
-              hint={tn('repair.start.noWorkHint')}
-              testID={`${TEST_ID}.empty`}
-            />
+            <EmptyState title={tn('repair.start.noWork')} testID={`${TEST_ID}.empty`} />
           ) : null}
         </View>
       )}

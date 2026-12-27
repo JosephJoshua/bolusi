@@ -90,7 +90,14 @@ export interface PushHarness extends TestHarness {
     permissionIds: readonly string[],
   ): Promise<void>;
   /** Insert a `surfaced` conflict row (owner handle). Returns the conflict id. */
-  seedConflict(row: { tenantId: string; storeId: string | null; seed: string }): Promise<string>;
+  seedConflict(row: {
+    tenantId: string;
+    storeId: string | null;
+    seed: string;
+    conflictKey?: string;
+    /** Who made the changes it is about. */
+    authors?: readonly string[];
+  }): Promise<string>;
   /** Revoke a device (owner handle) — status flip only (the delete-on-revoke path is revoke.test). */
   revokeDevice(deviceId: string): Promise<void>;
   /** Count push-token rows for a device (owner handle). */
@@ -239,12 +246,13 @@ export async function makePushHarness(overrides: Partial<ServerDeps> = {}): Prom
           storeId: row.storeId,
           entityType: 'note',
           entityId: detUuid(`entity:${row.seed}`),
-          conflictKey: `k:${row.seed}`,
+          conflictKey: row.conflictKey ?? `k:${row.seed}`,
           severity: 'significant',
           status: 'surfaced',
           opAId: detUuid(`opa:${row.seed}`),
           opBId: detUuid(`opb:${row.seed}`),
           detectedAt: 1,
+          authorsJson: JSON.stringify(row.authors ?? []),
         })
         .execute();
       return id;

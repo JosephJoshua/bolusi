@@ -117,6 +117,24 @@ const STEPS: Steps<TwinStore> = {
     owner(w).run('moveCash', { kind: 'withdrawal', amount: 30_000, reason: 'Ambil' }),
   'withdrawal cancelled': (w, s) =>
     owner(w).run('voidCashMove', { entryId: s['withdrawal'].entryId, reason: 'Salah ketik' }),
+  'cash for the owner': (w) =>
+    counter(w).run('moveCash', { kind: 'withdrawal', amount: 20_000, reason: 'Untuk pemilik' }),
+  'more cash for the owner': (w) =>
+    counter(w).run('moveCash', { kind: 'withdrawal', amount: 15_000, reason: 'Lagi' }),
+  'cash for the owner came': (w, s) =>
+    owner(w).run('checkPayment', { entryId: s['cash for the owner'].entryId, outcome: 'matched' }),
+  'cash for the owner did not come': (w, s) =>
+    owner(w).run('checkPayment', {
+      entryId: s['more cash for the owner'].entryId,
+      outcome: 'missing',
+    }),
+  'cash for the owner written off': (w, s) =>
+    owner(w).run('writeOffDeposit', {
+      depositId: s['more cash for the owner'].entryId,
+      amount: 15_000,
+      account: 'owner_draw',
+      reason: 'Tidak sampai',
+    }),
   glass: async (w) => {
     const { itemId } = await w.inventory('owner').run('addItem', { name: 'Kaca uji', fits: [] });
     await w.inventory('owner').run('countStock', { counts: [{ itemId, counted: 5 }] });
@@ -274,6 +292,8 @@ const STEPS: Steps<TwinStore> = {
       category: null,
       amount: 500_000,
       dueDay: dayOfMonth(w),
+      everyMonths: 12,
+      dueMonth: storeMonth(w.now()),
     }),
   internet: (w) =>
     owner(w).run('saveRecurringCost', {
@@ -288,6 +308,15 @@ const STEPS: Steps<TwinStore> = {
       amount: 500_000,
       reason: 'Sewa',
       receipt: w.receipt(),
+      months: { from: storeMonth(w.now()), count: 12 },
+      recurring: { id: s['rent'].id, month: storeMonth(w.now()) },
+    }),
+  'rent paid again': (w, s) =>
+    owner(w).run('moveCash', {
+      kind: 'expense',
+      amount: 15_000,
+      reason: 'Sewa lagi',
+      receipt: w.receipt(),
       recurring: { id: s['rent'].id, month: storeMonth(w.now()) },
     }),
   'internet skipped': (w, s) =>
@@ -301,7 +330,7 @@ const STEPS: Steps<TwinStore> = {
       dueDay: 5,
       active: false,
     }),
-  'card machine': (w) => owner(w).run('saveAccount', { kind: 'edc', name: 'EDC uji' }),
+  'card machine': (w) => owner(w).run('saveAccount', { kind: 'edc', name: 'EDC toko uji' }),
   'its bank fee': (w, s) =>
     owner(w).run('setMethodFee', {
       accountId: s['card machine'].accountId,
@@ -334,6 +363,21 @@ const STEPS: Steps<TwinStore> = {
       entryId: s['paid by card'].entryIds[1],
       outcome: 'missing',
     }),
+  'paid by QRIS': (w, s) =>
+    counter(w).run('receivePayments', {
+      document: { kind: 'customer_deposit', id: s['customer'].customerId, label: 'Uji Coba' },
+      payments: [110_000, 5_000, 7_000, 9_000].map((amount) => ({
+        account: `account:${s['qris'].accountId}`,
+        amount,
+      })),
+    }),
+  'QRIS found': (w, s) =>
+    owner(w).run('checkPayments', {
+      entryIds: s['paid by QRIS'].entryIds.slice(1, 3),
+      outcome: 'matched',
+    }),
+  'QRIS payment missing': (w, s) =>
+    owner(w).run('checkPayment', { entryId: s['paid by QRIS'].entryIds[3], outcome: 'missing' }),
   'paid by card later': (w, s) =>
     counter(w).run('receivePayments', {
       document: { kind: 'customer_deposit', id: s['customer'].customerId, label: 'Uji Coba' },
@@ -361,6 +405,10 @@ const STEPS: Steps<TwinStore> = {
       entryId: s['more change, a mistake'].entryId,
       reason: 'Salah catat',
     }),
+  'count, shorter than the one after it': async (w) => {
+    const [{ expected }] = (await owner(w).query('cashDrawer', {})).rows;
+    return owner(w).run('countCash', { counted: expected - 9_000, note: 'Kurang' });
+  },
   count: async (w) => {
     const [{ expected }] = (await owner(w).query('cashDrawer', {})).rows;
     return counter(w).run('countCash', { counted: expected - 5_000, note: 'Kurang' });
@@ -400,6 +448,15 @@ const STEPS: Steps<TwinStore> = {
         source: `account:${s['bank'].accountId}`,
       },
     }),
+  'PPh paid': (w, s) =>
+    owner(w).run('recordBookEntry', {
+      entry: {
+        kind: 'tax_paid',
+        taxMonth: storeMonth(w.now()),
+        amount: 125_000,
+        source: `account:${s['bank'].accountId}`,
+      },
+    }),
   'equipment cancelled': (w, s) =>
     owner(w).run('voidBookEntry', { entryId: s['equipment'].id, reason: 'Salah' }),
   'bank taken off': (w, s) =>
@@ -409,15 +466,31 @@ const STEPS: Steps<TwinStore> = {
       name: 'EDC uji',
       active: false,
     }),
+  'bon paid twice': (w, s) =>
+    counter(w).run('receivePayments', {
+      document: { kind: 'sales.sale', id: s['bon'].saleId, label: s['bon'].saleNumber },
+      payments: [
+        { account: 'cash', amount: 20_000 },
+        { account: 'cash', amount: 20_000 },
+      ],
+    }),
 };
 
-/** The made-up store has a card machine of its own; the steps add this one to both. */
-const testedMachine = (row: Readonly<Record<string, unknown>>) => row['name'] === 'EDC uji';
+/** The made-up store has a card machine of its own; the steps add these two to both. */
+const testedMachine = (row: Readonly<Record<string, unknown>>) =>
+  row['name'] === 'EDC uji' || row['name'] === 'EDC toko uji';
+
+const testedQris = (row: Readonly<Record<string, unknown>>) => row['name'] === 'QRIS uji';
 
 const of = 'money';
 const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
   recurringCosts: { of, query: 'recurringCosts' },
   recurringDue: { of, query: 'recurringDue', input: (w) => ({ at: w.now() }) },
+  recurringTwice: {
+    of,
+    query: 'recurringTwice',
+    input: (_, s) => s['rent paid again'] && { entryIds: [s['rent paid again'].entryId] },
+  },
   paymentAccounts: { of, query: 'paymentAccounts' },
   'paymentAccounts, all of them': {
     of,
@@ -434,6 +507,16 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
     query: 'voidCount',
     input: (_, s) =>
       s['bon paid off in part'] && { entryId: s['bon paid off in part'].entryIds[0] },
+  },
+  countsShrunk: {
+    of,
+    query: 'countsShrunk',
+    input: (_, s) => s['count'] && { countIds: [s['count'].entryId] },
+  },
+  paidTwice: {
+    of,
+    query: 'paidTwice',
+    input: (_, s) => s['bon paid twice'] && { entryIds: s['bon paid twice'].entryIds },
   },
   cashDrawer: { of, query: 'cashDrawer', input: () => ({ counts: 50 }) },
   'cashDrawer, by the counter': { of, query: 'cashDrawer', by: 'counter' },
@@ -483,6 +566,12 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
     query: 'documentMoney',
     input: (_, s) => s['customer'] && { kind: 'customer_deposit', id: s['customer'].customerId },
   },
+  cashHandovers: { of, query: 'cashHandovers', input: () => ({}) },
+  'cashHandovers of the counter': {
+    of,
+    query: 'cashHandovers',
+    input: (w) => ({ createdBy: w.userOf('counter') }),
+  },
   'paymentChecks, open': { of, query: 'paymentChecks', input: () => ({ open: true, limit: 200 }) },
   paymentChecks: {
     of,
@@ -523,6 +612,28 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
       s['card machine'] && {
         account: `account:${s['card machine'].accountId}`,
         settlementId: null,
+      },
+  },
+  qrisDays: { of, query: 'qrisDays', rows: testedQris },
+  'qrisDays, found': {
+    of,
+    query: 'qrisDays',
+    input: (w) => ({ matchedSince: today(w) }),
+    rows: testedQris,
+  },
+  qrisDayPayments: {
+    of,
+    query: 'qrisDayPayments',
+    input: (w, s) => s['qris'] && { account: `account:${s['qris'].accountId}`, day: today(w) },
+  },
+  'qrisDayPayments, found': {
+    of,
+    query: 'qrisDayPayments',
+    input: (w, s) =>
+      s['qris'] && {
+        account: `account:${s['qris'].accountId}`,
+        day: today(w),
+        matchedSince: today(w),
       },
   },
   openBalances: { of, query: 'openBalances' },

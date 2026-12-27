@@ -51,6 +51,7 @@ function deps(fs: FakeFs, freeBytes = 10_000_000_000): ImportDeps<never> {
     transaction: (fn) => db.transaction(() => fn()),
     identity: IDENTITY,
     files: fs.port,
+    scratch: fs.scratch,
     moveToDocuments: (uri, id, ext) => fs.moveToDocuments(uri, id, ext),
     location: { getBestFix: () => null },
     clock: { now: () => 5 },
@@ -183,6 +184,7 @@ describe('keeping a chosen PDF', () => {
   test('it is kept as a document item, which a device that upgraded can hold', async () => {
     const fs = new FakeFs();
     const bytes = bytesOfLength(42_000);
+    bytes.set([0x25, 0x50, 0x44, 0x46, 0x2d]);
     fs.write('/cache/harga.pdf', bytes);
     const outcome = await importDocument(deps(fs), {
       uri: '/cache/harga.pdf',
@@ -201,6 +203,17 @@ describe('keeping a chosen PDF', () => {
     `.execute(db.db);
     expect(row.rows[0]).toMatchObject({ type: 'document', uploadStatus: 'pending' });
     expect(row.rows[0]?.localPath).toMatch(/\.pdf$/);
+  });
+
+  test('a file that is not what its name says is refused and dropped', async () => {
+    const fs = new FakeFs();
+    fs.write('/cache/harga.xlsx', bytesOfLength(9_000));
+    const outcome = await importDocument(deps(fs), {
+      uri: '/cache/harga.xlsx',
+      mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    expect(outcome).toEqual({ kind: 'refused_content' });
+    expect(fs.files.has('/cache/harga.xlsx')).toBe(false);
   });
 
   test('a document bigger than the server takes is refused and dropped', async () => {

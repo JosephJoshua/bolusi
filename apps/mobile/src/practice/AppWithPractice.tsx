@@ -26,6 +26,7 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import App, { topInset, type AppProps } from '../../App.js';
 import { useHardwareBack } from '../navigation/useHardwareBack.js';
+import { HeldApp } from '../bootstrap/HeldApp.js';
 
 interface Practising {
   readonly userId: string;
@@ -38,14 +39,18 @@ export function AppWithPractice({
 }: AppProps & {
   /** The recordings of Latihan; absent where the app has no player. */
   readonly lessonVoice?: LessonVoice | undefined;
+  /** Whether the person signed in sees here only what this phone keeps anyway (`HeldApp`). */
+  readonly keepsThroughLock: boolean;
 }): React.JSX.Element {
   const [practising, setPractising] = useState<Practising | null>(null);
   const signedIn = props.locked ? null : (props.session?.userId ?? null);
-  // A lock, someone else signing in, or a tapped notification (it is about the real store) ends it.
+  // A lock, someone else signing in, or a tapped notification or something shared in (both are
+  // about the real store) ends it.
   const goesOn =
     practising !== null &&
     practising.userId === signedIn &&
-    (props.pushRoute === null || props.pushRoute === undefined);
+    (props.pushRoute === null || props.pushRoute === undefined) &&
+    (props.sharedIn === null || props.sharedIn === undefined);
   useEffect(() => {
     if (!goesOn) setPractising(null);
   }, [goesOn]);
@@ -55,7 +60,7 @@ export function AppWithPractice({
       {goesOn ? (
         <Practice {...props} start={practising.start} onLeave={() => setPractising(null)} />
       ) : (
-        <App
+        <HeldApp
           {...props}
           onPractice={
             signedIn === null ? undefined : (start) => setPractising({ userId: signedIn, start })

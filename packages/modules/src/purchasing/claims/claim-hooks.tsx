@@ -1,6 +1,7 @@
 // The supplier claim screens' reads and form rules, shared by the phone and the PC: the lots ready
 // to claim, how a return travels, and the form that notes its courier, resi and shipping cost.
 // Whether each may be recorded is its ops' rules, on the device and the server.
+import { amountDigits } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import type { MediaRef } from '@bolusi/schemas';
@@ -135,7 +136,7 @@ export function useShippingForm(
       offersCost && drawer !== null
         ? {
             text,
-            setText: (next) => setText(next.replace(/\D/g, '').slice(0, 9)),
+            setText: (next) => setText(amountDigits(next).slice(0, 9)),
             drawers,
             drawer: drawer.ref,
             setDrawer: setPicked,

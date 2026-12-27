@@ -129,9 +129,16 @@ describe('renderEscPos', () => {
 describe('renderReceiptHtml', () => {
   test('is the same rows, escaped, on a page the width of the roll', () => {
     const html = renderReceiptHtml({ ...doc, footer: ['<b>Terima kasih</b>'] }, 80);
-    expect(html).toContain('size: 80mm auto');
+    expect(html).toMatch(/size: 80mm \d+mm;/);
     expect(html).toContain('&lt;b&gt;Terima kasih&lt;/b&gt;');
     expect(html).not.toContain('<b>Terima');
+  });
+
+  test('the logo shows as the picture, though a thermal printer without its dots prints none', () => {
+    const logo = { dataUri: 'data:image/png;base64,AA==', mono: null };
+    const branded = { ...doc, header: { ...doc.header, logo } };
+    expect(renderReceiptHtml(branded, 58)).toContain('<img src="data:image/png;base64,AA=="');
+    expect(renderEscPos(branded, 58)).toEqual(renderEscPos(doc, 58));
   });
 
   // Android's monospaced font is a hair over 0.6 em wide: the last figure was cut at the edge.

@@ -157,6 +157,22 @@ describe('the question and feedback per phase — key mapping (never asserts cop
     expect(changeFeedbackKey(repeat)).toBeNull();
   });
 
+  test('the old PIN typed as the new one is refused, and the pad asks again', () => {
+    const start = changePinReducer(CHANGE_PIN_START, { kind: 'enteredCurrent', pin: '482915' });
+    const same = changePinReducer(start, { kind: 'enteredNew', pin: '482915' });
+    expect(changeFeedbackKey(same)).toBe('auth.pin.setup.same');
+    expect(changePadState(same)).toBe('error');
+    const other = changePinReducer(same, { kind: 'enteredNew', pin: '593026' });
+    expect(changePromptKey(other)).toBe('auth.pin.setup.repeat');
+  });
+
+  test('who can unlock depends on whose PIN it is', () => {
+    const locked = { kind: 'current', feedback: 'locked' } as const;
+    expect(changeFeedbackKey(locked, ['cashier'])).toBe('auth.pin.lockedOut');
+    expect(changeFeedbackKey(locked, ['store_owner'])).toBe('auth.pin.lockedOutOwner');
+    expect(changeFeedbackKey(locked, ['main_owner'])).toBe('auth.pin.lockedOutMainOwner');
+  });
+
   test('submitting and done ask nothing', () => {
     expect(changePromptKey({ kind: 'submitting', currentPin: '1', newPin: '2' })).toBeNull();
     expect(changePromptKey({ kind: 'done' })).toBeNull();

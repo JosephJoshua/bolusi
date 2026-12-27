@@ -155,7 +155,7 @@ describe('a supplier bill written in packs', () => {
       pack: PAK,
       pieces: 30,
     });
-    expect(billLineText(line!)).toBe('3 Pak × Rp 50.000 · 30 satuan');
+    expect(billLineText(line!)).toBe('3 Pak × Rp 50.000 · 30 pcs');
     // 30 pieces billed, 20 arrived: 10 still to come.
     expect(billLineCheck(line!)).toEqual({ kind: 'notArrived', count: 10 });
 
@@ -250,7 +250,7 @@ describe('the bill form in packs', () => {
     let draft = addBillLine(EMPTY_BILL, tg);
     expect(draft.lines[0]).toMatchObject({ qty: 1, inPacks: true, pack: PAK });
     draft = setBillLine(draft, 'tg', { qty: 3, price: '50.000' });
-    expect(billLinePiecesText(draft.lines[0]!)).toBe('3 Pak = 30 satuan');
+    expect(billLinePiecesText(draft.lines[0]!)).toBe('3 Pak = 30 pcs');
     expect(billInput(draft, BILLED_ON).lines).toEqual([
       { itemId: 'tg', qty: 3, unitPrice: 50_000, pack: PAK },
     ]);
@@ -328,7 +328,7 @@ describe('a supplier order in packs', () => {
 
     let draft = addLine(EMPTY_ORDER, { id: tg, name: 'Tempered glass A14', pack: PAK });
     draft = setQty({ ...draft, supplierId }, tg, 3);
-    expect(linePiecesText(draft.lines[0]!)).toBe('3 Pak = 30 satuan');
+    expect(linePiecesText(draft.lines[0]!)).toBe('3 Pak = 30 pcs');
     const { orderId } = (await h.purchasing(
       'draftOrder',
       orderInput(draft, true),
@@ -353,12 +353,38 @@ describe('a supplier order in packs', () => {
     expect(billDraftFromOrder(arrived).lines[0]).toMatchObject({ qty: 2, inPacks: true });
   });
 
+  test('a draft switched from a pack to the same pieces is saved as pieces', async () => {
+    const h = await harness(7461);
+    const itemId = await addItem(h, 'Tempered glass A14');
+    await h.runInventory('setItemPack', { itemId, pack: PAK }, h.storeOwnerId);
+    const { supplierId } = (await h.purchasing(
+      'addSupplier',
+      { name: 'Sumber Jaya', phone: null, note: null },
+      h.storeOwnerId,
+    )) as { supplierId: string };
+    const draft = { supplierId, note: null, place: false };
+    const { orderId } = (await h.purchasing(
+      'draftOrder',
+      { ...draft, lines: [{ itemId, qty: 20, inPack: PAK }] },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    await h.purchasing(
+      'editOrder',
+      { ...draft, orderId, lines: [{ itemId, qty: 20, inPack: null }] },
+      h.storeOwnerId,
+    );
+    const saved = (await h.purchasingQuery('getOrder', { orderId }, h.storeOwnerId))
+      .rows[0] as OrderDetailRow;
+    expect(saved.lines).toMatchObject([{ qty: 20, inPack: null }]);
+  });
+
   test('a bill of an order whose part changed its pack starts in pieces, offering the pack now', () => {
     const order = {
       id: 'o',
       supplierId: 's',
       orderNumber: 'PO-K7Q-0001',
-      lines: [{ itemId: 'tg', name: 'TG', qty: 30, received: 30, inPack: PAK }],
+      lines: [{ itemId: 'tg', name: 'TG', qty: 30, received: 30, returned: 0, inPack: PAK }],
+      unordered: [],
     } as unknown as OrderDetailRow;
     const dus = { name: 'Dus', size: 12 };
     expect(billDraftFromOrder(order, [], new Map([['tg', dus]])).lines[0]).toMatchObject({

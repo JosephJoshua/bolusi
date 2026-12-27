@@ -4,12 +4,25 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, createUuidV7Generator, refusalKeyOf } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import { depositDocument } from '../src/money/constants.js';
 import { DAY_MS } from '../src/sales/constants.js';
-import { quoteStatus, type QuoteDetail, type QuoteRow } from '../src/sales/quotes.js';
+import { registerSalesCatalog } from '../src/sales/i18n.js';
+import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
+import { quoteShort, quoteShortItems } from '../src/sales/quote-list.js';
+import { quoteMessage } from '../src/sales/quote-document.js';
+import {
+  quoteLeft,
+  quoteStatus,
+  type QuoteDetail,
+  type QuoteRow,
+  type QuoteStatus,
+} from '../src/sales/quotes.js';
 import type { SaleRow } from '../src/sales/queries.js';
-import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+import { openRepairHarness, refuseOwnOp, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -131,6 +144,8 @@ function sell(
   options: {
     discount?: { amount: number; reason: string } | null;
     lines?: { itemId: string; qty: number }[];
+    pakets?: { paketId: string; count: number }[];
+    quoteLapsed?: boolean;
   } = {},
 ) {
   return h.sales(
@@ -142,8 +157,10 @@ function sell(
         { itemId: s.glass, qty: 10 },
       ],
       discount: options.discount ?? null,
+      pakets: options.pakets ?? [],
       payments: [{ account: 'cash', amount }],
       quoteId,
+      quoteLapsed: options.quoteLapsed ?? false,
     },
     h.cashierId,
   ) as Promise<{ saleId: string; saleNumber: string; total: number }>;
@@ -153,6 +170,14 @@ async function quote(h: RepairHarness, quoteId: string): Promise<QuoteDetail> {
   return (await h.salesQuery('quote', { quoteId, now: h.now() }, h.cashierId))
     .rows[0] as QuoteDetail;
 }
+
+test('the number of a quote the server refused is not given to the next one', async () => {
+  const h = await harness(6192);
+  const s = await shop(h);
+  const { quoteNumber } = await writeQuote(h, s, h.cashierId);
+  await refuseOwnOp(h, (await h.ownOps()).at(-1)!);
+  expect((await writeQuote(h, s, h.cashierId)).quoteNumber).not.toBe(quoteNumber);
+});
 
 describe('quoteStatus', () => {
   const base = { validUntil: 1_000, agreedAt: null, cancelledAt: null, saleNumber: null };
@@ -164,6 +189,41 @@ describe('quoteStatus', () => {
     expect(quoteStatus({ ...base, cancelledAt: 600, saleNumber: 'J-AAA-0001' }, 1_001)).toBe(
       'sold',
     );
+  });
+});
+
+describe('quoteShort', () => {
+  const line = (itemId: string, qty: number, onHand: number | null) => ({
+    itemId,
+    name: itemId,
+    qty,
+    unitPrice: 1,
+    onHand,
+  });
+
+  test('a waiting quote says which goods this store is short of', () => {
+    initI18n({ locale: 'id' });
+    registerSalesCatalog({ id: idCatalog, en: enCatalog });
+    const lines = [
+      line('lcd', 2, 2),
+      line('glass', 6, 10),
+      line('glass', 5, 10),
+      line('case', 1, 0),
+      line('pasang', 4, null),
+    ];
+    const says = (status: QuoteStatus) => lines.map((one) => quoteShort({ status, lines }, one));
+    // Six and five of the same glass are more than the ten there are.
+    expect(says('open')).toEqual([
+      null,
+      'Stok tinggal 10, kurang 1',
+      'Stok tinggal 10, kurang 1',
+      'Stok habis',
+      null,
+    ]);
+    expect(quoteShortItems({ status: 'open', lines })).toBe('2 barang kurang stok');
+    expect(quoteShortItems({ status: 'sold', lines })).toBeNull();
+    // Sold, its goods have already left the stock.
+    expect(says('sold')).toEqual([null, null, null, null, null]);
   });
 });
 
@@ -253,8 +313,114 @@ describe('Penawaran', () => {
       'VALIDATION_FAILED',
       'sales.refusal.wrongPrice',
     );
-    // The cart lets go of a quote past its last day, and sells at the list.
-    expect((await sell(h, s, null, 910_000)).total).toBe(910_000);
+    // The cart names it still, at the list: it is sold, and never offered again.
+    const late = await sell(h, s, unsold.quoteId, 910_000, { quoteLapsed: true });
+    expect(late.total).toBe(910_000);
+    expect(await quote(h, unsold.quoteId)).toMatchObject({
+      status: 'sold',
+      saleNumber: late.saleNumber,
+    });
+  });
+
+  test('a cart paid by QR once its quote is past its last day sells the quote too', async () => {
+    const h = await harness(323);
+    const s = await shop(h);
+    const written = await writeQuote(h, s, h.cashierId, { days: 1 });
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    h.advance(2 * DAY_MS);
+    const cart = {
+      customerId: s.customerId,
+      lines: [
+        { itemId: s.lcd, qty: 2 },
+        { itemId: s.glass, qty: 10 },
+      ],
+      quoteId: written.quoteId,
+      quoteLapsed: true,
+      checkoutId: ids(),
+    };
+    const opened = (await h.sales('openCheckout', cart, h.cashierId)) as {
+      saleNumber: string;
+      total: number;
+    };
+    expect(opened.total).toBe(910_000);
+    await h.money(
+      'receivePayments',
+      {
+        document: { kind: 'sales.sale', id: cart.checkoutId, label: opened.saleNumber },
+        payments: [{ account: 'cash', amount: 910_000 }],
+      },
+      h.cashierId,
+    );
+    await h.db
+      .updateTable('moneyEntries')
+      .set({ provider: 'xendit' })
+      .where('documentId', '=', cart.checkoutId)
+      .execute();
+    await h.sales('recordSale', { ...cart, payments: [] }, h.cashierId);
+    expect((await quote(h, written.quoteId)).status).toBe('sold');
+  });
+
+  test('a quote keeps its paket after the owner raises it or takes it off the list', async () => {
+    const h = await harness(309);
+    const s = await shop(h);
+    const items = [
+      { itemId: s.lcd, qty: 1 },
+      { itemId: s.glass, qty: 1 },
+    ];
+    const save = async (paketId: string | null, price: number, archived: boolean) =>
+      (
+        (await h.sales(
+          'setPaket',
+          { paketId, name: 'Paket LCD', items, price, archived },
+          h.ownerId,
+        )) as { paketId: string }
+      ).paketId;
+    const paketId = await save(null, 355_000, false);
+    // Rp 350.000 + 15.000 apart: the paket saves Rp 10.000.
+    const quoted = async () =>
+      (await h.sales(
+        'writeQuote',
+        {
+          quoteId: ids(),
+          customerId: s.customerId,
+          lines: items,
+          pakets: [{ paketId, count: 1 }],
+          validUntil: h.now() + 7 * DAY_MS,
+        },
+        h.cashierId,
+      )) as { quoteId: string; total: number };
+    const fromQuote = (quoteId: string | null) =>
+      h.sales(
+        'recordSale',
+        {
+          customerId: s.customerId,
+          lines: items,
+          pakets: [{ paketId, count: 1 }],
+          payments: [{ account: 'cash', amount: 355_000 }],
+          quoteId,
+        },
+        h.cashierId,
+      ) as Promise<{ total: number }>;
+    const [first, second] = [await quoted(), await quoted()];
+    expect(first.total).toBe(355_000);
+    h.advance(DAY_MS);
+    await save(paketId, 362_000, false);
+    h.advance(60 * 60 * 1000);
+    await expectRefused(fromQuote(null), 'VALIDATION_FAILED');
+    expect((await fromQuote(first.quoteId)).total).toBe(355_000);
+    await save(paketId, 362_000, true);
+    h.advance(60 * 60 * 1000);
+    expect((await fromQuote(second.quoteId)).total).toBe(355_000);
+    // Sold already, or none: the server lends no paket that is off the list.
+    const sold = (await h.ownOps()).filter((op) => op.type === 'sales.sale_recorded').at(-1)!;
+    await expectRefused(
+      h.checkRule({
+        ...sold,
+        entityId: ids(),
+        payload: { ...(sold.payload as object), saleNumber: 'J-K7Q-9999', quoteId: null },
+      } as SignedOperation),
+      'VALIDATION_FAILED',
+    );
   });
 
   test('a quote is sold once: a second sale from it is at the list', async () => {
@@ -272,6 +438,97 @@ describe('Penawaran', () => {
       'INVALID_TRANSITION',
       'sales.refusal.quoteClosed',
     );
+  });
+
+  test('a cart its customer already paid by QR keeps the quote another sale used up', async () => {
+    const h = await harness(320);
+    const s = await shop(h);
+    const written = await writeQuote(h, s, h.cashierId);
+    const checkoutId = ids();
+    const cart = {
+      customerId: s.customerId,
+      lines: [
+        { itemId: s.lcd, qty: 2 },
+        { itemId: s.glass, qty: 10 },
+      ],
+      quoteId: written.quoteId,
+      checkoutId,
+    };
+    const opened = (await h.sales('openCheckout', cart, h.cashierId)) as { saleNumber: string };
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    expect((await sell(h, s, written.quoteId, 850_000)).total).toBe(850_000);
+    // Unpaid, it is judged at the list like any second sale.
+    const ring = () => h.sales('recordSale', { ...cart, payments: [] }, h.cashierId);
+    await expect(ring()).rejects.toBeInstanceOf(DomainError);
+    await h.money(
+      'receivePayments',
+      {
+        document: { kind: 'sales.sale', id: checkoutId, label: opened.saleNumber },
+        payments: [{ account: 'cash', amount: 850_000 }],
+      },
+      h.cashierId,
+    );
+    await h.db
+      .updateTable('moneyEntries')
+      .set({ provider: 'xendit' })
+      .where('documentId', '=', checkoutId)
+      .execute();
+    expect(await ring()).toMatchObject({ total: 850_000 });
+  });
+
+  test('a cart opened once the quote is sold takes the list, paid by QR or not', async () => {
+    const h = await harness(322);
+    const s = await shop(h);
+    const written = await writeQuote(h, s, h.cashierId);
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    await sell(h, s, written.quoteId, 850_000);
+    h.advance(60_000);
+    const cart = {
+      customerId: s.customerId,
+      lines: [
+        { itemId: s.lcd, qty: 2 },
+        { itemId: s.glass, qty: 10 },
+      ],
+      quoteId: written.quoteId,
+      checkoutId: ids(),
+    };
+    expect(await h.sales('openCheckout', cart, h.cashierId)).toMatchObject({ total: 910_000 });
+  });
+
+  test('a second sale of a quote stands from a phone that had not heard of the first', async () => {
+    const h = await harness(321);
+    const s = await shop(h);
+    const written = await writeQuote(h, s, h.cashierId);
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    const [offline] = await h.attempt(async () => {
+      await sell(h, s, written.quoteId, 850_000);
+      return (await h.ownOps()).filter((op) => op.type === 'sales.sale_recorded');
+    });
+    const first = await sell(h, s, written.quoteId, 850_000);
+    // Another device's sale, so under a number of its own.
+    const second = {
+      ...offline!,
+      entityId: ids(),
+      payload: {
+        ...(offline!.payload as object),
+        saleNumber: first.saleNumber.replace(/\d+$/, '9999'),
+      },
+    } as SignedOperation;
+    const judged = (unheard: readonly string[]) =>
+      h
+        .checkRule(second, undefined, {
+          unheard: (asked) => Promise.resolve(new Set(asked.filter((id) => unheard.includes(id)))),
+        })
+        .then(
+          () => null,
+          (error: unknown) => refusalKeyOf(error),
+        );
+    expect(await judged([])).toBe('sales.refusal.wrongPrice');
+    expect(await judged([first.saleId])).toBeNull();
+    // Its own second one it did know of.
+    const own = await sell(h, s, written.quoteId, 910_000);
+    expect(await judged([first.saleId])).toBe('sales.refusal.wrongPrice');
+    expect(await judged([first.saleId, own.saleId])).toBeNull();
   });
 
   test('a withdrawn quote lends nothing, and is withdrawn once', async () => {
@@ -376,5 +633,311 @@ describe('Penawaran', () => {
       ],
     });
     expect(sold.total).toBe(440_000);
+  });
+
+  test('buying more than quoted keeps the quoted price for the quoted pieces', async () => {
+    const h = await harness(312);
+    const s = await shop(h);
+    const { quoteId } = (await h.sales(
+      'writeQuote',
+      {
+        quoteId: ids(),
+        customerId: s.customerId,
+        lines: [{ itemId: s.glass, qty: 2 }],
+        validUntil: h.now() + DAY_MS,
+      },
+      h.cashierId,
+    )) as { quoteId: string };
+    const quoted = (await quote(h, quoteId)).lines[0]!.unitPrice;
+    const dearer = quoted + 5_000;
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    await setPrices(h, s.glass, s.reseller, dearer + 10_000, dearer);
+    h.advance(60 * 60 * 1000);
+    const buy = (count: number, amount: number) =>
+      sell(h, s, quoteId, amount, {
+        lines: [{ itemId: s.glass, qty: 5 }],
+        pakets: [{ paketId: s.glass, count }],
+      });
+    // Never for more pieces than were quoted.
+    await expectRefused(buy(3, 5 * dearer - 15_000), 'VALIDATION_FAILED');
+    const sold = await buy(2, 2 * quoted + 3 * dearer);
+    expect(sold.total).toBe(2 * quoted + 3 * dearer);
+    // The dear ones come back first, then the quoted ones.
+    const back = async (qty: number) =>
+      (
+        (await h.sales(
+          'returnSale',
+          {
+            saleId: sold.saleId,
+            reason: 'Kelebihan',
+            lines: [{ itemId: s.glass, qty, damaged: false }],
+          },
+          h.ownerId,
+        )) as { amount: number }
+      ).amount;
+    expect(await back(4)).toBe(3 * dearer + quoted);
+    expect(await back(1)).toBe(quoted);
+  });
+
+  test('a paket is lent only as often as it was quoted', async () => {
+    const h = await harness(311);
+    const s = await shop(h);
+    const items = [
+      { itemId: s.lcd, qty: 1 },
+      { itemId: s.glass, qty: 1 },
+    ];
+    const setPaket = async (paketId: string | null, price: number) =>
+      (
+        (await h.sales(
+          'setPaket',
+          { paketId, name: 'Paket LCD', items, price, archived: false },
+          h.ownerId,
+        )) as { paketId: string }
+      ).paketId;
+    const paketId = await setPaket(null, 355_000);
+    const ask = async () =>
+      (await h.sales(
+        'writeQuote',
+        {
+          quoteId: ids(),
+          customerId: s.customerId,
+          lines: items,
+          pakets: [{ paketId, count: 1 }],
+          validUntil: h.now() + DAY_MS,
+        },
+        h.cashierId,
+      )) as { quoteId: string };
+    const [{ quoteId }, unsold] = [await ask(), await ask()];
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    await setPaket(paketId, 390_000);
+    h.advance(60 * 60 * 1000);
+    const two = (amount: number) =>
+      h.sales(
+        'recordSale',
+        {
+          customerId: s.customerId,
+          lines: items.map((line) => ({ ...line, qty: 2 })),
+          pakets: [{ paketId, count: 2 }],
+          payments: [{ account: 'cash', amount }],
+          quoteId,
+        },
+        h.cashierId,
+      ) as Promise<{ total: number }>;
+    // Two at the quote's Rp 355.000 are refused; at the list they are Rp 390.000 each.
+    await expectRefused(two(710_000), 'VALIDATION_FAILED');
+    expect((await two(780_000)).total).toBe(780_000);
+    // The server refuses the same cart from a phone that would charge the quote's price for both.
+    const sold = (await h.ownOps()).filter((op) => op.type === 'sales.sale_recorded').at(-1)!;
+    const payload = sold.payload as {
+      saleNumber: string;
+      lines: { itemId: string; unitPrice: number }[];
+    };
+    await expectRefused(
+      h.checkRule({
+        ...sold,
+        entityId: ids(),
+        payload: {
+          ...payload,
+          saleNumber: payload.saleNumber.replace(/\d+$/, '9998'),
+          quoteId: unsold.quoteId,
+          lines: payload.lines.map((line) =>
+            line.itemId === s.lcd ? { ...line, unitPrice: 350_000 } : line,
+          ),
+        },
+      } as SignedOperation),
+      'VALIDATION_FAILED',
+      'sales.refusal.wrongPrice',
+    );
+  });
+});
+
+describe('a DP on a quote', () => {
+  const cash = (amount: number) => [{ account: 'cash', amount }];
+  const downPay = (h: RepairHarness, quoteId: string, amount: number) =>
+    h.sales('takeQuoteDownPayment', { quoteId, payments: cash(amount) }, h.cashierId) as Promise<{
+      entryIds: string[];
+    }>;
+  const titipan = async (h: RepairHarness, customerId: string): Promise<number> =>
+    (
+      (await h.moneyQuery('customerDeposit', { customerId }, h.cashierId)).rows[0] as
+        { left: number } | undefined
+    )?.left ?? 0;
+  const fromTitipan = (s: Shop, amount: number) => ({
+    account: 'customer_deposits',
+    amount,
+    depositOf: s.customerId,
+  });
+
+  test('it waits on the quote as Titipan, and the sale made from it is paid from there', async () => {
+    const h = await harness(320);
+    const s = await shop(h);
+    const { quoteId } = await writeQuote(h, s, h.cashierId);
+    expect((await quote(h, quoteId)).downPaid).toBe(0);
+    await downPay(h, quoteId, 200_000);
+    await downPay(h, quoteId, 50_000);
+    expect((await quote(h, quoteId)).downPaid).toBe(250_000);
+    expect(await titipan(h, s.customerId)).toBe(250_000);
+
+    await h.sales(
+      'recordSale',
+      {
+        customerId: s.customerId,
+        lines: [
+          { itemId: s.lcd, qty: 2 },
+          { itemId: s.glass, qty: 10 },
+        ],
+        discount: null,
+        payments: [fromTitipan(s, 250_000), { account: 'cash', amount: 600_000 }],
+        quoteId,
+      },
+      h.cashierId,
+    );
+    const sold = await quote(h, quoteId);
+    expect([sold.status, sold.downPaid]).toEqual(['sold', 0]);
+    expect(await titipan(h, s.customerId)).toBe(0);
+  });
+
+  test('withdrawn, also after its last day, the DP stays the customer’s Titipan', async () => {
+    const h = await harness(321);
+    const s = await shop(h);
+    const { quoteId } = await writeQuote(h, s, h.cashierId, { days: 1 });
+    await downPay(h, quoteId, 200_000);
+    h.advance(3 * DAY_MS);
+    const late = await quote(h, quoteId);
+    expect([late.status, late.downPaid]).toEqual(['expired', 200_000]);
+    await h.sales('cancelQuote', { quoteId, reason: 'Batal beli' }, h.cashierId);
+    const gone = await quote(h, quoteId);
+    expect([gone.status, gone.downPaid]).toEqual(['cancelled', 0]);
+    expect(await titipan(h, s.customerId)).toBe(200_000);
+  });
+
+  test('a payment cancelled in Kas, or Titipan spent elsewhere, is no longer a DP on it', async () => {
+    const h = await harness(322);
+    const s = await shop(h);
+    const { quoteId } = await writeQuote(h, s, h.cashierId);
+    const wrong = await downPay(h, quoteId, 500_000);
+    await downPay(h, quoteId, 100_000);
+    await h.money(
+      'voidPayment',
+      { entryId: wrong.entryIds[0], reason: 'Salah ketik' },
+      h.storeOwnerId,
+    );
+    expect((await quote(h, quoteId)).downPaid).toBe(100_000);
+    // Two glasses at the Reseller price, taken from the same money.
+    await h.sales(
+      'recordSale',
+      {
+        customerId: s.customerId,
+        lines: [{ itemId: s.glass, qty: 2 }],
+        discount: null,
+        payments: [fromTitipan(s, 30_000)],
+        quoteId: null,
+      },
+      h.cashierId,
+    );
+    expect((await quote(h, quoteId)).downPaid).toBe(70_000);
+  });
+
+  test('Titipan left stands on one quote only, the oldest first', async () => {
+    const h = await harness(324);
+    const s = await shop(h);
+    const first = await writeQuote(h, s, h.cashierId);
+    h.advance(1_000);
+    const second = await writeQuote(h, s, h.cashierId);
+    await downPay(h, first.quoteId, 100_000);
+    await downPay(h, second.quoteId, 200_000);
+    await h.sales(
+      'recordSale',
+      {
+        customerId: s.customerId,
+        lines: [{ itemId: s.glass, qty: 10 }],
+        payments: [fromTitipan(s, 150_000)],
+      },
+      h.cashierId,
+    );
+    const both = async () => [
+      (await quote(h, first.quoteId)).downPaid,
+      (await quote(h, second.quoteId)).downPaid,
+    ];
+    expect(await both()).toEqual([100_000, 50_000]);
+    const listed = (await h.salesQuery('quotes', { now: h.now() }, h.cashierId)).rows as QuoteRow[];
+    expect(listed.map((row) => row.downPaid)).toEqual([50_000, 100_000]);
+    // Withdrawn, the first leaves its share to the other.
+    await h.sales('cancelQuote', { quoteId: first.quoteId, reason: 'Batal beli' }, h.cashierId);
+    expect(await both()).toEqual([0, 150_000]);
+  });
+
+  test('a DP above the quote leaves nothing to pay on its paper and message', () => {
+    initI18n({ locale: 'id' });
+    registerSalesCatalog({ id: idCatalog, en: enCatalog });
+    const paper = {
+      quoteNumber: 'P-K7Q-0001',
+      writtenAt: 0,
+      validUntil: DAY_MS,
+      writtenByName: null,
+      customerName: 'Toko Maju',
+      customerPhone: null,
+      lines: [{ name: 'Kaca', qty: 1, unitPrice: 50_000 }],
+      total: 50_000,
+      downPaid: 80_000,
+      discount: 0,
+      pakets: [],
+      note: null,
+      payTo: [],
+    };
+    expect(quoteLeft(paper)).toBe(0);
+    expect(quoteMessage(paper, 'Bolusi')).toMatch(/Sisa pembayaran: Rp\s0\n/);
+  });
+
+  test('only payments on the buyer’s own Titipan count, each for one quote', async () => {
+    const h = await harness(323);
+    const s = await shop(h);
+    const { quoteId } = await writeQuote(h, s, h.cashierId);
+    const { entryIds } = await downPay(h, quoteId, 200_000);
+    const linked = (await h.ownOps()).filter((op) => op.type === 'sales.quote_down_paid').at(-1)!;
+    const naming = (ids: readonly string[], entityId = quoteId) =>
+      h.checkRule({
+        ...linked,
+        entityId,
+        payload: { entryIds: ids },
+      } as unknown as SignedOperation);
+    const other = await writeQuote(h, s, h.cashierId);
+    await expectRefused(
+      naming(entryIds, other.quoteId),
+      'VALIDATION_FAILED',
+      'sales.refusal.downPaymentNotTheirs',
+    );
+
+    const { customerId } = (await h.sales(
+      'addSaleCustomer',
+      { name: 'Orang Lain', phone: '081299998888' },
+      h.cashierId,
+    )) as { customerId: string };
+    await h.money(
+      'receivePayments',
+      { document: depositDocument(customerId), payments: cash(90_000) },
+      h.cashierId,
+    );
+    const theirs = (await h.ownOps())
+      .filter((op) => op.type === 'money.payment_received')
+      .at(-1)!.entityId;
+    for (const ids of [[theirs], [theirs, entryIds[0]!]]) {
+      await expectRefused(naming(ids), 'VALIDATION_FAILED', 'sales.refusal.downPaymentNotTheirs');
+    }
+    await h.money(
+      'receivePayments',
+      { document: depositDocument(s.customerId), payments: cash(40_000) },
+      h.cashierId,
+    );
+    const own = (await h.ownOps())
+      .filter((op) => op.type === 'money.payment_received')
+      .at(-1)!.entityId;
+    await expectRefused(
+      naming([own, own]),
+      'VALIDATION_FAILED',
+      'sales.refusal.downPaymentNotTheirs',
+    );
+    await naming([own]);
+    await expectRefused(naming([own], ids()), 'ENTITY_NOT_FOUND', 'sales.refusal.quoteNotFound');
   });
 });

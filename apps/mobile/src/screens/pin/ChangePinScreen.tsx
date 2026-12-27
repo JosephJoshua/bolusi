@@ -70,7 +70,7 @@ export function ChangePinScreen({
   }, [phase, changePin]);
 
   const prompt = changePromptKey(phase);
-  const feedback = changeFeedbackKey(phase);
+  const feedback = changeFeedbackKey(phase, person?.roleKeys);
 
   return (
     <AppShell
@@ -98,7 +98,6 @@ export function ChangePinScreen({
           tone="success"
           icon="success"
           title={t('auth.pin.change.done')}
-          message={t('auth.pin.change.doneBody')}
           testID="change-pin-done"
         />
       ) : (

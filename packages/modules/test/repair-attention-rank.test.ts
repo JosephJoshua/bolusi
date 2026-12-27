@@ -4,9 +4,13 @@
  */
 import { beforeAll, describe, expect, test } from 'vitest';
 
+import { DEFAULT_SYNONYMS } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import { storeTime } from '@bolusi/schemas';
 
+import { registerPayCatalog } from '../src/pay/i18n.js';
+import enPayCatalog from '../src/pay/i18n/en.json' with { type: 'json' };
+import idPayCatalog from '../src/pay/i18n/id.json' with { type: 'json' };
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import {
@@ -17,14 +21,17 @@ import {
   type AttentionSection,
 } from '../src/repair/attention.js';
 import {
+  RANKED_SEARCH,
   attentionLists,
   rankedAttention,
   rankedKinds,
+  rankedRowId,
   type AttentionListRow,
   type RankedRow,
 } from '../src/repair/attention-rank.js';
 import { DEMO_NOW, demoRepairRuntime } from '../src/repair/demo.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
+import { everyRow, tableView, viewRows } from '../src/screen-kit/table-view.js';
 
 function group(
   section: AttentionSection,
@@ -98,10 +105,24 @@ describe('one ranked list', () => {
   });
 });
 
+test('one servisan waiting for several things has a row of its own for each', () => {
+  const flagged = (section: AttentionSection, conflictId: string): RankedRow =>
+    ({ section, id: 't-1', flagged: { conflictId } }) as unknown as RankedRow;
+  const rows = [
+    ...group('requests', [['t-1', null, 1]]).items,
+    ...group('wrongGrades', [['t-1', null, 1]]).items,
+    flagged('cash', 'c-1'),
+    flagged('cash', 'c-2'),
+    list('missing'),
+  ];
+  expect(new Set(rows.map(rankedRowId)).size).toBe(rows.length);
+});
+
 describe('a store’s own records', () => {
   beforeAll(() => {
     initI18n({ locale: 'id' });
     registerRepairCatalog({ id: idCatalog, en: enCatalog });
+    registerPayCatalog({ id: idPayCatalog, en: enPayCatalog });
   });
 
   test('the busy demo store is read in the first minutes of a day, to the millisecond', async () => {
@@ -113,6 +134,17 @@ describe('a store’s own records', () => {
       );
       expect(attentionGroups(attention, now).map((one) => one.section)).toContain('requests');
     }
+  });
+
+  test('whoever forgot to clock out is named once on their ask', async () => {
+    const attention = await readAttention(
+      demoRepairRuntime('owner', { busyAttention: true }),
+      DEMO_NOW,
+    );
+    const asked = attentionGroups(attention, DEMO_NOW)
+      .find((one) => one.section === 'requests')!
+      .items.find((one) => one.line.note === 'Lupa, langsung pulang')!.line;
+    expect(`${asked.on ?? ''} ${asked.meta}`.match(/Siti/g)).toHaveLength(1);
   });
 
   test('each is ranked once, and stock counted short carries what it cost', async () => {
@@ -130,5 +162,26 @@ describe('a store’s own records', () => {
     const short = rows.find((row) => row.section === 'stock');
     expect(short).toMatchObject({ stake: expect.any(Number) });
     expect(short?.line.on).toMatch(/^Dihitung 2 dari 3 · nilai Rp/);
+  });
+
+  test('searching an amount finds a record of that amount first', async () => {
+    const attention = await readAttention(demoRepairRuntime('owner'), DEMO_NOW);
+    const rows = rankedAttention(attentionGroups(attention, DEMO_NOW), []).flatMap(
+      (band) => band.rows,
+    );
+    const amounts = [...new Set(rows.map((row) => row.line.value))].filter(
+      (value) => value !== null && /^Rp\s[1-9][\d.]+$/.test(value),
+    );
+    expect(amounts.length).toBeGreaterThan(3);
+    for (const amount of amounts) {
+      const text = amount!.replace(/^Rp\s/, '');
+      const [first] = viewRows(
+        rows,
+        everyRow(tableView({}, { text })),
+        RANKED_SEARCH,
+        DEFAULT_SYNONYMS,
+      ).rows;
+      expect(JSON.stringify(first?.line)).toContain(amount);
+    }
   });
 });

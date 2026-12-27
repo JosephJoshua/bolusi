@@ -2,6 +2,8 @@
 //
 // Op types are past tense and permission ids present tense, as in every other module.
 
+import { zUnrepairableReason } from '@bolusi/schemas';
+
 export const REPAIR_MODULE_ID = 'repair' as const;
 
 export const REPAIR_CUSTOMER_ENTITY = 'repair_customer' as const;
@@ -95,7 +97,7 @@ export const REPAIR_OP = {
   markedRepaired: 'repair.marked_repaired',
   ticketCancelled: 'repair.ticket_cancelled',
   /**
-   * Tidak dapat diperbaiki: its technician gives a phone back unrepaired, with why and a photo. It
+   * Tidak bisa diperbaiki: its technician gives a phone back unrepaired, with why and a photo. It
    * ends the servisan as a cancel does, at the store's own fee for it, and an owner checks each one.
    */
   unrepairableMarked: 'repair.unrepairable_marked',
@@ -140,6 +142,8 @@ export const REPAIR_OP = {
   storeJobTaken: 'repair.store_job_taken',
   /** The other store gave it back, with what its servisan came to. */
   storeJobReturned: 'repair.store_job_returned',
+  /** Its handover was taken back, or it lost the phone: written by the server, never by a device. */
+  storeJobWithdrawn: 'repair.store_job_withdrawn',
   /** The first store has it again, or closed its servisan: nothing is expected of the other. */
   storeJobClosed: 'repair.store_job_closed',
   /** The counter corrects what intake wrote down about the phone or the customer. */
@@ -491,7 +495,7 @@ export const CANCEL_KINDS: readonly string[] = [
 ];
 
 /** Why a phone cannot be repaired. A customer who only changes their mind is a cancel instead. */
-export const UNREPAIRABLE_REASONS = ['board', 'water', 'noPart', 'accountLocked', 'other'] as const;
+export const UNREPAIRABLE_REASONS = zUnrepairableReason.options;
 export type UnrepairableReason = (typeof UNREPAIRABLE_REASONS)[number];
 
 /** Conflict keys: two devices changing a ticket's outcome or location without seeing each other. */
@@ -519,6 +523,8 @@ export const REPAIR_CONFLICT_KEY = {
   claimPartMissing: 'repair_ticket.claim_part_missing',
   /** Not two devices: a part taken offline for a servisan another device had cancelled meanwhile. */
   partAfterCancel: 'repair_ticket.part_after_cancel',
+  /** Another store's phone taken in offline after that store recorded it back or lost: its refusal's key. */
+  storeJobTakenBack: 'repair.refusal.storeJobTakenBack',
   /** Not two devices: the server's look at the handover photo saw another phone than intake's. */
   handoverOtherPhone: 'repair_ticket.handover_other_phone',
   /** Not two devices: the handover photo shows damage the intake photo does not. */

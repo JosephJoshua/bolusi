@@ -19,6 +19,9 @@ export const REPAIR_STATUS_STEPS = [
 export const zRepairStatusStep = z.enum(REPAIR_STATUS_STEPS);
 export type RepairStatusStep = z.infer<typeof zRepairStatusStep>;
 
+/** Why a technician could not repair a phone; what they wrote beside `other` stays in the store. */
+export const zUnrepairableReason = z.enum(['board', 'water', 'noPart', 'accountLocked', 'other']);
+
 const zMs = z.number().int().nonnegative();
 const zIdr = z.number().int();
 
@@ -38,6 +41,14 @@ export const zPublicRepairStatus = z
     status: zRepairStatusStep,
     /** Each change of step, oldest first; a reopened repair shows its steps again. */
     steps: z.array(z.object({ step: zRepairStatusStep, at: zMs }).strict()),
+    /** Why it could not be repaired; null or absent for any other end. */
+    unrepairableReason: zUnrepairableReason.nullable().optional(),
+    /** It is a warranty claim on an earlier servisan. */
+    warrantyClaim: z.boolean().optional(),
+    /** The customer should contact the store before coming for the phone; the store says why. */
+    contactFirst: z.boolean().optional(),
+    /** The status page of the warranty claim that has the phone in the store now; null for none. */
+    claimCode: z.string().nullable().optional(),
     estimatedReadyAt: zMs.nullable(),
     money: z
       .object({

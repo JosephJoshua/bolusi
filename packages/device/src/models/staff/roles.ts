@@ -5,17 +5,19 @@
  * the server checks again.
  */
 import type { StaffDirectory, StaffRole } from '@bolusi/core';
-import { t, translateRoleKey, type TranslationKey } from '@bolusi/i18n';
+import { t, translateRoleKey } from '@bolusi/i18n';
 import {
   abilitiesOf,
   LIMITED_ABILITIES,
-  permissionsFor,
+  OFFERED_ABILITY_GROUPS,
   RISKY_ABILITIES,
-  ROLE_ABILITY_GROUPS,
   toggleAbility,
-  type RoleAbilityGroup,
+  type RoleAbilityId,
+  type RoleGroupId,
 } from '@bolusi/modules/roles';
 import { ROLE_NAME_MAX } from '@bolusi/schemas';
+
+import type { RoleChange } from '../../bootstrap/staff.js';
 
 import { ROLE_HINT_KEY } from './model.js';
 
@@ -32,22 +34,22 @@ export function roleHint(role: Pick<StaffRole, 'key' | 'custom' | 'permissionIds
     return t(ROLE_HINT_KEY[role.key as keyof typeof ROLE_HINT_KEY]);
   }
   const on = abilitiesOf(role.permissionIds);
-  const areas = (ROLE_ABILITY_GROUPS as readonly RoleAbilityGroup[])
-    .filter((group) => group.abilities.some((ability) => on.has(ability.id)))
-    .map((group) => groupTitle(group.id));
+  const areas = OFFERED_ABILITY_GROUPS.filter((group) =>
+    group.abilities.some((ability) => on.has(ability.id)),
+  ).map((group) => groupTitle(group.id));
   return areas.length === 0 ? t('auth.roles.nothing') : areas.join(' · ');
 }
 
-export function groupTitle(groupId: string): string {
-  return t(`auth.roles.group.${groupId}` as TranslationKey);
+export function groupTitle(groupId: RoleGroupId): string {
+  return t(`auth.roles.group.${groupId}`);
 }
 
-export function abilityLabel(abilityId: string): string {
-  return t(`auth.roles.ability.${abilityId}` as TranslationKey);
+export function abilityLabel(abilityId: RoleAbilityId): string {
+  return t(`auth.roles.ability.${abilityId}`);
 }
 
-export function abilityHint(abilityId: string): string {
-  return t(`auth.roles.ability.${abilityId}Hint` as TranslationKey);
+export function abilityHint(abilityId: RoleAbilityId): string {
+  return t(`auth.roles.ability.${abilityId}Hint`);
 }
 
 /** The warning chip beside a switch that hands out a risky power ("Berisiko"), else none. */
@@ -110,17 +112,24 @@ export function roleDraftOf(role: StaffRole): RoleDraft {
   };
 }
 
-/** The change a draft makes to its role, or null when it makes none. */
-export function roleChangeOf(
-  role: StaffRole,
-  draft: RoleDraft,
-): { name?: string; permissionIds?: readonly string[]; limited?: boolean } | null {
-  const change: { name?: string; permissionIds?: readonly string[]; limited?: boolean } = {};
+/**
+ * The change a draft makes to its role, or null when it makes none: only what was changed, so what
+ * another owner saved meanwhile stays.
+ */
+export function roleChangeOf(role: StaffRole, draft: RoleDraft): RoleChange | null {
+  const change: {
+    name?: string;
+    switchOn?: readonly string[];
+    switchOff?: readonly string[];
+    limited?: boolean;
+  } = {};
   const name = draft.name.trim();
   if (role.custom && name !== role.key) change.name = name;
-  const permissionIds = permissionsFor(draft.on);
-  const current = permissionsFor(abilitiesOf(role.permissionIds));
-  if (permissionIds.join() !== current.join()) change.permissionIds = permissionIds;
+  const held = abilitiesOf(role.permissionIds);
+  const switchOn = [...draft.on].filter((id) => !held.has(id));
+  const switchOff = [...held].filter((id) => !draft.on.has(id));
+  if (switchOn.length > 0) change.switchOn = switchOn;
+  if (switchOff.length > 0) change.switchOff = switchOff;
   if (draft.limited !== (role.limits !== null)) change.limited = draft.limited;
   return Object.keys(change).length === 0 ? null : change;
 }

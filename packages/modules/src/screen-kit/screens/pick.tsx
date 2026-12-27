@@ -147,6 +147,8 @@ export function PickStep({
     <FlowScreen
       chrome={chrome}
       title={title}
+      dirty={false}
+      over
       onBack={onCancel}
       busy={false}
       errorCode={null}

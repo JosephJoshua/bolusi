@@ -80,6 +80,19 @@ export async function renameDevice(
 }
 
 /**
+ * Keep the name the server has for this device, read from its device list: a rename whose reply was
+ * lost took there. Resolves true when the local name changed.
+ */
+export async function keepServerDeviceName(
+  app: Bootstrapped,
+  name: string | null,
+): Promise<boolean> {
+  if (name === null || (await readMeta(app.db.db, DEVICE_NAME_META_KEY)) === name) return false;
+  await writeMeta(app.db.db, DEVICE_NAME_META_KEY, name);
+  return true;
+}
+
+/**
  * Read the Settings device-info block from persisted state.
  *
  * An UNENROLLED device (`deviceId` null in meta_kv) returns the empty block: there is no

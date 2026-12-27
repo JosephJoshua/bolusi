@@ -34,7 +34,6 @@ export function StartWithWindows({
     <Card className="w-full text-left" testId="desktop.startup">
       <Switch
         label={t('auth.pc.startup.label')}
-        caption={t('auth.pc.startup.caption')}
         checked={open}
         onChange={(next) => {
           setOpen(next);

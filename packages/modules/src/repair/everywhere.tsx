@@ -12,6 +12,8 @@ import type { RepairRuntime } from './runtime.js';
 
 /** A customer hit: opened on their Pelanggan page. */
 export const CUSTOMER_RECORD_KIND = 'repair.customer' as const;
+/** A booking, opened on Janji. */
+export const BOOKING_RECORD_KIND = 'repair.booking' as const;
 
 function ticketHit(row: TicketSummaryRow): SearchHit {
   const facts = [
@@ -77,15 +79,14 @@ export function customerSearchSources(runtime: RepairRuntime): readonly SearchSo
   ];
 }
 
-export function repairSearchSources(
-  runtime: RepairRuntime,
-  { customers }: { readonly customers: boolean },
-): readonly SearchSource[] {
-  const tickets: SearchSource = {
-    key: 'repair.tickets',
-    title: tn('repair.everywhere.tickets'),
-    find: async (text) =>
-      (await runtime.query('searchTickets', { text, limit: 5 })).rows.map(ticketHit),
-  };
-  return customers ? [tickets, ...customerSearchSources(runtime)] : [tickets];
+/** The store's servisan by number, customer, phone or IMEI. */
+export function repairSearchSources(runtime: RepairRuntime): readonly SearchSource[] {
+  return [
+    {
+      key: 'repair.tickets',
+      title: tn('repair.everywhere.tickets'),
+      find: async (text) =>
+        (await runtime.query('searchTickets', { text, limit: 5 })).rows.map(ticketHit),
+    },
+  ];
 }

@@ -37,10 +37,12 @@ import {
   MediaDrainLoop,
   recoverInterruptedUploads,
   findMediaItem,
+  markReadingAsked,
   type ClockPort,
   type CryptoPort,
   type MediaDrainTrigger,
   type MediaFilePort,
+  type ScratchFilePort,
   type MediaSurfacePort,
   type MediaSurfacing,
   type StorageBand,
@@ -79,11 +81,16 @@ import {
 } from './import.js';
 import { attachMediaToOperation } from './queue.js';
 import {
+  CHAT_VIDEO_MAX_SECONDS,
+  chatVideoTrouble,
   isAudioMime,
   isDocumentMime,
   MEDIA_EXTENSION,
+  type ChatVideo,
+  type ChatVideoTrouble,
   type DocumentRef,
   type MediaRef,
+  type VideoMime,
   type VoiceRef,
 } from '@bolusi/schemas';
 import {
@@ -97,6 +104,7 @@ import { type PadSize, type SignatureStroke } from './signature-png.js';
 import { createMediaTriggers, type MediaTriggers } from './triggers.js';
 import type { AppStatePort, NetInfoPort } from '../bootstrap/triggers.js';
 import type { MediaClientTransport } from './transport.js';
+import { clipLengthMs } from './video-length.js';
 
 /** Cap on the retained surfacing buffer — a device running for a week must not grow it unbounded. */
 const SURFACE_BUFFER_MAX = 100;
@@ -105,6 +113,8 @@ export interface MediaClientDeps {
   readonly db: ClientDb;
   readonly transport: MediaClientTransport;
   readonly files: MediaFilePort;
+  /** The plain copies of what was picked or recorded, before they are kept. */
+  readonly scratch: ScratchFilePort;
   readonly compressor: ImageCompressorPort;
   readonly crypto: CryptoPort;
   readonly clock: ClockPort;
@@ -169,8 +179,14 @@ export type KeptVoice = Pick<VoiceRef, 'mediaId' | 'sha256' | 'mime' | 'sizeByte
 /** A document kept on this device: what a chat message says of it, beside its name. */
 export type KeptDocument = Pick<DocumentRef, 'mediaId' | 'sha256' | 'mime' | 'sizeBytes'>;
 
-/** Why a chosen document was not kept: it is too big to send, or it could not be stored. */
-export type DocumentKeeping = KeptDocument | 'tooLarge' | 'notKept';
+/** A clip already on the device, kept for sending, or why it is not. */
+export type VideoKeeping =
+  | Pick<ChatVideo, 'mediaId' | 'sha256' | 'mime' | 'sizeBytes' | 'durationMs'>
+  | ChatVideoTrouble
+  | 'videoNotKept';
+
+/** A document kept, or why not: too big to send, not what its name says, or it could not be stored. */
+export type DocumentKeeping = KeptDocument | 'tooLarge' | 'notKept' | 'notWhole';
 
 export interface MediaClient {
   start(): Promise<MediaStartReport>;
@@ -209,6 +225,14 @@ export interface MediaClient {
    * message to name.
    */
   keepPickedDocument(identity: CaptureIdentity, picked: PickedDocument): Promise<DocumentKeeping>;
+  /**
+   * Keeps a clip the person already had, from a copy in the cache, which is gone afterwards. Its
+   * length is read from the file where whoever handed it over does not say.
+   */
+  keepSavedVideo(
+    identity: CaptureIdentity,
+    clip: { readonly uri: string; readonly mime: VideoMime; readonly durationMs: number | null },
+  ): Promise<VideoKeeping>;
   /** The same for a document handed over as bytes (base64), as the PC's window does. */
   keepDocument(identity: CaptureIdentity, file: VoiceClipBytes): Promise<DocumentKeeping>;
   /** 04 §5.1 step 5 — the command runtime's attach. Task 25 drives it from a real command. */
@@ -227,6 +251,11 @@ export interface MediaClient {
   hasLocal(mediaId: string): Promise<boolean>;
   /** 06 §5.2 (b): an append attached captures to its op, so they are drainable now. */
   notifyAttached(): void;
+  /**
+   * A form is about to have the server read this capture: it goes up now, ahead of the queue, even
+   * though no change names it yet. The readings in `bootstrap/ai-transport.ts` call it.
+   */
+  sendForReading(mediaId: string): Promise<void>;
   /** 06 §5.2 (e). */
   requestManual(): void;
   /** 06 §7. Exposed so a caller can force one; the client already runs it at start and after drains. */
@@ -428,9 +457,44 @@ class MediaClientImpl implements MediaClient {
     const outcome = await importDocument(this.importDeps(identity), picked).catch(() => null);
     if (outcome === null) return 'notKept';
     if (outcome.kind === 'refused_too_large') return 'tooLarge';
+    if (outcome.kind === 'refused_content') return 'notWhole';
     if (outcome.kind !== 'imported') return 'notKept';
     const { mediaId, sha256, mime, sizeBytes } = outcome.ref;
     return { mediaId, sha256, mime, sizeBytes };
+  }
+
+  async keepSavedVideo(
+    identity: CaptureIdentity,
+    clip: { readonly uri: string; readonly mime: VideoMime; readonly durationMs: number | null },
+  ): Promise<VideoKeeping> {
+    const { files, scratch } = this.deps;
+    const drop = (): Promise<void> => files.deleteFile(clip.uri).catch(() => undefined);
+    try {
+      const sizeBytes = await scratch.size(clip.uri);
+      const durationMs =
+        clip.durationMs ??
+        (await clipLengthMs((from, length) => scratch.read(clip.uri, from, length), sizeBytes));
+      const trouble = chatVideoTrouble({ mime: clip.mime, sizeBytes, durationMs });
+      if (trouble !== null || durationMs === null) {
+        await drop();
+        return trouble ?? 'notVideo';
+      }
+      const outcome = await importVideo(this.importDeps(identity), clip);
+      if (outcome.kind === 'refused_too_large') return 'videoTooLarge';
+      if (outcome.kind !== 'imported') return 'videoNotKept';
+      const { mediaId, sha256 } = outcome.ref;
+      const most = CHAT_VIDEO_MAX_SECONDS * 1000;
+      return {
+        mediaId,
+        sha256,
+        mime: clip.mime,
+        sizeBytes: outcome.ref.sizeBytes,
+        durationMs: Math.min(Math.max(1, Math.round(durationMs)), most),
+      };
+    } catch {
+      await drop();
+      return 'videoNotKept';
+    }
   }
 
   keepDocument(identity: CaptureIdentity, file: VoiceClipBytes): Promise<DocumentKeeping> {
@@ -450,6 +514,7 @@ class MediaClientImpl implements MediaClient {
       transaction: <T>(fn: () => Promise<T>) => this.deps.db.transaction(() => fn()),
       identity,
       files: this.deps.files,
+      scratch: this.deps.scratch,
       moveToDocuments: this.deps.moveToDocuments,
       location: this.deps.location,
       clock: this.deps.clock,
@@ -504,6 +569,13 @@ class MediaClientImpl implements MediaClient {
 
   notifyAttached(): void {
     this.triggers.notifyCapture();
+  }
+
+  async sendForReading(mediaId: string): Promise<void> {
+    const waiting = await this.deps.db.transaction(() =>
+      markReadingAsked(this.deps.db.db, mediaId, this.deps.clock.now()),
+    );
+    if (waiting && !this.stopped) this.request('reading');
   }
 
   requestManual(): void {

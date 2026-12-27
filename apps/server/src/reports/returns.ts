@@ -2,7 +2,9 @@
 // that came in over the days and why, beside the work done in the same days, by repair type, part,
 // supplier and technician. Every table and every list of records is counted from `readReturns`, so
 // a figure and the records behind it cannot differ.
-// - A claim counts by the day it came in, and under its earlier servisan's repair types.
+// - A claim counts by the day it came in, and under its earlier servisan's repair types. One given
+//   back as Tidak bisa diperbaiki counts too, with no reason: nobody was asked for one. A cancelled
+//   one does not: the customer took the phone back, or it was opened by mistake.
 // - Only a failed part or poor work counts against anyone ("blamed").
 // - Parts and suppliers need `inventory.read`, what a claim's parts cost needs `inventory.read_cost`,
 //   and technicians are an owner's to see.
@@ -14,15 +16,18 @@ import {
   CLAIM_REASONS,
   REPAIR_PERMISSION,
   claimReasonOf,
+  finishersOf,
   keptCustomerSql,
   recordedOption,
   sameModelAnySpelling,
   type ClaimReason,
 } from '@bolusi/modules/repair';
 import type { ReportColumn, ReportOpen, ReportTable, ReportTerm } from '@bolusi/schemas';
+import { sql } from 'kysely';
 
 import { costedMovements } from '../ai/profit.js';
 import { takenSuppliers } from '../stock/part-suppliers.js';
+import { readDeadPieces } from './dead-pieces.js';
 import { itemNames } from './stock.js';
 import {
   DAY_MS,
@@ -42,6 +47,9 @@ const UNSURE = 'unsure';
 /** A claim's row in "Alasan kembali": its reason, or why it has none. */
 const REASON_ROWS = [...CLAIM_REASONS, 'open', 'unsaid'] as const;
 type ReasonRow = (typeof REASON_ROWS)[number];
+
+/** Work on a claim is over: repaired, or given back unrepaired. */
+const ENDED: readonly string[] = ['repaired', 'cancelled'];
 
 interface Ticket {
   readonly id: string;
@@ -88,6 +96,9 @@ interface Returns {
   /** Pieces used in the days, by part and by supplier. */
   readonly used: ReadonlyMap<string, number>;
   readonly usedFrom: ReadonlyMap<string, number>;
+  /** Pieces bad before they served, by part and by supplier. */
+  readonly dead: ReadonlyMap<string, number>;
+  readonly deadFrom: ReadonlyMap<string, number>;
   /** What the claims' new parts cost, by reason; null once one has no buy price yet. */
   readonly costs: ReadonlyMap<ReasonRow, number | null>;
 }
@@ -121,7 +132,8 @@ const add = <K>(sums: Map<K, number>, key: K, by = 1) => {
   sums.set(key, (sums.get(key) ?? 0) + by);
 };
 
-function ticketsOf(db: TenantDb) {
+/** Servisan not cancelled; with `givenUp`, those closed as Tidak bisa diperbaiki too. */
+function ticketsOf(db: TenantDb, givenUp = false) {
   return db
     .selectFrom('repairTickets as t')
     .select([
@@ -132,6 +144,11 @@ function ticketsOf(db: TenantDb) {
       't.deviceBrand',
       't.deviceModel',
       't.deviceImei',
+      // Repaired by someone outside (Servis di luar), it is no technician of the store's own work.
+      // One that came back free was not repaired there.
+      sql<boolean>`EXISTS (
+        SELECT 1 FROM repair_outside_jobs j WHERE j.ticket_id = t.id AND (j.price IS NULL OR j.price > 0)
+      )`.as('doneOutside'),
       't.technicianId',
       't.claimOfTicketId',
       't.outcome',
@@ -139,10 +156,32 @@ function ticketsOf(db: TenantDb) {
       't.returnedAt',
       't.repairTypesJson',
     ])
-    .where('t.cancelledAt', 'is', null);
+    .where((eb) =>
+      eb.or([
+        eb('t.cancelledAt', 'is', null),
+        ...(givenUp ? [eb('t.unrepairableReason', 'is not', null)] : []),
+      ]),
+    );
 }
 
 type TicketRow = Awaited<ReturnType<ReturnType<typeof ticketsOf>['execute']>>[number];
+
+/**
+ * Servisan as read, each held to whoever first finished it (as commission counts it): taking over a
+ * phone already repaired takes neither the work nor its faults, and pressing Selesai on one repaired
+ * outside does not either.
+ */
+async function finishedTickets(db: TenantDb, rows: readonly TicketRow[]): Promise<Ticket[]> {
+  const finishers = await finishersOf(
+    db as never,
+    rows.map((row) => row.id),
+  );
+  return rows.map((row) => {
+    const ticket = ticketOf(row);
+    if (row.doneOutside) return ticket;
+    return { ...ticket, technicianId: finishers.get(ticket.id) ?? ticket.technicianId };
+  });
+}
 
 function ticketOf(row: TicketRow): Ticket {
   const types = new Map<string, string | null>();
@@ -158,7 +197,7 @@ function ticketOf(row: TicketRow): Ticket {
     brand: row.deviceBrand,
     model: row.deviceModel,
     imei: (row.deviceImei ?? '').trim(),
-    technicianId: row.technicianId,
+    technicianId: row.doneOutside ? null : row.technicianId,
     claimOf: row.claimOfTicketId,
     outcome: row.outcome,
     createdAt: Number(row.createdAt),
@@ -217,7 +256,7 @@ export async function readClaims(
 ): Promise<readonly ReturnedClaim[]> {
   if (stores.length === 0) return [];
   const claimed = (
-    await ticketsOf(db)
+    await ticketsOf(db, true)
       .where('t.claimOfTicketId', 'is not', null)
       .where('t.storeId', 'in', [...stores])
       .where('t.createdAt', '>=', String(period.fromMs))
@@ -227,15 +266,29 @@ export async function readClaims(
   if (claimed.length === 0) return [];
   const originalIds = [...new Set(claimed.map((claim) => claim.claimOf!))];
   const originals = new Map(
-    (await ticketsOf(db).where('t.id', 'in', originalIds).execute())
-      .map(ticketOf)
-      .map((ticket) => [ticket.id, ticket] as const),
+    (await finishedTickets(db, await ticketsOf(db).where('t.id', 'in', originalIds).execute())).map(
+      (ticket) => [ticket.id, ticket] as const,
+    ),
   );
   const reasons = await reasonsOf(db, claimed);
 
-  // The takes a failed part can be one of: its earlier servisan's, and the claims' on it before.
+  // Repairs another own store did for the first ("Servis di luar"): its servisan fitted the parts,
+  // and a claim sent on to it is a claim of its own there, which names the part itself.
+  const jobs = await db
+    .selectFrom('repairStoreJobs')
+    .select(['ticketId', 'takenTicketId'])
+    .where('ticketId', 'in', [...originalIds, ...claimed.map((claim) => claim.id)])
+    .where('takenTicketId', 'is not', null)
+    .execute();
+  const sentOn = new Set(jobs.map((job) => job.ticketId));
+
+  // The takes a failed part can be one of: its earlier servisan's, wherever it was done, and the
+  // claims' on it before.
   const chainOf = new Map<string, string>([
     ...originalIds.map((id) => [id, id] as const),
+    ...jobs.flatMap((job) =>
+      originals.has(job.ticketId ?? '') ? [[job.takenTicketId!, job.ticketId!] as const] : [],
+    ),
     ...(
       await db
         .selectFrom('repairTickets')
@@ -249,28 +302,47 @@ export async function readClaims(
       ? []
       : await db
           .selectFrom('inventoryMovements')
-          .select(['id', 'itemId', 'useId', 'at'])
+          .select(['id', 'itemId', 'useId', 'at', 'kind', 'qty'])
           .where('storeId', 'in', [...partStores])
-          .where('kind', '=', 'taken')
+          .where('kind', 'in', ['taken', 'put_back'])
           .where('useId', 'in', [...chainOf.keys()])
           .orderBy('at')
           .orderBy('id')
           .execute();
+  /**
+   * The part that failed: as named, or the one part another own store fitted, which the claim's own
+   * store cannot see to name.
+   */
+  const failedOn = (ticket: Ticket): string | null => {
+    const reason = reasons.get(ticket.id) ?? null;
+    if (!partStores.has(ticket.storeId) || reason?.reason !== 'part') return null;
+    if (reason.part !== null) return reason.part.itemId;
+    if (!sentOn.has(ticket.claimOf) || sentOn.has(ticket.id)) return null;
+    const on = new Map<string, number>();
+    for (const move of fitted) {
+      if (move.useId === ticket.id || chainOf.get(move.useId ?? '') !== ticket.claimOf) continue;
+      if (Number(move.at) <= ticket.createdAt) add(on, move.itemId, -Number(move.qty));
+    }
+    const [only, ...others] = [...on].filter(([, qty]) => qty > 0).map(([itemId]) => itemId);
+    return only !== undefined && others.length === 0 ? only : null;
+  };
+  const failures = new Map(claimed.map((ticket) => [ticket.id, failedOn(ticket)]));
   const suppliers = await takenSuppliers(db, [
-    ...new Set([...reasons.values()].flatMap((reason) => reason?.part?.itemId ?? [])),
+    ...new Set([...failures.values()].flatMap((itemId) => itemId ?? [])),
   ]);
   return claimed.flatMap((ticket): ReturnedClaim[] => {
     const original = originals.get(ticket.claimOf!);
     if (original === undefined) return [];
     const reason = reasons.get(ticket.id) ?? null;
-    const failed = partStores.has(ticket.storeId) ? (reason?.part ?? null) : null;
+    const failed = failures.get(ticket.id) ?? null;
     const piece =
       failed === null
         ? undefined
         : fitted
             .filter(
               (take) =>
-                take.itemId === failed.itemId &&
+                take.kind === 'taken' &&
+                take.itemId === failed &&
                 take.useId !== ticket.id &&
                 chainOf.get(take.useId ?? '') === original.id &&
                 Number(take.at) <= ticket.createdAt,
@@ -279,7 +351,7 @@ export async function readClaims(
     return [
       {
         ticket,
-        row: reason?.reason ?? (ticket.outcome === 'repaired' ? 'unsaid' : 'open'),
+        row: reason?.reason ?? (ENDED.includes(ticket.outcome) ? 'unsaid' : 'open'),
         blamed: reason !== null && (BLAMING_REASONS as readonly string[]).includes(reason.reason),
         types: original.types,
         technicianId: original.technicianId,
@@ -287,7 +359,7 @@ export async function readClaims(
           failed === null
             ? null
             : {
-                itemId: failed.itemId,
+                itemId: failed,
                 supplierId: piece === undefined ? null : (suppliers.get(piece.id) ?? null),
               },
       },
@@ -354,13 +426,14 @@ async function readReturns(
       .execute()
   ).map(ticketOf);
   // What was handed back in the days, and what a phone that came in them may have come back from.
-  const returned = (
+  const returned = await finishedTickets(
+    db,
     await ticketsOf(db)
       .where('t.storeId', 'in', stores)
       .where('t.returnedAt', '>=', String(period.fromMs - REPEAT_WITHIN_MS))
       .where('t.returnedAt', '<', before)
-      .execute()
-  ).map(ticketOf);
+      .execute(),
+  );
 
   const done = new Map<string, number>();
   const doneBy = new Map<string, number>();
@@ -410,12 +483,22 @@ async function readReturns(
   const claims = await readClaims(db, stores, partStores, period);
   for (const claim of claims) named(claim);
   const pieces = await readUsedPieces(db, partStores, period);
-  const suppliers = await takenSuppliers(db, [...new Set(pieces.map((piece) => piece.itemId))]);
+  const deadPieces = await readDeadPieces(db, partStores, period);
+  const suppliers = await takenSuppliers(db, [
+    ...new Set([...pieces, ...deadPieces].map((piece) => piece.itemId)),
+  ]);
   const used = new Map<string, number>();
   const usedFrom = new Map<string, number>();
   for (const piece of pieces) {
     add(used, piece.itemId, piece.qty);
     add(usedFrom, suppliers.get(piece.takeId) ?? UNSURE, piece.qty);
+  }
+  const dead = new Map<string, number>();
+  const deadFrom = new Map<string, number>();
+  for (const piece of deadPieces) {
+    add(dead, piece.itemId, piece.qty);
+    const from = piece.takeId === null ? null : suppliers.get(piece.takeId);
+    add(deadFrom, from ?? UNSURE, piece.qty);
   }
 
   // What the claims' new parts cost the store, whenever they were taken: pieces put back on the
@@ -442,7 +525,7 @@ async function readReturns(
       costs.set(row, sum === null || move.value === null ? null : sum - move.value);
     }
   }
-  return { claims, anew, done, doneBy, typeNames, used, usedFrom, costs };
+  return { claims, anew, done, doneBy, typeNames, used, usedFrom, dead, deadFrom, costs };
 }
 
 const count = (id: ReportColumn['id']): ReportColumn => ({ id, unit: 'count', compares: true });
@@ -614,6 +697,7 @@ export async function returnsReport(db: TenantDb, scope: ReportScope): Promise<R
       rowOf: (key: string) => { key: string; label: string; term?: ReportTerm },
       faults: readonly [ReadonlyMap<string, number>, ReadonlyMap<string, number>],
       pieces: readonly [ReadonlyMap<string, number>, ReadonlyMap<string, number>],
+      dead: readonly [ReadonlyMap<string, number>, ReadonlyMap<string, number>],
     ): ReportTable =>
       tableOf({
         id,
@@ -632,15 +716,23 @@ export async function returnsReport(db: TenantDb, scope: ReportScope): Promise<R
             now: rates(faults[0], pieces[0]),
             before: rates(faults[1], pieces[1]),
           },
+          { column: count('dead'), now: filled(keys, dead[0]), before: filled(keys, dead[1]) },
         ],
       });
-    // Only parts that came back: a part with no fault has nothing to look at.
-    const partKeys = [...counts.parts.keys()].sort(
-      most(counts.parts, rates(counts.parts, now.used)),
+    // Only parts that failed: a part with no fault has nothing to look at.
+    const partKeys = [...new Set([...counts.parts.keys(), ...now.dead.keys()])].sort(
+      (a, b) =>
+        (counts.parts.get(b) ?? 0) - (counts.parts.get(a) ?? 0) ||
+        (now.dead.get(b) ?? 0) - (now.dead.get(a) ?? 0) ||
+        most(counts.parts, rates(counts.parts, now.used))(a, b),
     );
     const items = await itemNames(db, partKeys);
-    const supplierKeys = [...new Set([...counts.suppliers.keys(), ...now.usedFrom.keys()])]
-      .filter((key) => (counts.suppliers.get(key) ?? 0) > 0 || (now.usedFrom.get(key) ?? 0) > 0)
+    const supplierKeys = [
+      ...new Set([...counts.suppliers.keys(), ...now.usedFrom.keys(), ...now.deadFrom.keys()]),
+    ]
+      .filter((key) =>
+        [counts.suppliers, now.usedFrom, now.deadFrom].some((sums) => (sums.get(key) ?? 0) > 0),
+      )
       .sort(
         (a, b) =>
           Number(a === UNSURE) - Number(b === UNSURE) ||
@@ -659,6 +751,7 @@ export async function returnsReport(db: TenantDb, scope: ReportScope): Promise<R
         (key) => ({ key, label: items.get(key) ?? '' }),
         [counts.parts, countsBefore.parts],
         [now.used, before.used],
+        [now.dead, before.dead],
       ),
       faultTable(
         'returnSuppliers',
@@ -670,6 +763,7 @@ export async function returnsReport(db: TenantDb, scope: ReportScope): Promise<R
             : { key, label: supplierNames.get(key) ?? '' },
         [counts.suppliers, countsBefore.suppliers],
         [now.usedFrom, before.usedFrom],
+        [now.deadFrom, before.deadFrom],
       ),
     );
   }

@@ -11,8 +11,12 @@ import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import {
   formatItemName,
+  formatNamesItem,
+  formatNamesProducts,
+  optionName,
   stockedField,
   valueKey,
+  withoutValue,
   type CategoryField,
   type FieldValues,
 } from './categories.js';
@@ -25,6 +29,7 @@ import type {
   ItemFitRow,
   ItemRow,
   OptionRow,
+  SameItemRow,
 } from './queries.js';
 import { useInventoryQuery, useInventoryRuntime } from './runtime.js';
 
@@ -57,6 +62,13 @@ function draftOf(part: ItemDetailRow | undefined, categoryId: string | null): It
 /** The values without one field's. */
 const withoutField = (values: FieldValues, fieldId: string | undefined): FieldValues =>
   Object.fromEntries(Object.entries(values).filter(([id]) => id !== fieldId));
+
+/** How many values of its category's stocked field are picked: options to add at once. */
+function pickedOptions(categories: readonly CategoryRow[], draft: ItemDraft): number {
+  const category = categories.find((one) => one.id === draft.categoryId);
+  const field = category === undefined ? null : stockedField(category);
+  return field === null ? 0 : (draft.values[field.id] ?? []).length;
+}
 
 /** A new option, as the form names it, with how many are on the shelf. */
 export interface OptionDraft {
@@ -102,6 +114,14 @@ export interface ItemForm {
   readonly builtName: string;
   readonly name: string;
   readonly nameMissing: boolean;
+  /** Adding options, and none is picked yet. */
+  readonly optionsMissing: boolean;
+  /** The category's format can name the item, so typing its name is a choice. */
+  readonly canAutoName: boolean;
+  /** An item of this name is on the list already: its stock would then stand in two places. */
+  readonly nameNote: string | null;
+  /** A save waits for a yes to a second item of that name: the next one goes on. */
+  readonly asksName: boolean;
   /**
    * The barcode is already another item's (not an option of the same product): a scan at Jual then
    * lists both instead of adding one. A note, not a refusal: some goods share a factory code.
@@ -133,6 +153,7 @@ export function useItemForm({
   optionOf = null,
   categoryId: startCategory = null,
   name: startName = '',
+  arriving = false,
 }: {
   /** The item being edited; absent to add one. */
   readonly part?: ItemDetailRow | undefined;
@@ -142,11 +163,13 @@ export function useItemForm({
   readonly categoryId?: string | null | undefined;
   /** For a new item: the name searched for and not found, typed in already (a scanned code fills the barcode). */
   readonly name?: string | undefined;
+  /** Added while it is being received: the delivery counts it in, so its stock is not asked too. */
+  readonly arriving?: boolean | undefined;
 }): ItemForm {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
   const adding = part === undefined;
-  const canCount = adding && runtime.hasPermission(INVENTORY_PERMISSION.count);
+  const canCount = adding && !arriving && runtime.hasPermission(INVENTORY_PERMISSION.count);
   const [draft, setDraft] = useState<ItemDraft>(() => {
     if (optionOf === null) {
       const start = draftOf(part, startCategory);
@@ -158,7 +181,15 @@ export function useItemForm({
     }
     const field = optionOf.category === null ? null : stockedField(optionOf.category);
     const values = withoutField(optionOf.values, field?.id);
-    return { ...draftOf(optionOf, null), values, name: '', code: '', barcode: '', nameAuto: true };
+    // A product whose options have typed names (an import's) goes on under its own name.
+    const own = field === null ? undefined : optionOf.values[field.id]?.[0];
+    return {
+      ...draftOf(optionOf, null),
+      values,
+      name: withoutValue(optionOf.name, own ?? ''),
+      code: '',
+      barcode: '',
+    };
   });
   // What the form was when it (re)started, so what "Tambah lagi" keeps is nothing to discard.
   const [base, setBase] = useState<ItemDraft>(draft);
@@ -212,9 +243,16 @@ export function useItemForm({
     `itemFormBarcode:${barcode}`,
   );
   const others = barcodeUsers.status === 'ready' ? barcodeUsers.data : [];
+  const sharedByOptions =
+    barcode.length >= MIN_CHECKED_BARCODE &&
+    optionOf === null &&
+    draft.categoryId !== null &&
+    pickedOptions(categoryList.status === 'ready' ? categoryList.data : [], draft) > 1;
   const barcodeNote =
     others.length === 0
-      ? null
+      ? sharedByOptions
+        ? ti('inventory.form.barcodeShared')
+        : null
       : others.length === 1
         ? ti('inventory.form.barcodeUsed', { name: others[0]!.name })
         : ti('inventory.form.barcodeUsedMany', {
@@ -229,6 +267,8 @@ export function useItemForm({
   const category = categories.find((c) => c.id === draft.categoryId) ?? null;
   const fields = category?.fields ?? [];
   const hasPhones = category === null || fields.some((field) => field.kind === 'phones');
+  const canAutoName = category !== null && formatNamesProducts(category);
+  const autoName = canAutoName && draft.nameAuto;
   const optionField = adding && category !== null ? stockedField(category) : null;
   const optionValues = optionField === null ? [] : (draft.values[optionField.id] ?? []);
   const options: OptionDraft[] =
@@ -236,11 +276,9 @@ export function useItemForm({
       ? []
       : optionValues.map((value) => ({
           value,
-          name: formatItemName(
-            category,
-            { ...draft.values, [optionField.id]: [value] },
-            draft.fits,
-          ),
+          name: autoName
+            ? formatItemName(category, { ...draft.values, [optionField.id]: [value] }, draft.fits)
+            : optionName(draft.name.trim(), value),
           stock: optionStock[value] ?? 0,
         }));
   const holders: readonly { readonly archived: boolean; readonly values: FieldValues }[] =
@@ -259,15 +297,48 @@ export function useItemForm({
           .flatMap((holder) => holder.values[optionField.id] ?? [])
           .map(valueKey),
   );
-  // Options are named by the format, each by its own value.
-  const autoName = category !== null && (draft.nameAuto || optionField !== null);
-  const builtName = category === null ? '' : formatItemName(category, draft.values, draft.fits);
+  // What the format says without the options' own value; nothing while no field it names is filled,
+  // or every such item would be called by its category alone.
+  const told = withoutField(draft.values, optionField?.id);
+  const builtName =
+    category !== null && formatNamesItem(category, told, draft.fits)
+      ? formatItemName(category, told, draft.fits)
+      : '';
   const name = autoName ? builtName : draft.name.trim();
-  const nameMissing = optionField === null ? name === '' : options.length === 0;
+  const nameMissing = name === '';
+  const optionsMissing = optionField !== null && options.length === 0;
+
+  const newNames = nameMissing ? [] : optionField === null ? [name] : options.map((o) => o.name);
+  const nameUsers = useInventoryQuery<readonly SameItemRow[]>(
+    async (rt) =>
+      newNames.length === 0
+        ? []
+        : (await rt.query('sameItems', { names: newNames, barcodes: [] })).rows,
+    `itemFormNames:${newNames.map(valueKey).join('\u0000')}`,
+  );
+  const sameName = (nameUsers.status === 'ready' ? nameUsers.data : []).find(
+    (row) => row.id !== part?.id && row.id !== addedRef.current?.itemId,
+  );
+
+  // Asked once for a name: the same one saved again is meant.
+  const nameKeys = newNames.map(valueKey).join('\u0000');
+  const [askedNames, setAskedNames] = useState<string | null>(null);
+  const keepsName = part !== undefined && valueKey(part.name) === valueKey(name);
+  const nameTaken = async (): Promise<boolean> => {
+    const users = await runtime
+      .query('sameItems', { names: newNames, barcodes: [] })
+      .then((page) => page.rows)
+      .catch(() => []);
+    return users.some((row) => row.id !== part?.id && row.id !== addedRef.current?.itemId);
+  };
 
   const save: ItemForm['save'] = async (another) => {
     setTried(true);
-    if (nameMissing) return undefined;
+    if (nameMissing || optionsMissing) return undefined;
+    if (!keepsName && askedNames !== nameKeys && (await nameTaken())) {
+      setAskedNames(nameKeys);
+      return undefined;
+    }
     const details = {
       name: autoName ? '' : draft.name,
       nameAuto: autoName,
@@ -299,6 +370,7 @@ export function useItemForm({
         setBase(next);
         setOptionStocks({});
         setTried(false);
+        setAskedNames(null);
       }
       return { itemId: added[0]!, name: names };
     }
@@ -335,6 +407,7 @@ export function useItemForm({
       setBase(next);
       setStock(0);
       setTried(false);
+      setAskedNames(null);
     }
     return { itemId: result.itemId, name };
   };
@@ -371,6 +444,11 @@ export function useItemForm({
     builtName,
     name,
     nameMissing,
+    optionsMissing,
+    canAutoName,
+    nameNote:
+      sameName === undefined ? null : ti('inventory.form.nameUsed', { name: sameName.name }),
+    asksName: askedNames === nameKeys && sameName !== undefined,
     barcodeNote,
     usedValues: (facet) => facets.filter((row) => row.facet === facet).map((row) => row.value),
     // Values of the old category's fields go; a typed name stays typed, also one typed before any

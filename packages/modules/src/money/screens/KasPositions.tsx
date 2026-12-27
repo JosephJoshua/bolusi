@@ -49,6 +49,7 @@ export function KasPositions({
     <FlowScreen
       chrome={chrome}
       title={tm('money.positions.title')}
+      dirty={false}
       onBack={onBack}
       busy={false}
       errorCode={null}
@@ -84,6 +85,7 @@ export function KasPositionsBody({
           status: 'ready' as const,
           data: {
             ...positionLines(query.data.rows),
+            banks: query.data.banks,
             deposits: query.data.deposits,
             uses: query.data.uses,
           },
@@ -101,7 +103,7 @@ export function KasPositionsBody({
 
   return (
     <QueryView query={lines} onBack={onBack} onRetry={() => setNonce((n) => n + 1)} testID={testID}>
-      {({ drawers, flows, deposits, uses }) =>
+      {({ drawers, banks, flows, deposits, uses }) =>
         flows.length === 0 ? (
           <EmptyState title={tm('money.positions.none')} testID={`${testID}.empty`} />
         ) : (
@@ -125,9 +127,32 @@ export function KasPositionsBody({
                 </Rows>
               </Section>
             )}
+            {banks.length === 0 ? null : (
+              <Section
+                first={first && drawers.length === 0}
+                title={tm('money.positions.banks')}
+                testID={`${testID}.banks`}
+              >
+                <Rows>
+                  {banks.map((bank) => (
+                    <AmountRow
+                      key={bank.ref}
+                      label={bank.name}
+                      value={bank.balance}
+                      testID={`${testID}.bank.${bank.ref}`}
+                    />
+                  ))}
+                </Rows>
+                <Text style={styles.depositsHint}>{tm('money.positions.banksHint')}</Text>
+              </Section>
+            )}
             {/* Customers' money inside the drawers and accounts: not the store's to spend. */}
             {deposits === null ? null : (
-              <Section title={tm('money.positions.deposits')} testID={`${testID}.deposits`}>
+              <Section
+                first={first && drawers.length === 0 && banks.length === 0}
+                title={tm('money.positions.deposits')}
+                testID={`${testID}.deposits`}
+              >
                 <Rows>
                   <AmountRow
                     label={depositsLabel(deposits)}
@@ -139,7 +164,7 @@ export function KasPositionsBody({
               </Section>
             )}
             <Section
-              first={first && drawers.length === 0 && deposits === null}
+              first={first && drawers.length === 0 && banks.length === 0 && deposits === null}
               title={tm('money.positions.period')}
               testID={`${testID}.flows`}
             >
@@ -166,7 +191,7 @@ export function KasPositionsBody({
                   </View>
                 ))}
               </Rows>
-              {flows.length > drawers.length ? (
+              {flows.length > drawers.length && banks.length === 0 ? (
                 <Text style={styles.hint}>{tm('money.positions.accountsHint')}</Text>
               ) : null}
             </Section>

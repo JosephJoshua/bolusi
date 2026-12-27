@@ -24,6 +24,7 @@
  *   - `rejected`       — the server refused these changes; they will never send (05 §8).
  *   - `quarantined`    — changes from another device failed verification and are being withheld.
  *   - `appUpdateNeeded` — another device runs a newer app; its changes wait here until this one updates.
+ *   - `clockWrong`     — this device's clock is off by enough that work is refused without a connection.
  *
  * Each is permanent-until-a-human-acts, and each means data is not where the user thinks it is.
  * Being offline means none of those things: the work is on the device, it is safe, and it will send
@@ -43,12 +44,14 @@ import {
   DEVICE_REVOKED_REASON,
   APP_UPDATE_REQUIRED_ERROR_CODE,
   DEVICE_UNRECOGNISED_REASON,
+  isDeviceClockAhead,
+  isDeviceClockBehind,
   stalenessLevel,
   type StalenessLevel,
   type SyncLoopState,
   type SyncState,
 } from '@bolusi/core';
-import { formatDate, formatRelative, t } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatRelative, t } from '@bolusi/i18n';
 import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
 import type { BannerCause } from '@bolusi/ui';
 
@@ -69,6 +72,25 @@ export interface RejectedOpRow {
   readonly rejectionReason: string | null;
   /** What the change was about, in the owning module's words ("Servisan K7Q-0042"); null if unknown. */
   readonly subject: string | null;
+  /** Refused ops redone with this one, so listed as it: what else a refused intake had saved. */
+  readonly with?: readonly string[];
+}
+
+/**
+ * A colleague's refused changes on this device: that there are some, not what they were. Their
+ * maker may be off or gone, and work that never reached the records must not go unnoticed. It is not
+ * a `SyncProblem`: the person reading it has nothing to redo.
+ */
+export interface ColleagueRefusals {
+  readonly userId: string;
+  /** Null when this device no longer knows them. */
+  readonly name: string | null;
+  readonly count: number;
+  /**
+   * What they were, for an owner of this store once their maker has left: nobody else can check them
+   * any more. Null for every other reader and maker.
+   */
+  readonly toCheck: readonly RejectedOpRow[] | null;
 }
 
 /**
@@ -115,7 +137,9 @@ export interface SyncStatusInput {
   readonly loopState: SyncLoopState;
   readonly pendingOperationCount: number;
   readonly pendingMediaCount: number;
+  /** The signed-in person's own. */
   readonly rejected: readonly RejectedOpRow[];
+  readonly colleagueRefusals: readonly ColleagueRefusals[];
   readonly quarantined: readonly QuarantinedOpRow[];
   readonly media: readonly MediaRow[];
   /** Connectivity (NetInfo). An INPUT, never a verdict — see the header. */
@@ -162,6 +186,15 @@ export function dataArriving(input: SyncStatusInput): boolean {
 }
 
 /**
+ * That first copy of the data is not getting through: the last sync failed and no progress has come
+ * since. Perlu dicek then says so instead of spinning.
+ */
+export function dataStalled(input: SyncStatusInput): boolean {
+  const moving = input.loopState === 'pulling' && input.firstSync !== null;
+  return dataArriving(input) && input.state.lastSyncError !== null && !moving;
+}
+
+/**
  * Whole percent, capped at 99: 100 would claim a finished sync the loop has not reported. A ready
  * copy fills the bar in two halves, the server's build then the download, so it never runs back.
  */
@@ -185,7 +218,8 @@ export type SyncProblem =
   | { readonly kind: 'pushHalted' }
   | { readonly kind: 'rejected'; readonly count: number }
   | { readonly kind: 'quarantined'; readonly count: number }
-  | { readonly kind: 'appUpdateNeeded' };
+  | { readonly kind: 'appUpdateNeeded' }
+  | { readonly kind: 'clockWrong' };
 
 /**
  * The problems, worst first. An empty array is the load-bearing case: it means "nothing is wrong",
@@ -212,7 +246,49 @@ export function syncProblems(input: SyncStatusInput): readonly SyncProblem[] {
   if (!input.state.syncDisabled && input.state.lastSyncError === APP_UPDATE_REQUIRED_ERROR_CODE) {
     problems.push({ kind: 'appUpdateNeeded' });
   }
+  if (clockOff(input) !== null) problems.push({ kind: 'clockWrong' });
   return problems;
+}
+
+/** Which way this device's clock is off, and about what time it is really. */
+export interface ClockOff {
+  readonly fast: boolean;
+  readonly rightNow: number;
+}
+
+/**
+ * This device's clock is off by enough that the command runtime refuses work once the server cannot
+ * be reached (core sync/clock-guard.ts); said while there is still internet, not first when a save
+ * fails. Null while the clock is right.
+ */
+export function clockOff(input: SyncStatusInput): ClockOff | null {
+  const { lastServerTime, lastServerTimeReceivedAt } = input.state;
+  if (lastServerTime === null) return null;
+  if (isDeviceClockBehind(input.state, input.now)) {
+    return { fast: false, rightNow: lastServerTime };
+  }
+  if (lastServerTimeReceivedAt === null || !isDeviceClockAhead(input.state, input.now)) return null;
+  return { fast: true, rightNow: input.now - (lastServerTimeReceivedAt - lastServerTime) };
+}
+
+/** What to do about a clock that is off, or null while it is right or is already the page's answer. */
+export function clockNotice(input: SyncStatusInput, device: 'phone' | 'computer'): string | null {
+  return onlyClockWrong(input) ? null : clockAdvice(input, device);
+}
+
+/** Whether the clock is off and nothing else needs anyone. */
+function onlyClockWrong(input: SyncStatusInput): boolean {
+  const [first, ...others] = syncProblems(input);
+  return first?.kind === 'clockWrong' && others.length === 0;
+}
+
+function clockAdvice(input: SyncStatusInput, device: 'phone' | 'computer'): string | null {
+  const off = clockOff(input);
+  if (off === null) return null;
+  const values = { time: formatDateTime(off.rightNow).replaceAll(' ', '\u00a0') };
+  if (device === 'phone')
+    return t(off.fast ? 'sync.clock.fastPhone' : 'sync.clock.slowPhone', values);
+  return t(off.fast ? 'sync.clock.fastComputer' : 'sync.clock.slowComputer', values);
 }
 
 /**
@@ -221,6 +297,11 @@ export function syncProblems(input: SyncStatusInput): readonly SyncProblem[] {
  */
 export function isOfflineButHealthy(input: SyncStatusInput): boolean {
   return input.isOffline && syncProblems(input).length === 0;
+}
+
+/** The last sync failed and the loop waits to try again: the line may look fine, yet nothing gets through. */
+function serverUnreached(input: SyncStatusInput): boolean {
+  return input.loopState === 'backoff';
 }
 
 /**
@@ -237,6 +318,7 @@ export type Reassurance =
   | { readonly kind: 'photosPending' }
   | { readonly kind: 'heldForOwner' }
   | { readonly kind: 'syncing' }
+  | { readonly kind: 'unreached' }
   | { readonly kind: 'attention'; readonly problems: readonly SyncProblem[] };
 
 export function reassurance(input: SyncStatusInput): Reassurance {
@@ -245,9 +327,12 @@ export function reassurance(input: SyncStatusInput): Reassurance {
   if (input.loopState === 'pushing' || input.loopState === 'pulling') {
     return { kind: 'syncing' };
   }
+  if (dataStalled(input)) return { kind: 'unreached' };
   if (input.pendingOperationCount > 0) {
     return { kind: 'savedHere', pendingOperationCount: input.pendingOperationCount };
   }
+  if (serverUnreached(input)) return { kind: 'unreached' };
+  if (dataArriving(input)) return { kind: 'syncing' };
   // Operations are all sent, but media drains on its OWN schedule (FR-1138, 06-media-pipeline §3):
   // the op loop never waits on media and vice versa, so "ops sent, photos still queued" is a
   // legitimate steady state — not a problem, and NOT "all sent". It is its own honest answer,
@@ -267,6 +352,7 @@ export const REASSURANCE_KEY = {
   photosPending: 'sync.status.photosPending',
   heldForOwner: 'sync.status.heldForOwner',
   syncing: 'sync.status.syncing',
+  unreached: 'sync.status.unreached',
   // NOT `sync.rejected.banner` (task 144 item 3): the banner already says "N rejected, tap to view",
   // so keying the tier-1 reassurance to it showed the SAME line twice, ~40px apart. This is the
   // data-safety answer ("the rejected changes are still saved here"), distinct from the count/tap prompt.
@@ -331,15 +417,22 @@ export function syncChipState(input: SyncStatusInput): SyncChipState {
   // that moment would claim something that cannot happen, so offline wins over syncing.
   if (input.isOffline) return 'offline';
   if (input.loopState === 'pushing' || input.loopState === 'pulling') return 'syncing';
+  // A new device that never got the store's data: that leads, not what it made itself meanwhile.
+  if (dataStalled(input)) return 'offline';
   if (input.pendingOperationCount > 0) return 'pending';
+  // Nothing waits here, but what other devices did does not arrive either, so not "all synced".
+  if (serverUnreached(input)) return 'offline';
+  // Nor before the store's data has come in once: its first sync is about to run.
+  if (dataArriving(input)) return 'syncing';
   return 'synced';
 }
 
 /**
- * The header-title state. It is the five chip states PLUS one the chip cannot carry: `photosPending`
- * — operations all sent, photos still on their own drain schedule (FR-1138). See `syncTitleState`.
+ * The header-title state. It is the five chip states PLUS those the chip cannot carry: `photosPending`
+ * — operations all sent, photos still on their own drain schedule (FR-1138); see `syncTitleState` —
+ * `heldForOwner`, and `unreached`, the chip's `offline` on a device that has a connection.
  */
-export type SyncTitleState = SyncChipState | 'photosPending' | 'heldForOwner';
+export type SyncTitleState = SyncChipState | 'photosPending' | 'heldForOwner' | 'unreached';
 
 /**
  * The state the HEADER TITLE names — the same verdict as the chip, except for the one distinction the
@@ -364,6 +457,7 @@ export type SyncTitleState = SyncChipState | 'photosPending' | 'heldForOwner';
  */
 export function syncTitleState(input: SyncStatusInput): SyncTitleState {
   const chip = syncChipState(input);
+  if (chip === 'offline' && !input.isOffline) return 'unreached';
   if (chip === 'synced' && input.pendingMediaCount > 0) return 'photosPending';
   // Synced, but held for the owner: the rest of the store does not see it yet, so not "all synced".
   if (chip === 'synced' && heldForOwner(input).length > 0) return 'heldForOwner';
@@ -397,8 +491,22 @@ export const SYNC_TITLE_KEY = {
   heldForOwner: 'sync.status.titleHeldForOwner',
   syncing: 'sync.status.titleSyncing',
   offline: 'sync.status.titleOffline',
+  unreached: 'sync.status.titleUnreached',
   attention: 'sync.status.titleAttention',
 } as const satisfies Record<SyncTitleState, string>;
+
+/**
+ * The page's title: a clock that is off is named when it is all there is to put right, and "all
+ * synced" speaks only of the reader's own work above a colleague's that was refused.
+ */
+export function syncTitleKey(input: SyncStatusInput) {
+  const state = syncTitleState(input);
+  if (state === 'synced' && input.colleagueRefusals.length > 0)
+    return 'sync.status.titleYoursSynced';
+  return state === 'attention' && onlyClockWrong(input)
+    ? 'sync.clock.title'
+    : SYNC_TITLE_KEY[state];
+}
 
 /**
  * §8.4 item 3: manual sync is disabled, WITH an explanation, when the loop cannot run at all.
@@ -456,12 +564,16 @@ export function syncLead(input: SyncStatusInput, canMarkHandled: boolean): SyncL
 
 /**
  * The last "Sinkronkan sekarang" failure to show, or null: hidden while a new attempt runs, so the line
- * never says the connection failed beside "Sedang mengirim".
+ * never says the connection failed beside "Sedang mengirim", and hidden where the page says it already:
+ * the title for a connection that fails, the update notice for a newer app.
  */
 export function manualSyncErrorShown(input: SyncStatusInput): string | null {
   const sending =
     input.manualSyncBusy || input.loopState === 'pushing' || input.loopState === 'pulling';
-  return sending ? null : input.manualSyncError;
+  if (sending || input.manualSyncError === APP_UPDATE_REQUIRED_ERROR_CODE) return null;
+  const title = syncTitleState(input);
+  const saidByTitle = title === 'offline' || title === 'unreached';
+  return input.manualSyncError === 'NETWORK' && saidByTitle ? null : input.manualSyncError;
 }
 
 /** §8.4 item 4: the rejected section renders only when non-empty. */
@@ -562,7 +674,12 @@ export function reassuranceMessage(input: SyncStatusInput, device: 'phone' | 'co
       return t(REASSURANCE_KEY[answer.kind]);
     case 'syncing':
       return t(REASSURANCE_KEY[answer.kind]);
+    case 'unreached':
+      return t(REASSURANCE_KEY[answer.kind]);
     case 'attention':
+      if (onlyClockWrong(input)) {
+        return clockAdvice(input, device) ?? t(REASSURANCE_KEY[answer.kind]);
+      }
       // The count lives on the banner + the section header, not the reassurance (task 144 item 3).
       return t(REASSURANCE_KEY[answer.kind]);
   }
@@ -579,4 +696,14 @@ export function refusedOps(input: Pick<SyncStatusInput, 'rejected'>): readonly R
 /** The person's changes the server holds for the owner (their role or rights changed meanwhile). */
 export function heldForOwner(input: Pick<SyncStatusInput, 'rejected'>): readonly RejectedOpRow[] {
   return input.rejected.filter((row) => row.rejectionReason === HELD_FOR_OWNER_REASON);
+}
+
+/** Every refused op the rows on screen stand for, to mark checked together: never one not yet seen. */
+export function refusedOpIds(shown: readonly RejectedOpRow[]): readonly string[] {
+  return shown.flatMap((row) => [row.opId, ...(row.with ?? [])]);
+}
+
+/** "Rina: 4 catatan ditolak", for whoever else is signed in on the device. */
+export function colleagueRefusalLine({ name, count }: ColleagueRefusals): string {
+  return t('sync.colleague.refused', { name: name ?? t('sync.colleague.unknown'), count });
 }

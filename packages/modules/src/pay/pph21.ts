@@ -108,6 +108,8 @@ export const NO_TAX_YEAR: TaxYearSoFar = { months: 0, gross: 0, pension: 0, with
 
 /** The year's tax as the A1 slip reports it. */
 export interface TaxYear {
+  /** The months recorded in Bolusi that it counts. */
+  readonly months: number;
   readonly gross: number;
   /** Biaya jabatan: 5% of gross, at most Rp 500.000 a month counted. */
   readonly jabatan: number;
@@ -126,6 +128,7 @@ export function taxYear(status: PtkpStatus, sofar: TaxYearSoFar): TaxYear {
   const net = sofar.gross - jabatan - sofar.pension;
   const taxable = Math.max(0, Math.floor((net - ptkp) / 1_000) * 1_000);
   return {
+    months: sofar.months,
     gross: sofar.gross,
     jabatan,
     pension: sofar.pension,

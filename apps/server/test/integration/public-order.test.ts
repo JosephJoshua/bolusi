@@ -574,6 +574,25 @@ test('the link of a record joined into another stops until the two are separated
   });
   expect(order.status).toBe(404);
 
+  // The kept record's own link shows the penawaran written under the joined one, and answers it.
+  const nonce = '0123456789abcdef'.repeat(2);
+  const theirs = orderCodeFor(
+    { tenantId: shop.world.tenantId, storeId: shop.world.storeId, customerId: kept },
+    nonce,
+    (data) => serverCryptoPort.sha256(data),
+  );
+  await push(shop, [
+    {
+      type: 'sales.order_link_set',
+      entityType: 'sales_order_link',
+      entityId: kept,
+      payload: { nonce, code: theirs },
+    },
+  ]);
+  const page = zPublicOrderPage.parse(await (await server.request(`${BASE}/${theirs}`)).json());
+  expect(page.quotes.map((quote) => quote.id)).toEqual([shop.quote]);
+  expect((await post(server, `${theirs}/quotes/${shop.quote}/agree`)).status).toBe(200);
+
   await push(shop, [{ ...about, type: 'repair.customer_separated', payload: {} }]);
   expect((await server.request(`${BASE}/${shop.code}`)).status).toBe(200);
 });

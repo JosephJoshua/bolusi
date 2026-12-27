@@ -103,7 +103,10 @@ import { refundSplit } from '../money/rules.js';
 import { readyToCollect } from './machine.js';
 import { zClaimReason } from './claim-reason.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
+import { downPaymentFix, downPaymentFixRefusal } from './down-payment-fix.js';
 import { REPAIR_REFUSALS, checkDownPayment, requireProposal, requireStep } from './rules.js';
+import { openTrip } from './outside-jobs.js';
+import { takenBackPrice } from './store-jobs.js';
 import { STATUS_NONCE_BYTES, statusCodeFor, statusNonceFrom } from './status-link.js';
 import { formatTicketNumber } from './ticket-number.js';
 import { imeiInvalid, normalizeImei, recordedAs } from './contact.js';
@@ -171,10 +174,15 @@ function storeJobOp(ctx: CommandContext, jobId: string, type: string, payload: o
 }
 
 /** Tells the store that had the phone that it is no longer expected to repair it, when one had it. */
-function closesStoreJob(ctx: CommandContext, { storeJob }: TicketDetailRow): OpDraft[] {
-  return storeJob === null
-    ? []
-    : [storeJobOp(ctx, storeJob.id, REPAIR_OP.storeJobClosed, { toStoreId: storeJob.toStoreId })];
+function closesStoreJob(
+  ctx: CommandContext,
+  { storeJob, strayStoreJob }: TicketDetailRow,
+): OpDraft[] {
+  return [storeJob, strayStoreJob].flatMap((job) =>
+    job === null
+      ? []
+      : [storeJobOp(ctx, job.id, REPAIR_OP.storeJobClosed, { toStoreId: job.toStoreId })],
+  );
 }
 
 /** A servisan as the money ledger names it. */
@@ -225,6 +233,19 @@ export const correctCustomerDetailsInput = z
   .object({ customerId: z.string().min(1), name: zRequiredText(200), phone: zPhone })
   .strict();
 
+interface CustomerSaid {
+  readonly name: string;
+  readonly phone: string | null;
+}
+
+/** Of a customer's name and number, only what differs from `was`: a colleague may change the other. */
+function customerChange(was: CustomerSaid, now: CustomerSaid): Partial<CustomerSaid> {
+  return {
+    ...(now.name === was.name ? {} : { name: now.name }),
+    ...(now.phone === was.phone ? {} : { phone: now.phone }),
+  };
+}
+
 export async function correctCustomerDetailsHandler(
   input: z.output<typeof correctCustomerDetailsInput>,
   ctx: CommandContext,
@@ -243,7 +264,7 @@ export async function correctCustomerDetailsHandler(
         type: REPAIR_OP.customerDetailsCorrected,
         entityType: REPAIR_CUSTOMER_ENTITY,
         entityId: input.customerId,
-        payload: { name: input.name, phone: input.phone },
+        payload: customerChange(customer, input),
       }),
     ],
     result: { customerId: input.customerId },
@@ -279,7 +300,7 @@ export async function editCustomerHandler(
         type: REPAIR_OP.customerEdited,
         entityType: REPAIR_CUSTOMER_ENTITY,
         entityId: input.customerId,
-        payload: { name: input.name, phone: input.phone },
+        payload: customerChange(customer, input),
       }),
     ],
     result: { customerId: input.customerId },
@@ -1553,6 +1574,7 @@ export async function sendDeviceOutHandler(
               },
               complaint: ticket.complaint,
               note: input.note,
+              claimOf: ticket.claimOfTicketId,
             }),
           ]),
     ],
@@ -1581,9 +1603,9 @@ export async function takeDeviceBackHandler(
         note: input.note,
         // The rule refuses the step on a phone nobody has out; the name only fills its payload.
         from: ticket.outTo ?? '-',
-        // Another store's price is its own bill, never typed here.
-        price: ticket.storeJob === null ? input.price : null,
+        price: takenBackPrice(ticket.storeJob, input.price),
         storeJobId: ticket.storeJob?.id ?? null,
+        trip: openTrip(ticket.events)?.id ?? ticket.id,
       }),
       ...closesStoreJob(ctx, ticket),
     ],
@@ -1718,20 +1740,25 @@ export async function correctTicketDetailsHandler(
   // The customer's own record is corrected only when this servisan is all it names: another
   // servisan of theirs would be renamed too, and intake may have picked the wrong person. Then the
   // servisan moves to the customer the details name, found or made like at intake.
+  const said: CustomerSaid = { name: ticket.customerName, phone: ticket.customerPhone };
   if (customerChanged) {
     const known = await findSameCustomer(ctx, customer);
-    if (known !== null && known.id !== ticket.customerId) {
+    // Joined into another record: theirs is no record this servisan alone may rename.
+    const joined = ticket.keptCustomerId !== ticket.customerId;
+    if (known !== null && known.id !== ticket.keptCustomerId) {
       // Moved to the customer the details name, the history says them as their record reads.
-      changes['customer'] = { name: known.name, phone: known.phone };
+      const record = (await ctx.query(getCustomerQuery, { customerId: known.id })).rows[0]!;
+      changes['customer'] = { name: record.name, phone: record.phone };
       changes['customerId'] = known.id;
-    } else {
+    } else if (known === null || !joined) {
       changes['customer'] = customer;
       // Spelled the way this record already is: renamed in place. Otherwise a shared record moves
       // this servisan to a new customer, made like at intake.
       const shared =
         known === null &&
-        (await ctx.query(countTicketsQuery, { filter: { customerId: ticket.customerId } })).rows[0]!
-          .count > 1;
+        (joined ||
+          (await ctx.query(countTicketsQuery, { filter: { customerId: ticket.customerId } }))
+            .rows[0]!.count > 1);
       if (shared) {
         const customerId = ctx.newId();
         changes['customerId'] = customerId;
@@ -1743,8 +1770,15 @@ export async function correctTicketDetailsHandler(
             payload: { name: customer.name, phone: customer.phone },
           }),
         );
+      } else {
+        changes['customer'] = customerChange(said, customer);
+        changes['customerWas'] = customerChange(customer, said);
       }
     }
+  }
+  if (changes['customer'] !== undefined) {
+    changes['customerOf'] = ticket.customerId;
+    changes['customerWas'] ??= said;
   }
   if (input.device !== undefined) {
     const catalog = (
@@ -1785,16 +1819,15 @@ export async function correctTicketDetailsHandler(
       reason: input.reason,
     }),
   );
-  // Without a move the servisan's entry renames its customer itself (its applier), so its history
-  // cannot say one thing and do another. The customer's own entry after it says the same, so the
-  // devices' customer search picks up the new name and number.
+  // Without a move the customer's own entry renames them, beside the servisan's, which only says it
+  // in the history: whatever servisan another device moves meanwhile, that customer alone changes.
   if (customerChanged && changes['customerId'] === undefined) {
     ops.push(
       ctx.op({
         type: REPAIR_OP.customerDetailsCorrected,
         entityType: REPAIR_CUSTOMER_ENTITY,
         entityId: ticket.customerId,
-        payload: { name: customer.name, phone: customer.phone },
+        payload: customerChange(said, customer),
       }),
     );
   }
@@ -1837,24 +1870,6 @@ export async function recordDownPaymentHandler(
   };
 }
 
-/**
- * The payment a down payment fix records its new one in place of: the largest live one through the
- * same account (`correctDownPaymentHandler`, and what an approval of the fix counts). None through a
- * deposit: the money goes back to it before the right amount is taken out.
- */
-export function replacedPayment<
-  Entry extends { readonly account: string | null; readonly amount: number },
->(live: readonly Entry[], account: string): Entry | undefined {
-  if (account === SYSTEM_ACCOUNT.customerDeposits) return undefined;
-  return live
-    .filter((entry) => entry.account === account)
-    .reduce<Entry | undefined>(
-      (largest, entry) =>
-        largest === undefined || entry.amount > largest.amount ? entry : largest,
-      undefined,
-    );
-}
-
 export const correctDownPaymentInput = z
   .object({
     ticketId: z.string().min(1),
@@ -1862,7 +1877,10 @@ export const correctDownPaymentInput = z
     amount: z.number().int().min(0).max(MAX_LINE_AMOUNT),
     // The voids carry it, and a money reason is at most 500.
     reason: zRequiredText(500),
-    /** How the right amount came in; the first payment's method when not said. */
+    /**
+     * More paid: how the rest came in. Less: the method of the payment that was wrong, or the one
+     * all of it really came by. The only method used when not said; with several it must be.
+     */
     account: zPaymentAccountRef.optional(),
     reference: zReference,
   })
@@ -1870,10 +1888,10 @@ export const correctDownPaymentInput = z
 export type CorrectDownPaymentInput = z.input<typeof correctDownPaymentInput>;
 
 /**
- * An owner corrects a down payment, with a reason. Raising it keeps the payments taken so far and
- * records only the difference through the method picked, so cash already in the drawer stays
- * there. Lowering it voids the payments taken so far and, when the amount is not 0, records one
- * payment of the right amount through the method picked (the first payment's, unless said).
+ * An owner corrects a down payment, with a reason (`downPaymentFix`). Raising it keeps the payments
+ * taken so far and records only the difference. Lowering it voids the payments of the method that
+ * was wrong, as far as the drop needs, and records what is left of them, so what came through any
+ * other method stays where it is.
  */
 export async function correctDownPaymentHandler(
   input: z.output<typeof correctDownPaymentInput>,
@@ -1881,8 +1899,7 @@ export async function correctDownPaymentHandler(
 ): Promise<CommandHandlerResult<{ ticketId: string }>> {
   const ticket = await loadTicket(ctx, input.ticketId);
   const details = { entityType: REPAIR_TICKET_ENTITY, entityId: ticket.id };
-  // After pickup the DP is part of the bill the customer paid; and money already handed back
-  // would be paid out a second time if the payments were simply re-recorded.
+  // After pickup the DP is part of the bill the customer paid.
   if (ticket.location === 'returned') throw REPAIR_REFUSALS.refuseOnDevice('returned', { details });
   // Let go of or lost, the servisan is settled for good; money back goes through Kas.
   if (ticket.location === 'released' || ticket.location === 'lost') {
@@ -1890,60 +1907,43 @@ export async function correctDownPaymentHandler(
   }
   if ((ticket.downPayment ?? 0) === input.amount) throw nothingChanged('amount');
   const money = await ticketMoney(ctx, ticket.id);
-  if (money.entries.some((entry) => entry.kind === 'refund_paid')) {
-    throw REPAIR_REFUSALS.refuseOnDevice('downPaymentRefunded', { details });
-  }
   const live = money.entries.filter(
     (entry) => entry.kind === 'payment_received' && entry.voidedAt === null,
   );
-  const ops: OpDraft[] = [];
-  const first = live[0];
-  const method =
-    input.account === undefined
-      ? {
-          ...paidThrough(first?.account ?? CASH_ACCOUNT, ticket.customerId),
-          reference: first?.reference ?? null,
-        }
-      : { ...paidThrough(input.account, ticket.customerId), reference: input.reference };
-  const recorded = ticket.downPayment ?? 0;
-  if (input.amount > recorded) {
-    // The customer paid more: what was taken stays where it is.
-    ops.push(
-      paymentOp(ctx, ticketDocument(ticket.id, ticket.ticketNumber), {
-        ...method,
-        amount: input.amount - recorded,
-        tendered: null,
-      }),
-    );
-    return { ops, result: { ticketId: ticket.id } };
+  const fix = downPaymentFix(live, input);
+  const refused = downPaymentFixRefusal(fix, {
+    charged: money.charged,
+    refunded: money.entries.some((entry) => entry.kind === 'refund_paid'),
+  });
+  if (refused !== null) throw REPAIR_REFUSALS.refuseOnDevice(refused, { details });
+  const pay = (
+    paying: { readonly amount: number; readonly account: string | null },
+    reference: string | null,
+    replaces?: string,
+  ): OpDraft =>
+    paymentOp(ctx, ticketDocument(ticket.id, ticket.ticketNumber), {
+      ...paidThrough(paying.account ?? CASH_ACCOUNT, ticket.customerId),
+      amount: paying.amount,
+      reference,
+      tendered: null,
+      ...(replaces === undefined ? {} : { replaces }),
+    });
+  const typed = input.account === undefined ? (live[0]?.reference ?? null) : input.reference;
+  const result = { ticketId: ticket.id };
+  if (fix.kind === 'add') return { ops: [pay(fix, typed)], result };
+  if (fix.kind !== 'replace') return { ops: [], result };
+  const voids = fix.voiding.map((entry) => voidOp(ctx, entry.id, input.reason));
+  const { paying } = fix;
+  if (paying === null) return { ops: voids, result };
+  // What the deposit paid goes back to it first, then the right amount is taken out.
+  if (paying.account === SYSTEM_ACCOUNT.customerDeposits) {
+    return { ops: [...voids, pay(paying, typed)], result };
   }
-  const voids = live.map((entry) => voidOp(ctx, entry.id, input.reason));
-  if (method.account === SYSTEM_ACCOUNT.customerDeposits && input.amount > 0) {
-    // What the deposit paid goes back to it first, then the right amount is taken out.
-    ops.push(
-      ...voids,
-      paymentOp(ctx, ticketDocument(ticket.id, ticket.ticketNumber), {
-        ...method,
-        amount: input.amount,
-        tendered: null,
-      }),
-    );
-    return { ops, result: { ticketId: ticket.id } };
-  }
-  if (input.amount > 0) {
-    // Recorded first, in place of the largest payment through the same account, so a limited
-    // role's refund limit counts only what the DP went down by there.
-    const replaced = replacedPayment(live, method.account);
-    ops.push(
-      paymentOp(ctx, ticketDocument(ticket.id, ticket.ticketNumber), {
-        ...method,
-        amount: input.amount,
-        tendered: null,
-        ...(replaced === undefined ? {} : { replaces: replaced.id }),
-      }),
-    );
-  }
-  return { ops: [...ops, ...voids], result: { ticketId: ticket.id } };
+  // Recorded first, in place of the one it lowers, so a limited role's refund limit counts only
+  // what the DP went down by there. Among several payments, that one keeps its own reference.
+  const { replaces } = paying;
+  const reference = replaces === null || live.length === 1 ? typed : replaces.reference;
+  return { ops: [pay(paying, reference, replaces?.id), ...voids], result };
 }
 
 export const recordSlipPrintedInput = z
@@ -2138,7 +2138,11 @@ export async function changeIntakeOptionsHandler(
         type: REPAIR_OP.intakeOptionsChanged,
         entityType: REPAIR_INTAKE_OPTIONS_ENTITY,
         entityId: ctx.tenantId,
-        payload: { list: input.list, items: items as unknown as Record<string, unknown>[] },
+        payload: {
+          list: input.list,
+          items: items as unknown as Record<string, unknown>[],
+          before: current.lists[input.list] as unknown as Record<string, unknown>[],
+        },
       }),
     ],
     result: { list: input.list },
@@ -2177,7 +2181,7 @@ export async function hideIntakeOptionsHandler(
     );
   }
   const before = current.hidden[input.list];
-  if (before.length === hidden.length && before.every((id, i) => id === hidden[i])) {
+  if (before.length === hidden.length && before.every((id) => hidden.includes(id))) {
     throw nothingChanged('hidden');
   }
   return {
@@ -2186,7 +2190,7 @@ export async function hideIntakeOptionsHandler(
         type: REPAIR_OP.storeIntakeOptionsChanged,
         entityType: REPAIR_STORE_INTAKE_OPTIONS_ENTITY,
         entityId: ctx.storeId,
-        payload: { list: input.list, hidden },
+        payload: { list: input.list, hidden, before: [...before] },
       }),
     ],
     result: { list: input.list },

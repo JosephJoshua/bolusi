@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { AI_MEASURES, MeasureRes, SummaryRes, zStoreDay } from './ai.js';
 import { APP_SCREENS, APPS } from './app-screens.js';
 import { CHAT_SEARCH_KINDS, zChatCardRef } from './chat.js';
-import { AiDraft } from './drafts.js';
+import { AiDraft, NewerDraft } from './drafts.js';
 import { REPORTS, ReportTable } from './reports.js';
 
 // ============ POST /v1/ai/ask ============
@@ -126,6 +126,8 @@ export const AskRepair = z.object({
   /** The price; null when the person may not read the store's money. */
   total: zRp.nullable(),
   owed: zRp.nullable(),
+  /** Who has the phone while it is repaired outside the store, and since when. */
+  outside: z.object({ with: z.string(), since: zAt }).optional(),
 });
 export type AskRepair = z.infer<typeof AskRepair>;
 
@@ -150,10 +152,11 @@ export const AskOwing = z.object({
   owed: zRp,
   records: z.array(
     z.object({
-      kind: z.enum(['repair', 'sale', 'bon']),
+      /** `deposit`: a Titipan two phones offline spent past what was in it. */
+      kind: z.enum(['repair', 'sale', 'bon', 'deposit']),
       id: z.string(),
       ...zStore,
-      /** Its number; '' for a bon carried over from before Bolusi. */
+      /** Its number; '' for a bon carried over from before Bolusi and a Titipan. */
       number: z.string(),
       owed: zRp,
       since: zAt,
@@ -218,6 +221,13 @@ export const ASK_ENTRY_KINDS = [
   'returns',
   'changes',
   'customers',
+  /** Fees, moves and card machine totals of the bank, QRIS and card accounts. */
+  'accountMoney',
+  /** Phones at an outside technician or another store of the business, and what is owed for it. */
+  'outsideJobs',
+  'stockRequests',
+  'storeHours',
+  'schedules',
   /** The prices of a file someone sent beside the business's own. */
   'filePrices',
 ] as const;
@@ -387,6 +397,11 @@ export const AskSource = z.discriminatedUnion('kind', [
   records('returns', AskEntry),
   records('changes', AskEntry),
   records('customers', AskEntry),
+  records('accountMoney', AskEntry),
+  records('outsideJobs', AskEntry),
+  records('stockRequests', AskEntry),
+  records('storeHours', AskEntry),
+  records('schedules', AskEntry),
   records('filePrices', AskEntry),
   records('messages', AskMessage),
   records('chatTasks', AskMessage),
@@ -486,10 +501,14 @@ export const AskRes = z.object({
   choices: z.array(AskChoice).max(AI_CHOICES_MAX).optional(),
   /** Work drafted from the question, to open filled on its usual screen; never saved here. */
   drafts: z.array(AiDraft).max(1).optional(),
+  /** Set on reading: its draft is of a kind this app does not know yet. */
+  newerDraft: NewerDraft.optional(),
   /** What it remembered from this question, for the person to see and take back. */
   remembered: z.array(AiMemory).optional(),
   /** What it no longer remembers since this question: forgotten, or remembered anew. */
   forgot: z.array(z.string().uuid()).optional(),
+  /** The answers whose drafts the person said they do not want after all: those are not saved. */
+  dropped: z.array(z.string().uuid()).optional(),
 });
 export type AskRes = z.infer<typeof AskRes>;
 
@@ -560,6 +579,10 @@ export const ConversationTurn = z.object({
   choices: z.array(AskChoice).max(AI_CHOICES_MAX).optional(),
   /** Work drafted from it, to open filled again. */
   drafts: z.array(AiDraft).max(1).optional(),
+  /** Set on reading: its draft is of a kind this app does not know yet. */
+  newerDraft: NewerDraft.optional(),
+  /** Its own id once the person dropped that work: it is not to be saved. */
+  dropped: z.array(z.string().uuid()).optional(),
   /** What it remembered from it and still does. */
   remembered: z.array(AiMemory).optional(),
   /** The evening summary this turn shows: the store day's figures beside the usual day. */

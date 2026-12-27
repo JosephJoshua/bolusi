@@ -68,6 +68,34 @@ test('a personal device ends its own registration, in its person’s name', asyn
   expect((await signOut(personal.token)).status).toBe(401);
 });
 
+test('signing out alarms nobody; blocking a device names who did it', async () => {
+  const { p, shared, personal } = await setup();
+  const ended: (string | null)[] = [];
+  h.hooks.register((ctx) => {
+    ended.push(ctx.blockedBy);
+  });
+
+  await signOut(personal.token);
+  expect(ended).toEqual([null]);
+
+  const other = await seedDevice(h, {
+    tenantId: p.tenantId,
+    storeId: p.storeIds[0] as string,
+    enrolledBy: p.ownerUserId,
+  });
+  await h.idb.db
+    .updateTable('devices')
+    .set({ personalUserId: p.ownerUserId })
+    .where('id', '=', other.deviceId)
+    .execute();
+  const res = await h.app.request(`http://srv.test/v1/devices/${shared.deviceId}/revoke`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${other.token}`, 'X-Acting-User': p.ownerUserId },
+  });
+  expect(res.status).toBe(200);
+  expect(ended).toEqual([null, p.ownerUserId]);
+});
+
 test('a store’s shared device cannot end itself', async () => {
   const { shared } = await setup();
 

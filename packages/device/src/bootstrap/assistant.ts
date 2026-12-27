@@ -16,6 +16,7 @@ import {
 } from '@bolusi/schemas';
 
 import { bytesToBase64 } from '@bolusi/core';
+import type { JournalBook } from '@bolusi/modules/screen-kit';
 
 import { aheadModel, type AheadModel } from '../models/assistant/ahead.js';
 import { savedCharts, type SavedChart } from '../models/assistant/charts.js';
@@ -176,6 +177,11 @@ export interface AssistantControls {
     turnId: string,
     helpful: boolean,
   ) => Promise<'rated' | ChartsFailure>;
+  /** Work an answer filled in is not wanted. Never rejects. */
+  readonly dropDraft: (
+    conversationId: string,
+    turnId: string,
+  ) => Promise<'dropped' | ChartsFailure>;
   /** The person's word on a nightly AI finding. Never rejects. */
   readonly judgeFinding: (
     findingId: string,
@@ -195,6 +201,9 @@ export interface AssistantControls {
   readonly opening: () => Promise<OpeningOutcome>;
 }
 
+/** What a report is asked for beside its tables: a figure's records, or the jurnal. */
+export type ReportAsk = ReportOpen | 'journal';
+
 /** Beranda's built-in cards: what an owner or Manajer opens with or without Tanya AI. */
 export interface OverviewControls {
   /** Beranda's built-in cards for a period, in one store or every one. Never rejects. */
@@ -207,8 +216,11 @@ export interface OverviewControls {
     report: ReportId,
     range: { readonly from: string; readonly to: string },
     storeId: string | null,
-    /** The records behind one figure instead (one `records` table); null for the report. */
-    open: ReportOpen | null,
+    /**
+     * The records behind one figure instead (one `records` table), or the report with its jurnal
+     * (`accountant`); null for the report.
+     */
+    open: ReportAsk | null,
   ) => Promise<ReportOutcome>;
   /**
    * Tutup bulan: closes a month or opens the last closed one again. REJECTS only with the
@@ -368,6 +380,12 @@ export function createAssistantControls(deps: {
         ? 'denied'
         : deps.conversations.rate({ actingUserId, conversationId, turnId, helpful });
     },
+    dropDraft: async (conversationId, turnId) => {
+      const actingUserId = acting();
+      return actingUserId === null
+        ? 'denied'
+        : deps.conversations.dropDraft({ actingUserId, conversationId, turnId });
+    },
     judgeFinding: async (findingId, verdict) => {
       const actingUserId = acting();
       return actingUserId === null
@@ -446,10 +464,21 @@ export function reportLoader(
   report: ReportId,
   period: string,
   storeId: string | null,
-  open?: ReportOpen | null,
+  open?: ReportAsk | null,
 ) => Promise<ReportOutcome> {
   return (report, period, storeId, open = null) =>
     controls.report(report, reportRange(reportPeriodOf(period), storeDayOf(now())), storeId, open);
+}
+
+/** The jurnal of the report on show, for its Excel; REJECTS where the server does not answer it. */
+export async function readJournal(
+  load: ReturnType<typeof reportLoader>,
+  shown: { readonly report: ReportId; readonly period: string; readonly storeId: string | null },
+): Promise<JournalBook> {
+  const outcome = await load(shown.report, shown.period, shown.storeId, 'journal');
+  const journal = outcome.kind === 'listed' ? outcome.overview.journal : null;
+  if (journal === null) throw new Error(`no journal: ${outcome.kind}`);
+  return journal;
 }
 
 export function createOverviewControls(deps: {
@@ -480,7 +509,7 @@ export function createOverviewControls(deps: {
           report,
           ...range,
           ...(storeId === null ? {} : { storeId }),
-          ...(open === null ? {} : { open }),
+          ...(open === null ? {} : open === 'journal' ? { journal: true } : { open }),
         },
       });
       return outcome.kind === 'listed'

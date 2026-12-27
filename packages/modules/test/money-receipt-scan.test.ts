@@ -3,7 +3,7 @@
 import type { ReadReceiptRes } from '@bolusi/schemas';
 import { describe, expect, test } from 'vitest';
 
-import { receiptFill, receiptNote } from '../src/money/receipt-scan.js';
+import { receiptFill, receiptNote, takenBack } from '../src/money/receipt-scan.js';
 import { dayOf } from '../src/screen-kit/days.js';
 
 const NOW = new Date(2026, 10, 30, 14, 0).getTime();
@@ -32,6 +32,14 @@ describe('a receipt read on the Kas keluar form', () => {
       reason: 'Bensin motor',
       category: 'transport',
     });
+  });
+
+  test('a photo taken again takes back what the first one filled, not what the person changed', () => {
+    const fill = receiptFill(result(), EMPTY);
+    expect(takenBack('50000', fill.digits)).toBeUndefined();
+    expect(takenBack('45000', fill.digits)).toBe('45000');
+    expect(takenBack('Bensin', undefined)).toBe('Bensin');
+    expect(takenBack<string | null | undefined>(null, fill.category)).toBeNull();
   });
 
   test('what the person already typed or picked stays theirs', () => {

@@ -79,11 +79,12 @@ export type PruneAction = 'keep' | 'delete_file' | 'delete_row_and_file';
  * `failed` item has to change this function, in the open, rather than tune a threshold.
  *
  * Ordering matters: the orphan rule is checked BEFORE the status rules, because an orphan is
- * `pending` (never attached, so never uploaded) and the "never prune pending" rule would otherwise
+ * `pending` (never attached, so not uploaded unless a form had it read) and the "never prune pending" rule would otherwise
  * keep every abandoned capture forever.
  */
 export function prunePlanFor(item: PrunableItem, now: number, freeBytes: number): PruneAction {
-  // Orphan (06 §4): attachedToOperationId still null 24 h after capture ⇒ row AND file.
+  // Orphan (06 §4): attachedToOperationId still null 24 h after capture ⇒ row AND file, also when a
+  // form had the server read it: a form left that long is abandoned.
   if (item.attachedToOperationId === null) {
     return now - item.capturedAt >= ORPHAN_RETENTION_MS ? 'delete_row_and_file' : 'keep';
   }

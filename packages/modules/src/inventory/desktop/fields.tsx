@@ -4,6 +4,7 @@ import { FieldFrame, IconButton, ToggleChip, controlClass, useSelectOnFocus } fr
 import { Minus, Plus, X } from 'lucide-react';
 import { useId, useState } from 'react';
 
+import { useCountText } from '../../screen-kit/count-text.js';
 import { MAX_FIELD_VALUE } from '../categories.js';
 import { ti } from '../i18n.js';
 import { fitKey, fitLabel, useModelOptions, type ModelCatalog } from '../model-options.js';
@@ -213,24 +214,36 @@ export function ModelsPicker({
   );
 }
 
-/** A whole number with a step either side; typing works too. */
+/**
+ * A whole number with a step either side; typing works too. What a typed text means is
+ * `useCountText`'s: one that is no count up to `max` (a scanned barcode) holds the save back.
+ */
 export function QtyField({
   label,
   value,
   onChange,
+  onInvalid,
   min = 0,
   max,
   hint,
+  hintTone,
+  error,
   autoFocus,
   labelHidden,
   testId,
 }: {
   readonly label: string;
-  readonly value: number;
+  /** Null while what is typed is no usable number (`onInvalid`). */
+  readonly value: number | null;
   readonly onChange: (value: number) => void;
+  /** Told what the field holds instead. */
+  readonly onInvalid?: ((typed: string) => void) | undefined;
   readonly min?: number | undefined;
   readonly max: number;
   readonly hint?: string | undefined;
+  /** `warning`: the hint is something to act on (more than is in stock). */
+  readonly hintTone?: 'muted' | 'warning' | undefined;
+  readonly error?: string | undefined;
   readonly autoFocus?: boolean | undefined;
   /** The label read out only, where the row already shows what is counted. */
   readonly labelHidden?: boolean | undefined;
@@ -238,35 +251,43 @@ export function QtyField({
 }): React.JSX.Element {
   const id = useId();
   const select = useSelectOnFocus<HTMLInputElement>({});
-  const clamp = (n: number): number => Math.min(max, Math.max(min, n));
+  const count = useCountText({ value, onChange, onInvalid, min, max });
+  const wrong = error ?? count.problem ?? undefined;
   return (
-    <FieldFrame id={id} label={label} hint={hint} labelHidden={labelHidden}>
+    <FieldFrame
+      id={id}
+      label={label}
+      // Why a number was changed says it better than a quiet "Dikirim 2" beside it.
+      hint={count.raised !== null && hintTone !== 'warning' ? undefined : hint}
+      hintTone={hintTone}
+      error={wrong}
+      warning={count.raised ?? undefined}
+      labelHidden={labelHidden}
+    >
       <div className="flex items-center gap-2">
         <IconButton
           icon={Minus}
           label={ti('inventory.stepper.decrease')}
-          onClick={() => onChange(clamp(value - 1))}
-          disabled={value <= min}
+          onClick={() => count.onStep(-1)}
+          disabled={value === null || value <= min}
           data-testid={`${testId}.decrease`}
         />
         <input
           id={id}
           autoFocus={autoFocus}
           inputMode="numeric"
-          value={String(value)}
-          onChange={(event) => {
-            const digits = event.target.value.replace(/\D/g, '');
-            onChange(clamp(digits === '' ? min : Number(digits)));
-          }}
+          value={count.text}
+          onChange={(event) => count.onChangeText(event.target.value)}
+          onBlur={count.onBlur}
           {...select}
-          className={`${controlClass(false)} tabular h-9 max-w-32 text-right`}
+          className={`${controlClass(wrong !== undefined)} tabular h-9 max-w-32 text-right`}
           data-testid={testId}
         />
         <IconButton
           icon={Plus}
           label={ti('inventory.stepper.increase')}
-          onClick={() => onChange(clamp(value + 1))}
-          disabled={value >= max}
+          onClick={() => count.onStep(1)}
+          disabled={value !== null && value >= max}
           data-testid={`${testId}.increase`}
         />
       </div>

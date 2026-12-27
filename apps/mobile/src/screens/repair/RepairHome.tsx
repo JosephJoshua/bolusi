@@ -239,7 +239,7 @@ export function RepairHome({
       }
       if (target.kind === 'booking') {
         setSection('bookings');
-        setBookingOpen((last) => ({ nonce: (last?.nonce ?? 0) + 1, bookingId: target.bookingId }));
+        setBookingOpen({ nonce: open?.nonce ?? 0, bookingId: target.bookingId });
         return;
       }
       setSection('board');
@@ -259,6 +259,10 @@ export function RepairHome({
       }
     });
   });
+  // An ask is over once Janji closes: opening Janji again shows its list.
+  useEffect(() => {
+    if (section !== 'bookings') setBookingOpen(null);
+  }, [section]);
   const returnRef = useRef(onReturn);
   returnRef.current = onReturn;
   // A colleague's intake waits on this device while a claim or a booking asks for its own.
@@ -483,6 +487,7 @@ export function RepairHome({
             {...surface}
             onArrive={startIntakeFrom}
             openBooking={bookingOpen}
+            onReturn={onReturn}
             onOpenTicket={(ticketId) => {
               setSection('board');
               setView({ kind: 'ticket', ticketId });
@@ -538,6 +543,8 @@ export function RepairHome({
                 ...(view.returns === true ? { returns: true } : {}),
               })
             }
+            // The intake waits on this device meanwhile, and the board offers to carry on with it.
+            onOpenTicket={(ticketId) => setView({ kind: 'ticket', ticketId })}
             onCancel={() => closeTicket(view.returns === true)}
           />
         ) : null}

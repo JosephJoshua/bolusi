@@ -2,7 +2,8 @@
  * Sheet — a bottom sheet that shows more of what is already on the screen (every photo of a
  * repair), never a form or a decision: those are full-screen flows (§3.10), and a choice that needs
  * confirming is ConfirmSheet. It has a visible close button and closes on a tap on the scrim, so
- * nobody is trapped in it; the owner also closes it on hardware back.
+ * nobody is trapped in it; hardware back closes it too (back.tsx). While the keyboard is open it sits
+ * above it, with the focused field in view.
  *
  * Mounted by its owner in the AppShell `overlay` slot, like ConfirmSheet.
  */
@@ -10,7 +11,9 @@ import type { ReactNode } from 'react';
 import { Text } from '../text.js';
 import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { useSheetBack } from '../back.js';
 import { useSheetEntrance } from '../motion.js';
+import { RevealProvider, useKeyboardLift, useRevealingScroll } from '../shell/keyboard.js';
 import { useOverlayToast } from '../shell/shell-tabs.js';
 import { useBottomInset } from '../platform-insets.js';
 import { useDismissKeyboard } from '../use-dismiss-keyboard.js';
@@ -106,11 +109,20 @@ export function Sheet({
   const { textScale } = useViewport();
   // Like ConfirmSheet, it never opens under the keyboard.
   useDismissKeyboard();
+  useSheetBack(onClose);
+  // The keyboard covers the screen (shell/keyboard.tsx), and the shell's own lift does not move a
+  // sheet, which covers the whole shell.
+  const keyboard = useKeyboardLift();
+  const reveal = useRevealingScroll();
   const entrance = useSheetEntrance();
   // The sheet covers the screen's dock, so a note about a step taken in it shows here.
   const toast = useOverlayToast();
   return (
-    <View testID={testID} style={styles.root}>
+    <View
+      ref={keyboard.ref}
+      testID={testID}
+      style={[styles.root, keyboard.lift === 0 ? null : { paddingBottom: keyboard.lift }]}
+    >
       <Animated.View pointerEvents="none" style={[styles.scrim, entrance.scrim]} />
       <Pressable
         testID={`${testID}.scrim`}
@@ -121,7 +133,11 @@ export function Sheet({
       />
       <Animated.View
         testID={`${testID}.sheet`}
-        style={[styles.sheet, { paddingBottom: bottomInset }, entrance.sheet]}
+        style={[
+          styles.sheet,
+          { paddingBottom: keyboard.lift === 0 ? bottomInset : 0 },
+          entrance.sheet,
+        ]}
       >
         <View style={styles.handle} />
         <View style={styles.header}>
@@ -150,7 +166,17 @@ export function Sheet({
             <Icon name="close" size={size.iconInline} color={color.textMuted} />
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={styles.content}>{children}</ScrollView>
+        <ScrollView
+          ref={reveal.scrollRef}
+          keyboardShouldPersistTaps="handled"
+          onLayout={reveal.onLayout}
+          onScroll={reveal.onScroll}
+          scrollEventThrottle={16}
+        >
+          <View ref={reveal.contentRef} collapsable={false} style={styles.content}>
+            <RevealProvider port={reveal.port}>{children}</RevealProvider>
+          </View>
+        </ScrollView>
         {toast === null ? null : (
           <View style={styles.toast} testID={`${testID}.toast`}>
             {toast}

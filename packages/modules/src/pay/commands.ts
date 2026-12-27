@@ -11,7 +11,8 @@ import { zMediaRef, zStoreDay } from '@bolusi/schemas';
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 
 import { seesExpected } from '../money/kas.js';
-import { MONEY_ENTRY_ENTITY, MONEY_OP, SYSTEM_ACCOUNT } from '../money/constants.js';
+import { MONEY_ENTRY_ENTITY, MONEY_OP, movesNoStoreMoney } from '../money/constants.js';
+import { zSettledFrom } from '../money/operations.js';
 import { drawerForMoveQuery } from '../money/queries.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
 import { zOptionalText } from '../shared/optional-text.js';
@@ -40,6 +41,7 @@ import {
 import {
   BPJS_PROGRAMMES,
   heldBpjs,
+  NO_BPJS,
   zBpjsProgrammes,
   zBpjsRates,
   zBpjsWage,
@@ -53,7 +55,8 @@ import {
   type TaxContext,
   type TaxMethod,
 } from './pph21.js';
-import { zAdvanceAccount, zPayAccount, zPayOutAccount } from './operations.js';
+import { NO_MONTH_PAY } from './bpjs-records.js';
+import { zGivenAccount, zPayAccount, zPayOutAccount } from './operations.js';
 import {
   zAttendanceKind,
   zGraceMinutes,
@@ -82,8 +85,14 @@ async function requireCashInDrawer(
   account: string,
   amount: number,
 ): Promise<void> {
-  if (account === SYSTEM_ACCOUNT.ownerCapital || account === SYSTEM_ACCOUNT.openingBalance) return;
-  if (!seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission))) return;
+  if (movesNoStoreMoney(account)) return;
+  if (
+    !seesExpected(
+      (permission) => ctx.colleagueHasPermission(ctx.userId, permission),
+      (permission) => ctx.limitOf(permission),
+    )
+  )
+    return;
   // A bank account is not a drawer: the query reads only a drawer this person uses.
   const drawer = (await ctx.query(drawerForMoveQuery, { counts: 0, drawer: account })).rows[0]
     ?.expected;
@@ -406,7 +415,7 @@ export const giveAdvanceInput = z
   .object({
     userId: zUserId,
     amount: zAmount,
-    account: zAdvanceAccount,
+    account: zGivenAccount,
     reason: zReason,
     installment: zAmount,
   })
@@ -443,16 +452,16 @@ export const kasbonFromDepositInput = z
     /** Whoever deposited it, who owes it now. */
     userId: zUserId,
     amount: zAmount,
-    /** The deposit's bank account, which the kasbon takes it back off. */
-    account: zPayAccount,
+    /** Where the deposit was said to be (money's `settledFrom`), which the kasbon takes it off. */
+    account: zSettledFrom,
     reason: zReason,
   })
   .strict();
 
 /**
- * "Jadikan kasbon": a deposit an owner found missing from the statement becomes a kasbon for
- * whoever deposited it, owed back whole. One unit (core op-units.ts): the kasbon's money off the
- * bank account, its record in Gaji, and the note on its money naming the deposit it settles.
+ * "Jadikan kasbon": a deposit an owner found missing from the statement, or cash handed to them that
+ * never came, becomes a kasbon for whoever deposited it, owed back whole. One unit (core
+ * op-units.ts): the kasbon's money off where the deposit was said to be, its record in Gaji, and the note on its money naming the deposit it settles.
  */
 export function kasbonFromDepositHandler(
   input: z.output<typeof kasbonFromDepositInput>,
@@ -674,12 +683,17 @@ export async function payMonthHandler(
   const { userId, at, month } = input;
   const statement = (await ctx.query(payPersonQuery, { userId, at, month })).rows[0]!;
   const kasbon = (await ctx.query(kasbonQuery, { userId: input.userId })).rows[0]!.balance;
+  // Paid at a salary the month was not set at, less for days off say, BPJS is still the usual one.
+  const pay =
+    input.leaving && input.salary === 0
+      ? NO_MONTH_PAY
+      : (statement.pays.find((one) => one.salary === input.salary) ?? statement.pays[0]);
   const figures = payoutFigures({
     salary: input.salary,
     owed: statement.commission.owed,
     deduction: input.deduction,
     kasbon,
-    bpjs: statement.bpjs,
+    bpjs: pay?.bpjs ?? NO_BPJS,
     tax: { ...statement.tax, method: taxMethodOf(input.month, input.leaving) },
     extras: statement.extras,
   });

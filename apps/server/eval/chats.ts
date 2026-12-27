@@ -1,7 +1,12 @@
 // A few days of staff chat for the Tanya AI eval and its tests, written as people in the stores
 // write: short forms, slang, slips, and most of it about nothing asked.
 import type { TenantDb } from '@bolusi/db-server';
-import { directConversationId, storeConversationId, type ChatChange } from '@bolusi/schemas';
+import {
+  CHAT_LEVEL,
+  directConversationId,
+  storeConversationId,
+  type ChatChange,
+} from '@bolusi/schemas';
 
 import { syncChat } from '../src/chat/service.js';
 import { uuidv7 } from '../src/uuidv7.js';
@@ -53,6 +58,7 @@ export async function seedChats(
           changes: changes.map((one) => ({ ...one, changeId: uuidv7(clock) }) as ChatChange),
         },
         clock,
+        CHAT_LEVEL,
       ),
     );
     const refused = answer.results.find((one) => one.status !== 'ok');
@@ -76,9 +82,11 @@ export async function seedChats(
           body,
           media: [],
           card: null,
+          location: null,
           replyTo: null,
           mentions: [],
           announcement,
+          forwardOf: null,
           sentAt,
         },
       ],

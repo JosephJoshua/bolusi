@@ -135,13 +135,6 @@ describe('Kas on the PC', () => {
     expect(screen.queryByTestId('money.desk.kas.expected')).toBeNull();
     // Nor today's takings, which add up to it.
     expect(screen.queryByTestId('money.desk.kas.in')).toBeNull();
-    // QA round E: until the drawer is counted, a drawer with no figure says the count is theirs to
-    // make, so it does not look broken. (The demo's own count may fall on today or yesterday.)
-    expect(screen.queryByTestId('money.desk.kas.blindHint')?.textContent ?? null).toBe(
-      byTestId('money.desk.kas.lastCount').textContent === 'Belum tutup kas hari ini'
-        ? 'Hitung uang di laci saat tutup kas.'
-        : null,
-    );
     fireEvent.click(byTestId('money.desk.kas.count'));
     await screen.findByTestId('money.desk.count');
     expect(byTestId('money.desk.count.submit')).toHaveProperty('disabled', true);
@@ -167,12 +160,11 @@ describe('Kas on the PC', () => {
     // QA round F: a count that is off is saved with a reason, for the owner who settles it.
     expect(byTestId('money.desk.count.submit')).toHaveProperty('disabled', true);
     expect(screen.getByLabelText('Alasan')).toBeTruthy();
-    expect(byTestId('money.desk.count').textContent).toContain('Tulis alasan terlebih dahulu.');
+    expect(byTestId('money.desk.count').textContent).toContain('Tulis alasan dulu.');
     fireEvent.change(byTestId('money.desk.count.note'), { target: { value: 'Uang kembalian' } });
     fireEvent.click(byTestId('money.desk.count.submit'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.count')).toBeNull());
     expect(byTestId('money.desk.kas.lastCount').textContent).toMatch(/^Sudah tutup kas pukul/);
-    expect(screen.queryByTestId('money.desk.kas.blindHint')).toBeNull();
     // The counter cannot settle it: an owner does.
     expect(byTestId('money.desk.kas.differences').textContent).toContain('Menunggu pemilik');
     // Nor do they learn its size, which would let them count it away.
@@ -184,7 +176,6 @@ describe('Kas on the PC', () => {
   it('an owner sees what should be in the drawer up front, and the difference as they type', async () => {
     await openKas('Andi Pratama');
     const expected = byTestId('money.desk.kas.expected').textContent!;
-    expect(screen.queryByTestId('money.desk.kas.blindHint')).toBeNull();
     fireEvent.click(byTestId('money.desk.kas.count'));
     await screen.findByTestId('money.desk.count');
     expect(byTestId('money.desk.count.expected').textContent).toBe(expected);
@@ -247,10 +238,14 @@ describe('Kas on the PC', () => {
         within(drawers).getByRole('radio', { name: 'Laci aksesoris' }).getAttribute('aria-checked'),
       ).toBe('true'),
     );
-    const held = Number(
-      (await screen.findByTestId('money.desk.kas.expected')).textContent!.replace(/\D/g, ''),
+    // Its first count finds what it started with: nobody's difference.
+    await countDrawer('50000');
+    await waitFor(() => expect(text('money.desk.kas.expected')).toBe('Rp50.000'));
+    expect(screen.queryByTestId('money.desk.kas.differences')?.textContent ?? '').not.toContain(
+      'Laci aksesoris',
     );
-    await countDrawer(String(held + 3_000));
+    expect(text('money.desk.kas.moves')).toContain('Uangawallaci');
+    await countDrawer('53000');
     fireEvent.click(within(drawers).getByRole('radio', { name: 'Laci utama' }));
     const differences = await screen.findByTestId('money.desk.kas.differences');
     await waitFor(() => expect(differences.textContent).toContain('Laci aksesoris'));
@@ -285,7 +280,7 @@ describe('Kas on the PC', () => {
     expect(byTestId('money.desk.move.hint').textContent).toBe('Pilih kategori.');
     fireEvent.click(byTestId('money.desk.move.category.supplies'));
     // A store cost waits on its receipt photo, said by the button: the tile may be scrolled away.
-    expect(byTestId('money.desk.move.hint').textContent).toBe('Ambil foto nota terlebih dahulu.');
+    expect(byTestId('money.desk.move.hint').textContent).toBe('Ambil foto nota\u00A0dulu.');
     expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', true);
     fireEvent.click(byTestId('money.desk.move.receipt'));
     await waitFor(() =>
@@ -305,9 +300,45 @@ describe('Kas on the PC', () => {
     fireEvent.click(byTestId('money.desk.kas.tabs.history'));
     const table = await screen.findByTestId('money.desk.history.table');
     // The demo's own fuel cost has a nota too: open this one's.
-    const row = (await within(table).findByText(/Beli lakban/)).closest('[role="row"]')!;
-    fireEvent.click(within(row as HTMLElement).getByRole('button', { name: 'Lihat nota' }));
+    // The names of who each record is with fill in after the rows, drawing them again.
+    await waitFor(() => {
+      const row = within(table)
+        .getByText(/Beli lakban/)
+        .closest<HTMLElement>('[role="row"]')!;
+      fireEvent.click(within(row).getByRole('button', { name: 'Lihat nota' }));
+    });
     expect((await screen.findByTestId('photoViewer')).textContent).toContain('Nota');
+  });
+
+  it('waits while a bank fee cannot be read, and says so under the field', async () => {
+    await openKas('Andi Pratama');
+    fireEvent.click(byTestId('money.desk.kas.move'));
+    await screen.findByTestId('money.desk.move');
+    fireEvent.click(within(byTestId('money.desk.move.kind')).getByText('Pindah dari rekening'));
+    const unclear = 'Jumlah belum jelas. Tulis lengkap, contoh 50.000.';
+    // The amount itself: the form does not ask for what is already typed.
+    expect(byTestId('money.desk.move.hint').textContent).toBe('Isi jumlah.');
+    fireEvent.change(byTestId('money.desk.move.amount'), { target: { value: '1.5' } });
+    expect(screen.queryByTestId('money.desk.move.hint')).toBeNull();
+    expect(await screen.findByText(unclear, undefined, { timeout: 3000 })).toBeTruthy();
+    fireEvent.change(byTestId('money.desk.move.amount'), { target: { value: '500k' } });
+    expect(byTestId('money.desk.move.amount')).toHaveProperty('value', '500.000');
+    expect(screen.queryByText(unclear)).toBeNull();
+    fireEvent.click(within(byTestId('money.desk.move.bankFrom')).getByText('Transfer BRI'));
+    await waitFor(() =>
+      expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', false),
+    );
+    // The fee may be left empty, so the form alone would save the move without it.
+    const fee = byTestId('money.desk.move.bankFee');
+    fireEvent.change(fee, { target: { value: '6.5' } });
+    expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', true);
+    fireEvent.submit(fee.closest('form')!);
+    expect(await screen.findByText(unclear, undefined, { timeout: 3000 })).toBeTruthy();
+    expect(byTestId('money.desk.move')).toBeTruthy();
+    fireEvent.change(fee, { target: { value: '6.500' } });
+    expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', false);
+    fireEvent.click(byTestId('money.desk.move.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.move')).toBeNull());
   });
 
   it('an owner pays a cost from the bank, leaving the drawer as it was', async () => {
@@ -327,7 +358,9 @@ describe('Kas on the PC', () => {
     // Bank accounts only: nothing is paid out of QRIS or a card machine.
     expect(byTestId('money.desk.move.through').textContent).toBe('Laci kasTransfer BRI');
     fireEvent.click(within(byTestId('money.desk.move.through')).getByText('Transfer BRI'));
-    expect(byTestId('money.desk.move.throughNote').textContent).toBe('Uang di laci tidak berubah.');
+    expect(byTestId('money.desk.move.throughNote').textContent).toBe(
+      'Uang di laci kas tidak berubah.',
+    );
     // Another kind starts from the drawer again: the bank never carries over unseen.
     fireEvent.click(byTestId('money.desk.move.kind.income'));
     expect(screen.queryByTestId('money.desk.move.throughNote')).toBeNull();
@@ -350,7 +383,7 @@ describe('Kas on the PC', () => {
   });
 
   it('takes a debt paid later, then an owner cancels it in Riwayat and the debt is back', async () => {
-    const { printReceipt } = await drawerPrinter();
+    const { pulseDrawer } = await drawerPrinter();
     await openKas('Andi Pratama');
     const owed = await screen.findByTestId('money.desk.kas.owed.t-9');
     const inBefore = Number(text('money.desk.kas.in.total.value').replace(/\D/g, ''));
@@ -360,6 +393,11 @@ describe('Kas on the PC', () => {
     fireEvent.click(byTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     expect(text('money.desk.receive.owed')).toBe('Rp450.000');
+    // No method is picked for the counter, so nothing is booked to the drawer for want of a tap
+    // (round 2 QA, A11; Joseph 2026-12-25).
+    expect(screen.queryByTestId('money.desk.receive.pay.line0.showQr')).toBeNull();
+    expect(byTestId('money.desk.receive.submit')).toHaveProperty('disabled', true);
+    pick('money.desk.receive.pay.line0');
     // Part of it is fine; more than is owed is not.
     fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
       target: { value: '500000' },
@@ -368,11 +406,6 @@ describe('Kas on the PC', () => {
     fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
       target: { value: '200000' },
     });
-    // The store's QRIS through Xendit is the default, and only its QR can pay that line: nothing is
-    // booked to the drawer for want of a tap (round 2 QA, A11; Joseph 2026-11-25).
-    expect(byTestId('money.desk.receive.pay.line0.showQr')).toBeTruthy();
-    expect(byTestId('money.desk.receive.submit')).toHaveProperty('disabled', true);
-    pick('money.desk.receive.pay.line0');
     expect(screen.queryByTestId('money.desk.receive.pay.line0.showQr')).toBeNull();
     // QA round F: 2.000.000 handed over for 200.000 is asked about; the counter says it is right.
     fireEvent.change(byTestId('money.desk.receive.pay.line0.tendered'), {
@@ -382,11 +415,11 @@ describe('Kas on the PC', () => {
     const check = await screen.findByTestId('money.desk.receive.changeCheck');
     expect(check.textContent).toMatch(/Kembalian Rp\s?1\.800\.000, sudah benar\?/);
     expect(screen.getByTestId('money.desk.receive')).toBeTruthy();
-    expect(printReceipt).not.toHaveBeenCalled();
+    expect(pulseDrawer).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Sudah benar' }));
     await waitFor(() => expect(screen.queryByTestId('money.desk.receive')).toBeNull());
     // Its cash goes into the drawer, which opens once.
-    await waitFor(() => expect(printReceipt).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(pulseDrawer).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(text('money.desk.kas.owed.t-9.value')).toBe('Rp250.000'));
     expect(Number(text('money.desk.kas.in.total.value').replace(/\D/g, ''))).toBe(
       inBefore + 200_000,
@@ -430,10 +463,10 @@ describe('Kas on the PC', () => {
     await openKas('Andi Pratama');
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
+    pick('money.desk.receive.pay.line0');
     fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
       target: { value: '200000' },
     });
-    pick('money.desk.receive.pay.line0');
     fireEvent.click(byTestId('money.desk.receive.submit'));
     await waitFor(() => expect(text('money.desk.kas.owed.t-9.value')).toBe('Rp250.000'));
 
@@ -481,7 +514,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     const methods = within(byTestId('money.desk.receive.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS Xendit' }));
     fireEvent.click(await screen.findByTestId('money.desk.receive.pay.line0.showQr'));
     expect(text('money.desk.receive.qris.amount')).toBe('Rp450.000');
     fireEvent.click(await screen.findByTestId('money.desk.receive.qris.simulate'));
@@ -498,10 +531,10 @@ describe('Kas on the PC', () => {
     await openKas('Andi Pratama');
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
+    pick('money.desk.receive.pay.line0');
     fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
       target: { value: '100000' },
     });
-    pick('money.desk.receive.pay.line0');
     fireEvent.click(byTestId('money.desk.receive.pay.add'));
     expect(byTestId('money.desk.receive.pay.line0.remove').getAttribute('aria-label')).toBe(
       'Hapus pembayaran Tunai',
@@ -517,7 +550,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     const methods = within(byTestId('money.desk.receive.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS Xendit' }));
     fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
       target: { value: '1000' },
     });
@@ -585,12 +618,12 @@ describe('Kas on the PC', () => {
     );
     // Every payment today is beyond it: said up front, and the cancel goes to an owner.
     expect((await screen.findByTestId('money.desk.void.asks')).textContent).toBe(
-      'Melebihi batas Anda, jadi perlu persetujuan.',
+      'Melebihi batas Anda. Perlu persetujuan.',
     );
     expect(byTestId('money.desk.void.submit').textContent).toBe('Minta persetujuan');
     fireEvent.change(byTestId('money.desk.void.reason'), { target: { value: 'Salah metode' } });
     fireEvent.click(byTestId('money.desk.void.submit'));
-    await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');
+    await screen.findByText('Permintaan dikirim ke pemilik.');
     expect(screen.queryByTestId('money.desk.void')).toBeNull();
     // The payment now says it waits, in place of its cancel button.
     const table = byTestId('money.desk.history.table');
@@ -601,7 +634,7 @@ describe('Kas on the PC', () => {
     await openKas();
     await openVoid();
     expect(screen.queryByTestId('money.desk.void.limit')).toBeNull();
-    expect(byTestId('money.desk.void.asks').textContent).toBe('Perlu persetujuan pemilik toko.');
+    expect(byTestId('money.desk.void.asks').textContent).toBe('Perlu persetujuan pemilik.');
     expect(byTestId('money.desk.void.submit').textContent).toBe('Minta persetujuan');
   });
 
@@ -613,7 +646,7 @@ describe('Kas on the PC', () => {
     // Transfers and QRIS taken by hand, and a card machine's day as one line with how far its slip
     // is off; cash is counted in the drawer, not here.
     await within(table).findAllByText(/^Transfer BRI\s·/);
-    expect(within(table).getByText(/^Kurang\sRp\s350\.000\sdari\sBolusi$/)).toBeTruthy();
+    expect(within(table).getByText(/^Kurang\sRp\s350\.000\sdari\scatatan$/)).toBeTruthy();
     expect(within(table).queryByText(/Tunai/)).toBeNull();
     // One already flagged stays, with who flagged it, and can only be found now.
     expect(within(table).getAllByText(/^Ditandai\soleh/)).toHaveLength(1);
@@ -641,6 +674,32 @@ describe('Kas on the PC', () => {
     await waitFor(() => expect(flag().hasAttribute('disabled')).toBe(false));
     fireEvent.click(flag());
     await waitFor(() => expect(within(table).getAllByText(/^Ditandai\soleh/)).toHaveLength(2));
+  });
+
+  it('offers to add a bank account where the store has none for a statement', async () => {
+    await openKas('Andi Pratama');
+    fireEvent.click(screen.getByRole('button', { name: 'Pengaturan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Metode pembayaran' }));
+    fireEvent.click(
+      await screen.findByTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a003.open'),
+    );
+    fireEvent.click(await screen.findByTestId('money.desk.methodForm.active'));
+    fireEvent.click(byTestId('money.desk.methodForm.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.methodForm')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Kas' }));
+    const tab = await screen.findByTestId('money.desk.kas.tabs.checks');
+    fireEvent.mouseDown(tab, { button: 0 });
+    fireEvent.click(tab);
+    fireEvent.click(await screen.findByTestId('money.desk.checks.file'));
+    await screen.findByTestId('money.desk.statement.noAccount');
+    fireEvent.click(byTestId('money.desk.statement.submit'));
+    fireEvent.change(await screen.findByTestId('money.desk.methodForm.name'), {
+      target: { value: 'BRI toko' },
+    });
+    fireEvent.click(byTestId('money.desk.methodForm.submit'));
+    // Back at the statement, with the new account ready to match.
+    expect((await screen.findByTestId('money.desk.statement')).textContent).toContain('BRI toko');
+    expect(screen.queryByTestId('money.desk.statement.noAccount')).toBeNull();
   });
 
   it('keeps the statement check from the counter', async () => {
@@ -715,19 +774,44 @@ describe('payment methods in PC Settings', () => {
     expect(row.textContent).toContain('Bolusi Manokwari, Bolusi Sorong');
   });
 
+  it('shows since when a fee counts, and moves that day alone', async () => {
+    await openMethods('Andi Pratama');
+    const from = 'money.desk.methodForm.fee.from';
+    const since = async () => {
+      fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a001.open'));
+      return (await screen.findByTestId(`${from}.value`)).textContent;
+    };
+    const before = await since();
+    fireEvent.click(byTestId(from));
+    const days = within(byTestId(`${from}.month`)).getAllByRole<HTMLButtonElement>('button');
+    const other = days.find(
+      (day) => day.getAttribute('aria-pressed') === 'false' && !day.disabled,
+    )!;
+    fireEvent.click(other);
+    fireEvent.click(byTestId('money.desk.methodForm.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.methodForm')).toBeNull());
+    expect(await since()).not.toBe(before);
+  });
+
   it('connects a QRIS method to Xendit with its secret key, and disconnects it after asking', async () => {
     await openMethods('Yosua Wonda');
-    fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a001.open'));
+    fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a005.open'));
     await screen.findByTestId('money.desk.methodForm');
     expect(
       (await screen.findByTestId('money.desk.methodForm.qris.connected')).textContent,
     ).toContain('Terhubung, mode uji');
     fireEvent.click(byTestId('money.desk.methodForm.qris.disconnect'));
     fireEvent.click(await screen.findByTestId('money.desk.methodForm.qris.confirm.confirm'));
-    const key = await screen.findByTestId('money.desk.methodForm.qris.key');
-    expect(byTestId('money.desk.methodForm.qris.connect')).toHaveProperty('disabled', true);
+    // Only offered until someone asks for it.
+    expect(screen.queryByTestId('money.desk.methodForm.qris.key')).toBeNull();
+    fireEvent.click(await screen.findByTestId('money.desk.methodForm.qris.offer'));
+    const key = byTestId('money.desk.methodForm.qris.key');
     fireEvent.change(key, { target: { value: 'xnd_production_0123456789abcdef' } });
-    fireEvent.click(byTestId('money.desk.methodForm.qris.connect'));
+    // One button does both, and says so once there is a key to connect.
+    expect(byTestId('money.desk.methodForm.submit').textContent).toBe('Hubungkan dan simpan');
+    fireEvent.click(byTestId('money.desk.methodForm.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.methodForm')).toBeNull());
+    fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a005.open'));
     expect(
       (await screen.findByTestId('money.desk.methodForm.qris.connected')).textContent,
     ).toContain('Terhubung');
@@ -740,6 +824,52 @@ describe('payment methods in PC Settings', () => {
     fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a002.open'));
     await screen.findByTestId('money.desk.methodForm');
     expect(screen.queryByTestId('money.desk.methodForm.qris')).toBeNull();
+  });
+
+  const XENDIT = '01920000-0000-7000-8000-00000000a005';
+  const formName = 'money.desk.methodForm';
+
+  it('says which QRIS is Xendit, and Simpan connects a key that was typed', async () => {
+    await openMethods('Yosua Wonda');
+    const row = () => byTestId(`money.desk.methods.row.${XENDIT}`).textContent;
+    await waitFor(() => expect(row()).toContain('QR Xendit'));
+    fireEvent.click(byTestId(`money.desk.methods.row.${XENDIT}.open`));
+    fireEvent.click(await screen.findByTestId(`${formName}.qris.disconnect`));
+    fireEvent.click(await screen.findByTestId(`${formName}.qris.confirm.confirm`));
+    fireEvent.click(await screen.findByTestId(`${formName}.qris.offer`));
+    // What connecting changes at the counter is said before the key is typed.
+    expect(byTestId(`${formName}.qris`).textContent).toContain('hanya untuk QR Xendit');
+    // Part of a key is not dropped by Simpan.
+    fireEvent.change(byTestId(`${formName}.qris.key`), { target: { value: 'xnd_prod' } });
+    fireEvent.click(byTestId(`${formName}.submit`));
+    expect(await screen.findByText(/^Kunci rahasia belum lengkap/)).toBeTruthy();
+    fireEvent.change(byTestId(`${formName}.qris.key`), {
+      target: { value: 'xnd_production_0123456789abcdef' },
+    });
+    fireEvent.click(byTestId(`${formName}.submit`));
+    await waitFor(() => expect(screen.queryByTestId(formName)).toBeNull());
+    expect(await screen.findByText(/disimpan\.$/)).toBeTruthy();
+    await waitFor(() => expect(row()).toContain('QR Xendit'));
+  });
+
+  it('refuses a name another method on offer already has', async () => {
+    await openMethods('Yosua Wonda');
+    const before = byTestId('money.desk.methods.list').querySelectorAll('li').length;
+    fireEvent.click(byTestId('money.desk.methods.add'));
+    const form = await screen.findByTestId(formName);
+    // The title and the example are of the kind picked.
+    expect(within(form).getByRole('heading', { name: 'Tambah metode' })).toBeTruthy();
+    fireEvent.click(within(form).getByRole('radio', { name: 'Transfer bank' }));
+    expect(within(form).getByRole('heading', { name: 'Tambah rekening' })).toBeTruthy();
+    expect(byTestId(`${formName}.name`)).toHaveProperty('placeholder', 'Contoh: Transfer BCA');
+    fireEvent.click(within(form).getByRole('radio', { name: 'EDC' }));
+    fireEvent.change(byTestId(`${formName}.name`), { target: { value: ' edc  mandiri' } });
+    expect(await screen.findByText('Nama ini sudah digunakan metode lain.')).toBeTruthy();
+    fireEvent.click(byTestId(`${formName}.submit`));
+    expect(byTestId('money.desk.methods.list').querySelectorAll('li')).toHaveLength(before);
+    fireEvent.change(byTestId(`${formName}.name`), { target: { value: 'EDC BRI' } });
+    fireEvent.click(byTestId(`${formName}.submit`));
+    expect(await screen.findByText('EDC BRI disimpan.')).toBeTruthy();
   });
 
   it('switches a method off instead of deleting it, and a store owner leaves head-office ones be', async () => {

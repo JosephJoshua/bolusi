@@ -1,7 +1,7 @@
 // Who was at a store each day, worked out from its clocks and leave ("Absen"): the days as Absensi
 // lists them and each person's month. The screens and Tanya AI (server) read the same. NODE-SAFE.
 import { formatTime } from '@bolusi/i18n';
-import { STORE_UTC_OFFSET_MS, addStoreDays, storeDayOf } from '@bolusi/schemas';
+import { STORE_UTC_OFFSET_MS, addStoreDays, storeDayOf, type StaffAway } from '@bolusi/schemas';
 
 import { LEAVE_KINDS, lateMinutes, type LeaveKind } from './attendance.js';
 import type { FarClock } from './attendance-flags.js';
@@ -9,10 +9,11 @@ import type { AttendanceRead, ClockRow, LeaveRow } from './attendance-queries.js
 import { tpay } from './i18n.js';
 import { wasClosed } from '../repair/store-hours.js';
 import { isDayOff, startFor } from './schedule.js';
+import { shiftRunning, withWorkDay } from './shifts.js';
 
 // ── one person's day ───────────────────────────────────────────────────────────────────────────
 
-/** One person's clocks on one store day. */
+/** One person's clocks of one working day, which may end after midnight (shifts.ts). */
 export interface PersonDay {
   readonly userId: string;
   readonly name: string;
@@ -36,7 +37,12 @@ export interface PersonDay {
   /** Their leave on that day; null without one. */
   readonly leave: LeaveRow | null;
   /**
-   * Missing: the store was open (someone clocked), the day is over, they had clocked here before,
+   * Whether that leave counts in the month: a day already begun that they would have worked, so not
+   * their weekly day off nor a date the store is closed.
+   */
+  readonly leaveCounts: boolean;
+  /**
+   * Missing: the store was open (someone came in), the day is over, they had clocked here before,
    * and they neither clocked nor had leave. Nothing comes off pay for it.
    */
   readonly absent: boolean;
@@ -61,8 +67,9 @@ type Rules = Pick<AttendanceRead, 'starts' | 'schedules' | 'hours'>;
 /** How late a first clock in was, by the person's start time in force when it was made. */
 function lateOf(firstIn: ClockRow | null, rules: Rules): number {
   if (firstIn === null) return 0;
-  // Whoever comes in on a day the store is closed helps out, and is not late.
-  if (wasClosed(rules.hours, storeDayOf(firstIn.at))) return 0;
+  // Whoever comes in on a day the store is closed, or on their day off, helps out and is not late.
+  const day = storeDayOf(firstIn.at);
+  if (wasClosed(rules.hours, day) || isDayOff(rules.schedules, firstIn.userId, day)) return 0;
   const start = startFor(rules.starts, rules.schedules, firstIn.userId, firstIn.at);
   return start === null ? 0 : lateMinutes(firstIn.at, start);
 }
@@ -74,6 +81,7 @@ function personDay(
   rules: Rules,
   open: ReadonlyMap<string, FarClock>,
   leave: LeaveRow | null,
+  leaveCounts: boolean,
   /** The day is over: whoever is still in went home without clocking out. */
   over: boolean,
 ): PersonDay {
@@ -86,7 +94,8 @@ function personDay(
     firstIn,
     lastOut,
     inNow: !over && last?.kind === 'in',
-    late: lateOf(firstIn, rules),
+    // Whoever comes in on a day they have leave is not late.
+    late: leave === null ? lateOf(firstIn, rules) : 0,
     far: clocks.filter((clock) => clock.distance?.far === true),
     open: clocks.flatMap((clock) => {
       const flag = open.get(clock.id);
@@ -94,6 +103,7 @@ function personDay(
     }),
     clocks,
     leave,
+    leaveCounts,
     absent: false,
     dayOff: false,
     unclosed: over && last?.kind === 'in',
@@ -101,7 +111,12 @@ function personDay(
 }
 
 /** Someone away on a day: on leave, on their day off, or missing. */
-function awayDay(userId: string, name: string, leave: LeaveRow | null, dayOff = false): PersonDay {
+function awayDay(
+  userId: string,
+  name: string,
+  leave: LeaveRow | null,
+  { dayOff = false, leaveCounts = false } = {},
+): PersonDay {
   return {
     userId,
     name,
@@ -113,6 +128,7 @@ function awayDay(userId: string, name: string, leave: LeaveRow | null, dayOff = 
     open: [],
     clocks: [],
     leave,
+    leaveCounts,
     absent: leave === null && !dayOff,
     dayOff,
     unclosed: false,
@@ -120,14 +136,51 @@ function awayDay(userId: string, name: string, leave: LeaveRow | null, dayOff = 
 }
 
 /**
- * The month a list covers, and who is expected to come: the store's staff now (without its owners)
- * and today's store day, before which a day is over.
+ * The month a list covers, and who is expected to come: the store's staff (without its owners), with
+ * whoever left (`everExpected`), and today's store day, before which a day is over.
  */
 export interface AttendanceMonth {
   readonly firstDay: string;
   readonly lastDay: string;
   readonly today: string;
-  readonly staff: readonly { readonly id: string; readonly name: string }[];
+  /** The moment it is read at: in the small hours whoever is still at work has not forgotten. */
+  readonly now?: number;
+  readonly staff: readonly ExpectedPerson[];
+}
+
+/** Someone expected to come, and when they were not. */
+export interface ExpectedPerson {
+  readonly id: string;
+  readonly name: string;
+  /** When they did not work at this store. */
+  readonly away?: readonly StaffAway[] | undefined;
+  /** When nothing is asked of them here, as they worked at another store too. */
+  readonly excused?: readonly StaffAway[] | undefined;
+}
+
+/**
+ * Everyone whose days a list judges: the staff now, and whoever left, up to when they did. Someone
+ * gone with no leaving known is not judged.
+ */
+export function everExpected(
+  staff: readonly ExpectedPerson[],
+  former: readonly ExpectedPerson[],
+): readonly ExpectedPerson[] {
+  return [...staff, ...former.filter(({ away = [] }) => away.some(({ to }) => to === null))];
+}
+
+/** Whether they may have been at work in another store on `day`, or had left this one. */
+function maybeElsewhere({ away = [], excused = [] }: ExpectedPerson, day: string): boolean {
+  return [...away, ...excused].some(
+    ({ from, to }) => day >= storeDayOf(from) && (to === null || day <= storeDayOf(to)),
+  );
+}
+
+/** Whether they did not work here all of `day`: leave recorded for it earlier says nothing. */
+function gone({ away = [] }: ExpectedPerson, day: string): boolean {
+  return away.some(
+    ({ from, to }) => day > storeDayOf(from) && (to === null || day < storeDayOf(to)),
+  );
 }
 
 /** The leave standing for someone on a day: the one recorded last, where two cover it. */
@@ -153,8 +206,7 @@ export function attendanceDays(
 ): readonly AttendanceDay[] {
   const open = new Map(flags.map((flag) => [flag.clock.id, flag]));
   const byDay = new Map<string, Map<string, ClockRow[]>>();
-  for (const clock of read.clocks) {
-    const day = storeDayOf(clock.at);
+  for (const { clock, day } of withWorkDay(read.clocks)) {
     const people = byDay.get(day) ?? new Map<string, ClockRow[]>();
     byDay.set(day, people);
     const clocks = people.get(clock.userId) ?? [];
@@ -171,12 +223,18 @@ export function attendanceDays(
     }
   }
   const firstClock = new Map(read.firstClocks.map((first) => [first.userId, first.at]));
+  const expected = new Map((month?.staff ?? []).map((person) => [person.id, person]));
   const named = (userId: string, fallback: string | null | undefined): string =>
     nameOf(userId) ?? fallback ?? tpay('pay.attendance.someone');
   return [...days]
     .sort((a, b) => b.localeCompare(a))
     .map((day) => {
       const clocked = byDay.get(day) ?? new Map<string, ClockRow[]>();
+      const leaveCounts = (userId: string): boolean =>
+        month !== null &&
+        day <= month.today &&
+        !isDayOff(read.schedules, userId, day) &&
+        !wasClosed(read.hours, day);
       const people = [...clocked.entries()]
         .map(([userId, clocks]) =>
           personDay(
@@ -186,7 +244,10 @@ export function attendanceDays(
             read,
             open,
             leaveOn(leaves, userId, day),
-            month !== null && day < month.today,
+            leaveCounts(userId),
+            month !== null &&
+              day < month.today &&
+              !(month.now !== undefined && shiftRunning(clocks.at(-1)!, month.now, day)),
           ),
         )
         .sort((a, b) => (a.clocks[0]?.at ?? 0) - (b.clocks[0]?.at ?? 0));
@@ -194,19 +255,27 @@ export function attendanceDays(
       const away: PersonDay[] = [];
       for (const leave of leaves) {
         if (here.has(leave.userId) || leave.fromDay > day || leave.toDay < day) continue;
+        const person = expected.get(leave.userId);
+        if (person !== undefined && gone(person, day)) continue;
         here.add(leave.userId);
         away.push(
-          awayDay(leave.userId, named(leave.userId, null), leaveOn(leaves, leave.userId, day)),
+          awayDay(leave.userId, named(leave.userId, null), leaveOn(leaves, leave.userId, day), {
+            leaveCounts: leaveCounts(leave.userId),
+          }),
         );
       }
-      // Missing only on a day that is over and that the store was open, for someone who had
-      // started clocking here before it.
-      if (month !== null && clocked.size > 0 && day < month.today && !wasClosed(read.hours, day)) {
+      // Missing only on a day that is over and that the store was open, which a clock in says and a
+      // clock out alone does not, for someone who had started clocking here before it.
+      const opened = [...clocked.values()].flat().some((clock) => clock.kind === 'in');
+      if (month !== null && opened && day < month.today && !wasClosed(read.hours, day)) {
         for (const person of month.staff) {
           const first = firstClock.get(person.id);
           if (here.has(person.id) || first === undefined || storeDayOf(first) >= day) continue;
+          if (maybeElsewhere(person, day)) continue;
           away.push(
-            awayDay(person.id, person.name, null, isDayOff(read.schedules, person.id, day)),
+            awayDay(person.id, person.name, null, {
+              dayOff: isDayOff(read.schedules, person.id, day),
+            }),
           );
         }
       }
@@ -221,12 +290,13 @@ export function attendanceDays(
         start: Date.parse(`${day}T00:00:00Z`) - STORE_UTC_OFFSET_MS,
         people: [...people, ...away],
       };
-    });
+    })
+    .filter((day) => day.people.length > 0);
 }
 
 /**
  * Each person's month: how often they came late and for how long in all, the days they were missing,
- * and their days of each kind of leave. Those with most to look at first.
+ * and their days of each kind of leave that they would have worked. Those with most to look at first.
  */
 export interface LateTally {
   readonly userId: string;
@@ -243,7 +313,8 @@ export function lateTallies(days: readonly AttendanceDay[]): readonly LateTally[
   const tallies = new Map<string, LateTally>();
   for (const day of days) {
     for (const person of day.people) {
-      if (person.late === 0 && !person.absent && person.leave === null) continue;
+      const leave = person.leaveCounts ? person.leave : null;
+      if (person.late === 0 && !person.absent && leave === null) continue;
       const tally = tallies.get(person.userId) ?? {
         userId: person.userId,
         name: person.name,
@@ -258,9 +329,9 @@ export function lateTallies(days: readonly AttendanceDay[]): readonly LateTally[
         minutes: tally.minutes + person.late,
         absent: tally.absent + (person.absent ? 1 : 0),
         leave:
-          person.leave === null
+          leave === null
             ? tally.leave
-            : { ...tally.leave, [person.leave.kind]: tally.leave[person.leave.kind] + 1 },
+            : { ...tally.leave, [leave.kind]: tally.leave[leave.kind] + 1 },
       });
     }
   }

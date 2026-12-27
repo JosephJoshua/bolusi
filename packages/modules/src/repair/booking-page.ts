@@ -13,7 +13,7 @@ import {
   type StoreHours,
 } from '@bolusi/schemas';
 
-import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
+import { storeWhatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
 import { paperDate } from '../screen-kit/paper-dates.js';
 import { HOUR_MS, pageHours } from './booking-machine.js';
 import { weekdayName } from './booking-message.js';
@@ -204,6 +204,6 @@ export function bookingPageRefusal(reason: BookingRequestRefusal): {
 
 /** Chat with the store on WhatsApp; null without a usable number. */
 export function bookingStoreChatUrl(store: PublicBookingPage['store']): string | null {
-  const number = whatsAppNumber(store.phone);
+  const number = storeWhatsAppNumber(store.phone);
   return number === null ? null : whatsAppUrl(number, tn('repair.bookingPage.chatMessage'));
 }

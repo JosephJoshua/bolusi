@@ -78,6 +78,13 @@ export interface OpRegistry {
   checkRule(op: SignedOperation, ctx: OpRuleContext<DB>): Promise<void>;
 }
 
+/** Why an accepted op stands despite a rule: the refusal it would have had, by its copy key. */
+export interface Standing {
+  readonly refusal: string;
+  /** A record it names is not here (core `refuseUnlessHappened`): any other flag says more. */
+  readonly lacks: boolean;
+}
+
 /** Everything the pipeline needs that is an I/O boundary or a not-yet-built collaborator. */
 export interface OplogPipelineDeps {
   /** The tenant-bound transaction opener (RLS + set_config); @bolusi/db-server in production. */
@@ -115,7 +122,7 @@ export interface OplogPipelineDeps {
     tenantId: string,
     accepted: readonly SignedOperation[],
     /** By op id: the refusal an accepted op stands despite (core `refuseUnlessUnheard`). */
-    stands?: ReadonlyMap<string, string>,
+    stands?: ReadonlyMap<string, Standing>,
   ) => Promise<DetectConflictsResult>;
   /**
    * Records the server writes itself (sync/system-writes.ts): run after the acceptance loop inside
@@ -178,6 +185,8 @@ export type PushOpResult =
 
 export interface ProcessPushResult {
   readonly results: readonly PushOpResult[];
+  /** What the server recorded by itself after the batch, for the stores it reaches to hear of. */
+  readonly systemOps: readonly SignedOperation[];
 }
 
 /** The directory row for the pushing device, loaded once inside the push transaction. */
@@ -195,6 +204,11 @@ export interface DeviceRecord {
   readonly lastSyncAt: number | null;
   /** The serverSeq the device had pulled through at its last pull (0: never recorded). */
   readonly lastPullCursor: number;
+  /**
+   * When the device last read who works here (its bundle, `devices.last_seen_at`, written at most
+   * every 5 minutes, so it may have read it a little later), or was enrolled with it.
+   */
+  readonly directoryHeardAt: number;
 }
 
 /** The batch being processed, ascending by per-device seq (api/01 §3). */

@@ -71,13 +71,14 @@ export const REPAIR_NO_REPAIR_TYPE: InvariantCheck = {
 /**
  * `repair:cancel_fee_low`: a cancel, or a change to its fee, charging less than the servisan should
  * have cost while its record does not show that cut (repair rules.ts `cancelFeeUnflagged`): a store's
- * fee recorded that these records do not give, or a finished servisan cancelled below its price. Not
+ * fee recorded that these records do not give, a finished servisan cancelled below its price, or a
+ * phone given back as beyond repair below the store's fee for it (a technician sets no fee). Not
  * refused, since a phone without internet may honestly have known older fees; an owner checks it.
  * One waiting flag per servisan.
  */
 export const REPAIR_CANCEL_FEE_LOW: InvariantCheck = {
   name: 'repair:cancel_fee_low',
-  appliesTo: [REPAIR_OP.ticketCancelled, REPAIR_OP.cancelFeeChanged],
+  appliesTo: [REPAIR_OP.ticketCancelled, REPAIR_OP.cancelFeeChanged, REPAIR_OP.unrepairableMarked],
   conflictKey: REPAIR_CONFLICT_KEY.cancelFeeLow,
   severity: 'significant',
   fires: async (db, op) =>

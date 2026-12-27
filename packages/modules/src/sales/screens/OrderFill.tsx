@@ -8,7 +8,6 @@ import {
   color,
   Icon,
   ListRow,
-  QuantityStepper,
   Rows,
   SearchField,
   space,
@@ -23,11 +22,14 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { ti } from '../../inventory/i18n.js';
 import { useSettledValue } from '../../screen-kit/index.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
+import { MAX_SALE_QTY } from '../constants.js';
 import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   orderApplyLabel,
+  orderLineMissing,
   orderNote,
   orderFillStatus,
   orderSaidText,
@@ -71,6 +73,7 @@ export function OrderFillStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.order.title')}
+      dirty={false}
       onBack={onDone}
       primaryLabel={readFirst ? tsales('sales.order.read') : orderApplyLabel(fill)}
       onPrimary={
@@ -81,7 +84,7 @@ export function OrderFillStep({
               onDone();
             }
       }
-      primaryDisabled={readFirst ? fill.textStage === 'reading' : fill.ready === 0 || fill.busy}
+      primaryDisabled={readFirst ? fill.textStage === 'reading' : !fill.canApply}
       primaryHint={
         fill.lines.length === 0 && fill.text.trim() === '' ? tsales('sales.order.start') : undefined
       }
@@ -193,10 +196,8 @@ function OrderLineRow({
   readonly onChange: () => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const name =
-    line.pick?.name ??
-    tsales(line.suggested === null ? 'sales.order.notFound' : 'sales.order.leftOut');
-  const learned = line.found === 'learned' && line.pick?.itemId === line.suggested;
+  const name = line.pick?.name ?? orderLineMissing(line);
+  const learned = line.found === 'learned' && !line.byHand;
   return (
     <View style={styles.line} testID={testID}>
       <ValueText
@@ -241,6 +242,7 @@ function OrderLineRow({
             value={line.qty}
             onChange={(qty) => fill.setQty(line.key, qty)}
             min={1}
+            max={MAX_SALE_QTY}
             decreaseLabel={ti('inventory.stepper.decrease')}
             increaseLabel={ti('inventory.stepper.increase')}
             testID={`${testID}.qty`}
@@ -289,6 +291,7 @@ function PickItemStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.order.pick')}
+      dirty={false}
       onBack={onBack}
       busy={false}
       errorCode={null}

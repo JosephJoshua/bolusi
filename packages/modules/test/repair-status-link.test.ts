@@ -3,10 +3,10 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
-import { STATUS_PAGE_GRACE_MS } from '@bolusi/schemas';
+import { STATUS_PAGE_GRACE_MS, storeDayBounds } from '@bolusi/schemas';
 import { noblePort } from '@bolusi/test-support';
 
-import { initI18n } from '@bolusi/i18n';
+import { formatMoney, initI18n } from '@bolusi/i18n';
 
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
@@ -149,7 +149,9 @@ describe('the page', () => {
     const pickup = Date.UTC(2026, 9, 28);
 
     expect(statusPageEndsAt([screen], null)).toBeNull();
-    expect(statusPageEndsAt([screen, none], pickup)).toBe(pickup + 30 * DAY + STATUS_PAGE_GRACE_MS);
+    // The warranty runs to the end of its last day, as a claim is taken and as the slip says.
+    const lastDay = storeDayBounds(pickup + 30 * DAY);
+    expect(statusPageEndsAt([screen, none], pickup)).toBe(lastDay.end - 1 + STATUS_PAGE_GRACE_MS);
     expect(statusPageEndsAt([none], pickup)).toBe(pickup + STATUS_PAGE_GRACE_MS);
     expect(statusPageEndsAt([], pickup)).toBe(pickup + STATUS_PAGE_GRACE_MS);
   });
@@ -186,6 +188,24 @@ describe('the page of a servisan that ended without a repair', () => {
     expect(view.warranty).toEqual([]);
     expect(view.warrantyNote).toBeNull();
     expect((await read(h, ticketId, pickup + STATUS_PAGE_GRACE_MS + DAY)).kind).toBe('ended');
+  });
+
+  test('a DP before there is a price is held, never shown as going back', async () => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+    h = await openRepairHarness(6503);
+    const { ticketId } = (await h.run(
+      'openTicket',
+      intake(h, { quoteLines: [{ kind: 'labour', description: 'Cek dulu', amount: 0 }] }),
+      h.cashierId,
+    )) as { ticketId: string };
+    await h.run('recordDownPayment', { ticketId, amount: 500_000 }, h.cashierId);
+    const now = await read(h, ticketId, h.now());
+    expect(now.kind).toBe('found');
+    if (now.kind !== 'found') return;
+    const money = customerPageView(now.status).money;
+    expect(money?.rows.at(-1)?.amount).toBe(formatMoney(500_000));
+    expect(money?.due).toBeNull();
   });
 
   test('a lost phone shows no warranty and ends 30 days after it was closed', async () => {

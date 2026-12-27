@@ -73,17 +73,21 @@ export class NoteBook {
   #lookedUp = false;
 
   /**
-   * `said`: everything the person wrote in this conversation. `toldOthers`: earlier answers of it
-   * were read from what other people wrote, so a note must be in the person's own words.
+   * `said`: everything the person wrote in this conversation. `toldOthers`: the model reads what
+   * other people wrote, so a note must be in the person's own words.
    */
   constructor(
     private readonly said: readonly string[],
-    private readonly toldOthers = false,
+    private toldOthers = false,
   ) {}
 
-  /** From here on the model has read the business's data, whose words must not be remembered. */
-  lookedUp(): void {
+  /**
+   * From here on the model has read the business's data, whose words must not be remembered.
+   * `typed`: some of it was written by other people.
+   */
+  lookedUp(typed: boolean): void {
     this.#lookedUp = true;
+    this.toldOthers ||= typed;
   }
 
   /**

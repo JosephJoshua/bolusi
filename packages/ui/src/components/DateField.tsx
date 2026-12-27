@@ -25,6 +25,7 @@ import { useState } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
 import { useEntrance } from '../motion.js';
+import { useRevealOnMount } from '../shell/keyboard.js';
 import { Text } from '../text.js';
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
 import { Icon } from './Icon.js';
@@ -47,6 +48,8 @@ export interface DateFieldProps {
   /** The earliest and latest days that may be chosen (any instant in them). */
   readonly min?: number | null | undefined;
   readonly max?: number | null | undefined;
+  /** Days between them that cannot be chosen either. */
+  readonly closed?: ((day: number) => boolean) | undefined;
   /** "Now", for today's ring: the screen's clock. */
   readonly now: number;
   /** How a day reads on its own ("Kemarin", "14 Des"). */
@@ -127,6 +130,7 @@ export function DateField({
   onChange,
   min,
   max,
+  closed,
   now,
   say,
   labels,
@@ -160,10 +164,11 @@ export function DateField({
         <Icon name={open ? 'collapse' : 'expand'} size={22} color={color.textMuted} />
       </Pressable>
       {open ? (
-        <Month
+        <MonthCalendar
           value={value}
           min={min}
           max={max}
+          closed={closed}
           now={now}
           say={say}
           labels={labels}
@@ -186,10 +191,12 @@ export function DateField({
   );
 }
 
-function Month({
+/** The month alone, for a screen whose day is not a form field (a list paged by day). */
+export function MonthCalendar({
   value,
   min,
   max,
+  closed,
   now,
   say,
   labels,
@@ -197,15 +204,18 @@ function Month({
   testID,
 }: {
   readonly value: number | null;
-  readonly min: number | null | undefined;
-  readonly max: number | null | undefined;
+  readonly min?: number | null | undefined;
+  readonly max?: number | null | undefined;
+  readonly closed?: ((day: number) => boolean) | undefined;
   readonly now: number;
   readonly say: (at: number) => string;
   readonly labels: DateFieldLabels;
   readonly onChoose: (day: number) => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const bounds = { min, max };
+  const bounds = { min, max, closed };
+  // A field low on the screen opens its month behind the bottom action.
+  const { anchorRef, onLayout } = useRevealOnMount();
   // Opens on the chosen day's month, else this month, else the nearest month that has a day.
   const [month, setMonth] = useState<CalendarMonth>(() => {
     const start = monthOf(value ?? now);
@@ -240,7 +250,12 @@ function Month({
     );
   };
   return (
-    <Animated.View style={[styles.month, entrance]} testID={testID}>
+    <Animated.View
+      ref={anchorRef}
+      onLayout={onLayout}
+      style={[styles.month, entrance]}
+      testID={testID}
+    >
       {years === undefined ? null : (
         <View style={styles.head}>
           {arrow('previousYear', years.previous, -12)}
@@ -264,7 +279,7 @@ function Month({
           </Text>
         ))}
       </View>
-      {calendarWeeks(month, { value, min, max, now }).map((week, row) => (
+      {calendarWeeks(month, { ...bounds, value, now }).map((week, row) => (
         <View key={row} style={styles.week}>
           {week.map((cell, column) =>
             cell === null ? (
@@ -275,6 +290,7 @@ function Month({
                   accessibilityRole="button"
                   accessibilityLabel={say(cell.at)}
                   accessibilityState={{ selected: cell.selected, disabled: cell.disabled }}
+                  aria-selected={cell.selected}
                   disabled={cell.disabled}
                   onPress={() => onChoose(cell.at)}
                   style={({ pressed }) => [

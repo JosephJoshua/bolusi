@@ -67,6 +67,7 @@ function input(overrides: Partial<SyncStatusInput> = {}): SyncStatusInput {
     pendingOperationCount: 0,
     pendingMediaCount: 0,
     rejected: [],
+    colleagueRefusals: [],
     quarantined: [],
     media: [],
     isOffline: false,
@@ -162,6 +163,7 @@ const STATE_FIXTURES = [
   ['photosPending', { pendingMediaCount: 3 }],
   ['syncing', { loopState: 'pushing' }],
   ['offline', { isOffline: true }],
+  ['unreached', { loopState: 'backoff' }],
   ['attention', { rejected: REJECTED }],
   [
     'heldForOwner',
@@ -186,7 +188,7 @@ describe('the header title states the actual sync state (task 126/147, design-sy
     // Without this, dropping fixtures to a single row would leave "all distinct" trivially true.
     const covered = STATE_FIXTURES.map(([kind]) => kind);
     expect([...covered].sort()).toEqual(Object.keys(SYNC_TITLE_KEY).sort());
-    expect(covered).toHaveLength(7);
+    expect(covered).toHaveLength(8);
   });
 
   test('POSITIVE CONTROL: the instrument detects SAMENESS, so distinctness is a real finding', () => {
@@ -506,6 +508,28 @@ describe('a long refused list can be read to the end', () => {
     expect(rows(screen)).toBe(many.length);
     expect(screen.query('sync-rejected-more')).toBeNull();
   });
+
+  test('"Tandai sudah dicek" marks the rows listed, never one still behind "show more"', () => {
+    const onMarkRejectedHandled = vi.fn();
+    const screen = render(
+      <SyncStatusScreen
+        input={input({ rejected: many })}
+        currentUser={{ id: 'user-1', initials: 'PO' }}
+        onBack={vi.fn()}
+        onSyncNow={vi.fn()}
+        onOpenRejected={vi.fn()}
+        onRetryMedia={vi.fn()}
+        onOpenSwitcher={vi.fn()}
+        onReenroll={vi.fn()}
+        onMarkRejectedHandled={onMarkRejectedHandled}
+        expandedRejectedOpId={null}
+      />,
+    );
+    fire(screen.get('sync-rejected-handled'), 'onPress');
+    expect(onMarkRejectedHandled).toHaveBeenCalledWith(
+      many.slice(0, REJECTED_SHOWN).map((row) => row.opId),
+    );
+  });
 });
 
 describe('a phone the server no longer recognises', () => {
@@ -673,4 +697,21 @@ describe('what leads on Status data', () => {
     expect(textsIn(screen.get('sync-rejected-code-op-1')).join('')).toBe('RULE_VIOLATED');
     expect(textsIn(screen.get('sync-rejected-reason-op-1')).join('')).toBe('x.y');
   });
+});
+
+test("a colleague's refused work is one line each, with nothing to open or mark checked", () => {
+  const screen = renderSync({
+    colleagueRefusals: [
+      { userId: 'user-rina', name: 'Rina', count: 4, toCheck: null },
+      { userId: 'user-gone', name: null, count: 1, toCheck: null },
+    ],
+  });
+  const line = (id: string) =>
+    textsIn(screen.get(`sync-colleague-refusals-${id}`))
+      .join('')
+      .replaceAll('\u00a0', ' ');
+  expect(line('user-rina')).toBe('Rina: 4 catatan ditolak');
+  expect(line('user-gone')).toBe('Karyawan lain: 1 catatan ditolak');
+  expect(textsIn(screen.get(TITLE_NODE)).join('')).toBe('Perubahan Anda sudah disinkronkan');
+  expect(screen.query('sync-rejected-handled')).toBeNull();
 });

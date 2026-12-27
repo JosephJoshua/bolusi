@@ -243,6 +243,7 @@ function entriesAt(now: number): readonly AuditEntry[] {
       entityId: line.entity === undefined ? null : idOf(line.entity),
       subject: line.subject ?? null,
       amount: line.amount ?? null,
+      variant: null,
       part: line.part ?? null,
       note: line.note ?? null,
       changes: line.changes ?? [],

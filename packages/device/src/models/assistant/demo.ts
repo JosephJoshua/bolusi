@@ -1,16 +1,19 @@
 // "Tanya AI" in the visual harnesses (PC demo, phone web gallery): canned answers through the same
 // controls the apps use on a server, so the screens draw real figures. NODE-SAFE.
 import {
+  AI_SUMMARY_HOUR,
   AI_CHARTS_MAX,
   type AheadSettings,
   type AskedFile,
   type AskEntry,
+  type AskLook,
   type AskRes,
   type MemoriesRes,
   type ChartSpec,
   type MeasureRes,
   nextReminderAt,
   type RemindersRes,
+  type ReportRes,
   type SummaryRes,
   type TaxSettings,
   storeTime,
@@ -28,7 +31,13 @@ import { demoAhead, type DemoAhead } from './demo-ahead.js';
 import { asReported, DEMO_NOVEMBER_PAYMENTS, demoOverview } from './demo-overview.js';
 import { demoRecordAnswer } from './demo-records.js';
 import { overviewModel } from './overview.js';
-import { DEMO_CLOSED_MONTHS, demoRecords, demoReport } from '../reports/demo.js';
+import {
+  DEMO_CLOSED_MONTHS,
+  demoRecords,
+  demoReport,
+  withBooksOnly,
+  withDemoJournal,
+} from '../reports/demo.js';
 import { reportModel } from '../reports/model.js';
 import {
   assistantAnswer,
@@ -978,12 +987,15 @@ export function createDemoAssistantControls({
   charts = 'some',
   today = DEMO_TODAY,
   ahead: aheadKind = 'short',
+  booksOnly = false,
 }: {
   readonly charts?: 'some' | 'none';
   /** The store day Beranda and Laporan are read on. */
   readonly today?: string;
   /** What Perkiraan uang finds. */
   readonly ahead?: DemoAhead;
+  /** Laporan as an accountant reads it: nothing to change, and nothing behind a figure. */
+  readonly booksOnly?: boolean;
 } = {}): AssistantControls & OverviewControls {
   let next = 0;
   let saved: { id: string; spec: ChartSpec }[] =
@@ -993,11 +1005,16 @@ export function createDemoAssistantControls({
           id: `01920000-0000-7000-8000-0000000c000${String((next += 1))}`,
           spec: chartSpec(figuresOf(res)[0] as MeasureRes, DEMO_TODAY),
         }));
+  const asRead = (res: ReportRes, journal: boolean): ReportRes => {
+    const read = booksOnly ? withBooksOnly(res) : res;
+    return journal ? withDemoJournal(read) : read;
+  };
   let turns = 0;
   // Tutup bulan: the months closed, oldest first, changed as the owner closes or reopens one.
   let closed = DEMO_CLOSED_MONTHS;
   // Pajak: off until the owner turns it on.
-  let tax: TaxSettings | null = null;
+  // An accountant only reads Pajak, so the owner has already turned it on.
+  let tax: TaxSettings | null = booksOnly ? { form: 'personalPt', pkp: false } : null;
   let aheadSettings: AheadSettings = { payday: 1, safe: 5_000_000 };
   const demoTurnId = () =>
     `01920000-0000-7000-8000-0000000e${String((turns += 1)).padStart(4, '0')}`;
@@ -1210,15 +1227,15 @@ export function createDemoAssistantControls({
       if (res.sources.length > 0) {
         follow.onStep?.({
           kind: 'looking',
-          at: res.sources.map((source) =>
-            source.kind === 'figure'
-              ? { kind: 'figure', measure: source.figure.measure }
-              : source.kind === 'report'
-                ? { kind: 'report', report: source.report }
-                : { kind: source.kind === 'screen' ? 'app' : source.kind },
-          ),
+          at: res.sources.map((source): AskLook => {
+            if (source.kind === 'figure') {
+              return { kind: 'figure', measure: source.figure.measure };
+            }
+            if (source.kind === 'report') return { kind: 'report', report: source.report };
+            return source.kind === 'screen' ? { kind: 'app' } : { kind: source.kind };
+          }),
         });
-        await wait(500);
+        await wait(800);
         const words = (res.answer ?? '').split(' ');
         for (let shown = 1; shown <= words.length && !stopped(); shown += 2) {
           follow.onText?.(words.slice(0, shown).join(' '));
@@ -1395,13 +1412,18 @@ export function createDemoAssistantControls({
       return 'removed';
     },
     rateTurn: async () => 'rated',
+    dropDraft: async () => 'dropped',
     judgeFinding: async () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
       return 'judged';
     },
     opening: async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
-      return { kind: 'listed', opening: openingView(DEMO_SUMMARY, storeTime(2026, 11, 30, 9)) };
+      // Once the day is over, so the slow store is news too and there is one point more than fits.
+      return {
+        kind: 'listed',
+        opening: openingView(DEMO_SUMMARY, storeTime(2026, 11, 30, AI_SUMMARY_HOUR)),
+      };
     },
     latestSummary: async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
@@ -1454,8 +1476,8 @@ export function createDemoAssistantControls({
       return {
         kind: 'listed',
         overview: reportModel(
-          open === null
-            ? demoReport(report, range, storeId, today, closed, tax)
+          open === null || open === 'journal'
+            ? asRead(demoReport(report, range, storeId, today, closed, tax), open === 'journal')
             : demoRecords(report, range, storeId, open, today),
         ),
         at: Date.now(),

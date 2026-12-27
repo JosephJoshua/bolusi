@@ -28,11 +28,16 @@ export interface Sheet<T> {
   /** Already localized: the list's name, the file's name and its worksheet's. */
   readonly title: string;
   readonly columns: readonly SheetColumn<T>[];
+  /** Its days, then its store: a long title is cut from the file's name before these. */
+  readonly about?: readonly string[] | undefined;
+  /** The last row, summing the others: outside Excel's filter, so sorting never moves it. */
+  readonly total?: T | null | undefined;
+  /** What the reader must know of the rows ("Hanya 200 catatan terbaru…"), said on the first line. */
+  readonly remark?: string | undefined;
 }
 
 /** One list's "Unduh Excel": its name, and the file of what its view lets through (`listDownload`). */
-export interface ListDownload {
-  readonly title: string;
+export interface ListDownload extends Pick<Sheet<unknown>, 'title' | 'about' | 'remark'> {
   /** Reads the rows and writes the workbook, `note` its first line. */
   readonly write: (note: string) => Promise<{ readonly bytes: Uint8Array; readonly rows: number }>;
 }
@@ -41,6 +46,8 @@ export interface ListDownload {
 export function listDownload<T>(sheet: Sheet<T>, rows: () => Promise<readonly T[]>): ListDownload {
   return {
     title: sheet.title,
+    about: sheet.about,
+    remark: sheet.remark,
     write: async (note) => {
       const all = await rows();
       return { bytes: writeSheet(sheet, all, note), rows: all.length };
@@ -69,17 +76,33 @@ export async function readEveryPage<T>(
 
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-/** The file's name: the list and when it was taken on the store's clock, `Barang 2026-12-09 14.05.xlsx`. */
-export function sheetFileName(title: string, at: number): string {
+/** Text as a file keeps it: spaces and joiners that only hold a line together on screen are plain. */
+function plainText(text: string): string {
+  return text.replace(/[\u200B\u2060\uFEFF]/g, '').replace(/[\u00A0\u202F]/g, ' ');
+}
+
+// The longest a list's name, or its days and store, run in a file's name; and the least left of
+// the list's name when both are there.
+const NAME_MAX = 80;
+const NAME_MIN = 24;
+
+/**
+ * The file's name: the list, its days and store, and when it was taken on the store's clock,
+ * `Barang 2026-12-09 14.05.xlsx`.
+ */
+export function sheetFileName(title: string, at: number, about: readonly string[] = []): string {
   const two = (n: number): string => String(n).padStart(2, '0');
   const clock = storeClock(at);
   const day = `${String(clock.year)}-${two(clock.month)}-${two(clock.day)}`;
-  const safe =
-    title
+  const cut = (text: string, room: number): string =>
+    plainText(text)
       .replace(/[\\/:*?"<>|]+/g, ' ')
       .trim()
-      .slice(0, 80)
-      .trim() || 'Bolusi';
+      .slice(0, room)
+      .trim();
+  const of = cut(about.join(' '), NAME_MAX);
+  const name = cut(title, Math.max(NAME_MIN, NAME_MAX - of.length)) || 'Bolusi';
+  const safe = of === '' ? name : `${name} ${of}`;
   return `${safe} ${day} ${two(clock.hours)}.${two(clock.minutes)}.xlsx`;
 }
 
@@ -156,7 +179,7 @@ interface Cell {
 }
 
 function textCell(ref: string, text: string, style: number): Cell {
-  const shown = text.replace(NOT_XML, '');
+  const shown = plainText(text).replace(NOT_XML, '');
   // Excel holds at most 32,767 characters in a cell.
   const kept = shown.length > 32_767 ? shown.slice(0, 32_767) : shown;
   const space = /^\s|\s$|\n/.test(kept) ? ' xml:space="preserve"' : '';
@@ -218,16 +241,24 @@ function cellOf<T>(column: SheetColumn<T>, row: T, ref: string): Cell | null {
   }
 }
 
-/**
- * The workbook: a first line saying what it is (and that filters narrowed it), the header row,
- * then one row per record. Excel's filter sits on the header and the header stays in sight.
- */
-export function writeSheet<T>(
-  sheet: Sheet<T>,
-  rows: readonly T[],
-  /** Already localized: the line above the table ("Barang · diunduh 09/12/2026 14.05 · …"). */
-  note: string,
-): Uint8Array {
+/** One worksheet of a workbook: its columns, its rows and the line above them. */
+export interface Worksheet<T> {
+  readonly sheet: Pick<Sheet<T>, 'title' | 'columns' | 'total'>;
+  readonly rows: readonly T[];
+  /** Already localized ("Barang · diunduh 09/12/2026 14.05 · …"). */
+  readonly note: string;
+}
+
+/** Holds rows of any kind beside each other: a workbook's sheets each have their own. */
+export type AnyWorksheet = <R>(read: <T>(worksheet: Worksheet<T>) => R) => R;
+
+/** A worksheet to set beside others in one workbook. */
+export function worksheet<T>(one: Worksheet<T>): AnyWorksheet {
+  return (read) => read(one);
+}
+
+/** A worksheet's XML, and the rows Excel's filter covers. */
+function sheetXml<T>({ sheet, rows, note }: Worksheet<T>): { xml: string; filter: string } {
   const columns = sheet.columns;
   const last = columnName(Math.max(0, columns.length - 1));
   const widths = columns.map(
@@ -247,7 +278,8 @@ export function writeSheet<T>(
       )
       .join('')}</row>`,
   );
-  rows.forEach((row, at) => {
+  const total = sheet.total ?? null;
+  (total === null ? rows : [...rows, total]).forEach((row, at) => {
     const r = at + 3;
     const cells = columns.map((column, index) => {
       const cell = cellOf(column, row, `${columnName(index)}${String(r)}`);
@@ -256,34 +288,92 @@ export function writeSheet<T>(
     });
     lines.push(`<row r="${String(r)}">${cells.join('')}</row>`);
   });
-  const end = rows.length + 2;
+  const filtered = rows.length + 2;
+  const end = filtered + (total === null ? 0 : 1);
   const cols = widths
     .map(
       (width, index) =>
         `<col min="${String(index + 1)}" max="${String(index + 1)}" width="${String(Math.min(60, Math.max(8, width)))}" customWidth="1"/>`,
     )
     .join('');
-  const worksheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><dimension ref="A1:${last}${String(end)}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData>${lines.join('')}</sheetData><autoFilter ref="A2:${last}${String(end)}"/></worksheet>`;
-  // A worksheet's name: at most 31 characters, none of []:*?/\, not starting or ending with '.
-  const sheetName =
-    sheet.title
+  return {
+    xml: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><dimension ref="A1:${last}${String(end)}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData>${lines.join('')}</sheetData><autoFilter ref="A2:${last}${String(filtered)}"/></worksheet>`,
+    filter: `$A$2:$${last}$${String(filtered)}`,
+  };
+}
+
+/** A worksheet's name: at most 31 characters, none of []:*?/\, not starting or ending with '. */
+function sheetNameOf(title: string): string {
+  return (
+    plainText(title)
       .replace(/[[\]:*?/\\]/g, ' ')
       .slice(0, 31)
-      .replace(/^[\s']+|[\s']+$/g, '') || 'Bolusi';
+      .replace(/^[\s']+|[\s']+$/g, '') || 'Bolusi'
+  );
+}
+
+/**
+ * The workbook: a first line saying what it is (and that filters narrowed it), the header row,
+ * then one row per record. Excel's filter sits on the header and the header stays in sight.
+ */
+export function writeSheet<T>(
+  sheet: Sheet<T>,
+  rows: readonly T[],
+  /** Already localized: the line above the table ("Barang · diunduh 09/12/2026 14.05 · …"). */
+  note: string,
+): Uint8Array {
+  return writeBook([worksheet({ sheet, rows, note })]);
+}
+
+/** A workbook of several worksheets, each as `writeSheet` writes one. Their names must differ. */
+export function writeBook(worksheets: readonly AnyWorksheet[]): Uint8Array {
+  const sheets = worksheets.map((one, index) =>
+    one((worksheet) => ({
+      ...sheetXml(worksheet),
+      name: sheetNameOf(worksheet.sheet.title),
+      id: index + 1,
+    })),
+  );
   const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xml(sheetName)}" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${xml(sheetName.replace(/'/g, "''"))}'!$A$2:$${last}$${String(end)}</definedName></definedNames></workbook>`;
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets
+    .map(
+      ({ name, id }) =>
+        `<sheet name="${xml(name)}" sheetId="${String(id)}" r:id="rId${String(id)}"/>`,
+    )
+    .join('')}</sheets><definedNames>${sheets
+    .map(
+      ({ name, id, filter }) =>
+        `<definedName name="_xlnm._FilterDatabase" localSheetId="${String(id - 1)}" hidden="1">'${xml(name.replace(/'/g, "''"))}'!${filter}</definedName>`,
+    )
+    .join('')}</definedNames></workbook>`;
   return zipSync(
     {
       '[Content_Types].xml': strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`),
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets
+        .map(
+          ({ id }) =>
+            `<Override PartName="/xl/worksheets/sheet${String(id)}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
+        )
+        .join(
+          '',
+        )}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`),
       '_rels/.rels': strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
       'xl/workbook.xml': strToU8(workbook),
       'xl/_rels/workbook.xml.rels': strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`),
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets
+        .map(
+          ({ id }) =>
+            `<Relationship Id="rId${String(id)}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${String(id)}.xml"/>`,
+        )
+        .join(
+          '',
+        )}<Relationship Id="rId${String(sheets.length + 1)}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`),
       'xl/styles.xml': strToU8(STYLES),
-      'xl/worksheets/sheet1.xml': strToU8(worksheet),
+      ...Object.fromEntries(
+        sheets.map((one) => [`xl/worksheets/sheet${String(one.id)}.xml`, strToU8(one.xml)]),
+      ),
     },
     { level: 6 },
   );

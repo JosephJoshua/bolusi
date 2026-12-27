@@ -6,13 +6,19 @@
  * is typed `Record<InventoryName, …>` over the barrels, so a missing entry already fails `tsc`; this
  * file closes the loop at runtime and proves the declared states actually render.
  */
-import { describe, expect, test } from 'vitest';
+import { initI18n } from '@bolusi/i18n';
+import { beforeAll, describe, expect, test } from 'vitest';
 
 import * as componentInventory from '../src/components/index.js';
 import { Gallery } from '../src/gallery/Gallery.js';
 import { stateRegistry, type GalleryLabels } from '../src/gallery/registry.js';
 import * as shellInventory from '../src/shell/index.js';
 import { fire, render } from './render.js';
+
+// A calendar names its own months.
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+});
 
 /**
  * Obvious placeholders. Copy is never asserted (testing-guide T-4) — these exist only to satisfy

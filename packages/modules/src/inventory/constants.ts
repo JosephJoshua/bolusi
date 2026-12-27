@@ -22,6 +22,8 @@ export const INVENTORY_TRANSFER_ENTITY = 'inventory_transfer' as const;
 export const INVENTORY_TRANSFER_ARRIVAL_ENTITY = 'inventory_transfer_arrival' as const;
 /** One owner's settlement of a transfer's parts that never arrived (or arrived after all). */
 export const INVENTORY_TRANSFER_SETTLEMENT_ENTITY = 'inventory_transfer_settlement' as const;
+/** Pieces of a Kiriman the receiving store found broken, reported to its sender (transfers/damage.ts). */
+export const INVENTORY_TRANSFER_DAMAGE_ENTITY = 'inventory_transfer_damage' as const;
 /**
  * What one received movement cost to buy, keyed by that movement's id. Its own entity and table,
  * read only with `inventory.read_cost`, so a store device holds stock moves without their cost.
@@ -89,6 +91,8 @@ export const INVENTORY_TABLE = {
   transferArrivalLines: 'inventory_transfer_arrival_lines',
   transferSettlements: 'inventory_transfer_settlements',
   transferSettlementLines: 'inventory_transfer_settlement_lines',
+  transferDamages: 'inventory_transfer_damages',
+  transferDamageLines: 'inventory_transfer_damage_lines',
   costs: 'inventory_costs',
   opnames: 'inventory_opnames',
   opnameRecounts: 'inventory_opname_recounts',
@@ -160,6 +164,10 @@ export const INVENTORY_OP = {
   transferReceived: 'inventory.transfer_received',
   transferCancelled: 'inventory.transfer_cancelled',
   transferSettled: 'inventory.transfer_settled',
+  /** The receiving store reported pieces of a Kiriman that came in broken, with a photo. */
+  transferDamageReported: 'inventory.transfer_damage_reported',
+  /** Its report taken back before the sending store's owner decided. */
+  transferDamageWithdrawn: 'inventory.transfer_damage_withdrawn',
   stockCosted: 'inventory.stock_costed',
   /** Modal awal: what counted stock with no cost yet cost a piece (owners). */
   openingCostSet: 'inventory.opening_cost_set',
@@ -257,8 +265,17 @@ export const INVENTORY_CONFLICT_KEY = {
    * stock and count as still on the way again. Flagged the same way (review choice 5).
    */
   transferArrivalVoided: 'inventory.transfer_arrival_voided',
+  /**
+   * "Rusak dari toko": broken parts a store sent back to a Gudang, counted into its Rusak. What the
+   * store owes the Gudang falls with them, so the server flags each for the Gudang's owner.
+   */
+  rusakSentBack: 'inventory.rusak_sent_back',
   /** A part, or a supplier, whose pieces come back faulty far more often than usual. */
   oftenFaulty: 'inventory.often_faulty',
+  /** A buy price far from the item's last one in the store (odd-cost.ts `costFar`). */
+  oddCost: 'inventory.odd_cost',
+  /** A single count far above what the store held (`countFarAbove`). */
+  oddCount: 'inventory.odd_count',
 } as const;
 
 export const INVENTORY_PERMISSION = {
@@ -421,10 +438,16 @@ export const RECORDED_WITH_STOCK_SOURCE_KINDS = [
 export type RecordedWithStockSourceKind = (typeof RECORDED_WITH_STOCK_SOURCE_KINDS)[number];
 
 /**
- * Receipts an owner can void (a delivery or a Kiriman arrival recorded by mistake): their parts
- * leave stock again in an `inventory.receipt_reversed` movement filed under the same source.
+ * What an owner can take back when it was recorded by mistake (a delivery, a Kiriman arrival, a
+ * supplier's answer to a return): the parts it brought leave again, from the place they came into,
+ * in an `inventory.receipt_reversed` movement filed under the same source.
  */
-export const VOIDABLE_SOURCE_KINDS = ['purchase_receipt', 'transfer_arrival'] as const;
+export const VOIDABLE_SOURCE_KINDS = [
+  'purchase_receipt',
+  'transfer_arrival',
+  'return_replacement',
+  'return_refused',
+] as const;
 export type VoidableSourceKind = (typeof VOIDABLE_SOURCE_KINDS)[number];
 
 /**
@@ -436,6 +459,14 @@ export const RESTOCK_SOURCE_KINDS: readonly StockSourceKind[] = [
   'transfer_settlement',
   'return_replacement',
   'return_refused',
+];
+
+/** Sources that can bring broken parts into Rusak: a supplier's refusal, and Kiriman. */
+export const RUSAK_SOURCE_KINDS: readonly StockSourceKind[] = [
+  'return_refused',
+  'transfer_arrival',
+  'transfer_cancel',
+  'transfer_settlement',
 ];
 
 /**
@@ -496,8 +527,19 @@ export type StockSinkKind = (typeof STOCK_SINK_KINDS)[number];
  * `lost` (written off). When more turns out accounted for than was sent (parts the receiver
  * counted in after all), a write-off is undone as `found` (no stock moves: the parts never came
  * back) and a take-back as `arrived` (they leave the sender's stock again).
+ *
+ * Pieces the receiver reported broken are `damaged` when the sending store bears them (into its
+ * Rusak) or `charged` when the receiving store does (counted in there, into its Rusak, at what it
+ * pays for them). The server writes the stock either way (transfers/damage.ts).
  */
-export const SETTLEMENT_OUTCOMES = ['back', 'lost', 'found', 'arrived'] as const;
+export const SETTLEMENT_OUTCOMES = [
+  'back',
+  'lost',
+  'found',
+  'arrived',
+  'damaged',
+  'charged',
+] as const;
 export type SettlementOutcome = (typeof SETTLEMENT_OUTCOMES)[number];
 
 /**
@@ -507,6 +549,12 @@ export type SettlementOutcome = (typeof SETTLEMENT_OUTCOMES)[number];
  */
 export const TRANSFER_STAGES = ['sent', 'partial', 'done', 'cancelled', 'over'] as const;
 export type TransferStage = (typeof TRANSFER_STAGES)[number];
+
+/** The stages a transfer list can hold, to offer as a filter: still open, or any. */
+export const transferStagesOf = (filter: 'open' | 'all'): readonly TransferStage[] =>
+  filter === 'open'
+    ? ['sent', 'partial', 'over']
+    : ['sent', 'partial', 'over', 'done', 'cancelled'];
 
 /** What an opname's movements are filed under, as a use is. */
 export const OPNAME_USE_KIND = 'opname' as const;
@@ -521,6 +569,12 @@ export type OpnameStage = (typeof OPNAME_STAGES)[number];
 /** The most categories one opname names; more is the whole store. */
 export const MAX_OPNAME_CATEGORIES = 100;
 
+/** How many times the last buy price, or how small a part of it, is asked about (odd-cost.ts). */
+export const FAR_TIMES = 2;
+
+/** How many parts one form may price at once: as many as an order holds. */
+export const MAX_PRICED_LINES = 500;
+
 /** Limits: as an order's, enough for any real transfer. */
 export const MAX_TRANSFER_LINES = 200;
 
@@ -528,6 +582,11 @@ export const MAX_TRANSFER_LINES = 200;
 export const MAX_MOVEMENT_QTY = 10_000;
 /** The most a store can count of one part. */
 export const MAX_COUNTED_QTY = 1_000_000;
+/**
+ * The most a count box takes, below the shortest barcode (8 digits): a code scanned into a count box
+ * is refused, never saved as a number of pieces.
+ */
+export const MAX_TYPED_COUNT = 99_999;
 /** The most one piece can cost to buy, in whole rupiah. Catches a mistyped run of zeros. */
 export const MAX_UNIT_COST = 1_000_000_000;
 
@@ -557,6 +616,14 @@ export function countNeedsReason(counted: number, expected: number): boolean {
   return counted < expected;
 }
 
+/**
+ * Whether a corrected count is so far above the record that it reads as a slip (a digit twice, a
+ * number typed in the wrong box): asked about once before it is saved.
+ */
+export function countFarAbove(counted: number, recorded: number): boolean {
+  return counted >= 100 && counted >= 10 * Math.max(1, recorded);
+}
+
 /** Whether Stock opname opens for this reader: someone who counts, or who runs or approves one. */
 export function opensOpname(reader: { hasPermission(permissionId: string): boolean }): boolean {
   return (
@@ -584,7 +651,8 @@ export function opensPriceCheck(
 
 /**
  * The records a stock movement can open from an item's history, by the movement's use kind: the
- * servisan a part went into and the sale it left with. Apps map each to their own page.
+ * servisan a part went into, the sale it left with, the count that corrected it. What opens each is
+ * in one place (repair/record-kinds.tsx).
  */
 export const MOVEMENT_RECORD = {
   ticket: 'repair_ticket',
@@ -592,17 +660,28 @@ export const MOVEMENT_RECORD = {
   transfer: 'transfer',
   receipt: 'purchase_receipt',
   supplierReturn: 'supplier_return',
+  /** What a supplier answered to a return, by the answer's own id. */
+  returnReplaced: 'return_replacement',
+  returnRefused: 'return_refused',
+  /** A sold piece swapped under warranty, by the claim's own id. */
+  warranty: 'warranty',
+  opname: OPNAME_USE_KIND,
 } as const satisfies {
   readonly ticket: PartUseKind;
   readonly sale: OutsideStockSinkKind;
   readonly transfer: StockSinkKind;
   readonly receipt: OutsideStockSourceKind;
   readonly supplierReturn: OutsideStockSinkKind;
+  readonly returnReplaced: OutsideStockSourceKind;
+  readonly returnRefused: OutsideStockSourceKind;
+  readonly warranty: OutsideStockSinkKind;
+  readonly opname: typeof OPNAME_USE_KIND;
 };
 
 /**
- * The record a movement opens: its servisan, sale, delivery, supplier return, or the Kiriman it
- * was sent, cancelled, received or settled on. Null for a count, a correction or anything else.
+ * The record a movement opens: its servisan, sale, warranty claim, delivery, supplier return or the
+ * answer to one, stock opname, or the Kiriman it was sent, cancelled, received or settled on. Null
+ * for a count outside an opname, a correction or anything else.
  */
 export function movementRecord(movement: {
   readonly useKind: string | null;
@@ -616,6 +695,10 @@ export function movementRecord(movement: {
     case MOVEMENT_RECORD.sale:
     case MOVEMENT_RECORD.receipt:
     case MOVEMENT_RECORD.supplierReturn:
+    case MOVEMENT_RECORD.returnReplaced:
+    case MOVEMENT_RECORD.returnRefused:
+    case MOVEMENT_RECORD.warranty:
+    case MOVEMENT_RECORD.opname:
       return { kind: useKind, id: useId };
     case 'transfer':
     case 'transfer_cancel':

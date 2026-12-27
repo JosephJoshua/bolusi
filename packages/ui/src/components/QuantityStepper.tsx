@@ -2,8 +2,9 @@
  * QuantityStepper — how many of something: a minus button, the number, a plus button, as in a
  * shopping cart. Most counts are 1 or 2, so the buttons do the work; the number itself is also a
  * field for a count of 40 that nobody wants to tap out. The label sits above, as on every field.
+ * It draws the text it is given: screens use screen-kit's `QuantityStepper`, which decides what a
+ * typed text means and holds the save back while it is no count.
  */
-import { useEffect, useState } from 'react';
 import { CoachedPressable, useCoachTarget, useTypedAnswer } from '../coach.js';
 import { Text, NativeTextInput as RNTextInput } from '../text.js';
 import { StyleSheet, View } from 'react-native';
@@ -19,17 +20,29 @@ export interface QuantityStepperProps {
    * label then only names the field for a screen reader.
    */
   readonly labelShown?: boolean | undefined;
-  readonly value: number;
-  readonly onChange: (value: number) => void;
-  readonly min?: number | undefined;
-  readonly max?: number | undefined;
+  /** The count the form holds; null while there is none. */
+  readonly value: number | null;
+  /** What the field shows: the count, or what is typed on the way to one. */
+  readonly text: string;
+  readonly onChangeText: (typed: string) => void;
+  readonly onBlur: () => void;
+  readonly onStep: (by: number) => void;
+  readonly min: number;
+  readonly max: number;
   /** Already-localized accessible names for the two buttons ("Kurangi", "Tambah"). */
   readonly decreaseLabel: string;
   readonly increaseLabel: string;
+  /** Already-localized: why the text cannot be used; the field turns red. */
+  readonly problem?: string | null | undefined;
+  /** Already-localized: the typed number was raised to the least allowed. */
+  readonly raised?: string | null | undefined;
   /** Already-localized, under the control (what is in stock). */
   readonly caption?: string | undefined;
-  /** `warning`: the caption is something to act on ("Kurang 2" needs a reason). */
-  readonly captionTone?: 'muted' | 'warning' | undefined;
+  /**
+   * `warning`: the caption is something to act on ("Kurang 2" needs a reason); `danger`: what is
+   * typed cannot be used.
+   */
+  readonly captionTone?: 'muted' | 'warning' | 'danger' | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -60,38 +73,41 @@ const styles = StyleSheet.create({
     backgroundColor: color.surfaceAlt,
     color: color.text,
     textAlign: 'center',
+    borderWidth: border.hairline,
+    borderColor: color.surfaceAlt,
     ...numeric,
   },
+  inputWrong: { borderColor: color.danger },
   caption: { ...type.caption, color: color.textMuted, marginTop: space.xs },
   captionWarning: { color: color.warning, fontWeight: '600' },
+  captionDanger: { color: color.danger, fontWeight: '600' },
 });
 
 export function QuantityStepper({
   label,
   labelShown = true,
   value,
-  onChange,
-  min = 0,
-  max = Number.MAX_SAFE_INTEGER,
+  text,
+  onChangeText,
+  onBlur,
+  onStep,
+  min,
+  max,
   decreaseLabel,
   increaseLabel,
+  problem = null,
+  raised = null,
   caption,
   captionTone = 'muted',
   testID = 'ui.quantityStepper',
 }: QuantityStepperProps): React.JSX.Element {
-  // What is typed, kept apart from the value so a field cleared to retype is not forced back to min.
-  const [text, setText] = useState(String(value));
-  useEffect(() => {
-    setText((current) => (current === '' && value === min ? current : String(value)));
-  }, [value, min]);
-  const shown = String(value);
+  const shown = value === null ? '' : String(value);
+  const said = problem ?? raised;
   // Asked about once the pressing rests, so a lesson does not move on in the middle of it.
   const answer = { filled: useTypedAnswer(shown, true), value: shown };
   const coached = useCoachTarget(testID, { ...answer, plain: true });
-  const clamp = (next: number): number => Math.min(max, Math.max(min, next));
-  const step = (by: number): void => onChange(clamp(value + by));
-  const canDecrease = value > min;
-  const canIncrease = value < max;
+  const canDecrease = value !== null && value > min;
+  const canIncrease = value === null || value < max;
   return (
     <View ref={coached} testID={testID} collapsable={false}>
       {labelShown ? <Text style={styles.label}>{label}</Text> : null}
@@ -102,7 +118,7 @@ export function QuantityStepper({
           accessibilityLabel={decreaseLabel}
           accessibilityState={{ disabled: !canDecrease }}
           disabled={!canDecrease}
-          onPress={() => step(-1)}
+          onPress={() => onStep(-1)}
           style={[styles.button, canDecrease ? null : styles.disabled]}
           testID={`${testID}.decrease`}
         >
@@ -116,27 +132,10 @@ export function QuantityStepper({
           accessibilityLabel={label}
           keyboardType="number-pad"
           value={text}
-          onChangeText={(typed) => {
-            const digits = typed.replace(/[^0-9]/g, '');
-            if (digits === '') {
-              setText('');
-              return;
-            }
-            // Out of range shows the nearest allowed number at once, so the box never reads
-            // "0" while the value is 1.
-            const next = clamp(Number(digits));
-            setText(String(next));
-            onChange(next);
-          }}
-          // An empty field on leaving is the smallest allowed, said back in the box.
-          onBlur={() => {
-            if (text === '') {
-              setText(String(min));
-              onChange(min);
-            }
-          }}
+          onChangeText={onChangeText}
+          onBlur={onBlur}
           selectTextOnFocus
-          style={styles.input}
+          style={[styles.input, problem === null ? null : styles.inputWrong]}
           testID={`${testID}.input`}
         />
         <CoachedPressable
@@ -145,7 +144,7 @@ export function QuantityStepper({
           accessibilityLabel={increaseLabel}
           accessibilityState={{ disabled: !canIncrease }}
           disabled={!canIncrease}
-          onPress={() => step(1)}
+          onPress={() => onStep(1)}
           style={[styles.button, canIncrease ? null : styles.disabled]}
           testID={`${testID}.increase`}
         >
@@ -156,9 +155,27 @@ export function QuantityStepper({
           />
         </CoachedPressable>
       </View>
-      {caption === undefined ? null : (
+      {said === null ? null : (
         <Text
-          style={[styles.caption, captionTone === 'warning' ? styles.captionWarning : null]}
+          style={[styles.caption, problem === null ? styles.captionWarning : styles.captionDanger]}
+          accessibilityLiveRegion="polite"
+          testID={`${testID}.limited`}
+        >
+          {said}
+        </Text>
+      )}
+      {/* It says it better than a quiet "Dikirim 2" under it. */}
+      {caption === undefined || (said !== null && captionTone === 'muted') ? null : (
+        <Text
+          style={[
+            styles.caption,
+            captionTone === 'danger'
+              ? styles.captionDanger
+              : captionTone === 'warning'
+                ? styles.captionWarning
+                : null,
+          ]}
+          accessibilityLiveRegion={captionTone === 'danger' ? 'polite' : 'none'}
           testID={`${testID}.caption`}
         >
           {caption}

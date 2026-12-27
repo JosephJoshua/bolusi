@@ -7,8 +7,8 @@
 //     grants scoped to THIS bundle's store. A multi-store user's store-2-only grant NEVER reaches
 //     the store-1 device.
 //   - VERIFIER MINIMIZATION (§5.1, security-guide §5.2): only this store's ACTIVE users carry a
-//     verifier; deactivated users appear with pinVerifier: null; a user unassigned from the store
-//     disappears entirely.
+//     verifier; deactivated users appear with pinVerifier: null; a user moved
+//     to another store appears the same way, with no grants.
 import { canonicalizeJcs, isOwnerRoleOf, NO_LIMIT_AMOUNTS, type JsonValue } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 
@@ -19,8 +19,11 @@ import {
   StoreKindSchema,
   type DeviceBundle,
   type PinVerifier,
+  type VisitPerson,
 } from '@bolusi/schemas';
+import { booksOpenFrom } from '../reports/months.js';
 import { limitsByStore } from '../auth/permissions.js';
+import { movedAwayFrom, whereaboutsAt, type Whereabouts } from './departures.js';
 import { PERMISSIONS } from './permissions.js';
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
@@ -59,6 +62,22 @@ export function toVerifier(row: {
   };
 }
 
+/** Someone's whereabouts as a device reads them: for an older one, only when `excused` last ended. */
+function whereaboutsFor(
+  { away, excused }: Whereabouts = {},
+  knowsExcused: boolean,
+): Pick<DeviceBundle['users'][number], 'away' | 'excused' | 'elsewhereUntil'> {
+  const ends = (excused ?? []).map(({ to }) => to);
+  return {
+    ...(away === undefined ? {} : { away }),
+    ...(excused === undefined
+      ? {}
+      : knowsExcused
+        ? { excused }
+        : { elsewhereUntil: ends.includes(null) ? null : Math.max(...ends.map(Number)) }),
+  };
+}
+
 /**
  * Build the bundle for a device at `(tenantId, storeId)`, inside the caller's forTenant tx. A
  * personal device (`personalUserId`) still lists the store's people, whose names and roles its
@@ -71,7 +90,15 @@ export async function buildBundle(
   tenantId: string,
   storeId: string,
   personalUserId: string | null = null,
+  /** The person of a personal device no longer works here: it is told that, and of nobody else. */
+  personLeft = false,
+  /**
+   * What the asking app says it knows (`booksOpenFrom`; `excused` with `alsoAt`): an older app refuses
+   * a whole bundle over a key it does not.
+   */
+  knows: ReadonlySet<string> = new Set(),
 ): Promise<DeviceBundle> {
+  const knowsExcused = knows.has('excused');
   const tenant = await db
     .selectFrom('tenants')
     .select(['id', 'name', 'configuration'])
@@ -95,7 +122,25 @@ export async function buildBundle(
     .select('userId')
     .where('storeId', '=', storeId)
     .execute();
-  const userIds = storeUsers.map((r) => r.userId);
+  // Whoever moved to another store no longer works here: listed as deactivated, with no role and no
+  // PIN, so the records they made here keep their name and Gaji can still settle what is owed.
+  const movedAway = new Set(await movedAwayFrom(db, storeId));
+  const userIds = personLeft
+    ? [personalUserId!]
+    : [...storeUsers.map((r) => r.userId), ...movedAway];
+
+  const whereabouts = await whereaboutsAt(db, storeId, userIds);
+  // Who works at another store too: changing them or their PIN takes the right there as well.
+  const elsewhere =
+    knowsExcused && userIds.length > 0
+      ? await db
+          .selectFrom('userStores')
+          .select(['userId', 'storeId'])
+          .where('userId', 'in', userIds)
+          .where('storeId', '!=', storeId)
+          .orderBy('storeId')
+          .execute()
+      : [];
 
   const users =
     userIds.length > 0
@@ -164,14 +209,15 @@ export async function buildBundle(
   const bundleUsers = users
     .map((u) => {
       const verifierRow = verifierByUser.get(u.id);
-      const status = u.status === 'deactivated' ? 'deactivated' : 'active';
+      const alsoAt = elsewhere.filter((row) => row.userId === u.id).map((row) => row.storeId);
+      const status = u.status === 'deactivated' || movedAway.has(u.id) ? 'deactivated' : 'active';
       return {
         id: u.id,
         name: u.name,
         photoMediaId: u.photoMediaId,
         status: status as 'active' | 'deactivated',
         grants: grants
-          .filter((g) => g.userId === u.id)
+          .filter((g) => g.userId === u.id && !movedAway.has(u.id))
           .map((g) => ({ roleId: g.roleId, storeId: g.storeId }))
           .sort((a, b) =>
             `${a.roleId}${a.storeId ?? NIL_UUID}`.localeCompare(
@@ -186,6 +232,8 @@ export async function buildBundle(
           (personalUserId === null || personalUserId === u.id)
             ? toVerifier(verifierRow)
             : null,
+        ...whereaboutsFor(whereabouts.get(u.id), knowsExcused),
+        ...(alsoAt.length === 0 ? {} : { alsoAt }),
       };
     })
     .sort((a, b) => a.id.localeCompare(b.id));
@@ -199,6 +247,7 @@ export async function buildBundle(
       kind: StoreKindSchema.parse(row.kind),
     })),
     settings: { idleLockSeconds: readIdleLock(tenant.configuration) },
+    ...(knows.has('booksOpenFrom') ? { booksOpenFrom: await booksOpenFrom(db) } : {}),
     // Only on a personal device: an older app parses the bundle strictly and knows no such key, and
     // a shared device's bundle (and so its etag) stays as it was.
     ...(personalUserId === null
@@ -207,7 +256,9 @@ export async function buildBundle(
           personalUserId,
           // Its staff list still says who has a PIN, without the verifiers themselves.
           pinHolders: users
-            .filter((u) => u.status !== 'deactivated' && verifierByUser.has(u.id))
+            .filter(
+              (u) => u.status !== 'deactivated' && !movedAway.has(u.id) && verifierByUser.has(u.id),
+            )
             .map((u) => u.id)
             .sort(),
         }),
@@ -234,6 +285,26 @@ export async function buildBundle(
       description: p.description,
     })).sort((a, b) => a.id.localeCompare(b.id)),
   };
+}
+
+/**
+ * The people of a store as someone visiting it reads them: what a device of that store is told,
+ * without their PINs or what they hold at any other store.
+ */
+export async function storePeople(
+  db: TenantDb,
+  tenantId: string,
+  storeId: string,
+): Promise<VisitPerson[]> {
+  const { users } = await buildBundle(db, tenantId, storeId, null, false, new Set(['excused']));
+  return users.map(({ id, name, status, grants, away, excused }) => ({
+    id,
+    name,
+    status,
+    grants: grants.filter((grant) => grant.storeId === null || grant.storeId === storeId),
+    ...(away === undefined ? {} : { away }),
+    ...(excused === undefined ? {} : { excused }),
+  }));
 }
 
 /** etag = SHA-256 hex of the RFC 8785 canonicalization of the bundle (api/02-auth §5.2). */

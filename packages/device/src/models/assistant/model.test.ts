@@ -2,7 +2,13 @@
 import { storeTime, type AiMeasure } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
-import { askStepText, conversationTurns, conversationWhen, openChoices } from './model.js';
+import {
+  askStepText,
+  conversationTurns,
+  conversationWhen,
+  endedDrafts,
+  openChoices,
+} from './model.js';
 
 test("a conversation is listed by the device's own day it was last asked in", () => {
   const now = storeTime(2026, 11, 30, 9, 0);
@@ -51,6 +57,33 @@ test('a reopened conversation answers each turn as it was, and keeps a hidden on
     conversationId: conversation,
     turnId: '01920000-0000-7000-8000-0000000000d1',
   });
+});
+
+test('a draft is over once a later one corrected it or its person let go of it', () => {
+  const cost = { kind: 'money.cost', amountRp: 1, reason: 'r', categoryId: null } as const;
+  const turn = (id: string, more: object) => ({
+    id,
+    question: 'q',
+    answer: 'a',
+    sources: [],
+    today: '2026-11-30',
+    followUps: [],
+    helpful: null,
+    askedAt: 0,
+    ...more,
+  });
+  const turns = conversationTurns({
+    id: 'c',
+    title: 'q',
+    turns: [
+      turn('t1', { drafts: [{ ...cost, categoryName: null }] }),
+      turn('t2', { drafts: [{ ...cost, categoryName: null, replaces: ['t1'] }], dropped: ['t2'] }),
+    ],
+  });
+  expect([...endedDrafts(turns)].sort()).toEqual([
+    ['t1', 'corrected'],
+    ['t2', 'dropped'],
+  ]);
 });
 
 test('what the assistant does while answering reads as a short line', () => {

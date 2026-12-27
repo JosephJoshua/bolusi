@@ -32,3 +32,21 @@ export function useListFilterStep(): {
   const onStep = useCallback<OnFilterStep>((next) => setClose(() => next), []);
   return { close, onStep };
 }
+
+/** What a list is narrowed to: the words typed and the choices picked on its filter step. */
+export interface ListNarrowing {
+  readonly text: string;
+  readonly setText: (text: string) => void;
+  readonly picked: Readonly<Record<string, readonly string[]>>;
+  readonly setPicked: (picked: Readonly<Record<string, readonly string[]>>) => void;
+}
+
+/**
+ * A list's narrowing, kept by the surface around it: on a phone the list gives way to the record
+ * opened from it, and must still be narrowed when that closes.
+ */
+export function useListNarrowing(): ListNarrowing {
+  const [text, setText] = useState('');
+  const [picked, setPicked] = useState<ListNarrowing['picked']>({});
+  return { text, setText, picked, setPicked };
+}

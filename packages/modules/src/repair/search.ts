@@ -12,62 +12,113 @@ import type {
 } from '@bolusi/core';
 
 import { chunks } from '../shared/chunks.js';
-import { REPAIR_CUSTOMER_ENTITY, REPAIR_TABLE, REPAIR_TICKET_ENTITY } from './constants.js';
+import {
+  customerContacts,
+  type CustomerContact,
+  type CustomerRecord,
+} from '../shared/same-customer.js';
+import {
+  REPAIR_CUSTOMER_ENTITY,
+  REPAIR_STORE_JOB_ENTITY,
+  REPAIR_TABLE,
+  REPAIR_TICKET_ENTITY,
+} from './constants.js';
 import type { RepairDatabase } from './schema.js';
 
 type Db = ReadonlyProjectionDb<RepairDatabase>;
 
 function ticketRows(db: Db, scope: SearchScope) {
-  return db
-    .selectFrom('repairTickets as t')
-    .innerJoin('repairCustomers as c', 'c.id', 't.customerId')
-    .select([
-      't.id',
-      't.ticketNumber',
-      't.deviceBrand',
-      't.deviceModel',
-      't.deviceImei',
-      't.complaint',
-      't.createdAt',
-      'c.name',
-      'c.phone',
-    ])
-    .where('t.tenantId', '=', scope.tenantId)
-    .where('t.storeId', '=', scope.storeId);
+  return (
+    db
+      .selectFrom('repairTickets as t')
+      .innerJoin('repairCustomers as c', 'c.id', 't.customerId')
+      // Of a phone another store sent, that store's own number: it is what they ask by.
+      .leftJoin('repairStoreJobs as j', 'j.takenTicketId', 't.id')
+      .select([
+        't.id',
+        't.ticketNumber',
+        't.deviceBrand',
+        't.deviceModel',
+        't.deviceImei',
+        't.complaint',
+        't.createdAt',
+        't.customerId',
+        'c.name',
+        'c.phone',
+        'j.ticketNumber as theirNumber',
+      ])
+      .where('t.tenantId', '=', scope.tenantId)
+      .where('t.storeId', '=', scope.storeId)
+  );
 }
 
 type TicketSearchRow = Awaited<ReturnType<ReturnType<typeof ticketRows>['execute']>>[number];
 
-function ticketDocument(row: TicketSearchRow): SearchDocument {
+/** Found under every name and number of its customer, joined records included. */
+function ticketDocument(
+  row: TicketSearchRow,
+  contactOf: (own: CustomerRecord) => CustomerContact,
+): SearchDocument {
+  const { names, phones } = contactOf(row);
   return {
     id: row.id,
-    text: [row.name, row.deviceBrand, row.deviceModel, row.complaint],
-    phones: [row.phone],
+    text: [...names, row.deviceBrand, row.deviceModel, row.complaint],
+    phones,
     numbers: [row.deviceImei],
-    codes: [row.ticketNumber],
+    codes: [row.ticketNumber, row.theirNumber],
     rank: Number(row.createdAt),
   };
 }
 
+/** These customer records and those they are, or were until now, joined with. */
+async function everyRecord(db: Db, ids: readonly string[]): Promise<readonly string[]> {
+  const found = new Set(ids);
+  for (const some of chunks(ids)) {
+    const rows = await db
+      .selectFrom('repairCustomers')
+      .select(['joinedInto', 'separatedFrom'])
+      .where('id', 'in', some)
+      .execute();
+    for (const { joinedInto, separatedFrom } of rows) {
+      for (const id of [joinedInto, separatedFrom]) if (id !== null) found.add(id);
+    }
+  }
+  for (const some of chunks([...found])) {
+    const joined = await db
+      .selectFrom('repairCustomers')
+      .select('id')
+      .where('joinedInto', 'in', some)
+      .execute();
+    for (const { id } of joined) found.add(id);
+  }
+  return [...found];
+}
+
 export const ticketSearchSource: SearchSource<RepairDatabase> = {
   name: 'repair.tickets',
-  tables: [REPAIR_TABLE.tickets, REPAIR_TABLE.customers],
-  entityTypes: [REPAIR_TICKET_ENTITY, REPAIR_CUSTOMER_ENTITY],
+  tables: [REPAIR_TABLE.tickets, REPAIR_TABLE.customers, REPAIR_TABLE.storeJobs],
+  entityTypes: [REPAIR_TICKET_ENTITY, REPAIR_CUSTOMER_ENTITY, REPAIR_STORE_JOB_ENTITY],
   async loadAll(db, scope) {
-    return (await ticketRows(db, scope).execute()).map(ticketDocument);
+    const contactOf = await customerContacts(db, scope.storeId ?? '');
+    return (await ticketRows(db, scope).execute()).map((row) => ticketDocument(row, contactOf));
   },
   async loadChanged(db, scope, changed: ChangedEntities) {
     const ticketIds = changed.get(REPAIR_TICKET_ENTITY) ?? [];
-    const customerIds = changed.get(REPAIR_CUSTOMER_ENTITY) ?? [];
+    const contactOf = await customerContacts(db, scope.storeId ?? '');
+    const customerIds = await everyRecord(db, changed.get(REPAIR_CUSTOMER_ENTITY) ?? []);
     const documents: SearchDocument[] = [];
     for (const ids of chunks(ticketIds)) {
       const rows = await ticketRows(db, scope).where('t.id', 'in', ids).execute();
-      documents.push(...rows.map(ticketDocument));
+      documents.push(...rows.map((row) => ticketDocument(row, contactOf)));
     }
-    // A corrected name or phone changes every ticket of that customer.
+    // A corrected name or phone, or a join, changes every ticket of that customer.
     for (const ids of chunks(customerIds)) {
       const rows = await ticketRows(db, scope).where('t.customerId', 'in', ids).execute();
-      documents.push(...rows.map(ticketDocument));
+      documents.push(...rows.map((row) => ticketDocument(row, contactOf)));
+    }
+    for (const ids of chunks(changed.get(REPAIR_STORE_JOB_ENTITY) ?? [])) {
+      const rows = await ticketRows(db, scope).where('j.id', 'in', ids).execute();
+      documents.push(...rows.map((row) => ticketDocument(row, contactOf)));
     }
     return { documents, checked: ticketIds };
   },

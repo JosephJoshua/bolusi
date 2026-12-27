@@ -1,14 +1,17 @@
-// What Jual offers the one search: a sale by its receipt number (J-...), opened in Riwayat
-// penjualan. The chat finds one to send by its number, its customer or what was sold, too.
+// What Jual offers the one search: a sale by its receipt number (J-...) or a part of it, opened in
+// Riwayat penjualan, and a quote or an order from a customer's link (P-...), opened in Pesanan. The
+// chat finds a sale to send by its number, its customer or what was sold, too.
 import { formatDay, formatMoney, joinFactsWhole } from '@bolusi/i18n';
 
-import type { SearchHit, SearchSource } from '../screen-kit/everywhere.js';
+import { byNumber, type SearchHit, type SearchSource } from '../screen-kit/everywhere.js';
+import { plainNumber } from '../shared/record-number.js';
 import { SALES_DOCUMENT_KIND } from './constants.js';
 import { tsales } from './i18n.js';
+import { quoteStatusLabel } from './quote-list.js';
 import type { SalesRuntime } from './runtime.js';
 
-/** A receipt number has a dash and a digit: plain words never ask the sales list. */
-const LOOKS_LIKE_NUMBER = /^[a-z]+-.*\d/i;
+/** A quote or an order from a customer's link: opened on its page in Jual › Pesanan. */
+export const QUOTE_RECORD_KIND = 'sales.quote' as const;
 
 function saleHit(row: {
   readonly id: string;
@@ -56,17 +59,35 @@ export function salesSearchSources(runtime: SalesRuntime): readonly SearchSource
     {
       key: 'sales.sales',
       title: tsales('sales.everywhere.sales'),
-      find: async (text) => {
-        if (!LOOKS_LIKE_NUMBER.test(text)) return [];
-        const number = text.toUpperCase();
-        return (await runtime.query('saleByNumber', { saleNumber: number })).rows.map((row) => ({
-          kind: SALES_DOCUMENT_KIND,
-          id: row.id,
-          at: row.soldAt,
-          title: number,
-          detail: null,
-        }));
-      },
+      find: byNumber(async (text) =>
+        (await runtime.query('salesByNumber', { text, limit: 5 })).rows.map(saleHit),
+      ),
+    },
+  ];
+}
+
+/** Quotes and orders from customers' links, by a part of their number; a buyer opens on their page. */
+export function quoteSearchSources(runtime: SalesRuntime): readonly SearchSource[] {
+  return [
+    {
+      key: 'sales.quotes',
+      title: tsales('sales.quotes.title'),
+      find: byNumber(async (typed) => {
+        return (await runtime.query('quotes', { now: Date.now() })).rows
+          .filter((row) => plainNumber(row.quoteNumber).includes(typed))
+          .slice(0, 5)
+          .map((row) => {
+            const facts = [row.customerName, formatMoney(row.total), quoteStatusLabel(row.status)];
+            return {
+              kind: QUOTE_RECORD_KIND,
+              id: row.id,
+              at: row.writtenAt,
+              title: row.quoteNumber,
+              detail: joinFactsWhole(facts),
+              facts,
+            };
+          });
+      }),
     },
   ];
 }

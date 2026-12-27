@@ -17,6 +17,8 @@ export interface TabItem<T extends string> {
   readonly value: T;
   readonly label: string;
   readonly count?: number | undefined;
+  /** The count waits on the person, as in the sidebar, rather than saying how many there are. */
+  readonly waiting?: boolean | undefined;
 }
 
 export function Tabs<T extends string>({
@@ -166,7 +168,11 @@ export function Tabs<T extends string>({
                   className={clsx(
                     'tabular rounded-full px-2 text-small font-semibold',
                     'transition-colors',
-                    active ? 'bg-info-bg text-info' : 'bg-surface-alt text-text-muted',
+                    item.waiting === true
+                      ? 'bg-primary text-white'
+                      : active
+                        ? 'bg-info-bg text-info'
+                        : 'bg-surface-alt text-text-muted',
                   )}
                 >
                   {item.count}

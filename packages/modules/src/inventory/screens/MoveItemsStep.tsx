@@ -27,6 +27,7 @@ export function MoveItemsStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.many.moveTitle', { count })}
+      dirty={false}
       onBack={onCancel}
       busy={many.bulk.busy}
       // A refused item is said on the list, item by item, never here.

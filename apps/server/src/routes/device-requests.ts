@@ -8,7 +8,8 @@
 //
 // The browser collects its registration with `POST /v1/auth/claim` (routes/auth.ts), holding only the
 // Idempotency-Key it asked with: no control session outlives an owner who decides hours later. Only
-// the key's hash is kept, so a database read cannot collect anyone's browser.
+// the key's hash is kept, so a database read cannot collect anyone's browser. A browser that gives
+// up waiting takes its request back with the same key (`POST /v1/auth/claim/withdraw`).
 import type { TenantDb } from '@bolusi/db-server';
 import {
   DeviceRequestReq,
@@ -216,8 +217,16 @@ export function createDeviceRequestsRouter(deps: ServerDeps) {
             .where('deviceRequests.storeId', 'in', storeIds)
             .orderBy('deviceRequests.requestedAt', 'desc')
             .execute();
+          // Only those the reader may approve: someone who also works at another store needs an
+          // owner who holds their rights there too.
+          const mine: typeof rows = [];
+          for (const row of rows) {
+            if (await mayApproveFor(db, acting.tenantId, row.storeId, acting.userId, row.userId)) {
+              mine.push(row);
+            }
+          }
           const res: DeviceRequestsRes = {
-            requests: rows.map((row) => ({
+            requests: mine.map((row) => ({
               id: row.id,
               storeId: row.storeId,
               userId: row.userId,

@@ -56,3 +56,12 @@ export function presetRange(preset: DayPreset, now: number): DayRange {
       return { from: `${today.slice(0, 8)}01`, to: today };
   }
 }
+
+/** What a phone filter's quick day choices narrow to: the widest picked, counted from `now`. */
+export function pickedDayBounds(
+  picked: readonly string[] | undefined,
+  now: number,
+): ReturnType<typeof dayRangeBounds> {
+  const preset = widestPreset(picked ?? []);
+  return dayRangeBounds(preset === null ? { from: null, to: null } : presetRange(preset, now));
+}

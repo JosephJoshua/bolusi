@@ -12,7 +12,8 @@
     "clearSearch": "Clear search",
     "change": "Change",
     "help": "About this screen",
-    "signInAgain": "Sign in again"
+    "signInAgain": "Sign in again",
+    "view": "View"
   },
   "status": {
     "loadFailed": "This page could not be loaded.",
@@ -76,7 +77,6 @@
     "notifications": "Notifications",
     "device": "This phone",
     "language": "Language",
-    "changePinSummary": "Your PIN for signing in on this phone",
     "staffPinsSummary": "Unlock or make a new PIN",
     "staffPinsLocked": "{count, plural, one {# PIN locked} other {# PINs locked}}",
     "notificationsSummary": "Set in the phone’s settings",
@@ -103,7 +103,20 @@
     "notifyAhead": "Money expected to run short",
     "notifyMessages": "Automatic WhatsApp cost limit",
     "notifyChat": "New chat messages",
-    "notifyReminder": "Tanya AI reminders"
+    "notifyReminder": "Tanya AI reminders",
+    "chatTone": "Message tone",
+    "chatToneHint": "Tap one to hear and choose it.",
+    "tone": {
+      "phone": "Phone’s own",
+      "phoneNote": "Can’t be tried here",
+      "ting": "Ting",
+      "tetes": "Water drop",
+      "denting": "Chime",
+      "ketuk": "Knock",
+      "silent": "No sound",
+      "silentNote": "Still vibrates"
+    },
+    "chatSound": "Sound for new messages in Chat"
   },
   "language": {
     "id": "Bahasa Indonesia",
@@ -114,6 +127,10 @@
   },
   "notOnDevice": {
     "hint": "This isn’t kept on this device. It shows up once you’re online."
+  },
+  "notYetHere": {
+    "title": "This isn’t on this device yet.",
+    "hint": "If it was just recorded on another device, it shows up after syncing."
   },
   "pinRefused": {
     "hint": "It may have been changed on another device."
@@ -134,8 +151,8 @@
     "PIN_LOCKED": "PIN locked. Ask the store owner to unlock it or set a new PIN.",
     "LAST_ADMIN_PROTECTED": "Not allowed. There must always be at least one active main owner.",
     "ROLE_IN_USE": "This role is still assigned to users, so it can’t be removed yet. Unassign it from everyone first.",
-    "CLOCK_AHEAD": "This device’s clock is ahead. Turn on automatic date and time in settings, then try again.",
-    "CLOCK_BEHIND": "This device’s date and time are behind. Turn on automatic date and time in settings, then try again.",
+    "CLOCK_AHEAD": "This device’s clock is ahead. Set it right, then try again. Sync status shows about what time it is.",
+    "CLOCK_BEHIND": "This device’s date and time are behind. Set them right, then try again. Sync status shows about what time it is.",
     "NOT_ON_DEVICE": "Needs internet to open this.",
     "PIN_REFUSED": "The server did not accept your PIN.",
     "HOME_STORE_ONLY": "This can only be done on that store’s own devices.",
@@ -163,7 +180,7 @@
     "APP_UPDATE_REQUIRED": "Update the app to receive the latest data."
   },
   "refusal": {
-    "heldForOwner": "Waiting for the owner in Perlu dicek. Do not record it again.",
+    "heldForOwner": "Waiting for the owner in To check. Do not record it again.",
     "declinedByOwner": "The owner turned this change down. Ask the owner before recording it again."
   },
   "rejection": {
@@ -190,7 +207,7 @@
     "trail": "You are here",
     "team": "Team",
     "nothingHere": "Nothing to open here yet",
-    "nothingHereHint": "Ask an owner to give you Barang or Kas at this store."
+    "nothingHereHint": "Ask an owner to give you Items or Cash at this store."
   },
   "update": {
     "ready": "New version ready",
@@ -217,6 +234,11 @@
     "saveFailed": "Couldn’t save the signature. Try again.",
     "notSaved": "The signature could not be saved."
   },
+  "refresh": {
+    "offline": "No internet. Nothing new was brought in.",
+    "slow": "The internet is slow. This may not be the latest.",
+    "failed": "Not synced yet. Try again."
+  },
   "handoff": {
     "usePhone": "Use a phone",
     "useWebcam": "Use the webcam",
@@ -225,7 +247,8 @@
     "qrLabel": "QR code for the phone",
     "orOpen": "Or open on the phone:",
     "waiting": "Waiting for the phone…",
-    "offline": "This computer isn’t online. Connect it, then try again.",
+    "offline": "No internet.",
+    "cut": "No internet. What the phone sends arrives once this computer is back online.",
     "failed": "Couldn’t connect a phone. Try again.",
     "expired": "The phone connection has ended. Make a new code.",
     "page": {
@@ -317,7 +340,7 @@
     "pick": "Choose a store",
     "here": "This device",
     "visitHint": "Other stores: approvals and checks only.",
-    "visiting": "You opened {store} from this device.",
+    "visiting": "You are looking at {store} from this device.",
     "back": "My store",
     "offline": "Not connected to the internet. Other stores open once connected.",
     "failed": "This store could not be opened. Try again.",
@@ -325,7 +348,7 @@
   },
   "everywhere": {
     "title": "Search",
-    "placeholder": "Search servisan, customers, items, receipt numbers",
+    "placeholder": "Search repairs, customers, items, receipt numbers",
     "hint": "Type at least 2 letters.",
     "none": "Nothing matches “{text}”.",
     "shortcut": "Search (Ctrl+K)"
@@ -337,5 +360,17 @@
     "previousYear": "Previous year",
     "nextYear": "Next year",
     "pickEnd": "Pick the end date"
+  },
+  "count": {
+    "most": "At most {count}.",
+    "least": "At least {count}.",
+    "barcode": "That is a barcode, not a number. Clear it, then type how many.",
+    "notNumber": "Type digits only, at most {max}."
+  },
+  "discard": {
+    "title": "Discard this?",
+    "message": "Anything not saved will be lost.",
+    "confirm": "Discard",
+    "keep": "Keep editing"
   }
 }

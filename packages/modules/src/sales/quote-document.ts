@@ -2,11 +2,15 @@
 // amount, any paket and discount, the total and the day its prices hold until. Printed on the
 // store's document printer like a Faktur penjualan, from the quote as it was written.
 import type { PrintBlock, PrintDocument, PrintHeader } from '@bolusi/core';
-import { formatMoney } from '@bolusi/i18n';
+import { formatMoney, formatPhone } from '@bolusi/i18n';
 
+import { bankAccountText } from '../money/bank-account.js';
+import type { BankAccount } from '../money/operations.js';
 import { tsales } from './i18n.js';
+import { payToBlocks } from './invoice.js';
 import { paketsSaving, type SalePaket } from './paket.js';
 import { paketRows } from './receipt.js';
+import { quoteLeft } from './quotes.js';
 import { paperDate } from '../screen-kit/paper-dates.js';
 
 export interface QuotePaper {
@@ -23,9 +27,13 @@ export interface QuotePaper {
   }[];
   /** The lines less pakets and the discount. */
   readonly total: number;
+  /** The DP paid ahead on it, 0 when none. */
+  readonly downPaid: number;
   readonly discount: number;
   readonly pakets: readonly Pick<SalePaket, 'name' | 'count' | 'saving'>[];
   readonly note: string | null;
+  /** Where the buyer can transfer the money to. */
+  readonly payTo: readonly BankAccount[];
 }
 
 /** "Subtotal", each paket and "Diskon" where the quote has them, before the total. */
@@ -43,6 +51,18 @@ function discountRows(quote: QuotePaper): { label: string; amount: string }[] {
   ];
 }
 
+/** "DP" and what is left to pay, under the total. */
+function downPaymentRows(quote: QuotePaper): { label: string; amount: string }[] {
+  if (quote.downPaid === 0) return [];
+  return [
+    { label: tsales('sales.downPayment.label'), amount: `-${formatMoney(quote.downPaid)}` },
+    {
+      label: tsales('sales.downPayment.left'),
+      amount: formatMoney(quoteLeft(quote)),
+    },
+  ];
+}
+
 export function quoteDocument(quote: QuotePaper, header: PrintHeader): PrintDocument {
   const buyer: PrintBlock = {
     kind: 'fields',
@@ -50,7 +70,7 @@ export function quoteDocument(quote: QuotePaper, header: PrintHeader): PrintDocu
       { label: tsales('sales.invoice.buyer'), value: quote.customerName },
       ...(quote.customerPhone === null
         ? []
-        : [{ label: tsales('sales.invoice.phone'), value: quote.customerPhone }]),
+        : [{ label: tsales('sales.invoice.phone'), value: formatPhone(quote.customerPhone) }]),
       ...(quote.writtenByName === null
         ? []
         : [{ label: tsales('sales.invoice.seller'), value: quote.writtenByName }]),
@@ -83,6 +103,7 @@ export function quoteDocument(quote: QuotePaper, header: PrintHeader): PrintDocu
     rows: discountRows(quote),
     totals: [
       { label: tsales('sales.invoice.total'), amount: formatMoney(quote.total), strong: true },
+      ...downPaymentRows(quote),
       { label: tsales('sales.quote.paperValid'), amount: paperDate(quote.validUntil) },
     ],
   };
@@ -96,6 +117,7 @@ export function quoteDocument(quote: QuotePaper, header: PrintHeader): PrintDocu
       buyer,
       table,
       money,
+      ...payToBlocks(quote.payTo),
       ...(quote.note === null ? [] : [{ kind: 'paragraph' as const, text: quote.note }]),
     ],
     aside: [],
@@ -128,7 +150,11 @@ export function quoteMessage(quote: QuotePaper, storeName: string): string {
     '',
     ...discountRows(quote).map((row) => `${row.label}: ${row.amount}`),
     `${tsales('sales.invoice.total')}: ${formatMoney(quote.total)}`,
+    ...downPaymentRows(quote).map((row) => `${row.label}: ${row.amount}`),
     tsales('sales.quote.validUntil', { date: paperDate(quote.validUntil) }),
+    ...quote.payTo.map((account) =>
+      tsales('sales.bill.payTo', { account: bankAccountText(account) }),
+    ),
     ...(quote.note === null ? [] : ['', quote.note]),
   ].join('\n');
 }

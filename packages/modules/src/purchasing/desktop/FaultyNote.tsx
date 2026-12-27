@@ -1,4 +1,4 @@
-/** "Sering rusak" under a part or supplier being ordered (PC); nothing when `note` is null. */
+/** A warning line, as "Sering rusak" under a part being ordered (PC); nothing when `note` is null. */
 import { TriangleAlert } from 'lucide-react';
 
 export function FaultyNote({

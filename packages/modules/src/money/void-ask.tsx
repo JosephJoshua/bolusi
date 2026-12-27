@@ -10,6 +10,8 @@ import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { useActionRunner } from '../screen-kit/index.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { FROM_BANK, MONEY_APPROVAL_KIND, MONEY_PERMISSION } from './constants.js';
+import type { MatchedAs } from './card-windows.js';
+import { useStoreDrawers } from './drawers.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { voidKind } from './kas.js';
 import type { MoneyEntryRow } from './queries.js';
@@ -20,7 +22,7 @@ export interface VoidAsk {
   readonly asking: boolean;
   /** Asking is open to this person for this record (a payment on a servisan). */
   readonly mayAsk: boolean;
-  /** The count against a limit is still being read (or failed): neither save nor ask yet. */
+  /** What cancelling the payment means is still being read: neither save nor ask yet. */
   readonly pending: boolean;
   readonly because: MoneyKey;
   /** How much this person may take off a servisan's money, null when not limited. */
@@ -29,7 +31,14 @@ export interface VoidAsk {
   readonly counted: number;
   /** That count when earlier reductions on the servisan add to it, else null: said up front. */
   readonly withEarlier: number | null;
+  /** The payment's money was already found in the bank: said before it is cancelled. */
+  readonly warning: string | null;
 }
+
+const MATCHED_WARNING: Readonly<Record<MatchedAs, MoneyKey>> = {
+  statement: 'money.void.matched',
+  settlement: 'money.void.matchedSettlement',
+};
 
 export function useVoidAsk(entry: MoneyEntryRow): VoidAsk {
   const runtime = useMoneyRuntime();
@@ -38,20 +47,24 @@ export function useVoidAsk(entry: MoneyEntryRow): VoidAsk {
   const limit = payment && holds ? runtime.limitOf(MONEY_PERMISSION.voidPayment) : null;
   const count = useMoneyQuery(
     async (rt) =>
-      limit === null
-        ? entry.amount
-        : ((await rt.query('voidCount', { entryId: entry.id })).rows[0]?.counted ?? entry.amount),
-    `voidCount:${entry.id}:${limit ?? ''}`,
+      payment ? ((await rt.query('voidCount', { entryId: entry.id })).rows[0] ?? null) : null,
+    `voidCount:${entry.id}`,
   );
-  const counted = count.status === 'ready' ? count.data : entry.amount;
+  const read = count.status === 'ready' ? count.data : null;
+  const counted = limit === null ? entry.amount : (read?.counted ?? entry.amount);
   return {
-    pending: limit !== null && count.status !== 'ready',
+    // The warning is waited for, but a failed read holds up only whoever has a limit.
+    pending: payment && count.status !== 'ready' && (limit !== null || count.status === 'loading'),
     asking: payment && (!holds || (limit !== null && counted > limit)),
     mayAsk: payment && mayAskVoid(runtime, entry),
     because: holds ? 'money.ask.overLimit' : 'money.ask.needsApproval',
     limit,
     counted,
     withEarlier: limit !== null && counted > entry.amount ? counted : null,
+    warning:
+      read === null || read.matched === null
+        ? null
+        : tm(MATCHED_WARNING[read.matched], { amount: formatMoney(entry.amount) }),
   };
 }
 
@@ -256,7 +269,7 @@ export function useVoidPayment(
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
   const [reason, setReason] = useState('');
-  const kind = voidKind(entry);
+  const kind = voidKind(entry, useStoreDrawers());
   const ask = useVoidAsk(entry);
   const customer = useEntryCustomer(entry);
   // What the bank took for this move, cancelled with it.

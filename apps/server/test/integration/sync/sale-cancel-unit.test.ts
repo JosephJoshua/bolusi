@@ -6,11 +6,12 @@
 // production modules. A warranty claim stands only with its piece swapped into Rusak.
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
+import { MONEY_CONFLICT_KEY } from '@bolusi/modules/money';
 import { formatTicketNumber } from '@bolusi/modules/repair';
 import { SALES_CONFLICT_KEY } from '@bolusi/modules/sales';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
 import { sql, type Kysely } from 'kysely';
-import { afterEach, beforeEach, expect, inject, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, inject, test } from 'vitest';
 
 import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
@@ -112,14 +113,26 @@ async function store(seed: number, { detect = false }: { detect?: boolean } = {}
     setNow: (at: number) => {
       now = at;
     },
-    push: async (specs: OpSpec[]) =>
+    push: async (specs: OpSpec[], { proven = true }: { proven?: boolean } = {}) =>
       (
         await processPushBatch(
           deps,
-          await provenIdentity(db, pc),
+          proven
+            ? await provenIdentity(db, pc)
+            : { tenantId: pc.tenantId, deviceId: pc.deviceId, personSessions: [] },
           specs.map((spec) => chain.append(spec)),
         )
       ).results,
+    /** The same person's phone, pushing something the PC has not pulled. */
+    pushPhone: async (made: OpSpec[] | ((phone: ChainWorld) => OpSpec[])) => {
+      const own = makeWorld(seed + 900, serverCryptoPort);
+      const phone = { ...own, tenantId: pc.tenantId, storeId: pc.storeId, userId: pc.userId };
+      const phoneChain = new ChainBuilder(phone, serverCryptoPort, T0);
+      await seedDevice(db, phone, { lastSeq: 1, lastHash: phoneChain.genesis().hash });
+      const specs = typeof made === 'function' ? made(phone) : made;
+      const ops = specs.map((spec) => phoneChain.append(spec));
+      return (await processPushBatch(deps, await provenIdentity(db, phone), ops)).results;
+    },
   };
 }
 
@@ -275,6 +288,7 @@ function returnedOne(
         document: { kind: 'sales.sale', id: SALE, label },
         amount: 400_000,
         reason: 'Salah tipe',
+        goodsBack: true,
       },
     },
     ...(putIn === null ? [] : [piece]),
@@ -308,6 +322,7 @@ function cancelled(
               document: { kind: 'sales.sale', id: SALE, label },
               amount: charge,
               reason: 'Salah barang',
+              goodsBack: true,
             },
           },
         ]),
@@ -443,6 +458,430 @@ test('the cancel, its charge off and its pieces back are accepted together', asy
   expect(await cancelledAt()).not.toBeNull();
 });
 
+test.each([
+  { made: 'cancel', ops: cancelled, heard: false },
+  { made: 'cancel', ops: cancelled, heard: true },
+  { made: 'return', ops: returnedOne, heard: false },
+  { made: 'return', ops: returnedOne, heard: true },
+])(
+  'a $made after the bill was lowered stands, flagged, only unheard (heard: $heard)',
+  async ({ ops, heard }) => {
+    const s = await store(7730, { detect: true });
+    await s.push(soldTwo(s.pc));
+    const label = `J-${formatTicketNumber(s.pc.deviceId, 1)}`;
+    const lowered = {
+      type: 'money.charge_reduced',
+      entityType: 'money_entry',
+      entityId: id(0x50),
+      timestamp: T0 + 12,
+      payload: {
+        document: { kind: 'sales.sale', id: SALE, label },
+        amount: 500_000,
+        reason: 'Pelanggan lama',
+      },
+    };
+    await lastSynced(s.pc, T0 + 12);
+    // It reached the server before the PC's cancel or return was made.
+    s.setNow(T0 + 13);
+    expect(await s.pushPhone([lowered])).toEqual([accepted]);
+    s.setNow(T0 + 3_600_000);
+    if (heard) {
+      const { seq } = await db
+        .selectFrom('operations')
+        .select((eb) => eb.fn.max('serverSeq').as('seq'))
+        .executeTakeFirstOrThrow();
+      await db
+        .updateTable('devices')
+        .set({ lastPullCursor: BigInt(seq ?? 0) })
+        .where('id', '=', s.pc.deviceId)
+        .execute();
+    }
+    const results = await s.push(ops(s.pc));
+    const flags = await db.selectFrom('conflicts').select(['conflictKey', 'entityType']).execute();
+    if (heard) {
+      expect(results[0]).toMatchObject({ status: 'rejected' });
+      expect(flags).toEqual([]);
+      return;
+    }
+    expect(results).toEqual([accepted, accepted, accepted]);
+    expect(flags).toEqual([
+      { conflictKey: MONEY_CONFLICT_KEY.takenOffTwice, entityType: 'money_entry' },
+    ]);
+  },
+);
+
+/** What was taken off the sale's charge. */
+async function reducedBy(): Promise<number> {
+  const row = await db
+    .selectFrom('moneyEntries')
+    .select((eb) => eb.fn.coalesce(eb.fn.sum<string>('amount'), eb.lit(0)).as('sum'))
+    .where('kind', '=', 'charge_reduced')
+    .where('documentId', '=', SALE)
+    .executeTakeFirstOrThrow();
+  return Number(row.sum);
+}
+
+const CASHIER = id(0x60);
+/** Cash back for the sale, by a Kasir, who gives back only what is overpaid. */
+const cashBack = (world: ChainWorld, n: number, amount: number, userId = CASHIER): OpSpec => ({
+  type: 'money.refund_paid',
+  entityType: 'money_entry',
+  entityId: id(n),
+  userId,
+  timestamp: T0 + 25,
+  payload: {
+    document: {
+      kind: 'sales.sale',
+      id: SALE,
+      label: `J-${formatTicketNumber(world.deviceId, 1)}`,
+    },
+    account: 'cash',
+    amount,
+    reason: 'Uang kembali',
+    reference: null,
+  },
+});
+
+/** Both screens returned, with their cash given back. */
+const bothReturned = (world: ChainWorld): OpSpec[] => {
+  const label = `J-${formatTicketNumber(world.deviceId, 1)}`;
+  const timestamp = T0 + 12;
+  const [returned, reduced, piece] = returnedOne(world);
+  const payload = {
+    ...returned!.payload,
+    lines: [{ itemId: SCREEN, qty: 2, damaged: false }],
+    amount: 800_000,
+  };
+  return [
+    { ...returned!, entityId: id(0x70), timestamp, payload },
+    {
+      ...reduced!,
+      entityId: id(0x71),
+      timestamp,
+      payload: { ...reduced!.payload, amount: 800_000 },
+    },
+    {
+      ...piece!,
+      entityId: id(0x72),
+      timestamp,
+      payload: { itemId: SCREEN, qty: 2, sink: { kind: 'sale', id: SALE, label } },
+    },
+    { ...cashBack(world, 0x73, 800_000, world.userId), timestamp },
+  ];
+};
+
+/** Both screens swapped for two others of the shelf, their whole worth moved to the new sale. */
+const bothSwapped = (world: ChainWorld, phone: ChainWorld): OpSpec[] => {
+  const timestamp = T0 + 12;
+  const exchangeTo = id(0x80);
+  const old = { kind: 'sales.sale', id: SALE, label: `J-${formatTicketNumber(world.deviceId, 1)}` };
+  const isSale = (type: string) => type.startsWith('sales.');
+  const swapped = (n: number, type: string, payload: Record<string, unknown>): OpSpec => ({
+    type,
+    entityType: type.startsWith('money.') ? 'money_entry' : 'inventory_movement',
+    entityId: id(n),
+    timestamp,
+    payload,
+  });
+  return [
+    {
+      type: 'sales.sale_exchanged',
+      entityType: 'sales_return',
+      entityId: id(0x81),
+      timestamp,
+      payload: {
+        saleId: SALE,
+        reason: 'Tukar',
+        lines: [{ itemId: SCREEN, qty: 2, damaged: false }],
+        amount: 800_000,
+        exchangeTo,
+      },
+    },
+    swapped(0x82, 'money.charge_exchanged', {
+      document: old,
+      amount: 800_000,
+      reason: 'Tukar',
+      exchangeTo,
+    }),
+    swapped(0x83, 'inventory.item_exchanged', {
+      itemId: SCREEN,
+      qty: 2,
+      sink: { kind: 'sale', id: SALE, label: old.label },
+      exchangeTo,
+    }),
+  ].concat(
+    sale(world).ops.flatMap((spec, n): OpSpec[] => {
+      // The new sale as the phone rings it up, under its own number, paid with the old one's worth.
+      const text = JSON.stringify(spec.payload)
+        .replaceAll(SALE, exchangeTo)
+        .replaceAll(old.label, `J-${formatTicketNumber(phone.deviceId, 1)}`);
+      const payload = JSON.parse(text) as Record<string, unknown>;
+      const own: OpSpec = {
+        ...spec,
+        entityId: isSale(spec.type) ? exchangeTo : id(0x90 + n),
+        timestamp,
+        payload,
+      };
+      return spec.type !== 'money.payment_received'
+        ? [own]
+        : [
+            swapped(0x84, 'money.refund_paid', {
+              document: old,
+              account: 'exchanged_sale',
+              amount: 800_000,
+              reason: 'Tukar',
+              reference: null,
+              exchangeTo,
+            }),
+            { ...own, payload: { ...payload, account: 'exchanged_sale', tendered: null } },
+          ];
+    }),
+  );
+};
+
+const drawerCounted = (): OpSpec[] => [
+  {
+    type: 'money.cash_counted',
+    entityType: 'money_entry',
+    entityId: id(0x74),
+    schemaVersion: 4,
+    timestamp: T0 + 12,
+    payload: {
+      counted: 800_000,
+      note: '',
+      firstCounted: null,
+      checkedCount: null,
+      expectedSeen: 0,
+    },
+  },
+];
+
+/** The sale, then what the phone did to it before the PC heard. */
+async function changedOnPhone(
+  seed: number,
+  change: (world: ChainWorld, phone: ChainWorld) => OpSpec[],
+) {
+  const s = await store(seed, { detect: true });
+  await s.push(soldTwo(s.pc));
+  await seedUser(db, s.pc.tenantId, CASHIER);
+  await grantRole(db, {
+    tenantId: s.pc.tenantId,
+    userId: CASHIER,
+    roleId: id(2),
+    roleName: 'cashier',
+    permissionIds: ['money.read', 'money.receive'],
+  });
+  await lastSynced(s.pc, T0 + 12);
+  s.setNow(T0 + 13);
+  const results = await s.pushPhone((phone) => change(s.pc, phone));
+  expect(results).toEqual(results.map(() => accepted));
+  s.setNow(T0 + 3_600_000);
+  return s;
+}
+
+const flagged = async () =>
+  (await db.selectFrom('conflicts').select(['conflictKey', 'entityId']).execute()).map((row) => [
+    row.conflictKey,
+    row.entityId,
+  ]);
+
+describe('a return or cancel refused for what another phone did, its cash already given back', () => {
+  test.each([
+    {
+      did: 'returned both pieces',
+      change: bothReturned,
+      then: returnedOne,
+      amount: 400_000,
+      left: 800_000,
+      key: MONEY_CONFLICT_KEY.refundedTwice,
+    },
+    {
+      did: 'swapped both pieces',
+      change: bothSwapped,
+      then: returnedOne,
+      amount: 400_000,
+      left: 800_000,
+      key: MONEY_CONFLICT_KEY.refundedTwice,
+    },
+    {
+      did: 'swapped both pieces',
+      change: bothSwapped,
+      then: cancelled,
+      amount: 800_000,
+      left: 800_000,
+      key: MONEY_CONFLICT_KEY.refundedTwice,
+    },
+    {
+      did: 'counted the drawer',
+      change: drawerCounted,
+      then: cancelled,
+      amount: 800_000,
+      left: 0,
+      key: MONEY_CONFLICT_KEY.refundedTooMuch,
+    },
+  ])(
+    'the other $did: $amount stands, flagged, and nothing more comes off the bill',
+    async ({ change, then, amount, left, key }) => {
+      const s = await changedOnPhone(7740, change);
+      const results = await s.push([...then(s.pc), cashBack(s.pc, 0x61, amount)]);
+      expect(results.map((result) => result.status)).toEqual([
+        ...Array<string>(3).fill('rejected'),
+        'accepted',
+      ]);
+      expect(await reducedBy()).toBe(left);
+      expect(await flagged()).toEqual([[key, id(0x61)]]);
+      // The same goods are given back for once.
+      expect(await s.push([cashBack(s.pc, 0x62, amount)])).toMatchObject([{ status: 'rejected' }]);
+    },
+  );
+
+  test('a Kasir gives nothing back for one refused before, or whose author proves nothing', async () => {
+    const s = await changedOnPhone(7741, drawerCounted);
+    // As a modified app would, naming the owner without their PIN.
+    const forged = await s.push([...cancelled(s.pc), cashBack(s.pc, 0x61, 800_000)], {
+      proven: false,
+    });
+    expect(forged.map((result) => result.status)).toEqual(Array(4).fill('rejected'));
+    const again = cancelled(s.pc).map((spec, n) =>
+      n === 0 ? spec : { ...spec, entityId: id(0x64 + n) },
+    );
+    await s.push(again);
+    expect(await s.push([cashBack(s.pc, 0x62, 800_000)])).toMatchObject([
+      { status: 'rejected', reason: 'money.refusal.refundAboveCredit' },
+    ]);
+    expect(await flagged()).toEqual([]);
+  });
+
+  /** A Manajer of the store, who may give back up to Rp 100.000. */
+  async function manager(s: Awaited<ReturnType<typeof store>>): Promise<string> {
+    const userId = id(0x65);
+    await seedUser(db, s.pc.tenantId, userId);
+    await grantRole(db, {
+      tenantId: s.pc.tenantId,
+      userId,
+      roleId: id(3),
+      roleName: 'manager',
+      permissionIds: ['money.read', 'money.receive', 'money.refund', 'sales.sell'],
+    });
+    await db.updateTable('roles').set({ limited: true }).where('id', '=', id(3)).execute();
+    await db
+      .insertInto('roleLimits')
+      .values({
+        tenantId: s.pc.tenantId,
+        roleId: id(3),
+        storeId: s.pc.storeId,
+        kind: 'refund',
+        amount: 100_000n,
+        updatedAt: BigInt(T0),
+        updatedBy: s.pc.userId,
+      })
+      .execute();
+    return userId;
+  }
+  const ABOVE = 'money.refusal.refundAboveCredit';
+  /** Why the last of them was refused; undefined when it was taken. */
+  const last = (results: Awaited<ReturnType<Awaited<ReturnType<typeof store>>['push']>>) => {
+    const result = results.at(-1);
+    return result?.status === 'rejected' ? result.reason : undefined;
+  };
+
+  test('a reduction with no return or cancel of its own beside it unlocks nothing', async () => {
+    const s = await changedOnPhone(7743, drawerCounted);
+    const [, reduced] = returnedOne(s.pc);
+    const small = { ...reduced!, entityId: id(0x46), payload: { ...reduced!.payload, amount: 1 } };
+    expect(last(await s.push([reduced!, cashBack(s.pc, 0x61, 400_000)]))).toBe(ABOVE);
+    expect(last(await s.push([small, cashBack(s.pc, 0x62, 1)]))).toBe(ABOVE);
+    // Beside a cancel made at another moment, it is not that cancel's.
+    const [cancel, off] = cancelled(s.pc);
+    const apart = { ...off!, entityId: id(0x47), timestamp: T0 + 21 };
+    expect(last(await s.push([cancel!, apart, cashBack(s.pc, 0x63, 800_000)]))).toBe(ABOVE);
+    expect(await flagged()).toEqual([]);
+  });
+
+  test('a Manajer’s limit is judged on all of it together', async () => {
+    const s = await changedOnPhone(7746, drawerCounted);
+    const userId = await manager(s);
+    const part = (n: number): OpSpec[] =>
+      cancelled(s.pc, { charge: 100_000 }).map((spec, at) => ({
+        ...spec,
+        entityId: at === 0 ? SALE : id(0x90 + n * 4 + at),
+        timestamp: T0 + 20 + n,
+        userId,
+      }));
+    // Each push from a phone still without the count.
+    const push = async (specs: OpSpec[]) => {
+      await lastSynced(s.pc, T0 + 12);
+      return s.push(specs);
+    };
+    const forged = await push([...part(0), ...part(1), cashBack(s.pc, 0x61, 200_000)]);
+    expect(last(forged)).toBe(ABOVE);
+    // One within it stands, and no more than what it took off.
+    expect(last(await push([...part(2), cashBack(s.pc, 0x62, 100_001)]))).toBe(ABOVE);
+    expect(last(await push([...part(3), cashBack(s.pc, 0x63, 100_000)]))).toBeUndefined();
+    // What stood counts from then on.
+    expect(last(await push([...part(4), cashBack(s.pc, 0x64, 100_000)]))).toBe(ABOVE);
+    expect(await flagged()).toEqual([[MONEY_CONFLICT_KEY.refundedTooMuch, id(0x63)]]);
+  });
+
+  test('nor does one refused for what its own phone did wrong', async () => {
+    const s = await changedOnPhone(7744, () => []);
+    const results = await s.push([...cancelled(s.pc, { back: 1 }), cashBack(s.pc, 0x61, 800_000)]);
+    expect(results.map((result) => result.status)).toEqual(Array(4).fill('rejected'));
+    expect(last(results)).toBe(ABOVE);
+    expect(await flagged()).toEqual([]);
+  });
+
+  test('what the other phone took off is not given back beside the refused goods', async () => {
+    // An owner lowered the bill there by as much as the piece brought back here.
+    const s = await changedOnPhone(7747, (world) => {
+      const payload = { ...returnedOne(world)[1]!.payload };
+      delete payload['goodsBack'];
+      return [{ ...returnedOne(world)[1]!, entityId: id(0x75), timestamp: T0 + 12, payload }];
+    });
+    const results = await s.push([
+      ...returnedOne(s.pc).slice(0, 2),
+      cashBack(s.pc, 0x61, 400_000),
+      cashBack(s.pc, 0x62, 400_000),
+    ]);
+    expect(results.slice(2).map((result) => result.status)).toEqual(['accepted', 'rejected']);
+    expect(last(results)).toBe(ABOVE);
+  });
+
+  test('the drawer’s count pulled before, an old stamp unlocks nothing', async () => {
+    const s = await changedOnPhone(7745, drawerCounted);
+    const { seq } = await db
+      .selectFrom('operations')
+      .select((eb) => eb.fn.max('serverSeq').as('seq'))
+      .executeTakeFirstOrThrow();
+    await db
+      .updateTable('devices')
+      .set({ lastPullCursor: BigInt(seq) })
+      .where('id', '=', s.pc.deviceId)
+      .execute();
+    expect(last(await s.push([...cancelled(s.pc), cashBack(s.pc, 0x61, 800_000)]))).toBe(ABOVE);
+    expect(await flagged()).toEqual([]);
+  });
+});
+
+test('a charge off for goods brought back is refused without its return or cancel', async () => {
+  const s = await store(7742);
+  await s.push(soldTwo(s.pc));
+  const [, reduced, piece] = returnedOne(s.pc);
+  expect(await s.push([reduced!])).toMatchObject([
+    { status: 'rejected', reason: 'money.refusal.goodsNotBack' },
+  ]);
+  const beside = await s.push([
+    { ...reduced!, entityId: id(0x43) },
+    { ...piece!, entityId: id(0x44) },
+  ]);
+  expect(beside.map((result) => result.status)).toEqual(['rejected', 'rejected']);
+  expect(await reducedBy()).toBe(0);
+  // An owner lowering the bill needs neither.
+  const bare = { ...reduced!.payload };
+  delete bare['goodsBack'];
+  expect(await s.push([{ ...reduced!, entityId: id(0x45), payload: bare }])).toEqual([accepted]);
+});
+
 test('a cancel sent alone, or with its pieces but not its charge, is refused whole', async () => {
   const s = await store(7702);
   await s.push(soldTwo(s.pc));
@@ -464,11 +903,9 @@ test('a cancel that brings back only some of the pieces is refused whole', async
   const s = await store(7703);
   await s.push(soldTwo(s.pc));
   const results = await s.push(cancelled(s.pc, { back: 1 }));
-  // The charge off is judged on its own once the cancel is refused: an owner may take a sale's
-  // price down, as on any bill.
-  expect(results[0]).toMatchObject({ status: 'rejected' });
+  expect(results.map((result) => result.status)).toEqual(Array(3).fill('rejected'));
   expect(JSON.stringify(results[0])).toContain('notTakenBack');
-  expect(results[2]).toMatchObject({ status: 'rejected' });
+  expect(await reducedBy()).toBe(0);
   expect(await onHand()).toBe(1);
   expect(await cancelledAt()).toBeNull();
 });

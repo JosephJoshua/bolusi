@@ -1,5 +1,5 @@
 /**
- * "Potongan bank" on a QRIS or card machine's dialog, the phone's FeeSection over the same `FeeForm`:
+ * "Biaya bank" on a QRIS or card machine's dialog, the phone's FeeSection over the same `FeeForm`:
  * what the bank keeps of each payment, set once, so the server records it every night.
  */
 import { Segmented, TextField } from '@bolusi/ui-web';
@@ -22,12 +22,20 @@ export function FeeSection({
   readonly testId: string;
 }): React.JSX.Element | null {
   if (!form.shown) return null;
+  if (xendit) {
+    // Xendit reports what it keeps, so no percentage is asked for.
+    return (
+      <section className="flex flex-col gap-1 border-t border-border pt-4" data-testid={testId}>
+        <h3 className="text-body font-semibold text-text">{tm('money.fee.title')}</h3>
+        <p className="text-small text-text-muted">{tm('money.fee.xendit')}</p>
+      </section>
+    );
+  }
   return (
     <section className="flex flex-col gap-3 border-t border-border pt-4" data-testid={testId}>
       <div className="flex flex-col gap-1">
         <h3 className="text-body font-semibold text-text">{tm('money.fee.title')}</h3>
         <p className="text-small text-text-muted">{tm('money.fee.hint')}</p>
-        {xendit ? <p className="text-small text-text-muted">{tm('money.fee.xendit')}</p> : null}
       </div>
       <Segmented
         options={form.choices.map((value) => ({ value, label: feeChoiceLabel(value) }))}
@@ -64,7 +72,7 @@ export function FeeSection({
           {form.explained}
         </p>
       )}
-      {form.dirty ? (
+      {form.from === null ? null : (
         <DayField
           label={tm('money.fee.from')}
           value={form.from.value}
@@ -74,7 +82,7 @@ export function FeeSection({
           max={form.from.now}
           testId={`${testId}.from`}
         />
-      ) : null}
+      )}
     </section>
   );
 }

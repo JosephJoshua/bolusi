@@ -19,7 +19,10 @@ export {
 export { PriceCheckPage, type PriceCheckPageProps } from './PriceCheckPage.js';
 export { NO_FILTER, type ListFilter } from '../list-filter.js';
 export type { PartUse } from '../take-part.js';
+export { CountSheet, type CountSheetProps } from './CountSheet.js';
 export { OpnamePage, type OpnamePageProps } from './OpnamePage.js';
+export { PrintSheetDialog } from './opname-dialogs.js';
+export { SheetScanDialog } from './SheetScanDialog.js';
 export {
   PART_SORTABLE,
   PartsPage,
@@ -41,3 +44,4 @@ export {
   transferCardHit,
   transferCardSources,
 } from '../everywhere.js';
+export { requestsAskedLabel, useRequestsAsked } from '../transfers/request-forms.js';

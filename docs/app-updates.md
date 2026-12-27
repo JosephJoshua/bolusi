@@ -36,7 +36,9 @@ releases and updates with the same `BOLUSI_API_URL`, or their fingerprints diffe
 ## Old and new versions together
 
 Release the server before an app that sends a new change type or a new `schemaVersion`:
-the server keeps every older version, so older apps keep syncing. A device that pulls a
+the server keeps every older version, so older apps keep syncing. The same goes for the push
+registration: a server from before the chat tones refuses the `phone` an app now sends with its
+token, and that phone gets no notifications until the server is updated. A device that pulls a
 change it cannot read stops pulling (pushing goes on, newer data from every device waits) and its sync status says to update
 the app, with "Cek pembaruan" on phones (`APP_UPDATE_REQUIRED`, `docs/architecture.md`).
 

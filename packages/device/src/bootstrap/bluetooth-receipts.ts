@@ -14,6 +14,7 @@ export const BLUETOOTH_PRINTER_META_KEY = 'print.receipt.bluetooth';
 export const RECEIPT_WIDTH_META_KEY = 'print.receipt.width';
 /** Device-local: '1' when a sale paid in cash opens the drawer wired to that printer. */
 export const OPENS_DRAWER_META_KEY = 'print.receipt.opensDrawer';
+export const PRINTS_ALONE_META_KEY = 'print.receipt.printsAlone';
 
 /** A phone's printer takes a 58 mm roll unless someone picks 80. */
 const DEFAULT_WIDTH: ReceiptWidth = 58;
@@ -26,8 +27,8 @@ export interface BluetoothPrinter {
 
 /**
  * The native half. `scan` looks for a few seconds; both reject with `PrinterProblem` when Bluetooth
- * is off or not allowed (`bluetoothOff`), and `send` when the printer does not answer
- * (`printerMissing`).
+ * is off or not allowed (`bluetoothOff`), `scan` when it needs Lokasi first (`locationOff`), and
+ * `send` when the printer does not answer (`printerMissing`).
  */
 export interface BluetoothPort {
   scan(): Promise<readonly BluetoothPrinter[]>;
@@ -108,6 +109,8 @@ export function bluetoothReceipts<DB>(deps: {
       setWidth: (width) => writeMeta(deps.db, RECEIPT_WIDTH_META_KEY, String(width)),
       opensDrawer: async () => (await readMeta(deps.db, OPENS_DRAWER_META_KEY)) === '1',
       setOpensDrawer: (on) => writeMeta(deps.db, OPENS_DRAWER_META_KEY, on ? '1' : '0'),
+      printsAlone: async () => (await readMeta(deps.db, PRINTS_ALONE_META_KEY)) === '1',
+      setPrintsAlone: (on) => writeMeta(deps.db, PRINTS_ALONE_META_KEY, on ? '1' : '0'),
       async pulseDrawer(bytes) {
         const printer = await chosen();
         if (printer !== null) await send(printer.id, bytes);

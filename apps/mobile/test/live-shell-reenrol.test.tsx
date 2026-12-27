@@ -217,7 +217,10 @@ function platformFor(target: Fixture, sent: EnrollRequest[]): EnrollmentPlatform
     enrollTransport: {
       enroll: (_controlSession: string, _idempotencyKey: string, body: EnrollRequest) => {
         sent.push(body);
-        return Promise.resolve(response(body));
+        // The server has no such registration to end.
+        return body.replacesDeviceId === undefined
+          ? Promise.resolve(response(body))
+          : Promise.reject(Object.assign(new Error('no such device'), { code: 'NOT_FOUND' }));
       },
     },
     keystore: new SecureStoreKeyStore(),
@@ -287,6 +290,17 @@ test('a phone the server forgot is registered again from the sync screen, and it
   fireOn(screen, 'enroll-submit');
   await waitUntil(() => screen.query('enroll-device-name') !== null);
 
+  // The header arrow goes back a step, to the wrong account typed, and from there out of it.
+  fireOn(screen, 'enrollment-screen.back');
+  await settle();
+  expect(screen.get('enroll-identifier.field').props['value']).toBe('andi');
+  fireOn(screen, 'enrollment-screen.back');
+  await settle();
+  fireOn(screen, 'enroll-discard-sheet.cancel');
+  await settle();
+  fireOn(screen, 'enroll-submit');
+  await waitUntil(() => screen.query('enroll-device-name') !== null);
+
   // The account has two stores, but the phone holds this one's data, so only this one is offered.
   expect(screen.query(`enroll-store-${target.storeId}`)).not.toBeNull();
   expect(screen.query('enroll-store-01920000-0000-7000-8000-0000000119b9')).toBeNull();
@@ -300,10 +314,12 @@ test('a phone the server forgot is registered again from the sync screen, and it
 
   const newDeviceId = await readDeviceId(db);
   expect(newDeviceId).not.toBe(target.deviceId);
-  // A forgotten registration has nothing on the server to replace.
-  expect(sent).toHaveLength(1);
-  expect(sent[0]?.storeId).toBe(target.storeId);
-  expect(sent[0]).not.toHaveProperty('replacesDeviceId');
+  // It asks to replace its old registration, in case only its token is refused, and registers all
+  // the same when the server has none.
+  expect(sent.map((body) => [body.storeId, body.replacesDeviceId])).toEqual([
+    [target.storeId, target.deviceId],
+    [target.storeId, undefined],
+  ]);
 
   // The phone sends under its new registration at once, while the owner still reads the success
   // step: its genesis, the transfer record, then the carried note, still credited to its author.

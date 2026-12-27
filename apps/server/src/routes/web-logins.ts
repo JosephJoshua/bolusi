@@ -17,6 +17,7 @@ import { Hono, type Context } from 'hono';
 import { sql } from 'kysely';
 
 import { resolveActingUser, type ActingUser } from '../auth/acting-user.js';
+import { refuseOpenDeviceRequests, revokeControlSessions } from '../auth/control-sessions.js';
 import { mayManageOwnerPin, requirePermissionInStores } from '../auth/permissions.js';
 import { isUniqueViolation } from '../db-errors.js';
 import type { ServerDeps } from '../deps.js';
@@ -121,6 +122,9 @@ export function createWebLoginRouter(deps: ServerDeps) {
             if (isUniqueViolation(err)) throw new IdentityError('LOGIN_IDENTIFIER_TAKEN');
             throw err;
           }
+          // Whoever signed in with the old password is out.
+          await revokeControlSessions(db, userId, t);
+          await refuseOpenDeviceRequests(db, userId, acting.userId, t);
           await appendAudit(db, tenantId, {
             actorUserId: acting.userId,
             action: 'web_login.set',
@@ -140,7 +144,7 @@ export function createWebLoginRouter(deps: ServerDeps) {
         const userId = targetOf(c);
         const t = deps.now();
         const tenantId = tenantIdFromContext(c);
-        const blocked = await withTenant(c, async (db) => {
+        const { blocked, blockedBy } = await withTenant(c, async (db) => {
           const acting = await resolveActingUser(c, db, t);
           await authorize(db, acting, userId, true);
           await db
@@ -149,25 +153,9 @@ export function createWebLoginRouter(deps: ServerDeps) {
             .where('id', '=', userId)
             .execute();
           // A sign-in already given out ends with it.
-          await db
-            .updateTable('controlSessions')
-            .set({ revokedAt: BigInt(t) })
-            .where('userId', '=', userId)
-            .where('revokedAt', 'is', null)
-            .execute();
-          // So do the browsers it opened, requests still waiting, and approved ones the browser has
-          // not collected yet (the claim reads the request locked, so it sees the refusal).
-          await db
-            .updateTable('deviceRequests')
-            .set({ status: 'refused', decidedBy: acting.userId, decidedAt: BigInt(t) })
-            .where('userId', '=', userId)
-            .where((eb) =>
-              eb.or([
-                eb('status', '=', 'pending'),
-                eb.and([eb('status', '=', 'approved'), eb('registeredAt', 'is', null)]),
-              ]),
-            )
-            .execute();
+          await revokeControlSessions(db, userId, t);
+          // So do the browsers it asked for or opened.
+          await refuseOpenDeviceRequests(db, userId, acting.userId, t);
           const registered = await db
             .selectFrom('deviceRequests')
             .select('deviceId')
@@ -206,9 +194,11 @@ export function createWebLoginRouter(deps: ServerDeps) {
             after: { blockedDevices: newlyBlocked },
             at: t,
           });
-          return newlyBlocked;
+          return { blocked: newlyBlocked, blockedBy: acting.userId };
         });
-        for (const deviceId of blocked) await deps.revocationHooks.fire({ deviceId, tenantId });
+        for (const deviceId of blocked) {
+          await deps.revocationHooks.fire({ deviceId, tenantId, blockedBy });
+        }
         if (blocked.length > 0) announceDirectoryChange(deps, tenantId);
         return c.json({ userId, blockedDevices: blocked.length });
       }),

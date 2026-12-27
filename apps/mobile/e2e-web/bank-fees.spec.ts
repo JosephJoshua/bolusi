@@ -1,5 +1,5 @@
 /**
- * "Potongan bank" on the phone: an owner sets what the bank keeps of a QRIS and of a card machine in
+ * "Biaya bank" on the phone: an owner sets what the bank keeps of a QRIS and of a card machine in
  * Metode pembayaran, once; the list then says it.
  */
 import type { Page } from '@playwright/test';
@@ -33,13 +33,19 @@ test('an owner sets the fee of a QRIS and of a card machine', async ({ page }) =
   await tap(page, 'money.methodForm.fee.choice.own');
   await page.getByTestId('money.methodForm.fee.percent.field').fill('');
   await tap(page, 'money.methodForm.primary');
-  await expect(page.getByText('Isi persennya', { exact: false })).toBeVisible();
+  await expect(page.getByText('Isi angka persen', { exact: false })).toBeVisible();
   await shoot(page, 'qris-own-empty');
   await page.getByTestId('money.methodForm.fee.percent.field').fill('0,65');
   await page.getByTestId('money.methodForm.fee.from').scrollIntoViewIfNeeded();
   await shoot(page, 'qris-own');
+  // Xendit is only offered: its key is asked for once someone wants it.
+  await page.getByTestId('money.methodForm.qris.offer').scrollIntoViewIfNeeded();
+  await shoot(page, 'qris-xendit-offer');
+  await tap(page, 'money.methodForm.qris.offer');
+  await page.getByTestId('money.methodForm.qris.key.field').scrollIntoViewIfNeeded();
+  await shoot(page, 'qris-xendit-key');
   await tap(page, 'money.methodForm.primary');
-  await expect(rows).toContainText('Potongan 0,65%');
+  await expect(rows).toContainText('Biaya bank 0,65%');
   await shoot(page, 'methods-saved');
 
   // A card machine has no official fee to pick, only one typed.
@@ -49,7 +55,7 @@ test('an owner sets the fee of a QRIS and of a card machine', async ({ page }) =
   await page.getByTestId('money.methodForm.fee.from').scrollIntoViewIfNeeded();
   await shoot(page, 'edc-typed');
   await tap(page, 'money.methodForm.primary');
-  await expect(rows).toContainText('Potongan 1,5%');
+  await expect(rows).toContainText('Biaya bank 1,5%');
 
   // What was kept of the days before, in Kas's history.
   const kasTab = page.getByTestId('shell-tabs.kas');
@@ -59,7 +65,7 @@ test('an owner sets the fee of a QRIS and of a card machine', async ({ page }) =
   await kasTab.click();
   await page.getByText('Catatan uang per hari').first().click();
   await page.getByRole('button', { name: 'Sebelumnya' }).first().click();
-  await page.getByText('Potongan bank').first().scrollIntoViewIfNeeded();
+  await page.getByText('Biaya bank').first().scrollIntoViewIfNeeded();
   await shoot(page, 'history');
 });
 
@@ -76,4 +82,30 @@ test('a new QRIS says its fee is not set yet', async ({ page }) => {
   await tap(page, 'money.methodForm.primary');
   await expect(page.getByTestId('money.methods.methods')).toContainText('belum diatur');
   await shoot(page, 'methods-unset');
+});
+
+test('a transfer keeps the bank account customers pay into', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-payment-methods');
+  const rows = page.getByTestId('money.methods.methods');
+  await expect(rows).toContainText('BRI 003201009876543 a.n. Bolusi Cell');
+  await tap(page, 'money.methods.add');
+  await tap(page, 'money.methodForm.kind.transfer');
+  await page.getByTestId('money.methodForm.name.field').fill('Transfer BCA');
+  const bank = 'money.methodForm.bank';
+  await page.getByTestId(`${bank}.bank.field`).fill('BCA');
+  await page.getByTestId(`${bank}.number.field`).fill('123');
+  await tap(page, 'money.methodForm.primary');
+  await expect(page.getByText('Isi nama pemilik rekening.')).toBeVisible();
+  await page.getByTestId(`${bank}.holder`).first().scrollIntoViewIfNeeded();
+  await shoot(page, 'transfer-incomplete');
+  await page.getByTestId(`${bank}.number.field`).fill('123 456 7890');
+  await page.getByTestId(`${bank}.holder.field`).fill('Bolusi Cell Sorong');
+  await shoot(page, 'transfer');
+  await tap(page, 'money.methodForm.primary');
+  await expect(rows).toContainText('BCA 1234567890 a.n. Bolusi Cell Sorong');
+  await shoot(page, 'transfer-saved');
 });

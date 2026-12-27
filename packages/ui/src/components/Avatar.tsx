@@ -6,9 +6,8 @@
  * limited — is a barrier where a face is not." So identity is a visual object here, not a text
  * label with a decorative disc next to it.
  *
- * v0 ships no photo-upload UI (roadmap), though the directory carries `photoMediaId` from day one.
- * That makes the initials fallback the ONLY v0 rendering — so it is designed to be good, not to
- * apologise for a missing photo:
+ * A person may set a photo of their own (`person-photo.tsx`). Most never do, and with no connection
+ * one may not be here, so the initials are designed to be good, not to apologise for a missing photo:
  *
  *   - EVERY USER GETS A STABLE, DISTINCT HUE, derived deterministically from their `userId`. That
  *     turns a name into a two-channel object — colour + letterform — which is recognisable in
@@ -21,12 +20,14 @@
  *   - Every identity hue is contrast-validated against `onIdentity` in `tokens.ts`, so no user can
  *     be dealt an unreadable disc.
  *
- * A photo slots into this exact geometry later with zero layout change (§8.2), which is why `size`
- * is a token-backed diameter rather than something callers invent.
+ * A photo fills this exact geometry with zero layout change (§8.2), which is why `size` is a
+ * token-backed diameter rather than something callers invent.
  */
 import { Text } from '../text.js';
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Image, StyleSheet, View } from 'react-native';
 
+import { usePersonPhoto } from '../person-photo.js';
 import { color, identityColor, radius, size, type } from '../tokens.js';
 
 export type AvatarSize = 'row' | 'header' | 'hero' | 'switcher';
@@ -66,6 +67,8 @@ export { identityColor };
 const styles = StyleSheet.create({
   base: { alignItems: 'center', justifyContent: 'center', borderRadius: radius.full },
   initials: { color: color.onIdentity },
+  // Over the initials, which stay there for a screen reader and until the photo is drawn.
+  photo: { position: 'absolute', top: 0, left: 0 },
 });
 
 export function Avatar({
@@ -75,6 +78,8 @@ export function Avatar({
   testID = 'ui.avatar',
 }: AvatarProps): React.JSX.Element {
   const diameter = DIAMETER[avatarSize];
+  const uri = usePersonPhoto(userId);
+  const [broken, setBroken] = useState<string | null>(null);
 
   return (
     <View
@@ -93,6 +98,17 @@ export function Avatar({
       >
         {initials}
       </Text>
+      {uri === null || uri === broken ? null : (
+        <Image
+          testID={`${testID}.photo`}
+          source={{ uri }}
+          // The name beside it says who this is.
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+          onError={() => setBroken(uri)}
+          style={[styles.photo, { width: diameter, height: diameter, borderRadius: radius.full }]}
+        />
+      )}
     </View>
   );
 }

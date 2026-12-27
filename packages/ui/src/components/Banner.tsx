@@ -12,7 +12,7 @@
  */
 import type { ReactNode } from 'react';
 import { Text } from '../text.js';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { color, radius, size, space, touch, type } from '../tokens.js';
 import { Button } from './Button.js';
@@ -128,6 +128,11 @@ export interface BannerProps {
    */
   readonly footer?: ReactNode;
   /**
+   * With `footer`: the tallest the message may be, the rest of it scrolled to. For a short screen,
+   * where a long message would push the page's own field off it.
+   */
+  readonly messageMaxHeight?: number | undefined;
+  /**
    * `info` ONLY — dismissible for the session. Ignored for `warning`/`danger`: a danger banner
    * exposes no dismiss affordance while its cause persists (§3.6), and that is enforced here
    * rather than trusted to every caller.
@@ -203,6 +208,7 @@ export function Banner({
   actionLabel,
   onAction,
   footer,
+  messageMaxHeight,
   onDismiss,
   collapsed = false,
   onToggleCollapse,
@@ -282,7 +288,17 @@ export function Banner({
         accessibilityRole="alert"
         style={[styles.base, styles.withFooter, { backgroundColor: bg }]}
       >
-        <View style={styles.line}>{summary}</View>
+        {messageMaxHeight === undefined ? (
+          <View style={styles.line}>{summary}</View>
+        ) : (
+          <ScrollView
+            style={{ maxHeight: messageMaxHeight, flexGrow: 0 }}
+            contentContainerStyle={styles.line}
+            testID={`${testID}.scroll`}
+          >
+            {summary}
+          </ScrollView>
+        )}
         <View style={styles.footer}>{footer}</View>
       </View>
     );

@@ -2,7 +2,12 @@
 import { ORDER_NONCE_BYTES, orderCodeFor, orderNonceFrom } from './order-link.js';
 import { z } from 'zod';
 
-import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
+import {
+  DomainError,
+  type CommandContext,
+  type CommandHandlerResult,
+  type OpDraft,
+} from '@bolusi/core';
 import { zMsEpoch, zUuid, zUuidV7 } from '@bolusi/schemas';
 
 import {
@@ -19,7 +24,7 @@ import {
   refundOp,
   zPaymentInput,
 } from '../money/commands.js';
-import { SYSTEM_ACCOUNT } from '../money/constants.js';
+import { depositDocument, SYSTEM_ACCOUNT } from '../money/constants.js';
 import { documentMoneyQuery } from '../money/queries.js';
 import { zPhone } from '../repair/phone-input.js';
 import { REPAIR_CUSTOMER_ENTITY, REPAIR_OP } from '../repair/constants.js';
@@ -28,6 +33,7 @@ import { canonicalJson } from '../shared/canonical-json.js';
 import {
   DEFAULT_BON_DAYS,
   MAX_DISCOUNT_REASON,
+  MAX_DOWN_PAYMENTS,
   MAX_PAYMENTS,
   MAX_SALE_LINE_NAME,
   MAX_SALE_LINES,
@@ -42,6 +48,7 @@ import {
   SALES_OP,
   SALES_PRICE_CATEGORIES_ENTITY,
   MAX_ITEM_CATEGORIES_PER_SAVE,
+  MAX_PRICES_PER_SAVE,
   SALES_PRICES_ENTITY,
   SALES_PRICE_RULE_ENTITY,
   SALES_STORE_PRICES_ENTITY,
@@ -49,6 +56,7 @@ import {
   SALES_WARRANTY_CLAIM_ENTITY,
   SALES_WARRANTY_ENTITY,
   SALES_CASH_ROUNDING_ENTITY,
+  SALES_OPENING_ANSWER_ENTITY,
   WARRANTY_SINK_KIND,
   OPENING_BON_DOCUMENT_KIND,
   SALES_OPENING_BON_ENTITY,
@@ -59,6 +67,7 @@ import {
 } from './constants.js';
 import {
   customerKtpRecordedPayload,
+  openingAnsweredPayload,
   openingBonRecordedPayload,
   cartEmptiedPayload,
   openingBonVoidedPayload,
@@ -69,6 +78,7 @@ import {
   zBonDays,
   zBonLimit,
   zCategoryName,
+  zSellPrice,
   warrantySetPayload,
   cashRoundingSetPayload,
   saleRecordedRounding,
@@ -91,12 +101,18 @@ import {
 import { orderWordKey } from './order-words.js';
 import {
   linesHoldPakets,
+  outsidePakets,
   paketSaving,
   paketsSaving,
+  lentByQuote,
+  paketApplied,
+  withQuoted,
   zCartPakets,
+  type Paket,
   type SalePaket,
 } from './paket.js';
-import { returnAmount, returnSplit } from './returns.js';
+import { keptPieces, returnAmount, returnSplit, swapSaving, type SwapSaving } from './returns.js';
+import { sameAsOpened, type OpenedTerms } from './checkout-opened.js';
 import { checkoutCartOf } from './applier.js';
 import { saleAllows, saleStage } from './machine.js';
 
@@ -309,6 +325,27 @@ export function recordOpeningBonHandler(
   };
 }
 
+export const answerOpeningInput = openingAnsweredPayload;
+
+/** "Tidak ada": nothing was owed before Bolusi, or that answer taken back. Nothing else changes. */
+export function answerOpeningHandler(
+  input: z.output<typeof answerOpeningInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  requireStore(ctx, 'none');
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.openingAnswered,
+        entityType: SALES_OPENING_ANSWER_ENTITY,
+        entityId: ctx.storeId!,
+        payload: { none: input.none },
+      }),
+    ],
+    result: null,
+  };
+}
+
 export const voidOpeningBonInput = openingBonVoidedPayload.extend({ bonId: zUuid }).strict();
 
 /** An owner cancels a bon from before Bolusi entered by mistake, while all of it is still owed. */
@@ -377,6 +414,68 @@ export function setStorePricesHandler(
   };
 }
 
+/** Items one save of "Ubah harga" carries. */
+export const MAX_ITEMS_PRICED = 50;
+
+export const setManyPricesInput = z
+  .object({
+    prices: z
+      .array(z.object({ itemId: zUuid, categoryId: zUuid, price: zSellPrice.nullable() }).strict())
+      .min(1)
+      .max(MAX_PRICES_PER_SAVE)
+      .refine((rows) => new Set(rows.map((row) => row.itemId)).size <= MAX_ITEMS_PRICED, {
+        message: 'too many items in one save',
+      }),
+  })
+  .strict();
+
+/**
+ * Set the prices of many items on the business's list at once ("Ubah harga"), all or none; a null
+ * clears one. This store's own are `setStorePrices`, which takes many already.
+ */
+export function setManyPricesHandler(
+  input: z.output<typeof setManyPricesInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return { ops: priceOps(ctx, input.prices, 'list'), result: null };
+}
+
+/** The ops that set these prices: one per item on the business's list, one in all for this store's. */
+export function priceOps(
+  ctx: CommandContext,
+  prices: readonly {
+    readonly itemId: string;
+    readonly categoryId: string;
+    readonly price: number | null;
+  }[],
+  priceList: 'list' | 'store',
+): OpDraft[] {
+  if (prices.length === 0) return [];
+  if (priceList === 'store') {
+    requireStore(ctx, 'prices');
+    return [
+      ctx.op({
+        type: SALES_OP.storePricesSet,
+        entityType: SALES_STORE_PRICES_ENTITY,
+        entityId: ctx.storeId!,
+        payload: { prices },
+      }),
+    ];
+  }
+  return [...new Set(prices.map((row) => row.itemId))].map((itemId) =>
+    ctx.op({
+      type: SALES_OP.pricesSet,
+      entityType: SALES_PRICES_ENTITY,
+      entityId: itemId,
+      payload: {
+        prices: prices
+          .filter((row) => row.itemId === itemId)
+          .map(({ categoryId, price }) => ({ categoryId, price })),
+      },
+    }),
+  );
+}
+
 export const setPriceRulesInput = z
   .object({
     rules: z
@@ -420,6 +519,18 @@ const zSaleLines = z
   .min(1)
   .max(MAX_SALE_LINES);
 
+/**
+ * The terms a paid cart was opened on ran out (`termsHoldAt`), by the screen's clock: it is priced
+ * at the list again. The sale's rule judges it by its own time.
+ */
+const zLapsed = z.boolean().default(false);
+
+/**
+ * The quote a cart names is past its last day, by the screen's clock: it lends no prices, and is
+ * still sold with the cart. The sale's rule judges it by its own time.
+ */
+const zQuoteLapsed = z.boolean().default(false);
+
 export const recordSaleInput = z
   .object({
     /** The customer; null for an anonymous sale at Umum. */
@@ -453,6 +564,8 @@ export const recordSaleInput = z
     pakets: zCartPakets,
     /** "Penawaran": the quote the cart was made from, whose prices it charges while it holds. */
     quoteId: zUuid.nullable().default(null),
+    quoteLapsed: zQuoteLapsed,
+    lapsed: zLapsed,
   })
   .strict();
 
@@ -474,6 +587,10 @@ interface PricedSale {
   readonly services: ReadonlySet<string>;
   /** The pakets applied, each with what one saved at these prices. */
   readonly pakets: readonly SalePaket[];
+  /** The lines without the pieces its pakets hold: those save there, not where swapped goods did. */
+  readonly loose: PricedSale['lines'];
+  /** "Penawaran": the quote it is sold from; null when none. */
+  readonly quoteId: string | null;
 }
 
 /** The cart at the customer's category price here, one line per item. */
@@ -484,9 +601,11 @@ async function priceSale(
     readonly discount: SaleDiscount | null;
     readonly pakets: z.output<typeof zCartPakets>;
     readonly quoteId: string | null;
+    readonly quoteLapsed?: boolean;
     /** The sale's id where already known (a QR's checkout, a minted cart). */
     readonly saleId?: string | null;
     readonly checkoutId?: string | null;
+    readonly lapsed?: boolean;
   },
   ctx: CommandContext,
 ): Promise<PricedSale> {
@@ -494,6 +613,14 @@ async function priceSale(
   const qtyOf = new Map<string, number>();
   for (const line of input.lines) qtyOf.set(line.itemId, (qtyOf.get(line.itemId) ?? 0) + line.qty);
   const itemIds = [...qtyOf.keys()];
+  const opened =
+    input.checkoutId == null
+      ? undefined
+      : (await ctx.query(saleCheckoutQuery, { checkoutId: input.checkoutId })).rows[0];
+  const openedOn = opened !== undefined && sameAsOpened(opened, input) ? opened.terms : null;
+  if (openedOn !== null && input.lapsed !== true) {
+    return pricedAsOpened(openedOn, input, qtyOf, ctx);
+  }
 
   const categoryId =
     input.customerId === null
@@ -506,20 +633,55 @@ async function priceSale(
       row.prices.find((price) => price.categoryId === categoryId)?.price ?? null,
     ]),
   );
-  // A quote's prices stand over the list for its items until it is withdrawn or sold once; past its
-  // last day the sale's rule judges it at the list again.
+  // A quote's prices stand over the list for its items until its last day, or until it is withdrawn
+  // or sold once.
+  let quoted: readonly Paket[] = [];
   if (input.quoteId !== null) {
     const quote = (await ctx.query(quoteQuery, { quoteId: input.quoteId, now: 0 })).rows[0];
     if (quote === undefined || quote.customerId !== input.customerId) {
       throw invalid('quoteId', 'not a quote of this customer here');
     }
     const thisSale = input.checkoutId ?? input.saleId ?? null;
-    if (quote.cancelledAt === null && (quote.saleId === null || quote.saleId === thisSale)) {
-      for (const line of quote.lines) {
-        if (prices.has(line.itemId)) prices.set(line.itemId, line.unitPrice);
+    if (
+      input.quoteLapsed !== true &&
+      quote.cancelledAt === null &&
+      (quote.saleId === null || quote.saleId === thisSale)
+    ) {
+      const lent = lentByQuote(quote, input.lines);
+      for (const [itemId, unitPrice] of lent.prices) {
+        if (prices.has(itemId)) prices.set(itemId, unitPrice);
       }
+      quoted = lent.pakets;
     }
   }
+  // An item off the list by now keeps the price a paid cart was opened at, so it can be rung up.
+  for (const line of openedOn?.prices ?? []) {
+    if (prices.get(line.itemId) == null) prices.set(line.itemId, line.unitPrice);
+  }
+  const { lines, services } = await pricedLines(qtyOf, prices, ctx);
+  const gross = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
+  const { pakets, loose } = await pricePakets(input.pakets, quoted, lines, ctx);
+  const net = gross - paketsSaving(pakets);
+  const off = input.discount?.amount ?? 0;
+  if (off >= net) throw invalid('discount', 'the discount is the whole sale');
+  return {
+    categoryId,
+    lines,
+    total: net - off,
+    services,
+    pakets,
+    loose,
+    quoteId: input.quoteId,
+  };
+}
+
+/** The cart's lines at these prices (by item), and which of them are Jasa. */
+async function pricedLines(
+  qtyOf: ReadonlyMap<string, number>,
+  prices: ReadonlyMap<string, number | null>,
+  ctx: CommandContext,
+): Promise<Pick<PricedSale, 'lines' | 'services'>> {
+  const itemIds = [...qtyOf.keys()];
   const items = (await ctx.query(saleItemsQuery, { itemIds })).rows;
   const names = new Map(items.map((row) => [row.id, row.name]));
   const services = new Set(items.filter((row) => row.service).map((row) => row.id));
@@ -532,48 +694,63 @@ async function priceSale(
     if (qty > MAX_SALE_QTY) throw invalid('lines', `at most ${String(MAX_SALE_QTY)} a line`);
     return { itemId, name: name.slice(0, MAX_SALE_LINE_NAME), qty, unitPrice };
   });
-  const gross = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
-  const pakets = await pricePakets(input.pakets, lines, ctx);
-  const net = gross - paketsSaving(pakets);
-  const off = input.discount?.amount ?? 0;
-  if (off >= net) throw invalid('discount', 'the discount is the whole sale');
-  return { categoryId, lines, total: net - off, services, pakets };
+  return { lines, services };
 }
 
-/** The cart's pakets as the list has them now, each saving at the sale's own prices. */
+/** A cart its customer already paid for by QR, on the terms it was opened on. */
+async function pricedAsOpened(
+  terms: OpenedTerms,
+  input: { readonly discount: SaleDiscount | null; readonly quoteId: string | null },
+  qtyOf: ReadonlyMap<string, number>,
+  ctx: CommandContext,
+): Promise<PricedSale> {
+  const prices = new Map(terms.prices.map((one) => [one.itemId, one.unitPrice]));
+  const { lines, services } = await pricedLines(qtyOf, prices, ctx);
+  const total =
+    lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0) -
+    paketsSaving(terms.pakets) -
+    (input.discount?.amount ?? 0);
+  const { categoryId, pakets } = terms;
+  // Opened past its quote's last day, the terms hold none of its prices, but it is still sold here.
+  const quoteId = terms.quoteId ?? input.quoteId;
+  // What its pakets held is not kept with it.
+  const loose = pakets.length > 0 ? [] : lines;
+  return { categoryId, lines, total, services, pakets, loose, quoteId };
+}
+
+/** The cart's pakets as its quote holds them, else as the list has them now, at the sale's prices. */
 async function pricePakets(
   asked: z.output<typeof zCartPakets>,
+  quoted: readonly Paket[],
   lines: PricedSale['lines'],
   ctx: CommandContext,
-): Promise<SalePaket[]> {
-  if (asked.length === 0) return [];
-  const listed = new Map(
-    (await ctx.query(paketsQuery, { withArchived: false })).rows.map((row) => [row.id, row]),
+): Promise<Pick<PricedSale, 'pakets' | 'loose'>> {
+  if (asked.length === 0) return { pakets: [], loose: lines };
+  const listed: readonly Paket[] = withQuoted(
+    (await ctx.query(paketsQuery, { withArchived: false })).rows,
+    quoted,
   );
-  const pakets = asked.map(({ paketId, count }) => {
-    const paket = listed.get(paketId);
+  const priceOf = (itemId: string): number | null =>
+    lines.find((line) => line.itemId === itemId)?.unitPrice ?? null;
+  const pakets = asked.map((one) => {
+    const { paketId, count } = one;
+    const paket = paketApplied(listed, one, priceOf);
     if (paket === undefined) throw invalid('pakets', `paket ${paketId} not on the list`);
-    const saving = paketSaving(
-      paket,
-      (itemId) => lines.find((line) => line.itemId === itemId)?.unitPrice ?? null,
-    );
+    const saving = paketSaving(paket, priceOf);
     if (saving === null) throw invalid('pakets', `paket ${paketId} costs more than its items`);
     return { paket, count, saving };
   });
-  if (
-    !linesHoldPakets(
-      lines,
-      pakets.map(({ paket, count }) => ({ items: paket.items, count })),
-    )
-  ) {
-    throw invalid('pakets', 'the cart lacks a paket item');
-  }
-  return pakets.map(({ paket, count, saving }) => ({
-    paketId: paket.id,
-    name: paket.name,
-    count,
-    saving,
-  }));
+  const held = pakets.map(({ paket, count }) => ({ items: paket.items, count }));
+  if (!linesHoldPakets(lines, held)) throw invalid('pakets', 'the cart lacks a paket item');
+  return {
+    pakets: pakets.map(({ paket, count, saving }) => ({
+      paketId: paket.id,
+      name: paket.name,
+      count,
+      saving,
+    })),
+    loose: outsidePakets(lines, held),
+  };
 }
 
 /** What a cart opened for a QR payment has been paid so far, as this device's ledger holds it. */
@@ -614,6 +791,8 @@ export const openCheckoutInput = z
     discount: zSaleDiscount.nullable().default(null),
     pakets: zCartPakets,
     quoteId: zUuid.nullable().default(null),
+    quoteLapsed: zQuoteLapsed,
+    lapsed: zLapsed,
   })
   .strict();
 
@@ -626,7 +805,7 @@ export async function openCheckoutHandler(
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ saleNumber: string; total: number }>> {
   requireStore(ctx, 'lines');
-  const { total } = await priceSale(input, ctx);
+  const { total, quoteId } = await priceSale(input, ctx);
   const opened = (await ctx.query(saleCheckoutQuery, { checkoutId: input.checkoutId })).rows[0];
   const lines = input.lines.map((line) => ({ itemId: line.itemId, qty: line.qty }));
   // Opened again only when what another device would ring up from it changed.
@@ -635,7 +814,7 @@ export async function openCheckoutHandler(
     opened.total === total &&
     opened.customerId === input.customerId &&
     canonicalJson(opened.cart) ===
-      canonicalJson(checkoutCartOf({ lines, discount: input.discount, quoteId: input.quoteId }))
+      canonicalJson(checkoutCartOf({ lines, discount: input.discount, quoteId }))
   ) {
     return { ops: [], result: { saleNumber: opened.saleNumber, total } };
   }
@@ -654,7 +833,7 @@ export async function openCheckoutHandler(
           customerId: input.customerId,
           lines,
           discount: input.discount,
-          quoteId: input.quoteId,
+          quoteId,
         },
       }),
     ],
@@ -682,6 +861,8 @@ interface ExchangeCredit {
   readonly amount: number;
   readonly saleId: string;
   readonly reason: string;
+  /** What the new sale takes off itself so its swapped pieces keep their paket. */
+  readonly saving: SwapSaving | null;
 }
 
 async function ringUp(
@@ -691,12 +872,17 @@ async function ringUp(
 ) {
   requireStore(ctx, 'lines');
   const priced = await priceSale(input, ctx);
-  const { categoryId, lines, services, pakets } = priced;
+  const { categoryId, lines, services, quoteId } = priced;
+  const carried = exchange?.saving ?? null;
+  const pakets =
+    exchange === null || carried === null
+      ? priced.pakets
+      : [...priced.pakets, { paketId: exchange.from.id, count: 1, ...carried }];
   // Rounding is for a sale paid here and now in cash: never one a QR or bon had a share of.
   if (input.rounding !== 0 && (input.checkoutId !== null || input.bon > 0)) {
     throw invalid('rounding', 'only a sale paid all in cash');
   }
-  const total = priced.total + input.rounding;
+  const total = priced.total - (carried?.saving ?? 0) + input.rounding;
   const checkout =
     input.checkoutId === null
       ? undefined
@@ -710,10 +896,12 @@ async function ringUp(
   const before = checkout === undefined ? 0 : await paidOnCheckout(ctx, checkout.id);
   const given = input.payments.reduce((sum, payment) => sum + payment.amount, 0);
   const swapped = Math.min(exchange?.amount ?? 0, Math.max(0, total - before));
+  if (total < 0) throw invalid('pakets', 'save more than the goods cost');
   if (before > total) {
-    // A QR paid twice: the cart as it was opened is rung up, and the extra is given back from Kas.
+    // A QR paid twice, or prices lower now: the cart as it was opened is rung up, and the extra is
+    // given back from Kas.
     if (given > 0) throw invalid('payments', 'already paid in full');
-    if (checkout!.total !== total) throw invalid('lines', `at least ${String(before)}`);
+    if (!sameAsOpened(checkout!, input)) throw invalid('lines', `at least ${String(before)}`);
   } else if (before + given + swapped + input.bon !== total) {
     throw invalid('payments', `expected ${String(total - before - swapped - input.bon)}`);
   }
@@ -739,7 +927,7 @@ async function ringUp(
         bon: input.bon,
         rounding: input.rounding,
         pakets,
-        quoteId: input.quoteId,
+        quoteId,
       }),
       // Jasa leaves no stock.
       ...lines
@@ -857,6 +1045,44 @@ export function cancelQuoteHandler(
   });
 }
 
+export const takeQuoteDownPaymentInput = z
+  .object({ quoteId: zUuid, payments: z.array(zPaymentInput).min(1).max(MAX_DOWN_PAYMENTS) })
+  .strict();
+export type TakeQuoteDownPaymentInput = z.input<typeof takeQuoteDownPaymentInput>;
+
+/**
+ * "Terima DP" on a quote: the money goes to the buyer's deposit ("Titipan"), marked as left for this
+ * quote. The sale made from it is then paid from the deposit; withdrawn, it stays their Titipan.
+ */
+export async function takeQuoteDownPaymentHandler(
+  input: z.output<typeof takeQuoteDownPaymentInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ entryIds: string[] }>> {
+  requireStore(ctx, 'quoteId');
+  const quote = (await ctx.query(quoteQuery, { quoteId: input.quoteId, now: 0 })).rows[0];
+  if (quote === undefined) {
+    throw new DomainError('ENTITY_NOT_FOUND', {
+      entityType: SALES_QUOTE_ENTITY,
+      entityId: input.quoteId,
+    });
+  }
+  const document = depositDocument(quote.customerId);
+  const payments = input.payments.map((payment) => paymentOp(ctx, document, payment));
+  const entryIds = payments.map((op) => op.entityId);
+  return {
+    ops: [
+      ...payments,
+      ctx.op({
+        type: SALES_OP.quoteDownPaid,
+        entityType: SALES_QUOTE_ENTITY,
+        entityId: input.quoteId,
+        payload: { entryIds },
+      }),
+    ],
+    result: { entryIds },
+  };
+}
+
 export const addSaleCustomerInput = z
   .object({ name: z.string().trim().min(1).max(200), phone: zPhone.default(null) })
   .strict();
@@ -928,8 +1154,8 @@ export async function cancelSaleHandler(
         payload: { reason: input.reason },
       }),
       // Between the cancel and its pieces, so the cancel's unit finds the charge off.
-      ...(sale.total > sale.returnedAmount
-        ? [reduceChargeOp(ctx, document, sale.total - sale.returnedAmount, input.reason)]
+      ...(sale.left > 0
+        ? [reduceChargeOp(ctx, document, sale.left, input.reason, { goodsBack: true })]
         : []),
       // What its returns already brought back stays back; the rest comes now.
       ...sale.lines
@@ -1004,7 +1230,12 @@ export const returnSaleInput = z
   .strict();
 
 /** The pieces a return or an exchange brings back, checked against the sale, and their worth. */
-async function piecesBack(input: z.output<typeof returnSaleInput>, ctx: CommandContext) {
+async function piecesBack(
+  input: z.output<typeof returnSaleInput>,
+  ctx: CommandContext,
+  /** The goods taken instead of them ("Tukar barang"). */
+  taken: PricedSale['lines'] = [],
+) {
   requireStore(ctx, 'saleId');
   const sale = (await ctx.query(saleQuery, { saleId: input.saleId })).rows[0];
   if (sale === undefined) throw invalid('saleId', 'not found');
@@ -1020,10 +1251,24 @@ async function piecesBack(input: z.output<typeof returnSaleInput>, ctx: CommandC
     }
   }
   const { step } = (await ctx.query(cashRoundingQuery, {})).rows[0]!;
-  const amount = returnAmount(sale, before, input.lines, step, sale.returnedAmount);
+  const products =
+    taken.length === 0
+      ? []
+      : (await ctx.query(itemPricesQuery, { itemIds: taken.map((line) => line.itemId) })).rows;
+  const productOf = new Map([...sale.lines, ...products].map((one) => [one.itemId, one.productId]));
+  const kept = keptPieces(
+    sale,
+    before,
+    input.lines,
+    taken,
+    (itemId) => productOf.get(itemId) ?? null,
+  );
+  const amount = returnAmount(sale, before, input.lines, step, sale.returnedAmount, kept);
   return {
     sale,
     amount,
+    kept,
+    saving: swapSaving(sale, before, input.lines, sale.returnedAmount, kept),
     services: new Set(sale.lines.filter((line) => line.service).map((line) => line.itemId)),
     sink: { kind: SALE_SINK_KIND, id: sale.id, label: sale.saleNumber } as const,
     document: { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber },
@@ -1057,7 +1302,9 @@ export async function returnSaleHandler(
         },
       }),
       // Between the return and its pieces, so the return's unit finds its share off.
-      ...(amount > 0 ? [reduceChargeOp(ctx, document, amount, input.reason)] : []),
+      ...(amount > 0
+        ? [reduceChargeOp(ctx, document, amount, input.reason, { goodsBack: true })]
+        : []),
       ...input.lines.map((line) =>
         takeBackOp(ctx, sink, { ...line, service: services.has(line.itemId) }),
       ),
@@ -1087,7 +1334,16 @@ export async function exchangeSaleHandler(
 ): Promise<
   CommandHandlerResult<{ saleId: string; saleNumber: string; total: number; left: number }>
 > {
-  const { sale: from, amount, services, sink, document } = await piecesBack(input.back, ctx);
+  const priced = await priceSale(input.sale, ctx);
+  const {
+    sale: from,
+    amount,
+    kept,
+    saving,
+    services,
+    sink,
+    document,
+  } = await piecesBack(input.back, ctx, priced.loose);
   if (input.back.lines.some((line) => services.has(line.itemId))) {
     throw invalid('lines', 'a service cannot be handed back');
   }
@@ -1096,7 +1352,13 @@ export async function exchangeSaleHandler(
   const money = (await ctx.query(documentMoneyQuery, { kind: SALES_DOCUMENT_KIND, id: from.id }))
     .rows[0]!;
   const { refunds } = returnSplit(amount, Math.max(0, money.balance));
-  const sold = await ringUp(input.sale, ctx, { from: document, amount: refunds, saleId, reason });
+  const sold = await ringUp(input.sale, ctx, {
+    from: document,
+    amount: refunds,
+    saleId,
+    reason,
+    saving,
+  });
   return {
     ops: [
       ctx.op({
@@ -1109,6 +1371,8 @@ export async function exchangeSaleHandler(
           lines: input.back.lines.map(({ itemId, qty, damaged }) => ({ itemId, qty, damaged })),
           amount,
           exchangeTo: saleId,
+          ...(kept.length > 0 ? { kept } : {}),
+          ...(saving === null ? {} : { saving }),
         },
       }),
       ...(amount > 0 ? [exchangeChargeOp(ctx, document, amount, reason, saleId)] : []),

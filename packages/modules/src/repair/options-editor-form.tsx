@@ -1,6 +1,7 @@
 // Editing one of the store's intake lists, the same on the phone and the PC. The rows are compared
 // with the latest of the live read and this editor's own last save, so a save shows as saved
-// before its change comes back, and untouched rows follow a change that syncs in. Saving writes
+// before its change comes back, and rows follow a change that syncs in wherever they were left
+// alone. Saving writes
 // the list first and then what is hidden; if hiding fails after the list saved, the editor starts
 // again from the saved list so saving again never adds its new rows twice.
 import { useEffect, useRef, useState } from 'react';
@@ -16,6 +17,7 @@ import {
   editorFor,
   editorProblems,
   hasProblems,
+  rebaseRows,
   type BuiltInName,
   type EditorState,
 } from './options-editor.js';
@@ -47,11 +49,10 @@ export function useOptionsEditor(
   useEffect(() => {
     if (live.current === settings) return;
     live.current = settings;
-    const edited = changes(base, state);
     setBase(settings);
-    if (edited.items === null && edited.hidden === null) {
-      setState(editorFor(list, settings, builtInName));
-    }
+    setState((rows) =>
+      rebaseRows(rows, editorFor(list, base, builtInName), editorFor(list, settings, builtInName)),
+    );
     // Only a new read decides; the rows are the ones on screen at that moment.
   }, [settings]);
 

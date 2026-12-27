@@ -13,14 +13,15 @@ import {
   type MeasureReq,
   type MeasureRes,
   STORE_UTC_OFFSET_MS,
-  StoreKindSchema,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import {
   INVENTORY_PERMISSION,
+  gudangsOf,
   reorderPlan,
   slowItems,
   transferSupplies,
+  waitingPieces,
 } from '@bolusi/modules/inventory';
 import {
   CASH_ACCOUNT,
@@ -43,12 +44,19 @@ import {
   consignmentBalances,
   storeBalances,
 } from '@bolusi/modules/purchasing';
-import { DEFAULT_LATE_DAYS, LATE_OUTCOMES, REPAIR_PERMISSION } from '@bolusi/modules/repair';
+import {
+  DEFAULT_LATE_DAYS,
+  LATE_OUTCOMES,
+  REPAIR_OP,
+  REPAIR_PERMISSION,
+} from '@bolusi/modules/repair';
 import { ALL_MODULES, REORDER_SUPPLIES } from '@bolusi/modules';
 import type { StoreKind } from '@bolusi/schemas';
 import { sql, type RawBuilder } from 'kysely';
 
+import { SEES_DRAWER } from '../auth/permissions.js';
 import { ApiError } from '../errors.js';
+import { customersInDebt } from '../reports/owing.js';
 import { linesWithPayInCosts } from '../reports/profit.js';
 import { storeProfits } from './profit.js';
 import type { AskPerson } from './tool-kit.js';
@@ -95,6 +103,8 @@ interface MeasureDef {
   readonly filters: readonly AiFilter[];
   /** What stood at the end of the last day (stock on hand), not what happened over the days. */
   readonly snapshot?: true;
+  /** The stores together are not the sum of each alone: the whole is counted by itself. */
+  readonly ownTotal?: true;
   readonly run: (db: TenantDb, args: MeasureArgs) => Promise<readonly RawRow[]>;
 }
 
@@ -186,9 +196,40 @@ function keyOf(
 }
 
 /**
- * Servisan counted by the moment named by `at`, among those `where` keeps; `open` counts those
- * still in the shop at the end of the last day (taken in, neither handed back nor cancelled yet).
+ * Servisan `t` whose phone was in the store just before `beforeMs`, as the board's Di toko lists
+ * them now: taken in, neither handed back, let go of (Lepas HP) nor lost by then, and not out at an
+ * outside technician. A cancelled one counts until its phone is collected. A handover taken back
+ * never happened, so what says a phone is gone is where it is now, and its times only say since
+ * when. Beranda, the assistant's figures and its lists all count by this.
  */
+export function stillInShop(beforeMs: number): RawBuilder<boolean> {
+  const trip = sql`FROM repair_ticket_events trip WHERE trip.ticket_id = t.id
+    AND trip.kind IN (${REPAIR_OP.deviceSentOut}, ${REPAIR_OP.deviceCameBack})`;
+  // Out then: on the trip it is on now, or on one that ended later.
+  const out = sql`(COALESCE(t.location = 'in_store' AND t.out_at < ${beforeMs}, FALSE)
+    OR (COALESCE((SELECT trip.kind = ${REPAIR_OP.deviceSentOut} ${trip} AND trip.at < ${beforeMs}
+        ORDER BY trip.at DESC, trip.id DESC LIMIT 1), FALSE)
+      AND (t.location <> 'in_store' OR EXISTS (SELECT 1 ${trip} AND trip.at >= ${beforeMs}))))`;
+  return sql<boolean>`(t.created_at < ${beforeMs}
+    AND NOT ${out}
+    AND (t.location = 'in_store'
+      OR (t.location = 'returned' AND t.returned_at >= ${beforeMs})
+      OR (t.location IN ('released', 'lost') AND EXISTS (
+        SELECT 1 FROM repair_ticket_events gone WHERE gone.ticket_id = t.id
+          AND gone.kind IN (${REPAIR_OP.deviceReleased}, ${REPAIR_OP.deviceLost})
+          AND gone.at >= ${beforeMs}))))`;
+}
+
+/**
+ * Servisan `t` late at a moment, as the board's Terlambat lists them: unfinished in the store and
+ * not waiting for a part, past the late days of its store (`l`, repair_store_late).
+ */
+export function lateAt(at: number): RawBuilder<boolean> {
+  return sql<boolean>`(t.outcome IN (${sql.join([...LATE_OUTCOMES])}) AND t.location = 'in_store'
+    AND t.created_at < ${at}::bigint - COALESCE(l.days, ${DEFAULT_LATE_DAYS})::bigint * ${DAY_MS}::bigint)`;
+}
+
+/** Servisan counted by the moment named by `at`, or `open` at the end of the last day. */
 function ticketCount(
   at: 'created_at' | 'returned_at' | 'cancelled_at' | 'open',
   where: RawBuilder<boolean>,
@@ -204,9 +245,7 @@ function ticketCount(
     const before = args.beforeMs;
     const window =
       at === 'open'
-        ? sql<boolean>`t.created_at < ${before}
-            AND (t.returned_at IS NULL OR t.returned_at >= ${before})
-            AND (t.cancelled_at IS NULL OR t.cancelled_at >= ${before})`
+        ? stillInShop(before)
         : sql<boolean>`${atColumn} >= ${args.fromMs} AND ${atColumn} < ${before}`;
     let query = db
       .selectFrom('repairTickets as t')
@@ -435,9 +474,10 @@ async function lowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRo
   const at = Math.min(args.beforeMs, args.now);
   const stores = await db
     .selectFrom('stores')
-    .select(['id', 'tenantId', 'kind'])
+    .select(['id', 'tenantId'])
     .where('id', 'in', [...args.storeIds])
     .execute();
+  const gudangs = gudangsOf(await db.selectFrom('stores').select(['id', 'kind']).execute());
   const named = await partsNamed(db, args.filter.part);
   const counts = new Map<string, number>();
   for (const store of stores) {
@@ -446,9 +486,23 @@ async function lowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRo
         db: db as never,
         tenantId: store.tenantId,
         storeId: store.id,
-        storeKind: StoreKindSchema.catch('store').parse(store.kind),
+        gudangs,
       },
-      { now: at, asOf: at, supplies: [transferSupplies, ...REORDER_SUPPLIES] },
+      {
+        now: at,
+        asOf: at,
+        // Who waits is only known as of now.
+        ...(at === args.now
+          ? {
+              waiting: await waitingPieces(
+                db as never,
+                { tenantId: store.tenantId, storeId: store.id },
+                at,
+              ),
+            }
+          : {}),
+        supplies: [transferSupplies, ...REORDER_SUPPLIES],
+      },
     );
     for (const row of plan.values()) {
       if (!row.needed || (named !== null && !named.has(row.itemId))) continue;
@@ -503,22 +557,15 @@ async function lateWork(db: TenantDb, args: MeasureArgs): Promise<readonly RawRo
     .leftJoin('repairStoreLate as l', 'l.storeId', 't.storeId')
     .select([key.as('key'), sql<string>`COUNT(*)`.as('value')])
     .where('t.storeId', 'in', [...args.storeIds])
-    .where('t.outcome', 'in', [...LATE_OUTCOMES])
-    .where('t.location', '=', 'in_store')
-    .where('t.returnedAt', 'is', null)
-    .where('t.cancelledAt', 'is', null)
-    .where(
-      sql<boolean>`t.created_at < ${at}::bigint - COALESCE(l.days, ${DEFAULT_LATE_DAYS})::bigint * ${DAY_MS}::bigint`,
-    );
+    .where(lateAt(at));
   for (const condition of ticketFilter(args.filter)) query = query.where(condition);
   const rows = await query.groupBy(sql`1`).execute();
   return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
 }
 
 /**
- * Cash in the stores' drawers at the end of the last day, by each drawer's book. Only drawers:
- * Bolusi never sees a bank's fees or the owner's own transfers, so a bank, QRIS or EDC account has
- * no balance it could state. A drawer kept to some roles counts only where the person manages
+ * Cash in the stores' drawers at the end of the last day, by each drawer's book. Only drawers: what
+ * a bank, QRIS or EDC account holds is in the owners' book and the bank's own app. A drawer kept to some roles counts only where the person manages
  * accounts, as Kas shows it only to them.
  */
 async function cashInDrawers(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
@@ -701,6 +748,56 @@ function owedToSuppliers(overdue: boolean) {
   };
 }
 
+/** An account as records name it, by the name the business gave it. */
+export async function accountNames(
+  db: TenantDb,
+  storeIds: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const rows = await db
+    .selectFrom('moneyAccounts')
+    .select(['id', 'storeId', 'name'])
+    .where((eb) => eb.or([eb('storeId', 'is', null), eb('storeId', 'in', [...storeIds])]))
+    .execute();
+  return new Map(rows.map((row) => [paymentAccountRef(row.id), row.name]));
+}
+
+/** The kinds of the owners' book that are money the bank kept. */
+export const BANK_FEE_KINDS = ['bank_fee', 'bank_charged'] as const;
+
+async function bankFees(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const key =
+    args.by === 'account'
+      ? sql<string>`e.account`
+      : keyOf(args.by, { store: sql.ref('e.store_id'), at: sql.ref('e.created_at') });
+  const rows = await db
+    .selectFrom('moneyOwnerEntries as e')
+    .select([key.as('key'), sql<string>`COALESCE(SUM(e.amount), 0)`.as('value')])
+    .where('e.storeId', 'in', [...args.storeIds])
+    .where('e.kind', 'in', [...BANK_FEE_KINDS])
+    .where('e.voidedAt', 'is', null)
+    .where('e.createdAt', '>=', String(args.fromMs))
+    .where('e.createdAt', '<', String(args.beforeMs))
+    .groupBy(sql`1`)
+    .execute();
+  const names = args.by === 'account' ? await accountNames(db, args.storeIds) : null;
+  return rows.map((row) => ({
+    key: row.key,
+    value: Number(row.value),
+    ...(names === null ? {} : { label: names.get(row.key) ?? row.key }),
+  }));
+}
+
+async function owedByCustomers(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const sums = new Map<string, number>();
+  for (const one of await customersInDebt(db, args.storeIds, args.beforeMs)) {
+    if (one.byStoreId !== null) continue;
+    const key = args.by === 'store' ? one.storeId : '';
+    sums.set(key, (sums.get(key) ?? 0) + one.owed);
+  }
+  return [...sums].map(([key, value]) => ({ key, value }));
+}
+
+const BANK_FEE_BREAKDOWNS = ['total', 'store', 'day', 'account'] as const;
 const REPAIR_BREAKDOWNS = ['total', 'store', 'day', 'technician', 'brand'] as const;
 const MONEY_BREAKDOWNS = ['total', 'store', 'day'] as const;
 const CATEGORY_BREAKDOWNS = ['total', 'store', 'day', 'category'] as const;
@@ -935,9 +1032,15 @@ async function owedToTheGudang(db: TenantDb, args: MeasureArgs): Promise<readonl
 const OWED_BREAKDOWNS = ['total', 'store', 'supplier'] as const;
 const PROFIT_BREAKDOWNS = ['total', 'store', 'line'] as const;
 
+/**
+ * Stores added up are one business, as in Laporan: a Gudang's margin on parts its stores still hold
+ * is no profit yet. Store by store, each keeps its own.
+ */
+const asOneBusiness = (args: MeasureArgs) => ({ combined: args.by !== 'store' });
+
 /** Each store's Laba rugi over the days (profit.ts), by store, by line, or in one figure. */
 async function profit(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
-  const profits = await storeProfits(db, args.storeIds, args);
+  const profits = await storeProfits(db, args.storeIds, args, asOneBusiness(args));
   // Where the person does not see pay, it is counted in Biaya toko (reports/profit.ts).
   const pay = new Set(await args.readable(PAY_PERMISSION.read));
   const sums = new Map<string, number>();
@@ -956,7 +1059,7 @@ async function profit(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[
 
 /** Pieces counted in Laba rugi whose buy price is not known yet, so its figure is not complete. */
 async function unpricedParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
-  const profits = await storeProfits(db, args.storeIds, args);
+  const profits = await storeProfits(db, args.storeIds, args, asOneBusiness(args));
   const sums = new Map<string, number>();
   for (const [storeId, one] of profits) {
     for (const [itemId, pieces] of one.unpricedItems) {
@@ -980,13 +1083,24 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     permission: REPAIR_PERMISSION.read,
     breakdowns: REPAIR_BREAKDOWNS,
     filters: REPAIR_FILTERS,
-    run: ticketCount('returned_at', sql<boolean>`t.cancelled_at IS NULL`),
+    run: ticketCount(
+      'returned_at',
+      sql<boolean>`t.location = 'returned' AND t.cancelled_at IS NULL`,
+    ),
   },
+  // Called off, by the customer or the store. A phone that could not be repaired is closed the same
+  // way, but is not a cancellation: it has a figure of its own.
   'repair.cancelled': {
     permission: REPAIR_PERMISSION.read,
     breakdowns: REPAIR_BREAKDOWNS,
     filters: REPAIR_FILTERS,
-    run: ticketCount('cancelled_at', sql<boolean>`TRUE`),
+    run: ticketCount('cancelled_at', sql<boolean>`t.unrepairable_reason IS NULL`),
+  },
+  'repair.unrepairable': {
+    permission: REPAIR_PERMISSION.read,
+    breakdowns: REPAIR_BREAKDOWNS,
+    filters: REPAIR_FILTERS,
+    run: ticketCount('cancelled_at', sql<boolean>`t.unrepairable_reason IS NOT NULL`),
   },
   // What customers paid, by every method, payments cancelled since left out.
   'money.payments': {
@@ -1008,6 +1122,14 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     filters: [],
     run: entrySum('cash_moved', 'expense'),
   },
+  // What the banks took from the accounts: the fee of each day's QRIS, EDC and transfer payments
+  // and the charge on money moved, both "Biaya bank". The owners' book, theirs to read.
+  'money.bankFees': {
+    permission: MONEY_PERMISSION.recordAccountMoney,
+    breakdowns: BANK_FEE_BREAKDOWNS,
+    filters: [],
+    run: bankFees,
+  },
   // Uang masuk lain: money in that is not a customer's payment (scrap sold, cashback).
   'money.income': {
     permission: MONEY_PERMISSION.read,
@@ -1021,7 +1143,7 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     filters: ['part'],
     run: partsUsed,
   },
-  // Servisan still in the shop at the end of the last day: taken in, not handed back or cancelled.
+  // Servisan still in the shop at the end of the last day.
   'repair.open': {
     permission: REPAIR_PERMISSION.read,
     breakdowns: OPEN_BREAKDOWNS,
@@ -1067,9 +1189,9 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     snapshot: true,
     run: lateWork,
   },
-  // Cash in the drawers by their books at the end of the last day. A Manajer reads it in their stores.
+  // Cash in the drawers by their books at the end of the last day, for who does not count it blind.
   'money.cash': {
-    permission: MONEY_PERMISSION.read,
+    permission: SEES_DRAWER,
     breakdowns: CASH_BREAKDOWNS,
     filters: [],
     snapshot: true,
@@ -1090,11 +1212,20 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     snapshot: true,
     run: owedToSuppliers(true),
   },
+  // What customers still owe (Bayar nanti, bon), the business's own stores left out.
+  'money.owed': {
+    permission: MONEY_PERMISSION.read,
+    breakdowns: ['total', 'store'],
+    filters: [],
+    snapshot: true,
+    run: owedByCustomers,
+  },
   // Laba rugi: it shows what parts cost, so it needs "Lihat harga beli" (owners by default).
   'money.profit': {
     permission: INVENTORY_PERMISSION.readCost,
     breakdowns: PROFIT_BREAKDOWNS,
     filters: [],
+    ownTotal: true,
     run: profit,
   },
   // What each store still owes the Gudangs at harga kirim: a buy price to the store.
@@ -1159,6 +1290,12 @@ export function dayStart(day: string): number {
   return Date.UTC(y, m - 1, d) - STORE_OFFSET_MS;
 }
 
+/** Whether a person may read a measure in any store at all: without one, its 0 would be no figure. */
+export const mayCount = async (
+  query: MeasureReq,
+  readable: (permission: string) => Promise<readonly string[]>,
+): Promise<boolean> => (await readable(MEASURES[query.measure].permission)).length > 0;
+
 /**
  * Runs one measure for one person: the stores asked must each be ones where they may read it, and
  * with none asked, every such store is taken. Names come from the directory the person can see.
@@ -1205,10 +1342,15 @@ export async function runMeasure(
             .execute()
         ).map((row) => row.id);
 
-  const raw =
+  const count = async (by: AiBreakdown): Promise<readonly RawRow[]> =>
     storeIds.length === 0
       ? []
-      : await def.run(db, { storeIds, fromMs, beforeMs, by: query.by, filter, readable, now });
+      : def.run(db, { storeIds, fromMs, beforeMs, by, filter, readable, now });
+  const raw = await count(query.by);
+  const whole =
+    def.ownTotal === true && query.by === 'store' && storeIds.length > 1
+      ? await count('total')
+      : raw;
   // Store ids are uuids: with none to read, nothing is asked.
   const stores =
     storeIds.length === 0
@@ -1244,7 +1386,7 @@ export async function runMeasure(
     ...(query.filter === undefined ? {} : { filter: query.filter }),
     ...(def.snapshot === true ? { snapshot: true } : {}),
     rows: foldTail(query.by, sorted),
-    total: raw.reduce((sum, row) => sum + row.value, 0),
+    total: whole.reduce((sum, row) => sum + row.value, 0),
   };
 }
 
@@ -1264,7 +1406,7 @@ const REST_NOUN: Partial<Record<AiBreakdown, string>> = {
 function foldTail(
   by: AiBreakdown,
   rows: readonly { key: string; label: string; value: number }[],
-): { key: string; label: string; value: number }[] {
+): MeasureRes['rows'] {
   const noun = REST_NOUN[by];
   if (noun === undefined || rows.length <= MEASURE_ROWS_MAX) return [...rows];
   const kept = rows.slice(0, MEASURE_ROWS_MAX - 1);
@@ -1274,6 +1416,7 @@ function foldTail(
     {
       key: AI_REST_ROW_KEY,
       label: `${String(rest.length)} ${noun} lain`,
+      folded: rest.length,
       value: rest.reduce((sum, row) => sum + row.value, 0),
     },
   ];
@@ -1300,7 +1443,7 @@ async function labelsOf(
         ids.length === 0
           ? []
           : await db.selectFrom('users').select(['id', 'name']).where('id', 'in', ids).execute();
-      return new Map([['', 'Belum ada teknisi'], ...users.map((u) => [u.id, u.name] as const)]);
+      return new Map([['', 'Tanpa teknisi'], ...users.map((u) => [u.id, u.name] as const)]);
     }
     case 'brand':
       return new Map([['', 'Tanpa merek']]);

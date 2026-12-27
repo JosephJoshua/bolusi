@@ -1,9 +1,13 @@
 // "Siapkan toko": who is missing among the store's people (the rest is read from the store's own
 // records, tested on a real store in apps/mobile StoreSetupList.test.tsx).
 import type { StaffDirectory, StaffMember, StaffRole } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
 import { describe, expect, it } from 'vitest';
 
-import { missingStaffSteps } from '../src/repair/store-setup.js';
+import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
+import { registerRepairCatalog } from '../src/repair/i18n.js';
+import { missingStaffSteps, rolesWithoutLimits, setupTitle } from '../src/repair/store-setup.js';
 
 const zero = { priceDrop: 0, refund: 0, credit: 0, stockLoss: 0, advance: 0 };
 const role = (id: string, limits: StaffRole['limits']): StaffRole => ({
@@ -41,5 +45,22 @@ describe('the people a new store still lacks', () => {
     expect(missingStaffSteps(store({ ...zero, priceDrop: 1 }, manager), owner, true)).toEqual([]);
     expect(missingStaffSteps(store(zero, person('k', 'cashier')), owner, true)).toEqual([]);
     expect(missingStaffSteps(store(zero, manager), owner, false)).toEqual([]);
+  });
+
+  it('names the jabatan whose limits are still unset, a made one too', () => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+    const directory: StaffDirectory = {
+      roles: [role('manager', { ...zero, refund: 1 }), role('Kasir senior', zero)],
+      members: [
+        person('owner', 'store_owner'),
+        person('m', 'manager'),
+        person('k', 'Kasir senior'),
+      ],
+    };
+    const roles = rolesWithoutLimits(directory, owner);
+    expect(roles).toEqual(['Kasir senior']);
+    expect(setupTitle('limits', roles)).toBe('Atur batas Kasir senior');
+    expect(setupTitle('limits', ['manager'])).toBe('Atur batas Manajer');
   });
 });

@@ -2,12 +2,15 @@
 // and the add or edit form's state and save. A drawer used by every role is open to anyone who
 // takes payments; one limited to some roles only to them, and owners use every drawer (rules.ts
 // `drawerOpenTo`).
+import { formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
-import { DEFAULT_CASH_OUT_LIMIT, MONEY_PERMISSION } from './constants.js';
-import { drawerLabel } from './drawers.js';
+import { countsBlind, useDrawer } from './cash-forms.js';
+import { nameKey } from './categories.js';
+import { CASH_ACCOUNT, DEFAULT_CASH_OUT_LIMIT, MONEY_PERMISSION } from './constants.js';
+import { drawerLabel, useStoreDrawers } from './drawers.js';
 import { tm } from './i18n.js';
 import type { DrawerRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRole } from './runtime.js';
@@ -70,7 +73,10 @@ export interface DrawerForm {
   readonly dirty: boolean;
   /** A save was tried, so what is missing shows. */
   readonly tried: boolean;
-  readonly nameMissing: boolean;
+  /** Why its name cannot be saved, once tried: none, or another drawer's; null when it can. */
+  readonly nameError: string | null;
+  /** Switched off while cash is in it: what to do first; null when nothing stops it. */
+  readonly holdsCash: string | null;
   readonly noRole: boolean;
   /** Saves it; `onDone` gets the notice to show. Nothing changed on an edit just closes it. */
   readonly save: (onDone: (notice: string) => void, onUnchanged: () => void) => void;
@@ -98,13 +104,32 @@ export function useDrawerForm(drawer: DrawerRow | undefined): DrawerForm {
         active !== drawer.active ||
         cashOutLimit !== startLimit ||
         roleIds.join() !== [...drawer.roleIds].sort().join();
-  const nameMissing = name.trim() === '';
+  // Two drawers under one name read as one: only a name typed now is refused.
+  const storeDrawers = useStoreDrawers();
+  const nameProblem =
+    name.trim() === ''
+      ? tm('money.methods.nameRequired')
+      : name.trim() !== startName &&
+          storeDrawers.some(
+            (row) => row.ref !== drawer?.ref && nameKey(drawerLabel(row)) === nameKey(name),
+          )
+        ? tm('money.drawers.nameTaken')
+        : null;
+  // A drawer switched off leaves the board, so the cash in it would be nobody's to count.
+  const book = useDrawer(drawer?.ref ?? CASH_ACCOUNT);
+  const held = drawer === undefined || book.status !== 'ready' ? 0 : book.data.expected;
+  const holdsCash =
+    drawer === undefined || active || !drawer.active || held <= 0
+      ? null
+      : countsBlind(runtime)
+        ? tm('money.drawers.holdsCashBlind')
+        : tm('money.drawers.holdsCash', { amount: formatMoney(held) });
   const limitMissing = cashOutLimit === null;
   const noRole = !everyone && picked.length === 0;
 
   const save = (onDone: (notice: string) => void, onUnchanged: () => void): void => {
     setTried(true);
-    if (nameMissing || noRole || cashOutLimit === null) return;
+    if (nameProblem !== null || holdsCash !== null || noRole || cashOutLimit === null) return;
     if (drawer !== undefined && !dirty) {
       onUnchanged();
       return;
@@ -148,7 +173,8 @@ export function useDrawerForm(drawer: DrawerRow | undefined): DrawerForm {
     limitMissing,
     dirty,
     tried,
-    nameMissing,
+    nameError: tried ? nameProblem : null,
+    holdsCash,
     noRole,
     save,
   };

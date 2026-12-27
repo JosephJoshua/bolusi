@@ -2,16 +2,21 @@
  * File mutasi on a phone: which account the downloaded statement is of, the file, then how many
  * payments it proves, with those it does not, so one tap ticks the proved ones off.
  */
+import { formatMoney } from '@bolusi/i18n';
 import {
   Amount,
+  AmountRow,
+  Button,
   Icon,
   InlineAction,
   LoadingState,
+  RevealWhen,
   Rows,
   SegmentedControl,
   SwitchRow,
   TextButton,
   color,
+  numeric,
   space,
   type,
   Text,
@@ -22,7 +27,19 @@ import { StyleSheet, View } from 'react-native';
 import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
 import { tm } from '../i18n.js';
-import { useStatementCheck, type StatementRow } from '../statement-check.js';
+import { useMethodAccess } from '../methods.js';
+import {
+  lineNote,
+  lineWords,
+  useStatementCheck,
+  type BalanceView,
+  type StatementRow,
+  type UnknownLine,
+} from '../statement-check.js';
+import type { StatementLine } from '../statement.js';
+
+import { BankLineStep } from './BankLine.js';
+import { PaymentMethodForm } from './PaymentMethods.js';
 
 export function StatementCheckStep({
   chrome,
@@ -41,9 +58,16 @@ export function StatementCheckStep({
   const { result, runner, bank, banks, qris, pick } = check;
   const count = result?.found.length ?? 0;
   const [listed, setListed] = useState(false);
-  const primary =
-    !check.ready || banks.length === 0
-      ? {}
+  const [adding, setAdding] = useState(false);
+  const [noting, setNoting] = useState<StatementLine | null>(null);
+  const access = useMethodAccess();
+  const mayAdd = access.store || access.central;
+  const primary = !check.ready
+    ? {}
+    : banks.length === 0
+      ? mayAdd
+        ? { primaryLabel: tm('money.statement.addAccount'), onPrimary: () => setAdding(true) }
+        : {}
       : count > 0
         ? {
             primaryLabel: check.progress ?? tm('money.statement.save', { count }),
@@ -59,11 +83,33 @@ export function StatementCheckStep({
               primaryDisabled: bank === null,
               primaryHint: bank === null ? tm('money.statement.accountFirst') : undefined,
             };
+  // Adding the missing account comes back here with it.
+  if (adding) {
+    const back = (): void => setAdding(false);
+    return <PaymentMethodForm chrome={chrome} firstKind="transfer" onDone={back} onCancel={back} />;
+  }
+  if (noting !== null && bank !== null) {
+    return (
+      <BankLineStep
+        chrome={chrome}
+        line={noting}
+        account={bank}
+        now={now}
+        onBack={() => setNoting(null)}
+        onDone={(words) => {
+          check.noteLine(noting, words);
+          setNoting(null);
+        }}
+        testID={`${testID}.line`}
+      />
+    );
+  }
   return (
     <FlowScreen
       chrome={chrome}
       title={tm('money.statement.title')}
       // From a result, back to choosing another file.
+      dirty={false}
       onBack={result === null ? onBack : check.again}
       {...primary}
       busy={runner.busy}
@@ -77,7 +123,7 @@ export function StatementCheckStep({
         <LoadingState testID={`${testID}.loading`} />
       ) : banks.length === 0 ? (
         <Text style={styles.body} testID={`${testID}.noAccount`}>
-          {tm('money.statement.noAccount')}
+          {tm(mayAdd ? 'money.statement.noAccount' : 'money.statement.noAccountAsk')}
         </Text>
       ) : result === null ? (
         <View>
@@ -146,10 +192,43 @@ export function StatementCheckStep({
           >
             <Text style={styles.muted}>{check.period}</Text>
           </InlineAction>
+          {check.othersNote === null ? null : (
+            <Text style={styles.scope} testID={`${testID}.othersNote`}>
+              {check.othersNote}
+            </Text>
+          )}
           {check.behind === null ? null : (
             <View style={[styles.state, styles.behind]}>
               <Icon name="warning" size={16} color={color.warning} />
               <Text style={styles.hint}>{check.behind}</Text>
+            </View>
+          )}
+          {check.leftOut === null ? null : (
+            <InlineAction
+              action={
+                <TextButton
+                  label={tm('money.statement.pickQris')}
+                  edge="end"
+                  onPress={check.again}
+                  disabled={runner.busy}
+                  testID={`${testID}.pickQris`}
+                />
+              }
+            >
+              <View style={styles.state}>
+                <Icon name="warning" size={16} color={color.warning} />
+                <Text style={styles.hint} testID={`${testID}.leftOut`}>
+                  {check.leftOut}
+                </Text>
+              </View>
+            </InlineAction>
+          )}
+          {check.balance?.agrees !== false ? null : (
+            <View style={[styles.state, styles.behind]}>
+              <Icon name="warning" size={16} color={color.warning} />
+              <Text style={styles.verdictText} testID={`${testID}.apart`}>
+                {check.balance.words}
+              </Text>
             </View>
           )}
           {check.matched === null ? null : (
@@ -185,12 +264,124 @@ export function StatementCheckStep({
             rows={result.rest}
             testID={`${testID}.rest`}
           />
-          {check.othersNote === null ? null : (
-            <Text style={[styles.muted, styles.last]}>{check.othersNote}</Text>
+          {check.balance === null ? null : (
+            <RevealWhen token={check.recorded}>
+              <Balance check={check} balance={check.balance} testID={`${testID}.balance`} />
+              <UnknownLines
+                lines={check.balance.unknown}
+                busy={runner.busy}
+                onNote={setNoting}
+                testID={`${testID}.unknown`}
+              />
+            </RevealWhen>
           )}
         </View>
       )}
     </FlowScreen>
+  );
+}
+
+/** The account's balance at the bank beside the books', and what they come to. */
+function Balance({
+  check,
+  balance,
+  testID,
+}: {
+  readonly check: Pick<ReturnType<typeof useStatementCheck>, 'recordStart' | 'runner'>;
+  readonly balance: BalanceView;
+  readonly testID: string;
+}): React.JSX.Element {
+  const { agrees, rows, start } = balance;
+  return (
+    <Section title={tm('money.statement.balance.title')} testID={testID}>
+      <Text style={styles.asOf}>{balance.asOf}</Text>
+      <Rows>
+        {rows.map((row) => (
+          <AmountRow
+            key={row.id}
+            label={row.label}
+            value={row.value}
+            testID={`${testID}.${row.id}`}
+          />
+        ))}
+      </Rows>
+      <View style={[styles.state, styles.verdict]}>
+        <Icon
+          name={agrees === true ? 'success' : 'warning'}
+          size={16}
+          color={agrees === true ? color.success : color.warning}
+        />
+        <Text
+          style={agrees === null ? styles.hint : styles.verdictText}
+          testID={`${testID}.verdict`}
+        >
+          {balance.words}
+        </Text>
+      </View>
+      {balance.unexplained === null ? null : (
+        <Text style={styles.muted}>{balance.unexplained}</Text>
+      )}
+      {start === null ? null : (
+        <View style={styles.start}>
+          <Button
+            label={tm('money.statement.balance.start', { amount: formatMoney(start) })}
+            onPress={check.recordStart}
+            disabled={check.runner.busy}
+            testID={`${testID}.start`}
+          />
+          <Text style={styles.muted}>{tm('money.statement.balance.startHint')}</Text>
+        </View>
+      )}
+    </Section>
+  );
+}
+
+/** The bank's lines the books know nothing of, each with "Catat". */
+function UnknownLines({
+  lines,
+  busy,
+  onNote,
+  testID,
+}: {
+  readonly lines: readonly UnknownLine[];
+  readonly busy: boolean;
+  readonly onNote: (line: StatementLine) => void;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (lines.length === 0) return null;
+  return (
+    <Section title={tm('money.statement.unknown.title')} count={lines.length} testID={testID}>
+      <Text style={styles.asOf}>{tm('money.statement.unknown.hint')}</Text>
+      <Rows>
+        {lines.map((line) => {
+          const words = lineWords(line);
+          const said = lineNote(line);
+          return (
+            <View key={line.at} style={styles.item} testID={`${testID}.${String(line.at)}`}>
+              <InlineAction
+                action={
+                  line.is !== null ? null : (
+                    <TextButton
+                      label={tm('money.statement.unknown.note')}
+                      accessibilityLabel={tm('money.statement.unknown.noteLabel', words)}
+                      edge="end"
+                      onPress={() => onNote(line)}
+                      disabled={busy}
+                      testID={`${testID}.${String(line.at)}.note`}
+                    />
+                  )
+                }
+              >
+                <Text style={styles.lineAmount}>{words.amount}</Text>
+                <Text style={styles.fact}>{words.text}</Text>
+                <Text style={styles.detail}>{words.day}</Text>
+                {said === null ? null : <Text style={styles.fact}>{said}</Text>}
+              </InlineAction>
+            </View>
+          );
+        })}
+      </Rows>
+    </Section>
   );
 }
 
@@ -249,7 +440,7 @@ function Payments({
 const styles = StyleSheet.create({
   body: { ...type.body, color: color.text },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
-  last: { marginTop: space.xl },
+  scope: { ...type.bodySm, color: color.text, marginTop: space.xs, marginBottom: space.sm },
   behind: { marginTop: space.xs, marginBottom: space.sm },
   problem: { ...type.body, fontWeight: '600', color: color.danger, marginBottom: space.lg },
   label: { ...type.bodySm, color: color.textMuted, marginTop: space.lg, marginBottom: space.sm },
@@ -262,6 +453,11 @@ const styles = StyleSheet.create({
   matched: { ...type.bodyBold, color: color.success, flexShrink: 1 },
   hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.xs, flex: 1 },
   item: { paddingVertical: space.md },
+  asOf: { ...type.bodySm, color: color.textMuted },
+  verdict: { marginTop: space.sm },
+  verdictText: { ...type.bodyBold, color: color.text, flex: 1 },
+  start: { marginTop: space.md },
+  lineAmount: { ...type.bodyBold, ...numeric, color: color.text },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   title: { ...type.bodyBold, color: color.text, flex: 1 },
   fact: { ...type.bodySm, color: color.text, marginTop: space.xs },

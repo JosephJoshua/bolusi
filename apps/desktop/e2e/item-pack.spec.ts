@@ -17,7 +17,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
-import { navButton, openPlace, toBoard } from './sidebar.js';
+import { navButton, openPlace, toBoard, openFoundItem } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
@@ -86,12 +86,7 @@ for (const [width, height] of [
 
     // The part's pane says how the supplier sells it.
     await page.getByTestId('nav.parts').first().click();
-    await page.getByTestId('inventory.desk.search').fill('9D');
-    await page
-      .getByTestId('inventory.desk.parts')
-      .getByRole('row', { name: /Tempered glass 9D/ })
-      .first()
-      .click();
+    await openFoundItem(page, '9D', /Tempered glass 9D/);
     await expect(page.getByTestId('inventory.desk.part.pack')).toContainText('Pak isi 10');
     await check(`part-${size}`);
     await page.getByTestId('inventory.desk.part.pack.edit').click();
@@ -116,10 +111,10 @@ for (const [width, height] of [
     );
     const orderLine = ((await orderUnit.getAttribute('data-testid')) ?? '').replace(/\.unit$/, '');
     await fill(`${orderLine}.qty`, '3');
-    await expect(page.getByTestId(`${orderLine}.pieces`)).toHaveText('3 Pak = 30 satuan');
+    await expect(page.getByTestId(`${orderLine}.pieces`)).toHaveText('3 Pak = 30 pcs');
     await check(`order-packs-${size}`);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await page.getByRole('button', { name: 'Keluar', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.form')).toHaveCount(0);
 
     await page.getByTestId('purchasing.desk.views.bills').click();
@@ -139,7 +134,7 @@ for (const [width, height] of [
     const at = `purchasing.desk.billForm.line.${itemId}`;
     await fill(`${at}.qty`, '3');
     await fill(`${at}.price`, '50000');
-    await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 satuan');
+    await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 pcs');
     await page.getByTestId(`${at}.price`).scrollIntoViewIfNeeded();
     await check(`bill-packs-${size}`);
 
@@ -148,7 +143,7 @@ for (const [width, height] of [
     await expect(page.getByTestId(`${at}.pieces`)).toHaveCount(0);
     await check(`bill-pieces-${size}`);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await page.getByRole('button', { name: 'Keluar', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.billForm')).toHaveCount(0);
   });
 }

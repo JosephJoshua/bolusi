@@ -6,9 +6,16 @@ import { formatDayTime, formatDayTimeInText } from '@bolusi/i18n';
 
 import type { StockPlace } from '../../inventory/constants.js';
 import { parseRupiah } from '../../shared/rupiah.js';
-import { MAX_LINE_QTY, MAX_ORDER_LINES, MAX_PAYMENT, type ReturnOutcome } from '../constants.js';
+import {
+  bringsStock,
+  MAX_LINE_QTY,
+  MAX_ORDER_LINES,
+  MAX_PAYMENT,
+  RETURN_OUTCOMES,
+  type ReturnOutcome,
+} from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import type { OrderLineRow } from '../queries.js';
+import { extraPieces, isUnordered, type OrderLineRow } from '../queries.js';
 import type { ReturnCreditRow, ReturnDetailRow, ReturnRow } from './queries.js';
 import { returnStage } from './machine.js';
 import type { ReturnLineState } from './state.js';
@@ -96,7 +103,7 @@ export function overReturnDraft(
   const held = new Map(items.map((item) => [item.id, item]));
   const lines = order.lines.flatMap((line): ReturnLine[] => {
     const item = held.get(line.itemId);
-    const extra = line.received - line.qty;
+    const extra = extraPieces(line);
     if (item === undefined || extra <= 0) return [];
     const stock = Math.max(0, item.onHand);
     return [
@@ -113,7 +120,12 @@ export function overReturnDraft(
   return {
     supplierId: order.supplierId,
     lines,
-    reason: tp('purchasing.return.overReason', { order: order.orderNumber }),
+    reason: tp(
+      lines.length > 0 && order.lines.filter((line) => extraPieces(line) > 0).every(isUnordered)
+        ? 'purchasing.return.unorderedReason'
+        : 'purchasing.return.overReason',
+      { order: order.orderNumber },
+    ),
     orderId: order.id,
   };
 }
@@ -222,6 +234,7 @@ export const OUTCOME_LABEL: Readonly<Record<ReturnOutcome, PurchasingKey>> = {
   replaced: 'purchasing.return.outcome.replaced',
   refused: 'purchasing.return.outcome.refused',
   credited: 'purchasing.return.outcome.credited',
+  unbilled: 'purchasing.return.outcome.unbilled',
 };
 
 /** What came of a returned part so far: "Diganti 1 · Ditolak 1"; empty while all of it is out. */
@@ -230,6 +243,7 @@ export function lineSettled(line: ReturnLineState): string {
   if (line.replaced > 0) parts.push(tp('purchasing.return.line.replaced', { qty: line.replaced }));
   if (line.refused > 0) parts.push(tp('purchasing.return.line.refused', { qty: line.refused }));
   if (line.credited > 0) parts.push(tp('purchasing.return.line.credited', { qty: line.credited }));
+  if (line.unbilled > 0) parts.push(tp('purchasing.return.line.unbilled', { qty: line.unbilled }));
   return parts.join(' · ');
 }
 
@@ -262,6 +276,38 @@ export function settleReturnStart(row: ReturnDetailRow): SettleReturnDraft {
     billId: null,
     reference: '',
   };
+}
+
+/**
+ * The answers a return's open parts may get. A credit is for whoever records the store's bills, and
+ * so is "Tidak ditagih", offered only while no bill counts the parts: goods never ordered, or over
+ * the order, that went back before the bill was made.
+ */
+export function returnOutcomes(
+  row: ReturnDetailRow,
+  canCredit: boolean,
+  /** The return's order with the pieces its bills count, by part; null without one. */
+  order: {
+    readonly goods: readonly Pick<OrderLineRow, 'itemId' | 'qty' | 'received'>[];
+    /** Null while the order has no bill. */
+    readonly billed: ReadonlyMap<string, number> | null;
+  } | null,
+): readonly ReturnOutcome[] {
+  const goods = new Map(order?.goods.map((line) => [line.itemId, line]));
+  const free = (itemId: string): number => {
+    const line = goods.get(itemId);
+    if (line === undefined) return 0;
+    // Before any bill, what was ordered is still to be billed: only what came over it is not.
+    const owed = order?.billed == null ? line.qty : (order.billed.get(itemId) ?? 0);
+    return line.received - owed;
+  };
+  const answered = (line: ReturnLineState): number => line.open + line.unbilled;
+  const unbilled = openReturnLines(row).every((line) => answered(line) <= free(line.itemId));
+  const offered = RETURN_OUTCOMES.filter(
+    (outcome) => bringsStock(outcome) || (canCredit && (outcome === 'credited' || unbilled)),
+  );
+  // First when it can be the answer: a credit for goods no bill counts is money never owed.
+  return [...offered].sort((a, b) => Number(b === 'unbilled') - Number(a === 'unbilled'));
 }
 
 export type SettleReturnProblem = 'outcome' | 'nothing' | 'tooMany' | 'amount';
@@ -310,6 +356,7 @@ export function settleReturnInput(row: ReturnDetailRow, draft: SettleReturnDraft
 export function outcomeHint(outcome: ReturnOutcome, lines: readonly ReturnLineState[]): string {
   if (outcome === 'replaced') return tp('purchasing.return.settle.replacedHint');
   if (outcome === 'credited') return tp('purchasing.return.settle.creditedHint');
+  if (outcome === 'unbilled') return tp('purchasing.return.settle.unbilledHint');
   return tp(
     lines.some((line) => line.place === 'rusak') && lines.some((line) => line.place === 'stock')
       ? 'purchasing.return.settle.refusedBothHint'
@@ -321,13 +368,24 @@ export function outcomeHint(outcome: ReturnOutcome, lines: readonly ReturnLineSt
 
 /** Who recorded a voided credit and who voided it, each with when. */
 export function creditWho(credit: ReturnCreditRow): readonly string[] {
+  return recordedAndUndone(
+    { name: credit.createdByName, at: credit.createdAt },
+    { name: credit.voidedByName, at: credit.voidedAt ?? 0 },
+  );
+}
+
+/** Who recorded something on a return and who undid it, each with when. */
+export function recordedAndUndone(
+  recorded: { readonly name: string | null; readonly at: number },
+  undone: { readonly name: string | null; readonly at: number },
+): readonly string[] {
   const who = (
     key: 'purchasing.return.creditRecorded' | 'purchasing.return.creditVoidedBy',
     name: string | null,
     at: number,
   ) => (name === null ? formatDayTime(at) : tp(key, { name, date: formatDayTimeInText(at) }));
   return [
-    who('purchasing.return.creditRecorded', credit.createdByName, credit.createdAt),
-    who('purchasing.return.creditVoidedBy', credit.voidedByName, credit.voidedAt ?? 0),
+    who('purchasing.return.creditRecorded', recorded.name, recorded.at),
+    who('purchasing.return.creditVoidedBy', undone.name, undone.at),
   ];
 }

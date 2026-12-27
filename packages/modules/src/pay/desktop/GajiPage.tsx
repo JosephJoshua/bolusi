@@ -25,6 +25,7 @@ import {
 import {
   Check,
   Clock,
+  CircleX,
   CloudOff,
   Ellipsis,
   HandCoins,
@@ -44,6 +45,7 @@ import {
   QueryPanel,
   overlayOpen,
   typingInField,
+  RecordName,
 } from '../../screen-kit/desktop/index.js';
 import { ta } from '../../approvals/i18n.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
@@ -59,6 +61,7 @@ import {
   useOwnPay,
   usePayBoard,
   usePersonPay,
+  nextPayMonth,
   type PayAbilities,
   type PayRow,
   type PayUndo,
@@ -74,13 +77,18 @@ import {
   deviceWhole,
   kasbonLines,
   kasbonOverNotice,
+  commissionBeforeText,
   monthFigures,
+  monthPayable,
   monthPayout,
   monthText,
   nameWhole,
   payoutParts,
   taxYearLines,
+  taxYearNote,
   taxYearSettled,
+  handedTax,
+  refusedText,
   rateText,
   showsServisan,
   repaymentLabel,
@@ -117,6 +125,8 @@ import {
   UndoDialog,
   kasbonDone,
 } from './dialogs.js';
+import { REPAIR_DOCUMENT_KIND } from '../../repair/money-document.js';
+import { SALES_DOCUMENT_KIND } from '../../sales/constants.js';
 
 export interface GajiPageProps {
   readonly now: () => number;
@@ -154,19 +164,24 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
     tableRef.current?.focus();
   };
 
+  // F2 is for the person open, unless their page offers no kasbon (they left, or one waits).
+  const openRow = ready?.rows.find((row) => row.person.id === selectedId);
+  const kasbonFor =
+    openRow !== undefined && !openRow.former && openRow.asked === 0 ? openRow.person.id : null;
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (overlayOpen()) return;
-      if (event.key === 'F2' && can.kasbon) {
+      if (event.key === 'F2' && can.givesKasbon) {
         event.preventDefault();
-        setTask({ kind: 'kasbon', userId: null });
+        setTask({ kind: 'kasbon', userId: kasbonFor });
       } else if (event.key === 'Escape' && selectedId !== null && !typingInField(event.target)) {
         closePane();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [selectedId, can.kasbon]);
+  }, [selectedId, can.givesKasbon, kasbonFor]);
 
   const bpjsOn = ready?.bpjs?.on === true;
   const taxOn = ready?.taxOn === true;
@@ -212,7 +227,7 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
               />
             ) : null}
             {/* With a person open, their kasbon is given from their own pane (or F2). */}
-            {can.kasbon && selectedId === null ? (
+            {can.givesKasbon && selectedId === null ? (
               <Button
                 label={tpay('pay.board.giveKasbon')}
                 variant="primary"
@@ -251,9 +266,7 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
                     {storeCommissionLine(ready)}
                   </span>
                   {monthDuesLine(ready) === null ? null : (
-                    <span className="whitespace-nowrap" data-testid={`${testId}.dues`}>
-                      {monthDuesLine(ready)}
-                    </span>
+                    <span data-testid={`${testId}.dues`}>{monthDuesLine(ready)}</span>
                   )}
                   {unset === null ? null : (
                     <span
@@ -288,7 +301,9 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
               download={
                 ready === null
                   ? null
-                  : listDownload(paySheet(ready.month, can), () => Promise.resolve(rows))
+                  : listDownload(paySheet(ready.month, can, { bpjsOn, taxOn }), () =>
+                      Promise.resolve(rows),
+                    )
               }
               onResetFilters={() => undefined}
               selectedId={selectedId}
@@ -459,6 +474,10 @@ function payColumns(
             <span className="mt-1 flex" data-testid={`pay.desk.table.asked.${row.person.id}`}>
               <Chip label={tpay('pay.board.askedChip')} icon={Clock} tone="warning" />
             </span>
+          ) : row.refused ? (
+            <span className="mt-1 flex" data-testid={`pay.desk.table.refused.${row.person.id}`}>
+              <Chip label={tpay('pay.board.refusedChip')} icon={CircleX} tone="danger" />
+            </span>
           ) : null}
         </span>
       ),
@@ -595,7 +614,7 @@ function payColumns(
                 className="flex justify-end"
                 data-testid={`pay.desk.table.toPay.${row.person.id}`}
               >
-                {takeHome(row) === null && row.terms !== null && row.kasbon === null ? (
+                {takeHome(row) === null && row.salary !== null && row.kasbon === null ? (
                   // Who does not see kasbon cannot know the installment that comes off it: the
                   // figure shows once the month is paid.
                   <span className="whitespace-nowrap text-body text-text-muted">
@@ -622,10 +641,10 @@ type PersonTask =
   | { readonly kind: 'repay'; readonly balance: number }
   | { readonly kind: 'payout'; readonly statement: PayStatement; readonly at: number }
   | { readonly kind: 'terms'; readonly statement: PayStatement }
-  | { readonly kind: 'adjust' }
+  | { readonly kind: 'adjust'; readonly owed: number }
   | { readonly kind: 'thrTerms'; readonly terms: ThrTerms | null }
-  | { readonly kind: 'thr'; readonly due: ThrDue; readonly taxOn: boolean }
-  | { readonly kind: 'bonus'; readonly taxOn: boolean }
+  | { readonly kind: 'thr'; readonly due: ThrDue; readonly statement: PayStatement }
+  | { readonly kind: 'bonus'; readonly statement: PayStatement }
   | { readonly kind: 'undo'; readonly undo: PayUndo };
 
 function PersonPane({
@@ -641,8 +660,18 @@ function PersonPane({
   readonly notice: string | null;
   readonly onNotice: (notice: string | null) => void;
 }): React.JSX.Element {
-  const { pay, can, name, former, setsTerms, waiting, offersKasbon, withdraw, askWithdraw } =
-    usePersonPay(userId, now);
+  const {
+    pay,
+    can,
+    name,
+    former,
+    setsTerms,
+    waiting,
+    refused,
+    offersKasbon,
+    withdraw,
+    askWithdraw,
+  } = usePersonPay(userId, now);
   const askedText = useAskedText();
   const [, setReload] = useState(0);
   const [task, setTask] = useState<PersonTask>({ kind: 'none' });
@@ -652,8 +681,7 @@ function PersonPane({
     pay.status === 'ready' && pay.data.kind === 'statement' ? pay.data.statement : null;
   const kasbon = pay.status === 'ready' ? kasbonOf(pay.data) : null;
   const over = kasbonOverNotice(userId, kasbon, can);
-  const payable =
-    statement !== null && can.pay && !statement.paidThisMonth && statement.terms !== null;
+  const payable = statement !== null && can.pay && monthPayable(statement);
   const close = (): void => setTask({ kind: 'none' });
   const done = (message: string): void => {
     setTask({ kind: 'none' });
@@ -666,7 +694,7 @@ function PersonPane({
           {
             key: 'adjust',
             label: tpay('pay.person.adjust'),
-            onSelect: () => setTask({ kind: 'adjust' }),
+            onSelect: () => setTask({ kind: 'adjust', owed: statement.commission.owed }),
           },
         ]
       : []),
@@ -679,8 +707,7 @@ function PersonPane({
           {
             key: 'thr',
             label: tpay('pay.thr.pay'),
-            onSelect: () =>
-              setTask({ kind: 'thr', due: statement.thrDue!, taxOn: statement.taxOn }),
+            onSelect: () => setTask({ kind: 'thr', due: statement.thrDue!, statement }),
           },
         ]
       : []),
@@ -693,7 +720,7 @@ function PersonPane({
           },
         ]
       : []),
-    ...(statement !== null && can.pay && statement.terms !== null
+    ...(statement !== null && can.pay
       ? statement.unpaid.map((unpaid) => ({
           key: `payMonth.${unpaid.month}`,
           label: tpay('pay.person.payMonth', { month: monthText(unpaid.month) }),
@@ -771,6 +798,11 @@ function PersonPane({
             )}
           </div>
         ) : null}
+        {asked !== undefined || refused === null ? null : (
+          <div data-testid={`${testId}.refused`}>
+            <Banner tone="danger" message={refusedText(refused)} />
+          </div>
+        )}
         {asked === undefined ? null : (
           <div data-testid={`${testId}.asked`}>
             <Banner
@@ -862,15 +894,11 @@ function PersonPane({
                             setTask({
                               kind: 'thr',
                               due: statement.thrDue!,
-                              taxOn: statement.taxOn,
+                              statement,
                             })
                         : undefined
                     }
-                    onBonus={
-                      can.manage
-                        ? () => setTask({ kind: 'bonus', taxOn: statement.taxOn })
-                        : undefined
-                    }
+                    onBonus={can.manage ? () => setTask({ kind: 'bonus', statement }) : undefined}
                     testId={`${testId}.extras`}
                   />
                 )}
@@ -887,7 +915,7 @@ function PersonPane({
                       payable && offersKasbon ? () => setTask({ kind: 'kasbon' }) : undefined
                     }
                     onRepay={
-                      can.kasbon
+                      can.givesKasbon
                         ? () => setTask({ kind: 'repay', balance: kasbon.balance })
                         : undefined
                     }
@@ -920,6 +948,8 @@ function PersonPane({
         />
       ) : task.kind === 'payout' ? (
         <PayMonthDialog
+          key={task.statement.month}
+          onPayInstead={(earlier) => setTask({ ...task, statement: earlier })}
           statement={task.statement}
           name={title}
           at={task.at}
@@ -945,6 +975,7 @@ function PersonPane({
         <AdjustDialog
           userId={userId}
           name={title}
+          owed={task.owed}
           onClose={close}
           onDone={() => done(tpay('pay.adjust.done'))}
         />
@@ -962,7 +993,7 @@ function PersonPane({
           userId={userId}
           name={title}
           due={task.due}
-          taxOn={task.taxOn}
+          tax={handedTax(task.statement, now())}
           onClose={close}
           onDone={() => done(tpay('pay.thr.doneFor', { name: nameWhole(title) }))}
         />
@@ -970,12 +1001,13 @@ function PersonPane({
         <BonusDialog
           userId={userId}
           name={title}
-          taxOn={task.taxOn}
+          tax={handedTax(task.statement, now())}
           onClose={close}
           onDone={(when) =>
             done(
               tpay(when === 'now' ? 'pay.bonus.doneNow' : 'pay.bonus.doneLater', {
                 name: nameWhole(title),
+                month: monthText(nextPayMonth(task.statement)),
               }),
             )
           }
@@ -983,6 +1015,7 @@ function PersonPane({
       ) : task.kind === 'undo' ? (
         <UndoDialog
           undo={task.undo}
+          name={title}
           onClose={close}
           onDone={() =>
             done(tpay(task.undo.kind === 'writeOff' ? 'pay.undo.writtenOff' : 'pay.undo.done'))
@@ -1013,6 +1046,7 @@ function Summary({
   const month = monthText(statement.month);
   const figures = monthFigures(statement);
   const paid = monthPayout(statement);
+  const before = commissionBeforeText(statement);
   return (
     <Section
       title={tpay(own && paid === null ? 'pay.person.ownMonth' : 'pay.person.month', { month })}
@@ -1060,7 +1094,9 @@ function Summary({
                 })}
               </span>
             ) : own ? null : (
-              <span className="text-small text-text-muted">{tpay('pay.person.unpaid')}</span>
+              <span className="text-small text-text-muted">
+                {tpay(monthPayable(statement) ? 'pay.person.unpaid' : 'pay.person.nothingDue')}
+              </span>
             )}
           </div>
           <div className="flex flex-col gap-1 rounded-sm bg-surface-alt p-3">
@@ -1121,6 +1157,11 @@ function Summary({
               />
             )}
           </div>
+          {before === null ? null : (
+            <p className="text-small text-text-muted" data-testid={`${testId}.before`}>
+              {before}
+            </p>
+          )}
         </div>
       )}
     </Section>
@@ -1414,7 +1455,11 @@ function Sales({
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="flex items-baseline justify-between gap-4">
                 <span className="min-w-0 text-body font-semibold text-text">
-                  {keepCodeWhole(row.saleNumber)}
+                  <RecordName
+                    record={{ kind: SALES_DOCUMENT_KIND, id: row.saleId, at: row.earnedAt }}
+                    name={keepCodeWhole(row.saleNumber)}
+                    testId={`${testId}.${row.saleId}.open`}
+                  />
                 </span>
                 {row.commission === null ? (
                   <Chip label={tpay('pay.person.waitingCost')} icon={Clock} tone="warning" />
@@ -1484,7 +1529,11 @@ function Servisan({
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex items-baseline justify-between gap-4">
                   <span className="min-w-0 text-body font-semibold text-text">
-                    {deviceWhole(row.device)}
+                    <RecordName
+                      record={{ kind: REPAIR_DOCUMENT_KIND, id: row.ticketId }}
+                      name={deviceWhole(row.device)}
+                      testId={`${testId}.${row.ticketId}.open`}
+                    />
                   </span>
                   {row.commission === null ? null : (
                     <span className="tabular shrink-0 whitespace-nowrap text-body text-text">
@@ -1588,9 +1637,7 @@ function TaxYear({
       title={tpay('pay.taxYear.title', { year: statement.month.slice(0, 4) })}
       testId={testId}
     >
-      <p className="mb-2 text-small text-text-muted">
-        {tpay(settled ? 'pay.taxYear.final' : 'pay.taxYear.hint')}
-      </p>
+      <p className="mb-2 text-small text-text-muted">{taxYearNote(statement)}</p>
       <div className="flex flex-col gap-2" data-testid={`${testId}.lines`}>
         {taxYearLines(statement.taxYear, statement.ptkp, settled).map((line) => (
           <AmountLine
@@ -1652,6 +1699,7 @@ function Payouts({
 const READ_ONLY: PayAbilities = {
   view: true,
   kasbon: false,
+  givesKasbon: false,
   pay: false,
   manage: false,
   bpjs: false,

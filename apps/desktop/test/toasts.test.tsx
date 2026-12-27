@@ -59,6 +59,14 @@ it('stacks quick steps, so a later note never swallows an earlier Batalkan', asy
   expect(messages()).toEqual([]);
 });
 
+it('a note to act on stays as long as Batalkan does', () => {
+  act(() => show?.({ message: 'Nota menunggu printer.', long: true }));
+  act(() => vi.advanceTimersByTime(TOAST_MS));
+  expect(messages()).toEqual([expect.stringContaining('Nota menunggu printer.')]);
+  act(() => vi.advanceTimersByTime(UNDO_WINDOW_MS - TOAST_MS));
+  expect(messages()).toEqual([]);
+});
+
 it('a new note replaces earlier plain ones, so three counts leave one toast', () => {
   for (let i = 0; i < 3; i += 1) act(() => show?.({ message: 'Stok dikoreksi.' }));
   expect(messages()).toEqual([expect.stringContaining('Stok dikoreksi.')]);

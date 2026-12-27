@@ -71,6 +71,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CounterPerson } from '../Counter.js';
 import { useToastScope } from '@bolusi/modules/screen-kit';
 import { MediaSettings } from '../media-choice.js';
+import { ChatSoundSwitch } from '../chat-sound.js';
 import { StartWithWindows } from '../startup.js';
 import { useAppVersion } from '../updates.js';
 import { BrowserAlertsSettings } from '../browser-push.js';
@@ -80,7 +81,7 @@ import { AccountPanel } from './AccountPanel.js';
 import { DevicesPanel } from './DevicesPanel.js';
 import { AiLimitsPanel } from './AiLimitsPanel.js';
 import { LimitsPanel } from './LimitsPanel.js';
-import { RenameDeviceDialog } from './RenameDevice.js';
+import { DEVICE_WORDS, RenameDeviceDialog, type DeviceWords } from './RenameDevice.js';
 import { RolesPanel } from './RolesPanel.js';
 import { StoresPanel } from './StoresPanel.js';
 import { StaffPanel } from './StaffPanel.js';
@@ -179,7 +180,7 @@ export function SettingsPage({
   const cashRounding = sales !== null && managesCashRounding(sales);
   const pakets = sales !== null && managesPakets(sales) && runtime.inventory !== undefined;
   const { staff, staffPins, devices, aiLimits } = access;
-  const thisDevice = t(inBrowser ? 'auth.web.thisBrowser' : 'auth.pc.settings.thisPc');
+  const deviceWords = DEVICE_WORDS[inBrowser ? 'browser' : 'pc'];
   // Every label below follows a switch of this PC's language.
   const locale = getLocale();
   const groups = useMemo((): readonly SectionNavGroup<SettingsPageKey>[] => {
@@ -314,7 +315,7 @@ export function SettingsPage({
         key: 'computer',
         part: t('core.settings.thisDevice'),
         title: null,
-        items: [{ value: 'computer', label: thisDevice }],
+        items: [{ value: 'computer', label: t(deviceWords.title) }],
       },
     ];
     // Tim's Karyawan holds the colleagues' pages, under no heading of their own; Pengaturan the rest.
@@ -328,7 +329,7 @@ export function SettingsPage({
       .filter((group) => group.items.length > 0);
   }, [
     scope,
-    thisDevice,
+    deviceWords,
     staff,
     staffPins,
     devices,
@@ -348,13 +349,10 @@ export function SettingsPage({
     initialPage ?? (scope === 'staff' ? (groups[0]?.items[0]?.value ?? 'staff') : 'account'),
   );
   const [pending, setPending] = useState<(() => void) | null>(null);
-  const dirty = useRef(false);
-  const onDirtyChange = (next: boolean): void => {
-    dirty.current = next;
-  };
+  const [dirty, setDirty] = useState(false);
 
   const guard: LeaveGuard = (proceed) => {
-    if (!dirty.current) proceed();
+    if (!dirty) proceed();
     else setPending(() => proceed);
   };
   const latestGuard = useRef(guard);
@@ -388,7 +386,12 @@ export function SettingsPage({
         trail={trail}
         trailLabel={trail === undefined ? undefined : t('core.nav.trail')}
       />
-      <div className="flex min-h-0 flex-1 border-t border-border" data-testid="desktop.settings">
+      <div
+        className="flex min-h-0 flex-1 border-t border-border"
+        data-testid="desktop.settings"
+        // The window's close guard asks before typed changes are lost.
+        data-unsaved={dirty || undefined}
+      >
         <div className="w-56 shrink-0 overflow-y-auto border-r border-border px-3 py-4 xl:w-64">
           <SectionNav
             groups={groups}
@@ -407,10 +410,10 @@ export function SettingsPage({
               person={person}
               access={access}
               sales={sales}
-              onDirtyChange={onDirtyChange}
+              onDirtyChange={setDirty}
               // The setup guide sets up a counter PC: its printer, camera and start with Windows.
               onOpenSetup={inBrowser ? undefined : onOpenSetup}
-              thisDevice={thisDevice}
+              deviceWords={deviceWords}
               onLinkNumber={
                 groups.some((group) => group.items.some((item) => item.value === 'whatsAppNumber'))
                   ? () => setPage('whatsAppNumber')
@@ -425,7 +428,7 @@ export function SettingsPage({
         onDiscard={() => {
           const proceed = pending;
           setPending(null);
-          dirty.current = false;
+          setDirty(false);
           proceed?.();
         }}
         onKeep={() => setPending(null)}
@@ -441,7 +444,7 @@ function Page({
   sales,
   onDirtyChange,
   onOpenSetup,
-  thisDevice,
+  deviceWords,
   onLinkNumber,
 }: {
   readonly page: SettingsPageKey;
@@ -451,8 +454,7 @@ function Page({
   readonly sales: SalesRuntime | null;
   readonly onDirtyChange: (dirty: boolean) => void;
   readonly onOpenSetup: (() => void) | undefined;
-  /** "Komputer ini", or "Browser ini" in the web app. */
-  readonly thisDevice: string;
+  readonly deviceWords: DeviceWords;
 }): React.JSX.Element | null {
   const runtime = useRepairRuntime();
   switch (page) {
@@ -551,7 +553,7 @@ function Page({
           onRename={access.renameDevice}
           onChooseLocale={access.chooseLocale}
           onOpenSetup={onOpenSetup}
-          title={thisDevice}
+          words={deviceWords}
         />
       );
     default:
@@ -571,20 +573,20 @@ function ComputerPanel({
   onRename,
   onChooseLocale,
   onOpenSetup,
-  title,
+  words,
 }: {
   readonly device: SettingsAccess['device'];
   readonly alerts: SettingsAccess['browserAlerts'];
   readonly onRename: SettingsAccess['renameDevice'];
   readonly onChooseLocale: SettingsAccess['chooseLocale'];
   readonly onOpenSetup: (() => void) | undefined;
-  readonly title: string;
+  readonly words: DeviceWords;
 }): React.JSX.Element {
   const version = useAppVersion();
   const [renaming, setRenaming] = useState(false);
   return (
     <SettingsPanel
-      title={title}
+      title={t(words.title)}
       actions={
         onOpenSetup === undefined ? undefined : (
           <Button
@@ -605,6 +607,7 @@ function ComputerPanel({
           <BrowserAlertsSettings alerts={alerts} />
         </Card>
       )}
+      <ChatSoundSwitch />
       <PrintSettings />
       <ReceiptPrintSettings />
       <MediaSettings />
@@ -615,14 +618,14 @@ function ComputerPanel({
           {device === null || device === undefined ? null : (
             <>
               <Fact
-                label={t('auth.pc.deviceNameField')}
+                label={t(words.name)}
                 value={<span data-testid="desktop.device.name">{device.deviceName}</span>}
                 action={
                   onRename === undefined ? undefined : (
-                    <Tooltip label={t('auth.rename.titlePc')}>
+                    <Tooltip label={t(words.rename)}>
                       <Button
                         label={t('core.action.edit')}
-                        aria-label={t('auth.rename.titlePc')}
+                        aria-label={t(words.rename)}
                         variant="text"
                         size="sm"
                         className="-my-1"
@@ -651,6 +654,7 @@ function ComputerPanel({
       {renaming && onRename !== undefined && device !== null && device !== undefined ? (
         <RenameDeviceDialog
           current={device.deviceName}
+          words={words}
           onRename={onRename}
           onClose={() => setRenaming(false)}
         />
@@ -675,7 +679,6 @@ function LanguageSettings({
   return (
     <Card testId="desktop.settings.language">
       <Section title={t('core.settings.language')}>
-        <p className="-mt-2 text-small text-text-muted">{t('auth.pc.language.caption')}</p>
         <ChoiceList
           options={localeOptions.map((locale) => ({
             value: locale,

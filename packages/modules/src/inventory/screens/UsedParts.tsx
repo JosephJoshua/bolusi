@@ -14,7 +14,6 @@ import {
   Icon,
   InlineAction,
   numeric,
-  QuantityStepper,
   SegmentedControl,
   SearchField,
   size,
@@ -33,6 +32,7 @@ import {
 } from '@bolusi/ui';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
   QueryView,
@@ -281,6 +281,7 @@ export function TakePartStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.use.takeTitle')}
+      dirty={picked !== null}
       onBack={onCancel}
       primaryLabel={ti('inventory.use.takeAction')}
       onPrimary={take}
@@ -447,7 +448,7 @@ export interface PutBackStepProps {
   readonly chrome: ScreenChrome;
   readonly use: PartUse;
   readonly part: UsedPartRow;
-  readonly onDone: () => void;
+  readonly onDone: (said: string) => void;
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }
@@ -467,6 +468,7 @@ export function PutBackStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.use.putBackTitle')}
+      dirty={back.dirty}
       onBack={onCancel}
       primaryLabel={ti('inventory.use.putBackAction')}
       onPrimary={putBack}

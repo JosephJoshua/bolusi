@@ -18,6 +18,7 @@
 //   registry + zod → UNKNOWN_TYPE | SCHEMA_INVALID
 //   authorization (declared permission, server directory) → PERMISSION_DENIED
 //   the type's rules (state change, targets, minted values; server records) → RULE_VIOLATED
+//   (either of the last two, only for a right its author lost since: kept for the owner, departed.ts)
 //   a decision on a shared device (decision.ts) without its author's person session → PERMISSION_DENIED
 //   a refusal from scope onward still advances the chain head (refused_operations), so the
 //     device's later ops keep syncing; a re-push of a refused op gets the same refusal
@@ -37,6 +38,7 @@ import {
   base64ToBytes,
   DomainError,
   findUnits,
+  ledSpan,
   isAheadOfServer,
   refusalKeyOf,
   sameCommand,
@@ -54,12 +56,13 @@ import { sql } from 'kysely';
 import { isUniqueViolation } from '../db-errors.js';
 import type { SurfacedConflict } from '../sync/conflict-detection.js';
 
+import { afterAccepted } from './after-accepted.js';
 import { recordAnomaly, type AnomalyKind } from './anomalies.js';
 import { insertOperationRowUnlessIdTaken } from './persist.js';
 import { lockTenantCounter, readTenantCounter, storeTenantCounter } from './server-seq.js';
 import { isClockSkewed } from './skew.js';
 import { classifyChain, type ChainHead } from './steps/chain.js';
-import { findRefusal, loadBatchVerdicts } from './steps/dedupe.js';
+import { findRefusal, isLogged, loadBatchVerdicts } from './steps/dedupe.js';
 import {
   checkDecisionProof,
   createDecisionProofs,
@@ -72,9 +75,10 @@ import {
   departureHolding,
   heldGroupKey,
   holdOp,
+  rulesPassedThen,
   waitsBehindHeld,
 } from './steps/departed.js';
-import { checkPermission, createAuthorLookup } from './steps/permission.js';
+import { checkPermission, createAuthorLookup, type AuthorLookup } from './steps/permission.js';
 import type { Departure } from '../identity/departures.js';
 import { checkRules, deviceKnewUntil } from './steps/rules.js';
 import { classifySchema } from './steps/schema.js';
@@ -87,6 +91,7 @@ import type {
   PushBatch,
   PushIdentity,
   PushOpResult,
+  Standing,
 } from './types.js';
 
 /** Load the pushing device's directory row (pubkey, status, chain head) once inside the tx. */
@@ -105,6 +110,8 @@ async function loadDevice(db: TenantDb, deviceId: string): Promise<DeviceRecord 
       'lastSyncAt',
       'lastPullCursor',
       'personalUserId',
+      'enrolledAt',
+      'lastSeenAt',
     ])
     .where('id', '=', deviceId)
     .executeTakeFirst();
@@ -122,6 +129,7 @@ async function loadDevice(db: TenantDb, deviceId: string): Promise<DeviceRecord 
     lastSyncAt: row.lastSyncAt === null ? null : Number(row.lastSyncAt),
     lastPullCursor: Number(row.lastPullCursor),
     personalUserId: row.personalUserId,
+    directoryHeardAt: Math.max(Number(row.enrolledAt), Number(row.lastSeenAt ?? 0)),
   };
 }
 
@@ -339,6 +347,7 @@ async function judgeBatch(
           code: 'DEVICE_REVOKED',
           reason: 'device is revoked',
         })),
+        systemOps: [],
       };
     }
 
@@ -374,7 +383,7 @@ async function judgeBatch(
     /** The ops this batch accepted, in acceptance order — conflict detection's input (01 §8.2). */
     const accepted: SignedOperation[] = [];
     // By op id: the refusal it stands despite, for its flag (core `refuseUnlessUnheard`).
-    const stands = new Map<string, string>();
+    const stands = new Map<string, Standing>();
     /** Significant conflicts, for the POST-COMMIT hook (03 §7). Collected, never fired, in here. */
     const surfaced: SurfacedConflict[] = [];
     /** Devices with an anomaly this batch, for the POST-COMMIT `device` alert (api/04-push §3). */
@@ -458,9 +467,29 @@ async function judgeBatch(
       anomalyDevices.add(device.id);
     };
 
+    // What a rule refused so far in this push, of one type, whose author proves they may decide it.
+    // Work that waits (for the owner, or for other devices after a restore) may still be taken.
+    const refusedInPush = async (type: string): Promise<readonly SignedOperation[]> => {
+      const found: SignedOperation[] = [];
+      for (const answer of results) {
+        if (answer.status !== 'rejected' || answer.code !== 'RULE_VIOLATED') continue;
+        if (answer.reason === ID_TAKEN_REFUSAL || answer.reason === HELD_FOR_OWNER_REASON) continue;
+        const op = ops.find((one) => one.id === answer.id);
+        if (op?.type !== type || heldNow.has(op.id)) continue;
+        // One answered as before (sent again) was matched on its hash alone.
+        if (!verifyPushedSignature(op, device.publicKey, deps.crypto).ok) continue;
+        if ((await checkDecisionProof(op, device, true, proofs)) === null) found.push(op);
+      }
+      return found;
+    };
+
     // Judge one op and record the verdict. `unitRefusal`, when set, refuses an op that passes every
-    // check of its own: its unit failed (below).
-    const processOp = async (op: SignedOperation, unitRefusal: string | null): Promise<void> => {
+    // check of its own: its unit failed (below). `ledFromHere`: `checkScope`.
+    const processOp = async (
+      op: SignedOperation,
+      unitRefusal: string | null,
+      ledFromHere = false,
+    ): Promise<void> => {
       // Batch remainder after a CHAIN_BROKEN: not individually validated — no anomaly, and the
       // signature is deliberately NOT verified (05 §8; asserted by the pipeline suite).
       if (halted) {
@@ -469,7 +498,7 @@ async function judgeBatch(
       }
 
       // 1. dedupe (05 §5): a replay consumes nothing, and a refused op is answered as before.
-      if (verdicts.accepted.has(op.id)) {
+      if (isLogged(verdicts, op)) {
         // One exception spends a position: a re-enrolled phone re-signs the changes its old
         // registration saved under its new device (core auth/carry-over.ts), and one the server
         // already took (its answer was lost) arrives at the new device's next chain position. It is
@@ -554,6 +583,12 @@ async function judgeBatch(
       // From here on the op is proven to be this device's, at its next chain position, so every
       // refusal below spends that position (`refuse`) instead of stranding the device's later ops.
 
+      // Another change under an id the log already holds (`isLogged`): only a tampered client's.
+      if (verdicts.accepted.has(op.id)) {
+        await refuse(op, 'RULE_VIOLATED', ID_TAKEN_REFUSAL);
+        return;
+      }
+
       // 4a. clock: last-writer-wins orders by device timestamp, so an op stamped in the future would
       // beat every honest change until then. A clock that far ahead is worth an owner's attention.
       if (held === null && isAheadOfServer(op.timestamp, deps.now())) {
@@ -564,7 +599,7 @@ async function judgeBatch(
       }
 
       // 5. scope (05 §9): tenant/store/user membership + per-type rules.
-      const scope = await checkScope(scopeLookup, op, device, deps.registry);
+      const scope = await checkScope(scopeLookup, op, device, deps.registry, ledFromHere);
       if (scope !== null) {
         if (scope.tamper !== false) await anomaly(op, 'SCOPE_VIOLATION', scope.reason);
         await refuse(op, 'SCOPE_VIOLATION', scope.reason);
@@ -621,19 +656,28 @@ async function judgeBatch(
       // 8. the op type's rules, against the server's records as of this op (earlier ops of the
       // batch are already folded). No anomaly: two people changing one ticket offline is not tamper.
       // A rule that turns on time judges by the server's clock, not the author's (warranty claims).
-      const rules = await checkRules(
-        db,
-        op,
-        { ...device, knewUntil },
-        deps.registry,
-        author,
-        deps.crypto,
-        deps.now(),
-        () => (usedDecision = true),
-      );
-      if (rules.refused !== null) {
-        // Behind its author's work kept for the owner, it may build on that work: it waits too.
-        if (held === null && (await waitsBehindHeld(db, op, device, heldGroups))) {
+      const judgeRules = (as: AuthorLookup, onDecision?: () => void) =>
+        checkRules(
+          db,
+          op,
+          { ...device, knewUntil },
+          deps.registry,
+          as,
+          deps.crypto,
+          deps.now(),
+          onDecision,
+          refusedInPush,
+        );
+      const rules = await judgeRules(author, () => (usedDecision = true));
+      if (rules.refused !== null || rules.lacks) {
+        // Behind its author's work kept for the owner, it may build on that work: it waits too. So
+        // does an op a rule refuses only for a right its author has since lost (a discount).
+        if (
+          held === null &&
+          ((await waitsBehindHeld(db, op, device, heldGroups)) ||
+            (rules.refused !== null &&
+              (await rulesPassedThen(db, op, device, deps.registry, authors, judgeRules))))
+        ) {
           await refuse(op, 'RULE_VIOLATED', HELD_FOR_OWNER_REASON);
           await keep(op);
           return;
@@ -643,6 +687,8 @@ async function judgeBatch(
           reject(op, 'CHAIN_GAP', RESTORED_WAIT_REASON);
           return;
         }
+      }
+      if (rules.refused !== null) {
         await refuse(op, 'RULE_VIOLATED', rules.refused);
         return;
       }
@@ -725,7 +771,7 @@ async function judgeBatch(
       }
       if (careful) await sql`RELEASE SAVEPOINT push_op`.execute(db);
       nextServerSeq += 1;
-      verdicts.accepted.add(op.id);
+      verdicts.accepted.set(op.id, op);
 
       if (clockSkewFlagged) {
         await anomaly(
@@ -746,10 +792,11 @@ async function judgeBatch(
     // the receipt it came on. Each op of a unit is judged in order inside a savepoint; when one is
     // refused, the unit is missing its part or its close, or its close finds a part missing (`whole`:
     // a delivery without one of its lines in stock), everything the unit wrote is rolled back and its ops are judged again, each refused with why its unit failed (or its own reason).
+    // A lead (an approval) takes the decision written after it along the same way, units and all.
     const wholeRefusal = async (members: readonly SignedOperation[]): Promise<string | null> => {
       for (const op of members) {
         const unit = deps.registry.unitOf(op.type);
-        if (unit?.role !== 'close' || unit.whole === undefined) continue;
+        if (unit?.whole === undefined) continue;
         try {
           await unit.whole(op, db);
         } catch (error) {
@@ -759,18 +806,30 @@ async function judgeBatch(
       }
       return null;
     };
-    const units = new Map(
-      findUnits(ops, (type) => deps.registry.unitOf(type), sameCommand).map((unit) => [
-        unit.start,
-        unit,
-      ]),
-    );
+    const unitOf = (type: string) => deps.registry.unitOf(type);
+    /** The units from `from` on: what a lead before it took is no part of them. */
+    const unitsFrom = (from: number) =>
+      new Map(
+        findUnits(ops.slice(from), unitOf, sameCommand).map(({ start, end, complete, carried }) => [
+          from + start,
+          {
+            start: from + start,
+            end: from + end,
+            complete,
+            carried: carried.map((at) => from + at),
+            leads: false,
+          },
+        ]),
+      );
+    let units = unitsFrom(0);
     for (let index = 0; index < ops.length; index += 1) {
-      const unit = units.get(index);
+      const led = await ledSpan(ops, index, unitOf, db);
+      const unit = led === null ? units.get(index) : { ...led, carried: [], leads: true };
       if (unit === undefined) {
         await processOp(ops[index]!, null);
         continue;
       }
+      if (unit.leads) units = unitsFrom(unit.end + 1);
       const span = ops.slice(unit.start, unit.end + 1);
       index = unit.end;
       // A full batch can end inside a command whose unit's rest is still on the device: answered as
@@ -786,7 +845,7 @@ async function judgeBatch(
         commandEnd += 1;
       }
       const cut = commandStart > 0 && commandEnd === ops.length - 1 && ops.length >= MAX_PUSH_OPS;
-      if (!unit.complete && cut) {
+      if ((!unit.complete || (unit.leads && unit.end > unit.start)) && cut) {
         for (const op of span) reject(op, 'CHAIN_GAP', UNIT_SPLIT_REASON);
         continue;
       }
@@ -811,7 +870,15 @@ async function judgeBatch(
       // their own: one refused does not refuse the unit, and a unit refused re-judges them as ever.
       const carried = new Set(unit.carried.map((at) => ops[at]!.id));
       await sql`SAVEPOINT push_unit`.execute(db);
-      for (const op of span) await processOp(op, null);
+      // Its decision may be written from here as the lead may, when the lead is taken in this very
+      // unit (refused, it refuses them all). One the log already holds takes nothing along: its
+      // decision came with it, so an honest resend is all duplicates.
+      const leadMay = unit.leads && unit.complete && deps.registry.anyStore(ops[unit.start]!.type);
+      let ledFromHere = false;
+      for (const op of span) {
+        await processOp(op, null, ledFromHere);
+        if (op === span[0]) ledFromHere = leadMay && results.at(-1)?.status !== 'duplicate';
+      }
       const answers = results.slice(before.results).filter((answer) => !carried.has(answer.id));
       const rejected = answers.find((answer) => answer.status === 'rejected');
       const took = answers.some((answer) => answer.status === 'accepted');
@@ -848,7 +915,9 @@ async function judgeBatch(
       if (took && (failed !== null || !unit.complete)) {
         await undo();
         const why = failed !== null ? `${UNIT_REFUSED_REASON}: ${failed}` : UNIT_INCOMPLETE_REASON;
-        for (const op of span) await processOp(op, carried.has(op.id) ? null : why);
+        for (const op of span) {
+          await processOp(op, carried.has(op.id) ? null : why, ledFromHere);
+        }
       }
       // A unit stands or falls whole for the owner too: when one of its ops is kept for them, every
       // op of the command refused with it (a sale's payment, which its author may still take) waits
@@ -881,30 +950,15 @@ async function judgeBatch(
     if (nextServerSeq !== firstServerSeq) {
       await storeTenantCounter(db, identity.tenantId, nextServerSeq);
     }
-    if (deps.detectConflicts !== undefined && accepted.length > 0) {
-      const detection = await deps.detectConflicts(db, identity.tenantId, accepted, stands);
-      for (const op of detection.ops) {
-        // The detection op folds through the SAME apply step as any accepted op — 10-db §3's
-        // "INSERT operations → apply the conflicts projection". `appendSystemOp` already INSERTed
-        // it, so the engine reads it as present and folds it into `conflicts`.
-        await projectionEngine.applyPulledOp(op);
-      }
-      surfaced.push(...detection.surfaced);
-    }
-    if (deps.systemWrites !== undefined && accepted.length > 0) {
-      // Folded like detection's ops (`appendSystemOp` already inserted each one), as each is written.
-      const written: SignedOperation[] = [];
-      await deps.systemWrites(db, identity.tenantId, accepted, async (op) => {
-        await projectionEngine.applyPulledOp(op);
-        written.push(op);
-      });
-      // The server's own writes are checked like a device's (a delivery repriced to its bill).
-      if (deps.detectConflicts !== undefined && written.length > 0) {
-        const detection = await deps.detectConflicts(db, identity.tenantId, written);
-        for (const op of detection.ops) await projectionEngine.applyPulledOp(op);
-        surfaced.push(...detection.surfaced);
-      }
-    }
+    const after = await afterAccepted(
+      deps,
+      db,
+      identity.tenantId,
+      accepted,
+      (op) => projectionEngine.applyPulledOp(op),
+      stands,
+    );
+    surfaced.push(...after.surfaced);
     // The tenant's serverSeq has no gaps and this transaction holds its counter lock, so every op
     // below the counter is in the log: the watermarks move there without walking the log.
     await projectionEngine.advancePulledWatermarks(
@@ -929,7 +983,7 @@ async function judgeBatch(
 
     surfacedOut.push(...surfaced);
     for (const id of anomalyDevices) anomalyDevicesOut.add(id);
-    return { results };
+    return { results, systemOps: after.written };
   };
 
   let result: ProcessPushResult;

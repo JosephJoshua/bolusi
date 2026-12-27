@@ -14,6 +14,7 @@ import { MONEY_PERMISSION } from '../money/constants.js';
 import type { OutsideJobSource } from '../money/outside-job.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { chunks } from '../shared/chunks.js';
+import { REPAIR_OP } from './constants.js';
 import type { RepairDatabase } from './schema.js';
 
 /**
@@ -39,16 +40,69 @@ export interface OutsideJob {
   readonly price: number | null;
   /** The price is another of the business's stores' own bill, so nobody here changes it. */
   readonly theirBill: boolean;
+  /** The phone was lost, so it never came back: `backAt` is when the other store handed it on. */
+  readonly lost: boolean;
 }
 
 /** One outside repair with what was paid on it. */
-export interface OutsideJobMoney extends Omit<OutsideJob, 'theirBill'> {
+export interface OutsideJobMoney extends OutsideJob {
   readonly ticketId: string;
   readonly ticketNumber: string;
   readonly deviceBrand: string;
   readonly deviceModel: string;
   readonly paid: number;
   readonly stage: OutsideJobStage;
+}
+
+/** A trip out or back in a servisan's history. */
+export interface TripEvent {
+  readonly id: string;
+  readonly kind: string;
+  readonly detail: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * The trip out (its history entry) a phone is still on, from every trip out and back oldest first,
+ * whatever order they folded in; undefined when it is here. A return names the trip it ends, so one
+ * said twice by two devices ends one trip; one from an app before that ends any one of them.
+ */
+export function openTrip<E extends TripEvent>(events: readonly E[]): E | undefined {
+  const backs = events.filter((event) => event.kind === REPAIR_OP.deviceCameBack);
+  const ended = new Set(backs.map((event) => event.detail['trip']));
+  const unnamed = backs.filter((event) => event.detail['trip'] === undefined).length;
+  const left = events.filter(
+    (event) => event.kind === REPAIR_OP.deviceSentOut && !ended.has(event.id),
+  );
+  return left.length > unnamed ? left.at(-1) : undefined;
+}
+
+/**
+ * Which outside repair each return of these servisan is about, where two devices recorded one
+ * return: a cost or a price may name either return, and only the first keeps the repair's row.
+ */
+export async function sameOutsideJobs(
+  db: ReadonlyProjectionDb<RepairDatabase>,
+  scope: Scope,
+  ticketIds: readonly string[],
+): Promise<ReadonlyMap<string, readonly string[]>> {
+  const byTrip = new Map<string, string[]>();
+  for (const ids of chunks([...new Set(ticketIds)])) {
+    const backs = await db
+      .selectFrom('repairTicketEvents')
+      .select(['id', 'detailJson'])
+      .where('tenantId', '=', scope.tenantId)
+      .where('storeId', '=', scope.storeId)
+      .where('kind', '=', REPAIR_OP.deviceCameBack)
+      .where('ticketId', 'in', ids)
+      .orderBy('at')
+      .orderBy('id')
+      .execute();
+    for (const back of backs) {
+      const { trip } = JSON.parse(back.detailJson) as { trip?: string };
+      if (trip !== undefined) byTrip.set(trip, [...(byTrip.get(trip) ?? []), back.id]);
+    }
+  }
+  return new Map([...byTrip.values()].flatMap((same) => same.map((id) => [id, same] as const)));
 }
 
 type Reader = ReadonlyProjectionDb<RepairDatabase & MoneyDatabase>;
@@ -94,6 +148,7 @@ export async function outsideJobsMoney(
       'j.technician',
       'j.backAt',
       'j.price',
+      'j.storeJobId',
       't.ticketNumber',
       't.deviceBrand',
       't.deviceModel',
@@ -102,14 +157,26 @@ export async function outsideJobsMoney(
     .where('j.storeId', '=', scope.storeId);
   if (ticketId !== null) query = query.where('j.ticketId', '=', ticketId);
   const rows = await query.orderBy('j.backAt').orderBy('j.id').execute();
+  const same = await sameOutsideJobs(
+    db as unknown as ReadonlyProjectionDb<RepairDatabase>,
+    scope,
+    rows.map((row) => row.ticketId),
+  );
+  // Paid while the phone was recorded lost, a cost names the other store's job itself.
+  const namesOf = ({ id, storeJobId }: (typeof rows)[number]) => [
+    ...new Set([...(same.get(id) ?? [id]), ...(storeJobId === null ? [] : [storeJobId])]),
+  ];
   const paid = await paidOnJobs(
     db as unknown as ReadonlyProjectionDb<MoneyDatabase>,
     scope,
-    rows.map((row) => row.id),
+    rows.flatMap(namesOf),
   );
   return rows.map((row) => {
     const price = row.price === null ? null : Number(row.price);
-    const money = { price, paid: paid.get(row.id) ?? 0 };
+    const money = {
+      price,
+      paid: namesOf(row).reduce((sum, id) => sum + (paid.get(id) ?? 0), 0),
+    };
     return {
       id: row.id,
       ticketId: row.ticketId,
@@ -120,6 +187,8 @@ export async function outsideJobsMoney(
       backAt: Number(row.backAt),
       ...money,
       stage: outsideJobStage(money),
+      theirBill: row.storeJobId !== null,
+      lost: row.storeJobId === row.id,
     };
   });
 }
@@ -178,14 +247,77 @@ export const outsideJobsQuery = {
   },
 } as const;
 
-/** Repair's word to the money ledger on the job a store cost pays (money outside-job.ts). */
+export const outsidePaymentsInput = z.object({ entryIds: z.array(z.string()).max(500) }).strict();
+
+/** The outside repair a store cost paid: who did it, and the servisan it was for. */
+export interface OutsidePaymentRow {
+  readonly entryId: string;
+  readonly technician: string;
+  readonly ticketId: string;
+  readonly ticketNumber: string;
+}
+
+/**
+ * Which outside repair each store cost paid, for Kas, whose records name only the return it was paid
+ * on: either one, where two devices recorded the same return.
+ */
+export const outsidePaymentsQuery = {
+  name: 'outsidePayments',
+  permission: MONEY_PERMISSION.read,
+  input: outsidePaymentsInput,
+  handler: async (
+    { entryIds }: z.output<typeof outsidePaymentsInput>,
+    qctx: QueryContext<RepairDatabase>,
+  ): Promise<QueryPage<OutsidePaymentRow>> => {
+    const paid =
+      entryIds.length === 0
+        ? []
+        : await (qctx.db as unknown as Reader)
+            .selectFrom('moneyEntries as e')
+            .innerJoin('repairTicketEvents as back', 'back.id', 'e.relatedEntryId')
+            .innerJoin('repairTickets as t', 't.id', 'back.ticketId')
+            .select(['e.id as entryId', 'back.detailJson', 'back.ticketId', 't.ticketNumber'])
+            .where('back.kind', '=', REPAIR_OP.deviceCameBack)
+            .where('e.tenantId', '=', qctx.tenantId)
+            .where('e.storeId', '=', qctx.storeId ?? '')
+            .where('e.kind', '=', 'cash_moved')
+            .where('e.id', 'in', entryIds)
+            .execute();
+    return {
+      rows: paid.map(({ detailJson, ...row }) => ({
+        ...row,
+        technician: (JSON.parse(detailJson) as { from: string }).from,
+      })),
+      nextCursor: null,
+    };
+  },
+} as const;
+
+/**
+ * Repair's word to the money ledger on the job a store cost pays (money outside-job.ts): any return
+ * recorded with who had the phone, the second of one trip too, since its cash left the drawer; or a
+ * job sent to another store, whose bill for a phone since lost names no return.
+ */
 export const repairOutsideJobSource: OutsideJobSource = {
-  exists: async (db, { tenantId, storeId, jobId }) =>
-    (await (db as unknown as Kysely<RepairDatabase>)
-      .selectFrom('repairOutsideJobs')
+  exists: async (db, { tenantId, storeId, jobId }) => {
+    const repair = db as unknown as Kysely<RepairDatabase>;
+    const back = await repair
+      .selectFrom('repairTicketEvents')
+      .select('detailJson')
+      .where('id', '=', jobId)
+      .where('kind', '=', REPAIR_OP.deviceCameBack)
+      .where('tenantId', '=', tenantId)
+      .where('storeId', '=', storeId)
+      .executeTakeFirst();
+    if (back !== undefined) return 'from' in (JSON.parse(back.detailJson) as object);
+    const sent = await repair
+      .selectFrom('repairStoreJobs')
       .select('id')
       .where('id', '=', jobId)
       .where('tenantId', '=', tenantId)
       .where('storeId', '=', storeId)
-      .executeTakeFirst()) !== undefined,
+      .where('ticketId', 'is not', null)
+      .executeTakeFirst();
+    return sent !== undefined;
+  },
 };

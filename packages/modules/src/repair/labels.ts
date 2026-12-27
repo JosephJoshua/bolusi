@@ -18,7 +18,7 @@ import {
 import type { DetailChange } from './applier.js';
 import { zClaimReason, type ClaimReason } from './claim-reason.js';
 import type { TicketDetailRow, TicketEventRow, TicketSummaryRow } from './queries.js';
-import type { StoreJobOut } from './store-jobs.js';
+import { takenBackPrice, type StoreJobOut } from './store-jobs.js';
 import {
   MAX_PICKUP_REMINDERS,
   REPAIR_OP,
@@ -33,6 +33,7 @@ import { tn, type RepairKey } from './i18n.js';
 import {
   DAY_MS,
   type DownPaymentGap,
+  type DownPaymentMode,
   type IntakeStep,
   type StaleStep,
   type TicketAction,
@@ -40,6 +41,7 @@ import {
   INTAKE_PROBLEM_KEY,
   type IntakeProblem,
   outsideDays,
+  repairNotCharged,
 } from './flows.js';
 import type { SpecFactKey } from './device-specs.js';
 import type { ScreenLockKind } from './screen-lock.js';
@@ -319,6 +321,18 @@ export function warrantyLine(
   return at < 0 ? line : `${line.slice(0, at + 3)}${line.slice(at + 3).replace(/ /g, '\u00A0')}`;
 }
 
+/**
+ * A servisan's repair types as its page lists them, each with its warranty; the name alone when the
+ * repair was not done (cancelled, let go of or lost), since nothing is under warranty then.
+ */
+export function repairTypeLines(
+  ticket: Pick<TicketDetailRow, 'repairTypes' | 'returnedAt' | 'outcome' | 'location'>,
+): string[] {
+  return ticket.repairTypes.map((type) =>
+    repairNotCharged(ticket) ? repairTypeLabel(type) : warrantyLine(type, ticket.returnedAt, true),
+  );
+}
+
 /** What an open step says once the ticket changed under it and the step can no longer finish. */
 export function staleStepMessage(stale: StaleStep): string {
   switch (stale.kind) {
@@ -367,6 +381,8 @@ export const DOWN_PAYMENT_GAP_KEY: Readonly<Record<DownPaymentGap, RepairKey>> =
   reference: 'repair.problem.downPaymentReference',
   correctAmount: 'repair.hint.downPaymentCorrect',
   same: 'repair.hint.downPaymentSame',
+  wrongPayment: 'repair.hint.downPaymentWrong',
+  wrongPaymentShort: 'repair.problem.downPaymentWrongShort',
   reason: 'repair.hint.reason',
 };
 
@@ -521,7 +537,19 @@ export function outsideFrom(
   });
 }
 
-export function eventNote(detail: Readonly<Record<string, unknown>>): string | null {
+/** What an event says a servisan ended without a repair costs, by the name its own bill has. */
+function feeLine(fee: number, kind: string | undefined): string {
+  const amount = formatMoney(fee);
+  if (kind === REPAIR_OP.unrepairableMarked) return tn('repair.message.checkFee', { amount });
+  if (kind === REPAIR_OP.cancelFeeChanged) return tn('repair.history.newFee', { amount });
+  return fee === 0 ? tn('repair.history.noFee') : tn('repair.history.fee', { amount });
+}
+
+export function eventNote(
+  detail: Readonly<Record<string, unknown>>,
+  /** The event's op type; without it a fee reads as a cancel's. */
+  kind?: string,
+): string | null {
   const lines: string[] = [];
   const changes = detail['changes'];
   if (Array.isArray(changes)) lines.push(...(changes as readonly DetailChange[]).map(changeLine));
@@ -541,12 +569,7 @@ export function eventNote(detail: Readonly<Record<string, unknown>>): string | n
   }
   // What a cancel costs the customer, as set at the cancel or changed afterwards.
   const fee = detail['fee'];
-  if (typeof fee === 'number')
-    lines.push(
-      fee === 0
-        ? tn('repair.history.noFee')
-        : tn('repair.history.fee', { amount: formatMoney(fee) }),
-    );
+  if (typeof fee === 'number') lines.push(feeLine(fee, kind));
   // What a price change or a DP was for, and how much: "Ganti baterai · Rp 200.000".
   const amount = detail['amount'];
   if (typeof amount === 'number') {
@@ -585,6 +608,14 @@ export function eventNote(detail: Readonly<Record<string, unknown>>): string | n
   return lines.length === 0 ? null : lines.join('\n');
 }
 
+/** Who repairs it. Someone neither this store nor the device can name still has the work. */
+export function technicianLabel(
+  row: Pick<TicketSummaryRow, 'technicianId' | 'technicianName'>,
+): string {
+  if (row.technicianId === null) return tn('repair.ticket.unassigned');
+  return row.technicianName ?? tn('repair.ticket.technicianUnknown');
+}
+
 /** One line of a servisan's history, the same on the phone and the PC. */
 export function historyEntry(event: TicketEventRow): {
   readonly key: string;
@@ -592,7 +623,7 @@ export function historyEntry(event: TicketEventRow): {
   readonly meta: string;
   readonly detail?: string;
 } {
-  const note = eventNote(event.detail);
+  const note = eventNote(event.detail, event.kind);
   // Who was given the work, beside who gave it.
   const technician =
     event.kind === REPAIR_OP.technicianAssigned && event.technicianName !== null
@@ -661,40 +692,39 @@ export function refundLabel(
 }
 
 /**
- * What saving a corrected DP does to the payments taken, as the dialog says it under the method:
- * a higher DP adds only the difference there, a lower one replaces what was taken. Nothing to say
- * until a new amount is typed, or when it removes the DP (the hint under the reason says that).
+ * What fixing a DP does to the payments taken, as the form says it under the method and an approval
+ * to whoever answers it (`downPaymentFix`): a higher DP adds only the difference, a lower one takes
+ * the difference off the method that was wrong, and one that came another way is recorded again.
+ * Nothing to say until a new amount is typed, nor about one taken away whole.
  */
-export function downPaymentChangeLine(
-  current: number | null,
-  amount: number | null,
-  method: string,
-  fromDeposit = false,
-): string | null {
-  const recorded = current ?? 0;
-  if (amount === null || amount === 0 || amount === recorded) return null;
-  if (fromDeposit) {
-    return amount > recorded
-      ? tn('repair.downPayment.raisedDeposit', {
-          added: formatMoney(amount - recorded),
-          current: formatMoney(recorded),
-        })
-      : tn('repair.downPayment.replacedDeposit', {
-          current: formatMoney(recorded),
-          amount: formatMoney(amount),
-        });
+export function downPaymentChangeLine(change: {
+  readonly paid: number;
+  readonly amount: number | null;
+  /** The method's name. */
+  readonly method: string;
+  /** From or to the customer's deposit ("Titipan"). */
+  readonly deposit: boolean;
+  /** All of it is recorded again through this method. */
+  readonly moved: boolean;
+}): string | null {
+  const { paid, amount, method, deposit, moved } = change;
+  if (amount === null || amount === 0 || amount === paid) return null;
+  const current = formatMoney(paid);
+  if (amount > paid) {
+    const added = formatMoney(amount - paid);
+    return deposit
+      ? tn('repair.downPayment.raisedDeposit', { added, current })
+      : tn('repair.downPayment.raised', { added, method, current });
   }
-  return amount > recorded
-    ? tn('repair.downPayment.raised', {
-        added: formatMoney(amount - recorded),
-        method,
-        current: formatMoney(recorded),
-      })
-    : tn('repair.downPayment.replaced', {
-        current: formatMoney(recorded),
-        amount: formatMoney(amount),
-        method,
-      });
+  if (moved) {
+    return deposit
+      ? tn('repair.downPayment.replacedDeposit', { current, amount: formatMoney(amount) })
+      : tn('repair.downPayment.replaced', { current, amount: formatMoney(amount), method });
+  }
+  const less = formatMoney(paid - amount);
+  return deposit
+    ? tn('repair.downPayment.loweredDeposit', { less })
+    : tn('repair.downPayment.lowered', { less, method });
 }
 
 /**
@@ -718,9 +748,17 @@ export function discountLimitHint(limit: number, discounted: number): string {
     : tn('repair.hint.discountLeft', { amount: formatMoney(Math.max(0, limit - discounted)) });
 }
 
+/** What the amount on a down payment step is. */
+export const DOWN_PAYMENT_AMOUNT_KEY: Readonly<Record<DownPaymentMode, RepairKey>> = {
+  record: 'repair.downPayment.amount',
+  add: 'repair.downPayment.addAmount',
+  correct: 'repair.downPayment.newAmount',
+};
+
 /** A down payment step's title: recording one, fixing one, or asking an owner to fix it. */
-export function downPaymentTitleKey(mode: 'record' | 'correct', holds: boolean): RepairKey {
+export function downPaymentTitleKey(mode: DownPaymentMode, holds: boolean): RepairKey {
   if (mode === 'record') return 'repair.downPayment.recordTitle';
+  if (mode === 'add') return 'repair.downPayment.addTitle';
   return holds ? 'repair.downPayment.correctTitle' : 'repair.downPayment.askTitle';
 }
 
@@ -843,6 +881,7 @@ export function intakeDownPaymentError(
 
 /** Where a phone at another store stands, as this store's servisan says it. */
 export function storeJobLine(job: StoreJobOut): string {
+  if (job.lostAt !== null) return tn('repair.storeJob.lost');
   if (job.returnedAt !== null) {
     return tn(job.repaired === true ? 'repair.storeJob.repaired' : 'repair.storeJob.unrepaired');
   }
@@ -854,21 +893,55 @@ export function storeJobBill(
   job: StoreJobOut,
   name: string,
 ): { readonly amount: string | null; readonly note: string } {
-  if (job.price === null) return { amount: null, note: tn('repair.storeJob.billLater') };
+  if (job.price === null) {
+    return takenBackPrice(job, null) === null
+      ? { amount: null, note: tn('repair.storeJob.billLater') }
+      : {
+          amount: tn('repair.storeJob.noBill'),
+          note: tn('repair.storeJob.neverTaken', { name }),
+        };
+  }
   return {
     amount: job.price === 0 ? tn('repair.outside.cost.free') : formatMoney(job.price),
     note: tn('repair.storeJob.bill', { name }),
   };
 }
 
-/** A servisan opened for another store, its customer here: that store's own number for the phone. */
+/**
+ * A servisan opened for another store, its customer here: that store's own number for the phone, and
+ * `closed` when that store has the phone back or recorded it as lost while it is still here.
+ */
 export function forStoreFact(
-  ticket: Pick<TicketDetailRow, 'forStore' | 'customerName'>,
-): { readonly label: string; readonly value: string } | null {
-  const number = ticket.forStore?.ticketNumber;
-  if (number === undefined || number === null) return null;
+  ticket: Pick<TicketDetailRow, 'forStore' | 'customerName' | 'location'>,
+): { readonly label: string; readonly value: string; readonly closed: string | null } | null {
+  if (ticket.forStore === null) return null;
+  const { ticketNumber, closedAt } = ticket.forStore;
+  const closed =
+    closedAt === null || ticket.location !== 'in_store'
+      ? null
+      : tn('repair.storeJob.closedThere', { name: ticket.customerName });
+  if (ticketNumber === null && closed === null) return null;
   return {
     label: tn('repair.storeJob.number', { name: ticket.customerName }),
-    value: keepCodeWhole(number),
+    value: ticketNumber === null ? '-' : keepCodeWhole(ticketNumber),
+    closed,
   };
+}
+
+/** What HP hilang says of a phone someone else has: who, and at another store, how far it is. */
+export function lostOutsideNote(
+  ticket: Pick<TicketDetailRow, 'outAt' | 'outTo' | 'storeJob'>,
+): string | null {
+  if (ticket.outAt === null || ticket.outTo === null) return null;
+  const { storeJob, outTo: name } = ticket;
+  return tn(
+    storeJob === null
+      ? 'repair.lost.outside'
+      : storeJob.returnedAt !== null
+        ? 'repair.lost.returning'
+        : storeJob.takenAt === null
+          ? 'repair.lost.notTaken'
+          : 'repair.lost.otherStore',
+    { name },
+  );
 }

@@ -119,6 +119,23 @@ describe('stock in Laba rugi', () => {
     expect(profitOf(unpriced)).toEqual({ used: 0, sold: 0, counted: 0, repriced: 0, unpriced: 1 });
   });
 
+  test('a sale before the part ever came in waits for a price only until one comes', () => {
+    const sold = movement('a', DEC1 + DAY, { kind: 'sold', qty: -3, useKind: 'sale', useId: 's1' });
+    const came = (qty: number) =>
+      movement('b', DEC1 + 2 * DAY, {
+        kind: 'received',
+        qty,
+        unitCost: 10_000,
+        useKind: 'purchase_receipt',
+        useId: 'r1',
+      });
+    expect(profitOf([sold]).unpriced).toBe(3);
+    expect(profitOf([sold, came(10)])).toMatchObject({ repriced: -30_000, unpriced: 0 });
+    // Two came with no price before the sale, and still wait for theirs.
+    const early = movement('0', DEC1, { kind: 'received', qty: 2, useId: 'r0' });
+    expect(profitOf([early, sold, came(10)])).toMatchObject({ repriced: -10_000, unpriced: 2 });
+  });
+
   test('a count writes parts off or finds them at the average; the first count is the start', () => {
     const movements = [
       movement('a', DEC1 - 10 * DAY, {
@@ -272,7 +289,7 @@ describe('stock in Laba rugi', () => {
       sold: 0,
       counted: 0,
       repriced: -50_000,
-      unpriced: 1,
+      unpriced: 0,
     });
   });
   test('the last piece out on a supplier return carries its frozen cost; a later bill counts the rest', () => {

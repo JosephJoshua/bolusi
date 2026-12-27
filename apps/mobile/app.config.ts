@@ -6,6 +6,21 @@ const API_URL = process.env['EXPO_PUBLIC_API_URL']?.replace(/\/+$/, '') ?? '';
 // Test builds run the code they were built from, so QA never picks up an update mid-run.
 const OTA_UPDATES = API_URL !== '' && process.env['EXPO_PUBLIC_BOLUSI_TEST_HARNESS'] !== '1';
 
+/** What Android offers Bolusi for in its share sheet; what arrives is checked again. */
+const SHARED_KINDS = [
+  'image/*',
+  'video/*',
+  'text/plain',
+  'text/csv',
+  'text/comma-separated-values',
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+];
+
 const config: ExpoConfig = {
   name: 'Bolusi',
   slug: 'bolusi',
@@ -60,6 +75,11 @@ const config: ExpoConfig = {
     bundleIdentifier: 'com.bolusi.app',
     // Run as an iPad app on an iPad, not a scaled-up iPhone screen.
     supportsTablet: true,
+    infoPlist: {
+      // A photo or video from the chat kept in Photos (modules/sent-files): adding, never reading.
+      NSPhotoLibraryAddUsageDescription:
+        'Izinkan aplikasi menyimpan foto dan video dari chat ke galeri.',
+    },
   },
   // Where the web preview is served from, e.g. `/bolusi/pr-preview/pr-12` on GitHub Pages
   // (docs/previews.md). Empty for local runs. Native builds ignore it.
@@ -103,6 +123,15 @@ const config: ExpoConfig = {
     'expo-image',
     'expo-background-task',
     'expo-status-bar',
+    // Chat's tones (scripts/chat-tones.mjs; schemas `chatToneFile`), where the system can play them.
+    [
+      'expo-notifications',
+      {
+        sounds: ['ting', 'tetes', 'denting', 'ketuk'].map(
+          (tone) => `./assets/sounds/chat_${tone}.wav`,
+        ),
+      },
+    ],
     // Enables `userInterfaceStyle: 'light'` (top of file) on Android — without this package that
     // option is a typed no-op the prebuild pipeline drops with a warning. Registered explicitly
     // (autolinking would also apply it once installed) so the enabling mechanism is visible beside
@@ -154,7 +183,7 @@ const config: ExpoConfig = {
       'expo-location',
       {
         locationWhenInUsePermission:
-          'Izinkan aplikasi menggunakan lokasi untuk mencatat tempat absen dan pekerjaan.',
+          'Izinkan aplikasi menggunakan lokasi untuk mencatat tempat absen dan pekerjaan, dan mengirim lokasi Anda di chat.',
         locationAlwaysAndWhenInUsePermission: false,
         locationAlwaysPermission: false,
         motionUsagePermission: false,
@@ -191,10 +220,35 @@ const config: ExpoConfig = {
     [
       'expo-image-picker',
       {
-        photosPermission: 'Izinkan aplikasi membuka galeri untuk memilih logo toko.',
+        photosPermission:
+          'Izinkan aplikasi membuka galeri untuk memilih logo toko, foto, dan video.',
         cameraPermission: 'Izinkan aplikasi menggunakan kamera untuk mengambil foto dan video.',
         microphonePermission:
           'Izinkan aplikasi menggunakan mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
+      },
+    ],
+    // Bolusi in other apps' share sheet, for the chat (src/share-in): a photo, a video, a document
+    // the chat sends, or words and links. iOS puts it in an extension of its own, which hands the
+    // files over through the app group.
+    [
+      'expo-sharing',
+      {
+        ios: {
+          enabled: true,
+          appGroupId: 'group.com.bolusi.app',
+          activationRule: {
+            supportsText: true,
+            supportsWebUrlWithMaxCount: 1,
+            supportsImageWithMaxCount: 10,
+            supportsMovieWithMaxCount: 10,
+            supportsFileWithMaxCount: 10,
+          },
+        },
+        android: {
+          enabled: true,
+          singleShareMimeTypes: SHARED_KINDS,
+          multipleShareMimeTypes: SHARED_KINDS,
+        },
       },
     ],
     // Sale receipts print straight on a Bluetooth printer picked in Settings (ports/bluetooth.ts):

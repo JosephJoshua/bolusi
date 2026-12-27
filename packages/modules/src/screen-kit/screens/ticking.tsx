@@ -2,7 +2,7 @@
 // row, then a tap ticks or unticks, a mark shows at the row's start, and the dock offers the step.
 // The ticks are held by the screen above the list, so they outlive the step that acts on them.
 import { t } from '@bolusi/i18n';
-import { color, Icon, size, space } from '@bolusi/ui';
+import { color, Icon, size, space, useScreenBack } from '@bolusi/ui';
 import { useCallback, useEffect, useRef } from 'react';
 import type { PressableProps } from 'react-native';
 import { StyleSheet, View } from 'react-native';
@@ -56,6 +56,9 @@ export function useListTicking<Row>(
           .map((row) => ({ id: idOf(row), name: nameOf(row) }))
       : [];
   const selecting = tickedRows.length > 0;
+  const clear = (): void => ticks?.onTickedChange(new Set());
+  // Back leaves the ticking first, and only then the screen.
+  useScreenBack(selecting ? clear : undefined);
   const toggle = useCallback((id: string) => {
     const current = ticksRef.current;
     if (current === undefined) return;
@@ -70,7 +73,7 @@ export function useListTicking<Row>(
     tickOf: (id: string): RowTick =>
       !on ? null : ticks.ticked.has(id) ? 'on' : selecting ? 'off' : 'offered',
     toggle,
-    clear: () => ticks?.onTickedChange(new Set()),
+    clear,
   };
 }
 

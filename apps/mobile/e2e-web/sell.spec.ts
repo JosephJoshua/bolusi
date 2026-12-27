@@ -56,6 +56,18 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
   );
   await fill(page, 'sales.sell.customer.new.phone', '0812345');
   await shoot(page, 'customer-new-invalid');
+  // Another customer's number is said, not refused.
+  await fill(page, 'sales.sell.customer.new.phone', '081299887766');
+  await expect(page.getByTestId('sales.sell.customer.new.sameNumber').first()).toContainText(
+    'Yulianus Wenda',
+  );
+  await shoot(page, 'customer-same-number');
+  // Picked from there, the sale is theirs and no second record is made.
+  await tap(page, 'sales.sell.customer.new.sameNumber.act');
+  await expect(page.getByTestId('sales.sell.customer').first()).toContainText('Yulianus Wenda');
+  await tap(page, 'sales.sell.customer');
+  await fill(page, 'sales.sell.customer.search', 'Yakobus');
+  await tap(page, 'sales.sell.customer.add');
   await fill(page, 'sales.sell.customer.new.phone', '081234567890');
   await shoot(page, 'customer-new');
   await tap(page, 'sales.sell.customer.new.primary');
@@ -70,10 +82,14 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
 
   // "Tahan" keeps its place and size whatever the primary says ("Tampilkan QR", "Simpan penjualan").
   const hold = page.getByTestId('sales.sell.checkout.hold').first();
-  await page.getByText('QRIS BCA', { exact: true }).first().click();
+  await page.getByText('QRIS Xendit', { exact: true }).first().click();
   await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText('QR');
   const underQris = (await hold.boundingBox())!;
   await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  // One press is the exact cash; a note over it leaves its change.
+  await page.getByText('Uang pas', { exact: true }).first().click();
+  await expect(page.getByTestId('sales.sell.checkout.pay.line0.changeRow')).toHaveCount(0);
+  await shoot(page, 'checkout-exact');
   await fill(page, 'sales.sell.checkout.pay.line0.tendered', '1100000');
   const underCash = (await hold.boundingBox())!;
   expect([underCash.x, underCash.width]).toEqual([underQris.x, underQris.width]);
@@ -184,7 +200,9 @@ test('a sale paid by QRIS opens on the server first and is saved once the QR is 
     .first()
     .click();
   await tap(page, 'sales.sell.cart.pay');
-  // QRIS through Xendit is connected: the payment starts on it.
+  // Nothing is picked for the counter, also with a method connected to Xendit.
+  await expect(page.getByTestId('sales.sell.checkout.pay.line0.showQr')).toHaveCount(0);
+  await page.getByText('QRIS Xendit', { exact: true }).first().click();
   await expect(page.getByTestId('sales.sell.checkout.pay.line0.showQr').first()).toBeVisible();
   await shoot(page, 'checkout-qris');
   await tap(page, 'sales.sell.checkout.pay.line0.showQr');
@@ -295,7 +313,7 @@ test('the counter asks for a discount it may not give, and waits for the approva
   // The counter gives no discount of its own: it is asked of an owner or a Manajer first.
   // Asking takes the save's place under the cart.
   await expect(page.getByTestId('sales.sell.checkout.discount.status').first()).toContainText(
-    'perlu disetujui',
+    /perlu\s(disetujui|persetujuan)/i,
   );
   await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText(
     'Minta persetujuan',
@@ -313,6 +331,24 @@ test('the counter asks for a discount it may not give, and waits for the approva
   await expect(page.getByTestId('sales.sell.checkout.locked').first()).toContainText('menunggu');
   await expect(page.getByTestId(/^sales\.sell\.checkout\.line\.[^.]+\.remove$/)).toHaveCount(0);
   await shoot(page, 'discount-waiting');
+  // The buyer steps aside while it waits: the cart is held, and comes back still waiting.
+  await tap(page, 'sales.sell.checkout.hold');
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');
+  await tap(page, 'sales.sell.heldOpen');
+  await page
+    .getByTestId(/^sales\.sell\.held\.held-/)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('2 barang');
+  // Nothing more goes in it, and a tap on an item says why.
+  await rows.nth(1).click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText('diskon');
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('2 barang');
+  await shoot(page, 'discount-waiting-add');
+  await tap(page, 'sales.sell.cart.pay');
+  await expect(page.getByTestId('sales.sell.checkout.primaryHint').first()).toHaveText(
+    'Menunggu persetujuan diskon.',
+  );
 });
 
 test('an owner takes a discount off a sale, and the receipt and Riwayat show it', async ({
@@ -420,6 +456,18 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   });
   await invoice.close();
   await shoot(page, 'history-invoice-printed');
+  const notePopup = page.waitForEvent('popup');
+  await tap(page, 'sales.history.sale.delivery');
+  const note = await notePopup;
+  await note.waitForLoadState();
+  await expect(note.getByText('SURAT JALAN').first()).toBeVisible();
+  await expect(note.getByText(/Rp\s?\d/)).toHaveCount(0);
+  await note.setViewportSize({ width: 900, height: 1200 });
+  await note.screenshot({
+    path: path.join(ARTIFACTS, `delivery-${test.info().project.name}.png`),
+    fullPage: true,
+  });
+  await note.close();
   // A return lowers the bon first: the form shows that part apart from what goes back.
   await tap(page, 'sales.history.sale.returnOpen');
   await page
@@ -430,6 +478,75 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   await expect(page.getByTestId('sales.history.sale.return.reduces').first()).toBeVisible();
   await page.getByTestId('sales.history.sale.return.reduces').first().scrollIntoViewIfNeeded();
   await shoot(page, 'return-bon');
+});
+
+test('a Reseller takes all of it on bon and pays nothing now', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.sell');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.customer');
+  await page.getByText('Agustina Rumbiak', { exact: true }).first().click();
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.bon.toggle');
+  // The bon covers it all, so no way of paying is asked for.
+  await expect(page.getByTestId('sales.sell.checkout.primary').first()).toBeEnabled();
+  await page.getByTestId('sales.sell.checkout.bon').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'bon-all');
+  await tap(page, 'sales.sell.checkout.primary');
+  await expect(page.getByTestId('sales.sell.done.primary').first()).toBeVisible();
+  await page.waitForTimeout(1_200);
+  await shoot(page, 'bon-all-done');
+});
+
+test('cash already handed over stays when the rest goes on bon, and a cancelled QR lets it all go there', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  const first = page.getByTestId(/^sales\.sell\.row\.[^.]+$/).first();
+  const saved = page.getByTestId('sales.sell.done.primary').first();
+  const toCheckout = async () => {
+    await first.click();
+    await tap(page, 'sales.sell.customer');
+    await page.getByText('Agustina Rumbiak', { exact: true }).first().click();
+    await tap(page, 'sales.sell.cart.pay');
+  };
+
+  await toCheckout();
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await fill(page, 'sales.sell.checkout.pay.line0.tendered', '50000');
+  await tap(page, 'sales.sell.checkout.bon.toggle');
+  await expect(
+    page.getByTestId('sales.sell.checkout.pay.line0.tendered.field').first(),
+  ).toHaveValue('50.000');
+  await expect(page.getByTestId('sales.sell.checkout.actionBar').first()).toContainText(
+    'Dibayar sekarang Rp\u00a050.000',
+  );
+  await tap(page, 'sales.sell.checkout.primary');
+  await expect(saved).toBeVisible();
+  await saved.click();
+
+  await toCheckout();
+  await page.getByText('QRIS Xendit', { exact: true }).first().click();
+  await tap(page, 'sales.sell.checkout.pay.line0.showQr');
+  // Closed while the customer looks for their phone: the main button brings the QR back.
+  await tap(page, 'sales.sell.qris.back');
+  await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText(
+    'Tampilkan QR',
+  );
+  await tap(page, 'sales.sell.checkout.primary');
+  await tap(page, 'sales.sell.qris.cancelQr');
+  await tap(page, 'sales.sell.checkout.bon.toggle');
+  await expect(page.getByTestId('sales.sell.checkout.actionBar').first()).toContainText('Jadi bon');
+  await shoot(page, 'bon-after-qr');
+  await tap(page, 'sales.sell.checkout.primary');
+  await expect(saved).toBeVisible();
 });
 
 test('a customer whose bon is past due gets no new bon until it is paid, paid from the checkout', async ({
@@ -461,9 +578,7 @@ test('a customer whose bon is past due gets no new bon until it is paid, paid fr
   await page.getByRole('radio', { name: 'Tunai' }).first().click();
   await shoot(page, 'bon-overdue-pay');
   await tap(page, 'sales.sell.payBon.primary');
-  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Pembayaran bon diterima.',
-  );
+  await tap(page, 'sales.sell.payBon.proof.primary');
   await expect(page.getByTestId('sales.sell.checkout.bon.overdue')).toHaveCount(0);
   await expect(page.getByTestId('sales.sell.checkout.bon.toggle').first()).toBeVisible();
   await page.getByTestId('sales.sell.checkout.bon.toggle').first().scrollIntoViewIfNeeded();
@@ -496,13 +611,15 @@ test('an owner cancels a sale from Riwayat, its cash is given back, and the day 
   await page.goto('/?screen=repair&state=owner');
   await tap(page, 'shell-tabs.sell');
   const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
-  await rows.first().click();
-  await tap(page, 'sales.sell.cart.pay');
-  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
-  await tap(page, 'sales.sell.checkout.primary');
-  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
-  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
-  await tap(page, 'sales.sell.done.primary');
+  for (const item of [1, 0]) {
+    await rows.nth(item).click();
+    await tap(page, 'sales.sell.cart.pay');
+    await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+    await tap(page, 'sales.sell.checkout.primary');
+    const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+    if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+    await tap(page, 'sales.sell.done.primary');
+  }
 
   await tap(page, 'sell.sections.history');
   await page
@@ -512,6 +629,7 @@ test('an owner cancels a sale from Riwayat, its cash is given back, and the day 
   await tap(page, 'sales.history.sale.cancelOpen');
   await expect(page.getByTestId('sales.history.sale.cancel.primary').first()).toBeDisabled();
   await fill(page, 'sales.history.sale.cancel.reason', 'Salah barang');
+  await expect(page.getByTestId('sales.history.sale.cancel').first()).toContainText('Rp ');
   await shoot(page, 'cancel');
   // The step is the confirm: one red press takes the sale back.
   await tap(page, 'sales.history.sale.cancel.primary');
@@ -526,6 +644,13 @@ test('an owner cancels a sale from Riwayat, its cash is given back, and the day 
     'Dibatalkan',
   );
   await shoot(page, 'history-cancelled');
+  // The next sale opens on itself, not on the cancel form left from the last one.
+  await page
+    .getByTestId(/^sales\.history\.row\.[^.]+$/)
+    .nth(1)
+    .click();
+  await expect(page.getByTestId('sales.history.sale.cancelOpen').first()).toBeVisible();
+  await expect(page.getByTestId('sales.history.sale.cancel.reason')).toHaveCount(0);
 });
 
 test('the counter asks to cancel a sale and waits for the approval', async ({ page }) => {
@@ -605,7 +730,7 @@ test('an owner takes a damaged piece back from Riwayat, its cash is given back, 
   await shoot(page, 'return');
   await primary.click();
   await expect(page.getByTestId('sales.history.sale.return.confirm.message').first()).toContainText(
-    'Uang tunai',
+    'Kembalikan tunai',
   );
   await shoot(page, 'return-confirm');
   await tap(page, 'sales.history.sale.return.confirm.confirm');
@@ -794,7 +919,7 @@ test('a paket puts its items in the cart and its saving comes off the total', as
     .first()
     .click();
   const note = page.getByTestId('sales.history.sale.return.paketBroken').first();
-  await expect(note).toContainText('Potongan Paket HP baru Rp 10.000 tidak berlaku');
+  await expect(note).toContainText('Potongan Paket HP baru Rp 10.000 hangus');
   await note.scrollIntoViewIfNeeded();
   await shoot(page, 'paket-return');
 });
@@ -821,7 +946,9 @@ test('an owner makes a paket of two items at one price in Pengaturan', async ({ 
   await expect(page.getByTestId(/^sales\.pakets\.edit\.item\.[^.]+$/)).toHaveCount(2);
   await fill(page, 'sales.pakets.edit.price', '1000');
   // Rp 1.000 for a charger and a connector is far below their normal price: said, then asked.
-  await expect(page.getByTestId('sales.pakets.edit.steep').first()).toContainText('lebih murah');
+  await expect(page.getByTestId('sales.pakets.edit.steep').first()).toContainText(
+    'di bawah normal',
+  );
   await page.getByTestId('sales.pakets.edit.steep').first().scrollIntoViewIfNeeded();
   await shoot(page, 'paket-form');
   await tap(page, 'sales.pakets.edit.primary');
@@ -859,7 +986,23 @@ test('the counter picks this phone’s Bluetooth receipt printer and prints a sa
   await expect(drawer.getByRole('switch')).not.toBeChecked();
   await drawer.click();
   await expect(drawer.getByRole('switch')).toBeChecked();
+  const alone = page.getByTestId('sales.receiptPrinter.alone').first();
+  await expect(alone.getByRole('switch')).not.toBeChecked();
+  await alone.click();
+  await expect(alone.getByRole('switch')).toBeChecked();
   await shoot(page, 'receipt-printer-picked');
+  // The next sale prints as it is saved: only a second copy is left to ask for.
+  await tap(page, 'sales.receiptPrinter.back');
+  await tap(page, 'settings-screen.back');
+  await tap(page, 'shell-tabs.sell');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  await expect(page.getByTestId('sales.sell.done.print').first()).toContainText('Cetak ulang');
 });
 
 test('the counter swaps a faulty tempered glass under warranty, and finds a past sale by its number', async ({
@@ -927,24 +1070,25 @@ test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills th
   await fill(
     page,
     'sales.sell.order.text',
-    'Kak pesan ya\ntg a14 2\nsoftcase ip 13 biru 3\ncas xiaomi 33w 1\nkabel lightning 1m 2',
+    'Kak pesan ya\ntg a14 2\nsoftcase ip 13 biru 3\ncas xiaomi 33w type c 1\nkabel lightning 1m 2',
   );
   await expect(read).toHaveText('Baca pesan');
   await shoot(page, 'order-pasted');
   await read.click();
   const lines = page.getByTestId(/^sales\.sell\.order\.line\.[^.]+$/);
   await expect(lines).toHaveCount(4);
-  // The lines to look at lead: nothing found, then more than stock, said over the button.
-  await expect(lines.nth(0).getByTestId(/\.name$/)).toHaveText('Barang tidak ditemukan');
-  await expect(lines.nth(1).getByTestId(/\.name$/)).toContainText('Biru');
+  // The lines to look at lead: which glass is not said, nothing found, then more than stock.
+  await expect(lines.nth(0).getByTestId(/\.name$/)).toHaveText('Barang belum pasti');
+  await expect(lines.nth(1).getByTestId(/\.name$/)).toHaveText('Barang tidak ditemukan');
+  await expect(lines.nth(2).getByTestId(/\.name$/)).toContainText('Biru');
   await shoot(page, 'order-read');
-  await expect(page.getByText('1 baris melebihi stok, tetap dimasukkan.').first()).toBeVisible();
+  await expect(page.getByText('1 barang melebihi stok, tetap dimasukkan.').first()).toBeVisible();
   await lines.nth(3).scrollIntoViewIfNeeded();
   await shoot(page, 'order-read-end');
 
   // The case line goes in as another colour: picked from the stock list searched by its words.
   await lines
-    .nth(1)
+    .nth(2)
     .getByTestId(/\.change$/)
     .click();
   await expect(page.getByTestId('sales.sell.order.pick').first()).toBeVisible();
@@ -954,7 +1098,7 @@ test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills th
     .filter({ hasText: 'Hitam' })
     .first()
     .click();
-  await expect(lines.nth(1).getByTestId(/\.name$/)).toContainText('Hitam');
+  await expect(lines.nth(2).getByTestId(/\.name$/)).toContainText('Hitam');
 
   await tap(page, 'sales.sell.order.primary');
   await expect(page.getByTestId('sales.sell.cart.pieces').first()).toContainText('barang');
@@ -964,7 +1108,7 @@ test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills th
   await tap(page, 'sales.sell.orderOpen');
   await fill(page, 'sales.sell.order.text', 'softcase ip 13 biru 3');
   await tap(page, 'sales.sell.order.primary');
-  await expect(lines.nth(1).getByTestId(/\.learned$/)).toBeVisible();
+  await expect(lines.nth(2).getByTestId(/\.learned$/)).toBeVisible();
 });
 
 test('a cart another phone lost after its QR was paid is saved here as its sale', async ({
@@ -1046,4 +1190,53 @@ test('the counter scans a barcode and its item goes in the cart', async ({ page 
   );
   await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('1 barang');
   await shoot(page, 'scanned');
+});
+
+test('a struk scanned in Jual opens its sale, and back shows the cart', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  // The demo camera reads a struk's barcode instead of a battery's.
+  await page.route('**/*.js', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /scanCode:\s*\(\)\s*=>\s*Promise\.resolve\([^()]*\)/g,
+      "scanCode:()=>Promise.resolve('J-DEMO-B1')",
+    );
+    await route.fulfill({ response, body });
+  });
+  await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.sell');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.scan');
+  await expect(page.getByText('J-DEMO-B1').filter({ visible: true }).first()).toBeVisible();
+  await shoot(page, 'struk-scanned');
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('1 barang');
+});
+
+test('goods that come in a pack are counted by the pack', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.sell');
+  await fill(page, 'sales.sell.search', 'tempered glass a14');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .filter({ hasText: /Tempered glass 9D.*A14/ })
+    .first()
+    .click();
+  await tap(page, 'sales.sell.cart.pay');
+  const line = (part: string) =>
+    page.getByTestId(new RegExp(`^sales\\.sell\\.checkout\\.line\\..+\\.${part}$`)).first();
+  await line('unit').getByText('Pak isi 10', { exact: true }).click();
+  await expect(line('pieces')).toHaveText('1 Pak = 10 pcs');
+  await line('increase').click();
+  await expect(line('pieces')).toHaveText('2 Pak = 20 pcs');
+  await line('unit').scrollIntoViewIfNeeded();
+  await shoot(page, 'by-the-pack');
+  await line('unit').getByText('Pcs', { exact: true }).click();
+  await expect(line('input')).toHaveValue('20');
 });

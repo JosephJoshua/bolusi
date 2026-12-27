@@ -24,7 +24,7 @@ export function useFreeHandover(ticketId: string): FreeHandover {
   const [reason, setReason] = useState('');
   const requests = useRepairQuery(
     async (rt) =>
-      (await readApprovals(rt, ticketId)).filter(
+      (await readApprovals(rt, Date.now(), ticketId)).filter(
         (row) => row.kind === REPAIR_APPROVAL_KIND.freeHandover,
       ),
     `freeHandover:${ticketId}`,

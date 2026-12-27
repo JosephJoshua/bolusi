@@ -10,8 +10,9 @@
     "cashMoved": "Cash in/out",
     "cashCounted": "Cash counted",
     "cashAdjusted": "Cash difference settled",
+    "drawerOpened": "Drawer opening cash recorded",
     "cashMoveVoided": "Cash record cancelled",
-    "categoriesChanged": "Kas categories changed",
+    "categoriesChanged": "Cash categories changed",
     "supplierPaid": "Supplier payment",
     "supplierRefunded": "Money from supplier received",
     "supplierPaymentVoided": "Supplier payment cancelled",
@@ -35,15 +36,17 @@
     "depositKasbonRecorded": "Missing deposit made a kasbon",
     "bookRecorded": "Bookkeeping entry recorded",
     "bookVoided": "Bookkeeping entry cancelled",
+    "loanDueSet": "Loan instalment set",
     "feeRateSet": "Bank fee set",
     "centralFeeRateSet": "Shared bank fee set",
     "bankFeeRecorded": "Bank fee recorded",
     "bankCashTaken": "Money from account into drawer",
+    "ownerMoneyMoved": "Owner’s money through an account",
     "bankMoved": "Moved between accounts",
     "bankCharged": "Bank fee",
-    "bankMoveVoided": "Account move cancelled",
-    "recurringCostSaved": "Monthly cost set",
-    "recurringCostSettled": "Monthly cost done",
+    "bankMoveVoided": "Account record cancelled",
+    "recurringCostSaved": "Regular cost set",
+    "recurringCostSettled": "Regular cost done",
     "chargeExchanged": "Bill reduced (exchange)",
     "cardSettled": "Card machine settled",
     "cardSettlementCorrected": "Card settlement corrected",
@@ -55,6 +58,7 @@
     "notChargeable": "Can’t bill this. The repair isn’t finished or the phone was released.",
     "chargeMismatch": "This was changed on another device, so the bill wasn’t recorded.",
     "aboveCharged": "The reduction is more than the bill.",
+    "goodsNotBack": "These goods were not returned or cancelled.",
     "notReducible": "This bill can only come down by cancelling it.",
     "aboveOwed": "The down payment is more than what is still owed.",
     "accountNotUsable": "This payment method isn’t available in this store.",
@@ -64,7 +68,7 @@
     "alreadyVoided": "This payment is already cancelled.",
     "replacementNotFound": "Its replacement payment wasn’t found.",
     "refundAboveCredit": "That’s more than the customer overpaid. Ask an owner.",
-    "refundAwaitsOwner": "A payment on this repair must be checked by an owner first. Ask an owner.",
+    "refundAwaitsOwner": "An owner has to check this payment first. Ask an owner.",
     "notCharged": "The bill isn’t recorded yet. Ask an owner to give the money back.",
     "refundAbovePaid": "That’s more than the customer paid.",
     "paymentRefunded": "That money was already given back to the customer, so the payment can’t be cancelled.",
@@ -75,6 +79,7 @@
     "countSettled": "This cash count is already settled.",
     "countSuperseded": "There is a newer cash count. Settle the latest difference.",
     "differenceChanged": "The difference has changed. Check it again before settling.",
+    "openingNotFirst": "This drawer was counted before or money already moved in it, so this is not opening cash. The count is kept.",
     "overLimit": "Over your limit. Ask a store owner.",
     "moveAboveDrawer": "Not enough cash in the drawer.",
     "cashMoveNotFound": "This cash record isn’t in this store.",
@@ -89,7 +94,7 @@
     "incomeNotAllowed": "You may not record other money in.",
     "cashOutNeedsApproval": "Taking out more than this drawer’s daily limit needs the store owner’s approval.",
     "payoutNotFound": "This money is recorded only as its pay record says.",
-    "wrongBook": "A payment from a bank account or the owner’s own money goes in the owners’ book, not the store’s Kas.",
+    "wrongBook": "A payment from a bank account or the owner’s own money goes in the owners’ book, not the store’s Cash.",
     "receiptRequired": "A store cost needs a photo of its receipt.",
     "accountMoneyNotAllowed": "You may not record money through QRIS, EDC or a bank.",
     "providerConfirmed": "Payments a provider confirmed are recorded only by the server.",
@@ -115,8 +120,8 @@
     "aboveDeposit": "More than this customer has left on deposit.",
     "depositSpent": "This deposit has already been used, so it cannot be cancelled.",
     "depositOpenedTwice": "A deposit from before Bolusi is already recorded for this customer.",
-    "recurringNotFound": "This monthly cost was not found.",
-    "recurringEntryMismatch": "The store cost does not match this monthly cost.",
+    "recurringNotFound": "This regular cost was not found.",
+    "recurringEntryMismatch": "The store cost does not match this regular cost.",
     "recurringSkipOwners": "Only an owner can skip a month.",
     "recurringSettled": "This month is already recorded or skipped.",
     "recurringNotDue": "This month is not due yet, or the cost was stopped.",
@@ -130,24 +135,33 @@
     "nextSettlementChecked": "The settlement after this one is already matched, so this one cannot be cancelled.",
     "feeStart": "Choose a date in the last 31 days.",
     "onlyByServer": "Only the server can record this.",
-    "outsideJobNotFound": "The outside repair being paid was not found. Open the ticket again."
+    "outsideJobNotFound": "The outside repair being paid was not found. Open the ticket again.",
+    "lateDay": "Pick a date in the last 3 months.",
+    "lateDrawer": "Drawer cash is recorded on the day it moves.",
+    "monthClosed": "That month is closed in Reports, or was before Bolusi. Pick another date, or open the month again.",
+    "beforeLoan": "A payment can’t be dated before the loan.",
+    "costMonths": "The first month is too far from the day it was paid.",
+    "taxPaid": "This month’s PPh is already recorded as paid. Cancel it first at the store that recorded it.",
+    "taxMonthAhead": "This month has not come yet. Check the device’s date."
   },
   "method": {
     "cash": "Cash",
     "cashIn": "Cash · {drawer}",
     "ownerFunds": "Owner’s own money",
     "beforeBolusi": "Owed before Bolusi",
+    "handedToOwner": "Cash handed to the owner",
     "fromSalary": "Taken off pay",
     "writtenOff": "Written off by the owner",
     "customerDeposits": "Deposit",
     "otherAccount": "Another account",
-    "customerDepositsLeft": "Deposit ({amount})",
     "exchangedSale": "Exchanged goods"
   },
   "pay": {
     "depositLeft": "Deposit balance: {amount}",
     "amount": "Amount",
+    "unclear": "The amount is not clear. Write it in full, for example 50.000.",
     "tendered": "Cash received",
+    "exact": "Exact cash",
     "change": "Change",
     "approvalCode": "Approval code",
     "reference": "Reference no. (optional)",
@@ -163,7 +177,7 @@
       "method": "This method is no longer available. Pick another.",
       "tendered": "Cash received is less than the amount."
     },
-    "method": "Payment method",
+    "method": "Paid with",
     "currency": "Rp",
     "changeBig": "Large change. Check the cash received.",
     "changeCheck": {
@@ -185,7 +199,7 @@
     "move": "Cash out/in",
     "waitingOwner": "Waiting for an owner",
     "inToday": "In today",
-    "nothingIn": "No money in yet today.",
+    "nothingIn": "No customer payments yet today.",
     "refunded": "Given back to customers",
     "total": "Total",
     "movesToday": "Drawer moves today",
@@ -193,14 +207,18 @@
     "since": "Since {date}",
     "owedBack": "Overpaid",
     "owedBackHint": "This money needs to go back to the customer.",
+    "maybeTwice": "Check first. One payment may be recorded twice. Do not give the money back before an owner has checked.",
+    "checkFirst": "An owner has to check this payment first.",
     "exact": "Exact",
     "short": "Short {amount}",
     "over": "Over {amount}",
+    "openingTitle": "Drawer opening cash",
+    "opening": "Opening cash {amount}",
     "difference": "Cash difference",
     "adjusted": "Cash difference settled",
     "receive": "Take payment",
     "settle": "Settle",
-    "nothingOwed": "Every customer has paid.",
+    "nothingOwed": "No unpaid bills.",
     "supplierPaid": "Supplier payment",
     "supplierRefunded": "Money from supplier",
     "kasbonGranted": "Kasbon",
@@ -209,7 +227,8 @@
     "moveHint": "Costs, deposits, drawer moves",
     "gudangPaid": "Payment to Gudang",
     "depositLoss": "Missing deposit",
-    "depositOpened": "Deposit from before Bolusi"
+    "depositOpened": "Deposit from before Bolusi",
+    "nothingInDrawer": "No customer payments into this drawer yet today."
   },
   "moveKind": {
     "withdrawal": "To the owner",
@@ -221,6 +240,8 @@
     "transferIn": "In from drawer",
     "income": "Other money in",
     "fromBank": "Move from account",
+    "ownerOut": "Taken by the owner",
+    "ownerIn": "Owner’s money in",
     "bankCharge": "Bank fee"
   },
   "count": {
@@ -237,12 +258,13 @@
     "cartsLeft": "{count} carts are still open at Jual on this device. Finish or delete them before closing the drawer.",
     "openSell": "Open Jual",
     "save": "Save count",
-    "hint": "Count the drawer, then enter the amount.",
     "reason": "Reason",
     "reasonHint": "Enter the reason first.",
     "keptAt": "Counted {time} · cannot be changed",
     "keptAtOpen": "Counted {time}",
-    "recountOrReason": "Count again, or write the reason."
+    "recountOrReason": "Count again, or write the reason.",
+    "overtaken": "This drawer was just counted. Count again; your reason is kept.",
+    "overtakenBy": "{name} just counted this drawer. Count again; your reason is kept."
   },
   "move": {
     "fromAccount": "From account",
@@ -255,6 +277,7 @@
     "note": "Note (optional)",
     "drawerUntouched": "The cash in the drawer does not change.",
     "paidFrom": "Paid from",
+    "takenFrom": "Taken from",
     "receivedIn": "Received in",
     "kind": "Type",
     "account": "Into account",
@@ -269,7 +292,6 @@
     "hintTo": "Pick the drawer to move the cash to.",
     "category": "Category",
     "hintCategory": "Choose a category.",
-    "inDrawer": "Drawer: {drawer}",
     "ask": "Ask for approval",
     "askHint": "Cash out today {total}, above the limit of {amount}. An owner must approve it.",
     "askBlocked": "Cash out today {total}, above the limit of {amount}. Ask a store owner to record it.",
@@ -277,12 +299,15 @@
     "receiptHint": "If there is no receipt, photograph what was bought.",
     "hintReceipt": "Take a photo of the receipt.",
     "saved": "{kind} {amount} recorded.",
+    "savedOutOf": "{kind} {amount} from {account} saved.",
+    "savedInto": "{kind} {amount} into {account} saved.",
     "receiptTake": "Take photo",
     "receiptRetake": "Retake",
     "photoUnavailable": "Not on this device yet",
     "photoMismatch": "Photo damaged",
     "receiptHintOutside": "Photograph their receipt. Without one, photograph the repaired phone.",
-    "receiptHintScan": "Photograph the receipt to fill the amount, note and category. Without one, photograph what was bought."
+    "receiptHintScan": "Photograph the receipt to fill the amount, note and category. Without one, photograph what was bought.",
+    "hintAccount": "Choose the account it goes to."
   },
   "settle": {
     "note": "Note: {note}",
@@ -290,6 +315,9 @@
     "countedBy": "Counted by {name}, {time}",
     "reason": "Reason",
     "save": "Settle difference",
+    "changed": "This difference changed because a record came in late.",
+    "saveOpening": "Save as opening cash",
+    "openingHint": "This cash was in the drawer before the store started on Bolusi, so it is not counted as profit.",
     "hint": "Enter the reason first.",
     "closed": "This difference is already settled, or there is a newer count."
   },
@@ -300,8 +328,12 @@
     "saveDeposit": "Use the deposit {amount}",
     "saveEmpty": "Take payment",
     "hint": "Enter what was paid, up to what is left.",
+    "tendered": "The cash is short. For a part payment, change the amount.",
+    "reference": "Enter the approval code from the EDC slip.",
     "waitQr": "Wait for the customer to pay the QR.",
-    "several": "{count} bills: {labels}"
+    "several": "{count} bills: {labels}",
+    "changed": "The bill changed. Unpaid now: {amount}. Check the amount again.",
+    "settled": "This bill is already paid."
   },
   "discard": {
     "title": "Leave without saving?",
@@ -310,7 +342,7 @@
     "keep": "Stay here"
   },
   "history": {
-    "cashRecord": "Kas record",
+    "cashRecord": "Cash record",
     "openHint": "Money records by day",
     "open": "History",
     "title": "Cash history",
@@ -320,6 +352,7 @@
     "none": "Nothing recorded yet today.",
     "noneDay": "Nothing was recorded that day.",
     "voided": "Cancelled: {reason}",
+    "voidedBy": "Cancelled by {name}: {reason}",
     "fromAi": "Filled in by Tanya AI",
     "handoverRefund": "Money given back at pickup",
     "more": "Load more",
@@ -344,7 +377,7 @@
     },
     "searchHint": "Search ticket number, note or name",
     "searchShort": "Search records",
-    "noMatches": "No matching records.",
+    "noMatches": "No matching records on this date.",
     "sort": {
       "newest": "Newest",
       "oldest": "Oldest",
@@ -352,8 +385,9 @@
     },
     "openDocument": "Open {label}",
     "bill": "Bill",
-    "openBill": "Open",
-    "voidCardLabel": "Cancel the {amount} settlement at {time}"
+    "party": "Linked to",
+    "voidCardLabel": "Cancel the {amount} settlement at {time}",
+    "fromStatement": "From the bank file"
   },
   "void": {
     "title": "Payment cancellation",
@@ -361,6 +395,8 @@
     "hint": "Enter the reason first.",
     "explain": "The record stays, marked as cancelled. The customer’s balance goes back up by this amount.",
     "reason": "Reason",
+    "matched": "This payment already matched the statement, so the money did come in. Cancel it only if it was recorded wrongly.",
+    "matchedSettlement": "The card settlement for this payment is already marked as matched. Cancelling puts that settlement {amount} off. Cancel it only if it was recorded wrongly.",
     "limit": "Your cancel limit is {amount} per repair.",
     "waiting": "Waiting for approval",
     "rejected": "{name} turned down cancelling the {amount} payment.",
@@ -371,10 +407,11 @@
     "chargeToo": "The bank fee of {amount} is cancelled too.",
     "chargeExplain": "The record stays, marked as cancelled. The money moved does not change.",
     "cashExplain": "The record stays, marked cancelled. The drawer is counted as if it was never recorded, including later counts.",
-    "withEarlier": "With earlier reductions on this servisan, the total is {amount}.",
+    "withEarlier": "With earlier reductions on this repair, the total is {amount}.",
     "cardTitle": "Cancel the settlement",
     "cardSave": "Cancel settlement",
-    "cardExplain": "The record stays, marked cancelled. Its payments move to the next settlement."
+    "cardExplain": "The record stays, marked cancelled. Its payments move to the next settlement.",
+    "depositExplain": "The record stays, marked as cancelled. The customer’s deposit goes down by this amount."
   },
   "ask": {
     "needsApproval": "Needs the store owner’s approval.",
@@ -400,8 +437,8 @@
     "name": "Name",
     "namePlaceholder": "E.g. QRIS BCA",
     "nameRequired": "Enter a name.",
+    "nameTaken": "Another method already has this name.",
     "allStores": "Head office method",
-    "allStoresCaption": "Usable at every store or the stores you pick.",
     "active": "In use",
     "activeCaption": "When off, the counter can no longer pick it. Past records stay.",
     "save": "Save",
@@ -410,7 +447,24 @@
     "someStores": "Pick stores",
     "storeCount": "{count} stores",
     "storeRequired": "Pick at least one store.",
-    "thisStore": "This store"
+    "thisStore": "This store",
+    "xendit": "Xendit QR",
+    "addAccountTitle": "Add account",
+    "exampleEdc": "E.g. EDC Mandiri",
+    "exampleTransfer": "E.g. Transfer BCA",
+    "connectAndSave": "Connect and save"
+  },
+  "bank": {
+    "title": "Bank account",
+    "hint": "Written on bills, invoices and quotes, so customers know where to transfer.",
+    "bank": "Bank",
+    "bankPlaceholder": "Example: BCA",
+    "bankRequired": "Enter the bank’s name.",
+    "number": "Account number",
+    "numberInvalid": "Enter 6 to 20 digits.",
+    "holder": "Account holder",
+    "holderRequired": "Enter the account holder’s name.",
+    "line": "{bank} {number} ({holder})"
   },
   "fee": {
     "title": "Bank fee",
@@ -425,9 +479,9 @@
     "from": "Counts from",
     "explained": "{percent}% of every payment. Example: {fee} is kept of {amount}.",
     "explainedAbove": "No fee up to {free}. Above it {percent}%. Example: {fee} is kept of {amount}.",
-    "xendit": "Payments through Xendit are recorded with Xendit’s own fee, not this percentage.",
-    "summary": "Fee {percent}%",
-    "summaryNone": "No fee",
+    "xendit": "The fee is recorded from what Xendit reports.",
+    "summary": "Bank fee {percent}%",
+    "summaryNone": "No bank fee",
     "unset": "Bank fee not set"
   },
   "qris": {
@@ -452,10 +506,10 @@
     "useQr": "Use QR",
     "close": "Close",
     "received": "QRIS {amount} received.",
-    "section": "Xendit",
-    "connectHint": "Connect it so the counter can show a QR for the exact amount. Payments record themselves.",
-    "secretKey": "Xendit secret key",
-    "connect": "Connect",
+    "section": "Xendit (optional)",
+    "offer": "Connect Xendit",
+    "connectHint": "The QR carries the exact amount and payments record themselves. The store pays Xendit about Rp 4,440 per payment, on top of the QRIS fee.",
+    "secretKey": "Secret key",
     "connected": "Connected",
     "testConnected": "Connected, test mode",
     "disconnect": "Disconnect",
@@ -479,14 +533,20 @@
     },
     "showKey": "Show key",
     "hideKey": "Hide key",
-    "unresolved": "The {amount} QR is not paid yet. Cancel it first to take another method.",
+    "unresolved": "The {amount} QR is not paid yet.",
     "cancelQr": "Cancel QR",
     "cancelling": "Cancelling the QR…",
     "cancelled": "QR cancelled",
     "cancelledMessage": "If the customer still pays this QR, the money is recorded as an overpayment to give back.",
     "cancelFailed": "The QR could not be cancelled: no connection.",
     "letGo": "Let it go on this device",
-    "blockedHint": "Cancel the unpaid QR first."
+    "blockedHint": "Cancel the unpaid QR first.",
+    "connectTurns": "Once connected, {name} is only for Xendit’s QR. For the store’s own QR, add another QRIS method.",
+    "keyIncomplete": "The secret key is not complete. Copy all of it from Xendit.",
+    "afterIntake": "A down payment through {name} can be paid once the repair is saved.",
+    "notForDeposit": "{name} cannot be used for a deposit.",
+    "notForFix": "{name} cannot be used to correct a down payment.",
+    "waiting": "Waiting for payment"
   },
   "refund": {
     "limit": "Your refund limit is {amount}.",
@@ -552,9 +612,12 @@
     "someRoles": "Some roles",
     "roleRequired": "Pick at least one role.",
     "activeCaption": "When switched off, the drawer can’t be picked. Past records stay.",
-    "cashOutLimit": "Limit without approval",
+    "cashOutLimit": "Daily limit without approval",
     "cashOutLimitHint": "Applies to payouts to the owner and store costs.",
-    "limitRequired": "Enter the cash-out limit."
+    "limitRequired": "Enter the cash-out limit.",
+    "nameTaken": "There is already a drawer with this name.",
+    "holdsCash": "This drawer still holds {amount}. Move the money out first.",
+    "holdsCashBlind": "This drawer still holds money. Move the money out first."
   },
   "category": {
     "other": "Other",
@@ -566,10 +629,13 @@
     "upkeep": "Shop upkeep",
     "fees": "Dues & local fees",
     "scrap": "Scrap sold",
-    "cashback": "Cashback & bonuses"
+    "cashback": "Cashback & bonuses",
+    "rent": "Store rent",
+    "bank": "Bank admin fee",
+    "interest": "Bank interest"
   },
   "categories": {
-    "title": "Kas categories",
+    "title": "Cash categories",
     "summary": "Categories of store costs and other money in",
     "expense": "Store costs",
     "income": "Other money in",
@@ -583,10 +649,10 @@
     "activeCaption": "When switched off, the category can’t be picked. Past records keep its name."
   },
   "cashOut": {
-    "approvedTitle": "Ready to record",
+    "approvedTitle": "Approved, not recorded yet",
     "waitingTitle": "Waiting for approval",
     "approvedBy": "Approved by {name}",
-    "record": "Record",
+    "record": "Record cash out",
     "recordTitle": "Record a cash-out of {amount}?",
     "recordBody": "Record it once the cash is out of the drawer.",
     "rejected": "{name} turned down a cash-out of {amount}.",
@@ -594,13 +660,15 @@
     "recordReceiptBody": "Take the cash from the drawer.",
     "recordReceipt": "Photograph receipt",
     "asked": "Request sent to the owner.",
-    "fromNamed": "Drawer: {drawer}",
+    "fromNamed": "From {drawer}",
     "fromCash": "From the cash drawer",
     "fromMain": "From the main drawer",
     "toAccount": "Into {account}",
     "category": "Category: {category}",
     "dayOut": "Already out today: {amount}",
-    "dayOutNone": "Nothing out yet today."
+    "dayOutNone": "Nothing out yet today.",
+    "drawerNow": "In the drawer now: {amount}",
+    "aboveDrawer": "The drawer holds only {amount}, not enough for this request."
   },
   "positions": {
     "title": "Money position",
@@ -620,7 +688,23 @@
     "deposits": "Customer deposits",
     "depositsHeld": "{count} customers",
     "depositsHint": "Already inside the money in the drawers and accounts.",
-    "depositUses": "Deposits used"
+    "depositUses": "Deposits used",
+    "openHintBlind": "QRIS, EDC and transfer",
+    "banks": "Account balances by Bolusi",
+    "banksHint": "Includes QRIS not paid out yet. Check it with the bank file."
+  },
+  "handover": {
+    "received": "I got it",
+    "notYet": "Not yet",
+    "doneReceived": "{amount} received.",
+    "doneNotYet": "{amount} not received yet.",
+    "kasbonHint": "{name} owes the store {amount}.",
+    "lossHint": "{amount} is recorded as a store loss.",
+    "ask": "Did you receive this money?",
+    "on": "Handed over",
+    "flagged": "Marked as not received",
+    "settle": "Money is lost",
+    "about": "Note"
   },
   "checks": {
     "title": "Check statement",
@@ -666,21 +750,33 @@
       "open": "Not settled yet",
       "since": "since {date}",
       "recordedBy": "Recorded by {name}",
-      "inBolusi": "In Bolusi",
-      "agrees": "Same as Bolusi",
-      "over": "{amount} more than Bolusi",
-      "under": "{amount} less than Bolusi",
+      "inBolusi": "Recorded",
+      "agrees": "Same as recorded",
+      "over": "{amount} more than recorded",
+      "under": "{amount} less than recorded",
       "view": "See payments",
       "confirmTitle": "Mark as found though {amount} apart?",
-      "confirmMessage": "The slip says {slip}, Bolusi says {book}.",
+      "confirmMessage": "The slip says {slip}, {book} is recorded.",
       "keep": "Check again",
       "refund": "Money given back",
       "ask": "Flag the payment that is not on the slip.",
       "confirm": "Mark matched anyway",
       "missing": "Not on the slip",
       "doneMissing": "{title} marked as not on the slip.",
-      "none": "Bolusi has no card payment for this settlement."
-    }
+      "none": "No card payment is recorded for this settlement."
+    },
+    "qris": {
+      "arrives": "About {amount} arrives after the bank’s fee",
+      "named": "{name} {date}",
+      "ask": "Only this store’s payments. Flag the payment that is not on the statement.",
+      "empty": "No payment left to check here.",
+      "view": "See",
+      "fee": "Estimated bank fee",
+      "net": "Should arrive"
+    },
+    "voidLabel": "Cancel payment {title} {amount}",
+    "open": "Open",
+    "voided": "Payment cancelled."
   },
   "statement": {
     "action": "Match with a file",
@@ -692,7 +788,7 @@
     "pickOther": "Choose another file",
     "close": "Close",
     "accountFirst": "Choose the account first.",
-    "noAccount": "This store has no bank account yet.",
+    "noAccount": "Add the bank account that transfers and QRIS are paid into.",
     "found": "{found} of {total} transactions match",
     "noneFound": "Nothing else matches",
     "allFound": "All {total} transactions match",
@@ -707,6 +803,11 @@
     "saved": "{count} transactions marked matched.",
     "problem": {
       "notRead": "This file cannot be read. Download the statement as CSV or Excel, not PDF.",
+      "pdf": "A PDF file cannot be used. Download the statement as CSV or Excel.",
+      "empty": "This file is empty. Download the statement from internet banking again.",
+      "locked": "This Excel file has a password. Save it again without one, then pick it again.",
+      "dateNotRead": "The date in row {row} cannot be read. Download the statement again with dates as day, month, year.",
+      "amountNotRead": "The amount in row {row} cannot be read. Download the statement again without changing it.",
       "noHeader": "No date and amount columns were found in this file. Choose an account statement.",
       "noLines": "There are no transactions in this file.",
       "noSides": "This file does not say which money came in and which went out. Download the full statement with CR and DB.",
@@ -714,7 +815,10 @@
       "offline": "Other stores use this account too, so this needs internet. Connect, then pick the file again.",
       "denied": "Other stores use this account too. Only someone who may match payments at all of them can use this file.",
       "unavailable": "The other stores’ data cannot be read right now. Try again later.",
-      "behind": "The other stores have not sent their data for the days in this file. Try again once they are online."
+      "behind": "The other stores have not sent their data for the days in this file. Try again once they are online.",
+      "offlineHere": "Internet is needed to be sure that every device of this store has sent its data. Connect, then pick the file again.",
+      "unavailableHere": "The data of this store’s other devices cannot be confirmed right now. Try again later.",
+      "behindHere": "The data of {device} for the days in this file has not been sent. Connect it and pick the file again, or block it in Devices if it is no longer used."
     },
     "stepDownload": "Download the statement from internet banking (Excel or CSV).",
     "stepPick": "Choose that file here.",
@@ -727,11 +831,60 @@
     "shared": "Other stores use this account too. Internet is needed to get their data.",
     "sharedResult": "This result is for this store only. For another store, open that store, then pick the same file.",
     "savedShared": "{count} transactions marked as matched. For another store, open that store, then pick the same file.",
-    "behind": "{store}’s data only reaches {day}."
+    "behind": "Matched up to {to} because {store} was last connected {day}. Connect that store, then pick the file again.",
+    "behindHere": "Matched up to {to} because {device} was last connected {day}. Connect it and pick the file again, or block it in Devices if it is no longer used.",
+    "unnamedDevice": "an unnamed device",
+    "leftOut": "{count} QRIS payments are not matched yet.",
+    "pickQris": "Choose QRIS",
+    "noAccountAsk": "This store has no bank account yet. Ask the owner to add it in Payment methods.",
+    "addAccount": "Add account",
+    "balance": {
+      "title": "Account balance",
+      "asOf": "As of {date}",
+      "bank": "Balance at the bank",
+      "bolusi": "Balance in Bolusi",
+      "waiting": "QRIS not paid out yet",
+      "agrees": "The balance matches the bank.",
+      "more": "The bank has {amount} more.",
+      "less": "The bank has {amount} less.",
+      "noStart": "This account’s starting balance isn’t recorded, so it can’t be compared yet.",
+      "noFigure": "This file has no balance. Compare with your bank app.",
+      "start": "Record starting balance {amount}",
+      "startHint": "Worked out from this file.",
+      "started": "Starting balance {amount} recorded.",
+      "unexplained": "Everything in the file is recorded. Check Cash for records the bank doesn’t have.",
+      "expected": "Should be at the bank"
+    },
+    "unknown": {
+      "title": "Not recorded in Bolusi",
+      "hint": "Record these so the balance and reports are right.",
+      "note": "Record",
+      "noteLabel": "Record {text}, {amount}",
+      "payout": "Money from the card machine or QRIS. Record it in Kas, Move from an account.",
+      "counted": "This bank fee is already counted automatically.",
+      "maybe": "May already be recorded on {day}. Check in Kas first.",
+      "closed": "This month is closed. Reopen it in Reports to record this."
+    },
+    "line": {
+      "title": "Record a bank transaction",
+      "kind": "What was it for?",
+      "saved": "{kind} {amount} recorded.",
+      "noText": "No description",
+      "out": "Money out",
+      "in": "Money in",
+      "kindFirst": "Choose what it was for.",
+      "elsewhere": "Recorded elsewhere:",
+      "supplier": "Supplier payments: Purchasing",
+      "pay": "Pay and advances: Team",
+      "loan": "Loans and loan payments: Cash, Equipment and loans",
+      "drawer": "Cash taken out for a drawer: Cash, Move from account",
+      "customer": "Customer payments: their repair or sale",
+      "deposit": "Cash paid in from a drawer: Cash, Bank deposit"
+    }
   },
   "receiptScan": {
     "reading": "Reading the receipt…",
-    "later": "The receipt is read once the device is online.",
+    "later": "The photo has not finished sending, so the receipt is not read yet.",
     "budget": "This month’s AI limit is used up. Fill it in yourself.",
     "unavailable": "The receipt cannot be read now. Fill it in yourself.",
     "empty": "The receipt could not be read. Fill it in yourself.",
@@ -757,14 +910,16 @@
     "stock": "Stock difference",
     "cash": "Cash difference",
     "depreciation": "Equipment depreciation",
-    "interest": "Loan interest"
+    "interest": "Loan interest",
+    "tax": "Final income tax (PPh)"
   },
   "book": {
     "kind": {
       "equipmentBought": "Equipment bought",
       "loanReceived": "Loan received",
       "loanPaid": "Loan payment",
-      "openingBalance": "Starting bank balance"
+      "openingBalance": "Starting bank balance",
+      "taxPaid": "Final income tax (PPh) paid"
     },
     "title": "Equipment and loans",
     "summary": "Equipment value, loans left, starting bank balances",
@@ -798,7 +953,8 @@
       "equipment": "Add equipment",
       "loan": "Add loan",
       "payment": "Pay {name}",
-      "bank": "Starting bank balance"
+      "bank": "Starting bank balance",
+      "tax": "PPh final for {month}"
     },
     "problem": {
       "name": "Enter a name.",
@@ -807,6 +963,7 @@
       "amount": "Enter an amount.",
       "months": "Enter 1 to {max} months.",
       "source": "Choose where it came from.",
+      "into": "Choose where the money went.",
       "reason": "Enter a reason."
     },
     "amount": {
@@ -816,7 +973,8 @@
       "loan": "Loan amount",
       "principal": "Principal",
       "interest": "Interest",
-      "bank": "Balance in the account"
+      "bank": "Balance before using Bolusi",
+      "tax": "Amount paid"
     },
     "name": {
       "equipment": "Equipment name",
@@ -831,7 +989,7 @@
     "voided": "Entry cancelled.",
     "pay": "Pay the loan",
     "voidReason": "Reason",
-    "voidExplain": "It disappears from the balance sheet and the reports, and cannot be brought back.",
+    "voidExplain": "It disappears from the reports, and cannot be brought back.",
     "payments": "Payments",
     "noPayments": "No payments yet.",
     "fact": {
@@ -840,7 +998,9 @@
       "monthsValue": "{months} months",
       "worn": "Depreciated so far",
       "loan": "Loan amount",
-      "date": "Date"
+      "date": "Date",
+      "borrowed": "Borrowed on",
+      "owed": "Still owed"
     },
     "noBank": "No bank account yet. Add one in Payment methods.",
     "asOf": "As of {date}",
@@ -851,34 +1011,69 @@
       "equipment": "Save equipment",
       "loan": "Save loan",
       "payment": "Record payment",
-      "bank": "Save starting balance"
+      "bank": "Save starting balance",
+      "tax": "Record payment"
     },
     "saved": {
       "equipment": "Equipment saved.",
       "loan": "Loan saved.",
       "payment": "Payment recorded.",
-      "bank": "Starting balance saved."
+      "bank": "Starting balance saved.",
+      "tax": "PPh payment recorded."
     },
     "voidKind": {
       "equipment": "Cancel equipment",
       "loan": "Cancel loan",
       "payment": "Cancel payment",
-      "bank": "Cancel starting balance"
+      "bank": "Cancel starting balance",
+      "tax": "Cancel PPh payment"
+    },
+    "allBanks": "Every bank account already has an opening balance.",
+    "due": {
+      "set": "Set monthly instalment",
+      "change": "Change monthly instalment",
+      "title": "Instalment for {name}",
+      "explain": "Counted in the cash forecast every month until it is paid off.",
+      "amount": "Instalment per month, with interest",
+      "amountOptional": "Instalment per month, with interest (may be empty)",
+      "day": "Paid every month on day",
+      "dayExample": "Example: 5",
+      "save": "Save instalment",
+      "saved": "Monthly instalment saved.",
+      "remove": "Remove monthly instalment",
+      "removed": "Monthly instalment removed.",
+      "fact": "Monthly instalment",
+      "nextFact": "Due",
+      "lateFact": "Late since",
+      "next": "Instalment {amount} due {date}",
+      "late": "Instalment {amount} overdue since {date}"
+    },
+    "tax": {
+      "title": "PPh final payments",
+      "pay": "Mark as paid",
+      "cancel": "Cancel",
+      "voidExplain": "PPh final for {month}, {amount}, will show as not paid.",
+      "due": "Due {date}",
+      "late": "Was due {date}",
+      "paid": "Paid {date}",
+      "counted": "Bolusi counted {amount}",
+      "recordedAt": "Recorded at {store}",
+      "more": "{count, plural, one {Show # more month} other {Show # more months}}"
     }
   },
   "recurring": {
-    "title": "Monthly costs",
-    "summary": "Rent, electricity and other monthly costs",
-    "intro": "Each month these show in Perlu dicek until recorded.",
-    "add": "Add a monthly cost",
-    "new": "New monthly cost",
-    "empty": "No monthly costs yet.",
+    "title": "Regular costs",
+    "summary": "Rent, electricity and other regular costs",
+    "intro": "These show in To check when due, until recorded.",
+    "add": "Add a regular cost",
+    "new": "New regular cost",
+    "empty": "No regular costs yet.",
     "name": "Name",
     "namePlaceholder": "For example: Rent, Electricity",
     "category": "Category",
     "amount": "Usual amount",
     "amountHint": "You can still change it when recording.",
-    "dueDay": "Day due each month",
+    "dueDay": "Day due",
     "fewer": "Earlier day",
     "more": "Later day",
     "dueDayHint": "Day 1 to 28.",
@@ -898,26 +1093,15 @@
     "line": "{amount} · on day {day}",
     "dueOn": "Due {date}",
     "dueLabel": "Due",
-    "recordHint": "Press Record, then take a photo of the receipt or proof of payment.",
     "reason": "{name} {month}",
     "record": "Record",
-    "skip": "Skip this month",
+    "skip": "Skip this time",
     "skipTitle": "Skip {name} for {month}?",
-    "skipMessage": "Use this if it was paid outside Bolusi. {name} {month} no longer shows in Perlu dicek.",
-    "month": {
-      "jan": "January {year}",
-      "feb": "February {year}",
-      "mar": "March {year}",
-      "apr": "April {year}",
-      "may": "May {year}",
-      "jun": "June {year}",
-      "jul": "July {year}",
-      "aug": "August {year}",
-      "sep": "September {year}",
-      "oct": "October {year}",
-      "nov": "November {year}",
-      "dec": "December {year}"
-    }
+    "skipMessage": "Use this if it was paid outside Bolusi. {name} {month} no longer shows in To check.",
+    "every": "Paid every",
+    "nextMonth": "Next month due",
+    "missingMonth": "Pick the next month it is due.",
+    "lineEvery": "{amount} · every {every}, next {date}"
   },
   "spend": {
     "empty": "After this, money is expected to be {amount} short {day}.",
@@ -933,7 +1117,9 @@
       "salary": "Already counted: pay of {amount} {day}.",
       "thr": "Already counted: THR of {amount} {day}.",
       "recurring": "Already counted: {name} of {amount} {day}.",
-      "outside": "Already counted: outside repair by {name}, {amount} {day}."
+      "loan": "Already counted: the {name} instalment of {amount} {day}.",
+      "outside": "Already counted: outside repair by {name}, {amount} {day}.",
+      "tax": "Already counted: final income tax (PPh) of {amount} {day}."
     },
     "most": "To stay safe, take out at most {amount}.",
     "orderMost": "To stay safe, order at most {amount}.",
@@ -946,15 +1132,15 @@
     "edit": "Change",
     "photo": "Photograph the receipt",
     "saved": "Saved",
-    "voided": "Cancelled in Kas",
+    "voided": "Cancelled in Cash",
     "asked": "Waiting for the owner’s approval",
-    "approved": "Approved. Record it in Kas when the money is taken.",
-    "open": "Open Kas",
+    "approved": "Approved. Record it in Cash when the money is taken.",
+    "open": "Open Cash",
     "photoFirst": "Photograph the receipt first, then save.",
     "cancelEdit": "Back",
     "corrected": "Replaced by the one below",
     "elsewhere": "Prepared for {store}. Save it on that store’s device.",
-    "earlier": "The earlier one, {amount}, is already in Kas. Cancel it in Kas first, then save this one.",
+    "earlier": "The earlier one, {amount}, is already in Cash. Cancel it in Cash first, then save this one.",
     "refused": "The owner did not approve this cost.",
     "returned": "This was not saved after all. Check it before saving again.",
     "unreadable": "It cannot be read on this device yet. Open this conversation again."
@@ -986,5 +1172,24 @@
     "beforeCount": "{count, plural, one {# card payment} other {# card payments}} not settled yet.",
     "doneAgrees": "Settlement saved. It matches Bolusi.",
     "slipOpen": "Open the photo"
+  },
+  "late": {
+    "day": "Date",
+    "recorded": "Recorded {date}",
+    "saved": "{kind} {amount} recorded for {date}."
+  },
+  "costMonths": {
+    "label": "For how long?",
+    "start": "From",
+    "range": "{first} to {last}",
+    "for": "For {months}",
+    "each": "{amount} a month, {months}",
+    "length": {
+      "m1": "1 month",
+      "m3": "3 months",
+      "m6": "6 months",
+      "m12": "1 year",
+      "m24": "2 years"
+    }
   }
 }

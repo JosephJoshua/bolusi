@@ -11,6 +11,8 @@
 export interface PokeScope {
   readonly tenantId: string;
   readonly storeId: string | null;
+  /** Only these devices of it are told: something not everyone in the scope may know moved. */
+  readonly deviceIds?: readonly string[] | undefined;
 }
 
 export type PokeListener = (scope: PokeScope) => void;
@@ -26,9 +28,9 @@ export interface PokeHub {
 }
 
 /** Stable key for de-duplicating scopes within one publish. `|` cannot occur in a UUID, so it
- *  separates the two ids unambiguously (a tenant-scoped poke has an empty store half). */
+ *  separates the ids unambiguously (a tenant-scoped poke has an empty store part). */
 function scopeKey(scope: PokeScope): string {
-  return `${scope.tenantId}|${scope.storeId ?? ''}`;
+  return `${scope.tenantId}|${scope.storeId ?? ''}|${scope.deviceIds?.join(',') ?? ''}`;
 }
 
 /** The v0 single-process hub. Subscribers are notified synchronously, once per distinct scope. */

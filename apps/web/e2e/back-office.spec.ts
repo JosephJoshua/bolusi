@@ -120,7 +120,7 @@ test('a browser that keeps no private storage says so instead of opening forever
   const tab = await bare.newPage();
   await tab.goto(appUrl);
   await expect(tab.getByTestId('boot.noStorage')).toBeVisible({ timeout: 30_000 });
-  await expect(tab.getByText('Browser ini tidak dapat menyimpan data Bolusi')).toBeVisible();
+  await expect(tab.getByText('Browser ini tidak bisa menyimpan data Bolusi')).toBeVisible();
   await shot(tab, '6-no-storage');
   await bare.close();
 });

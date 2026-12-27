@@ -28,7 +28,10 @@ type Read = (
 
 /** Who acts in the made-up store, and how a command reads it. */
 export interface DemoCommands {
-  readonly context: () => Pick<CommandContext, 'tenantId' | 'storeId' | 'deviceId' | 'userId'>;
+  readonly context: () => Pick<
+    CommandContext,
+    'tenantId' | 'storeId' | 'deviceId' | 'userId' | 'limitOf'
+  >;
   readonly holds: (userId: string, permission: string) => boolean;
   readonly read: Read;
   /** What whoever writes a record of this type must hold, as its module declares it. */

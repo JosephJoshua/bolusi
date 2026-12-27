@@ -6,6 +6,7 @@
 import { renderEscp, zPaperSettings, type PaperSettings } from '@bolusi/core';
 import {
   PrinterProblem,
+  saveAsDownload,
   type DecodedImage,
   type RepairPrinting,
   type SlipOutput,
@@ -103,13 +104,13 @@ async function sendToPrinter(printers: PrintersBridge, slip: SlipOutput): Promis
   return 'done';
 }
 
-async function sendToReceiptPrinter(
-  printers: PrintersBridge,
-  bytes: Uint8Array,
-  jobName: string,
-): Promise<void> {
-  const result = await printers.printReceipt(bytes, jobName);
-  if (!result.ok) throw new PrinterProblem(result.problem);
+/** The page as a PDF in the person's Unduhan, named after the job, to attach where they write. */
+async function savePdf(printers: PrintersBridge, slip: SlipOutput): Promise<'done'> {
+  const bytes = await printers.pagePdf(slip.html, slip.paper);
+  // Characters Windows refuses in a file's name.
+  const name = `${slip.jobName.replace(/[\\/:*?"<>|]/g, '-')}.pdf`;
+  await saveAsDownload({ name, mime: 'application/pdf', bytes });
+  return 'done';
 }
 
 /** The demo's printing, with the PC's store name, and its printers when the app has them. */
@@ -142,9 +143,8 @@ export function desktopPrinting(
       return parsed.success ? parsed.data : null;
     },
     writePaper: (paper) => printers.setPaper(paper),
-    // A PC prints; sharing a PDF is the phone's.
     output: (slip, how) =>
-      how === 'share' ? Promise.resolve('cancelled') : sendToPrinter(printers, slip),
+      how === 'share' ? savePdf(printers, slip) : sendToPrinter(printers, slip),
     printers: {
       list: async () =>
         (await printers.list()).map((printer) => ({
@@ -158,7 +158,8 @@ export function desktopPrinting(
     receipt: {
       width: async () => (await printers.settings()).receiptWidth,
       print: async (job) => {
-        await sendToReceiptPrinter(printers, job.bytes, job.jobName);
+        const result = await printers.printReceipt(job.bytes, job.jobName);
+        if (!result.ok) throw new PrinterProblem(result.problem);
         return 'done';
       },
       printers: {
@@ -167,7 +168,12 @@ export function desktopPrinting(
         setWidth: (width) => printers.setReceiptWidth(width),
         opensDrawer: async () => (await printers.settings()).opensDrawer,
         setOpensDrawer: (on) => printers.setOpensDrawer(on),
-        pulseDrawer: (bytes, jobName) => sendToReceiptPrinter(printers, bytes, jobName),
+        printsAlone: async () => (await printers.settings()).receiptPrintsAlone,
+        setPrintsAlone: (on) => printers.setReceiptPrintsAlone(on),
+        pulseDrawer: async (bytes, jobName) => {
+          const result = await printers.pulseDrawer(bytes, jobName);
+          if (!result.ok) throw new PrinterProblem(result.problem);
+        },
       },
     },
   };

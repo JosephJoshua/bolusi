@@ -45,10 +45,10 @@ test('a part put back damaged asks whose fault it was', async ({ page }) => {
   await page.locator('[data-testid^="repair.ticket.parts.putBack."]').first().click();
   await page.getByTestId('inventory.putBack.condition').getByText('Rusak', { exact: true }).click();
   await page.getByTestId('inventory.putBack.note.field').first().fill('Layar bergaris');
-  await expect(page.getByText('Pilih penyebab rusak terlebih dahulu.').first()).toBeVisible();
+  await expect(page.getByText('Pilih penyebab rusak dulu.').first()).toBeVisible();
   await shoot(page, '01-putback-cause-empty');
   await tap(page, 'inventory.putBack.cause.supplier');
-  await expect(page.getByText('Pilih penyebab rusak terlebih dahulu.')).toHaveCount(0);
+  await expect(page.getByText('Pilih penyebab rusak dulu.')).toHaveCount(0);
   await shoot(page, '02-putback-cause-supplier');
   await page.getByText('Kembalikan', { exact: true }).last().click();
   await expect(page.getByTestId('repair.ticket.parts')).toBeVisible();
@@ -62,12 +62,12 @@ test('moving stock to Rusak asks whose fault it was', async ({ page }) => {
   await tap(page, 'inventory.part.toRusak');
   await expect(page.getByTestId('inventory.rusakStep.cause')).toBeVisible();
   // The button waits, saying what is missing: first the cause, then the reason.
-  await expect(page.getByText('Pilih penyebab rusak terlebih dahulu.').first()).toBeVisible();
+  await expect(page.getByText('Pilih penyebab rusak dulu.').first()).toBeVisible();
   await shoot(page, '03-to-rusak-cause-empty');
   await tap(page, 'inventory.rusakStep.cause.store');
-  await expect(page.getByText('Tulis alasan terlebih dahulu.').first()).toBeVisible();
+  await expect(page.getByText('Tulis alasan dulu.').first()).toBeVisible();
   await page.getByTestId('inventory.rusakStep.note.field').first().fill('Jatuh saat dipasang');
-  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toHaveCount(0);
+  await expect(page.getByText('Tulis alasan dulu.')).toHaveCount(0);
   await shoot(page, '04-to-rusak-cause-store');
 });
 
@@ -84,6 +84,20 @@ test('a supplier’s warranty days, and a part’s own', async ({ page }) => {
   await days.scrollIntoViewIfNeeded();
   await days.fill('45');
   await shoot(page, '06-supplier-warranty-days');
+
+  // The part's own days show on its page in Stok, opened outside Belanja.
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.items');
+  await tap(page, 'items.sections.stock');
+  await page.getByTestId('inventory.list.search.field').first().fill('IC power');
+  // The rows move up as the search narrows, so the tap waits until only its row is left.
+  await expect(page.getByRole('button', { name: /Stok: / })).toHaveCount(1);
+  await page.getByText('IC power Redmi Note 12').first().click();
+  const warranty = page.getByTestId('inventory.part.supplierWarranty').first();
+  await warranty.scrollIntoViewIfNeeded();
+  await expect(warranty).toContainText('Garansi supplier');
+  await shoot(page, '06b-part-warranty');
 });
 
 test('Siap diklaim makes a return for a supplier, and the return says how it travels', async ({
@@ -155,6 +169,20 @@ test('Perlu dicek reminds of claims running out and returns not answered', async
   await readKind(page, 'claimSoon', 'Klaim garansi supplier');
   await expect(page.getByTestId('attention.claimSoons')).toBeVisible();
   await shoot(page, '12-attention-claim-soon');
+  // A row opens its supplier's parts, and back returns to the list.
+  await page
+    .getByTestId('attention.claimSoons')
+    .locator('[data-testid^="attention.claimSoon."]')
+    .first()
+    .click();
+  await expect(page.getByTestId('purchasing.claims.summary')).toBeVisible();
+  await shoot(page, '12b-claims-of-supplier');
+  await page
+    .getByTestId('purchasing.claims')
+    .getByRole('button', { name: 'Kembali' })
+    .first()
+    .click();
+  await expect(page.getByTestId('attention.claimSoons')).toBeVisible();
   await readKind(page, 'unanswered', 'Retur belum dijawab');
   const waiting = page.getByTestId('attention.unanswereds');
   await shoot(page, '13-attention-unanswered');
@@ -167,7 +195,7 @@ test('the owner changes why a part broke in Perlu dicek, and may take it back', 
 }) => {
   await page.goto('/?screen=repair&state=owner');
   await expect(page.getByTestId('attention')).toBeVisible();
-  await readKind(page, 'rusak', 'Masuk rusak');
+  await readKind(page, 'rusak', 'Barang rusak');
   const section = page.getByTestId('attention.intoRusaks');
   await section.locator('[data-testid^="attention.intoRusak."]').first().click();
   const open = page.getByTestId('attention.intoRusaks.open');

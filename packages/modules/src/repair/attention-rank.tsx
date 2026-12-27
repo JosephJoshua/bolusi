@@ -9,6 +9,7 @@ import {
   ATTENTION_COUNTS,
   ATTENTION_COUNT_KEY,
   ATTENTION_COUNTED_KEY,
+  ATTENTION_SECTION_COPY,
   attentionCount,
   type Attention,
   type AttentionCount,
@@ -34,17 +35,29 @@ const SECTION_BAND: Readonly<Record<AttentionSection, AttentionBand>> = {
   bon: 'loss',
   outsidePay: 'other',
   recurring: 'other',
+  handover: 'loss',
+  handoverMissing: 'loss',
   thr: 'other',
   claimSoon: 'loss',
   unanswered: 'loss',
   paidAfterCancel: 'loss',
+  paidTwice: 'loss',
+  refundedTwice: 'loss',
   cash: 'loss',
   countRedone: 'loss',
   cardAfterMatch: 'loss',
+  voidedAfterMatch: 'loss',
+  recurringTwice: 'loss',
+  cashOutBackdated: 'loss',
   accountClosed: 'loss',
   refundedUnheard: 'loss',
+  refundedForRefused: 'loss',
+  takenOffTwice: 'loss',
+  refundedTooMuch: 'loss',
+  outsideJobMissing: 'loss',
   nota: 'loss',
   stock: 'loss',
+  oddCount: 'loss',
   rusak: 'loss',
   price: 'loss',
   noRepairType: 'other',
@@ -54,17 +67,21 @@ const SECTION_BAND: Readonly<Record<AttentionSection, AttentionBand>> = {
   oftenFaulty: 'loss',
   margins: 'loss',
   accessory: 'other',
+  storeJobBack: 'loss',
   unrepairable: 'loss',
   handoverPhoto: 'loss',
   order: 'other',
   billPrice: 'loss',
+  oddCost: 'loss',
   clock: 'other',
   kasbonOverpaid: 'loss',
   commissionOverpaid: 'loss',
   payOffline: 'loss',
   transferLost: 'loss',
   arrivalVoided: 'other',
+  rusakBack: 'other',
   arrivedLate: 'other',
+  twoDevices: 'other',
 };
 
 const COUNT_BAND: Readonly<Record<AttentionCount, AttentionBand>> = {
@@ -75,8 +92,11 @@ const COUNT_BAND: Readonly<Record<AttentionCount, AttentionBand>> = {
   missing: 'loss',
   outside: 'other',
   kasDifference: 'loss',
+  kasOpening: 'other',
   belowZero: 'loss',
   transfersOver: 'loss',
+  // The receiving store waits to hear who pays.
+  transfersBroken: 'waiting',
   uncollected: 'other',
   ordersOverdue: 'other',
   partlyReceived: 'other',
@@ -105,6 +125,47 @@ export interface RankedBand {
 export function bandOf(row: RankedRow): AttentionBand {
   return row.section === 'list' ? COUNT_BAND[row.id] : SECTION_BAND[row.section];
 }
+
+/**
+ * What names a row among all the others. A record can be flagged for more than one thing, and one
+ * servisan can wait in several kinds, so its own id does not.
+ */
+export function rankedRowId(row: RankedRow): string {
+  if ('flagged' in row) return row.flagged.conflictId;
+  return row.section === 'list' ? row.id : `${row.section}.${row.id}`;
+}
+
+/** What kind of record a row is; a list says so itself. */
+export function kindTitle(row: RankedRow): string {
+  return row.section === 'list' ? '' : tn(ATTENTION_SECTION_COPY[row.section].title);
+}
+
+/** The servisan number a row is on, for search by code; none for a flagged record. */
+function rowTicketNumber(row: RankedRow): string {
+  if (row.section === 'requests') return row.request.ticket?.ticketNumber ?? '';
+  if (row.section === 'wrongGrades') return row.ticket.ticket.ticketNumber;
+  if (row.section === 'outsidePay') return row.job.ticketNumber;
+  return '';
+}
+
+/** An amount as the rows write it, with its sign for rupiah. */
+const AMOUNT = /Rp\s*\d[\d.]*/g;
+
+/** What a search of Perlu dicek reads of a row, the same on the phone and the PC. */
+export const RANKED_SEARCH = {
+  id: rankedRowId,
+  document: (row: RankedRow) => {
+    const { what, value, on, note, meta } = row.line;
+    const said = [kindTitle(row), what, on ?? '', note ?? '', meta];
+    return {
+      // Amounts are matched whole, as numbers: split at their dots, "000" is in every one.
+      text: said.map((text) => text.replace(AMOUNT, ' ')),
+      numbers: [value ?? '', ...said].flatMap((text) => text.match(AMOUNT) ?? []),
+      codes: [rowTicketNumber(row)],
+    };
+  },
+  value: () => null,
+};
 
 /** The lists with something in them, as rows. */
 export function attentionLists(attention: Attention, refused: number): readonly AttentionListRow[] {

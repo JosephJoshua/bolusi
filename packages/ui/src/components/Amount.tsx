@@ -65,13 +65,21 @@ interface AmountRowBase {
    * amount: for several lines of facts that a large font would squeeze into a few words a line.
    */
   readonly detailWide?: boolean | undefined;
+  /**
+   * Several figures of the row, each with its name, under the label and amount in two columns: a
+   * list of rows then reads down a column, which a sentence of figures does not.
+   */
+  readonly facts?: readonly { readonly label: string; readonly value: string }[] | undefined;
+  /** The figures one under the other, for a list whose rows each have different ones. */
+  readonly factsListed?: boolean | undefined;
   /** `danger` when the line under the label is a problem to act on ("1 tidak ada di mutasi"). */
   readonly detailTone?: 'muted' | 'danger' | undefined;
   /**
    * The one fact the eye should land on under the label ("Kurang Rp 198.000"): its own line after
    * the detail, in bold words and the warning or danger colour, never lost among the facts.
    */
-  readonly flag?: { readonly text: string; readonly tone: 'warning' | 'danger' } | null | undefined;
+  readonly flag?:
+    { readonly text: string; readonly tone: 'warning' | 'danger' | 'text' } | null | undefined;
   /** A last muted line of its own after the flag ("Hitungan pertama Rp 0"). */
   readonly note?: string | null | undefined;
   /** The amount, or the words for one ("Kurang Rp 5.000") when a number alone would mislead. */
@@ -96,6 +104,9 @@ interface AmountRowBase {
 
 /** The text size from which every amount row puts its amount under its label. */
 export const STACK_AMOUNT_SCALE = 1.6;
+
+/** The text size from which a row's figures stand one under the other. */
+const ONE_COLUMN_SCALE = 1.3;
 
 /** A letter's width as a share of the font size: narrow ones ("i", "t"), capitals, and the rest. */
 const NARROW = 0.33;
@@ -137,6 +148,8 @@ export function AmountRow({
   detail,
   detailWide = false,
   detailTone = 'muted',
+  facts = [],
+  factsListed = false,
   flag,
   note,
   value,
@@ -151,7 +164,7 @@ export function AmountRow({
   testID,
 }: AmountRowProps): React.JSX.Element {
   // A footer takes the row's whole width under the label and amount, so the detail goes with it.
-  const below = detailWide || footer !== undefined;
+  const below = detailWide || facts.length > 0 || footer !== undefined;
   // At a very large font every row's amount goes under its label, so a list reads one way whatever
   // each amount's width; below that, only an amount with no room beside the label moves.
   const { textScale, width } = useViewport();
@@ -184,6 +197,26 @@ export function AmountRow({
       <Text style={[styles.rowDetail, below && styles.rowDetailWide]} testID={`${testID}.note`}>
         {note}
       </Text>
+    );
+  // Two columns only where every figure fits half the row; else a line each, amounts on the right.
+  const factLines =
+    factsListed ||
+    textScale >= ONE_COLUMN_SCALE ||
+    facts.some(
+      (fact) =>
+        lineWidth(`${fact.label} ${fact.value}`, type.caption.fontSize) * textScale >
+        (width - 2 * space.lg - space.md) / 2,
+    );
+  const factGrid =
+    facts.length === 0 ? null : (
+      <View style={styles.facts} testID={`${testID}.facts`}>
+        {facts.map((fact) => (
+          <View key={fact.label} style={[styles.fact, factLines && styles.factLine]}>
+            <Text style={styles.factLabel}>{fact.label}</Text>
+            <Text style={styles.factValue}>{fact.value.replaceAll(' ', '\u00a0')}</Text>
+          </View>
+        ))}
+      </View>
     );
   const body: ReactNode = (
     <>
@@ -246,11 +279,13 @@ export function AmountRow({
       {action === undefined ? null : <View style={styles.action}>{action}</View>}
       {!below ||
       (detailText === null &&
+        factGrid === null &&
         flagText === null &&
         noteText === null &&
         footer === undefined) ? null : (
         <View style={styles.below}>
           {detailText}
+          {factGrid}
           {flagText}
           {noteText}
           {footer === undefined ? null : <View style={styles.footer}>{footer}</View>}
@@ -289,6 +324,7 @@ const styles = StyleSheet.create({
   muted: { color: color.textMuted },
   danger: { color: color.danger },
   warning: { color: color.warning },
+  text: { color: color.text },
   // A difference in words under a row's facts: bodySm 600, the colour set by its tone.
   flag: { ...type.bodySm, fontWeight: '600' },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },
@@ -327,6 +363,11 @@ const styles = StyleSheet.create({
   // Its own line across the row; the row's gap already sets it off.
   rowDetailWide: { marginTop: 0 },
   below: { width: '100%' },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md, rowGap: space.xs },
+  fact: { flexDirection: 'row', flexBasis: '45%', flexGrow: 1, columnGap: space.xs },
+  factLine: { flexBasis: '100%', justifyContent: 'space-between' },
+  factLabel: { ...type.caption, color: color.textMuted, flexShrink: 1 },
+  factValue: { ...type.caption, ...numeric, color: color.text },
   valueStack: { flexShrink: 1, alignItems: 'flex-end', marginLeft: 'auto' },
   valueDetail: {
     ...type.caption,

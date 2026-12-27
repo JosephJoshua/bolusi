@@ -23,46 +23,38 @@ export const MAX_ORDER_QTY = 9999;
 export const MAX_ORDER_LINES = 100;
 export const MAX_ORDER_NOTE = 500;
 
-export const zPublicOrderPage = z
-  .object({
-    store: z.object({ name: z.string(), address: z.string(), phone: z.string() }).strict(),
-    customerName: z.string(),
-    /** The store's goods with a price for this customer, by name. */
-    items: z.array(
-      z
-        .object({
-          id: z.string(),
-          name: z.string(),
-          /** The item's group on the store's list ("LCD", "Baterai"); null when it has none. */
-          group: z.string().nullable(),
-          price: zIdr,
-          /** In stock here now: "Tersedia". False: "Habis", not orderable. */
-          available: z.boolean(),
-        })
-        .strict(),
-    ),
-    quotes: z.array(
-      z
-        .object({
-          id: z.string(),
-          number: z.string(),
-          /** The reseller ordered it from this page; false: the store wrote it for them. */
-          fromLink: z.boolean(),
-          step: z.enum(ORDER_QUOTE_STEPS),
-          writtenAt: zMs,
-          validUntil: zMs,
-          total: zIdr,
-          discount: zIdr,
-          delivery: z.enum(['pickup', 'delivery']).nullable(),
-          note: z.string().nullable(),
-          lines: z.array(
-            z.object({ name: z.string(), qty: z.number().int(), unitPrice: zIdr }).strict(),
-          ),
-        })
-        .strict(),
-    ),
-  })
-  .strict();
+export const zPublicOrderPage = z.object({
+  store: z.object({ name: z.string(), address: z.string(), phone: z.string() }),
+  customerName: z.string(),
+  /** The store's goods with a price for this customer, by name. */
+  items: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      /** The item's group on the store's list ("LCD", "Baterai"); null when it has none. */
+      group: z.string().nullable(),
+      price: zIdr,
+      /** In stock here now: "Tersedia". False: "Habis", not orderable. */
+      available: z.boolean(),
+    }),
+  ),
+  quotes: z.array(
+    z.object({
+      id: z.string(),
+      number: z.string(),
+      /** The reseller ordered it from this page; false: the store wrote it for them. */
+      fromLink: z.boolean(),
+      step: z.enum(ORDER_QUOTE_STEPS),
+      writtenAt: zMs,
+      validUntil: zMs,
+      total: zIdr,
+      discount: zIdr,
+      delivery: z.enum(['pickup', 'delivery']).nullable(),
+      note: z.string().nullable(),
+      lines: z.array(z.object({ name: z.string(), qty: z.number().int(), unitPrice: zIdr })),
+    }),
+  ),
+});
 export type PublicOrderPage = z.infer<typeof zPublicOrderPage>;
 
 /** "Kirim pesanan": what the reseller picked, as the page showed it. */

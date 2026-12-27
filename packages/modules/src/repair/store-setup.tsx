@@ -12,14 +12,15 @@ import {
   type StaffActor,
   type StaffDirectory,
 } from '@bolusi/core';
+import { translateRoleKey } from '@bolusi/i18n';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { canImportOlsera } from '../inventory/olsera-import.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
 
-import type { RepairKey } from './i18n.js';
-import { canUseOpeningKit, hasOpenings } from './opening-kit.js';
+import { tn, type RepairKey } from './i18n.js';
+import { canUseOpeningKit, openingsAnswered } from './opening-kit.js';
 import type { StorePlaces } from './places.js';
 import { useRepairQuery, type RepairRuntime } from './runtime.js';
 import { STORE_BASIC_KEY, readStoreBasics, type StoreBasic } from './store-basics.js';
@@ -46,6 +47,13 @@ export const STORE_SETUP_KEY: Readonly<
   ...STORE_BASIC_KEY,
 };
 
+/** A step's title; the limits step says which jabatan still have none. */
+export function setupTitle(step: StoreSetupStep, limitRoles: readonly string[] = []): string {
+  return step === 'limits'
+    ? tn('repair.setup.limits', { role: limitRoles.map(translateRoleKey).join(', ') })
+    : tn(STORE_SETUP_KEY[step].title);
+}
+
 /** What the list needs from the app besides the store's records. */
 export interface StoreSetupPort {
   readonly places: StorePlaces;
@@ -59,7 +67,22 @@ export interface StoreSetupPort {
     | undefined;
 }
 
-/** What is missing among the store's people: nobody but owners, or a Manajer still at Rp 0. */
+/** The jabatan, by key, that someone works as here with every limit still at Rp 0. */
+export function rolesWithoutLimits(
+  directory: StaffDirectory,
+  actor: StaffActor,
+): readonly string[] {
+  const working = directory.members.filter((member) => member.active && !member.owner);
+  return settableLimitRoles(directory, actor)
+    .filter(
+      (role) =>
+        LIMIT_KINDS.every((kind) => role.limits?.[kind] === 0) &&
+        working.some((member) => member.roleIds.includes(role.id)),
+    )
+    .map((role) => role.key);
+}
+
+/** What is missing among the store's people: nobody but owners, or a jabatan still at Rp 0. */
 export function missingStaffSteps(
   directory: StaffDirectory,
   actor: StaffActor,
@@ -68,27 +91,37 @@ export function missingStaffSteps(
   const others = directory.members.filter((member) => member.active && !member.owner);
   if (others.length === 0) return ['staff'];
   if (!canSetLimits) return [];
-  const unset = settableLimitRoles(directory, actor).some(
-    (role) =>
-      LIMIT_KINDS.every((kind) => role.limits?.[kind] === 0) &&
-      others.some((member) => member.roleIds.includes(role.id)),
-  );
-  return unset ? ['limits'] : [];
+  return rolesWithoutLimits(directory, actor).length > 0 ? ['limits'] : [];
 }
+
+/** What the store still lacks, and which jabatan its limits step is about. */
+export interface StoreSetupList {
+  readonly steps: readonly StoreSetupStep[];
+  readonly limitRoles: readonly string[];
+}
+
+const NOTHING_MISSING: StoreSetupList = { steps: [], limitRoles: [] };
 
 async function readStoreSetup(
   rt: RepairRuntime,
   port: StoreSetupPort,
   now: number,
-): Promise<readonly StoreSetupStep[]> {
-  if (!canUseOpeningKit(rt.money) || !rt.money.hasPermission(MONEY_PERMISSION.read)) return [];
+): Promise<StoreSetupList> {
+  if (!canUseOpeningKit(rt.money) || !rt.money.hasPermission(MONEY_PERMISSION.read)) {
+    return NOTHING_MISSING;
+  }
   const money = (await rt.money.query('storeStart', {})).rows[0]!;
-  if (money.firstPaidAt !== null && now - money.firstPaidAt > STORE_SETUP_DAYS * DAY_MS) return [];
+  if (money.firstPaidAt !== null && now - money.firstPaidAt > STORE_SETUP_DAYS * DAY_MS) {
+    return NOTHING_MISSING;
+  }
   const { counter } = port.places;
   const missing: StoreSetupStep[] = [];
+  let limitRoles: readonly string[] = [];
   if (port.staff !== undefined) {
     const { actor, canSetLimits, load } = port.staff;
-    missing.push(...missingStaffSteps(await load(), actor, canSetLimits && counter));
+    const directory = await load();
+    missing.push(...missingStaffSteps(directory, actor, canSetLimits && counter));
+    limitRoles = rolesWithoutLimits(directory, actor);
   }
   const inventory = rt.inventory;
   const hasItems =
@@ -105,10 +138,13 @@ async function readStoreSetup(
   if (counter && !money.cashCounted && rt.money.hasPermission(MONEY_PERMISSION.countCash)) {
     missing.push('cash');
   }
-  // What was owed before Bolusi is written down before the first sale; after it, none was.
-  if (counter && money.firstPaidAt === null && !(await hasOpenings(rt))) missing.push('oldDebts');
+  // What was owed before Bolusi is written down before the first sale, or an owner says there was
+  // none; after that sale, none was.
+  if (counter && money.firstPaidAt === null && !(await openingsAnswered(rt))) {
+    missing.push('oldDebts');
+  }
   if (counter) missing.push(...(await readStoreBasics(rt)));
-  return missing;
+  return { steps: missing, limitRoles };
 }
 
 /** The setup list on Perlu dicek: what it reads, and opening the place that does a step. */
@@ -118,13 +154,11 @@ export interface StoreSetup {
 }
 
 /** The steps this owner may still take, live as they are done; empty while they are read. */
-export function useStoreSetup(
-  port: StoreSetupPort | undefined,
-  now: () => number,
-): readonly StoreSetupStep[] {
+export function useStoreSetup(port: StoreSetupPort | undefined, now: () => number): StoreSetupList {
   const query = useRepairQuery(
-    (rt) => (port === undefined ? Promise.resolve([]) : readStoreSetup(rt, port, now())),
+    (rt) =>
+      port === undefined ? Promise.resolve(NOTHING_MISSING) : readStoreSetup(rt, port, now()),
     `storeSetup:${port === undefined ? 'none' : 'owner'}`,
   );
-  return query.status === 'ready' ? query.data : [];
+  return query.status === 'ready' ? query.data : NOTHING_MISSING;
 }

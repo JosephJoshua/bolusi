@@ -10,6 +10,9 @@ export {
 } from './Board.js';
 export { StartPage, type StartPageProps } from './Start.js';
 export { PracticeBar } from './PracticeBar.js';
+export { AnsweredRequests, type AnswerTap } from '../answered-requests.js';
+export { leaverHolds } from '../leaver.js';
+export type { LeaverHolds } from '../leaver-lines.js';
 export { LessonCoach } from './LessonCoach.js';
 export { LessonDone, LessonIntro, LessonList, LessonMissed } from './Lessons.js';
 export { LESSON_READ, type Lesson } from '../lesson.js';
@@ -31,7 +34,7 @@ export { PricesPage, type PricesPageProps } from './PricesPage.js';
 export { PrintSettings } from './PrintSettings.js';
 export { deskPapers, PAPER_KEY, paperLabel, useDevicePaper, useDevicePrinters } from '../paper.js';
 export { MoneyField } from './parts.js';
-export { openLink } from '../../screen-kit/desktop/open-link.js';
+export { openInTab, openLink } from '../../screen-kit/desktop/open-link.js';
 export { saveAsDownload } from '../../screen-kit/desktop/save-file.js';
 export { deskDocumentPrinter } from '../document-printer.js';
 export {
@@ -52,7 +55,13 @@ export {
   SkillsSettings,
   type RepairSettingsProps,
 } from './Settings.js';
-export { landsOnBeranda, opensAttention, repairAbilities, repairSettingsAccess } from '../flows.js';
+export {
+  landsOnBeranda,
+  opensAttention,
+  readerAbilities,
+  repairAbilities,
+  repairSettingsAccess,
+} from '../flows.js';
 export { placesAt, type StorePlaces } from '../places.js';
 export { INTAKE_LIST_KEY } from '../labels.js';
 export { INTAKE_OPTION_LISTS, type IntakeOptionList } from '../intake-options.js';
@@ -82,12 +91,14 @@ export type { BoardView, IntakeDraft } from '../flows.js';
 export { EverywhereDialog } from '../../screen-kit/desktop/everywhere.js';
 export { overlayOpen } from '../../screen-kit/desktop/index.js';
 export {
+  BOOKING_RECORD_KIND,
   CUSTOMER_RECORD_KIND,
   customerCardHit,
   customerSearchSources,
   repairSearchSources,
   ticketCardHit,
 } from '../everywhere.js';
+export { everywhereSources, recordOpener, type OpenedKind } from '../record-kinds.js';
 export { OpeningKitPanel } from './OpeningKit.js';
 export { canUseOpeningKit } from '../opening-kit.js';
 export type { StoreSetup, StoreSetupStep } from '../store-setup.js';

@@ -21,7 +21,8 @@ import {
 } from '../constants.js';
 import { zPaymentSource } from './operations.js';
 import { payoutAccountOf } from './payout.js';
-import { supplierPaymentQuery } from './queries.js';
+import { supplierPaymentGivenBackQuery, supplierPaymentQuery } from './queries.js';
+import { PURCHASING_REFUSALS } from '../rules.js';
 
 export const paySupplierInput = z
   .object({
@@ -50,7 +51,10 @@ export async function paySupplierHandler(
 ): Promise<CommandHandlerResult<{ paymentId: string }>> {
   if (
     input.source !== OWNER_FUNDS &&
-    seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission))
+    seesExpected(
+      (permission) => ctx.colleagueHasPermission(ctx.userId, permission),
+      (permission) => ctx.limitOf(permission),
+    )
   ) {
     // A bank account is no drawer, and a drawer the payer does not use reads as none: both have no
     // book to stop at here, and the rule refuses the second.
@@ -110,6 +114,14 @@ export async function voidSupplierPaymentHandler(
     throw new DomainError('ENTITY_NOT_FOUND', {
       entityType: PURCHASING_PAYMENT_ENTITY,
       entityId: input.paymentId,
+    });
+  }
+  const credit = (await ctx.query(supplierPaymentGivenBackQuery, { paymentId: payment.id }))
+    .rows[0];
+  if (payment.voidedAt === null && credit?.givenBack === true) {
+    throw PURCHASING_REFUSALS.refuseOnDevice('paymentRefunded', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'paymentId', issue: 'the supplier already gave its credit back' },
     });
   }
   const book = await payoutBookOps(ctx, 'supplier_paid', payoutAccountOf(payment.source));

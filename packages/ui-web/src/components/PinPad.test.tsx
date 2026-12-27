@@ -32,6 +32,29 @@ describe('PinPad', () => {
     const r = render(<Steps onPin={(pin) => pins.push(pin)} />);
     await waitFor(() => expect(r.getByTestId('step').textContent).toBe('2'));
     for (const key of '274816') fireEvent.keyDown(window, { key });
-    expect(pins).toEqual(['2:274816']);
+    await waitFor(() => expect(pins).toEqual(['2:274816']));
+  });
+
+  test('a scanned barcode is no try at the PIN, and the PIN typed after it is', async () => {
+    const pins: string[] = [];
+    const r = render(
+      <PinPad
+        state="entry"
+        onComplete={(pin) => pins.push(pin)}
+        label="PIN"
+        deleteLabel="Hapus"
+        testId="pad"
+      />,
+    );
+    for (const key of [...'6941059648208', 'Enter']) fireEvent.keyDown(window, { key });
+    expect(r.getByTestId('pad.dots').getAttribute('data-filled')).toBe('0');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(pins).toEqual([]);
+    // At a hand's pace the last digit counts at once.
+    for (const key of '274816') {
+      fireEvent.keyDown(window, { key });
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    }
+    expect(pins).toEqual(['274816']);
   });
 });

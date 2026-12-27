@@ -25,6 +25,7 @@ import {
   plaintextSizeFromOnDisk,
   type MediaFileCipher,
 } from '../crypto/media-file-cipher.js';
+import type { ScratchFilePort } from './ports.js';
 
 /** A random-access read handle over the RAW (encrypted) on-disk bytes. Close releases the native fd. */
 export interface RawReadHandle {
@@ -59,6 +60,24 @@ export interface IncrementalSha256 {
 
 /** Mints an incremental SHA-256. Device binds quick-crypto's `createHash`; tests bind `node:crypto`. */
 export type Sha256Factory = () => IncrementalSha256;
+
+/** The files of `io` read as they lie on the disk: the plain scratch copies, before they are kept. */
+export function scratchFiles(io: RawMediaFileIo): ScratchFilePort {
+  return {
+    async read(path, offset, length) {
+      const handle = await io.openRead(path);
+      try {
+        return await handle.read(offset, length);
+      } finally {
+        await handle.close();
+      }
+    },
+    async size(path) {
+      if (!(await io.exists(path))) throw new Error(`cannot size missing file ${path}`);
+      return io.size(path);
+    },
+  };
+}
 
 /**
  * The encrypt/decrypt layer. Bind it once with the media-file cipher, the native raw IO, and a sha256

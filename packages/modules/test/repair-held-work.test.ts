@@ -28,7 +28,8 @@ function group(types: readonly string[], deviceName: string | null = 'HP Kasir')
     leftAt: storeTime(2026, 12, 9, 8, 30),
     changes: types.map((type, n) => {
       const id = `00000000-0000-4000-8000-${String(n + 1).padStart(12, '0')}`;
-      return { id, type, entityType: 'x', entityId: id, at: NOW - 1000 * (n + 1) };
+      const entityType = type.startsWith('repair.') ? 'repair_ticket' : 'x';
+      return { id, type, entityType, entityId: id, at: NOW - 1000 * (n + 1) };
     }),
   };
 }
@@ -44,6 +45,8 @@ describe('held work', () => {
     expect(heldKindOf('repair.ticket_opened')).toBe('repair');
     expect(heldKindOf('money.payment_received')).toBe('money');
     expect(heldKindOf('pay.advance_granted')).toBe('money');
+    expect(heldKindOf('pay.attendance_clocked')).toBe('attendance');
+    expect(heldKindOf('pay.clock_corrected')).toBe('attendance');
     expect(heldKindOf('sales.sale_recorded')).toBe('money');
     expect(heldKindOf('inventory.item_taken')).toBe('stock');
     expect(heldKindOf('purchasing.order_received')).toBe('stock');
@@ -74,13 +77,25 @@ describe('held work', () => {
     expect(heldLine(same, NOW).value).toBe('3 catatan');
   });
 
+  test('a new customer is not a servisan, and a Latihan mark is left out beside work', () => {
+    const held = group([
+      'repair.customer_added',
+      'repair.ticket_opened',
+      'platform.practice_marked',
+    ]);
+    const kinds = ['repair_customer', 'repair_ticket', 'practice'];
+    const changes = held.changes.map((one, n) => ({ ...one, entityType: kinds[n]! }));
+    expect(heldSummary({ ...held, changes })).toBe('1 servisan · 1 lainnya');
+    expect(heldSummary({ ...held, changes: [changes[2]!] })).toBe('1 lainnya');
+  });
+
   test('the row names the person, the count, the device and when they left', () => {
     const line = heldLine(group(['repair.ticket_opened', 'repair.work_started']), NOW);
     expect(line.what).toBe('Selfina');
     expect(line.value).toBe('2 catatan');
     expect(line.on).toBe('HP Kasir');
     expect(line.note).toBe('2 servisan');
-    expect(line.meta).toBe('Nonaktif hari ini 08.30');
+    expect(line.meta).toBe('Keluar dari toko ini hari ini 08.30');
     expect(heldLine(group(['repair.ticket_opened'], null), NOW).on).toBe('Perangkat tanpa nama');
   });
 });

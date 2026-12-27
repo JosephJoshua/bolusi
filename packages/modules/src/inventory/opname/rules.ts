@@ -37,8 +37,8 @@ import {
   opnameOpen,
   opnameRecounts,
   openOpnameIn,
-  partsAwaitingRecount,
-  sheetChangedParts,
+  awaitedRecounts,
+  sheetChangedCounts,
   sheetCountMovements,
   scopeItems,
   type OpnameHead,
@@ -212,7 +212,10 @@ export const opnameSubmittedRule: Rule = async (op, { db }) => {
     { tenantId: op.tenantId, storeId: head.storeId },
     counts,
   );
-  if (sheetChangedParts(counts, movements).size > 0) throw refuse('sheetChanged');
+  if (sheetChangedCounts(counts, movements).length > 0) throw refuse('sheetChanged');
+  // Ended with a recount still asked, nobody could count it any more and nothing could be approved.
+  const recounts = await opnameRecounts(db, op.tenantId, head.id);
+  if (awaitedRecounts(recounts, counts, movements).size > 0) throw refuse('recountPending');
 };
 
 export const opnameRecountAskedRule: Rule = async (op, { db }) => {
@@ -272,12 +275,12 @@ export const opnameApprovedRule: Rule = async (op, ctx) => {
   const counts = await opnameCounts(db, op.tenantId, head.id);
   // A recount asked, or a paper sheet's line whose part moved before it was typed in, is counted
   // again first.
-  const awaiting = partsAwaitingRecount(
+  const awaiting = awaitedRecounts(
     await opnameRecounts(db, op.tenantId, head.id),
     counts,
     await sheetCountMovements(db, { tenantId: op.tenantId, storeId: head.storeId }, counts),
   );
-  if (awaiting.length > 0) throw refuse('recountPending');
+  if (awaiting.size > 0) throw refuse('recountPending');
   if (
     counts.some((count) => count.userId === op.userId) &&
     !(await mayApproveOwnCount(ctx, op.userId))

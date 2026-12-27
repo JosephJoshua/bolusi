@@ -74,10 +74,12 @@ export function ReviewList({
   const canRecount =
     (opname.stage === 'counting' || opname.stage === 'submitted') &&
     runtime.hasPermission(INVENTORY_PERMISSION.manageOpname);
-  const pickable = useMemo(
-    () => new Set(canRecount ? recountable(lines).map((line) => line.itemId) : []),
-    [lines, canRecount],
+  const sendable = useMemo(
+    () => (canRecount ? recountable(lines, opname.stage) : []),
+    [lines, canRecount, opname.stage],
   );
+  const pickable = useMemo(() => new Set(sendable.map((line) => line.itemId)), [sendable]);
+  const boxes = useMemo(() => new Set(sendable.map(reviewLineKey)), [sendable]);
   const filter = picking ?? openingReviewFilter(lines);
   const shown = useMemo(() => reviewLinesShown(lines, filter), [lines, filter]);
   const chosen = [...picked].filter((itemId) => pickable.has(itemId));
@@ -113,19 +115,19 @@ export function ReviewList({
     [],
   );
   const anyPicked = chosen.length > 0;
-  // A part is sent back whole; its box sits on the lines that were counted, always in sight, so
+  // A part is sent back whole; its box sits on each of its lines that may be, always in sight, so
   // the list needs no hint. Other lines keep the boxes' indent.
   const ticking = pickable.size > 0;
   const tickOf = useCallback(
     (line: OpnameReviewLine): RowTick =>
-      !pickable.has(line.itemId) || line.counted === null
+      !boxes.has(reviewLineKey(line))
         ? ticking
           ? 'none'
           : null
         : picked.has(line.itemId)
           ? 'on'
           : 'off',
-    [pickable, picked, ticking],
+    [boxes, picked, ticking],
   );
   const renderRow = useCallback(
     (line: OpnameReviewLine) => (

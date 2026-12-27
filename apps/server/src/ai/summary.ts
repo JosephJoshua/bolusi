@@ -305,7 +305,7 @@ export function summaryAnswer(summary: SummaryRes): string {
   });
   return [
     looks.length === 0 ? 'Tidak ada yang menonjol.' : ['Perlu perhatian:', ...looks].join('\n'),
-    ...(found.length === 0 ? [] : [['Temuan AI:', ...found].join('\n')]),
+    ...(found.length === 0 ? [] : [['Temuan Bolusi:', ...found].join('\n')]),
     ...(days.length === 0 ? [] : [days.join('\n')]),
   ].join('\n\n');
 }

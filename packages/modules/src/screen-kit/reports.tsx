@@ -3,13 +3,19 @@
 // device model; this keeps what the screens share, so they only draw.
 import { FuzzyIndex, needsApprovalPin } from '@bolusi/core';
 import { t } from '@bolusi/i18n';
-import { REPORT_MAX_DAYS, storeDayOf } from '@bolusi/schemas';
+import { REPORT_MAX_DAYS, REPORT_MAX_RECORDS, storeDayOf } from '@bolusi/schemas';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useOverview, type Overview } from './charts.js';
-import { listDownload, type ListDownload, type SheetColumn } from './sheet.js';
+import {
+  listDownload,
+  worksheet,
+  writeBook,
+  type ListDownload,
+  type SheetColumn,
+} from './sheet.js';
 import { useShopSynonyms } from './shop-words.js';
-import { useDoneNote } from './toast.js';
+import { useDoneNote, useToastScope } from './toast.js';
 
 export interface Report<O, R extends string, F extends string> extends Overview<O, string, F> {
   readonly report: R;
@@ -30,25 +36,19 @@ export function useReport<O, R extends string, F extends string>(
   >,
   initialReport: R,
   initialPeriod: string,
-  /** The period a report opens on, given the one open (a report that does not offer it moves). */
-  periodFor: (report: R, period: string) => string = (_report, period) => period,
+  /**
+   * The period a report shows, given the one picked: a report that does not offer it shows another,
+   * and the pick stands for the next report that does.
+   */
+  periodFor: (report: R, period: string) => string,
 ): Report<O, R, F> {
-  const [report, setShownReport] = useState<R>(initialReport);
+  const [report, setReport] = useState<R>(initialReport);
   const loadReport = useCallback(
-    (period: string, storeId: string | null) => load(report, period, storeId),
-    [load, report],
+    (picked: string, storeId: string | null) => load(report, periodFor(report, picked), storeId),
+    [load, periodFor, report],
   );
-  const overview = useOverview<O, string, F>(loadReport, initialPeriod);
-  const { period, setPeriod } = overview;
-  const setReport = useCallback(
-    (next: R) => {
-      const fits = periodFor(next, period);
-      if (fits !== period) setPeriod(fits);
-      setShownReport(next);
-    },
-    [periodFor, period, setPeriod],
-  );
-  return { ...overview, report, setReport };
+  const overview = useOverview<O, string, F>(loadReport, initialPeriod, null);
+  return { ...overview, period: periodFor(report, overview.period), report, setReport };
 }
 
 /** The records behind the figure open, as they load. */
@@ -132,8 +132,18 @@ interface ReportSheetRow {
   readonly cells: readonly { readonly value: number | null }[];
 }
 
-/** One report table as an Excel file named for the report, the table and the period. */
-export function reportDownload(table: ReportSheetTable, title: string): ListDownload {
+/** What a report's file says of itself, beside its rows. */
+export interface ReportFile {
+  readonly title: string;
+  /** The days it counts, and the store ("Semua toko" for every one). */
+  readonly range: string;
+  readonly store: string;
+  /** Records listed only up to `REPORT_MAX_RECORDS`. */
+  readonly cut?: boolean | undefined;
+}
+
+/** One report table as an Excel file named for the report, the table, the period and the store. */
+export function reportDownload(table: ReportSheetTable, file: ReportFile): ListDownload {
   const columns: SheetColumn<ReportSheetRow>[] = [
     { kind: 'text', header: table.label.header, value: (row) => row.label },
     ...(table.detailHeader === null
@@ -168,8 +178,184 @@ export function reportDownload(table: ReportSheetTable, title: string): ListDown
       }
     }),
   ];
-  const rows = table.total === null ? table.rows : [...table.rows, table.total];
-  return listDownload({ title, columns }, () => Promise.resolve(rows));
+  return listDownload(
+    {
+      title: file.title,
+      about: [file.range, file.store],
+      remark:
+        file.cut === true ? t('auth.reports.recordsCut', { count: REPORT_MAX_RECORDS }) : undefined,
+      columns,
+      total: table.total,
+    },
+    () => Promise.resolve(table.rows),
+  );
+}
+
+/** The jurnal behind Neraca saldo, in words, as the device model gives it. */
+export interface JournalBook {
+  /** What its entries add up ("Stok dijumlahkan per hari"). */
+  readonly note: string;
+  /** Each account with what it held before the days: a debit above zero, a credit below. */
+  readonly accounts: readonly { readonly name: string; readonly opening: number }[];
+  /** In the order of their days. */
+  readonly entries: readonly {
+    readonly day: string;
+    readonly store: string;
+    readonly what: string;
+    /** Each account by its place in `accounts`, with its debit, or its credit below zero. */
+    readonly lines: readonly (readonly [account: number, amount: number])[];
+  }[];
+}
+
+interface JournalRow {
+  readonly number: number | null;
+  readonly day: string | null;
+  readonly store: string | null;
+  readonly what: string;
+  readonly account: string;
+  readonly debit: number | null;
+  readonly credit: number | null;
+  readonly balance: number | null;
+}
+
+const sides = (amount: number) => ({
+  debit: amount > 0 ? amount : null,
+  credit: amount < 0 ? -amount : null,
+});
+
+/**
+ * The jurnal as one Excel file for the accountant, read when it is asked for: each account's
+ * opening, moves and closing, every entry, and each account's entries with its balance after them.
+ */
+export function journalDownload(
+  file: Omit<ReportFile, 'title'>,
+  read: () => Promise<JournalBook>,
+): ListDownload {
+  const text = (header: string, value: (row: JournalRow) => string | null) =>
+    ({ kind: 'text', header, value }) as const;
+  const rp = (header: string, value: (row: JournalRow) => number | null) =>
+    ({ kind: 'rp', header, value }) as const;
+  const number = {
+    kind: 'count',
+    header: t('auth.reports.journal.column.number'),
+    value: (row: JournalRow) => row.number,
+  } as const;
+  const day = {
+    kind: 'day',
+    header: t('auth.reports.journal.column.day'),
+    value: (row: JournalRow) => row.day,
+  } as const;
+  const store = text(t('auth.reports.column.store'), (row) => row.store);
+  const what = text(t('auth.reports.journal.column.about'), (row) => row.what);
+  const account = text(t('auth.reports.column.account'), (row) => row.account);
+  const debit = rp(t('auth.reports.column.debit'), (row) => row.debit);
+  const credit = rp(t('auth.reports.column.credit'), (row) => row.credit);
+  return {
+    title: t('auth.reports.journal.file'),
+    about: [file.range, file.store],
+    write: async (said) => {
+      const book = await read();
+      const note = `${said} · ${book.note} · ${t('auth.reports.journal.sides')}`;
+      const blank: JournalRow = {
+        number: null,
+        day: null,
+        store: null,
+        what: '',
+        account: '',
+        debit: null,
+        credit: null,
+        balance: null,
+      };
+      const journal: JournalRow[] = [];
+      // One account after another, each opening with what it held.
+      const ledger = book.accounts.map((one): JournalRow[] => [
+        {
+          ...blank,
+          account: one.name,
+          what: t('auth.reports.journal.openingRow'),
+          balance: one.opening,
+        },
+      ]);
+      const totals = book.accounts.map((one) => ({ ...one, debit: 0, credit: 0 }));
+      book.entries.forEach((entry, at) => {
+        for (const [index, amount] of entry.lines) {
+          const row = {
+            number: at + 1,
+            day: entry.day,
+            store: entry.store,
+            what: entry.what,
+            account: book.accounts[index]!.name,
+            ...sides(amount),
+          };
+          const total = totals[index]!;
+          total.debit += row.debit ?? 0;
+          total.credit += row.credit ?? 0;
+          const balance = total.opening + total.debit - total.credit;
+          journal.push({ ...row, balance: null });
+          ledger[index]!.push({ ...row, balance });
+        }
+      });
+      const debits = totals.reduce((sum, one) => sum + one.debit, 0);
+      const credits = totals.reduce((sum, one) => sum + one.credit, 0);
+      const total = t('auth.reports.row.total');
+      type Total = (typeof totals)[number];
+      const figure = (header: string, value: (row: Total) => number) =>
+        ({ kind: 'rp', header, value }) as const;
+      return {
+        bytes: writeBook([
+          worksheet<Total>({
+            sheet: {
+              title: t('auth.reports.journal.sheet.accounts'),
+              columns: [
+                {
+                  kind: 'text',
+                  header: t('auth.reports.column.account'),
+                  value: (row) => row.name,
+                },
+                figure(t('auth.reports.journal.column.opening'), (row) => row.opening),
+                figure(t('auth.reports.column.debit'), (row) => row.debit),
+                figure(t('auth.reports.column.credit'), (row) => row.credit),
+                figure(
+                  t('auth.reports.journal.column.closing'),
+                  (row) => row.opening + row.debit - row.credit,
+                ),
+              ],
+              total: { name: total, opening: 0, debit: debits, credit: credits },
+            },
+            rows: totals,
+            note,
+          }),
+          worksheet<JournalRow>({
+            sheet: {
+              title: t('auth.reports.journal.sheet.journal'),
+              columns: [number, day, store, what, account, debit, credit],
+              total: { ...blank, what: total, debit: debits, credit: credits },
+            },
+            rows: journal,
+            note,
+          }),
+          worksheet<JournalRow>({
+            sheet: {
+              title: t('auth.reports.journal.sheet.ledger'),
+              columns: [
+                account,
+                day,
+                number,
+                store,
+                what,
+                debit,
+                credit,
+                rp(t('auth.reports.journal.column.balance'), (row) => row.balance),
+              ],
+            },
+            rows: ledger.flat(),
+            note,
+          }),
+        ]),
+        rows: book.entries.length,
+      };
+    },
+  };
 }
 
 /** Past this many rows a report table is searched and shown a part at a time. */
@@ -324,6 +510,8 @@ export function useMonthForm(
   const [error, setError] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
   const done = useDoneNote();
+  // The question is a step of its own: opening it drops the toast the report showed.
+  useToastScope(asking === null ? null : `month:${asking.month}`, { over: true });
   const kind = asking?.action?.kind ?? 'close';
   const ask = useCallback((month: MonthOfReport) => {
     setAsking(month);

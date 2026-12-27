@@ -106,9 +106,7 @@ for (const [width, height] of [
     await page.getByTestId('nav.customers').click();
     await page.getByTestId('sales.desk.customers.search').fill('yohanis');
     await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
-    await expect(page.getByTestId('sales.desk.customers.pane.sell')).toHaveText(
-      'Jual ke pelanggan ini',
-    );
+    await expect(page.getByTestId('sales.desk.customers.pane.sell')).toHaveText('Jual');
     await check(`customer-sell-${size}`);
     await page.getByTestId('sales.desk.customers.pane.sell').click();
     await expect(page.getByTestId('sales.desk.sell.cart.customer')).toContainText('Yohanis');

@@ -1,7 +1,7 @@
 // The app's places and their sections, for the PC sidebar and the phone's tabs alike: which a person
 // sees, in what order, from what they may do and the kind of store the device is at. Both shells
 // draw from this one map, so a place or section cannot show on one and be missing on the other.
-import { AUTH_PERMISSION } from '@bolusi/core';
+import { AUTH_PERMISSION, PLATFORM_PERMISSION } from '@bolusi/core';
 import type { StoreKind } from '@bolusi/schemas';
 
 import {
@@ -16,6 +16,7 @@ import { opensAttendance, opensPay } from '../pay/access.js';
 import { opensPurchasing } from '../purchasing/constants.js';
 import { opensSale, opensSalesRecords } from '../sales/sale-access.js';
 import { opensAhead } from './ahead-access.js';
+import { REPAIR_PERMISSION } from './constants.js';
 import { opensAttention } from './flows.js';
 import { placesAt } from './places.js';
 import { startTasks, type StartTask } from './start.js';
@@ -67,7 +68,7 @@ export interface PlaceMapInput {
   readonly storeKind: StoreKind;
   /** Another store is open from this device, to read. */
   readonly visiting: boolean;
-  /** Beranda's figures can be read on this device (the person reads them and a server is set). */
+  /** Beranda opens on this device (`opensBeranda`, and a server is set). */
   readonly overview: boolean;
   /** The person looks after colleagues here: their records, PINs, jabatan or limits. */
   readonly managesStaff?: boolean | undefined;
@@ -89,6 +90,7 @@ export function placeMap({
 }: PlaceMapInput): readonly Place[] {
   const places = placesAt(storeKind);
   const { inventory, purchasing, pay, sales } = runtime;
+  const servisan = places.servisan && runtime.hasPermission(REPAIR_PERMISSION.read);
   // Selling needs the items and the drawer's ledger; a visit only reads the store's sales.
   const sells =
     places.counter &&
@@ -101,7 +103,7 @@ export function placeMap({
   // Barang is for whoever reads the store's items; its other sections build on that.
   const items = inventory !== undefined && opensParts(inventory) ? inventory : undefined;
   const decides = opensAttention(runtime);
-  // Beranda is for whoever reads the business's figures; a visit reads the other store only. Its
+  // Beranda is for whoever reads the business's figures, or its books alone; a visit reads the other store only. Its
   // first section is Perlu dicek, so the day starts on what waits for a decision.
   const beranda = overview && !visiting;
   // Whoever decides starts on what waits for them; everyone who works the store starts on their jobs.
@@ -112,7 +114,7 @@ export function placeMap({
       sections: starts
         ? startTasks({
             hasPermission: (id) => runtime.hasPermission(id),
-            servisan: places.servisan,
+            servisan,
             sells,
             countsDrawer: places.counter && runtime.money.hasPermission(MONEY_PERMISSION.countCash),
           })
@@ -123,7 +125,9 @@ export function placeMap({
       sections: beranda
         ? [
             ...(decides ? (['attention'] as const) : []),
-            'summary',
+            ...(runtime.hasPermission(PLATFORM_PERMISSION.viewOverview)
+              ? (['summary'] as const)
+              : []),
             ...(opensAhead(runtime) ? (['ahead'] as const) : []),
             'reports',
           ]
@@ -143,7 +147,8 @@ export function placeMap({
         ...(readsSales ? (['history', 'customers'] as const) : []),
       ],
     },
-    { key: 'repair', sections: places.servisan ? ['board', 'bookings', 'prices'] : [] },
+    // Nobody who may not read the store's servisan is led to a board that turns them away.
+    { key: 'repair', sections: servisan ? ['board', 'bookings', 'prices'] : [] },
     {
       key: 'kas',
       sections: [

@@ -195,39 +195,36 @@ export function askPhotoReader(
   };
 }
 
-/** A picture chosen from this PC's files; null when the picker is closed. */
-export function pickPhotoFile(): Promise<PcPhoto | null> {
-  return new Promise((resolve, reject) => {
+function choosePhotoFiles(several: boolean): Promise<readonly File[]> {
+  return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/jpeg,image/png,image/webp';
-    input.addEventListener('change', () => {
-      const file = input.files?.[0];
-      if (file === undefined) resolve(null);
-      else
-        file
-          .arrayBuffer()
-          .then((buffer) => resolve({ bytes: new Uint8Array(buffer), mime: file.type }), reject);
-    });
-    input.addEventListener('cancel', () => resolve(null));
+    input.multiple = several;
+    input.addEventListener('change', () => resolve([...(input.files ?? [])]));
+    input.addEventListener('cancel', () => resolve([]));
     input.click();
   });
 }
 
-/** A PDF chosen from this PC's files, with the name it has there; null when the picker is closed. */
-export function pickPdfFile(): Promise<{ bytes: Uint8Array; name: string } | null> {
-  return new Promise((resolve, reject) => {
+/** Pictures chosen together from this PC's files; none when the picker is closed. */
+export const pickPhotoFiles = (): Promise<readonly File[]> => choosePhotoFiles(true);
+
+/** A picture chosen from this PC's files; null when the picker is closed. */
+export async function pickPhotoFile(): Promise<PcPhoto | null> {
+  const [file] = await choosePhotoFiles(false);
+  return file === undefined
+    ? null
+    : { bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type };
+}
+
+/** A file of these types chosen from this PC; null when the picker is closed. */
+export function pickLocalFile(accept: string): Promise<File | null> {
+  return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'application/pdf';
-    input.addEventListener('change', () => {
-      const file = input.files?.[0];
-      if (file === undefined) resolve(null);
-      else
-        file
-          .arrayBuffer()
-          .then((buffer) => resolve({ bytes: new Uint8Array(buffer), name: file.name }), reject);
-    });
+    input.accept = accept;
+    input.addEventListener('change', () => resolve(input.files?.[0] ?? null));
     input.addEventListener('cancel', () => resolve(null));
     input.click();
   });

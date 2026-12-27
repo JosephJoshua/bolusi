@@ -9,6 +9,7 @@
 // back puts the phone in the store again, so it stops counting until it goes home again.
 import type { ReadonlyProjectionDb } from '@bolusi/core';
 
+import { chunks } from '../shared/chunks.js';
 import { REPAIR_OP } from './constants.js';
 import type { RepairDatabase } from './schema.js';
 
@@ -94,6 +95,19 @@ async function firstFinishers(
     .orderBy('e.at')
     .orderBy('e.id')
     .execute();
+  return firstOf(events);
+}
+
+interface FinishEvent {
+  readonly id: string;
+  readonly ticketId: string;
+  readonly kind: string;
+  readonly actorId: string;
+  readonly detailJson: string;
+}
+
+/** Whose Selesai was the first not taken back on each servisan, from their history oldest first. */
+function firstOf(events: readonly FinishEvent[]): Map<string, string> {
   const undone = new Set(
     events
       .filter((event) => event.kind === REPAIR_OP.changeReverted)
@@ -105,6 +119,26 @@ async function firstFinishers(
     if (!first.has(event.ticketId)) first.set(event.ticketId, event.actorId);
   }
   return first;
+}
+
+/** Who first finished each of these servisan, wherever its phone is, as commission counts it. */
+export async function finishersOf(
+  db: ReadonlyProjectionDb<RepairDatabase>,
+  ticketIds: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const finishers = new Map<string, string>();
+  for (const ids of chunks([...new Set(ticketIds)])) {
+    const events = await db
+      .selectFrom('repairTicketEvents')
+      .select(['id', 'ticketId', 'kind', 'actorId', 'detailJson'])
+      .where('ticketId', 'in', ids)
+      .where('kind', 'in', [REPAIR_OP.markedRepaired, REPAIR_OP.changeReverted])
+      .orderBy('at')
+      .orderBy('id')
+      .execute();
+    for (const [id, by] of firstOf(events)) finishers.set(id, by);
+  }
+  return finishers;
 }
 
 /** A servisan `technicianId` may be paid for, wherever its phone is now. */

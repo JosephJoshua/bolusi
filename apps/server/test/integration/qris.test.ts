@@ -3,6 +3,7 @@
 // record signed by the tenant's system device, exactly once.
 import { verifyOp } from '@bolusi/core';
 import { sql } from 'kysely';
+import { MONEY_CONFLICT_KEY } from '@bolusi/modules/money';
 import { QRIS_TTL_MS, type SignedOperation } from '@bolusi/schemas';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
@@ -435,6 +436,45 @@ describe('recording the payment', () => {
       }),
     });
     expect(response.status).toBe(401);
+  });
+
+  test('paid on a servisan cancelled meanwhile, it is flagged for the owner like a pushed payment', async () => {
+    await world.h.idb.db
+      .updateTable('repairTickets')
+      .set({ outcome: 'cancelled', quoteTotal: 0 })
+      .where('id', '=', world.ticketId)
+      .execute();
+    world.xendit.pay('qr_1');
+    expect((await callback(chargeId, 'qr_1')).status).toBe(200);
+    const flags = await world.h.idb.db
+      .selectFrom('conflicts')
+      .select(['conflictKey', 'entityId', 'status', 'storeId'])
+      .execute();
+    expect(flags).toEqual([
+      {
+        conflictKey: MONEY_CONFLICT_KEY.paidAfterCancel,
+        entityId: chargeId,
+        status: 'surfaced',
+        storeId: world.storeId,
+      },
+    ]);
+  });
+
+  test('paid on a phone already let go of, the DP the store keeps is booked as income', async () => {
+    await world.h.idb.db
+      .updateTable('repairTickets')
+      .set({ outcome: 'unrepairable', location: 'released' })
+      .where('id', '=', world.ticketId)
+      .execute();
+    world.xendit.pay('qr_1');
+    expect((await callback(chargeId, 'qr_1')).status).toBe(200);
+    const charges = await world.h.idb.db
+      .selectFrom('moneyEntries')
+      .select(['kind', 'amount'])
+      .where('documentId', '=', world.ticketId)
+      .where('kind', '=', 'charge_recorded')
+      .execute();
+    expect(charges).toEqual([{ kind: 'charge_recorded', amount: '150000' }]);
   });
 
   test('a wrong token gets the same answer for a real QR and an unknown one', async () => {

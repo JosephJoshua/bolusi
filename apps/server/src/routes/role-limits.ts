@@ -5,7 +5,7 @@
 import { Hono } from 'hono';
 
 import { resolveActingUser } from '../auth/acting-user.js';
-import { requirePermission } from '../auth/permissions.js';
+import { lockDirectory, requirePermission } from '../auth/permissions.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
@@ -43,6 +43,7 @@ export function createRoleLimitsRouter(deps: ServerDeps) {
           storeId: body.storeId,
           permissionId: PERM.limitManage,
         });
+        await lockDirectory(db, tenantId);
         const role = await db
           .selectFrom('roles')
           .select(['id', 'limited'])
@@ -67,13 +68,24 @@ export function createRoleLimitsRouter(deps: ServerDeps) {
           });
         }
 
+        // Only the amounts named change: another owner may have just set the others.
+        const amounts = LIMIT_KINDS.flatMap((kind) => {
+          const amount = body[kind];
+          return amount === undefined ? [] : [{ kind, amount }];
+        });
+        if (amounts.length === 0) return;
         const before = await db
           .selectFrom('roleLimits')
           .select(['kind', 'amount'])
           .where('roleId', '=', body.roleId)
           .where('storeId', '=', body.storeId)
+          .where(
+            'kind',
+            'in',
+            amounts.map(({ kind }) => kind),
+          )
           .execute();
-        for (const kind of LIMIT_KINDS) {
+        for (const { kind, amount } of amounts) {
           await db
             .insertInto('roleLimits')
             .values({
@@ -81,13 +93,13 @@ export function createRoleLimitsRouter(deps: ServerDeps) {
               roleId: body.roleId,
               storeId: body.storeId,
               kind,
-              amount: BigInt(body[kind]),
+              amount: BigInt(amount),
               updatedBy: acting.userId,
               updatedAt: BigInt(t),
             })
             .onConflict((oc) =>
               oc.columns(['roleId', 'storeId', 'kind']).doUpdateSet({
-                amount: BigInt(body[kind]),
+                amount: BigInt(amount),
                 updatedBy: acting.userId,
                 updatedAt: BigInt(t),
               }),
@@ -106,11 +118,7 @@ export function createRoleLimitsRouter(deps: ServerDeps) {
           },
           after: {
             storeId: body.storeId,
-            priceDrop: body.priceDrop,
-            refund: body.refund,
-            credit: body.credit,
-            stockLoss: body.stockLoss,
-            advance: body.advance,
+            ...Object.fromEntries(amounts.map(({ kind, amount }) => [kind, amount])),
           },
           at: t,
         });

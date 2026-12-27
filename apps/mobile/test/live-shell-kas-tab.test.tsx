@@ -39,6 +39,7 @@ import {
   __windowMetrics,
 } from './doubles/react-native.js';
 import {
+  answerFirstAsks,
   bootFixture,
   closeClientDb,
   COUNTER_REPAIR_PERMISSIONS,
@@ -108,6 +109,7 @@ async function signedIn(permissions: readonly string[]): Promise<RenderResult> {
   await settle();
   expect(await submitPin(mounted, TEST_PIN)).toBe(true);
   expect(await waitUntil(() => mounted.query('repair.board.newIntake') !== null)).toBe(true);
+  await answerFirstAsks(mounted);
   return mounted;
 }
 

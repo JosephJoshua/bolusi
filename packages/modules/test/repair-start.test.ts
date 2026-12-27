@@ -58,6 +58,15 @@ describe('the servisan to repair now', () => {
     await h.run('markWaitingForParts', { ticketId, note: 'LCD' }, h.technicianId);
     expect(await workNow(h)).toBeUndefined();
   });
+
+  test('never one sent out to someone else, until it is back', async () => {
+    const h = await harness(7303);
+    const ticketId = await taken(h);
+    await h.run('sendDeviceOut', { ticketId, to: 'Pak Budi', photo: h.photo(40) }, h.technicianId);
+    expect(await workNow(h)).toBeUndefined();
+    await h.run('takeDeviceBack', { ticketId, note: '' }, h.technicianId);
+    expect((await workNow(h))?.id).toBe(ticketId);
+  });
 });
 
 describe('why it comes first', () => {

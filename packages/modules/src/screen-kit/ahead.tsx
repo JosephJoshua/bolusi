@@ -8,13 +8,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PAYDAY_MONTH_END } from '../pay/payday.js';
 import { acceptsRupiahText, parseRupiah } from '../shared/rupiah.js';
 import { useLive, useOverview, type Overview } from './charts.js';
+import { useLeftAs } from './left-as.js';
 import { useDoneNote } from './toast.js';
 
 type Store = { readonly id: string; readonly name: string };
 
 export interface Ahead<O, F extends string> extends Pick<
   Overview<O, 'now', F>,
-  'state' | 'storeId' | 'setStoreId' | 'reload'
+  'state' | 'storeId' | 'setStoreId' | 'reload' | 'refresh'
 > {
   /** What to draw: the figures, or the last ones while counting again or after a failure. */
   readonly shown: O | null;
@@ -30,19 +31,21 @@ export function useAhead<O extends { readonly stores: readonly Store[] }, F exte
     { readonly kind: 'listed'; readonly overview: O; readonly at: number } | { readonly kind: F }
   >,
 ): Ahead<O, F> {
-  const { state, storeId, setStoreId, reload } = useOverview<O, 'now', F>(
+  const { state, storeId, setStoreId, reload, refresh } = useOverview<O, 'now', F>(
     useMemo(() => (_: 'now', store: string | null) => load(store), [load]),
     'now',
+    'ahead',
   );
-  const [stores, setStores] = useState<readonly Store[]>([]);
+  const [stores, setStores] = useLeftAs<readonly Store[]>('ahead.stores', []);
   useEffect(() => {
     if (storeId === null && 'overview' in state) setStores(state.overview.stores);
-  }, [state, storeId]);
+  }, [setStores, state, storeId]);
   return {
     state,
     storeId,
     setStoreId,
     reload,
+    refresh,
     stores,
     shown: 'overview' in state ? state.overview : state.last,
     failed: state.kind === 'listed' || state.kind === 'loading' ? null : (state.kind as F),
@@ -64,9 +67,9 @@ export function useAheadHeadline<H extends { readonly tone: string }, F extends 
   const live = useLive();
   const reload = useCallback(() => {
     if (load === null) return;
-    // It failing is for the page to say: the cards beside it have their own banner.
+    // It failing is for the page to say, and leaves the last one: the cards beside it have a banner.
     void load(null).then((outcome) => {
-      if (live.current) setHeadline('overview' in outcome ? outcome.overview.headline : null);
+      if (live.current && 'overview' in outcome) setHeadline(outcome.overview.headline);
     });
   }, [load, live]);
   useEffect(reload, [reload]);
@@ -165,7 +168,14 @@ export function useAheadForm(
     setPayday,
     day,
     setDay: (value) => setDay(value.replace(/\D/g, '').slice(0, 2)),
-    dayError: tried && badDay ? t('auth.ahead.settings.dayBad') : null,
+    dayError:
+      tried && badDay
+        ? t(
+            typed === PAYDAY_MONTH_END
+              ? 'auth.ahead.settings.dayLast'
+              : 'auth.ahead.settings.dayBad',
+          )
+        : null,
     safe,
     setSafe,
     typeSafe: (text) => {

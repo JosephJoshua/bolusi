@@ -13,7 +13,8 @@ import {
 } from '../screen-kit/price-change.js';
 
 import { tsales } from './i18n.js';
-import { costWarning, priceEditors } from './item-prices.js';
+import { costWarning } from './cost-warning.js';
+import { priceEditors } from './item-prices.js';
 import { priceKey } from './pricing.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 

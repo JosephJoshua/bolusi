@@ -19,12 +19,21 @@ test('an owner imports what was owed before Bolusi and cancels a mistake', async
   await expect(page.getByTestId('repair.opening.none')).toBeVisible();
   await shoot(page, 'empty');
 
+  // A store that owed nothing says so, and can take it back.
+  await tap(page, 'repair.opening.answerNone');
+  const answered = page.getByTestId('repair.opening.answered');
+  await expect(answered).toContainText('Tidak ada utang atau bon lama.');
+  await expect(page.getByTestId('repair.opening.answerNone')).toHaveCount(0);
+  await shoot(page, 'answered-none');
+  await tap(page, 'repair.opening.answerChange');
+  await expect(answered).toHaveCount(0);
+
   await tap(page, 'repair.opening.primary');
   await shoot(page, 'pick');
   await tap(page, 'repair.openingImport.primary');
   await expect(page.getByTestId('repair.openingImport.add.supplier')).toContainText('3.325.000');
   await expect(page.getByTestId('repair.openingImport.fix.8')).toContainText(
-    'Karyawan dengan nama ini tidak ditemukan.',
+    'Nama karyawan tidak ditemukan.',
   );
   // The sheet's Markus Yikwa has a number Bolusi knows as Markus Wenda's.
   await expect(page.getByTestId('repair.openingImport.renamed.4')).toContainText('Markus Wenda');
@@ -36,7 +45,7 @@ test('an owner imports what was owed before Bolusi and cancels a mistake', async
   await shoot(page, 'lists');
   await page.getByTestId('repair.opening.bon').getByText('Ester Mandowen').click();
   await tap(page, 'repair.openingCancel.primary');
-  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
   await page.getByTestId('repair.openingCancel.reason.field').fill('Jumlahnya salah');
   await shoot(page, 'cancel');
   await tap(page, 'repair.openingCancel.primary');

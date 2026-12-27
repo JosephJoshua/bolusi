@@ -4,14 +4,16 @@ import { Button } from '@bolusi/ui-web';
 
 import type { IntakeDraft } from '../flows.js';
 import { tn } from '../i18n.js';
-import { useIncomingPhones } from '../store-jobs-view.js';
+import type { IncomingPhonesShown } from '../store-jobs-view.js';
 
 export function IncomingPhones({
   onTake,
+  incoming,
 }: {
   readonly onTake: (draft: IntakeDraft) => void;
+  readonly incoming: IncomingPhonesShown;
 }): React.JSX.Element | null {
-  const { phones, more } = useIncomingPhones();
+  const { phones, more } = incoming;
   const testId = 'repair.desk.board.incoming';
   if (phones.length === 0) return null;
   return (

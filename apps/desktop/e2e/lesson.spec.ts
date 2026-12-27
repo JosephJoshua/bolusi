@@ -323,7 +323,6 @@ const LESSONS: readonly {
       ['Tekan Uang keluar/masuk.', 'money.desk.kas.move'],
       ['Tulis jumlahnya: Rp\u00a050.000', 'money.desk.move.amount', '50000'],
       ['Tulis keterangan: token\u00a0listrik', 'money.desk.move.reason', 'token listrik'],
-      ['Pilih Biaya toko.', 'money.desk.move.kind.expense'],
       ['Pilih Listrik & air.', 'money.desk.move.category.utilities'],
       ['Foto notanya.', 'money.desk.move.receipt'],
       ['Tekan Simpan.', 'money.desk.move.submit'],
@@ -432,7 +431,7 @@ const LESSONS: readonly {
     steps: [
       ['Tekan Barang.', 'nav.parts'],
       ['Tekan Kiriman.', 'nav.transfers'],
-      ['Pilih kiriman dari Toko Manokwari.', 'inventory.desk.transfers.table.row.tr-101'],
+      ['Pilih kiriman dari Toko Manokwari.', 'inventory.desk.transfers.table.row.tr-incoming'],
       ['Tekan Terima barang.', 'inventory.desk.transfer.receive'],
       ['LCD yang datang 2. Jumlahnya benar.', READ],
       [

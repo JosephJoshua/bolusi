@@ -9,6 +9,9 @@ vi.mock('expo-notifications', () => ({ getExpoPushTokenAsync: mocks.getExpoPushT
 import {
   registerPushTokenOnAppStart,
   registerPushTokenOnEnrollment,
+  REGISTERED_FOR_MS,
+  registeredTone,
+  type PhoneFacts,
   type PushRegistrationPorts,
 } from './registration.js';
 
@@ -16,6 +19,9 @@ interface FakePorts extends PushRegistrationPorts {
   readonly posted: string[];
   readonly errors: unknown[];
   last: string | null;
+  onRegistered?(): void;
+  at: number;
+  facts: PhoneFacts;
 }
 
 function makePorts(lastRegistered: string | null = null): FakePorts {
@@ -26,6 +32,14 @@ function makePorts(lastRegistered: string | null = null): FakePorts {
     posted,
     errors,
     last: lastRegistered,
+    at: 1_000,
+    facts: { platform: 'android', chatTone: 'ting', personalUserId: null },
+    phone() {
+      return Promise.resolve(this.facts);
+    },
+    now() {
+      return this.at;
+    },
     readLastRegistered() {
       return Promise.resolve(this.last);
     },
@@ -52,12 +66,70 @@ beforeEach(() => {
 });
 
 describe('app-start trigger (api/04-push §2 (a): diff-gated)', () => {
-  test('an identical token issues ZERO requests', async () => {
+  test('an identical token issues ZERO requests within the day, and one after it', async () => {
+    // The server deletes a token Expo refused, and only a new registration brings it back.
+    mocks.getExpoPushTokenAsync.mockResolvedValue(tokenValue('ExponentPushToken[same]'));
+    const ports = makePorts();
+    expect(await registerPushTokenOnAppStart(ports)).toBe('sent');
+    ports.at += REGISTERED_FOR_MS - 1;
+    expect(await registerPushTokenOnAppStart(ports)).toBe('unchanged');
+    expect(ports.posted).toHaveLength(1);
+    ports.at += 1;
+    expect(await registerPushTokenOnAppStart(ports)).toBe('sent');
+    expect(ports.posted).toHaveLength(2);
+  });
+
+  test('tones chosen quickly go one after the other, the last one last', async () => {
+    mocks.getExpoPushTokenAsync.mockResolvedValue(tokenValue('ExponentPushToken[same]'));
+    const ports = makePorts();
+    const tones: string[] = [];
+    let slow: () => void = () => undefined;
+    ports.postToken = async (_token, phone) => {
+      // The first request takes longer than the second.
+      if (tones.length === 0 && phone.chatTone === 'ting') {
+        await new Promise<void>((resolve) => (slow = resolve));
+      }
+      tones.push(phone.chatTone);
+    };
+    const first = registerPushTokenOnAppStart(ports);
+    await vi.waitFor(() => expect(mocks.getExpoPushTokenAsync).toHaveBeenCalledOnce());
+    ports.facts = { ...ports.facts, chatTone: 'ketuk' };
+    const second = registerPushTokenOnAppStart(ports);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    slow();
+    await Promise.all([first, second]);
+    expect(tones).toEqual(['ting', 'ketuk']);
+    expect(registeredTone(ports.last)).toBe('ketuk');
+  });
+
+  test('a phone that kept only the token, or whose clock was set back, registers once more', async () => {
     mocks.getExpoPushTokenAsync.mockResolvedValue(tokenValue('ExponentPushToken[same]'));
     const ports = makePorts('ExponentPushToken[same]');
-    const outcome = await registerPushTokenOnAppStart(ports);
-    expect(outcome).toBe('unchanged');
-    expect(ports.posted).toEqual([]);
+    expect(await registerPushTokenOnAppStart(ports)).toBe('sent');
+    expect(await registerPushTokenOnAppStart(ports)).toBe('unchanged');
+    ports.at = 0;
+    expect(await registerPushTokenOnAppStart(ports)).toBe('sent');
+  });
+
+  test("another chat tone, or a phone that became its person's own, registers again", async () => {
+    mocks.getExpoPushTokenAsync.mockResolvedValue(tokenValue('ExponentPushToken[same]'));
+    const ports = makePorts();
+    let told = 0;
+    ports.onRegistered = () => (told += 1);
+    await registerPushTokenOnAppStart(ports);
+    expect(registeredTone(ports.last)).toBe('ting');
+    ports.facts = { ...ports.facts, chatTone: 'ketuk' };
+    expect(await registerPushTokenOnAppStart(ports)).toBe('sent');
+    expect(registeredTone(ports.last)).toBe('ketuk');
+    ports.facts = { ...ports.facts, personalUserId: 'u1' };
+    expect(await registerPushTokenOnAppStart(ports)).toBe('sent');
+    expect(await registerPushTokenOnAppStart(ports)).toBe('unchanged');
+    expect(told).toBe(3);
+  });
+
+  test('what an app from before the tones kept names no tone: the older channels are still used', () => {
+    expect(registeredTone('ExponentPushToken[old] 1700000000000')).toBeNull();
+    expect(registeredTone(null)).toBeNull();
   });
 
   test('a rotated token POSTs and persists the new value', async () => {
@@ -66,7 +138,7 @@ describe('app-start trigger (api/04-push §2 (a): diff-gated)', () => {
     const outcome = await registerPushTokenOnAppStart(ports);
     expect(outcome).toBe('sent');
     expect(ports.posted).toEqual(['ExponentPushToken[new]']);
-    expect(ports.last).toBe('ExponentPushToken[new]');
+    expect(ports.last).toContain('ExponentPushToken[new]');
     expect(mocks.getExpoPushTokenAsync).toHaveBeenCalledWith({ projectId: 'test-project' });
   });
 

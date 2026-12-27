@@ -28,18 +28,22 @@ import {
   translateErrorCode,
   type Locale,
 } from '@bolusi/i18n';
-import type { PinAttemptRow } from '@bolusi/core';
+import { ApprovalPinError, type PinAttemptRow } from '@bolusi/core';
 import {
+  EmptyState,
   ErrorState,
+  List,
   OutcomeState,
   RollingText,
   SignInAgainContext,
   Text,
   border,
   color,
+  setDataArriving,
   space,
   type,
 } from '@bolusi/ui';
+import type { ChatTone } from '@bolusi/schemas';
 import { useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
 import { offeredOnVisit } from '@bolusi/modules';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
@@ -104,7 +108,14 @@ import {
 } from './staff-demo.js';
 import { AiLimitsDemo } from './ai-limits-demo.js';
 import { AssistantDemo, BerandaDemo, AheadDemo, ReportsDemo } from './assistant-demo.js';
-import { CHAT_DEMO_STATES, ChatDemo, createDemoShellChat, demoJpeg } from './chat-demo.js';
+import {
+  CHAT_DEMO_STATES,
+  ChatDemo,
+  createDemoShellChat,
+  demoJpeg,
+  demoPersonPhotos,
+  DEMO_PHOTO_PICKER,
+} from './chat-demo.js';
 import { createDemoDeviceControls, DEVICES_DEMO, DevicesDemo } from './devices-demo.js';
 import {
   DEMO_DEVICE_INFO,
@@ -250,7 +261,6 @@ function PinInteractive(): React.JSX.Element {
         onSwitchUser={noop}
         syncChip="synced"
         pendingCount={0}
-        onOpenSync={noop}
       />
       {submitted ? <Text testID="pin-submitted">PIN submitted (value never rendered)</Text> : null}
     </View>
@@ -266,9 +276,11 @@ function PinInteractive(): React.JSX.Element {
 function SettingsInteractive(): React.JSX.Element {
   const [, force] = useReducer((n: number) => n + 1, 0);
   const locale: Locale = getLocale();
+  const [tone, setTone] = useState<ChatTone>('ting');
   return (
     <SettingsScreen
       locale={locale}
+      chatTone={{ tone, choose: setTone, done: noop }}
       onSelectLocale={(next) => {
         setLocale(next);
         force();
@@ -429,6 +441,10 @@ function AppMode({
 }): React.JSX.Element {
   const [, force] = useReducer((n: number) => n + 1, 0);
   const [assistant] = useState(() => (withAssistant ? createDemoAssistantControls() : undefined));
+  // An accountant's app is Laporan alone.
+  const [overview] = useState(() =>
+    repairRole === 'accountant' ? createDemoAssistantControls({ booksOnly: true }) : assistant,
+  );
   const [chat] = useState(createDemoShellChat);
   // One runtime per mount, so a create/edit interaction accumulates instead of resetting each render.
   const [notes] = useState(() => demoNotesRuntime());
@@ -462,6 +478,7 @@ function AppMode({
   );
   // "Switch user" works: any PIN opens the chosen person, who acts on the same demo tickets.
   const [current, setCurrent] = useState(session);
+  const personPhotos = useMemo(() => demoPersonPhotos(current?.userId ?? ''), [current?.userId]);
   const [setupPending, setSetupPending] = useState(setup);
   // `?store=warehouse` or `?store=warehouse_only` shows what a Gudang offers.
   const [deviceInfo, setDeviceInfo] = useState(() =>
@@ -491,7 +508,7 @@ function AppMode({
     };
   }, [repairRole, visit]);
   // `?tap=<requestId>@<storeId>`: the app opened from that request's notification.
-  const [pushRoute] = useState(() => {
+  const [pushRoute, setPushRoute] = useState(() => {
     const tap = /[?&]tap=([^&@]+)@([^&]+)/.exec(window.location.search);
     return tap === null
       ? null
@@ -501,6 +518,14 @@ function AppMode({
           params: { requestId: tap[1], storeId: tap[2] },
         });
   });
+  // A `demo-tap` event is a notification tapped while the app is open; its detail is the payload.
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onTap = (event: Event): void =>
+      setPushRoute(resolvePushRequest((event as CustomEvent<unknown>).detail));
+    window.addEventListener('demo-tap', onTap);
+    return () => window.removeEventListener('demo-tap', onTap);
+  }, []);
   // `?new=1`: a store before its first day, its Manajer's limits still at Rp 0.
   // `?held=1`: a former cashier's changes wait in the owner's Perlu dicek.
   const [staff] = useState(() =>
@@ -533,6 +558,7 @@ function AppMode({
   };
   return (
     <AppWithPractice
+      keepsThroughLock
       lessonVoice={LESSON_VOICE}
       ownPhone={demoOwnPhone(window.location.search)}
       device="active"
@@ -551,6 +577,7 @@ function AppMode({
       fileBase64={demoJpeg}
       stores={stores}
       pushRoute={pushRoute}
+      onPushRouteTaken={() => setPushRoute(null)}
       devices={devices}
       locked={false}
       sync={demoSyncInput()}
@@ -588,8 +615,10 @@ function AppMode({
       cameraPermission={camera}
       notificationPermission={notifications}
       assistant={assistant}
-      overview={assistant}
+      overview={overview}
       chat={chat}
+      personPhotos={personPhotos}
+      personPhotoPicker={DEMO_PHOTO_PICKER}
       staff={staff}
     />
   );
@@ -657,11 +686,35 @@ function approvalPinScreen(
   );
 }
 
+/** A Manajer sets theirs with an owner confirming, and that owner's PIN is refused. */
+function approvalPinOwnerRefused(): React.JSX.Element {
+  return (
+    <ApproxFrame screen="approvalPin" state="setupOwnerRefused">
+      <ApprovalPinScreen
+        mode="setup"
+        person={{ id: 'u-maria', name: 'Maria Kogoya', roleKeys: ['manager'] }}
+        port={{
+          open: () => Promise.resolve('wrong'),
+          set: () => Promise.reject(new ApprovalPinError('wrongProof')),
+          isSet: () => Promise.resolve({ set: false }),
+        }}
+        proofKinds={['owner']}
+        owners={[
+          { userId: 'u-andi', name: 'Andi Pratama' },
+          { userId: 'u-yosua', name: 'Yosua Wonda' },
+        ]}
+        onDone={noop}
+      />
+    </ApproxFrame>
+  );
+}
+
 function pinScreen(
   state: string,
   row: PinAttemptRow | null,
   lastAttempt: 'none' | 'wrong',
   needsFirstPin = false,
+  notChecked = false,
 ): React.JSX.Element {
   return (
     <ApproxFrame screen="pin" state={state}>
@@ -673,11 +726,11 @@ function pinScreen(
         row={row}
         now={HARNESS_NOW}
         lastAttempt={lastAttempt}
+        notChecked={notChecked}
         onSubmit={noop}
         onSwitchUser={noop}
         syncChip="synced"
         pendingCount={0}
-        onOpenSync={noop}
       />
     </ApproxFrame>
   );
@@ -717,7 +770,7 @@ function imeiScanScreen(state: string, read: 'idle' | 'reading' | 'missing'): Re
     <ApproxFrame screen="scan" state={state}>
       <ScanScreen
         state={{ kind: 'scanning' }}
-        hint="Arahkan kamera ke barcode IMEI di dus HP atau di layar *#06#."
+        hint="Pindai barcode IMEI di dus atau layar *#06#."
         preview={
           <View testID="scan-web-placeholder" style={styles.cameraPlaceholder}>
             <Text style={styles.cameraPlaceholderText}>
@@ -735,9 +788,7 @@ function imeiScanScreen(state: string, read: 'idle' | 'reading' | 'missing'): Re
         readTextLabel="Baca angka IMEI"
         reading={read === 'reading'}
         textMissing={
-          read === 'missing'
-            ? 'IMEI belum dapat dibaca. Dekatkan kamera ke angka IMEI, lalu coba lagi.'
-            : undefined
+          read === 'missing' ? 'IMEI gagal dibaca. Dekatkan kamera ke angka IMEI.' : undefined
         }
       />
     </ApproxFrame>
@@ -769,6 +820,10 @@ function switcherScreen(
   state: string,
   screenState: Parameters<typeof SwitcherScreen>[0]['state'],
   mode: 'choose' | 'lock' = 'choose',
+  lock: Pick<
+    Parameters<typeof SwitcherScreen>[0],
+    'lockReason' | 'removedName' | 'workDropped'
+  > = {},
 ): React.JSX.Element {
   const locked: ReadonlySet<string> = new Set(['u-yosua']);
   return (
@@ -776,13 +831,13 @@ function switcherScreen(
       <SwitcherScreen
         state={screenState}
         mode={mode}
+        {...lock}
         onBack={mode === 'lock' ? null : noop}
         onSelect={noop}
         onRetry={noop}
         onUnauthorizedBack={noop}
         syncChip="synced"
         pendingCount={0}
-        onOpenSync={noop}
         currentUserId={mode === 'lock' ? null : 'u-andi'}
         lockedUserIds={locked}
       />
@@ -831,6 +886,9 @@ const PIN_TARGETS: readonly PinTargetUser[] = [
   },
 ];
 
+/** The other stores of someone whom this store's owner may not manage. */
+const ALSO_AT = ['Toko Jayapura Abepura', 'Toko Manokwari'];
+
 /** A read whose data is not on the phone: "Perlu internet", or the PIN the server did not take. */
 function readScreen(state: 'notOnDevice' | 'pinRefused'): React.JSX.Element {
   const code = state === 'pinRefused' ? 'PIN_REFUSED' : 'NOT_ON_DEVICE';
@@ -851,6 +909,37 @@ function readScreen(state: 'notOnDevice' | 'pinRefused'): React.JSX.Element {
           onRetry={noop}
         />
       </SignInAgainContext.Provider>
+    </ApproxFrame>
+  );
+}
+
+/** A record a notification opened before it was synced here, as every record screen says it. */
+function notYetHereScreen(): React.JSX.Element {
+  return (
+    <ApproxFrame screen="read" state="notYetHere">
+      <EmptyState
+        title={t('core.notYetHere.title')}
+        hint={t('core.notYetHere.hint')}
+        testID="read.empty"
+      />
+    </ApproxFrame>
+  );
+}
+
+/** Any list on a new phone whose first syncs fail. */
+function StalledList(): React.JSX.Element {
+  useEffect(() => {
+    setDataArriving(true, true);
+    return () => setDataArriving(false);
+  }, []);
+  return (
+    <ApproxFrame screen="read" state="stalled">
+      <List<string>
+        state={{ kind: 'empty', empty: { title: 'Belum ada servisan' } }}
+        keyExtractor={(id) => id}
+        renderRow={(id) => <Text>{id}</Text>}
+        testID="read-list"
+      />
     </ApproxFrame>
   );
 }
@@ -902,7 +991,6 @@ function pinSetupScreen(state: string): React.JSX.Element {
         onBack={noop}
         syncChip="synced"
         pendingCount={0}
-        onOpenSync={noop}
       />
     </ApproxFrame>
   );
@@ -912,6 +1000,8 @@ export const ENTRIES: readonly HarnessEntry[] = [
   // A read whose data the phone does not have: offline, or the server refused the person's PIN.
   { screen: 'read', state: 'notOnDevice', render: () => readScreen('notOnDevice') },
   { screen: 'read', state: 'pinRefused', render: () => readScreen('pinRefused') },
+  { screen: 'read', state: 'notYetHere', render: notYetHereScreen },
+  { screen: 'read', state: 'stalled', render: () => <StalledList /> },
   // Switcher — the four §5 states + the data-backed happy path.
   {
     screen: 'switcher',
@@ -944,10 +1034,28 @@ export const ENTRIES: readonly HarnessEntry[] = [
     state: 'lock',
     render: () => switcherScreen('lock', { kind: 'ready', users: DEMO_USERS }, 'lock'),
   },
+  // The other reasons it locks, and the idle lock that kept nothing.
+  ...(
+    [
+      ['lockDropped', { workDropped: true }],
+      ['lockManual', { lockReason: 'manual_lock' }],
+      ['lockEnded', { lockReason: 'session_ended' }],
+      ['lockRemoved', { lockReason: 'removed', removedName: 'Bartholomeus Rumbewas' }],
+    ] as const
+  ).map(([state, lock]) => ({
+    screen: 'switcher',
+    state,
+    render: () => switcherScreen(state, { kind: 'ready', users: DEMO_USERS }, 'lock', lock),
+  })),
 
   // PIN — the pad's real states + the interactive pad.
   { screen: 'pin', state: 'entry', render: () => pinScreen('entry', DEMO_PIN_ROWS.clean, 'none') },
   { screen: 'pin', state: 'wrong', render: () => pinScreen('wrong', PIN_WRONG_ROW, 'wrong') },
+  {
+    screen: 'pin',
+    state: 'notChecked',
+    render: () => pinScreen('notChecked', DEMO_PIN_ROWS.clean, 'none', false, true),
+  },
   {
     screen: 'pin',
     state: 'needsFirstPin',
@@ -965,6 +1073,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
   },
   { screen: 'approvalPin', state: 'ask', render: () => approvalPinScreen('ask') },
   { screen: 'approvalPin', state: 'setup', render: () => approvalPinScreen('setup') },
+  { screen: 'approvalPin', state: 'setupOwnerRefused', render: approvalPinOwnerRefused },
   {
     screen: 'approvalPin',
     state: 'askAbout',
@@ -1040,6 +1149,19 @@ export const ENTRIES: readonly HarnessEntry[] = [
     state: 'ready',
     render: () => staffPinScreen('ready', { canUnlock: true, canReset: true, users: PIN_TARGETS }),
   },
+  // Someone who works at other stores too: this owner may only see who can help.
+  {
+    screen: 'staff-pins',
+    state: 'elsewhere',
+    render: () =>
+      staffPinScreen('elsewhere', {
+        canUnlock: true,
+        canReset: true,
+        users: PIN_TARGETS.map((user) =>
+          user.id === 'u-ani' ? { ...user, alsoAt: ALSO_AT } : user,
+        ),
+      }),
+  },
   {
     screen: 'staff-pins',
     state: 'many',
@@ -1070,6 +1192,14 @@ export const ENTRIES: readonly HarnessEntry[] = [
       ['offline', { members: STAFF_DEMO, offline: true }],
       ['unreachable', { members: STAFF_DEMO, unreachable: true }],
       ['unsynced', { members: STAFF_DEMO, unsynced: true }],
+      [
+        'elsewhere',
+        {
+          members: STAFF_DEMO.map((m) =>
+            m.id === 'u-maria' ? { ...m, elsewhere: { stores: ALSO_AT, managers: [] } } : m,
+          ),
+        },
+      ],
     ] as const
   ).map(([state, props]) => ({
     screen: 'staff',
@@ -1185,6 +1315,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
     [
       ['stores', {}],
       ['profit', { report: 'profit' }],
+      ['months', { report: 'months' }],
       ['balance', { report: 'balance' }],
       ['cashflow', { report: 'cashflow' }],
       ['accountant', { report: 'accountant' }],
@@ -1316,6 +1447,11 @@ export const ENTRIES: readonly HarnessEntry[] = [
   },
   {
     screen: 'sync-status',
+    state: 'unreached',
+    render: () => syncScreen('unreached', SYNC_STATUS_STATES.unreached()),
+  },
+  {
+    screen: 'sync-status',
     state: 'syncing',
     render: () => syncScreen('syncing', SYNC_STATUS_STATES.syncing()),
   },
@@ -1331,13 +1467,43 @@ export const ENTRIES: readonly HarnessEntry[] = [
   },
   {
     screen: 'sync-status',
+    state: 'stalled',
+    render: () => syncScreen('stalled', SYNC_STATUS_STATES.stalled()),
+  },
+  {
+    screen: 'sync-status',
     state: 'attention',
     render: () => syncScreen('attention', SYNC_STATUS_STATES.attention()),
   },
   {
     screen: 'sync-status',
+    state: 'clockFast',
+    render: () => syncScreen('clockFast', SYNC_STATUS_STATES.clockFast()),
+  },
+  {
+    screen: 'sync-status',
+    state: 'clockFastRefused',
+    render: () => syncScreen('clockFastRefused', SYNC_STATUS_STATES.clockFastRefused()),
+  },
+  {
+    screen: 'sync-status',
     state: 'heldForOwner',
     render: () => syncScreen('heldForOwner', SYNC_STATUS_STATES.heldForOwner()),
+  },
+  {
+    screen: 'sync-status',
+    state: 'colleagueRefused',
+    render: () => syncScreen('colleagueRefused', SYNC_STATUS_STATES.colleagueRefused()),
+  },
+  {
+    screen: 'sync-status',
+    state: 'leaverRefused',
+    render: () => syncScreen('leaverRefused', SYNC_STATUS_STATES.leaverRefused()),
+  },
+  {
+    screen: 'sync-status',
+    state: 'colleagueAndOwnRefused',
+    render: () => syncScreen('colleagueAndOwnRefused', SYNC_STATUS_STATES.colleagueAndOwnRefused()),
   },
   {
     // The rejected row with its technical detail disclosed (task 130). Rendered to PIXELS because
@@ -1498,6 +1664,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
               storeId: DEMO_LOGIN.stores[0]?.id ?? '',
               storeName: DEMO_LOGIN.stores[0]?.name ?? null,
               replacesDeviceId: null,
+              pendingMedia: 0,
               unsynced: [
                 {
                   userId: 'u-andi',

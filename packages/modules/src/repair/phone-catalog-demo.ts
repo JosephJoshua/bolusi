@@ -8,12 +8,13 @@
 import { FuzzyIndex } from '@bolusi/core';
 import type { PhoneSpecs } from '@bolusi/schemas';
 import {
-  catalogKeys,
-  sameDeviceModel,
+  namedInCatalog,
+  searchPhones,
   type DeviceModelKind,
   type DeviceModelPhoto,
   type DeviceModelRow,
 } from './device-models.js';
+import { brandMakers, plusInWords } from '../shared/model-key.js';
 import { demoSynonyms } from '../shared/demo-search-words.js';
 
 interface DemoModel {
@@ -142,11 +143,6 @@ const MODELS: readonly DemoModel[] = [
   { id: 12900, brand: 'Realme', name: 'C55', year: 2023, body: '#e8d27a' },
 ];
 
-/** Whether a compacted catalog spelling is what was typed. */
-function sameKey(key: string, typed: { brand: string; model: string }): boolean {
-  return sameDeviceModel({ brand: '', model: key }, typed);
-}
-
 const BY_ID = new Map(MODELS.map((m) => [m.id, m]));
 
 /** Brand and model names as the store typed them before, as if learned from intakes. */
@@ -203,7 +199,7 @@ function learnedRow([brand, model]: [string, string]): DeviceModelRow {
 const INDEX = new FuzzyIndex([
   ...MODELS.map((m) => ({
     id: `c:${m.id}`,
-    text: [m.brand, m.name],
+    text: [m.brand, plusInWords(m.name)],
     codes: m.codes === undefined ? [] : m.codes.split(','),
     rank: m.year,
   })),
@@ -216,7 +212,8 @@ const ROWS = new Map<string, DeviceModelRow>([
 ]);
 
 export function demoSearchDeviceModels(text: string, limit: number): DeviceModelRow[] {
-  return INDEX.search(text, limit, demoSynonyms())
+  return searchPhones(text, (typed) => INDEX.search(typed, limit, demoSynonyms()))
+    .slice(0, limit)
     .map((hit) => ROWS.get(hit.id))
     .filter((row) => row !== undefined);
 }
@@ -224,11 +221,11 @@ export function demoSearchDeviceModels(text: string, limit: number): DeviceModel
 export function demoFindDeviceModel(brand: string, model: string): DeviceModelRow[] {
   // The device's rule: the same brand (or, with none, exactly one model) and the typed name is
   // one of the catalog's spellings.
-  const wanted = { brand, model };
-  const sameBrand = (m: DemoModel) =>
-    brand.trim() === '' || m.brand.toLowerCase() === brand.trim().toLowerCase();
-  const matches = MODELS.filter(
-    (m) => sameBrand(m) && catalogKeys(m.brand, m.name).some((key) => sameKey(key, wanted)),
+  const makers = brandMakers(brand);
+  const matches = namedInCatalog(
+    MODELS.filter((m) => brand.trim() === '' || makers.includes(m.brand.toLowerCase())),
+    brand,
+    model,
   );
   const match = matches.length === 1 || brand.trim() !== '' ? matches[0] : undefined;
   return match === undefined ? [] : [{ ...rowOf(match), specs: match.specs ?? {} }];

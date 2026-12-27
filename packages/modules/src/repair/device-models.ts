@@ -13,7 +13,6 @@ import { zPhoneSpecs, type PhoneSpecs } from '@bolusi/schemas';
 import {
   type QueryContext,
   type QueryPage,
-  normalizeText,
   type ReadonlyProjectionDb,
   type SearchDocument,
   searchIndexFor,
@@ -25,7 +24,19 @@ import {
 import { REPAIR_PERMISSION, REPAIR_TABLE, REPAIR_TICKET_ENTITY } from './constants.js';
 import type { RepairDatabase } from './schema.js';
 
-import { compactModel } from '../shared/model-key.js';
+import {
+  brandMakers,
+  compactModel,
+  modelLookupKeys,
+  phoneKey,
+  phoneSearchText,
+  plusInWords,
+  silent4g,
+  storedModelKey,
+  without4g,
+} from '../shared/model-key.js';
+
+export { phoneKey };
 
 export const PHONE_MODELS_TABLE = 'phone_models';
 
@@ -73,37 +84,37 @@ export function sameDeviceModel(
  * exact comparison on purpose: it decides identity, not what a search finds.
  */
 export function catalogKeys(brand: string, name: string): string[] {
-  const tail = name.trim().split(/\s+/).slice(1).join(' ');
-  const keys = [compact(brand, name), compact(name)];
-  if (tail !== '') keys.push(compact(brand, tail));
-  return keys;
+  return spellings(brand, name).map((parts) => compact(...parts));
 }
 
-/** The maker a series word names by itself, as staff write it with no brand ("Redmi Note 10"). */
-const SERIES_MAKER: Readonly<Record<string, string>> = {
-  galaxy: 'samsung',
-  iphone: 'apple',
-  ipad: 'apple',
-  redmi: 'xiaomi',
-  poco: 'xiaomi',
-};
-/** Series words everybody leaves out, and no other phone of the maker is told apart by. */
-const SILENT_SERIES: ReadonlySet<string> = new Set(['galaxy', 'iphone']);
+/** With the brand, without it, and without the series word. */
+function spellings(brand: string, name: string): readonly (readonly string[])[] {
+  const tail = name.trim().split(/\s+/).slice(1).join(' ');
+  return [[brand, name], [name], ...(tail === '' ? [] : [[brand, tail]])];
+}
 
-/**
- * The one key of a phone, however staff wrote it, wherever money or a count hangs on which phone
- * it is: "Samsung Galaxy A14" and "Samsung A14" are both `samsunga14`, "Redmi Note 10" is Xiaomi's
- * with or without the maker. Any other word stays, since it names another phone: a Redmi 12 is not
- * the Xiaomi 12, nor a Samsung A5 the Oppo A5.
- */
-export function phoneKey(brand: string, name: string): string {
-  const words = normalizeText(`${brand} ${name}`).split(' ');
-  const makers = words.flatMap((word) =>
-    Object.hasOwn(SERIES_MAKER, word) ? [SERIES_MAKER[word]!] : [],
-  );
-  const maker = makers[0] ?? compact(brand);
-  const model = words.filter((word) => word !== maker && !SILENT_SERIES.has(word));
-  return compact(maker, ...model);
+/** The keys a price row's phone is stored under (`storedModelKey`), one per `catalogKeys` way. */
+export function storedCatalogKeys(brand: string, name: string): string[] {
+  return spellings(brand, name)
+    .map((parts) => storedModelKey(...parts))
+    .filter((key) => key !== '');
+}
+
+/** The stored keys a phone's price rows may be under; `samePhone` then decides which are its. */
+export function catalogLookupKeys(brand: string, name: string): string[] {
+  const plain = without4g(name);
+  // However it is spelled and whichever maker is said, with a "4G" at the end or without.
+  const names = [name, phoneSearchText(name)].flatMap((one) => [one, without4g(one)]);
+  return [
+    ...new Set(
+      brandMakers(brand).flatMap((maker) =>
+        [...new Set([...names, `${plain} 4G`])]
+          .flatMap((one) => spellings(maker, one))
+          .flatMap((parts) => modelLookupKeys(...parts))
+          .filter((key) => key !== ''),
+      ),
+    ),
+  ];
 }
 
 /** Whether two spellings name one phone, for its price (`phoneKey`). */
@@ -126,7 +137,55 @@ export function sameModelAnySpelling(
   b: { readonly brand: string; readonly model: string },
 ): boolean {
   const keys = new Set(catalogKeys(a.brand, a.model).filter((key) => key !== ''));
-  return catalogKeys(b.brand, b.model).some((key) => keys.has(key));
+  return samePhone(a, b) || catalogKeys(b.brand, b.model).some((key) => keys.has(key));
+}
+
+/**
+ * The ways the catalog may write a phone staff name: as typed, with its shorthand written out, and
+ * with the maker a series word stands for ("iPhone" "iPhone 11" is Apple's).
+ */
+function typedKeys(brand: string, model: string): ReadonlySet<string> {
+  const names = [model, phoneSearchText(model)];
+  const makers = brandMakers(brand);
+  return new Set(
+    [
+      ...makers.flatMap((maker) => names.map((name) => compact(maker, name))),
+      // The series word said as the brand is in the name already.
+      ...(makers.length > 1 ? names.map((name) => compact(name)) : []),
+    ].filter((key) => key !== ''),
+  );
+}
+
+/**
+ * The phones of `rows` a typed name is one of: written so, or, when none is, the same but for a
+ * "4G" at its end that says nothing of them ("A13 4G" is the A13, never the A13 5G).
+ */
+export function namedInCatalog<T extends { readonly brand: string; readonly name: string }>(
+  rows: readonly T[],
+  brand: string,
+  model: string,
+): T[] {
+  const named = (as: string): T[] => {
+    const wanted = typedKeys(brand, as);
+    return rows.filter((row) => catalogKeys(row.brand, row.name).some((key) => wanted.has(key)));
+  };
+  const exact = named(model);
+  const plain = without4g(model);
+  if (exact.length > 0 || plain === model) return exact;
+  return named(plain).filter((row) => silent4g({ brand: row.brand, model: row.name }));
+}
+
+/** What `search` finds for a typed phone; "A13 4G" also finds what "A13" does, after it. */
+export function searchPhones<T extends { readonly id: string }>(
+  text: string,
+  search: (text: string) => readonly T[],
+): T[] {
+  const typed = phoneSearchText(text);
+  const hits = search(typed);
+  const plain = without4g(typed);
+  if (plain === typed) return [...hits];
+  const seen = new Set(hits.map((hit) => hit.id));
+  return [...hits, ...search(plain).filter((hit) => !seen.has(hit.id))];
 }
 
 const CATALOG_PREFIX = 'c:';
@@ -166,7 +225,7 @@ type CatalogRow = Awaited<ReturnType<ReturnType<typeof catalogRows>['execute']>>
 function catalogDocument(row: CatalogRow): SearchDocument {
   return {
     id: CATALOG_PREFIX + String(row.id),
-    text: [row.brand, row.name],
+    text: [row.brand, plusInWords(row.name)],
     codes: row.modelCodes === '' ? [] : row.modelCodes.split(','),
     // Newer models first among equal matches: those are the ones that come in.
     rank: row.announcedYear ?? 0,
@@ -190,8 +249,14 @@ function learnedDocuments(
 ): SearchDocument[] {
   const latest = new Map<string, IntakeModel>();
   for (const intake of intakes) {
-    const key = compact(intake.deviceBrand, intake.deviceModel);
-    if (key === '' || covered.has(key)) continue;
+    const { deviceBrand: brand, deviceModel: model } = intake;
+    const key = compact(brand, model);
+    if (key === '') continue;
+    const known = [
+      model,
+      ...(silent4g({ brand, model: without4g(model) }) ? [without4g(model)] : []),
+    ];
+    if (known.some((one) => [...typedKeys(brand, one)].some((way) => covered.has(way)))) continue;
     const seen = latest.get(key);
     if (seen === undefined || Number(intake.createdAt) > Number(seen.createdAt)) {
       latest.set(key, intake);
@@ -199,7 +264,7 @@ function learnedDocuments(
   }
   return [...latest.values()].map((intake) => ({
     id: learnedKey(intake.deviceBrand, intake.deviceModel),
-    text: [intake.deviceBrand, intake.deviceModel],
+    text: [intake.deviceBrand, phoneSearchText(intake.deviceModel)],
     // Rank by year like the catalog does; a model the store saw lately counts as this year's.
     rank: new Date(Number(intake.createdAt)).getUTCFullYear(),
   }));
@@ -209,13 +274,7 @@ async function coveredKeys(db: Db, brands?: readonly string[]): Promise<Set<stri
   let query = db.selectFrom('phoneModels').select(['brand', 'name']);
   if (brands !== undefined) {
     if (brands.length === 0) return new Set();
-    query = query.where((eb) =>
-      eb(
-        eb.fn('lower', ['brand']),
-        'in',
-        brands.map((brand) => brand.trim().toLowerCase()),
-      ),
-    );
+    query = query.where((eb) => eb(eb.fn('lower', ['brand']), 'in', brands.flatMap(brandMakers)));
   }
   const keys = new Set<string>();
   for (const row of await query.execute()) {
@@ -282,9 +341,10 @@ export async function searchDeviceModelsHandler(
 ): Promise<QueryPage<DeviceModelRow>> {
   const index = await searchIndexFor(qctx, deviceModelSearchSource);
   // A few extra hits, since two spellings of one learned model may both be indexed.
-  const keys = index
-    .search(input.text, input.limit + 4, await shopSynonyms(qctx))
-    .map((hit) => hit.id);
+  const synonyms = await shopSynonyms(qctx);
+  const keys = searchPhones(input.text, (text) =>
+    index.search(text, input.limit + 4, synonyms),
+  ).map((hit) => hit.id);
   const catalogIds = keys
     .filter((key) => key.startsWith(CATALOG_PREFIX))
     .map((key) => Number(key.slice(CATALOG_PREFIX.length)));
@@ -355,31 +415,34 @@ export async function findDeviceModelHandler(
 ): Promise<QueryPage<DeviceModelRow>> {
   const brand = input.brand.trim();
   const wanted = compact(brand, input.model);
+  const key = phoneKey(brand, input.model);
   if (compact(input.model) === '') return { rows: [], nextCursor: null };
   const select = () => catalogRows(qctx.db).select('specs');
   let matches;
   if (brand !== '') {
     const candidates = await select()
-      .where((eb) => eb(eb.fn('lower', ['brand']), '=', brand.toLowerCase()))
+      .where((eb) => eb(eb.fn('lower', ['brand']), 'in', brandMakers(brand)))
       .orderBy('announcedYear', 'desc')
       .execute();
-    matches = candidates.filter((row) => catalogKeys(row.brand, row.name).includes(wanted));
+    matches = namedInCatalog(candidates, brand, input.model);
   } else {
     // The search index narrows 13k models to a few, so typing is not a table scan per key press.
     const index = await searchIndexFor(qctx, deviceModelSearchSource);
-    const ids = index
-      .search(input.model, BRANDLESS_CANDIDATES, await shopSynonyms(qctx))
+    const synonyms = await shopSynonyms(qctx);
+    const ids = searchPhones(input.model, (text) =>
+      index.search(text, BRANDLESS_CANDIDATES, synonyms),
+    )
       .filter((hit) => hit.id.startsWith(CATALOG_PREFIX))
       .map((hit) => Number(hit.id.slice(CATALOG_PREFIX.length)));
     const candidates = ids.length === 0 ? [] : await select().where('id', 'in', ids).execute();
-    matches = candidates.filter((row) => catalogKeys(row.brand, row.name).includes(wanted));
+    matches = namedInCatalog(candidates, brand, input.model);
     if (matches.length > 1) return { rows: [], nextCursor: null };
   }
   // A name that is one model exactly is that model, before one that only ends the same way
   // ("Xiaomi 12" is not the Redmi 12).
   const match =
     matches.find((row) => compact(row.brand, row.name) === wanted) ??
-    matches.find((row) => phoneKey(row.brand, row.name) === phoneKey(brand, input.model)) ??
+    matches.find((row) => phoneKey(row.brand, row.name) === key) ??
     matches[0];
   return {
     rows: match === undefined ? [] : [toRow(match, parseSpecs(match.specs))],

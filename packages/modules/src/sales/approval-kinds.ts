@@ -12,8 +12,10 @@ import {
   type ApprovalKinds,
   type ApprovalScope,
   type ApprovalSubject,
+  type DecisionOp,
 } from '../approvals/kinds.js';
-import { MONEY_PERMISSION } from '../money/constants.js';
+import { INVENTORY_OP } from '../inventory/constants.js';
+import { MONEY_OP, MONEY_PERMISSION } from '../money/constants.js';
 import { documentBalance, takenOffDocument } from '../money/rules.js';
 import {
   cancelSaleHandler,
@@ -24,15 +26,18 @@ import {
 import {
   MAX_SELL_PRICE,
   SALES_APPROVAL_KIND,
+  SALE_SINK_KIND,
   SALES_DOCUMENT_KIND,
+  SALES_OP,
   SALES_PERMISSION,
   SALES_SALE_ENTITY,
 } from './constants.js';
 import { cashRoundingAt } from './cash-rounding.js';
 import { salePaketsWithItems } from './paket.js';
-import { returnAmount, saleSubjectOf } from './returns.js';
+import { returnAmount, saleSubjectOf, standingPieces } from './returns.js';
 import { salesMoneyDocument } from './money-document.js';
 import { returnedFrom } from './rules.js';
+import { saleSwaps, stillBilled } from './sale-ledger.js';
 import type { SalesDatabase } from './schema.js';
 
 export const saleDiscountRequestInput = z
@@ -83,6 +88,29 @@ function takenOffSale(db: Kysely<never>, scope: ApprovalScope, saleId: string, a
   );
 }
 
+/** A cancel's or return's worth off the charge; one worth nothing records none. */
+function takenOffCharge(saleId: string, reason: string, amount: number): readonly DecisionOp[] {
+  return amount === 0
+    ? []
+    : [
+        {
+          type: MONEY_OP.chargeReduced,
+          payload: { document: { kind: SALES_DOCUMENT_KIND, id: saleId }, amount, reason },
+        },
+      ];
+}
+
+/** Its pieces back; the decision's own unit holds them to exactly the pieces it names. */
+function broughtBack(saleId: string): readonly DecisionOp[] {
+  return [
+    {
+      type: INVENTORY_OP.itemSaleReversed,
+      payload: { sink: { kind: SALE_SINK_KIND, id: saleId } },
+    },
+    { type: SALES_OP.serviceTakenBack, entityId: saleId },
+  ];
+}
+
 export const salesApprovalKinds: ApprovalKinds = {
   [SALES_APPROVAL_KIND.discount]: approvalKind({
     id: SALES_APPROVAL_KIND.discount,
@@ -106,24 +134,32 @@ export const salesApprovalKinds: ApprovalKinds = {
     id: SALES_APPROVAL_KIND.cancel,
     input: cancelSaleInput,
     handler: cancelSaleHandler,
+    records: (_db, _scope, input, request) => ({
+      decision: [
+        {
+          type: SALES_OP.saleCancelled,
+          entityId: input.saleId,
+          payload: { reason: input.reason },
+        },
+        ...takenOffCharge(input.saleId, input.reason, request.amount),
+      ],
+      repeated: broughtBack(input.saleId),
+    }),
     commandPermission: MONEY_PERMISSION.refund,
     permission: MONEY_PERMISSION.refund,
     askPermission: SALES_PERMISSION.sell,
     fits: () => true,
     target: (input) => ({ entityType: SALES_SALE_ENTITY, entityId: input.saleId }),
-    // What the cancel still gives back, as its rule holds the canceller's limit to: the total less
-    // what returns already gave back.
+    // What the cancel still takes off, as its rule holds the canceller's limit to.
     amount: async (db, scope, input) => {
       const sale = await standingSale(db, scope, input.saleId);
       if (sale === null) return null;
-      const sales = db as unknown as Kysely<SalesDatabase>;
-      return sale.total - (await returnedFrom(sales, scope, input.saleId)).amount;
+      return stillBilled(db, scope.storeId, input.saleId);
     },
     counted: async (db, scope, input) => {
       const sale = await standingSale(db, scope, input.saleId);
       if (sale === null) return 0;
-      const sales = db as unknown as Kysely<SalesDatabase>;
-      const left = sale.total - (await returnedFrom(sales, scope, input.saleId)).amount;
+      const left = await stillBilled(db, scope.storeId, input.saleId);
       return takenOffSale(db, scope, input.saleId, left);
     },
     // A return since the ask changes what the cancel gives back.
@@ -133,7 +169,7 @@ export const salesApprovalKinds: ApprovalKinds = {
       const returned = (await returnedFrom(sales, scope, input.saleId)).amount;
       return `${input.saleId}|standing|${String(returned)}`;
     },
-    subject: (db, scope, input) => saleSubject(db, scope, input.saleId, []),
+    subject: (db, scope, input) => saleSubject(db, scope, input.saleId, null),
   }),
   /**
    * "Retur barang" asked by the counter: approving takes the pieces back, as the approver, an owner
@@ -143,6 +179,22 @@ export const salesApprovalKinds: ApprovalKinds = {
     id: SALES_APPROVAL_KIND.return,
     input: returnSaleInput,
     handler: returnSaleHandler,
+    records: (_db, _scope, input, request) => ({
+      decision: [
+        {
+          type: SALES_OP.saleReturned,
+          entityId: request.id,
+          payload: {
+            saleId: input.saleId,
+            reason: input.reason,
+            lines: input.lines.map(({ itemId, qty, damaged }) => ({ itemId, qty, damaged })),
+            amount: request.amount,
+          },
+        },
+        ...takenOffCharge(input.saleId, input.reason, request.amount),
+      ],
+      repeated: broughtBack(input.saleId),
+    }),
     commandPermission: MONEY_PERMISSION.refund,
     permission: MONEY_PERMISSION.refund,
     askPermission: SALES_PERMISSION.sell,
@@ -194,8 +246,10 @@ async function returnable(
     amount: returnAmount(
       {
         total: sale.total,
+        left: await stillBilled(db, scope.storeId, input.saleId),
         lines,
         pakets: await salePaketsWithItems(sales, scope.tenantId, input.saleId, sale.soldAt, lines),
+        swaps: await saleSwaps(sales, scope, input.saleId),
       },
       before.pieces,
       input.lines,
@@ -208,14 +262,15 @@ async function returnable(
 
 /** A sale of this store not cancelled yet, with its total; null once cancelled or unknown. */
 /**
- * The sale a request is about by its number, with the asked-for pieces by name (none for a cancel,
- * which takes the whole sale).
+ * The sale a request is about by its number, with the asked-for pieces by name; null for a cancel,
+ * which takes back every piece not returned yet.
  */
 async function saleSubject(
   db: Kysely<never>,
   scope: ApprovalScope,
   saleId: string,
-  asked: readonly { readonly itemId: string; readonly qty: number; readonly damaged?: boolean }[],
+  asked:
+    readonly { readonly itemId: string; readonly qty: number; readonly damaged?: boolean }[] | null,
 ): Promise<ApprovalSubject | null> {
   const sales = db as unknown as Kysely<SalesDatabase>;
   const sale = await sales
@@ -226,13 +281,15 @@ async function saleSubject(
     .where('storeId', '=', scope.storeId)
     .executeTakeFirst();
   if (sale === undefined) return null;
-  const [lines, customer, balance] = await Promise.all([
+  const [lines, before, customer, balance] = await Promise.all([
     sales
       .selectFrom('salesSaleLines')
-      .select(['itemId', 'name'])
+      .select(['itemId', 'name', 'qty'])
       .where('saleId', '=', saleId)
       .where('tenantId', '=', scope.tenantId)
+      .orderBy('position')
       .execute(),
+    returnedFrom(sales, scope, saleId),
     sale.customerId === null
       ? Promise.resolve(undefined)
       : sales
@@ -247,7 +304,11 @@ async function saleSubject(
       id: saleId,
     }),
   ]);
-  return saleSubjectOf(sale.saleNumber, lines, asked, {
+  const standing = standingPieces(
+    lines.map((line) => ({ ...line, qty: Number(line.qty) })),
+    (itemId) => before.pieces.get(itemId) ?? 0,
+  );
+  return saleSubjectOf(sale.saleNumber, lines, asked ?? standing, {
     customer: customer?.name ?? null,
     owed: Math.max(0, balance),
   });

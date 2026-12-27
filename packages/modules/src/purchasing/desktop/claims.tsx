@@ -16,9 +16,10 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { recordPress } from '../../screen-kit/record-opener.js';
 import type { RecordOpener } from '../../screen-kit/index.js';
-import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
+import { TaskDialog } from '../../screen-kit/desktop/index.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { SHIPPING_MAX, useClaimable, useShippingForm } from '../claims/claim-hooks.js';
 import {
@@ -108,14 +109,17 @@ function ClaimGroupButton({
 export function ClaimsPanel({
   onMakeReturn,
   openRecord,
+  openGroup = null,
 }: {
+  /** The supplier's parts to open first, by `ClaimGroup.key` (Perlu dicek). */
+  readonly openGroup?: string | null | undefined;
   /** Opens the return dialog filled in for a supplier's lots. */
   readonly onMakeReturn: (draft: ReturnDraft) => void;
   readonly openRecord?: RecordOpener | undefined;
 }): React.JSX.Element | null {
   const query = useClaimable();
   const [now] = useState(() => Date.now());
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(openGroup);
   const [listing, setListing] = useState(false);
   if (query.status !== 'ready' || query.data.length === 0) return null;
   const groups = query.data;
@@ -329,15 +333,6 @@ function ShippingPaid({
   );
 }
 
-function discardCopy(): DiscardCopy {
-  return {
-    title: tp('purchasing.return.discard.title'),
-    message: tp('purchasing.return.discard.message'),
-    confirm: tp('purchasing.discard.confirm'),
-    keep: tp('purchasing.discard.keep'),
-  };
-}
-
 /** Notes how a return travels: its courier, resi and shipping cost. */
 export function ShippingDialog({
   row,
@@ -359,7 +354,7 @@ export function ShippingDialog({
       description={`${row.supplierName} · ${row.returnNumber}`}
       runner={form.runner}
       dirty={form.dirty}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.shipping.save')}
       onSubmit={form.save}

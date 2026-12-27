@@ -55,9 +55,31 @@ test('deactivating someone names the store device that has not synced since', as
   await page.getByTestId('desktop.staff.deactivate').click();
   const confirm = page.getByTestId('desktop.staff.deactivateConfirm');
   await expect(confirm).toContainText('Komputer Kasir belum disinkronkan sejak');
-  await expect(confirm).toContainText('Karyawan ini tidak dapat masuk lagi');
+  await expect(confirm).toContainText('Karyawan ini tidak bisa masuk lagi');
   await page.waitForTimeout(300);
   await shoot(page, { path: join(ARTIFACTS, 'deactivate-unsynced.png') });
+});
+
+test('deactivating a technician says how many servisan wait for someone else', async () => {
+  await openPlace(page, 'Tim');
+  await page.getByTestId('nav.team').click();
+  await page.getByTestId('desktop.settings.nav.staff').click();
+  await page.getByTestId('desktop.settings.staff.open.u-budi').click();
+  await page.getByTestId('desktop.staff.deactivate').click();
+  const confirm = page.getByTestId('desktop.staff.deactivateConfirm');
+  await expect(confirm).toContainText(/\d+ servisannya masuk ke “Belum ada teknisi”/);
+  await page.waitForTimeout(300);
+  await shoot(page, { path: join(ARTIFACTS, 'deactivate-holds.png') });
+});
+
+test('deactivating someone names cash they took for the owner that nobody confirmed', async () => {
+  await openStaff();
+  await page.getByTestId('desktop.settings.staff.open.u-siti').click();
+  await page.getByTestId('desktop.staff.deactivate').click();
+  const confirm = page.getByTestId('desktop.staff.deactivateConfirm');
+  await expect(confirm).toContainText('470.000 yang disetor ke pemilik belum dikonfirmasi');
+  await page.waitForTimeout(300);
+  await shoot(page, { path: join(ARTIFACTS, 'deactivate-handed-cash.png') });
 });
 
 test('the owner reads a former cashier’s changes and takes them in', async () => {
@@ -110,4 +132,72 @@ test('turning the changes down asks first', async () => {
   await ask.getByRole('button', { name: 'Tolak' }).click();
   await expect(page.getByTestId(HELD_ROW)).toHaveCount(0);
   await expect(page.getByText('Catatan Selfina Ayomi ditolak.')).toBeVisible();
+});
+
+async function openStaff(): Promise<void> {
+  await openPlace(page, 'Tim');
+  await page.getByTestId('nav.team').click();
+  await page.getByTestId('desktop.settings.nav.staff').click();
+}
+
+test('moving someone to another store asks first, then takes them off the list', async () => {
+  await openStaff();
+  await page.getByTestId('desktop.settings.staff.open.u-maria').click();
+  await page.getByTestId('desktop.staff.place.s-demo').click();
+  await page.getByTestId('desktop.staff.place.st-demo-jayapura').click();
+  await page.getByTestId('desktop.staff.places').scrollIntoViewIfNeeded();
+  await shoot(page, { path: join(ARTIFACTS, 'move-places.png') });
+  await page.setViewportSize({ width: 1024, height: 520 });
+  await page.getByTestId('desktop.staff.places').scrollIntoViewIfNeeded();
+  await shoot(page, { path: join(ARTIFACTS, 'move-places-short.png') });
+  await page.getByTestId('desktop.staff.edit.save').click();
+  const confirm = page.getByTestId('desktop.staff.moveConfirm');
+  await expect(confirm).toContainText('Komputer Kasir belum disinkronkan sejak');
+  await page.waitForTimeout(300);
+  await shoot(page, { path: join(ARTIFACTS, 'move-confirm-short.png') });
+  await page.setViewportSize({ width: 1366, height: 768 });
+  // The sidebar opens out again.
+  await page.waitForTimeout(400);
+  await shoot(page, { path: join(ARTIFACTS, 'move-confirm.png') });
+  await confirm.getByRole('button', { name: 'Pindahkan' }).click();
+  await expect(page.getByText('sekarang bekerja di Toko Jayapura Abepura')).toBeVisible();
+  await expect(page.getByTestId('desktop.settings.staff.row.u-maria')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await shoot(page, { path: join(ARTIFACTS, 'moved.png') });
+});
+
+test('someone of another store is picked to work here too, not added again', async () => {
+  await openStaff();
+  await page.getByTestId('desktop.settings.staff.add').click();
+  await page.waitForTimeout(300);
+  await shoot(page, { path: join(ARTIFACTS, 'add-or-elsewhere.png') });
+  await page.getByTestId('desktop.staff.elsewhere').click();
+  await page.waitForTimeout(300);
+  await shoot(page, { path: join(ARTIFACTS, 'elsewhere.png') });
+  await page.getByTestId('desktop.staff.elsewhere.u-demo-away-1').click();
+  await page.waitForTimeout(300);
+  await shoot(page, { path: join(ARTIFACTS, 'bring.png') });
+  // Leaving the store they come from says what they still hold there.
+  await page.getByTestId('desktop.staff.place.st-demo-jayapura').click();
+  await page.getByTestId('desktop.staff.edit.save').click();
+  const leaves = page.getByTestId('desktop.staff.moveConfirm');
+  await expect(leaves).toContainText('Di Toko Jayapura Abepura: 2 servisannya masuk');
+  await page.waitForTimeout(300);
+  await shoot(page, { path: join(ARTIFACTS, 'bring-leaves.png') });
+  await leaves.getByRole('button', { name: 'Kembali' }).click();
+  await page.getByTestId('desktop.staff.place.st-demo-jayapura').click();
+  await page.getByTestId('desktop.staff.edit.save').click();
+  await expect(page.getByTestId('desktop.settings.staff.row.u-demo-away-1')).toBeVisible();
+});
+
+test('someone who also works at a store this owner does not run is only looked at', async () => {
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Yosua Wonda' }).click();
+  await openPlace(page, 'Tim');
+  await page.getByTestId('nav.team').click();
+  await page.getByTestId('desktop.settings.nav.staff').click();
+  await page.getByTestId('desktop.settings.staff.open.u-budi').click();
+  await expect(page.getByTestId('desktop.staff.readOnly')).toContainText('Toko Manokwari');
+  await page.waitForTimeout(300);
+  await shoot(page, { path: join(ARTIFACTS, 'read-only.png') });
 });
