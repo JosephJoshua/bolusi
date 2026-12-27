@@ -14,6 +14,7 @@ import {
   type SignedOperation,
 } from '@bolusi/schemas';
 
+import { PAY_APPROVAL_KIND } from '../src/pay/constants.js';
 import { PAY_OP, PAY_PERMISSION } from '../src/pay/index.js';
 import { leaveRecordedPayload } from '../src/pay/operations.js';
 import {
@@ -66,8 +67,11 @@ afterEach(async () => {
   for (const h of open.splice(0)) await h.close();
 });
 
-async function harness(seed: number): Promise<RepairHarness> {
-  const h = await openRepairHarness(seed);
+async function harness(
+  seed: number,
+  options?: Parameters<typeof openRepairHarness>[2],
+): Promise<RepairHarness> {
+  const h = await openRepairHarness(seed, undefined, options);
   open.push(h);
   return h;
 }
@@ -623,6 +627,36 @@ describe('a forgotten clock', () => {
     expect(await remove(h.storeOwnerId)).toBeNull();
     expect(await remove(h.storeOwnerId)).toBe('pay.refusal.alreadyVoided');
     expect((await read()).clocks).toEqual([]);
+  });
+
+  test('on a shared device it takes the approval PIN, added or approved; turning one down does not', async () => {
+    let proven = false;
+    const h = await harness(9617, { decisionProven: () => proven });
+    const input = { userId: h.cashierId, kind: 'in', at: h.now() - 60_000, note: 'Lupa absen' };
+    const ask = () =>
+      h.approvals(
+        'requestApproval',
+        { kind: PAY_APPROVAL_KIND.clockCorrection, input, reason: 'Lupa absen' },
+        h.cashierId,
+      );
+    const waiting = async () =>
+      (await h.approvalsQuery('approvalRequests', {}, h.managerId)).rows.find(
+        (row) => row.status === 'waiting',
+      )!.id;
+    const answer = async (command: 'approveRequest' | 'rejectRequest') =>
+      key(h.approvals(command, { requestId: await waiting() }, h.managerId));
+    const needsPin = 'platform.refusal.decisionNeedsPin';
+    expect(await key(h.pay('correctClock', input, h.managerId))).toBe(needsPin);
+    // Asking for it is no decision, nor is leaving the day as it was.
+    await ask();
+    expect(await answer('approveRequest')).toBe(needsPin);
+    expect(await answer('rejectRequest')).toBeNull();
+    // Nothing else of Absensi asks for it.
+    const leave = { userId: h.cashierId, kind: 'izin', fromDay: '2026-12-10', days: 1, note: null };
+    expect(await key(h.pay('recordLeave', leave, h.managerId))).toBeNull();
+    await ask();
+    proven = true;
+    expect(await answer('approveRequest')).toBeNull();
   });
 
   test('a day left open is asked about the next day, until its clock out is added', async () => {

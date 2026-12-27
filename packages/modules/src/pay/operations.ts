@@ -575,6 +575,8 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
   [PAY_OP.clockCorrected]: {
     // Approved from any store: the correction asked for is a decision on a record.
     anyStore: true,
+    // The rest of `pay.attendance` is everyday work, but this makes someone present who was not seen.
+    decision: true,
     schemaVersion: 1,
     payload: clockCorrectedPayload,
     reversal: 'Taken away by pay.clock_correction_voided.',

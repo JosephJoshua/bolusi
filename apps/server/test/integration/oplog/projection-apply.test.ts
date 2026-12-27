@@ -39,6 +39,7 @@ import {
   testUnitOf,
   testPlacesOf,
   testAnyStore,
+  testIsDecision,
   testCheckRule,
   testPermissionOf,
   type OplogTestDb,
@@ -115,6 +116,7 @@ const probeOpRegistry: OpRegistry = {
   scopeOf: testScopeOf((type) => type === GENESIS_TYPE || type === PROBE_TYPE),
   // The production rule per type (a test-only type declares none).
   checkRule: testCheckRule,
+  isDecision: testIsDecision,
   permissionOf: testPermissionOf((type) => type === GENESIS_TYPE || type === PROBE_TYPE),
   otherStoreOf: testOtherStoreOf,
   unitOf: testUnitOf,

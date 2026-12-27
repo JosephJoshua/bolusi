@@ -121,7 +121,9 @@ export function createModuleRuntime<DB>(
       const own = registry.operations.permissionFor(op.type);
       // An op written into another store (a store visit) needs its author's proof on a shared
       // device like a decision does: the server takes it only with their decision session.
-      let usedDecision = isDecision(own) || (op.storeId !== null && op.storeId !== homeStoreId);
+      let usedDecision =
+        registry.operations.decisionFor(op.type) ||
+        (op.storeId !== null && op.storeId !== homeStoreId);
       // The decision the prompt names beside the op: one its rule used, with the amount a limit was
       // checked for (a discount's size), so the owner sees what they approve. The op's own
       // permission with no amount adds nothing to the op's name.
