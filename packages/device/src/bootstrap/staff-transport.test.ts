@@ -416,6 +416,10 @@ describe('the device list wire', () => {
         blocked: true,
         blockedAt: 12,
         personalUserId: 'u-ani',
+        // From a server that does not say them yet.
+        storeName: null,
+        personalUserName: null,
+        mayMove: false,
         lastSyncAt: 10,
         lastSeenAt: 11,
       },

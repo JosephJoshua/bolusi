@@ -146,7 +146,12 @@ describe('owner-Unlock target-list load (task 186b-1 review fix)', () => {
 describe('a device notification opens Perangkat (owner decision 2026-12-13)', () => {
   test('for someone who may open Perangkat, the tap opens it and its list loads', async () => {
     const load = vi.fn(() => new Promise<never>(() => undefined));
-    const devices = { load, block: () => Promise.resolve(), decide: () => Promise.resolve() };
+    const devices = {
+      load,
+      block: () => Promise.resolve(),
+      decide: () => Promise.resolve(),
+      move: () => Promise.resolve(0),
+    };
     screen = render(<App {...props({ devices, pushRoute: { route: 'devices' } })} />);
     await flush();
     expect(screen.query('devices-no-avatar')).not.toBeNull();

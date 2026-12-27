@@ -1294,6 +1294,7 @@ function useSettingsAccess(
             load: () => call<DeviceList>('devices.list'),
             block: (deviceId) => decide<void>('devices.block', deviceId),
             decide: (requestId, approve) => decide<void>('devices.decide', requestId, approve),
+            move: () => decide<number>('devices.move'),
           }
         : undefined,
       aiLimits: canSetLimits

@@ -117,6 +117,9 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
           blocked: device.status === 'revoked',
           blockedAt: device.revokedAt,
           personalUserId: device.personalUserId ?? null,
+          storeName: device.storeName ?? null,
+          personalUserName: device.personalUserName ?? null,
+          mayMove: device.mayMove === true,
           lastSyncAt: device.lastSyncAt,
           lastSeenAt: device.lastSeenAt,
         }));
@@ -165,6 +168,10 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
     },
     async blockDevice({ actingUserId, deviceId }) {
       await call(actingUserId, 'POST', `/v1/devices/${deviceId}/revoke`);
+    },
+
+    async leaveStore({ actingUserId }) {
+      await call(actingUserId, 'POST', '/v1/devices/me/leave');
     },
 
     async create({ actingUserId, storeId, name, roleIds }) {
@@ -381,6 +388,9 @@ interface ListedDevice {
   readonly status: string;
   readonly kind?: string;
   readonly personalUserId?: string | null;
+  readonly storeName?: string | null;
+  readonly personalUserName?: string | null;
+  readonly mayMove?: boolean;
   readonly lastSyncAt: number | null;
   readonly lastSeenAt: number | null;
   readonly revokedAt: number | null;

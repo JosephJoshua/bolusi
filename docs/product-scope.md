@@ -1877,7 +1877,13 @@ As built:
 
 - Pengaturan › Perangkat (phone and PC) lists the store's devices with their last
   sync and offers "Blokir" to whoever holds `auth.device_revoke`. The device in
-  hand cannot block itself; the server's own signer cannot be blocked.
+  hand cannot block itself; the server's own signer cannot be blocked. Below them stand
+  the devices of every other store the person may see, so a phone lost at one store is
+  blocked from any (2026-12-27).
+- **"Pindah toko" takes the device in hand to another store** (2026-12-27), for someone who
+  may block it and register devices at another store. It goes online only, once every
+  change and photo reached the server: it erases itself as a blocked one does, keeps its
+  printer and paper, and opens the register screen, where the new store is chosen.
 - A blocked device erases everything the next time it reaches the server (data,
   photos, caches, keys, sign-in). The server must answer `DEVICE_REVOKED` first;
   no other failure erases. Unsent changes are lost: the confirmation names the

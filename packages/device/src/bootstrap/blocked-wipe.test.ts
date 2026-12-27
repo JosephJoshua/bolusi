@@ -3,7 +3,15 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { DEVICE_ID_META_KEY, DEVICE_REVOKED_REASON, writeMeta, writeSyncState } from '@bolusi/core';
+import {
+  DEVICE_ID_META_KEY,
+  DEVICE_REVOKED_REASON,
+  STORE_ID_META_KEY,
+  StaffAdminError,
+  writeMeta,
+  writeSyncState,
+} from '@bolusi/core';
+import { sql } from 'kysely';
 import { nodeColumnAead, noblePort } from '@bolusi/test-support';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -16,6 +24,7 @@ import {
   type BlockCheck,
 } from './blocked-wipe.js';
 import { bootstrap, type Bootstrapped } from './bootstrap.js';
+import { leaveStore, wasLeavingStore } from './leave-store.js';
 import { resolveShellInputs } from './shell-inputs.js';
 import { memorySecretItem } from '../ports/secret-keystores.js';
 
@@ -125,6 +134,52 @@ describe('bootErasingBlocked', () => {
     const again = await boot();
     expect(again.wipedAfterBlock).toBe(true);
     expect(resolveShellInputs(again, null, clock.now()).device).toBe('revoked');
+  });
+
+  test('a device taken to another store opens setup as a new one', async () => {
+    await blockedDevice();
+    const before = await boot();
+    const leave = vi.fn(() => Promise.resolve());
+    expect(
+      await leaveStore({ db: before.db.db as never, syncNow: () => Promise.resolve(null) }, leave),
+    ).toBe(0);
+    expect(leave).toHaveBeenCalledOnce();
+    await before.close();
+    const app = await bootErasingBlocked({
+      boot,
+      probe: async () => 'blocked',
+      eraseDevice: eraser([]),
+      clock,
+    });
+    expect(app.deviceId).toBeNull();
+    expect(resolveShellInputs(app, null, clock.now()).device).toBe('unenrolled');
+  });
+
+  test('a device with unsent work does not leave, and one refused is not marked as leaving', async () => {
+    const app = await boot();
+    const db = app.db.db as never;
+    await writeMeta(db, STORE_ID_META_KEY, 's-1');
+    const photo = sql`INSERT INTO media_items (id, tenant_id, store_id, captured_by_user_id,
+      device_id, type, mime_type, byte_size, sha256, captured_at, upload_status,
+      attached_to_operation_id)
+      VALUES ('m-1', 't', 's-1', 'u', 'd', 'image', 'image/jpeg', 10, ${'0'.repeat(64)}, 1, 'pending', 'op-1')`;
+    await photo.execute(db);
+    const leave = vi.fn(() => Promise.resolve());
+    const syncNow = vi.fn(() => Promise.resolve<string | null>(null));
+    expect(await leaveStore({ db, syncNow }, leave)).toBe(1);
+    expect(syncNow).toHaveBeenCalledOnce();
+    syncNow.mockResolvedValue('NETWORK');
+    await expect(leaveStore({ db, syncNow }, leave)).rejects.toThrow(StaffAdminError);
+    expect(leave).not.toHaveBeenCalled();
+
+    await sql`UPDATE media_items SET upload_status = 'uploaded'`.execute(db);
+    leave.mockRejectedValue(new StaffAdminError('denied'));
+    await expect(leaveStore({ db, syncNow }, leave)).rejects.toThrow(StaffAdminError);
+    expect(await wasLeavingStore(db)).toBe(false);
+    // No answer: it may have left.
+    leave.mockRejectedValue(new StaffAdminError('offline'));
+    await expect(leaveStore({ db, syncNow }, leave)).rejects.toThrow(StaffAdminError);
+    expect(await wasLeavingStore(db)).toBe(true);
   });
 
   test('an erase that fails part way is not cached: the next start erases again', async () => {

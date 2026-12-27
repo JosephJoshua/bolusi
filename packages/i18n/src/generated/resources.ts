@@ -1036,14 +1036,24 @@ const source = {
         empty: 'Belum ada perangkat lain',
         offlineTitle: 'Tidak ada internet',
         offlineHint: 'Daftar perangkat muncul saat ada internet.',
+        move: 'Pindah toko',
+        moveLabel: 'Pindahkan perangkat ini ke toko lain',
+        moveTitle: 'Pindahkan ke toko lain?',
+        moveBody:
+          'Data toko ini dihapus dari perangkat. Setelah itu, masuk dengan akun Anda dan pilih toko barunya.',
+        moveConfirm: 'Hapus dan pindahkan',
+        moving: 'Menyiapkan perangkat…',
+        moveUnsent:
+          '{count} catatan atau foto belum terkirim. Sambungkan ke internet, tunggu sebentar, lalu coba lagi.',
         failure: {
           offline: 'Tidak ada internet. Daftar perangkat belum bisa dibuka.',
           offlineBlock: 'Tidak ada internet. Perangkat mungkin sudah diblokir. Coba lagi.',
           offlineDecide: 'Tidak ada internet. Keputusan mungkin sudah tersimpan. Coba lagi.',
-          denied: 'Hanya pemilik yang bisa memblokir perangkat.',
+          denied: 'Hanya pemilik yang bisa mengubah perangkat.',
           deniedDecide: 'Hanya pemilik yang bisa menyetujui browser.',
           rateLimited: 'Terlalu banyak perangkat diblokir jam ini. Coba lagi nanti.',
           unexpected: 'Perubahan gagal disimpan. Coba lagi.',
+          offlineMove: 'Tidak ada internet. Perangkat belum bisa dipindahkan. Coba lagi.',
         },
       },
       approval: {
@@ -4516,14 +4526,24 @@ export const resources = {
           empty: 'No other devices yet',
           offlineTitle: 'Not connected to the internet',
           offlineHint: 'The device list opens once this phone is online.',
+          move: 'Move store',
+          moveLabel: 'Move this device to another store',
+          moveTitle: 'Move to another store?',
+          moveBody:
+            'This store’s data is erased from the device. Then sign in with your account and choose its new store.',
+          moveConfirm: 'Erase and move',
+          moving: 'Getting the device ready…',
+          moveUnsent:
+            '{count} records or photos have not been sent yet. Connect to the internet, wait a moment, then try again.',
           failure: {
             offline: 'The device list needs the internet. Connect this device, then try again.',
             offlineBlock: 'No internet. The device may already be blocked. Try again.',
             offlineDecide: 'No internet. The decision may already be saved. Try again.',
-            denied: 'Only the store owner can block devices.',
+            denied: 'Only the store owner can change devices.',
             deniedDecide: 'Only the store owner can approve browsers.',
             rateLimited: 'Too many devices blocked in one hour. Try again later.',
             unexpected: 'That didn’t work. Try again in a moment.',
+            offlineMove: 'No internet. The device cannot be moved yet. Try again.',
           },
         },
         approval: {

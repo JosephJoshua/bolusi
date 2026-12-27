@@ -656,14 +656,22 @@
     "empty": "Belum ada perangkat lain",
     "offlineTitle": "Tidak ada internet",
     "offlineHint": "Daftar perangkat muncul saat ada internet.",
+    "move": "Pindah toko",
+    "moveLabel": "Pindahkan perangkat ini ke toko lain",
+    "moveTitle": "Pindahkan ke toko lain?",
+    "moveBody": "Data toko ini dihapus dari perangkat. Setelah itu, masuk dengan akun Anda dan pilih toko barunya.",
+    "moveConfirm": "Hapus dan pindahkan",
+    "moving": "Menyiapkan perangkat…",
+    "moveUnsent": "{count} catatan atau foto belum terkirim. Sambungkan ke internet, tunggu sebentar, lalu coba lagi.",
     "failure": {
       "offline": "Tidak ada internet. Daftar perangkat belum bisa dibuka.",
       "offlineBlock": "Tidak ada internet. Perangkat mungkin sudah diblokir. Coba lagi.",
       "offlineDecide": "Tidak ada internet. Keputusan mungkin sudah tersimpan. Coba lagi.",
-      "denied": "Hanya pemilik yang bisa memblokir perangkat.",
+      "denied": "Hanya pemilik yang bisa mengubah perangkat.",
       "deniedDecide": "Hanya pemilik yang bisa menyetujui browser.",
       "rateLimited": "Terlalu banyak perangkat diblokir jam ini. Coba lagi nanti.",
-      "unexpected": "Perubahan gagal disimpan. Coba lagi."
+      "unexpected": "Perubahan gagal disimpan. Coba lagi.",
+      "offlineMove": "Tidak ada internet. Perangkat belum bisa dipindahkan. Coba lagi."
     }
   },
   "approval": {
