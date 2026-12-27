@@ -9,6 +9,7 @@ import { ti } from '../i18n.js';
 import { otherStoreText, storeName, type StoreChoice } from './form.js';
 import type { MediaRef } from '@bolusi/schemas';
 
+import { canPrintPackingList } from './packing-list.js';
 import type { TransferArrivalRow, TransferDamageRow, TransferDetailRow } from './queries.js';
 import { canPriceLine, shippingPriceLines } from './shipping-price-view.js';
 import type { ShippingPriceRow } from './shipping-price-queries.js';
@@ -34,6 +35,8 @@ export type TransferMove =
   | { readonly kind: 'cancel' }
   | { readonly kind: 'voidArrival'; readonly arrival: TransferArrivalRow }
   | { readonly kind: 'withdrawDamage'; readonly damage: TransferDamageRow }
+  /** Prints what the box carries, to put in it. */
+  | { readonly kind: 'packingList' }
   /** Shows what broken pieces looked like. */
   | { readonly kind: 'damagePhoto'; readonly photo: MediaRef }
   | { readonly kind: 'price'; readonly price: ShippingPriceRow };
@@ -46,6 +49,7 @@ export function transferPage(
     now,
     prices,
     setsPrices,
+    prints,
   }: {
     readonly who: { hasPermission(permissionId: string): boolean };
     readonly stores: readonly StoreChoice[];
@@ -56,6 +60,8 @@ export function transferPage(
       readonly onRetry: () => void;
     } | null;
     readonly setsPrices: boolean;
+    /** This device can print. */
+    readonly prints: boolean;
   },
 ): RecordPage<TransferMove> {
   const over = overWarning(row);
@@ -113,7 +119,14 @@ export function transferPage(
             ),
             move: { kind: primary },
           },
-    secondary: null,
+    secondary:
+      prints && canPrintPackingList(row)
+        ? {
+            id: 'packingList',
+            label: ti('inventory.transfer.paper.print'),
+            move: { kind: 'packingList' },
+          }
+        : null,
     send: null,
     more:
       arrival === null && report === null && !receiveQuietly

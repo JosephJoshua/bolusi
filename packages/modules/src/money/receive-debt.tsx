@@ -43,6 +43,8 @@ export interface DebtReceipt extends DebtPayment {
   readonly accounts: readonly PaymentAccountRow[];
   /** The customer's deposit ("Titipan"), offered as a method while something is left. */
   readonly deposit: PaymentDeposit | null;
+  /** Whether cash is offered (`CashDrawer.takesCash`). */
+  readonly takesCash: boolean;
   readonly lines: readonly PaymentLine[];
   readonly setLines: (lines: readonly PaymentLine[]) => void;
   readonly newKey: () => string;
@@ -216,6 +218,7 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
     ...payment,
     accounts: accountRows,
     deposit,
+    takesCash: cash.takesCash,
     lines: qris.lines,
     setLines,
     newKey: () => `line${String((keys.current += 1))}`,

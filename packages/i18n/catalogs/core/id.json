@@ -346,6 +346,8 @@
     "here": "Perangkat ini",
     "visitHint": "Di toko lain Anda hanya bisa menyetujui dan memeriksa.",
     "visiting": "Anda sedang melihat {store} dari perangkat ini.",
+    "closed": "Ditutup",
+    "visitingClosed": "{store} sudah ditutup. Di sini hanya bon dan tagihan yang masih bisa dilunasi.",
     "back": "Ke toko saya",
     "offline": "Tidak ada internet. Toko lain bisa dibuka setelah terhubung.",
     "failed": "Toko ini gagal dibuka. Coba lagi.",

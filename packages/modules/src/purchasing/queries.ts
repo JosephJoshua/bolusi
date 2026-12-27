@@ -28,6 +28,7 @@ import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { isReversible } from '../inventory/rules.js';
 import {
   MAX_ORDER_LINES,
+  PURCHASING_OP,
   PURCHASING_PERMISSION,
   type OrderStage,
   type OrderStatus,
@@ -35,6 +36,7 @@ import {
 import { MAX_NOTA_WORD } from './nota-match.js';
 import { supplierOrderSupplies } from './reorder-supplies.js';
 import { sentBackOf } from './returns/sent-back.js';
+import { highestRefusedCounter } from '../shared/refused-numbers.js';
 import type { PurchasingDatabase } from './schema.js';
 
 type Qctx = QueryContext<PurchasingDatabase>;
@@ -1065,7 +1067,13 @@ export async function nextOrderNumberHandler(
     .where('storeId', '=', qctx.storeId)
     .where(sql<string>`substr(order_number, 1, 7)`, '=', prefix)
     .executeTakeFirst();
-  const highest = Number(row?.counter ?? 0);
+  const refused = await highestRefusedCounter(
+    qctx.db,
+    [PURCHASING_OP.orderDrafted],
+    'orderNumber',
+    prefix,
+  );
+  const highest = Math.max(Number(row?.counter ?? 0), refused);
   return {
     rows: [{ orderNumber: `${prefix}${String(highest + 1).padStart(4, '0')}` }],
     nextCursor: null,

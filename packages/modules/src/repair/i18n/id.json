@@ -751,7 +751,8 @@
     "handoverTitle": "NOTA SERVISAN",
     "job": {
       "intake": "Tanda terima {number}",
-      "handover": "Nota servisan {number}"
+      "handover": "Nota servisan {number}",
+      "travel": "Surat jalan {number}"
     },
     "received": "Diterima {date}",
     "readyBy": "Estimasi selesai {date}",
@@ -769,7 +770,10 @@
       "status": "Status",
       "cancelReason": "Alasan batal",
       "claimOf": "Klaim dari",
-      "unrepairableReason": "Alasan"
+      "unrepairableReason": "Alasan",
+      "to": "Untuk",
+      "toPhone": "No. HP tujuan",
+      "work": "Perbaikan"
     },
     "section": {
       "complaint": "Keluhan",
@@ -790,11 +794,14 @@
     "sign": {
       "customer": "Pelanggan",
       "customerPickup": "Diterima pelanggan",
-      "staff": "Petugas toko"
+      "staff": "Petugas toko",
+      "sender": "Pengirim",
+      "receiver": "Penerima"
     },
     "copy": {
       "store": "Untuk toko",
-      "customer": "Untuk pelanggan"
+      "customer": "Untuk pelanggan",
+      "receiver": "Untuk penerima"
     },
     "terms": {
       "intake": "Tanda terima ini wajib dibawa saat mengambil HP.\nBiaya merupakan estimasi. Penambahan biaya akan dikonfirmasi lebih dulu.\nToko tidak bertanggung jawab atas kehilangan data.\n{uncollected}",
@@ -805,7 +812,9 @@
     "refundVia": "Dikembalikan lewat {method}",
     "refundCash": "Dikembalikan tunai",
     "refundDeposit": "Dikembalikan ke titipan",
-    "link": "Cek status servisan"
+    "link": "Cek status servisan",
+    "travelTitle": "SURAT JALAN HP",
+    "sent": "Dikirim {date}"
   },
   "print": {
     "askTitle": "Nota sudah tercetak?",
@@ -846,7 +855,8 @@
     "paperHeight": "Tinggi (mm)",
     "paperContinuous": "Kertas continuous",
     "paperContinuousHint": "Kertas berlubang tepi untuk dot-matrix.",
-    "paperRange": "Lebar {minWidth}–{maxWidth} mm, tinggi {minHeight}–{maxHeight} mm."
+    "paperRange": "Lebar {minWidth}–{maxWidth} mm, tinggi {minHeight}–{maxHeight} mm.",
+    "travel": "Surat jalan"
   },
   "downPayment": {
     "recordTitle": "Catat DP",
@@ -1062,6 +1072,7 @@
     "outsideJobNotFound": "Servis luar ini tidak ditemukan. Buka lagi servisannya.",
     "outsidePriceTheirs": "Biaya mengikuti tagihan tempat servis, tidak bisa diubah di sini.",
     "storeNotAShop": "Toko itu tidak menerima servisan. Pilih toko lain.",
+    "storeClosed": "Toko itu sudah ditutup. Pilih toko lain.",
     "storeJobNotFound": "Kiriman HP ini tidak ditemukan. Sinkronkan, lalu coba lagi.",
     "storeJobTakenBack": "Toko asal sudah mengambil kembali HP ini.",
     "storeJobPrice": "Biaya untuk toko asal berbeda dengan tagihan ini. Buka lagi servisannya.",

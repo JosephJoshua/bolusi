@@ -42,6 +42,7 @@ import {
 } from '../opname/view.js';
 import type { CategoryRow } from '../queries.js';
 import { useInventoryRuntime } from '../runtime.js';
+import { useScanner } from '../../screen-kit/desktop/scanner.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 
 export interface CountSheetProps {
@@ -142,10 +143,23 @@ export function CountSheet({
     focusBox(jumpTo, 'center');
   }, [jumpTo]);
 
+  const searchRef = useRef<HTMLInputElement>(null);
+  // Scanned with the cursor in no box, or in the search: straight to that part's box.
+  useScanner({
+    page: searchRef,
+    search: searchRef,
+    onScan: (code) => {
+      const line = lineByCode(lines, code);
+      if (line === null) setText(code);
+      else jump(line.itemId);
+    },
+  });
+
   return (
     <div ref={frameRef} className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-3 @container">
         <SearchField
+          ref={searchRef}
           value={text}
           onChange={setText}
           placeholder={ti('inventory.opname.sheet.search')}

@@ -499,8 +499,11 @@ async function lowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRo
     .selectFrom('stores')
     .select(['id', 'tenantId'])
     .where('id', 'in', [...args.storeIds])
+    .where('closedAt', 'is', null)
     .execute();
-  const gudangs = gudangsOf(await db.selectFrom('stores').select(['id', 'kind']).execute());
+  const gudangs = gudangsOf(
+    await db.selectFrom('stores').select(['id', 'kind']).where('closedAt', 'is', null).execute(),
+  );
   const named = await partsNamed(db, args.filter.part);
   const counts = new Map<string, number>();
   for (const store of stores) {

@@ -6,6 +6,9 @@ import { Kbd } from './Kbd.js';
 import { overlayOpen, typingInField } from './page-keys.js';
 import { Tooltip } from './Tooltip.js';
 
+/** Between two keys of a barcode scanner; no one types this fast. */
+const SCANNER_GAP_MS = 50;
+
 /** The page's search. The placeholder says what it finds, so there is no label above it. */
 export const SearchField = forwardRef<
   HTMLInputElement,
@@ -47,9 +50,13 @@ export const SearchField = forwardRef<
   useImperativeHandle(ref, () => input.current!, []);
   useEffect(() => {
     if (shortcut === undefined) return;
+    let last = Number.NEGATIVE_INFINITY;
     const onKey = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || overlayOpen() || typingInField(event.target)) return;
-      if (event.key !== shortcut) return;
+      // Right behind another key it is a barcode scanner's, inside a web address it reads.
+      const scanned = event.timeStamp - last <= SCANNER_GAP_MS;
+      if (typingInField(event.target)) return;
+      if (event.key.length === 1) last = event.timeStamp;
+      if (event.key !== shortcut || scanned || event.defaultPrevented || overlayOpen()) return;
       event.preventDefault();
       input.current?.focus();
     };

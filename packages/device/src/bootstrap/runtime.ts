@@ -40,13 +40,18 @@ import {
   type SigningKeyPort,
   type SyncSchedulerPort,
   type DecisionPrompt,
+  type StoreName,
 } from '@bolusi/core';
 import { createClientOpStore, type ClientDatabase } from '@bolusi/db-client';
 
 import type { Bootstrapped } from './bootstrap.js';
+import { settleRedone } from './refused-work.js';
 import { attachMediaToOperation } from '../media/queue.js';
 import { denialAuditDiagnostics } from '../ports/diagnostics.js';
 import { systemTimer } from '../ports/timer.js';
+
+/** The other store a visit acts in; one that has closed takes only what settles it. */
+export type VisitedStore = Pick<StoreName, 'id' | 'closed'>;
 
 /** The platform ports the command runtime needs, injected (08 §3.2). */
 export interface AppRuntimeDeps {
@@ -86,11 +91,11 @@ export interface AppRuntime {
    */
   moduleRuntimeFor(device: DeviceIdentity): ModuleRuntime<ClientDatabase>;
   /**
-   * The same composition acting in `storeId`, another store the signed-in person is visiting
+   * The same composition acting in `visited`, another store the signed-in person is visiting
    * (person-access.ts `visit`): its queries and decisions are that store's, its changes fold only
    * into the visit's in-memory store, and only op types declared `anyStore` are written (core CommandRuntime).
    */
-  visitRuntimeFor(device: DeviceIdentity, storeId: string): ModuleRuntime<ClientDatabase>;
+  visitRuntimeFor(device: DeviceIdentity, visited: VisitedStore): ModuleRuntime<ClientDatabase>;
   /**
    * Point step 7 (04 §5.1 — "schedule sync (debounced)") at the live loop's append trigger, or
    * `null` to detach it on teardown (task 136).
@@ -159,6 +164,7 @@ export function createAppRuntime(app: Bootstrapped, deps: AppRuntimeDeps): AppRu
     // A type the device does not hold folds in the signed-in person's store instead (person-access).
     await app.person.applyAppended(op);
     await attachMedia(op);
+    await settleRedone(app.db.db, op, deps.clock.now());
   };
   // A store visit's decisions fold only into the visit: the device's own records are its store's.
   const applyVisit: ProjectionApply = async (op) => {
@@ -218,20 +224,24 @@ export function createAppRuntime(app: Bootstrapped, deps: AppRuntimeDeps): AppRu
     moduleRuntimeFor(device: DeviceIdentity): ModuleRuntime<ClientDatabase> {
       return compose(device, null);
     },
-    visitRuntimeFor(device: DeviceIdentity, storeId: string): ModuleRuntime<ClientDatabase> {
-      return compose(device, storeId);
+    visitRuntimeFor(device: DeviceIdentity, visited: VisitedStore): ModuleRuntime<ClientDatabase> {
+      return compose(device, visited);
     },
   };
 
   function compose(
     device: DeviceIdentity,
-    visitStoreId: string | null,
+    visited: VisitedStore | null,
   ): ModuleRuntime<ClientDatabase> {
     if (personalUserId === null) readPersonal();
     return createModuleRuntime<never>(app.registry, app.db.db as never, {
-      ...(visitStoreId === null
+      ...(visited === null
         ? { device }
-        : { device: { ...device, storeId: visitStoreId }, homeStoreId: device.storeId }),
+        : {
+            device: { ...device, storeId: visited.id },
+            homeStoreId: device.storeId,
+            visitClosed: visited.closed === true,
+          }),
       evaluator,
       store,
       crypto: deps.crypto,
@@ -239,7 +249,7 @@ export function createAppRuntime(app: Bootstrapped, deps: AppRuntimeDeps): AppRu
       idSource: deps.idSource,
       location: deps.location,
       signingKey: deps.signingKey,
-      applyProjection: visitStoreId === null ? applyProjection : applyVisit,
+      applyProjection: visited === null ? applyProjection : applyVisit,
       syncScheduler,
       search,
       // An owner's or manager's decision is saved on a shared device only while the server has

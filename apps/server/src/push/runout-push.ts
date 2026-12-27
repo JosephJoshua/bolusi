@@ -50,7 +50,11 @@ export async function newlyAtRisk(
   tenantId: string,
   now: number,
 ): Promise<readonly string[]> {
-  const stores = await db.selectFrom('stores').select(['id', 'kind']).execute();
+  const stores = await db
+    .selectFrom('stores')
+    .select(['id', 'kind'])
+    .where('closedAt', 'is', null)
+    .execute();
   const told = await db.selectFrom('inventoryRunoutParts').select(['storeId', 'itemId']).execute();
   const gudangs = gudangsOf(stores);
   const out: string[] = [];

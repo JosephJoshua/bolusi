@@ -26,7 +26,7 @@ import type { DeviceRecord, OpRegistry, Standing } from '../types.js';
 import { isDecisionPermission } from './decision.js';
 import { asTheyWere } from './departed.js';
 import type { AuthorLookup } from './permission.js';
-import { actingStoreOf, storeKindIn } from './scope.js';
+import { actingStoreOf, storeClosedAt, storeKindIn } from './scope.js';
 
 /** `stands`: accepted, though a rule would refuse it, for this reason. */
 export type RuleOutcome =
@@ -285,6 +285,7 @@ export async function checkRules(
         });
       },
       storeKind: (storeId) => storeKindIn(db, storeId),
+      storeClosed: async (storeId, at) => ((await storeClosedAt(db, storeId)) ?? Infinity) <= at,
       monthOpen: async (month) => month >= (await booksOpenFrom(db)),
       // The limit a limited role has at this store by the server's current directory: an owner who
       // lowered it since the device acted is the one who counts.

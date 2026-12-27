@@ -3,6 +3,9 @@
  * blocking a lost or stolen one. A blocked device erases all of its data the next time it reaches the
  * server, so the confirmation names its last sync: anything it did after that is lost.
  *
+ * Devices of the other stores the person may see stand under their store. This phone can be taken
+ * to another store: it is erased, and set up again there.
+ *
  * ONLINE ONLY, like "Karyawan": the list is the server's, and a block is the server's revoke. This
  * phone is shown first and cannot block itself from here.
  */
@@ -15,6 +18,7 @@ import {
   type DeviceList,
   type DeviceRow,
   type WaitingRow,
+  stillHereMessage,
 } from '@bolusi/device/models/devices/model';
 import { t } from '@bolusi/i18n';
 import {
@@ -45,6 +49,8 @@ export interface DevicesScreenProps {
   readonly onBlock: DeviceControls['block'];
   /** Approve or refuse a browser someone asked for (the web app). */
   readonly onDecide: DeviceControls['decide'];
+  /** Take this device to another store: how many changes were still unsent, or 0 once it left. */
+  readonly onMove: DeviceControls['move'];
   readonly onClose: () => void;
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
 }
@@ -59,12 +65,13 @@ type Item =
   | { readonly kind: 'waiting'; readonly row: WaitingRow }
   | { readonly kind: 'activeHeading' }
   | { readonly kind: 'device'; readonly row: DeviceRow }
+  | { readonly kind: 'store'; readonly id: string; readonly name: string }
   | { readonly kind: 'blockedHeading' }
   | { readonly kind: 'alone' };
 
 /**
  * Browsers waiting for approval first, then in use, a hint while this is the store's only device,
- * and the blocked ones.
+ * then the other stores' and the blocked ones.
  */
 function itemsOf(list: DeviceList): readonly Item[] {
   const waiting = list.waiting.length > 0;
@@ -74,6 +81,10 @@ function itemsOf(list: DeviceList): readonly Item[] {
     ...(waiting ? [{ kind: 'activeHeading' } as const] : []),
     ...list.active.map((row) => ({ kind: 'device', row }) as const),
     ...(list.active.every((row) => row.isThis) ? [{ kind: 'alone' } as const] : []),
+    ...list.elsewhere.flatMap(({ storeId, storeName, rows }) => [
+      { kind: 'store', id: storeId, name: storeName } as const,
+      ...rows.map((row) => ({ kind: 'device', row }) as const),
+    ]),
     ...(list.blocked.length === 0 ? [] : [{ kind: 'blockedHeading' } as const]),
     ...list.blocked.map((row) => ({ kind: 'device', row }) as const),
   ];
@@ -83,11 +94,13 @@ export function DevicesScreen({
   load,
   onBlock,
   onDecide,
+  onMove,
   onClose,
   onRegisterSurfaceNav,
 }: DevicesScreenProps): React.JSX.Element {
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [confirming, setConfirming] = useState<DeviceRow | null>(null);
+  const [moving, setMoving] = useState(false);
   const [deciding, setDeciding] = useState<{
     readonly row: WaitingRow;
     readonly approve: boolean;
@@ -115,6 +128,7 @@ export function DevicesScreen({
   const back = (): void => {
     if (busy) return;
     if (confirming !== null) setConfirming(null);
+    else if (moving) setMoving(false);
     else if (deciding !== null) setDeciding(null);
     else onClose();
   };
@@ -139,7 +153,7 @@ export function DevicesScreen({
       async () => {
         await reload();
         setBusy(false);
-        say(t('auth.devices.blocked', { name: row.name }));
+        say(t('auth.devices.blocked', { name: row.fullName }));
       },
       (error: unknown) => {
         const reason = staffAdminFailure(error);
@@ -147,6 +161,29 @@ export function DevicesScreen({
         setNotice({
           tone: reason === 'offline' ? 'warning' : 'danger',
           message: devicesFailureMessage(reason, 'block'),
+        });
+      },
+    );
+  };
+
+  /** Once it left, the device erases itself and restarts into setup, so nothing is said then. */
+  const move = (): void => {
+    setMoving(false);
+    setBusy(true);
+    setNotice({ tone: 'info', message: t('auth.devices.moving') });
+    void onMove().then(
+      (left) => {
+        const message = stillHereMessage(left);
+        if (message === null) return;
+        setBusy(false);
+        setNotice({ tone: 'warning', message });
+      },
+      (error: unknown) => {
+        const reason = staffAdminFailure(error);
+        setBusy(false);
+        setNotice({
+          tone: reason === 'offline' ? 'warning' : 'danger',
+          message: devicesFailureMessage(reason, 'move'),
         });
       },
     );
@@ -235,9 +272,20 @@ export function DevicesScreen({
             tone={deciding.approve ? 'primary' : 'destructive'}
             testID="devices-decide"
           />
+        ) : moving ? (
+          <ConfirmSheet
+            title={t('auth.devices.moveTitle')}
+            message={t('auth.devices.moveBody')}
+            confirmLabel={t('auth.devices.moveConfirm')}
+            onConfirm={move}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setMoving(false)}
+            tone="destructive"
+            testID="devices-move-confirm"
+          />
         ) : confirming === null ? undefined : (
           <ConfirmSheet
-            title={t('auth.devices.blockTitle', { name: confirming.name })}
+            title={t('auth.devices.blockTitle', { name: confirming.fullName })}
             message={blockConsequence(confirming)}
             confirmLabel={t('auth.devices.blockConfirm')}
             onConfirm={() => block(confirming)}
@@ -254,7 +302,11 @@ export function DevicesScreen({
         <List
           state={listState}
           keyExtractor={(item) =>
-            item.kind === 'device' || item.kind === 'waiting' ? item.row.id : item.kind
+            item.kind === 'device' || item.kind === 'waiting'
+              ? item.row.id
+              : item.kind === 'store'
+                ? item.id
+                : item.kind
           }
           renderRow={(item) =>
             item.kind === 'waitingHeading' || item.kind === 'activeHeading' ? (
@@ -307,6 +359,14 @@ export function DevicesScreen({
                 }
                 testID={`devices-request-${item.row.id}`}
               />
+            ) : item.kind === 'store' ? (
+              <Text
+                style={styles.heading}
+                accessibilityRole="header"
+                testID={`devices-store-${item.id}`}
+              >
+                {item.name}
+              </Text>
             ) : item.kind === 'blockedHeading' ? (
               <Text style={styles.heading} accessibilityRole="header" testID="devices-blocked">
                 {t('auth.devices.blockedSection')}
@@ -335,7 +395,18 @@ export function DevicesScreen({
                   )
                 }
                 trailing={
-                  item.row.isThis || item.row.blocked ? undefined : (
+                  item.row.mayMove ? (
+                    <TextButton
+                      label={t('auth.devices.move')}
+                      disabled={busy}
+                      onPress={() => {
+                        setNotice(null);
+                        setMoving(true);
+                      }}
+                      accessibilityLabel={t('auth.devices.moveLabel')}
+                      testID="devices-move"
+                    />
+                  ) : item.row.isThis || item.row.blocked ? undefined : (
                     <TextButton
                       label={t('auth.devices.block')}
                       tone="danger"
@@ -344,7 +415,7 @@ export function DevicesScreen({
                         setNotice(null);
                         setConfirming(item.row);
                       }}
-                      accessibilityLabel={t('auth.devices.blockLabel', { name: item.row.name })}
+                      accessibilityLabel={t('auth.devices.blockLabel', { name: item.row.fullName })}
                       testID={`devices-block-${item.row.id}`}
                     />
                   )

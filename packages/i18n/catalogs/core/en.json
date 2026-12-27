@@ -346,6 +346,8 @@
     "here": "This device",
     "visitHint": "Other stores: approvals and checks only.",
     "visiting": "You are looking at {store} from this device.",
+    "closed": "Closed",
+    "visitingClosed": "{store} has closed. Only unpaid bon and bills can still be settled here.",
     "back": "My store",
     "offline": "Not connected to the internet. Other stores open once connected.",
     "failed": "This store could not be opened. Try again.",

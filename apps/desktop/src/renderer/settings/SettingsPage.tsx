@@ -75,14 +75,17 @@ import { ChatSoundSwitch } from '../chat-sound.js';
 import { StartWithWindows } from '../startup.js';
 import { useAppVersion } from '../updates.js';
 import { BrowserAlertsSettings } from '../browser-push.js';
+import { BrowserInstallSettings, useBrowserInstall } from '../browser-install.js';
 import type { SettingsAccess } from './access.js';
 import { ApprovalPinCard } from '../approval-pin.js';
 import { AccountPanel } from './AccountPanel.js';
 import { DevicesPanel } from './DevicesPanel.js';
 import { AiLimitsPanel } from './AiLimitsPanel.js';
+import { IdleLockPanel } from './IdleLockPanel.js';
 import { LimitsPanel } from './LimitsPanel.js';
 import { DEVICE_WORDS, RenameDeviceDialog, type DeviceWords } from './RenameDevice.js';
 import { RolesPanel } from './RolesPanel.js';
+import { ShortcutsCard } from './ShortcutsCard.js';
 import { StoresPanel } from './StoresPanel.js';
 import { StaffPanel } from './StaffPanel.js';
 import { StaffPinsPanel } from './StaffPinsPanel.js';
@@ -94,6 +97,7 @@ export type SettingsPageKey =
   | 'devices'
   | 'limits'
   | 'aiLimits'
+  | 'idleLock'
   | 'roles'
   | 'stores'
   | 'fees'
@@ -303,6 +307,9 @@ export function SettingsPage({
           ...(devices === undefined
             ? []
             : [{ value: 'devices' as const, label: t('auth.devices.title') }]),
+          ...(staff?.tenantAdmin === true
+            ? [{ value: 'idleLock' as const, label: t('auth.idleLock.title') }]
+            : []),
           ...(words
             ? [{ value: 'searchWords' as const, label: t('platform.searchWords.title') }]
             : []),
@@ -495,6 +502,8 @@ function Page({
       return <StoresPanel controls={access.staff!} />;
     case 'devices':
       return <DevicesPanel controls={access.devices!} />;
+    case 'idleLock':
+      return <IdleLockPanel controls={access.staff!.idleLock} />;
     case 'aiLimits':
       return <AiLimitsPanel controls={access.aiLimits!} />;
     case 'fees':
@@ -583,6 +592,7 @@ function ComputerPanel({
   readonly words: DeviceWords;
 }): React.JSX.Element {
   const version = useAppVersion();
+  const install = useBrowserInstall();
   const [renaming, setRenaming] = useState(false);
   return (
     <SettingsPanel
@@ -607,11 +617,17 @@ function ComputerPanel({
           <BrowserAlertsSettings alerts={alerts} />
         </Card>
       )}
+      {install.status === 'none' ? null : (
+        <Card>
+          <BrowserInstallSettings install={install} />
+        </Card>
+      )}
       <ChatSoundSwitch />
       <PrintSettings />
       <ReceiptPrintSettings />
       <MediaSettings />
       <StartWithWindows />
+      <ShortcutsCard inBrowser={words === DEVICE_WORDS.browser} />
       {onChooseLocale === undefined ? null : <LanguageSettings onChoose={onChooseLocale} />}
       <Card testId="desktop.settings.device">
         <FactGrid>

@@ -442,13 +442,17 @@ export interface PaymentMethod {
   readonly label: string;
 }
 
-/** The methods a counter picks from, the drawer first, the customer's deposit last. */
+/**
+ * The methods a counter picks from, the drawer first, the customer's deposit last. `cash` is false
+ * where no drawer takes it: a store that has closed.
+ */
 export function paymentMethods(
   accounts: readonly PaymentAccountRow[],
   deposit: PaymentDeposit | null = null,
+  cash = true,
 ): PaymentMethod[] {
   return [
-    { account: CASH_ACCOUNT, label: tm('money.method.cash') },
+    ...(cash ? [{ account: CASH_ACCOUNT, label: tm('money.method.cash') }] : []),
     ...accounts.map((row) => ({ account: `account:${row.id}`, label: row.name })),
     ...(depositOffered(deposit)
       ? [

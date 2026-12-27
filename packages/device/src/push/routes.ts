@@ -45,12 +45,16 @@ export type PushNavigation =
       readonly screen: 'stockRequests';
       readonly params: { readonly requestId: string; readonly storeId?: string };
     }
+  /** Absen, which asks for a clock out forgotten yesterday. */
+  | { readonly screen: 'clock'; readonly params: { readonly storeId: string } }
   | { readonly screen: 'reorder'; readonly params: { readonly storeId: string } }
   /** Perkiraan uang: the whole business's, so it names no store. */
   | { readonly screen: 'ahead'; readonly params: Readonly<Record<string, never>> }
   /** Pajak on Laporan, for PPh final to pay. */
   | { readonly screen: 'tax'; readonly params: Readonly<Record<string, never>> }
   | { readonly screen: 'messages'; readonly params: { readonly storeId: string } }
+  /** Nomor WhatsApp: the number stopped sending. */
+  | { readonly screen: 'whatsAppNumber'; readonly params: { readonly storeId: string } }
   | { readonly screen: 'chat'; readonly params: { readonly conversationId: string } }
   | { readonly screen: 'assistant'; readonly params: { readonly conversationId: string } };
 
@@ -106,8 +110,11 @@ export function resolvePushRoute(data: unknown): PushNavigation | null {
   if (d['route'] === 'stockRequests' && typeof params['requestId'] === 'string') {
     return { screen: 'stockRequests', params: { requestId: params['requestId'], ...store } };
   }
-  if (d['route'] === 'reorder' && typeof params['storeId'] === 'string') {
-    return { screen: 'reorder', params: { storeId: params['storeId'] } };
+  if (
+    (d['route'] === 'reorder' || d['route'] === 'clock' || d['route'] === 'whatsAppNumber') &&
+    typeof params['storeId'] === 'string'
+  ) {
+    return { screen: d['route'], params: { storeId: params['storeId'] } };
   }
   if (d['route'] === 'ahead') return { screen: 'ahead', params: {} };
   if (d['route'] === 'tax') return { screen: 'tax', params: {} };

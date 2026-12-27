@@ -1,6 +1,7 @@
 // "Toko & Gudang" (the main owner's, from Settings): every store of the business, a new one added as
 // a shop, a Gudang that also sells, or a Gudang that only keeps stock, and a store renamed. Online
 // only, like the role editor: the server makes each change, then this phone's directory catches up.
+// Closing one is its own page (CloseStorePage.tsx), opened from the store's.
 import {
   staffAdminFailure,
   type BusinessStores,
@@ -13,10 +14,12 @@ import {
   storeKindHint,
   storeKindLabel,
   storeKindOf,
+  storeLine,
   storeNameProblem,
   storeNameProblemText,
   storesInOrder,
 } from '@bolusi/device/models/staff/stores';
+import type { StoreClosingControls } from '@bolusi/device/bootstrap/staff';
 import { t } from '@bolusi/i18n';
 import { useDoneNote, useToastScope } from '@bolusi/modules/screen-kit';
 import type { StoreKind } from '@bolusi/schemas';
@@ -38,6 +41,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { useLatestCallback } from '../../hooks/useLatestCallback.js';
 import type { SurfaceNav } from '../../navigation/surface.js';
+import { ClosedStorePage, CloseStorePage } from './CloseStorePage.js';
 import { StaffShell } from './StaffPages.js';
 
 export interface StoresScreenProps {
@@ -47,6 +51,8 @@ export interface StoresScreenProps {
    *  `StaffAdminError`. */
   readonly onAdd: (name: string, kind: StoreKind) => Promise<{ readonly storeId: string }>;
   readonly onRename: (storeId: string, name: string) => Promise<void>;
+  /** "Tutup toko": what is left there, closing it, and opening it again. */
+  readonly closing: StoreClosingControls;
   readonly onClose: () => void;
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
 }
@@ -59,12 +65,13 @@ type Loaded =
 type Step =
   | { readonly kind: 'list' }
   | { readonly kind: 'add' }
-  | { readonly kind: 'rename'; readonly storeId: string };
+  | { readonly kind: 'rename' | 'close'; readonly storeId: string };
 
 export function StoresScreen({
   load,
   onAdd,
   onRename,
+  closing,
   onClose,
   onRegisterSurfaceNav,
 }: StoresScreenProps): React.JSX.Element {
@@ -132,9 +139,27 @@ export function StoresScreen({
     );
   }
   const renaming =
-    step.kind === 'rename'
+    step.kind === 'rename' || step.kind === 'close'
       ? business?.stores.find((store) => store.id === step.storeId)
       : undefined;
+  if (renaming !== undefined && (step.kind === 'close' || renaming.closed === true)) {
+    const StorePage = renaming.closed === true ? ClosedStorePage : CloseStorePage;
+    return (
+      <StorePage
+        store={renaming}
+        controls={closing}
+        onRegisterBack={setStepBack}
+        onLeave={() => {
+          if (renaming.closed === true) toList(null);
+          else setStep({ kind: 'rename', storeId: renaming.id });
+        }}
+        onDone={async (message) => {
+          await reload();
+          toList(message);
+        }}
+      />
+    );
+  }
   if (business !== null && renaming !== undefined) {
     return (
       <StoreForm
@@ -142,6 +167,7 @@ export function StoresScreen({
         store={renaming}
         onRegisterBack={setStepBack}
         onLeave={() => toList(null)}
+        onCloseStore={() => setStep({ kind: 'close', storeId: renaming.id })}
         onSave={async (name) => {
           await onRename(renaming.id, name);
           await reload();
@@ -212,11 +238,7 @@ export function StoresScreen({
           renderRow={(store) => (
             <ListRow
               primaryText={store.name}
-              secondaryText={
-                store.id === business?.homeStoreId
-                  ? `${storeKindLabel(storeKindOf(store))} · ${t('auth.stores.here')}`
-                  : storeKindLabel(storeKindOf(store))
-              }
+              secondaryText={storeLine(store, business?.homeStoreId ?? null)}
               onPress={() => {
                 setNotice(null);
                 setStep({ kind: 'rename', storeId: store.id });
@@ -237,6 +259,7 @@ function StoreForm({
   store,
   onRegisterBack,
   onLeave,
+  onCloseStore,
   onSave,
 }: {
   readonly stores: readonly StoreName[];
@@ -244,6 +267,8 @@ function StoreForm({
   readonly store: StoreName | null;
   readonly onRegisterBack: (back: (() => void) | null) => void;
   readonly onLeave: () => void;
+  /** "Tutup toko"; absent as a store is added. */
+  readonly onCloseStore?: (() => void) | undefined;
   readonly onSave: (name: string, kind: StoreKind) => Promise<void>;
 }): React.JSX.Element {
   const [name, setName] = useState(store?.name ?? '');
@@ -337,6 +362,18 @@ function StoreForm({
             </>
           )}
         </View>
+        {onCloseStore === undefined || store === null ? null : (
+          <Rows style={styles.rows}>
+            <ListRow
+              primaryText={t('auth.stores.closing.title', { store: store.name })}
+              secondaryText={t('auth.stores.closing.openHint')}
+              onPress={() => {
+                if (!busy) onCloseStore();
+              }}
+              testID="stores-close"
+            />
+          </Rows>
+        )}
       </View>
     </StaffShell>
   );

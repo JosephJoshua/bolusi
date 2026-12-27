@@ -14,7 +14,7 @@ export { priceCategoriesBasisOf } from './queries.js';
 export { claimArrivedLate, returnArrivedLate } from './arrived-late.js';
 export { quoteSellers, quoteSoldTwice } from './quote-sold-twice.js';
 export { opensSale, opensSalesRecords } from './sale-access.js';
-export { cartsLeft, parseSalesDraft, type SalesDraft } from './cart-draft.js';
+export { cartsLeft, parseSalesDraft, type CartDraft, type SalesDraft } from './cart-draft.js';
 export { loadPrices, ownPrice, priceKey, rulePercent, sellPrice } from './pricing.js';
 export { SALES_MODULE_ID } from './constants.js';
 export { registerSalesCatalog } from './i18n.js';
@@ -28,6 +28,7 @@ export {
 } from './ktp.js';
 export type { OrderReader } from './order-match.js';
 export { splitSalePayments } from './receipt.js';
+export { refusedCart, REFUSED_SALE_NOT_REFILLED } from './refused-cart.js';
 export { refusedDepositSubject, refusedSaleSubject } from './refused-subject.js';
 export {
   displayOrderCode,

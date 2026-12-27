@@ -276,6 +276,8 @@ export interface AppSessionController {
   listStaff(): Promise<StaffDirectory>;
   /** Every store of the business, for the main owner's "Toko & Gudang". */
   listStores(): Promise<BusinessStores>;
+  /** The business's lock time in seconds, as the last bundle said (not a browser's own). */
+  idleLockSetting(): Promise<number>;
   /**
    * Who a staff change is made as and for which store: the signed-in user and this device's store.
    * Null with no session, so a change can never be sent anonymously.
@@ -712,6 +714,7 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
 
     listStaff: () => readStaffDirectory(db),
     listStores: () => readBusinessStores(db),
+    idleLockSetting: () => readIdleLockSeconds(db),
 
     staffContext: () => {
       const active = manager.current;

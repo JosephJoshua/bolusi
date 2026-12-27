@@ -1674,6 +1674,35 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`store-add-${size}`);
     await page.getByTestId('desktop.stores.edit.save').click();
     await expect(page.getByTestId('desktop.settings.stores.list')).toContainText('Gudang Surabaya');
+    // Closing a store: what is left there first, then one with nothing left, then opened again.
+    const stores = page.getByTestId('desktop.settings.stores.list');
+    await stores.getByText('Toko Jayapura Abepura', { exact: true }).click();
+    await page.getByTestId('desktop.stores.edit.close').click();
+    await expect(page.getByTestId('desktop.stores.close.steps')).toBeVisible();
+    await check(`store-close-left-${size}`);
+    await page
+      .getByTestId('desktop.stores.close')
+      .getByRole('button', { name: 'Kembali', exact: true })
+      .click();
+    await page.keyboard.press('Escape');
+    await stores.getByText('Toko Manokwari', { exact: true }).click();
+    await check(`store-edit-${size}`);
+    await page.getByTestId('desktop.stores.edit.close').click();
+    await expect(page.getByTestId('desktop.stores.close.confirm')).toBeVisible();
+    await check(`store-close-${size}`);
+    await page.getByTestId('desktop.stores.close.confirm').click();
+    await expect(stores).toContainText('Ditutup');
+    await check(`store-closed-${size}`);
+    await stores.getByText('Toko Manokwari', { exact: true }).click();
+    await check(`store-reopen-${size}`);
+    await page.getByTestId('desktop.stores.reopen').click();
+    await expect(stores).not.toContainText('Ditutup');
+
+    // Kunci layar otomatis: a click saves the time, and says so.
+    await page.getByRole('button', { name: 'Kunci layar otomatis', exact: true }).first().click();
+    await page.getByRole('radio', { name: '15 menit' }).click();
+    await expect(page.getByText('Layar terkunci setelah 15 menit tidak digunakan.')).toBeVisible();
+    await check(`idle-lock-${size}`);
 
     // Kategori harga: one row per category; a row opens its own edit, saved at once.
     await page.getByRole('button', { name: 'Kategori harga', exact: true }).first().click();

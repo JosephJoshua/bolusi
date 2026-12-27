@@ -37,6 +37,7 @@ import {
   type QuoteDetail,
   type SaleCustomerRow,
   type ExchangeStart,
+  type CartDraft,
   type SellTo,
   type SaleDraftKeeping,
   type SalesRuntime,
@@ -47,8 +48,8 @@ import { StyleSheet, View } from 'react-native';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
 
-/** A section, or Pelanggan on those who have not paid. */
-export type SellOpenTarget = PlaceSections['sell'] | 'owing';
+/** A section, Pelanggan on those who have not paid, or Jual with a refused sale's cart in it. */
+export type SellOpenTarget = PlaceSections['sell'] | 'owing' | { readonly refused: CartDraft };
 
 export interface SellHomeProps {
   readonly sales: SalesRuntime;
@@ -156,6 +157,11 @@ export function SellHome({
   }, []);
   const [customersOwing, setCustomersOwing] = useState<PlaceOpen<'owing'> | null>(null);
   usePlaceOpen(openSection, (target) => {
+    if (typeof target === 'object') {
+      setSellTo({ nonce: Date.now(), refused: target.refused });
+      setSection('sale');
+      return;
+    }
     if (target !== 'owing') {
       setSection(target);
       return;

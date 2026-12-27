@@ -9,7 +9,12 @@
 // never pruned automatically, regardless of storage pressure — it is un-uploaded evidence" (§7).
 // It is driven at 10 MB free — below EVERY band, including the one where capture itself is refused —
 // because a threshold-shaped bug would survive a test run at a comfortable free-space figure.
-import { STORAGE_LOUD_BYTES, STORAGE_WARNING_BYTES, UPLOADED_RETENTION_MS } from '@bolusi/core';
+import {
+  markRejectionsHandled,
+  STORAGE_LOUD_BYTES,
+  STORAGE_WARNING_BYTES,
+  UPLOADED_RETENTION_MS,
+} from '@bolusi/core';
 import { closeClientDb, openClientDb, runClientMigrations, type ClientDb } from '@bolusi/db-client';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -264,6 +269,41 @@ describe('§4/§7 — the orphan rule', () => {
     expect(report?.rowsDeleted).toBe(1);
     expect(fs.files.has('/documents/media/orphan.jpg')).toBe(false);
     expect((await rowsById()).has('orphan')).toBe(false);
+  });
+
+  test('a capture a refused record names stays until its maker has dealt with the refusal', async () => {
+    const fs = fsWith('orphan');
+    await seed({
+      id: 'orphan',
+      uploadStatus: 'pending',
+      attached: false,
+      capturedAt: NOW - DAY - 1,
+    });
+    await db.db
+      .insertInto('operations')
+      .values({
+        id: 'op-1',
+        tenantId: 't',
+        userId: 'user-1',
+        deviceId: 'd',
+        seq: 1,
+        type: 'repair.ticket_opened',
+        entityType: 'ticket',
+        entityId: 'e',
+        schemaVersion: 1,
+        timestampMs: NOW - DAY,
+        source: 'ui',
+        previousHash: 'h0',
+        hash: 'h',
+        signature: 's',
+        signedCoreJcs: '{"payload":{"photos":[{"ref":{"mediaId":"orphan"}}]}}',
+        syncStatus: 'rejected',
+      } as never)
+      .execute();
+    expect((await buildPass(fs, ROOMY).run('app_start'))?.rowsDeleted).toBe(0);
+    expect(fs.files.has('/documents/media/orphan.jpg')).toBe(true);
+    await markRejectionsHandled(db.db as never, { makers: ['user-1'], opIds: ['op-1'], at: NOW });
+    expect((await buildPass(fs, ROOMY).run('app_start'))?.rowsDeleted).toBe(1);
   });
 
   test('an unattached capture INSIDE the 24 h window is untouched — the user may still be typing', async () => {

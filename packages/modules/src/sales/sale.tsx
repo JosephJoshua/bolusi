@@ -330,6 +330,8 @@ export interface Sale {
    * be (a QR open, or no room to set the cart aside).
    */
   readonly fromQuote: (detail: QuoteDetail) => boolean;
+  /** "Isi lagi" on a sale the server refused: its cart; false when this one cannot be set aside. */
+  readonly fromRefused: (cart: CartDraft) => boolean;
   /** The cart may be kept as a quote: a named customer, every price, no QR, not from a quote. */
   readonly canQuote: boolean;
   /** "Simpan penawaran": the cart kept as a quote until `validUntil`, then emptied. */
@@ -433,6 +435,10 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     restored?.current?.checkout?.id ?? restored?.current?.saleId ?? null,
   );
   const [cartId, setCartId] = useState<string | null>(checkoutId.current);
+  // The refused sale the cart was filled in from: it stays that sale until it is emptied on purpose.
+  const [refusedId, setRefusedId] = useState<string | null>(
+    restored?.current?.refused === true ? restored.current.saleId : null,
+  );
   const mintCartId = (): string => {
     const id = (checkoutId.current ??= runtime.newId());
     setCartId(id);
@@ -858,8 +864,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setLines(null);
     setCheckout(null);
     setShowing(null);
-    checkoutId.current = null;
-    setCartId(null);
+    checkoutId.current = refusedId;
+    setCartId(refusedId);
     setDiscountDraft(discountNow);
     setBonDraft(NO_BON);
     keys.current = 0;
@@ -867,6 +873,9 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   };
   const clear = (): void => {
     startOver(NO_DISCOUNT);
+    setRefusedId(null);
+    checkoutId.current = null;
+    setCartId(null);
     rung.current = null;
     setCustomer(null);
     setCart([]);
@@ -889,6 +898,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             lines: [...cart],
             checkout,
             saleId: cartId,
+            ...(refusedId === null ? {} : { refused: true }),
             discount: discountDraft === NO_DISCOUNT ? null : discountDraft,
             bon: bonDraft.on ? bonDraft : null,
             quoteId,
@@ -906,6 +916,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     cart,
     checkout,
     cartId,
+    refusedId,
     discountDraft,
     bonDraft,
     quoteId,
@@ -921,6 +932,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     lines: [...cart],
     checkout,
     saleId: cartId,
+    ...(refusedId === null ? {} : { refused: true }),
     discount: discountDraft === NO_DISCOUNT ? null : discountDraft,
     bon: bonDraft.on ? bonDraft : null,
     quoteId,
@@ -941,6 +953,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setShowing(null);
     checkoutId.current = entry.checkout?.id ?? entry.saleId;
     setCartId(checkoutId.current);
+    setRefusedId(entry.refused === true ? entry.saleId : null);
     setDiscountDraft(entry.discount ?? NO_DISCOUNT);
     setBonDraft(entry.bon ?? NO_BON);
     setQuoteId(entry.quoteId);
@@ -982,6 +995,10 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       .map(paidCartOf);
   }, [lost, checkout, held]);
 
+  const canResume = (key: string): boolean =>
+    qris.blocking === 0 &&
+    qris.pending === 0 &&
+    (cart.length === 0 || held.filter((cartHeld) => cartHeld.key !== key).length < MAX_HELD_CARTS);
   const resume = (key: string): void => {
     const entry =
       held.find((cartHeld) => cartHeld.key === key) ??
@@ -1009,6 +1026,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     gross !== null &&
     discountReady &&
     checkout === null &&
+    refusedId === null &&
     !heldByQr &&
     done === null;
   const saveQuote = (validUntil: number, note: string): void => {
@@ -1057,6 +1075,20 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     if (!setAside()) return false;
     setCustomer(start.customer);
     setExchange(start.exchange);
+    return true;
+  };
+  // "Isi lagi" on a refused sale: its cart, or the one already filled in from it.
+  const fromRefused = (refused: CartDraft): boolean => {
+    if (cartId !== null && cartId === refused.saleId) return true;
+    const waiting = held.find((cartHeld) => cartHeld.saleId === refused.saleId);
+    if (waiting !== undefined) {
+      if (!canResume(waiting.key)) return false;
+      resume(waiting.key);
+      return true;
+    }
+    if (!setAside()) return false;
+    take(refused);
+    rung.current = { at: Date.now(), removed: [] };
     return true;
   };
   // A quote taken into the cart to be sold.
@@ -1423,6 +1455,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             detach: () => setExchange(null),
           },
     fromExchange,
+    fromRefused,
     fromQuote,
     canQuote,
     saveQuote,
@@ -1874,6 +1907,8 @@ export type SellTo =
   | { readonly nonce: number; readonly customer: SaleCustomerRow }
   /** "Jadikan penjualan" on a quote in Pesanan: the quote taken into the cart (`fromQuote`). */
   | { readonly nonce: number; readonly quote: QuoteDetail }
+  /** "Isi lagi" on a refused sale (`fromRefused`). */
+  | { readonly nonce: number; readonly refused: CartDraft }
   /** "Tukar barang" on a sale in Riwayat: its pieces brought back pay for the cart. */
   | { readonly nonce: number; readonly exchange: ExchangeStart };
 
@@ -1899,6 +1934,12 @@ export function useSellTo(
     if ('quote' in sellTo) {
       if (!sale.fromQuote(sellTo.quote)) {
         toast?.({ message: tsales('sales.quote.cantTake'), tone: 'neutral' });
+      }
+      return;
+    }
+    if ('refused' in sellTo) {
+      if (!sale.fromRefused(sellTo.refused)) {
+        toast?.({ message: tsales('sales.refused.cantTake'), tone: 'neutral' });
       }
       return;
     }

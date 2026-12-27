@@ -252,13 +252,17 @@ const SCREEN_FILES = {
     [`${MODULES}/sales/screens/CashRounding.tsx`],
     [`${MODULES}/sales/desktop/CashRounding.tsx`],
   ],
-  stores: [[`${PHONE}/staff/StoresScreen.tsx`], [`${PC}/settings/StoresPanel.tsx`]],
+  stores: [
+    [`${PHONE}/staff/StoresScreen.tsx`, `${PHONE}/staff/CloseStorePage.tsx`],
+    [`${PC}/settings/StoresPanel.tsx`, `${PC}/settings/CloseStoreDialog.tsx`],
+  ],
   devices: [[`${PHONE}/settings/DevicesScreen.tsx`], [`${PC}/settings/DevicesPanel.tsx`]],
   searchWords: [
     [`${MODULES}/search-words/screens/SearchWordsScreen.tsx`],
     [`${MODULES}/search-words/desktop/index.tsx`],
   ],
   aiLimits: [[`${PHONE}/settings/AiLimitsScreen.tsx`], [`${PC}/settings/AiLimitsPanel.tsx`]],
+  idleLock: [[`${PHONE}/settings/IdleLockScreen.tsx`], [`${PC}/settings/IdleLockPanel.tsx`]],
   device: [
     [
       `${PHONE}/settings/SettingsScreen.tsx`,
@@ -270,6 +274,7 @@ const SCREEN_FILES = {
     ],
     [
       `${PC}/settings/SettingsPage.tsx#ComputerPanel`,
+      `${PC}/settings/ShortcutsCard.tsx`,
       `${PC}/setup/DeviceSetupPage.tsx`,
       `${PC}/SyncStatus.tsx`,
       `${PC}/browser-push.tsx`,

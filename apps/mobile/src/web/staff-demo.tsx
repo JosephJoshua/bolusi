@@ -14,6 +14,7 @@ import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import { createDemoAuditLog } from '@bolusi/device/models/staff/audit-demo';
 import {
   createDemoHeldWork,
+  createDemoIdleLock,
   createDemoStores,
   demoHeldElsewhere,
   createDemoWorkplaces,
@@ -25,6 +26,7 @@ import { LimitsScreen } from '../screens/staff/LimitsScreen.js';
 import { RolesScreen } from '../screens/staff/RolesScreen.js';
 import { StaffScreen } from '../screens/staff/StaffScreen.js';
 import { StoresScreen } from '../screens/staff/StoresScreen.js';
+import { IdleLockScreen } from '../screens/settings/IdleLockScreen.js';
 import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
 import { PracticeProgress, RepairRuntimeProvider } from '@bolusi/modules/repair/screens';
 import { flipSwitches, PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules/roles';
@@ -124,6 +126,7 @@ export function heldWorkStaff(now: number): StaffControls {
     onUpdateRole: wait,
     onDeleteRole: wait,
     beforeLeaving: () => Promise.resolve({ devices: [], holds: [] }),
+    idleLock: createDemoIdleLock(wait),
     heldWork: createDemoHeldWork(now, wait),
     auditLog: createDemoAuditLog(now, wait),
     webLogin: {
@@ -472,6 +475,21 @@ export function RolesDemo({
   );
 }
 
+/** "Kunci layar otomatis" for the main owner; offline refuses the change. */
+export function IdleLockDemo({
+  offline = false,
+}: {
+  readonly offline?: boolean;
+}): React.JSX.Element {
+  const [controls] = useState(() =>
+    createDemoIdleLock(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      if (offline) throw new StaffAdminError('offline');
+    }),
+  );
+  return <IdleLockScreen controls={controls} onClose={() => undefined} />;
+}
+
 /** "Toko & Gudang" for the main owner: the business's stores; offline refuses saving. */
 export function StoresDemo({
   offline = false,
@@ -492,6 +510,7 @@ export function StoresDemo({
       load={unreachable ? () => Promise.reject(new StaffAdminError('offline')) : stores.loadStores}
       onAdd={stores.onAddStore}
       onRename={stores.onRenameStore}
+      closing={stores.storeClosing}
       onClose={() => undefined}
     />
   );

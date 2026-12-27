@@ -32,6 +32,7 @@ export const SETTINGS_SCREENS = [
   'devices',
   'searchWords',
   'aiLimits',
+  'idleLock',
   /** This phone or PC: its name, printer, language and data status. */
   'device',
 ] as const;

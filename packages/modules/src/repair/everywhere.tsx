@@ -3,12 +3,14 @@
 import { formatPhone, joinFactsWhole } from '@bolusi/i18n';
 
 import type { SearchHit, SearchSource } from '../screen-kit/everywhere.js';
+import { plainNumber } from '../shared/record-number.js';
 import { ticketStatus } from './flows.js';
 import { tn } from './i18n.js';
 import { statusLabel } from './labels.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import type { TicketSummaryRow } from './queries.js';
 import type { RepairRuntime } from './runtime.js';
+import { statusCodeInLink } from './status-link.js';
 
 /** A customer hit: opened on their Pelanggan page. */
 export const CUSTOMER_RECORD_KIND = 'repair.customer' as const;
@@ -87,6 +89,13 @@ export function repairSearchSources(runtime: RepairRuntime): readonly SearchSour
       title: tn('repair.everywhere.tickets'),
       find: async (text) =>
         (await runtime.query('searchTickets', { text, limit: 5 })).rows.map(ticketHit),
+      byCode: async (code) => {
+        const [ticket] = (await runtime.query('searchTickets', { text: code, limit: 1 })).rows;
+        if (ticket === undefined) return null;
+        const named =
+          statusCodeInLink(code) !== null || plainNumber(ticket.ticketNumber) === plainNumber(code);
+        return named ? ticketHit(ticket) : null;
+      },
     },
   ];
 }

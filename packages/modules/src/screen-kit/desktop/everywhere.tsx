@@ -12,15 +12,18 @@ export function EverywhereDialog({
   onOpen,
   onClose,
   words,
+  scanned,
 }: {
   readonly sources: readonly SearchSource[];
   readonly onOpen: (hit: SearchHit) => void;
   readonly onClose: () => void;
+  /** A scanned code that names no one record: searched at once. */
+  readonly scanned?: string | undefined;
   /** Other words for a search that picks a record instead of opening it (a card in the chat). */
   readonly words?:
     { readonly title: string; readonly placeholder: string; readonly hint: string } | undefined;
 }): React.JSX.Element {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(scanned ?? '');
   const field = useRef<HTMLInputElement>(null);
   const found = useEverywhereSearch(sources, text);
   const first = found.status === 'ready' ? found.groups[0]?.hits[0] : undefined;

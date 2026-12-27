@@ -16,7 +16,7 @@ export {
   opensSale,
   opensSalesRecords,
 } from '../sale-access.js';
-export { parseSalesDraft, type SalesDraft } from '../cart-draft.js';
+export { parseSalesDraft, type CartDraft, type SalesDraft } from '../cart-draft.js';
 export type { SaleDraftKeeping, SellTo } from '../sale.js';
 export type { ExchangeStart } from '../sale-exchange.js';
 export type { SaleCustomerRow } from '../queries.js';

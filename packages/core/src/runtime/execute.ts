@@ -203,6 +203,8 @@ export interface CommandRuntimeOptions {
    * store's. Absent: the device's own store, the usual case.
    */
   readonly homeStoreId?: string | null;
+  /** The store visited has closed: what settles it may be written too (`anyStore: 'closed'`). */
+  readonly visitClosed?: boolean;
   /** DECIDES authorization (task 09). The runtime calls it; it never re-implements it. */
   readonly evaluator: PermissionEvaluator;
   /**
@@ -276,6 +278,7 @@ export class CommandRuntime {
   readonly #device: DeviceIdentity;
   /** The device's own store: `#device.storeId`, except on a store visit's runtime. */
   readonly #homeStoreId: string | null;
+  readonly #visitClosed: boolean;
   readonly #evaluator: PermissionEvaluator;
   readonly #operations: OperationRegistry;
   readonly #store: OpAppendStore;
@@ -302,6 +305,7 @@ export class CommandRuntime {
     this.#device = options.device;
     this.#homeStoreId =
       options.homeStoreId === undefined ? options.device.storeId : options.homeStoreId;
+    this.#visitClosed = options.visitClosed === true;
     this.#evaluator = options.evaluator;
     this.#operations = options.operations;
     this.#store = options.store;
@@ -374,12 +378,17 @@ export class CommandRuntime {
     return this.#device.storeId !== this.#homeStoreId;
   }
 
+  /** Whether the store visited has closed, so only what settles it is written. */
+  get settling(): boolean {
+    return this.visiting && this.#visitClosed;
+  }
+
   /**
    * Whether screens offer a permission's actions now: on a store visit, none whose work belongs to
    * the store's own devices (`OperationRegistry.homeStoreOnly`), so the visit reads as a view.
    */
   offers(permissionId: string): boolean {
-    return !this.visiting || !this.#operations.homeStoreOnly(permissionId);
+    return !this.visiting || !this.#operations.homeStoreOnly(permissionId, this.#visitClosed);
   }
 
   /** The denial emitter's throttle state — for diagnostics and for the suite's denominator (T-14). */
@@ -601,7 +610,7 @@ export class CommandRuntime {
     const ledAnywhere =
       first !== undefined &&
       this.#operations.unitFor(first.type)?.role === 'lead' &&
-      this.#operations.anyStoreFor(first.type);
+      this.#operations.anyStoreFor(first.type, this.#visitClosed);
     for (const draft of handlerResult.ops) {
       // The server refuses an op holding U+0000 or an unpaired surrogate (Postgres cannot store
       // either), so the phone must not sign one: refused here as invalid input, before anything is
@@ -623,7 +632,11 @@ export class CommandRuntime {
       }
       // A store visit makes decisions only (`OperationDeclaration.anyStore`): other work leans on
       // what belongs to the store's own devices (its drawer, its servisan numbers, its printer).
-      if (this.visiting && !ledAnywhere && !this.#operations.anyStoreFor(draft.type)) {
+      if (
+        this.visiting &&
+        !ledAnywhere &&
+        !this.#operations.anyStoreFor(draft.type, this.#visitClosed)
+      ) {
         throw new DomainError(
           'HOME_STORE_ONLY',
           { command: command.name, opType: draft.type },

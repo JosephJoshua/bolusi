@@ -42,6 +42,8 @@ export const GUDANG_PAYMENT_OPERATIONS: Readonly<
   Record<string, OperationDeclaration<PurchasingDatabase>>
 > = {
   [PURCHASING_OP.gudangPaid]: {
+    // What a closed store still owes a Gudang is paid by an owner at another one.
+    anyStore: 'closed',
     schemaVersion: 1,
     unit: entityUnit('close'),
     payload: gudangPaidPayload,
@@ -54,6 +56,7 @@ export const GUDANG_PAYMENT_OPERATIONS: Readonly<
     entityType: PURCHASING_GUDANG_PAYMENT_ENTITY,
   },
   [PURCHASING_OP.gudangPaymentVoided]: {
+    anyStore: 'closed',
     schemaVersion: 1,
     unit: entityUnit('close'),
     payload: gudangPaymentVoidedPayload,

@@ -56,7 +56,7 @@ import {
   type ChecklistState,
   type QuoteLineKind,
   type RepairOutcome,
-  type SlipKind,
+  type SlipPage,
   type WorkPhotoStage,
   REPAIR_APPROVAL_KIND,
   CANCEL_KINDS,
@@ -1302,7 +1302,7 @@ export function claimIntakeDraft(ticket: TicketDetailRow, lineDescription: strin
 }
 
 /** A servisan's screen lock as the form holds it; one saved before lock kinds shows as a password. */
-function recordedLock(
+export function recordedLock(
   ticket: Pick<TicketDetailRow, 'devicePasscode'>,
 ): Pick<IntakeDraft['device'], 'lockKind' | 'passcode'> {
   if (ticket.devicePasscode === null) return { lockKind: 'none', passcode: '' };
@@ -1781,11 +1781,20 @@ export function downPaymentEntry(input: {
   return { amount, aboveTotal, gap };
 }
 
-/** The slips a ticket can print: the intake receipt always, the handover slip once it is ready. */
+/**
+ * The slips a ticket can print: the intake receipt always, the handover slip once it is ready, and
+ * while the phone is out the paper that travels with it.
+ */
 export function printableSlips(
   ticket: Pick<TicketSummaryRow, 'outcome' | 'location' | 'outAt'>,
-): readonly SlipKind[] {
+): readonly SlipPage[] {
+  if (ticket.outAt !== null) return ['intake', 'travel'];
   return stepAllowed('handoverSlip', ticket) ? ['intake', 'handover'] : ['intake'];
+}
+
+/** How many times a slip was printed before; the travelling paper is not counted. */
+export function timesPrinted(ticket: Pick<TicketDetailRow, 'slipPrints'>, slip: SlipPage): number {
+  return slip === 'travel' ? 0 : ticket.slipPrints[slip];
 }
 
 /**

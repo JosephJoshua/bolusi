@@ -26,7 +26,11 @@ import {
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { useShopSynonyms, type DiscardGuard } from '../../screen-kit/index.js';
+import {
+  useShopSynonyms,
+  type DiscardGuard,
+  type DocumentPrinter,
+} from '../../screen-kit/index.js';
 import {
   ListFilterStep,
   ListSearchBar,
@@ -46,6 +50,7 @@ import { monthsText } from '../cost-months-text.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
 import { useStoreDrawers } from '../drawers.js';
 import { tm } from '../i18n.js';
+import { canPrintDay, useDayPrint } from '../day-summary.js';
 import {
   historyEmptyKey,
   readDayRecords,
@@ -101,6 +106,8 @@ export interface KasHistoryProps {
   readonly onFilterStep?: OnFilterStep | undefined;
   /** Opens the servisan or sale a record was for: a record with nothing else to do opens it. */
   readonly openDocument?: DocumentOpener | undefined;
+  /** Prints a counted day; null where this phone cannot print. */
+  readonly printer?: DocumentPrinter | null | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -116,6 +123,7 @@ export function KasHistory({
   onClearNotice,
   onFilterStep,
   openDocument,
+  printer = null,
   testID = 'money.history',
 }: KasHistoryProps): React.JSX.Element {
   const runtime = useMoneyRuntime();
@@ -133,6 +141,7 @@ export function KasHistory({
   const today = dayStart(now());
   const day = chosen ?? today;
   const records = useDayRecords(day, pages, nonce);
+  const paper = useDayPrint(printer, now);
   const asks = useVoidRequests();
   useOnVoidDecided(notice === null || notice === undefined ? null : noticeEntryId, () =>
     onClearNotice?.(),
@@ -403,6 +412,17 @@ export function KasHistory({
                   />
                 </View>
               ) : null}
+              {paper === null || !canPrintDay(all) ? null : (
+                <View style={styles.more}>
+                  <Button
+                    label={tm('money.daySummary.print')}
+                    variant="secondary"
+                    busy={paper.printing}
+                    onPress={() => paper.print(day)}
+                    testID={`${testID}.print`}
+                  />
+                </View>
+              )}
             </View>
           );
         }}

@@ -29,6 +29,8 @@ export {
   type ProjectionApply,
 } from './append.js';
 export {
+  markPartRedone,
+  markRefusalsRedone,
   markRejectionsHandled,
   settleHeldRefusals,
   markSyncResult,

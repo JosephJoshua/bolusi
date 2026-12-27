@@ -58,6 +58,8 @@ export const PAYMENT_OPERATIONS: Readonly<
   Record<string, OperationDeclaration<PurchasingDatabase>>
 > = {
   [PURCHASING_OP.supplierPaid]: {
+    // What a closed store still owes is paid by an owner at another one.
+    anyStore: 'closed',
     // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
     // v3: says whether it pays Titip jual.
     schemaVersion: 3,
@@ -73,6 +75,7 @@ export const PAYMENT_OPERATIONS: Readonly<
     entityType: PURCHASING_PAYMENT_ENTITY,
   },
   [PURCHASING_OP.supplierPaymentVoided]: {
+    anyStore: 'closed',
     // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
     schemaVersion: 2,
     unit: entityUnit('close'),

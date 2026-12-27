@@ -3,8 +3,20 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { DEVICE_ID_META_KEY, DEVICE_REVOKED_REASON, writeMeta, writeSyncState } from '@bolusi/core';
-import { nodeColumnAead, noblePort } from '@bolusi/test-support';
+import {
+  DEVICE_ID_META_KEY,
+  DEVICE_REVOKED_REASON,
+  insertOpLogRow,
+  markRejectionsHandled,
+  markSyncResult,
+  readSyncState,
+  STORE_ID_META_KEY,
+  StaffAdminError,
+  writeMeta,
+  writeSyncState,
+} from '@bolusi/core';
+import { sql } from 'kysely';
+import { ChainBuilder, makeWorld, nodeColumnAead, noblePort, opRowOf } from '@bolusi/test-support';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { openBetterSqlite3Driver } from '../../test/better-sqlite3-driver.js';
@@ -16,6 +28,7 @@ import {
   type BlockCheck,
 } from './blocked-wipe.js';
 import { bootstrap, type Bootstrapped } from './bootstrap.js';
+import { leaveStore, wasLeavingStore } from './leave-store.js';
 import { resolveShellInputs } from './shell-inputs.js';
 import { memorySecretItem } from '../ports/secret-keystores.js';
 
@@ -125,6 +138,157 @@ describe('bootErasingBlocked', () => {
     const again = await boot();
     expect(again.wipedAfterBlock).toBe(true);
     expect(resolveShellInputs(again, null, clock.now()).device).toBe('revoked');
+  });
+
+  describe('taken to another store', () => {
+    /** A registered device in use, with one record of a sale `status` says how it stands. */
+    async function working(status: 'local' | 'synced') {
+      const app = await boot();
+      const db = app.db.db as never;
+      await writeMeta(db, DEVICE_ID_META_KEY, '019a0000-0000-7000-8000-000000000001');
+      await writeMeta(db, STORE_ID_META_KEY, 's-1');
+      const builder = new ChainBuilder(makeWorld(7, noblePort), noblePort);
+      builder.genesis();
+      const record = () =>
+        builder.append({
+          type: 'repair.ticket_cancelled',
+          entityType: 'repair_ticket',
+          entityId: '019a0000-0000-7000-8000-000000000002',
+          payload: { reason: 'x', fee: 0 },
+        });
+      const add = async () => {
+        const op = record();
+        await insertOpLogRow(db, opRowOf(op), {
+          syncStatus: status,
+          syncedAt: null,
+          arrivalSeq: null,
+        });
+        return op;
+      };
+      const first = await add();
+      const syncNow = vi.fn(() => Promise.resolve<string | null>(null));
+      const restart = vi.fn();
+      const locked = async () => isBlockedSyncState(await readSyncState(db));
+      const device = { db: app.db, syncNow, restart };
+      return { app, db, add, device, first, locked, restart, syncNow };
+    }
+    const leaves = () => vi.fn(() => Promise.resolve());
+    const SENT = { unsent: 0, refused: 0 };
+
+    test('it restarts, erases itself and opens setup as a new one', async () => {
+      const { app, device, restart } = await working('synced');
+      const leave = leaves();
+      expect(await leaveStore(device, leave)).toEqual(SENT);
+      expect(leave).toHaveBeenCalledOnce();
+      expect(restart).toHaveBeenCalledOnce();
+      await app.close();
+      const fresh = await bootErasingBlocked({
+        boot,
+        probe: async () => 'blocked',
+        eraseDevice: eraser([]),
+        clock,
+      });
+      expect(fresh.deviceId).toBeNull();
+      expect(resolveShellInputs(fresh, null, clock.now()).device).toBe('unenrolled');
+    });
+
+    test('what only it holds keeps it here, and work goes on', async () => {
+      const { db, add, device, first, locked, restart, syncNow } = await working('local');
+      const leave = leaves();
+      expect(await leaveStore(device, leave)).toEqual({ unsent: 1, refused: 0 });
+      await markSyncResult(db, {
+        id: first.id,
+        currentStatus: 'local',
+        event: { kind: 'rejected', rejectionCode: 'RULE_VIOLATED', rejectionReason: 'x' },
+      });
+      expect(await leaveStore(device, leave)).toEqual({ unsent: 0, refused: 1 });
+      await markRejectionsHandled(db, { makers: [first.userId], opIds: [first.id], at: 1 });
+
+      await sql`INSERT INTO media_items (id, tenant_id, store_id, captured_by_user_id,
+        device_id, type, mime_type, byte_size, sha256, captured_at, upload_status,
+        attached_to_operation_id)
+        VALUES ('m-1', 't', 's-1', 'u', 'd', 'image', 'image/jpeg', 10, ${'0'.repeat(64)}, 1, 'pending', 'op-1')`.execute(
+        db,
+      );
+      expect(await leaveStore(device, leave)).toEqual({ unsent: 1, refused: 0 });
+      await sql`UPDATE media_items SET upload_status = 'uploaded'`.execute(db);
+
+      const outbox = [
+        {
+          change: {
+            type: 'direct.open',
+            changeId: '019a0000-0000-7000-8000-000000000003',
+            peerId: '019a0000-0000-7000-8000-000000000004',
+          },
+          refused: null,
+        },
+      ];
+      await sql`INSERT INTO chat_cache (user_id, body, updated_at)
+        VALUES ('u', ${JSON.stringify({ cursor: 0, outbox })}, 1)`.execute(db);
+      expect(await leaveStore(device, leave)).toEqual({ unsent: 1, refused: 0 });
+      await sql`DELETE FROM chat_cache`.execute(db);
+
+      syncNow.mockResolvedValue('NETWORK');
+      await expect(leaveStore(device, leave)).rejects.toThrow(StaffAdminError);
+      await add();
+      expect(leave).not.toHaveBeenCalled();
+      expect(restart).not.toHaveBeenCalled();
+      expect(await locked()).toBe(false);
+    });
+
+    test('nothing new is recorded once it is leaving', async () => {
+      const { db, device } = await working('synced');
+      const local = async () => {
+        const builder = new ChainBuilder(makeWorld(8, noblePort), noblePort);
+        await insertOpLogRow(db, opRowOf(builder.genesis()), {
+          syncStatus: 'local',
+          syncedAt: null,
+          arrivalSeq: null,
+        });
+      };
+      const leave = vi.fn(async () => {
+        await expect(local()).rejects.toThrow(/leaving its store/);
+      });
+      await leaveStore(device, leave);
+      expect(leave).toHaveBeenCalledOnce();
+    });
+
+    test('a refusal lets work go on, and a later block is a block', async () => {
+      const { db, add, device, locked, restart } = await working('synced');
+      const leave = vi.fn(() => Promise.reject(new StaffAdminError('denied')));
+      await expect(leaveStore(device, leave)).rejects.toThrow(StaffAdminError);
+      expect(await locked()).toBe(false);
+      expect(await wasLeavingStore(db)).toBe(false);
+      expect(restart).not.toHaveBeenCalled();
+      await add();
+    });
+
+    test('with no answer nobody works on it until the server says whether it left', async () => {
+      vi.useFakeTimers();
+      try {
+        const { app, device, locked, restart } = await working('synced');
+        const leave = vi.fn(() => Promise.reject(new StaffAdminError('offline')));
+        const leaving = leaveStore(device, leave);
+        await vi.waitFor(async () => {
+          await vi.advanceTimersByTimeAsync(5_000);
+          expect(restart).toHaveBeenCalledOnce();
+        });
+        await leaving;
+        expect(leave).toHaveBeenCalledTimes(3);
+        expect(await locked()).toBe(true);
+        await app.close();
+        const back = await bootErasingBlocked({
+          boot,
+          probe: async () => 'not_blocked',
+          eraseDevice: eraser([]),
+          clock,
+        });
+        expect(resolveShellInputs(back, null, clock.now()).device).toBe('active');
+        expect(await wasLeavingStore(back.db.db)).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   test('an erase that fails part way is not cached: the next start erases again', async () => {

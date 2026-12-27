@@ -86,6 +86,7 @@ import {
   salesCardSources,
   type SaleCustomerRow,
 } from '@bolusi/modules/sales/screens';
+import type { RefillOf } from '@bolusi/device/models/sync-status/model';
 import { SellHome, type SellOpenTarget } from './src/screens/sales/SellHome.js';
 import { EverywhereButton } from './src/screens/search/EverywhereButton.js';
 import {
@@ -138,6 +139,7 @@ import {
   withRoute,
   type UserWorkspace,
 } from '@bolusi/device/state/user-workspaces';
+import type { PlaceKeeping } from '@bolusi/device/state/kept-place';
 import { ShareInSheet } from './src/screens/chat/ShareInSheet.js';
 import type { SharedIn, ShareInPort, ShareKeeper } from './src/share-in/share-in.js';
 import { useHardwareBack } from './src/navigation/useHardwareBack.js';
@@ -178,6 +180,7 @@ import { PinSetupScreen } from './src/screens/pin/PinSetupScreen.js';
 import { pinView } from '@bolusi/device/models/pin/model';
 import { CHAT_VIDEO_MAX_SECONDS, phoneChannelId, REPORTS, type AppScreen } from '@bolusi/schemas';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
+import { IdleLockScreen } from './src/screens/settings/IdleLockScreen.js';
 import { AssistantScreen, type DraftCards } from './src/screens/assistant/AssistantScreen.js';
 import { BackToAnswer } from './src/screens/assistant/BackToAnswer.js';
 import { TaskDraftCard } from './src/screens/assistant/TaskDraftCard.js';
@@ -258,6 +261,7 @@ import {
   keptIntakeDraft,
   landsOnBeranda,
   parseIntakeDraft,
+  REPAIR_OP,
   parseRepairDraft,
   placeMap,
   readableReports,
@@ -660,6 +664,8 @@ export interface AppProps {
   /** A lock now keeps what is open for this person's return. */
   readonly keepsThroughLock?: boolean | undefined;
   /** Told the page or place in front whenever it changes (`bootstrap/HeldApp.tsx`). */
+  /** The web app's: the place a person was on, kept for when its page is loaded again. */
+  readonly placeKept?: PlaceKeeping | undefined;
   readonly onPageShown?: ((page: ShownPage) => void) | undefined;
   /** The lock in front dropped what was open, so it promises nothing. */
   readonly lockDropped?: boolean | undefined;
@@ -1764,6 +1770,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
     request.route === 'devices' && props.devices === undefined
       ? 'syncStatus'
       : (request.route === 'automaticMessages' && !repairSettings.messages) ||
+          (request.route === 'whatsAppNumber' && !repairSettings.whatsAppNumber) ||
           (request.route === 'assistant' && props.assistant === undefined)
         ? 'home'
         : request.route;
@@ -1905,10 +1912,23 @@ function AppScreens(props: AppProps): React.JSX.Element {
     },
     [currentUser],
   );
+  // The web app's page was loaded again: back on the place they were.
+  const { placeKept } = props;
+  const keptTab =
+    placeKept === undefined || currentUser === null || homeTab.userId === currentUser.id
+      ? null
+      : (homeTabs.find((one) => one === placeKept.read(currentUser.id)) ?? null);
+  if (keptTab !== null && currentUser !== null) {
+    setHomeTab({ userId: currentUser.id, tab: keptTab, returnTo: null });
+  }
+  useEffect(() => {
+    if (!visiting && homeTab.userId !== '') placeKept?.keep(homeTab.userId, homeTab.tab);
+  }, [placeKept, visiting, homeTab]);
   // Someone who comes back to their own half-done intake or handover (the app was closed) lands on it,
   // not on Mulai; a colleague's waits behind Terima HP.
   if (
     startTab === 'start' &&
+    keptTab === null &&
     currentUser !== null &&
     homeTab.userId !== currentUser.id &&
     homeTabs.includes('repair') &&
@@ -2167,6 +2187,36 @@ function AppScreens(props: AppProps): React.JSX.Element {
             <PracticeProgress userId={userId} name={name} ask={ask} />
           </RepairRuntimeProvider>
         );
+  /** "Isi lagi" on Status data: Terima HP or Jual, filled in as the refused record was. */
+  const refillWith =
+    (leave: (proceed: () => void) => void): RefillOf =>
+    (row) => {
+      const read = props.repair?.refused;
+      const intake = row.type === REPAIR_OP.ticketOpened;
+      const may = intake
+        ? homeTabs.includes('repair') &&
+          props.repair !== undefined &&
+          repairAbilities(props.repair.hasPermission).intake
+        : shows(placesShown, 'sell', 'sale');
+      if (row.refill !== true || read === undefined || visiting || !may) return null;
+      return async () => {
+        const refill = await read(row.opId);
+        if (refill === null) return false;
+        leave(() => {
+          askNonce.current += 1;
+          const nonce = askNonce.current;
+          setRoute('home');
+          if (refill.kind === 'intake') {
+            setRepairOpen({ nonce, target: { kind: 'newIntake', draft: refill.draft } });
+            selectTab('repair');
+          } else {
+            setSellOpen({ nonce, target: { refused: refill.cart } });
+            selectTab('sell');
+          }
+        });
+        return true;
+      };
+    };
   /** Jual on its counter, whichever of its sections was left open. */
   const openCounter = useCallback(
     (returnTo: HomeTab | null = null): void => {
@@ -3410,6 +3460,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                               // that looks more precise than the engine underneath it.
                               onRetryMedia={props.onRetryMedia}
                               onMarkRejectedHandled={props.onMarkRejectedHandled}
+                              refillOf={refillWith(leaveSyncStatusThen)}
                               onCheckForUpdate={props.onCheckForUpdate}
                               onOpenSwitcher={() =>
                                 browser === null
@@ -3486,7 +3537,10 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                             repairSettings.messages
                                           : category === 'work'
                                             ? // Told to whoever repairs, takes phones in, or sends or counts in goods.
-                                              showsRepair || shows(placesShown, 'items')
+                                              // And to whoever clocks in, for a clock out they forgot.
+                                              showsRepair ||
+                                              shows(placesShown, 'items') ||
+                                              payRuntime !== null
                                             : category === 'part' || category === 'price'
                                               ? // Told to whoever works on servisan: a part came in, or a
                                                 // customer answered a price change.
@@ -3533,6 +3587,11 @@ function AppScreens(props: AppProps): React.JSX.Element {
                               onOpenStores={
                                 props.staff?.tenantAdmin === true
                                   ? () => setRoute('stores')
+                                  : undefined
+                              }
+                              onOpenIdleLock={
+                                props.staff?.tenantAdmin === true
+                                  ? () => setRoute('idleLock')
                                   : undefined
                               }
                               onOpenDevices={
@@ -4030,6 +4089,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                               load={props.devices.load}
                               onBlock={props.devices.block}
                               onDecide={props.devices.decide}
+                              onMove={props.devices.move}
                               onClose={() => backTo(devicesBack)}
                               onRegisterSurfaceNav={registerSurfaceNav}
                             />
@@ -4171,8 +4231,17 @@ function AppScreens(props: AppProps): React.JSX.Element {
                               load={staff.loadStores}
                               onAdd={staff.onAddStore}
                               onRename={staff.onRenameStore}
+                              closing={staff.storeClosing}
                               onClose={backToSettings}
                               onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          );
+                        }
+                        if (shellZone.route === 'idleLock' && props.staff?.tenantAdmin === true) {
+                          return (
+                            <IdleLockScreen
+                              controls={props.staff.idleLock}
+                              onClose={backToSettings}
                             />
                           );
                         }
@@ -4625,6 +4694,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                                 open={kasOpen}
                                                 onReturn={returnToOpener}
                                                 openDocument={records}
+                                                documentPrinter={documentPrinter}
                                                 onOpenBooks={
                                                   canKeepBooks && !visiting
                                                     ? () => setRoute('moneyBooks')

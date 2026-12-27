@@ -73,6 +73,8 @@ export interface QueryRuntimeOptions<DB> {
   readonly dataHere?: DataHerePort;
   /** Each projection table's read (`projectionTableReads`; null: every device holds it). */
   readonly tableReads?: ReadonlyMap<string, string | null>;
+  /** See `QueryContext.storeClosed`. */
+  readonly storeClosed?: boolean;
 }
 
 /** Whether a read's data is on this device: the device's own, or the signed-in person's store. */
@@ -103,6 +105,7 @@ export class QueryRuntime<DB> implements QueryExecutorPort {
   readonly #enforcement: PermissionEnforcementPoint;
   readonly #search: SearchIndexCache | undefined;
   readonly #dataHere: DataHerePort | undefined;
+  readonly #storeClosed: boolean;
 
   constructor(options: QueryRuntimeOptions<DB>) {
     const dataHere = options.dataHere;
@@ -117,6 +120,7 @@ export class QueryRuntime<DB> implements QueryExecutorPort {
     this.#enforcement = options.enforcement;
     this.#search = options.search;
     this.#dataHere = dataHere;
+    this.#storeClosed = options.storeClosed === true;
   }
 
   /**
@@ -212,6 +216,7 @@ export class QueryRuntime<DB> implements QueryExecutorPort {
       rolesHeld: (): readonly string[] => this.#enforcement.rolesHeld(identity),
       paidElsewhere: (userId: string) => readPaidElsewhere(this.#plain, userId),
       ...(this.#search !== undefined ? { search: this.#search } : {}),
+      ...(this.#storeClosed ? { storeClosed: true } : {}),
     });
   }
 }

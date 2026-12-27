@@ -79,6 +79,7 @@ const ABOUT: Readonly<Record<AppScreen, string>> = {
   devices: 'phones and PCs in use: approve, block',
   searchWords: 'other words an item is searched by',
   aiLimits: 'monthly cost limits of AI',
+  idleLock: 'how long devices wait unused before they ask for a PIN again',
   device: 'this phone or PC: name, printer, paper, language, set-up, data status',
 };
 

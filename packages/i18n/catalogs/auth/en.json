@@ -344,7 +344,19 @@
       "micDenied": "The microphone isn’t allowed yet. Allow it in Windows Settings › Privacy › Microphone.",
       "micFailed": "The microphone won’t start. Close other apps that use it."
     },
-    "idleLocked": "Locked after a while unused. If the same person signs in again, their work continues."
+    "idleLocked": "Locked after a while unused. If the same person signs in again, their work continues.",
+    "shortcuts": {
+      "title": "Keyboard shortcuts",
+      "everywhere": "Search every page",
+      "search": "Search this page",
+      "create": "Add new",
+      "count": "Close the drawer (in Cash)",
+      "places": "Open menu 1 to 9",
+      "sidebar": "Shrink or widen the menu",
+      "scan": "Scan an item, repair slip or receipt to open it.",
+      "cash": "Cash in or out (in Cash)",
+      "close": "Close the window"
+    }
   },
   "limits": {
     "loadFailed": "The limits could not be loaded.",
@@ -593,7 +605,7 @@
     "offlineTitle": "Not connected to the internet",
     "offlineHint": "The stores show once this phone is online.",
     "title": "Stores & Gudang",
-    "settingsSummary": "Add a store or Gudang, and rename them",
+    "settingsSummary": "Add, rename or close a store",
     "lead": "To use a new store, sign in as an owner on a new device, then pick that store.",
     "here": "This device",
     "add": "Add",
@@ -608,7 +620,7 @@
     "kindLocked": "The kind cannot be changed.",
     "create": "Add",
     "created": "{store} created.",
-    "renameTitle": "Rename",
+    "renameTitle": "Change store",
     "save": "Save",
     "saved": "Store renamed to {store}.",
     "kindTitle": "Type",
@@ -628,6 +640,77 @@
       "rateLimited": "Too many changes today. Try again tomorrow.",
       "unexpected": "The change was not saved. Try again shortly.",
       "needsApprovalPin": "Not approved yet. This change needs your approval PIN."
+    },
+    "closed": "Closed",
+    "closing": {
+      "open": "Close store",
+      "openHint": "When this place stops operating",
+      "title": "Close {store}",
+      "first": "Finish these first, in this order:",
+      "again": "Check again",
+      "lastOpen": "This is the only open store",
+      "lastOpenHint": "Add another store first.",
+      "servisan": "{count, plural, one {# customer phone} other {# customer phones}}",
+      "servisanHint": "Hand them back to their customers.",
+      "bookings": "{count, plural, one {# booking} other {# bookings}}",
+      "bookingsHint": "Cancel them, then tell the customers.",
+      "transfers": "{count, plural, one {# unfinished transfer} other {# unfinished transfers}}",
+      "transfersHint": "Receive them, or settle what is missing.",
+      "items": "{count, plural, one {# item still in stock} other {# items still in stock}}",
+      "itemsHint": "Send them to another store.",
+      "deposits": "Customer deposits {amount}",
+      "depositsHint": "Give them back to the customers.",
+      "cash": "Cash in the drawer {amount}",
+      "cashHint": "Deposit it at the bank or with the owner.",
+      "devices": "{count, plural, one {# device} other {# devices}}",
+      "devicesHint": "Last of all: move or block them in Settings, Devices.",
+      "refunds": "Overpaid {amount}",
+      "refundsHint": "Give it back to the customers, in Cash.",
+      "opnames": "{count, plural, one {# unfinished stock count} other {# unfinished stock counts}}",
+      "opnamesHint": "Approve or cancel it.",
+      "approvals": "{count, plural, one {# request waiting for an answer} other {# requests waiting for an answer}}",
+      "approvalsHint": "Approve or decline them in Needs checking.",
+      "held": "{count, plural, one {# record of staff who left} other {# records of staff who left}}",
+      "heldHint": "Accept or decline them in Needs checking.",
+      "orders": "{count, plural, one {# supplier order} other {# supplier orders}}",
+      "ordersHint": "Receive the goods, or cancel them.",
+      "returns": "{count, plural, one {# return still with a supplier} other {# returns still with a supplier}}",
+      "returnsHint": "Record what the supplier answered.",
+      "ready": "It is empty and can be closed.",
+      "means": {
+        "stops": "No more repairs, sales or stock are recorded here.",
+        "debts": "Unpaid bon and bills can still be paid.",
+        "reopen": "It can be opened again at any time."
+      },
+      "confirm": "Close now",
+      "done": "{store} is closed.",
+      "left": "It cannot close yet. Something still has to be finished.",
+      "removeTitle": "Remove {store}",
+      "removeBody": "It was never used. Once removed, it cannot be brought back.",
+      "removeConfirm": "Remove now",
+      "removed": "{store} is removed.",
+      "closedTitle": "Closed",
+      "closedBody": "Bon and bills can still be paid. Pick this store through “Switch store”.",
+      "reopen": "Open again",
+      "reopened": "{store} is open again.",
+      "failed": "That did not work. Try again later.",
+      "offline": "No internet. Try again once connected."
+    }
+  },
+  "idleLock": {
+    "title": "Automatic screen lock",
+    "settingsSummary": "How long before the PIN is asked again",
+    "lead": "Lock the screen and ask for the PIN when unused for:",
+    "minutes": "{minutes} min",
+    "usual": "Recommended",
+    "scope": "Applies to phones and PCs of every store, except browsers.",
+    "saved": "The screen locks after {minutes} min without use.",
+    "failure": {
+      "offline": "No internet. Try again later.",
+      "denied": "Only the main owner can change this.",
+      "rateLimited": "Too many changes today. Try again tomorrow.",
+      "unexpected": "The change was not saved. Try again.",
+      "needsApprovalPin": "Your approval PIN is needed."
     }
   },
   "devices": {
@@ -666,14 +749,23 @@
     "empty": "No other devices yet",
     "offlineTitle": "Not connected to the internet",
     "offlineHint": "The device list opens once this phone is online.",
+    "move": "Move store",
+    "moveLabel": "Move this device to another store",
+    "moveTitle": "Move to another store?",
+    "moveBody": "All data of this store is erased from the device, including anything not finished. Then sign in with your account and password and choose the new store. This needs internet.",
+    "moveConfirm": "Erase and move",
+    "moving": "Getting the device ready…",
+    "moveUnsent": "{count} records or photos have not been sent yet. Connect to the internet, wait a moment, then try again.",
+    "moveRefused": "{count} refused records are not checked yet. Open Data status first, then try again.",
     "failure": {
       "offline": "The device list needs the internet. Connect this device, then try again.",
       "offlineBlock": "No internet. The device may already be blocked. Try again.",
       "offlineDecide": "No internet. The decision may already be saved. Try again.",
-      "denied": "Only the store owner can block devices.",
+      "denied": "Only the store owner can change devices.",
       "deniedDecide": "Only the store owner can approve browsers.",
       "rateLimited": "Too many devices blocked in one hour. Try again later.",
-      "unexpected": "That didn’t work. Try again in a moment."
+      "unexpected": "That didn’t work. Try again in a moment.",
+      "offlineMove": "No internet. The device cannot be moved yet. Try again."
     }
   },
   "approval": {
@@ -2016,6 +2108,13 @@
     }
   },
   "web": {
+    "install": {
+      "title": "Install Bolusi",
+      "body": "Open Bolusi from its icon, like any other app.",
+      "byHand": "In Safari, tap Share, then Add to Home Screen. After that, sign in again from the Bolusi icon.",
+      "onPhone": "Install on the phone screen",
+      "action": "Install"
+    },
     "push": {
       "title": "Notifications",
       "on": "On. You are told when something waits for your decision, even with Bolusi closed.",
@@ -2154,6 +2253,9 @@
       "deviceRevoked": "Device blocked",
       "storeCreated": "Store added",
       "storeRenamed": "Store renamed",
+      "storeClosed": "Store closed",
+      "storeReopened": "Store reopened",
+      "storeRemoved": "Store removed",
       "tenantSettingsChanged": "Business settings changed",
       "aheadChanged": "Cash forecast settings changed",
       "aiLimitsChanged": "AI spending limit changed",

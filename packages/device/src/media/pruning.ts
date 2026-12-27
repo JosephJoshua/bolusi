@@ -31,7 +31,13 @@ import {
 } from '@bolusi/core';
 import type { Kysely } from 'kysely';
 
-import { clearLocalPath, deleteMediaRow, selectHeldFiles, selectPrunable } from './queue.js';
+import {
+  clearLocalPath,
+  deleteMediaRow,
+  openRefusalTexts,
+  selectHeldFiles,
+  selectPrunable,
+} from './queue.js';
 
 /** §7: "at most once per hour". */
 export const PRUNE_MIN_INTERVAL_MS = 60 * 60 * 1000;
@@ -133,10 +139,16 @@ export function createPruningPass<DB>(deps: PruningDeps<DB>): PruningPass {
 
       let filesDeleted = held.length;
       let rowsDeleted = 0;
+      let refusals: readonly string[] | null = null;
       for (const item of await selectPrunable(deps.db)) {
         // EVERY row goes through core's decision. No `if` on status lives in this file.
         const action = prunePlanFor(item, now, freeBytes);
         if (action === 'keep') continue;
+        if (action === 'delete_row_and_file') {
+          // A refusal released it, and its maker may still fill that record in again.
+          refusals ??= await openRefusalTexts(deps.db);
+          if (refusals.some((text) => text.includes(item.id))) continue;
+        }
         if (item.localPath !== null) {
           await deps.files.deleteFile(item.localPath);
         }

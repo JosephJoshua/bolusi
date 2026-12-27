@@ -156,6 +156,13 @@ describe('resolvePushRoute (api/04-push §4)', () => {
       storeId: DEVICE_ID,
     });
     expect(resolvePushRoute({ route: 'messages', params: {} })).toBeNull();
+    // The number that stopped sending, and Absen for a clock out forgotten, open as they are named.
+    for (const route of ['whatsAppNumber', 'clock'] as const) {
+      const told = { route, params: { storeId: DEVICE_ID } };
+      expect(resolvePushRoute(told)).toEqual({ screen: route, params: { storeId: DEVICE_ID } });
+      expect(resolvePushRequest(told)).toEqual({ route, storeId: DEVICE_ID });
+      expect(resolvePushRoute({ route, params: {} })).toBeNull();
+    }
   });
 
   test('money expected to run short opens Perkiraan uang', () => {

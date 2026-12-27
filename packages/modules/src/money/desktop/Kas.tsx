@@ -39,8 +39,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
-import { usePlaceOpen, type PlaceOpen } from '../../screen-kit/index.js';
+import { ActionError, overlayOpen, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { usePlaceOpen, type DocumentPrinter, type PlaceOpen } from '../../screen-kit/index.js';
 import { cardsButtonLabel, useCardMachines } from '../card-settlement-form.js';
 import { countsBlind, type CostPrefill } from '../cash-forms.js';
 import type { KasOpenTarget } from '../kas.js';
@@ -65,6 +65,7 @@ import {
   type CashOutRequest,
 } from '../cash-out.js';
 
+import { canPrintDay, useDayPrint } from '../day-summary.js';
 import { historyEmptyKey, shiftDay, useDayRecords, WHOLE_DAY } from '../day-records.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
 import { drawerLabel } from '../drawers.js';
@@ -162,10 +163,13 @@ export interface KasPageProps {
   readonly beforeBolusi?: ReactNode;
   /** That part comes first there, for someone who came to fill it in ("Siapkan toko"). */
   readonly beforeBolusiFirst?: boolean | undefined;
+  /** Prints a counted day; null where this PC cannot print. */
+  readonly printer?: DocumentPrinter | null | undefined;
 }
 
 export function KasPage({
   now,
+  printer = null,
   open,
   visiting = false,
   onPositions = false,
@@ -226,6 +230,20 @@ export function KasPage({
   // A visit has no day of a drawer: it opens on the statement check, or where the money sits (with
   // the drawers' differences to settle). Its records stay, where a cash move is cancelled.
   const tab: KasTab = visiting && picked === 'today' ? (mayCheck ? 'checks' : 'positions') : picked;
+  const atDrawer = !visiting && tab !== 'positions' && tab !== 'checks';
+  const moves = may.move && atDrawer;
+  const counts = may.count && atDrawer;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      const kind =
+        event.key === 'F2' && moves ? 'move' : event.key === 'F3' && counts ? 'count' : null;
+      if (kind === null || overlayOpen()) return;
+      event.preventDefault();
+      setTask({ kind });
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [moves, counts]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="money.desk.kas">
@@ -236,10 +254,11 @@ export function KasPage({
           <>
             {/* Once today's count is in, the count is a recount and nothing on the page leads. */}
             {/* Posisi kas spans every drawer, and Cocokkan mutasi is the statement: one drawer's actions stay on its own tabs. */}
-            {may.move && !visiting && tab !== 'positions' && tab !== 'checks' ? (
+            {moves ? (
               <Button
                 label={tm('money.kas.move')}
                 icon={ArrowDownUp}
+                shortcut="F2"
                 onClick={() => setTask({ kind: 'move' })}
                 data-testid="money.desk.kas.move"
               />
@@ -252,10 +271,11 @@ export function KasPage({
                 data-testid="money.desk.kas.cards"
               />
             ) : null}
-            {may.count && !visiting && tab !== 'positions' && tab !== 'checks' ? (
+            {counts ? (
               <Button
                 label={tm(day.counted === null ? 'money.kas.count' : 'money.count.recount')}
                 variant={day.counted === null ? 'primary' : 'secondary'}
+                shortcut="F3"
                 onClick={() => setTask({ kind: 'count' })}
                 data-testid="money.desk.kas.count"
               />
@@ -341,6 +361,7 @@ export function KasPage({
           reading={reading}
           day={historyDay}
           onDay={setHistoryDay}
+          printer={printer}
           onVoid={(entry, accounts) => setTask({ kind: 'void', entry, accounts })}
           openDocument={openDocument}
         />
@@ -825,6 +846,7 @@ const HISTORY_SORTABLE = ['time', 'amount'] as const;
 
 function History({
   now,
+  printer,
   reading,
   day: chosen,
   onDay,
@@ -832,6 +854,7 @@ function History({
   openDocument,
 }: {
   readonly now: () => number;
+  readonly printer: DocumentPrinter | null;
   /** The record to pick out, alone under its amount as the search until that is cleared. */
   readonly reading: MoneyEntryRow | null;
   readonly day: number | null;
@@ -852,6 +875,7 @@ function History({
   const [selected, setSelected] = useState<string | null>(reading?.id ?? null);
   // The store cost whose receipt photo is open.
   const [receipt, setReceipt] = useState<MediaRef | null>(null);
+  const paper = useDayPrint(printer, now);
   const today = dayStart(now());
   const day = chosen ?? today;
   // The whole day is read at once (a store's day is hundreds of records at most), so the table
@@ -1196,6 +1220,15 @@ function History({
           view.facets.kinds.length + view.facets.staff.length + view.facets.methods.length > 0
         }
         download={loaded === null ? null : download}
+        print={
+          paper === null || loaded === null || !canPrintDay(loaded.rows)
+            ? undefined
+            : {
+                label: tm('money.daySummary.print'),
+                busy: paper.printing,
+                start: () => paper.print(day),
+              }
+        }
         onResetFilters={() => setView(changeView(view, { facets: NO_HISTORY_FACETS }))}
         selectedId={selected}
         onSelect={(row) => setSelected(row.id)}

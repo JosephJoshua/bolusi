@@ -400,6 +400,8 @@ expired. One open QR per bill blocks other methods.
   `device_unrecognised`, re-enrol offered.
 - **Device:** `active` → `revoked` (Blokir; deactivating someone revokes their
   personal phone). A revoked device erases itself on its next `DEVICE_REVOKED`.
+- **Store:** `open` → `closed` once nothing is left there (`identity/store-closing.ts`),
+  → `open` again with "Buka lagi"; one never used is removed. By the main owner, online.
 - **Person session:** PIN unlock on the device; owner extras pulled after the
   server's PIN check and dropped on lock, switch or close.
 

@@ -95,6 +95,8 @@ const zCart = z
      * an approval given for this cart still counts after a hold or a restart.
      */
     saleId: z.string().min(1).max(64).nullable().default(null),
+    /** "Isi lagi": filled in from a refused sale, which `saleId` is and which saving it settles. */
+    refused: z.boolean().optional(),
     /** The discount typed on it, approved or not; null when there is none. */
     discount: z
       .object({

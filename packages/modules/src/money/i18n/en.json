@@ -86,6 +86,8 @@
     "laterCountSettled": "A later drawer count was already settled, so this record can’t be cancelled any more.",
     "notADrawer": "That isn’t one of this store’s cash drawers.",
     "drawerNotYours": "Your role doesn’t use this drawer.",
+    "drawerStoreClosed": "This store has closed and takes no cash. Pick an account.",
+    "depositStoreClosed": "This store has closed and can hold no customer deposits.",
     "sameDrawer": "Pick another drawer to move the cash to.",
     "sameAccount": "Choose another account to move it to.",
     "mainDrawerStays": "The store’s main drawer can’t be switched off.",
@@ -264,7 +266,10 @@
     "keptAtOpen": "Counted {time}",
     "recountOrReason": "Count again, or write the reason.",
     "overtaken": "This drawer was just counted. Count again; your reason is kept.",
-    "overtakenBy": "{name} just counted this drawer. Count again; your reason is kept."
+    "overtakenBy": "{name} just counted this drawer. Count again; your reason is kept.",
+    "devicesLate": "Sales on {devices} may not be here yet. Open Bolusi there first.",
+    "deviceUnnamed": "Sales on another device may not be here yet. Open Bolusi there first.",
+    "devicesOffline": "No internet. Sales on other devices may not be here yet."
   },
   "move": {
     "fromAccount": "From account",
@@ -340,6 +345,31 @@
     "message": "What you entered will be lost.",
     "confirm": "Leave",
     "keep": "Stay here"
+  },
+  "daySummary": {
+    "job": "Cash summary {date}",
+    "title": "Cash summary",
+    "print": "Print summary",
+    "done": "Cash summary printed.",
+    "failed": "The cash summary did not print. Try again.",
+    "printed": "Printed {date}",
+    "printedBy": "Printed {date} by {name}",
+    "in": "Money in",
+    "moves": "Other money in and out",
+    "count": "Drawer count",
+    "counted": "Cash counted",
+    "expected": "Should be there",
+    "difference": "Difference",
+    "exact": "Exact",
+    "countedBy": "Counted by",
+    "receivedBy": "Received by",
+    "note": "Note",
+    "before": "Cash in the drawer at the start",
+    "cashIn": "Cash in",
+    "cashOut": "Cash out",
+    "checkedBy": "Checked by",
+    "cancelled": "Cancelled payments",
+    "cancelledOn": "{what}, cancelled {date}"
   },
   "history": {
     "cashRecord": "Cash record",

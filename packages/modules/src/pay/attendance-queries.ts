@@ -186,7 +186,7 @@ async function startsOf(qctx: Qctx): Promise<StartTimeSet[]> {
 
 /** The clocks added afterwards between two moments, still standing. */
 async function addedClocks(
-  qctx: Qctx,
+  qctx: Pick<Qctx, 'db' | 'tenantId' | 'storeId'>,
   from: number,
   to: number,
   userId?: string,
@@ -467,6 +467,41 @@ export const unclosedDayQuery = {
     return { rows: openDays(clocks, input.at).map((inAt) => ({ inAt })), nextCursor: null };
   },
 } as const;
+
+/** Who came in at a store on the working day before `at` and never clocked out of it, once each. */
+export async function leftOpenYesterday(
+  scope: { readonly db: Qctx['db']; readonly tenantId: string; readonly storeId: string },
+  at: number,
+): Promise<readonly { readonly userId: string; readonly inAt: number }[]> {
+  const today = storeDayBounds(at).start;
+  const { to } = shiftRange({ from: today, to: today });
+  // The day before too, so a shift that ended after midnight is not read as yesterday's.
+  const from = today - 2 * 86_400_000;
+  const made = await scope.db
+    .selectFrom('payAttendance')
+    .select(['userId', 'kind', 'at'])
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('at', '>=', from)
+    .where('at', '<', to)
+    .execute();
+  const clocks = new Map<string, ShiftClock[]>();
+  for (const { userId, kind, at: clockedAt } of [
+    ...made,
+    ...(await addedClocks(scope, from, to)),
+  ]) {
+    const theirs = clocks.get(userId) ?? [];
+    clocks.set(userId, theirs);
+    theirs.push({ kind: kind === 'out' ? 'out' : 'in', at: Number(clockedAt) });
+  }
+  const yesterday = storeDayOf(today - 1);
+  return [...clocks].flatMap(([userId, theirs]) =>
+    openDays(theirs, at)
+      .filter((inAt) => storeDayOf(inAt) === yesterday)
+      .slice(0, 1)
+      .map((inAt) => ({ userId, inAt })),
+  );
+}
 
 /** The last store day anyone here has leave past a day; no row when none reaches past it. */
 export const leaveUntilQuery = {

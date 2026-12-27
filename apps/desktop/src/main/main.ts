@@ -27,6 +27,7 @@ import { registerPrinting } from './printing.js';
 import { serverAddress } from './server-address.js';
 import { createSentFiles } from './sent-files.js';
 import { registerStartup } from './startup.js';
+import { textMenu } from './text-menu.js';
 import { registerUpdates } from './updater.js';
 import {
   bringForward,
@@ -110,6 +111,10 @@ function createWindow(): void {
     return { action: 'deny' };
   });
   window.webContents.on('will-navigate', (event) => event.preventDefault());
+  window.webContents.on('context-menu', (_event, at) => {
+    const items = textMenu(at);
+    if (items.length > 0) Menu.buildFromTemplate(items).popup({ window });
+  });
 
   if (DEV_SERVER_URL !== undefined) void window.loadURL(DEV_SERVER_URL);
   else void window.loadFile(RENDERER_INDEX);

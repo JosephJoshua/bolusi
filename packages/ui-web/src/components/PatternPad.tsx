@@ -47,6 +47,7 @@ export function PatternPad({
     <svg
       ref={svg}
       role={editable ? 'application' : 'img'}
+      data-takes-typing={editable ? '' : undefined}
       aria-label={value === '' ? label : `${label}: ${[...value].join('-')}`}
       tabIndex={editable ? 0 : undefined}
       width={size}

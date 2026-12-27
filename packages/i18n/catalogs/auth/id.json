@@ -344,7 +344,19 @@
       "micDenied": "Izin mikrofon belum aktif. Buka Pengaturan Windows › Privasi › Mikrofon.",
       "micFailed": "Mikrofon gagal menyala. Tutup aplikasi lain yang menggunakannya."
     },
-    "idleLocked": "Terkunci karena lama tidak digunakan. Jika orang yang sama masuk lagi, pekerjaannya dilanjutkan."
+    "idleLocked": "Terkunci karena lama tidak digunakan. Jika orang yang sama masuk lagi, pekerjaannya dilanjutkan.",
+    "shortcuts": {
+      "title": "Tombol pintas",
+      "everywhere": "Cari di semua halaman",
+      "search": "Cari di halaman ini",
+      "create": "Tambah baru",
+      "count": "Tutup kas (di Kas)",
+      "places": "Buka menu ke-1 sampai ke-9",
+      "sidebar": "Kecilkan atau besarkan menu",
+      "scan": "Scan barang, slip servisan, atau struk untuk langsung membukanya.",
+      "cash": "Uang keluar/masuk (di Kas)",
+      "close": "Tutup jendela"
+    }
   },
   "limits": {
     "loadFailed": "Batas wewenang gagal dimuat.",
@@ -593,7 +605,7 @@
     "offlineTitle": "Tidak ada internet",
     "offlineHint": "Daftar toko muncul saat ada internet.",
     "title": "Toko & Gudang",
-    "settingsSummary": "Tambah toko atau Gudang, dan ubah namanya",
+    "settingsSummary": "Tambah, ubah nama, atau tutup toko",
     "lead": "Masuk sebagai pemilik di perangkat baru, lalu pilih toko barunya.",
     "here": "Perangkat ini",
     "add": "Tambah",
@@ -608,7 +620,7 @@
     "kindLocked": "Jenis tidak bisa diubah.",
     "create": "Tambah",
     "created": "{store} ditambahkan.",
-    "renameTitle": "Ubah nama",
+    "renameTitle": "Ubah toko",
     "save": "Simpan",
     "saved": "Nama toko diubah menjadi {store}.",
     "kindTitle": "Jenis",
@@ -628,6 +640,77 @@
       "rateLimited": "Terlalu banyak perubahan hari ini. Coba lagi besok.",
       "unexpected": "Perubahan gagal disimpan. Coba lagi nanti.",
       "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
+    },
+    "closed": "Ditutup",
+    "closing": {
+      "open": "Tutup toko",
+      "openHint": "Jika tempat ini berhenti beroperasi",
+      "title": "Tutup {store}",
+      "first": "Selesaikan ini dulu, sesuai urutan:",
+      "again": "Periksa lagi",
+      "lastOpen": "Ini satu-satunya toko yang buka",
+      "lastOpenHint": "Tambah toko lain dulu.",
+      "servisan": "{count} HP pelanggan",
+      "servisanHint": "Serahkan ke pelanggannya.",
+      "bookings": "{count} booking",
+      "bookingsHint": "Batalkan, lalu kabari pelanggannya.",
+      "transfers": "{count} Kiriman belum selesai",
+      "transfersHint": "Terima, atau selesaikan selisihnya.",
+      "items": "{count} jenis barang masih ada stok",
+      "itemsHint": "Kirim ke toko lain.",
+      "deposits": "Uang titipan pelanggan {amount}",
+      "depositsHint": "Kembalikan ke pelanggannya.",
+      "cash": "Uang di laci {amount}",
+      "cashHint": "Setor ke bank atau ke pemilik.",
+      "devices": "{count} perangkat",
+      "devicesHint": "Paling akhir: pindahkan atau blokir di Pengaturan, Perangkat.",
+      "refunds": "Lebih bayar {amount}",
+      "refundsHint": "Kembalikan ke pelanggannya, di Kas.",
+      "opnames": "{count} opname belum selesai",
+      "opnamesHint": "Setujui atau batalkan.",
+      "approvals": "{count} permintaan menunggu jawaban",
+      "approvalsHint": "Setujui atau tolak di Perlu dicek.",
+      "held": "{count} catatan karyawan yang sudah keluar",
+      "heldHint": "Terima atau tolak di Perlu dicek.",
+      "orders": "{count} pesanan ke supplier",
+      "ordersHint": "Terima barangnya, atau batalkan.",
+      "returns": "{count} retur masih di supplier",
+      "returnsHint": "Catat jawaban suppliernya.",
+      "ready": "Sudah kosong dan bisa ditutup.",
+      "means": {
+        "stops": "Tidak ada lagi servisan, penjualan, atau stok baru di sini.",
+        "debts": "Bon dan tagihan yang belum lunas tetap bisa dibayar.",
+        "reopen": "Bisa dibuka lagi kapan saja."
+      },
+      "confirm": "Tutup sekarang",
+      "done": "{store} sudah ditutup.",
+      "left": "Belum bisa ditutup. Masih ada yang harus diselesaikan.",
+      "removeTitle": "Hapus {store}",
+      "removeBody": "Belum pernah digunakan. Setelah dihapus, tidak bisa dikembalikan.",
+      "removeConfirm": "Hapus sekarang",
+      "removed": "{store} sudah dihapus.",
+      "closedTitle": "Sudah ditutup",
+      "closedBody": "Bon dan tagihan masih bisa dibayar. Pilih toko ini lewat “Ganti toko”.",
+      "reopen": "Buka lagi",
+      "reopened": "{store} sudah dibuka lagi.",
+      "failed": "Gagal. Coba lagi nanti.",
+      "offline": "Tidak ada internet. Coba lagi setelah terhubung."
+    }
+  },
+  "idleLock": {
+    "title": "Kunci layar otomatis",
+    "settingsSummary": "Berapa lama sebelum PIN diminta lagi",
+    "lead": "Kunci layar dan minta PIN jika tidak digunakan selama:",
+    "minutes": "{minutes} menit",
+    "usual": "Disarankan",
+    "scope": "Berlaku di HP dan PC semua toko, kecuali di browser.",
+    "saved": "Layar terkunci setelah {minutes} menit tidak digunakan.",
+    "failure": {
+      "offline": "Tidak ada internet. Coba lagi nanti.",
+      "denied": "Hanya pemilik utama yang bisa mengubah ini.",
+      "rateLimited": "Terlalu banyak perubahan hari ini. Coba lagi besok.",
+      "unexpected": "Perubahan gagal disimpan. Coba lagi.",
+      "needsApprovalPin": "Perlu PIN persetujuan Anda."
     }
   },
   "devices": {
@@ -666,14 +749,23 @@
     "empty": "Belum ada perangkat lain",
     "offlineTitle": "Tidak ada internet",
     "offlineHint": "Daftar perangkat muncul saat ada internet.",
+    "move": "Pindah toko",
+    "moveLabel": "Pindahkan perangkat ini ke toko lain",
+    "moveTitle": "Pindahkan ke toko lain?",
+    "moveBody": "Semua data toko ini dihapus dari perangkat, termasuk yang belum selesai diisi. Setelah itu, masuk dengan akun dan kata sandi Anda, lalu pilih toko baru. Perlu internet.",
+    "moveConfirm": "Hapus dan pindahkan",
+    "moving": "Menyiapkan perangkat…",
+    "moveUnsent": "{count} catatan atau foto belum terkirim. Sambungkan ke internet, tunggu sebentar, lalu coba lagi.",
+    "moveRefused": "{count} catatan ditolak belum dicek. Buka Status data dulu, lalu coba lagi.",
     "failure": {
       "offline": "Tidak ada internet. Daftar perangkat belum bisa dibuka.",
       "offlineBlock": "Tidak ada internet. Perangkat mungkin sudah diblokir. Coba lagi.",
       "offlineDecide": "Tidak ada internet. Keputusan mungkin sudah tersimpan. Coba lagi.",
-      "denied": "Hanya pemilik yang bisa memblokir perangkat.",
+      "denied": "Hanya pemilik yang bisa mengubah perangkat.",
       "deniedDecide": "Hanya pemilik yang bisa menyetujui browser.",
       "rateLimited": "Terlalu banyak perangkat diblokir jam ini. Coba lagi nanti.",
-      "unexpected": "Perubahan gagal disimpan. Coba lagi."
+      "unexpected": "Perubahan gagal disimpan. Coba lagi.",
+      "offlineMove": "Tidak ada internet. Perangkat belum bisa dipindahkan. Coba lagi."
     }
   },
   "approval": {
@@ -2016,6 +2108,13 @@
     }
   },
   "web": {
+    "install": {
+      "title": "Pasang Bolusi",
+      "body": "Buka Bolusi dari ikonnya, seperti aplikasi lain.",
+      "byHand": "Di Safari, ketuk Bagikan, lalu Tambah ke Layar Utama. Setelah itu, masuk lagi dari ikon Bolusi.",
+      "onPhone": "Pasang di layar HP",
+      "action": "Pasang"
+    },
     "push": {
       "title": "Notifikasi",
       "on": "Aktif. Ada notifikasi saat perlu keputusan Anda, meski Bolusi ditutup.",
@@ -2154,6 +2253,9 @@
       "deviceRevoked": "Perangkat diblokir",
       "storeCreated": "Toko ditambahkan",
       "storeRenamed": "Nama toko diubah",
+      "storeClosed": "Toko ditutup",
+      "storeReopened": "Toko dibuka lagi",
+      "storeRemoved": "Toko dihapus",
       "tenantSettingsChanged": "Pengaturan usaha diubah",
       "aheadChanged": "Pengaturan perkiraan uang diubah",
       "aiLimitsChanged": "Batas biaya AI diubah",

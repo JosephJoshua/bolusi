@@ -2,7 +2,7 @@
 // arrives: a server that hangs sends none, and "baru saja" must still become "5 menit lalu".
 import { APP_UPDATE_REQUIRED_ERROR_CODE, type SyncState } from '@bolusi/core';
 import type { SyncStatusInput } from '@bolusi/device/models/sync-status/model';
-import { initI18n } from '@bolusi/i18n';
+import { initI18n, keepNumbersWhole } from '@bolusi/i18n';
 import { TooltipProvider } from '@bolusi/ui-web';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
@@ -343,7 +343,7 @@ test('an owner opens the refused work of someone who left and marks it checked',
   // One button: Budi still works here, so that is theirs to check.
   act(() => screen.getByTestId('desktop.sync.colleague.open').click());
   const dialog = await screen.findByTestId('desktop.sync.colleague.dialog');
-  expect(dialog.textContent).toContain('Servisan K7Q-0042');
+  expect(dialog.textContent).toContain(keepNumbersWhole('Servisan K7Q-0042'));
   act(() => screen.getByTestId('desktop.sync.colleague.handled').click());
   expect(marked).toHaveBeenCalledWith(['op-1', 'op-2']);
   // It closes, so a second click cannot clear what was not on screen.

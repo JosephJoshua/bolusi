@@ -21,9 +21,12 @@ import {
   intakeSlip,
   slipLink,
   slipTerms,
+  travelSlip,
   type SlipContext,
 } from '../src/repair/print.js';
 
+import { REPAIR_OP } from '../src/repair/constants.js';
+import { printableSlips } from '../src/repair/flows.js';
 import { AT, line, sampleTicket } from './support/repair-rows.js';
 
 const ctx: SlipContext = {
@@ -47,6 +50,52 @@ function allText(doc: PrintDocument): string {
 beforeAll(() => {
   initI18n({ locale: 'id' });
   registerRepairCatalog({ id: idCatalog, en: enCatalog });
+});
+
+describe('the paper that travels with a phone sent out', () => {
+  const out = sampleTicket({
+    location: 'in_store',
+    outAt: AT,
+    outTo: 'Pak Budi IC',
+    outPhone: '081234567890',
+    outByName: 'Rina',
+    events: [
+      {
+        id: 'e-out',
+        kind: REPAIR_OP.deviceSentOut,
+        actorId: 'u-1',
+        actorName: 'Rina',
+        technicianName: null,
+        at: AT,
+        detail: { to: 'Pak Budi IC', note: 'Cek jalur charger dulu' },
+      },
+    ],
+  });
+
+  const PRIVATE = [out.customerName, '975319', 'Rp', 'Cek jalur charger dulu'];
+
+  it('is offered while the phone is out, in place of the bill', () => {
+    expect(printableSlips(out)).toEqual(['intake', 'travel']);
+    expect(printableSlips(sampleTicket({ outAt: null }))).not.toContain('travel');
+  });
+
+  it('says which phone and what to do, never whose it is, its code, a price or the staff note', () => {
+    const text = allText(travelSlip(out, ctx.header));
+    for (const said of [
+      'SURAT JALAN HP',
+      'K7Q-0042',
+      'Pak Budi IC',
+      'Samsung Galaxy A15',
+      out.complaint,
+      'Pengirim',
+      'Penerima',
+    ]) {
+      expect(text).toContain(said);
+    }
+    for (const kept of PRIVATE) expect(text).not.toContain(kept);
+    const page = renderHtml(travelSlip(out, ctx.header), PAPER_PRESETS.a4);
+    for (const kept of PRIVATE) expect(page).not.toContain(kept);
+  });
 });
 
 describe('intake slip', () => {

@@ -97,6 +97,46 @@ async function authorizeRevoke(
   }
 }
 
+/**
+ * Whether `actor` may end this device's registration here to register it at another store. Offered
+ * before the approval PIN is given: leaving asks for it.
+ */
+async function mayLeaveStore(db: TenantDb, actor: Actor, deviceId: string): Promise<boolean> {
+  try {
+    await authorizeLeave(db, { ...actor, provesDecisions: true }, deviceId);
+    return true;
+  } catch (error) {
+    if (error instanceof PermissionDeniedError || error instanceof ApiError) return false;
+    throw error;
+  }
+}
+
+/**
+ * Who may take the device in hand to another store: whoever may block it, were it another device,
+ * and may register devices at some other store. Without the second it would be left with no store.
+ */
+async function authorizeLeave(db: TenantDb, actor: Actor, deviceId: string): Promise<void> {
+  await authorizeRevoke(db, { actor, deviceId, callerDeviceId: undefined });
+  const device = await db
+    .selectFrom('devices')
+    .select('storeId')
+    .where('id', '=', deviceId)
+    .executeTakeFirstOrThrow();
+  const { storeIds } = await storesGranting(db, {
+    userId: actor.userId,
+    tenantId: actor.tenantId,
+    permissionId: PERM.deviceEnroll,
+  });
+  if (!storeIds.some((storeId) => storeId !== device.storeId)) {
+    throw new PermissionDeniedError({
+      actorUserId: actor.userId,
+      permissionId: PERM.deviceEnroll,
+      scopeStoreId: null,
+      reason: 'not_granted',
+    });
+  }
+}
+
 export function createDevicesRouter(deps: ServerDeps) {
   const withTenant = createWithTenant(deps.forTenant);
 
@@ -144,9 +184,24 @@ export function createDevicesRouter(deps: ServerDeps) {
                 'signingKeyPublic',
                 'kind',
                 'personalUserId',
+              ])
+              .select((eb) => [
+                eb
+                  .selectFrom('stores')
+                  .select('name')
+                  .whereRef('stores.id', '=', 'devices.storeId')
+                  .as('storeName'),
+                eb
+                  .selectFrom('users')
+                  .select('name')
+                  .whereRef('users.id', '=', 'devices.personalUserId')
+                  .as('personalUserName'),
               ]);
             if (!tenantWide) query = query.where('storeId', 'in', readableStores);
             const rows = await query.orderBy('id').execute();
+
+            const mayMove =
+              device !== undefined && (await mayLeaveStore(db, acting, device.deviceId));
 
             const anomalies = await db
               .selectFrom('deviceAnomalies')
@@ -179,6 +234,10 @@ export function createDevicesRouter(deps: ServerDeps) {
                   // A system device is the server's own signer, not a phone or PC anyone holds.
                   kind: d.kind,
                   personalUserId: d.personalUserId,
+                  storeName: d.storeName,
+                  personalUserName: d.personalUserName,
+                  // The device in hand may be taken to another store by whoever asks.
+                  mayMove: mayMove && d.id === device?.deviceId,
                   anomalyCount: a?.count ?? 0,
                   lastAnomalyAt:
                     a?.lastAt === undefined || a.lastAt === null ? null : Number(a.lastAt),
@@ -520,6 +579,43 @@ export function createDevicesRouter(deps: ServerDeps) {
               tenantId,
               blockedBy: null,
             });
+          }
+          return c.json(outcome.body);
+        }),
+      )
+
+      // ---- POST /v1/devices/me/leave: the device in hand ends its registration, to be erased and
+      // registered at another store. The device asks only once all of its work reached the server.
+      .post('/me/leave', (c) =>
+        withIdentityErrors(c, async () => {
+          const { deviceId } = requireDevice(c);
+          const t = deps.now();
+          const tenantId = tenantIdFromContext(c);
+          const { outcome, by } = await withTenant(c, async (db) => {
+            const acting = await resolveActingUser(c, db, t);
+            await authorizeLeave(db, acting, deviceId);
+            // The same meter as a block: this ends a registration too.
+            enforce(
+              await deps.identityRateStore.hit(
+                `revoke:${tenantId}`,
+                IDENTITY_LIMITS.revokePerTenantHour.limit,
+                IDENTITY_LIMITS.revokePerTenantHour.windowMs,
+                t,
+              ),
+            );
+            return {
+              outcome: await revokeDevice(db, {
+                tenantId,
+                deviceId,
+                revokedBy: acting.userId,
+                now: t,
+              }),
+              by: acting.userId,
+            };
+          });
+          if (outcome.kind === 'not_found') throw new ApiError('NOT_FOUND');
+          if (outcome.newlyRevoked) {
+            await deps.revocationHooks.fire({ deviceId, tenantId, blockedBy: by });
           }
           return c.json(outcome.body);
         }),

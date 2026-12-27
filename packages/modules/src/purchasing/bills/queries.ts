@@ -15,7 +15,7 @@ import {
 
 import { deviceCode } from '../../shared/device-code.js';
 import { userNames } from '../../shared/user-names.js';
-import { PURCHASING_PERMISSION, type BillStatus } from '../constants.js';
+import { PURCHASING_OP, PURCHASING_PERMISSION, type BillStatus } from '../constants.js';
 import {
   goodsOf,
   isUnordered,
@@ -27,6 +27,7 @@ import type { PurchasingDatabase } from '../schema.js';
 import { billOngkir } from './applier.js';
 import { storeBalances, type Balances } from '../payments/balances.js';
 import { paymentRows, type PaymentRow } from '../payments/queries.js';
+import { highestRefusedCounter } from '../../shared/refused-numbers.js';
 import type { ItemPack } from '../../inventory/item-pack.js';
 
 type Qctx = QueryContext<PurchasingDatabase>;
@@ -442,7 +443,13 @@ export async function nextBillNumberHandler(
     .where('storeId', '=', qctx.storeId)
     .where(sql<string>`substr(bill_number, 1, 7)`, '=', prefix)
     .executeTakeFirst();
-  const highest = Number(row?.counter ?? 0);
+  const refused = await highestRefusedCounter(
+    qctx.db,
+    [PURCHASING_OP.billRecorded, PURCHASING_OP.openingBillRecorded],
+    'billNumber',
+    prefix,
+  );
+  const highest = Math.max(Number(row?.counter ?? 0), refused);
   return {
     rows: [{ billNumber: `${prefix}${String(highest + 1).padStart(4, '0')}` }],
     nextCursor: null,

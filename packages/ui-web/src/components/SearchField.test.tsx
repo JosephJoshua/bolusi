@@ -46,3 +46,9 @@ test('a dialog over the page keeps the key', () => {
   expect(document.activeElement).toBe(document.body);
   dialog.remove();
 });
+
+test('a barcode scanner reading a web address outside a field does not land in it', () => {
+  render(<Page />);
+  for (const key of 'S://') fireEvent.keyDown(document.body, { key });
+  expect(document.activeElement).toBe(document.body);
+});
