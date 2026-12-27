@@ -34,6 +34,7 @@ const message = (seq: number): ChatOverseenMessage => ({
   replyTo: null,
   quote: null,
   arriving: [],
+  lost: [],
   sentAt: seq,
   receivedAt: seq,
   editedAt: null,
@@ -58,7 +59,15 @@ function opened(messageId: string, failing = new Set<number>()) {
       value: { messages: older.slice(0, 2).map(message), hasMore: older.length > 2 },
     });
   };
-  const hook = renderHook(() => useStaffChatOversight({ oversee, overseeHistory, start }));
+  const overseeSearch = () => {
+    return Promise.resolve({
+      ok: true as const,
+      value: { messages: [message(2), message(1)], hasMore: false },
+    });
+  };
+  const hook = renderHook(() =>
+    useStaffChatOversight({ oversee, overseeHistory, overseeSearch, start }),
+  );
   return { asked, now: () => hook.result.current };
 }
 
@@ -85,4 +94,26 @@ it('stops at the first message when the one asked for is not there', async () =>
   expect(now().room?.messages).toHaveLength(6);
   expect(asked).toHaveLength(3);
   expect(now().room?.found).toBeNull();
+});
+
+it('finds deleted messages, and opens one where it stands, read already or not', async () => {
+  const { asked, now } = opened('tidak-ada');
+  await waitFor(() => expect(now().room?.hasOlder).toBe(false));
+  act(() => now().close());
+  expect(now().search.stage).toBe('idle');
+  act(() => now().toggleDeleted());
+  await waitFor(() => expect(now().search.finds).toHaveLength(2));
+  const asks = asked.length;
+  act(() => now().openAt({ conversationId: CONVERSATION.id, messageId: 'pesan-2' }));
+  await waitFor(() => expect(now().room?.found).toBe('pesan-2'));
+  expect(asked.length).toBeGreaterThan(asks);
+  // Another in the same conversation: only its place is looked for.
+  const read = asked.length;
+  act(() => now().openAt({ conversationId: CONVERSATION.id, messageId: 'pesan-4' }));
+  await waitFor(() => expect(now().room?.found).toBe('pesan-4'));
+  expect(asked).toHaveLength(read);
+  // The search is still there on the way back.
+  act(() => now().close());
+  expect(now().deletedOnly).toBe(true);
+  expect(now().search.finds).toHaveLength(2);
 });

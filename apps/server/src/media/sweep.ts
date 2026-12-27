@@ -25,6 +25,22 @@ export async function sweepAbandonedUploads(
   now: number,
 ): Promise<number> {
   const cutoff = String(now - ABANDONED_UPLOAD_MS);
+  // One no message names is no news to anybody.
+  await db
+    .deleteFrom('mediaGivenUp as g')
+    .where('g.tenantId', '=', tenantId)
+    .where('g.givenUpAt', '<', cutoff)
+    .where(({ not, exists, selectFrom }) =>
+      not(
+        exists(
+          selectFrom('chatMessageMedia as a')
+            .select('a.messageId')
+            .whereRef('a.mediaId', '=', 'g.mediaId')
+            .whereRef('a.deviceId', '=', 'g.deviceId'),
+        ),
+      ),
+    )
+    .execute();
   const stale = await db
     .selectFrom('media')
     .leftJoin('mediaChunks', (join) =>
@@ -89,9 +105,14 @@ export const NAMED_BY = [
 
 /**
  * `media_id` columns that keep nothing: the item's own chunks, what AI read of it (forgotten with
- * it), and WhatsApp's own ids.
+ * it), one its device never managed to send, and WhatsApp's own ids.
  */
-export const NOT_A_NAME = ['media_chunks', 'ai_reads', 'whatsapp_messages'] as const;
+export const NOT_A_NAME = [
+  'media_chunks',
+  'ai_reads',
+  'media_given_up',
+  'whatsapp_messages',
+] as const;
 
 /** Nothing names `media.id`: no row of {@link NAMED_BY}, and no held work still to be decided. */
 function unnamed() {

@@ -1691,6 +1691,42 @@ test('an owner looks over every conversation and reads what was deleted; nobody 
   expect((await get(ani, '/all')).status).toBe(403);
   expect((await get(ani, `/all/${direct}/messages?before=99`)).status).toBe(404);
 
+  // Words find what a message says, said before an edit, and said when it was deleted.
+  const seek = (seat: Seat, ask: object) =>
+    h.app.request('http://srv.test/v1/chat/all/search', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${seat.token}`,
+        'Content-Type': 'application/json',
+        [CHAT_LEVEL_HEADER]: String(CHAT_LEVEL),
+        ...seat.headers,
+      },
+      body: JSON.stringify(ask),
+    });
+  const finds = async (seat: Seat, ask: object) =>
+    ((await (await seek(seat, ask)).json()) as ChatOverseenHistoryResponse).messages.map(
+      (message) => message.body,
+    );
+  expect(await finds(owner, { text: 'pinjam' })).toEqual(['Uang kas saya pinjam 500']);
+  expect(await finds(owner, { text: 'kas 200' })).toEqual(['Uang kas saya pinjam 500']);
+  expect(await finds(owner, { text: 'pinjm' })).toEqual(['Uang kas saya pinjam 500']);
+  expect(await finds(owner, { text: 'toko buka' })).toEqual(['Toko B buka']);
+  expect(await finds(owner, { deleted: true })).toEqual([
+    'ini buktinya',
+    'Uang kas saya pinjam 500',
+  ]);
+  expect(await finds(owner, { text: 'ganti', deleted: true })).toEqual([]);
+  expect(await finds(owner, { text: '?', deleted: true })).toEqual([]);
+  const first = (await (
+    await seek(owner, { deleted: true, limit: 1 })
+  ).json()) as ChatOverseenHistoryResponse;
+  expect([first.messages.length, first.hasMore]).toEqual([1, true]);
+  expect(await finds(owner, { deleted: true, limit: 1, before: first.messages[0]!.seq })).toEqual([
+    'Uang kas saya pinjam 500',
+  ]);
+  expect((await seek(owner, { text: ' ' })).status).toBe(422);
+  expect((await seek(ani, { text: 'pinjam' })).status).toBe(403);
+
   // A store's owner reaches the chats of that store's people, not another store's.
   const ownerB = await seedUser(h, {
     tenantId: p.tenantId,
@@ -1708,6 +1744,8 @@ test('an owner looks over every conversation and reads what was deleted; nobody 
   expect(theirs.conversations.map((c) => c.id)).toEqual([storeConversationId(storeB)]);
   expect((await get(seatB, `/all/${direct}/messages?before=99`)).status).toBe(404);
   expect((await open(seatB, shot.mediaId)).status).toBe(404);
+  expect(await finds(seatB, { deleted: true })).toEqual([]);
+  expect(await finds(seatB, { text: 'buka' })).toEqual(['Toko B buka']);
   // Once someone of that store is in a conversation, its owner reaches it.
   await sync(citra, [
     { type: 'direct.open', peerId: budi.userId },
@@ -2230,6 +2268,48 @@ test('a file is known to have arrived though the server stops right after taking
   });
   const next = await sync(citra, [], { cursor: held });
   expect(next.messages.map((message) => [message.id, message.arriving])).toEqual([[messageId, []]]);
+});
+
+test('a file its phone gave up on is said to be lost to everyone, until it arrives after all', async () => {
+  const { budi, citra, deviceA, deviceB, outside, chat } = await pair();
+  const messageId = id();
+  const giveUp = (token: string, mediaId: string) =>
+    h.app.request(`/v1/media/${mediaId}/given-up`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  const seen = async (cursor: number) => {
+    const next = await sync(citra, [], { cursor });
+    return next.messages.map((message) => [message.id, message.arriving, message.lost]);
+  };
+  let before = 0;
+  const file = await photo(budi, deviceA, 'rusak', async (sending) => {
+    await sync(budi, [send(chat, '', messageId, [sending])]);
+    before = (await sync(citra, [], { want: [chat] })).cursor;
+    pokes = [];
+    // Said by another device, it is not that file.
+    expect((await giveUp(outside.token, sending.mediaId)).status).toBe(200);
+    expect(await seen(before)).toEqual([]);
+    expect(await toldDevices()).toEqual([]);
+
+    expect((await giveUp(deviceA.token, sending.mediaId)).status).toBe(200);
+    expect(await seen(before)).toEqual([[messageId, [sending.mediaId], [sending.mediaId]]]);
+    expect((await toldDevices()).map((ids) => [...ids].sort())).toEqual([
+      [deviceA.deviceId, deviceB.deviceId].sort(),
+    ]);
+    // Said again, it is no news.
+    const known = (await sync(citra, [])).cursor;
+    await giveUp(deviceA.token, sending.mediaId);
+    expect(await seen(known)).toEqual([]);
+  });
+  expect(await seen(before)).toEqual([[messageId, [], []]]);
+
+  // Given up before the message naming it was taken in: said from the start.
+  const early = id();
+  await giveUp(deviceA.token, early);
+  const later = id();
+  await sync(budi, [send(chat, '', later, [{ ...file, mediaId: early }])]);
+  expect((await seen(before)).at(-1)).toEqual([later, [early], [early]]);
 });
 
 test('reads are told together a moment later, to the people of that chat only', async () => {
