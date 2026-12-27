@@ -11,6 +11,7 @@ import {
   APPROVAL_STATUS_TONE,
   approvalActionable,
   approvalByLine,
+  approvalHeading,
   approvalStatusLabel,
   type ApprovalDescription,
 } from '../copy.js';
@@ -57,10 +58,7 @@ export function ApprovalSection({
     <Section title={ta('approvals.section.title')} testId={testId}>
       <ul className="flex flex-col">
         {rows.map((row) => {
-          const description = describe(row);
-          const heading = [ta(approvalKindKey(row.kind)), description.amount]
-            .filter((part) => part !== null)
-            .join(' · ');
+          const heading = approvalHeading(row, describe(row));
           return (
             <li
               key={row.id}

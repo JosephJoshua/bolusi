@@ -1643,7 +1643,7 @@ test('the store owner sets when a phone counts as not collected', async ({ page 
   await shoot(page, 'uncollected-settings-row');
   await tap(page, 'settings-uncollected-days');
   await expect(page.getByTestId('repair.uncollected.lateDays.field')).toHaveValue('3');
-  await expect(page.getByTestId('repair.uncollected.days.field')).toHaveValue('60');
+  await expect(page.getByTestId('repair.uncollected.days.field')).toHaveValue('30');
   await expect(page.getByTestId('repair.uncollected.pickup.0.field')).toHaveValue('3');
   await fill(page, 'repair.uncollected.days', '90');
   await shoot(page, 'uncollected-settings');
@@ -2090,4 +2090,74 @@ test('a Teknisi, who may not read payments, sees no debt on a servisan taken hom
   await expect(page.getByTestId('repair.ticket.balance')).toHaveCount(0);
   await expect(page.getByTestId('repair.ticket.debt')).toHaveCount(0);
   await shoot(page, 'technician-returned');
+});
+
+test('a mistyped price is put right, and the old one stays on the line and in the history', async ({
+  page,
+}) => {
+  await open(page, 'owner');
+  await tap(page, 'repair.board.row.t-1');
+  await tap(page, 'repair.ticket.action.changePrice');
+  await shoot(page, 'price-change-start');
+  await tap(page, 'repair.price.change.correct');
+  await shoot(page, 'price-correct-pick');
+  await tap(page, 'repair.price.pick.line-LCD A14 original-650000');
+  // Back goes one step at a time: to the prices, then to Ubah harga.
+  await tap(page, 'repair.price.correct.back');
+  await expect(page.getByTestId('repair.price.pick')).toBeVisible();
+  await tap(page, 'repair.price.pick.back');
+  await tap(page, 'repair.price.change.correct');
+  await tap(page, 'repair.price.pick.line-LCD A14 original-650000');
+  await expect(page.getByTestId('repair.price.correct.primary')).toBeDisabled();
+  await shoot(page, 'price-correct-empty');
+  await fill(page, 'repair.price.correct.amount', '65000');
+  await expect(page.getByTestId('repair.price.correct.newTotal')).toHaveText(
+    'Total Rp\u00A0750.000 →\u00A0Rp\u00A0165.000',
+  );
+  await fill(page, 'repair.price.correct.reason', 'Kelebihan satu nol');
+  await shoot(page, 'price-correct-lower');
+  await tap(page, 'repair.price.correct.primary');
+  await expect(page.getByTestId('repair.price.correct')).toHaveCount(0);
+  const line = page.getByTestId('repair.ticket.line.line-LCD A14 original-650000');
+  await expect(line).toContainText('Rp\u00A065.000');
+  await expect(line).toContainText('Sebelumnya Rp\u00A0650.000');
+  await line.scrollIntoViewIfNeeded();
+  await shoot(page, 'price-corrected');
+  const event = page.getByText('Rp\u00A0650.000 → Rp\u00A065.000').first();
+  await event.scrollIntoViewIfNeeded();
+  await shoot(page, 'price-corrected-history');
+});
+
+test('the counter asks an owner to lower a mistyped price, and raises one once the customer agreed', async ({
+  page,
+}) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.row.t-1');
+  await tap(page, 'repair.ticket.action.changePrice');
+  await tap(page, 'repair.price.change.correct');
+  await tap(page, 'repair.price.pick.line-Pasang LCD-100000');
+  await fill(page, 'repair.price.correct.amount', '10000');
+  await fill(page, 'repair.price.correct.reason', 'Salah ketik');
+  await expect(page.getByTestId('repair.price.correct.note')).toContainText('persetujuan');
+  await shoot(page, 'price-correct-ask');
+  await tap(page, 'repair.price.correct.primary');
+  await expect(page.getByTestId('repair.price.correct')).toHaveCount(0);
+  await expect(
+    page.getByText('Pasang LCD · Rp\u00A0100.000 → Rp\u00A010.000').first(),
+  ).toBeVisible();
+  await shoot(page, 'price-correct-asked');
+  await tap(page, 'repair.ticket.action.changePrice');
+  await tap(page, 'repair.price.change.correct');
+  await tap(page, 'repair.price.pick.line-Pasang LCD-100000');
+  await fill(page, 'repair.price.correct.amount', '20000');
+  await fill(page, 'repair.price.correct.reason', 'Salah ketik');
+  await expect(page.getByTestId('repair.price.correct.primary')).toBeDisabled();
+  await shoot(page, 'price-correct-waiting');
+  await fill(page, 'repair.price.correct.amount', '150000');
+  await expect(page.getByTestId('repair.price.correct.primary')).toHaveText('Pelanggan setuju');
+  await shoot(page, 'price-correct-raise');
+  await tap(page, 'repair.price.correct.primary');
+  await expect(page.getByTestId('repair.ticket.line.line-Pasang LCD-100000')).toContainText(
+    'Rp\u00A0150.000',
+  );
 });

@@ -22,6 +22,7 @@
   },
   "kind": {
     "repairDiscount": "Discount",
+    "repairCorrectPrice": "Fix a repair price",
     "repairCancel": "Cancel the repair",
     "repairPayLater": "Pay later",
     "repairFreeHandover": "Free handover",

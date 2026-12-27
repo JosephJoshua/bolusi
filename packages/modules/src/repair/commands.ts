@@ -104,7 +104,13 @@ import { readyToCollect } from './machine.js';
 import { zClaimReason } from './claim-reason.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
 import { downPaymentFix, downPaymentFixRefusal } from './down-payment-fix.js';
-import { REPAIR_REFUSALS, checkDownPayment, requireProposal, requireStep } from './rules.js';
+import {
+  REPAIR_REFUSALS,
+  checkDownPayment,
+  requireCorrectable,
+  requireProposal,
+  requireStep,
+} from './rules.js';
 import { openTrip } from './outside-jobs.js';
 import { takenBackPrice } from './store-jobs.js';
 import { STATUS_NONCE_BYTES, statusCodeFor, statusNonceFrom } from './status-link.js';
@@ -1310,6 +1316,44 @@ export async function changeQuoteHandler(
       }),
     ],
     result: { ticketId: ticket.id, lineId },
+  };
+}
+
+export const correctPriceInput = z
+  .object({
+    ticketId: z.string().min(1),
+    lineId: z.string().min(1),
+    /** What the line counted at when its price was put right. */
+    was: zAmountInput,
+    amount: zAmountInput,
+    reason: zRequiredText(2000),
+    customerAgreed: z.boolean(),
+  })
+  .strict();
+
+/** A mistyped price put right on its own line; the history keeps what it was. */
+export async function correctPriceHandler(
+  input: z.output<typeof correctPriceInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string; lineId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  const line = requireCorrectable(
+    ticket,
+    ticket.quoteLines.find((candidate) => candidate.id === input.lineId),
+    input,
+  );
+  return {
+    ops: [
+      ticketOp(ctx, ticket.id, REPAIR_OP.quoteCorrected, {
+        lineId: line.id,
+        description: line.description,
+        was: input.was,
+        amount: input.amount,
+        reason: input.reason,
+        customerAgreed: input.customerAgreed,
+      }),
+    ],
+    result: { ticketId: ticket.id, lineId: line.id },
   };
 }
 

@@ -1,12 +1,14 @@
 // A servisan's page as both the phone and the PC show it: which step an action opens, whether an
 // open step still leads somewhere, what a price line and each photo are called. The apps only draw
 // these, so the two never disagree on what a servisan offers.
+import { formatMoney } from '@bolusi/i18n';
 import type { ThumbnailRef } from '@bolusi/schemas';
 
 import { HANDOVER_PHOTO_SLOTS, RELEASE_PHOTO_SLOT, SENT_OUT_PHOTO_PREFIX } from './constants.js';
 import { customerMessageKind, type CustomerMessageKind } from './customer-message.js';
 import {
   canSetRepairTypes,
+  correctableLine,
   arrangeTicketActions,
   downPaymentStale,
   type DownPaymentMode,
@@ -42,7 +44,7 @@ export const TICKET_DONE_KEY: Partial<Record<TicketAction | 'before' | 'after', 
 
 /** What an action does on the servisan's page: open a step, or run in place. */
 export type TicketMove =
-  | { readonly kind: 'step'; readonly step: Exclude<TicketStep, { readonly kind: 'proposal' }> }
+  | { readonly kind: 'step'; readonly step: Exclude<TicketStep, { readonly lineId: string }> }
   | {
       readonly kind: 'step';
       readonly step: {
@@ -201,6 +203,30 @@ export function lineCaption(
           : 'repair.price.status.notAgreed',
   );
   return line.reason === null || line.reason === '' ? status : `${status} · ${line.reason}`;
+}
+
+/** Opens the correction of a servisan's price: the only one there is, or the choice of which. */
+export function priceToCorrect(lines: readonly QuoteLineRow[]):
+  | { readonly kind: 'pickPrice' }
+  | {
+      readonly kind: 'correctPrice';
+      readonly lineId: string;
+      readonly was: number;
+      readonly line: QuoteLineRow;
+    }
+  | null {
+  const [line, ...others] = lines.filter(correctableLine);
+  if (line === undefined) return null;
+  return others.length > 0
+    ? { kind: 'pickPrice' }
+    : { kind: 'correctPrice', lineId: line.id, was: line.amount, line };
+}
+
+/** What a corrected price was agreed at first: "Sebelumnya Rp 3.500.000"; null while it still is. */
+export function correctedFrom(line: Pick<QuoteLineRow, 'amount' | 'typedAmount'>): string | null {
+  return line.typedAmount === null || line.typedAmount === line.amount
+    ? null
+    : tn('repair.price.correctedFrom', { amount: formatMoney(line.typedAmount) });
 }
 
 export interface TicketPhoto {

@@ -22,6 +22,7 @@
   },
   "kind": {
     "repairDiscount": "Diskon",
+    "repairCorrectPrice": "Perbaiki harga servisan",
     "repairCancel": "Batalkan servisan",
     "repairPayLater": "Bayar nanti",
     "repairFreeHandover": "Serah terima gratis",

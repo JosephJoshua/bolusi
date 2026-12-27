@@ -104,6 +104,8 @@ export const REPAIR_OP = {
   quoteChangeProposed: 'repair.quote_change_proposed',
   quoteChanged: 'repair.quote_changed',
   quoteProposalDeclined: 'repair.quote_proposal_declined',
+  /** A mistyped price put right on its own line (Koreksi harga). */
+  quoteCorrected: 'repair.quote_corrected',
   deviceReturned: 'repair.device_returned',
   /** An owner takes back a handover recorded by mistake: the phone is still in the store. */
   handoverReversed: 'repair.handover_reversed',
@@ -364,10 +366,10 @@ export function isOwnershipVideoSlot(slot: string): boolean {
 
 /**
  * A repaired or cancelled phone still in the store this many days after it was ready is flagged as
- * not collected (owner decision, 2026-10-28: two months), unless the store set its own number.
+ * not collected (owner decision, 2026-12-27: 30 days), unless the store set its own number.
  * Flagging only: nothing happens to the phone.
  */
-export const DEFAULT_UNCOLLECTED_DAYS = 60;
+export const DEFAULT_UNCOLLECTED_DAYS = 30;
 export const MIN_UNCOLLECTED_DAYS = 1;
 export const MAX_UNCOLLECTED_DAYS = 365;
 
@@ -534,6 +536,8 @@ export const REPAIR_CONFLICT_KEY = {
 /** The servisan decisions an owner may hand out through an approval request (approval-kinds.ts). */
 export const REPAIR_APPROVAL_KIND = {
   discount: 'repair.discount',
+  /** A mistyped price put right to a lower one, counted as a discount is (Koreksi harga). */
+  correctPrice: 'repair.correctPrice',
   cancel: 'repair.cancel',
   /** A permit: the phone may leave unpaid, up to the amount approved (Bayar nanti). */
   payLater: 'repair.payLater',

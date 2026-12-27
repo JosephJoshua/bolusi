@@ -21,8 +21,14 @@ import { PAY_APPROVAL_KIND } from '../pay/constants.js';
 import type { ShiftClock } from '../pay/shifts.js';
 import { SALES_APPROVAL_KIND, SALES_DOCUMENT_KIND } from '../sales/constants.js';
 import { ticketBlocked } from './approval-kinds.js';
-import { REPAIR_APPROVAL_KIND, type QuoteLineKind } from './constants.js';
-import { demoStep, discountsStanding, handoverBalance, judgeDiscountAsk } from './demo-rules.js';
+import { REPAIR_APPROVAL_KIND, REPAIR_OP, type QuoteLineKind } from './constants.js';
+import {
+  demoStep,
+  discountsStanding,
+  handoverBalance,
+  judgeCorrectionAsk,
+  judgeDiscountAsk,
+} from './demo-rules.js';
 import {
   downPaymentBasis,
   downPaymentFix,
@@ -36,6 +42,7 @@ import {
   cancelAnsweredSubject,
   cancelStanding,
   cancelSubjectOf,
+  correctionSubjectOf,
   discountSubjectOf,
   finishedRepair,
   handoverSubjectOf,
@@ -53,6 +60,12 @@ import { REPAIR_REFUSALS, freeHandoverNeedsOwner } from './rules.js';
 
 type Input = Readonly<Record<string, unknown>>;
 type Run = (name: string, input: Input) => unknown;
+
+const correctionOf = (input: Input) => ({
+  lineId: String(input['lineId']),
+  was: Number(input['was']),
+  amount: Number(input['amount']),
+});
 
 export interface DemoApprovalFacts {
   readonly now: () => number;
@@ -117,7 +130,13 @@ export function demoApprovalKinds(
       return ticket === undefined ? null : ticketBlocked(() => check(ticket, input));
     };
   const ticketBasis = (t: TicketDetailRow): string =>
-    [t.outcome, t.location, t.quoteTotal, t.quoteLines.length, t.customerId].join('|');
+    [
+      t.outcome,
+      t.location,
+      t.quoteTotal,
+      t.quoteLines.length + t.events.filter((e) => e.kind === REPAIR_OP.quoteCorrected).length,
+      t.customerId,
+    ].join('|');
   const feeBasis = (t: TicketDetailRow): string => `${ticketBasis(t)}|${t.cancelFee ?? ''}`;
   const billed = (t: TicketDetailRow): number => {
     const of = money(t.id);
@@ -229,6 +248,24 @@ export function demoApprovalKinds(
         ),
       ),
       apply: (input, lineId) => run.repair('changeQuote', { ...input, lineId }),
+    },
+    [REPAIR_APPROVAL_KIND.correctPrice]: {
+      amount: onTicket((_, input) => correctionOf(input).was - correctionOf(input).amount),
+      counted: onTicket((t, input) => {
+        const { was, amount } = correctionOf(input);
+        return discountsStanding(t) + was - amount;
+      }),
+      basis: onTicket(ticketBasis),
+      subject: onTicket((t, input) =>
+        correctionSubjectOf(
+          t,
+          t.quoteLines.find((line) => line.id === input['lineId'])?.description ?? null,
+        ),
+      ),
+      blocked: stepBlocked((t, input) => {
+        judgeCorrectionAsk(t, correctionOf(input), money(t.id));
+      }),
+      apply: (input) => run.repair('correctPrice', input),
     },
     [REPAIR_APPROVAL_KIND.cancel]: {
       amount: onTicket((t, input) => (servisanOpen(t) ? belowBase(t, input) : null)),

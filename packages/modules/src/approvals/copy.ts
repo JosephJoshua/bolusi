@@ -1,12 +1,14 @@
 // What every client says about a request, whatever draws it: how a module describes one, the tone
 // of each status, and who asked or answered it.
-import { ta, type ApprovalsKey } from './i18n.js';
+import { approvalKindKey, ta, type ApprovalsKey } from './i18n.js';
 import type { ApprovalRow } from './queries.js';
 
 /** How the owning module says what a request is about. */
 export interface ApprovalDescription {
   /** What it changes, e.g. the discount line's description. */
   readonly title: string;
+  /** The record's own page lists it by its title, which says more there than its kind. */
+  readonly namedByTitle?: true;
   /** The amount as it reads there ("–Rp 25.000"), or null when it has none. */
   readonly amount: string | null;
   /** Anything else the approver should know first, one short sentence each. */
@@ -25,6 +27,16 @@ export const APPROVAL_STATUS_TONE: Readonly<Record<ApprovalRow['status'], Approv
 
 export function approvalStatusLabel(status: ApprovalRow['status']): string {
   return ta(`approvals.status.${status}` as ApprovalsKey);
+}
+
+/** How the record's own page lists a request: what is asked, and its amount. */
+export function approvalHeading(row: ApprovalRow, description: ApprovalDescription): string {
+  return [
+    description.namedByTitle === true ? description.title : ta(approvalKindKey(row.kind)),
+    description.amount,
+  ]
+    .filter((part) => part !== null)
+    .join(' · ');
 }
 
 /** Who asked and why while it waits; who answered once it is answered. */

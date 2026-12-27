@@ -18,7 +18,7 @@ import { encode } from 'uqr';
 
 import type { MediaRefMime, ThumbnailRef } from '@bolusi/schemas';
 
-import type { SlipKind } from './constants.js';
+import { DEFAULT_UNCOLLECTED_DAYS, type SlipKind } from './constants.js';
 import {
   amountOwed,
   balanceAfterDownPayment,
@@ -47,13 +47,14 @@ import type {
   TicketDetailRow,
   TicketRefund,
 } from './queries.js';
+import { defaultIntakeTerms, storeIntakeTerms } from './slip-terms.js';
 import { statusAddress, statusQrText } from './status-link.js';
 import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
 
 /** What a slip needs besides the ticket. */
 export interface SlipContext {
   readonly header: PrintHeader;
-  /** The store's terms for this slip, one per line; null prints the app's default terms. */
+  /** The store's terms for this slip, one per line; null prints the app's own (slip-terms.ts). */
   readonly terms: string | null;
   /** The customer's status page, printed beside the signatures; null leaves it off. */
   readonly link: PrintLink | null;
@@ -368,7 +369,7 @@ export function intakeSlip(ticket: TicketDetailRow, ctx: SlipContext): PrintDocu
         ticket.deposit,
       ),
     },
-    ...termsBlocks(ctx.terms, tn('repair.slip.terms.intake')),
+    ...termsBlocks(ctx.terms, defaultIntakeTerms(DEFAULT_UNCOLLECTED_DAYS)),
   ];
   const closing: PrintBlock[] = [
     {
@@ -553,7 +554,7 @@ export function slipDocument(
   const { settings } = sources;
   const ctx: SlipContext = {
     header: storeHeader(settings, sources.storeName, sources.logo),
-    terms: slip === 'intake' ? settings.intakeTerms : settings.handoverTerms,
+    terms: slip === 'intake' ? storeIntakeTerms(settings) : settings.handoverTerms,
     link: slipLink(ticket, sources.statusSite),
   };
   return slip === 'intake'
