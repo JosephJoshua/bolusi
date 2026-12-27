@@ -177,6 +177,7 @@ function Tile({
           photo={holds.photo}
           load={load}
           arriving={holds.arriving}
+          lost={holds.lost}
           testID={`chat-media-${item.key}.photo`}
         />
       ) : holds.kind === 'video' ? (

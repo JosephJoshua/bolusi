@@ -4,6 +4,7 @@
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import {
   overseenEntries,
+  overseenFinds,
   overseenRows,
   overseenTitle,
   type OverseenEntry,
@@ -21,7 +22,15 @@ import {
   type ThumbnailLoader,
 } from '@bolusi/modules/screen-kit';
 import type { ChatPhoto as ChatAttachment } from '@bolusi/schemas';
-import { Button, IconButton, OverflowText, SearchField, Spinner, StatePanel } from '@bolusi/ui-web';
+import {
+  Button,
+  IconButton,
+  OverflowText,
+  SearchField,
+  Spinner,
+  StatePanel,
+  ToggleChip,
+} from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import {
   ArrowLeft,
@@ -33,8 +42,17 @@ import {
   TriangleAlert,
   WifiOff,
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type UIEvent,
+} from 'react';
 
+import { FindRow } from './finds.js';
 import { ChatFaceMark, MessagePhotoViewer } from './parts.js';
 
 const TEST_ID = 'desktop.chat.all';
@@ -72,14 +90,27 @@ export function ChatAllPage({
   const all = useStaffChatOversight({
     oversee: controller.oversee,
     overseeHistory: controller.overseeHistory,
+    overseeSearch: controller.overseeSearch,
     start,
   });
+  /** The find opened last, lit while its conversation is read. */
+  const [openedFind, setOpenedFind] = useState<string | null>(null);
   const names = useMemo(() => namesOf(state), [state]);
   const rows = useMemo(
     () => overseenRows(all.conversations, names, state.userId, now, all.text),
     [all.conversations, names, state.userId, now, all.text],
   );
-  const { room } = all;
+  const { room, search } = all;
+  const finds = useMemo(
+    () => overseenFinds(search.finds, all.conversations, names, state.userId, now, all.text),
+    [search.finds, all.conversations, names, state.userId, now, all.text],
+  );
+  const searching = search.stage !== 'idle';
+  const named = all.deletedOnly ? [] : rows;
+  const moreNearEnd = (event: UIEvent<HTMLElement>): void => {
+    const { scrollTop, clientHeight, scrollHeight } = event.currentTarget;
+    if (scrollHeight - scrollTop - clientHeight < 200) search.more();
+  };
   return (
     <div className="flex min-h-0 flex-1" data-testid={TEST_ID}>
       <aside className="flex min-h-0 w-72 shrink-0 flex-col border-r border-border xl:w-90">
@@ -98,14 +129,27 @@ export function ChatAllPage({
             </h1>
           </div>
           {all.stage === 'ready' && all.conversations.length > 0 ? (
-            <SearchField
-              value={all.text}
-              onChange={all.setText}
-              placeholder={t('auth.chat.all.search')}
-              label={t('auth.chat.all.search')}
-              clearLabel={t('core.action.clearSearch')}
-              testId={`${TEST_ID}.search`}
-            />
+            <>
+              <SearchField
+                value={all.text}
+                onChange={all.setText}
+                placeholder={t('auth.chat.all.search')}
+                label={t('auth.chat.all.search')}
+                clearLabel={t('core.action.clearSearch')}
+                testId={`${TEST_ID}.search`}
+              />
+              {all.deletedOffered ? (
+                <div className="flex">
+                  <ToggleChip
+                    label={t('auth.chat.all.deletedOnly')}
+                    icon={Trash2}
+                    selected={all.deletedOnly}
+                    onToggle={all.toggleDeleted}
+                    testId={`${TEST_ID}.deletedOnly`}
+                  />
+                </div>
+              ) : null}
+            </>
           ) : null}
         </div>
         {all.stage !== 'ready' ? (
@@ -119,23 +163,62 @@ export function ChatAllPage({
               testId={`${TEST_ID}.none`}
             />
           </div>
-        ) : rows.length === 0 ? (
+        ) : search.stage === 'found' && finds.length === 0 && named.length === 0 ? (
           <p
             className="px-4 py-6 text-center text-body text-text-muted"
             data-testid={`${TEST_ID}.noMatch`}
           >
-            {t('auth.chat.all.noMatch')}
+            {t('auth.chat.find.none')}
           </p>
         ) : (
-          <ul className="min-h-0 flex-1 overflow-y-auto px-1 pb-3" data-testid={`${TEST_ID}.list`}>
-            {rows.map((row) => (
+          <ul
+            className="min-h-0 flex-1 overflow-y-auto px-1 pb-3"
+            data-testid={`${TEST_ID}.list`}
+            onScroll={moreNearEnd}
+          >
+            {searching && named.length > 0 ? <Heading text={t('auth.chat.find.names')} /> : null}
+            {named.map((row) => (
               <Row
                 key={row.id}
                 row={row}
-                open={room?.conversation.id === row.id}
-                onOpen={() => all.open(row.id)}
+                open={room?.conversation.id === row.id && openedFind === null}
+                onOpen={() => {
+                  setOpenedFind(null);
+                  all.open(row.id);
+                }}
               />
             ))}
+            {!searching || (search.stage === 'found' && finds.length === 0) ? null : (
+              <Heading text={t('auth.chat.find.messages')} />
+            )}
+            {finds.map((find) => (
+              <FindRow
+                key={find.messageId}
+                find={find}
+                face={find.face}
+                faceName={find.faceName}
+                open={find.messageId === openedFind && room !== null}
+                note={find.note === null ? null : { text: find.note, deleted: find.deleted }}
+                onOpen={() => {
+                  setOpenedFind(find.messageId);
+                  all.openAt(find);
+                }}
+              />
+            ))}
+            {search.stage === 'searching' || search.loadingMore ? (
+              <Note>
+                <Spinner />
+                {t('auth.chat.find.searching')}
+              </Note>
+            ) : search.stage === 'offline' || search.stage === 'failed' ? (
+              <Note>
+                {t(
+                  search.stage === 'offline'
+                    ? 'auth.chat.all.searchOffline'
+                    : 'auth.chat.find.failed',
+                )}
+              </Note>
+            ) : null}
           </ul>
         )}
       </aside>
@@ -155,6 +238,22 @@ export function ChatAllPage({
         />
       )}
     </div>
+  );
+}
+
+function Heading({ text }: { readonly text: string }): React.JSX.Element {
+  return <li className="px-2 pt-2 pb-1 text-small font-semibold text-text-muted">{text}</li>;
+}
+
+/** Under the finds: what is going on, or why there are none. */
+function Note({ children }: { readonly children: ReactNode }): React.JSX.Element {
+  return (
+    <li
+      className="flex items-center justify-center gap-2 px-2 py-3 text-center text-small text-text-muted"
+      data-testid={`${TEST_ID}.findNote`}
+    >
+      {children}
+    </li>
   );
 }
 

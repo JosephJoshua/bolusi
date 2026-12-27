@@ -30,6 +30,8 @@ import {
   type ChatTaskEntry,
 } from '@bolusi/schemas';
 
+import { mentionsIn } from './mentions.js';
+
 /** Something the person did, waiting for the server, or refused by it. */
 export interface ChatPending {
   readonly change: ChatChange;
@@ -296,6 +298,7 @@ function titleOf(state: ChatState, change: ChatChange): string | null {
 
 /** The person did something: it waits in the outbox until the server answers. */
 export function withChange(state: ChatState, change: ChatChange): ChatState {
+  if (change.type === 'message.edit') return withEdit(state, change);
   // "Sudah dibaca" is said once: a second press while the first still waits adds nothing.
   if (
     change.type === 'message.ack' &&
@@ -340,6 +343,48 @@ export function withChange(state: ChatState, change: ChatChange): ChatState {
     outbox: [...outbox, { change, refused: null, title: titleOf(state, change) }],
   };
 }
+
+/**
+ * A message still waiting goes out as rewritten. The rewrite goes after it all the same: the server
+ * may already have the old words from a call whose answer is not here, and else it changes nothing.
+ */
+function withEdit(
+  state: ChatState,
+  change: Extract<ChatChange, { type: 'message.edit' }>,
+): ChatState {
+  const waits = state.outbox.some(
+    (item) => isSendOf(item, change.messageId) && item.refused === null,
+  );
+  const item: ChatPending = { change, refused: null, title: titleOf(state, change) };
+  if (!waits) return { ...state, outbox: [...state.outbox, item] };
+  const rewritten = state.outbox
+    .filter(
+      (one) => one.change.type !== 'message.edit' || one.change.messageId !== change.messageId,
+    )
+    .map((one) =>
+      one.change.type === 'message.send' && one.change.messageId === change.messageId
+        ? {
+            ...one,
+            change: {
+              ...one.change,
+              body: change.body,
+              // Someone whose name was taken out is not called by it.
+              mentions: one.change.mentions.filter((userId) =>
+                stillNamed(change.body, state.people.get(userId)?.name),
+              ),
+            },
+          }
+        : one,
+    );
+  return { ...state, outbox: [...rewritten, item] };
+}
+
+const isSendOf = (item: ChatPending, messageId: string): boolean =>
+  item.change.type === 'message.send' && item.change.messageId === messageId;
+
+/** Whether the words still have "@Name"; of someone whose name is not known here, taken as yes. */
+const stillNamed = (body: string, name: string | undefined): boolean =>
+  name === undefined || mentionsIn(body, [{ userId: '', name }]).length > 0;
 
 /** The person has seen a conversation up to `throughSeq`, and the unread mark this device knew of. */
 export function withRead(
@@ -405,9 +450,19 @@ export function forwardsOf(
  * that closed is put away by its own id.
  */
 export function withoutPending(state: ChatState, changeId: string): ChatState {
+  const gone = state.outbox.find((item) => item.change.changeId === changeId)?.change;
   return {
     ...state,
-    outbox: state.outbox.filter((item) => item.change.changeId !== changeId),
+    outbox: state.outbox.filter(
+      ({ change }) =>
+        change.changeId !== changeId &&
+        // A message that is not sent has no rewrite either.
+        !(
+          gone?.type === 'message.send' &&
+          change.type === 'message.edit' &&
+          change.messageId === gone.messageId
+        ),
+    ),
     closed: state.closed.filter((one) => one.conversationId !== changeId),
   };
 }
@@ -469,10 +524,10 @@ export function withSyncResponse(
 ): ChatState {
   const result = new Map(response.results.map((row) => [row.changeId, row]));
   const sent = new Set(request.changes.map((change) => change.changeId));
-  const outbox: ChatPending[] = [];
+  const answered: ChatPending[] = [];
   for (const item of state.outbox) {
     const answer = sent.has(item.change.changeId) ? result.get(item.change.changeId) : undefined;
-    if (answer === undefined) outbox.push(item);
+    if (answer === undefined) answered.push(item);
     // A refused reaction, pin, star or step on a task already made (the message was deleted
     // meanwhile) or mute, read or unread mark (the person left the conversation) needs nobody's
     // attention: it goes. So does a delete of a message that is gone already, and a chat to keep at
@@ -494,9 +549,16 @@ export function withSyncResponse(
       item.change.type !== 'unread' &&
       item.change.type !== 'mute'
     ) {
-      outbox.push({ ...item, refused: answer.reason ?? 'notAllowed' });
+      answered.push({ ...item, refused: answer.reason ?? 'notAllowed' });
     }
   }
+
+  // A refused message holds its last words itself: its rewrite has nothing to change.
+  const outbox = answered.filter(
+    ({ change }) =>
+      change.type !== 'message.edit' ||
+      !answered.some((item) => item.refused !== null && isSendOf(item, change.messageId)),
+  );
 
   const visible = new Set(response.conversationIds);
   const conversations = new Map<string, ChatConversation>();

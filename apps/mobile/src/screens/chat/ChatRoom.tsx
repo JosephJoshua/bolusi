@@ -2030,6 +2030,7 @@ export const Entry = memo(function Entry({
                 <ChatPhotoGrid
                   photos={line.media}
                   arriving={line.arriving}
+                  lost={line.lost}
                   load={loadPhoto}
                   onOpen={(index) => onOpenPhoto(entry, index)}
                   onLongPress={hold}
@@ -2181,6 +2182,11 @@ export const Entry = memo(function Entry({
                 </View>
               ))}
             </Pressable>
+          )}
+          {entry.lost === null ? null : (
+            <Text style={[styles.refused, line.mine ? null : styles.lostTheirs]} testID="chat-lost">
+              {entry.lost}
+            </Text>
           )}
           {line.tick === 'refused' ? (
             <View style={styles.refusedBlock} testID="chat-refused">
@@ -2451,6 +2457,7 @@ const styles = StyleSheet.create({
   refusedBlock: { alignSelf: 'flex-end', alignItems: 'flex-end', marginTop: space.xs / 2 },
   refusedTitle: { ...type.caption, fontWeight: '600', color: color.danger, textAlign: 'right' },
   refused: { ...type.caption, color: color.danger, textAlign: 'right' },
+  lostTheirs: { textAlign: 'left' },
   refusedActions: {
     flexDirection: 'row',
     flexWrap: 'wrap',

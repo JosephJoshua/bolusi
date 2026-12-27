@@ -1,12 +1,15 @@
 /** Sending a message on: up to five conversations are chosen, found by name. */
-import { faceOf } from '@bolusi/device/models/chat/rules';
 import type { ChatState } from '@bolusi/device/models/chat/state';
-import { conversationsOf } from '@bolusi/device/models/chat/view';
-import { chosenTitles, forwardTargets, type ChatNames } from '@bolusi/device/models/chat/words';
+import {
+  chosenTitles,
+  forwardTargets,
+  type ChatNames,
+  type ChatTarget,
+} from '@bolusi/device/models/chat/words';
 import { t } from '@bolusi/i18n';
-import { useStaffChatPicker } from '@bolusi/modules/screen-kit';
+import { useStaffChatPicker, type StaffChatPicker } from '@bolusi/modules/screen-kit';
 import { CHAT_FORWARD_MAX } from '@bolusi/schemas';
-import { Button, ListRow, SearchField, Sheet, Text, color, space, type } from '@bolusi/ui';
+import { Button, ListRow, SearchField, Section, Sheet, Text, color, space, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import { ChatFaceView } from './parts.js';
@@ -33,8 +36,6 @@ export function ForwardSheet({
     onDone: (_, conversationIds) => onForward(conversationIds),
   });
   const { chosen } = picker;
-  const targets = forwardTargets(state, names, picker.query, now);
-  const conversations = conversationsOf(state);
   const note = picker.peopleMissing
     ? t('auth.chat.forward.need')
     : chosen.size >= CHAT_FORWARD_MAX
@@ -78,35 +79,53 @@ export function ForwardSheet({
         testID="chat-forward-search"
       />
       <ChosenChats titles={chosenTitles(state, names, chosen, now)} testID="chat-forward-chosen" />
-      <View style={styles.list}>
-        {targets.length === 0 ? (
-          <Text style={styles.empty}>{t('auth.chat.forward.empty')}</Text>
-        ) : (
-          targets.map((target) => {
-            const conversation = conversations.get(target.id);
-            return (
-              <ListRow
-                key={target.id}
-                primaryText={target.title}
-                secondaryText={target.about ?? undefined}
-                leading={
-                  <ChatFaceView
-                    face={
-                      conversation === undefined
-                        ? { kind: 'store' }
-                        : faceOf(conversation, state.userId, target.title)
-                    }
-                  />
-                }
-                checked={chosen.has(target.id)}
-                onPress={() => picker.toggle(target.id)}
-                testID={`chat-forward-${target.id}`}
-              />
-            );
-          })
-        )}
-      </View>
+      <TargetList state={state} names={names} now={now} picker={picker} testID="chat-forward" />
     </Sheet>
+  );
+}
+
+/** The chats, then the colleagues without one, that can be ticked; a search narrows both. */
+export function TargetList({
+  state,
+  names,
+  now,
+  picker,
+  testID,
+}: {
+  readonly state: ChatState;
+  readonly names: ChatNames;
+  readonly now: number;
+  readonly picker: StaffChatPicker;
+  readonly testID: string;
+}): React.JSX.Element {
+  const { chats, people } = forwardTargets(state, names, picker.query, now);
+  const row = (target: ChatTarget): React.JSX.Element => (
+    <ListRow
+      key={target.id}
+      primaryText={target.title}
+      secondaryText={target.about ?? undefined}
+      leading={<ChatFaceView face={target.face} />}
+      checked={picker.chosen.has(target.id)}
+      onPress={() => picker.toggle(target.id)}
+      testID={`${testID}-${target.id}`}
+    />
+  );
+  return (
+    <>
+      {chats.length === 0 ? null : <View style={styles.list}>{chats.map(row)}</View>}
+      {people.length === 0 ? null : (
+        <Section
+          title={t('auth.chat.forward.people')}
+          first={chats.length === 0}
+          testID={`${testID}-people`}
+        >
+          <View style={styles.bleed}>{people.map(row)}</View>
+        </Section>
+      )}
+      {chats.length + people.length === 0 ? (
+        <Text style={styles.empty}>{t('auth.chat.forward.empty')}</Text>
+      ) : null}
+    </>
   );
 }
 
@@ -127,6 +146,7 @@ export function ChosenChats({
 
 const styles = StyleSheet.create({
   list: { marginHorizontal: -space.lg, paddingTop: space.sm },
+  bleed: { marginHorizontal: -space.lg },
   chosen: { ...type.bodySm, color: color.text, paddingTop: space.sm },
   empty: { ...type.body, color: color.textMuted, padding: space.lg, textAlign: 'center' },
   foot: { gap: space.sm },

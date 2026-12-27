@@ -11,6 +11,7 @@ export function ThumbnailView({
   state,
   full = false,
   fromTop = false,
+  lost = false,
   words,
   testID,
 }: {
@@ -19,6 +20,8 @@ export function ThumbnailView({
   readonly full?: boolean | undefined;
   /** Crop from the top, where paper says whose it is. */
   readonly fromTop?: boolean | undefined;
+  /** While it is not there: it never will be. */
+  readonly lost?: boolean | undefined;
   /** What is said under the icon while there is no photo; absent where the place says it itself. */
   readonly words?: { readonly unavailable: string; readonly mismatch: string } | undefined;
   readonly testID: string;
@@ -46,7 +49,11 @@ export function ThumbnailView({
     case 'unavailable':
       return (
         <View style={frame} testID={`${testID}.unavailable`}>
-          <Icon name="pending" size={size.iconInline} color={color.textMuted} />
+          <Icon
+            name={lost ? 'rejected' : 'pending'}
+            size={size.iconInline}
+            color={lost ? color.danger : color.textMuted}
+          />
           {words === undefined ? null : <Text style={wordsStyle}>{words.unavailable}</Text>}
         </View>
       );

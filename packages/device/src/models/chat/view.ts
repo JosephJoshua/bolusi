@@ -4,6 +4,7 @@
 import {
   CHAT_PINS_MAX,
   directConversationId,
+  type ChatChange,
   type ChatAttachment,
   type ChatCard,
   type ChatConversation,
@@ -32,6 +33,8 @@ export type ChatTick =
   | 'refused'
   /** The server has the message, and what it carries is still on its way from here. */
   | 'uploading'
+  /** The server has the message, and something it carries will never reach it. */
+  | 'lost'
   | 'sent'
   | 'read';
 
@@ -67,6 +70,8 @@ export interface ChatLine {
   readonly arrivedAt: number;
   /** The files it carries that are not on the server yet. */
   readonly arriving: readonly string[];
+  /** Those of `arriving` that never will be: the device that sent them stopped trying. */
+  readonly lost: readonly string[];
   readonly edited: boolean;
   readonly deleted: boolean;
   /** It was sent on from another conversation. */
@@ -213,6 +218,23 @@ export function conversationsOf(state: ChatState): ReadonlyMap<string, ChatConve
   return all;
 }
 
+/**
+ * What opens the one-to-one chats among these that do not exist yet: a message sent to a colleague
+ * never chatted with goes out right after it.
+ */
+export function opensOf(
+  state: ChatState,
+  conversationIds: readonly string[],
+  newId: () => string,
+): readonly Extract<ChatChange, { type: 'direct.open' }>[] {
+  const known = conversationsOf(state);
+  const fresh = new Set(conversationIds.filter((id) => !known.has(id)));
+  if (fresh.size === 0) return [];
+  return [...state.people.keys()]
+    .filter((peerId) => fresh.has(directConversationId(state.userId, peerId)))
+    .map((peerId) => ({ changeId: newId(), type: 'direct.open', peerId }));
+}
+
 /** When a message was last pinned: the place of the line that says so, or -1 where it is not held. */
 function pinnedAt(state: ChatState, conversationId: string, messageId: string): number {
   return (state.messages.get(conversationId) ?? []).reduce(
@@ -253,6 +275,7 @@ function tickOf(
   me: string,
   message: ChatMessage,
 ): ChatTick {
+  if (message.lost.length > 0) return 'lost';
   if (message.arriving.length > 0) return 'uploading';
   const others = conversation?.members.filter((member) => member.userId !== me) ?? [];
   return others.length > 0 && others.every((member) => member.readSeq >= message.seq)
@@ -403,7 +426,10 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       sentAt: message.sentAt,
       arrivedAt: message.receivedAt ?? message.sentAt,
       arriving: message.arriving,
-      edited: !deleted && (message.editedAt !== null || edit !== undefined),
+      lost: deleted ? [] : message.lost,
+      // The rewrite of a message the server took with those very words changes nothing.
+      edited:
+        !deleted && (message.editedAt !== null || (edit !== undefined && edit !== message.body)),
       deleted,
       forwarded: !deleted && message.forwarded,
       pinned: !deleted && pinned.has(message.id),
@@ -449,6 +475,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       sentAt: change.sentAt,
       arrivedAt: change.sentAt,
       arriving: [],
+      lost: [],
       edited: false,
       deleted: false,
       forwarded: change.forwardOf !== null,

@@ -987,6 +987,13 @@ export interface MediaChunks {
   tenantId: string;
 }
 
+export interface MediaGivenUp {
+  deviceId: string;
+  givenUpAt: Int8;
+  mediaId: string;
+  tenantId: string;
+}
+
 export interface MediaReads {
   deviceId: string;
   mediaId: string;
@@ -2901,6 +2908,7 @@ export interface DB {
   logRestores: LogRestores;
   media: Media;
   mediaChunks: MediaChunks;
+  mediaGivenUp: MediaGivenUp;
   mediaReads: MediaReads;
   moneyAccounts: MoneyAccounts;
   moneyCategories: MoneyCategories;

@@ -120,6 +120,7 @@ function server() {
       replyTo: null,
       quote: null,
       arriving: [],
+      lost: [],
       sentAt: seq,
       receivedAt: seq,
       editedAt: null,
@@ -168,6 +169,19 @@ function server() {
             );
             reads.set(change.conversationId, seq);
             marks.delete(change.conversationId);
+          }
+        } else if (change.type === 'message.edit') {
+          const message = messages.find((m) => m.id === change.messageId);
+          if (message === undefined) {
+            results.push({ changeId: change.changeId, status: 'refused', reason: 'notFound' });
+            continue;
+          }
+          if (message.body !== change.body) {
+            seq += 1;
+            message.body = change.body;
+            message.editedAt = seq;
+            message.changeSeq = seq;
+            changed.set(message.conversationId, seq);
           }
         } else if (change.type === 'message.react') {
           const message = messages.find((m) => m.id === change.messageId);
@@ -342,6 +356,7 @@ function server() {
     },
     oversee: () => Promise.resolve({ ok: false, reason: 'refused' }),
     overseeHistory: () => Promise.resolve({ ok: false, reason: 'gone' }),
+    overseeSearch: () => Promise.resolve({ ok: false, reason: 'refused' }),
     active: (active) => {
       said.push(`active ${String(active)}`);
       return Promise.resolve({ ok: true, value: { ok: true } });
@@ -1438,6 +1453,103 @@ test('a message is sent on with what it carries, waits offline, and holds no fil
   const many = Array.from({ length: 7 }, (_, n) => `018f0000-0000-7000-8000-0000000001${n}0`);
   s.setOnline(false);
   expect(chat.forward([original.id], many)).toHaveLength(5);
+});
+
+test('a message is sent on to a colleague never chatted with, offline too', async () => {
+  const s = server();
+  s.say('Rak dua kosong');
+  const chat = device(s);
+  await chat.start();
+  const original = timelineOf(chat.state(), ROOM)[0]!;
+  const other = directConversationId(ME, ANI);
+  s.setOnline(false);
+  const [sentOn] = chat.forward([original.id], [other]);
+  expect(chat.state().outbox.map((item) => item.change.type)).toEqual([
+    'direct.open',
+    'message.send',
+  ]);
+  s.setOnline(true);
+  await chat.sync();
+  expect(timelineOf(chat.state(), other)).toMatchObject([
+    { id: sentOn, body: 'Rak dua kosong', forwarded: true, tick: 'sent' },
+  ]);
+  // The chat is there now: writing in it opens nothing again.
+  s.setOnline(false);
+  chat.send(other, 'Tolong diisi.');
+  expect(chat.state().outbox.map((item) => item.change.type)).toEqual(['message.send']);
+});
+
+test('a message still waiting is rewritten, and goes out once with its last words', async () => {
+  const s = server();
+  const chat = device(s);
+  await chat.start();
+  await chat.sync();
+  s.setOnline(false);
+  const id = chat.send(ROOM, 'Stok habsi');
+  const [line] = timelineOf(chat.state(), ROOM);
+  expect(lineActions(line!, line!.sentAt + 60 * 60_000)).toContain('edit');
+  chat.edit(id, 'Stok habis');
+  chat.edit(id, 'Stok habis.');
+  expect(timelineOf(chat.state(), ROOM)).toMatchObject([
+    { id, body: 'Stok habis.', edited: false, tick: 'waiting' },
+  ]);
+  s.setOnline(true);
+  await chat.sync();
+  expect(timelineOf(chat.state(), ROOM)).toMatchObject([
+    { id, body: 'Stok habis.', edited: false, tick: 'sent' },
+  ]);
+  expect(chat.state().outbox).toEqual([]);
+});
+
+test('a rewrite made while the message is on its way still reaches the others', async () => {
+  const s = server();
+  const chat = device(s);
+  await chat.start();
+  await chat.sync();
+  // The call that carries the old words has left; the rewrite is made before its answer.
+  const id = chat.send(ROOM, 'Buka jam 8');
+  await vi.waitFor(() => expect(s.bodies()).toEqual(['Buka jam 8']));
+  chat.edit(id, 'Buka jam 9');
+  await chat.sync();
+  expect(s.bodies()).toEqual(['Buka jam 9']);
+  expect(timelineOf(chat.state(), ROOM)).toMatchObject([{ id, body: 'Buka jam 9', edited: true }]);
+  expect(chat.state().outbox).toEqual([]);
+});
+
+test('a rewritten message that is refused is one refusal, and dropping it drops its rewrite', async () => {
+  const s = server();
+  const chat = device(s);
+  await chat.start();
+  s.setOnline(false);
+  const id = chat.send(ROOM, 'halo');
+  chat.edit(id, 'ditolak');
+  const dropped = chat.send(ROOM, 'salah');
+  chat.edit(dropped, 'salah lagi');
+  chat.discard(
+    chat
+      .state()
+      .outbox.find(({ change }) => change.type === 'message.send' && change.messageId === dropped)!
+      .change.changeId,
+  );
+  expect(chat.state().outbox).toHaveLength(2);
+  s.setOnline(true);
+  await chat.sync();
+  expect(chat.state().outbox).toMatchObject([
+    { change: { type: 'message.send', body: 'ditolak' }, refused: 'notMember' },
+  ]);
+});
+
+test('someone whose name is taken out before it is sent is not called', async () => {
+  const s = server();
+  const chat = device(s);
+  await chat.start();
+  s.setOnline(false);
+  const name = chat.state().people.get(ANI)!.name;
+  const id = chat.send(ROOM, `@${name} tolong`, null, [], null, { mentions: [ANI] });
+  chat.edit(id, `@${name} tolong dicek`);
+  expect(timelineOf(chat.state(), ROOM).at(-1)?.mentions).toEqual([ANI]);
+  chat.edit(id, 'tolong dicek');
+  expect(timelineOf(chat.state(), ROOM).at(-1)?.mentions).toEqual([]);
 });
 
 test('a day is told from what the device holds, and asked of the server only beyond that', async () => {

@@ -590,6 +590,8 @@ export const zChatMessage = z.object({
   media: z.array(zChatAttachment).default([]),
   /** Those of `media` whose file is not on the server yet: the device that sent it still uploads. */
   arriving: z.array(zUuid).default([]),
+  /** Those of `arriving` that never will be: the device that sent them stopped trying. */
+  lost: z.array(zUuid).default([]),
   /** The record sent as a card; none once deleted, or once the record is no longer there. */
   card: zChatCard.nullable().default(null),
   /** Where its writer was as they sent it; none once deleted. */
@@ -800,6 +802,22 @@ export const zChatOverseenHistoryResponse = z.object({
   hasMore: z.boolean(),
 });
 export type ChatOverseenHistoryResponse = z.infer<typeof zChatOverseenHistoryResponse>;
+
+/**
+ * An owner's search of every conversation they may look over (POST /v1/chat/all/search): the words,
+ * found in what a message says, said before it was edited or said when it was deleted; with
+ * `deleted`, only among the deleted ones.
+ */
+export const zChatOverseeSearchRequest = z
+  .strictObject({
+    text: z.string().max(CHAT_SEARCH_TEXT_MAX).default(''),
+    deleted: z.boolean().default(false),
+    before: z.number().int().min(1).nullable().default(null),
+    limit: z.number().int().min(1).max(CHAT_PAGE_MAX).default(30),
+  })
+  .refine((request) => request.text.trim() !== '' || request.deleted);
+export type ChatOverseeSearchRequest = z.infer<typeof zChatOverseeSearchRequest>;
+export type ChatOverseeSearchAsk = z.input<typeof zChatOverseeSearchRequest>;
 
 /** The earlier texts of an edited or deleted message, oldest first. */
 export const zChatVersionsResponse = z.object({

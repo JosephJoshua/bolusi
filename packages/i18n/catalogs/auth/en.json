@@ -2272,6 +2272,10 @@
       "deleted": "This message was deleted.",
       "forwardGone": "The original message is no longer there."
     },
+    "lost": {
+      "mine": "{what} could not be sent. Send it again as a new message.",
+      "other": "{what} could not be sent."
+    },
     "retry": "Send again",
     "discard": "Discard",
     "notDone": {
@@ -2459,6 +2463,7 @@
       "remove": "Remove photo",
       "failed": "The photo could not be added. Try again.",
       "unavailable": "Photo not here yet",
+      "lost": "Photo not sent",
       "mismatch": "Photo is damaged",
       "open": "Open photo",
       "position": "{index} of {total}",
@@ -2567,10 +2572,11 @@
       "deletedCount": "{count} deleted",
       "deletedAt": "Deleted {when}",
       "editedAt": "Before the edit {when}",
-      "search": "Search a person or a group",
+      "search": "Search names or messages",
       "none": "No conversations yet",
       "noneHint": "Staff conversations show here once there are messages.",
-      "noMatch": "No conversation with that name",
+      "deletedOnly": "Deleted messages",
+      "searchOffline": "No internet. Connect first to search messages.",
       "offlineTitle": "Not connected to the internet",
       "offlineHint": "This list shows once this device is connected to the internet.",
       "failedTitle": "The conversations could not be loaded",
@@ -2646,12 +2652,13 @@
       "title": "Forward to",
       "submit": "Forward",
       "count": "Forward ({count})",
-      "need": "Choose at least one chat.",
-      "room": "{count} chats at most.",
-      "search": "Search chats",
+      "need": "Choose at least one.",
+      "room": "{count} at most.",
+      "search": "Search chats or names",
       "chosen": "Chosen: {names}",
-      "empty": "No chat matches.",
-      "done": "Message forwarded."
+      "empty": "Nothing matches.",
+      "done": "Message forwarded.",
+      "people": "Not chatted with yet"
     },
     "pins": {
       "removed": "Unpinned.",

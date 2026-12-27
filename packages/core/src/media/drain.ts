@@ -19,6 +19,7 @@ import { runTransition } from '../state-machines/executor.js';
 import { isPersistentlyFailing, mediaBackoffDelayMs } from './backoff.js';
 import {
   DRAIN_HALTING_CODES,
+  GIVEN_UP_CODES,
   LOCAL_CORRUPT_ERROR_CODE,
   MEDIA_ERROR_CODES,
   MediaTransportError,
@@ -130,6 +131,8 @@ export class MediaDrainLoop<DB> {
   /** Set by `stop()`: no further pass ever starts. */
   private stopped = false;
   private cycle: Promise<void> | null = null;
+  /** The items the server knows will not come, told once each time the app runs. */
+  private readonly toldGivenUp = new Set<string>();
 
   constructor(private readonly options: MediaDrainOptions<DB>) {}
 
@@ -229,7 +232,10 @@ export class MediaDrainLoop<DB> {
       // exemption is enforced here, for EVERY trigger including manual: 06 §8 says the only
       // remedies for LOCAL_CORRUPT / DEVICE_REVOKED are re-capture + new op, or re-enrollment.
       // Without this line the drain would spin on a rotted file forever.
-      if (!isAutoRetryable(item.lastErrorCode)) continue;
+      if (!isAutoRetryable(item.lastErrorCode)) {
+        await this.tellGivenUp(item.id, item.lastErrorCode);
+        continue;
+      }
       if (!(await stillQueued(db, item.id))) continue;
       if (!(await this.drainItem(item))) return;
     }
@@ -298,6 +304,18 @@ export class MediaDrainLoop<DB> {
       persistentlyFailing: isPersistentlyFailing(attempts),
       autoRetryExempt: exempt,
     });
+    await this.tellGivenUp(item.id, code);
+  }
+
+  /** Unheard (no connection), it is told again on a later pass. */
+  private async tellGivenUp(mediaId: string, code: string | null): Promise<void> {
+    if (code === null || !GIVEN_UP_CODES.has(code) || this.toldGivenUp.has(mediaId)) return;
+    try {
+      await this.options.transport.givenUp(mediaId);
+      this.toldGivenUp.add(mediaId);
+    } catch {
+      // The item's own failure is recorded already.
+    }
   }
 
   /** Guarded: 06 §8's surfacing must never itself become a failure (the sync loop's rule). */

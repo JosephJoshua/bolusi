@@ -2050,6 +2050,8 @@ Staff coordinate in Bolusi instead of WhatsApp. Customers stay on WhatsApp.
   text of an edited one. It is only read there, never answered. The main owner
   reads all of them; a store's owner reads that store's chat and every chat one of
   its people is or was in (`platform.chat_read_all`, owners only, no role switch).
+  They search its words there, in deleted messages and earlier texts too, and "Pesan dihapus"
+  lists only the deleted ones (2026-12-27).
   Staff screens do not say that owners can read their chats (Joseph 2026-12-17).
 - **Nothing is lost:** a message can be edited for 15 minutes and deleted by its
   author. An edit shows "Diedit" and keeps every earlier text; a delete shows
@@ -2150,7 +2152,18 @@ emptied after asking.
 takes its words, files, place and card from the original, so nobody can put words in it; it is marked
 "Diteruskan", never says whose it was and cannot be edited. Only someone who may read the original now can send it
 on, not once it is deleted, and what was sent on before stays. A card still needs the sender's own
-permission to read the record. Answers, names, tasks and announcements do not go along.
+permission to read the record. Answers, names, tasks and announcements do not go along. A colleague
+never chatted with is listed under the chats ("Belum pernah chat"), here and when something is shared
+into Bolusi; their one-to-one chat opens with what is sent (2026-12-27).
+
+A message that waits to be sent can be changed however long it waits, and goes out once, with its
+last words and no "Diedit": nobody read the first ones. If it was on its way at that moment, it
+becomes an ordinary edit. A voice note, a message sent on and a refused message are not changed.
+
+When a photo, video, voice note or document will never reach the server (refused there, or spoiled
+on the device), its message says "Foto gagal dikirim." to everyone who reads it, and tells its writer
+to send it again as a new message. The device that took the file reports it, and the mark goes if
+the file arrives after all (2026-12-27).
 
 Anyone in a chat can pin a message for everyone there ("Sematkan") or take it off. A chat keeps 3,
 and one more takes the place of the oldest. The chat says who pinned; a deleted message leaves.

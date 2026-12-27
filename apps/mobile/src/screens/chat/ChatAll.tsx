@@ -6,9 +6,11 @@
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import {
   overseenEntries,
+  overseenFinds,
   overseenRows,
   overseenTitle,
   type OverseenEntry,
+  type OverseenFind,
   type OverseenRow,
 } from '@bolusi/device/models/chat/oversee';
 import { namesOf } from '@bolusi/device/models/chat/rules';
@@ -28,6 +30,7 @@ import {
 import type { ChatPhoto as ChatPhotoItem } from '@bolusi/schemas';
 import {
   AppShell,
+  ChipRow,
   EmptyState,
   ErrorState,
   Icon,
@@ -36,6 +39,7 @@ import {
   SearchField,
   Text,
   TextButton,
+  ToggleChip,
   color,
   radius,
   size,
@@ -50,6 +54,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-
 
 import { Entry } from './ChatRoom.js';
 import { useChatLinks } from './links.js';
+import { FindRow } from './finds.js';
 import { ChatFaceView } from './parts.js';
 import { ChatPhotoViewer } from './photos.js';
 import type { ChatVoices } from './voice.js';
@@ -73,6 +78,18 @@ export interface ChatAllProps {
 
 const nothing = (): void => undefined;
 
+/** One row of the list: a conversation, a heading over found messages, one of them, or a note. */
+type Row =
+  | { readonly kind: 'conversation'; readonly key: string; readonly row: OverseenRow }
+  | { readonly kind: 'heading'; readonly key: string; readonly text: string }
+  | { readonly kind: 'find'; readonly key: string; readonly find: OverseenFind }
+  | {
+      readonly kind: 'note';
+      readonly key: string;
+      readonly text: string;
+      readonly busy?: boolean;
+    };
+
 export function ChatAll({
   controller,
   state,
@@ -89,6 +106,7 @@ export function ChatAll({
   const all = useStaffChatOversight({
     oversee: controller.oversee,
     overseeHistory: controller.overseeHistory,
+    overseeSearch: controller.overseeSearch,
     start,
   });
   const names = useMemo(() => namesOf(state), [state]);
@@ -96,7 +114,46 @@ export function ChatAll({
     () => overseenRows(all.conversations, names, state.userId, now, all.text),
     [all.conversations, names, state.userId, now, all.text],
   );
-  const { room } = all;
+  const { search } = all;
+  const finds = useMemo(
+    () => overseenFinds(search.finds, all.conversations, names, state.userId, now, all.text),
+    [search.finds, all.conversations, names, state.userId, now, all.text],
+  );
+  const shown = useMemo((): readonly Row[] => {
+    const named = (all.deletedOnly ? [] : rows).map((row): Row => ({
+      kind: 'conversation',
+      key: row.id,
+      row,
+    }));
+    if (search.stage === 'idle') return named;
+    const note = (text: string, busy = false): Row => ({ kind: 'note', key: 'note', text, busy });
+    const heading = (key: string, text: string): Row => ({ kind: 'heading', key, text });
+    const above =
+      named.length === 0 ? [] : [heading('h-names', t('auth.chat.find.names')), ...named];
+    const about = heading('h-finds', t('auth.chat.find.messages'));
+    if (search.stage === 'searching') {
+      return [...above, about, note(t('auth.chat.find.searching'), true)];
+    }
+    if (search.stage === 'offline')
+      return [...above, about, note(t('auth.chat.all.searchOffline'))];
+    if (search.stage === 'failed') return [...above, about, note(t('auth.chat.find.failed'))];
+    // Nothing found at all is said once; no messages under found names says nothing more.
+    if (finds.length === 0) {
+      if (above.length > 0) return above;
+      return [note(t('auth.chat.find.none'))];
+    }
+    return [
+      ...above,
+      about,
+      ...finds.map((find): Row => ({ kind: 'find', key: `find-${find.messageId}`, find })),
+      ...(search.loadingMore ? [note(t('auth.chat.find.searching'), true)] : []),
+    ];
+  }, [rows, finds, search.stage, search.loadingMore, all.deletedOnly]);
+  const { room, openAt } = all;
+  const openFind = useCallback(
+    (conversationId: string, messageId: string) => openAt({ conversationId, messageId }),
+    [openAt],
+  );
   const closeRoom = all.close;
   const startedAt = start?.conversationId;
   const openId = room?.conversation.id;
@@ -126,7 +183,7 @@ export function ChatAll({
       />
     );
   }
-  const list: ListState<OverseenRow> =
+  const list: ListState<Row> =
     all.stage === 'loading'
       ? { kind: 'loading' }
       : all.stage === 'refused'
@@ -149,7 +206,7 @@ export function ChatAll({
                   testID: 'chat-all-none',
                 },
               }
-            : { kind: 'ready', items: rows };
+            : { kind: 'ready', items: shown };
   return (
     <AppShell
       title={t('auth.chat.all.open')}
@@ -162,8 +219,31 @@ export function ChatAll({
     >
       <List
         state={list}
-        renderRow={(row) => <ConversationRow row={row} onOpen={() => all.open(row.id)} />}
-        keyExtractor={(row) => row.id}
+        renderRow={(row) =>
+          row.kind === 'conversation' ? (
+            <ConversationRow row={row.row} onOpen={() => all.open(row.row.id)} />
+          ) : row.kind === 'find' ? (
+            <FindRow
+              find={row.find}
+              face={row.find.face}
+              note={
+                row.find.note === null ? null : { text: row.find.note, deleted: row.find.deleted }
+              }
+              onOpen={openFind}
+            />
+          ) : row.kind === 'heading' ? (
+            <Text style={styles.heading} accessibilityRole="header">
+              {row.text}
+            </Text>
+          ) : (
+            <View style={styles.note} testID="chat-all-note">
+              {row.busy === true ? <ActivityIndicator color={color.primary} /> : null}
+              <Text style={styles.noteText}>{row.text}</Text>
+            </View>
+          )
+        }
+        keyExtractor={(row) => row.key}
+        onEndReached={search.more}
         edgeToEdge
         header={
           <View style={styles.search}>
@@ -175,10 +255,16 @@ export function ChatAll({
               clearLabel={t('core.action.clearSearch')}
               testID="chat-all-search"
             />
-            {rows.length === 0 ? (
-              <Text style={styles.noMatch} testID="chat-all-no-match">
-                {t('auth.chat.all.noMatch')}
-              </Text>
+            {all.deletedOffered ? (
+              <ChipRow bleed testID="chat-all-filters">
+                <ToggleChip
+                  label={t('auth.chat.all.deletedOnly')}
+                  icon="discard"
+                  selected={all.deletedOnly}
+                  onToggle={all.toggleDeleted}
+                  testID="chat-all-deleted-only"
+                />
+              </ChipRow>
             ) : null}
           </View>
         }
@@ -457,7 +543,15 @@ const entryKey = (entry: OverseenEntry): string => entry.key;
 
 const styles = StyleSheet.create({
   search: { gap: space.md, paddingBottom: space.sm },
-  noMatch: { ...type.body, color: color.textMuted, textAlign: 'center', paddingVertical: space.lg },
+  heading: { ...type.caption, fontWeight: '600', color: color.textMuted, paddingTop: space.sm },
+  note: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.sm,
+    paddingVertical: space.lg,
+  },
+  noteText: { ...type.body, color: color.textMuted, textAlign: 'center', flexShrink: 1 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

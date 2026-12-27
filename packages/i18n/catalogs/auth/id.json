@@ -2272,6 +2272,10 @@
       "deleted": "Pesan ini sudah dihapus.",
       "forwardGone": "Pesan aslinya sudah tidak ada."
     },
+    "lost": {
+      "mine": "{what} gagal dikirim. Kirim lagi sebagai pesan baru.",
+      "other": "{what} gagal dikirim."
+    },
     "retry": "Kirim ulang",
     "discard": "Hapus",
     "notDone": {
@@ -2459,6 +2463,7 @@
       "remove": "Hapus foto",
       "failed": "Foto gagal ditambahkan. Coba lagi.",
       "unavailable": "Foto belum sampai",
+      "lost": "Foto gagal dikirim",
       "mismatch": "Foto rusak",
       "open": "Buka foto",
       "position": "{index} dari {total}",
@@ -2567,10 +2572,11 @@
       "deletedCount": "{count} dihapus",
       "deletedAt": "Dihapus {when}",
       "editedAt": "Sebelum diedit {when}",
-      "search": "Cari orang atau grup",
+      "search": "Cari nama atau pesan",
       "none": "Belum ada percakapan",
       "noneHint": "Belum ada chat antar karyawan.",
-      "noMatch": "Chat tidak ditemukan",
+      "deletedOnly": "Pesan dihapus",
+      "searchOffline": "Tidak ada internet. Hubungkan dulu untuk mencari pesan.",
       "offlineTitle": "Tidak ada internet",
       "offlineHint": "Tidak ada internet. Hubungkan dulu untuk melihat daftar ini.",
       "failedTitle": "Chat gagal dimuat",
@@ -2646,12 +2652,13 @@
       "title": "Teruskan ke",
       "submit": "Teruskan",
       "count": "Teruskan ({count})",
-      "need": "Pilih minimal satu chat.",
-      "room": "Maksimal {count} chat.",
-      "search": "Cari chat",
+      "need": "Pilih minimal satu tujuan.",
+      "room": "Maksimal {count} tujuan.",
+      "search": "Cari chat atau nama",
       "chosen": "Dipilih: {names}",
-      "empty": "Tidak ada chat yang cocok.",
-      "done": "Pesan diteruskan."
+      "empty": "Tidak ada yang cocok.",
+      "done": "Pesan diteruskan.",
+      "people": "Belum pernah chat"
     },
     "pins": {
       "removed": "Sematan dilepas.",

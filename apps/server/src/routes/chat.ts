@@ -19,6 +19,7 @@ import {
   type ChatTold,
   type ChatOverseeResponse,
   type ChatOverseenHistoryResponse,
+  zChatOverseeSearchRequest,
   zChatSearchRequest,
   zChatSyncRequest,
   zUuid,
@@ -47,6 +48,7 @@ import {
   chatVersions,
   overseeChats,
   overseeHistory,
+  overseeSearch,
   readableAt,
   searchChat,
   syncChat,
@@ -314,6 +316,20 @@ export function createChatRouter(deps: ServerDeps, board: ChatTypingBoard) {
         const list = await withTenant(c, async (db) => overseeChats(db, await actorOf(c, db)));
         if (list === null) throw new ApiError('PERMISSION_DENIED');
         const body: ChatOverseeResponse = list;
+        return c.json(body);
+      }),
+    )
+    .post('/all/search', zJson(zChatOverseeSearchRequest), (c) =>
+      withIdentityErrors(c, async () => {
+        const request = c.req.valid('json');
+        const found = await withTenant(c, async (db) =>
+          overseeSearch(db, await actorOf(c, db), request),
+        );
+        if (found === null) throw new ApiError('PERMISSION_DENIED');
+        const body: ChatOverseenHistoryResponse = {
+          ...found,
+          messages: readableAt(levelOf(c), found.messages),
+        };
         return c.json(body);
       }),
     )

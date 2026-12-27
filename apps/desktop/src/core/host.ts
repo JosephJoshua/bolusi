@@ -181,6 +181,7 @@ import {
   isVideoMime,
   type AiFindingVerdict,
   type ChartSpec,
+  type ChatOverseeSearchAsk,
   type ChatSearchAsk,
   type ChatPresenceRequest,
   type ChatSyncRequest,
@@ -1825,6 +1826,8 @@ export function createCoreHost(deps: CoreHostDeps) {
       before: number,
       limit: number,
     ) => chatFor(userId).overseeHistory(conversationId, before, limit),
+    'chat.overseeSearch': (userId: string, request: ChatOverseeSearchAsk) =>
+      chatFor(userId).overseeSearch(request),
     'chat.active': (userId: string, active: boolean) => chatFor(userId).active(active),
     'chat.typing': (userId: string, conversationId: string, typing: boolean) =>
       chatFor(userId).typing(conversationId, typing),

@@ -73,6 +73,10 @@ export class HarnessMediaTransport implements MediaTransportPort {
     return this.parsed<MediaStatusResponse>('GET', `${MEDIA_BASE}/${mediaId}/status`, {});
   }
 
+  async givenUp(mediaId: string): Promise<void> {
+    await this.parsed<unknown>('POST', `${MEDIA_BASE}/${mediaId}/given-up`, {});
+  }
+
   complete(mediaId: string): Promise<MediaCompleteResponse> {
     // Empty body (api/03 §3.4) — the route has no JSON validator, only the id param.
     return this.parsed<MediaCompleteResponse>('POST', `${MEDIA_BASE}/${mediaId}/complete`, {});
