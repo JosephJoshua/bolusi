@@ -1041,6 +1041,8 @@ export function auditLayout(
         scrollerOf(other) === scrollerOf(el) &&
         layer(other) === layer(el),
     );
+    // A word in bold inside a sentence is no title.
+    if (texts.some((other) => other !== el && other.contains(el))) continue;
     // The line under the title, whatever it holds: a tick or an icon may be what starts it.
     const under = column
       .map((other) => ({ other, at: other.getBoundingClientRect() }))

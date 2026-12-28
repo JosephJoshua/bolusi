@@ -99,10 +99,10 @@ const titledRows = (noteBottom: number, rowTop: number, row = 'Kas Laci') => `<!
     * { box-sizing: border-box; margin: 0 }
     body { font: 16px/24px Arial; color: #18181b; padding: 24px 16px }
     h2 { font-size: 18px }
-    .note { font-size: 14px; line-height: 20px; color: #52525b; padding-top: 20px; margin-bottom: ${String(noteBottom)}px }
+    .note { font-size: 14px; line-height: 20px; color: #52525b; margin-top: 20px; margin-bottom: ${String(noteBottom)}px }
     .row { min-height: 48px; padding-top: ${String(rowTop)}px }
   </style>
-  <h2>Transfer</h2><p class="note">Dihitung dari catatan bank</p><div class="row">${row}</div>`;
+  <h2>Transfer</h2><p class="note">Dihitung dari catatan bank</p><div class="row"><span>${row}</span></div>`;
 
 test('a muted line as far from its title as from the row under it is refused', async ({ page }) => {
   await page.setContent(titledRows(4, 16));
@@ -115,7 +115,7 @@ test('a muted line as far from its title as from the row under it is refused', a
   );
   await auditTitled(page);
   // Right under its title.
-  await page.setContent(titledRows(4, 16).replace('padding-top: 20px', 'padding-top: 2px'));
+  await page.setContent(titledRows(4, 16).replace('margin-top: 20px', 'margin-top: 2px'));
   await auditTitled(page);
 });
 
@@ -136,6 +136,11 @@ test('rows a few pixels in from their title are refused, one led by an icon is n
     rows(
       '<div style="display: flex"><i aria-hidden="true" style="width: 20px"></i><span>Lembar hitung</span></div>',
     ),
+  );
+  await auditTitled(page);
+  // A word in bold inside a sentence is no title.
+  await page.setContent(
+    '<body style="margin: 24px; font: 18px/24px Arial">Buka <b>Barang</b>, lalu Belanja.<p style="margin: 8px 0 0 16px">Tekan Retur baru</p></body>',
   );
   await auditTitled(page);
 });

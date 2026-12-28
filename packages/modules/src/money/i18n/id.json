@@ -522,7 +522,7 @@
     "micro": "Usaha mikro {percent}%",
     "regular": "Non-mikro {percent}%",
     "own": "Isi sendiri",
-    "percent": "Potongan per pembayaran",
+    "percent": "Biaya per pembayaran",
     "percentInvalid": "Isi angka persen, misalnya 0,7. Maksimal 10.",
     "freeUpTo": "Tanpa potongan sampai",
     "from": "Berlaku sejak",

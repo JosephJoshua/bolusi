@@ -70,7 +70,7 @@ export function Fact({
     return (
       <div data-testid={testId} className="col-span-full min-w-0">
         <dt className="flex items-center justify-between gap-2 text-small text-text-muted">
-          {label}
+          <span>{label}</span>
           {action === undefined || action === null ? null : (
             // Its height hangs over the lines around it, so the value stays right under its label.
             <span className="-my-1.5 text-button-end">{action}</span>

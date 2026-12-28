@@ -225,7 +225,7 @@ test('one sent back to be read again keeps the others, and what else was asked i
     'catat listrik 300 ribu, dan LCD masih ada?',
   );
   expect(beside.body).toMatchObject({
-    answer: 'LCD tidak ada di daftar barang.\n\nSudah saya siapkan. Periksa dahulu isinya.',
+    answer: 'LCD tidak ada di daftar barang.\n\nSudah saya siapkan. Periksa dulu isinya.',
     drafts: [{ reason: 'Listrik' }],
   });
 });

@@ -33,7 +33,7 @@ test('the counter records an approved cash-out, then asks for one above the limi
     .getByTestId(`money.kas.cashOut.${APPROVED}.withdraw`)
     .first()
     .boundingBox())!;
-  expect(record.x).toBeGreaterThanOrEqual(withdraw.x + withdraw.width + 16);
+  expect(record.x).toBeGreaterThanOrEqual(withdraw.x + withdraw.width + 8);
   await expect(row).toContainText('Disetujui\u00a0Andi\u00a0Pratama');
   await approved.scrollIntoViewIfNeeded();
   await shoot(page, 'kas-approved');

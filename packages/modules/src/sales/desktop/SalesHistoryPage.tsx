@@ -548,7 +548,10 @@ function SalePane({
             )}
           </h2>
           {sale === null ? null : (
-            <p className="tabular text-title font-semibold text-text" data-testid={`${pane}.lead`}>
+            <p
+              className="tabular text-display font-semibold text-text"
+              data-testid={`${pane}.lead`}
+            >
               {formatMoney(sale.total)}
               {cancel.cancelled !== null || receipt.bonLeft <= 0 ? null : (
                 <span
