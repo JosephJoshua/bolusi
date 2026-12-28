@@ -39,6 +39,8 @@ it('prints the sheet that failed again, and records a new one only after paper c
     .fn<Props['printer']['print']>()
     .mockResolvedValueOnce({ kind: 'problem', message: 'Kertas habis' })
     .mockResolvedValueOnce({ kind: 'cancelled' })
+    .mockResolvedValueOnce({ kind: 'done' })
+    .mockResolvedValueOnce({ kind: 'problem', message: 'Menunggu printer', waits: true })
     .mockResolvedValue({ kind: 'done' });
   const onDone = vi.fn();
   render(
@@ -83,4 +85,7 @@ it('prints the sheet that failed again, and records a new one only after paper c
   expect(onDone).toHaveBeenCalledTimes(1);
   await press(4);
   expect(run).toHaveBeenCalledTimes(2);
+  // The one waiting at the printer comes out by itself, so the next is a sheet of its own.
+  await press(5);
+  expect(run).toHaveBeenCalledTimes(3);
 });

@@ -44,7 +44,11 @@ function documentPrinter(
       return { kind: await outputDocument(runtime, printing, papers, build, how) };
     } catch (error) {
       if (!(error instanceof PrinterProblem)) throw error;
-      return { kind: 'problem', message: tn(PRINTER_PROBLEM_KEY[error.reason]) };
+      return {
+        kind: 'problem',
+        message: tn(PRINTER_PROBLEM_KEY[error.reason]),
+        waits: error.reason === 'waiting',
+      };
     }
   };
   return {

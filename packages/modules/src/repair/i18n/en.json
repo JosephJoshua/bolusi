@@ -889,7 +889,7 @@
     "title": "Print slip",
     "print": "Print",
     "again": "Print again",
-    "waiting": "The slip is waiting for the printer. Check its paper and power, and don’t print again.",
+    "waiting": "The print is waiting for the printer. Check its paper and power, and don’t print again.",
     "waitingNote": "The slip is waiting for the printer, don’t print again.",
     "share": "Send PDF",
     "slip": "Slip",

@@ -1048,6 +1048,18 @@ describe('setting up a newly registered PC', () => {
     expect(panel.textContent).not.toContain('Perlu internet');
     fireEvent.click(within(panel).getByRole('button', { name: 'Masuk lagi' }));
     expect(core.methods()).toEqual(expect.arrayContaining(['sync.requestManual', 'session.lock']));
+    // Their PIN brings them back to Belanja, though "Kunci layar" itself keeps no page.
+    const lock = { active: null, locked: true, lockReason: 'manual_lock' as const };
+    core.session({ ...lock, permissions: [] });
+    expect(screen.getByTestId('switcher')).toBeTruthy();
+    const asked = () => core.methods().filter((method) => method === 'purchasing.query').length;
+    const before = asked();
+    core.session({ ...signedIn(OWNER, buying), locked: false, lockReason: null });
+    expect(screen.getByTestId('query.pinRefused').closest('[style*="none"]')).toBeNull();
+    // Read again with the PIN the server has now taken.
+    await waitFor(() => expect(asked()).toBeGreaterThan(before));
+    core.session({ ...lock, permissions: [] });
+    expect(screen.queryByTestId('desktop.shell')).toBeNull();
     // Belanja asks the core which Gudangs the store may owe, so its bills can list them.
     expect(core.methods()).toContain('purchasing.gudangs');
   });

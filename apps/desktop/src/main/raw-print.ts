@@ -1,7 +1,8 @@
 // Sending bytes to a Windows printer as a RAW job, the way a dot-matrix printer takes ESC/P: the
 // spooler passes them to the port untouched, with no driver rendering in between. Node has no
 // spooler API and a native module would need a build per Electron, so a short PowerShell script
-// calls winspool.drv itself. Plain Node (no Electron) so it can be tested on a Windows machine alone.
+// calls winspool.drv itself. It also watches a page Chromium printed, whose job Windows holds just the
+// same until the printer takes it. Plain Node (no Electron) so it can be tested on a Windows machine alone.
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -23,6 +24,8 @@ const INVALID_PRINTER_NAME = 1801;
 const TIMEOUT_MS = 60_000;
 /** How long a queued job is watched for the printer to take it: a slip takes a second or two. */
 const WATCH_MS = 10_000;
+/** A page is drawn by the driver and warms up a laser first, so it may take longer. */
+const PAGE_WATCH_MS = 20_000;
 /** The script's exit code for a job still in the queue after that; no Win32 error has this number. */
 const STILL_WAITING = 250;
 /** What the script prints once Windows holds the whole job, before it watches it. */
@@ -64,6 +67,49 @@ public static class BolusiRawPrinter {
   static extern bool GetJob(IntPtr printer, int job, int level, IntPtr info, int size, out int needed);
   [DllImport("winspool.drv", EntryPoint = "SetJobW", CharSet = CharSet.Unicode, SetLastError = true)]
   static extern bool SetJob(IntPtr printer, int job, int level, IntPtr info, int command);
+
+  [StructLayout(LayoutKind.Sequential)]
+  struct JobInfo {
+    public int Id;
+    public IntPtr Printer, Machine, User, Document, DataType, StatusText;
+    public int Status, Priority, Position, TotalPages, PagesPrinted;
+    public int Year, Day, Minute, Millisecond; // a SYSTEMTIME, two WORDs in each
+  }
+  [DllImport("winspool.drv", EntryPoint = "EnumJobsW", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern bool EnumJobs(IntPtr printer, int first, int count, int level, IntPtr info, int size, out int needed, out int returned);
+
+  static int Find(IntPtr printer, string mark) {
+    int needed = 0;
+    int returned = 0;
+    EnumJobs(printer, 0, 1000, 1, IntPtr.Zero, 0, out needed, out returned);
+    if (needed == 0) return 0;
+    IntPtr jobs = Marshal.AllocHGlobal(needed);
+    try {
+      if (!EnumJobs(printer, 0, 1000, 1, jobs, needed, out needed, out returned)) return -1;
+      for (int i = 0; i < returned; i++) {
+        JobInfo job = (JobInfo)Marshal.PtrToStructure(new IntPtr(jobs.ToInt64() + (long)i * Marshal.SizeOf(typeof(JobInfo))), typeof(JobInfo));
+        string document = Marshal.PtrToStringUni(job.Document);
+        if (document != null && document.Contains(mark)) return job.Id;
+      }
+      return 0;
+    } finally {
+      Marshal.FreeHGlobal(jobs);
+    }
+  }
+
+  // A job no longer in the queue was handed over.
+  public static int WatchMarked(string name, string mark, int milliseconds) {
+    IntPtr printer;
+    if (!OpenPrinter(name, out printer, IntPtr.Zero)) return Marshal.GetLastWin32Error();
+    try {
+      // A job added between the two reads makes the first count too small: read again.
+      int id = -1;
+      for (int tries = 0; id == -1 && tries < 10; tries++) id = Find(printer, mark);
+      return id == 0 ? 0 : id == -1 ? ${String(STILL_WAITING)} : Watch(printer, id, milliseconds, true);
+    } finally {
+      ClosePrinter(printer);
+    }
+  }
 
   static bool Waiting(IntPtr printer, int job) {
     int needed = 0;
@@ -118,6 +164,9 @@ public static class BolusiRawPrinter {
   }
 }
 '@
+if ($env:BOLUSI_WATCH_MARK) {
+  exit ([BolusiRawPrinter]::WatchMarked($env:BOLUSI_RAW_PRINTER, $env:BOLUSI_WATCH_MARK, [int]$env:BOLUSI_RAW_WATCH_MS))
+}
 $bytes = [System.IO.File]::ReadAllBytes($env:BOLUSI_RAW_FILE)
 exit ([BolusiRawPrinter]::Send($env:BOLUSI_RAW_PRINTER, $env:BOLUSI_RAW_JOB, $bytes, [int]$env:BOLUSI_RAW_WATCH_MS, ($env:BOLUSI_RAW_KEEP -eq '1')))
 `;
@@ -216,4 +265,24 @@ export async function sendRaw(
     // A killed PowerShell may still hold the file on Windows; the temp folder is cleaned up later.
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
+}
+
+/**
+ * Whether the printer took a page Windows already holds, found in its queue by `mark`, a part of
+ * its document name. A page not known to be taken waits: pressing Cetak again would print it twice.
+ */
+export async function watchPage(
+  printer: string,
+  mark: string,
+  options: RawPrintOptions = {},
+): Promise<RawPrintResult> {
+  const { code } = await runScript(
+    {
+      BOLUSI_RAW_PRINTER: printer,
+      BOLUSI_WATCH_MARK: mark,
+      BOLUSI_RAW_WATCH_MS: String(options.watchMs ?? PAGE_WATCH_MS),
+    },
+    options,
+  );
+  return code === 0 ? { ok: true } : { ok: false, problem: 'waiting' };
 }
