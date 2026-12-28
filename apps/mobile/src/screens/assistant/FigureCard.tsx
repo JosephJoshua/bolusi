@@ -69,7 +69,11 @@ export function FigureCard({
   const second =
     aside === null ? null : (
       <>
-        {aside.warning ? <Icon name="warning" size={size.iconChip} color={color.warning} /> : null}
+        {aside.warning ? (
+          <View style={styles.asideIcon}>
+            <Icon name="warning" size={size.iconChip} color={color.warning} />
+          </View>
+        ) : null}
         <Text style={[styles.asideText, aside.warning && styles.asideWarning]}>{aside.text}</Text>
       </>
     );
@@ -221,6 +225,8 @@ const styles = StyleSheet.create({
   },
   opensText: { flex: 1 },
   aside: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xs },
+  // Level with the first line of the text.
+  asideIcon: { marginTop: (type.bodySm.lineHeight - size.iconChip) / 2 },
   asideText: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
   asideWarning: { color: color.warning, fontWeight: '600' },
   row: {

@@ -272,7 +272,9 @@ export function BerandaScreen({
         {/* Before the figures it is missing from. */}
         {shown?.behind.map((line) => (
           <View key={line} style={styles.behind}>
-            <Icon name="warning" size={size.iconChip} color={color.warning} />
+            <View style={styles.behindIcon}>
+              <Icon name="warning" size={size.iconChip} color={color.warning} />
+            </View>
             <Text style={styles.behindText} testID="beranda-behind">
               {line}
             </Text>
@@ -509,6 +511,7 @@ const styles = StyleSheet.create({
   stale: { opacity: 0.5 },
   updated: { ...type.caption, color: color.textMuted },
   behind: { flexDirection: 'row', gap: space.xs },
+  behindIcon: { marginTop: (type.bodySm.lineHeight - size.iconChip) / 2 },
   behindText: { ...type.bodySm, flex: 1, fontWeight: '600', color: color.warning },
   heading: { ...type.heading, color: color.text, marginTop: space.md },
   chartsEmpty: { ...type.bodySm, color: color.textMuted },
