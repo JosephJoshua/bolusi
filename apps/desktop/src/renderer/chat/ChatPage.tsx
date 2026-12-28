@@ -2244,15 +2244,10 @@ function Bubble({
       <div className={clsx('flex max-w-[78%] items-start gap-1', line.mine && 'flex-row-reverse')}>
         <div
           className={clsx(
-            'flex min-w-0 flex-col gap-1 rounded-lg',
+            'flex min-w-0 flex-col gap-1 rounded-md',
             marked && 'outline-2 -outline-offset-2 outline-primary',
             hasPhotos ? 'px-1.5 pt-1.5 pb-2' : 'px-3 py-2',
-            removed !== null
-              ? 'border-l-[3px] border-danger bg-danger-bg'
-              : line.mine
-                ? 'bg-info-bg'
-                : 'bg-surface-alt',
-            removed === null && entry.announcement !== null && 'border-l-[3px] border-primary',
+            removed !== null ? 'bg-danger-bg' : line.mine ? 'bg-info-bg' : 'bg-surface-alt',
           )}
         >
           {entry.author === null ? null : (
@@ -2513,7 +2508,7 @@ function Bubble({
           ref={reacting === 'all' ? bringIntoView : undefined}
           className={clsx(
             'mb-1 scroll-mb-2 gap-0.5 border border-border bg-surface p-1 shadow-md',
-            reacting === 'all' ? 'grid grid-cols-9 rounded-lg' : 'flex rounded-full',
+            reacting === 'all' ? 'grid grid-cols-9 rounded-md' : 'flex rounded-full',
           )}
           role="group"
           aria-label={t('auth.chat.reaction.pick')}

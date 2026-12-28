@@ -108,7 +108,7 @@ export function Reminders({
               </p>
               <p className="text-body text-text-muted">{t('auth.assistant.reminder.emptyHint')}</p>
             </div>
-            <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+            <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
               {REMINDER_EXAMPLES.map((example) => (
                 <li key={example.id}>
                   <button
@@ -198,7 +198,7 @@ export function SwitchedReminder({
   const reminder = reminders.one(id);
   return reminder === null ? null : (
     <div
-      className="flex flex-col gap-0.5 rounded-lg border border-border bg-surface px-4 py-3"
+      className="flex flex-col gap-0.5 rounded-md border border-border bg-surface px-4 py-3"
       data-testid={`${TEST_ID}.switched`}
     >
       <ReminderSwitch
@@ -268,7 +268,7 @@ export function ReminderNews({
   if (news.length === 0) return null;
   return (
     <Section title={t('auth.assistant.reminder.news')} testId={`${TEST_ID}.news`}>
-      <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+      <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
         {news.map((one) =>
           one.last === null ? null : (
             <li key={one.id}>

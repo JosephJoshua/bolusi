@@ -343,7 +343,7 @@ export function LessonDone({
   return (
     <Ending testId={`${TEST_ID}.done`} onPrimary>
       {/* On white, where no falling paper takes a letter away. */}
-      <div className="relative flex w-full animate-stamp flex-col gap-4 rounded-lg bg-surface p-5 text-text [@media(max-height:600px)]:gap-2 [@media(max-height:600px)]:p-3">
+      <div className="relative flex w-full animate-stamp flex-col gap-4 rounded-md bg-surface p-5 text-text [@media(max-height:600px)]:gap-2 [@media(max-height:600px)]:p-3">
         <div className="flex flex-col gap-1">
           <h1 className="text-display font-bold">{tn('repair.practice.praise')}</h1>
           <p className="whitespace-pre-line text-heading">

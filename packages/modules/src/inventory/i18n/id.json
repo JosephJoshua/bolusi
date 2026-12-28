@@ -1507,7 +1507,6 @@
     "fromUnknown": "Pesanan biasanya {arrives}",
     "arrives": "datang dalam sekitar {count} hari",
     "arrivesSet": "datang dalam {count} hari",
-    "orderAt": "Pesan saat sisa {count}",
     "pinArchived": "{name}, supplier pilihan barang ini, sudah diarsipkan",
     "field": "Pesan saat sisa",
     "hint": "Masuk Perlu dipesan jika stok dan kiriman kurang dari angka ini.",

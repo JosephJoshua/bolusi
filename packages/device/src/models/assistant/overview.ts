@@ -20,13 +20,15 @@ import type {
 
 import { aiMonthName } from '../ai-limits/model.js';
 
-import { assistantFigure, type AssistantFigure } from './figure.js';
+import { assistantFigure, periodName, type AssistantFigure } from './figure.js';
 
 /** One card as Beranda shows it. */
 export interface OverviewCardModel {
   readonly id: OverviewCardId;
   /** The figure with its chart; a day chart carries the period before in grey. */
   readonly figure: AssistantFigure;
+  /** The days it counts, where they are not the page's own (`OverviewModel.period`); else null. */
+  readonly days: string | null;
   /**
    * "Rp 1.200.000 lebih banyak dari Senin lalu", or for a running day behind it "Senin lalu
    * sehari penuh: Rp 1.200.000"; null when nothing is compared.
@@ -203,6 +205,8 @@ export function profitText(value: number): string {
 export interface OverviewModel {
   readonly from: string;
   readonly to: string;
+  /** The days the cards count, said once over them: "30 November 2026", "1–30 November 2026". */
+  readonly period: string;
   /** Every store some card covers, by name: what the store switch offers. */
   readonly stores: readonly { readonly id: string; readonly name: string }[];
   readonly cards: readonly OverviewCardModel[];
@@ -390,9 +394,11 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
   // Every store shown, this device's among them: its parts are priced once it is chosen.
   const home =
     (single === null && res.deviceStoreId !== null ? stores.get(res.deviceStoreId) : null) ?? null;
+  const shown = periodName(res.from, res.to);
   return {
     from: res.from,
     to: res.to,
+    period: shown,
     behind: (res.behind ?? []).map(({ name, at }) =>
       single === null
         ? t('auth.overview.noneFromSince', { store: name, time: formatDayTimeInText(at) })
@@ -416,6 +422,12 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
       return {
         id: card.id,
         figure: { ...figure, key: card.id },
+        // What stands now stands on the one day shown; over a week or a month it says its day.
+        days:
+          base.period === shown ||
+          (card.current.snapshot === true && res.from === res.to && card.current.to === res.to)
+            ? null
+            : base.period,
         comparison: comparisonLine(period, card.current, card.previous, card.id),
         aside: asideOf(card),
         opens: {

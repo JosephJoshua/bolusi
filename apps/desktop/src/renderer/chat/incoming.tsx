@@ -62,7 +62,7 @@ export function useIncomingFiles(
       >
         <p
           className={clsx(
-            'flex h-full flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed text-center text-title font-semibold text-text',
+            'flex h-full flex-col items-center justify-center gap-3 rounded-md border-2 border-dashed text-center text-title font-semibold text-text',
             bringing === 'open' ? 'border-primary' : 'border-border',
           )}
         >

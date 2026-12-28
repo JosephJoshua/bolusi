@@ -178,9 +178,6 @@ export function reorderLines(
     row.used > 0 ? ti('inventory.reorder.used', { count: row.used, days: REORDER_USE_DAYS }) : '',
     row.set === 0 && !row.needed ? '' : sourceFact(row),
     row.archivedPin === null ? '' : ti('inventory.reorder.pinArchived', { name: row.archivedPin }),
-    row.set === 0 || row.orderAt === 0
-      ? ''
-      : ti('inventory.reorder.orderAt', { count: row.orderAt }),
   ].filter((fact) => fact !== '');
   return { value, facts };
 }

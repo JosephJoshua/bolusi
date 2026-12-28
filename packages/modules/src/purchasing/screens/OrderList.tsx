@@ -640,7 +640,7 @@ const SupplierListRow = memo(function SupplierListRow({
 
 interface OrderListRowProps {
   readonly row: OrderRow;
-  /** On a supplier's own page: the record's number leads, as the supplier is the page. */
+  /** On a supplier's own page: what the record holds leads, as the supplier is the page. */
   readonly bySupplier?: boolean | undefined;
   /** Open beside the list on a wide screen. */
   readonly selected: boolean;
@@ -656,13 +656,13 @@ export const OrderListRow = memo(function OrderListRow({
   testID,
 }: OrderListRowProps): React.JSX.Element {
   const date = formatDay(row.orderedAt ?? row.createdAt, Date.now());
-  const meta = bySupplier ? date : `${row.orderNumber} · ${date}`;
+  const parts = tp('purchasing.list.parts', { count: row.lineCount });
   const received = receivedText(row);
   return (
     <RecordRow
-      title={bySupplier ? row.orderNumber : row.supplierName}
+      title={bySupplier ? parts : row.supplierName}
       chip={orderChip(row)}
-      details={tp('purchasing.list.parts', { count: row.lineCount })}
+      details={bySupplier ? null : parts}
       progress={
         received === null
           ? null
@@ -673,7 +673,7 @@ export const OrderListRow = memo(function OrderListRow({
               label: received,
             }
       }
-      meta={meta}
+      meta={`${row.orderNumber} · ${date}`}
       selected={selected}
       onPress={() => onOpen(row.id)}
       testID={testID}
@@ -708,14 +708,14 @@ export const BillListRow = memo(function BillListRow({
   const { amount, spoken, details, meta } = billRowLines(row, notaText(row), today);
   return (
     <RecordRow
-      title={bySupplier ? row.billNumber : row.supplierName}
+      title={bySupplier ? notaText(row) : row.supplierName}
       trailing={
         <Amount value={amount} tone={voided ? 'struck' : row.balance === 0 ? 'muted' : 'text'} />
       }
       spoken={spoken}
       chip={chip === null ? null : { label: tp(chip.key), icon: chip.icon, tone: chip.tone }}
       details={details}
-      meta={bySupplier ? notaText(row) : meta}
+      meta={bySupplier ? row.billNumber : meta}
       selected={selected}
       onPress={() => onOpen(row.id)}
       testID={testID}
@@ -775,13 +775,12 @@ export const ReturnListRow = memo(function ReturnListRow({
   testID,
 }: ReturnListRowProps): React.JSX.Element {
   const chip = returnChip(row);
-  const meta = wholeParts([bySupplier ? null : row.returnNumber, returnWhen(row)]);
   return (
     <RecordRow
-      title={bySupplier ? row.returnNumber : row.supplierName}
+      title={bySupplier ? returnProgress(row) : row.supplierName}
       chip={{ label: tp(chip.key), icon: chip.icon, tone: chip.tone }}
-      details={returnProgress(row)}
-      meta={meta}
+      details={bySupplier ? null : returnProgress(row)}
+      meta={wholeParts([row.returnNumber, returnWhen(row)])}
       selected={selected}
       onPress={() => onOpen(row.id)}
       testID={testID}

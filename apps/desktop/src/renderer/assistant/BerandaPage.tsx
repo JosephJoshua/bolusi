@@ -229,6 +229,11 @@ export function BerandaPage({
             ) : null}
             {overview.state.kind !== 'loading' && overview.state.at !== null ? (
               <div className="ml-auto flex flex-wrap justify-end gap-x-3 text-small text-text-muted">
+                {shown === null || shown.cards.length === 0 ? null : (
+                  <p className="font-semibold text-text" data-testid={`${TEST_ID}.days`}>
+                    {shown.period}
+                  </p>
+                )}
                 <p data-testid={`${TEST_ID}.updated`}>
                   {t('auth.overview.updated', { time: formatTime(overview.state.at) })}
                 </p>
@@ -276,6 +281,7 @@ export function BerandaPage({
                 <FigureCard
                   key={card.id}
                   figure={card.figure}
+                  days={card.days}
                   comparison={card.comparison}
                   aside={card.aside}
                   legend={card.legend}
@@ -466,7 +472,7 @@ function SummaryCard({
   const more = summary.looks.length - shown.length;
   return (
     <section
-      className="flex flex-col gap-2 rounded-md border border-l-4 border-border border-l-primary bg-surface p-4"
+      className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4"
       data-testid={`${TEST_ID}.summary`}
     >
       <div className="flex items-center gap-3">

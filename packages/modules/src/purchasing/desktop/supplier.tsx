@@ -297,9 +297,9 @@ function Standing({
             return (
               <RecordButton
                 key={bill.id}
-                title={bill.billNumber}
+                title={notaText(bill)}
                 chip={chip === null ? null : { label: tp(chip.key), ...chip }}
-                lines={[lines.details, notaText(bill)]}
+                lines={[lines.details, bill.billNumber]}
                 amount={formatMoney(lines.amount)}
                 onClick={() => onOpen({ kind: 'bill', id: bill.id })}
                 testId={`${testId}.bill.${bill.id}`}
@@ -318,13 +318,10 @@ function Standing({
           {row.orders.map((order) => (
             <RecordButton
               key={order.id}
-              title={order.orderNumber}
+              title={tp('purchasing.list.parts', { count: order.lineCount })}
               chip={orderChip(order)}
               lines={[
-                wholeParts([
-                  tp('purchasing.list.parts', { count: order.lineCount }),
-                  formatDay(order.orderedAt ?? order.createdAt),
-                ]),
+                wholeParts([order.orderNumber, formatDay(order.orderedAt ?? order.createdAt)]),
               ]}
               onClick={() => onOpen({ kind: 'order', id: order.id })}
               testId={`${testId}.order.${order.id}`}
@@ -342,9 +339,9 @@ function Standing({
           {row.returns.map((ret) => (
             <RecordButton
               key={ret.id}
-              title={ret.returnNumber}
+              title={returnProgress(ret)}
               chip={{ label: tp(returnChip(ret).key), ...returnChip(ret) }}
-              lines={[wholeParts([returnProgress(ret), returnWhen(ret)])]}
+              lines={[wholeParts([ret.returnNumber, returnWhen(ret)])]}
               onClick={() => onOpen({ kind: 'return', id: ret.id })}
               testId={`${testId}.return.${ret.id}`}
             />

@@ -257,8 +257,8 @@ function checkColumns(ticked: ReadonlySet<string>): Column[] {
               aria-hidden
               className={
                 on
-                  ? 'flex size-5 items-center justify-center rounded-[4px] border border-primary bg-primary text-on-primary'
-                  : 'flex size-5 items-center justify-center rounded-[4px] border border-text-muted/60'
+                  ? 'flex size-5 items-center justify-center rounded-xs border border-primary bg-primary text-on-primary'
+                  : 'flex size-5 items-center justify-center rounded-xs border border-text-muted/60'
               }
             >
               {on ? <Check size={14} strokeWidth={3} /> : null}

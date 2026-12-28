@@ -1379,7 +1379,7 @@ export function ConditionFields({
       />
       {/* A suggestion from the store's own past servisan; a press picks that repair below. */}
       {hints === null ? null : (
-        <div className="rounded-lg bg-surface-alt p-4" data-testid="repair.desk.intake.hints">
+        <div className="rounded-md bg-surface-alt p-4" data-testid="repair.desk.intake.hints">
           <p className="text-small font-semibold text-text">{hints.basis}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {hints.lines.map((line) => (

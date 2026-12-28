@@ -364,12 +364,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     paddingHorizontal: space.sm,
   },
-  rowCheck: {
-    backgroundColor: color.warningBg,
-    paddingLeft: space.sm - 3,
-    borderLeftWidth: 3,
-    borderLeftColor: color.warning,
-  },
+  rowCheck: { backgroundColor: color.warningBg },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   number: { ...type.bodySm, ...numeric, color: color.textMuted, width: 32 },
   name: { flex: 1, gap: 2 },

@@ -346,7 +346,7 @@ function NeedsYou({
   return (
     <section
       data-testid="quote-needs-you"
-      className="flex animate-rise-in flex-col gap-4 rounded-lg border-2 border-warning bg-surface p-4"
+      className="flex animate-rise-in flex-col gap-4 rounded-md border-2 border-warning bg-surface p-4"
     >
       <div className="flex flex-col gap-1">
         <h2 className="text-title font-semibold text-text">
@@ -882,7 +882,7 @@ function CartView({
             {tsales('sales.orderPage.cartEmpty')}
           </p>
         ) : (
-          <section className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
+          <section className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4">
             <ul className="flex flex-col divide-y divide-border">
               {cart.lines.map((line) => (
                 <li key={line.item.id} className="flex flex-col gap-2 py-3 first:pt-0">
@@ -1026,7 +1026,7 @@ function DeliveryTile({
       aria-checked={selected}
       onClick={onSelect}
       className={clsx(
-        'relative flex min-h-28 flex-col items-center justify-center gap-2 rounded-lg border-2 p-3 text-center',
+        'relative flex min-h-28 flex-col items-center justify-center gap-2 rounded-md border-2 p-3 text-center',
         'transition-[transform,border-color,background-color] duration-150 ease-out active:scale-95',
         selected
           ? 'border-primary bg-info-bg text-text'

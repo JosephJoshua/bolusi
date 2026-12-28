@@ -864,7 +864,7 @@ function NotaLines({
             {missing.map((line) => (
               <View
                 key={line.itemId}
-                style={[styles.line, line.check ? styles.rowCheck : null]}
+                style={styles.line}
                 testID={`${testID}.missing.${line.itemId}`}
               >
                 <Text style={styles.name}>{line.name}</Text>
@@ -1038,15 +1038,7 @@ function NotaLine({
     </>
   );
   return (
-    <View
-      style={[
-        styles.row,
-        row.check ? styles.rowCheck : null,
-        selected && beside ? styles.rowOn : null,
-        selected && beside && !row.check ? styles.rowOnPlain : null,
-      ]}
-      testID={testID}
-    >
+    <View style={[styles.row, selected && beside ? styles.rowOn : null]} testID={testID}>
       {row.check ? (
         // A marked line stays open; beside the page, a press shows it there.
         beside ? (
@@ -1377,15 +1369,12 @@ const styles = StyleSheet.create({
   status: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   statusText: { ...type.body, color: color.text, flexShrink: 1 },
   row: { paddingVertical: space.md, gap: space.sm },
-  rowCheck: {
-    borderLeftWidth: 3,
-    borderLeftColor: color.warning,
-    paddingLeft: space.md,
-    marginLeft: -space.md - 3,
-  },
   // The line shown on the page: tinted, its controls kept off the tint's edges.
-  rowOn: { backgroundColor: color.surfaceAlt, paddingRight: space.md },
-  rowOnPlain: { paddingLeft: space.md, marginLeft: -space.md },
+  rowOn: {
+    backgroundColor: color.surfaceAlt,
+    paddingHorizontal: space.md,
+    marginLeft: -space.md,
+  },
   rowHead: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   rowHeadPress: { minHeight: 48 },
   rowText: { flex: 1, gap: 2 },

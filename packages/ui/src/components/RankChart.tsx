@@ -87,6 +87,6 @@ const styles = StyleSheet.create({
     height: chart.bar,
     minWidth: chart.bar,
     borderRadius: radius.full,
-    backgroundColor: color.primary,
+    backgroundColor: chart.barFill,
   },
 });

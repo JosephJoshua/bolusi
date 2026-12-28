@@ -25,6 +25,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 /** One figure: what it counts, over which days and stores, its total, and its breakdown. */
 export function FigureCard({
   figure,
+  days = figure.meta,
   footer,
   comparison = null,
   aside = null,
@@ -33,6 +34,8 @@ export function FigureCard({
   onOpen,
 }: {
   readonly figure: AssistantFigure;
+  /** Beranda: the days it counts, null where the page already says them once. */
+  readonly days?: string | null;
   /** Beranda: the figure against the period before, in words. */
   readonly comparison?: string | null;
   /** Beranda: a second figure beside the first; a warning when it needs action. */
@@ -90,7 +93,7 @@ export function FigureCard({
         )}
       </CoachedView>
       {/* The days it counts, right under the total they date: its own line, the full width. */}
-      <Text style={styles.figureMeta}>{figure.meta}</Text>
+      {days === null ? null : <Text style={styles.figureMeta}>{days}</Text>}
       {comparison === null ? null : (
         <Text style={styles.comparison} testID={`assistant-comparison-${figure.key}`}>
           {comparison}
