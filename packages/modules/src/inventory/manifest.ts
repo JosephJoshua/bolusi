@@ -138,6 +138,7 @@ import type { StockSinkTargets, StockSourceTargets } from './stock-source.js';
 import {
   inventoryOpnameCountsTable,
   inventoryOpnameRecountsTable,
+  inventoryOpnameSheetPhotosTable,
   inventoryOpnameSheetsTable,
   inventoryOpnamesTable,
 } from './opname/applier.js';
@@ -364,6 +365,7 @@ export function inventoryModuleManifest(
         [INVENTORY_TABLE.opnameRecounts]: inventoryOpnameRecountsTable,
         [INVENTORY_TABLE.opnameSheets]: inventoryOpnameSheetsTable,
         [INVENTORY_TABLE.opnameCounts]: inventoryOpnameCountsTable,
+        [INVENTORY_TABLE.opnameSheetPhotos]: inventoryOpnameSheetPhotosTable,
         [INVENTORY_TABLE.minimums]: inventoryMinimumsTable,
         [INVENTORY_TABLE.arrivalDays]: inventoryArrivalDaysTable,
         [INVENTORY_TABLE.orderEvery]: inventoryOrderEveryTable,

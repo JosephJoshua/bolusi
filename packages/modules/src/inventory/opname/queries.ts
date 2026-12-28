@@ -6,6 +6,7 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 
 import type { QueryContext, QueryPage } from '@bolusi/core';
+import type { MediaRefMime, ThumbnailRef } from '@bolusi/schemas';
 
 import { deviceCode } from '../../shared/device-code.js';
 import { userNames } from '../../shared/user-names.js';
@@ -542,6 +543,15 @@ export interface OpnameReview {
    * a reader who may not see costs, as `lossValue`.
    */
   readonly unpricedLoss: boolean | null;
+  /** The filled paper sheets its counts were read from, in the order they were taken. */
+  readonly sheetPhotos: readonly OpnameSheetPhoto[];
+}
+
+export interface OpnameSheetPhoto {
+  readonly mediaId: string;
+  readonly ref: ThumbnailRef;
+  readonly takenAt: number;
+  readonly takenByName: string | null;
 }
 
 export const opnameReviewInput = z
@@ -580,10 +590,18 @@ export async function opnameReviewHandler(
   const averages = seesCost
     ? await averageCosts(qctx.db, { tenantId: qctx.tenantId, storeId: head.storeId }, movements)
     : new Map<string, number | null>();
-  const names = await userNames(
-    qctx.db,
-    lines.map((line) => line.count?.userId ?? null),
-  );
+  const photos = await qctx.db
+    .selectFrom('inventoryOpnameSheetPhotos')
+    .select(['mediaId', 'mediaSha256', 'mediaMime', 'capturedAt', 'addedBy'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('opnameId', '=', head.id)
+    .orderBy('capturedAt')
+    .orderBy('mediaId')
+    .execute();
+  const names = await userNames(qctx.db, [
+    ...lines.map((line) => line.count?.userId ?? null),
+    ...photos.map((photo) => photo.addedBy),
+  ]);
   const reviewLines = lines
     .filter(reviewed)
     .map((line) =>
@@ -616,6 +634,17 @@ export async function opnameReviewHandler(
         lossValue: seesCost ? lossValue(adjustments, averages) : null,
         gainValue: seesCost ? gain : null,
         unpricedLoss: seesCost ? unpricedLoss(adjustments, averages) : null,
+        sheetPhotos: photos.map((photo) => ({
+          mediaId: photo.mediaId,
+          ref: {
+            kind: 'signed' as const,
+            mediaId: photo.mediaId,
+            sha256: photo.mediaSha256,
+            mime: photo.mediaMime as MediaRefMime,
+          },
+          takenAt: Number(photo.capturedAt),
+          takenByName: names.get(photo.addedBy) ?? null,
+        })),
       },
     ],
     nextCursor: null,

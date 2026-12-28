@@ -17,6 +17,7 @@
     "opnameStarted": "Stok opname dimulai",
     "opnameSheetPrinted": "Lembar hitung dicetak",
     "opnameCounted": "Stok dihitung",
+    "opnameSheetPhotographed": "Foto lembar hitung disimpan",
     "opnameSubmitted": "Penghitungan selesai",
     "opnameRecountAsked": "Hitung ulang diminta",
     "opnameApproved": "Stok opname disetujui",
@@ -878,7 +879,13 @@
       "sheetRecount": "{count} barang perlu dihitung ulang",
       "sheetDone": "Lihat jumlah yang dihitung.",
       "review": "Periksa selisih",
-      "reviewHint": "Bandingkan hasil hitung dengan stok sistem."
+      "reviewHint": "Bandingkan hasil hitung dengan stok sistem.",
+      "sheetPhotos": "Foto lembar hitung",
+      "seeSheetPhotos": "Lihat foto lembar hitung",
+      "sheetPhotosCount": "{count} foto",
+      "sheetPhotoPrevious": "Halaman sebelumnya",
+      "sheetPhotoNext": "Halaman berikutnya",
+      "sheetPhotoBy": "Difoto oleh {name}, {date}"
     },
     "sheet": {
       "search": "Cari barang",

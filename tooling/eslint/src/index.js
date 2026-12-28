@@ -47,6 +47,7 @@ export default tseslint.config(
       'bolusi/boundaries': 'error',
       'bolusi/permission-module-prefix': 'error',
       'bolusi/react-only-in-tsx': 'error',
+      'bolusi/scroll-in-effect': 'error',
       'bolusi/desktop-processes': 'error',
       'bolusi/no-excuse-comments': 'error',
       'bolusi/runtime-emission-allowlist': [

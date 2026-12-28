@@ -369,6 +369,20 @@ export interface InventoryOpnameCountsTable {
   at: number;
 }
 
+/** A photo of a filled count sheet that counts were read from: what the paper said. */
+export interface InventoryOpnameSheetPhotosTable {
+  mediaId: string;
+  tenantId: string;
+  storeId: string;
+  opnameId: string;
+  sheetId: string;
+  mediaSha256: string;
+  mediaMime: string;
+  capturedAt: number;
+  addedBy: string;
+  addedAt: number;
+}
+
 /**
  * The owner's "Pesan saat sisa" for one part in one store (reorder.ts): below it the part is
  * ordered; 0 means it is not ordered again. Parts without a row use the worked-out number.
@@ -493,6 +507,7 @@ export interface InventoryDatabase {
   inventoryOpnameRecounts: InventoryOpnameRecountsTable;
   inventoryOpnameSheets: InventoryOpnameSheetsTable;
   inventoryOpnameCounts: InventoryOpnameCountsTable;
+  inventoryOpnameSheetPhotos: InventoryOpnameSheetPhotosTable;
   inventoryMinimums: InventoryMinimumsTable;
   inventoryArrivalDays: InventoryArrivalDaysTable;
   inventoryOrderEvery: InventoryOrderEveryTable;

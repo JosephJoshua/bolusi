@@ -4,6 +4,7 @@
  * parts fill the order together. The rules live in `useNotaOrderFill`.
  */
 import { t } from '@bolusi/i18n';
+import type { ThumbnailRef } from '@bolusi/schemas';
 import {
   color,
   Icon,
@@ -20,7 +21,9 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { useSettledValue } from '../../screen-kit/index.js';
+import { useSettledValue, type ThumbnailLoader } from '../../screen-kit/index.js';
+import { PaperStrip } from '../../screen-kit/screens/paper-strip.js';
+import { NotaViewer } from './nota-viewer.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { tp } from '../i18n.js';
 import {
@@ -32,34 +35,41 @@ import {
   notaOrderSkippedNote,
   notaOrderStatus,
   useNotaOrderFill,
+  type NotaOrderDraft,
   type NotaOrderResult,
 } from '../nota-order-fill.js';
 import { useNotaPartSearch } from '../nota-sources.js';
+import { usePurchasingRuntime } from '../runtime.js';
 import type { NotaOrderItem, NotaOrderLine } from '../nota-order.js';
 import { useRemovePage } from './remove-page.js';
 import { RepeatNotice, useRepeatAsk } from './repeat-page.js';
 
+const NO_PHOTO: ThumbnailLoader = () => Promise.resolve({ kind: 'unavailable' });
+
 export function NotaOrderStep({
   chrome,
-  supplierId,
+  order,
   onDone,
   onCancel,
   testID = 'purchasing.notaOrder',
 }: {
   readonly chrome: ScreenChrome;
-  /** The order's supplier, when it already has one. */
-  readonly supplierId: string | null;
+  /** The order being written, with the pages it has already. */
+  readonly order: NotaOrderDraft;
   /** The checked lines and the pages, for the order being written. */
   readonly onDone: (nota: NotaOrderResult) => void;
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const fill = useNotaOrderFill(supplierId);
+  const fill = useNotaOrderFill(order);
+  const runtime = usePurchasingRuntime();
+  const load = runtime.loadPhoto ?? NO_PHOTO;
+  const [viewing, setViewing] = useState<number | null>(null);
   const [picking, setPicking] = useState<NotaOrderLine | null>(null);
   const removal = useRemovePage(fill.remove, testID);
   const filling = useRepeatAsk(fill.repeat, 'order', () => onDone(fill.result()), testID);
   // The step is for a photo: the camera opens at once, and the screen waits behind it.
-  const opened = useRef(false);
+  const opened = useRef((order.notaPhotos?.length ?? 0) > 0);
   const { take } = fill;
   useEffect(() => {
     if (opened.current) return;
@@ -71,6 +81,8 @@ export function NotaOrderStep({
       <PickPartForLine
         chrome={chrome}
         line={picking}
+        page={fill.pages[picking.page]?.ref ?? null}
+        load={load}
         onPick={(item) => {
           fill.choose(picking.key, item);
           setPicking(null);
@@ -81,23 +93,35 @@ export function NotaOrderStep({
     );
   }
   const status = notaOrderStatus(fill);
-  const none = fill.pages.length === 0;
+  const { none } = fill;
+  const said = notaOrderSkippedNote(fill);
   return (
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.notaOrder.title')}
-      dirty={fill.pages.length > 0}
+      dirty={fill.changed}
       onBack={onCancel}
       // Until a page is taken, taking it is the step.
       primaryLabel={none ? tp('purchasing.notaOrder.take') : notaOrderApplyLabel(fill)}
       onPrimary={none ? fill.take : filling.go}
-      primaryDisabled={none ? !fill.canTake : fill.ready === 0 || fill.busy}
+      primaryDisabled={none ? !fill.canTake : (fill.ready === 0 && !fill.byHand) || fill.busy}
       // Lines that stay out, said over the button so none is dropped unseen.
-      question={none ? undefined : (notaOrderSkippedNote(fill) ?? undefined)}
+      {...(none || said === null ? {} : fill.byHand ? { question: said } : { asks: said })}
       busy={fill.runner.busy}
       errorCode={fill.runner.errorCode}
       onClearError={fill.runner.clearError}
-      overlay={filling.sheet ?? removal.sheet}
+      overlay={
+        viewing === null ? (
+          (filling.sheet ?? removal.sheet)
+        ) : (
+          <NotaViewer
+            pages={fill.pages}
+            index={viewing}
+            onClose={() => setViewing(null)}
+            testID={`${testID}.viewer`}
+          />
+        )
+      }
       testID={testID}
     >
       {none ? (
@@ -113,7 +137,7 @@ export function NotaOrderStep({
                 style={styles.page}
                 testID={`${testID}.page.${String(i + 1)}`}
               >
-                {page.stage === 'reading' ? (
+                {page.stage === 'reading' && page.unsent !== true ? (
                   <ActivityIndicator size="small" color={color.primary} />
                 ) : (
                   <Icon name="photos" size={18} color={color.textMuted} />
@@ -177,6 +201,9 @@ export function NotaOrderStep({
               <NotaLineRow
                 key={line.key}
                 line={line}
+                page={fill.pages[line.page]?.ref ?? null}
+                load={load}
+                onOpenPage={() => setViewing(line.page)}
                 onChange={() => setPicking(line)}
                 testID={`${testID}.line.${line.key}`}
               />
@@ -191,10 +218,17 @@ export function NotaOrderStep({
 /** One nota line: the part it is ordered as, the nota's own words, how many, and a way to change it. */
 function NotaLineRow({
   line,
+  page,
+  load,
+  onOpenPage,
   onChange,
   testID,
 }: {
   readonly line: NotaOrderLine;
+  /** The photo it was read from. */
+  readonly page: ThumbnailRef | null;
+  readonly load: ThumbnailLoader;
+  readonly onOpenPage: () => void;
   readonly onChange: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -230,6 +264,16 @@ function NotaLineRow({
           testID={`${testID}.change`}
         />
       </View>
+      {why === null || page === null || line.top === null ? null : (
+        <PaperStrip
+          load={load}
+          page={page}
+          top={line.top}
+          onPress={onOpenPage}
+          label={tp('purchasing.receive.nota.onPage', { number: line.page + 1 })}
+          testID={`${testID}.strip`}
+        />
+      )}
     </View>
   );
 }
@@ -238,12 +282,16 @@ function NotaLineRow({
 function PickPartForLine({
   chrome,
   line,
+  page,
+  load,
   onPick,
   onBack,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly line: NotaOrderLine;
+  readonly page: ThumbnailRef | null;
+  readonly load: ThumbnailLoader;
   readonly onPick: (item: NotaOrderItem | null) => void;
   readonly onBack: () => void;
   readonly testID: string;
@@ -280,6 +328,11 @@ function PickPartForLine({
       <Text style={styles.details}>
         {tp('purchasing.receive.nota.lineOnNota', { text: line.text })}
       </Text>
+      {page === null || line.top === null ? null : (
+        <View style={styles.search}>
+          <PaperStrip load={load} page={page} top={line.top} testID={`${testID}.strip`} />
+        </View>
+      )}
       <View style={styles.search}>
         <SearchField
           placeholder={tp('purchasing.form.addPart')}

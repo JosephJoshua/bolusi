@@ -1274,6 +1274,14 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Keluar', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.receive')).toHaveCount(0);
+    // Its bill comes with the number and date printed on the page, and says so.
+    await page.getByTestId('purchasing.desk.order.bills.new').click();
+    await expect(page.getByTestId('purchasing.desk.billForm')).toContainText(
+      'Dari foto nota. Cek lagi.',
+    );
+    await check(`nota-order-bill-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('purchasing.desk.billForm')).toHaveCount(0);
     await page
       .getByTestId('purchasing.desk.table')
       .getByRole('row')
@@ -2393,6 +2401,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('inventory.desk.opname.work.review.filter.all').click();
     await expect(page.getByTestId('inventory.desk.opname.work.review.table')).toBeVisible();
     await check(`opname-review-${size}`);
+    // The filled sheet it was typed in from waits behind "Lainnya".
+    await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 15_000 });
+    await page.getByTestId('inventory.desk.opname.work.more').click();
+    await page.getByRole('menuitem', { name: 'Lihat foto lembar hitung' }).click();
+    await expect(page.getByTestId('photoViewer')).toContainText('Difoto');
+    await check(`opname-sheet-photo-${size}`);
+    await page.keyboard.press('Escape');
     // Cancelling it waits behind "Lainnya", away from the next step, and asks first.
     await page.getByTestId('inventory.desk.opname.work.more').click();
     await expect(page.getByRole('menuitem', { name: 'Batalkan opname' })).toBeVisible();

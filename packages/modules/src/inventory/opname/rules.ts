@@ -11,7 +11,7 @@
 // - Stock moves only through the approver's adjustments, each matching the part's count exactly.
 // - A part's usable stock and its Rusak pieces are counted, and adjusted, each on its own.
 import type { OpRule } from '@bolusi/core';
-import type { SignedOperation } from '@bolusi/schemas';
+import type { MediaRef, SignedOperation } from '@bolusi/schemas';
 
 import { requireDeviceNumber } from '../../shared/device-number.js';
 import {
@@ -164,6 +164,42 @@ export const opnameSheetPrintedRule: Rule = async (op, { db }) => {
   if (!takesCountAt(head, op.timestamp)) throw refuse('opnameNotCounting');
 };
 
+/** When a sheet of this opname was printed. */
+async function sheetPrintedAt(
+  db: Db,
+  op: SignedOperation,
+  head: OpnameHead,
+  sheetId: string,
+): Promise<number> {
+  const sheet = await db
+    .selectFrom('inventoryOpnameSheets')
+    .select(['printedAt'])
+    .where('tenantId', '=', op.tenantId)
+    .where('id', '=', sheetId)
+    .where('opnameId', '=', head.id)
+    .executeTakeFirst();
+  if (sheet === undefined) throw refuse('sheetNotFound', { code: 'ENTITY_NOT_FOUND' });
+  return Number(sheet.printedAt);
+}
+
+/** A sheet's photo goes with its counts: of a sheet of this opname, while counts are taken. */
+export const opnameSheetPhotographedRule: Rule = async (op, { db }) => {
+  const { opnameId, photo } = payloadOf<{ opnameId: string; photo: MediaRef }>(op);
+  const head = await requireOpname(db, op, opnameId);
+  if (!takesCountAt(head, op.timestamp)) throw refuse('opnameNotCounting');
+  await sheetPrintedAt(db, op, head, op.entityId);
+  // Saved again as it was, by whoever took it: a photo here is never another's, nor another picture.
+  const kept = await db
+    .selectFrom('inventoryOpnameSheetPhotos')
+    .select(['addedBy', 'mediaSha256'])
+    .where('mediaId', '=', photo.mediaId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (kept !== undefined && (kept.addedBy !== op.userId || kept.mediaSha256 !== photo.sha256)) {
+    throw alreadyRecorded('photo');
+  }
+};
+
 export const opnameCountedRule: Rule = async (op, { db }) => {
   await requireFresh(db, 'inventoryOpnameCounts', op);
   const payload = payloadOf<{
@@ -178,15 +214,7 @@ export const opnameCountedRule: Rule = async (op, { db }) => {
   // The moment a count is compared with is fixed: the sheet's printing, or the count itself.
   let countedAt: number | null = null;
   if (payload.sheetId !== null) {
-    const sheet = await db
-      .selectFrom('inventoryOpnameSheets')
-      .select(['printedAt'])
-      .where('tenantId', '=', op.tenantId)
-      .where('id', '=', payload.sheetId)
-      .where('opnameId', '=', head.id)
-      .executeTakeFirst();
-    if (sheet === undefined) throw refuse('sheetNotFound', { code: 'ENTITY_NOT_FOUND' });
-    countedAt = Number(sheet.printedAt);
+    countedAt = await sheetPrintedAt(db, op, head, payload.sheetId);
   }
   if (payload.countedAt !== countedAt) {
     throw refuse('countedAtWrong', {

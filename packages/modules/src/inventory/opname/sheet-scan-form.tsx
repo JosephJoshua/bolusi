@@ -4,7 +4,7 @@
 // unclearly, or one that cannot be put on a part, is not saved: it is left for the person to type
 // from the paper or to count again. Nothing is saved until the person saves.
 import { PLATFORM_PERMISSION } from '@bolusi/core';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import {
   poorPhoto,
@@ -17,7 +17,7 @@ import {
 import { ti } from '../i18n.js';
 import type { CategoryRow } from '../queries.js';
 import { useInventoryRuntime } from '../runtime.js';
-import { MAX_COUNTS_PER_SAVE } from './commands.js';
+import { MAX_COUNTS_PER_SAVE, MAX_SHEET_PHOTOS } from './commands.js';
 import type { OpnameRow, OpnameSheetLine, OpnameSheetPrintRow } from './queries.js';
 import {
   matchSheetScan,
@@ -26,7 +26,7 @@ import {
   type SheetScanEdit,
   type SheetScanRow,
 } from './sheet-scan.js';
-import type { ReadCountSheetRes } from '@bolusi/schemas';
+import type { MediaRef, ReadCountSheetRes } from '@bolusi/schemas';
 import { linesPrinted, parseCount } from './view.js';
 
 /** One row read, as the review draws it. */
@@ -125,6 +125,7 @@ export function useSheetScanForm(
     runtime.readCountSheet,
     (result) => result.reading.lines.length === 0,
   );
+  const photos = useRef(new Map<string, MediaRef>());
   const [edits, setEdits] = useState<
     ReadonlyMap<string, SheetScanEdit & { readonly leftOut?: boolean }>
   >(new Map());
@@ -192,6 +193,7 @@ export function useSheetScanForm(
     if (camera === undefined) return;
     void capture(() => camera({ title: ti('inventory.opname.scan.camera') })).then((captured) => {
       if (captured === undefined || captured === null) return;
+      photos.current.set(captured.mediaRef.mediaId, captured.mediaRef);
       paper.add(captured.mediaRef.mediaId, { kind: 'signed', ...captured.mediaRef });
     });
   };
@@ -233,6 +235,11 @@ export function useSheetScanForm(
 
   const save = (): void => {
     if (counts.length === 0) return;
+    // The pages rows were read from; one of another sheet, or that says nothing, is not kept.
+    const kept = paper.pages
+      .filter((_, at) => scan.rows.some((row) => row.page === at))
+      .flatMap((page) => photos.current.get(page.mediaId) ?? [])
+      .slice(0, MAX_SHEET_PHOTOS);
     void runner
       .run(async () => {
         for (let at = 0; at < counts.length; at += MAX_COUNTS_PER_SAVE) {
@@ -240,6 +247,7 @@ export function useSheetScanForm(
             opnameId: opname.id,
             sheetId: sheet.sheetId,
             counts: counts.slice(at, at + MAX_COUNTS_PER_SAVE),
+            photos: at === 0 ? kept : [],
           });
         }
         return true;

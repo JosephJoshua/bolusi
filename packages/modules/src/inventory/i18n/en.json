@@ -17,6 +17,7 @@
     "opnameStarted": "Stock opname started",
     "opnameSheetPrinted": "Count sheet printed",
     "opnameCounted": "Stock counted",
+    "opnameSheetPhotographed": "Count sheet photo kept",
     "opnameSubmitted": "Counting finished",
     "opnameRecountAsked": "Recount asked",
     "opnameApproved": "Stock opname approved",
@@ -878,7 +879,13 @@
       "sheetRecount": "{count} items to count again",
       "sheetDone": "See what was counted.",
       "review": "Review differences",
-      "reviewHint": "Compare the counts with stock on record."
+      "reviewHint": "Compare the counts with stock on record.",
+      "sheetPhotos": "Count sheet photos",
+      "seeSheetPhotos": "See count sheet photos",
+      "sheetPhotosCount": "{count} photos",
+      "sheetPhotoPrevious": "Previous page",
+      "sheetPhotoNext": "Next page",
+      "sheetPhotoBy": "Taken by {name}, {date}"
     },
     "sheet": {
       "search": "Search items",

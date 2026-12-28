@@ -546,7 +546,15 @@ export function foldCost(
           const cost = receiptCost(movement);
           value += cost;
           moved.set(movement.id, cost);
-          average = roundedAverage(value, onHand + movement.qty);
+          // Pieces that left at a rounded average can leave the worth a few rupiah off what is held,
+          // but the average always lies between the one before and this price.
+          average = Math.min(
+            Math.max(
+              roundedAverage(value, onHand + movement.qty),
+              Math.min(average, movement.unitCost),
+            ),
+            Math.max(average, movement.unitCost),
+          );
         }
         break;
       }

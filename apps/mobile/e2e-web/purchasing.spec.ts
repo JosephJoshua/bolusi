@@ -669,6 +669,14 @@ test('a nota for goods bought on the spot fills a new order and goes straight on
   await expect(page.getByText('1 baris nota tidak ikut dipesan.')).toBeVisible();
   await shoot(page, '10-nota-order-lines');
 
+  // Each marked line shows its own strip of the page; pressed, the page opens whole.
+  const strips = page.locator('[data-testid^="purchasing.notaOrder.line."][data-testid$=".strip"]');
+  await expect(strips).toHaveCount(2);
+  await strips.first().click();
+  await expect(page.getByTestId('purchasing.notaOrder.viewer').first()).toBeVisible();
+  await shoot(page, '10-nota-order-page');
+  await page.getByRole('button', { name: 'Tutup' }).last().click();
+
   // The line with no part: the parts list searched from the nota's own words.
   await page
     .locator('[data-testid^="purchasing.notaOrder.line."][data-testid$=".change"]')
@@ -702,4 +710,45 @@ test('a nota for goods bought on the spot fills a new order and goes straight on
   // Only the smudged line is left to look at: the one matched by hand is already its part.
   await expect(filter).toContainText('Perlu dicek (1)');
   await shoot(page, '13-nota-order-receive');
+  await filter.getByText('Perlu dicek (1)').click();
+  await page.getByText('Bacaan sudah benar', { exact: true }).first().click();
+  await page.getByTestId('purchasing.receive.primary').last().click();
+
+  // Its prices are far from the last ones: asked once.
+  await expect(page.getByTestId('purchasing.receive.asks').last()).toBeVisible();
+  await page.getByTestId('purchasing.receive.primary').last().click();
+  // Its bill comes with the number and date printed on the page, and says so.
+  await page.getByText('Catat tagihan', { exact: true }).last().click();
+  await expect(page.getByText('Dari foto nota. Cek lagi.').last()).toBeVisible();
+  await shoot(page, '13b-nota-order-bill');
+  // The nota itself is a tap away, over the bill being typed.
+  await tap(page, 'purchasing.billForm.seeNota');
+  await expect(page.getByTestId('purchasing.billForm.nota').first()).toBeVisible();
+  await shoot(page, '13c-nota-order-bill-photo');
+});
+
+test('a nota photographed without a connection stays with the order typed by hand', async ({
+  page,
+  context,
+}) => {
+  await openBuying(page);
+  await tap(page, 'purchasing.orders.new');
+  await context.setOffline(true);
+  await tap(page, 'purchasing.form.fromNota');
+  await expect(page.getByText('Pilih barang sendiri', { exact: true }).last()).toBeVisible({
+    // Asked a few times first: a photo is usually on its way.
+    timeout: 20_000,
+  });
+  await shoot(page, '16-nota-order-offline');
+  await page.getByText('Pilih barang sendiri', { exact: true }).last().click();
+  await expect(page.getByTestId('purchasing.form.notaKept').first()).toContainText(
+    'Foto nota: 1 halaman',
+  );
+  await context.setOffline(false);
+  // Connected again, the same page is read from the order being written.
+  await tap(page, 'purchasing.form.fromNota');
+  await expect(
+    page.locator('[data-testid^="purchasing.notaOrder.line."][data-testid$=".name"]'),
+  ).toHaveCount(4);
+  await expect(page.getByTestId('purchasing.notaOrder.page.2')).toHaveCount(0);
 });

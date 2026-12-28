@@ -8,6 +8,7 @@ import {
   CheckCheck,
   ClipboardCheck,
   Ellipsis,
+  FileImage,
   FileText,
   Keyboard,
   Printer,
@@ -41,12 +42,19 @@ import {
   SubmitOpnameDialog,
 } from './opname-dialogs.js';
 import { OpnameReview } from './OpnameReview.js';
+import { SheetPhotos } from './SheetPhotos.js';
 import { SheetScanDialog } from './SheetScanDialog.js';
 import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
 
 type Tab = 'count' | 'review';
 type Task =
-  'submit' | 'approve' | 'reject' | 'print' | 'scan' | { readonly recount: readonly string[] };
+  | 'photos'
+  | 'submit'
+  | 'approve'
+  | 'reject'
+  | 'print'
+  | 'scan'
+  | { readonly recount: readonly string[] };
 
 export interface OpnameWorkProps {
   readonly opname: OpnameRow;
@@ -94,6 +102,7 @@ export function OpnameWork({
   const loaded = query.status === 'ready' ? query.data : null;
   const opname = loaded?.sheet?.opname ?? initial;
   const review = loaded?.review ?? null;
+  const sheetPhotos = review?.sheetPhotos ?? [];
   const open = opname.stage === 'counting' || opname.stage === 'submitted';
   const chip = opnameStageChip(runtime, opname, loaded?.approval);
   const refused = opname.stage === 'submitted' ? refusedApprovalText(loaded?.approval) : null;
@@ -281,6 +290,14 @@ export function OpnameWork({
               data-testid={`${testId}.approve`}
             />
           ) : null}
+          {!open && sheetPhotos.length > 0 ? (
+            <Button
+              label={ti('inventory.opname.detail.seeSheetPhotos')}
+              icon={FileImage}
+              onClick={() => setTask('photos')}
+              data-testid={`${testId}.sheetPhotos`}
+            />
+          ) : null}
           {open && runs ? (
             // Cancelling waits behind "Lainnya", away from the next step, and is confirmed.
             <Menu
@@ -293,8 +310,19 @@ export function OpnameWork({
                 />
               }
               items={[
+                ...(sheetPhotos.length === 0
+                  ? []
+                  : [
+                      {
+                        key: 'photos',
+                        label: ti('inventory.opname.detail.seeSheetPhotos'),
+                        icon: FileImage,
+                        onSelect: () => setTask('photos'),
+                      },
+                    ]),
                 {
                   key: 'reject',
+                  separated: sheetPhotos.length > 0,
                   label: ti('inventory.opname.reject.action'),
                   icon: Ban,
                   tone: 'danger',
@@ -360,7 +388,9 @@ export function OpnameWork({
         />
       )}
 
-      {task === 'submit' ? (
+      {task === 'photos' ? (
+        <SheetPhotos photos={sheetPhotos} onClose={() => setTask(null)} />
+      ) : task === 'submit' ? (
         <SubmitOpnameDialog
           opname={opname}
           onClose={() => setTask(null)}

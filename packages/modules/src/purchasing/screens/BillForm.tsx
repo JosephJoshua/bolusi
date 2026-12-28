@@ -61,6 +61,7 @@ import {
   type BilledDay,
 } from '../bills/bill-form.js';
 import { usePurchasingQuery } from '../runtime.js';
+import { NotaViewer } from './nota-viewer.js';
 
 export interface BillFormProps {
   readonly chrome: ScreenChrome;
@@ -105,6 +106,8 @@ export function BillForm({
     onRegisterDiscardGuard,
     testID,
   });
+  const [viewing, setViewing] = useState(false);
+  const dayTyped = { number: draft.fromPhoto?.number === true, day: false };
   const [reloadNonce, setReloadNonce] = useState(0);
   const suppliers = usePurchasingQuery(
     async (rt) => (await rt.query('listSuppliers', {})).rows,
@@ -128,7 +131,18 @@ export function BillForm({
       title={tp(billId === undefined ? 'purchasing.bill.newTitle' : 'purchasing.bill.editTitle')}
       dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
-      overlay={discard.overlay}
+      overlay={
+        viewing ? (
+          <NotaViewer
+            pages={draft.notaPhotos ?? []}
+            index={0}
+            onClose={() => setViewing(false)}
+            testID={`${testID}.nota`}
+          />
+        ) : (
+          discard.overlay
+        )
+      }
       primaryLabel={tp('purchasing.bill.save')}
       onPrimary={save}
       primaryDisabled={gap !== null}
@@ -190,12 +204,32 @@ export function BillForm({
         <TextInput
           label={tp('purchasing.bill.supplierRef')}
           value={draft.supplierRef}
-          onChangeText={(supplierRef) => onChange({ ...draft, supplierRef })}
+          onChangeText={(supplierRef) =>
+            onChange({
+              ...draft,
+              supplierRef,
+              fromPhoto: { number: false, day: draft.fromPhoto?.day === true },
+            })
+          }
           maxLength={MAX_SUPPLIER_REF}
           autoCapitalize="characters"
           errorMessage={notaTaken?.text}
           testID={`${testID}.supplierRef`}
         />
+        {draft.fromPhoto?.number === true ? (
+          <Text style={styles.caption} testID={`${testID}.fromNota`}>
+            {tp('purchasing.bill.fromNota')}
+          </Text>
+        ) : null}
+        {(draft.notaPhotos ?? []).length === 0 ? null : (
+          <TextButton
+            label={tp('purchasing.bill.seeNota')}
+            icon="photos"
+            onPress={() => setViewing(true)}
+            edge="start"
+            testID={`${testID}.seeNota`}
+          />
+        )}
         {seeTaken === undefined ? null : (
           <TextButton
             label={tp('purchasing.bill.see')}
@@ -219,7 +253,7 @@ export function BillForm({
             ),
           }))}
           value={draft.billedDay}
-          onChange={(billedDay) => onChange({ ...draft, billedDay })}
+          onChange={(billedDay) => onChange({ ...draft, billedDay, fromPhoto: dayTyped })}
           testID={`${testID}.day`}
         />
         {draft.billedDay === 'other' ? (
@@ -227,12 +261,17 @@ export function BillForm({
             <DayField
               label={tp('purchasing.bill.dateField')}
               value={draft.billedOther}
-              onChange={(billedOther) => onChange({ ...draft, billedOther })}
+              onChange={(billedOther) => onChange({ ...draft, billedOther, fromPhoto: dayTyped })}
               now={at}
               max={at}
               testID={`${testID}.date`}
             />
           </View>
+        ) : null}
+        {draft.fromPhoto?.day === true ? (
+          <Text style={styles.caption} testID={`${testID}.dayFromNota`}>
+            {tp('purchasing.bill.fromNota')}
+          </Text>
         ) : null}
       </Section>
 

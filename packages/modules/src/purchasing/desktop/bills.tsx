@@ -15,7 +15,7 @@ import {
   type ColumnDef,
   RecordNumber,
 } from '@bolusi/ui-web';
-import { Ban, Check, TriangleAlert, X } from 'lucide-react';
+import { Ban, Check, FileImage, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { useDoneNote } from '../../screen-kit/index.js';
@@ -64,6 +64,7 @@ import { billStanding } from '../payments/pay-form.js';
 
 import { RecordPane } from '../../screen-kit/desktop/record-view.js';
 import { billPage, voidBillLines, type BillMove } from '../bills/bill-page.js';
+import { NotaPhotos } from './NotaPhotos.js';
 import { PayDialog, VoidPaymentDialog } from './payments.js';
 
 // ── the Tagihan list ───────────────────────────────────────────────────────────────────────────
@@ -315,6 +316,8 @@ export function BillDialog({
 }: BillDialogProps): React.JSX.Element {
   const [from] = useState(() => start ?? billDraftOfBill(bill));
   const [draft, setDraft] = useState<BillDraft>(from);
+  const [viewing, setViewing] = useState(false);
+  const dayTyped = { number: draft.fromPhoto?.number === true, day: false };
   const [reloadNonce, setReloadNonce] = useState(0);
   const testId = 'purchasing.desk.billForm';
   const suppliers = usePurchasingQuery(
@@ -355,6 +358,9 @@ export function BillDialog({
       size="lg"
       testId={testId}
     >
+      {viewing ? (
+        <NotaPhotos pages={draft.notaPhotos ?? []} start={0} onClose={() => setViewing(false)} />
+      ) : null}
       {billedBefore === null ? null : (
         <div data-testid={`${testId}.billedBefore`}>
           <Banner
@@ -407,11 +413,31 @@ export function BillDialog({
           <TextField
             label={tp('purchasing.bill.supplierRef')}
             value={draft.supplierRef}
-            onChange={(event) => setDraft({ ...draft, supplierRef: event.target.value })}
+            onChange={(event) =>
+              setDraft({
+                ...draft,
+                supplierRef: event.target.value,
+                fromPhoto: { number: false, day: draft.fromPhoto?.day === true },
+              })
+            }
             error={notaTaken?.text}
+            hint={draft.fromPhoto?.number === true ? tp('purchasing.bill.fromNota') : undefined}
             maxLength={MAX_SUPPLIER_REF}
             data-testid={`${testId}.supplierRef`}
           />
+          {(draft.notaPhotos ?? []).length === 0 ? null : (
+            <Button
+              label={tp('purchasing.bill.seeNota')}
+              icon={FileImage}
+              variant="text"
+              size="sm"
+              className="-ml-2 self-start"
+              onClick={() => setViewing(true)}
+              // A number read off the photo is checked first, not typed over by the first key.
+              {...(from.fromPhoto?.number === true ? { 'data-dialog-focus': '' } : {})}
+              data-testid={`${testId}.seeNota`}
+            />
+          )}
           {seeBill(notaTaken?.billId, 'notaTaken.open')}
         </div>
         <div role="group" aria-label={tp('purchasing.bill.billedOn')}>
@@ -422,7 +448,7 @@ export function BillDialog({
             label={tp('purchasing.bill.billedOn')}
             options={DAYS.map((day) => ({ value: day, label: tp(DAY_KEY[day]) }))}
             value={draft.billedDay}
-            onChange={(day) => setDraft({ ...draft, billedDay: day })}
+            onChange={(day) => setDraft({ ...draft, billedDay: day, fromPhoto: dayTyped })}
             testId={`${testId}.day`}
           />
           {draft.billedDay === 'other' ? (
@@ -430,12 +456,17 @@ export function BillDialog({
               <DayField
                 label={tp('purchasing.bill.dateField')}
                 value={draft.billedOther}
-                onChange={(billedOther) => setDraft({ ...draft, billedOther })}
+                onChange={(billedOther) => setDraft({ ...draft, billedOther, fromPhoto: dayTyped })}
                 now={at}
                 max={at}
                 testId={`${testId}.date`}
               />
             </div>
+          ) : null}
+          {draft.fromPhoto?.day === true ? (
+            <p className="mt-1 text-small text-text-muted" data-testid={`${testId}.dayFromNota`}>
+              {tp('purchasing.bill.fromNota')}
+            </p>
           ) : null}
         </div>
       </div>
