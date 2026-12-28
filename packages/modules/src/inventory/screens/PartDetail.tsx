@@ -21,6 +21,7 @@ import {
   FactGrid,
   Icon,
   InlineAction,
+  NameLine,
   numeric,
   size,
   space,
@@ -401,27 +402,28 @@ export function PartDetail({
                   ) : null}
                   {sendRusakAction(row)}
                   {reorder === null ? null : (
-                    // The change beside what it changes; the facts under them have the whole width.
-                    <View testID={`${testID}.reorder`}>
-                      <InlineAction
-                        action={
+                    // The change stands beside the state while both fit on one line, else beside the facts.
+                    <View style={styles.reorder} testID={`${testID}.reorder`}>
+                      <NameLine
+                        name={reorderLines(reorder, row.pack).value}
+                        end={
                           canManage && !row.archived ? (
                             <TextButton
                               label={ti('inventory.reorder.edit')}
                               onPress={() => setEditingReorder(true)}
                               disabled={runner.busy}
+                              edge="end"
                               testID={`${testID}.reorder.edit`}
                             />
                           ) : null
                         }
                       >
-                        <Text style={styles.minimum}>{reorderLines(reorder, row.pack).value}</Text>
-                      </InlineAction>
-                      {reorderLines(reorder, row.pack).facts.map((fact) => (
-                        <Text key={fact} style={styles.minimumSource}>
-                          {fact}
-                        </Text>
-                      ))}
+                        {reorderLines(reorder, row.pack).facts.map((fact) => (
+                          <Text key={fact} style={styles.minimumSource}>
+                            {fact}
+                          </Text>
+                        ))}
+                      </NameLine>
                     </View>
                   )}
                   {below || low || row.archived ? (
@@ -618,6 +620,7 @@ const styles = StyleSheet.create({
     ...numeric,
     marginTop: space.sm,
   },
+  reorder: { marginTop: space.sm },
   minimumSource: { ...type.caption, color: color.textMuted },
   consigned: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.sm },
   consignedText: { marginTop: 0, flexShrink: 1 },
