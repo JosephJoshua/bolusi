@@ -4,10 +4,12 @@
  * step here is done in both stores, by the same person: they refuse for the same reason, or both
  * let it through and the servisan and the drawer end the same.
  */
+import { agreedRisks } from '../src/repair/agreed-risks.js';
 import { DEFAULT_STORE_WEEK, storeDayBounds, storeDayOf } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import type { DemoRepairRole } from '../src/repair/demo.js';
+import { collectedBy, otherPhone } from '../src/repair/flows.js';
 import { repairModule } from '../src/repair/index.js';
 import type { StoreHoursRecord } from '../src/repair/store-hours.js';
 import {
@@ -92,6 +94,9 @@ async function read(w: World) {
       (role) => w.userOf(role as DemoRepairRole) === ticket.technicianId,
     ),
     types: ticket.repairTypes.length,
+    kw: ticket.repairTypes.filter(
+      (type: { grade: { item: string } | null }) => type.grade?.item === 'kw',
+    ).length,
     claims: ticket.claims.length,
     out: ticket.outAt === null ? 0 : 1,
     trips: ticket.outsideJobs.length,
@@ -104,6 +109,13 @@ async function read(w: World) {
     with: String(ticket.outTo ?? '').length,
     withPhone: Number(ticket.outPhone ?? 0),
     waiting: ticket.waiting ? 1 : 0,
+    promised: ticket.estimatedReadyAt === null ? 0 : 1,
+    notes: ticket.events.filter((e: { kind: string }) => e.kind === 'repair.note_added').length,
+    calls: ticket.events.filter((e: { kind: string }) => e.kind === 'repair.customer_called')
+      .length,
+    other: Number(otherPhone(ticket) ?? 0),
+    agreed: agreedRisks(ticket)?.risks.length ?? -1,
+    taker: String(collectedBy(ticket) ?? '').length,
     customer: ticket.customerId === w.customerId ? 1 : 0,
     named: String(ticket.customerName).length,
     phone: Number(ticket.customerPhone),
@@ -175,11 +187,58 @@ const propose = does('proposeQuoteChange', 'technician', () => ({
   amount: 50_000,
   ...REASON,
 }));
+/** Prices offered to pick from. */
+async function choices(w: World, role: DemoRepairRole = 'counter') {
+  return w.repair(role).run('offerPriceChoices', {
+    ticketId: w.ticketId,
+    choices: [
+      {
+        description: 'Ganti layar (Original)',
+        amount: 850_000,
+        repairType: { item: 'screen', grade: 'original' },
+      },
+      {
+        description: 'Ganti layar (KW)',
+        amount: 450_000,
+        repairType: { item: 'screen', grade: 'kw' },
+      },
+    ],
+  });
+}
+/** The world with another servisan in its place, taken in at Rp 0 to be checked first. */
+async function toCheck(w: World): Promise<World> {
+  const { ticketId, customerId } = await open(w, {
+    device: OTHER_PHONE,
+    quoteLines: [{ ...LABOUR, amount: 0 }],
+  });
+  return Object.assign(w, { ticketId, customerId });
+}
+/** The waiting price of that name, for a pick or a no. */
+async function offeredLine(w: World, description: string): Promise<Fields> {
+  const [ticket] = (await w.repair('owner').query('getTicket', { ticketId: w.ticketId })).rows;
+  const line = ticket.quoteLines.find(
+    (one: { description: string }) => one.description === description,
+  );
+  return { ticketId: w.ticketId, lineId: line.id };
+}
 const types = does('setRepairTypes', 'counter', () => ({
   repairTypes: ['battery'],
   grades: { battery: 'original' },
 }));
 const waits = does('setCustomerWaiting', 'counter', () => ({ waiting: true }));
+const moveReady = does('changeReadyBy', 'counter', () => ({ estimatedReadyAt: null }));
+const note = does('addNote', 'technician', () => ({ note: 'Baut hilang' }));
+const call = does('logCall', 'technician', () => ({
+  phone: '081244556677',
+  answered: false,
+}));
+const broke = does('setShopDamage', 'technician', () => ({
+  damage: { what: 'Kabel layar putus', cost: null },
+}));
+const agree = does('agreeRisks', 'counter', () => ({
+  agreed: { risks: ['dead', 'screen'], other: '', dataErase: false },
+}));
+const other = does('correctTicketDetails', 'counter', () => ({ otherPhone: '+62 812 3333 4444' }));
 const downPayment = does('recordDownPayment', 'counter', () => ({ amount: 100_000 }));
 const correctDownPayment = does('correctDownPayment', 'owner', () => ({
   amount: 60_000,
@@ -573,6 +632,46 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   ),
   'the price changed after it was cancelled': async (w) => (await cancel(w), change(w)),
   'the price changed after it went home': async (w) => (await collected(w), change(w)),
+  'prices offered to pick from': async (w) => (await toCheck(w), choices(w)),
+  'prices offered by a technician': async (w) => (await toCheck(w), choices(w, 'technician')),
+  'prices offered on a priced servisan': (w) => choices(w),
+  'prices offered twice': async (w) => (await toCheck(w), await choices(w), choices(w)),
+  'one of the prices offered picked': async (w) => {
+    await toCheck(w);
+    await choices(w);
+    return w.repair('counter').run('applyProposal', {
+      ...(await offeredLine(w, 'Ganti layar (KW)')),
+      customerAgreed: true,
+    });
+  },
+  'a second price picked': async (w) => {
+    await toCheck(w);
+    await choices(w);
+    const other = await offeredLine(w, 'Ganti layar (Original)');
+    const picked = await offeredLine(w, 'Ganti layar (KW)');
+    await w.repair('counter').run('applyProposal', { ...picked, customerAgreed: true });
+    return w.repair('counter').run('applyProposal', { ...other, customerAgreed: true });
+  },
+  'a price while one is still to be picked': async (w) => (
+    await toCheck(w),
+    await choices(w),
+    change(w)
+  ),
+  'the repairs changed while a price is still to be picked': async (w) => (
+    await toCheck(w),
+    await choices(w),
+    types(w)
+  ),
+  'a price proposed while one is still to be picked': async (w) => (
+    await toCheck(w),
+    await choices(w),
+    propose(w)
+  ),
+  'every price offered declined': async (w) => {
+    await toCheck(w);
+    await choices(w);
+    return w.repair('counter').run('declineProposal', await offeredLine(w, 'Ganti layar (KW)'));
+  },
   'a price proposed': (w) => propose(w),
   'a price proposed by the counter': (w) => propose(w, {}, 'counter'),
   'a discount proposed': (w) => propose(w, { kind: 'discount', amount: -10_000 }),
@@ -852,6 +951,11 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   ),
   'let go before it waited long enough': async (w) => (await repaired(w), release(w)),
   'let go before it was finished': (w) => release(w),
+  'given to the shop by its customer': async (w) => (
+    await repaired(w),
+    release(w, { signature: photo(w) })
+  ),
+  'given to the shop before it was finished': (w) => release(w, { signature: photo(w) }),
   lost: (w) => lose(w),
   'lost, said by the counter': (w) => lose(w, {}, 'counter'),
   'lost after it went home': async (w) => (await collected(w), lose(w)),
@@ -934,6 +1038,51 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'moved to a customer who is not there': (w) => correct(w, { customer: { customerId: NOBODY } }),
 
   // ── around it ──
+  'the promised day unknown': async (w) => (
+    await moveReady(w, { estimatedReadyAt: 1_900_000_000_000 }),
+    await moveReady(w)
+  ),
+  'the promised day moved twice to the same': (w) =>
+    twice(() => moveReady(w, { estimatedReadyAt: 1_900_000_000_000 })),
+  'the promised day moved by a technician': (w) =>
+    moveReady(w, { estimatedReadyAt: 1_900_000_000_000 }, 'technician'),
+  'the promised day of a finished one': async (w) => (
+    await repaired(w),
+    await moveReady(w, { estimatedReadyAt: 1_900_000_000_000 })
+  ),
+  'a note': (w) => note(w),
+  'a note by the counter': (w) => note(w, {}, 'counter'),
+  'a note on one already home': async (w) => (await collected(w), await note(w)),
+  'a call nobody answered': (w) => call(w),
+  'a call about one already home': async (w) => (await collected(w), await call(w)),
+  'something the shop broke': (w) => broke(w),
+  'something the shop broke, by an accountant': (w) => broke(w, {}, 'accountant'),
+  'the same thing broken twice': (w) => twice(() => broke(w)),
+  'its cost filled in': async (w) => (
+    await broke(w),
+    await broke(w, { damage: { what: 'Kabel layar putus', cost: 150_000 } }, 'counter')
+  ),
+  'what the shop broke taken away': async (w) => (await broke(w), await broke(w, { damage: null })),
+  'something the shop broke on one already home': async (w) => (await collected(w), await broke(w)),
+  'risks agreed': (w) => agree(w),
+  'risks agreed with a technician': (w) => agree(w, {}, 'technician'),
+  'the same risks agreed again': (w) => twice(() => agree(w)),
+  'risks taken away': async (w) => (
+    await agree(w),
+    await agree(w, { agreed: { risks: [], other: '', dataErase: null } })
+  ),
+  'risks agreed on a finished one': async (w) => (await repaired(w), await agree(w)),
+  'taken in with risks agreed': (w) =>
+    open(w, {
+      device: OTHER_PHONE,
+      agreedRisks: { risks: ['water'], other: 'Baut aus', dataErase: true },
+    }),
+  'another number': (w) => other(w),
+  'the same other number again': (w) => twice(() => other(w)),
+  'handed over to someone else': async (w) => (
+    await repaired(w),
+    await give(w, { collectedBy: 'Maria' })
+  ),
   'the customer waits': (w) => waits(w),
   'the customer waits twice': (w) => twice(() => waits(w)),
   'the customer waits for one already finished': async (w) => (await repaired(w), waits(w)),
@@ -1054,6 +1203,18 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     w.repair('owner').run('joinCustomers', { customerId: w.customerId, into: NOBODY }),
   'a customer never joined separated': (w) =>
     w.repair('owner').run('separateCustomer', { customerId: w.customerId }),
+
+  'a customer noted by a technician': (w) =>
+    w.repair('technician').run('noteCustomer', { customerId: w.customerId, note: 'Suka menawar' }),
+  'a customer noted': (w) =>
+    w.repair('counter').run('noteCustomer', { customerId: w.customerId, note: 'Suka menawar' }),
+  'a customer noted the same twice': async (w) => {
+    const input = { customerId: w.customerId, note: 'Suka menawar' };
+    await w.repair('counter').run('noteCustomer', input);
+    return w.repair('counter').run('noteCustomer', input);
+  },
+  'nobody noted': (w) =>
+    w.repair('counter').run('noteCustomer', { customerId: NOBODY, note: 'Suka menawar' }),
 
   // ── the price list ──
   'a price saved': async (w) => (await priced(w), pricesNow(w)),

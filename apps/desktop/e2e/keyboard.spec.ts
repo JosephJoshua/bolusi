@@ -85,6 +85,12 @@ test('a returning customer is picked only on purpose, never by typing on past th
   await expect(page.getByTestId('repair.desk.intake.model')).toBeFocused();
   await page.keyboard.type('Galaxy A55');
   await expect(page.getByTestId('repair.desk.intake.phone')).toHaveValue('081234567890');
+  // The second number is past the customers found, for whoever needs it.
+  await page.getByTestId('repair.desk.intake.phone').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId(/^repair\.desk\.intake\.match\./).first()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('repair.desk.intake.addOther')).toBeFocused();
   // ↓ from the phone reaches them; Enter picks, and the cursor goes on to the phone's type.
   await page.getByTestId('repair.desk.intake.phone').focus();
   await page.keyboard.press('ArrowDown');

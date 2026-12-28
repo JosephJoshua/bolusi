@@ -79,6 +79,18 @@ for (const [width, height] of [
     await search.fill('yohanis');
     await listed.nth(1).click();
     const pane = 'sales.desk.customers.pane';
+    // What staff note about them stands first, once there is something.
+    const note = page.getByTestId(`${pane}.note`);
+    await note.scrollIntoViewIfNeeded();
+    await check(`note-none-${size}`);
+    await page.getByTestId(`${pane}.note.change`).click();
+    await page
+      .getByTestId('repair.desk.customerNote.note')
+      .fill('Minta ditelepon setelah jam 5 sore.');
+    await check(`note-${size}`);
+    await page.getByTestId('repair.desk.customerNote.submit').click();
+    await expect(note).toContainText('Minta ditelepon');
+    await check(`noted-${size}`);
     const join = page.getByTestId(`${pane}.join`);
     await join.scrollIntoViewIfNeeded();
     await check(`pane-bottom-${size}`);

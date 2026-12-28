@@ -130,7 +130,8 @@
     "categoryHasOptions": "Items in this category keep stock per option, so its stock field can’t be removed or changed.",
     "damageDecided": "The sending store’s owner already decided who pays.",
     "damageByOwner": "The sending store’s owner decided this, so it can’t be voided here.",
-    "rusakToGudang": "Broken items can only go to a Gudang."
+    "rusakToGudang": "Broken items can only go to a Gudang.",
+    "partNotForPhone": "This part is not listed for this phone. Pick one that fits."
   },
   "list": {
     "moreViews": "More lists",
@@ -296,7 +297,8 @@
     "consignmentOut": "Taken back by {source}",
     "returnUndone": "Return result {return} undone",
     "transferOutRusak": "Broken items sent on {transfer}",
-    "transferInRusak": "Broken items received from {transfer}"
+    "transferInRusak": "Broken items received from {transfer}",
+    "fromPhone": "Taken from phone {phone}"
   },
   "stepper": {
     "decrease": "Fewer",
@@ -1564,5 +1566,16 @@
     "transfer": "Transfer {number}",
     "opname": "Stock opname {number}",
     "items": "{name} + {count} more"
+  },
+  "fromPhone": {
+    "title": "Parts from this phone",
+    "take": "Take",
+    "takeTitle": "Take a part from the phone",
+    "takeAction": "Add to stock",
+    "hint": "Pick a part that still works. If there is a used item, pick that one so it does not mix with the new ones.",
+    "none": "Nothing taken yet.",
+    "done": "Part added to stock.",
+    "noneFit": "Items has no part for {model} yet. Add it in Items first, with the phones it fits.",
+    "allTaken": "Every part for this phone was already taken."
   }
 }

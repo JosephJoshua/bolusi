@@ -950,6 +950,36 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
   await dialog.getByTestId('repair.desk.price.change.listed.screen|original').click();
   await expect(input('repair.desk.price.change.description')).toHaveValue('Ganti layar (Original)');
   await shoot(page, { path: 'e2e/artifacts/price-change-listed.png' });
+  // Or two or three prices, one of which the customer picks.
+  await input('repair.desk.price.change.description').fill('');
+  await input('repair.desk.price.change.amount').fill('');
+  await dialog.getByTestId('repair.desk.price.change.offer').click();
+  await expect(input('repair.desk.offerPrices.original.amount')).toHaveValue('450.000');
+  await page.waitForTimeout(400);
+  await shoot(page, { path: 'e2e/artifacts/choices-offer.png' });
+  await input('repair.desk.offerPrices.oem.amount').fill('');
+  await input('repair.desk.offerPrices.kw.amount').fill('250000');
+  await page.getByTestId('repair.desk.offerPrices.submit').click();
+  await expect(page.getByTestId('repair.desk.ticket.price')).toContainText(
+    'Menunggu pilihan pelanggan',
+  );
+  await shoot(page, { path: 'e2e/artifacts/choices-waiting.png' });
+  // No other price joins them before the pick.
+  await expect(page.getByRole('button', { name: 'Ubah harga' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Catat pilihan pelanggan' }).first().click();
+  const pick = page.getByTestId('repair.desk.pickPrice');
+  // Refusing them all is asked once more.
+  await page.getByTestId('repair.desk.pickPrice.none').click();
+  await expect(pick).toContainText('Tolak semua harga?');
+  await page.waitForTimeout(400);
+  await shoot(page, { path: 'e2e/artifacts/choices-refuse.png' });
+  await page.getByTestId('repair.desk.pickPrice.keep').click();
+  await pick.getByText('Ganti layar (KW)').click();
+  await shoot(page, { path: 'e2e/artifacts/choices-pick.png' });
+  await page.getByTestId('repair.desk.pickPrice.agree').click();
+  await expect(page.getByTestId('repair.desk.ticket.total')).toHaveText('Rp\u00A0250.000');
+  await expect(page.getByText('Harga servisan: Rp\u00A0250.000.')).toBeVisible();
+  await shoot(page, { path: 'e2e/artifacts/choices-picked.png' });
 });
 
 test('a price is added to the total, more DP is taken, and a lower DP names the wrong payment', async () => {

@@ -1,5 +1,5 @@
 /**
- * Settlement EDC on a phone: the counter settles a card machine at closing, photographs its slip and
+ * Tutup EDC on a phone: the counter settles a card machine at closing, photographs its slip and
  * types the total it prints. Saved, it says only whether Bolusi has the same; by how much they
  * differ is the owner's to see, so the slip is read as it is.
  */

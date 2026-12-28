@@ -71,7 +71,7 @@ export const MONEY_OP = {
    */
   drawerOpened: 'money.drawer_opened',
   /**
-   * A card machine settled at closing ("Settlement EDC"): the total its slip prints, with the slip's
+   * A card machine settled at closing ("Tutup EDC"): the total its slip prints, with the slip's
    * photo. No money moves; it covers the machine's card payments since its settlement before.
    */
   cardSettled: 'money.card_settled',
@@ -533,7 +533,7 @@ export const CASH_MOVE_KINDS_V1 = [
  * The moves that take cash out of the drawers and out of the business: for the owner, or a store
  * cost. Above the drawer's limit over a store day, a store owner records or approves them (rules.ts
  * `requireCashOutAllowed`). A bank deposit ("Setor ke bank") is not one: its cash stays the
- * store's and waits in Cocokkan mutasi until the owner finds it on the statement (owner decision
+ * store's and waits in Cek catatan bank until the owner finds it on the statement (owner decision
  * 2026-12-09), so it is neither limited nor counted with these.
  */
 export const CASH_OUT_KINDS = ['withdrawal', 'expense'] as const satisfies readonly CashMoveKind[];
@@ -600,7 +600,7 @@ export const HANDOVER_REFUND_REASON = 'handover_refund';
 /**
  * The entries that settle a deposit found missing, in the bank or by the owner it was handed to,
  * naming it as their related entry: a kasbon for whoever deposited it, or the loss written off.
- * While one stands (not voided), the deposit is settled and leaves Cocokkan mutasi or Perlu dicek;
+ * While one stands (not voided), the deposit is settled and leaves Cek catatan bank or Perlu dicek;
  * a kasbon cancelled later opens it again.
  */
 export const DEPOSIT_SETTLING_KINDS = ['kasbon_granted', 'deposit_loss_recorded'] as const;
@@ -639,6 +639,10 @@ export const NO_MONEY_ACCOUNTS: readonly string[] = [
   SYSTEM_ACCOUNT.customerDeposits,
   SYSTEM_ACCOUNT.exchangedSale,
 ];
+
+/** What a cash count does to its drawer (drawer-shift.ts). */
+export const COUNT_SHIFTS = ['open', 'close', 'handover'] as const;
+export type CountShift = (typeof COUNT_SHIFTS)[number];
 
 /** What an entry is, on its row: the op type without the module prefix. */
 export const ENTRY_KINDS = [

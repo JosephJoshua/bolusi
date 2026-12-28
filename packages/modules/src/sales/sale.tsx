@@ -11,6 +11,7 @@ import { formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useChangeCheck, type ChangeCheck } from '../money/change-check.js';
+import { useOpenFirst } from '../money/open-first.js';
 import { useCashDrawer, useDrawerHere } from '../money/drawers.js';
 import { tm } from '../money/i18n.js';
 import { cashRounding } from './cash-rounding.js';
@@ -1165,7 +1166,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     const payments = paidUp ? [] : [...entry.payments];
     const change = paidUp ? 0 : entry.change;
     const byCash = payments.some((payment) => payment.account === cash.ref);
-    changeCheck.guard(payments, () => {
+    const save = (): void => {
       void runner
         .run(async () => {
           const input = {
@@ -1231,8 +1232,10 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
           // Saved: the cart is empty at once, so nothing on screen still reads as in it.
           clear();
         });
-    });
+    };
+    openFirst(byCash, () => changeCheck.guard(payments, save));
   };
+  const openFirst = useOpenFirst(submit);
 
   /** A cart line with `qty` pieces in it, as many as one may hold (cart-packs.ts). */
   const holding = (line: CartLine, qty: number): CartLine => ({

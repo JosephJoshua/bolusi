@@ -52,6 +52,7 @@ export function automaticMessage(
     due.about === 'price'
       ? total + status.pendingPrices.reduce((sum, line) => sum + line.amount, 0)
       : Math.max(0, total - paid);
+  const picks = due.about === 'price' ? status.pendingPrices.filter((p) => p.choice != null) : [];
   // A deposit above the bill: the customer collects money too.
   const back = due.about === 'pickup' && paid > total ? paid - total : 0;
   return {
@@ -63,7 +64,10 @@ export function automaticMessage(
       value(status.store.name),
       value(
         back === 0
-          ? formatMoney(amount)
+          ? picks.length > 0
+            ? // One of a few prices, the customer's to pick on their page.
+              picks.map((line) => formatMoney(total + line.amount)).join(' atau ')
+            : formatMoney(amount)
           : `${formatMoney(amount)} (dikembalikan ke Anda ${formatMoney(back)})`,
       ),
       statusLink(site, due.statusCode),

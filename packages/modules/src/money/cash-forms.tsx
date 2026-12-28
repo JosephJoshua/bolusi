@@ -28,6 +28,8 @@ import {
   resumeCount,
   seesExpected,
   settleState,
+  shiftLine,
+  SHIFT_LABEL,
   type CashCountForm,
   type CostPrefill,
 } from './kas.js';
@@ -40,6 +42,7 @@ import {
   FROM_BANK,
   paymentAccountRef,
   type CashEntryKind,
+  type CountShift,
   MAX_AMOUNT,
   MONEY_PERMISSION,
   goesThroughAccount,
@@ -48,6 +51,7 @@ import {
   movesOut,
 } from './constants.js';
 import { cashOutAsk, cashOutRequest } from './cash-out.js';
+import { drawerState, drawerTasks } from './drawer-shift.js';
 import { drawerLabel, useCashDrawer, useStoreDrawers } from './drawers.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { useCostMonths } from './cost-months-form.js';
@@ -75,6 +79,7 @@ export function useDrawer(drawer: string) {
         expected: 0,
         counts: [],
         untouched: false,
+        movedAt: null,
       },
     `drawer:${drawer}`,
   );
@@ -93,7 +98,7 @@ export function countsBlind(runtime: MoneyRuntime): boolean {
  * is saved the moment it is checked, so backing out never hides that figure from the owner: the
  * count saved next names it, and a check left open today opens again as checked.
  */
-export function useCashCount(onDone: () => void, now: () => number) {
+export function useCashCount(asked: CountShift | undefined, onDone: () => void, now: () => number) {
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
   const cash = useCashDrawer();
@@ -109,24 +114,32 @@ export function useCashCount(onDone: () => void, now: () => number) {
   // A check left open earlier today is taken up once, as the drawer's counts arrive.
   const resumed = useRef<string | null>(null);
   const counts = drawer.status === 'ready' ? drawer.data.counts : null;
+  // The count the drawer waits for when nobody named one, as it stood when the form opened: the
+  // form's own saved check already opens or closes it.
+  const [waited, setWaited] = useState<CountShift | null>(null);
+  const waits =
+    drawer.status === 'ready' ? drawerTasks(drawerState(drawer.data, now())).lead : null;
+  if (waited === null && waits !== null) setWaited(waits);
+  const shift = asked ?? waited ?? waits ?? 'close';
   useEffect(() => {
     if (counts === null || resumed.current === cash.ref) return;
     resumed.current = cash.ref;
     const open = resumeCount(counts, now(), {
       userId: runtime.userId,
       blind: countsBlind(runtime),
+      shift,
     });
     if (open !== null) setForm((typed) => (typed === NEW_CASH_COUNT ? open : typed));
-  }, [counts, cash.ref, now, runtime]);
+  }, [counts, cash.ref, now, runtime, shift]);
   // Counted by someone else since this form's check: the count saved next follows theirs, not the
   // check. The form starts from there with what was typed, the reason too.
   useEffect(() => {
     const newer = counts === null ? null : overtakenBy(form, counts);
     if (counts === null || newer === null || closing.current) return;
-    const me = { userId: runtime.userId, blind: countsBlind(runtime) };
+    const me = { userId: runtime.userId, blind: countsBlind(runtime), shift };
     setForm(resumeCount(counts, now(), me) ?? { ...NEW_CASH_COUNT, counted: form.counted });
     setOvertaken({ by: runtime.nameOf(newer.countedBy) });
-  }, [counts, form, now, runtime]);
+  }, [counts, form, now, runtime, shift]);
   const view = cashCountView(
     form,
     drawer.status === 'ready' ? drawer.data.expected : null,
@@ -145,6 +158,7 @@ export function useCashCount(onDone: () => void, now: () => number) {
     runner.run(() =>
       runtime.run('countCash', {
         ...count,
+        shift,
         drawer: cash.ref,
         // What this device showed the count against, so a change synced later that moves its
         // difference does not leave a check open that the counter never saw off.
@@ -192,12 +206,31 @@ export function useCashCount(onDone: () => void, now: () => number) {
     });
   };
   const recount = (): void => setForm(form.check === null ? NEW_CASH_COUNT : recountCash(form));
+  // A drawer left open overnight: this one count closes that day too.
+  const state = drawer.status === 'ready' ? drawerState(drawer.data, now()) : null;
+  const overnight = shift === 'open' && state?.kind === 'open' && state.stale;
   return {
     /** Another device's cash sales may not be here yet; null when they are. */
     late,
     runner,
     cash,
     drawer,
+    /** What this count does to the drawer, and its title. */
+    shift,
+    title: tm(SHIFT_LABEL[shift]),
+    /** What to know before counting, where the count is not the usual one. */
+    shiftHint: overnight
+      ? tm('money.shift.staleHint')
+      : shift === 'handover'
+        ? tm('money.shift.handoverHint')
+        : null,
+    /** Why it cannot be saved yet, said beside the button. */
+    missing:
+      amount === null
+        ? tm('money.count.amountHint')
+        : noteMissing
+          ? tm(view.mayRecount ? 'money.count.recountOrReason' : 'money.count.reasonHint')
+          : null,
     form,
     setForm,
     recount,
@@ -772,6 +805,11 @@ export function useSettleCount(count: CashCountRow, onDone: () => void, other?: 
     /** Why a count settled before is back; null for one never settled. */
     changed: open && live.settled !== 0 ? tm('money.settle.changed') : null,
     counter,
+    /** Whether the difference was there when the shift opened; null for an older count. */
+    shiftLine:
+      drawer.status !== 'ready' || opening
+        ? null
+        : shiftLine(drawer.data.counts, live, runtime.nameOf),
     /** Another drawer than this device's, named on a line of its own; null for its own. */
     drawerName: other === undefined ? null : drawerLabel(other),
     /** Who counted and when, the name and the date each kept whole. */

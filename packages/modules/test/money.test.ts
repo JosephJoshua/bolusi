@@ -1010,6 +1010,33 @@ describe('the drawer', () => {
         }
       ).entryId;
 
+    test('a check made opening the drawer is not the first figure of the count that closes it', async () => {
+      h = await openRepairHarness(9630);
+      await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
+      const { entryId: opened } = (await h.money(
+        'countCash',
+        { counted: 90_000, note: '', shift: 'open' },
+        h.cashierId,
+      )) as { entryId: string };
+      // The closing may not name it, or Riwayat would fold the opening into it.
+      await expectRefused(
+        h.money(
+          'countCash',
+          { counted: 80_000, firstCounted: 90_000, checkedCount: opened, note: 'Kurang' },
+          h.cashierId,
+        ),
+        'VALIDATION_FAILED',
+        'checkNotFollowed',
+      );
+      // It is a count of its own, and handing the drawer over instead does not skip its check.
+      await h.money('countCash', { counted: 80_000, note: '' }, h.cashierId);
+      await expectRefused(
+        h.money('countCash', { counted: 90_000, note: '', shift: 'handover' }, h.cashierId),
+        'VALIDATION_FAILED',
+        'checkSkipped',
+      );
+    });
+
     test('a count that skips the open check is refused; one that follows it keeps its figure', async () => {
       h = await openRepairHarness(9622);
       await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
@@ -1443,7 +1470,7 @@ describe('owners tick non-cash payments off against the statement', () => {
         )) as { entryIds: string[] }
       ).entryIds[0]!;
     const managers = await take(harness.managerId);
-    // A Manajer an owner gave Cocokkan mutasi, judged as the server judges their push.
+    // A Manajer an owner gave Cek catatan bank, judged as the server judges their push.
     const check = (userId: string) =>
       ({
         id: '01920000-0000-7000-8000-00000000c4ec',
@@ -1508,7 +1535,7 @@ describe('owners tick non-cash payments off against the statement', () => {
         schemaVersion: 1,
         payload: { outcome: 'matched' },
       }) as unknown as SignedOperation;
-    // A Manajer given Cocokkan mutasi; the owners hold every power.
+    // A Manajer given Cek catatan bank; the owners hold every power.
     const owners = [harness.storeOwnerId, harness.ownerId];
     const given = {
       holdsPermission: (userId: string, permissionId: string) =>

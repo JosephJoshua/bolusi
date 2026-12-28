@@ -4,12 +4,13 @@
 import type { MediaRef } from '@bolusi/schemas';
 
 import { useChangeCheck } from '../money/change-check.js';
+import { useOpenFirst } from '../money/open-first.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
 import { REPAIR_PERMISSION } from './constants.js';
 import { amountOwed, ticketBalance, type HandoverDraft } from './flows.js';
 import { freeHandoverHintKey, useFreeHandover, type FreeHandover } from './free-handover.js';
-import type { RepairKey } from './i18n.js';
+import { tn, type RepairKey } from './i18n.js';
 import { useHandoverChecks } from './handover-checks.js';
 import { payLaterHintKey, useHandoverPayment, type HandoverPayment } from './handover-payment.js';
 import type { TicketDetailRow } from './queries.js';
@@ -44,24 +45,31 @@ export type HandoverTicket = Pick<
   | 'forStore'
 >;
 
+/** Whose signature the handover asks for: the customer's, or of the other person taking the phone. */
+export function handoverSignatureLabel(collectedBy: string | null): string {
+  return tn(collectedBy === null ? 'repair.handover.signature' : 'repair.handover.takerSignature');
+}
+
 /**
  * Why a handover cannot finish yet, in the order the form asks: the owner, a QR already shown, an
- * answer being waited for, the checks, the payment, then whichever of the photo and the signature is still missing.
+ * answer being waited for, the checks, the payment, who takes it, then whichever of the photo and the signature is still missing.
  */
 export function handoverHint(state: {
   readonly ownerNeeded: boolean;
   readonly free: Pick<FreeHandover, 'access' | 'reason'>;
   readonly payment: Pick<HandoverPayment, 'settled' | 'access' | 'unpaid' | 'qris' | 'entry'>;
   readonly checksBlock: boolean;
+  readonly collectedBy: string | null;
   readonly photo: MediaRef | null;
   readonly signature: MediaRef | null;
 }): RepairKey {
-  const { ownerNeeded, free, payment, checksBlock, photo, signature } = state;
+  const { ownerNeeded, free, payment, checksBlock, collectedBy, photo, signature } = state;
   if (ownerNeeded) return freeHandoverHintKey(free);
   if (payment.qris.pending > 0) return 'repair.hint.handoverQris';
   if (payment.unpaid && payment.access.kind === 'waiting') return payLaterHintKey(payment);
   if (checksBlock) return 'repair.hint.handoverChecks';
   if (!payment.settled) return payLaterHintKey(payment);
+  if (collectedBy?.trim() === '') return 'repair.hint.collectedBy';
   if (photo === null && signature === null) return 'repair.hint.handover';
   return photo === null ? 'repair.hint.handoverPhoto' : 'repair.hint.handoverSignature';
 }
@@ -77,6 +85,8 @@ export function useHandoverForm(
     readonly photo: MediaRef | null;
     readonly signature: MediaRef | null;
     readonly note: string;
+    /** Who takes the phone when not its customer; null while nobody said so. */
+    readonly collectedBy: string | null;
     readonly now: () => number;
   },
   onDone: () => void,
@@ -84,7 +94,7 @@ export function useHandoverForm(
 ) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
-  const { photo, signature, note } = form;
+  const { photo, signature, note, collectedBy } = form;
   // Until the store's methods load, a method picked earlier would read as cash.
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? [];
@@ -119,13 +129,15 @@ export function useHandoverForm(
     signature !== null &&
     payment.settled &&
     loadedAccounts !== null &&
-    checks.ready(note);
+    checks.ready(note) &&
+    collectedBy?.trim() !== '';
 
   const hint = handoverHint({
     ownerNeeded,
     free,
     payment,
     checksBlock: checks.loaded && !checks.ready(note),
+    collectedBy,
     photo,
     signature,
   });
@@ -134,7 +146,9 @@ export function useHandoverForm(
   const drawer = useRepairDrawerHere();
   const submit = (): void => {
     if (!ready || photo === null || signature === null) return;
-    changeCheck.guard(payment.input.payments, () => {
+    const { payments = [] } = payment.input;
+    const byCash = payments.some((paid) => paid.account === drawer.ref);
+    const save = (): void => {
       void runner
         .run(() =>
           runtime.run('returnDevice', {
@@ -142,21 +156,21 @@ export function useHandoverForm(
             handoverPhoto: photo,
             signature,
             note,
+            collectedBy,
             checklist: [...checks.lines],
             ...payment.input,
           }),
         )
         .then((result) => {
           if (result === undefined) return;
-          const moved = [
-            ...(payment.input.payments ?? []).map((paid) => paid.account),
-            ...result.refundedFrom,
-          ];
+          const moved = [...payments.map((paid) => paid.account), ...result.refundedFrom];
           if (moved.includes(drawer.ref)) drawer.open();
           onDone();
         });
-    });
+    };
+    openFirst(byCash, () => changeCheck.guard(payments, save));
   };
+  const openFirst = useOpenFirst(submit);
 
   return {
     runner,
@@ -178,6 +192,7 @@ export function useHandoverForm(
       photo !== null ||
       signature !== null ||
       note.trim() !== '' ||
+      (collectedBy ?? '').trim() !== '' ||
       payment.touched ||
       checks.touched,
     changeCheck,

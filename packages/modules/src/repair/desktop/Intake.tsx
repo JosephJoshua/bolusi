@@ -3,6 +3,7 @@
 // holds the one action that opens the ticket (Ctrl+Enter). The draft is the phone's (flows.ts): the
 // same checks, the same `openTicket` input, kept across an idle lock and released only on save or
 // discard.
+import { CustomerNoteLine } from './CustomerNote.js';
 import type { PaymentDeposit } from '../../money/payment-entry.js';
 import { useIntakeDeposit, useIntakeDraft, useOpenTicket } from '../intake-draft.js';
 import { useIntakeHints, type IntakeHintsView } from '../intake-hints-view.js';
@@ -10,16 +11,16 @@ import {
   useDropBooking,
   useKnownBookings,
   useOfferedCustomers,
-  usePhoneStillHere,
+  useKnownPhone,
   useSameCustomerAsk,
   type KnownBooking,
-  type PhoneStillHere,
+  type KnownPhone,
   type SameCustomerAsk,
 } from '../intake-known.js';
 import { useIntakeLastPaid, type LastPaidFact } from '../last-paid.js';
 import { useListedQuote } from '../intake-prices.js';
 import type { ListedLine } from '../listed-quote.js';
-import { formatMoney, formatPhone, holdLastWord, keepCodeWhole, t } from '@bolusi/i18n';
+import { formatMoney, formatPhone, holdLastWord, t } from '@bolusi/i18n';
 import {
   Button,
   Banner,
@@ -72,8 +73,6 @@ import {
   asksDownPayment,
   intakeBalance,
   intakeDownPayment,
-  lockFilledFrom,
-  withLock,
   parseRupiah,
   type IntakeDraft,
   INTAKE_PROBLEM_KEY,
@@ -89,6 +88,8 @@ import {
   type IntakeOptionLists,
 } from '../intake-options.js';
 import { REPAIR_PERMISSION } from '../constants.js';
+import { NO_RISKS } from '../agreed-risks.js';
+import { AgreedRisksFields } from './AgreedRisks.js';
 import { tn } from '../i18n.js';
 import {
   CHECK_STATE_KEY,
@@ -137,6 +138,7 @@ type Section = (typeof SECTIONS)[number];
 const PROBLEM_FIELD: Readonly<Record<IntakeProblem, string>> = {
   customerName: 'repair.desk.intake.name',
   customerPhone: 'repair.desk.intake.phone',
+  otherPhone: 'repair.desk.intake.otherPhone',
   messagesAgreed: 'repair.desk.intake.messages',
   deviceBrand: 'repair.desk.intake.brand',
   deviceModel: 'repair.desk.intake.model',
@@ -231,7 +233,7 @@ export function IntakePage({
   const same = useSameCustomerAsk(draft);
   const bookings = useKnownBookings(draft, setDraft, options, now);
   const dropBooking = useDropBooking(draft, setDraft, options);
-  const stillHere = usePhoneStillHere(draft);
+  const knownPhone = useKnownPhone(draft);
   const lastPaid = useIntakeLastPaid(draft, options);
   const sendsMessages = useSendsMessages();
   const problemsBy = useMemo(
@@ -442,6 +444,7 @@ export function IntakePage({
                   update={update}
                   nameError={problemText('customerName')}
                   phoneError={problemText('customerPhone')}
+                  other={{ error: problemText('otherPhone') }}
                   messages={{ sends: sendsMessages, error: problemText('messagesAgreed') }}
                   same={same}
                   onNotSame={() => {
@@ -460,7 +463,7 @@ export function IntakePage({
                   modelError={problemText('deviceModel')}
                   imeiError={problemText('deviceImei')}
                   lockError={problemText('screenLock')}
-                  stillHere={stillHere}
+                  knownPhone={knownPhone}
                   onOpenTicket={onOpenTicket}
                 />
               </IntakeSection>
@@ -639,6 +642,7 @@ export function CustomerFields({
   update,
   nameError,
   phoneError,
+  other,
   currentCustomerId,
   messages,
   same,
@@ -649,6 +653,8 @@ export function CustomerFields({
   readonly update: (patch: Partial<IntakeDraft>) => void;
   readonly nameError: string | undefined;
   readonly phoneError: string | undefined;
+  /** Offers a second number, as an intake and its correction do; absent on a booking. */
+  readonly other?: { readonly error: string | undefined } | undefined;
   /** The customer a correction starts from, never offered as a match for itself. */
   readonly currentCustomerId?: string | undefined;
   /** Asking about automatic WhatsApp messages; absent where it is not asked (a correction). */
@@ -667,11 +673,15 @@ export function CustomerFields({
   const offered = asked ?? found;
   const alike = useAlikeFacts(offered);
   // The customers found work like a suggestion list: ↓ from the name or phone moves into them,
-  // ↑/↓ move between them, Escape goes back to the phone.
+  // ↑/↓ move between them, Escape goes back to the phone. ↓ past them reaches the second number.
+  const addsOther = other !== undefined && draft.otherPhone === null;
   const intoMatches = (event: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key !== 'ArrowDown' || offered.length === 0) return;
+    const [first] = offered;
+    if (event.key !== 'ArrowDown' || (first === undefined && !addsOther)) return;
     event.preventDefault();
-    focusSoon(`repair.desk.intake.match.${offered[0]!.id}`);
+    focusSoon(
+      first === undefined ? 'repair.desk.intake.addOther' : `repair.desk.intake.match.${first.id}`,
+    );
   };
   const withinMatches = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     const buttons = [...event.currentTarget.querySelectorAll<HTMLElement>('button')];
@@ -681,6 +691,7 @@ export function CustomerFields({
       event.preventDefault();
       const next = at + (event.key === 'ArrowDown' ? 1 : -1);
       if (next < 0) focusSoon('repair.desk.intake.phone');
+      else if (next === buttons.length && addsOther) focusSoon('repair.desk.intake.addOther');
       else buttons[Math.min(next, buttons.length - 1)]?.focus();
     } else if (event.key === 'Escape') {
       event.preventDefault();
@@ -716,6 +727,35 @@ export function CustomerFields({
     </div>
   ));
 
+  // Their phone stays in the store, so another number may be the only way to reach them.
+  const otherPhone =
+    other === undefined ? null : draft.otherPhone === null ? (
+      <Button
+        label={tn('repair.customer.addOther')}
+        icon={Plus}
+        variant="text"
+        size="sm"
+        edge="start"
+        className="self-start"
+        // Rarely needed, so typing a new customer goes on past it with Tab; ↓ from the phone reaches it.
+        tabIndex={customer.kind === 'new' ? -1 : undefined}
+        onClick={() => update({ otherPhone: '' })}
+        data-testid="repair.desk.intake.addOther"
+      />
+    ) : (
+      <TextField
+        label={tn('repair.customer.otherPhone')}
+        placeholder={tn('repair.customer.phoneHint')}
+        value={draft.otherPhone}
+        onChange={(event) => update({ otherPhone: phoneText(event.target.value) })}
+        inputMode="tel"
+        autoComplete="off"
+        error={other.error}
+        autoFocus={draft.otherPhone === ''}
+        data-testid="repair.desk.intake.otherPhone"
+      />
+    );
+
   if (customer.kind === 'existing') {
     return (
       <div className="flex flex-col gap-4">
@@ -729,6 +769,10 @@ export function CustomerFields({
             {customer.phone === null ? null : (
               <p className="tabular text-small text-text-muted">{formatPhone(customer.phone)}</p>
             )}
+            <CustomerNoteLine
+              customerId={customer.customerId}
+              testId="repair.desk.intake.customerNote"
+            />
           </div>
           {/* A claim is for the customer whose servisan it is. */}
           {draft.claimOf !== null ? null : (
@@ -737,13 +781,18 @@ export function CustomerFields({
               size="sm"
               icon={X}
               onClick={() => {
-                update({ customer: { kind: 'new', name: '', phone: '' }, messagesAgreed: null });
+                update({
+                  customer: { kind: 'new', name: '', phone: '' },
+                  otherPhone: null,
+                  messagesAgreed: null,
+                });
                 focusSoon('repair.desk.intake.name');
               }}
               data-testid="repair.desk.intake.changeCustomer"
             />
           )}
         </div>
+        {otherPhone}
         {booked}
         {question}
       </div>
@@ -775,6 +824,9 @@ export function CustomerFields({
           onKeyDown={intoMatches}
           data-testid="repair.desk.intake.phone"
         />
+        {otherPhone === null ? null : (
+          <div className="flex flex-col @lg:col-start-2">{otherPhone}</div>
+        )}
       </div>
       {offered.length > 0 ? (
         <div data-testid="repair.desk.intake.matches" onKeyDown={withinMatches}>
@@ -901,7 +953,7 @@ export function DeviceFields({
   imeiError,
   lockError,
   brief = false,
-  stillHere = null,
+  knownPhone = null,
   onOpenTicket,
 }: {
   readonly draft: IntakeDraft;
@@ -913,8 +965,8 @@ export function DeviceFields({
   readonly lockError?: string | undefined;
   /** A booking: which phone it is, without what only the phone in hand can tell. */
   readonly brief?: boolean | undefined;
-  /** The phone is in the store already, under a servisan that can be opened from here. */
-  readonly stillHere?: PhoneStillHere | null | undefined;
+  /** The phone is in the store already or was before, under a servisan opened from here. */
+  readonly knownPhone?: KnownPhone | null | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
 }): React.JSX.Element {
   const device = draft.device;
@@ -1038,17 +1090,17 @@ export function DeviceFields({
                 </dl>
               )}
               {/* Right under the number that says so, not past the colours. */}
-              {stillHere === null ? null : (
+              {knownPhone === null ? null : (
                 <div data-testid="repair.desk.intake.stillHere">
                   <Banner
-                    tone="warning"
-                    message={stillHere.message}
+                    tone={knownPhone.tone}
+                    message={knownPhone.message}
                     action={
                       onOpenTicket === undefined ? undefined : (
                         <Button
                           label={tn('repair.device.openStillHere')}
                           size="sm"
-                          onClick={() => onOpenTicket(stillHere.ticketId)}
+                          onClick={() => onOpenTicket(knownPhone.ticketId)}
                           data-testid="repair.desk.intake.stillHere.open"
                         />
                       )
@@ -1061,8 +1113,9 @@ export function DeviceFields({
           <ScreenLockFields
             kind={device.lockKind}
             value={device.passcode}
-            filledFrom={lockFilledFrom(draft)}
-            onChange={(lockKind, passcode) => update(withLock(draft, lockKind, passcode))}
+            onChange={(lockKind, passcode) =>
+              update({ device: { ...draft.device, lockKind, passcode } })
+            }
             error={lockError}
           />
         </>
@@ -1202,14 +1255,11 @@ function ModelField({
 function ScreenLockFields({
   kind,
   value,
-  filledFrom,
   onChange,
   error,
 }: {
   readonly kind: IntakeDraft['device']['lockKind'];
   readonly value: string;
-  /** The servisan it was filled in from, to be asked about again; null once answered here. */
-  readonly filledFrom: string | null;
   readonly onChange: (kind: IntakeDraft['device']['lockKind'], value: string) => void;
   /** Set when a lock kind is chosen but nothing was entered for it. */
   readonly error: string | undefined;
@@ -1219,7 +1269,7 @@ function ScreenLockFields({
     showLabel: tn('repair.passcode.show'),
     hideLabel: tn('repair.passcode.hide'),
     error,
-    autoFocus: filledFrom === null,
+    autoFocus: true,
     autoComplete: 'off',
     className: 'max-w-80',
   };
@@ -1240,14 +1290,6 @@ function ScreenLockFields({
           }}
           testId="repair.desk.intake.lock.kind"
         />
-        {filledFrom === null ? null : (
-          <p
-            className="mt-2 text-small font-semibold text-warning"
-            data-testid="repair.desk.intake.lock.filledFrom"
-          >
-            {tn('repair.warrantyClaim.lockKept', { number: keepCodeWhole(filledFrom) })}
-          </p>
-        )}
       </div>
       {kind === 'pin' ? (
         <SecretField
@@ -1449,6 +1491,28 @@ export function ConditionFields({
             rows={2}
             data-testid="repair.desk.intake.notes"
           />
+          {/* Rarely needed, so one line until it is. */}
+          {draft.agreedRisks === null ? (
+            <Button
+              label={tn('repair.action.agreeRisks')}
+              icon={Plus}
+              variant="text"
+              size="sm"
+              edge="start"
+              className="self-start"
+              onClick={() => update({ agreedRisks: NO_RISKS })}
+              data-testid="repair.desk.intake.addRisks"
+            />
+          ) : (
+            <div>
+              <p className="mb-2 text-small font-semibold text-text">{tn('repair.risks.title')}</p>
+              <AgreedRisksFields
+                value={draft.agreedRisks}
+                onChange={(agreedRisks) => update({ agreedRisks })}
+                testId="repair.desk.intake.risks"
+              />
+            </div>
+          )}
         </>
       )}
     </div>

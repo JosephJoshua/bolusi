@@ -2291,6 +2291,7 @@
       "loginIdentifier": "Web account",
       "cancelFeeCharged": "Cancellation fee",
       "cancelFee": "Cancellation fee",
+      "readyBy": "Ready date",
       "cancelFeeBeforeWork": "Cancellation fee, work not started",
       "cancelFeeAfterWork": "Cancellation fee, work started",
       "repairPrice": "Repair price",
@@ -2320,6 +2321,7 @@
       "minutes": "{count} min",
       "percent": "{percent}%",
       "suggested": "Suggested",
+      "notSure": "Not sure yet",
       "storeRate": "Store’s rate",
       "umumPrice": "Umum price",
       "categoryLimit": "Category’s limit"

@@ -28,12 +28,24 @@ import {
   REPAIR_PHONE_CHECK_ENTITY,
   MAX_CHECKED_PHONES,
   MAX_RECEIPT_NOTE,
+  PRICE_CHOICES_MAX,
+  PRICE_CHOICES_MIN,
   REPAIR_TICKET_ENTITY,
   SLIP_KINDS,
   WORK_PHOTOS_MAX,
   type WorkPhotoStage,
   UNREPAIRABLE_REASONS,
 } from './constants.js';
+import {
+  agreedRisks,
+  hasRisks,
+  NO_RISKS,
+  sameRisks,
+  sortedRisks,
+  zAgreedRisks,
+} from './agreed-risks.js';
+import { sameDamage, shopDamage, zShopDamage } from './shop-damage.js';
+import { otherPhone } from './flows.js';
 import { findDeviceModelQuery } from './device-models.js';
 import { sameReminderSettings, type ReminderSettings } from './reminders.js';
 import {
@@ -378,6 +390,10 @@ export const openTicketInput = z
       z.object({ customerId: z.string().min(1) }).strict(),
       z.object({ name: zRequiredText(200), phone: zPhone.default(null) }).strict(),
     ]),
+    /** Another number to reach them on while their phone is here. */
+    otherPhone: zPhone.default(null),
+    /** The risks the customer agreed to, when they were told any. */
+    agreedRisks: zAgreedRisks.nullable().default(null),
     device: zDevice.extend({
       brand: zRequiredText(100),
       model: zRequiredText(100),
@@ -539,6 +555,14 @@ export async function openTicketHandler(
         fromStoreId: input.storeJob.fromStoreId,
         ticketId,
       }),
+    );
+  }
+  if (input.otherPhone !== null) {
+    ops.push(ticketOp(ctx, ticketId, REPAIR_OP.otherPhoneSet, { phone: input.otherPhone }));
+  }
+  if (input.agreedRisks !== null && hasRisks(input.agreedRisks)) {
+    ops.push(
+      ticketOp(ctx, ticketId, REPAIR_OP.risksAgreed, { agreed: sortedRisks(input.agreedRisks) }),
     );
   }
   if (input.waiting) {
@@ -1291,6 +1315,55 @@ export async function proposeQuoteChangeHandler(
   };
 }
 
+export const offerPriceChoicesInput = z
+  .object({
+    ticketId: z.string().min(1),
+    choices: z
+      .array(
+        z
+          .object({
+            description: zRequiredText(200),
+            amount: zAmountInput.positive(),
+            /** The repair type and grade it settles; null where the price names none. */
+            repairType: z.object({ item: z.string(), grade: z.string() }).strict().nullable(),
+          })
+          .strict(),
+      )
+      .min(PRICE_CHOICES_MIN)
+      .max(PRICE_CHOICES_MAX),
+  })
+  .strict();
+
+/** Offer the customer two or three prices to pick from; none counts until they pick. */
+export async function offerPriceChoicesHandler(
+  input: z.output<typeof offerPriceChoicesInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  const offered = storeIntakeOptions(await loadIntakeOptions(ctx));
+  const choices = input.choices.map(({ description, amount, repairType }) => ({
+    lineId: ctx.newId(),
+    description,
+    amount,
+    repairType:
+      repairType === null
+        ? null
+        : repairTypesOrRefuse(
+            recordRepairTypes(
+              [repairType.item],
+              offered.repairTypes,
+              ticket.repairTypes,
+              { [repairType.item]: repairType.grade },
+              offered.grades,
+            ),
+          )[0]!,
+  }));
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.priceChoicesOffered, { choices })],
+    result: { ticketId: ticket.id },
+  };
+}
+
 export const changeQuoteInput = z
   .object({ ...quoteChangeFields, customerAgreed: z.boolean() })
   .strict();
@@ -1401,6 +1474,103 @@ export async function applyProposalHandler(
   };
 }
 
+export const changeReadyByInput = z
+  .object({ ticketId: z.string().min(1), estimatedReadyAt: z.number().int().nullable() })
+  .strict();
+
+/** The phone is promised for another day, or for none while nobody can say. */
+export async function changeReadyByHandler(
+  input: z.output<typeof changeReadyByInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  if (ticket.estimatedReadyAt === input.estimatedReadyAt) throw nothingChanged('estimatedReadyAt');
+  return {
+    ops: [
+      ticketOp(ctx, ticket.id, REPAIR_OP.readyByChanged, {
+        estimatedReadyAt: input.estimatedReadyAt,
+      }),
+    ],
+    result: { ticketId: ticket.id },
+  };
+}
+
+export const addNoteInput = z
+  .object({ ticketId: z.string().min(1), note: zRequiredText(2000) })
+  .strict();
+
+export async function addNoteHandler(
+  input: z.output<typeof addNoteInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.noteAdded, { note: input.note })],
+    result: { ticketId: ticket.id },
+  };
+}
+
+export const setShopDamageInput = z
+  .object({ ticketId: z.string().min(1), damage: zShopDamage.nullable() })
+  .strict();
+
+/** What the shop broke, in place of what stood; null takes it away. */
+export async function setShopDamageHandler(
+  input: z.output<typeof setShopDamageInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  if (sameDamage(input.damage, shopDamage(ticket))) throw nothingChanged('damage');
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.shopDamageSet, { damage: input.damage })],
+    result: { ticketId: ticket.id },
+  };
+}
+
+export const agreeRisksInput = z
+  .object({ ticketId: z.string().min(1), agreed: zAgreedRisks })
+  .strict();
+
+/** What the customer agrees to now, in place of what stood. */
+export async function agreeRisksHandler(
+  input: z.output<typeof agreeRisksInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  if (sameRisks(input.agreed, agreedRisks(ticket) ?? NO_RISKS)) throw nothingChanged('agreed');
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.risksAgreed, { agreed: sortedRisks(input.agreed) })],
+    result: { ticketId: ticket.id },
+  };
+}
+
+export const logCallInput = z
+  .object({
+    ticketId: z.string().min(1),
+    /** The number rung: the customer's own, or their other one. */
+    phone: zPhone.refine((phone) => phone !== null, { message: 'which number was rung' }),
+    answered: z.boolean(),
+    note: zText(2000).default(''),
+  })
+  .strict();
+
+export async function logCallHandler(
+  input: z.output<typeof logCallInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  return {
+    ops: [
+      ticketOp(ctx, ticket.id, REPAIR_OP.customerCalled, {
+        phone: input.phone,
+        answered: input.answered,
+        note: input.note,
+      }),
+    ],
+    result: { ticketId: ticket.id },
+  };
+}
+
 export const declineProposalInput = z
   .object({ ticketId: z.string().min(1), lineId: z.string().min(1), note: zText(2000).default('') })
   .strict();
@@ -1439,6 +1609,11 @@ export const returnDeviceInput = z
       .array(zHandoverCheck)
       .max(MAX_OPTIONS + 50)
       .default([]),
+    /** Who took the phone, when not its customer. */
+    collectedBy: zText(200)
+      .nullable()
+      .default(null)
+      .transform((name) => (name === null || name === '' ? null : name)),
   })
   .strict();
 export type ReturnDeviceInput = z.input<typeof returnDeviceInput>;
@@ -1512,6 +1687,7 @@ export async function returnDeviceHandler(
       note: input.note,
       unpaidReason: balance > 0 ? input.unpaidReason : null,
       checklist: input.checklist,
+      collectedBy: input.collectedBy,
     }),
   );
   if (ticket.forStore !== null) {
@@ -1547,7 +1723,13 @@ export async function undoHandoverHandler(
 }
 
 export const releaseDeviceInput = z
-  .object({ ticketId: z.string().min(1), reason: zRequiredText(500), photo: zMediaRef })
+  .object({
+    ticketId: z.string().min(1),
+    reason: zRequiredText(500),
+    photo: zMediaRef,
+    /** The customer's, when they gave the phone to the shop: then it need not have waited. */
+    signature: zMediaRef.nullable().default(null),
+  })
   .strict();
 
 /**
@@ -1564,6 +1746,7 @@ export async function releaseDeviceHandler(
       ticketOp(ctx, ticket.id, REPAIR_OP.deviceReleased, {
         reason: input.reason,
         photo: input.photo,
+        signature: input.signature,
       }),
     ],
     result: { ticketId: ticket.id },
@@ -1747,6 +1930,8 @@ export const correctTicketDetailsInput = z
       .transform((value) => (value === '' ? null : value)),
     complaint: zRequiredText(2000).optional(),
     peripherals: z.array(zRecordedOption).max(50).optional(),
+    /** The customer's other number; null takes it away. */
+    otherPhone: zPhone.optional(),
     reason: zText(500).default(''),
   })
   .strict();
@@ -1855,6 +2040,10 @@ export async function correctTicketDetailsHandler(
     JSON.stringify(input.peripherals) !== JSON.stringify(ticket.peripherals)
   ) {
     changes['peripherals'] = input.peripherals;
+  }
+  if (input.otherPhone !== undefined && input.otherPhone !== otherPhone(ticket)) {
+    ops.push(ticketOp(ctx, ticket.id, REPAIR_OP.otherPhoneSet, { phone: input.otherPhone }));
+    if (Object.keys(changes).length === 0) return { ops, result: { ticketId: ticket.id } };
   }
   if (Object.keys(changes).length === 0) throw nothingChanged('device');
   ops.push(

@@ -22,6 +22,7 @@ import {
   OTHER_CATEGORY,
   MAX_REFERENCE,
   MONEY_PERMISSION,
+  type CountShift,
 } from '../constants.js';
 import { drawerLabel, useStoreDrawers } from '../drawers.js';
 import { tm } from '../i18n.js';
@@ -87,19 +88,22 @@ export function ReasonField({
   );
 }
 
-// ── Tutup kas ──────────────────────────────────────────────────────────────────────────────────
+// ── Buka kas, Ganti kasir, Tutup kas ──────────────────────────────────────────────────────────────────────────────────
 
 /** Count the drawer; the difference shows before saving and is kept for an owner to settle. */
 export function CountCashDialog({
   onDone,
   onClose,
   now,
+  shift: asked,
   cartsLeft = 0,
   onOpenSell,
   onOpenCards,
 }: TaskProps & {
   /** The page's clock: a check left open today is taken up again. */
   readonly now: () => number;
+  /** Which count it is; the one the drawer waits for unless named. */
+  readonly shift?: CountShift | undefined;
   /** Carts still at Jual on this PC (sales' `cartsLeft`): a sale there is not in the drawer yet. */
   readonly cartsLeft?: number | undefined;
   /** Opens Jual, where the carts are; absent where this place cannot. */
@@ -115,33 +119,32 @@ export function CountCashDialog({
     setNote,
     view,
     amount,
-    noteMissing,
+    missing,
+    shift,
+    title,
+    shiftHint,
     submit,
     dirty,
     recount,
     drawerLine,
     overtaken,
     late,
-  } = useCashCount(onDone, now);
+  } = useCashCount(asked, onDone, now);
   const testId = 'money.desk.count';
   const cards = cardsWaiting(useCardMachines());
 
   return (
     <MoneyDialog
-      title={tm('money.kas.count')}
-      description={drawerLine ?? undefined}
+      title={title}
+      description={[drawerLine, shiftHint].filter((line) => line !== null).join('. ') || undefined}
       runner={runner}
       // A check saved at Cek is on record: leaving loses only what was typed after it.
       dirty={dirty}
       onClose={onClose}
       submitLabel={tm(view.next === 'check' ? 'money.count.check' : 'money.count.save')}
       onSubmit={submit}
-      submitDisabled={amount === null || noteMissing}
-      hint={
-        noteMissing
-          ? tm(view.mayRecount ? 'money.count.recountOrReason' : 'money.count.reasonHint')
-          : undefined
-      }
+      submitDisabled={missing !== null}
+      hint={missing ?? undefined}
       secondary={
         view.mayRecount
           ? {
@@ -157,7 +160,8 @@ export function CountCashDialog({
     >
       {overtaken === null ? null : <Banner tone="info" message={overtaken} className="mb-1" />}
       {late === null ? null : <Banner tone="warning" message={late} className="mb-1" />}
-      {cartsLeft > 0 ? (
+      {/* Only a drawer being closed has a sale or a card batch still to finish. */}
+      {shift === 'close' && cartsLeft > 0 ? (
         <Banner
           tone="warning"
           message={tm('money.count.cartsLeft', { count: cartsLeft })}
@@ -175,7 +179,7 @@ export function CountCashDialog({
           className="mb-1"
         />
       ) : null}
-      {cards > 0 && !dirty && onOpenCards !== undefined ? (
+      {shift === 'close' && cards > 0 && !dirty && onOpenCards !== undefined ? (
         <Banner
           tone="warning"
           message={tm('money.card.beforeCount', { count: cards })}
@@ -548,6 +552,7 @@ export function SettleCountDialog({
     live,
     drawerName,
     countedBy,
+    shiftLine,
     hint,
     submit,
     opening,
@@ -561,7 +566,18 @@ export function SettleCountDialog({
   return (
     <MoneyDialog
       title={title}
-      description={countedBy}
+      description={
+        shiftLine === null ? (
+          countedBy
+        ) : (
+          <>
+            <span className="block">{countedBy}</span>
+            <span className="block" data-testid={`${testId}.shift`}>
+              {shiftLine}
+            </span>
+          </>
+        )
+      }
       runner={runner}
       dirty={reason.trim() !== ''}
       onClose={onClose}

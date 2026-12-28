@@ -26,6 +26,7 @@ import {
   allocatePayments,
   debtsHeading,
 } from '../src/money/kas.js';
+import { drawerState } from '../src/money/drawer-shift.js';
 import { openingOfCounts } from '../src/money/count-checks.js';
 import { cashMoveHint, cashOutLine } from '../src/money/cash-out.js';
 import { checkLine, checksCount } from '../src/money/payment-checks.js';
@@ -35,7 +36,6 @@ import type { ApprovalRow } from '../src/approvals/queries.js';
 import {
   accountLabel,
   cashMoveCheck,
-  countToday,
   dayStart,
   moneyIn,
   takenInto,
@@ -113,6 +113,7 @@ function entry(overrides: Partial<MoneyEntryRow>): MoneyEntryRow {
     toAccount: null,
     drawer: null,
     firstCounted: null,
+    countShift: null,
     category: null,
     receipt: null,
     ...overrides,
@@ -133,6 +134,7 @@ function count(overrides: Partial<CashCountRow>): CashCountRow {
     firstCounted: null,
     checkedCount: null,
     expectedSeen: null,
+    shift: null,
     ...overrides,
   };
 }
@@ -202,10 +204,13 @@ describe('counts', () => {
     expect(dayStart(now)).toBe(Date.UTC(2026, 9, 27, 15, 0));
     // 23:30 WIT on the 27th: yesterday in the store, though it is the 27th in UTC too.
     const yesterday = count({ id: 'y', countedAt: Date.UTC(2026, 9, 27, 14, 30) });
-    expect(countToday([yesterday], now)).toBeNull();
+    expect(drawerState({ counts: [yesterday], movedAt: null }, now).kind).toBe('unopened');
     // 00:30 WIT on the 28th is still the 27th in UTC, and today in the store.
     const today = count({ id: 't', countedAt: Date.UTC(2026, 9, 27, 15, 30) });
-    expect(countToday([today, yesterday], now)?.id).toBe('t');
+    expect(drawerState({ counts: [today, yesterday], movedAt: null }, now)).toEqual({
+      kind: 'closed',
+      at: today.countedAt,
+    });
   });
 });
 
@@ -1060,7 +1065,7 @@ describe('the blind count', () => {
     // 28/10 18:00 WIT.
     const now = Date.UTC(2026, 9, 28, 9, 0);
     const open = count({ id: 'k', counted: 0, difference: -500_000, countedAt: now - 60_000 });
-    const seeing = { userId: 'u', blind: false };
+    const seeing = { userId: 'u', blind: false, shift: 'close' } as const;
     expect(resumeCount([open], now, seeing)).toEqual({
       counted: '0',
       checked: true,
@@ -1092,8 +1097,8 @@ describe('the blind count', () => {
     expect(resumeCount([{ ...open, expectedSeen: 480_000 }], now, seeing)).not.toBeNull();
     // Its own counter counting blind takes it up whatever its note; a colleague does not.
     const noted = { ...open, note: 'Kurang' };
-    expect(resumeCount([noted], now, { userId: 'u', blind: true })).not.toBeNull();
-    expect(resumeCount([noted], now, { userId: 'v', blind: true })).toBeNull();
+    expect(resumeCount([noted], now, { userId: 'u', blind: true, shift: 'close' })).not.toBeNull();
+    expect(resumeCount([noted], now, { userId: 'v', blind: true, shift: 'close' })).toBeNull();
   });
 
   test('the figure saved at the check says when it was counted, a recount does not yet', () => {
@@ -1161,7 +1166,7 @@ describe('the blind count', () => {
   test('the first count of a drawer reads what is over as its opening money, with no reason', () => {
     const typed = { ...NEW_CASH_COUNT, counted: '500000' };
     const start = (counts: CashCountRow[], untouched = false) =>
-      countStart({ expected: 0, counts, untouched });
+      countStart({ expected: 0, counts, untouched, movedAt: null });
     const first = start([]);
     expect(cashCountView(typed, 100_000, false, first)).toMatchObject({
       difference: 400_000,
@@ -1308,7 +1313,7 @@ describe('a manager’s refund limit, as the step says it', () => {
   });
 });
 
-describe('Cocokkan mutasi', () => {
+describe('Cek catatan bank', () => {
   const transfer: PaymentAccountRow = {
     id: 'a3',
     kind: 'transfer',
@@ -1387,7 +1392,7 @@ describe('Cocokkan mutasi', () => {
   });
 });
 
-describe('Posisi kas lines', () => {
+describe('Uang saat ini lines', () => {
   beforeAll(() => {
     initI18n({ locale: 'id' });
     registerMoneyCatalog({ id: idCatalog, en: enCatalog });

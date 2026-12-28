@@ -61,6 +61,15 @@ export interface CustomerPageRow {
   readonly amount: string;
 }
 
+/** One of a few prices the customer picks from. */
+export interface CustomerPagePick {
+  readonly lineId: string;
+  readonly label: string;
+  readonly amount: string;
+  /** "Pilih Ganti layar (KW), Rp 450.000?" */
+  readonly confirm: string;
+}
+
 export interface CustomerPageView {
   readonly storeName: string;
   /** Address and phone, the lines a slip prints under the name. */
@@ -88,6 +97,8 @@ export interface CustomerPageView {
   }[];
   /** Price changes waiting for the customer's yes, signed: "+Rp 250.000". */
   readonly pendingPrices: readonly CustomerPagePrice[];
+  /** Prices of which the customer picks one here; empty for none. */
+  readonly pickOne: readonly CustomerPagePick[];
   /** The bill once every rise the customer may answer is agreed to; null for one or none. */
   readonly allAgreedTotal: string | null;
   /**
@@ -228,7 +239,9 @@ export function customerPageView(
   status: PublicRepairStatus,
   now: number = Date.now(),
 ): CustomerPageView {
-  const rises = status.pendingPrices.filter((line) => line.customerAnswers);
+  const picks = status.pendingPrices.filter((line) => line.customerAnswers && line.choice != null);
+  const changes = status.pendingPrices.filter((line) => !picks.includes(line));
+  const rises = changes.filter((line) => line.customerAnswers);
   const number = storeWhatsAppNumber(status.store.phone);
   const greeting = tn('repair.customerPage.whatsApp', {
     number: status.ticketNumber,
@@ -259,7 +272,16 @@ export function customerPageView(
         meta: paperDateTime(step.at),
       }))
       .reverse(),
-    pendingPrices: status.pendingPrices.map((line) => {
+    pickOne: picks.map((line) => ({
+      lineId: line.lineId,
+      label: line.description,
+      amount: formatMoney(line.amount),
+      confirm: tn('repair.customerPage.pending.confirmPick', {
+        name: line.description,
+        amount: formatMoney(line.amount),
+      }),
+    })),
+    pendingPrices: changes.map((line) => {
       const values = { amount: formatMoney(line.amount) };
       return {
         lineId: line.lineId,
@@ -278,7 +300,11 @@ export function customerPageView(
       rises.length > 1
         ? formatMoney(rises.reduce((sum, line) => sum + line.amount, status.money.total))
         : null,
-    money: moneyOf(status),
+    // Nothing to pay yet beside prices still to pick from: "Rp 0" would read as a free repair.
+    money:
+      picks.length > 0 && status.money.total === 0 && status.money.paid === 0
+        ? null
+        : moneyOf(status),
     warranty: hasWarranty(status)
       ? status.repairTypes.map((type) =>
           warrantyLine({ ...type, needsVideo: false }, status.returnedAt),

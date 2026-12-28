@@ -9,6 +9,7 @@ import { zMediaRef, zUuid, zUuidV7 } from '@bolusi/schemas';
 import { chargeVoids, createMoveBankMoneyHandler, isOwnerMoney } from './bank-moves.js';
 import {
   CASH_ACCOUNT,
+  COUNT_SHIFTS,
   CASH_MOVE_KINDS,
   CATEGORY_KINDS,
   DRAWER_KIND,
@@ -834,6 +835,8 @@ export const countCashInput = z
     checkedCount: zUuid.nullable().default(null),
     /** What the drawer should have held as this device knew it at the count (v4). */
     expectedSeen: z.number().int().min(-MAX_AMOUNT).max(MAX_AMOUNT).nullable().default(null),
+    /** What the count does to the drawer (v5). */
+    shift: z.enum(COUNT_SHIFTS).default('close'),
   })
   .strict();
 

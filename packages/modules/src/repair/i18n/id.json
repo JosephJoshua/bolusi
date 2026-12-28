@@ -5,6 +5,7 @@
     "customerEdited": "Nama atau nomor pelanggan diubah",
     "customerJoined": "Pelanggan yang sama digabungkan",
     "customerSeparated": "Penggabungan pelanggan dibatalkan",
+    "customerNoted": "Catatan pelanggan diubah",
     "ticketOpened": "Servisan diterima",
     "ticketClaimed": "Diambil teknisi",
     "technicianAssigned": "Teknisi ditunjuk",
@@ -14,9 +15,10 @@
     "markedRepaired": "Selesai dikerjakan",
     "ticketCancelled": "Servisan dibatalkan",
     "quoteChangeProposed": "Teknisi mengajukan perubahan harga",
+    "priceChoicesOffered": "Pilihan harga ditawarkan",
     "quoteChanged": "Harga diubah",
     "quoteProposalDeclined": "Perubahan harga ditolak",
-    "deviceReturned": "HP diambil pelanggan",
+    "deviceReturned": "HP diserahkan",
     "intakeOptionsChanged": "Pilihan saat terima HP diubah",
     "storeIntakeOptionsChanged": "Pilihan di toko ini diubah",
     "storeCancelFeesChanged": "Biaya pembatalan diubah",
@@ -77,7 +79,13 @@
     "storeJobReturned": "HP dikembalikan ke toko asal",
     "storeJobClosed": "Servis di toko lain ditutup",
     "storeJobWithdrawn": "HP kembali di toko yang memperbaiki, atau hilang di sana",
-    "quoteCorrected": "Harga diperbaiki"
+    "quoteCorrected": "Harga diperbaiki",
+    "readyByChanged": "Estimasi selesai diubah",
+    "noteAdded": "Catatan",
+    "customerCalled": "Pelanggan ditelepon",
+    "risksAgreed": "Risiko dan izin data",
+    "otherPhoneSet": "Nomor lain diubah",
+    "shopDamageSet": "Kerusakan oleh toko"
   },
   "action": {
     "assign": "Pilih teknisi",
@@ -102,6 +110,12 @@
     "waitForParts": "Tunggu sparepart",
     "reassign": "Ganti teknisi",
     "agreeApply": "Setuju",
+    "saveChoices": "Simpan pilihan",
+    "pickChoice": "Gunakan harga ini",
+    "declineChoices": "Tolak semua",
+    "declineChoicesYes": "Ya, tolak semua",
+    "decideChoice": "Catat pilihan pelanggan",
+    "agreeRisks": "Catat risiko dan izin data",
     "assignShort": "Pilih",
     "reassignShort": "Ganti",
     "backToTicket": "Kembali ke servisan",
@@ -118,7 +132,12 @@
     "markUnrepairable": "Tidak bisa diperbaiki",
     "sendOut": "Servis di luar",
     "takeBack": "HP sudah kembali",
-    "customerAgreed": "Pelanggan setuju"
+    "customerAgreed": "Pelanggan setuju",
+    "changeReadyBy": "Ubah estimasi selesai",
+    "addNote": "Tulis catatan",
+    "logCall": "Catat telepon",
+    "giveToShop": "HP diberikan ke toko",
+    "shopDamage": "Catat kerusakan oleh toko"
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
@@ -279,10 +298,13 @@
     "name": "Nama pelanggan",
     "phone": "No. HP",
     "phoneHint": "0812…",
-    "phoneOptional": "No. HP (opsional)"
+    "phoneOptional": "No. HP (opsional)",
+    "addOther": "Tambah nomor lain",
+    "otherPhone": "Nomor lain"
   },
   "device": {
     "stillHere": "HP ini masih di toko: {number}",
+    "beenHere": "HP ini pernah masuk toko: {last}",
     "openStillHere": "Buka servisan",
     "brand": "Merek",
     "color": "Warna",
@@ -310,7 +332,7 @@
     "sign": "Minta tanda tangan",
     "signAgain": "Ulangi tanda tangan",
     "signature": "Tanda tangan pelanggan",
-    "signatureTitle": "Tanda tangan pelanggan",
+    "takerSignature": "Tanda tangan yang mengambil",
     "cancelled": "Biaya servis tidak ditagih.",
     "payment": "Pembayaran",
     "payLater": "Bayar nanti",
@@ -341,7 +363,10 @@
     "photoWarning": {
       "otherPhone": "HP tampak berbeda dari foto awal. Pastikan HP milik pelanggan ini.",
       "newDamage": "Tampak ada kerusakan baru. Cek HP bersama pelanggan sebelum serah terima."
-    }
+    },
+    "otherTaker": "Diambil orang lain?",
+    "collectedBy": "Nama yang mengambil",
+    "customerTakes": "Diambil pelanggan sendiri?"
   },
   "intake": {
     "discard": "Keluar",
@@ -422,7 +447,9 @@
       "agreed": "Disetujui pelanggan",
       "declined": "Ditolak pelanggan",
       "notAgreed": "Belum dikonfirmasi pelanggan",
-      "proposed": "Menunggu persetujuan pelanggan"
+      "proposed": "Menunggu persetujuan pelanggan",
+      "choice": "Menunggu pilihan pelanggan",
+      "notPicked": "Tidak dipilih"
     },
     "total": "Total",
     "addRow": "Tambah biaya",
@@ -476,7 +503,16 @@
     "correctLower": "Harga turun, perlu persetujuan pemilik atau Manajer.",
     "correctReason": "Salah ketik",
     "correctAsk": "Harga salah ketik?",
-    "correctPick": "Harga mana yang salah?"
+    "correctPick": "Harga mana yang salah?",
+    "choicesAsk": "Tawarkan 2 atau 3 pilihan harga",
+    "choicesTitle": "Pilihan harga",
+    "choicesHint": "Isi 2 atau 3 harga. Pelanggan pilih satu.",
+    "choicesHintAll": "Isi 2 atau 3 harga total, sudah termasuk {others}.",
+    "choicesDeclineAsk": "Tolak semua harga?",
+    "choiceName": "Nama pilihan {number}",
+    "choicesPick": "Pelanggan pilih yang mana?",
+    "choicesDeclineMeans": "Pelanggan menolak semua pilihan ini. Servisan tetap terbuka.",
+    "choiceAmount": "Harga pilihan {number}"
   },
   "problem": {
     "complaint": "Keluhan belum diisi.",
@@ -542,7 +578,15 @@
     "waits": "Menunggu di toko",
     "comesBack": "Kembali nanti",
     "markWaits": "Tandai pelanggan menunggu",
-    "markLeft": "Tandai pelanggan kembali nanti"
+    "markLeft": "Tandai pelanggan kembali nanti",
+    "notes": "Catatan",
+    "addNote": "Tambah",
+    "collectedBy": "Diambil oleh",
+    "noteField": "Catatan untuk karyawan",
+    "readyByTitle": "Kapan HP selesai?",
+    "readyByWas": "Sekarang: {date}",
+    "saveAndTell": "Simpan dan kabari pelanggan",
+    "saveOnly": "Simpan saja"
   },
   "work": {
     "afterClaimHint": "Foto sesudah dikerjakan, minimal satu.",
@@ -584,7 +628,18 @@
     "messagesOn": "Pelanggan dikabari otomatis lewat WhatsApp.",
     "messagesOff": "Pelanggan tidak lagi dikabari otomatis.",
     "unrepairable": "Ditandai tidak bisa diperbaiki. HP siap diambil.",
-    "priceCorrected": "Harga diperbaiki."
+    "priceCorrected": "Harga diperbaiki.",
+    "choicesOffered": "Pilihan harga disimpan. Tanya pelanggan pilih yang mana.",
+    "choicePicked": "Harga servisan: {amount}.",
+    "choicesDeclined": "Semua harga ditolak. Tawarkan harga lain atau batalkan servisan.",
+    "risksAgreed": "Risiko dan izin data disimpan.",
+    "readyByChanged": "Estimasi selesai: {date}.",
+    "readyByUnknown": "Estimasi selesai: belum pasti.",
+    "noteAdded": "Catatan disimpan.",
+    "callLogged": "Telepon dicatat.",
+    "shopDamage": "Kerusakan disimpan.",
+    "shopDamageRemoved": "Catatan kerusakan dihapus.",
+    "givenToShop": "HP jadi milik toko."
   },
   "passcode": {
     "show": "Tampilkan",
@@ -593,7 +648,7 @@
   "hint": {
     "handover": "Ambil foto dan tanda tangan dulu.",
     "handoverPhoto": "Ambil foto serah terima dulu.",
-    "handoverSignature": "Minta tanda tangan pelanggan dulu.",
+    "handoverSignature": "Minta tanda tangan dulu.",
     "photo": "Ambil minimal 1 foto dulu.",
     "claimReason": "Pilih alasannya dulu.",
     "claimPart": "Pilih dulu sparepart yang rusak.",
@@ -601,6 +656,10 @@
     "priceLine": "Isi keterangan, jumlah, dan alasan.",
     "priceDescription": "Isi keterangan dulu.",
     "priceAmount": "Isi jumlahnya dulu.",
+    "choicesTwo": "Isi minimal 2 harga.",
+    "choicesHalf": "Isi nama dan harga setiap pilihan.",
+    "choicesMost": "Paling banyak 3 pilihan.",
+    "choicesPick": "Pilih satu harga dulu.",
     "belowList": "Jadikan diskon atau kembalikan harga.",
     "belowListRestore": "Kembalikan ke daftar harga.",
     "cancelFee": "Isi biayanya dulu.",
@@ -625,7 +684,11 @@
     "freeAskNow": "Servisan gratis. Minta persetujuan pemilik.",
     "freeWaiting": "Menunggu persetujuan pemilik.",
     "downPaymentWrong": "Pilih pembayaran yang salah.",
-    "correctAmount": "Isi harga yang benar."
+    "correctAmount": "Isi harga yang benar.",
+    "collectedBy": "Isi nama yang mengambil dulu.",
+    "readyBy": "Pilih hari dulu.",
+    "note": "Tulis catatan dulu.",
+    "call": "Pilih diangkat atau tidak dulu."
   },
   "discardPhotos": {
     "title": "Keluar tanpa menyimpan?",
@@ -793,7 +856,7 @@
     "dueAt": "Jatuh tempo",
     "sign": {
       "customer": "Pelanggan",
-      "customerPickup": "Diterima pelanggan",
+      "customerPickup": "Diterima oleh",
       "staff": "Petugas toko",
       "sender": "Pengirim",
       "receiver": "Penerima"
@@ -1081,7 +1144,13 @@
     "downPaymentMethodUnsaid": "DP dibayar dengan beberapa metode. Pilih pembayaran yang salah.",
     "downPaymentMethodShort": "Pembayaran ini lebih kecil dari pengurangannya. Ubah satu per satu.",
     "priceNotCorrectable": "Harga ini tidak bisa diperbaiki.",
-    "priceCorrectedSince": "Harga ini sudah berubah. Periksa lagi, lalu perbaiki."
+    "priceCorrectedSince": "Harga ini sudah berubah. Periksa lagi, lalu perbaiki.",
+    "noteNotYours": "Hanya petugas servisan yang bisa menulis catatan.",
+    "choicesNotYours": "Hanya kasir atau teknisi yang bisa menawarkan pilihan harga.",
+    "choicesOnlyUnpriced": "Servisan ini sudah punya harga, jadi tidak bisa ditawari pilihan.",
+    "choicesWaiting": "Pelanggan belum memilih harga. Catat pilihannya dulu.",
+    "phoneNotOurs": "HP ini belum menjadi milik toko.",
+    "onePartEach": "Ambil satu dari setiap sparepart."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1112,6 +1181,8 @@
     "refund": "DP dikembalikan: {amount}",
     "newTotal": "Total menjadi {amount}.",
     "askAgree": "Bolehkah kami melanjutkan?",
+    "priceChoices": "Halo {name}, ini pilihan harga untuk servisan HP {device}.",
+    "askPick": "Anda pilih yang mana?",
     "thanks": "Terima kasih.",
     "sendLink": "Kirim link status",
     "received": "Halo {name}, HP {device} sudah kami terima untuk diperbaiki.",
@@ -1131,7 +1202,9 @@
     "unrepairableAt": "Halo {name}, mohon maaf, HP {device} tidak bisa diperbaiki. HP bisa diambil kembali di {store}.",
     "unrepairableReason": "Alasan: {reason}",
     "checkFee": "Biaya cek: {amount}",
-    "status": "Status: {status}"
+    "status": "Status: {status}",
+    "readyBy": "Halo {name}, HP {device} diperkirakan selesai {date}.",
+    "readyByUnknown": "Halo {name}, HP {device} masih kami kerjakan. Kami kabari jika sudah selesai."
   },
   "testPage": {
     "job": "Halaman uji",
@@ -1212,10 +1285,21 @@
     "replaceTitle": "Mulai klaim garansi?",
     "replaceMessage": "Servisan lain yang belum selesai diisi akan dihapus.",
     "replaceConfirm": "Mulai klaim",
-    "sameDevice": "Garansi hanya berlaku untuk HP ini.",
-    "lockKept": "Kunci layar dari {number}. Tanyakan apakah masih sama."
+    "sameDevice": "Garansi hanya berlaku untuk HP ini."
+  },
+  "customerNote": {
+    "title": "Catatan pelanggan",
+    "label": "Catatan tentang pelanggan ini",
+    "hint": "Hanya karyawan yang bisa membaca.",
+    "none": "Belum ada",
+    "add": "Tambah",
+    "said": "Catatan: {note}",
+    "saved": "Catatan disimpan.",
+    "unchanged": "Belum ada yang diubah."
   },
   "pastRepairs": {
+    "samePhone": "HP yang sama",
+    "phoneTitle": "HP ini pernah masuk atas nama lain",
     "title": "Servisan lain pelanggan ini",
     "showAll": "Tampilkan semua ({count})"
   },
@@ -1246,7 +1330,7 @@
       "ready": "Mohon bawa nota saat mengambil HP.",
       "cancelled": "HP Anda bisa diambil di toko.",
       "returned": "Diambil {date}",
-      "released": "HP tidak diambil sampai batas waktu. Hubungi toko.",
+      "released": "HP ini tidak diambil kembali. Hubungi toko jika ada pertanyaan.",
       "lost": "Mohon maaf, HP Anda tidak ditemukan. Hubungi toko untuk penyelesaiannya.",
       "readyDue": "Bawa nota dan {amount} saat mengambil HP.",
       "priceFirst": "HP bisa diambil setelah perubahan harga di bawah ini disepakati.",
@@ -1268,7 +1352,13 @@
       "failed": "Jawaban gagal dikirim. Periksa internet Anda, lalu coba lagi.",
       "newTotal": "Total baru",
       "storeTitle": "Perubahan harga",
-      "allAgreed": "Total jika semua disetujui"
+      "allAgreed": "Total jika semua disetujui",
+      "pickTitle": "Pilih satu harga",
+      "pick": "Pilih",
+      "confirmPick": "Pilih {name}, {amount}?",
+      "pickYes": "Ya, pilih ini",
+      "none": "Tolak semua",
+      "confirmNone": "Tolak semua pilihan ini?"
     },
     "money": {
       "title": "Biaya",
@@ -1415,7 +1505,9 @@
     "automatic": "WhatsApp otomatis",
     "agreedYes": "Setuju dikabari lewat WhatsApp",
     "agreedNo": "Tidak dikabari lewat WhatsApp",
-    "byReply": "Pelanggan, lewat balasan WhatsApp"
+    "byReply": "Pelanggan, lewat balasan WhatsApp",
+    "collectedBy": "Diambil oleh {name}",
+    "removed": "Dihapus"
   },
   "cancelFee": {
     "paid": "Biaya sekarang {bill}, sudah dibayar {amount}.",
@@ -1812,11 +1904,11 @@
     },
     "cardAfterMatch": {
       "title": "EDC berubah setelah dicocokkan",
-      "note": "Settlement EDC dicocokkan sebelum perubahan ini. Cek lagi di mutasi."
+      "note": "Tutup EDC sudah dicocokkan sebelum perubahan ini. Cek lagi di catatan bank."
     },
     "voidedAfterMatch": {
       "title": "Batal setelah cocok",
-      "note": "Pembayaran ini sudah ditandai cocok sebelum dibatalkan. Cek lagi di mutasi.",
+      "note": "Pembayaran ini sudah ditandai cocok sebelum dibatalkan. Cek lagi di catatan bank.",
       "by": "Dibatalkan oleh"
     },
     "recurringTwice": {
@@ -2077,7 +2169,10 @@
     "reasonHint": "Contoh: pelanggan tidak bisa dihubungi sejak Maret",
     "photo": "Foto HP",
     "photoNeeded": "Ambil foto HP dulu.",
-    "done": "HP dilepas."
+    "done": "HP dilepas.",
+    "givenExplain": "Pelanggan memberikan HP ini ke toko. HP tidak bisa diambil lagi, dan uang yang sudah dibayar tidak dikembalikan.",
+    "givenReason": "Pelanggan memberikan HP ke toko",
+    "givenAction": "Jadikan milik toko"
   },
   "late": {
     "title": "Servisan terlambat",
@@ -2277,6 +2372,7 @@
     "arrived": "Barang datang",
     "arrivedHint": "Dari supplier atau toko lain",
     "expected": "{count} ditunggu",
+    "openKas": "Buka kas",
     "closeKas": "Tutup kas",
     "closeKasHint": "Hitung uang di laci",
     "counted": "Sudah, pukul {time}",
@@ -3432,5 +3528,51 @@
     "noBill": "Belum ada biaya",
     "lost": "HP dilaporkan hilang di sana",
     "claimOf": "Klaim garansi servisan {number}"
+  },
+  "risks": {
+    "title": "Risiko dan izin data",
+    "ask": "Jelaskan risikonya, lalu tandai yang disetujui pelanggan.",
+    "other": "Risiko lain (opsional)",
+    "eraseAsk": "Data di HP boleh dihapus?",
+    "eraseYes": "Boleh",
+    "eraseNo": "Jangan",
+    "dataYes": "Data boleh dihapus",
+    "dataNo": "Data jangan dihapus",
+    "agreed": "Disetujui pelanggan",
+    "slipRisks": "Risiko",
+    "slipData": "Data",
+    "hintEmpty": "Tandai risiko atau jawab soal data dulu.",
+    "hintSame": "Ubah dulu yang disetujui.",
+    "item": {
+      "dead": "HP bisa mati total",
+      "screen": "Layar bisa pecah",
+      "water": "HP bisa tidak tahan air lagi",
+      "biometrics": "Sidik jari atau Face ID bisa tidak berfungsi"
+    }
+  },
+  "call": {
+    "title": "Telepon diangkat?",
+    "answered": "Diangkat",
+    "unanswered": "Tidak diangkat",
+    "note": "Catatan (opsional)",
+    "last": "Terakhir ditelepon: {call}",
+    "lastLabel": "Terakhir ditelepon",
+    "phone": "Nomor yang ditelepon"
+  },
+  "damage": {
+    "title": "Kerusakan oleh toko",
+    "what": "Apa yang rusak?",
+    "whatHint": "Contoh: kabel layar putus saat HP dibuka",
+    "cost": "Kerugian toko (opsional)",
+    "explain": "Pemilik akan melihat catatan ini. Pelanggan tidak. Kerugian hanya dicatat, tidak masuk Kas.",
+    "hintWhat": "Tulis apa yang rusak.",
+    "hintSame": "Belum ada yang diubah.",
+    "costIs": "Kerugian toko {amount}",
+    "costUnknown": "Kerugian belum diisi",
+    "takenAway": "Catatan sudah dihapus",
+    "remove": "Hapus catatan",
+    "removeAsk": "Hapus catatan kerusakan ini?",
+    "removeYes": "Ya, hapus",
+    "saidFirst": "Sebelumnya: {was}. Diubah {name}"
   }
 }

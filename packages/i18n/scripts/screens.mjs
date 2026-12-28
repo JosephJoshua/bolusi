@@ -65,12 +65,14 @@ const SCREEN_FILES = {
       `${MODULES}/repair/screens/TicketDetail.tsx`,
       `${MODULES}/repair/screens/Handover.tsx`,
       `${MODULES}/repair/screens/PhoneCheck.tsx`,
+      `${MODULES}/inventory/screens/FromPhone.tsx`,
       `${MODULES}/inventory/screens/UsedParts.tsx`,
     ],
     [
       `${MODULES}/repair/desktop/Board.tsx`,
       `${MODULES}/repair/desktop/TicketPane.tsx`,
       `${MODULES}/repair/desktop/PhoneCheck.tsx`,
+      `${MODULES}/inventory/desktop/FromPhone.tsx`,
       `${MODULES}/inventory/desktop/UsedParts.tsx`,
     ],
   ],
@@ -90,6 +92,7 @@ const SCREEN_FILES = {
     [
       `${MODULES}/money/screens/Kas.tsx`,
       `${MODULES}/money/screens/KasSteps.tsx`,
+      `${MODULES}/money/screens/OpenFirst.tsx`,
       `${MODULES}/money/screens/KasHistory.tsx`,
       `${MODULES}/money/screens/PaymentChecks.tsx`,
       `${MODULES}/money/screens/StatementCheck.tsx`,
@@ -98,7 +101,11 @@ const SCREEN_FILES = {
       `${MODULES}/money/screens/Books.tsx`,
       `${MODULES}/repair/screens/OpeningKit.tsx`,
     ],
-    [`${MODULES}/money/desktop/Kas.tsx`, `${MODULES}/repair/desktop/OpeningKit.tsx`],
+    [
+      `${MODULES}/money/desktop/Kas.tsx`,
+      `${MODULES}/money/desktop/OpenFirst.tsx`,
+      `${MODULES}/repair/desktop/OpeningKit.tsx`,
+    ],
   ],
   stock: [
     [`${MODULES}/inventory/screens/PartsSurface.tsx`],

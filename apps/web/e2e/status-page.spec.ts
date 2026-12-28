@@ -43,6 +43,26 @@ const STATUS = {
 };
 
 for (const [name, body, says] of [
+  [
+    'pick-price',
+    {
+      ...STATUS,
+      status: 'received',
+      steps: STATUS.steps.slice(0, 1),
+      money: { total: 0, paid: 0 },
+      pendingPrices: [
+        ['l1', 'Ganti layar (Original)', 850_000],
+        ['l2', 'Ganti layar (KW)', 450_000],
+      ].map(([lineId, description, amount]) => ({
+        lineId,
+        description,
+        amount,
+        customerAnswers: true,
+        choice: 'c1',
+      })),
+    },
+    'Pilih satu harga',
+  ],
   ['contact-first', { ...STATUS, contactFirst: true }, 'Mohon hubungi toko sebelum datang.'],
   [
     'claim-here',

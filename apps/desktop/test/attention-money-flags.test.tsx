@@ -248,7 +248,7 @@ it('cancelling a matched payment warns first, and Perlu dicek says who did it', 
     </TooltipProvider>,
   );
   expect((await screen.findByTestId('money.desk.void.matched')).textContent).toBe(
-    'Pembayaran ini sudah cocok dengan mutasi, jadi uangnya sudah masuk. Batalkan hanya jika salah catat.',
+    'Pembayaran ini sudah cocok dengan catatan bank, jadi uangnya sudah masuk. Batalkan hanya jika salah catat.',
   );
   fireEvent.change(screen.getByTestId('money.desk.void.reason'), {
     target: { value: 'Tercatat dua kali' },
@@ -264,7 +264,7 @@ it('cancelling a matched payment warns first, and Perlu dicek says who did it', 
     (entry, opensTo) => opened.push([entry, opensTo]),
   );
   expect(pane).toContain('Tercatat dua kali');
-  expect(pane).toContain('Cek lagi di mutasi.');
+  expect(pane).toContain('Cek lagi di catatan bank.');
   expect(pane).toMatch(/Dibatalkan olehAndi/);
   // The way to the record leads: the last button of the footer, after the quieter one.
   const openEntry = screen.getByTestId('repair.desk.attention.flagged.openEntry');

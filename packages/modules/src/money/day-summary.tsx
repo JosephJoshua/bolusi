@@ -16,6 +16,7 @@ import {
   historyLine,
   moneyIn,
   seesExpected,
+  SHIFT_LABEL,
 } from './kas.js';
 import type { DrawerUntilCount, MoneyEntryRow } from './queries.js';
 import { useMoneyRuntime } from './runtime.js';
@@ -58,9 +59,12 @@ export function useDayPrint(
   };
 }
 
-/** A day is summed up once a drawer was counted on it: before that there is nothing to sign. */
+/**
+ * A day is summed up once a drawer was closed or handed over on it: opening it starts the day, and
+ * leaves nothing to sign.
+ */
 export function canPrintDay(rows: readonly MoneyEntryRow[]): boolean {
-  return countsOf(rows).length > 0;
+  return countsOf(rows).some((count) => count.countShift !== 'open');
 }
 
 export function daySummaryDocument(
@@ -107,7 +111,15 @@ export function daySummaryDocument(
         return [
           {
             kind: 'heading',
-            text: [tm('money.daySummary.count'), drawer, entryTime(count)]
+            text: [
+              tm(
+                count.countShift === null
+                  ? 'money.daySummary.count'
+                  : SHIFT_LABEL[count.countShift],
+              ),
+              drawer,
+              entryTime(count),
+            ]
               .filter((part) => part !== null)
               .join(' · '),
           },

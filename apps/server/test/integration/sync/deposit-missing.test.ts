@@ -1,4 +1,4 @@
-// A deposit an owner found missing from the statement (Cocokkan mutasi) is settled by an owner only,
+// A deposit an owner found missing from the statement (Cek catatan bank) is settled by an owner only,
 // once: a kasbon for whoever deposited it (its money, its record in Gaji and the note naming the
 // deposit, one unit), or the store's loss. A modified app pushing either for someone else, another
 // amount, or twice is refused. Real Postgres, the production modules.
@@ -125,7 +125,7 @@ const kasbonRefused = (reason: string) => [
 
 /**
  * The owner's PC; a cashier who deposits 300.000 into the store's bank account on their phone; the
- * owner flags it missing. And a Manajer given Cocokkan mutasi and kasbon, who is no owner.
+ * owner flags it missing. And a Manajer given Cek catatan bank and kasbon, who is no owner.
  */
 async function missingDeposit(seed: number) {
   const world = makeWorld(seed, serverCryptoPort);
@@ -278,7 +278,7 @@ test('cash handed to the owner is answered by an owner only, never their own, an
   const answer = (n: number, outcome: string | null) =>
     money('money.payment_checked', n, { outcome });
   expect(await cashier.push([handed(HANDED)])).toEqual([accepted]);
-  // A Manajer given Cocokkan mutasi received nothing, and an owner does not confirm their own.
+  // A Manajer given Cek catatan bank received nothing, and an owner does not confirm their own.
   expect(await manager.push([answer(HANDED, 'matched')])).toEqual([
     rejected('money.refusal.depositOwnersOnly'),
   ]);

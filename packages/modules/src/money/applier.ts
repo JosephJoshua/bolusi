@@ -19,6 +19,7 @@ import {
   MONEY_OWNER_ENTRY_ENTITY,
   MONEY_OP,
   SYSTEM_ACCOUNT,
+  type CountShift,
   type EntryKind,
 } from './constants.js';
 import type { BankAccount } from './operations.js';
@@ -94,6 +95,7 @@ export const moneyEntriesTable: ProjectionTableManifest = {
     receipt_json: 'text',
     first_counted: 'integer',
     expected_seen: 'integer',
+    count_shift: 'text',
     cost_from: 'text',
     cost_months: 'integer',
   },
@@ -248,6 +250,7 @@ interface EntryPayload {
   readonly firstCounted?: number | null;
   readonly checkedCount?: string | null;
   readonly expectedSeen?: number | null;
+  readonly shift?: CountShift;
   /** When the count an adjustment settles was made (v3). */
   readonly countedAt?: number;
   /** How much of an adjustment the drawer already held before Bolusi (v4). */
@@ -392,6 +395,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
           : null,
       firstCounted: kind === 'cash_counted' ? (payload.firstCounted ?? null) : null,
       expectedSeen: kind === 'cash_counted' ? (payload.expectedSeen ?? null) : null,
+      countShift: kind === 'cash_counted' ? (payload.shift ?? null) : null,
       costFrom: months?.from ?? null,
       costMonths: months?.count ?? null,
     })

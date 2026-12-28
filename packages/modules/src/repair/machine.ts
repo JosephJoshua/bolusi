@@ -42,6 +42,14 @@ interface HandedOver {
 export interface TicketStepFacts {
   /** Ditunggu di toko: the customer waits for the phone while it is worked on. */
   readonly waiting: TicketStanding;
+  /** Ubah estimasi: the day it was promised for, until it is finished. */
+  readonly readyBy: TicketStanding;
+  /** Catat risiko: agreed before the work is done, not explained away after it. */
+  readonly risks: TicketStanding;
+  /** Tulis catatan, for whoever has the phone next. */
+  readonly note: TicketStanding;
+  /** Rusak oleh toko: until the phone is out of the store's hands. */
+  readonly shopDamage: TicketStanding;
   /** Ambil: take it to work on. */
   readonly claim: TicketStanding;
   /** Ganti teknisi. */
@@ -96,6 +104,7 @@ export interface TicketStepFacts {
   /**
    * Lepas HP: finished before `waitedFrom` (the store's not-collected line), and a customer's own
    * phone: one another store sent (`forStore`) goes back to that store, or is recorded lost.
+   * One its customer gave to the shop waits for nothing (`releasableFrom`).
    */
   readonly release: TicketStanding & {
     readonly forStore: object | null;
@@ -106,6 +115,8 @@ export interface TicketStepFacts {
   readonly sendOut: TicketStanding;
   /** The phone sent out is back. */
   readonly takeBack: TicketStanding;
+  /** Taking parts out of the phone into stock: only once the shop may keep it. */
+  readonly salvage: Pick<TicketStanding, 'location'>;
   /** HP hilang. */
   readonly markLost: TicketStanding;
 }
@@ -198,6 +209,10 @@ const GUARDS: {
 } = {
   // A finished phone waits for its customer by the not-collected clock, not the queue.
   waiting: (t) => openIn(t, IN_PROGRESS_OUTCOMES),
+  readyBy: (t) => openIn(t, IN_PROGRESS_OUTCOMES),
+  risks: (t) => openIn(t, IN_PROGRESS_OUTCOMES),
+  note: inStore,
+  shopDamage: inStore,
   claim: (t) => open(t) ?? atHand(t),
   assign: open,
   start: (t) => openIn(t, STARTABLE) ?? atHand(t),
@@ -300,6 +315,10 @@ const GUARDS: {
     (t.readyAt !== null && t.readyAt < t.waitedFrom
       ? null
       : { reason: 'notUncollected', why: 'not waited long enough' }),
+  salvage: (t) =>
+    t.location === 'released'
+      ? null
+      : { reason: 'phoneNotOurs', why: 'the phone was not let go of' },
   // A finished phone is reopened first: there is nothing left for anyone else to repair.
   sendOut: (t) => openIn(t, IN_PROGRESS_OUTCOMES) ?? atHand(t),
   takeBack: (t) =>
@@ -307,6 +326,11 @@ const GUARDS: {
   // Whoever repairs it elsewhere may lose it too.
   markLost: inStore,
 };
+
+/** The time a phone must have been ready before to be let go: any, once its customer gave it up. */
+export function releasableFrom(givenUp: boolean, uncollectedFrom: number): number {
+  return givenUp ? Number.POSITIVE_INFINITY : uncollectedFrom;
+}
 
 /** Why the servisan's state refuses `step`, or null when its state allows it. */
 export function stepRefusal<S extends TicketStepName>(

@@ -5,6 +5,7 @@
     "customerEdited": "Customer’s name or number changed",
     "customerJoined": "Duplicate customer joined",
     "customerSeparated": "Joined customers separated",
+    "customerNoted": "Customer note changed",
     "ticketOpened": "Repair ticket opened",
     "ticketClaimed": "Repair claimed",
     "technicianAssigned": "Technician assigned",
@@ -14,6 +15,7 @@
     "markedRepaired": "Marked repaired",
     "ticketCancelled": "Repair cancelled",
     "quoteChangeProposed": "Price change proposed",
+    "priceChoicesOffered": "Price choices offered",
     "quoteChanged": "Price changed",
     "quoteProposalDeclined": "Price change declined",
     "deviceReturned": "Device handed back",
@@ -77,7 +79,13 @@
     "storeJobReturned": "Phone handed back to its store",
     "storeJobClosed": "Repair at another store closed",
     "storeJobWithdrawn": "Phone back at the store that repairs it, or lost there",
-    "quoteCorrected": "Price fixed"
+    "quoteCorrected": "Price fixed",
+    "readyByChanged": "Ready date changed",
+    "noteAdded": "Note",
+    "customerCalled": "Customer called",
+    "risksAgreed": "Risks and data",
+    "otherPhoneSet": "Other number changed",
+    "shopDamageSet": "Shop damage"
   },
   "action": {
     "assign": "Assign technician",
@@ -102,6 +110,12 @@
     "waitForParts": "Mark waiting for parts",
     "reassign": "Change technician",
     "agreeApply": "Agrees",
+    "saveChoices": "Save choices",
+    "pickChoice": "Use this price",
+    "declineChoices": "Decline all",
+    "declineChoicesYes": "Yes, decline all",
+    "decideChoice": "Record the customer’s pick",
+    "agreeRisks": "Record risks and data permission",
     "assignShort": "Choose",
     "reassignShort": "Change",
     "backToTicket": "Back to the repair",
@@ -118,7 +132,12 @@
     "markUnrepairable": "Can’t be repaired",
     "sendOut": "Outside repair",
     "takeBack": "Phone is back",
-    "customerAgreed": "Customer agreed"
+    "customerAgreed": "Customer agreed",
+    "changeReadyBy": "Change ready date",
+    "addNote": "Write a note",
+    "logCall": "Record a call",
+    "giveToShop": "Customer gives us the phone",
+    "shopDamage": "Note shop damage"
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
@@ -279,10 +298,13 @@
     "name": "Customer name",
     "phone": "Phone number (recommended)",
     "phoneHint": "0812…",
-    "phoneOptional": "Phone number (optional)"
+    "phoneOptional": "Phone number (optional)",
+    "addOther": "Add another number",
+    "otherPhone": "Other number"
   },
   "device": {
     "stillHere": "This phone is still in the store: {number}",
+    "beenHere": "This phone was here before: {last}",
     "openStillHere": "Open repair",
     "brand": "Brand",
     "color": "Color",
@@ -310,7 +332,7 @@
     "sign": "Customer signs",
     "signAgain": "Sign again",
     "signature": "Customer signature",
-    "signatureTitle": "Customer signs to receive the phone",
+    "takerSignature": "Signature of who collects it",
     "cancelled": "Repair charges are not billed.",
     "payment": "Payment",
     "payLater": "Pay later",
@@ -341,7 +363,10 @@
     "photoWarning": {
       "otherPhone": "The phone in this photo looks different from the photo taken when it was left. Make sure it is this customer’s phone before handing it over.",
       "newDamage": "This photo seems to show new damage. Check the phone with the customer before handing it over."
-    }
+    },
+    "otherTaker": "Someone else collecting?",
+    "collectedBy": "Name of who collects it",
+    "customerTakes": "Customer collects it?"
   },
   "intake": {
     "discard": "Discard intake",
@@ -422,7 +447,9 @@
       "agreed": "Customer agreed",
       "declined": "Declined",
       "notAgreed": "Customer not asked yet",
-      "proposed": "Waiting for the customer"
+      "proposed": "Waiting for the customer",
+      "choice": "Waiting for the customer to pick",
+      "notPicked": "Not picked"
     },
     "total": "Total",
     "addRow": "Add a price line",
@@ -476,7 +503,16 @@
     "correctLower": "Lowering a price needs the owner’s or a manager’s approval.",
     "correctReason": "Typed wrong",
     "correctAsk": "Price typed wrong?",
-    "correctPick": "Which price is wrong?"
+    "correctPick": "Which price is wrong?",
+    "choicesAsk": "Offer 2 or 3 prices to pick from",
+    "choicesTitle": "Price choices",
+    "choicesHint": "Fill in 2 or 3 prices. The customer picks one.",
+    "choicesHintAll": "Fill in 2 or 3 total prices, {others} included.",
+    "choicesDeclineAsk": "Turn down every price?",
+    "choiceName": "Name of choice {number}",
+    "choicesPick": "Which one does the customer pick?",
+    "choicesDeclineMeans": "The customer wants none of these. The repair stays open.",
+    "choiceAmount": "Price of choice {number}"
   },
   "problem": {
     "complaint": "Enter the complaint.",
@@ -542,7 +578,15 @@
     "waits": "Waits in the store",
     "comesBack": "Comes back later",
     "markWaits": "Mark the customer as waiting",
-    "markLeft": "Mark the customer as coming back later"
+    "markLeft": "Mark the customer as coming back later",
+    "notes": "Notes",
+    "addNote": "Add",
+    "collectedBy": "Collected by",
+    "noteField": "Note for staff",
+    "readyByTitle": "When will the phone be ready?",
+    "readyByWas": "Now: {date}",
+    "saveAndTell": "Save and tell the customer",
+    "saveOnly": "Just save"
   },
   "work": {
     "afterClaimHint": "Photo after the work, at least one.",
@@ -584,7 +628,18 @@
     "messagesOn": "The customer gets automatic WhatsApp updates.",
     "messagesOff": "The customer no longer gets automatic updates.",
     "unrepairable": "Marked as beyond repair. The customer can collect the phone.",
-    "priceCorrected": "Price fixed."
+    "priceCorrected": "Price fixed.",
+    "choicesOffered": "Price choices saved. Ask the customer which one they pick.",
+    "choicePicked": "Servisan price: {amount}.",
+    "choicesDeclined": "Every price was turned down. Offer another price or cancel the repair.",
+    "risksAgreed": "Risks and data saved.",
+    "readyByChanged": "Ready: {date}.",
+    "readyByUnknown": "Ready: not sure yet.",
+    "noteAdded": "Note saved.",
+    "callLogged": "Call recorded.",
+    "shopDamage": "Damage saved.",
+    "shopDamageRemoved": "Damage note removed.",
+    "givenToShop": "The phone is now the shop’s."
   },
   "passcode": {
     "show": "Show",
@@ -593,7 +648,7 @@
   "hint": {
     "handover": "Take the photo and signature first.",
     "handoverPhoto": "No handover photo yet.",
-    "handoverSignature": "No customer signature yet.",
+    "handoverSignature": "No signature yet.",
     "photo": "Take at least one photo first.",
     "claimReason": "First pick why this phone came back.",
     "claimPart": "First pick the part that failed.",
@@ -601,6 +656,10 @@
     "priceLine": "Fill in the description, amount and reason.",
     "priceDescription": "Fill in the description first.",
     "priceAmount": "Fill in the amount first.",
+    "choicesTwo": "Fill in at least 2 prices.",
+    "choicesHalf": "Fill in the name and price of each choice.",
+    "choicesMost": "At most 3 choices.",
+    "choicesPick": "Pick one price first.",
     "belowList": "Make it a discount or put the price back.",
     "belowListRestore": "Put the list price back.",
     "cancelFee": "Enter the fee first.",
@@ -625,7 +684,11 @@
     "freeAskNow": "Free repair. Ask the store owner to approve.",
     "freeWaiting": "Waiting for the store owner to approve.",
     "downPaymentWrong": "Pick the payment that was wrong.",
-    "correctAmount": "Enter the correct amount."
+    "correctAmount": "Enter the correct amount.",
+    "collectedBy": "Enter who collects it first.",
+    "readyBy": "Pick a day first.",
+    "note": "Write a note first.",
+    "call": "Choose whether they answered first."
   },
   "discardPhotos": {
     "title": "Leave without saving?",
@@ -1081,7 +1144,13 @@
     "downPaymentMethodUnsaid": "The down payment came by several methods. Pick the payment that was wrong.",
     "downPaymentMethodShort": "This payment is smaller than the reduction. Change them one at a time.",
     "priceNotCorrectable": "This price can’t be corrected.",
-    "priceCorrectedSince": "This price has changed. Check it, then correct it again."
+    "priceCorrectedSince": "This price has changed. Check it, then correct it again.",
+    "noteNotYours": "Only repair staff can write a note.",
+    "choicesNotYours": "Only the cashier or a technician can offer price choices.",
+    "choicesOnlyUnpriced": "This repair already has a price, so choices cannot be offered.",
+    "choicesWaiting": "The customer has not picked a price yet. Record their pick first.",
+    "phoneNotOurs": "This phone does not belong to the store yet.",
+    "onePartEach": "Take one of each part."
   },
   "paper": {
     "title": "Slip paper",
@@ -1112,6 +1181,8 @@
     "refund": "Down payment returned: {amount}",
     "newTotal": "New total: {amount}.",
     "askAgree": "May we go ahead?",
+    "priceChoices": "Hello {name}, these are the price choices for the repair of your {device}.",
+    "askPick": "Which one do you pick?",
     "thanks": "Thank you.",
     "sendLink": "Send status link",
     "received": "Hi {name}, we have received your {device} for repair.",
@@ -1131,7 +1202,9 @@
     "unrepairableAt": "Hi {name}, we’re sorry, your {device} can’t be repaired. You can collect the phone at {store}.",
     "unrepairableReason": "Reason: {reason}",
     "checkFee": "Check fee: {amount}",
-    "status": "Status: {status}"
+    "status": "Status: {status}",
+    "readyBy": "Hello {name}, your {device} should be ready on {date}.",
+    "readyByUnknown": "Hello {name}, we are still working on your {device}. We will let you know when it is ready."
   },
   "testPage": {
     "job": "Test page",
@@ -1212,10 +1285,21 @@
     "replaceTitle": "Start a warranty claim?",
     "replaceMessage": "The other repair you have not finished will be discarded.",
     "replaceConfirm": "Start claim",
-    "sameDevice": "A claim is only for this phone.",
-    "lockKept": "Screen lock from {number}. Ask if it is still the same."
+    "sameDevice": "A claim is only for this phone."
+  },
+  "customerNote": {
+    "title": "Customer note",
+    "label": "Note about this customer",
+    "hint": "Only staff can read it.",
+    "none": "None yet",
+    "add": "Add",
+    "said": "Note: {note}",
+    "saved": "Note saved.",
+    "unchanged": "Nothing changed yet."
   },
   "pastRepairs": {
+    "samePhone": "Same phone",
+    "phoneTitle": "This phone was here under another name",
     "title": "This customer’s other repairs",
     "showAll": "Show all ({count})"
   },
@@ -1246,7 +1330,7 @@
       "ready": "Please bring the slip when you collect it.",
       "cancelled": "You can collect your phone at the store.",
       "returned": "Collected {date}",
-      "released": "The phone was not collected in time. Please contact the store.",
+      "released": "This phone was not taken back. Contact the store with any questions.",
       "lost": "We are sorry, your phone cannot be found at the store. Please contact the store to settle this.",
       "readyDue": "Bring the slip and {amount} when you collect it.",
       "priceFirst": "You can collect the phone once the price change below is settled.",
@@ -1268,7 +1352,13 @@
       "failed": "Your answer was not sent. Check your internet connection, then try again.",
       "newTotal": "New total",
       "storeTitle": "Price changes",
-      "allAgreed": "Total if you agree to all"
+      "allAgreed": "Total if you agree to all",
+      "pickTitle": "Pick one price",
+      "pick": "Pick",
+      "confirmPick": "Pick {name}, {amount}?",
+      "pickYes": "Yes, pick this",
+      "none": "Decline all",
+      "confirmNone": "Decline all of these choices?"
     },
     "money": {
       "title": "Cost",
@@ -1415,7 +1505,9 @@
     "automatic": "Automatic WhatsApp",
     "agreedYes": "Agreed to WhatsApp updates",
     "agreedNo": "No WhatsApp updates",
-    "byReply": "Customer, by WhatsApp reply"
+    "byReply": "Customer, by WhatsApp reply",
+    "collectedBy": "Collected by {name}",
+    "removed": "Removed"
   },
   "cancelFee": {
     "paid": "Billed {bill} now, {amount} paid.",
@@ -2077,7 +2169,10 @@
     "reasonHint": "For example: customer unreachable since March",
     "photo": "Phone photo",
     "photoNeeded": "Take a photo of the phone first.",
-    "done": "Phone released."
+    "done": "Phone released.",
+    "givenExplain": "The customer gives this phone to the shop. It cannot be collected again, and money already paid is not returned.",
+    "givenReason": "The customer gave the phone to the store",
+    "givenAction": "Make it the shop’s"
   },
   "late": {
     "title": "Late work",
@@ -2277,6 +2372,7 @@
     "arrived": "Goods arrived",
     "arrivedHint": "From a supplier or another store",
     "expected": "{count} expected",
+    "openKas": "Open the cash drawer",
     "closeKas": "Close the cash drawer",
     "closeKasHint": "Count the drawer",
     "counted": "Done at {time}",
@@ -3432,5 +3528,51 @@
     "noBill": "No cost yet",
     "lost": "Reported lost there",
     "claimOf": "Warranty claim on repair {number}"
+  },
+  "risks": {
+    "title": "Risks and data permission",
+    "ask": "Explain the risks, then mark the ones the customer agrees to.",
+    "other": "Another risk (optional)",
+    "eraseAsk": "May the data on the phone be erased?",
+    "eraseYes": "Yes",
+    "eraseNo": "No",
+    "dataYes": "Data may be erased",
+    "dataNo": "Do not erase the data",
+    "agreed": "Agreed by the customer",
+    "slipRisks": "Risks",
+    "slipData": "Data",
+    "hintEmpty": "Tick a risk or answer about the data first.",
+    "hintSame": "Change something first.",
+    "item": {
+      "dead": "The phone may stop working",
+      "screen": "The screen may crack",
+      "water": "The phone may no longer be water resistant",
+      "biometrics": "Fingerprint or Face ID may stop working"
+    }
+  },
+  "call": {
+    "title": "Did they answer?",
+    "answered": "Answered",
+    "unanswered": "No answer",
+    "note": "Note (optional)",
+    "last": "Last called: {call}",
+    "lastLabel": "Last called",
+    "phone": "Number called"
+  },
+  "damage": {
+    "title": "Shop damage",
+    "what": "What broke?",
+    "whatHint": "For example: screen cable tore while opening the phone",
+    "cost": "Loss to the shop (optional)",
+    "explain": "The owner will see this note. The customer will not. The loss is only noted, not booked in Cash.",
+    "hintWhat": "Write what broke.",
+    "hintSame": "Nothing changed yet.",
+    "costIs": "Loss to the shop {amount}",
+    "costUnknown": "Loss not filled in",
+    "takenAway": "The note was removed",
+    "remove": "Remove note",
+    "removeAsk": "Remove this damage note?",
+    "removeYes": "Yes, remove",
+    "saidFirst": "Before: {was}. Changed by {name}"
   }
 }

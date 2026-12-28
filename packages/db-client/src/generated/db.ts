@@ -510,6 +510,7 @@ export interface MoneyEntries {
   checkedOutcome: string | null;
   costFrom: string | null;
   costMonths: number | null;
+  countShift: string | null;
   createdAt: number;
   createdBy: string;
   documentId: string | null;
@@ -1341,6 +1342,7 @@ export interface RepairCustomers {
   id: string | null;
   joinedInto: string | null;
   name: string;
+  note: string | null;
   phone: string | null;
   separatedFrom: string | null;
   storeId: string;
@@ -1428,6 +1430,7 @@ export interface RepairQuoteLines {
   amount: number;
   askedAt: number | null;
   askFailed: string | null;
+  choiceId: string | null;
   createdAt: number;
   createdBy: string;
   customerAgreed: number | null;

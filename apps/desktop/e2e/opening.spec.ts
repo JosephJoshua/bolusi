@@ -1,4 +1,4 @@
-// "Mulai menggunakan Bolusi" on the PC over the demo's made-up sheet: opened from Kas › Posisi kas,
+// "Mulai menggunakan Bolusi" on the PC over the demo's made-up sheet: opened from Kas › Uang saat ini,
 // the preview (to enter, already there, to fix), the import, the lists after, and an entry
 // cancelled. Each screen is checked against the layout rules at the counter sizes. Screenshots go
 // to e2e/artifacts/opening/.

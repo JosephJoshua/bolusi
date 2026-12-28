@@ -214,7 +214,7 @@ export async function readCustomerStatus(
       .execute(),
     db
       .selectFrom('repairQuoteLines')
-      .select(['id', 'description', 'amount'])
+      .select(['id', 'description', 'amount', 'choiceId'])
       .where('ticketId', '=', lookup.ticketId)
       .where('storeId', '=', lookup.storeId)
       .where('status', '=', 'proposed')
@@ -314,6 +314,7 @@ export async function readCustomerStatus(
       description: line.description,
       amount: num(line.amount),
       customerAnswers: customerAnswersPrice(ticket, { amount: num(line.amount) }),
+      choice: line.choiceId,
     })),
     repairTypes: repairTypes.map(({ item, label, warrantyDays, grade }) => ({
       item,

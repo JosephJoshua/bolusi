@@ -34,8 +34,9 @@ import {
   type CashMoveKind,
   type CategoryKind,
   type PaymentAccountKind,
+  type CountShift,
 } from './constants.js';
-import { isOpenCheck } from './count-checks.js';
+import { isOpenCheck, sameCount } from './count-checks.js';
 import { demoLockedSettlements, demoSettlementCovers } from './demo-cards.js';
 import type { MoneyDocument } from './documents.js';
 import type { PayoutKind } from './payouts.js';
@@ -290,9 +291,14 @@ function countCash(book: DemoBook, input: Input): void {
           seenDifference: null,
           settled: settledCount(book, latest.id),
           createdAt: latest.countedAt,
+          shift: latest.shift,
         },
         book.now,
-        { userId: book.actor(), blind: !seesExpected(book.holds, book.limitOf) },
+        {
+          userId: book.actor(),
+          blind: !seesExpected(book.holds, book.limitOf),
+          shift: (input['shift'] as CountShift | undefined) ?? 'close',
+        },
       );
     if (open) throw refuse('checkSkipped');
     return;
@@ -300,6 +306,7 @@ function countCash(book: DemoBook, input: Input): void {
   if (
     latest === undefined ||
     latest.id !== checked ||
+    !sameCount(latest.shift, (input['shift'] as CountShift | undefined) ?? 'close') ||
     latest.checkedCount !== null ||
     latest.firstCounted !== null ||
     (first ?? counted) !== latest.counted ||

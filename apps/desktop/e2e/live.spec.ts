@@ -339,6 +339,8 @@ test('the same phone takes the work photos, and the customer signs on it turned 
   await expect(pc.getByTestId('desktop.handoff')).toBeHidden();
   await expect(pc.getByTestId('repair.desk.handover.signature').locator('img')).toBeVisible();
   await pc.getByTestId('repair.desk.handover').getByRole('button', { name: 'Serahkan HP' }).click();
+  // The day's first cash asks to open the drawer; put off, the handover goes on.
+  await pc.getByTestId('money.desk.openFirst.cancel').click();
   await expect(pc.getByTestId('repair.desk.handover')).toBeHidden();
   await skipPrint(pc);
   await expect(pc.getByTestId('desktop.sync')).toHaveAttribute('data-state', 'synced', {

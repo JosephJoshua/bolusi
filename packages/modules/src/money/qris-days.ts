@@ -1,4 +1,4 @@
-// The store's own QRIS in Cocokkan mutasi (product-scope.md, "QRIS a day at a time"): the bank pays
+// The store's own QRIS in Cek catatan bank (product-scope.md, "QRIS a day at a time"): the bank pays
 // QRIS out in batches, so an owner holds a day's total against the statement, not each payment. A
 // day's line holds the payments nobody has answered for; "Cocok" answers for those it was shown
 // with, so one that syncs later comes back as a line of its own. One found missing leaves the line

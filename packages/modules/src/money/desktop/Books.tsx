@@ -1,5 +1,5 @@
 /**
- * Peralatan dan pinjaman on the PC's Kas › Posisi kas, under where the money sits: the owners'
+ * Peralatan dan pinjaman on the PC's Kas › Uang saat ini, under where the money sits: the owners'
  * equipment, loans and starting bank balances, as the phone lists them (money/screens/Books), over the same lists and forms
  * (book-forms.tsx). An entry opens in a dialog with its details; it is cancelled, never edited.
  */

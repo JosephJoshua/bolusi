@@ -32,6 +32,7 @@ import {
   type RecordedWithStockSourceKind,
   RESTOCK_SOURCE_KINDS,
   RUSAK_SOURCE_KINDS,
+  type PartUseKind,
   STOCK_OWNERSHIP,
   type StockPlace,
   type StockSinkKind,
@@ -51,6 +52,7 @@ import type {
 import { systemStockCost } from './system-cost.js';
 import { costOfPieces } from './cost.js';
 import { STOCK_SINKS, TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
+import { fittingPartIds } from './fitting-parts.js';
 import { ownershipRefusal, type OwnershipMove } from './ownership-machine.js';
 
 type Rule = OpRule<InventoryDatabase>;
@@ -162,7 +164,7 @@ export async function outOnUse(
   db: Db,
   op: Pick<SignedOperation, 'tenantId' | 'storeId'>,
   itemId: string,
-  useId: string,
+  use: { readonly kind: PartUseKind; readonly id: string },
 ): Promise<number> {
   const row = await db
     .selectFrom('inventoryMovements')
@@ -170,7 +172,8 @@ export async function outOnUse(
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
     .where('itemId', '=', itemId)
-    .where('useId', '=', useId)
+    .where('useKind', '=', use.kind)
+    .where('useId', '=', use.id)
     .executeTakeFirst();
   // Takes are negative, so what is out is the negated sum.
   return -Number(row?.net ?? 0);
@@ -632,7 +635,7 @@ export function itemPutBackRule(targets: PartUseTargets): Rule {
     await requireStocked(ctx.db, op, payload.itemId);
     await checkUse(targets, op, ctx, 'putBack');
     // Only what this use took can go back, so a put-back never invents stock.
-    const out = await outOnUse(ctx.db, op, payload.itemId, payload.use.id);
+    const out = await outOnUse(ctx.db, op, payload.itemId, payload.use);
     if (payload.qty > out) {
       throw refuse('moreThanTaken', {
         code: 'VALIDATION_FAILED',
@@ -671,7 +674,7 @@ export function stockReceivedRule(sources: AllStockSourceTargets): Rule {
         details: { field: 'place', issue: 'nothing broken comes from it' },
       });
     }
-    const { label } = await sources[payload.source.kind].check({
+    const { label, fits } = await sources[payload.source.kind].check({
       op,
       bySystem: ctx.bySystem === true,
       sourceId: payload.source.id,
@@ -685,6 +688,15 @@ export function stockReceivedRule(sources: AllStockSourceTargets): Rule {
       throw refuse('wrongSource', {
         code: 'VALIDATION_FAILED',
         details: { field: 'source.label', issue: `expected ${label}` },
+      });
+    }
+    if (
+      fits !== undefined &&
+      !(await fittingPartIds(ctx.db, op.tenantId, fits)).includes(payload.itemId)
+    ) {
+      throw refuse('partNotForPhone', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'itemId', issue: `not listed for ${fits.brand} ${fits.model}` },
       });
     }
     const already = await ctx.db
@@ -902,7 +914,8 @@ export const openingCostSetRule: Rule = async (op, { db }) => {
     }
     return;
   }
-  // A price on a receipt an owner voided is no longer what the stock cost (cost.ts foldCost).
+  // A price on a receipt an owner voided is no longer what the stock cost (cost.ts foldCost), and a
+  // part out of a dead phone never said what the others did.
   const priced = await db
     .selectFrom('inventoryCosts as c')
     .leftJoin('inventoryMovements as m', (join) =>
@@ -912,6 +925,7 @@ export const openingCostSetRule: Rule = async (op, { db }) => {
     .where('c.tenantId', '=', op.tenantId)
     .where('c.storeId', '=', op.storeId ?? '')
     .where('c.itemId', '=', payload.itemId)
+    .where((eb) => eb.or([eb('m.useKind', 'is', null), eb('m.useKind', '!=', 'donor_phone')]))
     .where((eb) =>
       eb.not(
         eb.exists(

@@ -326,6 +326,25 @@ const onUse =
     for (const step of steps) end = await step(u);
     return end;
   };
+/** A part out of the phone of a servisan called off, once its customer gave the phone to the shop. */
+const fromPhone = (u: Used, over: Fields = {}, role: DemoRepairRole = 'counter') =>
+  u.inventory(role).run('takeFromPhone', {
+    itemId: u.screen,
+    phone: { id: u.use['id'], label: u.use['label'] },
+    ...over,
+  });
+const onGivenPhone = (...steps: readonly ((u: Used) => Promise<unknown>)[]) =>
+  onUse(
+    (u) => u.repair('owner').run('cancelTicket', { ticketId: u.ticketId, reason: 'Batal', fee: 0 }),
+    (u) =>
+      u.repair('owner').run('releaseDevice', {
+        ticketId: u.ticketId,
+        reason: 'Diberikan ke toko',
+        photo: photo(u),
+        signature: photo(u),
+      }),
+    ...steps,
+  );
 const intoRusak = as('moveToRusak', (w) => ({
   itemId: w.screen,
   qty: 3,
@@ -791,6 +810,15 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'a part off the list taken': onUse((u) => take(u, { itemId: u.archived })),
   'a Jasa taken from the shelf': onUse((u) => take(u, { itemId: u.service })),
   'a part that is not there taken': onUse((u) => take(u, { itemId: NOBODY })),
+  'a part out of a phone given to the shop': onGivenPhone(fromPhone),
+  'the same part out of it twice': onGivenPhone(fromPhone, fromPhone),
+  'a part out of it by the wrong number': onGivenPhone((u) =>
+    fromPhone(u, { phone: { id: u.use['id'], label: 'LAIN-0001' } }),
+  ),
+  'a Jasa out of it': onGivenPhone((u) => fromPhone(u, { itemId: u.service })),
+  'a part for another phone out of it': onGivenPhone((u) => fromPhone(u, { itemId: u.black })),
+  'a part off the list out of it': onGivenPhone((u) => fromPhone(u, { itemId: u.archived })),
+  'a part out of a phone still being worked on': onUse(fromPhone),
   'parts taken for a cancelled servisan by an owner': onUse(
     (u) => u.repair('owner').run('cancelTicket', { ticketId: u.ticketId, reason: 'Batal', fee: 0 }),
     (u) => take(u, {}, 'owner'),

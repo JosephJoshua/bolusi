@@ -100,6 +100,19 @@ export const REPAIR_UNREPAIRABLE: InvariantCheck = {
 };
 
 /**
+ * `repair:shop_damage`: the shop broke something while repairing a phone (owner decision
+ * 2026-12-27). An owner sees what and what it costs. One waiting flag per servisan; one checked is
+ * raised again when what was written changes.
+ */
+export const REPAIR_SHOP_DAMAGE: InvariantCheck = {
+  name: 'repair:shop_damage',
+  appliesTo: [REPAIR_OP.shopDamageSet],
+  conflictKey: REPAIR_CONFLICT_KEY.shopDamage,
+  severity: 'significant',
+  fires: (db, op) => noneWaiting(db, REPAIR_CONFLICT_KEY.shopDamage, op.entityId),
+};
+
+/**
  * `repair:accessory_removed`: Ubah data took an accessory off a servisan's intake list, so the
  * handover no longer asks for it (owner decision 2026-12-09). An owner checks who removed what.
  */

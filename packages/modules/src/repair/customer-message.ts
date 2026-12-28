@@ -13,12 +13,13 @@ import { tn, type RepairKey } from './i18n.js';
 import type { QuoteLineRow, TicketDetailRow } from './queries.js';
 import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
 import { flaggedMissing } from './phone-check.js';
+import { paperDate } from '../screen-kit/paper-dates.js';
 import { statusLink } from './status-link.js';
 import { reviewAsked } from './reminders.js';
 
 export { whatsAppNumber, whatsAppUrl };
 
-export type CustomerMessageKind = 'statusLink' | 'ready' | 'priceChange' | 'review';
+export type CustomerMessageKind = 'statusLink' | 'ready' | 'priceChange' | 'review' | 'readyBy';
 
 /** The button that writes each message: send the link, tell the customer, or ask them. */
 export const MESSAGE_ACTION_KEY: Readonly<Record<CustomerMessageKind, RepairKey>> = {
@@ -26,6 +27,7 @@ export const MESSAGE_ACTION_KEY: Readonly<Record<CustomerMessageKind, RepairKey>
   ready: 'repair.message.notify',
   priceChange: 'repair.message.ask',
   review: 'repair.message.askReview',
+  readyBy: 'repair.message.notify',
 };
 
 /** The messages whose tap is recorded: a reminder to collect, and the review ask. */
@@ -205,8 +207,29 @@ export function customerMessage(
       tn('repair.message.thanks'),
     ].join('\n');
   }
+  if (kind === 'readyBy') {
+    const at = ticket.estimatedReadyAt;
+    return [
+      at === null
+        ? tn('repair.message.readyByUnknown', { name, device: phone })
+        : tn('repair.message.readyBy', { name, device: phone, date: paperDate(at) }),
+      number,
+      ...track,
+      tn('repair.message.thanks'),
+    ].join('\n');
+  }
   if (kind === 'priceChange') {
     const waiting = ticket.quoteLines.filter((line) => line.status === 'proposed');
+    // Prices to pick one from have no total together.
+    if (waiting.some((line) => line.choiceId !== null)) {
+      return [
+        tn('repair.message.priceChoices', { name, device: phone }),
+        number,
+        ...waiting.map(priceLine),
+        ...track,
+        tn('repair.message.askPick'),
+      ].join('\n');
+    }
     const total = ticket.quoteTotal + waiting.reduce((sum, line) => sum + line.amount, 0);
     return [
       tn('repair.message.priceChange', { name, device: phone }),

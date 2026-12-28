@@ -130,7 +130,8 @@
     "categoryHasOptions": "Kategori ini punya barang dengan stok per pilihan, jadi kolom stoknya tidak bisa dihapus atau diganti.",
     "damageDecided": "Pemilik toko pengirim sudah menentukan siapa yang menanggung.",
     "damageByOwner": "Ini keputusan pemilik toko pengirim. Penerimaan tidak bisa dibatalkan di sini.",
-    "rusakToGudang": "Barang rusak hanya bisa dikirim ke Gudang."
+    "rusakToGudang": "Barang rusak hanya bisa dikirim ke Gudang.",
+    "partNotForPhone": "Sparepart ini tidak tercatat cocok untuk HP ini. Pilih yang cocok."
   },
   "list": {
     "moreViews": "Daftar lainnya",
@@ -296,7 +297,8 @@
     "consignmentOut": "Diambil kembali oleh {source}",
     "returnUndone": "Hasil retur {return} dibatalkan",
     "transferOutRusak": "Barang rusak dikirim lewat {transfer}",
-    "transferInRusak": "Barang rusak diterima dari {transfer}"
+    "transferInRusak": "Barang rusak diterima dari {transfer}",
+    "fromPhone": "Diambil dari HP {phone}"
   },
   "stepper": {
     "decrease": "Kurangi",
@@ -1564,5 +1566,16 @@
     "transfer": "Kiriman {number}",
     "opname": "Stok opname {number}",
     "items": "{name} + {count} lainnya"
+  },
+  "fromPhone": {
+    "title": "Sparepart dari HP ini",
+    "take": "Ambil",
+    "takeTitle": "Ambil sparepart dari HP",
+    "takeAction": "Masukkan ke stok",
+    "hint": "Pilih sparepart yang masih bagus. Jika ada barang bekas, pilih itu agar tidak tercampur dengan yang baru.",
+    "none": "Belum ada yang diambil.",
+    "done": "Sparepart masuk ke stok.",
+    "noneFit": "Belum ada sparepart untuk {model} di Barang. Tambahkan dulu di Barang, lalu tulis HP yang cocok.",
+    "allTaken": "Semua sparepart untuk HP ini sudah diambil."
   }
 }

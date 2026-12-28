@@ -70,6 +70,7 @@ const SECTION_BAND: Readonly<Record<AttentionSection, AttentionBand>> = {
   accessory: 'other',
   storeJobBack: 'loss',
   unrepairable: 'loss',
+  shopDamage: 'loss',
   handoverPhoto: 'loss',
   order: 'other',
   incomplete: 'other',

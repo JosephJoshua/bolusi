@@ -407,6 +407,8 @@ export const OUTSIDE_STOCK_SOURCE_KINDS = [
   'return_cancelled',
   /** Titip jual pieces a supplier left at the store (purchasing consignment/). */
   'consignment_receipt',
+  /** Taken out of a dead phone the shop may keep (repair donor-phone.ts). */
+  'donor_phone',
 ] as const;
 export type OutsideStockSourceKind = (typeof OUTSIDE_STOCK_SOURCE_KINDS)[number];
 
@@ -505,6 +507,7 @@ export const STOCK_OWNERSHIP = {
   return_refused: 'returnToSupplier',
   return_cancelled: 'returnToSupplier',
   consignment_receipt: 'consignIn',
+  donor_phone: 'buy',
   transfer_arrival: null,
   transfer_cancel: null,
   transfer_settlement: null,

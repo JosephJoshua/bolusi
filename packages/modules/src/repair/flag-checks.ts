@@ -74,6 +74,7 @@ const NEEDS: Readonly<Record<FlagKey, readonly string[]>> = {
   [REPAIR_CONFLICT_KEY.noRepairType]: servisan,
   [REPAIR_CONFLICT_KEY.cancelFeeLow]: servisan,
   [REPAIR_CONFLICT_KEY.unrepairable]: servisan,
+  [REPAIR_CONFLICT_KEY.shopDamage]: servisan,
   [REPAIR_CONFLICT_KEY.storeJobTakenBack]: servisan,
   [REPAIR_CONFLICT_KEY.accessoryRemoved]: servisan,
   [REPAIR_CONFLICT_KEY.claimArrivedLate]: servisan,

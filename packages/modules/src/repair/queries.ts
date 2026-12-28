@@ -188,6 +188,8 @@ export interface QuoteLineRow {
   readonly typedAmount: number | null;
   /** All that corrections took off it, which a discount limit counts. */
   readonly loweredBy: number;
+  /** The offer it is one of, when the customer picks one of a few prices; null for any other line. */
+  readonly choiceId: string | null;
   readonly status: QuoteLineStatus;
   readonly reason: string | null;
   readonly customerAgreed: boolean | null;
@@ -257,6 +259,7 @@ export interface TicketRefund {
 export interface TicketDetailRow extends TicketSummaryRow {
   /** The record its customer is kept under: `customerId` itself unless it was joined into another. */
   readonly keptCustomerId: string;
+  /** Its screen lock while the phone is the store's to test; null once it went home. */
   readonly devicePasscode: string | null;
   readonly intakeNotes: string;
   readonly checklist: readonly (RecordedOption & { state: ChecklistState; note: string })[];
@@ -1456,7 +1459,8 @@ export async function getTicketHandler(
       {
         ...row,
         keptCustomerId: contact.keptId,
-        devicePasscode: detail.devicePasscode,
+        // Read only while the store has the phone to test: nobody sees it once it went home.
+        devicePasscode: summary.location === 'in_store' ? detail.devicePasscode : null,
         intakeNotes: detail.intakeNotes,
         checklist: parseJson<{ state: ChecklistState; note: string }[]>(
           detail.checklistJson,
@@ -1503,6 +1507,7 @@ export async function getTicketHandler(
           amount: Number(line.amount),
           typedAmount: line.typedAmount === null ? null : Number(line.typedAmount),
           loweredBy: Number(line.loweredBy ?? 0),
+          choiceId: line.choiceId,
           status: line.status as QuoteLineStatus,
           reason: line.reason,
           customerAgreed: line.customerAgreed === null ? null : Number(line.customerAgreed) === 1,

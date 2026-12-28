@@ -25,6 +25,7 @@ import {
   CostDraftCard,
   KasPage,
   MoneyRuntimeProvider,
+  OpenFirstProvider,
   recordsCosts,
   tm,
 } from '@bolusi/modules/money/desktop';
@@ -2795,36 +2796,38 @@ function CounterPages({
     );
   return (
     <MoneyRuntimeProvider runtime={money}>
-      <RecordHistoryProvider open={openHistory}>
-        <RecordOpenerProvider value={records}>
-          <ToastHost
-            key={person.userId}
-            place={toastPlace(page, selectedTicketId)}
-            collapsed={collapsed}
-          >
-            <AnsweredRequests
-              runtime={repair}
-              userId={person.userId}
-              opener={records}
-              tapped={answerTap}
-              onTapped={() => setAnswerTap(null)}
-              onTold={(requestId) =>
-                setAnswers(({ count }) => ({ count: count + 1, latest: { requestId } }))
-              }
-            />
-            <LearnHereProvider
-              start={practiceStart}
-              port={repair.conflicts}
-              onPractice={
-                onPractice === undefined ? undefined : (start) => leave(() => onPractice(start))
-              }
+      <OpenFirstProvider enabled={!practising && !visiting} now={Date.now}>
+        <RecordHistoryProvider open={openHistory}>
+          <RecordOpenerProvider value={records}>
+            <ToastHost
+              key={person.userId}
+              place={toastPlace(page, selectedTicketId)}
+              collapsed={collapsed}
             >
-              {shell}
-            </LearnHereProvider>
-            {asks}
-          </ToastHost>
-        </RecordOpenerProvider>
-      </RecordHistoryProvider>
+              <AnsweredRequests
+                runtime={repair}
+                userId={person.userId}
+                opener={records}
+                tapped={answerTap}
+                onTapped={() => setAnswerTap(null)}
+                onTold={(requestId) =>
+                  setAnswers(({ count }) => ({ count: count + 1, latest: { requestId } }))
+                }
+              />
+              <LearnHereProvider
+                start={practiceStart}
+                port={repair.conflicts}
+                onPractice={
+                  onPractice === undefined ? undefined : (start) => leave(() => onPractice(start))
+                }
+              >
+                {shell}
+              </LearnHereProvider>
+              {asks}
+            </ToastHost>
+          </RecordOpenerProvider>
+        </RecordHistoryProvider>
+      </OpenFirstProvider>
     </MoneyRuntimeProvider>
   );
 }

@@ -4,6 +4,7 @@
 import {
   customerPageView,
   tn,
+  type CustomerPagePick,
   type CustomerPagePrice,
   type CustomerPageView,
   type CustomerStatusTone,
@@ -391,6 +392,106 @@ function PendingPrice({
   );
 }
 
+/** A few prices the customer picks one from, or none; the pick is asked once more before it is sent. */
+function PickOne({
+  picks,
+  onAnswer,
+}: {
+  readonly picks: readonly CustomerPagePick[];
+  readonly onAnswer: (lineId: string, answer: Answer) => Promise<boolean>;
+}): React.JSX.Element {
+  const [asking, setAsking] = useState<CustomerPagePick | 'none' | null>(null);
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (asking !== null) box.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [asking, failed]);
+  const send = async (given: CustomerPagePick | 'none'): Promise<void> => {
+    setSending(true);
+    setFailed(false);
+    // A no to one of them is a no to them all.
+    const settled = await (given === 'none'
+      ? onAnswer(picks[0]!.lineId, 'decline')
+      : onAnswer(given.lineId, 'agree'));
+    setSending(false);
+    if (settled) setAsking(null);
+    else setFailed(true);
+  };
+  if (asking === null) {
+    return (
+      <>
+        {picks.map((pick) => (
+          <div
+            key={pick.lineId}
+            data-testid={`pick-price-${pick.lineId}`}
+            className="flex items-center justify-between gap-4 border-b border-warning/30 pb-4"
+          >
+            <div className="min-w-0">
+              <p className="break-words text-body text-text">{pick.label}</p>
+              <p className="whitespace-nowrap text-heading font-semibold tabular-nums text-text">
+                {pick.amount}
+              </p>
+            </div>
+            <Button
+              variant="primary"
+              size="lg"
+              label={tn('repair.customerPage.pending.pick')}
+              aria-label={`${tn('repair.customerPage.pending.pick')} ${pick.label}`}
+              onClick={() => setAsking(pick)}
+            />
+          </div>
+        ))}
+        <Button
+          size="lg"
+          label={tn('repair.customerPage.pending.none')}
+          onClick={() => setAsking('none')}
+        />
+      </>
+    );
+  }
+  const text = asking === 'none' ? tn('repair.customerPage.pending.confirmNone') : asking.confirm;
+  return (
+    <div ref={box} role="group" aria-label={text} className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <p className="break-words text-body font-semibold text-text">{text}</p>
+        {asking === 'none' ? (
+          <p className="text-body text-text">
+            {tn('repair.customerPage.pending.confirmDeclineHint')}
+          </p>
+        ) : null}
+      </div>
+      {failed ? (
+        <p role="alert" className="text-body text-on-danger-bg">
+          {tn('repair.customerPage.pending.failed')}
+        </p>
+      ) : null}
+      <AnswerButtons>
+        <Button
+          size="lg"
+          label={tn('repair.customerPage.pending.back')}
+          disabled={sending}
+          onClick={() => {
+            setAsking(null);
+            setFailed(false);
+          }}
+        />
+        <Button
+          variant="primary"
+          size="lg"
+          label={tn(
+            asking === 'none'
+              ? 'repair.customerPage.pending.declineYes'
+              : 'repair.customerPage.pending.pickYes',
+          )}
+          busy={sending}
+          onClick={() => void send(asking)}
+        />
+      </AnswerButtons>
+    </div>
+  );
+}
+
 function Found({
   view,
   onReload,
@@ -413,7 +514,7 @@ function Found({
     line.answer === null ? [] : [{ line, answer: line.answer }],
   );
   const storeDecides = view.pendingPrices.filter((line) => line.answer === null);
-  const asking = answerable.length > 0;
+  const asking = answerable.length > 0 || view.pickOne.length > 0;
   // The contact bar follows the column in one full-height stack, so on a short page it sits below
   // the footer instead of over it.
   return (
@@ -494,6 +595,18 @@ function Found({
         </section>
 
         {notice === null ? null : <Banner tone={notice.tone} message={notice.message} />}
+
+        {view.pickOne.length === 0 ? null : (
+          <section
+            data-testid="pick-price"
+            className="flex flex-col gap-4 rounded-md bg-warning-bg p-4"
+          >
+            <h2 className="text-heading font-semibold text-text">
+              {tn('repair.customerPage.pending.pickTitle')}
+            </h2>
+            <PickOne picks={view.pickOne} onAnswer={onAnswer} />
+          </section>
+        )}
 
         {answerable.length === 0 ? null : (
           <section

@@ -146,9 +146,9 @@ test('cancelling a bill says what was paid on it becomes supplier credit', () =>
   const lines = voidBillLines(bill);
   expect(lines).toHaveLength(2);
   expect(lines[1]).toContain(formatMoney(payment.amount));
-  expect(lines[1]).toContain('kredit');
+  expect(lines[1]).toContain('saldo supplier');
   const undone = { ...bill, payments: [{ ...payment, voidedAt: TODAY }] };
-  expect(voidBillLines(undone).join(' ')).not.toContain('kredit');
+  expect(voidBillLines(undone).join(' ')).not.toContain('saldo supplier');
 });
 
 test('a paid bill shows what it came to; a void one why, struck through, with no figure due', () => {

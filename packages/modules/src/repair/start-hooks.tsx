@@ -1,11 +1,11 @@
 // What Mulai shows, the same on the phone and the PC: the servisan to repair now, how many wait to be
-// collected, and whether today's cash is counted. Each app only lays it out.
+// collected, and whether the cash drawer waits to be opened or closed. Each app only lays it out.
 import { formatDayTimeInText, keepNumbersWhole } from '@bolusi/i18n';
 
 import { useState } from 'react';
 
+import { drawerState, drawerTasks } from '../money/drawer-shift.js';
 import { useCashDrawer } from '../money/drawers.js';
-import { countToday } from '../money/kas.js';
 import { useMoneyQuery } from '../money/runtime.js';
 import { countArrivals } from '../purchasing/arrivals.js';
 import { useTick } from '../screen-kit/index.js';
@@ -120,14 +120,29 @@ export function useExpectedArrivals(): number | null {
   return query.status === 'ready' ? query.data : null;
 }
 
-/** When this device's drawer was counted today; null when it was not yet. Under a money runtime. */
-export function useCountedToday(now: () => number): number | null {
+export interface DrawerTile {
+  /** "Buka kas" until the day is opened or cash went through, "Tutup kas" from then on. */
+  readonly label: RepairKey;
+  /** When the drawer was closed today; null while there is still a count to come. */
+  readonly closedAt: number | null;
+}
+
+/** What this device's drawer waits for today. Under a money runtime. */
+export function useDrawerTile(now: () => number): DrawerTile {
   // Read again each hour, so a page left open overnight asks for the new day's count.
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
   const { ref } = useCashDrawer();
   const query = useMoneyQuery(
-    async (rt) => (await rt.query('cashDrawer', { drawer: ref })).rows[0]?.counts ?? [],
+    async (rt) => (await rt.query('cashDrawer', { drawer: ref, counts: 1 })).rows[0] ?? null,
     `start:drawer:${ref}:${String(hour)}`,
   );
-  return query.status === 'ready' ? (countToday(query.data, now())?.countedAt ?? null) : null;
+  const state =
+    query.status === 'ready' && query.data !== null ? drawerState(query.data, now()) : null;
+  return {
+    label:
+      state !== null && drawerTasks(state).lead === 'open'
+        ? 'repair.start.openKas'
+        : 'repair.start.closeKas',
+    closedAt: state?.kind === 'closed' ? state.at : null,
+  };
 }

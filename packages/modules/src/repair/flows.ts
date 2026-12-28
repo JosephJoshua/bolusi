@@ -40,6 +40,8 @@ import type { ApprovalRow } from '../approvals/queries.js';
 import type { MoneyTarget } from '../money/kas.js';
 import type { VideoMediaRef } from '../screen-kit/media.js';
 import type { CorrectTicketDetailsInput, OpenTicketInput } from './commands.js';
+import { agreedRisks, zAgreedRisks } from './agreed-risks.js';
+import { shopDamage } from './shop-damage.js';
 import { imeiInvalid, phoneInvalid } from './contact.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
 import { tn, type RepairKey } from './i18n.js';
@@ -69,8 +71,10 @@ import {
   type IntakeOption,
   type IntakeOptionLists,
 } from './intake-options.js';
+import type { DonorPhone } from '../inventory/queries.js';
 import { belowList } from './listed-quote.js';
-import { standingOf, stepAllowed } from './machine.js';
+import { releasableFrom, standingOf, stepAllowed } from './machine.js';
+import { choiceWaits } from './price-choices.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { SCREEN_LOCK_KINDS, decodeScreenLock, encodeScreenLock } from './screen-lock.js';
 import type { BookingRow } from './bookings.queries.js';
@@ -816,6 +820,13 @@ export function partUse(ticket: Pick<TicketSummaryRow, 'id' | 'ticketNumber'>): 
   return { kind: 'repair_ticket', id: ticket.id, label: ticket.ticketNumber };
 }
 
+/** The phone as stock names it once the shop may keep it (Lepas HP); null for every other servisan. */
+export function donorPhone(
+  ticket: Pick<TicketSummaryRow, 'id' | 'ticketNumber' | 'location'>,
+): DonorPhone | null {
+  return stepAllowed('salvage', ticket) ? { id: ticket.id, label: ticket.ticketNumber } : null;
+}
+
 export type TicketAction =
   | 'decidePrice'
   | 'claim'
@@ -835,8 +846,15 @@ export type TicketAction =
   | 'undoHandover'
   | 'changeCancelFee'
   | 'release'
+  /** The customer gives the phone to the shop: Lepas HP before the store's days, signed. */
+  | 'giveToShop'
   | 'markLost'
   | 'reopenCancelled'
+  | 'changeReadyBy'
+  | 'agreeRisks'
+  | 'shopDamage'
+  | 'addNote'
+  | 'logCall'
   | 'cancel';
 
 /**
@@ -856,7 +874,7 @@ export function ticketActions(
     | 'readyAt'
     | 'claims'
     | 'forStore'
-  >,
+  > & { readonly quoteLines?: TicketDetailRow['quoteLines'] | undefined },
   can: RepairAbilities,
   userId: string,
   now: number = Date.now(),
@@ -897,13 +915,19 @@ export function ticketActions(
   const assigning = can.assign && stepAllowed('assign', ticket);
   const assignFirst = ticket.technicianId === null;
   if (assigning && assignFirst) actions.push('assign');
-  if (pricing && can.quoteChange) actions.push('changePrice');
-  else if (pricing && can.work) actions.push('proposePrice');
+  // Each price offered to pick from is for the whole servisan, so nothing joins it until the pick.
+  const priced = pricing && !choiceWaits(ticket.quoteLines ?? []);
+  if (priced && can.quoteChange) actions.push('changePrice');
+  else if (priced && can.work) actions.push('proposePrice');
   if (assigning && !assignFirst) actions.push('assign');
   if (working && ticket.outcome === 'repaired') actions.push('reopen');
   // What intake wrote down is put right while the phone is here; after pickup the signed slip is
   // the record.
   if (can.intake && stepAllowed('correct', ticket)) actions.push('correctDetails');
+  if (can.intake && stepAllowed('readyBy', ticket)) actions.push('changeReadyBy');
+  if ((can.intake || can.work) && stepAllowed('note', ticket)) actions.push('logCall', 'addNote');
+  if ((can.intake || can.work) && stepAllowed('risks', ticket)) actions.push('agreeRisks');
+  if ((can.intake || can.work) && stepAllowed('shopDamage', ticket)) actions.push('shopDamage');
   // The counter, who cannot cancel, asks an owner to (an approval request).
   if ((can.cancel || can.intake) && stepAllowed('cancel', ticket)) actions.push('cancel');
   if (
@@ -922,6 +946,11 @@ export function ticketActions(
     stepAllowed('release', { ...ticket, waitedFrom: uncollectedBefore(uncollectedLimit, now) })
   ) {
     actions.push('release');
+  } else if (
+    can.release &&
+    stepAllowed('release', { ...ticket, waitedFrom: releasableFrom(true, now) })
+  ) {
+    actions.push('giveToShop');
   }
   if (can.release && stepAllowed('markLost', ticket)) actions.push('markLost');
   // A step already asked of someone else waits on the page, where its asker may take it back:
@@ -1010,13 +1039,14 @@ export function finishedRepair(ticket: {
  */
 export const FINAL_ACTIONS: ReadonlySet<TicketAction> = new Set([
   'release',
+  'giveToShop',
   'cancel',
   'undoHandover',
   'markLost',
 ]);
 
-/** HP hilang waits in the menu only: the end of the page keeps one red link, not a stack of them. */
-const MENU_ONLY_FINALS: ReadonlySet<TicketAction> = new Set(['markLost']);
+/** The rare ones wait in the menu only: the end of the page keeps one red link, not a stack of them. */
+const MENU_ONLY_FINALS: ReadonlySet<TicketAction> = new Set(['giveToShop', 'markLost']);
 
 /** The final moves offered, for the menu or for the end of the page. */
 export function finalActions(
@@ -1035,6 +1065,7 @@ export const CONTEXTUAL_ACTIONS: ReadonlySet<TicketAction> = new Set([
   'proposePrice',
   'correctDetails',
   'changeCancelFee',
+  'changeReadyBy',
 ]);
 
 /**
@@ -1043,8 +1074,11 @@ export const CONTEXTUAL_ACTIONS: ReadonlySet<TicketAction> = new Set([
  */
 export function besideFact(
   action: TicketAction,
-  ticket: Pick<TicketSummaryRow, 'outcome'>,
+  ticket: Pick<TicketSummaryRow, 'outcome'> & Partial<Pick<TicketDetailRow, 'events'>>,
 ): boolean {
+  // Beside what was agreed; under "Lainnya" while nothing is.
+  if (action === 'agreeRisks') return agreedRisks({ events: ticket.events ?? [] }) !== null;
+  if (action === 'shopDamage') return shopDamage({ events: ticket.events ?? [] }) !== null;
   if (action === 'correctDetails' && ticket.outcome === 'cancelled') return false;
   return CONTEXTUAL_ACTIONS.has(action);
 }
@@ -1080,7 +1114,8 @@ const BENCH_WORK: ReadonlySet<TicketAction> = new Set([
 
 export function arrangeTicketActions(
   actions: readonly TicketAction[],
-  ticket: Pick<TicketSummaryRow, 'outcome' | 'technicianId'>,
+  ticket: Pick<TicketSummaryRow, 'outcome' | 'technicianId'> &
+    Partial<Pick<TicketDetailRow, 'events'>>,
   userId: string,
 ): TicketActionLayout {
   // Someone else's repair is theirs to work on; this user first takes it over ("Ambil alih").
@@ -1220,21 +1255,29 @@ export function ticketMoneyActions(
 
 /**
  * Whether taking a part for this servisan is a correction rather than work: once the phone went
- * home, an owner putting the record right finds it under "Lainnya", not beside the parts.
+ * home or became the shop's, an owner putting the record right finds it under "Lainnya", not beside the parts.
  */
 export function takePartIsCorrection(ticket: Pick<TicketSummaryRow, 'location'>): boolean {
-  return ticket.location === 'returned';
+  return ticket.location !== 'in_store';
 }
 
 /**
  * Whether this user may change what is being repaired now. Mirrors the op's rule: the counter or a
- * technician, while the servisan is open (the warranty taken home must not change).
+ * technician, while the servisan is open (the warranty taken home must not change), and not while the
+ * customer picks from a few prices for the repairs as they stand.
  */
 export function canSetRepairTypes(
-  ticket: Pick<TicketDetailRow, 'location' | 'outAt' | 'outcome' | 'claimOfTicketId'>,
+  ticket: Pick<
+    TicketDetailRow,
+    'location' | 'outAt' | 'outcome' | 'claimOfTicketId' | 'quoteLines'
+  >,
   can: Pick<RepairAbilities, 'intake' | 'work'>,
 ): boolean {
-  return (can.intake || can.work) && stepAllowed('repairTypes', ticket);
+  return (
+    (can.intake || can.work) &&
+    stepAllowed('repairTypes', ticket) &&
+    !choiceWaits(ticket.quoteLines)
+  );
 }
 
 /** Whether this user may put right why a finished claim's phone came back. Mirrors the op's rule. */
@@ -1273,7 +1316,6 @@ export function warrantyClaimAction(
  * since the phone comes back in whatever state it is in now.
  */
 export function claimIntakeDraft(ticket: TicketDetailRow, lineDescription: string): IntakeDraft {
-  const lock = recordedLock(ticket);
   return {
     ...emptyIntakeDraft(),
     customer: {
@@ -1282,13 +1324,15 @@ export function claimIntakeDraft(ticket: TicketDetailRow, lineDescription: strin
       name: ticket.customerName,
       phone: ticket.customerPhone,
     },
+    otherPhone: otherPhone(ticket),
     device: {
       brand: ticket.deviceBrand,
       model: ticket.deviceModel,
       color: ticket.deviceColor,
       imei: ticket.deviceImei ?? '',
-      // The lock it had then, shown to be asked about again: the customer may have changed it.
-      ...lock,
+      // Asked again: the customer may have changed it, and the old one is not kept in sight.
+      lockKind: 'none',
+      passcode: '',
     },
     lines: [{ kind: 'labour', description: lineDescription, amount: 0 }],
     claimOf: {
@@ -1296,7 +1340,6 @@ export function claimIntakeDraft(ticket: TicketDetailRow, lineDescription: strin
       ticketNumber: ticket.ticketNumber,
       warrantyUntil: warrantyUntil(ticket.repairTypes, ticket.returnedAt),
       imei: (ticket.deviceImei ?? '').trim(),
-      ...(lock.lockKind === 'none' ? {} : { lockAsked: false }),
     },
   };
 }
@@ -1310,23 +1353,6 @@ export function recordedLock(
   return { lockKind: lock.kind === 'unknown' ? 'password' : lock.kind, passcode: lock.value };
 }
 
-/** The number a claim's lock was filled in from, until the counter answers it anew; else null. */
-export function lockFilledFrom(draft: Pick<IntakeDraft, 'claimOf'>): string | null {
-  return draft.claimOf?.lockAsked === false ? draft.claimOf.ticketNumber : null;
-}
-
-/** The draft with the screen lock the counter gave. */
-export function withLock(
-  draft: Pick<IntakeDraft, 'claimOf' | 'device'>,
-  lockKind: IntakeDraft['device']['lockKind'],
-  passcode: string,
-): Pick<IntakeDraft, 'claimOf' | 'device'> {
-  return {
-    device: { ...draft.device, lockKind, passcode },
-    claimOf: draft.claimOf === null ? null : { ...draft.claimOf, lockAsked: true },
-  };
-}
-
 /**
  * The next phone a customer hands over at the same visit, started from the servisan just taken in:
  * who they are is known, and all the rest is asked again, since every phone is a servisan of its
@@ -1336,7 +1362,7 @@ export function withLock(
 export function nextPhoneIntakeDraft(
   ticket: Pick<
     TicketDetailRow,
-    'customerId' | 'customerName' | 'customerPhone' | 'messagesAgreed' | 'forStore'
+    'customerId' | 'customerName' | 'customerPhone' | 'messagesAgreed' | 'forStore' | 'events'
   >,
 ): IntakeDraft | null {
   if (ticket.forStore !== null) return null;
@@ -1349,6 +1375,7 @@ export function nextPhoneIntakeDraft(
       name: ticket.customerName,
       phone: ticket.customerPhone,
     },
+    otherPhone: otherPhone(ticket),
     // Answered a moment ago by the same person.
     messagesAgreed: ticket.messagesAgreed,
   };
@@ -1434,6 +1461,7 @@ export function correctionDraft(ticket: TicketDetailRow): IntakeDraft {
   return {
     ...emptyIntakeDraft(),
     customer: { kind: 'new', name: ticket.customerName, phone: ticket.customerPhone ?? '' },
+    otherPhone: otherPhone(ticket),
     device: {
       brand: ticket.deviceBrand,
       model: ticket.deviceModel,
@@ -1503,6 +1531,7 @@ export function toCorrectionInput(
       decodeScreenLock(ticket.devicePasscode).kind === 'unknown' &&
       typed === ticket.devicePasscode);
   const opened = initial.customer.kind === 'new' ? initial.customer : null;
+  const other = draft.otherPhone?.trim() || null;
   return {
     ticketId: ticket.id,
     customer:
@@ -1524,6 +1553,7 @@ export function toCorrectionInput(
       color: draft.device.color.trim(),
       imei: draft.device.imei.trim() || null,
     },
+    ...(draft.otherPhone === initial.otherPhone ? {} : { otherPhone: other }),
     ...(sameLock ? {} : { passcode }),
     complaint: draft.complaint.trim(),
     // One already recorded keeps its recorded label, so a renamed list entry is not a change.
@@ -1556,7 +1586,10 @@ export function claimReasonStale(
 
 /** Why an open repair type step can no longer finish. */
 export function repairTypesStale(
-  ticket: Pick<TicketDetailRow, 'location' | 'outAt' | 'outcome' | 'claimOfTicketId'>,
+  ticket: Pick<
+    TicketDetailRow,
+    'location' | 'outAt' | 'outcome' | 'claimOfTicketId' | 'quoteLines'
+  >,
   can: Pick<RepairAbilities, 'intake' | 'work'>,
 ): StaleStep | null {
   if (canSetRepairTypes(ticket, can)) return null;
@@ -1841,7 +1874,14 @@ export type TicketStep =
         | 'changeCancelFee'
         | 'release'
         | 'markLost'
-        | 'reopenCancelled';
+        | 'reopenCancelled'
+        | 'changeReadyBy'
+        | 'agreeRisks'
+        | 'shopDamage'
+        | 'addNote'
+        | 'logCall'
+        /** Two or three prices for the customer to pick from. */
+        | 'offerPrices';
     }
   | { readonly kind: 'proposal'; readonly lineId: string }
   /** `was`: what the line counted at when the step opened. */
@@ -1872,13 +1912,19 @@ const STEP_ACTIONS: Readonly<Record<TicketStep['kind'], readonly TicketAction[]>
   changePrice: ['changePrice'],
   correctPrice: ['changePrice'],
   proposePrice: ['proposePrice'],
+  offerPrices: ['changePrice', 'proposePrice'],
   handover: ['handover'],
   correctDetails: ['correctDetails'],
   undoHandover: ['undoHandover'],
   changeCancelFee: ['changeCancelFee'],
-  release: ['release'],
+  release: ['release', 'giveToShop'],
   markLost: ['markLost'],
   reopenCancelled: ['reopenCancelled'],
+  changeReadyBy: ['changeReadyBy'],
+  agreeRisks: ['agreeRisks'],
+  shopDamage: ['shopDamage'],
+  addNote: ['addNote'],
+  logCall: ['logCall'],
   proposal: ['decidePrice'],
 };
 
@@ -1935,6 +1981,26 @@ export function staleStep(
   if (ticket.outcome === 'cancelled') return { kind: 'cancelled' };
   if (step.kind === 'handover' && ticket.pendingProposals > 0) return { kind: 'proposalPending' };
   return { kind: 'changed' };
+}
+
+/** The customer's other number, kept since their own phone stays in the store; null without one. */
+export function otherPhone(ticket: Pick<TicketDetailRow, 'events'>): string | null {
+  const set = ticket.events.filter((event) => event.kind === REPAIR_OP.otherPhoneSet).at(-1);
+  const phone = set?.detail['otherPhone'];
+  return typeof phone === 'string' ? phone : null;
+}
+
+/** Every number the customer can be rung on, their own first. */
+export function phonesOf(ticket: Pick<TicketDetailRow, 'customerPhone' | 'events'>): string[] {
+  return [ticket.customerPhone, otherPhone(ticket)].filter((phone) => phone !== null);
+}
+
+/** Who took a phone that is home, when it was not its customer; else null. */
+export function collectedBy(ticket: Pick<TicketDetailRow, 'location' | 'events'>): string | null {
+  if (ticket.location !== 'returned') return null;
+  const handover = ticket.events.filter((event) => event.kind === 'repair.device_returned').at(-1);
+  const name = handover?.detail['collectedBy'];
+  return typeof name === 'string' ? name : null;
 }
 
 // ── photos ──────────────────────────────────────────────────────────────────────────────────
@@ -2294,6 +2360,10 @@ const zIntakeDraft = z.strictObject({
     }),
     z.strictObject({ kind: z.literal('new'), name: z.string(), phone: z.string() }),
   ]),
+  /** Another number for the customer, as typed; null until its field is opened. */
+  otherPhone: z.string().nullable().default(null),
+  /** The risks the customer agrees to; null until that part of the form is opened. */
+  agreedRisks: zAgreedRisks.nullable().default(null),
   device: z
     .strictObject({
       brand: z.string(),
@@ -2343,7 +2413,7 @@ const zIntakeDraft = z.strictObject({
       warrantyUntil: z.number().int().nullable(),
       /** The IMEI that servisan wrote down, fixed on the claim; '' when it had none. */
       imei: z.string().default(''),
-      /** False while the lock is the one that servisan wrote down, not asked about again yet. */
+      /** Only in a draft kept by an earlier version of the app: false while its lock was not asked. */
       lockAsked: z.boolean().optional(),
     })
     .nullable()
@@ -2393,7 +2463,12 @@ export type QuoteLineDraft = z.infer<typeof zLineDraft>;
 
 export function parseIntakeDraft(value: unknown): IntakeDraft | null {
   const parsed = zIntakeDraft.safeParse(value);
-  return parsed.success ? parsed.data : null;
+  if (!parsed.success) return null;
+  const draft = parsed.data;
+  // An earlier version filled in the lock of the servisan claimed on; the customer is asked it anew.
+  return draft.claimOf?.lockAsked === false
+    ? { ...draft, device: { ...draft.device, lockKind: 'none', passcode: '' } }
+    : draft;
 }
 
 /**
@@ -2407,6 +2482,8 @@ const zHandoverDraft = z.strictObject({
   photo: zMediaRef.nullable(),
   signature: zMediaRef.nullable(),
   note: z.string(),
+  /** Who takes the phone when not its customer; absent until someone says so. */
+  collectedBy: z.string().optional(),
   /** The checklist lines ticked, as `kind:item`. */
   ticked: z.array(z.string()),
   payment: z.strictObject({
@@ -2445,6 +2522,8 @@ export function emptyIntakeDraft(): IntakeDraft {
     kind: 'intake',
     step: 0,
     customer: { kind: 'new', name: '', phone: '' },
+    otherPhone: null,
+    agreedRisks: null,
     device: { brand: '', model: '', color: '', imei: '', lockKind: 'none', passcode: '' },
     complaint: '',
     repairTypes: [],
@@ -2551,6 +2630,7 @@ export type IntakeStep = (typeof INTAKE_STEPS)[number];
 export type IntakeProblem =
   | 'customerName'
   | 'customerPhone'
+  | 'otherPhone'
   | 'messagesAgreed'
   | 'deviceBrand'
   | 'deviceImei'
@@ -2573,6 +2653,7 @@ export type IntakeProblem =
 export const INTAKE_PROBLEM_KEY: Readonly<Record<IntakeProblem, RepairKey>> = {
   customerName: 'repair.problem.customerName',
   customerPhone: 'repair.problem.customerPhone',
+  otherPhone: 'repair.problem.customerPhone',
   messagesAgreed: 'repair.problem.messagesAgreed',
   deviceBrand: 'repair.problem.deviceBrand',
   deviceModel: 'repair.problem.deviceModel',
@@ -2625,6 +2706,7 @@ export function stepProblems(
       if (draft.customer.kind === 'new' && phoneInvalid(draft.customer.phone)) {
         problems.push('customerPhone');
       }
+      if (phoneInvalid(draft.otherPhone ?? '')) problems.push('otherPhone');
       if (asksMessages(draft, sendsMessages) && draft.messagesAgreed === null) {
         problems.push('messagesAgreed');
       }
@@ -2890,6 +2972,8 @@ export function toOpenTicketInput(
       draft.customer.kind === 'existing'
         ? { customerId: draft.customer.customerId }
         : { name: draft.customer.name.trim(), phone: draft.customer.phone.trim() || null },
+    otherPhone: draft.otherPhone?.trim() || null,
+    agreedRisks: draft.agreedRisks,
     device: {
       brand: draft.device.brand.trim(),
       model: draft.device.model.trim(),

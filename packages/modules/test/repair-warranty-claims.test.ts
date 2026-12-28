@@ -16,13 +16,12 @@ import { REPAIR_OP, REPAIR_PERMISSION } from '../src/repair/constants.js';
 import { DEFAULT_INTAKE_OPTIONS, warrantyUntil } from '../src/repair/intake-options.js';
 import {
   asksDownPayment,
+  parseIntakeDraft,
   claimIntakeDraft,
   claimWarrantyEnded,
   intakeDownPayment,
-  lockFilledFrom,
   stepProblems,
   toOpenTicketInput,
-  withLock,
   warrantyClaimAction,
 } from '../src/repair/flows.js';
 import { encodeScreenLock } from '../src/repair/screen-lock.js';
@@ -399,21 +398,24 @@ describe('the counter’s claim button and intake', () => {
     );
   });
 
-  test('keeps the lock of the servisan it is on, to be asked about again', () => {
-    const locked = {
-      ...home,
-      devicePasscode: encodeScreenLock({ kind: 'pattern', value: '1478' }),
-    };
-    const draft = claimIntakeDraft(locked, 'Klaim garansi');
-    expect(draft.device).toMatchObject({ lockKind: 'pattern', passcode: '1478' });
-    expect(lockFilledFrom(draft)).toBe(home.ticketNumber);
-    expect(lockFilledFrom({ ...draft, ...withLock(draft, 'none', '') })).toBeNull();
-    // One that wrote no lock down has nothing to ask about.
-    expect(lockFilledFrom(claimIntakeDraft({ ...home, devicePasscode: null }, 'x'))).toBeNull();
+  test('asks for the screen lock again', () => {
+    const locked = { ...home, devicePasscode: encodeScreenLock({ kind: 'pin', value: '1478' }) };
+    expect(claimIntakeDraft(locked, 'Klaim garansi').device).toMatchObject({
+      lockKind: 'none',
+      passcode: '',
+    });
   });
 
   test('a free claim takes no DP, and stays free with its line cleared', () => {
-    const draft = { ...claimIntakeDraft(home, 'Klaim garansi'), downPayment: '50.000' };
+    const kept = claimIntakeDraft(home, 'Klaim garansi');
+    const old = {
+      ...kept,
+      device: { ...kept.device, lockKind: 'pin', passcode: '1234' },
+      claimOf: { ...kept.claimOf, lockAsked: false },
+    };
+    expect(parseIntakeDraft(old)?.device).toMatchObject({ lockKind: 'none', passcode: '' });
+
+    const draft = { ...kept, downPayment: '50.000' };
     expect(asksDownPayment(draft)).toBe(false);
     expect(intakeDownPayment(draft)).toBe(0);
     const cleared = { ...draft, lines: [{ kind: 'labour' as const, description: '', amount: 0 }] };
@@ -446,7 +448,6 @@ describe('the counter’s claim button and intake', () => {
       ticketNumber: home.ticketNumber,
       warrantyUntil: lastMoment,
       imei: home.deviceImei ?? '',
-      lockAsked: false,
     });
     // Judged when shown: an intake kept past the warranty's last day says it ended.
     expect(claimWarrantyEnded(draft.claimOf!, lastMoment)).toBe(false);

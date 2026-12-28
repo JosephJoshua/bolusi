@@ -18,7 +18,6 @@ import { ticketsWaitingForParts } from '../repair/awaited-part.js';
 import { bookingsNeedingParts, type WaitingBooking } from '../repair/booking-part.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import type { RepairDatabase } from '../repair/schema.js';
-import { compactModel, modelLookupKeys } from '../shared/model-key.js';
 import {
   MAX_FIELD_LABEL,
   parseFields,
@@ -28,6 +27,7 @@ import {
   type FieldValues,
 } from './categories.js';
 import { userNames } from '../shared/user-names.js';
+import { fittingPartIds } from './fitting-parts.js';
 import type { OPNAME_USE_KIND } from './constants.js';
 import {
   INVENTORY_PERMISSION,
@@ -1630,6 +1630,49 @@ export const partsForUseQuery = {
   handler: partsForUseHandler,
 } as const;
 
+// ── partsFromPhone ─────────────────────────────────────────────────────────────────────────────
+
+/** A dead phone as stock names it: its servisan and that servisan's number. */
+export interface DonorPhone {
+  readonly id: string;
+  readonly label: string;
+}
+
+export const partsFromPhoneInput = z.object({ phoneId: z.string().min(1) }).strict();
+
+export interface PartFromPhoneRow {
+  readonly itemId: string;
+  readonly name: string;
+  readonly at: number;
+}
+
+/** The parts taken out of a dead phone into stock, in the order they came. */
+export async function partsFromPhoneHandler(
+  input: z.output<typeof partsFromPhoneInput>,
+  qctx: Qctx,
+): Promise<QueryPage<PartFromPhoneRow>> {
+  const rows = await qctx.db
+    .selectFrom('inventoryMovements as m')
+    .innerJoin('inventoryItems as i', 'i.id', 'm.itemId')
+    .select(['m.itemId', 'i.name', 'm.at'])
+    .where('m.tenantId', '=', qctx.tenantId)
+    .where('m.storeId', '=', qctx.storeId)
+    .where('m.kind', '=', 'received')
+    .where('m.useKind', '=', 'donor_phone')
+    .where('m.useId', '=', input.phoneId)
+    .orderBy('m.at')
+    .orderBy('m.id')
+    .execute();
+  return { rows: rows.map((row) => ({ ...row, at: Number(row.at) })), nextCursor: null };
+}
+
+export const partsFromPhoneQuery = {
+  name: 'partsFromPhone',
+  permission: INVENTORY_PERMISSION.read,
+  input: partsFromPhoneInput,
+  handler: partsFromPhoneHandler,
+} as const;
+
 // ── takenFieldValues ─────────────────────────────────────────────────────────────────────────────
 
 export const takenFieldValuesInput = z
@@ -1753,36 +1796,15 @@ export const itemsFittingInput = z
 
 /**
  * The spareparts on the list that fit one phone model, for the take step to offer first: a servisan for
- * an Oppo A57 shows the A57 parts before anyone types. Matched on the compacted spelling, so
- * "OPPO A-57" finds parts picked as "Oppo A57"; a part listed by model alone matches on the model.
+ * an Oppo A57 shows the A57 parts before anyone types (fitting-parts.ts).
  */
 export async function itemsFittingHandler(
   input: z.output<typeof itemsFittingInput>,
   qctx: Qctx,
 ): Promise<QueryPage<ItemRow>> {
-  const keys = [compactModel(input.brand, input.model), compactModel(input.model)].filter(
-    (key) => key !== '',
-  );
-  if (keys.length === 0) return { rows: [], nextCursor: null };
-  const fits = await qctx.db
-    .selectFrom('inventoryItemFits')
-    .select(['itemId', 'brand', 'model'])
-    .where('tenantId', '=', qctx.tenantId)
-    .where('modelKey', 'in', [
-      ...modelLookupKeys(input.brand, input.model),
-      ...modelLookupKeys(input.model),
-    ])
-    .execute();
-  // The stored key takes an S10+ for the S10; the names do not.
-  const ids = [
-    ...new Set(
-      fits
-        .filter((fit) => keys.includes(compactModel(fit.brand, fit.model)))
-        .map((fit) => fit.itemId),
-    ),
-  ];
+  const ids = await fittingPartIds(qctx.db, qctx.tenantId, input);
   if (ids.length === 0) return { rows: [], nextCursor: null };
-  const rows = await onlyParts(partsWithStock(qctx, ids))
+  const rows = await partsWithStock(qctx, ids)
     .where('p.archived', '=', 0)
     .orderBy(sql`lower(p.name)`)
     .limit(input.limit)

@@ -12,6 +12,7 @@ export function ConfirmDialog({
   destructive = false,
   onConfirm,
   onCancel,
+  onClose,
   testId,
 }: {
   readonly open: boolean;
@@ -24,12 +25,14 @@ export function ConfirmDialog({
   readonly destructive?: boolean;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
+  /** The cross and Escape, where the safe answer does something too; otherwise `onCancel`. */
+  readonly onClose?: (() => void) | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   return (
     <Dialog
       open={open}
-      onRequestClose={onCancel}
+      onRequestClose={onClose ?? onCancel}
       title={title}
       description={
         typeof message === 'string'
@@ -45,17 +48,19 @@ export function ConfirmDialog({
       testId={testId}
       footer={
         <>
-          {/* The safe answer has the focus, so a stray Enter keeps what is there. */}
+          {/* The safe answer has the focus, so a stray Enter keeps what is there; where cancelling
+              does something too, the answer that asks more has it. */}
           <Button
             label={cancelLabel}
             onClick={onCancel}
-            data-dialog-focus
+            data-dialog-focus={onClose === undefined ? true : undefined}
             data-testid={`${testId ?? 'confirm'}.cancel`}
           />
           <Button
             label={confirmLabel}
             variant={destructive ? 'danger' : 'primary'}
             onClick={onConfirm}
+            data-dialog-focus={onClose === undefined ? undefined : true}
             data-testid={`${testId ?? 'confirm'}.confirm`}
           />
         </>

@@ -596,6 +596,18 @@ book for repairs and starts the store's money ledger.
   stores stays an owner's.
 - **Tutup kas per drawer**, daily, with the same blind count; an owner settles
   each drawer's difference on its own.
+- **Buka kas, Ganti kasir, Tutup kas (2026-12-27):** a drawer is open or closed,
+  so a shortage has a shift. Each is one plain count, the same form. Buka kas
+  starts the day; Ganti kasir is one count that closes for the first cashier and
+  opens for the next; a drawer left open overnight is closed by the next Buka
+  kas, with no second count. The day's first cash from a customer asks to open
+  the drawer first, and "Nanti saja" goes on without: the day then reads "Kas
+  tidak dibuka hari ini", and is not asked about again. Only whoever may count is
+  asked, never on a visit to another store or in Latihan. Kas and Mulai show the
+  one count the drawer waits for. In Kontrol staf a settled difference belongs to
+  whoever opened the shift, less what was already off when they opened, which
+  goes back to the shift before; a drawer nobody opened leaves it with whoever
+  counted.
 - **Uang awal laci (2026-12-25):** what a drawer's first count finds above the
   book is the money it started with: opening balance, never profit, and no
   reason asked. A drawer nothing ever moved in records it with that count; after
@@ -2861,6 +2873,62 @@ Joseph chose all the missing device and printing features of the audit; this is 
 - The words name no customer, amount or number. A tap opens the record, at its store.
 - One line in Pengaturan, "Pekerjaan untuk Anda", turns them all off.
 
+## More to write down on a servisan (2026-12-27)
+
+The owner chose these from a list of missing features ("All 13") and asked that rarely used things
+stay out of the everyday screens and read simply. Intake is no longer than before.
+
+- **A new promised date.** Counter staff move "Estimasi selesai" with "Ubah" beside it, while the phone is
+  being worked on, to one of the store's own choices, 7 or 14 days, or "Belum pasti". "Simpan dan kabari"
+  also opens WhatsApp with the new date; "Simpan saja" does not. The history keeps every move.
+- **The unlock code** shows only while the phone is in the store. A warranty claim asks for it again,
+  since the customer may have changed it.
+- **Notes.** Anyone who does intake or repair work in the store writes one under "Lainnya". Only staff
+  read them, and none can be changed or removed. The section shows only once there is a note.
+- **Who collected the phone.** "Diambil orang lain?" in the handover asks the name of whoever takes it
+  and signs. It shows on the servisan and on the pickup slip.
+- **A second number.** "Tambah nomor lain" under the customer's number, at the intake and in "Ubah data",
+  since their own phone stays in the store. It belongs to that servisan, and
+  their next phone and a claim start with it. WhatsApp still goes to the first number.
+- **Calls.** Tapping a number on the servisan rings it, and then asks "Telepon diangkat?" with room for
+  a note; leaving it records nothing. On the PC it is "Catat telepon" under "Lainnya".
+  The last call shows under the numbers, so nobody rings twice.
+- **The same phone before.** An IMEI that was here before says when, at the intake, with the servisan a
+  tap away. On the servisan, earlier ones of that phone are marked "HP yang sama" among the customer's
+  own, and listed apart when it came in under another name. Nothing shows for a phone without an IMEI.
+- **A note on a customer.** One text on their page in Pelanggan, written by whoever takes phones in and
+  read by everyone who reads the customer. It shows when they are picked at an intake and on their
+  servisan. Nothing shows until there is one, and it never reaches the customer.
+- **Two or three prices to choose from.** For a servisan that charges nothing yet, "Tawarkan 2 atau 3
+  pilihan harga" sits in "Ubah harga" (and in a technician's "Ajukan tambahan biaya"). A repair done in part grades
+  shows a row for each grade, filled from Daftar harga where the store has a price; any other is typed
+  by name. Each price is for the whole servisan. The customer picks one at the counter, by WhatsApp or
+  on their status page. The pick becomes the price and sets the part grade, so the warranty and the
+  slip follow it; the others are off, and "Tolak semua" turns them all down.
+  Nothing counts, no other price is added and the repairs stay the same until the pick, which is at
+  the price offered. A warranty claim and a servisan with a price have no choices.
+- **Risks the customer agrees to.** "Catat risiko dan izin data" is one line at the intake, and sits
+  under "Lainnya" until the work is done, since a risk is often found on looking. Staff explain, then
+  tick: the phone may die, the screen may crack, no longer water resistant, fingerprint or Face ID may
+  stop, or one they type, and "Data di HP boleh dihapus?" Boleh or Jangan. The servisan shows it with
+  who wrote it and when, the intake slip prints it above the signature, and the history keeps every
+  change. After the work is done nothing can be added, so breakage is not explained away. A warranty
+  claim asks anew.
+- **Something the shop broke.** "Catat kerusakan oleh toko" under "Lainnya", while the phone is in the store:
+  what broke, and what it costs the shop if known. Counter staff or a technician write it. The owner
+  sees it in Perlu dicek, once a servisan; the customer never does. The cost is a note: only the part
+  taken from stock or the money paid out in Kas counts in the books. It can be changed or removed; the
+  history keeps every change, and a note made smaller before the owner looked shows what it said.
+- **Parts from a dead phone.** Only from a phone the shop may keep. An owner lets go of one left past the
+  store's days as before, or sooner when the customer gives it to the shop and signs ("HP diberikan ke
+  toko", with a photo). Its servisan then has "Sparepart dari HP ini", where whoever may receive goods
+  takes working parts into stock one at a time, at a cost of Rp 0. Only a sparepart that Barang lists for
+  that phone, one of each. Barang shows which phone each came from. It never sets what bought pieces cost.
+- The server is released before the apps: `repair.shop_damage_set`, the stock source `donor_phone`, `repair.ready_by_changed`, `repair.note_added`,
+  `repair.customer_called`, `repair.other_phone_set`, `repair.customer_noted`,
+  `repair.risks_agreed` and
+  `repair.price_choices_offered` are new, `repair.device_returned` is v4 and `repair.device_released` is v2.
+
 ## Closing a store (2026-12-27)
 
 Joseph chose "phones, stock and cash first" on a card. In Pengaturan, "Toko & Gudang", the main
@@ -2890,8 +2958,8 @@ of every store. A browser keeps its own 15 minutes.
 
 Chosen by the owner; the placement is ours, kept off the everyday screens.
 
-- **"Cetak ringkasan"** in Riwayat kas, on a day its drawer was counted: what came in by method,
-  payments cancelled since, cash put in and taken out, and each count with what should have been
+- **"Cetak ringkasan"** in Riwayat kas, on a day its drawer was closed or handed over: what came in by
+  method, payments cancelled since, cash put in and taken out, and each count with what should have been
   there and why. Whoever prints it signs. Someone who counts blind gets the counts alone, and signs
   only that page.
 - **"Cetak tagihan"** on a customer's page once they owe for more than one thing: each with its date,

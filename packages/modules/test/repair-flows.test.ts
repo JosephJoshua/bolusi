@@ -287,6 +287,39 @@ async function perform(
           )
         : harness.run('undoHandover', input, userId);
     }
+    case 'changeReadyBy':
+      return harness.run(
+        'changeReadyBy',
+        { ticketId, estimatedReadyAt: harness.now() + 7 * 86_400_000 },
+        userId,
+      );
+    case 'logCall':
+      return harness.run('logCall', { ticketId, phone: '081244556677', answered: false }, userId);
+    case 'addNote':
+      return harness.run('addNote', { ticketId, note: 'Telepon sore' }, userId);
+    case 'agreeRisks':
+      return harness.run(
+        'agreeRisks',
+        { ticketId, agreed: { risks: ['dead'], other: `Baut ${harness.now()}`, dataErase: false } },
+        userId,
+      );
+    case 'shopDamage':
+      return harness.run(
+        'setShopDamage',
+        { ticketId, damage: { what: `Kabel layar putus ${harness.now()}`, cost: null } },
+        userId,
+      );
+    case 'giveToShop':
+      return harness.run(
+        'releaseDevice',
+        {
+          ticketId,
+          reason: 'Diberikan ke toko',
+          photo: harness.photo(97),
+          signature: harness.photo(98),
+        },
+        userId,
+      );
     case 'changeCancelFee': {
       // Once charged, the bill (not the stored fee) is what a change must move.
       const ticket = (await harness.query('getTicket', { ticketId }, userId)).rows[0];
@@ -453,6 +486,10 @@ describe('ticket actions', () => {
       'sendOut',
       'claim',
       'proposePrice',
+      'logCall',
+      'addNote',
+      'agreeRisks',
+      'shopDamage',
     ]);
     // Unassigned, the counter's next step is picking a technician; once assigned, pricing leads.
     expect(ticketActions(row(), cashier, h.cashierId)).toEqual([
@@ -460,6 +497,11 @@ describe('ticket actions', () => {
       'assign',
       'changePrice',
       'correctDetails',
+      'changeReadyBy',
+      'logCall',
+      'addNote',
+      'agreeRisks',
+      'shopDamage',
       'cancel',
     ]);
     expect(ticketActions(row({ technicianId: h.technicianId }), cashier, h.cashierId)).toEqual([
@@ -467,6 +509,11 @@ describe('ticket actions', () => {
       'changePrice',
       'assign',
       'correctDetails',
+      'changeReadyBy',
+      'logCall',
+      'addNote',
+      'agreeRisks',
+      'shopDamage',
       'cancel',
     ]);
     // Only owners cancel: counter staff kept customers' cash by cancelling, so the counter's
@@ -552,35 +599,35 @@ describe('ticket actions', () => {
     expect(layout({}, tech, mine)).toEqual({
       next: 'start',
       alternative: null,
-      more: ['waitForParts', 'sendOut', 'claim'],
+      more: ['waitForParts', 'sendOut', 'claim', 'logCall', 'addNote', 'agreeRisks', 'shopDamage'],
     });
     // At the bench the one real fork is running out of parts.
     expect(layout({ outcome: 'in_repair', technicianId: mine }, tech, mine)).toEqual({
       next: 'markRepaired',
       alternative: 'waitForParts',
-      more: ['markUnrepairable', 'sendOut'],
+      more: ['markUnrepairable', 'sendOut', 'logCall', 'addNote', 'agreeRisks', 'shopDamage'],
     });
     expect(layout({ outcome: 'waiting_for_parts', technicianId: mine }, tech, mine)).toEqual({
       next: 'resume',
       alternative: null,
-      more: ['markUnrepairable', 'sendOut'],
+      more: ['markUnrepairable', 'sendOut', 'logCall', 'addNote', 'agreeRisks', 'shopDamage'],
     });
     // Someone else's repair is theirs to work on: this person can only take it over.
     expect(layout({ outcome: 'in_repair', technicianId: h.storeOwnerId }, tech, mine)).toEqual({
       next: null,
       alternative: null,
-      more: ['claim'],
+      more: ['claim', 'logCall', 'addNote', 'agreeRisks', 'shopDamage'],
     });
     // The counter: pick a technician, settle a price change, hand the phone back.
     expect(layout({}, cashier, h.cashierId)).toEqual({
       next: 'assign',
       alternative: null,
-      more: ['sendOut'],
+      more: ['sendOut', 'logCall', 'addNote', 'agreeRisks', 'shopDamage'],
     });
     expect(layout({ technicianId: mine }, cashier, h.cashierId)).toEqual({
       next: null,
       alternative: null,
-      more: ['sendOut'],
+      more: ['sendOut', 'logCall', 'addNote', 'agreeRisks', 'shopDamage'],
     });
     expect(
       layout(
@@ -588,17 +635,21 @@ describe('ticket actions', () => {
         cashier,
         h.cashierId,
       ),
-    ).toEqual({ next: 'decidePrice', alternative: null, more: ['sendOut'] });
+    ).toEqual({
+      next: 'decidePrice',
+      alternative: null,
+      more: ['sendOut', 'logCall', 'addNote', 'agreeRisks', 'shopDamage'],
+    });
     expect(layout({ outcome: 'repaired', technicianId: mine }, cashier, h.cashierId)).toEqual({
       next: 'handover',
       alternative: null,
-      more: [],
+      more: ['logCall', 'addNote', 'shopDamage'],
     });
     // A repaired phone back on the bench is the rare case: the technician finds it under "Lainnya".
     expect(layout({ outcome: 'repaired', technicianId: mine }, tech, mine)).toEqual({
       next: null,
       alternative: null,
-      more: ['reopen'],
+      more: ['reopen', 'logCall', 'addNote', 'shopDamage'],
     });
   });
 });
@@ -629,6 +680,9 @@ describe('servisan walks', () => {
     'markLost',
     'cancel',
     'changeCancelFee',
+    'changeReadyBy',
+    'logCall',
+    'addNote',
   ];
   const ONE_COMMAND: readonly TicketAction[] = ['start', 'resume', 'reopen'];
   const same = (a: TicketAction, b: TicketAction): boolean =>
@@ -753,6 +807,16 @@ describe('servisan walks', () => {
   });
 });
 
+/** The actions whose step goes by another name. */
+const OTHER_STEP: Readonly<Record<string, string>> = {
+  decidePrice: 'proposal',
+  start: 'before',
+  resume: 'before',
+  reopen: 'before',
+  markRepaired: 'after',
+  giveToShop: 'release',
+};
+
 describe("a servisan's page", () => {
   test('every action offered opens a step that is not stale yet, or runs in place', async () => {
     h = await openRepairHarness(4210);
@@ -789,6 +853,9 @@ describe("a servisan's page", () => {
               openStepStale(move.step, ticket, can, userId, Date.now(), 0),
               `${state} ${action}`,
             ).toBeNull();
+            // Each opens its own step: an owner's handover must never land on another they may take.
+            const step = OTHER_STEP[action] ?? action;
+            expect(move.step.kind, `${state} ${action}`).toBe(step);
           }
         }
       }
@@ -890,6 +957,7 @@ describe('an open step after the ticket changed elsewhere', () => {
     approved: false,
     typedAmount: null,
     loweredBy: 0,
+    choiceId: null,
   });
   const row = (ticket: Partial<StepTicket> = {}): StepTicket => ({
     outcome: 'received',

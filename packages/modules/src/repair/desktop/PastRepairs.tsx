@@ -4,13 +4,16 @@ import { formatMoney } from '@bolusi/i18n';
 import { Button, Section } from '@bolusi/ui-web';
 import { useState } from 'react';
 
-import { PAST_REPAIRS_SHOWN, pastRepairLine } from '../customer-repairs.js';
+import { PAST_REPAIRS_SHOWN, pastRepairLine, type PastRepairLine } from '../customer-repairs.js';
 import { tn } from '../i18n.js';
-import { useCustomerRepairs } from '../runtime.js';
+import type { QueryState } from '../../screen-kit/index.js';
+import type { TicketSummaryRow } from '../queries.js';
+import { useCustomerRepairs, usePhoneRepairs } from '../runtime.js';
 
 export function PastRepairs({
   customerId,
   ticketId,
+  imei,
   onOpenTicket,
   title = tn('repair.pastRepairs.title'),
   testId,
@@ -18,11 +21,57 @@ export function PastRepairs({
   readonly customerId: string;
   /** This servisan, left out of the list; '' lists them all (the customer's page). */
   readonly ticketId: string;
+  /** The phone in hand: other servisan of that very phone say so. */
+  readonly imei?: string | null | undefined;
   readonly title?: string | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly testId: string;
 }): React.JSX.Element | null {
-  const repairs = useCustomerRepairs(customerId, ticketId);
+  return (
+    <RepairList
+      repairs={useCustomerRepairs(customerId, ticketId)}
+      lineOf={(row) => pastRepairLine(row, { imei: imei ?? null })}
+      onOpenTicket={onOpenTicket}
+      title={title}
+      testId={testId}
+    />
+  );
+}
+
+/** The servisan this very phone had under other customers. */
+export function PhoneRepairs({
+  ticket,
+  onOpenTicket,
+  testId,
+}: {
+  readonly ticket: Pick<TicketSummaryRow, 'id' | 'customerId' | 'deviceImei'>;
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
+  readonly testId: string;
+}): React.JSX.Element | null {
+  return (
+    <RepairList
+      repairs={usePhoneRepairs(ticket)}
+      lineOf={(row) => pastRepairLine(row, { byCustomer: true })}
+      onOpenTicket={onOpenTicket}
+      title={tn('repair.pastRepairs.phoneTitle')}
+      testId={testId}
+    />
+  );
+}
+
+function RepairList({
+  repairs,
+  lineOf,
+  onOpenTicket,
+  title,
+  testId,
+}: {
+  readonly repairs: QueryState<readonly TicketSummaryRow[]>;
+  readonly lineOf: (row: TicketSummaryRow) => PastRepairLine;
+  readonly onOpenTicket: ((ticketId: string) => void) | undefined;
+  readonly title: string;
+  readonly testId: string;
+}): React.JSX.Element | null {
   const [all, setAll] = useState(false);
   // Reference, not a task: nothing shows until there is something to show.
   if (repairs.status !== 'ready' || repairs.data.length === 0) return null;
@@ -31,11 +80,11 @@ export function PastRepairs({
     <Section title={title} testId={testId}>
       <ul className="divide-y divide-border">
         {rows.map((row) => {
-          const line = pastRepairLine(row);
+          const line = lineOf(row);
           const body = (
             <>
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="break-words text-body text-text">{line.device}</span>
+                <span className="break-words text-body text-text">{line.title}</span>
                 <span className="whitespace-pre-line break-words text-small text-text-muted">
                   {line.detail}
                 </span>

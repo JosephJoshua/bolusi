@@ -1,4 +1,4 @@
-// "Settlement EDC" at closing, the same on the phone and the PC: the counter settles a card machine,
+// "Tutup EDC" at closing, the same on the phone and the PC: the counter settles a card machine,
 // photographs its slip and types the total it prints. Each app only draws the form.
 import { formatDayTimeInText, formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
@@ -29,7 +29,7 @@ export function cardsWaiting(machines: readonly CardMachineRow[]): number {
   return machines.reduce((sum, machine) => sum + machine.waiting, 0);
 }
 
-/** What the way into "Settlement EDC" says: how many payments wait, or that none does. */
+/** What the way into "Tutup EDC" says: how many payments wait, or that none does. */
 export function cardsWaitingLine(machines: readonly CardMachineRow[]): string {
   const count = cardsWaiting(machines);
   return count === 0 ? tm('money.card.noneWaiting') : tm('money.card.waiting', { count });

@@ -1,10 +1,22 @@
 // A servisan's page as both the phone and the PC show it: which step an action opens, whether an
 // open step still leads somewhere, what a price line and each photo are called. The apps only draw
 // these, so the two never disagree on what a servisan offers.
-import { formatMoney } from '@bolusi/i18n';
+import {
+  formatDayTime,
+  formatMoney,
+  formatPhone,
+  joinFactsWhole,
+  keepNumbersWhole,
+} from '@bolusi/i18n';
 import type { ThumbnailRef } from '@bolusi/schemas';
 
-import { HANDOVER_PHOTO_SLOTS, RELEASE_PHOTO_SLOT, SENT_OUT_PHOTO_PREFIX } from './constants.js';
+import {
+  HANDOVER_PHOTO_SLOTS,
+  RELEASE_PHOTO_SLOT,
+  RELEASE_SIGNATURE_SLOT,
+  SENT_OUT_PHOTO_PREFIX,
+  REPAIR_OP,
+} from './constants.js';
 import { customerMessageKind, type CustomerMessageKind } from './customer-message.js';
 import {
   canSetRepairTypes,
@@ -26,9 +38,11 @@ import {
   type TicketAction,
   type TicketActionLayout,
   type TicketStep,
+  otherPhone,
 } from './flows.js';
 import { tn, type RepairKey } from './i18n.js';
 import { actionKey, optionLabel } from './labels.js';
+import { choiceWaits } from './price-choices.js';
 import type { QuoteLineRow, TicketDetailRow } from './queries.js';
 
 /** What an action that runs in place, or a step that lands, says afterwards. */
@@ -76,6 +90,8 @@ export function ticketMove(action: TicketAction, row: TicketDetailRow): TicketMo
       return { kind: 'run', command: 'claimTicket' };
     case 'markRepaired':
       return { kind: 'step', step: { kind: 'after' } };
+    case 'giveToShop':
+      return { kind: 'step', step: { kind: 'release' } };
     case 'handover':
     case 'waitForParts':
     case 'markUnrepairable':
@@ -87,12 +103,49 @@ export function ticketMove(action: TicketAction, row: TicketDetailRow): TicketMo
     case 'release':
     case 'markLost':
     case 'reopenCancelled':
+    case 'changeReadyBy':
+    case 'agreeRisks':
+    case 'shopDamage':
+    case 'addNote':
+    case 'logCall':
     case 'correctDetails':
     case 'assign':
     case 'changePrice':
     case 'proposePrice':
       return { kind: 'step', step: { kind: action } };
   }
+}
+
+/** What staff wrote for each other about the servisan, newest first, and who wrote it when. */
+export function ticketNotes(
+  ticket: Pick<TicketDetailRow, 'events'>,
+): readonly { readonly id: string; readonly text: string; readonly meta: string }[] {
+  return ticket.events
+    .filter((event) => event.kind === REPAIR_OP.noteAdded)
+    .map((event) => ({
+      id: event.id,
+      text: String(event.detail['note']),
+      meta: [event.actorName, formatDayTime(event.at)].filter((part) => part !== null).join(' · '),
+    }))
+    .reverse();
+}
+
+/**
+ * The last call to the customer, so nobody rings them twice: "Hari ini 14.00 · Tidak diangkat",
+ * with the number rung when they have two.
+ */
+export function lastCall(ticket: Pick<TicketDetailRow, 'events' | 'location'>): string | null {
+  if (ticket.location !== 'in_store') return null;
+  const call = ticket.events.filter((event) => event.kind === REPAIR_OP.customerCalled).at(-1);
+  return call === undefined
+    ? null
+    : joinFactsWhole([
+        ...(otherPhone(ticket) === null
+          ? []
+          : [keepNumbersWhole(formatPhone(String(call.detail['called'])))]),
+        formatDayTime(call.at),
+        tn(call.detail['answered'] === true ? 'repair.call.answered' : 'repair.call.unanswered'),
+      ]);
 }
 
 /** The steps a repair's "Jenis servisan" is asked before, while it has none. */
@@ -107,7 +160,7 @@ export function asksRepairTypes(
   next: TicketStep['kind'],
   ticket: Pick<
     TicketDetailRow,
-    'location' | 'outAt' | 'outcome' | 'claimOfTicketId' | 'repairTypes'
+    'location' | 'outAt' | 'outcome' | 'claimOfTicketId' | 'repairTypes' | 'quoteLines'
   >,
   can: Pick<RepairAbilities, 'intake' | 'work'>,
 ): AfterRepairTypes | null {
@@ -130,7 +183,14 @@ export type OpenTicketStep =
   /** Steps that do not follow the servisan's state (printing, parts, approvals, money). */
   | {
       readonly kind:
-        'print' | 'takePart' | 'putBackPart' | 'approval' | 'refund' | 'reduce' | 'receive';
+        | 'print'
+        | 'takePart'
+        | 'takeFromPhone'
+        | 'putBackPart'
+        | 'approval'
+        | 'refund'
+        | 'reduce'
+        | 'receive';
     };
 
 /**
@@ -151,6 +211,7 @@ export function openStepStale(
     case 'none':
     case 'print':
     case 'takePart':
+    case 'takeFromPhone':
     case 'putBackPart':
     case 'approval':
     case 'refund':
@@ -174,7 +235,9 @@ export function ticketActionLabel(
   action: TicketAction,
   can: RepairAbilities,
   technicianId: string | null,
+  quoteLines: readonly QuoteLineRow[] = [],
 ): string {
+  if (action === 'decidePrice' && choiceWaits(quoteLines)) return tn('repair.action.decideChoice');
   return action === 'cancel' && !can.cancel
     ? tn('repair.approval.askCancel')
     : tn(actionKey(action, technicianId));
@@ -191,13 +254,21 @@ export function lineWaits(
 /** What a price line's status is, and why, under its amount. */
 export function lineCaption(
   line: QuoteLineRow,
-  ticket: Pick<TicketDetailRow, 'outcome' | 'location'>,
+  ticket: Pick<TicketDetailRow, 'outcome' | 'location' | 'quoteLines'>,
 ): string {
+  // One of a few prices offered: another of them was picked, or none yet.
+  const otherPicked =
+    line.choiceId !== null &&
+    ticket.quoteLines.some((one) => one.choiceId === line.choiceId && one.status === 'applied');
   const status = tn(
     lineWaits(line, ticket)
-      ? 'repair.price.status.proposed'
+      ? line.choiceId === null
+        ? 'repair.price.status.proposed'
+        : 'repair.price.status.choice'
       : line.status === 'declined'
-        ? 'repair.price.status.declined'
+        ? otherPicked
+          ? 'repair.price.status.notPicked'
+          : 'repair.price.status.declined'
         : line.customerAgreed === true
           ? 'repair.price.status.agreed'
           : 'repair.price.status.notAgreed',
@@ -293,18 +364,21 @@ export function ticketPhotos(row: TicketDetailRow): TicketPhoto[] {
           },
         ];
   });
-  const releasedPhoto = photoInSlot(row, RELEASE_PHOTO_SLOT);
-  const released =
-    releasedPhoto === null
+  const released = [RELEASE_PHOTO_SLOT, RELEASE_SIGNATURE_SLOT].flatMap((slot) => {
+    const photo = photoInSlot(row, slot);
+    return photo === null
       ? []
       : [
           {
-            key: RELEASE_PHOTO_SLOT,
-            label: tn('repair.photo.released'),
+            key: slot,
+            label: tn(
+              slot === RELEASE_PHOTO_SLOT ? 'repair.photo.released' : 'repair.handover.signature',
+            ),
             group: tn('repair.photo.released'),
-            photo: releasedPhoto,
+            photo,
           },
         ];
+  });
   return [...intake, ...work, ...sentOut, ...handover, ...released].map(({ photo, ...rest }) => ({
     ...rest,
     ref: photoThumbnailRef(photo),

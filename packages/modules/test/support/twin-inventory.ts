@@ -130,13 +130,16 @@ async function stocked(store: TwinStore, road: Omit<OnTheRoad, 'names'>): Promis
     if (counted > 0) await owner.run('countStock', { counts: [{ itemId, counted }] });
     return itemId;
   };
-  const screen = await item('LCD uji', 12);
+  // The phone the twins' servisan is for, so a part may come out of it once it is the shop's.
+  const fits = [{ brand: 'Samsung', model: 'Galaxy A14' }];
+  const screen = await item('LCD uji', 12, { fits });
   await owner.run('moveToRusak', { itemId: screen, qty: 2, cause: 'store', note: 'Retak' });
-  const archived = await item('LCD lama uji', 3);
+  const archived = await item('LCD lama uji', 3, { fits });
   await owner.run('editItem', {
     itemId: archived,
     name: 'LCD lama uji',
     categoryId: parts,
+    fits,
     archived: true,
   });
   const { itemIds, productId } = await owner.run('addOptions', {

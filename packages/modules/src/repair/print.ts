@@ -27,6 +27,7 @@ import {
   repairNotCharged,
   ticketBalance,
   ticketStatus,
+  collectedBy,
 } from './flows.js';
 import { tn } from './i18n.js';
 import {
@@ -47,6 +48,7 @@ import type {
   TicketDetailRow,
   TicketRefund,
 } from './queries.js';
+import { agreedRisks, dataEraseLabel, riskLabels } from './agreed-risks.js';
 import { defaultIntakeTerms, storeIntakeTerms } from './slip-terms.js';
 import { statusAddress, statusQrText } from './status-link.js';
 import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
@@ -350,6 +352,22 @@ export function intakeSlip(ticket: TicketDetailRow, ctx: SlipContext): PrintDocu
       { kind: 'fields', fields: checks },
     );
   }
+  // What the customer signs for: the risks they were told, and whether their data may go.
+  const agreed = agreedRisks(ticket);
+  if (agreed !== null) {
+    const risks = riskLabels(agreed).join(', ');
+    const data = dataEraseLabel(agreed);
+    blocks.push(
+      { kind: 'heading', text: tn('repair.risks.agreed') },
+      {
+        kind: 'fields',
+        fields: [
+          ...(risks === '' ? [] : [{ label: tn('repair.risks.slipRisks'), value: risks }]),
+          ...(data === null ? [] : [{ label: tn('repair.risks.slipData'), value: data }]),
+        ],
+      },
+    );
+  }
   const aside: PrintBlock[] = [
     { kind: 'heading', text: tn('repair.slip.section.estimate') },
     {
@@ -469,7 +487,8 @@ export function handoverSlip(ticket: TicketDetailRow, ctx: HandoverSlipContext):
       slots: [
         {
           role: tn('repair.slip.sign.customerPickup'),
-          name: ticket.customerName,
+          // Whoever signed for it, when that was not the customer.
+          name: collectedBy(ticket) ?? ticket.customerName,
           image: ctx.signature,
         },
         { role: tn('repair.slip.sign.staff'), name: ctx.handedOverByName, image: null },

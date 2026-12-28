@@ -41,6 +41,7 @@ import {
   type AnyModuleDefinition,
 } from '@bolusi/core';
 
+import { donorPhoneSource } from './repair/donor-phone.js';
 import type { ApprovalKinds } from './approvals/kinds.js';
 import { createApprovalsModule, type ApprovalsModule } from './approvals/manifest.js';
 import { defineInventoryModule, type InventoryModule } from './inventory/index.js';
@@ -103,6 +104,7 @@ const STOCK_SOURCES = {
   return_refused: returnRefusedSource,
   return_cancelled: returnCancelledSource,
   consignment_receipt: consignmentReceiptSource,
+  donor_phone: donorPhoneSource,
 };
 /** Where parts come from besides Kiriman, for smart reordering: supplier orders. */
 export const REORDER_SUPPLIES = [supplierOrderSupplies];
