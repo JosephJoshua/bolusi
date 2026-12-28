@@ -45,6 +45,7 @@ export { PinPad } from './PinPad.js';
 export { QrCode } from './QrCode.js';
 export { RankChart } from './RankChart.js';
 export { RollingText } from './RollingText.js';
+export { AddStepper } from './AddStepper.js';
 export { QuantityStepper } from './QuantityStepper.js';
 export { ReorderableList } from './ReorderableList.js';
 export { RowDivider, Rows } from './Rows.js';

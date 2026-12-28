@@ -147,6 +147,7 @@ export type { InlineActionProps } from './components/InlineAction.js';
 export type { OutcomeStateProps, OutcomeTone } from './components/OutcomeState.js';
 export type { RollingTextProps } from './components/RollingText.js';
 export type { FreshGlowProps } from './components/FreshGlow.js';
+export type { AddStepperProps } from './components/AddStepper.js';
 export type { ErrorStateProps } from './components/ErrorState.js';
 export type { IconName, IconProps } from './components/Icon.js';
 export type { ListRowProps } from './components/ListRow.js';
@@ -205,7 +206,8 @@ export {
   usePullRefresh,
   type PullRefresh,
 } from './shell/pull-refresh.js';
-export { RevealWhen, useRevealOnMount } from './shell/keyboard.js';
+export { AskRing } from './ask-ring.js';
+export { RevealWhen, useRevealBox, useRevealOnMount } from './shell/keyboard.js';
 export type { AvatarButtonProps } from './shell/AvatarButton.js';
 export type { SyncChipProps, SyncChipState } from './shell/SyncChip.js';
 export type { TabBarProps, TabBarTab } from './shell/TabBar.js';

@@ -30,6 +30,8 @@ export const ICON_GLYPHS = Object.freeze({
   /** A row that opens more rows under it, closed / open. */
   expand: 'chevron-down',
   collapse: 'chevron-up',
+  /** A step's blocked button: goes to the part still missing. */
+  show: 'gesture-tap',
   /** §8.1 header back. */
   back: 'arrow-left',
   /** §3.3 PinPad backspace key. */
@@ -243,7 +245,7 @@ export const ICON_GLYPHS = Object.freeze({
   notHelpfulChosen: 'thumb-down',
   /** Tanya AI's welcome and suggested questions: ask a question. */
   ask: 'message-question-outline',
-  /** Tanya AI: deletes a kept conversation, after asking. */
+  /** Tanya AI: deletes a kept conversation, after asking. AddStepper: the last one leaves the cart. */
   discard: 'trash-can-outline',
   /** Tanya AI: ask a question out loud. */
   speak: 'microphone-outline',

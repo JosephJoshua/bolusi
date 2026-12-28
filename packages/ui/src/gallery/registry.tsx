@@ -750,6 +750,22 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
     },
   ],
 
+  AddStepper: [
+    ...[0, 1, 12].map((count) => ({
+      id: `count${count}`,
+      render: (l: GalleryLabels) => (
+        <componentInventory.AddStepper
+          count={count}
+          countText={String(count)}
+          onAdd={noop}
+          onTakeOne={noop}
+          addLabel={l.primaryText}
+          takeOneLabel={l.primaryText}
+        />
+      ),
+    })),
+  ],
+
   SwitchRow: [
     {
       id: 'on',

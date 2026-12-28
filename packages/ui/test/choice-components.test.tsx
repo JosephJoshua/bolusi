@@ -6,6 +6,7 @@ import { ChoiceChips } from '../src/components/ChoiceChips.js';
 import { ListRow } from '../src/components/ListRow.js';
 import { PatternLock } from '../src/components/PatternLock.js';
 import { PhotoSlot } from '../src/components/PhotoSlot.js';
+import { AddStepper } from '../src/components/AddStepper.js';
 import { QuantityStepper, type QuantityStepperProps } from '../src/components/QuantityStepper.js';
 import { pickColumns } from '../src/components/OptionGrid.js';
 import { SegmentedControl } from '../src/components/SegmentedControl.js';
@@ -329,6 +330,31 @@ describe('PatternLock', () => {
     expect(textsIn(r.get('lock.dot.4'))).toEqual(['2']);
     expect(textsIn(r.get('lock.dot.5'))).toEqual(['4']);
     expect(textsIn(r.get('lock.dot.9'))).toEqual([]);
+  });
+});
+
+describe('AddStepper', () => {
+  test('takes out what it put in, and offers no minus while there is none', () => {
+    const onAdd = vi.fn();
+    const onTakeOne = vi.fn();
+    const stepper = (count: number) =>
+      render(
+        <AddStepper
+          testID="add"
+          count={count}
+          countText={String(count)}
+          onAdd={onAdd}
+          onTakeOne={onTakeOne}
+          addLabel="Tambah Lem"
+          takeOneLabel="Kurangi Lem"
+        />,
+      );
+    expect(stepper(0).query('add.takeOne')).toBeNull();
+    const r = stepper(2);
+    expect(textsIn(r.get('add.count'))).toEqual(['2']);
+    fire(r.get('add.add'), 'onPress');
+    fire(r.get('add.takeOne'), 'onPress');
+    expect([onAdd.mock.calls.length, onTakeOne.mock.calls.length]).toEqual([1, 1]);
   });
 });
 
