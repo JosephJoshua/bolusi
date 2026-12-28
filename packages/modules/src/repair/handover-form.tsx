@@ -74,6 +74,28 @@ export function handoverHint(state: {
   return photo === null ? 'repair.hint.handoverPhoto' : 'repair.hint.handoverSignature';
 }
 
+/** The part of the handover page its line is about, for the way there; null when none is. */
+export type HandoverPart = 'free' | 'checks' | 'payment' | 'taker' | 'proof';
+
+const HINT_PART: Partial<Record<RepairKey, HandoverPart>> = {
+  'repair.hint.freeAsk': 'free',
+  'repair.hint.freeAskNow': 'free',
+  'repair.hint.handoverChecks': 'checks',
+  'repair.hint.handoverQrOpen': 'payment',
+  'repair.hint.handoverPick': 'payment',
+  'repair.hint.handoverPayment': 'payment',
+  'repair.hint.payLaterAsk': 'payment',
+  'repair.hint.reason': 'payment',
+  'repair.hint.collectedBy': 'taker',
+  'repair.hint.handover': 'proof',
+  'repair.hint.handoverPhoto': 'proof',
+  'repair.hint.handoverSignature': 'proof',
+};
+
+export function handoverHintPart(hint: RepairKey): HandoverPart | null {
+  return HINT_PART[hint] ?? null;
+}
+
 /**
  * `ticket` is undefined while it loads. `restored` is a kept handover being picked up again, whose
  * payment and ticks come back as they were.

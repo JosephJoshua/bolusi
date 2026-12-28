@@ -146,6 +146,95 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
   await expect(page.getByTestId('sales.history.day').first()).toHaveText('Hari ini');
 });
 
+test('what went in the cart comes out where it was added, without opening the payment', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.sell');
+  const pieces = page.getByTestId('sales.sell.cart.pieces').first();
+  await fill(page, 'sales.sell.search', 'tempered a14');
+  const glass = page.getByTestId(/^sales\.sell\.row\.[^.]+$/).first();
+  await expect(glass).toContainText('Tempered glass');
+  const row = (await glass.getAttribute('data-testid'))!;
+  // The plus and the row's words both add; the minus takes one out again.
+  await tap(page, `${row}.qty.add`);
+  await glass.click();
+  await expect(page.getByTestId(`${row}.qty.count`).first()).toHaveText('2');
+  await shoot(page, 'list-count');
+  await tap(page, `${row}.qty.takeOne`);
+  await expect(pieces).toHaveText('1 barang');
+
+  await fill(page, 'sales.sell.search', 'softcase 13');
+  const product = page.getByTestId('sales.sell.row.prod-case-ip13').first();
+  await product.getByText('Hitam', { exact: true }).click();
+  const colour = product.getByTestId(/\.qty\.add$/);
+  await colour.click();
+  await expect(pieces).toHaveText('3 barang');
+  await shoot(page, 'list-count-colour');
+
+  // The glass is no longer searched for: the cart opens over the list and lets go of it.
+  await tap(page, 'sales.sell.cart.open');
+  await sheetUp(page, 'sales.sell.cartSheet');
+  const item = row.replace('sales.sell.row.', '');
+  // The two make up a paket: its saving stands over the total, so the lines add up to it.
+  const sheet = page.getByTestId('sales.sell.cartSheet.sheet');
+  await expect(sheet).toContainText(/−Rp\s10\.000/);
+  await expect(page.getByTestId('sales.sell.cartSheet.total')).toHaveText(/^Rp\s1\.130\.000$/);
+  await shoot(page, 'cart-sheet');
+  await tap(page, `sales.sell.cartSheet.line.${item}.qty.takeOne`);
+  await expect(page.getByTestId(`sales.sell.cartSheet.line.${item}`)).toHaveCount(0);
+  await expect(pieces).toHaveText('2 barang');
+  // Emptied, it closes by itself.
+  const less = page.getByTestId(/^sales\.sell\.cartSheet\.line\..+\.qty\.takeOne$/).first();
+  await less.click();
+  await less.click();
+  await expect(page.getByTestId('sales.sell.cartSheet.sheet')).toHaveCount(0);
+  await expect(pieces).toHaveText('Keranjang kosong');
+});
+
+test('the button that waits leads to what is missing, and a wrong sale opens from its done page', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.sell');
+  for (const at of [0, 1]) {
+    await page
+      .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+      .nth(at)
+      .click();
+  }
+  await tap(page, 'sales.sell.cart.pay');
+  const cash = page.getByTestId('sales.sell.checkout.pay.line0.method.cash').first();
+  await expect(cash).not.toBeInViewport();
+  await expect(page.getByTestId('sales.sell.checkout.primaryHint').first()).toHaveText(
+    'Pilih metode pembayaran.',
+  );
+  await tap(page, 'sales.sell.checkout.showMissing');
+  await expect(cash).toBeInViewport({ ratio: 1 });
+  await shoot(page, 'checkout-shown-missing');
+  // The grey button itself goes there too.
+  await page.getByTestId('sales.sell.checkout.customer').first().scrollIntoViewIfNeeded();
+  await expect(cash).not.toBeInViewport();
+  const waits = (await page.getByTestId('sales.sell.checkout.primary').first().boundingBox())!;
+  await page.mouse.click(waits.x + waits.width / 2, waits.y + waits.height / 2);
+  await expect(cash).toBeInViewport({ ratio: 1 });
+
+  await cash.click();
+  await tap(page, 'sales.sell.checkout.primary');
+  await expect(page.getByTestId('sales.sell.done').first()).toBeVisible();
+  await page.waitForTimeout(800);
+  await shoot(page, 'done-wrong');
+  // Its page in Riwayat is where it is cancelled; back from it is an empty cart.
+  await tap(page, 'sales.sell.done.wrong');
+  await expect(page.getByTestId('sales.history.sale.total').first()).toBeVisible();
+  await tap(page, 'sales.history.sale.back');
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');
+});
+
 test('a Jasa sells beside the goods with no stock, and Barang shows it as Jasa', async ({
   page,
 }) => {
@@ -1127,6 +1216,7 @@ test('a cart another phone lost after its QR was paid is saved here as its sale'
   await expect(paid).toContainText('Tempered glass');
   await expect(paid).toContainText(/J-\u2060?DEMO-\u2060?Q1/);
   await expect(paid).toContainText('oleh Rina');
+  await expect(page.getByText('Pilih penjualan untuk menyimpannya.')).toBeVisible();
   await shoot(page, 'paid-list');
   await paid.click();
 
