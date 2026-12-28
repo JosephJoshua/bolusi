@@ -37,6 +37,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import type { DocumentPrinter, PlaceStep, ReceiptPrinter } from '../../screen-kit/index.js';
+import { AskedPart } from '../../screen-kit/screens/asked-part.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { ta } from '../../approvals/i18n.js';
 import { ti } from '../../inventory/i18n.js';
@@ -80,6 +81,7 @@ import {
   returnActionLabel,
   returnByLine,
   returnHint,
+  returnNeedsReason,
   returnsTitle,
   saleAfterReturns,
   useSaleReturn,
@@ -93,7 +95,13 @@ import {
   type SaleExchange,
 } from '../sale-exchange.js';
 import { rowTime, type DaySaleRow, type SaleClaimRow, type SaleReturnRow } from '../queries.js';
-import { claimHint, claimTerm, useWarrantyClaim, type WarrantyClaim } from '../warranty-claim.js';
+import {
+  claimAsks,
+  claimHint,
+  claimTerm,
+  useWarrantyClaim,
+  type WarrantyClaim,
+} from '../warranty-claim.js';
 import { ReceiptActions } from './ReceiptActions.js';
 
 export interface SalesHistorySurfaceProps {
@@ -947,23 +955,25 @@ function ReturnSaleStep({
       ) : null}
       {waiting ? null : <Text style={styles.facts}>{tsales('sales.return.hint')}</Text>}
       <View style={styles.returnLines}>
-        <Rows>
-          {/* While the ask waits, only what it asked for, as words: nothing here can change. */}
-          {waiting
-            ? sale.lines
-                .filter((line) => line.qty > 0)
-                .map((line) => (
-                  <Text
-                    key={line.itemId}
-                    style={styles.askedLine}
-                    testID={`${testID}.line.${line.itemId}`}
-                  >
-                    {pickedLine(line)}
-                  </Text>
-                ))
-            : null}
-          {waiting ? null : <PieceRows form={sale} testID={testID} />}
-        </Rows>
+        <AskedPart asked={!held && !sale.ready && !returnNeedsReason(sale)}>
+          <Rows>
+            {/* While the ask waits, only what it asked for, as words: nothing here can change. */}
+            {waiting
+              ? sale.lines
+                  .filter((line) => line.qty > 0)
+                  .map((line) => (
+                    <Text
+                      key={line.itemId}
+                      style={styles.askedLine}
+                      testID={`${testID}.line.${line.itemId}`}
+                    >
+                      {pickedLine(line)}
+                    </Text>
+                  ))
+              : null}
+            {waiting ? null : <PieceRows form={sale} testID={testID} />}
+          </Rows>
+        </AskedPart>
       </View>
       <View style={styles.reason}>
         {waiting ? (
@@ -974,13 +984,15 @@ function ReturnSaleStep({
             testID={`${testID}.reason`}
           />
         ) : (
-          <TextInput
-            label={tsales('sales.return.reason')}
-            value={sale.reason}
-            onChangeText={sale.setReason}
-            multiline
-            testID={`${testID}.reason`}
-          />
+          <AskedPart asked={!held && returnNeedsReason(sale)}>
+            <TextInput
+              label={tsales('sales.return.reason')}
+              value={sale.reason}
+              onChangeText={sale.setReason}
+              multiline
+              testID={`${testID}.reason`}
+            />
+          </AskedPart>
         )}
       </View>
       <View style={styles.returnTotal}>
@@ -1213,6 +1225,7 @@ function ClaimStep({
   readonly testID: string;
 }): React.JSX.Element {
   const chosen = claim.lines.find((line) => line.itemId === claim.itemId) ?? null;
+  const asks = claim.ready ? null : claimAsks(claim);
   return (
     <FlowScreen
       chrome={chrome}
@@ -1233,19 +1246,21 @@ function ClaimStep({
     >
       <Text style={styles.facts}>{tsales('sales.claim.hint')}</Text>
       <View style={[styles.returnLines, styles.bleed]}>
-        <Rows>
-          {claim.lines.map((line) => (
-            <ListRow
-              key={line.itemId}
-              primaryText={line.name}
-              item
-              secondaryText={claimTerm(line)}
-              selected={line.itemId === claim.itemId}
-              onPress={line.open ? () => claim.pick(line.itemId) : undefined}
-              testID={`${testID}.line.${line.itemId}`}
-            />
-          ))}
-        </Rows>
+        <AskedPart asked={asks === 'item'}>
+          <Rows>
+            {claim.lines.map((line) => (
+              <ListRow
+                key={line.itemId}
+                primaryText={line.name}
+                item
+                secondaryText={claimTerm(line)}
+                selected={line.itemId === claim.itemId}
+                onPress={line.open ? () => claim.pick(line.itemId) : undefined}
+                testID={`${testID}.line.${line.itemId}`}
+              />
+            ))}
+          </Rows>
+        </AskedPart>
       </View>
       {chosen !== null && chosen.held > 1 ? (
         <View style={styles.reason}>
@@ -1264,21 +1279,25 @@ function ClaimStep({
       ) : null}
       {chosen === null ? null : (
         <View style={styles.reason}>
-          <RusakCausePicker
-            value={claim.cause}
-            onChange={claim.setCause}
-            testID={`${testID}.cause`}
-          />
+          <AskedPart asked={asks === 'cause'}>
+            <RusakCausePicker
+              value={claim.cause}
+              onChange={claim.setCause}
+              testID={`${testID}.cause`}
+            />
+          </AskedPart>
         </View>
       )}
       <View style={styles.reason}>
-        <TextInput
-          label={tsales('sales.claim.reason')}
-          value={claim.reason}
-          onChangeText={claim.setReason}
-          multiline
-          testID={`${testID}.reason`}
-        />
+        <AskedPart asked={asks === 'reason'}>
+          <TextInput
+            label={tsales('sales.claim.reason')}
+            value={claim.reason}
+            onChangeText={claim.setReason}
+            multiline
+            testID={`${testID}.reason`}
+          />
+        </AskedPart>
       </View>
     </FlowScreen>
   );

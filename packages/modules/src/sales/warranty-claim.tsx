@@ -156,9 +156,17 @@ export function useWarrantyClaim(saleId: string, now: number): WarrantyClaim {
   };
 }
 
+/** The part of the swap still to fill in: the item, then the reason, then what broke it. */
+export function claimAsks(
+  claim: Pick<WarrantyClaim, 'itemId' | 'reason' | 'cause'>,
+): 'item' | 'reason' | 'cause' {
+  if (claim.itemId === null) return 'item';
+  return claim.reason.trim() === '' ? 'reason' : 'cause';
+}
+
 /** What the claim still needs before the item is swapped: the item and what is wrong, or the cause. */
 export function claimHint(claim: Pick<WarrantyClaim, 'itemId' | 'reason' | 'cause'>): string {
-  return claim.itemId !== null && claim.reason.trim() !== '' && claim.cause === null
+  return claimAsks(claim) === 'cause'
     ? ti('inventory.rusak.causeHint')
     : tsales('sales.claim.reasonHint');
 }

@@ -1126,6 +1126,12 @@ test('the counter swaps a faulty tempered glass under warranty, and finds a past
   await expect(page.getByTestId('sales.history.sale.claim').first()).toContainText(
     'Garansi sampai',
   );
+  // The line leads to the reason still to write.
+  await tap(page, 'sales.history.sale.claim.showMissing');
+  await expect(page.getByTestId('sales.history.sale.claim.reason').first()).toBeInViewport({
+    ratio: 1,
+  });
+  await shoot(page, 'claim-reason-asked');
   await fill(page, 'sales.history.sale.claim.reason', 'Retak sendiri');
   await tap(page, 'sales.history.sale.claim.cause.supplier');
   await shoot(page, 'claim');
@@ -1216,9 +1222,8 @@ test('a cart another phone lost after its QR was paid is saved here as its sale'
   await expect(paid).toContainText('Tempered glass');
   await expect(paid).toContainText(/J-\u2060?DEMO-\u2060?Q1/);
   await expect(paid).toContainText('oleh Rina');
-  await expect(page.getByText('Pilih penjualan untuk menyimpannya.')).toBeVisible();
   await shoot(page, 'paid-list');
-  await paid.click();
+  await tap(page, 'sales.sell.held.paid-s-paid-demo.save');
 
   // The cart comes back with its goods, already paid: it is only saved.
   await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('2 barang');

@@ -567,11 +567,16 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
   };
 }
 
+/** The pieces are picked and only the reason is still to write. */
+export function returnNeedsReason(sale: Pick<SaleReturn, 'lines' | 'reason'>): boolean {
+  return sale.lines.some((line) => line.qty > 0) && sale.reason.trim() === '';
+}
+
 /** What the return still needs before it can go: the pieces, the reason, or both. */
 export function returnHint(sale: Pick<SaleReturn, 'lines' | 'reason'>): string {
   const picked = sale.lines.some((line) => line.qty > 0);
   const reasoned = sale.reason.trim() !== '';
-  if (picked && !reasoned) return tsales('sales.return.reasonOnlyHint');
+  if (returnNeedsReason(sale)) return tsales('sales.return.reasonOnlyHint');
   if (picked && sale.lines.some((line) => line.qty > 0 && line.damaged && line.cause === null)) {
     return ti('inventory.rusak.causeHint');
   }

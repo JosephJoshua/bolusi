@@ -49,7 +49,7 @@ export function AskedPart({
 }: {
   /** The line over the main button is about this part now. */
   readonly asked: boolean;
-  /** It holds a `Section`: the ring starts at its title, not at the gap above it. */
+  /** It holds a `Section` that is not `first`: the ring starts at its title, not at the gap above it. */
   readonly section?: boolean | undefined;
   readonly children: ReactNode;
 }): React.JSX.Element {

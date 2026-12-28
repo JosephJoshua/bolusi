@@ -55,6 +55,7 @@ import { PickPartStep } from '../../inventory/screens/PickPartStep.js';
 import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
 import { useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.js';
 import { NotaViewer } from './nota-viewer.js';
+import { AskedPart } from '../../screen-kit/screens/asked-part.js';
 import { PaperStrip, usePageAspect } from '../../screen-kit/screens/paper-strip.js';
 import { PickStep } from '../../screen-kit/screens/pick.js';
 import { OddCostNote } from '../../inventory/screens/OddCostNote.js';
@@ -283,7 +284,9 @@ export function ReceiveStep({
               />
             </View>
           )}
-          <OrderedLines form={form} testID={testID} />
+          <AskedPart asked={form.total === 0 && form.waiting === null}>
+            <OrderedLines form={form} testID={testID} />
+          </AskedPart>
           <AddOther onPress={() => onAdd(null)} testID={testID} />
           <NoteInput form={form} testID={`${testID}.note`} />
         </>
