@@ -7,6 +7,7 @@
  */
 import { CoachedPressable, useCoachTarget, useTypedAnswer } from '../coach.js';
 import { Text, NativeTextInput as RNTextInput } from '../text.js';
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { border, color, numeric, radius, size, space, touch, type } from '../tokens.js';
@@ -43,6 +44,8 @@ export interface QuantityStepperProps {
    * typed cannot be used.
    */
   readonly captionTone?: 'muted' | 'warning' | 'danger' | undefined;
+  /** What else is done with the line it counts ("Hapus"), at the end of the buttons' row. */
+  readonly action?: ReactNode;
   readonly testID?: string | undefined;
 }
 
@@ -59,6 +62,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  action: { marginLeft: 'auto' },
   // At its limit the button keeps its outline and only its sign goes grey, so it reads as "can't go
   // further" rather than as a broken control.
   disabled: { backgroundColor: color.surfaceAlt },
@@ -99,6 +103,7 @@ export function QuantityStepper({
   raised = null,
   caption,
   captionTone = 'muted',
+  action,
   testID = 'ui.quantityStepper',
 }: QuantityStepperProps): React.JSX.Element {
   const shown = value === null ? '' : String(value);
@@ -154,6 +159,7 @@ export function QuantityStepper({
             color={canIncrease ? color.text : color.textDisabled}
           />
         </CoachedPressable>
+        {action === undefined ? null : <View style={styles.action}>{action}</View>}
       </View>
       {said === null ? null : (
         <Text

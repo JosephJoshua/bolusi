@@ -215,6 +215,7 @@ export type { TabBarProps, TabBarTab } from './shell/TabBar.js';
 // ---- Pure logic + constants --------------------------------------------------------------------
 // Deliberately NOT re-exported through the component barrels: those are mapped over by the Gallery
 // state registry, and only things with visual states belong there.
+export { textWidth, type TextShape } from './text-width.js';
 export { identityColor } from './components/Avatar.js';
 export { PersonPhotoProvider, usePersonPhoto, type PersonPhotoSource } from './person-photo.js';
 export { selectBanner } from './components/Banner.js';

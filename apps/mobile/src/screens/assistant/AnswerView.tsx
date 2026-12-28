@@ -30,6 +30,7 @@ import {
   touch,
   type,
   useEntrance,
+  NameLine,
 } from '@bolusi/ui';
 import { useMemo, useState } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
@@ -307,24 +308,31 @@ function Row({
 }): React.JSX.Element {
   const body = (
     <>
-      <View style={styles.rowHead}>
-        <Text style={[styles.rowTitle, total && styles.rowLead]}>{row.title}</Text>
-        {row.value === null ? null : <Text style={styles.rowValue}>{row.value}</Text>}
-        {marked ? (
-          <View style={styles.rowOpens}>
-            {onPress === undefined ? null : (
-              <Icon name="chevron" size={size.iconInline} color={color.primary} />
-            )}
+      <NameLine
+        name={row.title}
+        end={
+          row.value === null && !marked ? null : (
+            <View style={styles.rowEnd}>
+              {row.value === null ? null : <Text style={styles.rowValue}>{row.value}</Text>}
+              {marked ? (
+                <View style={styles.rowOpens}>
+                  {onPress === undefined ? null : (
+                    <Icon name="chevron" size={size.iconInline} color={color.primary} />
+                  )}
+                </View>
+              ) : null}
+            </View>
+          )
+        }
+      >
+        {row.notes.length === 0 ? null : (
+          <View style={styles.notes}>
+            {row.notes.map((note) => (
+              <Note key={note.text} note={note} />
+            ))}
           </View>
-        ) : null}
-      </View>
-      {row.notes.length === 0 ? null : (
-        <View style={styles.notes}>
-          {row.notes.map((note) => (
-            <Note key={note.text} note={note} />
-          ))}
-        </View>
-      )}
+        )}
+      </NameLine>
       {row.details.map((detail) => (
         <Text key={detail} style={styles.detail}>
           {detail}
@@ -408,17 +416,7 @@ const styles = StyleSheet.create({
   },
   row: { paddingHorizontal: space.md, paddingVertical: space.sm, gap: 2 },
   rowPressed: { backgroundColor: color.surfaceAlt },
-  // A long name wraps beside its amount; at a large font the amount drops under it, at the edge.
-  rowHead: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
-  rowTitle: {
-    ...type.bodySm,
-    fontWeight: '600',
-    color: color.text,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: '50%',
-  },
+  rowEnd: { flexDirection: 'row', columnGap: space.md },
   rowLead: { fontWeight: '700' },
   rowValue: {
     ...type.bodySm,

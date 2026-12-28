@@ -1,6 +1,6 @@
 /**
  * One part in a phone picker (Ambil sparepart, a part for an order, a transfer or a return): its
- * name and one line under it, its stock on the right. Every picker draws its parts with this row,
+ * name, then one line with what it fits and its stock. Every picker draws its parts with this row,
  * so they read and line up the same, edge to edge with dividers between them.
  */
 import {
@@ -16,6 +16,7 @@ import {
   type,
   useBleed,
   CoachedPressable,
+  NameLine,
 } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
@@ -67,16 +68,22 @@ export function PartChoice({
       testID={testID}
     >
       <View style={styles.text}>
-        <Text style={styles.name}>{row.name}</Text>
-        {note === null ? null : (
-          <ValueText lines={1} style={styles.note}>
-            {note}
-          </ValueText>
-        )}
-      </View>
-      <View style={styles.counts}>
-        <Text style={[styles.count, row.onHand < 0 ? styles.out : null]}>{stock}</Text>
-        {rusak === null ? null : <Text style={styles.count}>{rusak}</Text>}
+        <NameLine
+          name={row.name}
+          endAt="under"
+          end={
+            <View style={styles.counts}>
+              <Text style={[styles.count, row.onHand < 0 ? styles.out : null]}>{stock}</Text>
+              {rusak === null ? null : <Text style={styles.count}>{rusak}</Text>}
+            </View>
+          }
+        >
+          {note === null ? null : (
+            <ValueText lines={1} style={styles.note}>
+              {note}
+            </ValueText>
+          )}
+        </NameLine>
       </View>
       {selected === undefined ? null : (
         <View style={selected ? null : styles.unpicked}>
@@ -97,7 +104,6 @@ const styles = StyleSheet.create({
   },
   lit: { backgroundColor: color.surfaceAlt },
   text: { flex: 1 },
-  name: { ...type.bodySm, fontWeight: '600', color: color.text },
   note: { ...type.bodySm, color: color.textMuted },
   counts: { alignItems: 'flex-end' },
   count: { ...type.bodySm, color: color.textMuted, ...numeric },

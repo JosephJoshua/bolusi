@@ -24,6 +24,7 @@ import {
   touch,
   type,
   ValueText,
+  NameLine,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 
@@ -559,6 +560,22 @@ const PartListRow = memo(
     ]
       .filter((s) => s !== '')
       .join(', ');
+    // Under the name, not beside it: most names need the row's whole width to stay on one line.
+    const stock = row.service ? (
+      // Jasa keeps no stock to show.
+      <Text style={styles.stockLabel} testID={`${testID}.stock`}>
+        {ti('inventory.category.service')}
+      </Text>
+    ) : (
+      <View style={styles.countLine}>
+        {/* Below zero is a mistake to look into: a warning mark, not the colour alone. */}
+        {below ? <Icon name="warning" size={size.iconChip} color={color.danger} /> : null}
+        <Text style={styles.stockLabel}>{ti('inventory.list.stock')}</Text>
+        <Text style={[styles.count, below ? styles.countBelow : null]} testID={`${testID}.stock`}>
+          {stockText(row.onHand)}
+        </Text>
+      </View>
+    );
     return (
       <Pressable
         testID={testID}
@@ -584,48 +601,25 @@ const PartListRow = memo(
       >
         <TickMark tick={tick} testID={`${testID}.tick`} />
         <View style={styles.rowText}>
-          <ValueText lines={3} style={styles.name}>
-            {row.name}
-          </ValueText>
-          {details === '' ? null : (
-            <ValueText lines={1} style={styles.details}>
-              {details}
-            </ValueText>
-          )}
-          {row.consignedBy === null ? null : <ConsignedMark testID={`${testID}.consigned`} />}
-          {fact === null ? null : (
-            <Text style={styles.fact} testID={`${testID}.fact`}>
-              {fact}
-            </Text>
-          )}
-          {asked === null ? null : (
-            <Text style={styles.requested} testID={`${testID}.requested`}>
-              {asked}
-            </Text>
-          )}
-        </View>
-        {row.service ? (
-          // Jasa keeps no stock to show.
-          <View style={styles.stock}>
-            <Text style={styles.stockLabel} testID={`${testID}.stock`}>
-              {ti('inventory.category.service')}
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.stock}>
-            {/* Below zero is a mistake to look into: a warning mark, not the colour alone. */}
-            <View style={styles.countLine}>
-              {below ? <Icon name="warning" size={size.iconChip} color={color.danger} /> : null}
-              <Text
-                style={[styles.count, below ? styles.countBelow : null]}
-                testID={`${testID}.stock`}
-              >
-                {stockText(row.onHand)}
+          <NameLine name={row.name} lines={3} end={stock} endAt="under">
+            {details === '' ? null : (
+              <ValueText lines={1} style={styles.details}>
+                {details}
+              </ValueText>
+            )}
+            {row.consignedBy === null ? null : <ConsignedMark testID={`${testID}.consigned`} />}
+            {fact === null ? null : (
+              <Text style={styles.fact} testID={`${testID}.fact`}>
+                {fact}
               </Text>
-            </View>
-            <Text style={styles.stockLabel}>{ti('inventory.list.stock')}</Text>
-          </View>
-        )}
+            )}
+            {asked === null ? null : (
+              <Text style={styles.requested} testID={`${testID}.requested`}>
+                {asked}
+              </Text>
+            )}
+          </NameLine>
+        </View>
       </Pressable>
     );
   },
@@ -659,15 +653,13 @@ const styles = StyleSheet.create({
   // Each as tall as its neighbour, whose label may wrap at a large font.
   manyArchive: { alignItems: 'center' },
   manyAction: { flexGrow: 1, flexBasis: 140 },
-  name: { ...type.bodyBold, color: color.text },
-  details: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  details: { ...type.bodySm, color: color.textMuted },
   // What to do about the part, or why it is in the view: the line read first after its name.
   fact: { ...type.bodySm, color: color.text, fontWeight: '600', marginTop: space.xs },
   // A status, not a description: the info tone sets it apart from the code and fits line.
   requested: { ...type.bodySm, color: color.info, fontWeight: '600', marginTop: space.xs },
-  stock: { alignItems: 'flex-end', flexShrink: 0 },
   countLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  count: { ...type.heading, color: color.text, ...numeric },
+  count: { ...type.bodySm, fontWeight: '600', color: color.text, ...numeric },
   countBelow: { color: color.danger },
-  stockLabel: { ...type.caption, color: color.textMuted },
+  stockLabel: { ...type.bodySm, color: color.textMuted },
 });

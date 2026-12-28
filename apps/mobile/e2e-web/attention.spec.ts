@@ -180,7 +180,7 @@ test('an owner compares a flagged handover photo with the intake photo, then mar
   await readKind(page, 'handoverPhoto', 'Foto serah terima berbeda');
   await expect(page.getByTestId('attention.handoverPhotos')).toBeVisible();
   const row = page.getByTestId('attention.handoverPhoto.t-8');
-  await expect(row).toContainText('Tampak ada kerusakan baru di foto serah terima');
+  await expect(row).toContainText('Ada kerusakan baru di foto serah terima');
   await shoot(page, 'phone-handover-photo');
   await row.click();
   await expect(page.getByTestId('attention.handoverPhotos.open')).toBeVisible();

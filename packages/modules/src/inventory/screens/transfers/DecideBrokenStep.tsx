@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
   photo: { width: '28%' },
   words: { flex: 1, gap: space.xs },
   line: { paddingVertical: space.md, gap: space.md },
-  name: { ...type.bodyBold, color: color.text },
+  name: { ...type.bodySm, fontWeight: '600', color: color.text },
   said: { ...type.bodySm, color: color.text },
   meta: { ...type.caption, color: color.textMuted },
   open: { ...type.bodySm, color: color.warning, ...numeric },

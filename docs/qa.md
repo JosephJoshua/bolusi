@@ -35,6 +35,8 @@ the design guide that a machine can see:
 - an amount, a code (`K7Q-0012`), a phone number or a date split across lines
 - a short word alone on the last line, or a sentence squeezed into three lines or more by the button
   beside it
+- on a phone at the normal font size, a button's or an option's short label on two lines, or a name
+  broken by the price, stock or button beside it when the whole row would hold it on one
 - a font size off the type ladder, text under 4.5:1 contrast, a control under its minimum size
 - two filled primary buttons in view
 - buttons that belong together drawn on two lines because of the text beside them
@@ -48,6 +50,9 @@ the design guide that a machine can see:
 
 A failure names the rule, the element's testID and its text. Fix the layout, not the check. A
 state that breaks a rule on purpose passes `allow: ['rule']` to `shoot` and says why next to it.
+
+The browser draws with Inter, a little wider than a phone's own font, here and in CI
+(`.github/actions/phone-font`). `textWidth` in `packages/ui` counts with the same letters.
 
 New screens get a screenshot in a spec, so they are checked at both font sizes for free. Data in the
 demos should be realistic in volume and length (20+ rows, long names) so the check sees the real

@@ -89,7 +89,8 @@ export function ApprovalSection({
               key={row.id}
               primaryText={approvalHeading(row, describe(row))}
               secondaryText={approvalByLine(row)}
-              trailing={
+              // Under the words: beside them it took a third of the row from the reason.
+              below={
                 <ApprovalStatusChip status={row.status} testID={`${testID}.${row.id}.status`} />
               }
               onPress={approvalActionable(row) ? () => onOpen(row) : undefined}

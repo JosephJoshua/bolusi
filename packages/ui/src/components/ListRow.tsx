@@ -14,6 +14,7 @@ import { useCoachTarget } from '../coach.js';
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
 import { bleedPadding, type Bleed } from '../layout.js';
 import { Icon } from './Icon.js';
+import { NameLine } from './NameLine.js';
 import { FreshGlow } from './FreshGlow.js';
 
 export interface ListRowProps {
@@ -45,6 +46,8 @@ export interface ListRowProps {
   readonly filled?: boolean | undefined;
   /** The primary text is the thing to find (a person's name), so it is bold. */
   readonly emphasis?: boolean | undefined;
+  /** The primary text is an item's name: the size and weight `NameLine` gives one in every list. */
+  readonly item?: boolean | undefined;
   /** The row starts something destructive (cancelling a ticket), so its text is red. */
   readonly danger?: boolean | undefined;
   /** A status under the text (a chip), so it never squeezes a long name the way a trailing chip does. */
@@ -99,6 +102,7 @@ const styles = StyleSheet.create({
     rowGap: space.xs,
   },
   primary: { ...type.body, color: color.text },
+  primaryItem: { ...type.bodySm, fontWeight: '600' },
   primarySelected: { fontWeight: '600' },
   primaryDanger: { color: color.danger },
   secondary: { ...type.bodySm, color: color.textMuted },
@@ -128,6 +132,7 @@ export function ListRow({
   checked,
   filled,
   emphasis = false,
+  item = false,
   danger = false,
   below,
   secondaryAside,
@@ -136,6 +141,8 @@ export function ListRow({
   amountTrails = false,
   testID = 'ui.listRow',
 }: ListRowProps): React.JSX.Element {
+  // An item's price shares its name's line, and what stands under them has the row's whole width.
+  const priced = item && amountTrails;
   const coached = useCoachTarget(testID, {
     filled: (selected ?? checked ?? filled) === true,
   });
@@ -149,16 +156,21 @@ export function ListRow({
       )}
 
       <View style={[styles.texts, leading === undefined ? null : styles.textsBesideLeading]}>
-        <Text
-          testID={`${testID}.primary`}
-          style={[
-            styles.primary,
-            selected === true || emphasis ? styles.primarySelected : null,
-            danger ? styles.primaryDanger : null,
-          ]}
-        >
-          {primaryText}
-        </Text>
+        {priced ? (
+          <NameLine name={primaryText} end={trailing} testID={`${testID}.primary`} />
+        ) : (
+          <Text
+            testID={`${testID}.primary`}
+            style={[
+              styles.primary,
+              item ? styles.primaryItem : null,
+              selected === true || emphasis ? styles.primarySelected : null,
+              danger ? styles.primaryDanger : null,
+            ]}
+          >
+            {primaryText}
+          </Text>
+        )}
         {secondaryAside === undefined ? (
           secondaryText === undefined ? null : (
             <Text testID={`${testID}.secondary`} style={styles.secondary}>
@@ -182,7 +194,7 @@ export function ListRow({
         )}
       </View>
 
-      {trailing === undefined &&
+      {(trailing === undefined || priced) &&
       !showChevron &&
       selected === undefined &&
       checked === undefined ? null : (
@@ -190,7 +202,7 @@ export function ListRow({
           testID={`${testID}.trailing`}
           style={[styles.trailing, amountTrails ? styles.trailingAmount : null]}
         >
-          {trailing}
+          {priced ? null : trailing}
           {checked === undefined ? null : (
             <View testID={`${testID}.box`} style={[styles.box, checked ? styles.boxChecked : null]}>
               {checked ? <Icon name="check" size={size.iconChip} color={color.onPrimary} /> : null}

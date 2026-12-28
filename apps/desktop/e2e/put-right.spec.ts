@@ -122,7 +122,7 @@ for (const [width, height] of [
     const again = page.locator(`[data-count-item="${itemId}"]`).first();
     await again.scrollIntoViewIfNeeded();
     await expect(page.getByTestId(`${work}.sheet.line.${itemId}`)).toContainText(
-      'sebaiknya orang lain',
+      'minta karyawan lain',
     );
     await check(`recount-own-${size}`);
     await again.fill('1');

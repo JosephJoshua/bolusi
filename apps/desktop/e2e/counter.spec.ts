@@ -966,7 +966,7 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
   await shoot(page, { path: 'e2e/artifacts/choices-waiting.png' });
   // No other price joins them before the pick.
   await expect(page.getByRole('button', { name: 'Ubah harga' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Catat pilihan pelanggan' }).first().click();
+  await page.getByRole('button', { name: 'Catat pilihan' }).first().click();
   const pick = page.getByTestId('repair.desk.pickPrice');
   // Refusing them all is asked once more.
   await page.getByTestId('repair.desk.pickPrice.none').click();

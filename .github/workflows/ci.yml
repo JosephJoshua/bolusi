@@ -129,6 +129,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: pnpm exec tsc -b
+      - uses: ./.github/actions/phone-font
       - run: pnpm --filter @bolusi/web exec playwright install chromium
       - run: pnpm --filter @bolusi/web build
       - run: pnpm --filter @bolusi/web e2e
@@ -223,6 +224,7 @@ jobs:
           path: /tmp/metro-cache
           key: metro-${{ github.sha }}
           restore-keys: metro-
+      - uses: ./.github/actions/phone-font
       - run: pnpm --filter @bolusi/mobile exec playwright install --only-shell chromium
       - run: pnpm --filter @bolusi/mobile test:visual --shard=${{ matrix.shard }}/4
       - if: github.ref == 'refs/heads/main' && matrix.shard == 1

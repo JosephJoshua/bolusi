@@ -110,6 +110,7 @@ export function PaketsSurface({
     <ListRow
       key={row.id}
       primaryText={row.name}
+      item
       secondaryText={paketItemsText(row.items)}
       trailing={<Text style={styles.price}>{formatMoney(row.price)}</Text>}
       amountTrails
@@ -412,7 +413,7 @@ const styles = StyleSheet.create({
   warning: { ...type.caption, color: color.warning, fontWeight: '600', marginTop: space.sm },
   item: { paddingVertical: space.md, gap: space.sm },
   itemTop: { gap: space.xs },
-  itemName: { ...type.body, color: color.text, flexShrink: 1 },
+  itemName: { ...type.bodySm, fontWeight: '600', color: color.text, flexShrink: 1 },
   itemPrice: { ...type.bodySm, color: color.textMuted, ...numeric },
   itemQty: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 });

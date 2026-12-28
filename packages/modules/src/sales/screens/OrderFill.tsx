@@ -314,6 +314,7 @@ function PickItemStep({
           <ListRow
             key={pick.itemId}
             primaryText={pick.name}
+            item
             secondaryText={pickStock(pick.onHand)}
             selected={line.pick?.itemId === pick.itemId}
             onPress={() => onPick(pick)}
@@ -363,7 +364,7 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   stock: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
-  lineName: { ...type.body, color: color.text, fontWeight: '600' },
+  lineName: { ...type.bodySm, fontWeight: '600', color: color.text },
   lineMissing: { ...type.body, color: color.warning, fontWeight: '600' },
   details: { ...type.bodySm, color: color.textMuted },
   overStock: { ...type.bodySm, color: color.warning },

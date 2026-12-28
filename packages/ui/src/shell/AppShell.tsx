@@ -34,6 +34,7 @@ import { Icon } from '../components/Icon.js';
 import { Sheet } from '../components/Sheet.js';
 import { useCoachTarget } from '../coach.js';
 import { useStamp } from '../motion.js';
+import { textWidth } from '../text-width.js';
 import { border, color, size, space, touch, type } from '../tokens.js';
 import { RevealProvider, useKeyboardLift, useRevealingScroll } from './keyboard.js';
 import { useKeptScroll, type PageScroll } from './kept-scroll.js';
@@ -181,9 +182,9 @@ const styles = StyleSheet.create({
   },
   titleRoot: { ...type.title, color: color.text, flex: 1 },
   titleDetail: { ...type.heading, color: color.text, flex: 1 },
-  // A record name that would take three lines at heading size ("Softcase Apple iPhone 13 Hitam" at
-  // large text) steps down one size, so the header stays two lines at most.
+  // A record name too long for one line at heading size steps down (`detailTitleStep`).
   titleDetailLong: { ...type.bodyBold, color: color.text, flex: 1 },
+  titleDetailLongest: { ...type.bodySm, fontWeight: '600', color: color.text, flex: 1 },
   titleWithChip: {
     flex: 1,
     flexDirection: 'row',
@@ -281,15 +282,21 @@ function StampedTitle({
   );
 }
 
+/** The steps a detail title takes down the type ladder to stay on one line. */
+const DETAIL_TITLES = [type.heading, type.bodyBold, { ...type.bodySm, fontWeight: '600' }] as const;
+
 /**
- * Whether a detail title would need a third line at heading size beside the back button, sync chip
- * and avatar. An estimate (an average glyph is about 0.55 of the font size), so the size is settled
- * before the first frame rather than jumping after a measurement.
+ * Which of `DETAIL_TITLES` a detail title is drawn at: the largest that keeps it on one line in the
+ * `room` the bar's buttons leave it. A record name too long for one line at any size takes two, at
+ * the middle size, or the smallest once a large font would make them three. Worked out from its
+ * letters, so the size is settled before the first frame.
  */
-export function detailTitleTooLong(title: string, width: number, textScale: number): boolean {
-  const room = width - 3 * touch.min - 2 * space.md;
-  const perLine = Math.max(1, Math.floor(room / (0.55 * type.heading.fontSize * textScale)));
-  return title.length > 2 * perLine;
+export function detailTitleStep(title: string, room: number, textScale: number): 0 | 1 | 2 {
+  const lines = (step: 0 | 1 | 2): number =>
+    textWidth(title, DETAIL_TITLES[step], textScale) / Math.max(1, room);
+  for (const step of [0, 1, 2] as const) if (lines(step) <= 1) return step;
+  // Lines break between words, so two of them never fill whole.
+  return lines(1) <= 1.7 ? 1 : 2;
 }
 
 /**
@@ -333,14 +340,23 @@ export function AppShell({
   const hasAction = bottomAction !== undefined && bottomAction !== null && bottomAction !== false;
   const titleVariant = titleVariantProp ?? (onBack === undefined ? 'root' : 'detail');
   const viewport = useViewport();
+  const atEnd = [syncChip, avatar, help].filter(
+    (one) => one !== undefined && one !== null && one !== false,
+  ).length;
+  // The bar's own padding, then the buttons, or the margin a bare edge has in place of one.
+  const titleRoom =
+    viewport.width -
+    2 * space.xs -
+    (onBack === undefined ? space.md : touch.min) -
+    (atEnd === 0 ? space.md : atEnd * touch.min + (atEnd - 1) * touch.gap);
   const titleStyle =
     titleVariant === 'root'
       ? rootTitleBreaksWord(title, viewport.width, viewport.textScale)
         ? styles.titleDetail
         : styles.titleRoot
-      : detailTitleTooLong(title, viewport.width, viewport.textScale)
-        ? styles.titleDetailLong
-        : styles.titleDetail;
+      : [styles.titleDetail, styles.titleDetailLong, styles.titleDetailLongest][
+          detailTitleStep(title, titleRoom, viewport.textScale)
+        ];
   const [locks, setLocks] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
   const scrollLock = useMemo(

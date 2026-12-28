@@ -33,7 +33,6 @@ import {
   OutcomeState,
   radius,
   Rows,
-  STACK_AMOUNT_SCALE,
   SearchField,
   SegmentedControl,
   Sheet,
@@ -45,8 +44,8 @@ import {
   touch,
   type,
   ValueText,
-  useViewport,
   CoachedPressable,
+  NameLine,
 } from '@bolusi/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -1279,6 +1278,7 @@ function CustomerStep({
           <ListRow
             key={row.id}
             primaryText={row.name}
+            item
             secondaryText={row.phone === null ? undefined : formatPhone(row.phone)}
             secondaryAside={
               row.atUmum ? undefined : <Text style={styles.rowCategory}>{row.categoryName}</Text>
@@ -1358,10 +1358,15 @@ function ExchangeBanner({
 
 /** "Simpan penawaran": like paying, it waits for a cart whose fields can all be read. */
 function QuoteButton({
+  label,
+  fill,
   disabled,
   onPress,
   testID,
 }: {
+  /** Given from outside, so the row it shares can tell how wide it is. */
+  readonly label: string;
+  readonly fill?: boolean | undefined;
   readonly disabled: boolean;
   readonly onPress: () => void;
   readonly testID: string;
@@ -1369,7 +1374,8 @@ function QuoteButton({
   const unread = useHasUnread();
   return (
     <Button
-      label={tsales('sales.quote.save')}
+      label={label}
+      fill={fill}
       variant="secondary"
       size="compact"
       onPress={onPress}
@@ -1406,7 +1412,6 @@ function CheckoutStep({
   const [discounting, setDiscounting] = useState(false);
   const next = saleNextStep(sale);
   const missing = saleHintPart(sale);
-  const stacked = useViewport().textScale >= STACK_AMOUNT_SCALE;
   const discounts = offersDiscount(sale, discounting);
   const quotes =
     sale.customer !== null &&
@@ -1424,7 +1429,12 @@ function CheckoutStep({
     />
   );
   const quoteButton = (
-    <QuoteButton disabled={!sale.canQuote} onPress={onQuote} testID={`${testID}.quoteOpen`} />
+    <QuoteButton
+      label={tsales('sales.quote.save')}
+      disabled={!sale.canQuote}
+      onPress={onQuote}
+      testID={`${testID}.quoteOpen`}
+    />
   );
   return (
     <FlowScreen
@@ -1552,39 +1562,42 @@ function CheckoutStep({
                   style={styles.line}
                   testID={`${testID}.line.${line.itemId}`}
                 >
-                  <View style={[styles.lineTop, stacked && styles.stacked]}>
-                    <View style={[styles.names, stacked && styles.namesStacked]}>
-                      {/* Never cut, as in the list: the model tells two items apart. */}
-                      <Text style={styles.lineName}>{line.name}</Text>
-                    </View>
-                    <Text style={styles.lineAmount} testID={`${testID}.line.${line.itemId}.amount`}>
-                      {line.amount === null ? '' : formatMoney(line.amount)}
-                    </Text>
-                  </View>
-                  {/* Under the name and amount, the row's whole width: beside the amount it broke. */}
-                  {sale.locked ? (
-                    line.qty === 1 && line.unitPrice !== null ? null : (
-                      // A paid cart cannot change: how many and at what price, on one line as in Riwayat;
-                      // one piece needs none, its amount is the price.
+                  {/* Never cut, as in the list: the model tells two items apart. */}
+                  <NameLine
+                    name={line.name}
+                    end={
                       <Text
-                        style={[styles.details, styles.each]}
-                        testID={`${testID}.line.${line.itemId}.qtyText`}
+                        style={styles.lineAmount}
+                        testID={`${testID}.line.${line.itemId}.amount`}
                       >
-                        {line.unitPrice === null
-                          ? tsales('sales.checkout.qtyLocked', { qty: line.qty })
-                          : tsales('sales.receipt.lineDetail', {
-                              qty: line.qty,
-                              price: formatMoney(line.unitPrice),
-                            })}
+                        {line.amount === null ? '' : formatMoney(line.amount)}
                       </Text>
-                    )
-                  ) : line.unitPrice === null ? null : (
-                    <Text style={[styles.details, styles.each]}>
-                      {line.onHand === null
-                        ? formatMoney(line.unitPrice)
-                        : tsales('sales.checkout.each', { price: formatMoney(line.unitPrice) })}
-                    </Text>
-                  )}
+                    }
+                  >
+                    {sale.locked ? (
+                      line.qty === 1 && line.unitPrice !== null ? null : (
+                        // A paid cart cannot change: how many and at what price, on one line as in Riwayat;
+                        // one piece needs none, its amount is the price.
+                        <Text
+                          style={[styles.details, styles.each]}
+                          testID={`${testID}.line.${line.itemId}.qtyText`}
+                        >
+                          {line.unitPrice === null
+                            ? tsales('sales.checkout.qtyLocked', { qty: line.qty })
+                            : tsales('sales.receipt.lineDetail', {
+                                qty: line.qty,
+                                price: formatMoney(line.unitPrice),
+                              })}
+                        </Text>
+                      )
+                    ) : line.unitPrice === null ? null : (
+                      <Text style={[styles.details, styles.each]}>
+                        {line.onHand === null
+                          ? formatMoney(line.unitPrice)
+                          : tsales('sales.checkout.each', { price: formatMoney(line.unitPrice) })}
+                      </Text>
+                    )}
+                  </NameLine>
                   {sale.locked || count.units.length === 0 ? null : (
                     <View style={styles.lineUnit}>
                       <SegmentedControl
@@ -2045,14 +2058,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     backgroundColor: color.surface,
   },
-  names: { flex: 1, gap: space.xs },
   words: { gap: 2 },
   name: { ...type.bodySm, fontWeight: '600', color: color.text },
   details: { ...type.bodySm, color: color.textMuted },
   heldTotal: { ...type.body, ...numeric, color: color.text, fontWeight: '600' },
-  // The name takes the row's width and the money sits under it, at the row's end.
-  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: space.xs },
-  namesStacked: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   price: { ...type.bodyBold, color: color.text, ...numeric },
   priceNone: { ...type.bodySm, color: color.textMuted },
   // As tall as the buttons beside it, so the price is level with them.
@@ -2104,9 +2113,13 @@ const styles = StyleSheet.create({
   add: { marginTop: space.sm },
   rowCategory: { ...type.caption, color: color.textMuted, fontWeight: '600' },
   line: { paddingVertical: space.md, gap: space.sm },
-  lineTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  lineName: { ...type.bodyBold, color: color.text },
-  lineAmount: { ...type.bodyBold, color: color.text, ...numeric, textAlign: 'right' },
+  lineAmount: {
+    ...type.bodySm,
+    fontWeight: '600',
+    color: color.text,
+    ...numeric,
+    textAlign: 'right',
+  },
   lineUnit: { marginTop: space.sm },
   lineQty: {
     flexDirection: 'row',

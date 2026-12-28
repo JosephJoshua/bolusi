@@ -185,17 +185,7 @@ export function ReturnForm({
                     style={styles.line}
                     testID={`${testID}.line.${line.itemId}`}
                   >
-                    <View style={styles.lineTop}>
-                      <Text style={styles.lineName}>{line.name}</Text>
-                      <TextButton
-                        label={tp('purchasing.form.remove')}
-                        accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
-                        tone="danger"
-                        onPress={() => onChange(removeReturnLine(draft, line.itemId))}
-                        edge="end"
-                        testID={`${testID}.line.${line.itemId}.remove`}
-                      />
-                    </View>
+                    <Text style={styles.lineName}>{line.name}</Text>
                     {places.length > 1 ? (
                       <View style={styles.from}>
                         <Text style={styles.label}>{tp('purchasing.return.form.from')}</Text>
@@ -222,18 +212,28 @@ export function ReturnForm({
                       max={Math.max(1, returnLineMax(line))}
                       decreaseLabel={tp('purchasing.form.decrease')}
                       increaseLabel={tp('purchasing.form.increase')}
-                      caption={
-                        held === 0
-                          ? tp('purchasing.return.form.noneHere')
-                          : places.length > 1
-                            ? undefined
-                            : tp('purchasing.return.form.held', {
-                                qty: held,
-                                place: tp(PLACE_LABEL[line.place]),
-                              })
-                      }
                       testID={`${testID}.line.${line.itemId}.qty`}
+                      action={
+                        <TextButton
+                          label={tp('purchasing.form.remove')}
+                          accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
+                          tone="danger"
+                          onPress={() => onChange(removeReturnLine(draft, line.itemId))}
+                          edge="end"
+                          testID={`${testID}.line.${line.itemId}.remove`}
+                        />
+                      }
                     />
+                    {held > 0 && places.length > 1 ? null : (
+                      <Text style={styles.label}>
+                        {held === 0
+                          ? tp('purchasing.return.form.noneHere')
+                          : tp('purchasing.return.form.held', {
+                              qty: held,
+                              place: tp(PLACE_LABEL[line.place]),
+                            })}
+                      </Text>
+                    )}
                   </View>
                 );
               })}
@@ -597,8 +597,7 @@ const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted },
   field: { marginTop: space.xl },
   line: { paddingVertical: space.md, gap: space.sm },
-  lineTop: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
-  lineName: { ...type.bodyBold, color: color.text, flex: 1 },
+  lineName: { ...type.bodySm, fontWeight: '600', color: color.text },
   lineTitle: { ...type.bodyBold, color: color.text },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   value: { ...type.bodyBold, color: color.text },

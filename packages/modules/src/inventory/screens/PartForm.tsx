@@ -476,7 +476,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: space.md,
   },
-  name: { ...type.bodyBold, color: color.text },
+  name: { ...type.bodySm, fontWeight: '600', color: color.text },
   namePending: { ...type.bodySm, color: color.textMuted },
   error: { ...type.caption, color: color.danger, marginTop: space.xs },
   warning: { ...type.bodySm, color: color.warning },

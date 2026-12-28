@@ -146,6 +146,6 @@ const styles = StyleSheet.create({
   },
   // The count under the name, always: beside it, a short "Lebih 1" fitted and a longer one wrapped.
   lineTop: { gap: space.xs },
-  name: { ...type.bodyBold, color: color.text },
+  name: { ...type.bodySm, fontWeight: '600', color: color.text },
   open: { ...type.bodySm, color: color.warning, ...numeric },
 });

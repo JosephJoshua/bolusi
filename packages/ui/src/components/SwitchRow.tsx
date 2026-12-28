@@ -32,7 +32,8 @@ const WEB_THUMB = { activeThumbColor: color.surface } as object;
 
 /**
  * The switch's column: as wide as the widest platform switch (iOS, 51), each switch at its end, so
- * every switch in a list shares one right edge and the caption stops short of it.
+ * every switch in a list shares one right edge. Only the label stops short of it: the caption under
+ * it has the row's whole width, so it does not wrap for a switch that is not beside it.
  */
 const SWITCH_SLOT = 52;
 
@@ -48,7 +49,6 @@ const styles = StyleSheet.create({
     ...type.caption,
     color: color.textMuted,
     marginTop: space.xs,
-    marginRight: SWITCH_SLOT + space.md,
   },
 });
 

@@ -39,6 +39,7 @@ import {
   Rows,
   bleedMargins,
   useBleed,
+  NameLine,
 } from '@bolusi/ui';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Keyboard, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -1124,14 +1125,15 @@ function CompactLine({
 }): React.JSX.Element {
   return (
     <Card testID={`${testID}.line.${index}`}>
-      <View style={styles.compactRow}>
-        <Text style={styles.compactName} testID={`${testID}.lineName.${index}`}>
-          {line.description}
-        </Text>
-        <Text style={styles.compactAmount} testID={`${testID}.lineAmount.${index}`}>
-          {formatMoney(signedAmount(line.kind, line.amount))}
-        </Text>
-      </View>
+      <NameLine
+        name={line.description}
+        end={
+          <Text style={styles.compactAmount} testID={`${testID}.lineAmount.${index}`}>
+            {formatMoney(signedAmount(line.kind, line.amount))}
+          </Text>
+        }
+        testID={`${testID}.lineName.${index}`}
+      />
       {children}
       <View style={styles.compactActions}>
         <TextButton
@@ -1652,9 +1654,7 @@ const styles = StyleSheet.create({
   listed: { marginTop: space.xs, alignItems: 'flex-start' },
   listedNote: { ...type.caption, color: color.textMuted },
   listedBelow: { ...type.caption, color: color.warning },
-  compactRow: { flexDirection: 'row', alignItems: 'flex-start', columnGap: space.md },
-  compactName: { ...type.body, color: color.text, flex: 1, fontWeight: '600' },
-  compactAmount: { ...type.body, ...numeric, color: color.text, fontWeight: '700' },
+  compactAmount: { ...type.bodySm, ...numeric, color: color.text, fontWeight: '600' },
   compactActions: {
     flexDirection: 'row',
     justifyContent: 'space-between',

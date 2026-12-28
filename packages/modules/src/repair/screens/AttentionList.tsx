@@ -44,6 +44,7 @@ import {
   useDataStalled,
   CoachedPressable,
   Icon,
+  NameLine,
   size,
 } from '@bolusi/ui';
 import {
@@ -1214,25 +1215,20 @@ function LineText({
     .join('\u00A0· ');
   return (
     <>
-      <View style={styles.first}>
-        <Text
-          style={[
-            styles.what,
-            line.what.length > LONG_NAME ? styles.whatLong : null,
-            line.tone === 'warning' ? styles.warning : null,
-          ]}
-        >
-          {line.what}
-        </Text>
-        {line.value === null ? null : (
-          <Text
-            style={[styles.value, line.tone === 'struck' ? styles.struck : null]}
-            testID={`${testID}.value`}
-          >
-            {line.value}
-          </Text>
-        )}
-      </View>
+      <NameLine
+        name={line.what}
+        tone={line.tone === 'warning' ? 'warning' : undefined}
+        end={
+          line.value === null ? null : (
+            <Text
+              style={[styles.value, line.tone === 'struck' ? styles.struck : null]}
+              testID={`${testID}.value`}
+            >
+              {line.value}
+            </Text>
+          )
+        }
+      />
       {line.note === null ? null : line.noteChip !== undefined ? (
         <View style={styles.noteChip}>
           <Chip
@@ -1540,10 +1536,15 @@ function CountRow({
         { backgroundColor: pressed ? color.surfaceAlt : color.surface },
       ]}
     >
-      <Text style={[styles.countLabel, muted && styles.mutedText]}>{label}</Text>
-      <Text style={[styles.count, muted && styles.mutedText]} testID={`${testID}.count`}>
-        {count}
-      </Text>
+      <NameLine
+        name={label}
+        tone={muted ? 'muted' : undefined}
+        end={
+          <Text style={[styles.count, muted && styles.mutedText]} testID={`${testID}.count`}>
+            {count}
+          </Text>
+        }
+      />
     </Pressable>
   );
 }
@@ -1673,9 +1674,6 @@ function HandoverSheet({
   );
 }
 
-/** A name of more letters than this takes two lines or more beside its value. */
-const LONG_NAME = 20;
-
 const styles = StyleSheet.create({
   skip: { alignItems: 'center' },
   kinds: { marginBottom: space.md },
@@ -1689,19 +1687,8 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
   },
   rowBody: { flex: 1, gap: space.xs },
-  first: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'flex-start',
-    columnGap: space.md,
-    rowGap: space.xs,
-  },
-  what: { ...type.bodyBold, color: color.text, flex: 1 },
-  // A long name keeps over half the row; a value that then has no room goes under it, at the end.
-  whatLong: { minWidth: '58%' },
-  warning: { color: color.warning },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },
-  value: { ...type.bodyBold, color: color.text, ...numeric, marginLeft: 'auto' },
+  value: { ...type.bodySm, fontWeight: '600', color: color.text, ...numeric },
   // What it is on is context, muted; the reason after it is what the owner reads, in text colour.
   on: { ...type.bodySm, color: color.textMuted },
   note: { ...type.bodySm, color: color.text },
@@ -1760,13 +1747,10 @@ const styles = StyleSheet.create({
   countRow: {
     minHeight: touch.min,
     paddingVertical: space.sm,
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: space.md,
+    justifyContent: 'center',
   },
-  countLabel: { ...type.bodyBold, color: color.text, flex: 1 },
   // Counted only (work done on the store's own devices): it steps back from what opens.
   mutedText: { color: color.textMuted },
   // A list stands among the records, so it reads as one of them.
-  count: { ...type.bodyBold, color: color.text, ...numeric },
+  count: { ...type.bodySm, fontWeight: '600', color: color.text, ...numeric },
 });

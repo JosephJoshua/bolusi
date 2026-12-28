@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     gap: space.xs,
   },
-  lineName: { ...type.bodyBold, color: color.text },
+  lineName: { ...type.bodySm, fontWeight: '600', color: color.text },
   lineBottom: {
     flexDirection: 'row',
     alignItems: 'center',

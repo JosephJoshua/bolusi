@@ -4,14 +4,16 @@
  * Both use tabular figures so amounts line up, and `formatMoney` keeps "Rp" with its figure.
  * Rows draw no divider: put several in `Rows`, which draws one between rows only.
  */
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { formatMoney, formatSignedMoney } from '@bolusi/i18n';
 
 import { Text } from '../text.js';
+import { textWidth } from '../text-width.js';
 import { color, numeric, size, space, touch, type } from '../tokens.js';
 import { useViewport } from '../viewport.js';
+import { besideName } from './NameLine.js';
 import { FreshGlow } from './FreshGlow.js';
 import { Icon } from './Icon.js';
 
@@ -112,39 +114,12 @@ export const STACK_AMOUNT_SCALE = 1.6;
 /** The text size from which a row's figures stand one under the other. */
 const ONE_COLUMN_SCALE = 1.3;
 
-/** A letter's width as a share of the font size: narrow ones ("i", "t"), capitals, and the rest. */
-const NARROW = 0.33;
-const CAPITAL = 0.7;
-const LETTER = 0.57;
+const LABEL = type.bodySm;
+const LABEL_STRONG = type.bodyBold;
+const VALUE = { ...type.bodySm, fontWeight: '600' } as const;
 
-/** A little more than the label takes on one line, without measuring it on screen. */
-function lineWidth(label: string, fontSize: number): number {
-  let share = 0;
-  for (const letter of label)
-    share += /[ .,:'()\-ijlrtf]/.test(letter) ? NARROW : /[A-Zmw]/.test(letter) ? CAPITAL : LETTER;
-  return share * fontSize;
-}
-
-function longestWord(label: string): string {
-  return label
-    .split(' ')
-    .reduce((longest, word) => (word.length > longest.length ? word : longest));
-}
-
-/**
- * The room a label keeps beside its amount: what a short one needs ("Tunai"), so its amount stays
- * on its line, and a fair share of the row for a longer one, which wraps in it. A value in words
- * ("Kurang Rp 5.000") leaves the label more, as it can wrap too.
- */
-function labelFloor(
-  label: string,
-  strong: boolean,
-  share: number,
-  textScale: number,
-  width: number,
-): number {
-  const { fontSize } = strong ? type.bodyBold : type.bodySm;
-  return Math.min(lineWidth(label, fontSize * textScale), width * share);
+function longestWordWidth(label: string, textScale: number): number {
+  return Math.max(...label.split(' ').map((word) => textWidth(word, LABEL_STRONG, textScale)));
 }
 
 export function AmountRow({
@@ -169,14 +144,45 @@ export function AmountRow({
   footer,
   testID,
 }: AmountRowProps): React.JSX.Element {
-  // A footer takes the row's whole width under the label and amount, so the detail goes with it.
-  const below = detailWide || facts.length > 0 || footer !== undefined;
   // At a very large font every row's amount goes under its label, so a list reads one way whatever
-  // each amount's width; below that, only an amount with no room beside the label moves.
+  // each amount's width.
   const { textScale, width } = useViewport();
-  const stacked = textScale >= STACK_AMOUNT_SCALE;
+  const [measured, setMeasured] = useState<number | null>(null);
+  const [actionWidth, setActionWidth] = useState(0);
+  const row = measured ?? width - 2 * space.lg;
   const shown =
     typeof value === 'string' ? value : signed ? formatSignedMoney(value) : formatMoney(value);
+  // What the amount and the row's button leave on the label's line.
+  const beside =
+    row -
+    Math.max(
+      textWidth(shown, strong ? LABEL_STRONG : VALUE, textScale) +
+        (tone === 'danger' ? size.iconChip + space.xs : 0),
+      textWidth(valueDetail ?? '', type.caption, textScale),
+    ) -
+    space.md -
+    (action === undefined ? 0 : actionWidth + space.md);
+  const labelWidth = textWidth(label, strong ? LABEL_STRONG : LABEL, textScale);
+  // A label the amount would break in two takes the row's whole width, and the amount the line under
+  // it. Beside a button it wraps instead, or the amount would stand in the middle of the row.
+  // Lines under the label take the row's whole width when the amount would break them, and so do a
+  // footer and the figures. Under a label with a line of its own they share the amount's line, on
+  // two lines of theirs at most.
+  const lines = [detail, flag?.text, note].filter(
+    (line) => line != null && line !== '',
+  ) as string[];
+  const stacked =
+    textScale >= STACK_AMOUNT_SCALE ||
+    (action === undefined
+      ? !besideName(labelWidth, row, beside, lines.length === 0)
+      : longestWordWidth(label, textScale) > beside);
+  const below =
+    detailWide ||
+    facts.length > 0 ||
+    footer !== undefined ||
+    lines.some(
+      (line) => textWidth(line, type.caption, textScale) > (stacked ? 1.7 * beside : beside),
+    );
   const detailText =
     detail === undefined || detail === '' ? null : (
       <Text
@@ -210,8 +216,7 @@ export function AmountRow({
     textScale >= ONE_COLUMN_SCALE ||
     facts.some(
       (fact) =>
-        lineWidth(`${fact.label} ${fact.value}`, type.caption.fontSize) * textScale >
-        (width - 2 * space.lg - space.md) / 2,
+        textWidth(`${fact.label} ${fact.value}`, type.caption, textScale) > (row - space.md) / 2,
     );
   const factGrid =
     facts.length === 0 ? null : (
@@ -224,31 +229,19 @@ export function AmountRow({
         ))}
       </View>
     );
+  const labelText = (
+    <Text style={[strong ? styles.rowLabelStrong : styles.rowLabel, link && styles.link]}>
+      {label}
+    </Text>
+  );
   const body: ReactNode = (
     <>
       {freshId === undefined ? null : <FreshGlow id={freshId} />}
       {/* The amount sits level with the label's first line, however far the detail wraps. */}
       <View style={styles.rowContent}>
-        <View
-          style={[
-            styles.rowText,
-            {
-              minWidth: labelFloor(
-                // Beside a button the label wraps between its words, rather than send the amount to
-                // the middle of the row.
-                action === undefined ? label : longestWord(label),
-                strong,
-                typeof value === 'string' ? 0.45 : 0.36,
-                textScale,
-                width,
-              ),
-            },
-            stacked && styles.rowTextStacked,
-          ]}
-        >
-          <Text style={[strong ? styles.rowLabelStrong : styles.rowLabel, link && styles.link]}>
-            {label}
-          </Text>
+        {stacked ? <View style={styles.wholeLine}>{labelText}</View> : null}
+        <View style={styles.rowText}>
+          {stacked ? null : labelText}
           {below ? null : (
             <>
               {detailText}
@@ -292,7 +285,14 @@ export function AmountRow({
           </View>
         )}
       </View>
-      {action === undefined ? null : <View style={styles.action}>{action}</View>}
+      {action === undefined ? null : (
+        <View
+          style={styles.action}
+          onLayout={(event) => setActionWidth(event.nativeEvent.layout.width)}
+        >
+          {action}
+        </View>
+      )}
       {!below ||
       (detailText === null &&
         factGrid === null &&
@@ -309,14 +309,16 @@ export function AmountRow({
       )}
     </>
   );
+  const onLayout = (event: LayoutChangeEvent) => setMeasured(event.nativeEvent.layout.width);
   return onPress === undefined ? (
-    <View style={[styles.row, below && styles.rowWithFooter]} testID={testID}>
+    <View style={[styles.row, below && styles.rowWithFooter]} onLayout={onLayout} testID={testID}>
       {body}
     </View>
   ) : (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
+      onLayout={onLayout}
       style={({ pressed }) => [
         styles.row,
         below && styles.rowWithFooter,
@@ -354,8 +356,7 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   pressed: { backgroundColor: color.surfaceAlt },
-  // When the label's fair share and the amount no longer fit side by side (a long amount at a
-  // large font), the amount moves under the label, to the right, and the label takes the width.
+  // The label and its amount, or the label's own line with the amount and the detail under it.
   rowContent: {
     flex: 1,
     flexDirection: 'row',
@@ -364,10 +365,9 @@ const styles = StyleSheet.create({
     columnGap: space.md,
     rowGap: space.xs,
   },
-  // The label takes what the amount leaves and wraps there; the amount moves under it only when
-  // even a fair share of the row is not left for the label.
+  // The label takes what the amount leaves; one that does not fit there has a line of its own.
   rowText: { flex: 1 },
-  rowTextStacked: { minWidth: '100%' },
+  wholeLine: { width: '100%' },
   // Level with the amount, on the label's first line.
   action: { alignSelf: 'flex-start' },
   rowWithFooter: { flexWrap: 'wrap', rowGap: space.xs },
