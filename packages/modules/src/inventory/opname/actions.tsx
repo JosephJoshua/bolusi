@@ -484,7 +484,10 @@ export function usePrintOpnameSheet(
               sheetNumbers(lines, at),
             ),
           );
-          if (result.kind === 'done' || result.kind === 'unconfirmed') unprinted.delete(opname.id);
+          // One waiting at the printer comes out later, so the next is a sheet of its own.
+          const comesOut = result.kind === 'problem' && result.waits === true;
+          if (result.kind === 'done' || result.kind === 'unconfirmed' || comesOut)
+            unprinted.delete(opname.id);
           return result;
         })
         .then((result) => {

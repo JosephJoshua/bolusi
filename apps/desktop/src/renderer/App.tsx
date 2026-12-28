@@ -260,14 +260,16 @@ function roleOf(user: SwitcherUser | undefined): string {
 interface OpenCounter {
   readonly userId: string;
   readonly state: CoreState;
-  /** Off while the screen is idle-locked: the page waits, hidden, for the same person. */
+  /** Off while the screen is locked: the page waits, hidden, for the same person. */
   readonly shown: boolean;
+  /** They pressed "Masuk lagi" on the page, to be back on it once the server takes their PIN. */
+  readonly returning: boolean;
 }
 
 /**
- * The counter to keep mounted. An idle lock keeps the page as it was, with what was half filled in
- * and the rights it was drawn with, until the same person's PIN brings it back. "Kunci layar", a
- * switch, anyone else signing in and a blocked PC let it go.
+ * The counter to keep mounted. An idle lock and "Masuk lagi" keep the page as it was, with what was
+ * half filled in and the rights it was drawn with, until the same person's PIN brings it back.
+ * "Kunci layar", a switch, anyone else signing in and a blocked PC let it go.
  */
 function openCounter(held: OpenCounter | null, zone: Zone, state: CoreState): OpenCounter | null {
   const session = state.session;
@@ -277,10 +279,15 @@ function openCounter(held: OpenCounter | null, zone: Zone, state: CoreState): Op
   if (zone.kind === 'shell' && userId !== null) {
     // Their rights are read again just after the PIN; the page returns with them, not without.
     if (same && !held.shown && !session.rightsRead) return held;
-    return same && held.shown && held.state === state ? held : { userId, state, shown: true };
+    if (same && held.shown) return held.state === state ? held : { ...held, state };
+    return { userId, state, shown: true, returning: false };
   }
   if (held === null) return null;
-  const waits = userId === null ? session.lockReason === 'idle_lock' : same && !held.shown;
+  const waits =
+    userId === null
+      ? session.lockReason === 'idle_lock' ||
+        (session.lockReason === 'manual_lock' && held.returning)
+      : same && !held.shown;
   if (!waits) return null;
   return held.shown ? { ...held, shown: false } : held;
 }
@@ -311,6 +318,10 @@ function LiveApp({
     route: 'home',
   });
   const [held, setHeld] = useState<OpenCounter | null>(null);
+  const markReturning = useCallback(
+    () => setHeld((open) => (open === null ? null : { ...open, returning: true })),
+    [],
+  );
   const counter = openCounter(held, zone, state);
   if (counter !== held) setHeld(counter);
   // Whether the page waiting behind the lock holds something unsaved, asked as it is hidden: the
@@ -459,6 +470,7 @@ function LiveApp({
               capture={capture}
               onSwitch={() => setSwitching(true)}
               onReenrol={() => setReenrolling(true)}
+              onReturn={markReturning}
               shown={counter.shown}
             />
           </Activity>
@@ -547,6 +559,7 @@ function LiveCounter({
   capture,
   onSwitch,
   onReenrol,
+  onReturn,
   shown,
 }: {
   readonly client: CoreClient;
@@ -557,7 +570,9 @@ function LiveCounter({
   readonly capture: PcCapture;
   readonly onSwitch: () => void;
   readonly onReenrol: () => void;
-  /** Off while the idle lock hides the counter. */
+  /** The lock about to come is to sign in again: the page waits for the same person. */
+  readonly onReturn: () => void;
+  /** Off while the lock hides the counter. */
   readonly shown: boolean;
 }): React.JSX.Element {
   const storeName = state.deviceInfo?.storeName ?? '';
@@ -655,10 +670,11 @@ function LiveCounter({
       // A PIN changed on another device comes down with the next sync, so the lock screen knows it.
       onPress: () => {
         void client.call('sync.requestManual').catch(() => undefined);
+        onReturn();
         void client.call('session.lock').catch(() => undefined);
       },
     }),
-    [client],
+    [client, onReturn],
   );
 
   // The intake in progress belongs to this PC (Joseph, 2026-10-31): it survives a lock, a switch

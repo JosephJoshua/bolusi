@@ -638,6 +638,11 @@ export function Root({
                 // The bundle may carry new staff or PINs made elsewhere (or reset by an owner), so the
                 // switcher's roster and "no PIN yet" marks are re-read with it.
                 await sessionRef.current?.refresh();
+                // It carries this phone's own name and its store's, as renamed on another device.
+                const info = await readDeviceInfoStable(booted);
+                setDeviceInfo((shown) =>
+                  JSON.stringify(shown) === JSON.stringify(info) ? shown : info,
+                );
                 // It may name a store opened since: the store switch reads its list again.
                 setBundlesRead((read) => read + 1);
               },

@@ -265,7 +265,7 @@ describe('printing on the counter PC', () => {
     fireEvent.click(byTestId('repair.desk.print.submit'));
     await screen.findByTestId('repair.desk.print.close');
     expect(byTestId('repair.desk.print').textContent).toMatch(
-      /Nota\smenunggu\sprinter\..*jangan\scetak\slagi/,
+      /Cetakan\smenunggu\sprinter\..*jangan\scetak\slagi/,
     );
     // Closing leads; another print is the quiet way.
     expect(screen.queryByTestId('repair.desk.print.submit')).toBeNull();

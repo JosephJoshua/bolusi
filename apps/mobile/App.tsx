@@ -664,9 +664,9 @@ export interface AppProps {
   readonly held?: boolean | undefined;
   /** A lock now keeps what is open for this person's return. */
   readonly keepsThroughLock?: boolean | undefined;
-  /** Told the page or place in front whenever it changes (`bootstrap/HeldApp.tsx`). */
   /** The web app's: the place a person was on, kept for when its page is loaded again. */
   readonly placeKept?: PlaceKeeping | undefined;
+  /** Told the page or place in front whenever it changes (`bootstrap/HeldApp.tsx`). */
   readonly onPageShown?: ((page: ShownPage) => void) | undefined;
   /** The lock in front dropped what was open, so it promises nothing. */
   readonly lockDropped?: boolean | undefined;

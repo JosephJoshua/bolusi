@@ -313,7 +313,7 @@ Agreed with the owner before building printing.
   on dot-matrix only when switched on. The unlock code is never printed.
 - **Reprints** say "Cetak ulang ke-N", and every print is logged on the servisan.
 - **A printer that is off or out of paper:** Windows keeps the job, so the PC watches it for ten
-  seconds, then says it still waits and not to print again. It counts as printed. A cash drawer's
+  seconds (twenty for a plain-paper page), then says it still waits and not to print again. It counts as printed. A cash drawer's
   pulse is taken off the queue instead, so the drawer never opens later.
 - **Phone-only counters** make a PDF to print through the phone's print dialog
   or share (for example on WhatsApp), on A4 or A5 (remembered per phone).

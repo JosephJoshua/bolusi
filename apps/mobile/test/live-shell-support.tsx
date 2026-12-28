@@ -558,6 +558,8 @@ export function fakeAppState(initial: AppStatus = 'active'): FakeAppState {
  * PRODUCTION functions — this test exercises the same code `index.ts` wires.
  */
 export interface MountOptions {
+  /** The store's name as this phone reads it now. */
+  readonly storeName?: () => string;
   /** What the device's store is; a shop unless a test opens it at a Gudang. */
   readonly storeKind?: StoreKind;
   /**
@@ -677,7 +679,7 @@ export async function mountRoot(
         Promise.resolve({
           deviceId: app.deviceId ?? '',
           deviceName: 'Konter Depan',
-          storeName: 'Servis Ponsel Maju',
+          storeName: options.storeName?.() ?? 'Servis Ponsel Maju',
           storeKind: options.storeKind ?? 'store',
           tenantName: 'Maju Group',
           platform: 'android',
