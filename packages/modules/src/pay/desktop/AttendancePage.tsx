@@ -1261,7 +1261,7 @@ function LeaveDialog({
           <div className="flex flex-wrap items-start gap-4">
             <TextField
               label={tpay('pay.leave.fromTime')}
-              placeholder={tpay('pay.correction.timePlaceholder')}
+              placeholder={tpay('pay.attendanceSet.startPlaceholder')}
               value={form.fromTime}
               onChange={(event) => form.setFromTime(event.target.value)}
               error={form.badFrom ? tpay('pay.correction.badTime') : undefined}

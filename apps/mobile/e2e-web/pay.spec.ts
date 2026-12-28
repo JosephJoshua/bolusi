@@ -24,6 +24,13 @@ const toast = (page: Page) => page.getByTestId('toast').filter({ visible: true }
 const fill = (page: Page, testID: string, value: string) =>
   page.getByTestId(`${testID}.field`).first().fill(value);
 
+/** The line over the waiting button leads to the part it is about. */
+async function leadsTo(page: Page, form: string, part: string): Promise<void> {
+  await tap(page, `${form}.showMissing`);
+  await expect(page.getByTestId(part).first()).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('ui.askRing').first()).toBeVisible();
+}
+
 /** Tim, from the account menu, at one of its sections. */
 async function openTeam(page: Page, section: 'pay' | 'attendance'): Promise<void> {
   // Each mounted place has its own header; only the one on show answers.
@@ -150,6 +157,7 @@ test('part of a month is one tap away, and open for someone who left within it',
   await expect(page.getByTestId('pay.payout.note').locator('input')).toHaveValue('');
   await expect(save).toBeDisabled();
   await shoot(page, '71-part-typed');
+  await leadsTo(page, 'pay.payout', 'pay.payout.note');
   await fill(page, 'pay.payout.note', 'Libur tiga hari');
   await save.click();
   await expect(toast(page)).toContainText('Budi');
@@ -273,9 +281,13 @@ test('an owner gives a kasbon, and sets salary and commission', async ({ page })
   await openPay(page, 'owner');
   await tap(page, 'pay.list.giveKasbon');
   await expect(page.getByTestId('pay.kasbon.people')).toBeVisible();
+  await leadsTo(page, 'pay.kasbon', 'pay.kasbon.people');
+  await shoot(page, '06a-kasbon-person-asked');
   await tap(page, 'pay.kasbon.person.u-maria');
   await fill(page, 'pay.kasbon.amount', '1000000');
   await fill(page, 'pay.kasbon.installment', '250000');
+  await leadsTo(page, 'pay.kasbon', 'pay.kasbon.reason');
+  await shoot(page, '06b-kasbon-reason-asked');
   await fill(page, 'pay.kasbon.reason', 'Biaya sekolah anak');
   await shoot(page, '07-kasbon');
   await tap(page, 'pay.kasbon.primary');
@@ -327,6 +339,14 @@ test('the main owner turns BPJS on, and Bayar gaji holds the worker’s share ba
   await shoot(page, '19-bpjs');
   await page.getByTestId('pay.bpjs.jkm').scrollIntoViewIfNeeded();
   await shoot(page, '19b-bpjs-end');
+  // From the end of the page, the line leads back up to the rate left empty.
+  const rate = page.getByTestId('pay.bpjs.kesehatan.worker.field').first();
+  await rate.fill('');
+  await page.getByTestId('pay.bpjs.taxOn').first().scrollIntoViewIfNeeded();
+  await expect(rate).not.toBeInViewport();
+  await leadsTo(page, 'pay.bpjs', 'pay.bpjs.kesehatan.worker.field');
+  await shoot(page, '19c-bpjs-rate-asked');
+  await rate.fill('1');
   await tap(page, 'pay.bpjs.primary');
   await expect(page.getByTestId('pay.list.bpjs')).toContainText('Perlu disetor: BPJS');
   await shoot(page, '20-list-bpjs');
@@ -757,6 +777,8 @@ test('an owner reads Absensi beside Gaji: late this month, a day, and the settin
   await expect(page.getByTestId('pay.attendanceSet.start')).toBeVisible();
   await expect(page.getByTestId('pay.attendanceSet.grace')).toBeVisible();
   await shoot(page, '25-attendance-setting');
+  await fill(page, 'pay.attendanceSet.grace', '');
+  await leadsTo(page, 'pay.attendanceSet', 'pay.attendanceSet.grace');
 });
 
 test('a missing day and leave in Absensi: Tidak masuk, a day opened, leave recorded and taken away', async ({
@@ -825,11 +847,14 @@ test('a missing day and leave in Absensi: Tidak masuk, a day opened, leave recor
   await expect(page.getByTestId('pay.leave.people')).toBeVisible();
   await page.getByTestId('pay.leave.from').getByText('Tanggal lain').click();
   await shoot(page, '31-leave-form-new');
+  await leadsTo(page, 'pay.leave', 'pay.leave.people');
   // An izin of some hours: the rest of the day is still worked.
   await page.getByTestId('pay.leave.from').getByText('Kemarin').click();
   await page.getByTestId('pay.leave.people').getByText('Siti Rahayu').click();
   await page.getByTestId('pay.leave.kind').getByText('Izin').click();
   await page.getByTestId('pay.leave.span').getByText('Beberapa jam').click();
+  await leadsTo(page, 'pay.leave', 'pay.leave.toTime');
+  await shoot(page, '31a-leave-hours-asked');
   await fill(page, 'pay.leave.fromTime', '10.00');
   await fill(page, 'pay.leave.toTime', '12.30');
   await fill(page, 'pay.leave.note', 'Antar anak ke puskesmas');
@@ -859,7 +884,10 @@ test('a forgotten Absen pulang is asked about, sent for approval, and taken back
   await page.getByRole('button', { name: 'Isi jam pulang' }).click();
   await expect(page.getByTestId('pay.correction.time')).toBeVisible();
   await shoot(page, '33-forgot-out');
+  await leadsTo(page, 'pay.correction', 'pay.correction.time');
   await fill(page, 'pay.correction.time', '17.10');
+  await leadsTo(page, 'pay.correction', 'pay.correction.note');
+  await shoot(page, '33a-forgot-note-asked');
   await fill(page, 'pay.correction.note', 'Lupa, langsung pulang');
   await shoot(page, '34-forgot-out-filled');
   await tap(page, 'pay.correction.primary');
@@ -923,6 +951,10 @@ test('whoever keeps Absensi sets each person’s week, and adds a clock someone 
   await shoot(page, '38-schedule-own');
   await page.getByTestId('pay.schedule.form.mode').getByText('Per hari').click();
   await shoot(page, '39-schedule-per-day');
+  await fill(page, 'pay.schedule.form.time.sat', '99');
+  await page.getByTestId('pay.schedule.form.off').scrollIntoViewIfNeeded();
+  await leadsTo(page, 'pay.schedule.form', 'pay.schedule.form.time.sat');
+  await shoot(page, '39a-schedule-day-asked');
   await page.getByTestId('pay.schedule.form.mode').getByText('Jam sendiri').click();
   await tap(page, 'pay.schedule.form.primary');
   await expect(toast(page)).toContainText('Jadwal Siti');
