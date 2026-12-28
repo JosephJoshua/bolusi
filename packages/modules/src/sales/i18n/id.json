@@ -186,6 +186,8 @@
   },
   "sell": {
     "title": "Jual",
+    "cart": "Keranjang",
+    "takeOne": "Kurangi {name}",
     "search": "Cari barang, tipe HP",
     "searchShort": "Barang, tipe HP",
     "customer": "Pelanggan",
@@ -269,6 +271,7 @@
     "short": "Kurang {amount}. Tambah pembayaran lain."
   },
   "done": {
+    "wrong": "Penjualan salah?",
     "title": "Penjualan disimpan",
     "summary": "{number} · {amount}",
     "change": "Kembalian",

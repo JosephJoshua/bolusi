@@ -12,22 +12,26 @@ import {
   Sheet,
   EmptyState,
   ErrorState,
+  Icon,
   LoadingState,
   UnauthorizedState,
   color,
+  size,
   space,
+  touch,
   type,
   Text,
   useViewport,
 } from '@bolusi/ui';
 export { Section } from '@bolusi/ui';
 import { Children, useId, useState, type ReactNode } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import type { QueryState } from '../live.js';
 import { useToastScope } from '../toast.js';
 import { UnreadFields, useHasUnread, useWhyUnread } from '../unread-fields.js';
 import { entryDiscardCopy } from '../discard-copy.js';
+import { AskedParts, useShowAsked } from './asked-part.js';
 import { useDiscardConfirm } from './discard.js';
 import { useStepInView } from './leave-step.js';
 
@@ -227,7 +231,9 @@ interface FlowScreenProps {
 export function FlowScreen(props: FlowScreenProps): React.JSX.Element {
   return (
     <UnreadFields>
-      <FlowFrame {...props} />
+      <AskedParts>
+        <FlowFrame {...props} />
+      </AskedParts>
     </UnreadFields>
   );
 }
@@ -269,6 +275,9 @@ function FlowFrame({
   const unread = useHasUnread();
   const why = useWhyUnread();
   const missing = why ?? (primaryDisabled === true && !unread ? primaryHint : undefined);
+  // A field that cannot be read says so itself; the step's own line leads to the part it is about.
+  const asked = useShowAsked();
+  const showMissing = missing === undefined || why !== null || busy ? null : asked;
   const staleNow = busy || stale === undefined ? null : stale;
   const discard = useDiscardConfirm({
     // A stale step cannot be finished, so there is nothing left to keep.
@@ -326,7 +335,20 @@ function FlowFrame({
         ) : primaryLabel === undefined || onPrimary === undefined ? undefined : (
           <View>
             {/* One line over the answers: what still blocks the primary, else the question. */}
-            {missing !== undefined ? (
+            {missing !== undefined && showMissing !== null ? (
+              <Pressable
+                onPress={showMissing}
+                accessibilityRole="button"
+                accessibilityLabel={missing}
+                style={({ pressed }) => [styles.hintLink, pressed && styles.hintPressed]}
+                testID={`${testID}.showMissing`}
+              >
+                <Text style={styles.hintLinkText} testID={`${testID}.primaryHint`}>
+                  {missing}
+                </Text>
+                <Icon name="show" size={size.iconInline} color={color.primary} />
+              </Pressable>
+            ) : missing !== undefined ? (
               <Text style={styles.hint} testID={`${testID}.primaryHint`}>
                 {missing}
               </Text>
@@ -350,15 +372,30 @@ function FlowFrame({
                   testID={secondary.testID}
                 />
               )}
-              <Button
-                label={primaryLabel}
-                onPress={onPrimary}
-                variant={primaryVariant ?? 'primary'}
-                disabled={primaryDisabled === true || busy || unread}
-                busy={busy}
-                fill={secondary !== undefined}
-                testID={`${testID}.primary`}
-              />
+              <View style={styles.primary}>
+                <Button
+                  label={primaryLabel}
+                  onPress={onPrimary}
+                  variant={primaryVariant ?? 'primary'}
+                  disabled={primaryDisabled === true || busy || unread}
+                  busy={busy}
+                  fill={secondary !== undefined}
+                  testID={`${testID}.primary`}
+                />
+                {/* Over it, as a browser sends no press through a disabled button. The line above is
+                    the same way for a screen reader. */}
+                {showMissing === null ? null : (
+                  <Pressable
+                    onPress={showMissing}
+                    accessible={false}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                    tabIndex={-1}
+                    style={styles.cover}
+                    testID={`${testID}.primaryMissing`}
+                  />
+                )}
+              </View>
             </Answers>
           </View>
         )
@@ -424,6 +461,23 @@ function Answers({
 
 const styles = StyleSheet.create({
   hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm, textAlign: 'center' },
+  hintLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.xs,
+    minHeight: touch.min,
+  },
+  hintLinkText: {
+    ...type.bodySm,
+    fontWeight: '600',
+    color: color.primary,
+    textAlign: 'center',
+    flexShrink: 1,
+  },
+  hintPressed: { opacity: 0.7 },
+  primary: { flexGrow: 1 },
+  cover: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   asks: {
     ...type.bodyBold,
     color: color.warning,

@@ -133,6 +133,8 @@ export interface SaleDone {
   /** For its receipt. */
   readonly saleId: string;
   readonly saleNumber: string;
+  /** The day Riwayat has it on. */
+  readonly soldAt: number;
   readonly total: number;
   /** Change handed back on the cash lines. */
   readonly change: number;
@@ -215,6 +217,8 @@ export interface Sale {
   /** Counts a line in its item's pack, or in pieces again. */
   readonly setUnit: (itemId: string, unit: LineUnit) => void;
   readonly remove: (itemId: string) => void;
+  /** One piece fewer, and the line goes with its last; a locked cart says why it stays. */
+  readonly takeOne: (itemId: string) => void;
   /** The cart holds as many lines as a sale may. */
   readonly full: boolean;
   readonly pieces: number;
@@ -777,19 +781,22 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     : !locked
       ? null
       : lockedKey(heldByQr, qris.blocking > 0);
+  /** Whether the cart may not change now; the person is told why. */
+  const refused = (): boolean => {
+    const why = lock.current;
+    if (why === null) return false;
+    toast?.({
+      // A toast is one line; the cart itself says it in full.
+      message: tsales(
+        why === 'sales.checkout.lockedDiscount' ? 'sales.checkout.lockedDiscountToast' : why,
+      ),
+      tone: 'neutral',
+    });
+    return true;
+  };
   /** Puts goods in the cart; a locked one says why it cannot take them. */
   const putIn = (update: (all: readonly CartLine[]) => readonly CartLine[]): boolean => {
-    if (lock.current !== null) {
-      const why = lock.current;
-      toast?.({
-        // A toast is one line; the cart itself says it in full.
-        message: tsales(
-          why === 'sales.checkout.lockedDiscount' ? 'sales.checkout.lockedDiscountToast' : why,
-        ),
-        tone: 'neutral',
-      });
-      return false;
-    }
+    if (refused()) return false;
     // The next customer's first item puts away the sale or the quote just saved.
     setDone(null);
     setQuoteSaved(null);
@@ -1213,6 +1220,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
           setDone({
             saleId: result.saleId,
             saleNumber: result.saleNumber,
+            soldAt: now(),
             total: result.total,
             change,
             cash: byCash,
@@ -1314,6 +1322,18 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     }
   };
 
+  const takeOne = (itemId: string): void => {
+    const line = lines.find((one) => one.itemId === itemId);
+    if (line === undefined || refused()) return;
+    if (line.qty <= 1) {
+      remove(itemId);
+      return;
+    }
+    remember(line);
+    // From the count as it is by then: two quick presses take two.
+    setCart((all) => all.map((one) => (one.itemId === itemId ? holding(one, one.qty - 1) : one)));
+  };
+
   const [putBacks, setPutBacks] = useState(0);
   const mark = (): (() => void) => {
     const kept = rung.current;
@@ -1389,6 +1409,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setQty,
     setUnit,
     remove,
+    takeOne,
     full: cart.length >= MAX_SALE_LINES,
     pieces,
     total,
@@ -1669,6 +1690,32 @@ export function saleHintKey(
  * What the footer says under the cart: what still stands in the way of saving, or what it does that the cart
  * does not show. Null where the button says it already.
  */
+/** The part of the checkout the line over the save is about, for its way there; null when none is. */
+export type SalePart = 'items' | 'discount' | 'bon' | 'payment';
+
+const HINT_PART: Partial<Record<SalesKey, SalePart>> = {
+  'sales.hint.noPrice': 'items',
+  'sales.hint.discountIncomplete': 'discount',
+  'sales.hint.discountTooLarge': 'discount',
+  'sales.hint.discountRejected': 'discount',
+  'sales.hint.bonEmpty': 'bon',
+  'sales.hint.bonTooLarge': 'bon',
+  'sales.hint.bonOverRoom': 'bon',
+  'sales.hint.qrOpen': 'payment',
+  'sales.hint.pick': 'payment',
+  'sales.hint.depositOver': 'payment',
+  'sales.hint.cashBesideBon': 'payment',
+  'sales.hint.overpaid': 'payment',
+  'sales.hint.tendered': 'payment',
+  'sales.hint.reference': 'payment',
+  'sales.hint.payment': 'payment',
+};
+
+export function saleHintPart(sale: Parameters<typeof saleHintKey>[0]): SalePart | null {
+  const key = saleHintKey(sale);
+  return key === null ? null : (HINT_PART[key] ?? null);
+}
+
 export function saleHint(
   sale: Pick<
     Sale,

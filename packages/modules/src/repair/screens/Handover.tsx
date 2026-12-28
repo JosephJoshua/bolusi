@@ -56,8 +56,9 @@ import {
   type RepairChrome,
 } from './parts.js';
 import { useDiscardConfirm } from './discard.js';
+import { AskedPart } from '../../screen-kit/screens/asked-part.js';
 import { handoverLineLabel } from '../handover-checks.js';
-import { handoverSignatureLabel, useHandoverForm } from '../handover-form.js';
+import { handoverHintPart, handoverSignatureLabel, useHandoverForm } from '../handover-form.js';
 import { HANDOVER_PHOTO_WARNING_KEY, useHandoverPhotoWarning } from '../handover-photo-warning.js';
 import { freeHandoverLines } from '../free-handover.js';
 import { bonNotice, payLaterLines } from '../handover-payment.js';
@@ -191,6 +192,7 @@ export function Handover({
   };
 
   const submit = handover.submit;
+  const missing = ready ? null : handoverHintPart(handover.hint);
 
   if (payment.qris.open !== null && qris.port !== undefined) {
     return (
@@ -304,150 +306,156 @@ export function Handover({
               }
             </QueryView>
             {handover.free !== null && handover.free.access.kind !== 'waiting' && stale === null ? (
-              <Section title={tn('repair.handover.free')} testID={`${testID}.free`}>
-                <View style={styles.payLater}>
-                  {handover.free.access.kind === 'ask' ? (
-                    <TextInput
-                      label={tn('repair.handover.freeReason')}
-                      value={handover.free.reason}
-                      onChangeText={handover.free.setReason}
-                      multiline
-                      testID={`${testID}.freeReason`}
-                    />
-                  ) : null}
-                  {freeHandoverLines(handover.free.access).map((line) => (
-                    <Text
-                      key={line.id}
-                      style={repairStyles.muted}
-                      testID={`${testID}.free.${line.id}`}
-                    >
-                      {line.text}
-                    </Text>
-                  ))}
-                  {handover.free.access.kind === 'ask' ? (
-                    <Button
-                      label={ta('approvals.action.ask')}
-                      variant="secondary"
-                      disabled={handover.free.reason.trim() === '' || runner.busy}
-                      onPress={() => {
-                        const free = handover.free;
-                        if (free !== null) void runner.run(free.ask);
-                      }}
-                      testID={`${testID}.askFree`}
-                    />
-                  ) : null}
-                </View>
-              </Section>
+              <AskedPart asked={missing === 'free'} section>
+                <Section title={tn('repair.handover.free')} testID={`${testID}.free`}>
+                  <View style={styles.payLater}>
+                    {handover.free.access.kind === 'ask' ? (
+                      <TextInput
+                        label={tn('repair.handover.freeReason')}
+                        value={handover.free.reason}
+                        onChangeText={handover.free.setReason}
+                        multiline
+                        testID={`${testID}.freeReason`}
+                      />
+                    ) : null}
+                    {freeHandoverLines(handover.free.access).map((line) => (
+                      <Text
+                        key={line.id}
+                        style={repairStyles.muted}
+                        testID={`${testID}.free.${line.id}`}
+                      >
+                        {line.text}
+                      </Text>
+                    ))}
+                    {handover.free.access.kind === 'ask' ? (
+                      <Button
+                        label={ta('approvals.action.ask')}
+                        variant="secondary"
+                        disabled={handover.free.reason.trim() === '' || runner.busy}
+                        onPress={() => {
+                          const free = handover.free;
+                          if (free !== null) void runner.run(free.ask);
+                        }}
+                        testID={`${testID}.askFree`}
+                      />
+                    ) : null}
+                  </View>
+                </Section>
+              </AskedPart>
             ) : null}
             {checks.lines.length === 0 || stale !== null ? null : (
-              <Section title={tn('repair.handover.checks')} testID={`${testID}.checks`}>
-                {/* A grid, not a sideways row: every line must be in sight to be gone through. */}
-                <View testID={`${testID}.checkList`}>
-                  <CheckGrid
-                    options={checks.lines.map((line) => ({
-                      value: `${line.kind}.${line.item}`,
-                      label: handoverLineLabel(line),
-                    }))}
-                    selected={checks.lines
-                      .filter((line) => line.done)
-                      .map((line) => `${line.kind}.${line.item}`)}
-                    onToggle={(value) => {
-                      const line = checks.lines.find((l) => `${l.kind}.${l.item}` === value);
-                      if (line !== undefined) checks.toggle(line);
-                    }}
-                    testID={`${testID}.check`}
-                  />
-                </View>
-              </Section>
+              <AskedPart asked={missing === 'checks'} section>
+                <Section title={tn('repair.handover.checks')} testID={`${testID}.checks`}>
+                  {/* A grid, not a sideways row: every line must be in sight to be gone through. */}
+                  <View testID={`${testID}.checkList`}>
+                    <CheckGrid
+                      options={checks.lines.map((line) => ({
+                        value: `${line.kind}.${line.item}`,
+                        label: handoverLineLabel(line),
+                      }))}
+                      selected={checks.lines
+                        .filter((line) => line.done)
+                        .map((line) => `${line.kind}.${line.item}`)}
+                      onToggle={(value) => {
+                        const line = checks.lines.find((l) => `${l.kind}.${l.item}` === value);
+                        if (line !== undefined) checks.toggle(line);
+                      }}
+                      testID={`${testID}.check`}
+                    />
+                  </View>
+                </Section>
+              </AskedPart>
             )}
           </>
         }
         end={
           <>
             {paying ? (
-              <Section
-                title={tn('repair.handover.payment')}
-                action={
-                  !payment.canPayLater ? undefined : (
-                    <TextButton
-                      label={tn(
-                        payment.unpaid ? 'repair.handover.payNow' : 'repair.handover.payLater',
-                      )}
-                      onPress={() => {
-                        // A refusal of the other way to settle no longer applies.
-                        runner.clearError();
-                        payment.togglePayLater();
-                      }}
-                      testID={`${testID}.payLater`}
+              <AskedPart asked={missing === 'payment'} section>
+                <Section
+                  title={tn('repair.handover.payment')}
+                  action={
+                    !payment.canPayLater ? undefined : (
+                      <TextButton
+                        label={tn(
+                          payment.unpaid ? 'repair.handover.payNow' : 'repair.handover.payLater',
+                        )}
+                        onPress={() => {
+                          // A refusal of the other way to settle no longer applies.
+                          runner.clearError();
+                          payment.togglePayLater();
+                        }}
+                        testID={`${testID}.payLater`}
+                      />
+                    )
+                  }
+                  testID={`${testID}.payment`}
+                >
+                  {payment.unpaid && !payment.payingPart ? null : (
+                    <PaymentLines
+                      lines={payment.lines}
+                      entry={payment.entry}
+                      partial={payment.unpaid}
+                      optional={payment.unpaid}
+                      deposit={payment.deposit}
+                      accounts={accounts}
+                      onChange={payment.setLines}
+                      newKey={payment.newKey}
+                      qris={payment.qris}
+                      testID={`${testID}.pay`}
                     />
-                  )
-                }
-                testID={`${testID}.payment`}
-              >
-                {payment.unpaid && !payment.payingPart ? null : (
-                  <PaymentLines
-                    lines={payment.lines}
-                    entry={payment.entry}
-                    partial={payment.unpaid}
-                    optional={payment.unpaid}
-                    deposit={payment.deposit}
-                    accounts={accounts}
-                    onChange={payment.setLines}
-                    newKey={payment.newKey}
-                    qris={payment.qris}
-                    testID={`${testID}.pay`}
-                  />
-                )}
-                {payment.unpaid ? (
-                  <View style={[styles.payLater, payment.payingPart && styles.rest]}>
-                    {bon === null ? null : (
-                      <Banner variant={bon.tone} message={bon.text} testID={`${testID}.bon`} />
-                    )}
-                    {payment.payingPart ? null : (
-                      <View style={styles.payPart}>
-                        <TextButton
-                          label={tn('repair.handover.payPart')}
-                          icon="add"
-                          onPress={payment.payPart}
-                          testID={`${testID}.payPart`}
+                  )}
+                  {payment.unpaid ? (
+                    <View style={[styles.payLater, payment.payingPart && styles.rest]}>
+                      {bon === null ? null : (
+                        <Banner variant={bon.tone} message={bon.text} testID={`${testID}.bon`} />
+                      )}
+                      {payment.payingPart ? null : (
+                        <View style={styles.payPart}>
+                          <TextButton
+                            label={tn('repair.handover.payPart')}
+                            icon="add"
+                            onPress={payment.payPart}
+                            testID={`${testID}.payPart`}
+                          />
+                        </View>
+                      )}
+                      {payment.needsReason ? (
+                        <TextInput
+                          label={tn('repair.handover.payLaterReason')}
+                          value={payment.unpaidReason}
+                          onChangeText={payment.setUnpaidReason}
+                          multiline
+                          testID={`${testID}.unpaidReason`}
                         />
-                      </View>
-                    )}
-                    {payment.needsReason ? (
-                      <TextInput
-                        label={tn('repair.handover.payLaterReason')}
-                        value={payment.unpaidReason}
-                        onChangeText={payment.setUnpaidReason}
-                        multiline
-                        testID={`${testID}.unpaidReason`}
-                      />
-                    ) : null}
-                    {payLaterLines(payment).map((line) => (
-                      <Text
-                        key={line.id}
-                        style={repairStyles.muted}
-                        testID={`${testID}.${line.id}`}
-                      >
-                        {line.text}
-                      </Text>
-                    ))}
-                    {payment.access.kind === 'ask' ? (
-                      <Button
-                        label={ta('approvals.action.ask')}
-                        variant="secondary"
-                        disabled={payment.unpaidReason.trim() === '' || runner.busy}
-                        onPress={() => void runner.run(payment.askPayLater)}
-                        testID={`${testID}.askPayLater`}
-                      />
-                    ) : null}
-                  </View>
-                ) : null}
-              </Section>
+                      ) : null}
+                      {payLaterLines(payment).map((line) => (
+                        <Text
+                          key={line.id}
+                          style={repairStyles.muted}
+                          testID={`${testID}.${line.id}`}
+                        >
+                          {line.text}
+                        </Text>
+                      ))}
+                      {payment.access.kind === 'ask' ? (
+                        <Button
+                          label={ta('approvals.action.ask')}
+                          variant="secondary"
+                          disabled={payment.unpaidReason.trim() === '' || runner.busy}
+                          onPress={() => void runner.run(payment.askPayLater)}
+                          testID={`${testID}.askPayLater`}
+                        />
+                      ) : null}
+                    </View>
+                  ) : null}
+                </Section>
+              </AskedPart>
             ) : null}
             {/* Its own gap when nothing comes before it in its column: the start of a section. */}
             <View style={paying ? repairStyles.gap : styles.proof}>
               {collectedBy === null ? null : (
-                <View>
+                <AskedPart asked={missing === 'taker'}>
                   <TextInput
                     label={tn('repair.handover.collectedBy')}
                     value={collectedBy}
@@ -455,7 +463,7 @@ export function Handover({
                     autoFocus
                     testID={`${testID}.collectedBy`}
                   />
-                </View>
+                </AskedPart>
               )}
               <View style={styles.otherTaker}>
                 <TextButton
@@ -473,50 +481,52 @@ export function Handover({
                 />
               </View>
 
-              <TileGrid min={2} testID={`${testID}.proof`}>
-                <PhotoSlot
-                  label={tn('repair.handover.photo')}
-                  actionLabel={tn(photo === null ? 'repair.photo.take' : 'repair.photo.retake')}
-                  image={
-                    photo === null ? null : (
-                      <PhotoThumb
-                        photo={capturedThumbnailRef(photo)}
-                        testID={`${testID}.photoThumb`}
-                      />
-                    )
-                  }
-                  onPress={() =>
-                    capture(
-                      () => runtime.capturePhoto({ title: tn('repair.handover.photo') }),
-                      setPhoto,
-                    )
-                  }
-                  testID={`${testID}.photo`}
-                />
-                <PhotoSlot
-                  label={handoverSignatureLabel(collectedBy)}
-                  emptyIcon="signature"
-                  actionLabel={tn(
-                    signature === null ? 'repair.handover.sign' : 'repair.handover.signAgain',
-                  )}
-                  image={
-                    signature === null ? null : (
-                      <PhotoThumb
-                        photo={capturedThumbnailRef(signature)}
-                        testID={`${testID}.signatureThumb`}
-                      />
-                    )
-                  }
-                  onPress={() =>
-                    capture(
-                      () =>
-                        runtime.captureSignature({ title: handoverSignatureLabel(collectedBy) }),
-                      setSignature,
-                    )
-                  }
-                  testID={`${testID}.signature`}
-                />
-              </TileGrid>
+              <AskedPart asked={missing === 'proof'}>
+                <TileGrid min={2} testID={`${testID}.proof`}>
+                  <PhotoSlot
+                    label={tn('repair.handover.photo')}
+                    actionLabel={tn(photo === null ? 'repair.photo.take' : 'repair.photo.retake')}
+                    image={
+                      photo === null ? null : (
+                        <PhotoThumb
+                          photo={capturedThumbnailRef(photo)}
+                          testID={`${testID}.photoThumb`}
+                        />
+                      )
+                    }
+                    onPress={() =>
+                      capture(
+                        () => runtime.capturePhoto({ title: tn('repair.handover.photo') }),
+                        setPhoto,
+                      )
+                    }
+                    testID={`${testID}.photo`}
+                  />
+                  <PhotoSlot
+                    label={handoverSignatureLabel(collectedBy)}
+                    emptyIcon="signature"
+                    actionLabel={tn(
+                      signature === null ? 'repair.handover.sign' : 'repair.handover.signAgain',
+                    )}
+                    image={
+                      signature === null ? null : (
+                        <PhotoThumb
+                          photo={capturedThumbnailRef(signature)}
+                          testID={`${testID}.signatureThumb`}
+                        />
+                      )
+                    }
+                    onPress={() =>
+                      capture(
+                        () =>
+                          runtime.captureSignature({ title: handoverSignatureLabel(collectedBy) }),
+                        setSignature,
+                      )
+                    }
+                    testID={`${testID}.signature`}
+                  />
+                </TileGrid>
+              </AskedPart>
               {photoWarning === null ? null : (
                 <View style={styles.photoWarning}>
                   <Banner

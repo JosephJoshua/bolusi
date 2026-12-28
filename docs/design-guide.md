@@ -165,7 +165,10 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
     (Arsipkan) as `aside` (`Dialog`, `ActionRow`): the words wrap or take their
     own line, the buttons never part.
   - Over the bottom buttons, one line at most: what still blocks the primary,
-    else the question the buttons answer.
+    else the question the buttons answer. On a page longer than the screen, `AskedPart` marks
+    the part that line is about: pressing the line, or the grey button, scrolls there.
+  - What is added to a list is taken out in the same place (`AddStepper`), never only on the
+    next step.
 - Things side by side line up: values beside each other start on the same line,
   and nothing a button adds (its 36 dp, its hit area) pushes its neighbour down.
 - Every button has room: `space.sm` at least from the edge of its card, bar or

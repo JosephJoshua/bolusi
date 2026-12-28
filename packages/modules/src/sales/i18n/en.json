@@ -186,6 +186,8 @@
   },
   "sell": {
     "title": "Sell",
+    "cart": "Cart",
+    "takeOne": "Take one {name} out",
     "search": "Search item or phone model",
     "searchShort": "Item, phone model",
     "customer": "Customer",
@@ -269,6 +271,7 @@
     "short": "{amount} short. Add another payment."
   },
   "done": {
+    "wrong": "Wrong sale?",
     "title": "Sale saved",
     "summary": "{number} · {amount}",
     "change": "Change",
