@@ -15,10 +15,12 @@ import {
   Rows,
   Text,
   TextButton,
+  bleedMargins,
   color,
   numeric,
   space,
   type,
+  useBleed,
 } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -79,6 +81,7 @@ export function OpnameDetail({
   testID = 'inventory.opname.detail',
 }: OpnameDetailProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
+  const bleed = useBleed();
   const runs = runtime.hasPermission(INVENTORY_PERMISSION.manageOpname);
   const approves = runtime.hasPermission(INVENTORY_PERMISSION.approveOpname);
   const counts = runtime.hasPermission(INVENTORY_PERMISSION.count);
@@ -330,8 +333,9 @@ export function OpnameDetail({
         </Card>
 
         <Section title={ti('inventory.opname.detail.work')} testID={`${testID}.work`}>
-          <Rows>
+          <Rows style={bleedMargins(bleed)}>
             <ListRow
+              bleed={bleed}
               primaryText={ti('inventory.opname.detail.sheet')}
               secondaryText={
                 counting && counts
@@ -345,6 +349,7 @@ export function OpnameDetail({
             />
             {runs ? (
               <ListRow
+                bleed={bleed}
                 primaryText={ti('inventory.opname.detail.review')}
                 secondaryText={ti('inventory.opname.detail.reviewHint')}
                 onPress={() => onReview(row)}
@@ -353,6 +358,7 @@ export function OpnameDetail({
             ) : null}
             {review === null || review.sheetPhotos.length === 0 ? null : (
               <ListRow
+                bleed={bleed}
                 primaryText={ti('inventory.opname.detail.seeSheetPhotos')}
                 secondaryText={ti('inventory.opname.detail.sheetPhotosCount', {
                   count: review.sheetPhotos.length,
@@ -363,6 +369,7 @@ export function OpnameDetail({
             )}
             {counting && counts && canPrint ? (
               <ListRow
+                bleed={bleed}
                 primaryText={ti('inventory.opname.paper.print')}
                 secondaryText={ti('inventory.opname.paper.hint')}
                 onPress={() => onPrint(row, lines)}
@@ -371,6 +378,7 @@ export function OpnameDetail({
             ) : null}
             {counting && counts && papers > 0 ? (
               <ListRow
+                bleed={bleed}
                 primaryText={ti('inventory.opname.paper.type')}
                 secondaryText={ti('inventory.opname.paper.typeHint', { count: papers })}
                 onPress={() => onTypePaper(row)}

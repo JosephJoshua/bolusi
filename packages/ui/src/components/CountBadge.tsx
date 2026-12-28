@@ -25,6 +25,8 @@ export interface CountBadgeProps {
 const LINE = 1.35;
 /** How far its own digits stand above its bottom edge, as a share of the font size. */
 const DROP = 0.27;
+/** A browser stands the digits themselves on the baseline, so there it rises to the title's middle. */
+const RISE = 0.15;
 
 export function CountBadge({
   count,
@@ -40,8 +42,16 @@ export function CountBadge({
       testID={testID}
       style={[
         styles.badge,
-        inline && Platform.OS !== 'web'
-          ? { transform: [{ translateY: Math.round(DROP * type.caption.fontSize * textScale) }] }
+        inline
+          ? {
+              transform: [
+                {
+                  translateY: Math.round(
+                    (Platform.OS === 'web' ? -RISE : DROP) * type.caption.fontSize * textScale,
+                  ),
+                },
+              ],
+            }
           : null,
         { minWidth: Math.ceil(LINE * type.caption.fontSize * textScale) },
         {

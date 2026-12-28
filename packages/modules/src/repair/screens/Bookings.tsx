@@ -1339,7 +1339,7 @@ const styles = StyleSheet.create({
   who: { ...type.bodyBold, color: color.text, marginTop: space.xs },
   phone: { ...type.body, ...numeric, color: color.textMuted },
   facts: { marginTop: space.lg },
-  log: { ...type.caption, color: color.textMuted, marginTop: space.xl },
+  log: { ...type.caption, color: color.textMuted, marginTop: space.md },
   cancel: {
     marginTop: space.lg,
     marginBottom: space.lg,

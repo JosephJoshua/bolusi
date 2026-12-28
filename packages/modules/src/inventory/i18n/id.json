@@ -1525,7 +1525,7 @@
     "sourceAutoNone": "Belum pernah dipesan",
     "sourceStore": "Minta barang",
     "sourceSupplier": "Supplier",
-    "arrivalField": "Lama sampai dari {name}",
+    "arrivalField": "Lama pengiriman dari {name}",
     "arrivalFor": "Berlaku untuk semua barang dari {name}.",
     "arrivalLearned": "Hitungan Bolusi: sekitar {days} hari (dari {count} pesanan).",
     "arrivalDefault": "Hitungan Bolusi: {days} hari (belum ada pesanan sampai).",

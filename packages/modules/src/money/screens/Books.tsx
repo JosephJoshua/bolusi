@@ -258,6 +258,7 @@ export function BooksSurface({
                           ),
                         }
                       : {
+                          amountTrails: true,
                           trailing: (
                             <View style={styles.figure}>
                               <Text style={styles.figureValue}>{row.figure}</Text>
@@ -364,6 +365,7 @@ function BookDetail({
                     primaryText={payment.date}
                     secondaryText={payment.split ?? undefined}
                     trailing={<Text style={styles.figureValue}>{payment.total}</Text>}
+                    amountTrails={payment.split != null}
                     onPress={() => onVoid(payment.entry.id)}
                     testID={`${testID}.payment.${payment.entry.id}`}
                   />

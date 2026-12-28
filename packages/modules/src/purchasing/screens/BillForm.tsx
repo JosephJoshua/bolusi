@@ -373,7 +373,7 @@ export function BillForm({
                     testID={`${testID}.line.${line.itemId}.qty`}
                   />
                   {pieces === null ? null : (
-                    <Text style={styles.caption} testID={`${testID}.line.${line.itemId}.pieces`}>
+                    <Text style={styles.under} testID={`${testID}.line.${line.itemId}.pieces`}>
                       {pieces}
                     </Text>
                   )}
@@ -388,12 +388,16 @@ export function BillForm({
                     selectTextOnFocus
                     testID={`${testID}.line.${line.itemId}.price`}
                   />
-                  <OddCostNote
-                    text={odd.noteOf(line.itemId)}
-                    testID={`${testID}.line.${line.itemId}.odd`}
-                  />
+                  {odd.noteOf(line.itemId) === null ? null : (
+                    <View style={styles.odd}>
+                      <OddCostNote
+                        text={odd.noteOf(line.itemId)}
+                        testID={`${testID}.line.${line.itemId}.odd`}
+                      />
+                    </View>
+                  )}
                   {price === null || line.qty < 2 ? null : (
-                    <Text style={styles.caption} testID={`${testID}.line.${line.itemId}.amount`}>
+                    <Text style={styles.under} testID={`${testID}.line.${line.itemId}.amount`}>
                       {tp('purchasing.bill.lineAmount', {
                         qty: line.qty,
                         price: formatMoney(price),
@@ -465,8 +469,11 @@ const styles = StyleSheet.create({
   bleed: { marginHorizontal: -space.lg },
   line: {
     paddingVertical: space.md,
-    gap: space.sm,
+    gap: space.md,
   },
+  // What a field comes to, against that field and clear of the next one.
+  under: { ...type.bodySm, color: color.textMuted, marginTop: -space.sm },
+  odd: { marginTop: -space.md },
   lineTop: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
   lineName: { ...type.bodyBold, color: color.text, flex: 1 },
   total: { marginTop: space.xl },

@@ -184,8 +184,7 @@ export function CameraAndMicrophone({
 export function MediaSettings(): React.JSX.Element {
   return (
     <Card testId="desktop.settings.media">
-      <Section title={t('auth.pc.media.title')}>
-        <p className="-mt-2 text-small text-text-muted">{t('auth.pc.media.caption')}</p>
+      <Section title={t('auth.pc.media.title')} note={t('auth.pc.media.caption')}>
         <CameraAndMicrophone />
       </Section>
     </Card>

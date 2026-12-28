@@ -1007,6 +1007,11 @@ function CustomerPane({
                                 edge="end"
                                 variant="text"
                                 label={tsales(
+                                  row.deposit > 0
+                                    ? 'sales.deposit.addShort'
+                                    : 'sales.deposit.takeShort',
+                                )}
+                                aria-label={tsales(
                                   row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take',
                                 )}
                                 onClick={() => {

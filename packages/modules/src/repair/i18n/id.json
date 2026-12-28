@@ -1218,8 +1218,8 @@
     "title": "Printer dan kertas",
     "hintBrowser": "Nota dicetak lewat jendela cetak browser. Untuk file PDF, pilih “Simpan sebagai PDF”.",
     "printer": "Printer",
-    "refresh": "Cari printer kembali",
-    "none": "Belum ada printer di komputer ini. Pasang printer di Windows, lalu cari kembali.",
+    "refresh": "Cari lagi",
+    "none": "Belum ada printer di komputer ini. Pasang printer di Windows dulu.",
     "loadFailed": "Daftar printer gagal dibuka. Coba lagi.",
     "gone": "{name} sudah tidak terpasang. Pilih printer lain."
   },
@@ -1634,7 +1634,7 @@
       "phones": "{count} HP",
       "items": "{count} barang",
       "orders": "{count} pesanan",
-      "transfers": "{count} Kiriman",
+      "transfers": "{count} kiriman",
       "opnames": "{count} opname",
       "carts": "{count} keranjang",
       "drawers": "{count} selisih",
@@ -1807,7 +1807,7 @@
       "thrChanged": "Gaji atau hari pertama kerja berubah. Cek jumlah THR di Gaji."
     },
     "transferLost": {
-      "title": "Hilang dalam Kiriman",
+      "title": "Hilang dalam kiriman",
       "value": "{count} hilang",
       "recordedAt": "Dicatat hilang"
     },
@@ -1983,8 +1983,8 @@
     "amount": "Harga",
     "listAmount": "Harga daftar",
     "storeAmount": "Harga toko",
-    "storeOwn": "Toko ini gunakan harga sendiri",
-    "storeOwnCaption": "Toko lain tetap gunakan harga daftar.",
+    "storeOwn": "Harga khusus toko ini",
+    "storeOwnCaption": "Toko lain tetap menggunakan harga daftar.",
     "storePriced": "Harga toko",
     "remove": {
       "action": "Hapus harga",
@@ -3435,7 +3435,7 @@
     "from": "Hari pertama tutup",
     "to": "Hari terakhir tutup",
     "range": "{from} sampai {to}",
-    "note": "Alasan (boleh kosong)",
+    "note": "Alasan (opsional)",
     "notePlaceholder": "Contoh: Hari raya",
     "noDate": "Pilih tanggal mulai tutup.",
     "closedAlready": "Toko sudah dicatat tutup pada {days}. Pilih tanggal lain.",

@@ -22,7 +22,8 @@ test('the counter records an approved cash-out, then asks for one above the limi
   await tap(page, 'shell-tabs.kas');
   const approved = page.getByTestId('money.kas.cashOuts');
   await expect(approved).toContainText('Servis AC toko');
-  // Catat is the row's next step beside its amount; taking it back sits apart on a line of its own.
+  // The amount ends on the row's edge; under it Catat is the next step at the end, and taking it back
+  // stands clear of it at the start (each asks before it does anything).
   const row = page.getByTestId(`money.kas.cashOut.${APPROVED}`).first();
   const record = (await page
     .getByTestId(`money.kas.cashOut.${APPROVED}.record`)
@@ -32,7 +33,10 @@ test('the counter records an approved cash-out, then asks for one above the limi
     .getByTestId(`money.kas.cashOut.${APPROVED}.withdraw`)
     .first()
     .boundingBox())!;
-  expect(withdraw.y).toBeGreaterThanOrEqual(record.y + record.height);
+  // At a large font size the two no longer fit on one line, and Catat takes the next.
+  const beside = record.x >= withdraw.x + withdraw.width + 8;
+  const under = record.y >= withdraw.y + withdraw.height;
+  expect(beside || under).toBe(true);
   await expect(row).toContainText('Disetujui\u00a0Andi\u00a0Pratama');
   await approved.scrollIntoViewIfNeeded();
   await shoot(page, 'kas-approved');

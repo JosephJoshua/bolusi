@@ -49,6 +49,7 @@ import {
 } from './payments/queries.js';
 import type {
   GudangAccountDetailRow,
+  GudangAccountRow,
   GudangArrivalRow,
   GudangPaymentRow,
 } from './gudang/queries.js';
@@ -986,11 +987,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     ...returns.queries,
     ...claims.queries,
     gudangAccounts: () => {
-      const { gudangId, received, paid, owed, unpriced } = gudangAccount();
-      return Promise.resolve({
-        rows: [{ gudangId, received, paid, owed, unpriced }],
-        nextCursor: null,
-      });
+      const { gudangId, received, returned, paid, owed, unpriced } = gudangAccount();
+      const rows: GudangAccountRow[] = [{ gudangId, received, returned, paid, owed, unpriced }];
+      return Promise.resolve({ rows, nextCursor: null });
     },
     gudangAccount: () => Promise.resolve({ rows: [gudangAccount()], nextCursor: null }),
     gudangPayment: (input) =>

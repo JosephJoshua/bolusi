@@ -45,7 +45,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.successBg,
     padding: space.xs,
   },
-  label: { ...type.caption, color: color.text, marginTop: space.xs, textAlign: 'center' },
+  label: { ...type.caption, color: color.text, marginTop: space.xs },
 });
 
 export function PhotoSlot({

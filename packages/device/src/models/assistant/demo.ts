@@ -770,7 +770,7 @@ function demoAnswer(question: string): AskRes {
   }
   if (/^\s*catat/i.test(question)) {
     return {
-      answer: 'Sudah saya siapkan. Periksa dahulu isinya.',
+      answer: 'Sudah saya siapkan. Periksa dulu isinya.',
       sources: [],
       drafts: [
         {
@@ -909,7 +909,7 @@ function demoAnswer(question: string): AskRes {
   }
   if (/^\s*pesan/i.test(question)) {
     return {
-      answer: 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
+      answer: 'Sudah saya siapkan. Periksa dulu jumlahnya.',
       sources: [],
       drafts: [
         {
@@ -948,7 +948,7 @@ function demoAnswer(question: string): AskRes {
   }
   if (/^\s*kirim/i.test(question)) {
     return {
-      answer: 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
+      answer: 'Sudah saya siapkan. Periksa dulu jumlahnya.',
       sources: [],
       drafts: [
         {
@@ -973,7 +973,7 @@ function demoAnswer(question: string): AskRes {
   }
   if (/^\s*kabari/i.test(question)) {
     return {
-      answer: 'Sudah saya tulis. Periksa dahulu pesannya.',
+      answer: 'Sudah saya tulis. Periksa dulu pesannya.',
       sources: [],
       drafts: [
         {

@@ -2,7 +2,17 @@
  * "Pilihan" on an item's page on the phone: every option of its product (each colour of a softcase)
  * with this store's stock, the open one marked, the others a tap away; owners add more.
  */
-import { color, ListRow, numeric, Rows, Text, TextButton, type } from '@bolusi/ui';
+import {
+  bleedMargins,
+  color,
+  ListRow,
+  numeric,
+  Rows,
+  Text,
+  TextButton,
+  type,
+  useBleed,
+} from '@bolusi/ui';
 import { StyleSheet } from 'react-native';
 
 import { QueryView, Section } from '../../screen-kit/screens/views.js';
@@ -25,6 +35,7 @@ export function ProductOptions({
   readonly testID: string;
 }): React.JSX.Element | null {
   const options = useProductOptions(part);
+  const bleed = useBleed();
   if (options === null) return null;
   const id = `${testID}.options`;
   return (
@@ -44,11 +55,12 @@ export function ProductOptions({
     >
       <QueryView query={options.query} onBack={onBack} onRetry={() => undefined} testID={id}>
         {(rows) => (
-          <Rows testID={`${id}.rows`}>
+          <Rows style={bleedMargins(bleed)} testID={`${id}.rows`}>
             {rows.map((option) => {
               const self = option.id === part.id;
               return (
                 <ListRow
+                  bleed={bleed}
                   key={option.id}
                   primaryText={
                     self

@@ -357,7 +357,7 @@ export function WorkPhotosDialog({
         }
       >
         {claimReason === null ? null : (
-          <div className="mb-6">
+          <div className="mb-2">
             <ClaimReasonPicker pick={claimReason} testId={`${testId}.claimReason`} />
             <p className="mt-6 text-small font-medium text-text-muted">{tn(copy.hint)}</p>
           </div>

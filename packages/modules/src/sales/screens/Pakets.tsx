@@ -112,6 +112,7 @@ export function PaketsSurface({
       primaryText={row.name}
       secondaryText={paketItemsText(row.items)}
       trailing={<Text style={styles.price}>{formatMoney(row.price)}</Text>}
+      amountTrails
       onPress={() => open(row)}
       testID={`${testID}.row.${row.id}`}
     />

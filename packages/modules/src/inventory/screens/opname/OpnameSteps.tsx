@@ -14,9 +14,11 @@ import {
   Text,
   TextInput,
   ToggleChip,
+  bleedMargins,
   color,
   space,
   type,
+  useBleed,
 } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
@@ -178,6 +180,7 @@ export function PaperStep({
     ]);
     return { papers: papers.rows, lines: sheet.rows[0]?.lines ?? [] };
   }, `opname.papers:${opname.id}`);
+  const bleed = useBleed();
   const { papers, lines } = query.status === 'ready' ? query.data : { papers: [], lines: [] };
   return (
     <FlowScreen
@@ -191,9 +194,10 @@ export function PaperStep({
       testID={testID}
     >
       <Text style={styles.hint}>{ti('inventory.opname.paper.hint')}</Text>
-      <Rows>
+      <Rows style={bleedMargins(bleed)}>
         {papers.map((paper) => (
           <ListRow
+            bleed={bleed}
             key={paper.sheetId}
             primaryText={sheetLabel(paper)}
             selected={typing?.sheetId === paper.sheetId}
@@ -202,6 +206,7 @@ export function PaperStep({
           />
         ))}
         <ListRow
+          bleed={bleed}
           primaryText={ti('inventory.opname.paper.live')}
           selected={typing === null}
           onPress={() => onPick(null, 'all')}
@@ -237,6 +242,7 @@ export function PrintStep({
   );
   const named: readonly Pick<CategoryRow, 'id' | 'name'>[] =
     categories.status === 'ready' ? categories.data : [];
+  const bleed = useBleed();
   const form = usePrintOpnameSheet(opname, lines, named, printer, onDone);
   return (
     <FlowScreen
@@ -258,10 +264,11 @@ export function PrintStep({
         </View>
       )}
       <Section title={ti('inventory.opname.paper.which')} first>
-        <Rows>
+        <Rows style={bleedMargins(bleed)}>
           {SHEET_FILTERS.filter((value) => value === 'all' || form.countOf(value) > 0).map(
             (value) => (
               <ListRow
+                bleed={bleed}
                 key={value}
                 primaryText={`${ti(`inventory.opname.sheet.filter.${value}`)} (${String(form.countOf(value))})`}
                 selected={form.which === value}

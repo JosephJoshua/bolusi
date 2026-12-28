@@ -747,11 +747,12 @@ function Today({
             </Card>
           </Section>
           {open.owedBack.length === 0 ? null : (
-            <Section title={tm('money.kas.owedBack')} testId={`${testId}.owedBack`}>
+            <Section
+              title={tm('money.kas.owedBack')}
+              note={givesBack(open.owedBack) ? tm('money.kas.owedBackHint') : null}
+              testId={`${testId}.owedBack`}
+            >
               <Card>
-                {givesBack(open.owedBack) ? (
-                  <p className="pb-2 text-small text-text-muted">{tm('money.kas.owedBackHint')}</p>
-                ) : null}
                 {open.owedBack.map((row) => (
                   <Line
                     key={row.documentId}
@@ -800,8 +801,8 @@ function Line({
   readonly action?: ReactNode;
   readonly testId: string;
 }): React.JSX.Element {
-  // The label, amount and action share the first line; the detail runs the card's full width
-  // under them, so its facts don't wrap in a narrow column beside a one-line amount.
+  // The label and amount share the first line; the detail runs under both, so its facts don't wrap
+  // in a narrow column beside a one-line amount.
   return (
     <div
       className={[
@@ -820,7 +821,9 @@ function Line({
       </span>
       {/* Read in the order label, detail, amount; drawn with the detail on the second line. */}
       {detail === undefined || detail === '' ? null : (
-        <span className="col-span-3 row-start-2 break-words text-small text-text-muted">
+        <span
+          className={`row-start-2 break-words text-small text-text-muted ${action === undefined ? 'col-span-3' : 'col-span-2'}`}
+        >
           {detail}
         </span>
       )}
@@ -833,13 +836,17 @@ function Line({
         </span>
       )}
       <span
-        className="tabular col-start-2 row-start-1 whitespace-nowrap text-body font-semibold text-text"
+        // With no action the amount ends on the row's own edge, not a gap short of it.
+        className={`tabular col-start-2 row-start-1 whitespace-nowrap text-right text-body font-semibold text-text ${action === undefined ? 'col-span-2' : ''}`}
         data-testid={`${testId}.value`}
       >
         {value}
       </span>
       {action === undefined ? null : (
-        <div className="col-start-3 row-start-1 flex justify-end">{action}</div>
+        // Level with both lines, so its height never parts the detail from its label.
+        <div className="col-start-3 row-span-2 row-start-1 flex justify-end self-center">
+          {action}
+        </div>
       )}
     </div>
   );

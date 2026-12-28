@@ -31,6 +31,7 @@ export function AmountField({
   label,
   digits,
   onChange,
+  hint,
   error,
   labelHidden,
   testId,
@@ -38,6 +39,8 @@ export function AmountField({
   readonly label: string;
   readonly digits: string;
   readonly onChange: (digits: string) => void;
+  /** One line under the field, in the place of its error. */
+  readonly hint?: string | undefined;
   readonly error?: string | undefined;
   /** In a table of fields whose column heading already names it: read aloud, not shown. */
   readonly labelHidden?: boolean | undefined;
@@ -48,6 +51,7 @@ export function AmountField({
     <TextField
       label={label}
       labelHidden={labelHidden}
+      hint={hint}
       error={field.unclear ?? error}
       prefix={tm('money.pay.currency')}
       inputMode="numeric"

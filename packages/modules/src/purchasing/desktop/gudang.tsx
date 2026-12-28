@@ -14,6 +14,7 @@ import { tp, type PurchasingKey } from '../i18n.js';
 import {
   gudangPaymentWhen,
   gudangKirimanWhen,
+  gudangStandingLead,
   gudangStandingText,
   useGudangAccount,
   type GudangStanding,
@@ -175,12 +176,17 @@ export function GudangPane({
               <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
-                    <h2 className="text-title font-bold text-text">{gudang.name}</h2>
+                    <h2 className="text-heading font-semibold text-text">{gudang.name}</h2>
+                    {gudangStandingLead(row).label === null ? null : (
+                      <p className="mt-2 text-small text-text-muted">
+                        {gudangStandingLead(row).label}
+                      </p>
+                    )}
                     <p
-                      className="tabular mt-2 text-title font-bold text-text"
+                      className="tabular text-title font-bold text-text"
                       data-testid={`${testId}.standing`}
                     >
-                      {gudangStandingText(row)}
+                      {gudangStandingLead(row).figure}
                     </p>
                   </div>
                   <IconButton

@@ -63,6 +63,8 @@ export interface ListRowProps {
    * keep the gutter's own padding.
    */
   readonly bleed?: Bleed | undefined;
+  /** The trailing content is an amount: level with the primary text, however much stands under that. */
+  readonly amountTrails?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -102,6 +104,7 @@ const styles = StyleSheet.create({
   secondary: { ...type.bodySm, color: color.textMuted },
   below: { flexDirection: 'row', marginTop: space.xs },
   trailing: { flexDirection: 'row', alignItems: 'center', marginLeft: space.sm },
+  trailingAmount: { alignSelf: 'flex-start', alignItems: 'flex-start' },
   box: {
     width: size.checkbox,
     height: size.checkbox,
@@ -130,6 +133,7 @@ export function ListRow({
   secondaryAside,
   freshId,
   bleed,
+  amountTrails = false,
   testID = 'ui.listRow',
 }: ListRowProps): React.JSX.Element {
   const coached = useCoachTarget(testID, {
@@ -182,7 +186,10 @@ export function ListRow({
       !showChevron &&
       selected === undefined &&
       checked === undefined ? null : (
-        <View testID={`${testID}.trailing`} style={styles.trailing}>
+        <View
+          testID={`${testID}.trailing`}
+          style={[styles.trailing, amountTrails ? styles.trailingAmount : null]}
+        >
           {trailing}
           {checked === undefined ? null : (
             <View testID={`${testID}.box`} style={[styles.box, checked ? styles.boxChecked : null]}>

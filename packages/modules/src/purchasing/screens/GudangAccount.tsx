@@ -28,7 +28,7 @@ import { tp, type PurchasingKey } from '../i18n.js';
 import {
   gudangKirimanWhen,
   gudangPaymentWhen,
-  gudangStandingText,
+  gudangStandingLead,
   useGudangAccount,
 } from '../gudang/account.js';
 import type {
@@ -125,12 +125,14 @@ export function GudangAccount({
   );
 
   function renderAccount(row: GudangAccountDetailRow): React.JSX.Element {
+    const lead = gudangStandingLead(row);
     return (
       <View testID={`${testID}.content`}>
         <Card testID={`${testID}.summary`}>
           {/* What is still owed leads: the number the person opened the account for. */}
+          {lead.label === null ? null : <Text style={styles.balanceLabel}>{lead.label}</Text>}
           <Text style={styles.balance} testID={`${testID}.standing`}>
-            {gudangStandingText(row)}
+            {lead.figure}
           </Text>
           <View style={styles.totals}>
             <AmountRow
@@ -235,9 +237,11 @@ export function GudangAccount({
 }
 
 const styles = StyleSheet.create({
+  balanceLabel: { ...type.caption, color: color.textMuted },
   balance: { ...type.title, color: color.text, ...numeric },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
-  totals: { marginTop: space.lg },
+  // The card's own padding is room enough under the last row.
+  totals: { marginTop: space.sm, marginBottom: -space.sm },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',

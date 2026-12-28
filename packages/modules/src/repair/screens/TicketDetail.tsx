@@ -1584,7 +1584,10 @@ export function TicketDetail({
                 )}
                 <CustomerNoteLine customerId={row.customerId} testID={`${testID}.customerNote`} />
                 {rang === null ? null : (
-                  <Text style={repairStyles.caption} testID={`${testID}.lastCall`}>
+                  <Text
+                    style={[repairStyles.caption, styles.lastCall]}
+                    testID={`${testID}.lastCall`}
+                  >
                     {tn('repair.call.last', { call: rang })}
                   </Text>
                 )}
@@ -2131,7 +2134,7 @@ export function TicketDetail({
         />
         {debt === null ? null : (
           <Text
-            style={[repairStyles.caption, debt.overdue && styles.overdue]}
+            style={[repairStyles.caption, styles.debt, debt.overdue && styles.overdue]}
             testID={`${testID}.debt`}
           >
             {debt.detail}
@@ -2407,6 +2410,9 @@ const styles = StyleSheet.create({
   lineMuted: { ...type.bodySm, color: color.textMuted },
   lineKind: { ...type.caption, color: color.textMuted },
   overdue: { color: color.danger },
+  // Up into the room of the line it is about: the number called, the amount still owed.
+  lastCall: { marginTop: -space.sm },
+  debt: { marginTop: -space.xs },
   lineWarning: { ...type.caption, color: color.warning },
   lineAction: { alignItems: 'flex-start', marginLeft: -space.sm },
   moneyActions: {

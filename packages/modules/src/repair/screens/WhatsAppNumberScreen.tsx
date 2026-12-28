@@ -238,39 +238,41 @@ interface PartProps {
 function Begin({ control, testID }: PartProps): React.JSX.Element {
   const { kind, own } = control;
   return (
-    <View style={styles.begin}>
-      {control.failure.page === null ? null : (
-        <Banner
-          variant="danger"
-          message={tn(NUMBER_FAILURE_KEY[control.failure.page])}
-          testID={`${testID}.pageFailed`}
+    <View>
+      <View style={styles.begin}>
+        {control.failure.page === null ? null : (
+          <Banner
+            variant="danger"
+            message={tn(NUMBER_FAILURE_KEY[control.failure.page])}
+            testID={`${testID}.pageFailed`}
+          />
+        )}
+        <IconChoice
+          label={tn('repair.number.whose')}
+          value={kind}
+          onChange={control.setKind}
+          options={[
+            {
+              value: 'store',
+              icon: 'store',
+              label: tn('repair.number.whoseStore'),
+              hint: tn('repair.number.whoseStoreHint'),
+            },
+            {
+              value: 'mine',
+              icon: 'customer',
+              label: tn('repair.number.whoseMine'),
+              hint: mineHint(control.state.status === 'ready' ? control.state.own : null),
+            },
+          ]}
+          testID={`${testID}.whose`}
         />
-      )}
-      <IconChoice
-        label={tn('repair.number.whose')}
-        value={kind}
-        onChange={control.setKind}
-        options={[
-          {
-            value: 'store',
-            icon: 'store',
-            label: tn('repair.number.whoseStore'),
-            hint: tn('repair.number.whoseStoreHint'),
-          },
-          {
-            value: 'mine',
-            icon: 'customer',
-            label: tn('repair.number.whoseMine'),
-            hint: mineHint(control.state.status === 'ready' ? control.state.own : null),
-          },
-        ]}
-        testID={`${testID}.whose`}
-      />
-      {own !== null ? null : (
-        <Text style={repairStyles.muted} testID={`${testID}.optional`}>
-          {tn('repair.number.optional')}
-        </Text>
-      )}
+        {own !== null ? null : (
+          <Text style={repairStyles.muted} testID={`${testID}.optional`}>
+            {tn('repair.number.optional')}
+          </Text>
+        )}
+      </View>
       {own !== null ? (
         <Section title={tn('repair.number.ownLinked')} testID={`${testID}.own`}>
           <FactGrid>
@@ -581,9 +583,12 @@ function Other({
 /** Opening WhatsApp on the PC again, which linking signed out. */
 function Web({ testID }: { readonly testID: string }): React.JSX.Element {
   return (
-    <Section title={tn('repair.number.web')} testID={`${testID}.web`}>
+    <Section
+      title={tn('repair.number.web')}
+      note={tn('repair.number.webText')}
+      testID={`${testID}.web`}
+    >
       <View style={styles.list}>
-        <Text style={repairStyles.muted}>{tn('repair.number.webText')}</Text>
         {webSteps().map((step, at) => (
           <Step key={step} at={at + 1} title={step} plain />
         ))}

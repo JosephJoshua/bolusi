@@ -361,17 +361,19 @@ export function KasBoard({
                         label={tm(line.label)}
                         detail={line.detail}
                         value={request.amount}
-                        action={
-                          <Button
-                            label={tm('money.cashOut.record')}
-                            variant="secondary"
-                            size="compact"
-                            disabled={busy}
-                            onPress={() => record.ask(request)}
-                            testID={`${testID}.cashOut.${request.entryId}.record`}
-                          />
+                        footer={
+                          <View style={styles.cashOutAnswers}>
+                            {withdrawButton(request)}
+                            <Button
+                              label={tm('money.cashOut.record')}
+                              variant="secondary"
+                              size="compact"
+                              disabled={busy}
+                              onPress={() => record.ask(request)}
+                              testID={`${testID}.cashOut.${request.entryId}.record`}
+                            />
+                          </View>
                         }
-                        footer={withdrawButton(request)}
                         testID={`${testID}.cashOut.${request.entryId}`}
                       />
                     );
@@ -413,46 +415,48 @@ export function KasBoard({
                 )}
                 testID={`${testID}.differences`}
               >
-                {/* Who counted leads beside the difference; when, and a recount's first figure on
+                <Rows>
+                  {/* Who counted leads beside the difference; when, and a recount's first figure on
                     a line of its own, run the row's width under them. */}
-                {difference === null ? null : (
-                  <AmountRow
-                    label={
-                      // Beside another drawer's, each row leads with its drawer.
-                      otherDifferences.length > 0 && cash.current !== null
-                        ? drawerLabel(cash.current)
-                        : maySettle
-                          ? (runtime.nameOf(difference.countedBy) ??
-                            differencesTitle([difference], countsBlind(runtime)))
-                          : tm('money.kas.waitingOwner')
-                    }
-                    detail={[
-                      countedLine(
-                        difference.countedAt,
+                  {difference === null ? null : (
+                    <AmountRow
+                      label={
+                        // Beside another drawer's, each row leads with its drawer.
                         otherDifferences.length > 0 && cash.current !== null
-                          ? runtime.nameOf(difference.countedBy)
-                          : null,
-                      ),
-                      firstCountLine(difference.firstCounted),
-                    ]
-                      .filter((part) => part !== null)
-                      .join('\n')}
-                    detailWide
-                    value={waitingDifference(difference, countsBlind(runtime)).text}
-                    tone={waitingDifference(difference, countsBlind(runtime)).tone}
-                    onPress={maySettle ? () => onSettle(difference) : undefined}
-                    testID={`${testID}.difference.${difference.id}`}
-                  />
-                )}
-                {/* Other drawers' counts wait too: the drawer leads, and this phone's stays its own. */}
-                {otherDifferences.map((waiting) => (
-                  <DrawerDifferenceRow
-                    key={waiting.count.id}
-                    waiting={waiting}
-                    onSettle={onSettle}
-                    testID={testID}
-                  />
-                ))}
+                          ? drawerLabel(cash.current)
+                          : maySettle
+                            ? (runtime.nameOf(difference.countedBy) ??
+                              differencesTitle([difference], countsBlind(runtime)))
+                            : tm('money.kas.waitingOwner')
+                      }
+                      detail={[
+                        countedLine(
+                          difference.countedAt,
+                          otherDifferences.length > 0 && cash.current !== null
+                            ? runtime.nameOf(difference.countedBy)
+                            : null,
+                        ),
+                        firstCountLine(difference.firstCounted),
+                      ]
+                        .filter((part) => part !== null)
+                        .join('\n')}
+                      detailWide
+                      value={waitingDifference(difference, countsBlind(runtime)).text}
+                      tone={waitingDifference(difference, countsBlind(runtime)).tone}
+                      onPress={maySettle ? () => onSettle(difference) : undefined}
+                      testID={`${testID}.difference.${difference.id}`}
+                    />
+                  )}
+                  {/* Other drawers' counts wait too: the drawer leads, and this phone's stays its own. */}
+                  {otherDifferences.map((waiting) => (
+                    <DrawerDifferenceRow
+                      key={waiting.count.id}
+                      waiting={waiting}
+                      onSettle={onSettle}
+                      testID={testID}
+                    />
+                  ))}
+                </Rows>
               </Section>
             )}
 
@@ -546,10 +550,11 @@ export function KasBoard({
               )}
 
               {open.owedBack.length === 0 ? null : (
-                <Section title={tm('money.kas.owedBack')} testID={`${testID}.owedBack`}>
-                  {givesBack(open.owedBack) ? (
-                    <Text style={styles.muted}>{tm('money.kas.owedBackHint')}</Text>
-                  ) : null}
+                <Section
+                  title={tm('money.kas.owedBack')}
+                  note={givesBack(open.owedBack) ? tm('money.kas.owedBackHint') : null}
+                  testID={`${testID}.owedBack`}
+                >
                   <Rows>
                     {open.owedBack.map((row) => (
                       <AmountRow
@@ -598,7 +603,17 @@ const styles = StyleSheet.create({
   lead: { ...type.body, color: color.text },
   status: { marginBottom: space.sm },
   drawers: { marginBottom: space.md },
-  links: { marginTop: space.lg },
+  // The page's other places are no part of the section over them.
+  links: { marginTop: space['2xl'] },
+  cashOutAnswers: {
+    flex: 1,
+    marginTop: space.xs,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+  },
 });
 
 /**

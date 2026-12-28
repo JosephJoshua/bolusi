@@ -524,14 +524,17 @@ export function PayMonthDialog({
           />
         </div>
       </div>
-      {how.bpjs === null ? null : <Hint>{how.bpjs}</Hint>}
-      {how.tax === null ? null : <Hint>{how.tax}</Hint>}
-      {carried < 0 ? (
-        <Hint>{tpay('pay.payout.carry', { amount: formatMoney(-carried) })}</Hint>
-      ) : null}
-      {statement.commission.pending > 0 ? (
-        <Hint>{tpay('pay.payout.pending', { count: statement.commission.pending })}</Hint>
-      ) : null}
+      {/* How the sum over them came about, so they stand against it. */}
+      <div className="-mt-2 flex flex-col gap-1 empty:hidden">
+        {how.bpjs === null ? null : <Hint>{how.bpjs}</Hint>}
+        {how.tax === null ? null : <Hint>{how.tax}</Hint>}
+        {carried < 0 ? (
+          <Hint>{tpay('pay.payout.carry', { amount: formatMoney(-carried) })}</Hint>
+        ) : null}
+        {statement.commission.pending > 0 ? (
+          <Hint>{tpay('pay.payout.pending', { count: statement.commission.pending })}</Hint>
+        ) : null}
+      </div>
       <AccountChoice
         label={tpay('pay.payout.from')}
         accounts={form.accounts}

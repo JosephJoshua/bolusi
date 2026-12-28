@@ -582,7 +582,7 @@ test('an owner sees a Kiriman written off as lost and an arrival voided, and mar
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  await readKind(page, 'transferLost', 'Hilang dalam Kiriman');
+  await readKind(page, 'transferLost', 'Hilang dalam kiriman');
   await expect(page.getByTestId('attention.transferLosts')).toBeVisible();
   const lostRow = page.locator('[data-testid^="attention.transferLost."]').first();
   await expect(lostRow).toContainText('1 hilang');

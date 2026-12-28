@@ -27,7 +27,7 @@ export function ShortcutsCard({
   ];
   return (
     <Card testId="desktop.settings.shortcuts">
-      <Section title={t('auth.pc.shortcuts.title')}>
+      <Section title={t('auth.pc.shortcuts.title')} note={t('auth.pc.shortcuts.scan')}>
         <dl className="mt-1 flex max-w-md flex-col divide-y divide-border">
           {shortcuts.map(([keys, does]) => (
             <div key={does} className="flex items-center justify-between gap-4 py-2">
@@ -43,7 +43,6 @@ export function ShortcutsCard({
             </div>
           ))}
         </dl>
-        <p className="mt-3 max-w-md text-small text-text-muted">{t('auth.pc.shortcuts.scan')}</p>
       </Section>
     </Card>
   );

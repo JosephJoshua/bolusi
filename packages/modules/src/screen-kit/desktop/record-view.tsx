@@ -167,7 +167,15 @@ function RecordView<Move>({
       <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <h2 className="text-title font-bold text-text" data-testid={`${testId}.title`}>
+            {/* One thing leads: the figure when there is one, else whose record it is. */}
+            <h2
+              className={
+                page.lead === null
+                  ? 'text-title font-bold text-text'
+                  : 'text-heading font-semibold text-text'
+              }
+              data-testid={`${testId}.title`}
+            >
               {page.title}
             </h2>
             <p>

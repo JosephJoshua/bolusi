@@ -29,6 +29,7 @@ export function ReceiptPrintSettings(): React.JSX.Element | null {
     <Card testId={testId}>
       <Section
         title={tsales('sales.receipt.printer')}
+        note={tsales('sales.receipt.printerHint')}
         action={
           installed.length === 0 ? null : (
             <IconButton
@@ -40,7 +41,6 @@ export function ReceiptPrintSettings(): React.JSX.Element | null {
           )
         }
       >
-        <p className="-mt-2 text-small text-text-muted">{tsales('sales.receipt.printerHint')}</p>
         <div className="flex flex-col gap-1">
           <p className="text-small font-semibold text-text">{tn('repair.printer.printer')}</p>
           {settings.loading ? (

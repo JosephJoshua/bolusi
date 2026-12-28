@@ -1722,7 +1722,7 @@ function SummaryCard({
           </ul>
         </div>
       )}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-4 border-t border-border pt-4">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-x-10 gap-y-4 border-t border-border pt-4">
         {summary.stores.map((store) => (
           <div
             key={store.key}

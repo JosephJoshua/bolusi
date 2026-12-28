@@ -852,6 +852,20 @@ function PersonDayDialog({
   );
   const notes = dayNotes(person, true);
   const testId = 'pay.attendance.desk.day';
+  // The answer to a missing clock stands by the note that says so; one more clock, under the clocks.
+  const addByNote = person.unclosed || person.clocks.length === 0;
+  const addClock =
+    onAddClock === null ? null : (
+      <Button
+        label={tpay(person.unclosed ? 'pay.correction.unclosedAction' : 'pay.correction.add')}
+        variant="text"
+        size="sm"
+        edge={addByNote && notes.length > 0 ? 'end' : 'start'}
+        className="shrink-0 self-start"
+        onClick={onAddClock}
+        data-testid={`${testId}.addClock`}
+      />
+    );
   return (
     <Dialog
       open
@@ -946,34 +960,23 @@ function PersonDayDialog({
             />
           </dl>
         )}
-        {notes.length === 0 && onAddClock === null ? null : (
-          <div className="flex items-center justify-between gap-4">
+        {notes.length === 0 && !(addByNote && onAddClock !== null) ? null : (
+          // The missing clock-out is the first note, so its answer stands on the first line.
+          <div className="flex items-start justify-between gap-4">
             {notes.length === 0 ? null : (
               <ul className="flex flex-col gap-1">
                 {notes.map((note) => (
                   <li
                     key={note}
-                    className="flex items-center gap-2 text-body font-semibold text-warning"
+                    className="flex items-start gap-2 text-body font-semibold text-warning"
                   >
-                    <TriangleAlert size={16} aria-hidden className="shrink-0" />
+                    <TriangleAlert size={16} aria-hidden className="mt-1 shrink-0" />
                     {note}
                   </li>
                 ))}
               </ul>
             )}
-            {onAddClock === null ? null : (
-              <Button
-                label={tpay(
-                  person.unclosed ? 'pay.correction.unclosedAction' : 'pay.correction.add',
-                )}
-                variant="text"
-                size="sm"
-                edge={notes.length === 0 ? 'start' : 'end'}
-                className="shrink-0"
-                onClick={onAddClock}
-                data-testid={`${testId}.addClock`}
-              />
-            )}
+            {addByNote ? addClock : null}
           </div>
         )}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">
@@ -1023,6 +1026,7 @@ function PersonDayDialog({
             </figure>
           ))}
         </div>
+        {addByNote ? null : addClock}
       </div>
       <ConfirmDialog
         open={dropping !== null}

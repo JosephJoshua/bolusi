@@ -180,14 +180,17 @@ function HoursForm({
       }
       testID={testID}
     >
-      <Section title={tn('repair.storeHours.closedOn')} first>
+      <Section
+        title={tn('repair.storeHours.closedOn')}
+        note={tn('repair.storeHours.closedHint')}
+        first
+      >
         <CheckGrid<Weekday>
           options={STORE_WEEKDAYS.map((day) => ({ value: day, label: storeWeekdayText(day) }))}
           selected={STORE_WEEKDAYS.filter(form.isClosed)}
           onToggle={form.toggleClosed}
           testID={`${testID}.closed`}
         />
-        <Text style={styles.caption}>{tn('repair.storeHours.closedHint')}</Text>
       </Section>
       <Section title={tn('repair.storeHours.hours')}>
         <SegmentedControl<HoursMode>
@@ -424,7 +427,6 @@ const styles = StyleSheet.create({
     backgroundColor: color.warningBg,
   },
   warningText: { ...type.bodySm, color: color.text, flex: 1 },
-  caption: { ...type.caption, color: color.textMuted, marginTop: space.md },
   hint: { ...type.bodySm, color: color.textMuted },
   field: { marginTop: space.lg },
   rows: { marginHorizontal: -space.lg },

@@ -602,8 +602,9 @@ export function DataTable<T>({
                   {heading === null ? null : (
                     <div
                       className={clsx(
-                        '-mx-6 mb-1 cursor-default bg-surface-alt px-6 py-2 [grid-column:1/-1]',
-                        rowAlign === 'start' ? '-mt-3' : '-mt-2',
+                        '-mx-6 cursor-default bg-surface-alt px-6 py-2 [grid-column:1/-1]',
+                        // The row under it keeps the room it has under a divider.
+                        rowAlign === 'start' ? '-mt-3 mb-3' : '-mt-2 mb-2',
                       )}
                       onClick={(event) => event.stopPropagation()}
                       onDoubleClick={(event) => event.stopPropagation()}

@@ -285,7 +285,8 @@ export function ReportsPage({
             {shown === null ? null : (
               <p
                 className={clsx(
-                  'text-small text-text-muted transition-opacity',
+                  // The days of the figure over it, or of the filters on a report without one.
+                  '-mt-2 text-small text-text-muted transition-opacity',
                   report.state.kind === 'loading' && 'opacity-50',
                 )}
                 data-testid={`${TEST_ID}.range`}
@@ -706,6 +707,7 @@ function ReportTable({
     <div className={narrow ? 'max-w-3xl' : wide ? undefined : 'max-w-6xl'}>
       <Section
         title={table.title}
+        note={noteFirst ? table.note : undefined}
         testId={testId}
         action={
           <div className="flex items-center gap-3">
@@ -726,7 +728,6 @@ function ReportTable({
           </div>
         }
       >
-        {noteFirst ? <p className="mb-3 text-small text-text-muted">{table.note}</p> : null}
         {table.rows.length === 0 ? (
           <p className="text-body text-text-muted">{t('auth.reports.emptyTable')}</p>
         ) : (
@@ -830,7 +831,7 @@ function ReportTable({
           </div>
         )}
         {table.note === null || noteFirst ? null : (
-          <p className="mt-2 text-small text-text-muted">{table.note}</p>
+          <p className="text-small text-text-muted">{table.note}</p>
         )}
       </Section>
     </div>

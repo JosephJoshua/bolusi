@@ -204,7 +204,7 @@ export function AheadScreen({
               {shown.owing === null ? null : <Text style={styles.note}>{shown.owing}</Text>}
             </Section>
             {shown.week === null ? null : (
-              <Section title={t('auth.ahead.week')} testID="ahead-week">
+              <Section title={t('auth.ahead.week')} note={shown.week.hint} testID="ahead-week">
                 <Rows>
                   {shown.week.rows.map((row) => (
                     <AmountRow
@@ -216,7 +216,6 @@ export function AheadScreen({
                     />
                   ))}
                 </Rows>
-                <Text style={styles.note}>{shown.week.hint}</Text>
               </Section>
             )}
             <Section

@@ -501,7 +501,7 @@ const styles = StyleSheet.create({
   chipLine: { flexDirection: 'row', marginTop: space.sm },
   lead: { ...type.title, color: color.text, ...numeric, marginTop: space.md },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
-  fact: { ...type.body, color: color.text, marginTop: space.sm },
+  fact: { ...type.bodySm, color: color.text, marginTop: space.xs },
   // At the end of the card, as an action under its text sits (`InlineAction`).
   send: { marginTop: space.sm, alignItems: 'flex-end' },
   row: { gap: space.xs, paddingVertical: space.sm },

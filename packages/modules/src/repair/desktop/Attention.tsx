@@ -1389,9 +1389,12 @@ function WhatCell({
   withOn,
   withNote,
   withMeta,
+  alone = false,
   testId,
 }: {
   readonly testId: string;
+  /** The row says no more than its title and value: the title runs on over the empty columns. */
+  readonly alone?: boolean;
   readonly line: AttentionLine;
   readonly withOn: boolean;
   readonly withNote: boolean;
@@ -1399,10 +1402,10 @@ function WhatCell({
 }): React.JSX.Element {
   const warns = line.note !== null && line.noteWarns === true;
   return (
-    <span className="block min-w-0" data-testid={testId}>
+    <span className={alone ? 'block w-max' : 'block min-w-0'} data-testid={testId}>
       <OverflowText
         text={line.what}
-        lines={2}
+        lines={alone ? undefined : 2}
         className={
           line.tone === 'warning'
             ? 'text-body font-semibold text-warning'
@@ -1540,6 +1543,13 @@ function attentionColumns(
           withOn={hidden.includes('on')}
           withNote={hidden.includes('note')}
           withMeta={hidden.includes('meta')}
+          alone={
+            saysKind &&
+            item.section === 'list' &&
+            item.line.on === null &&
+            item.line.note === null &&
+            !hidden.includes('on')
+          }
         />
       ),
     },

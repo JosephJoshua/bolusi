@@ -91,13 +91,13 @@ export function RecordRow({
           <Chip label={chip.label} icon={chip.icon} tone={chip.tone} />
         </View>
       )}
-      {details === null && progress === null ? null : (
-        <View style={styles.progressLine}>
-          {details === null ? null : <Text style={styles.details}>{details}</Text>}
-          {progress === null ? null : <Progress {...progress} testID={`${testID}.progress`} />}
-        </View>
-      )}
-      <Text style={styles.meta}>{meta}</Text>
+      {/* A short detail and the row's small print share a line; each wraps whole when they do not fit. */}
+      <View style={styles.detailLine}>
+        {details === null ? null : <Text style={styles.details}>{details}</Text>}
+        {progress === null ? null : <Progress {...progress} testID={`${testID}.progress`} />}
+        {progress === null ? <Text style={styles.meta}>{meta}</Text> : null}
+      </View>
+      {progress === null ? null : <Text style={styles.meta}>{meta}</Text>}
     </CoachedPressable>
   );
 }
@@ -115,8 +115,8 @@ const styles = StyleSheet.create({
   titleStacked: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', alignSelf: 'stretch' },
   title: { ...type.bodyBold, color: color.text, flex: 1 },
   chipLine: { flexDirection: 'row' },
-  // The words and the bar share a line while they fit, the bar under the words when not.
-  progressLine: {
+  // The words and what follows them share a line while they fit, and stand under each other when not.
+  detailLine: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',

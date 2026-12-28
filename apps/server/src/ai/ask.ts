@@ -120,14 +120,14 @@ const MEMORY_TOOLS: ReadonlySet<string> = new Set(['remember', 'forget']);
 
 /** What each kind of filled-in work says over it, by where it is saved. */
 const DRAFT_ANSWER: Readonly<Record<AiDraft['kind'], string>> = {
-  'money.cost': 'Sudah saya siapkan. Periksa dahulu isinya.',
-  'purchasing.order': 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
-  'inventory.transfer': 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
+  'money.cost': 'Sudah saya siapkan. Periksa dulu isinya.',
+  'purchasing.order': 'Sudah saya siapkan. Periksa dulu jumlahnya.',
+  'inventory.transfer': 'Sudah saya siapkan. Periksa dulu jumlahnya.',
   'chat.task': 'Ini tugasnya. Kirim jika sudah benar.',
   'repair.intake': 'Sudah saya siapkan. Periksa, lalu tambahkan foto HP.',
   'repair.prices': 'Begini perubahan harganya. Simpan jika sudah benar.',
   'sales.prices': 'Begini perubahan harganya. Simpan jika sudah benar.',
-  'repair.message': 'Sudah saya tulis. Periksa dahulu pesannya.',
+  'repair.message': 'Sudah saya tulis. Periksa dulu pesannya.',
   'assistant.reminder': 'Begini pengingatnya. Aktifkan jika sudah benar.',
 };
 

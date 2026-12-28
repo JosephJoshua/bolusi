@@ -79,6 +79,18 @@ export function gudangStandingText(account: Pick<GudangAccountRow, 'owed'>): str
   return tp('purchasing.gudang.settled');
 }
 
+/** The same standing where it leads the account's page: a small label over the figure alone. */
+export function gudangStandingLead(account: Pick<GudangAccountRow, 'owed'>): {
+  readonly label: string | null;
+  readonly figure: string;
+} {
+  if (account.owed === 0) return { label: null, figure: tp('purchasing.gudang.settled') };
+  return {
+    label: tp(account.owed > 0 ? 'purchasing.gudang.owedLabel' : 'purchasing.gudang.aheadLabel'),
+    figure: formatMoney(Math.abs(account.owed)),
+  };
+}
+
 /** When a Kiriman on the account moved: "Diterima 28/11/2026", or "Dikirim balik 28/11/2026". */
 export function gudangKirimanWhen(arrival: GudangArrivalRow): string {
   return arrival.sentBack === true

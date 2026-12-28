@@ -194,6 +194,7 @@ export function KasbonStep({
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
   const { runner, amount, missing, overLimit } = form;
   const limit = kasbonLimitText(form.limit, form.current, amount);
+  const owed = form.current === 0 || chosen === null ? null : form.current;
   const tooMuch = cutAboveSalary(form.plan?.installment ?? null, form.salary);
   // A store with many people finds one by name in a step of its own; the form keeps what was typed.
   const [picking, setPicking] = useState(false);
@@ -258,14 +259,14 @@ export function KasbonStep({
           </View>
         </View>
       ) : null}
-      {form.current === null || form.current === 0 || chosen === null ? null : (
+      {owed === null ? null : (
         <Text style={userId === null ? styles.hintGap : styles.hint} testID={`${testID}.current`}>
-          {form.current < 0
-            ? tpay('pay.kasbon.currentOver', { amount: formatMoney(-form.current) })
-            : tpay('pay.kasbon.current', { amount: formatMoney(form.current) })}
+          {owed < 0
+            ? tpay('pay.kasbon.currentOver', { amount: formatMoney(-owed) })
+            : tpay('pay.kasbon.current', { amount: formatMoney(owed) })}
         </Text>
       )}
-      <View style={userId === null ? styles.gap : undefined}>
+      <View style={owed !== null ? styles.underOwed : userId === null ? styles.gap : undefined}>
         <AmountField
           label={tpay('pay.kasbon.amount')}
           digits={form.digits}
@@ -821,7 +822,7 @@ export function BpjsStep({
       />
       {form.on ? (
         <>
-          <Text style={styles.hintGap}>{tpay('pay.bpjs.ratesHint')}</Text>
+          <Text style={styles.caption}>{tpay('pay.bpjs.ratesHint')}</Text>
           {BPJS_PROGRAMMES.map((programme) => (
             <View key={programme} style={styles.apart} testID={`${testID}.${programme}`}>
               <Text style={styles.subheading}>{tpay(`pay.bpjs.programme.${programme}`)}</Text>
@@ -1504,6 +1505,9 @@ const styles = StyleSheet.create({
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
   hint: { ...type.caption, color: color.textMuted, marginTop: space.xs },
   hintGap: { ...type.caption, color: color.textMuted, marginTop: space.sm },
+  caption: { ...type.caption, color: color.textMuted },
+  // What is owed already stands over the amount to add to it.
+  underOwed: { marginTop: space.sm },
   warn: { marginTop: space.sm },
   heading: { ...type.heading, color: color.text },
   subheading: { ...type.bodyBold, color: color.text, marginBottom: space.sm },

@@ -539,30 +539,17 @@ function SalePane({
     >
       <div className="flex items-start gap-2 px-4 pb-3 pt-[17px]">
         <div className="min-w-0 flex-1">
-          <h2 className="text-title font-semibold text-text">
+          <h2 className="text-heading font-semibold text-text">
             {sale === null ? (
               tsales('sales.history.title')
             ) : (
-              // The number never breaks at its hyphens: it wraps whole onto the next line.
-              <>
-                {tsales('sales.history.detail.title', { number: '\u0001' })
-                  .split('\u0001')
-                  .map((part, index) =>
-                    index === 0 ? (
-                      part
-                    ) : (
-                      <span key={part + String(index)}>
-                        <span className="whitespace-nowrap">{sale.saleNumber}</span>
-                        {part}
-                      </span>
-                    ),
-                  )}
-              </>
+              // Its page says already that it is a sale.
+              <span className="whitespace-nowrap">{sale.saleNumber}</span>
             )}
           </h2>
           {sale === null ? null : (
             <p
-              className="tabular text-heading font-semibold text-text"
+              className="tabular text-display font-semibold text-text"
               data-testid={`${pane}.lead`}
             >
               {formatMoney(sale.total)}
