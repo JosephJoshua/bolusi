@@ -30,6 +30,7 @@ import { AnimatedText, Text, ValueText } from '../text.js';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
 
 import { useScreenBack } from '../back.js';
+import { BannerStrip } from '../components/Banner.js';
 import { Icon } from '../components/Icon.js';
 import { Sheet } from '../components/Sheet.js';
 import { useCoachTarget } from '../coach.js';
@@ -491,10 +492,16 @@ export function AppShell({
                 </View>
               </View>
 
-              {banner === undefined ? null : <View testID={`${testID}.bannerSlot`}>{banner}</View>}
+              {banner === undefined ? null : (
+                <View testID={`${testID}.bannerSlot`}>
+                  <BannerStrip>{banner}</BannerStrip>
+                </View>
+              )}
               {/* A page that does not scroll has nothing to scroll it away with: it sits under the slot. */}
               {scrollable || pageBanner === undefined ? null : (
-                <View testID={`${testID}.pageBanner`}>{pageBanner}</View>
+                <View testID={`${testID}.pageBanner`}>
+                  <BannerStrip>{pageBanner}</BannerStrip>
+                </View>
               )}
 
               {/*
@@ -530,7 +537,9 @@ export function AppShell({
                   scrollEventThrottle={16}
                 >
                   {pageBanner === undefined ? null : (
-                    <View testID={`${testID}.pageBanner`}>{pageBanner}</View>
+                    <View testID={`${testID}.pageBanner`}>
+                      <BannerStrip>{pageBanner}</BannerStrip>
+                    </View>
                   )}
                   {/* What a focused field is measured against when it is scrolled into sight. */}
                   <View

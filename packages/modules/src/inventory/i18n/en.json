@@ -1507,7 +1507,6 @@
     "fromUnknown": "An order usually {arrives}",
     "arrives": "arrives in about {count} days",
     "arrivesSet": "arrives in {count} days",
-    "orderAt": "Order when down to {count}",
     "pinArchived": "{name}, the supplier chosen for this item, is archived",
     "field": "Order when down to",
     "hint": "Goes to To order when stock, counting what is on its way, is below this number.",

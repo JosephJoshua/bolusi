@@ -1937,7 +1937,6 @@ export const Entry = memo(function Entry({
                 entry.parts.some((part) => part.link !== undefined) ? styles.bubbleLinked : null,
                 line.mine ? styles.bubbleMine : styles.bubbleTheirs,
                 found ? styles.bubbleFound : null,
-                entry.announcement === null ? null : styles.bubbleAnnounce,
                 removed === null ? null : styles.bubbleRemoved,
                 pressed && open !== undefined ? styles.pressed : null,
               ]}
@@ -2280,13 +2279,8 @@ const styles = StyleSheet.create({
   bubblePhotos: { paddingHorizontal: space.xs, paddingTop: space.xs, paddingBottom: space.xs },
   // A web address has no spaces to wrap at: it breaks inside the bubble, never out of it.
   bubbleLinked: { maxWidth: '100%' },
-  bubbleAnnounce: { borderLeftWidth: 3, borderLeftColor: color.primary },
   // A deleted message as its owner reads it: the whole bubble says so, not a note beside it.
-  bubbleRemoved: {
-    backgroundColor: color.dangerBg,
-    borderLeftWidth: 3,
-    borderLeftColor: color.danger,
-  },
+  bubbleRemoved: { backgroundColor: color.dangerBg },
   removedLabel: { flexShrink: 1, ...type.caption, fontWeight: '700', color: color.danger },
   bubbleMine: { backgroundColor: color.infoBg, borderBottomRightRadius: radius.xs },
   bubbleTheirs: { backgroundColor: color.surfaceAlt, borderBottomLeftRadius: radius.xs },

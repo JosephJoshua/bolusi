@@ -191,7 +191,7 @@ export function OptionsFilter({
                 <span
                   aria-hidden
                   className={clsx(
-                    'flex size-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors',
+                    'flex size-4 shrink-0 items-center justify-center rounded-xs border transition-colors',
                     on ? 'border-primary bg-primary text-on-primary' : 'border-text-muted/60',
                   )}
                 >
@@ -319,7 +319,7 @@ export function ColumnsMenu({
               <span
                 aria-hidden
                 className={clsx(
-                  'flex size-4 items-center justify-center rounded-[4px] border',
+                  'flex size-4 items-center justify-center rounded-xs border',
                   column.visible
                     ? 'border-primary bg-primary text-on-primary'
                     : 'border-text-muted/60',

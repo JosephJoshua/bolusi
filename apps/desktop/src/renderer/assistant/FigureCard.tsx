@@ -13,6 +13,7 @@ const TEST_ID = 'desktop.assistant';
 /** One figure: what it counts, over which days and stores, its total, and its breakdown. */
 export function FigureCard({
   figure,
+  days = figure.meta,
   footer,
   action = null,
   testId,
@@ -24,6 +25,8 @@ export function FigureCard({
   className,
 }: {
   readonly figure: AssistantFigure;
+  /** Beranda: the days it counts, null where the page already says them once. */
+  readonly days?: string | null;
   /** Beranda: the figure against the period before, in words. */
   readonly comparison?: string | null;
   /** Beranda: a second figure beside the first; a warning when it needs action. */
@@ -77,7 +80,7 @@ export function FigureCard({
         <FigureLink press={openTotal}>{figure.totalText}</FigureLink>
       </p>
       {/* The days it counts, right under the total they date. */}
-      <p className="break-words text-small text-text-muted">{figure.meta}</p>
+      {days === null ? null : <p className="break-words text-small text-text-muted">{days}</p>}
       {comparison === null ? null : (
         <p className="break-words text-small text-text" data-testid={`${TEST_ID}.comparison`}>
           {comparison}

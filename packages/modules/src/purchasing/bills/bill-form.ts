@@ -4,6 +4,7 @@ import { formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { storeDayBounds, type ThumbnailRef } from '@bolusi/schemas';
 
 import { groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
+import { wholeParts } from '../../shared/whole-parts.js';
 import {
   MAX_BILL_CHARGES,
   MAX_LINE_PIECES,
@@ -495,6 +496,22 @@ export function notaText(bill: {
   return bill.supplierRef === null
     ? tp('purchasing.bill.notaDate', { date })
     : tp('purchasing.bill.nota', { ref: keepCodeWhole(bill.supplierRef), date });
+}
+
+/**
+ * A bill on its supplier's own page, where the nota is its name: "Nota INV-889" over
+ * "TG-0002 · 20 Nov". Without a supplier's number the date is the name.
+ */
+export function supplierBillText(bill: {
+  readonly supplierRef: string | null;
+  readonly billedOn: number;
+  readonly billNumber: string;
+}): { readonly title: string; readonly meta: string } {
+  if (bill.supplierRef === null) return { title: notaText(bill), meta: bill.billNumber };
+  return {
+    title: tp('purchasing.bill.notaRef', { ref: keepCodeWhole(bill.supplierRef) }),
+    meta: wholeParts([bill.billNumber, formatDayInText(bill.billedOn)]),
+  };
 }
 
 /** What a billed part needs checked against its order, or null when it matches. */

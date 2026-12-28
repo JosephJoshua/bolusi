@@ -264,11 +264,21 @@ export function BerandaScreen({
           testID="beranda-period"
         />
         {storeChoice.control}
+        {shown === null || shown.cards.length === 0 ? null : (
+          <Text style={styles.period} testID="beranda-days">
+            {shown.period}
+          </Text>
+        )}
         {/* Before the figures it is missing from. */}
         {shown?.behind.map((line) => (
-          <Text key={line} style={styles.updated} testID="beranda-behind">
-            {line}
-          </Text>
+          <View key={line} style={styles.behind}>
+            <View style={styles.behindIcon}>
+              <Icon name="warning" size={size.iconChip} color={color.warning} />
+            </View>
+            <Text style={styles.behindText} testID="beranda-behind">
+              {line}
+            </Text>
+          </View>
         ))}
         {shown === null ? (
           overview.state.kind === 'loading' ? (
@@ -290,6 +300,7 @@ export function BerandaScreen({
               <FigureCard
                 key={card.id}
                 figure={card.figure}
+                days={card.days}
                 comparison={card.comparison}
                 aside={card.aside}
                 legend={card.legend}
@@ -414,7 +425,7 @@ function Chart({
 }): React.JSX.Element {
   const footer = (
     <View style={styles.chartFoot}>
-      <Text style={styles.period}>{chart.period ?? ''}</Text>
+      <Text style={styles.chartPeriod}>{chart.period ?? ''}</Text>
       <TextButton
         label={t('auth.charts.remove')}
         tone="danger"
@@ -499,6 +510,9 @@ const styles = StyleSheet.create({
   // The cards of the last switch stay, quieter, until the new ones arrive.
   stale: { opacity: 0.5 },
   updated: { ...type.caption, color: color.textMuted },
+  behind: { flexDirection: 'row', gap: space.xs },
+  behindIcon: { marginTop: (type.bodySm.lineHeight - size.iconChip) / 2 },
+  behindText: { ...type.bodySm, flex: 1, fontWeight: '600', color: color.warning },
   heading: { ...type.heading, color: color.text, marginTop: space.md },
   chartsEmpty: { ...type.bodySm, color: color.textMuted },
   chartFoot: {
@@ -509,7 +523,8 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.border,
   },
-  period: { ...type.bodySm, color: color.textMuted, flex: 1 },
+  period: { ...type.bodySm, fontWeight: '600', color: color.text },
+  chartPeriod: { ...type.bodySm, color: color.textMuted, flex: 1 },
   gone: {
     padding: space.md,
     gap: space.xs,
@@ -518,15 +533,12 @@ const styles = StyleSheet.create({
     borderColor: color.border,
   },
   goneTitle: { ...type.bodyBold, color: color.text },
-  // The answer's accent, as the summary has in Tanya AI: it reads apart from the figure cards.
   summary: {
     padding: space.md,
     gap: space.sm,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderLeftWidth: 4,
     borderColor: color.border,
-    borderLeftColor: color.primary,
     backgroundColor: color.surface,
   },
   summaryTitle: { ...type.bodyBold, color: color.text },

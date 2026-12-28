@@ -17,6 +17,49 @@ test('today is said against the same weekday last week, in words', () => {
   expect(payments.legend).toBeNull();
 });
 
+test('the days are said once for the page, and on a card only where they differ', () => {
+  const today = overviewModel(demoOverview('today', null), 'today');
+  expect(today.period).toBe('30 November 2026');
+  const daysOf = (model: typeof today, id: string) =>
+    model.cards.find((card) => card.id === id)!.days;
+  expect(daysOf(today, 'payments')).toBeNull();
+  // What stands now stands on the day shown; Untung rugi always counts its month.
+  expect(daysOf(today, 'open')).toBeNull();
+  expect(daysOf(today, 'profit')).toBe('1–30 November 2026');
+  const month = overviewModel(demoOverview('month', null), 'month');
+  expect(month.period).toBe('1–30 November 2026');
+  expect(daysOf(month, 'payments')).toBeNull();
+  expect(daysOf(month, 'open')).toBe('Per 30 November 2026');
+});
+
+test('a week of one day so far does not repeat its total as that day', () => {
+  const res = demoOverview('week', null);
+  const weekFrom = (from: string) =>
+    overviewModel(
+      {
+        ...res,
+        from,
+        cards: res.cards.map((card) =>
+          card.current.by === 'day'
+            ? {
+                ...card,
+                current: {
+                  ...card.current,
+                  from,
+                  rows: card.current.rows.filter((row) => row.key >= from),
+                },
+              }
+            : card,
+        ),
+      },
+      'week',
+    ).cards.find((card) => card.id === 'payments')!.figure;
+  expect(res.cards.find((card) => card.id === 'payments')!.current.by).toBe('day');
+  expect(weekFrom(res.to).rows).toEqual([]);
+  const yesterday = new Date(Date.parse(res.to) - 86_400_000).toISOString().slice(0, 10);
+  expect(weekFrom(yesterday).rows).not.toEqual([]);
+});
+
 /** The demo's cards with some of their figures replaced. */
 function cardsWith(
   period: 'today' | 'week' | 'month',

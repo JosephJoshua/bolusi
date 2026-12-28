@@ -25,6 +25,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 /** One figure: what it counts, over which days and stores, its total, and its breakdown. */
 export function FigureCard({
   figure,
+  days = figure.meta,
   footer,
   comparison = null,
   aside = null,
@@ -33,6 +34,8 @@ export function FigureCard({
   onOpen,
 }: {
   readonly figure: AssistantFigure;
+  /** Beranda: the days it counts, null where the page already says them once. */
+  readonly days?: string | null;
   /** Beranda: the figure against the period before, in words. */
   readonly comparison?: string | null;
   /** Beranda: a second figure beside the first; a warning when it needs action. */
@@ -66,7 +69,11 @@ export function FigureCard({
   const second =
     aside === null ? null : (
       <>
-        {aside.warning ? <Icon name="warning" size={size.iconChip} color={color.warning} /> : null}
+        {aside.warning ? (
+          <View style={styles.asideIcon}>
+            <Icon name="warning" size={size.iconChip} color={color.warning} />
+          </View>
+        ) : null}
         <Text style={[styles.asideText, aside.warning && styles.asideWarning]}>{aside.text}</Text>
       </>
     );
@@ -90,7 +97,7 @@ export function FigureCard({
         )}
       </CoachedView>
       {/* The days it counts, right under the total they date: its own line, the full width. */}
-      <Text style={styles.figureMeta}>{figure.meta}</Text>
+      {days === null ? null : <Text style={styles.figureMeta}>{days}</Text>}
       {comparison === null ? null : (
         <Text style={styles.comparison} testID={`assistant-comparison-${figure.key}`}>
           {comparison}
@@ -218,6 +225,8 @@ const styles = StyleSheet.create({
   },
   opensText: { flex: 1 },
   aside: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xs },
+  // Level with the first line of the text.
+  asideIcon: { marginTop: (type.bodySm.lineHeight - size.iconChip) / 2 },
   asideText: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
   asideWarning: { color: color.warning, fontWeight: '600' },
   row: {

@@ -567,9 +567,7 @@ export function ChatInbox({
             <View style={styles.search}>
               {refused === undefined ? null : (
                 // Scrolls with the list: held over it, the notice left a short screen no chat.
-                <View style={styles.notice}>
-                  <NotDoneBanner notice={refused} copyText={copyText} onSeen={onSeen} />
-                </View>
+                <NotDoneBanner notice={refused} copyText={copyText} onSeen={onSeen} />
               )}
               <SearchField
                 value={query}
@@ -841,7 +839,6 @@ const styles = StyleSheet.create({
   // One line high, so the first chats show under them on a short screen.
   place: { minHeight: touch.min, paddingVertical: 0 },
   // Edge to edge.
-  notice: { marginHorizontal: -space.lg },
   // In the column the faces stand in, so the words line up with the names under them.
   recentIcon: { width: size.avatarRow, alignItems: 'center' },
   note: {

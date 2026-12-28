@@ -393,6 +393,27 @@ export function PartDetail({
                       {stockText(row.onHand)}
                     </Text>
                   </InlineAction>
+                  {below || low || row.archived ? (
+                    <View style={styles.chips}>
+                      {below ? (
+                        <Chip
+                          label={ti('inventory.list.belowZero')}
+                          icon="warning"
+                          tone="warning"
+                        />
+                      ) : low ? (
+                        <Chip
+                          label={reorder === null ? '' : (reorderChip(row, reorder) ?? '')}
+                          icon="warning"
+                          tone="warning"
+                          testID={`${testID}.low`}
+                        />
+                      ) : null}
+                      {row.archived ? (
+                        <Chip label={ti('inventory.list.archived')} icon="pending" tone="neutral" />
+                      ) : null}
+                    </View>
+                  ) : null}
                   {row.rusak !== 0 ? (
                     <InlineAction action={rusakAction(row, 'fromRusak')}>
                       <Text style={styles.rusak} testID={`${testID}.rusak`}>
@@ -426,27 +447,6 @@ export function PartDetail({
                       </NameLine>
                     </View>
                   )}
-                  {below || low || row.archived ? (
-                    <View style={styles.chips}>
-                      {below ? (
-                        <Chip
-                          label={ti('inventory.list.belowZero')}
-                          icon="warning"
-                          tone="warning"
-                        />
-                      ) : low ? (
-                        <Chip
-                          label={reorder === null ? '' : (reorderChip(row, reorder) ?? '')}
-                          icon="warning"
-                          tone="warning"
-                          testID={`${testID}.low`}
-                        />
-                      ) : null}
-                      {row.archived ? (
-                        <Chip label={ti('inventory.list.archived')} icon="pending" tone="neutral" />
-                      ) : null}
-                    </View>
-                  ) : null}
                 </Card>
               )}
 

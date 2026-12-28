@@ -20,7 +20,7 @@ import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, viewRows, type RowsHow, type TableView } from '../../screen-kit/table-view.js';
 import type { SupplierRow } from '../queries.js';
 import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
-import { notaText } from '../bills/bill-form.js';
+import { notaText, supplierBillText } from '../bills/bill-form.js';
 import { buysParts } from '../constants.js';
 import { tp } from '../i18n.js';
 import { billChipIn, billRowLines } from '../payments/pay-form.js';
@@ -293,13 +293,14 @@ function Standing({
         >
           {bills.rows.map((bill) => {
             const lines = billRowLines(bill, notaText(bill), today);
+            const own = supplierBillText(bill);
             const chip = billChipIn(bill, today, 'unpaid');
             return (
               <RecordButton
                 key={bill.id}
-                title={bill.billNumber}
+                title={own.title}
                 chip={chip === null ? null : { label: tp(chip.key), ...chip }}
-                lines={[lines.details, notaText(bill)]}
+                lines={[lines.details, own.meta]}
                 amount={formatMoney(lines.amount)}
                 onClick={() => onOpen({ kind: 'bill', id: bill.id })}
                 testId={`${testId}.bill.${bill.id}`}
@@ -318,13 +319,10 @@ function Standing({
           {row.orders.map((order) => (
             <RecordButton
               key={order.id}
-              title={order.orderNumber}
+              title={tp('purchasing.list.parts', { count: order.lineCount })}
               chip={orderChip(order)}
               lines={[
-                wholeParts([
-                  tp('purchasing.list.parts', { count: order.lineCount }),
-                  formatDay(order.orderedAt ?? order.createdAt),
-                ]),
+                wholeParts([order.orderNumber, formatDay(order.orderedAt ?? order.createdAt)]),
               ]}
               onClick={() => onOpen({ kind: 'order', id: order.id })}
               testId={`${testId}.order.${order.id}`}
@@ -342,9 +340,9 @@ function Standing({
           {row.returns.map((ret) => (
             <RecordButton
               key={ret.id}
-              title={ret.returnNumber}
+              title={returnProgress(ret)}
               chip={{ label: tp(returnChip(ret).key), ...returnChip(ret) }}
-              lines={[wholeParts([returnProgress(ret), returnWhen(ret)])]}
+              lines={[wholeParts([ret.returnNumber, returnWhen(ret)])]}
               onClick={() => onOpen({ kind: 'return', id: ret.id })}
               testId={`${testId}.return.${ret.id}`}
             />

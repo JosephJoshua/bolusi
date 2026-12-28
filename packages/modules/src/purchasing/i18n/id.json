@@ -431,6 +431,7 @@
     "noDue": "Tanpa tempo",
     "nota": "Nota {ref}, {date}",
     "notaDate": "Nota {date}",
+    "notaRef": "Nota {ref}",
     "lines": "Barang",
     "price": "Harga satuan",
     "lineAmount": "{qty} × {price} = {amount}",

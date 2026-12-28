@@ -246,7 +246,7 @@ function reviewColumns({
           >
             <span
               aria-hidden
-              className={`flex size-5 items-center justify-center rounded-[4px] border ${
+              className={`flex size-5 items-center justify-center rounded-xs border ${
                 picked.has(line.itemId)
                   ? 'border-primary bg-primary text-on-primary'
                   : 'border-text-muted/60'

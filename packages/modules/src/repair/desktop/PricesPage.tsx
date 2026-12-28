@@ -415,7 +415,7 @@ function PriceTable({
           return storeOwner ? (
             <button
               type="button"
-              className="tabular -mx-2 cursor-pointer whitespace-nowrap rounded px-2 py-1 font-semibold text-text hover:bg-surface-alt hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              className="tabular -mx-2 cursor-pointer whitespace-nowrap rounded-sm px-2 py-1 font-semibold text-text hover:bg-surface-alt hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               onClick={(event) => {
                 event.stopPropagation();
                 setOpen(price);

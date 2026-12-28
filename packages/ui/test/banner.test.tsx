@@ -7,9 +7,9 @@
  */
 import { describe, expect, test, vi } from 'vitest';
 
-import { Banner, selectBanner, type BannerCause } from '../src/components/Banner.js';
+import { Banner, BannerStrip, selectBanner, type BannerCause } from '../src/components/Banner.js';
 import { FreshnessCell } from '../src/components/FreshnessCell.js';
-import { color } from '../src/tokens.js';
+import { color, radius } from '../src/tokens.js';
 import { fire, render } from './render.js';
 
 describe('staleness → banner mapping (§3.6; levels from 03-state-machines §8)', () => {
@@ -199,5 +199,12 @@ describe('anatomy (§3.6)', () => {
   ] as const)('%s uses its contrast-validated tinted background', (variant, bg) => {
     const r = render(<Banner variant={variant} message="x" />);
     expect(r.styleOf('ui.banner')['backgroundColor']).toBe(bg);
+  });
+
+  test('a banner in the page has a card’s corners; the strip under the header is square', () => {
+    const banner = <Banner variant="info" message="x" />;
+    expect(render(banner).styleOf('ui.banner')['borderRadius']).toBe(radius.md);
+    const strip = render(<BannerStrip>{banner}</BannerStrip>);
+    expect(strip.styleOf('ui.banner')['borderRadius']).toBeUndefined();
   });
 });

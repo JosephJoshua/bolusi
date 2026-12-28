@@ -181,7 +181,13 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   `title-offset`, and on phones `label-broken` and `name-squeezed`, so these come back as a failing test. It does not judge hierarchy or
   readability: §10's fresh-eyes review does.
 - Group with background (`surfaceAlt` box, card) or spacing before reaching for
-  borders. Dividers are hairlines.
+  borders. Dividers are hairlines. No coloured stripe down the side of a card, a banner or a
+  message: a chip, an icon or a tint says what is different. Only a quoted message and the open
+  row of a PC table keep a bar.
+- Corners step down as things nest: a card, a dialog or a banner in the page `md`, what stands
+  inside it `sm`, a small mark `xs`. A banner that `AppShell` draws edge to edge is square. On the
+  PC only `rounded-xs`, `-sm`, `-md` and `-full` draw anything. The message box is a pill that
+  grows, on both apps.
 - Rows in a list are edge to edge, with no chevrons when the whole row is
   tappable.
 - Dividers sit between rows only, never under the last row. Rows draw none
@@ -294,6 +300,10 @@ of the day (not of whoever sets the attendance rules), and stays in the person m
 - Contextual actions sit beside the fact they change ("Ganti" next to the
   technician, "Ubah harga" in the price header). The visible label can be
   short when the full meaning is in its `accessibilityLabel`.
+- What a whole page shares is said once over it: Beranda's day stands by its switches, and a card
+  repeats only a day that differs.
+- A row leads with what the person knows it by (the supplier's nota, how many barang), and our own
+  number (TG-, PO-, RT-) stands under it. A servisan number is on the customer's slip, so it may lead.
 - Show empty sections only when the emptiness is information; otherwise hide
   them.
 
@@ -314,7 +324,7 @@ setting).
   sentence lead; the chart supports them. Every point answers a touch or a
   hover with its exact value and comparison; a tap or click opens what it is
   made of. Axis amounts are short (`formatShortAmount`, "1,2 jt"), figures
-  never. Blue is ours, grey the comparison; red or amber only for something to
+  never. Blue is ours (a ranking's bars in its lighter step, so the figures lead), grey the comparison; red or amber only for something to
   act on, always with words.
 - **Few choices in sight, the rare ones one press away** (owner, 2026-12-27: "are you sure it's
   not turning into a feature clutter"). A list shows at most five everyday views; the rest wait

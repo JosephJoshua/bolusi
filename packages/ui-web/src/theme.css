@@ -37,6 +37,8 @@
   --color-chrome-success: var(--b-chrome-success);
   --color-chrome-warning: var(--b-chrome-warning);
 
+  /* Only the phone's corners exist: Tailwind's own steps (its `lg` is smaller than our `md`) draw none. */
+  --radius-*: initial;
   --radius-xs: var(--b-radius-xs);
   --radius-sm: var(--b-radius-sm);
   --radius-md: var(--b-radius-md);

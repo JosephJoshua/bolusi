@@ -3,6 +3,7 @@
 // is a button; the folded tail ("12 sparepart lain") is quieter and never opens. The phone's
 // RankChart (`@bolusi/ui`) draws the same rows.
 import type { RankRow } from '@bolusi/ui/chart';
+import { chart } from '@bolusi/ui/tokens';
 import { clsx } from 'clsx';
 
 export function RankChart({
@@ -42,10 +43,15 @@ export function RankChart({
               <span className="text-small text-text-muted">{row.detail}</span>
             )}
             {share === 0 ? null : (
-              <span className="mb-1 block h-2">
+              <span className="mb-1 block">
                 <span
-                  className="block h-2 min-w-2 rounded-full bg-primary"
-                  style={{ width: `${String(share * 100)}%` }}
+                  className="block rounded-full"
+                  style={{
+                    width: `${String(share * 100)}%`,
+                    minWidth: chart.bar,
+                    height: chart.bar,
+                    backgroundColor: chart.barFill,
+                  }}
                 />
               </span>
             )}

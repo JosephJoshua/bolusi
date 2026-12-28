@@ -10,7 +10,7 @@
  * already derived by the caller. If you find yourself wanting `1 h` or `24 h` in this package, the
  * derivation is in the wrong layer.
  */
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { Text } from '../text.js';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -147,8 +147,18 @@ export interface BannerProps {
   readonly testID?: string | undefined;
 }
 
+const StripContext = createContext(false);
+
+/**
+ * Where `AppShell` draws a banner edge to edge under the header: a strip, square at its corners. Any
+ * other banner stands inside the page beside cards and fields, with their corners.
+ */
+export function BannerStrip({ children }: { readonly children: ReactNode }): React.JSX.Element {
+  return <StripContext.Provider value>{children}</StripContext.Provider>;
+}
+
 const styles = StyleSheet.create({
-  // radius 0 and full-width: it is a strip under the header, not a card (§3.6).
+  inset: { borderRadius: radius.md },
   base: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -215,6 +225,7 @@ export function Banner({
   testID = 'ui.banner',
 }: BannerProps): React.JSX.Element {
   const { bg, fg, icon } = VARIANT[variant];
+  const shape = useContext(StripContext) ? null : styles.inset;
 
   // §3.6 dismiss matrix, enforced here so no caller can hand a danger banner an escape hatch.
   const dismissible = variant === 'info' && onDismiss !== undefined;
@@ -286,7 +297,7 @@ export function Banner({
       <View
         testID={testID}
         accessibilityRole="alert"
-        style={[styles.base, styles.withFooter, { backgroundColor: bg }]}
+        style={[styles.base, shape, styles.withFooter, { backgroundColor: bg }]}
       >
         {messageMaxHeight === undefined ? (
           <View style={styles.line}>{summary}</View>
@@ -305,7 +316,11 @@ export function Banner({
   }
 
   return (
-    <View testID={testID} accessibilityRole="alert" style={[styles.base, { backgroundColor: bg }]}>
+    <View
+      testID={testID}
+      accessibilityRole="alert"
+      style={[styles.base, shape, { backgroundColor: bg }]}
+    >
       {onPress === undefined ? (
         summary
       ) : (

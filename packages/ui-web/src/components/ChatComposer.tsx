@@ -63,7 +63,7 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, ChatComposerProps>(
     return (
       <div
         className={clsx(
-          'flex items-end gap-1 rounded-3xl border border-border bg-surface-alt p-1.5 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary',
+          'flex items-end gap-1 rounded-[24px] border border-border bg-surface-alt p-1.5 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary',
           leading === undefined || leading === null ? 'pl-4' : '',
         )}
         data-testid={testId}

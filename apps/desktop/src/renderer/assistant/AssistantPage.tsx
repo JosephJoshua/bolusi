@@ -920,7 +920,7 @@ const TOPIC_ICONS = {
 
 /** One section's rows, as one group. */
 const CARD =
-  'flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface';
+  'flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border bg-surface';
 
 /**
  * What Tanya AI says first, a titled section for each kind: what needs a look in the stores now,
@@ -1225,7 +1225,7 @@ function Conversation({
         >
           <p
             className={clsx(
-              'flex h-full flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed text-title font-semibold text-text',
+              'flex h-full flex-col items-center justify-center gap-3 rounded-md border-2 border-dashed text-title font-semibold text-text',
               chat.full ? 'border-border' : 'border-primary',
             )}
           >
@@ -1404,7 +1404,7 @@ function Choices({
             type="button"
             disabled={disabled}
             className={clsx(
-              'flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left hover:border-primary active:bg-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-50',
+              'flex w-full items-start gap-3 rounded-md border px-4 py-3 text-left hover:border-primary active:bg-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-50',
               at === 0
                 ? 'border-primary bg-info-bg'
                 : 'border-border bg-surface hover:bg-surface-alt',
@@ -1507,7 +1507,7 @@ function Turn({
           <AskedPhotos photos={turn.photos} />
           <AskedFiles files={turn.files} />
           <p
-            className="max-w-[85%] self-end whitespace-pre-wrap rounded-lg rounded-br-sm bg-info-bg px-4 py-2 text-body text-text"
+            className="max-w-[85%] self-end whitespace-pre-wrap rounded-md rounded-br-xs bg-info-bg px-4 py-2 text-body text-text"
             data-testid={`${TEST_ID}.asked`}
           >
             {turn.question}

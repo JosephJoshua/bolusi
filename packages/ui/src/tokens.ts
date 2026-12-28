@@ -216,8 +216,12 @@ export const chart = Object.freeze({
   small: 72,
   plot: 168,
   plotWide: 220,
-  /** A ranking's bar. */
-  bar: 8,
+  /**
+   * A ranking's bar: thinner and lighter than a button's blue, so a page of rankings stays calm and
+   * its figures lead. Still 3:1 on white.
+   */
+  bar: 6,
+  barFill: '#6B8EEB',
   /** The readout beside a pointed point. */
   tipMax: 240,
   /** A tick label's room under the axis, per label, at font scale 1. */

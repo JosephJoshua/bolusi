@@ -81,6 +81,31 @@ describe('BottomActions', () => {
   });
 });
 
+describe('BottomActions with labels too long to share', () => {
+  test('stack instead of breaking a label', () => {
+    const bar = (more: string) =>
+      render(
+        <BottomActions
+          primary={<Button label="Koreksi stok" onPress={vi.fn()} testID="next" />}
+          more={<Button label={more} variant="secondary" onPress={vi.fn()} testID="more" />}
+        />,
+      );
+    const directions = (more: string) => {
+      const shown = bar(more);
+      // The bar is the first box around the button that lays its children in a row or a column.
+      let at = shown.get('next').parent;
+      while (at !== null && StyleSheet.flatten(at.props['style'])?.gap === undefined)
+        at = at.parent;
+      return StyleSheet.flatten(at!.props['style']).flexDirection as string | undefined;
+    };
+    expect(directions('Lainnya')).toBe('row');
+    expect(directions('Cetak label')).toBe('row');
+    __windowMetrics.fontScale = 1.3;
+    expect(directions('Cetak label')).toBe('row');
+    expect(directions('Pindahkan ke toko lain')).toBeUndefined();
+  });
+});
+
 describe('ButtonRow', () => {
   test('gives every action an equal share of the width', () => {
     const r = render(
