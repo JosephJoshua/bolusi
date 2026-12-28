@@ -401,27 +401,28 @@ export function PartDetail({
                   ) : null}
                   {sendRusakAction(row)}
                   {reorder === null ? null : (
-                    <InlineAction
-                      action={
-                        canManage && !row.archived ? (
-                          <TextButton
-                            label={ti('inventory.reorder.edit')}
-                            onPress={() => setEditingReorder(true)}
-                            disabled={runner.busy}
-                            testID={`${testID}.reorder.edit`}
-                          />
-                        ) : null
-                      }
-                    >
-                      <View testID={`${testID}.reorder`}>
+                    // The change beside what it changes; the facts under them have the whole width.
+                    <View testID={`${testID}.reorder`}>
+                      <InlineAction
+                        action={
+                          canManage && !row.archived ? (
+                            <TextButton
+                              label={ti('inventory.reorder.edit')}
+                              onPress={() => setEditingReorder(true)}
+                              disabled={runner.busy}
+                              testID={`${testID}.reorder.edit`}
+                            />
+                          ) : null
+                        }
+                      >
                         <Text style={styles.minimum}>{reorderLines(reorder, row.pack).value}</Text>
-                        {reorderLines(reorder, row.pack).facts.map((fact) => (
-                          <Text key={fact} style={styles.minimumSource}>
-                            {fact}
-                          </Text>
-                        ))}
-                      </View>
-                    </InlineAction>
+                      </InlineAction>
+                      {reorderLines(reorder, row.pack).facts.map((fact) => (
+                        <Text key={fact} style={styles.minimumSource}>
+                          {fact}
+                        </Text>
+                      ))}
+                    </View>
                   )}
                   {below || low || row.archived ? (
                     <View style={styles.chips}>

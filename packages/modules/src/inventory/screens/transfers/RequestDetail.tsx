@@ -19,6 +19,7 @@ import {
   Text,
   numeric,
   Rows,
+  NameLine,
 } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -209,15 +210,15 @@ export function RequestDetail({
                   style={styles.line}
                   testID={`${testID}.line.${line.itemId}`}
                 >
-                  <View style={styles.lineTop}>
-                    <Text style={styles.lineName}>{line.name}</Text>
-                    <Text style={styles.lineQty}>{shown.qty}</Text>
-                  </View>
-                  {shown.meta === null ? null : (
-                    <Text style={[styles.qty, shown.short && moves.decline ? styles.short : null]}>
-                      {shown.meta}
-                    </Text>
-                  )}
+                  <NameLine name={line.name} end={<Text style={styles.lineQty}>{shown.qty}</Text>}>
+                    {shown.meta === null ? null : (
+                      <Text
+                        style={[styles.qty, shown.short && moves.decline ? styles.short : null]}
+                      >
+                        {shown.meta}
+                      </Text>
+                    )}
+                  </NameLine>
                 </View>
               );
             })}
@@ -266,9 +267,7 @@ const styles = StyleSheet.create({
   note: { ...type.body, color: color.text, marginTop: space.sm },
   link: { marginTop: space.sm, alignItems: 'flex-start' },
   line: { gap: space.xs, paddingVertical: space.sm },
-  lineTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  lineName: { ...type.body, color: color.text, flex: 1 },
-  lineQty: { ...type.body, fontWeight: '600', color: color.text, ...numeric },
+  lineQty: { ...type.bodySm, fontWeight: '600', color: color.text, ...numeric },
   qty: { ...type.bodySm, color: color.textMuted, ...numeric },
   short: { color: color.warning },
   nothingHere: { ...type.bodyBold, color: color.warning, marginTop: space.lg },

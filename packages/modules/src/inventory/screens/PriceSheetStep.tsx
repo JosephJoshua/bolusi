@@ -237,7 +237,7 @@ const styles = StyleSheet.create({
   row: { paddingVertical: space.md, gap: space.sm },
   divided: { borderTopWidth: border.hairline, borderTopColor: color.border },
   head: { gap: space.xs },
-  name: { ...type.bodyBold, color: color.text },
+  name: { ...type.bodySm, fontWeight: '600', color: color.text },
   cost: { ...type.bodySm, color: color.textMuted },
   warning: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   warningText: { ...type.bodySm, color: color.warning, flexShrink: 1 },

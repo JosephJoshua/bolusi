@@ -3,29 +3,20 @@
  * (the servisan's technician and due date, this phone's name and store). A fact can carry the one
  * action that changes it ("Ganti" for the technician): at the end of its label's line, so it never
  * wraps under the value onto a line of its own and the values side by side stay level. A `wide` fact
- * takes the whole row, for a value too long to share it (a device ID, a list one per line). Values
- * wrap, never truncate; one that may not wrap at all (a date with its time, kept whole) takes the
- * whole row by itself once a large font leaves half a row too narrow for it.
+ * takes the whole row, whatever its length (a list one per line). Values wrap, never truncate; one
+ * too long for one line in half the row ("Li-Po 5000 mAh, 15W wired") takes the whole row by itself.
  */
 import { useCoachTarget } from '../coach.js';
-import type { ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Text } from '../text.js';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { textWidth } from '../text-width.js';
 import { color, size, space, touch, type } from '../tokens.js';
 import { useViewport } from '../viewport.js';
 
-/**
- * Characters times text scale past which a value with no space to wrap at outgrows half a phone's
- * row: "21/07/2026 11.00" (16, kept whole) at 1.3x does, a phone number at 1.3x and the date at 1x
- * do not.
- */
-const WHOLE_HALF_ROW = 19;
-
-/** Whether a value can only break where a line is full (no plain space in it) and is too long for half a row. */
-function outgrowsHalf(value: string, textScale: number): boolean {
-  return !/[ \t\n]/.test(value) && value.length * textScale > WHOLE_HALF_ROW;
-}
+/** The grid's own width once it is laid out; until then a phone's content width. */
+const GridWidth = createContext<number | null>(null);
 
 /**
  * How far a TextButton (drawn `size.control` tall) reaches past a line of text it sits on: it takes
@@ -49,6 +40,8 @@ export interface FactProps {
   readonly testID?: string | undefined;
 }
 
+const VALUE = { ...type.bodySm, fontWeight: '600' } as const;
+
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.md },
   fact: { width: '50%', paddingRight: space.sm },
@@ -63,7 +56,7 @@ const styles = StyleSheet.create({
   labelAction: { marginVertical: onLine(type.caption.lineHeight) },
   // A wide fact has no column gap to keep: the TextButton's padding hangs past the edge instead.
   labelActionWide: { marginRight: -space.sm },
-  value: { ...type.bodySm, fontWeight: '600', color: color.text, flexShrink: 1 },
+  value: { ...VALUE, color: color.text, flexShrink: 1 },
   link: { color: color.primary },
   // Its hit area hangs over the lines around it, so the value stays right under its label.
   opens: {
@@ -83,9 +76,10 @@ export function Fact({
   children,
   testID,
 }: FactProps): React.JSX.Element {
-  const { textScale } = useViewport();
+  const { textScale, width } = useViewport();
+  const half = (useContext(GridWidth) ?? width - 2 * space.lg) / 2 - space.sm;
   const coached = useCoachTarget(testID, { plain: true });
-  const whole = wide || outgrowsHalf(value, textScale);
+  const whole = wide || textWidth(value, VALUE, textScale) > half;
   return (
     <View ref={coached} collapsable={false} style={[styles.fact, whole ? styles.wide : null]}>
       {action === undefined || action === null ? (
@@ -120,5 +114,12 @@ export function Fact({
 }
 
 export function FactGrid({ children }: { readonly children: ReactNode }): React.JSX.Element {
-  return <View style={styles.grid}>{children}</View>;
+  const [width, setWidth] = useState<number | null>(null);
+  return (
+    <GridWidth.Provider value={width}>
+      <View style={styles.grid} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+        {children}
+      </View>
+    </GridWidth.Provider>
+  );
 }

@@ -32,6 +32,7 @@ export { FreshnessCell } from './FreshnessCell.js';
 export { Icon } from './Icon.js';
 export { IconChoice } from './IconChoice.js';
 export { List } from './List.js';
+export { NameLine } from './NameLine.js';
 export { ListRow } from './ListRow.js';
 export { LoadingState } from './LoadingState.js';
 export { FreshGlow } from './FreshGlow.js';

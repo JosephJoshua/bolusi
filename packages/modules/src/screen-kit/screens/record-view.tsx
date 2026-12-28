@@ -28,6 +28,7 @@ import {
   Timeline,
   touch,
   type,
+  NameLine,
 } from '@bolusi/ui';
 import { Fragment, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -443,7 +444,7 @@ function RowContent<Move>({
 }: Drawing<Move> & { readonly row: RecordRow<Move> }): React.JSX.Element {
   const id = `${drawing.testID}.${row.id}`;
   const action = row.action == null || row.action.quiet === true ? null : row.action;
-  const name = <Text style={styles.name}>{keepCodeWhole(row.title)}</Text>;
+  const title = keepCodeWhole(row.title);
   const detail = row.detail === null ? null : <Text style={styles.detail}>{row.detail}</Text>;
   // Only the last line of several makes room for the move at its end.
   const lines = row.detail?.split('\n') ?? [];
@@ -462,7 +463,7 @@ function RowContent<Move>({
     <>
       {end !== null && action === null && detail !== null && row.struck !== true ? (
         <>
-          {name}
+          <Text style={styles.name}>{title}</Text>
           <View style={styles.under}>
             {detail}
             <View style={styles.end}>{end}</View>
@@ -470,19 +471,17 @@ function RowContent<Move>({
         </>
       ) : (
         <>
-          <View style={styles.beside}>
-            <View style={styles.words}>{name}</View>
-            {end}
-          </View>
+          <NameLine name={title} end={end}>
+            {action === null || lines.length === 0 ? null : (
+              <Text style={styles.detail}>{lines.join('\n')}</Text>
+            )}
+          </NameLine>
           {action === null ? (
             detail
           ) : (
-            <>
-              {lines.length === 0 ? null : <Text style={styles.detail}>{lines.join('\n')}</Text>}
-              <InlineAction action={<ActionLink action={action} edge="end" {...drawing} />}>
-                {last === undefined ? null : <Text style={styles.detail}>{last}</Text>}
-              </InlineAction>
-            </>
+            <InlineAction action={<ActionLink action={action} edge="end" {...drawing} />}>
+              {last === undefined ? null : <Text style={styles.detail}>{last}</Text>}
+            </InlineAction>
           )}
         </>
       )}
@@ -506,8 +505,6 @@ const styles = StyleSheet.create({
   send: { marginTop: space.sm, alignItems: 'flex-end' },
   row: { gap: space.xs, paddingVertical: space.sm },
   pressable: { minHeight: touch.min, justifyContent: 'center' },
-  beside: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  words: { flex: 1 },
   under: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -517,7 +514,7 @@ const styles = StyleSheet.create({
   },
   // Under a detail too long to share its line, the amount keeps to its column.
   end: { marginLeft: 'auto' },
-  name: { ...type.body, color: color.text },
+  name: { ...type.bodySm, fontWeight: '600', color: color.text },
   detail: { ...type.bodySm, color: color.textMuted, ...numeric },
   standing: { ...type.bodySm, color: color.text, fontWeight: '600' },
   warning: { ...type.bodySm, color: color.warning },

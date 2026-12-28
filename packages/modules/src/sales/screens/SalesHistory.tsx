@@ -1238,6 +1238,7 @@ function ClaimStep({
             <ListRow
               key={line.itemId}
               primaryText={line.name}
+              item
               secondaryText={claimTerm(line)}
               selected={line.itemId === claim.itemId}
               onPress={line.open ? () => claim.pick(line.itemId) : undefined}
@@ -1300,6 +1301,7 @@ function SaleClaims({
             <ListRow
               key={row.id}
               primaryText={tsales('sales.claim.line', { qty: row.qty, name: row.name })}
+              item
               secondaryText={[
                 [
                   row.byName === null
@@ -1483,7 +1485,7 @@ const styles = StyleSheet.create({
   list: { flex: 1, marginHorizontal: -space.lg },
   listContent: { paddingHorizontal: space.lg, paddingBottom: space.lg },
   returnLine: { paddingVertical: space.sm, gap: space.sm },
-  returnName: { ...type.bodyBold, color: color.text },
+  returnName: { ...type.bodySm, fontWeight: '600', color: color.text },
   returnTotal: {
     marginTop: space.lg,
     borderTopWidth: StyleSheet.hairlineWidth,

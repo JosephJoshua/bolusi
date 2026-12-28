@@ -21,6 +21,7 @@ import {
   touch,
   type,
   CoachedPressable,
+  NameLine,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -324,26 +325,33 @@ const CountRow = memo(function CountRow({
         </Text>
       )}
       <View style={styles.rowText}>
-        <Text style={styles.name}>{line.name}</Text>
-        {details.length === 0 ? null : <Text style={styles.meta}>{details.join(' · ')}</Text>}
-        {line.undecided === 0 ? null : (
-          <Text style={styles.undecided} testID={`${testID}.undecided`}>
-            {undecidedText(line.undecided)}
-          </Text>
-        )}
-        {line.recount ? (
-          <View style={styles.chips}>
-            <Chip label={ti('inventory.opname.sheet.recount')} icon="retry" tone="warning" />
-            {own ? <Text style={styles.meta}>{ti('inventory.opname.sheet.own')}</Text> : null}
-          </View>
-        ) : null}
+        <NameLine
+          name={line.name}
+          // On the same line in every row, whatever the length of its name.
+          endAt="under"
+          end={
+            // Nothing until counted: a dash would read as a minus.
+            counted === null ? null : (
+              <Text style={styles.count} testID={`${testID}.count`}>
+                {String(counted)}
+              </Text>
+            )
+          }
+        >
+          {details.length === 0 ? null : <Text style={styles.meta}>{details.join(' · ')}</Text>}
+          {line.undecided === 0 ? null : (
+            <Text style={styles.undecided} testID={`${testID}.undecided`}>
+              {undecidedText(line.undecided)}
+            </Text>
+          )}
+          {line.recount ? (
+            <View style={styles.chips}>
+              <Chip label={ti('inventory.opname.sheet.recount')} icon="retry" tone="warning" />
+              {own ? <Text style={styles.meta}>{ti('inventory.opname.sheet.own')}</Text> : null}
+            </View>
+          ) : null}
+        </NameLine>
       </View>
-      {/* Nothing until counted: a dash would read as a minus. */}
-      {counted === null ? null : (
-        <Text style={styles.count} testID={`${testID}.count`}>
-          {String(counted)}
-        </Text>
-      )}
     </>
   );
   if (!editable) {
@@ -400,7 +408,6 @@ const styles = StyleSheet.create({
   },
   note: { ...type.bodySm, color: color.text, marginTop: space.sm },
   rowText: { flex: 1, gap: space.xs },
-  name: { ...type.bodyBold, color: color.text },
   meta: { ...type.bodySm, color: color.textMuted },
   undecided: { ...type.bodySm, color: color.warning },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },

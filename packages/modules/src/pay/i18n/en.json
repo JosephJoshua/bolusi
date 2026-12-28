@@ -662,7 +662,7 @@
     "start": "Start time",
     "modeStore": "Store’s time",
     "modeOwn": "Own time",
-    "modePerDay": "Different per day",
+    "modePerDay": "Per day",
     "storeStart": "The store starts at {time}.",
     "noStoreStart": "The store has no start time yet.",
     "perDayHint": "A day left empty follows the store.",

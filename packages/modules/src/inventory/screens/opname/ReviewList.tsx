@@ -19,6 +19,7 @@ import {
   Text,
   touch,
   type,
+  NameLine,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -245,15 +246,42 @@ const ReviewRow = memo(function ReviewRow({
     <>
       <TickMark tick={tick} testID={`${testID}.tick`} />
       <View style={styles.rowText}>
-        <Text style={styles.name}>
-          {line.name}
-          {/* Its Rusak pieces: a line of their own, named so it never reads as the part twice. */}
-          {line.place === 'rusak' ? (
-            <Text style={styles.place}>{` · ${ti('inventory.opname.sheet.rusak')}`}</Text>
-          ) : null}
-        </Text>
-        <Text style={styles.figures}>{figures}</Text>
-        {details.length === 0 ? null : <Text style={styles.meta}>{details.join(' · ')}</Text>}
+        <NameLine
+          name={line.name}
+          suffix={
+            /* Its Rusak pieces: a line of their own, named so it never reads as the part twice. */
+            line.place === 'rusak' ? (
+              <Text style={styles.place}>{` · ${ti('inventory.opname.sheet.rusak')}`}</Text>
+            ) : null
+          }
+          endAt="under"
+          end={
+            <View style={styles.end}>
+              {line.difference === null ? null : (
+                <>
+                  <Text
+                    style={[
+                      styles.difference,
+                      line.difference < 0
+                        ? styles.loss
+                        : line.difference === 0
+                          ? styles.even
+                          : null,
+                    ]}
+                    testID={`${testID}.difference`}
+                  >
+                    {signedDifference(line.difference)}
+                  </Text>
+                  <Text style={styles.caption}>{ti('inventory.opname.review.col.difference')}</Text>
+                </>
+              )}
+              {value === null ? null : <Text style={styles.value}>{value}</Text>}
+            </View>
+          }
+        >
+          <Text style={styles.figures}>{figures}</Text>
+          {details.length === 0 ? null : <Text style={styles.meta}>{details.join(' · ')}</Text>}
+        </NameLine>
         {line.recountPending || line.sameCounter || line.movedWhileCounted !== 0 ? (
           <View style={styles.chips}>
             {line.recountPending ? (
@@ -288,23 +316,6 @@ const ReviewRow = memo(function ReviewRow({
             })}
           </Text>
         )}
-      </View>
-      <View style={styles.end}>
-        {line.difference === null ? null : (
-          <>
-            <Text
-              style={[
-                styles.difference,
-                line.difference < 0 ? styles.loss : line.difference === 0 ? styles.even : null,
-              ]}
-              testID={`${testID}.difference`}
-            >
-              {signedDifference(line.difference)}
-            </Text>
-            <Text style={styles.caption}>{ti('inventory.opname.review.col.difference')}</Text>
-          </>
-        )}
-        {value === null ? null : <Text style={styles.value}>{value}</Text>}
       </View>
     </>
   );
@@ -352,7 +363,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
   },
   rowText: { flex: 1, gap: space.xs },
-  name: { ...type.bodyBold, color: color.text },
   meta: { ...type.bodySm, color: color.textMuted },
   figures: { ...type.bodySm, color: color.text, ...numeric },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },

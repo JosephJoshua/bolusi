@@ -348,6 +348,7 @@ function PickPartForLine({
           <ListRow
             key={item.id}
             primaryText={item.name}
+            item
             selected={line.item?.id === item.id}
             onPress={() => onPick(item)}
             testID={`${testID}.item.${item.id}`}
@@ -389,7 +390,7 @@ const styles = StyleSheet.create({
   line: { paddingVertical: space.md, gap: space.sm },
   saidRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   names: { flex: 1, gap: space.xs },
-  lineName: { ...type.body, color: color.text, fontWeight: '600' },
+  lineName: { ...type.bodySm, fontWeight: '600', color: color.text },
   details: { ...type.bodySm, color: color.textMuted },
   whyRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   why: { ...type.bodySm, color: color.warning, flexShrink: 1 },

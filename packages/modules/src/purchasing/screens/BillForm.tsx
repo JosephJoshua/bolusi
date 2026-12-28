@@ -340,17 +340,7 @@ export function BillForm({
                   style={styles.line}
                   testID={`${testID}.line.${line.itemId}`}
                 >
-                  <View style={styles.lineTop}>
-                    <Text style={styles.lineName}>{line.name}</Text>
-                    <TextButton
-                      label={tp('purchasing.form.remove')}
-                      accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
-                      tone="danger"
-                      onPress={() => onChange(removeBillLine(draft, line.itemId))}
-                      edge="end"
-                      testID={`${testID}.line.${line.itemId}.remove`}
-                    />
-                  </View>
+                  <Text style={styles.lineName}>{line.name}</Text>
                   {units.length === 0 ? null : (
                     <SegmentedControl
                       options={units}
@@ -371,6 +361,16 @@ export function BillForm({
                     decreaseLabel={tp('purchasing.form.decrease')}
                     increaseLabel={tp('purchasing.form.increase')}
                     testID={`${testID}.line.${line.itemId}.qty`}
+                    action={
+                      <TextButton
+                        label={tp('purchasing.form.remove')}
+                        accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
+                        tone="danger"
+                        onPress={() => onChange(removeBillLine(draft, line.itemId))}
+                        edge="end"
+                        testID={`${testID}.line.${line.itemId}.remove`}
+                      />
+                    }
                   />
                   {pieces === null ? null : (
                     <Text style={styles.under} testID={`${testID}.line.${line.itemId}.pieces`}>
@@ -474,7 +474,6 @@ const styles = StyleSheet.create({
   // What a field comes to, against that field and clear of the next one.
   under: { ...type.bodySm, color: color.textMuted, marginTop: -space.sm },
   odd: { marginTop: -space.md },
-  lineTop: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
-  lineName: { ...type.bodyBold, color: color.text, flex: 1 },
+  lineName: { ...type.bodySm, fontWeight: '600', color: color.text },
   total: { marginTop: space.xl },
 });

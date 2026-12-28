@@ -127,7 +127,7 @@ const styles = StyleSheet.create({
   },
   dot: { width: 14, height: 14, borderRadius: radius.full, backgroundColor: color.danger },
   words: { flex: 1, gap: space.xs },
-  title: { ...type.bodyBold, color: color.text },
+  title: { ...type.bodySm, fontWeight: '600', color: color.text },
   hint: { ...type.caption, color: color.textMuted },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   action: { flex: 1 },

@@ -42,6 +42,11 @@
  *   it to the word before (`holdLastWord`), so this is text drawn without a shared component.
  * - `text-squeezed`: a sentence broken into three lines or more by the button beside it, when it
  *   needs fewer on the row's full width. The button goes under it.
+ * - `label-broken`: a button, option or tab drawing its short label on two lines on a phone, when
+ *   the label fits on one line of the screen. It takes the room it needs, or a line of its own.
+ * - `name-squeezed`: a bold name or label on two lines on a phone because of what stands beside it
+ *   (a price, a stock, a chip), when the row's full width holds it on one. What is beside it goes
+ *   under it (`NameLine`, `AmountRow`).
  * - `edge-missed`: a text button whose unseen box, not its words, stands on the edge its column
  *   shares, so the words sit a few pixels off everything above and below them (PC: `edge`).
  * - `uneven-heights`: a field and the button beside it drawn a few pixels different in height.
@@ -73,6 +78,8 @@ export type LayoutRule =
   | 'column-misaligned'
   | 'word-alone'
   | 'text-squeezed'
+  | 'label-broken'
+  | 'name-squeezed'
   | 'edge-missed'
   | 'uneven-heights'
   | 'placeholder-cut'
@@ -186,7 +193,8 @@ export function auditLayout(
     const needs =
       lines.reduce((sum, box) => sum + box.width, 0) + 12 + amount.getBoundingClientRect().width;
     const room = row.getBoundingClientRect().width;
-    if (needs <= room - 4)
+    // The row judges the fit from its letters' widths, a little over what is drawn (`textWidth`).
+    if (needs <= room * 0.97)
       report(
         'amount-dropped',
         name(row),
@@ -492,8 +500,15 @@ export function auditLayout(
 
   // Cells laid side by side: their n-th lines of the same size should start at the same height.
   // A button's label is not one of the cell's lines: an action at the end of a label is not a value.
+  // Texts on one line of a cell ("Stok" and its number) are one line of it.
   const leafTexts = (cell: Element): Element[] =>
-    texts.filter((t) => cell.contains(t) && t.closest('button, [role=button], a[href]') === null);
+    texts
+      .filter((t) => cell.contains(t) && t.closest('button, [role=button], a[href]') === null)
+      .filter((t, k, all) => {
+        const before = all[k - 1]?.getBoundingClientRect();
+        const box = t.getBoundingClientRect();
+        return before === undefined || box.top >= before.bottom - 1 || box.left < before.right - 1;
+      });
   const rows = new Set<Element>();
   for (const el of texts) {
     for (let node = el.parentElement; node !== null; node = node.parentElement) {
@@ -813,6 +828,47 @@ export function auditLayout(
       (said.length > 3 || ending[1]!.length <= 4)
     ) {
       report('word-alone', name(el), `${String(lines.length)} lines, the last one word`);
+    }
+    // On a phone at the normal font size, what fits on one line stands on one.
+    if (options.fontScale === 1 && viewWidth < 600) {
+      const whole = lines.reduce((sum, line) => sum + line.width, 4 * (lines.length - 1));
+      const typed = el.closest('[data-ellipsis]') !== null || (el.textContent ?? '').includes('\n');
+      const control = el.closest('button, [role=button], [role=radio], [role=tab]');
+      const alone = control !== null && texts.filter((t) => control.contains(t)).length === 1;
+      if (alone && !typed && said.length <= 4 && whole <= viewWidth - 80) {
+        report('label-broken', name(el), `${String(lines.length)} lines`);
+      } else if (
+        !typed &&
+        // A name or a label; a sentence may take two lines beside its button.
+        !/[.?!]$/.test(textOf(el).trim()) &&
+        Number(getComputedStyle(el).fontWeight) >= 600 &&
+        el.closest('[role=heading], h1') === null
+      ) {
+        let cell: Element = el;
+        while (
+          cell.parentElement !== null &&
+          getComputedStyle(cell.parentElement).flexDirection !== 'row'
+        )
+          cell = cell.parentElement;
+        const line = cell.parentElement;
+        const at = cell.getBoundingClientRect();
+        // Only words give way: a picture, a tick box, a switch or the row's own number keeps its
+        // place beside the name.
+        const beside = [...(line?.children ?? [])].filter((node) => {
+          const box = node.getBoundingClientRect();
+          return (
+            node !== cell &&
+            box.top < at.bottom &&
+            box.bottom > at.top &&
+            !(box.left < at.left && /^\d{1,3}$/.test(textOf(node).trim())) &&
+            texts.some((t) => node.contains(t) && !iconOnly(textOf(t)))
+          );
+        });
+        const freed = beside.reduce((sum, node) => sum + node.getBoundingClientRect().width, 0);
+        if (freed > 0 && whole <= at.width + freed) {
+          report('name-squeezed', name(el), `${String(lines.length)} lines beside other text`);
+        }
+      }
     }
     // Large text needs one line more before the button is in its way.
     const tooMany = options.fontScale > 1 ? 4 : 3;

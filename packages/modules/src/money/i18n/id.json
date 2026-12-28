@@ -972,7 +972,7 @@
       "taxPaid": "Bayar PPh final"
     },
     "title": "Peralatan dan pinjaman",
-    "summary": "Nilai peralatan, sisa pinjaman, saldo awal rekening",
+    "summary": "Nilai alat, sisa pinjaman, saldo awal bank",
     "equipment": "Peralatan",
     "loans": "Pinjaman",
     "banks": "Rekening bank",

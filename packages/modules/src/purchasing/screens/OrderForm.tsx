@@ -216,17 +216,7 @@ export function OrderForm({
             {draft.lines.map((line) => (
               <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
                 <View style={styles.lineHead}>
-                  <View style={styles.lineTop}>
-                    <Text style={styles.lineName}>{line.name}</Text>
-                    <TextButton
-                      label={tp('purchasing.form.remove')}
-                      accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
-                      tone="danger"
-                      onPress={() => onChange(removeLine(draft, line.itemId))}
-                      edge="end"
-                      testID={`${testID}.line.${line.itemId}.remove`}
-                    />
-                  </View>
+                  <Text style={styles.lineName}>{line.name}</Text>
                   <FaultyNote
                     note={oftenFaulty.item(line.itemId)}
                     testID={`${testID}.line.${line.itemId}.faulty`}
@@ -250,6 +240,16 @@ export function OrderForm({
                   decreaseLabel={tp('purchasing.form.decrease')}
                   increaseLabel={tp('purchasing.form.increase')}
                   testID={`${testID}.line.${line.itemId}.qty`}
+                  action={
+                    <TextButton
+                      label={tp('purchasing.form.remove')}
+                      accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
+                      tone="danger"
+                      onPress={() => onChange(removeLine(draft, line.itemId))}
+                      edge="end"
+                      testID={`${testID}.line.${line.itemId}.remove`}
+                    />
+                  }
                 />
                 {linePiecesText(line) === null ? null : (
                   <Text style={styles.caption} testID={`${testID}.line.${line.itemId}.pieces`}>
@@ -294,7 +294,6 @@ const styles = StyleSheet.create({
   },
   // What is said of the part stays with its name, not with its count.
   lineHead: { gap: space.xs },
-  lineTop: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
-  lineName: { ...type.bodyBold, color: color.text, flex: 1 },
+  lineName: { ...type.bodySm, fontWeight: '600', color: color.text },
   caption: { ...type.caption, color: color.textMuted },
 });

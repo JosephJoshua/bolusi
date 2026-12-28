@@ -1,0 +1,12 @@
+name: phone-font
+description: Inter for the browser's system font, close in width to what phones draw. Without it the runner falls back to DejaVu Sans, a sixth wider, and the layout check judges breaks no phone has.
+runs:
+  using: composite
+  steps:
+    - run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends fonts-inter
+        sudo cp "$GITHUB_ACTION_PATH/56-prefer-inter.conf" /etc/fonts/conf.d/
+        fc-cache -f
+        fc-match system-ui | grep -q Inter
+      shell: bash

@@ -4,7 +4,17 @@
  * changes the business's list; a store owner sets what this store charges apart from it.
  */
 import { formatMoney } from '@bolusi/i18n';
-import { border, color, numeric, space, Text, TextButton, TextInput, type } from '@bolusi/ui';
+import {
+  border,
+  color,
+  numeric,
+  space,
+  Text,
+  TextButton,
+  TextInput,
+  type,
+  NameLine,
+} from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -126,21 +136,23 @@ function PriceRow({
       style={first ? styles.row : [styles.row, styles.divided]}
       testID={`${testID}.${line.categoryId}`}
     >
-      <View style={styles.rowText}>
-        <Text style={styles.name}>{line.name}</Text>
-        {note === null ? null : <Text style={styles.note}>{note}</Text>}
-        {warning === null ? null : (
-          <Text style={styles.warning} testID={`${testID}.${line.categoryId}.belowCost`}>
-            {warning}
+      <NameLine
+        name={line.name}
+        end={
+          <Text
+            style={line.price === null ? styles.notSet : styles.price}
+            testID={`${testID}.${line.categoryId}.price`}
+          >
+            {line.price === null ? tsales('sales.prices.notSet') : formatMoney(line.price)}
           </Text>
-        )}
-      </View>
-      <Text
-        style={line.price === null ? styles.notSet : styles.price}
-        testID={`${testID}.${line.categoryId}.price`}
-      >
-        {line.price === null ? tsales('sales.prices.notSet') : formatMoney(line.price)}
-      </Text>
+        }
+      />
+      {note === null ? null : <Text style={styles.note}>{note}</Text>}
+      {warning === null ? null : (
+        <Text style={styles.warning} testID={`${testID}.${line.categoryId}.belowCost`}>
+          {warning}
+        </Text>
+      )}
     </View>
   );
 }
@@ -318,19 +330,12 @@ function PriceForm({
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xl, marginTop: space.sm },
   actionsStacked: { alignItems: 'flex-start', marginTop: space.sm },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: space.md,
-    paddingVertical: space.sm,
-  },
+  row: { gap: space.xs, paddingVertical: space.sm },
   divided: { borderTopWidth: border.hairline, borderTopColor: color.border },
-  rowText: { flex: 1, gap: space.xs },
-  name: { ...type.body, fontWeight: '600', color: color.text },
   note: { ...type.caption, color: color.textMuted },
   warning: { ...type.caption, color: color.warning },
-  price: { ...type.body, fontWeight: '600', color: color.text, ...numeric, flexShrink: 0 },
-  notSet: { ...type.body, color: color.textMuted, flexShrink: 0 },
+  price: { ...type.bodySm, fontWeight: '600', color: color.text, ...numeric },
+  notSet: { ...type.bodySm, color: color.textMuted },
   item: { ...type.heading, color: color.text, marginBottom: space.lg },
   itemOfProduct: { ...type.heading, color: color.text },
   productNote: {

@@ -1,8 +1,10 @@
 // The kit pieces that keep a phone screen dense: an action never takes a row of its own.
-import { afterEach, describe, expect, test } from 'vitest';
-import { View } from 'react-native';
+import type { TestInstance } from 'test-renderer';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { StyleSheet, View } from 'react-native';
 
 import { BottomActions } from '../src/components/BottomActions.js';
+import { Button } from '../src/components/Button.js';
 import { ButtonRow } from '../src/components/ButtonRow.js';
 import { Fact } from '../src/components/Fact.js';
 import { InlineAction } from '../src/components/InlineAction.js';
@@ -90,6 +92,26 @@ describe('ButtonRow', () => {
     const cells = r.get('actions').children;
     expect(cells).toHaveLength(2);
     expect(r.styleOf('actions')['flexDirection']).toBe('row');
+  });
+
+  test('a longer label takes its room from its neighbours; labels that cannot share stack', () => {
+    const row = (first: string, second: string) =>
+      render(
+        <ButtonRow testID="actions">
+          <Button label={first} size="compact" onPress={vi.fn()} testID="a" />
+          <Button label={second} size="compact" onPress={vi.fn()} testID="b" />
+        </ButtonRow>,
+      );
+    const shared = row('Beri diskon', 'Simpan penawaran');
+    expect(shared.styleOf('actions')['flexDirection']).toBe('row');
+    const [short, long] = (shared.get('actions').children as TestInstance[]).map(
+      (cell) => StyleSheet.flatten(cell.props['style']).minWidth as number,
+    );
+    // More than half of the 360 dp phone's row, which equal cells would give it.
+    expect(long).toBeGreaterThan(160);
+    expect(short! + long!).toBeLessThanOrEqual(320);
+    const apart = row('Kembalikan ke supplier', 'Pindahkan ke barang rusak');
+    expect(apart.styleOf('actions')['flexDirection']).toBeUndefined();
   });
 
   test('stacks its actions at the font size amounts stack at, so no label breaks word by word', () => {

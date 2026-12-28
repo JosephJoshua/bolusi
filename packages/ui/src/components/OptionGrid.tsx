@@ -4,6 +4,7 @@
  * long ones ("Bagian yang diperbaiki berfungsi") fall to two columns or a stack. The first row always
  * spans the full width, so the grid never leaves half the screen empty beside a few pills; a shorter
  * last row (3 + 2) keeps the columns, and a lone cell under a full row stacks the set instead.
+ * Answers that fit one row only at their own widths share it so (`ownShares`).
  *
  * A picked answer (radio) is tinted and drawn with a heavier outline, a change of shape as well as
  * colour, so it reads without colour; a picked checkbox fills its tick box. Picking never changes
@@ -26,6 +27,7 @@ import { CoachedPressable } from '../coach.js';
 import { gridColumns } from '../grid.js';
 import { Text } from '../text.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
+import { useViewport } from '../viewport.js';
 import { CountBadge } from './CountBadge.js';
 import { Icon } from './Icon.js';
 
@@ -122,6 +124,24 @@ export function pickColumns(
   return labels.every((label) => linesIn(label, inside) <= 2) ? wrapped : 1;
 }
 
+/**
+ * Each answer's width when they share one row as wide as each needs, the spare width spread evenly:
+ * for a set equal cells would stack or break. Null when equal cells hold every label, or when even
+ * so the labels do not fit beside each other.
+ */
+export function ownShares(
+  width: number,
+  widestLabel: number,
+  labels: readonly number[],
+): readonly number[] | null {
+  if (gridColumns(width, widestLabel + CELL_EXTRA.radio, labels.length, GAP) > 1) return null;
+  const spare =
+    width - labels.reduce((sum, label) => sum + label + TIGHT_EXTRA, (labels.length - 1) * GAP);
+  if (labels.length < 2 || spare < 0) return null;
+  // Whole pixels, as for equal cells.
+  return labels.map((label) => label + TIGHT_EXTRA + Math.floor(spare / labels.length));
+}
+
 const styles = StyleSheet.create({
   // Always the full content width, whatever its parent aligns: the columns are shares of it.
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, alignSelf: 'stretch' },
@@ -196,6 +216,7 @@ export function OptionGrid<V extends string>({
   }>({ fontScale: 0, widths: {} });
   // A font size change remeasures every label (the text nodes remount at the new size).
   const { fontScale } = useWindowDimensions();
+  const { textScale } = useViewport();
   const measured = measuredAt.fontScale === fontScale ? measuredAt.widths : {};
   const labels = options.map((option) => option.label);
   const ready = width > 0 && labels.every((label) => measured[label] !== undefined);
@@ -208,11 +229,11 @@ export function OptionGrid<V extends string>({
       ({ label, count }) => (measured[label] ?? 0) + (count === undefined ? 0 : COUNT_EXTRA),
     ),
   );
-  // For answers, each word's width, scaled from its label by its share of the characters (a little
+  // For answers at a large font, each word's width, scaled from its label by its share of the characters (a little
   // over, as words differ in width): a set that would stack can keep sharing a row with its labels
   // on two lines ("Tanggal / lain") when they break into two.
   const labelWords: readonly LabelWords[] | null =
-    role === 'radio'
+    role === 'radio' && textScale > 1
       ? labels.map((label) => {
           const perChar = (measured[label] ?? 0) / Math.max(1, label.length);
           return {
@@ -221,19 +242,35 @@ export function OptionGrid<V extends string>({
           };
         })
       : null;
+  // A label that takes more than an equal share ("Tanggal lain" beside "Hari ini" and "Kemarin") gets
+  // it from the shorter ones, so the row stays one line high and no label breaks.
+  const shares =
+    ready && role === 'radio'
+      ? ownShares(
+          width,
+          widestLabel,
+          options.map(
+            ({ label, count }) => (measured[label] ?? 0) + (count === undefined ? 0 : COUNT_EXTRA),
+          ),
+        )
+      : null;
   const roomy = ready
     ? pickColumns(width, widestLabel, labelWords, CELL_EXTRA[role], options.length)
     : 0;
   // A radio set that would stack tries once more with the least side room before giving each its row.
   const tight =
+    shares === null &&
     roomy === 1 &&
     role === 'radio' &&
     options.length > 1 &&
     pickColumns(width, widestLabel, labelWords, TIGHT_EXTRA, options.length) > 1;
-  const columns = tight
-    ? pickColumns(width, widestLabel, labelWords, TIGHT_EXTRA, options.length)
-    : roomy;
-  const pad = tight ? TIGHT_PAD : PAD;
+  const columns =
+    shares !== null
+      ? options.length
+      : tight
+        ? pickColumns(width, widestLabel, labelWords, TIGHT_EXTRA, options.length)
+        : roomy;
+  const pad = tight || shares !== null ? TIGHT_PAD : PAD;
   // Whole pixels: a fractional basis can push the last cell of a full row onto the next line.
   const basis = columns > 0 ? Math.floor((width - (columns - 1) * GAP) / columns) : undefined;
   const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
@@ -250,7 +287,7 @@ export function OptionGrid<V extends string>({
       testID={testID}
       onLayout={onLayout}
     >
-      {options.map((option) => {
+      {options.map((option, index) => {
         const selected = isSelected(option.value);
         return (
           <CoachedPressable
@@ -271,14 +308,16 @@ export function OptionGrid<V extends string>({
               compact ? styles.compactCell : null,
               role === 'checkbox' ? styles.checkCell : null,
               role === 'radio' && selected ? styles.pickedRadio : null,
-              tight
+              pad !== PAD
                 ? {
                     paddingHorizontal: radioPad(selected ? border.focus : border.hairline, pad),
                   }
                 : null,
               // A width, not a flex basis: on Android a basis set after the first layout never
               // reached the native cells, which stayed at their natural width.
-              basis === undefined ? styles.natural : { width: basis, flexGrow: 0, flexShrink: 0 },
+              basis === undefined
+                ? styles.natural
+                : { width: shares?.[index] ?? basis, flexGrow: 0, flexShrink: 0 },
               {
                 backgroundColor: selected ? color.infoBg : color.surface,
                 borderColor: selected ? color.primary : color.border,

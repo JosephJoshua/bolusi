@@ -1412,6 +1412,21 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
     },
   ],
 
+  NameLine: [
+    {
+      id: 'beside',
+      render: (l) => <componentInventory.NameLine name={l.title} end={<Text>{l.hint}</Text>} />,
+    },
+    {
+      id: 'under',
+      render: (l) => (
+        <componentInventory.NameLine name={l.title} end={<Text>{l.hint}</Text>} endAt="under">
+          <Text>{l.details}</Text>
+        </componentInventory.NameLine>
+      ),
+    },
+  ],
+
   BottomActions: [
     {
       id: 'default',

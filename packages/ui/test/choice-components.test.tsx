@@ -84,12 +84,12 @@ describe('SegmentedControl', () => {
       )[0];
       fire(measured!, 'onLayout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } } });
     }
-    // The long label fits neither three nor two across on one line, but its words fit three across
-    // in two lines: three equal fixed cells rather than a stack.
+    // The long label fits no equal cell on one line, but the three labels fit beside each other: each
+    // takes what it needs and an even share of the rest, and none breaks.
     const basis = (value: string): unknown =>
       StyleSheet.flatten(r.get(`seg.${value}`).props['style']).width;
-    expect(basis('cash')).toBe(104);
-    expect(basis('owner')).toBe(104);
+    expect(basis('cash')).toBe(77);
+    expect(basis('owner')).toBe(147);
     expect(StyleSheet.flatten(r.get('seg.owner').props['style'])).toMatchObject({ flexGrow: 0 });
     // The picked answer has a heavier outline (shape, not only colour), from the same outer size.
     const look = (value: string) => StyleSheet.flatten(r.get(`seg.${value}`).props['style']);
