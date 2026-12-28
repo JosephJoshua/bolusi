@@ -101,22 +101,20 @@ test('the second tap of a double tap on a sheet lands on nothing', async ({ page
   await sheetUp(page, 'attention.handoverPhotos.open');
   const close = seen(page, 'attention.handoverPhotos.check');
   const box = (await close.boundingBox())!;
-  const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
-  // Watched from before the tap and by the page itself: the guard stands for a moment only, which
-  // looking for it now and then misses on a busy machine.
-  const guard = page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        new MutationObserver((_, observer) => {
-          if (document.querySelector('[data-testid="tap-guard"]') === null) return;
-          observer.disconnect();
-          resolve();
-        }).observe(document.body, { childList: true, subtree: true });
-      }),
-  );
-  await page.mouse.click(...at);
-  await guard;
-  await page.mouse.click(...at);
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  // The guard stands for a moment only, too short for a second tap sent from here on a busy machine.
+  // So the page itself, watching since before the first tap, notes what a second one would land on.
+  await page.evaluate(({ x, y }) => {
+    new MutationObserver((_, observer) => {
+      const guard = document.querySelector('[data-testid="tap-guard"]');
+      if (guard === null) return;
+      observer.disconnect();
+      document.body.dataset['secondTap'] =
+        document.elementFromPoint(x, y) === guard ? 'nothing' : 'something';
+    }).observe(document.body, { childList: true, subtree: true });
+  }, at);
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator('body')).toHaveAttribute('data-second-tap', 'nothing');
   await expect(page.getByTestId('attention.handoverPhotos.open')).toHaveCount(0);
   await expect(page.getByTestId('attention')).toBeVisible();
   await expect(page.getByTestId('tap-guard')).toHaveCount(0);
