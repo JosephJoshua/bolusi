@@ -755,7 +755,6 @@ function CartStepper({
   );
 }
 
-/** What is in the cart, over the list: an item no longer searched for is still lowered here. */
 /** What the cart's amount is for: its goods, or what an exchange still owes one way or the other. */
 function cartSaid({ exchange, pieces }: Sale): string {
   return exchange === null || exchange.blocked
@@ -773,6 +772,7 @@ function cartDue({ exchange, total, rounding }: Sale): string {
   return exchange.due === null ? '…' : formatMoney(exchange.due);
 }
 
+/** What is in the cart, over the list: an item no longer searched for is still lowered here. */
 function CartSheet({
   sale,
   onClose,
@@ -792,7 +792,9 @@ function CartSheet({
       footer={
         <View style={styles.sheetPay}>
           <View style={styles.cartLineBelow}>
-            <Text style={styles.totalLabel}>{cartSaid(sale)}</Text>
+            <Text style={styles.totalLabel}>
+              {sale.exchange === null ? tsales('sales.checkout.total') : cartSaid(sale)}
+            </Text>
             <Text style={styles.totalAmount} testID={`${testID}.total`}>
               {cartDue(sale)}
             </Text>
@@ -1103,25 +1105,33 @@ function HeldStep({
             const number = one.cart.checkout?.saleNumber ?? '';
             // Its number leads beside the amount, as a sale's does; the goods and when go under it.
             return (
-              <AmountRow
-                key={one.cart.key}
-                label={number === '' ? lines.title : keepCodeWhole(number)}
-                value={one.paid}
-                detail={[
-                  ...(one.noGoods || number === '' ? [] : [lines.title]),
-                  ...(one.noGoods ? [] : [lines.detail]),
-                  joinFactsWhole([
-                    lines.when,
-                    one.openedByName === null
-                      ? ''
-                      : tsales('sales.paid.by', { name: one.openedByName }),
-                  ]),
-                ].join('\n')}
-                detailWide
-                flag={one.noGoods ? { text: lines.detail, tone: 'warning' } : null}
-                onPress={() => carryOn(one.cart.key)}
-                testID={`${testID}.${one.cart.key}`}
-              />
+              <View key={one.cart.key} style={styles.paidCart}>
+                <AmountRow
+                  label={number === '' ? lines.title : keepCodeWhole(number)}
+                  value={one.paid}
+                  detail={[
+                    ...(one.noGoods || number === '' ? [] : [lines.title]),
+                    ...(one.noGoods ? [] : [lines.detail]),
+                    joinFactsWhole([
+                      lines.when,
+                      one.openedByName === null
+                        ? ''
+                        : tsales('sales.paid.by', { name: one.openedByName }),
+                    ]),
+                  ].join('\n')}
+                  detailWide
+                  flag={one.noGoods ? { text: lines.detail, tone: 'warning' } : null}
+                  onPress={() => carryOn(one.cart.key)}
+                  testID={`${testID}.${one.cart.key}`}
+                />
+                <Button
+                  label={tsales('sales.paid.save')}
+                  onPress={() => carryOn(one.cart.key)}
+                  variant="secondary"
+                  size="compact"
+                  testID={`${testID}.${one.cart.key}.save`}
+                />
+              </View>
             );
           })}
         </Rows>
@@ -1164,12 +1174,7 @@ function HeldStep({
         held
       ) : (
         <>
-          <Section
-            title={tsales('sales.paid.title')}
-            note={tsales('sales.paid.pick')}
-            first
-            testID={`${testID}.paid`}
-          >
+          <Section title={tsales('sales.paid.title')} first testID={`${testID}.paid`}>
             {paid}
           </Section>
           {held === null ? null : <Section title={tsales('sales.held.title')}>{held}</Section>}
@@ -2023,6 +2028,7 @@ const styles = StyleSheet.create({
   cartPieces: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
   cartPiecesOpen: { color: color.primary, fontWeight: '600' },
   cartTotal: { ...type.heading, color: color.text, ...numeric },
+  paidCart: { alignItems: 'stretch', paddingBottom: space.md },
   sheetPay: { gap: space.md },
   cartLine: { gap: space.xs, paddingVertical: space.md },
   cartLineBelow: {

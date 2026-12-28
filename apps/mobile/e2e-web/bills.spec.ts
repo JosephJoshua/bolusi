@@ -87,6 +87,13 @@ test('an owner records a bill on its own, with terms and ongkir', async ({ page 
   await tap(page, 'purchasing.billForm.addPart');
   await page.locator('[data-testid^="purchasing.pick.choice."]').first().click();
   await expect(page.getByText('Isi harga setiap barang.')).toBeVisible();
+  // From the top of the form, the line leads down to the price it is about.
+  const price = page.locator('[data-testid$=".price.field"]').first();
+  await page.getByTestId('purchasing.billForm.supplier').first().scrollIntoViewIfNeeded();
+  await expect(price).not.toBeInViewport();
+  await tap(page, 'purchasing.billForm.showMissing');
+  await expect(price).toBeInViewport({ ratio: 1 });
+  await shoot(page, '03g-price-asked');
   await page.locator('[data-testid$=".price.field"]').first().fill('85000');
   await page.getByTestId('purchasing.billForm.supplierRef.field').first().fill('AB-77');
   await tap(page, 'purchasing.billForm.term.14');

@@ -18,6 +18,7 @@ import {
 import { joinFactsWhole } from '@bolusi/i18n';
 import { StyleSheet, View } from 'react-native';
 
+import { AskedPart } from '../../../screen-kit/screens/asked-part.js';
 import { QuantityStepper } from '../../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti, type InventoryKey } from '../../i18n.js';
@@ -69,41 +70,43 @@ export function ReceiveTransferStep({
       <Text style={styles.from}>
         {joinFactsWhole([storeName(stores, otherStoreId(transfer)), transfer.transferNumber])}
       </Text>
-      <Rows>
-        {receivableLines(transfer).map((line) => {
-          const toCome = stillToCome(line);
-          const count = counts[line.itemId] ?? 0;
-          return (
-            <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-              <Text style={styles.name}>{line.name}</Text>
-              <QuantityStepper
-                label={ti('inventory.transfer.receive.arrived')}
-                value={count}
-                onChange={(qty) => setCount(line.itemId, qty)}
-                min={0}
-                max={toCome}
-                decreaseLabel={ti('inventory.stepper.decrease')}
-                increaseLabel={ti('inventory.stepper.increase')}
-                caption={receiveCaption(line, count)}
-                testID={`${testID}.line.${line.itemId}.qty`}
-              />
-              {broken === null || !broken.shown || count === 0 ? null : (
+      <AskedPart asked={!primary.ready}>
+        <Rows>
+          {receivableLines(transfer).map((line) => {
+            const toCome = stillToCome(line);
+            const count = counts[line.itemId] ?? 0;
+            return (
+              <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
+                <Text style={styles.name}>{line.name}</Text>
                 <QuantityStepper
-                  label={ti('inventory.transfer.broken.qty')}
-                  value={broken.of(line.itemId)}
-                  onChange={(qty) => broken.set(line.itemId, qty)}
+                  label={ti('inventory.transfer.receive.arrived')}
+                  value={count}
+                  onChange={(qty) => setCount(line.itemId, qty)}
                   min={0}
-                  max={count}
+                  max={toCome}
                   decreaseLabel={ti('inventory.stepper.decrease')}
                   increaseLabel={ti('inventory.stepper.increase')}
-                  caption={brokenCaption(count, broken.of(line.itemId))}
-                  testID={`${testID}.line.${line.itemId}.broken`}
+                  caption={receiveCaption(line, count)}
+                  testID={`${testID}.line.${line.itemId}.qty`}
                 />
-              )}
-            </View>
-          );
-        })}
-      </Rows>
+                {broken === null || !broken.shown || count === 0 ? null : (
+                  <QuantityStepper
+                    label={ti('inventory.transfer.broken.qty')}
+                    value={broken.of(line.itemId)}
+                    onChange={(qty) => broken.set(line.itemId, qty)}
+                    min={0}
+                    max={count}
+                    decreaseLabel={ti('inventory.stepper.decrease')}
+                    increaseLabel={ti('inventory.stepper.increase')}
+                    caption={brokenCaption(count, broken.of(line.itemId))}
+                    testID={`${testID}.line.${line.itemId}.broken`}
+                  />
+                )}
+              </View>
+            );
+          })}
+        </Rows>
+      </AskedPart>
       {broken === null ? null : (
         <View style={styles.broken}>
           <TextButton

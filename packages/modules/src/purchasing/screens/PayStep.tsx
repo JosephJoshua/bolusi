@@ -21,6 +21,7 @@ import {
 import { StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard } from '../../screen-kit/index.js';
+import { AskedPart } from '../../screen-kit/screens/asked-part.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { acceptsRupiahText, groupedRupiah, rupiahFieldText } from '../../shared/rupiah.js';
@@ -203,18 +204,20 @@ function PaymentFormStep({
       </Text>
 
       <View style={styles.field}>
-        <TextInput
-          label={tp('purchasing.pay.amount')}
-          value={rupiahFieldText(draft.amount, MAX_PAYMENT)}
-          onChangeText={(text) => {
-            if (acceptsRupiahText(text, MAX_PAYMENT)) {
-              setDraft({ ...draft, amount: groupedRupiah(text) });
-            }
-          }}
-          keyboardType="number-pad"
-          selectTextOnFocus
-          testID={`${testID}.amount`}
-        />
+        <AskedPart asked={form.amount === null}>
+          <TextInput
+            label={tp('purchasing.pay.amount')}
+            value={rupiahFieldText(draft.amount, MAX_PAYMENT)}
+            onChangeText={(text) => {
+              if (acceptsRupiahText(text, MAX_PAYMENT)) {
+                setDraft({ ...draft, amount: groupedRupiah(text) });
+              }
+            }}
+            keyboardType="number-pad"
+            selectTextOnFocus
+            testID={`${testID}.amount`}
+          />
+        </AskedPart>
         {form.above ? (
           <Text style={styles.warning} testID={`${testID}.above`}>
             {aboveText}
@@ -222,25 +225,27 @@ function PaymentFormStep({
         ) : null}
       </View>
 
-      <Text style={styles.label}>{tp('purchasing.pay.source')}</Text>
-      <QueryView
-        query={form.sources}
-        onBack={onCancel}
-        onRetry={form.retrySources}
-        testID={`${testID}.sources`}
-      >
-        {(sources) => (
-          <SegmentedControl
-            options={sources.map((source) => ({
-              value: source.source,
-              label: sourceLabel(source, severalDrawers(sources)),
-            }))}
-            value={draft.source}
-            onChange={(source) => setDraft({ ...draft, source })}
-            testID={`${testID}.source`}
-          />
-        )}
-      </QueryView>
+      <AskedPart asked={form.amount !== null && form.short !== null}>
+        <Text style={styles.label}>{tp('purchasing.pay.source')}</Text>
+        <QueryView
+          query={form.sources}
+          onBack={onCancel}
+          onRetry={form.retrySources}
+          testID={`${testID}.sources`}
+        >
+          {(sources) => (
+            <SegmentedControl
+              options={sources.map((source) => ({
+                value: source.source,
+                label: sourceLabel(source, severalDrawers(sources)),
+              }))}
+              value={draft.source}
+              onChange={(source) => setDraft({ ...draft, source })}
+              testID={`${testID}.source`}
+            />
+          )}
+        </QueryView>
+      </AskedPart>
       {form.short === null ? null : (
         <View style={styles.short}>
           <Banner variant="warning" message={form.short} testID={`${testID}.short`} />

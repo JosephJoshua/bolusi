@@ -47,6 +47,25 @@ export const WORK_STAGE_COPY: Readonly<
   },
 };
 
+const UNREPAIRABLE_ASKS = {
+  reason: 'repair.unrepairable.needsReason',
+  note: 'repair.unrepairable.needsNote',
+  photo: 'repair.hint.photo',
+} as const satisfies Record<string, RepairKey>;
+
+const RELEASE_ASKS = {
+  reason: 'repair.hint.reason',
+  photo: 'repair.release.photoNeeded',
+  signature: 'repair.hint.handoverSignature',
+} as const satisfies Record<string, RepairKey>;
+
+const SEND_OUT_ASKS = {
+  store: 'repair.storeJob.needsStore',
+  name: 'repair.outside.needsName',
+  phone: 'repair.problem.customerPhone',
+  photo: 'repair.release.photoNeeded',
+} as const satisfies Record<string, RepairKey>;
+
 /** A claim's finish first asks why the phone came back, so it is not only the photos. */
 const CLAIM_AFTER_COPY = {
   ...WORK_STAGE_COPY.after,
@@ -152,14 +171,15 @@ export function useMarkUnrepairable(ticket: UnrepairableTicket, onDone: () => vo
   const fees = useCancelFees(0);
   const partsOut = usePartsOut(ticket.id);
   const noteNeeded = reason === 'other';
-  const missing =
+  const asks =
     reason === null
-      ? tn('repair.unrepairable.needsReason')
+      ? 'reason'
       : noteNeeded && note.trim() === ''
-        ? tn('repair.unrepairable.needsNote')
+        ? 'note'
         : photos.length === 0
-          ? tn('repair.hint.photo')
+          ? 'photo'
           : null;
+  const missing = asks === null ? null : tn(UNREPAIRABLE_ASKS[asks]);
   const fee = fees.status === 'ready' ? unrepairableFee(ticket, fees.data) : null;
   const submit = (): void => {
     if (missing !== null || reason === null) return;
@@ -194,6 +214,8 @@ export function useMarkUnrepairable(ticket: UnrepairableTicket, onDone: () => vo
           ? tn('repair.cancel.consequenceFree')
           : tn('repair.unrepairable.charges', { amount: formatMoney(fee) }),
     partsOut,
+    /** The part `missing` is about. */
+    asks,
     missing,
     dirty: reason !== null || photos.length > 0 || note.trim() !== '',
     submit,
@@ -296,14 +318,15 @@ export function useReleaseDevice(ticketId: string, givenUp: boolean, onDone: () 
   const [photo, setPhoto] = useState<MediaRef | null>(null);
   const [signature, setSignature] = useState<MediaRef | null>(null);
   const why = givenUp ? tn('repair.release.givenReason') : reason;
-  const missing =
+  const asks =
     why.trim() === ''
-      ? tn('repair.hint.reason')
+      ? 'reason'
       : photo === null
-        ? tn('repair.release.photoNeeded')
+        ? 'photo'
         : givenUp && signature === null
-          ? tn('repair.hint.handoverSignature')
+          ? 'signature'
           : null;
+  const missing = asks === null ? null : tn(RELEASE_ASKS[asks]);
   const complete = missing === null;
   const submit = (): void => {
     if (!complete || photo === null) return;
@@ -321,6 +344,8 @@ export function useReleaseDevice(ticketId: string, givenUp: boolean, onDone: () 
     setPhoto,
     signature,
     setSignature,
+    /** The part `missing` is about. */
+    asks,
     missing,
     complete,
     dirty: reason.trim() !== '' || photo !== null || signature !== null,
@@ -350,13 +375,16 @@ export function useSendDeviceOut(ticketId: string, onDone: () => void) {
   const number = phone.trim();
   const badPhone = number !== '' && phoneInvalid(number);
   const shop = shops.find((one) => one.id === store);
-  const missing = (ownStore ? shop === undefined : to.trim() === '')
-    ? tn(ownStore ? 'repair.storeJob.needsStore' : 'repair.outside.needsName')
+  const asks = (ownStore ? shop === undefined : to.trim() === '')
+    ? ownStore
+      ? 'store'
+      : 'name'
     : !ownStore && badPhone
-      ? tn('repair.problem.customerPhone')
+      ? 'phone'
       : photo === null
-        ? tn('repair.release.photoNeeded')
+        ? 'photo'
         : null;
+  const missing = asks === null ? null : tn(SEND_OUT_ASKS[asks]);
   const submit = (): void => {
     if (missing !== null || photo === null) return;
     void runner
@@ -411,6 +439,8 @@ export function useSendDeviceOut(ticketId: string, onDone: () => void) {
       setTo(who?.name ?? '');
       setPhone(formatPhone(who?.phone ?? ''));
     },
+    /** The part `missing` is about. */
+    asks,
     missing,
     dirty:
       to.trim() !== '' || store !== null || number !== '' || note.trim() !== '' || photo !== null,

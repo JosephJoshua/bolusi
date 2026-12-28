@@ -67,11 +67,17 @@ test('an owner orders a part from a supplier and places it', async ({ page }) =>
   await tap(page, 'purchasing.orders.new');
   // Nothing to save until there is a supplier and a part.
   await expect(page.getByText('Pilih supplier dan barang dulu.')).toBeVisible();
+  // The line leads to the part it is about: the supplier first, then the parts.
+  await tap(page, 'purchasing.form.showMissing');
+  await shoot(page, '01a-supplier-asked');
   await tap(page, 'purchasing.form.supplier.open');
   await tap(page, 'purchasing.supplierPick.sup-2');
+  await tap(page, 'purchasing.form.primaryMissing');
+  await shoot(page, '01b-parts-asked');
   await tap(page, 'purchasing.form.addPart');
   await page.locator('[data-testid^="purchasing.pick.choice."]').first().click();
   await expect(page.locator('[data-testid^="purchasing.form.line."]').first()).toBeVisible();
+  await expect(page.getByTestId('purchasing.form.showMissing')).toHaveCount(0);
   await shoot(page, '01-form');
   await page.getByText('Pesan', { exact: true }).last().click();
 

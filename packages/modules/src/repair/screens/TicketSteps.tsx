@@ -51,6 +51,7 @@ import {
   type BulkRow,
   type DiscardGuard,
 } from '../../screen-kit/index.js';
+import { AskedPart } from '../../screen-kit/screens/asked-part.js';
 import { groupedRupiah } from '../../shared/rupiah.js';
 import type { OutsideJob } from '../outside-jobs.js';
 import type { StoreJobOut } from '../store-jobs.js';
@@ -98,6 +99,7 @@ import {
   capturedThumbnailRef,
   parseRupiah,
   toggled,
+  type DownPaymentGap,
   type DownPaymentMode,
   type PriceKind,
   type StaleStep,
@@ -296,14 +298,16 @@ export function UnrepairableStep({
   // Another reason needs its words, so the field opens right under it; else they may follow the photos.
   const renderNote = (needed: boolean): React.JSX.Element => (
     <View style={repairStyles.gap}>
-      <TextInput
-        label={form.noteLabel}
-        value={form.note}
-        onChangeText={form.setNote}
-        multiline
-        autoFocus={needed}
-        testID={`${testID}.note`}
-      />
+      <AskedPart asked={form.asks === 'note'}>
+        <TextInput
+          label={form.noteLabel}
+          value={form.note}
+          onChangeText={form.setNote}
+          multiline
+          autoFocus={needed}
+          testID={`${testID}.note`}
+        />
+      </AskedPart>
     </View>
   );
   return (
@@ -329,29 +333,33 @@ export function UnrepairableStep({
           <Banner variant="warning" message={form.partsOut} testID={`${testID}.partsOut`} />
         </View>
       )}
-      <IconChoice
-        label={tn('repair.unrepairable.ask')}
-        options={UNREPAIRABLE_REASONS.map((reason) => ({
-          value: reason,
-          icon: UNREPAIRABLE_ICON[reason],
-          label: unrepairableReasonLabel(reason),
-          hint: tn(`repair.unrepairable.hint.${reason}`),
-        }))}
-        value={form.reason}
-        onChange={form.setReason}
-        testID={`${testID}.reason`}
-      />
+      <AskedPart asked={form.asks === 'reason'}>
+        <IconChoice
+          label={tn('repair.unrepairable.ask')}
+          options={UNREPAIRABLE_REASONS.map((reason) => ({
+            value: reason,
+            icon: UNREPAIRABLE_ICON[reason],
+            label: unrepairableReasonLabel(reason),
+            hint: tn(`repair.unrepairable.hint.${reason}`),
+          }))}
+          value={form.reason}
+          onChange={form.setReason}
+          testID={`${testID}.reason`}
+        />
+      </AskedPart>
       {form.noteNeeded ? renderNote(true) : null}
       <Text style={[styles.photoLabel, styles.photosBelow]}>
         {tn('repair.unrepairable.photoHint')}
       </Text>
-      <WorkPhotoGrid
-        photos={form.photos}
-        setPhotos={form.setPhotos}
-        runner={runner}
-        shot="repair.unrepairable.shot"
-        testID={testID}
-      />
+      <AskedPart asked={form.asks === 'photo'}>
+        <WorkPhotoGrid
+          photos={form.photos}
+          setPhotos={form.setPhotos}
+          runner={runner}
+          shot="repair.unrepairable.shot"
+          testID={testID}
+        />
+      </AskedPart>
       {form.noteNeeded ? null : renderNote(false)}
     </FlowScreen>
   );
@@ -932,18 +940,20 @@ export function SendDeviceOutStep({
       )}
       {form.place === 'store' ? (
         <View style={styles.known}>
-          <Text style={styles.photoLabel}>{tn('repair.storeJob.which')}</Text>
-          <ChipWrap testID={`${testID}.stores`}>
-            {form.shops.map((shop, index) => (
-              <ToggleChip
-                key={shop.id}
-                label={shop.name}
-                selected={form.store === shop.id}
-                onToggle={() => form.setStore(form.store === shop.id ? null : shop.id)}
-                testID={`${testID}.stores.${String(index)}`}
-              />
-            ))}
-          </ChipWrap>
+          <AskedPart asked={form.asks === 'store'}>
+            <Text style={styles.photoLabel}>{tn('repair.storeJob.which')}</Text>
+            <ChipWrap testID={`${testID}.stores`}>
+              {form.shops.map((shop, index) => (
+                <ToggleChip
+                  key={shop.id}
+                  label={shop.name}
+                  selected={form.store === shop.id}
+                  onToggle={() => form.setStore(form.store === shop.id ? null : shop.id)}
+                  testID={`${testID}.stores.${String(index)}`}
+                />
+              ))}
+            </ChipWrap>
+          </AskedPart>
         </View>
       ) : (
         <>
@@ -963,41 +973,47 @@ export function SendDeviceOutStep({
               </ChipWrap>
             </View>
           )}
-          <TextInput
-            label={tn('repair.outside.name')}
-            value={form.to}
-            onChangeText={form.setTo}
-            autoCapitalize="words"
-            autoCorrect={false}
-            maxLength={200}
-            testID={`${testID}.name`}
-          />
-          <View style={repairStyles.gap}>
+          <AskedPart asked={form.asks === 'name'}>
             <TextInput
-              label={tn('repair.outside.phone')}
-              value={form.phone}
-              onChangeText={form.setPhone}
-              keyboardType="phone-pad"
-              errorMessage={form.phoneError}
-              testID={`${testID}.phone`}
+              label={tn('repair.outside.name')}
+              value={form.to}
+              onChangeText={form.setTo}
+              autoCapitalize="words"
+              autoCorrect={false}
+              maxLength={200}
+              testID={`${testID}.name`}
             />
+          </AskedPart>
+          <View style={repairStyles.gap}>
+            <AskedPart asked={form.asks === 'phone'}>
+              <TextInput
+                label={tn('repair.outside.phone')}
+                value={form.phone}
+                onChangeText={form.setPhone}
+                keyboardType="phone-pad"
+                errorMessage={form.phoneError}
+                testID={`${testID}.phone`}
+              />
+            </AskedPart>
           </View>
         </>
       )}
       <View style={repairStyles.gap}>
-        <TileGrid testID={`${testID}.grid`}>
-          <PhotoSlot
-            label={tn('repair.outside.photo')}
-            image={
-              photo === null ? null : (
-                <PhotoThumb photo={capturedThumbnailRef(photo)} testID={`${testID}.photoThumb`} />
-              )
-            }
-            actionLabel={tn(photo === null ? 'repair.photo.take' : 'repair.photo.retake')}
-            onPress={takePhoto}
-            testID={`${testID}.photo`}
-          />
-        </TileGrid>
+        <AskedPart asked={form.asks === 'photo'}>
+          <TileGrid testID={`${testID}.grid`}>
+            <PhotoSlot
+              label={tn('repair.outside.photo')}
+              image={
+                photo === null ? null : (
+                  <PhotoThumb photo={capturedThumbnailRef(photo)} testID={`${testID}.photoThumb`} />
+                )
+              }
+              actionLabel={tn(photo === null ? 'repair.photo.take' : 'repair.photo.retake')}
+              onPress={takePhoto}
+              testID={`${testID}.photo`}
+            />
+          </TileGrid>
+        </AskedPart>
       </View>
       <View style={repairStyles.gap}>
         <TextInput
@@ -1232,48 +1248,52 @@ export function ReleaseDeviceStep({
           : tn('repair.release.explain', { days: waited })}
       </Text>
       {givenUp ? null : (
-        <TextInput
-          label={tn('repair.release.reason')}
-          placeholder={tn('repair.release.reasonHint')}
-          value={reason}
-          onChangeText={setReason}
-          multiline
-          testID={`${testID}.reason`}
-        />
+        <AskedPart asked={release.asks === 'reason'}>
+          <TextInput
+            label={tn('repair.release.reason')}
+            placeholder={tn('repair.release.reasonHint')}
+            value={reason}
+            onChangeText={setReason}
+            multiline
+            testID={`${testID}.reason`}
+          />
+        </AskedPart>
       )}
       <View style={repairStyles.gap}>
-        <TileGrid testID={`${testID}.grid`}>
-          <PhotoSlot
-            label={tn('repair.release.photo')}
-            image={
-              photo === null ? null : (
-                <PhotoThumb photo={capturedThumbnailRef(photo)} testID={`${testID}.photoThumb`} />
-              )
-            }
-            actionLabel={tn(photo === null ? 'repair.photo.take' : 'repair.photo.retake')}
-            onPress={takePhoto}
-            testID={`${testID}.photo`}
-          />
-          {givenUp ? (
+        <AskedPart asked={release.asks === 'photo' || release.asks === 'signature'}>
+          <TileGrid testID={`${testID}.grid`}>
             <PhotoSlot
-              label={tn('repair.handover.signature')}
-              emptyIcon="signature"
+              label={tn('repair.release.photo')}
               image={
-                signature === null ? null : (
-                  <PhotoThumb
-                    photo={capturedThumbnailRef(signature)}
-                    testID={`${testID}.signatureThumb`}
-                  />
+                photo === null ? null : (
+                  <PhotoThumb photo={capturedThumbnailRef(photo)} testID={`${testID}.photoThumb`} />
                 )
               }
-              actionLabel={tn(
-                signature === null ? 'repair.handover.sign' : 'repair.handover.signAgain',
-              )}
-              onPress={sign}
-              testID={`${testID}.signature`}
+              actionLabel={tn(photo === null ? 'repair.photo.take' : 'repair.photo.retake')}
+              onPress={takePhoto}
+              testID={`${testID}.photo`}
             />
-          ) : null}
-        </TileGrid>
+            {givenUp ? (
+              <PhotoSlot
+                label={tn('repair.handover.signature')}
+                emptyIcon="signature"
+                image={
+                  signature === null ? null : (
+                    <PhotoThumb
+                      photo={capturedThumbnailRef(signature)}
+                      testID={`${testID}.signatureThumb`}
+                    />
+                  )
+                }
+                actionLabel={tn(
+                  signature === null ? 'repair.handover.sign' : 'repair.handover.signAgain',
+                )}
+                onPress={sign}
+                testID={`${testID}.signature`}
+              />
+            ) : null}
+          </TileGrid>
+        </AskedPart>
       </View>
     </FlowScreen>
   );
@@ -1509,6 +1529,9 @@ export function ChangeCancelFeeStep({
 
 // ── down payment ──────────────────────────────────────────────────────────────────────────────
 
+/** What is missing is the amount itself, or that it does not fit. */
+const AMOUNT_GAPS: readonly DownPaymentGap[] = ['aboveTotal', 'amount', 'correctAmount', 'same'];
+
 /**
  * Record a down payment taken after intake, or (owners) change one already recorded, with the
  * reason on record. `total` is what the customer owes, so the step can say what is left.
@@ -1596,19 +1619,21 @@ export function DownPaymentStep({
         </View>
       ) : null}
       <View style={mode === 'record' ? undefined : repairStyles.gap}>
-        <TextInput
-          label={tn(DOWN_PAYMENT_AMOUNT_KEY[mode])}
-          prefix={tn('repair.desk.currency')}
-          value={amountText}
-          onChangeText={(text) => {
-            if (acceptsRupiahText(text)) setAmountText(groupedRupiah(text));
-          }}
-          keyboardType="number-pad"
-          selectTextOnFocus
-          autoFocus
-          errorMessage={form.amountError}
-          testID={`${testID}.amount`}
-        />
+        <AskedPart asked={form.gap !== null && AMOUNT_GAPS.includes(form.gap)}>
+          <TextInput
+            label={tn(DOWN_PAYMENT_AMOUNT_KEY[mode])}
+            prefix={tn('repair.desk.currency')}
+            value={amountText}
+            onChangeText={(text) => {
+              if (acceptsRupiahText(text)) setAmountText(groupedRupiah(text));
+            }}
+            keyboardType="number-pad"
+            selectTextOnFocus
+            autoFocus
+            errorMessage={form.amountError}
+            testID={`${testID}.amount`}
+          />
+        </AskedPart>
         <Text style={repairStyles.caption} testID={`${testID}.total`}>
           {tn('repair.downPayment.ofTotal', { amount: formatMoney(total) })}
           {correcting ? `. ${tn('repair.downPayment.removeHint')}` : ''}
@@ -1617,16 +1642,20 @@ export function DownPaymentStep({
       {form.asksMethod ? (
         <View style={[repairStyles.gap, styles.method]}>
           <QrisNotes qris={qris} testID={testID} />
-          <PaymentMethodField
-            accounts={form.accounts}
-            deposit={form.deposit}
-            account={form.method.account}
-            reference={form.method.reference}
-            onChange={form.setMethod}
-            byQr={form.byQr}
-            note={form.methodNote}
-            testID={`${testID}.method`}
-          />
+          <AskedPart
+            asked={form.gap === 'method' || form.gap === 'deposit' || form.gap === 'reference'}
+          >
+            <PaymentMethodField
+              accounts={form.accounts}
+              deposit={form.deposit}
+              account={form.method.account}
+              reference={form.method.reference}
+              onChange={form.setMethod}
+              byQr={form.byQr}
+              note={form.methodNote}
+              testID={`${testID}.method`}
+            />
+          </AskedPart>
           {form.useQr === null ? null : (
             <View style={styles.useQr}>
               <TextButton
@@ -1645,13 +1674,15 @@ export function DownPaymentStep({
       ) : null}
       {form.wrongPayment === null ? null : (
         <View style={[repairStyles.gap, styles.method]}>
-          <Text style={styles.feeLabel}>{form.wrongPayment.label}</Text>
-          <SegmentedControl
-            options={form.wrongPayment.options}
-            value={form.wrongPayment.value}
-            onChange={form.wrongPayment.onChange}
-            testID={`${testID}.wrongPayment`}
-          />
+          <AskedPart asked={form.gap === 'wrongPayment' || form.gap === 'wrongPaymentShort'}>
+            <Text style={styles.feeLabel}>{form.wrongPayment.label}</Text>
+            <SegmentedControl
+              options={form.wrongPayment.options}
+              value={form.wrongPayment.value}
+              onChange={form.wrongPayment.onChange}
+              testID={`${testID}.wrongPayment`}
+            />
+          </AskedPart>
           {form.changeLine === null ? null : (
             <Text style={repairStyles.caption} testID={`${testID}.change`}>
               {form.changeLine}
@@ -1661,13 +1692,15 @@ export function DownPaymentStep({
       )}
       {correcting ? (
         <View style={repairStyles.gap}>
-          <TextInput
-            label={tn('repair.downPayment.reason')}
-            value={reason}
-            onChangeText={setReason}
-            multiline
-            testID={`${testID}.reason`}
-          />
+          <AskedPart asked={form.gap === 'reason'}>
+            <TextInput
+              label={tn('repair.downPayment.reason')}
+              value={reason}
+              onChangeText={setReason}
+              multiline
+              testID={`${testID}.reason`}
+            />
+          </AskedPart>
           {form.limitLine === null ? null : (
             <Text style={repairStyles.caption} testID={`${testID}.limit`}>
               {form.limitLine}
@@ -2141,25 +2174,29 @@ export function PriceChangeStep({
         testID={`${testID}.kind`}
       />
       <View style={repairStyles.gap}>
-        <TextInput
-          label={tn('repair.price.description')}
-          value={description}
-          onChangeText={setDescription}
-          testID={`${testID}.description`}
-        />
+        <AskedPart asked={form.asks === 'description'}>
+          <TextInput
+            label={tn('repair.price.description')}
+            value={description}
+            onChangeText={setDescription}
+            testID={`${testID}.description`}
+          />
+        </AskedPart>
       </View>
       <View style={repairStyles.gap}>
-        <TextInput
-          label={form.amountLabel}
-          prefix={tn('repair.desk.currency')}
-          value={amountText}
-          onChangeText={(text) => {
-            if (acceptsRupiahText(text)) setAmountText(groupedRupiah(text));
-          }}
-          keyboardType="number-pad"
-          selectTextOnFocus
-          testID={`${testID}.amount`}
-        />
+        <AskedPart asked={form.asks === 'amount'}>
+          <TextInput
+            label={form.amountLabel}
+            prefix={tn('repair.desk.currency')}
+            value={amountText}
+            onChangeText={(text) => {
+              if (acceptsRupiahText(text)) setAmountText(groupedRupiah(text));
+            }}
+            keyboardType="number-pad"
+            selectTextOnFocus
+            testID={`${testID}.amount`}
+          />
+        </AskedPart>
         {form.totalLine === null ? null : (
           <Text style={styles.newTotal} testID={`${testID}.newTotal`}>
             {form.totalLine}
@@ -2181,13 +2218,15 @@ export function PriceChangeStep({
         )}
       </View>
       <View style={repairStyles.gap}>
-        <TextInput
-          label={tn('repair.price.reason')}
-          value={reason}
-          onChangeText={setReason}
-          multiline
-          testID={`${testID}.reason`}
-        />
+        <AskedPart asked={form.asks === 'reason'}>
+          <TextInput
+            label={tn('repair.price.reason')}
+            value={reason}
+            onChangeText={setReason}
+            multiline
+            testID={`${testID}.reason`}
+          />
+        </AskedPart>
       </View>
       {form.askedBecause === null ? null : (
         <Text style={[repairStyles.caption, repairStyles.gap]} testID={`${testID}.asks`}>

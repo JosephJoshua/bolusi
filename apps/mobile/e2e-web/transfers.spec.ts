@@ -136,10 +136,15 @@ test('an owner sends parts to another store', async ({ page }) => {
   await openTransfers(page);
   await tap(page, 'inventory.transfers.new');
   await expect(page.getByText('Pilih toko tujuan dan barang dulu.')).toBeVisible();
+  await tap(page, 'inventory.send.showMissing');
+  await shoot(page, 'phone-05a-store-asked');
   await tap(page, 'inventory.send.store.store-jayapura');
+  await tap(page, 'inventory.send.showMissing');
+  await shoot(page, 'phone-05b-parts-asked');
   await tap(page, 'inventory.send.addPart');
   await page.locator('[data-testid^="inventory.send.pick.choice."]').first().click();
   await expect(page.locator('[data-testid^="inventory.send.line."]').first()).toBeVisible();
+  await expect(page.getByTestId('inventory.send.showMissing')).toHaveCount(0);
   await shoot(page, 'phone-05-send');
   await page.getByText('Kirim', { exact: true }).last().click();
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(

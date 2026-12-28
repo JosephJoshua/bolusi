@@ -196,6 +196,15 @@ export function usePriceChange(
      * asked already still waiting for its answer.
      */
     complete: complete && !belowBill && waiting === null,
+    /** The field `hint` is about; null when it is about none. */
+    asks:
+      belowBill || waiting !== null || complete
+        ? null
+        : description.trim() === ''
+          ? ('description' as const)
+          : amount === null
+            ? ('amount' as const)
+            : ('reason' as const),
     /** What the save still waits for: everything at first, then the next field still empty. */
     // Below a charged bill, the line under the amount says why instead.
     hint: belowBill

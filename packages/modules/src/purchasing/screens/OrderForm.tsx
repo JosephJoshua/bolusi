@@ -20,6 +20,7 @@ import { StyleSheet, View } from 'react-native';
 import { SpendWarningNote } from '../../money/screens/SpendWarningNote.js';
 import { draftOrders, useOrderSpendWarning } from '../order-spend.js';
 import type { DiscardGuard } from '../../screen-kit/index.js';
+import { AskedPart } from '../../screen-kit/screens/asked-part.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
@@ -157,110 +158,123 @@ export function OrderForm({
           ) : null}
         </View>
       )}
-      <Section
-        title={tp('purchasing.form.supplier')}
-        first={onFromNota === undefined}
-        action={
-          <TextButton
-            label={tp('purchasing.supplier.add')}
-            onPress={onAddSupplier}
-            testID={`${testID}.addSupplier`}
-          />
-        }
-        testID={`${testID}.supplier`}
+      <AskedPart
+        asked={missing !== null && draft.supplierId === null}
+        section={onFromNota !== undefined}
       >
-        <QueryView
-          query={suppliers}
-          onBack={onCancel}
-          onRetry={() => setReloadNonce((n) => n + 1)}
-          testID={`${testID}.suppliers`}
-        >
-          {(rows) =>
-            rows.length === 0 ? (
-              <Text style={styles.muted}>{tp('purchasing.form.noSuppliers')}</Text>
-            ) : (
-              <View style={styles.supplier}>
-                <PickField
-                  options={supplierOptions(rows)}
-                  value={draft.supplierId}
-                  onChange={(supplierId) => onChange({ ...draft, supplierId })}
-                  onOpen={onPickSupplier}
-                  placeholder={tp('purchasing.supplier.pick')}
-                  testID={`${testID}.supplier`}
-                />
-                <FaultyNote
-                  note={oftenFaulty.supplier(draft.supplierId)}
-                  testID={`${testID}.supplier.faulty`}
-                />
-              </View>
-            )
+        <Section
+          title={tp('purchasing.form.supplier')}
+          first={onFromNota === undefined}
+          action={
+            <TextButton
+              label={tp('purchasing.supplier.add')}
+              onPress={onAddSupplier}
+              testID={`${testID}.addSupplier`}
+            />
           }
-        </QueryView>
-      </Section>
-
-      <Section
-        title={tp('purchasing.order.lines')}
-        action={
-          <TextButton
-            label={tp('purchasing.form.addPart')}
-            onPress={onPickPart}
-            testID={`${testID}.addPart`}
-          />
-        }
-        testID={`${testID}.lines`}
-      >
-        {draft.lines.length === 0 ? (
-          <Text style={styles.muted}>{tp('purchasing.form.noParts')}</Text>
-        ) : (
-          <Rows>
-            {draft.lines.map((line) => (
-              <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-                <View style={styles.lineHead}>
-                  <View style={styles.lineTop}>
-                    <Text style={styles.lineName}>{line.name}</Text>
-                    <TextButton
-                      label={tp('purchasing.form.remove')}
-                      accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
-                      tone="danger"
-                      onPress={() => onChange(removeLine(draft, line.itemId))}
-                      edge="end"
-                      testID={`${testID}.line.${line.itemId}.remove`}
-                    />
-                  </View>
+          testID={`${testID}.supplier`}
+        >
+          <QueryView
+            query={suppliers}
+            onBack={onCancel}
+            onRetry={() => setReloadNonce((n) => n + 1)}
+            testID={`${testID}.suppliers`}
+          >
+            {(rows) =>
+              rows.length === 0 ? (
+                <Text style={styles.muted}>{tp('purchasing.form.noSuppliers')}</Text>
+              ) : (
+                <View style={styles.supplier}>
+                  <PickField
+                    options={supplierOptions(rows)}
+                    value={draft.supplierId}
+                    onChange={(supplierId) => onChange({ ...draft, supplierId })}
+                    onOpen={onPickSupplier}
+                    placeholder={tp('purchasing.supplier.pick')}
+                    testID={`${testID}.supplier`}
+                  />
                   <FaultyNote
-                    note={oftenFaulty.item(line.itemId)}
-                    testID={`${testID}.line.${line.itemId}.faulty`}
+                    note={oftenFaulty.supplier(draft.supplierId)}
+                    testID={`${testID}.supplier.faulty`}
                   />
                 </View>
-                {lineUnits(line).length === 0 ? null : (
-                  <SegmentedControl
-                    options={lineUnits(line)}
-                    value={line.inPacks ? 'pack' : 'piece'}
-                    onChange={(unit) => onChange(setLineUnit(draft, line.itemId, unit === 'pack'))}
-                    size="compact"
-                    testID={`${testID}.line.${line.itemId}.unit`}
+              )
+            }
+          </QueryView>
+        </Section>
+      </AskedPart>
+
+      <AskedPart asked={missing === 'purchasing.form.partsFirst'} section>
+        <Section
+          title={tp('purchasing.order.lines')}
+          action={
+            <TextButton
+              label={tp('purchasing.form.addPart')}
+              onPress={onPickPart}
+              testID={`${testID}.addPart`}
+            />
+          }
+          testID={`${testID}.lines`}
+        >
+          {draft.lines.length === 0 ? (
+            <Text style={styles.muted}>{tp('purchasing.form.noParts')}</Text>
+          ) : (
+            <Rows>
+              {draft.lines.map((line) => (
+                <View
+                  key={line.itemId}
+                  style={styles.line}
+                  testID={`${testID}.line.${line.itemId}`}
+                >
+                  <View style={styles.lineHead}>
+                    <View style={styles.lineTop}>
+                      <Text style={styles.lineName}>{line.name}</Text>
+                      <TextButton
+                        label={tp('purchasing.form.remove')}
+                        accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
+                        tone="danger"
+                        onPress={() => onChange(removeLine(draft, line.itemId))}
+                        edge="end"
+                        testID={`${testID}.line.${line.itemId}.remove`}
+                      />
+                    </View>
+                    <FaultyNote
+                      note={oftenFaulty.item(line.itemId)}
+                      testID={`${testID}.line.${line.itemId}.faulty`}
+                    />
+                  </View>
+                  {lineUnits(line).length === 0 ? null : (
+                    <SegmentedControl
+                      options={lineUnits(line)}
+                      value={line.inPacks ? 'pack' : 'piece'}
+                      onChange={(unit) =>
+                        onChange(setLineUnit(draft, line.itemId, unit === 'pack'))
+                      }
+                      size="compact"
+                      testID={`${testID}.line.${line.itemId}.unit`}
+                    />
+                  )}
+                  <QuantityStepper
+                    label={lineQtyLabel(line)}
+                    value={line.qty}
+                    onChange={(qty) => onChange(setQty(draft, line.itemId, qty))}
+                    min={1}
+                    max={MAX_LINE_QTY}
+                    decreaseLabel={tp('purchasing.form.decrease')}
+                    increaseLabel={tp('purchasing.form.increase')}
+                    testID={`${testID}.line.${line.itemId}.qty`}
                   />
-                )}
-                <QuantityStepper
-                  label={lineQtyLabel(line)}
-                  value={line.qty}
-                  onChange={(qty) => onChange(setQty(draft, line.itemId, qty))}
-                  min={1}
-                  max={MAX_LINE_QTY}
-                  decreaseLabel={tp('purchasing.form.decrease')}
-                  increaseLabel={tp('purchasing.form.increase')}
-                  testID={`${testID}.line.${line.itemId}.qty`}
-                />
-                {linePiecesText(line) === null ? null : (
-                  <Text style={styles.caption} testID={`${testID}.line.${line.itemId}.pieces`}>
-                    {linePiecesText(line)}
-                  </Text>
-                )}
-              </View>
-            ))}
-          </Rows>
-        )}
-      </Section>
+                  {linePiecesText(line) === null ? null : (
+                    <Text style={styles.caption} testID={`${testID}.line.${line.itemId}.pieces`}>
+                      {linePiecesText(line)}
+                    </Text>
+                  )}
+                </View>
+              ))}
+            </Rows>
+          )}
+        </Section>
+      </AskedPart>
 
       {spendWarning === null ? null : (
         <View style={styles.spend}>
