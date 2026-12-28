@@ -2612,3 +2612,42 @@ test('a day no store worked is not looked at', async () => {
   };
   expect(await runNightlyLook(deps, p.tenantId, '2026-11-30')).toBe(0);
 });
+
+test('Beranda names the stores whose shop devices all stopped reporting, the longest first', async () => {
+  h.clock.set(NOV30);
+  const { p, storeA, storeB, device } = await setup();
+  const ownerDevice = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const seen = (deviceId: string, at: number, more: { personalUserId?: string } = {}) =>
+    h.idb.db
+      .updateTable('devices')
+      .set({ lastSeenAt: String(at), lastSyncAt: String(at - HOUR), ...more })
+      .where('id', '=', deviceId)
+      .execute();
+  const behind = async (body: Record<string, unknown> = {}) => {
+    const res = await h.app.request('http://srv.test/v1/ai/overview', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerDevice.token}`,
+        ...(await asPerson(h, ownerDevice.token, p.ownerUserId)),
+      },
+      body: JSON.stringify({ period: 'today', ...body }),
+    });
+    return ((await res.json()) as OverviewRes).behind;
+  };
+  // The owner's own phone reports, which says nothing of the store it was set up in.
+  await seen(ownerDevice.deviceId, NOV30, { personalUserId: p.ownerUserId });
+  await seen(device.deviceId, NOV30 - 3 * HOUR);
+  const there = await seedDevice(h, { tenantId: p.tenantId, storeId: storeB });
+  await seen(there.deviceId, NOV30 - 26 * HOUR);
+  const names = [
+    { id: storeB, name: 'Sentani', at: NOV30 - 26 * HOUR },
+    { id: storeA, name: 'Sorong Kota', at: NOV30 - 3 * HOUR },
+  ];
+  expect(await behind()).toStrictEqual(names);
+  expect(await behind({ storeId: storeA })).toStrictEqual([names[1]]);
+  // One shop device of a store in touch is enough.
+  const second = await seedDevice(h, { tenantId: p.tenantId, storeId: storeB });
+  await seen(second.deviceId, NOV30 - HOUR / 2);
+  expect(await behind()).toStrictEqual([names[1]]);
+});

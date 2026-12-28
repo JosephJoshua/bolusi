@@ -180,13 +180,15 @@ export function keptPhotos(
  * The photo a drafted cost can be saved with: the one taken by the camera with the question that
  * drafted it, with the one before when that was asked back first, or with an earlier one it
  * corrects. One picked from the device's files is no receipt,
- * and of two it is not known which.
+ * and of two, or for two costs, it is not known which.
  */
 export function draftReceipt(
   turns: readonly {
     readonly key: string;
     readonly photos: readonly QuestionPhoto[];
     readonly askedBack: boolean;
+    /** The work its answer filled in, each by what it is known by. */
+    readonly work: readonly { readonly turnId: string | null; readonly draft: { kind: string } }[];
   }[],
   {
     turnId,
@@ -197,12 +199,18 @@ export function draftReceipt(
   },
 ): MediaRef | null {
   const earlier = draft.kind === 'repair.message' ? [] : (draft.replaces ?? []);
-  const before = turns[turns.findIndex(({ key }) => key === turnId) - 1];
-  const askedOf = before?.askedBack === true ? [before.key] : [];
-  for (const id of [turnId, ...askedOf, ...earlier]) {
-    const photos = turns.find(({ key }) => key === id)?.photos ?? [];
+  const answerOf = (id: string | null) =>
+    turns.findIndex((turn) => turn.key === id || turn.work.some((one) => one.turnId === id));
+  const at = answerOf(turnId);
+  const askedOf = turns[at - 1]?.askedBack === true ? [at - 1] : [];
+  const ofKind = (work: readonly { readonly draft: { kind: string } }[]): number =>
+    work.filter((other) => other.draft.kind === draft.kind).length;
+  if (ofKind(turns[at]?.work ?? []) > 1) return null;
+  for (const one of [at, ...askedOf, ...earlier.map(answerOf)]) {
+    const { photos = [], work = [] } = turns[one] ?? {};
     const [only, ...others] = photos;
     if (only === undefined) continue;
+    if (ofKind(work) > 1) return null;
     return only.own?.source === 'camera' && others.length === 0 ? only.own.ref : null;
   }
   return null;

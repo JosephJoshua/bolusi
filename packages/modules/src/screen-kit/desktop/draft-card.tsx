@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useContext, type ReactNode } from 'react';
 
-import { DraftDropContext } from '../draft-drop.js';
+import { DraftDropContext, DraftPlaceContext, useDraftTitle } from '../draft-drop.js';
 import type { DraftLine } from '../draft.js';
 import { UnreadFields, useHasUnread } from '../unread-fields.js';
 import { ActionError } from './index.js';
@@ -127,6 +127,8 @@ function DraftFrame({
   const unread = useHasUnread();
   const warned = typeof warning === 'string' ? { said: warning, items: [] } : warning;
   const drop = useContext(DraftDropContext);
+  const after = useContext(DraftPlaceContext).at > 1;
+  const named = useDraftTitle(title);
   // Until it is saved, or being saved, it can be let go of.
   const droppable =
     drop !== null && primary !== undefined && primary.busy !== true && outcome === undefined;
@@ -150,7 +152,7 @@ function DraftFrame({
       <div className="flex items-start gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="flex flex-col">
-            <p className="text-small font-semibold text-text-muted">{title}</p>
+            <p className="text-small font-semibold text-text-muted">{named}</p>
             {headline === null ? null : (
               <p
                 className={`${amount ? 'text-title' : 'text-heading'} font-semibold tabular-nums text-text`}
@@ -227,7 +229,7 @@ function DraftFrame({
           >
             {primary === undefined ? null : (
               <Button
-                variant="primary"
+                variant={after ? 'secondary' : 'primary'}
                 icon={primary.icon}
                 label={primary.label}
                 onClick={primary.onPress}

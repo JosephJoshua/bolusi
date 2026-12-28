@@ -29,6 +29,33 @@ export const RESERVED_NAMESPACES = [
 export const SEEDED_LOCALES = ['id', 'en'];
 
 /**
+ * A catalog's tree. JSON keeps the last of two equal keys without a word, which would change what
+ * another screen says, so a key written twice is refused.
+ * @param {string} text
+ * @param {string} name
+ */
+export function parseCatalog(text, name) {
+  const open = [];
+  let key = '';
+  for (const [token, isKey] of text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?|[{}]/g)) {
+    if (token === '{') open.push({ at: key, keys: new Set() });
+    else if (token === '}') open.pop();
+    else if (isKey !== undefined) {
+      const { at, keys } = open.at(-1);
+      const own = JSON.parse(token.slice(0, -isKey.length));
+      key = at === '' ? own : `${at}.${own}`;
+      if (keys.has(own)) throw new Error(`${name}: "${key}" is written twice`);
+      keys.add(own);
+    }
+  }
+  return JSON.parse(text);
+}
+
+/** @param {string} path */
+export const readCatalog = (path) =>
+  parseCatalog(readFileSync(path, 'utf8'), relative(REPO_ROOT, path));
+
+/**
  * The reserved-namespace catalogs (packages/i18n/catalogs/<namespace>/{id,en}.json) as gate input.
  * @returns {import('./gates.mjs').CatalogSource[]}
  */
@@ -43,7 +70,7 @@ export function loadReservedCatalogs() {
         namespace,
         locale,
         isModule: false,
-        tree: JSON.parse(readFileSync(path, 'utf8')),
+        tree: readCatalog(path),
       });
     }
   }
@@ -73,7 +100,7 @@ export function loadModuleCatalogs() {
         namespace: entry,
         locale: file.replace(/\.json$/, ''),
         isModule: true,
-        tree: JSON.parse(readFileSync(path, 'utf8')),
+        tree: readCatalog(path),
       });
     }
   }

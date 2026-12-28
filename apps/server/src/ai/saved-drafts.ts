@@ -1,5 +1,5 @@
 // Work Tanya AI filled in that was saved since (docs/ai.md, "Drafted actions"): a record keeps the id
-// of the answer that filled it in. Saved work is not let go of in the chat but cancelled where it
+// of the draft it was filled in as. Saved work is not let go of in the chat but cancelled where it
 // stands, and the answer says where, by the app's own words.
 import type { TenantDb } from '@bolusi/db-server';
 import { ti } from '@bolusi/modules/inventory';
@@ -17,21 +17,22 @@ import type { AskPerson } from './tool-kit.js';
 export type StoreDraft = Exclude<AiDraft, { kind: 'repair.message' }>;
 
 export interface FilledIn {
-  readonly turnId: string;
+  /** What its record is known by (`draftIdOf`). */
+  readonly id: string;
   readonly draft: StoreDraft;
 }
 
 type Who = Pick<AskPerson, 'tenantId' | 'userId' | 'storeId'>;
 
 /** Whether this cost waits for an owner's yes, or has it and is not taken out yet. */
-async function isAsked(db: TenantDb, { userId }: Who, turnId: string): Promise<boolean> {
+async function isAsked(db: TenantDb, { userId }: Who, id: string): Promise<boolean> {
   const mine = await db
     .selectFrom('approvalRequests')
     .select('inputJson')
     .where('kind', '=', MONEY_APPROVAL_KIND.cashOut)
     .where('requestedBy', '=', userId)
     .where('status', 'in', ['waiting', 'approved'])
-    .where('inputJson', 'like', `%${turnId}%`)
+    .where('inputJson', 'like', `%${id}%`)
     .execute();
   return mine.length > 0;
 }
@@ -72,7 +73,7 @@ async function goodsPricesStand(
 export async function savedSaid(
   db: TenantDb,
   who: Who,
-  { turnId, draft }: FilledIn,
+  { id, draft }: FilledIn,
 ): Promise<string | null> {
   appWords();
   switch (draft.kind) {
@@ -80,14 +81,14 @@ export async function savedSaid(
       const entry = await db
         .selectFrom('moneyEntries')
         .select('voidedAt')
-        .where('id', '=', turnId)
+        .where('id', '=', id)
         .executeTakeFirst();
       if (entry !== undefined) {
         return entry.voidedAt === null
           ? `Biaya ini sudah tersimpan. Untuk membatalkannya, buka Kas, pilih catatannya, lalu tekan "${tm('money.history.void')}".`
           : null;
       }
-      return (await isAsked(db, who, turnId))
+      return (await isAsked(db, who, id))
         ? `Biaya ini sudah dimintakan persetujuan. Untuk membatalkannya, buka permintaannya, lalu tekan "${ta('approvals.action.withdraw')}".`
         : null;
     }
@@ -95,7 +96,7 @@ export async function savedSaid(
       const order = await db
         .selectFrom('purchasingOrders')
         .select('cancelledAt')
-        .where('id', '=', turnId)
+        .where('id', '=', id)
         .executeTakeFirst();
       return order?.cancelledAt === null
         ? `Pesanan ini sudah tersimpan. Untuk membatalkannya, buka pesanannya di Belanja, lalu tekan "${tp('purchasing.action.cancel')}".`
@@ -105,7 +106,7 @@ export async function savedSaid(
       const sent = await db
         .selectFrom('inventoryTransfers')
         .select('cancelledAt')
-        .where('id', '=', turnId)
+        .where('id', '=', id)
         .executeTakeFirst();
       return sent?.cancelledAt === null
         ? `Barang ini sudah dikirim. Selama belum diterima, buka kirimannya di Barang, lalu tekan "${ti('inventory.transfer.action.cancel')}".`
@@ -115,7 +116,7 @@ export async function savedSaid(
       const ticket = await db
         .selectFrom('repairTickets')
         .select('cancelledAt')
-        .where('id', '=', turnId)
+        .where('id', '=', id)
         .executeTakeFirst();
       return ticket?.cancelledAt === null
         ? `Servisan ini sudah tersimpan. Untuk membatalkannya, buka servisannya, lalu tekan "${tn('repair.action.cancel')}".`
@@ -125,7 +126,7 @@ export async function savedSaid(
       const message = await db
         .selectFrom('chatMessages')
         .select('deletedAt')
-        .where('id', '=', turnId)
+        .where('id', '=', id)
         .where('authorId', '=', who.userId)
         .executeTakeFirst();
       return message?.deletedAt === null
@@ -136,7 +137,7 @@ export async function savedSaid(
       const reminder = await db
         .selectFrom('aiReminders')
         .select('id')
-        .where('turnId', '=', turnId)
+        .where('turnId', '=', id)
         .where('userId', '=', who.userId)
         .where('active', '=', true)
         .executeTakeFirst();

@@ -29,6 +29,7 @@ test('what was staged is there again, and leaves room for that much less', async
   const Page = () => {
     chat = useChat<null>({
       ask: () => new Promise(() => undefined),
+      newId: () => 'id',
       keptOf: () => null,
       rate: () => Promise.resolve(),
       maxLength: 500,

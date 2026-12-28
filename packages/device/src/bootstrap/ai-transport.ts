@@ -348,6 +348,11 @@ export type AskOutcome =
 
 /** How a question being answered is followed: what it is doing now, and its answer as it is written. */
 export interface AskFollow {
+  /**
+   * The question's own id: its answer is kept under it, so it is found again after the connection was
+   * lost, and asked again under the same id it is never answered twice.
+   */
+  readonly askId?: string;
   /** The photos sent with the question, made small on this device. */
   readonly photos?: readonly AskPhoto[];
   /** The PDF, Excel and CSV files sent with it, whole. */
@@ -454,68 +459,75 @@ const PHOTO_UPLOAD_MS = 20_000;
 const FILE_UPLOAD_MS_PER_KB = 20;
 const FILE_READ_MS = 25_000;
 
+/** How long after losing its connection a question is looked for again on the server, each time. */
+const FOLLOW_AGAIN_MS = [0, 2_000, 4_000, 8_000, 15_000, 30_000];
+/** And one that may not have reached the server at all: with no connection that is said at once. */
+const FIND_AGAIN_MS = [1_000];
+
+/** A gateway or a busy server, not an answer about the question. */
+const passes = (status: number): boolean => status === 429 || status >= 500;
+
 export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
   const doFetch = config.fetchImpl ?? fetch;
   return async ({ actingUserId, app, question, conversationId }, follow = {}) => {
-    const token = await config.deviceToken();
-    if (token === null) return { kind: 'denied' };
-    const proof = (await config.personSession?.(actingUserId)) ?? null;
-    const abort = new AbortController();
-    // Waiting ends when the person stops, or when no word has come for this long.
-    const photos = follow.photos ?? [];
-    const files = follow.files ?? [];
-    const uploading =
-      photos.length * PHOTO_UPLOAD_MS +
-      files.reduce(
-        (sum, { data }) => sum + FILE_READ_MS + (data.length / 1024) * FILE_UPLOAD_MS_PER_KB,
-        0,
-      );
-    let timer = setTimeout(() => abort.abort(), AI_ASK_TIMEOUT_MS + uploading);
-    const stillComing = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => abort.abort(), AI_ASK_TIMEOUT_MS);
+    const { askId, signal } = follow;
+    const call = async (
+      path: string,
+      init: { readonly method: string; readonly body?: string; readonly signal?: AbortSignal },
+    ): Promise<Response | null> => {
+      const token = await config.deviceToken();
+      if (token === null) return null;
+      const proof = (await config.personSession?.(actingUserId)) ?? null;
+      return doFetch(`${config.baseUrl}/v1/ai/ask${path}`, {
+        ...init,
+        headers: {
+          ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          Accept: 'text/event-stream',
+          Authorization: `Bearer ${token}`,
+          'X-Acting-User': actingUserId,
+          ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+        },
+      });
     };
-    const stop = () => abort.abort();
-    follow.signal?.addEventListener('abort', stop);
-    try {
-      let response: Response;
-      try {
-        response = await doFetch(`${config.baseUrl}/v1/ai/ask`, {
-          method: 'POST',
-          signal: abort.signal,
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'text/event-stream',
-            Authorization: `Bearer ${token}`,
-            'X-Acting-User': actingUserId,
-            ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
-          },
-          body: JSON.stringify({
-            question,
-            app,
-            ...(follow?.offered === true ? { offered: true } : {}),
-            ...(photos.length === 0 ? {} : { photos }),
-            ...(files.length === 0 ? {} : { files }),
-            ...(conversationId === undefined ? {} : { conversationId }),
-          }),
-        });
-      } catch {
-        return { kind: 'offline' };
-      }
-      if (!response.ok) {
-        if (response.status === 413 || response.status === 422) {
-          const trouble = await fileTroubleOf(response);
-          return { kind: trouble === null ? 'unavailable' : `file.${trouble}` };
-        }
-        return askOutcomeOf(response);
-      }
+    // Waiting ends when the person stops, or when no word has come for this long.
+    const waiting = () => {
+      const abort = new AbortController();
+      const stop = () => abort.abort();
+      signal?.addEventListener('abort', stop);
+      if (signal?.aborted === true) stop();
+      let late = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const wait = (ms: number) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          late = true;
+          stop();
+        }, ms);
+      };
+      return {
+        signal: abort.signal,
+        wait,
+        isLate: () => late,
+        end: () => {
+          clearTimeout(timer);
+          signal?.removeEventListener('abort', stop);
+        },
+      };
+    };
+    /** What came back, read as it comes; null when the connection was lost before the end. */
+    const read = async (
+      response: Response,
+      { wait }: ReturnType<typeof waiting>,
+    ): Promise<AskOutcome | null> => {
       if (!(response.headers.get('Content-Type') ?? '').includes('text/event-stream')) {
-        const parsed = readKnown(AskRes, await response.json().catch(() => null));
+        const body: unknown = await response.json().catch(() => null);
+        if (body === null && askId !== undefined) return null;
+        const parsed = readKnown(AskRes, body);
         return parsed.success ? { kind: 'answered', res: parsed.data } : { kind: 'unavailable' };
       }
       try {
         for await (const event of askEvents(response)) {
-          stillComing();
+          wait(AI_ASK_TIMEOUT_MS);
           switch (event.type) {
             case 'step':
               follow.onStep?.(event.step);
@@ -531,12 +543,92 @@ export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
         }
       } catch {
         // The connection broke while the answer came.
-        return { kind: 'offline' };
       }
-      return { kind: 'unavailable' };
+      return null;
+    };
+    /** Finds the question again once its connection was lost: still answered, or kept by now. */
+    const followAgain = async (waits: readonly number[]): Promise<AskOutcome> => {
+      if (askId === undefined) return { kind: 'offline' };
+      for (let tried = 0; tried < waits.length; tried += 1) {
+        await new Promise((resume) => setTimeout(resume, waits[tried]));
+        if (signal?.aborted === true) break;
+        const again = waiting();
+        again.wait(AI_ASK_TIMEOUT_MS);
+        try {
+          const response = await call(`/${askId}`, { method: 'GET', signal: again.signal });
+          if (response === null) return { kind: 'denied' };
+          if (passes(response.status)) continue;
+          if (!response.ok) return askOutcomeOf(response);
+          const outcome = await read(response, again);
+          if (outcome !== null) return outcome;
+          if (again.isLate()) break;
+          tried = 0;
+        } catch {
+          if (again.isLate()) break;
+        } finally {
+          again.end();
+        }
+      }
+      return { kind: 'offline' };
+    };
+
+    const photos = follow.photos ?? [];
+    const files = follow.files ?? [];
+    const uploading =
+      photos.length * PHOTO_UPLOAD_MS +
+      files.reduce(
+        (sum, { data }) => sum + FILE_READ_MS + (data.length / 1024) * FILE_UPLOAD_MS_PER_KB,
+        0,
+      );
+    /** Tells the server, which goes on without a connection, until it has heard. */
+    const stopThere = async (): Promise<void> => {
+      if (askId === undefined) return;
+      for (const ms of FOLLOW_AGAIN_MS) {
+        await new Promise((resume) => setTimeout(resume, ms));
+        const told = await call(`/${askId}`, { method: 'DELETE' }).catch(() => undefined);
+        if (told === null || (told !== undefined && !passes(told.status))) return;
+      }
+    };
+    const stopped = () => void stopThere();
+    signal?.addEventListener('abort', stopped);
+    const first = waiting();
+    first.wait(AI_ASK_TIMEOUT_MS + uploading);
+    try {
+      let response: Response | null;
+      try {
+        response = await call('', {
+          method: 'POST',
+          signal: first.signal,
+          body: JSON.stringify({
+            question,
+            ...(askId === undefined ? {} : { askId }),
+            app,
+            ...(follow.offered === true ? { offered: true } : {}),
+            ...(photos.length === 0 ? {} : { photos }),
+            ...(files.length === 0 ? {} : { files }),
+            ...(conversationId === undefined ? {} : { conversationId }),
+          }),
+        });
+      } catch {
+        if (first.isLate() || signal?.aborted === true) return { kind: 'offline' };
+        return await followAgain(FIND_AGAIN_MS);
+      }
+      if (response === null) return { kind: 'denied' };
+      if (!response.ok) {
+        if (response.status === 413 || response.status === 422) {
+          const trouble = await fileTroubleOf(response);
+          return { kind: trouble === null ? 'unavailable' : `file.${trouble}` };
+        }
+        return askOutcomeOf(response);
+      }
+      const outcome = await read(response, first);
+      if (outcome !== null) return outcome;
+      return first.isLate() || signal?.aborted === true
+        ? { kind: 'offline' }
+        : await followAgain(FOLLOW_AGAIN_MS);
     } finally {
-      clearTimeout(timer);
-      follow.signal?.removeEventListener('abort', stop);
+      first.end();
+      signal?.removeEventListener('abort', stopped);
     }
   };
 }

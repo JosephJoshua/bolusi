@@ -121,8 +121,10 @@ const REMINDER = {
 export const ReminderDraft = z
   .object({
     kind: z.literal('assistant.reminder'),
+    /** Its own, on every draft of an answer after the first (drafts.ts, draftIdOf). */
+    id: z.string().uuid().optional(),
     ...REMINDER,
-    /** The answers whose drafts this one corrects, newest first. */
+    /** The drafts this one corrects, newest first. */
     replaces: z.array(z.string().uuid()).max(50).optional(),
     /** The reminder of theirs, already on, that this one takes the place of. */
     instead: z.string().uuid().optional(),
@@ -133,9 +135,9 @@ export type ReminderDraft = z.infer<typeof ReminderDraft>;
 /** One reminder of the person's. */
 export const Reminder = z.object({
   id: z.string().uuid(),
-  /** The answer that filled it in. */
+  /** The draft it was filled in as (drafts.ts, draftIdOf). */
   turnId: z.string().uuid(),
-  /** The answers whose reminders this one took the place of. */
+  /** The drafts whose reminders this one took the place of. */
   replaces: z.array(z.string().uuid()),
   ...REMINDER,
   active: z.boolean(),
@@ -157,7 +159,7 @@ export type Reminder = z.infer<typeof Reminder>;
 export const RemindersRes = z.object({ reminders: z.array(Reminder) });
 export type RemindersRes = z.infer<typeof RemindersRes>;
 
-/** POST /v1/ai/reminders: switches on the one an answer of theirs filled in. */
+/** POST /v1/ai/reminders: switches on the one filled in as this draft. */
 export const ReminderReq = z.object({ turnId: z.string().uuid() }).strict();
 export type ReminderReq = z.infer<typeof ReminderReq>;
 

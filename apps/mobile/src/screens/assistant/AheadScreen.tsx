@@ -120,16 +120,12 @@ export function AheadScreen({
           accessibilityLabel={`${shown.chart.label}. ${shown.headline.title}`}
           testID="ahead-chart"
         />
-        <Text style={styles.note}>
-          {[
-            shown.chart.note,
-            at !== null
-              ? t('auth.overview.updated', { time: formatTime(at) }).replace(' ', '\u00a0')
-              : '',
-          ]
-            .filter((part) => part !== '')
-            .join(' ')}
-        </Text>
+        <View>
+          <Text style={styles.note}>{shown.chart.note}</Text>
+          {at === null ? null : (
+            <Text style={styles.note}>{t('auth.overview.updated', { time: formatTime(at) })}</Text>
+          )}
+        </View>
       </View>
     );
   const storeChoice = useStoreChoice({

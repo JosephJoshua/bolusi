@@ -4,6 +4,7 @@
 import {
   AI_CONVERSATIONS_LISTED,
   AiDraft,
+  AskRes,
   AskSource,
   SummaryRes,
   type AskedFile,
@@ -12,6 +13,8 @@ import {
   type ConversationsReq,
   type ConversationsRes,
   AskChoice,
+  draftIdOf,
+  draftsSent,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
@@ -21,7 +24,7 @@ import { z } from 'zod';
 import { ASK_HISTORY_TURNS, type AskTurn } from './ask.js';
 import { filesOf } from './ask-files.js';
 import { photosOf } from './ask-photos.js';
-import { AskTrace } from './trace.js';
+import { AskTrace, switchedIn } from './trace.js';
 import type { AskRead } from './tool-kit.js';
 import type { MemoryChange } from './notes.js';
 import { recheckFindings } from './look.js';
@@ -51,22 +54,27 @@ const StoredTrace = AskTrace.nullable();
 const StoredFollowUps = z.array(z.string());
 const StoredChoices = z.array(AskChoice);
 const StoredDrafts = z.array(AiDraft);
-/** On the stored work once the person let go of it: kept apart from the work itself. */
-const StoredDrop = z.array(z.object({ dropped: z.literal(true) })).nonempty();
+/** On a stored piece of work once the person let go of it: kept apart from the work itself. */
+const StoredDrop = z.object({ dropped: z.literal(true) });
 
-/** An answer's filled-in work, and whether the person let go of it. */
-export function readDrafts(raw: unknown): {
-  readonly drafts: AiDraft[];
-  readonly dropped: boolean;
-} {
-  const dropped = StoredDrop.safeParse(raw).success;
+/** An answer's filled-in work, and which of it, by {@link draftIdOf}, the person let go of. */
+export function readDrafts(
+  turnId: string,
+  raw: unknown,
+): { readonly drafts: readonly AiDraft[]; readonly dropped: readonly string[] } {
+  const stored = z.array(z.record(z.string(), z.unknown())).catch([]).parse(raw);
   // A draft's own shape is strict, so the mark comes off before it is read.
-  const plain = dropped
-    ? (raw as object[]).map((one) =>
-        Object.fromEntries(Object.entries(one).filter(([key]) => key !== 'dropped')),
-      )
-    : raw;
-  return { drafts: StoredDrafts.catch([]).parse(plain), dropped };
+  const drafts = StoredDrafts.catch([]).parse(
+    stored.map((one) =>
+      Object.fromEntries(Object.entries(one).filter(([key]) => key !== 'dropped')),
+    ),
+  );
+  return {
+    drafts,
+    dropped: drafts.flatMap((draft, i) =>
+      StoredDrop.safeParse(stored[i]).success ? [draftIdOf(turnId, draft)] : [],
+    ),
+  };
 }
 const StoredSummary = SummaryRes.nullable();
 
@@ -190,7 +198,7 @@ export async function conversationHistory(
       turnId: row.id,
       photoIds: photos.get(row.id) ?? [],
       files: files.get(row.id) ?? [],
-      ...readDrafts(row.drafts),
+      ...readDrafts(row.id, row.drafts),
     });
   }
   return turns;
@@ -201,6 +209,8 @@ export interface NewTurn {
   readonly keeper: Keeper;
   /** Absent: the question starts a conversation. */
   readonly conversationId: string | undefined;
+  /** The device's own id for the question, which the answer is kept under. */
+  readonly turnId?: string | undefined;
   readonly question: string;
   /** One Tanya AI offered, tapped. */
   readonly offered?: boolean | undefined;
@@ -213,7 +223,7 @@ export interface NewTurn {
   readonly followUps: readonly string[];
   readonly choices?: readonly AskChoice[];
   readonly drafts: readonly AiDraft[];
-  /** The answers whose work the person let go of with this. */
+  /** The drafts the person let go of with this. */
   readonly dropped?: readonly string[];
   readonly memory: readonly MemoryChange[];
   /** The stored photos it came with (ask-photos.ts). */
@@ -260,7 +270,7 @@ export async function keepTurn(
   if (turn.dropped !== undefined && turn.conversationId !== undefined) {
     await dropDrafts(db, turn.keeper.userId, turn.conversationId, turn.dropped);
   }
-  const turnId = uuidv7(turn.now);
+  const turnId = turn.turnId ?? uuidv7(turn.now);
   await db
     .insertInto('aiTurns')
     .values({
@@ -390,6 +400,7 @@ export async function readConversation(
       'answer',
       'sources',
       'reads',
+      'trace',
       'followUps',
       'choices',
       'drafts',
@@ -411,12 +422,12 @@ export async function readConversation(
   const turnIds = rows.map((row) => row.id);
   const photos = await photosOf(db, turnIds);
   const files = await filesOf(db, turnIds);
-  const draftsOf = new Map(rows.map((row) => [row.id, readDrafts(row.drafts)] as const));
+  const draftsOf = new Map(rows.map((row) => [row.id, readDrafts(row.id, row.drafts)] as const));
   const sent = await sentTasks(
     db,
     person.userId,
     [...draftsOf].flatMap(([turnId, { drafts }]) =>
-      drafts.some((draft) => draft.kind === 'chat.task') ? [turnId] : [],
+      drafts.flatMap((draft) => (draft.kind === 'chat.task' ? [draftIdOf(turnId, draft)] : [])),
     ),
   );
   const turns: ConversationTurn[] = [];
@@ -424,7 +435,9 @@ export async function readConversation(
     const sources = StoredSources.catch([]).parse(row.sources);
     const filledIn = draftsOf.get(row.id);
     const drafts = (filledIn?.drafts ?? [])
-      .map((draft) => (draft.kind === 'chat.task' ? taskAsSent(draft, row.id, sent) : draft))
+      .map((draft) =>
+        draft.kind === 'chat.task' ? taskAsSent(draft, draftIdOf(row.id, draft), sent) : draft,
+      )
       .map((draft) =>
         draft.kind === 'repair.message' ||
         draft.kind === 'chat.task' ||
@@ -438,6 +451,7 @@ export async function readConversation(
     const summary = StoredSummary.catch(null).parse(row.summary);
     const choices = StoredChoices.catch([]).parse(row.choices);
     const hidden = await isHidden(StoredReads.catch(null).parse(row.reads), summary);
+    const switched = [...switchedIn(AskTrace.nullable().catch(null).parse(row.trace)).keys()];
     turns.push({
       id: row.id,
       question: row.question,
@@ -447,9 +461,10 @@ export async function readConversation(
       today: row.today,
       followUps: hidden ? [] : StoredFollowUps.catch([]).parse(row.followUps),
       ...(choices.length === 0 || hidden ? {} : { choices }),
-      ...(drafts.length === 0 || hidden ? {} : { drafts }),
-      ...(filledIn?.dropped === true ? { dropped: [row.id] } : {}),
+      ...(hidden ? {} : draftsSent(drafts)),
+      ...((filledIn?.dropped.length ?? 0) === 0 ? {} : { dropped: [...filledIn!.dropped] }),
       ...(!hidden && remembered.has(row.id) ? { remembered: remembered.get(row.id)! } : {}),
+      ...(hidden || switched.length === 0 ? {} : { switched }),
       ...(summary === null || hidden ? {} : { summary }),
       helpful: row.helpful,
       ...(row.reminded ? { reminded: true } : {}),
@@ -461,7 +476,37 @@ export async function readConversation(
   return { id: conversation.id, title: conversation.title, turns };
 }
 
-/** Removes one of the person's own conversations; false when not theirs. */
+/**
+ * The answer kept under a question's own id, as `readConversation` shows it again; null when the
+ * person has none. `dropped` is all the conversation let go of, which this answer may have done.
+ */
+export async function answerKept(
+  db: TenantDb,
+  person: ChatReader,
+  turnId: string,
+  readable: Readable,
+  storeId: string | null,
+): Promise<AskRes | null> {
+  const row = await db
+    .selectFrom('aiTurns')
+    .select('conversationId')
+    .where('id', '=', turnId)
+    .executeTakeFirst();
+  const conversation =
+    row === undefined
+      ? null
+      : await readConversation(db, person, row.conversationId, readable, storeId);
+  const turn = conversation?.turns.find((one) => one.id === turnId);
+  if (conversation == null || turn === undefined) return null;
+  const dropped = conversation.turns.flatMap((one) => one.dropped ?? []);
+  return AskRes.parse({
+    ...turn,
+    conversationId: conversation.id,
+    turnId,
+    ...(dropped.length === 0 ? {} : { dropped }),
+  });
+}
+
 /** Holds the person's conversation until the transaction ends, so no question joins it meanwhile. */
 export async function holdConversation(db: TenantDb, userId: string, id: string): Promise<boolean> {
   const held = await db
@@ -501,24 +546,26 @@ export async function rateTurn(
 }
 
 /**
- * Lets go of the work these answers of the person's own conversation filled in, so it is not saved
- * from its card any more. What was saved already stays. The number that held any.
+ * Lets go of these drafts of the person's own conversation, by {@link draftIdOf}, so they are not
+ * saved from their cards any more. What was saved already stays. The number of answers that held any.
  */
 export async function dropDrafts(
   db: TenantDb,
   userId: string,
   conversationId: string,
-  turnIds: readonly string[],
+  draftIds: readonly string[],
 ): Promise<number> {
-  if (turnIds.length === 0 || !(await owns(db, userId, conversationId))) return 0;
+  if (draftIds.length === 0 || !(await owns(db, userId, conversationId))) return 0;
+  const isNamed = sql<boolean>`COALESCE(one->>'id', ai_turns.id::text) IN (${sql.join(draftIds)})`;
   const updated = await db
     .updateTable('aiTurns')
     .set({
-      drafts: sql`(SELECT jsonb_agg(one || '{"dropped": true}'::jsonb) FROM jsonb_array_elements(drafts) AS one)`,
+      drafts: sql`(SELECT jsonb_agg(CASE WHEN ${isNamed} THEN one || '{"dropped": true}'::jsonb ELSE one END ORDER BY nth) FROM jsonb_array_elements(drafts) WITH ORDINALITY AS kept(one, nth))`,
     })
     .where('conversationId', '=', conversationId)
-    .where('id', 'in', [...turnIds])
-    .where(sql<boolean>`jsonb_array_length(drafts) > 0`)
+    .where(
+      sql<boolean>`EXISTS (SELECT 1 FROM jsonb_array_elements(drafts) AS one WHERE ${isNamed})`,
+    )
     .executeTakeFirst();
   return Number(updated.numUpdatedRows);
 }

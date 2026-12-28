@@ -1,18 +1,17 @@
 // What Tanya AI can do with a file sent to it (docs/ai.md, "Files in a question"): read on in a long
 // one, and hold its prices against the business's own. Offered only in a conversation with a file.
-import type { TenantDb } from '@bolusi/db-server';
 import { formatNumber } from '@bolusi/i18n';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { notaWord } from '@bolusi/modules/purchasing';
 import { loadPrices, SALES_PERMISSION, sellPrice } from '@bolusi/modules/sales';
 import { ASK_RECORDS_MAX } from '@bolusi/schemas';
-import { sql } from 'kysely';
 import { z } from 'zod';
 
 import type { FileRow } from '../files/content.js';
 import { serverWords } from '../words.js';
 import { partName, rowText, type FileAsked } from './ask-files.js';
 import { figure, type EntryOf } from './entry-kit.js';
+import { lastBought, type OwnPrice } from './part-buys.js';
 import { goodsMatcher, rupiahIn, type GoodsMatch } from './price-match.js';
 import {
   at,
@@ -59,72 +58,6 @@ function rowsOf(file: FileAsked, part: number | undefined): { part: number; row:
   return parts.flatMap(({ rows }, i) =>
     part === undefined || part === i + 1 ? rows.map((row) => ({ part: i, row })) : [],
   );
-}
-
-/**
- * What each of these goods was last bought for in any of the stores: a piece's price on the nota of the
- * last delivery that stands, as a price list says it, without the nota's ongkir and discount. Where no
- * nota says it, the cost typed when it came in or was first counted. Goods from another store, and
- * those a supplier sent back or replaced, came at an average and were not bought.
- */
-async function lastBought(
-  db: TenantDb,
-  stores: readonly string[],
-  items: readonly string[],
-): Promise<Map<string, OwnPrice>> {
-  if (items.length === 0) return new Map();
-  const rows = await db
-    .selectFrom('inventoryMovements as m')
-    .innerJoin('inventoryCosts as c', 'c.movementId', 'm.id')
-    .distinctOn('m.itemId')
-    .select([
-      'm.itemId',
-      'm.storeId',
-      'm.at',
-      sql<string>`coalesce((
-        SELECT round(l.unit_price::numeric / l.pack_size)
-        FROM purchasing_receipts AS d
-        JOIN purchasing_bills AS b ON b.order_id = d.order_id AND b.voided_at IS NULL
-        JOIN purchasing_bill_lines AS l ON l.bill_id = b.id AND l.item_id = m.item_id
-        WHERE m.use_kind = 'purchase_receipt' AND d.id = m.use_id AND l.unit_price > 0
-        ORDER BY b.billed_on DESC, b.id DESC, l.position
-        LIMIT 1
-      ), c.unit_cost)`.as('rp'),
-    ])
-    .where(
-      sql<boolean>`(m.kind = 'counted' OR (m.kind = 'received' AND coalesce(m.use_kind, 'purchase_receipt') = 'purchase_receipt'))`,
-    )
-    .where('c.unitCost', '>', '0')
-    .where('m.storeId', 'in', [...stores])
-    .where('m.itemId', 'in', [...items])
-    .where(({ not, exists, selectFrom }) =>
-      not(
-        exists(
-          selectFrom('inventoryMovements as r')
-            .select('r.id')
-            .whereRef('r.itemId', '=', 'm.itemId')
-            .whereRef('r.storeId', '=', 'm.storeId')
-            .whereRef('r.useId', '=', 'm.useId')
-            .where('r.kind', '=', 'reversed'),
-        ),
-      ),
-    )
-    .orderBy('m.itemId')
-    .orderBy('m.at', 'desc')
-    .orderBy('m.id', 'desc')
-    .execute();
-  return new Map(
-    rows.map((row) => [
-      row.itemId,
-      { rp: Number(row.rp), storeId: row.storeId, at: Number(row.at) },
-    ]),
-  );
-}
-
-interface OwnPrice {
-  readonly rp: number;
-  readonly storeId: string;
-  readonly at: number | null;
 }
 
 /** What each of these goods sells for to everyone (Umum, whose id is the business's) at the person's store. */

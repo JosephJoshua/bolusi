@@ -2483,6 +2483,10 @@ Agreed with the owner on 2026-12-22:
 - More work filled in, in this order: a new servisan, price changes, sending goods to another store,
   tasks for staff. Each is saved only by the person's own tap, for whoever may do it themselves. A
   new servisan is finished on the usual form, since the phone is still photographed and checked.
+- Agreed 2026-12-27: one question may fill in several pieces of work, each on its own card. It tells
+  what a part last cost and from whom, to who may see buying prices. An answer goes on after the
+  person leaves the screen. A reminder is switched off by asking, with its switch under the answer.
+  A reminder about a part's stock watches the store it is asked in, unless they say every store.
 
 ## Fewer repeat repairs (2026-12-23)
 

@@ -264,6 +264,12 @@ export function BerandaScreen({
           testID="beranda-period"
         />
         {storeChoice.control}
+        {/* Before the figures it is missing from. */}
+        {shown?.behind.map((line) => (
+          <Text key={line} style={styles.updated} testID="beranda-behind">
+            {line}
+          </Text>
+        ))}
         {shown === null ? (
           overview.state.kind === 'loading' ? (
             <LoadingState variant="skeleton" testID="beranda-loading" />

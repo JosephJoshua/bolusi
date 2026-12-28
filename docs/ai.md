@@ -464,6 +464,11 @@ bill says by how many days. A record the device's own store keeps opens, and goi
 as it was. The folded row ("12 sparepart lain") opens nothing, and Laba rugi opens Laporan › Untung
 rugi, whose lines open theirs. On the phone what opens is blue, on the PC underlined.
 
+A store shown whose shop devices all stopped reporting over an hour ago is named by the figures,
+with when the last of them did ("Belum ada data dari Sentani sejak kemarin 18.30."): what was recorded
+there since is not in the cards. A person's own phone does not count. Nothing is said while every store
+is in touch.
+
 The last card, Laba rugi bulan ini, counts the calendar month so far whatever the switch says,
 beside the whole of last month by name, for owners only. Every store reads as "Laba Rp …" or, in
 red, "Rugi Rp …"; one store reads line by line. It is counted when asked from the records
@@ -491,7 +496,8 @@ at most three steps, and the page, the card on Ringkasan and Tanya AI (`cash_for
   buying goods beyond the bills already known; what the owners take out.
 - Not counted: what customers owe (said beside it), new loans, moves between stores. An account recorded
   below nothing has no true balance yet, so it counts as nothing and is named.
-- Before 4 whole weeks of records nothing is estimated and the page says so.
+- Before 4 whole weeks of records nothing is estimated and the page says so. After that the note under
+  the chart says from which day to which day the weeks run.
 - "Batas aman" is the whole business's, so one store alone is held to none. It and the payday are saved
   by `PUT /v1/ai/ahead/settings` with the decision proof, audited as `ahead.changed`.
 - Each morning at 08.00 WIT the server counts it once per business and tells whoever may read all of it
@@ -541,6 +547,8 @@ rounds or about 25 seconds, then writes the answer. The tools (`ai/ask-tools.ts`
   fees and moves, phones at outside technicians and what each is still owed, Permintaan barang,
   opening hours and closed days, and everyone's days off and start times, each with the right its
   screen asks for. A sister store that owes is no customer;
+- `last_buys` (`ai/part-buys.ts`): what a part last cost, from which supplier and when, for who may
+  see buying prices;
 - "Riwayat perubahan" and Pelanggan (`ai/record-tools.ts`): `find_changes` goes through the newest
   2.000 changes that fit, counts them per person and per kind, and lists the newest with each value
   before and after, for owners only as on that page; `find_customers` lists a store's customers with
@@ -567,9 +575,14 @@ rounds or about 25 seconds, then writes the answer. The tools (`ai/ask-tools.ts`
 
 Rules that hold whatever the model writes:
 
+- A question goes on without its screen or its connection (2026-12-27). The device names it (`askId`)
+  and its answer is kept under that id (`ai/running-asks.ts`): asked for again it is followed or read,
+  never answered twice (`GET /v1/ai/ask/:askId`), and only "Berhenti" ends it (`DELETE`). The app
+  holds it outside the screen (`useHeldFor`), so it is there when the person comes back. A question
+  without an id, from an older app, ends with its connection.
 - Every tool runs as the person asking, as they stand at that moment. What they may not read answers
   "not allowed", never zero, and the model is told of only their stores. Nothing here writes to the
-  business's books; only what it remembers for the person is kept.
+  business's books; only what it remembers for the person and the switch of their own reminders is kept.
 - The model never sees a customer's name or number in what it looks up: names are marks such as
   `[[P1]]` that the server fills in before anyone reads the answer (`ai/names.ts`). A name the person
   types in their own question is sent as typed. In a complaint, a note, a reason or a WhatsApp message,
@@ -650,7 +663,8 @@ search finds one by the words of any question in it. Answers are not searched, s
 worded from what the person may no longer read. When a conversation is reopened, a turn
 worded from anything the person may no longer read, in any store it covered, is shown
 without its answer, and is not sent to the model either. The
-rules (one question at a time; stopping drops the late answer; new, load, rate)
+rules (one question at a time; stopping drops the late answer; a new conversation leaves the question
+being answered to the history; load, rate)
 live in `useChat` and `useKeptHistory` in screen-kit. Phone and PC only draw them.
 
 ## Files in a question
@@ -791,6 +805,11 @@ A draft is saved under its answer's turn id (`moveCash` `entryId`, `draftOrder`
 reads the record back by that id: a conversation opened again says "Tersimpan"
 or "Tercatat", with the way there, instead of offering it again.
 
+One question can fill in up to 5 pieces of work (2026-12-27): "catat listrik 300rb, terus pesan LCD
+A15 5 buah". Each has a card and an id of its own (`draftIdOf`; the first is the turn's), so each is
+saved, corrected and let go alone; more than 5 are named as left for later. An app that knows only of
+one card shows the first.
+
 Three things keep one ask from becoming two records:
 
 - A follow-up ("jadi 400 ribu") is told apart from a new ask by the model
@@ -911,7 +930,12 @@ atas Rp 500.000", "kalau stok LCD A15 tinggal 2").
 - What it says is kept in the reminder's own conversation, headed by its name, and a notification
   that carries no figures opens it. Until then it stands first under "Kabar untuk Anda".
 - "Pengingat" lists all of a person's (30 at most), each with a switch, what it said last, and
-  delete.
+  delete. Asked in words ("matikan pengingat listrik"), `switch_reminder` switches one off or on as
+  the answer is kept, only when the person's own words ask for it, and the answer shows that
+  reminder's switch, so a wrong one is one tap to put back. Deleting stays with the list.
+- What is left of a part (`inventory.stock`) is watched in the store of the device it was asked on,
+  unless they name others or say every store; the card names the store. Other figures and records are
+  told of every store they may see.
 - A server restart never tells one twice: each is taken alone for ten minutes, told only while it
   is still taken, and tried three times. One more than twelve hours late waits for its next time.
   Six businesses' questions are asked side by side, and what waits never queues behind them.

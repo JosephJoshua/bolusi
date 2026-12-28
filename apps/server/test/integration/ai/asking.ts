@@ -216,3 +216,60 @@ export async function seedServisan(
     .execute();
   return { ticketId, customerId };
 }
+
+/** An item of the business, delivered at these prices. */
+export async function seedGoods(
+  h: IdentityHarness,
+  at: { readonly tenantId: string; readonly owner: string },
+  name: string,
+  deliveries: readonly {
+    readonly storeId: string;
+    /** Null while nobody recorded its price. */
+    readonly rp: number | null;
+    readonly daysAgo: number;
+    readonly voided?: true;
+    readonly useKind?: string;
+  }[],
+) {
+  const { tenantId, owner: userId } = at;
+  const itemId = uuidv7();
+  const stamp = String(NOV30 - 90 * 86_400_000);
+  await h.idb.db
+    .insertInto('inventoryItems')
+    .values({
+      id: itemId,
+      tenantId,
+      name,
+      nameAuto: 0,
+      archived: 0,
+      fieldValues: '{}',
+      createdAt: stamp,
+      createdBy: userId,
+      updatedAt: stamp,
+      updatedBy: userId,
+    })
+    .execute();
+  for (const { storeId, rp, daysAgo, voided, useKind = 'purchase_receipt' } of deliveries) {
+    const movementId = uuidv7();
+    const useId = uuidv7();
+    const when = String(NOV30 - daysAgo * 86_400_000);
+    const moved = { tenantId, storeId, itemId, qty: 5, at: when, userId, useKind, useId };
+    await h.idb.db
+      .insertInto('inventoryMovements')
+      .values({ ...moved, id: movementId, kind: 'received' })
+      .execute();
+    if (rp !== null) {
+      await h.idb.db
+        .insertInto('inventoryCosts')
+        .values({ movementId, tenantId, storeId, itemId, unitCost: String(rp), userId, at: when })
+        .execute();
+    }
+    if (voided === true) {
+      await h.idb.db
+        .insertInto('inventoryMovements')
+        .values({ ...moved, id: uuidv7(), kind: 'reversed', qty: -5 })
+        .execute();
+    }
+  }
+  return itemId;
+}

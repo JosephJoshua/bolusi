@@ -18,6 +18,7 @@ import {
   type NewerDraft,
   type ReminderDraft,
   type SummaryRes,
+  draftIdOf,
   storeDayOf,
 } from '@bolusi/schemas';
 import { formatDayTime, t } from '@bolusi/i18n';
@@ -63,7 +64,9 @@ export interface AssistantAnswer {
   readonly drafts: readonly AnsweredDraft[];
   /** What it remembered from the question, for the person to see and take back. */
   readonly remembered: readonly AiMemory[];
-  /** The answers whose drafts the person no longer wanted, by this one's turn. */
+  /** The reminders it switched off or on, each shown with its switch as it is now. */
+  readonly switched: readonly string[];
+  /** The drafts the person no longer wanted, by this one's turn. */
   readonly dropped: readonly string[];
   /** What it no longer remembers since: an earlier answer stops showing it as remembered. */
   readonly forgot: readonly string[];
@@ -92,12 +95,22 @@ export function openChoices(
 export const askedBack = (outcome: AssistantOutcome | null): boolean =>
   outcome?.kind === 'answered' && outcome.answer.choices.length > 0;
 
+/** The turns as `draftReceipt` looks for a cost's photo among them. */
+export const receiptTurns = <T extends { readonly outcome: AssistantOutcome | null }>(
+  turns: readonly T[],
+) =>
+  turns.map((turn) => ({
+    ...turn,
+    askedBack: askedBack(turn.outcome),
+    work: turn.outcome?.kind === 'answered' ? turn.outcome.answer.drafts : [],
+  }));
+
 /** A drafted piece of work, shown under the answer as the card that saves it. */
 export interface AnsweredDraft {
   readonly key: string;
   /** `newer` is work this app is too old to show: a line in its place says to update the app. */
   readonly draft: AiDraft | (NewerDraft & { readonly kind: 'newer' });
-  /** The answer that drafted it; what is saved from it carries the AI mark. Null if not kept. */
+  /** What it is known by and saved under (`draftIdOf`). Null when the answer was not kept. */
   readonly turnId: string | null;
 }
 
@@ -108,7 +121,7 @@ export interface AnsweredWork extends AnsweredDraft {
   readonly draft: Exclude<AiDraft, ReminderDraft>;
 }
 
-/** The answers whose drafts a later one corrected, or the person dropped: those are not saved. */
+/** The drafts a later one corrected, or the person dropped: those are not saved. */
 export function endedDrafts(
   turns: readonly { readonly outcome: AssistantOutcome | null }[],
 ): ReadonlyMap<string, DraftEnd> {
@@ -205,13 +218,15 @@ export function assistantAnswer(res: AskRes, summary?: SummaryRes): AssistantAns
     choices: res.choices ?? [],
     drafts: [
       ...(res.drafts ?? []),
+      ...(res.moreDrafts ?? []),
       ...(res.newerDraft === undefined ? [] : [{ kind: 'newer' as const, ...res.newerDraft }]),
     ].map((draft, index) => ({
       key: `${draft.kind}:${String(index)}`,
       draft,
-      turnId: res.turnId ?? null,
+      turnId: res.turnId === undefined ? null : draftIdOf(res.turnId, 'id' in draft ? draft : {}),
     })),
     remembered: res.remembered ?? [],
+    switched: res.switched ?? [],
     dropped: res.dropped ?? [],
     forgot: res.forgot ?? [],
     summary: summary === undefined ? null : summaryView(summary),
@@ -383,9 +398,11 @@ export function conversationTurns(res: ConversationRes): readonly AssistantTurn[
           followUps: turn.followUps,
           ...(turn.choices === undefined ? {} : { choices: turn.choices }),
           ...(turn.drafts === undefined ? {} : { drafts: turn.drafts }),
+          ...(turn.moreDrafts === undefined ? {} : { moreDrafts: turn.moreDrafts }),
           ...(turn.newerDraft === undefined ? {} : { newerDraft: turn.newerDraft }),
           ...(turn.dropped === undefined ? {} : { dropped: turn.dropped }),
           ...(turn.remembered === undefined ? {} : { remembered: turn.remembered }),
+          ...(turn.switched === undefined ? {} : { switched: turn.switched }),
           conversationId: res.id,
           turnId: turn.id,
         },

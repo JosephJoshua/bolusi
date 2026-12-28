@@ -1,4 +1,5 @@
 // Beranda's cards: each figure said against the period before, in words, with its chart.
+import { formatDayTimeInText, t } from '@bolusi/i18n';
 import { AI_REST_ROW_KEY, type MeasureRes, type OverviewCard } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
@@ -309,4 +310,21 @@ test('unpriced parts counted only in another store name that store, not this dev
   expect(
     overviewModel(own, 'month').cards.find((card) => card.id === 'profit')!.unpriced?.note,
   ).toBe('Pilih Toko Sorong Kota untuk mengisi harga beli LCD iPhone 11 dan Konektor cas Type-C.');
+});
+
+test('a store that stopped reporting is named with its last data, and nothing is said otherwise', () => {
+  const res = demoOverview('today', null);
+  const [one, two] = res.cards[0]!.current.stores;
+  const at = Date.now();
+  const said = overviewModel({ ...res, behind: [{ ...one!, at }] }, 'today').behind;
+  expect(said).toStrictEqual([
+    t('auth.overview.noneFromSince', { store: one!.name, time: formatDayTimeInText(at) }),
+  ]);
+  expect(two).toBeDefined();
+  // The one store shown needs no name.
+  const alone = demoOverview('today', one!.id);
+  expect(overviewModel({ ...alone, behind: [{ ...one!, at }] }, 'today').behind).toStrictEqual([
+    t('auth.overview.noneSince', { time: formatDayTimeInText(at) }),
+  ]);
+  expect(overviewModel({ ...res, behind: undefined }, 'today').behind).toStrictEqual([]);
 });

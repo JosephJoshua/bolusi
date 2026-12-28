@@ -89,6 +89,8 @@ export const AHEAD_COMING_SHOWN = 5;
 /** A step names this many stores, then counts the rest. */
 const STORES_NAMED = 2;
 
+const DAY_MS = 86_400_000;
+
 /** Noon on the store's clock, so a day reads as itself whatever the device's own zone. */
 const at = (day: string): number => Date.parse(`${day}T03:00:00Z`);
 
@@ -100,12 +102,12 @@ export function aheadModel(res: AheadRes): AheadModel {
   const day = (of: string): string => formatShortDate(at(of), now);
   /** "besok", "pada 2 Jan": a day at the end of a sentence. */
   const when = (of: string): string =>
-    Math.abs(at(of) - now) <= 86_400_000
+    Math.abs(at(of) - now) <= DAY_MS
       ? formatDayInText(at(of), now)
       : t('auth.ahead.on', { day: day(of) });
   /** "besok", "2 Jan": the day something starts. */
   const start = (of: string): string =>
-    Math.abs(at(of) - now) <= 86_400_000 ? formatDayInText(at(of), now) : day(of);
+    Math.abs(at(of) - now) <= DAY_MS ? formatDayInText(at(of), now) : day(of);
   const storeNames = new Map(res.stores.map((store) => [store.id, store.name]));
   const total = res.money.drawers + res.money.accounts;
   const comingTotal = res.coming.reduce((sum, one) => sum + one.amount, 0);
@@ -392,7 +394,12 @@ function chartOf(res: AheadRes, day: (of: string) => string): NonNullable<AheadM
       value: money(res.lowest.left),
     },
     label: t('auth.ahead.chart.label'),
-    note: t('auth.ahead.estimate', { weeks: res.weeks }),
+    // The server counts whole weeks back from yesterday (money/forecast.ts, `usualDay`).
+    note: t('auth.ahead.estimate', {
+      weeks: res.weeks,
+      from: formatShortDate(at(res.today) - res.weeks * 7 * DAY_MS, at(res.today)),
+      to: formatShortDate(at(res.today) - DAY_MS, at(res.today)),
+    }),
   };
 }
 

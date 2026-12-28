@@ -1,7 +1,13 @@
 // Beranda's built-in cards (docs/ai.md, "Beranda"): each figure the server counted for the period,
 // said in plain words against the period before ("Rp 1.200.000 lebih banyak dari Senin lalu"), with
 // its chart and a second figure where the card has one. Both apps draw these. NODE-SAFE.
-import { formatMoney, formatNumber, t, type TranslationKey } from '@bolusi/i18n';
+import {
+  formatDayTimeInText,
+  formatMoney,
+  formatNumber,
+  t,
+  type TranslationKey,
+} from '@bolusi/i18n';
 import { AI_REST_ROW_KEY, OVERVIEW_OPENS } from '@bolusi/schemas';
 import type {
   MeasureRes,
@@ -200,6 +206,8 @@ export interface OverviewModel {
   /** Every store some card covers, by name: what the store switch offers. */
   readonly stores: readonly { readonly id: string; readonly name: string }[];
   readonly cards: readonly OverviewCardModel[];
+  /** "Belum ada data dari Sentani sejak kemarin 18.30.", for each store that stopped reporting. */
+  readonly behind: readonly string[];
 }
 
 function amount(unit: MeasureRes['unit'], value: number): string {
@@ -385,6 +393,11 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
   return {
     from: res.from,
     to: res.to,
+    behind: (res.behind ?? []).map(({ name, at }) =>
+      single === null
+        ? t('auth.overview.noneFromSince', { store: name, time: formatDayTimeInText(at) })
+        : t('auth.overview.noneSince', { time: formatDayTimeInText(at) }),
+    ),
     stores: [...stores]
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name)),

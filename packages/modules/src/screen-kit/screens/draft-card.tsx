@@ -20,7 +20,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { t } from '@bolusi/i18n';
 
-import { DraftDropContext } from '../draft-drop.js';
+import { DraftDropContext, DraftPlaceContext, useDraftTitle } from '../draft-drop.js';
 import type { DraftLine } from '../draft.js';
 import { UnreadFields, useHasUnread } from '../unread-fields.js';
 import { ActionErrorBanner } from './views.js';
@@ -133,6 +133,8 @@ function DraftFrame({
   const unread = useHasUnread();
   const warned = typeof warning === 'string' ? { said: warning, items: [] } : warning;
   const drop = useContext(DraftDropContext);
+  const after = useContext(DraftPlaceContext).at > 1;
+  const named = useDraftTitle(title);
   // Until it is saved, or being saved, it can be let go of.
   const droppable =
     drop !== null && primary !== undefined && primary.busy !== true && outcome === undefined;
@@ -140,7 +142,7 @@ function DraftFrame({
     <View style={styles.card} testID={testID}>
       <View style={styles.top}>
         <View style={styles.words}>
-          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.title}>{named}</Text>
           {headline === null ? null : (
             <Text style={amount ? styles.amount : styles.headline}>{headline}</Text>
           )}
@@ -210,6 +212,7 @@ function DraftFrame({
       )}
       {primary === undefined ? null : (
         <Button
+          variant={after ? 'secondary' : 'primary'}
           label={primary.label}
           onPress={primary.onPress}
           disabled={primary.disabled === true || unread}

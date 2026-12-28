@@ -228,9 +228,16 @@ export function BerandaPage({
               />
             ) : null}
             {overview.state.kind !== 'loading' && overview.state.at !== null ? (
-              <p className="ml-auto text-small text-text-muted" data-testid={`${TEST_ID}.updated`}>
-                {t('auth.overview.updated', { time: formatTime(overview.state.at) })}
-              </p>
+              <div className="ml-auto flex flex-wrap justify-end gap-x-3 text-small text-text-muted">
+                <p data-testid={`${TEST_ID}.updated`}>
+                  {t('auth.overview.updated', { time: formatTime(overview.state.at) })}
+                </p>
+                {shown?.behind.map((line) => (
+                  <p key={line} data-testid={`${TEST_ID}.behind`}>
+                    {line}
+                  </p>
+                ))}
+              </div>
             ) : null}
           </div>
           {shown === null ? (

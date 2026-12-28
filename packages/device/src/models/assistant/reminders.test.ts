@@ -93,7 +93,7 @@ describe('the card under an answer', () => {
   it('waits for its button, then says it is on', () => {
     expect(reminderCard(draft, null, undefined, NOW)).toMatchObject({
       title: 'Pengingat · belum aktif',
-      lines: ['Setiap Senin pukul 08.00', 'Menjawab: “Berapa omset minggu lalu?”'],
+      lines: ['Setiap Senin pukul 08.00', 'Pertanyaan: “Berapa omset minggu lalu?”'],
       place: 'Hanya Anda yang dikabari',
       action: 'Aktifkan',
       outcome: null,

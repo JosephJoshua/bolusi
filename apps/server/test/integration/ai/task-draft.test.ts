@@ -148,7 +148,7 @@ test('a task sent from its card is read back as sent, and its correction says so
   expect(after[1]).not.toHaveProperty('earlierSent');
 });
 
-test('one card at a time: what else was asked is said, also where its person is unclear', async () => {
+test('every task asked for has its card, once, and one whose person is unclear is said', async () => {
   const ani = await colleague('Ani');
   await colleague('Citra');
   await colleague('Budi Santoso');
@@ -160,15 +160,22 @@ test('one card at a time: what else was asked is said, also where its person is 
     ]);
     const { body } = await askIn(h, shop.device.token, shop.manager, 'suruh mereka hitung stok');
     expect(body.drafts).toMatchObject([{ assigneeId: ani }]);
-    return body.answer;
+    return body;
   };
-  expect(await both({})).not.toContain('belum saya siapkan');
-  expect(await both({ who: 'Citra' })).toContain('Tugas untuk Citra belum saya siapkan');
-  expect(await both({ who: 'Budi' })).toContain('Tugas lainnya belum saya siapkan');
-  expect(await both({ text: 'Mohon bersihkan etalase.' })).toContain('Tugas lainnya belum');
+  const once = await both({});
+  expect(once.moreDrafts).toBeUndefined();
+  expect(once.answer).not.toContain('belum saya siapkan');
+  expect(await both({ who: 'Citra' })).toMatchObject({
+    answer: 'Sudah saya siapkan 2 hal. Periksa satu per satu.',
+    moreDrafts: [{ assigneeName: 'Citra', id: expect.any(String) }],
+  });
+  const unclear = await both({ who: 'Budi' });
+  expect(unclear.answer).toContain('Tugas lainnya belum saya siapkan');
+  expect(unclear.moreDrafts).toBeUndefined();
+  expect((await both({ text: 'Mohon bersihkan etalase.' })).moreDrafts).toHaveLength(1);
 });
 
-test('work of another kind asked in the same breath is said, by what tells it apart', async () => {
+test('several things asked at once each have a card, and those past the most are said', async () => {
   await colleague('Ani');
   model.script.push([
     ['draft_task', { who: 'Ani', text: 'Tolong hitung stok LCD.', corrects: false }],
@@ -184,10 +191,9 @@ test('work of another kind asked in the same breath is said, by what tells it ap
     shop.manager,
     'suruh Ani, catat galon, ingatkan',
   );
-  expect(body.drafts).toHaveLength(1);
-  expect(body.answer).toContain(
-    'Biaya "Beli galon" dan pengingat "Cek kas" belum saya siapkan. Minta setelah yang ini.',
-  );
+  expect(body.drafts).toMatchObject([{ kind: 'chat.task' }]);
+  expect(body.moreDrafts).toMatchObject([{ kind: 'money.cost' }, { kind: 'assistant.reminder' }]);
+  expect(body.answer).toBe('Sudah saya siapkan 3 hal. Periksa satu per satu.');
 
   // Two of a kind that share a word are still two; one filled in twice is one.
   const costs = async (...asked: [string, number][]) => {
@@ -198,12 +204,23 @@ test('work of another kind asked in the same breath is said, by what tells it ap
       ]),
     );
     const words = asked.map(([reason, amount]) => `${reason} ${String(amount)}`).join(', ');
-    return (await askIn(h, shop.device.token, shop.manager, `catat ${words}`)).body.answer;
+    return (await askIn(h, shop.device.token, shop.manager, `catat ${words}`)).body;
   };
-  expect(await costs(['Listrik Sorong', 200_000], ['Listrik Manokwari', 300_000])).toContain(
-    'Biaya "Listrik Manokwari" belum saya siapkan',
+  expect(
+    await costs(['Token listrik', 50_000], ['Token internet', 50_000], ['Listrik Sorong', 200_000]),
+  ).toMatchObject({
+    drafts: [{ reason: 'Token listrik' }],
+    moreDrafts: [{ reason: 'Token internet' }, { reason: 'Listrik Sorong' }],
+  });
+  expect((await costs(['Es', 5_000], ['Es', 5_000])).moreDrafts).toBeUndefined();
+  const many = await costs(
+    ...['Galon', 'Lakban', 'Sapu', 'Tisu', 'Kopi', 'Gula'].map((one, i): [string, number] => [
+      one,
+      (i + 1) * 1000,
+    ]),
   );
-  expect(await costs(['Es', 5_000], ['Es', 5_000])).not.toContain('belum saya siapkan');
+  expect(many.moreDrafts).toHaveLength(4);
+  expect(many.answer).toContain('Biaya "Gula" belum saya siapkan. Minta setelah yang ini.');
 });
 
 test('a cost of an earlier day is prepared for today, and says so', async () => {

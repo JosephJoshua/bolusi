@@ -1003,6 +1003,10 @@ function buildRootProps(): RootProps {
       deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
       personSession,
     }),
+    newAskId: createUuidV7Generator({
+      now: () => systemClock.now(),
+      randomBytes: (n) => quickCryptoPort.randomBytes(n),
+    }),
     assistant: createFetchAssistant({
       baseUrl: apiBaseUrl(),
       deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),

@@ -23,7 +23,7 @@ import {
   checkFilledLabels,
   checkUnusedLabels,
 } from '../scripts/gates.mjs';
-import { loadModuleCatalogs, loadReservedCatalogs } from '../scripts/catalog.mjs';
+import { loadModuleCatalogs, loadReservedCatalogs, parseCatalog } from '../scripts/catalog.mjs';
 
 type Tree = Record<string, unknown>;
 
@@ -482,5 +482,16 @@ describe('glossary gate (design guide §8)', () => {
 
   it('passes on every shipping catalog', () => {
     expect(checkGlossary([...loadReservedCatalogs(), ...loadModuleCatalogs()])).toEqual([]);
+  });
+});
+
+describe('a key written twice', () => {
+  it('is refused where JSON would keep the last one without a word', () => {
+    expect(() =>
+      parseCatalog('{"a":{"on":"Aktif","x":"\\"on\\": {"},"b":{"on":"1"}}', 'id'),
+    ).not.toThrow();
+    expect(() => parseCatalog('{"a":{"on":"Aktif","b":{"on":"1"},"on":"Mati"}}', 'id')).toThrow(
+      'id: "a.on" is written twice',
+    );
   });
 });

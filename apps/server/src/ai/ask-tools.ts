@@ -7,6 +7,7 @@ import {
   ASK_RECORDS_MAX,
   AI_BREAKDOWNS,
   AI_CHOICE_LABEL_MAX,
+  AiDraft,
   AI_CHOICES_MAX,
   AI_CHOICES_MIN,
   AI_FILTERS,
@@ -39,6 +40,7 @@ import { FILE_TOOLS } from './file-tools.js';
 import { RECORD_TOOLS } from './record-tools.js';
 import { AHEAD_TOOLS } from './ahead-tool.js';
 import { FEES_TONIGHT, outsidePaid, payOutsideAt, SHOP_TOOLS } from './shop-tools.js';
+import { PART_BUY_TOOLS } from './part-buys.js';
 import { REMINDER_TOOLS } from './reminder-tools.js';
 import { WHATSAPP_TOOLS } from './whatsapp-tools.js';
 import { runReport } from '../reports/reports.js';
@@ -190,6 +192,7 @@ export const ASK_TOOLS = {
   ...APP_TOOLS,
   ...CHAT_TOOLS,
   ...FILE_TOOLS,
+  ...PART_BUY_TOOLS,
   ...RECORD_TOOLS,
   ...SHOP_TOOLS,
   ...REMINDER_TOOLS,
@@ -1143,14 +1146,27 @@ export const ASK_TOOLS = {
     description:
       'Lets go of work you filled in here that the person no longer wants ("batal aja", "nggak usah", "tidak jadi catat biayanya"): its card closes and nothing is saved. Call it for saved work too: the answer then says where that is cancelled, since nothing here cancels what is in the books. If they want it different, fill it in again instead.',
     args: z.object({
-      all: z.boolean().optional().describe('Every one still open here, not only the last'),
+      all: z.boolean().optional().describe('Every one still open here'),
+      work: z
+        .enum(AiDraft.options.map((one) => one.shape.kind.value))
+        .optional()
+        .describe('When several are open and they name one: its kind'),
+      words: z.string().optional().describe('and what tells it from others of that kind'),
     }),
     typed: false,
     look: () => null,
-    run: ({ all }, { earlier }) =>
+    run: ({ all, work, words }, { earlier }) =>
       Promise.resolve(
         earlier.some((one) => one.kind !== 'repair.message')
-          ? { result: 'dropped', drops: all === true ? 'all' : 'last' }
+          ? {
+              result: 'dropped',
+              drops:
+                all === true
+                  ? 'all'
+                  : work === undefined && words === undefined
+                    ? 'last'
+                    : { work, ...(words === undefined ? {} : { words }) },
+            }
           : { result: { error: 'nothing is filled in here' } },
       ),
   }),

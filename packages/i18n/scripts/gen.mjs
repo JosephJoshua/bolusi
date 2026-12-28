@@ -1,11 +1,17 @@
 // Bundle JSON catalogs as a plain TS module for Node and native clients.
 // Key types are derived from this data in src/keys.ts; no separate type generation.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { format, resolveConfig } from 'prettier';
 
-import { CATALOG_ROOT, PACKAGE_ROOT, RESERVED_NAMESPACES, SEEDED_LOCALES } from './catalog.mjs';
+import {
+  CATALOG_ROOT,
+  PACKAGE_ROOT,
+  RESERVED_NAMESPACES,
+  SEEDED_LOCALES,
+  readCatalog,
+} from './catalog.mjs';
 import { SOURCE_LOCALE } from './gates.mjs';
 
 export const RESOURCES_PATH = join(PACKAGE_ROOT, 'src', 'generated', 'resources.ts');
@@ -14,7 +20,7 @@ function readMergedCatalog(locale) {
   return Object.fromEntries(
     RESERVED_NAMESPACES.map((namespace) => [
       namespace,
-      JSON.parse(readFileSync(join(CATALOG_ROOT, namespace, `${locale}.json`), 'utf8')),
+      readCatalog(join(CATALOG_ROOT, namespace, `${locale}.json`)),
     ]),
   );
 }

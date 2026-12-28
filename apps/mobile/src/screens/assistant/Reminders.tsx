@@ -34,6 +34,7 @@ import {
   type,
   useBleed,
 } from '@bolusi/ui';
+import { useEffect } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 export type Reminding = ChatReminders<AssistantReminder, ChartsFailure, ReminderRefusal>;
@@ -159,6 +160,66 @@ export function ReminderList({
   );
 }
 
+interface OneReminder {
+  readonly reminder: AssistantReminder;
+  readonly reminders: Reminding;
+}
+
+/** Its title and when it is told, with its switch; one that is over has none. */
+function ReminderSwitch({
+  reminder,
+  reminders,
+  when = reminder.when,
+}: OneReminder & { readonly when?: string }): React.JSX.Element {
+  return reminder.over ? (
+    <View>
+      <Text style={styles.title}>{reminder.title}</Text>
+      <Text style={styles.fact}>{reminder.when}</Text>
+    </View>
+  ) : (
+    <SwitchRow
+      label={reminder.title}
+      emphasis
+      caption={when}
+      value={reminder.active}
+      onValueChange={(active) => reminders.switchTo(reminder.id, active)}
+      testID="assistant-reminder-switch"
+    />
+  );
+}
+
+function SwitchFailure({ reminder, reminders }: OneReminder): React.JSX.Element | null {
+  const failed = reminders.failed(reminder.id);
+  return failed === null ? null : (
+    <Text style={styles.failed} accessibilityLiveRegion="polite">
+      {reminderFailure(failed)}
+    </Text>
+  );
+}
+
+/** A reminder an answer switched, as it is now: switching it back is one tap. */
+export function SwitchedReminder({
+  id,
+  reminders,
+}: {
+  readonly id: string;
+  readonly reminders: Reminding;
+}): React.JSX.Element | null {
+  const { refresh } = reminders;
+  useEffect(refresh, [refresh]);
+  const reminder = reminders.one(id);
+  return reminder === null ? null : (
+    <View style={[styles.card, styles.switched]} testID="assistant-switched">
+      <ReminderSwitch
+        reminder={reminder}
+        reminders={reminders}
+        when={`${t(`auth.assistant.reminder.${reminder.active ? 'on' : 'off'}`)} · ${reminder.when}`}
+      />
+      <SwitchFailure reminder={reminder} reminders={reminders} />
+    </View>
+  );
+}
+
 function ReminderRow({
   reminder,
   reminders,
@@ -173,25 +234,10 @@ function ReminderRow({
   readonly onRemove: () => void;
 }): React.JSX.Element {
   const { last } = reminder;
-  const failed = reminders.failed(reminder.id);
   const about = [reminder.next, reminder.place].filter((one) => one !== null);
   return (
     <View style={styles.row} testID="assistant-reminder">
-      {reminder.over ? (
-        <View>
-          <Text style={styles.title}>{reminder.title}</Text>
-          <Text style={styles.fact}>{reminder.when}</Text>
-        </View>
-      ) : (
-        <SwitchRow
-          label={reminder.title}
-          emphasis
-          caption={reminder.when}
-          value={reminder.active}
-          onValueChange={(active) => reminders.switchTo(reminder.id, active)}
-          testID="assistant-reminder-switch"
-        />
-      )}
+      <ReminderSwitch reminder={reminder} reminders={reminders} />
       <View style={styles.under}>
         <View style={styles.facts}>
           {about.map((line) => (
@@ -199,11 +245,7 @@ function ReminderRow({
               {line}
             </Text>
           ))}
-          {failed === null ? null : (
-            <Text style={styles.failed} accessibilityLiveRegion="polite">
-              {reminderFailure(failed)}
-            </Text>
-          )}
+          <SwitchFailure reminder={reminder} reminders={reminders} />
           {last === null ? null : (
             <TextButton
               label={last.said}
@@ -306,6 +348,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
     overflow: 'hidden',
   },
+  switched: { paddingHorizontal: space.md, paddingVertical: space.xs },
   tap: {
     flexDirection: 'row',
     alignItems: 'center',

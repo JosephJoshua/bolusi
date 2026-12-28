@@ -9,6 +9,7 @@ import type {
   OverviewCard,
   OverviewCardId,
   OverviewPeriod,
+  OverviewRes,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 
@@ -217,7 +218,7 @@ export async function overviewCards(
   db: TenantDb,
   input: { period: OverviewPeriod; storeId?: string | undefined; today: string; now: number },
   readable: (permission: string) => Promise<readonly string[]>,
-): Promise<{ from: string; to: string; cards: OverviewCard[] }> {
+): Promise<Pick<OverviewRes, 'from' | 'to' | 'cards' | 'behind'>> {
   const days = overviewDays(input.period, input.today);
   const stores = input.storeId === undefined ? {} : { storeIds: [input.storeId] };
   // A store the person may not read the figure in leaves the card out.
@@ -272,5 +273,39 @@ export async function overviewCards(
         : { asideStoreIds: asideIn.rows.filter((row) => row.value !== 0).map((row) => row.key) }),
     });
   }
-  return { from: days.from, to: days.to, cards };
+  const shown = new Map(
+    cards.flatMap((card) => card.current.stores.map((store) => [store.id, store.name] as const)),
+  );
+  return { from: days.from, to: days.to, cards, behind: await storesBehind(db, shown, input.now) };
+}
+
+/** An open app reports every minute; a phone put down between customers is no news. */
+const BEHIND_MS = 3_600_000;
+
+/**
+ * Of these stores, the ones none of whose shop devices reported lately. A person's own phone says
+ * nothing of its store: they may be at home with it.
+ */
+async function storesBehind(
+  db: TenantDb,
+  stores: ReadonlyMap<string, string>,
+  now: number,
+): Promise<{ id: string; name: string; at: number }[]> {
+  if (stores.size === 0) return [];
+  const devices = await db
+    .selectFrom('devices')
+    .select(['storeId', 'lastSeenAt', 'lastSyncAt'])
+    .where('storeId', 'in', [...stores.keys()])
+    .where('status', '=', 'active')
+    .where('personalUserId', 'is', null)
+    .execute();
+  const heard = new Map<string, number>();
+  for (const { storeId, lastSeenAt, lastSyncAt } of devices) {
+    const at = Math.max(Number(lastSeenAt), Number(lastSyncAt));
+    if (storeId !== null && at > (heard.get(storeId) ?? 0)) heard.set(storeId, at);
+  }
+  return [...heard]
+    .filter(([, at]) => at < now - BEHIND_MS)
+    .sort(([, a], [, b]) => a - b)
+    .map(([id, at]) => ({ id, name: stores.get(id)!, at }));
 }

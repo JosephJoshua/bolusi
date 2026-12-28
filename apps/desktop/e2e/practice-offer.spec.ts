@@ -42,6 +42,8 @@ for (const [width, height] of [
         : { executablePath: INSTALLED, args, env },
     );
     page = await app.firstWindow();
+    // The window asks before it closes on typed work; the app is gone before that can be answered.
+    page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
     await page.setViewportSize({ width, height });
     const picture = async (name: string) => {
       await page.waitForTimeout(400);

@@ -8,6 +8,7 @@ import {
   REMINDERS_MAX,
   ReminderWhen,
   type ReminderDraft,
+  draftIdOf,
 } from '@bolusi/schemas';
 import { sql } from 'kysely';
 import { z } from 'zod';
@@ -78,25 +79,31 @@ function namesSaid(names: AskTrace['names'], { title, ask }: ReminderDraft): Ask
 }
 
 /**
- * The reminder an answer of the person's filled in, with what that answer was made from; null when
- * it filled in none or is not theirs.
+ * The reminder filled in as this draft of the person's, with what its answer was made from; null
+ * when there is none, or it is not theirs.
  */
 async function draftOf(
   db: TenantDb,
   userId: string,
-  turnId: string,
+  draftId: string,
 ): Promise<{ readonly draft: ReminderDraft; readonly from: Unattended } | null> {
   const row = await db
     .selectFrom('aiTurns as t')
     .innerJoin('aiConversations as c', 'c.id', 't.conversationId')
-    .select(['t.drafts', 't.trace'])
-    .where('t.id', '=', turnId)
+    .select(['t.id', 't.drafts', 't.trace'])
+    .where((eb) =>
+      eb.or([
+        eb('t.id', '=', draftId),
+        sql<boolean>`t.drafts @> ${JSON.stringify([{ id: draftId }])}::jsonb`,
+      ]),
+    )
     .where('c.userId', '=', userId)
     .executeTakeFirst();
-  const { drafts, dropped } = readDrafts(row?.drafts);
-  const draft = drafts.find((one) => one.kind === 'assistant.reminder');
-  if (draft === undefined || dropped) return null;
-  const trace = AskTrace.safeParse(row?.trace);
+  if (row === undefined) return null;
+  const { drafts, dropped } = readDrafts(row.id, row.drafts);
+  const draft = drafts.find((one) => draftIdOf(row.id, one) === draftId);
+  if (draft?.kind !== 'assistant.reminder' || dropped.includes(draftId)) return null;
+  const trace = AskTrace.safeParse(row.trace);
   return {
     draft,
     from: trace.success

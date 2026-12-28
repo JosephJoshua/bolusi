@@ -1,12 +1,13 @@
 // A Tanya AI conversation on any screen (docs/ai.md, "Conversations"): the questions asked in it,
 // each with what came back, the one being typed, and the person's history of earlier ones, all
-// kept on the server only. One question at a time; a stopped question, or one from a conversation
-// the person has left, never lands. Phone and PC draw this state; the rules live here once.
+// kept on the server only. One question at a time. A question goes on while the person is on
+// another screen, and is there when they come back; a stopped one never lands. Phone and PC draw
+// this state; the rules live here once.
 import { ASK_ATTACHED_MAX, type AskFile, type AskPhoto, type AskStep } from '@bolusi/schemas';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useLive, useLoaded } from './charts.js';
-import { useLeftAs } from './left-as.js';
+import { useHeldFor, useLeftAs } from './left-as.js';
 import { useHeldFiles, usePlaces, type ChatFiles, type QuestionFile } from './chat-files.js';
 import {
   useChatPhotos,
@@ -18,6 +19,8 @@ import {
 /** One question and what came back: null while it is being answered or once stopped. */
 export interface ChatTurn<O> {
   readonly key: string;
+  /** The id it was asked under here; absent on one opened from the server. */
+  readonly askId?: string;
   readonly question: string;
   readonly photos: readonly QuestionPhoto[];
   readonly files: readonly QuestionFile[];
@@ -37,8 +40,23 @@ export interface ChatTurn<O> {
   readonly written: string;
 }
 
+/** The question being answered, held outside the screen so that it goes on without it. */
+interface Running<O> {
+  /** The turn as it was asked; `turn` is how far it is by now. */
+  readonly key: string;
+  readonly abort: AbortController;
+  turn: ChatTurn<O>;
+  /** The turns before it, and its conversation. */
+  before: readonly ChatTurn<O>[];
+  conversationId: string | null;
+  /** Told of every change while the screen is open. */
+  heard: (() => void) | null;
+}
+
 /** How the screen follows a question being answered. */
 export interface ChatFollow {
+  /** The question's own id: asked again under it, it is not answered twice. */
+  readonly askId: string;
   /** Asked with a tap on a suggestion rather than written. */
   readonly offered: boolean;
   /** The photos sent with it. */
@@ -81,6 +99,8 @@ export interface ChatState<O> {
   readonly turns: readonly ChatTurn<O>[];
   /** The conversation the next question follows on in; null for a new one. */
   readonly conversationId: string | null;
+  /** Opened on a question asked before the person left the screen. */
+  readonly resumed: boolean;
   /** Asks what is typed. */
   readonly submit: () => void;
   /** Asks a suggested question as it is (a follow-up, an example, a choice of a question back). */
@@ -88,11 +108,11 @@ export interface ChatState<O> {
   /** Asks a question of the conversation again as it was, with its photos and files. */
   readonly again: (key: string) => void;
   /**
-   * Stops waiting for the answer being asked; it never lands. Nothing in the first moment after
+   * Stops the answer being worked out; it never lands. Nothing in the first moment after
    * asking (`STOP_READY_MS`).
    */
   readonly stop: () => void;
-  /** Starts a new conversation. */
+  /** Starts a new conversation. A question being answered lands in the history. */
   readonly reset: () => void;
   /** Starts opening a kept conversation, to show once it has been read. */
   readonly opening: () => ChatOpening<O>;
@@ -100,11 +120,14 @@ export interface ChatState<O> {
   readonly rate: (key: string, helpful: boolean) => void;
 }
 
+let askedCount = 0;
+
 /** How long after asking a tap on Stop is still taken for a second tap on Send. */
 export const STOP_READY_MS = 1000;
 
 export function useChat<O>({
   ask,
+  newId,
   keptOf,
   rate,
   maxLength,
@@ -117,6 +140,8 @@ export function useChat<O>({
     conversationId: string | undefined,
     follow: ChatFollow,
   ) => Promise<O>;
+  /** An id for a question. */
+  readonly newId: () => string;
   readonly keptOf: (outcome: O) => ChatKept | null;
   readonly rate: (conversationId: string, turnId: string, helpful: boolean) => Promise<unknown>;
   readonly maxLength: number;
@@ -129,9 +154,21 @@ export function useChat<O>({
 }): ChatState<O> {
   // Half typed, it waits for the person to come back from another screen.
   const [question, setText] = useLeftAs('assistant.question', '');
-  const [turns, setTurns] = useState<readonly ChatTurn<O>[]>([]);
-  const [conversationId, setConversationId] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
+  const held = useHeldFor<Running<O>>('assistant.running');
+  // The question being answered, which the person may have asked before they left the screen.
+  const [came] = useState(held.get);
+  const running = useRef(came);
+  const [turns, setTurns] = useState<readonly ChatTurn<O>[]>(() =>
+    came === null ? [] : [...came.before, came.turn],
+  );
+  const [conversationId, setConversation] = useState(came?.conversationId ?? null);
+  // As it stands now, for a question asked right after a new conversation was started.
+  const conversation = useRef(conversationId);
+  const setConversationId = useCallback((id: string | null) => {
+    conversation.current = id;
+    setConversation(id);
+  }, []);
+  const [asking, setAsking] = useState(came !== null && came.turn.outcome === null);
   const live = useLive();
   const places = usePlaces(ASK_ATTACHED_MAX);
   const heldFiles = useHeldFiles(places);
@@ -145,11 +182,8 @@ export function useChat<O>({
     add: pickFile === undefined || !room ? undefined : () => void takeFile(pickFile),
     bring: (read) => pickFile !== undefined && takeFile(read),
   };
-  // Bumped by asking, stop, reset and opening: what was started under an older one is dropped.
+  // Bumped by asking, stop, reset and opening: a conversation opened under an older one is dropped.
   const generation = useRef(0);
-  const keys = useRef(0);
-  // The question being answered, to stop on the server too.
-  const pending = useRef<AbortController | null>(null);
   // Stop takes the place of Send, so the second tap of a double tap on Send lands on it.
   const justAsked = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settleAsked = useCallback(() => {
@@ -157,6 +191,42 @@ export function useChat<O>({
     justAsked.current = null;
   }, []);
   useEffect(() => settleAsked, [settleAsked]);
+
+  /** Lets go of the question being answered: it no longer shows here. */
+  const detach = useCallback(() => {
+    const last = running.current;
+    if (last === null) return;
+    last.heard = null;
+    running.current = null;
+    if (held.get() === last) held.set(null);
+  }, [held]);
+
+  /** Shows how far the question being answered is, now and whenever it changes. */
+  const attach = useCallback(
+    (asked: Running<O>) => {
+      const show = () => {
+        const { key, turn } = asked;
+        setTurns((now) => now.map((one) => (one.key === key ? turn : one)));
+        if (turn.outcome === null) return;
+        setConversationId(asked.conversationId);
+        setAsking(false);
+        detach();
+      };
+      asked.heard = show;
+      show();
+    },
+    [detach, setConversationId],
+  );
+  useEffect(() => {
+    if (running.current !== null) attach(running.current);
+    return () => {
+      if (running.current !== null) running.current.heard = null;
+    };
+  }, [attach]);
+  useEffect(() => {
+    const asked = running.current;
+    if (asked !== null) asked.before = turns.filter(({ key }) => key !== asked.key);
+  }, [turns]);
 
   const setQuestion = useCallback(
     (text: string) => setText(text.slice(0, maxLength)),
@@ -168,17 +238,19 @@ export function useChat<O>({
       text: string,
       offered: boolean,
       sent: Pick<ChatTurn<O>, 'photos' | 'files'> = { photos: [], files: [] },
+      askId: string = newId(),
     ) => {
       const trimmed = text.trim().slice(0, maxLength);
-      if (asking || trimmed === '') return;
+      if (running.current !== null || trimmed === '') return;
       generation.current += 1;
-      const asked = generation.current;
-      keys.current += 1;
-      const key = `asked:${String(keys.current)}`;
-      setTurns((now) => [
-        ...now,
-        {
-          key,
+      askedCount += 1;
+      const abort = new AbortController();
+      const asked: Running<O> = {
+        key: `asked:${String(askedCount)}`,
+        abort,
+        turn: {
+          key: `asked:${String(askedCount)}`,
+          askId,
           question: trimmed,
           photos: sent.photos,
           files: sent.files,
@@ -191,48 +263,50 @@ export function useChat<O>({
           step: null,
           written: '',
         },
-      ]);
+        before: [],
+        conversationId: conversation.current,
+        heard: null,
+      };
+      running.current = asked;
+      held.set(asked);
+      setTurns((now) => [...now, asked.turn]);
       setText('');
       setAsking(true);
+      attach(asked);
       settleAsked();
       justAsked.current = setTimeout(settleAsked, STOP_READY_MS);
-      const abort = new AbortController();
-      pending.current = abort;
-      const current = () => live.current && generation.current === asked;
-      const update = (change: Partial<Pick<ChatTurn<O>, 'step' | 'written'>>) => {
-        if (!current()) return;
-        setTurns((now) => now.map((turn) => (turn.key === key ? { ...turn, ...change } : turn)));
+      const change = (to: Partial<ChatTurn<O>>) => {
+        if (abort.signal.aborted) return;
+        asked.turn = { ...asked.turn, ...to };
+        asked.heard?.();
       };
-      void ask(trimmed, conversationId ?? undefined, {
+      void ask(trimmed, conversation.current ?? undefined, {
+        askId,
         offered,
         photos: sent.photos.flatMap(({ own }) => (own === null ? [] : [own.sent])),
         files: sent.files.flatMap((file) => (file.sent === null ? [] : [file.sent])),
         signal: abort.signal,
-        onStep: (step) => update({ step }),
-        onText: (written) => update({ written }),
+        onStep: (step) => change({ step }),
+        onText: (written) => change({ written }),
       }).then((outcome) => {
-        if (pending.current === abort) pending.current = null;
-        if (!current()) return;
         const kept = keptOf(outcome);
-        if (kept !== null) setConversationId(kept.conversationId);
-        setTurns((now) =>
-          now.map((turn) =>
-            turn.key === key ? { ...turn, key: kept?.turnId ?? key, outcome } : turn,
-          ),
-        );
-        setAsking(false);
+        if (kept !== null) asked.conversationId = kept.conversationId;
+        change({ key: kept?.turnId ?? asked.key, outcome });
       });
     },
-    [ask, asking, conversationId, keptOf, live, maxLength, setText, settleAsked],
+    [ask, attach, held, keptOf, maxLength, newId, setText, settleAsked],
   );
 
   const askOffered = useCallback((text: string) => askNow(text, true), [askNow]);
   const askAgain = useCallback(
     (key: string) => {
       const turn = turns.find((one) => one.key === key);
-      if (turn !== undefined) askNow(turn.question, turn.offered, turn);
+      if (turn === undefined) return;
+      // One that failed may have been answered after all: under its own id that answer comes back.
+      const failed = turn.outcome !== null && keptOf(turn.outcome) === null;
+      askNow(turn.question, turn.offered, turn, failed ? turn.askId : undefined);
     },
-    [askNow, turns],
+    [askNow, keptOf, turns],
   );
   const staged = { photos: photos.staged, files: files.staged };
   const hasMore = staged.photos.length + staged.files.length > 0;
@@ -250,45 +324,52 @@ export function useChat<O>({
   const stop = useCallback(() => {
     if (!asking || justAsked.current !== null) return;
     generation.current += 1;
-    pending.current?.abort();
-    pending.current = null;
+    running.current?.abort.abort();
+    detach();
     setTurns((now) =>
       now.map((turn) => (turn.outcome === null ? { ...turn, stopped: true } : turn)),
     );
     setAsking(false);
-  }, [asking]);
+  }, [asking, detach]);
 
   const reset = useCallback(() => {
     generation.current += 1;
-    pending.current?.abort();
-    pending.current = null;
+    detach();
     setTurns([]);
     setConversationId(null);
     setAsking(false);
     setText('');
     clearPhotos();
     clearFiles();
-  }, [clearFiles, clearPhotos, setText]);
+  }, [clearFiles, clearPhotos, detach, setConversationId, setText]);
 
   const opening = useCallback(() => {
     generation.current += 1;
     const opened = generation.current;
-    pending.current?.abort();
-    pending.current = null;
-    setAsking(false);
-    setTurns((now) =>
-      now.map((turn) => (turn.outcome === null ? { ...turn, stopped: true } : turn)),
-    );
+    // The question being answered as it is opened may land before it shows.
+    const asked = running.current;
     const wanted = () => live.current && generation.current === opened;
     return {
       wanted,
       show: (id: string, kept: readonly ChatTurn<O>[]) => {
         if (!wanted()) return;
+        // Asked in it, and not among what the server had of it yet: it stands under that.
+        if (
+          asked !== null &&
+          asked.conversationId === id &&
+          !kept.some(({ key }) => key === asked.turn.askId)
+        ) {
+          setTurns([...kept, asked.turn]);
+          setConversationId(id);
+          return;
+        }
+        detach();
+        setAsking(false);
         setTurns(kept);
         setConversationId(id);
       },
     };
-  }, [live]);
+  }, [detach, live, setConversationId]);
 
   const rateTurn = useCallback(
     (key: string, helpful: boolean) => {
@@ -312,6 +393,7 @@ export function useChat<O>({
     asking,
     turns,
     conversationId,
+    resumed: came !== null,
     submit,
     ask: askOffered,
     again: askAgain,
@@ -778,6 +860,10 @@ export interface ChatReminders<R, F extends string, W extends string> {
    * while it was not switched on. The list may still be on its way, or could not be read.
    */
   readonly of: (turnId: string) => R | 'replaced' | 'reading' | 'unread' | null;
+  /** The one of this id as it is now; null while it is not known, or once it is gone. */
+  readonly one: (id: string) => R | null;
+  /** Reads them again: an answer changed one. */
+  readonly refresh: () => void;
   /** Switches on what an answer filled in. */
   readonly start: (turnId: string) => void;
   readonly starting: (turnId: string) => boolean;
@@ -840,7 +926,10 @@ export function useReminders<R extends Kept, F extends string, W extends string>
     if (pending.current === 0) await read();
   };
   const items = 'items' in state ? state.items : [];
+  const refresh = useCallback(() => void read(), [read]);
   return {
+    one: (id) => items.find((each) => each.id === id) ?? null,
+    refresh,
     list: {
       state: shown ? state : { kind: 'closed' },
       open: () => {

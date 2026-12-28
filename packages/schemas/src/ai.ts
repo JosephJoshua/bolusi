@@ -836,6 +836,11 @@ export const OverviewRes = z.object({
   /** The store the asking device belongs to: cards for it alone open its lists there. */
   deviceStoreId: z.string().nullable(),
   cards: z.array(OverviewCard),
+  /**
+   * The stores shown whose shop devices all stopped reporting a while ago, the longest first, and when
+   * the last of them did: what they recorded since is not in the cards. Absent from an older server.
+   */
+  behind: z.array(z.object({ id: z.string(), name: z.string(), at: z.number().int() })).optional(),
 });
 export type OverviewRes = z.infer<typeof OverviewRes>;
 

@@ -13,6 +13,7 @@ import type { ChatReminders, DraftEnd } from '@bolusi/modules/screen-kit';
 import { DraftCard } from '@bolusi/modules/screen-kit/desktop/draft-card';
 import type { ReminderDraft } from '@bolusi/schemas';
 import { Banner, Button, IconButton, Section, Spinner, Switch } from '@bolusi/ui-web';
+import { useEffect } from 'react';
 import { Bell, CircleAlert, MessageCircleQuestion, Trash2, WifiOff } from 'lucide-react';
 
 const TEST_ID = 'desktop.assistant';
@@ -147,6 +148,69 @@ export function Reminders({
   );
 }
 
+interface OneReminder {
+  readonly reminder: AssistantReminder;
+  readonly reminders: Reminding;
+}
+
+/** Its title and when it is told, with its switch; one that is over has none. */
+function ReminderSwitch({
+  reminder,
+  reminders,
+  when = reminder.when,
+}: OneReminder & { readonly when?: string }): React.JSX.Element {
+  return reminder.over ? (
+    <>
+      <p className="break-words text-body font-semibold text-text">{reminder.title}</p>
+      <p className="break-words text-small text-text-muted">{reminder.when}</p>
+    </>
+  ) : (
+    <Switch
+      label={reminder.title}
+      emphasis
+      caption={when}
+      checked={reminder.active}
+      onChange={(active) => reminders.switchTo(reminder.id, active)}
+      testId={`${TEST_ID}.reminderSwitch`}
+    />
+  );
+}
+
+function SwitchFailure({ reminder, reminders }: OneReminder): React.JSX.Element | null {
+  const failed = reminders.failed(reminder.id);
+  return failed === null ? null : (
+    <p className="text-small text-danger" role="status">
+      {reminderFailure(failed)}
+    </p>
+  );
+}
+
+/** A reminder an answer switched, as it is now: switching it back is one press. */
+export function SwitchedReminder({
+  id,
+  reminders,
+}: {
+  readonly id: string;
+  readonly reminders: Reminding;
+}): React.JSX.Element | null {
+  const { refresh } = reminders;
+  useEffect(refresh, [refresh]);
+  const reminder = reminders.one(id);
+  return reminder === null ? null : (
+    <div
+      className="flex flex-col gap-0.5 rounded-lg border border-border bg-surface px-4 py-3"
+      data-testid={`${TEST_ID}.switched`}
+    >
+      <ReminderSwitch
+        reminder={reminder}
+        reminders={reminders}
+        when={`${t(`auth.assistant.reminder.${reminder.active ? 'on' : 'off'}`)} · ${reminder.when}`}
+      />
+      <SwitchFailure reminder={reminder} reminders={reminders} />
+    </div>
+  );
+}
+
 function ReminderRow({
   reminder,
   reminders,
@@ -159,26 +223,11 @@ function ReminderRow({
   readonly onRemove: () => void;
 }): React.JSX.Element {
   const { last } = reminder;
-  const failed = reminders.failed(reminder.id);
   const about = [reminder.next, reminder.place].filter((one) => one !== null).join(' · ');
   return (
     <li className="flex items-start gap-3 py-4" data-testid={`${TEST_ID}.reminder`}>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {reminder.over ? (
-          <>
-            <p className="break-words text-body font-semibold text-text">{reminder.title}</p>
-            <p className="break-words text-small text-text-muted">{reminder.when}</p>
-          </>
-        ) : (
-          <Switch
-            label={reminder.title}
-            emphasis
-            caption={reminder.when}
-            checked={reminder.active}
-            onChange={(active) => reminders.switchTo(reminder.id, active)}
-            testId={`${TEST_ID}.reminderSwitch`}
-          />
-        )}
+        <ReminderSwitch reminder={reminder} reminders={reminders} />
         {/* Beside the facts however long they are, and never pushing them down. */}
         <div className="flex items-start justify-between gap-x-4">
           <p className="min-w-0 break-words text-small text-text-muted">{about}</p>
@@ -195,11 +244,7 @@ function ReminderRow({
             />
           )}
         </div>
-        {failed === null ? null : (
-          <p className="text-small text-danger" role="status">
-            {reminderFailure(failed)}
-          </p>
-        )}
+        <SwitchFailure reminder={reminder} reminders={reminders} />
       </div>
       <IconButton
         icon={Trash2}

@@ -41,6 +41,7 @@ function chat() {
         askedIn.push(conversationId);
         return new Promise((resolve) => answers.push(resolve));
       },
+      newId: () => `id-${String(askedIn.length)}`,
       keptOf: () => ({ conversationId: 'baru', turnId: 'giliran' }),
       rate: () => Promise.resolve(),
       maxLength: 500,
@@ -66,6 +67,51 @@ describe('a kept conversation opening while the person goes on', () => {
     });
     expect(now().turns[0]?.outcome).toEqual({ text: 'Rp 1' });
     expect(now().conversationId).toBe('baru');
+  });
+
+  it('a new conversation leaves the last question to the history, and is asked in by itself', async () => {
+    const { hook, answers, askedIn, now } = chat();
+    act(() => now().ask('Omzet kemarin?'));
+    await act(async () => {
+      answers[0]?.({ text: 'Rp 1' });
+      await Promise.resolve();
+    });
+    act(() => now().ask('Laba kemarin?'));
+    // As the reminders do: both in one tap.
+    act(() => {
+      now().reset();
+      now().ask('Kas sekarang?');
+    });
+    expect(askedIn).toEqual([undefined, 'baru', undefined]);
+    await act(async () => {
+      answers[1]?.({ text: 'Rp 2' });
+      await Promise.resolve();
+    });
+    expect(now().turns.map((turn) => [turn.question, turn.outcome])).toEqual([
+      ['Kas sekarang?', null],
+    ]);
+    expect(now().asking).toBe(true);
+    hook.unmount();
+  });
+
+  it('opened while its question is answered, that question stands once', async () => {
+    const { answers, now } = chat();
+    act(() => now().ask('Omzet kemarin?'));
+    await act(async () => {
+      answers[0]?.({ text: 'Rp 1' });
+      await Promise.resolve();
+    });
+    act(() => now().ask('Laba kemarin?'));
+    // Read before the answer was kept: it goes on under what was read.
+    const before = during(() => now().opening());
+    act(() => before.show('baru', kept('Omzet kemarin?')));
+    expect(now().turns.map((turn) => turn.question)).toEqual(['Omzet kemarin?', 'Laba kemarin?']);
+    expect(now().asking).toBe(true);
+    // Read after it: the one the server kept is shown.
+    const after = during(() => now().opening());
+    act(() => after.show('baru', kept('id-1')));
+    expect(now().turns.map((turn) => turn.key)).toEqual(['id-1']);
+    expect(now().asking).toBe(false);
   });
 
   it('keeps what is being typed, and the last one opened is the one shown', () => {

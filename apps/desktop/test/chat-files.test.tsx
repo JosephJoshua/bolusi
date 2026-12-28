@@ -23,6 +23,7 @@ function chat() {
         asked.push({ question, files: files.map(({ name }) => name), offered });
         return new Promise(() => undefined);
       },
+      newId: () => 'id',
       keptOf: () => null,
       rate: () => Promise.resolve(),
       maxLength: 500,

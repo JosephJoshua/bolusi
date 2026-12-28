@@ -53,6 +53,12 @@ function res(lefts: readonly number[], over: Partial<AheadRes> = {}): AheadRes {
 }
 
 describe('aheadModel', () => {
+  test('the estimate says the days it is counted from: whole weeks back from yesterday', () => {
+    expect(aheadModel(res([3_000_000], { weeks: 5 })).chart!.note).toBe(
+      'Perkiraan dari catatan 5 minggu terakhir (26\u00a0Okt sampai 29\u00a0Nov).',
+    );
+  });
+
   test('money that runs out: the day it is gone first, then the safe limit passed before it', () => {
     const { headline, chart, steps } = aheadModel(res([3_000_000, -2_000_000, 1_000_000]));
     expect(headline.tone).toBe('short');

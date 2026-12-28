@@ -100,7 +100,7 @@ test('goods are filled in for another store of the business, from its own list',
   expect(fixed.body.drafts).toMatchObject([{ lines: [{ qty: 5 }], replaces: [sent.body.turnId] }]);
 });
 
-test('a correction takes the place of what goes to the same store, and one card says what is left', async () => {
+test('a correction takes the place of what goes to the same store, and two stores have a card each', async () => {
   await item('LCD Samsung A55');
   const storeC = uuidv7();
   await h.idb.db
@@ -126,7 +126,7 @@ test('a correction takes the place of what goes to the same store, and one card 
   ]);
   const both = await askIn(h, shop.device.token, shop.owner, 'kirim 1 lcd a55 ke Biak dan Sentani');
   expect(both.body.drafts).toMatchObject([{ toStoreName: 'Biak' }]);
-  expect(both.body.answer).toContain('Kiriman ke Sentani belum saya siapkan');
+  expect(both.body.moreDrafts).toMatchObject([{ toStoreName: 'Sentani' }]);
 });
 
 test('a store not said, this store, and goods not on the list are asked about', async () => {

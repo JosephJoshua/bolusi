@@ -16,6 +16,7 @@ import {
   conversations,
   NOV30,
   scriptedAi,
+  seedGoods,
   toolResults,
   type Conversation,
   type ScriptedAi,
@@ -90,59 +91,6 @@ interface Told {
 }
 const PRICES = { nameColumns: [2, 3], priceColumn: 4, against: 'bought' };
 
-/** An item of the business, delivered at these prices. */
-async function goods(
-  at: { readonly tenantId: string; readonly owner: string },
-  name: string,
-  deliveries: readonly {
-    readonly storeId: string;
-    readonly rp: number;
-    readonly daysAgo: number;
-    readonly voided?: true;
-    readonly useKind?: string;
-  }[],
-) {
-  const { tenantId, owner: userId } = at;
-  const itemId = uuidv7();
-  const stamp = String(NOV30 - 90 * DAY);
-  await h.idb.db
-    .insertInto('inventoryItems')
-    .values({
-      id: itemId,
-      tenantId,
-      name,
-      nameAuto: 0,
-      archived: 0,
-      fieldValues: '{}',
-      createdAt: stamp,
-      createdBy: userId,
-      updatedAt: stamp,
-      updatedBy: userId,
-    })
-    .execute();
-  for (const { storeId, rp, daysAgo, voided, useKind = 'purchase_receipt' } of deliveries) {
-    const movementId = uuidv7();
-    const useId = uuidv7();
-    const when = String(NOV30 - daysAgo * DAY);
-    const moved = { tenantId, storeId, itemId, qty: 5, at: when, userId, useKind, useId };
-    await h.idb.db
-      .insertInto('inventoryMovements')
-      .values({ ...moved, id: movementId, kind: 'received' })
-      .execute();
-    await h.idb.db
-      .insertInto('inventoryCosts')
-      .values({ movementId, tenantId, storeId, itemId, unitCost: String(rp), userId, at: when })
-      .execute();
-    if (voided === true) {
-      await h.idb.db
-        .insertInto('inventoryMovements')
-        .values({ ...moved, id: uuidv7(), kind: 'reversed', qty: -5 })
-        .execute();
-    }
-  }
-  return itemId;
-}
-
 test('a file is read with its question on a paid key, and again by a follow-up', async () => {
   const { owner, device } = await askShop(h);
   const { status, body } = await ask(device.token, owner, [LIST]);
@@ -195,7 +143,7 @@ test('a scan goes as a picture, and its figures are not held to the results', as
 test('prices are held against the last delivery that stands, in the stores the person may see', async () => {
   const shop = await askShop(h);
   const { owner, device, storeA, storeB } = shop;
-  await goods(shop, 'LCD Samsung A14 OEM', [
+  await seedGoods(h, shop, 'LCD Samsung A14 OEM', [
     { storeId: storeA, rp: 150_000, daysAgo: 40 },
     { storeId: storeB, rp: 170_000, daysAgo: 9 },
     { storeId: storeA, rp: 999_000, daysAgo: 5, voided: true },
@@ -203,8 +151,10 @@ test('prices are held against the last delivery that stands, in the stores the p
     { storeId: storeB, rp: 120_000, daysAgo: 1, useKind: 'return_replacement' },
     { storeId: storeB, rp: 120_000, daysAgo: 1, useKind: 'return_refused' },
   ]);
-  await goods(shop, 'LCD iPhone 11 Original', [{ storeId: storeA, rp: 700_000, daysAgo: 3 }]);
-  await goods(shop, 'LCD Oppo A58', [{ storeId: storeA, rp: 1, daysAgo: 3 }]);
+  await seedGoods(h, shop, 'LCD iPhone 11 Original', [
+    { storeId: storeA, rp: 700_000, daysAgo: 3 },
+  ]);
+  await seedGoods(h, shop, 'LCD Oppo A58', [{ storeId: storeA, rp: 1, daysAgo: 3 }]);
 
   const { result, body } = await askWith(device.token, owner, LIST, 'compare_prices', {
     ...PRICES,
@@ -233,7 +183,7 @@ test('prices are held against the last delivery that stands, in the stores the p
 test('the price is the one on the nota, a piece, without its ongkir', async () => {
   const shop = await askShop(h);
   const { tenantId, owner, device, storeA } = shop;
-  const itemId = await goods(shop, 'LCD Samsung A14 OEM', [
+  const itemId = await seedGoods(h, shop, 'LCD Samsung A14 OEM', [
     { storeId: storeA, rp: 189_500, daysAgo: 4 },
   ]);
   const { useId } = await h.idb.db
@@ -293,7 +243,7 @@ test('the price is the one on the nota, a piece, without its ongkir', async () =
 
 test('what may be another item is said to be so, and not counted as ours', async () => {
   const shop = await askShop(h);
-  await goods(shop, 'LCD Samsung A55', [{ storeId: shop.storeA, rp: 200_000, daysAgo: 3 }]);
+  await seedGoods(h, shop, 'LCD Samsung A55', [{ storeId: shop.storeA, rp: 200_000, daysAgo: 3 }]);
   const list = csv('Nama;Harga\nKaca LCD Samsung A55;50.000');
   const { result, body } = await askWith(shop.device.token, shop.owner, list, 'compare_prices', {
     ...PRICES,
@@ -327,7 +277,7 @@ test('a row whose price is no price is told, not dropped', async () => {
 
 test('who may not see buying prices is told none', async () => {
   const shop = await askShop(h);
-  const lcd = await goods(shop, 'LCD Samsung A14 OEM', [
+  const lcd = await seedGoods(h, shop, 'LCD Samsung A14 OEM', [
     { storeId: shop.storeA, rp: 150_000, daysAgo: 4 },
   ]);
   const { result } = await askWith(shop.device.token, shop.manager, LIST, 'compare_prices', PRICES);
