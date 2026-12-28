@@ -102,6 +102,10 @@ test('parts are counted one after another, blind', async ({ page }) => {
   await expect(page.getByTestId('ui.askRing')).toBeVisible();
   await expect(page.getByTestId('inventory.opname.countPart.qty')).toBeInViewport({ ratio: 1 });
   await shoot(page, 'phone-04d-count-asked');
+  // One digit too many shows whole: cut, it reads as a count someone could mean.
+  await amount.fill('123456');
+  await amount.blur();
+  await shoot(page, 'phone-04e-count-too-many');
   await amount.fill('');
   await amount.blur();
   await tap(page, 'inventory.opname.countPart.none');

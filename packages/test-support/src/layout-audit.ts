@@ -51,6 +51,8 @@
  *   shares, so the words sit a few pixels off everything above and below them (PC: `edge`).
  * - `uneven-heights`: a field and the button beside it drawn a few pixels different in height.
  * - `placeholder-cut`: an empty field whose placeholder does not fit in it.
+ * - `number-cut`: a typed number of up to eight digits with some of them out of sight, so it reads as
+ *   another number.
  * - `amount-dropped`: an amount moved under its label although both fit on one line (`AmountRow`).
  * - `note-adrift`: a small muted line floating between what is above and below it, near neither, so
  *   the eye cannot tell what it explains. A note about a section sits right under its title
@@ -83,6 +85,7 @@ export type LayoutRule =
   | 'edge-missed'
   | 'uneven-heights'
   | 'placeholder-cut'
+  | 'number-cut'
   | 'amount-dropped'
   | 'note-adrift'
   | 'title-offset';
@@ -1025,7 +1028,14 @@ export function auditLayout(
   for (const field of document.body.querySelectorAll('input')) {
     if (!shown(field) || field.closest('[data-qa-ignore]') !== null) continue;
     const style = getComputedStyle(field);
-    if (field.value === '' && field.placeholder.length > 3) {
+    const typedNumber =
+      /^[\d.,\s]+$/.test(field.value) && field.value.replace(/\D/g, '').length <= 8;
+    const inField = typedNumber
+      ? field.value
+      : field.value === '' && field.placeholder.length > 3
+        ? field.placeholder
+        : null;
+    if (inField !== null) {
       const pen = document.createElement('canvas').getContext('2d');
       if (pen !== null) {
         pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
@@ -1036,11 +1046,11 @@ export function auditLayout(
           parseFloat(style.paddingRight) -
           parseFloat(style.borderLeftWidth) -
           parseFloat(style.borderRightWidth);
-        const needs = pen.measureText(field.placeholder).width;
+        const needs = pen.measureText(inField).width;
         if (needs > room + 1)
           report(
-            'placeholder-cut',
-            `${name(field)} "${field.placeholder}"`,
+            typedNumber ? 'number-cut' : 'placeholder-cut',
+            `${name(field)} "${inField}"`,
             `${String(Math.round(needs))}px in ${String(Math.round(room))}px`,
           );
       }

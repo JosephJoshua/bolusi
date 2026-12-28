@@ -631,7 +631,7 @@
       "qty": "Quantity",
       "note": "Note (optional)",
       "send": "Send",
-      "pickFirst": "Pick the store and the items first.",
+      "pickFirst": "Pick the store first.",
       "stockLeaves": "This store’s stock goes down at once.",
       "overAsk": "Stock of {name} here is {onHand}. Really send {count}? Press again to send.",
       "overAskMany": "{count} parts are more than the stock here. Is that right? Press again to send.",

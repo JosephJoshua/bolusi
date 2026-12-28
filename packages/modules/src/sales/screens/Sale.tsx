@@ -586,6 +586,7 @@ function SaleList({
                         // Nothing read: nothing is added and the search stays as it was.
                         .catch(() => undefined);
                     },
+                    insteadOfTyping: true,
                     testID: `${testID}.scan`,
                   },
                 ]),
@@ -596,6 +597,7 @@ function SaleList({
                     icon: 'paket' as const,
                     label: tsales('sales.paket.open'),
                     onPress: onOpenPakets,
+                    insteadOfTyping: true,
                     testID: `${testID}.paketsOpen`,
                   },
                 ]),
@@ -606,6 +608,7 @@ function SaleList({
                     icon: 'order' as const,
                     label: tsales('sales.order.open'),
                     onPress: onOpenOrder,
+                    insteadOfTyping: true,
                     testID: `${testID}.orderOpen`,
                   },
                 ]),
@@ -617,6 +620,7 @@ function SaleList({
                     label: tsales('sales.held.open'),
                     badge: sale.held.length,
                     onPress: onOpenHeld,
+                    insteadOfTyping: true,
                     testID: `${testID}.heldOpen`,
                   },
                 ]),

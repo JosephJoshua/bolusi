@@ -6,11 +6,13 @@
  * typed text means and holds the save back while it is no count.
  */
 import { CoachedPressable, useCoachTarget, useTypedAnswer } from '../coach.js';
+import { textWidth } from '../text-width.js';
 import { Text, NativeTextInput as RNTextInput } from '../text.js';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { border, color, numeric, radius, size, space, touch, type } from '../tokens.js';
+import { useViewport } from '../viewport.js';
 import { Icon } from './Icon.js';
 
 export interface QuantityStepperProps {
@@ -53,6 +55,7 @@ const styles = StyleSheet.create({
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   button: {
+    flexShrink: 0,
     width: touch.min,
     height: touch.min,
     borderRadius: radius.md,
@@ -62,14 +65,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  action: { marginLeft: 'auto' },
+  action: { marginLeft: 'auto', flexShrink: 0 },
   // At its limit the button keeps its outline and only its sign goes grey, so it reads as "can't go
   // further" rather than as a broken control.
   disabled: { backgroundColor: color.surfaceAlt },
-  // A fixed width: the browser would otherwise size the field for twenty characters.
+  // Its width is `fieldWidth`: the browser would otherwise size it for twenty characters. A code typed
+  // by mistake, wider than the row, takes the room there is.
   input: {
     ...type.heading,
-    width: size.stepperValue,
+    flexShrink: 1,
+    minWidth: 0,
     // Grows with a large font instead of clipping the number.
     minHeight: touch.min,
     paddingHorizontal: space.md,
@@ -86,6 +91,13 @@ const styles = StyleSheet.create({
   captionWarning: { color: color.warning, fontWeight: '600' },
   captionDanger: { color: color.danger, fontWeight: '600' },
 });
+
+/** Wide enough for the whole number: a count with a digit out of sight reads as another count. */
+export function fieldWidth(text: string, textScale: number): number {
+  // Tabular figures: every digit is as wide as a zero.
+  const digits = textWidth(text.replace(/\d/g, '0'), type.heading, textScale);
+  return Math.max(size.stepperValue, digits + 2 * (space.md + border.hairline));
+}
 
 export function QuantityStepper({
   label,
@@ -106,6 +118,7 @@ export function QuantityStepper({
   action,
   testID = 'ui.quantityStepper',
 }: QuantityStepperProps): React.JSX.Element {
+  const { textScale } = useViewport();
   const shown = value === null ? '' : String(value);
   const said = problem ?? raised;
   // Asked about once the pressing rests, so a lesson does not move on in the middle of it.
@@ -140,7 +153,11 @@ export function QuantityStepper({
           onChangeText={onChangeText}
           onBlur={onBlur}
           selectTextOnFocus
-          style={[styles.input, problem === null ? null : styles.inputWrong]}
+          style={[
+            styles.input,
+            { width: fieldWidth(text, textScale) },
+            problem === null ? null : styles.inputWrong,
+          ]}
           testID={`${testID}.input`}
         />
         <CoachedPressable

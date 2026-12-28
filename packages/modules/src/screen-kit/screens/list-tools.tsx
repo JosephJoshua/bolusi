@@ -54,6 +54,8 @@ export interface ListAction {
   readonly badge?: number | undefined;
   /** Working (a file being made): a spinner in place of the icon, and pressing waits for it. */
   readonly busy?: boolean | undefined;
+  /** Another way in than typing (a scan): it steps aside while something is typed, which needs the room. */
+  readonly insteadOfTyping?: boolean | undefined;
   readonly testID: string;
 }
 
@@ -247,7 +249,9 @@ export function ListSearchBar({
       : shortPlaceholder !== undefined && fits(shortWidth)
         ? shortPlaceholder
         : t('core.action.search');
-  const buttons = <ListActionButtons actions={actions} />;
+  const beside =
+    value === '' ? actions : actions.filter((action) => action.insteadOfTyping !== true);
+  const buttons = <ListActionButtons actions={beside} />;
   return (
     <View
       style={styles.bar}

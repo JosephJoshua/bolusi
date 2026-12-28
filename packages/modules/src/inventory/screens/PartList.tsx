@@ -474,6 +474,7 @@ export function PartList({
                     icon: 'scan' as const,
                     label: ti('inventory.list.scan'),
                     onPress: () => void scan(),
+                    insteadOfTyping: true,
                     testID: `${testID}.scan`,
                   },
                 ]),

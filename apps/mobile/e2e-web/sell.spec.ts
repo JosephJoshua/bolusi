@@ -35,7 +35,11 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
   const product = page.getByTestId('sales.sell.row.prod-case-ip13').first();
   await product.getByText('Hitam', { exact: true }).click();
   await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('3 barang');
+  // What is typed has the whole row; clearing it brings the other ways in back.
+  await expect(page.getByTestId('sales.sell.paketsOpen')).toHaveCount(0);
   await shoot(page, 'cart');
+  await tap(page, 'sales.sell.search.clear');
+  await expect(page.getByTestId('sales.sell.paketsOpen').first()).toBeVisible();
 
   await tap(page, 'sales.sell.customer');
   await expect(page.getByTestId('sales.sell.customer.anyone').first()).toBeVisible();

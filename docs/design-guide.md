@@ -177,7 +177,7 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
 - The layout check (`packages/test-support/src/layout-audit.ts`, run on every
   screenshot of both apps) refuses `stranded-action`, `actions-split`,
   `row-misaligned`, `stacked-tabs`, `nested-scroll`, `cramped-edge`, `uneven-choice`,
-  `edge-missed`, `uneven-heights`, `placeholder-cut`, `amount-dropped`, `note-adrift`,
+  `edge-missed`, `uneven-heights`, `placeholder-cut`, `number-cut`, `amount-dropped`, `note-adrift`,
   `title-offset`, and on phones `label-broken` and `name-squeezed`, so these come back as a failing test. It does not judge hierarchy or
   readability: §10's fresh-eyes review does.
 - Group with background (`surfaceAlt` box, card) or spacing before reaching for
