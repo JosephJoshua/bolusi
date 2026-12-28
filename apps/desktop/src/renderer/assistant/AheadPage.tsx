@@ -220,7 +220,11 @@ export function AheadPage({
                   )}
                 </Section>
                 {shown.week === null ? null : (
-                  <Section title={t('auth.ahead.week')} testId={`${TEST_ID}.week`}>
+                  <Section
+                    title={t('auth.ahead.week')}
+                    note={shown.week.hint}
+                    testId={`${TEST_ID}.week`}
+                  >
                     <Lines
                       rows={shown.week.rows.map((row) => ({
                         key: row.key,
@@ -228,7 +232,6 @@ export function AheadPage({
                         value: formatSignedMoney(row.amount),
                       }))}
                     />
-                    <p className="text-small text-text-muted">{shown.week.hint}</p>
                   </Section>
                 )}
                 <Section

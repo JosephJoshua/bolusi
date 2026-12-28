@@ -867,6 +867,38 @@ function QuoteSaveDialog({
 const PAY_KEY = 'F4';
 const SAVE_KEYS = 'Ctrl+Enter';
 
+/**
+ * One line over the save: its words on the left and its amount on the right, in the cart's own
+ * column of amounts. The last line `leads`: what to take now, or the change to give.
+ */
+function DueLine({
+  line,
+  leads,
+  testId,
+}: {
+  readonly line: string;
+  readonly leads: boolean;
+  readonly testId?: string | undefined;
+}): React.JSX.Element {
+  // An amount holds no plain space, so the last one parts it from its words.
+  const at = line.lastIndexOf(' ');
+  const amount = line.slice(at + 1);
+  const size = leads ? 'text-title' : 'text-body';
+  if (at < 0 || !amount.startsWith('Rp')) {
+    return (
+      <p className={`tabular font-semibold text-text ${size}`} data-testid={testId}>
+        {line}
+      </p>
+    );
+  }
+  return (
+    <p className="flex items-baseline justify-between gap-3 text-text" data-testid={testId}>
+      <span className="text-body">{line.slice(0, at)}</span>{' '}
+      <span className={`tabular shrink-0 font-semibold ${size}`}>{amount}</span>
+    </p>
+  );
+}
+
 function CartPane({
   sale,
   printer,
@@ -905,6 +937,12 @@ function CartPane({
   const next = { ...step, disabled: step.disabled || unread };
   // An empty cart says what to do in its own panel, so the footer does not say it again.
   const hint = sale.lines.length === 0 ? null : unread ? unclear : saleHint(sale);
+  const due = checkoutLine(sale);
+  // Said once: over the save when that is the whole total, among the cart's sums when it is not.
+  const totalBelow =
+    sale.total !== null &&
+    due?.split('\n')[0] ===
+      tsales('sales.checkout.dueLine', { amount: formatMoney(sale.total + sale.rounding) });
   const ifApproved = totalIfApproved(sale);
   // From anywhere on the page: F4 goes to how it is paid, Ctrl+Enter presses the main button, so
   // a sale goes from search to saved without the mouse (the same Ctrl+Enter as Servisan baru).
@@ -1189,21 +1227,23 @@ function CartPane({
               testId={`${pane}.discount`}
             />
             <DiscountRows sale={sale} testId={pane} />
-            <div
-              className={
-                sale.discount.applied > 0 || sale.rounding !== 0
-                  ? 'flex items-baseline justify-between border-t border-border py-3'
-                  : 'flex items-baseline justify-between py-3'
-              }
-              data-testid={`${pane}.total`}
-            >
-              <span className="text-body font-semibold text-text">
-                {tsales('sales.checkout.total')}
-              </span>
-              <span className={`tabular font-semibold text-text text-body`}>
-                {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
-              </span>
-            </div>
+            {totalBelow ? null : (
+              <div
+                className={
+                  sale.discount.applied > 0 || sale.rounding !== 0
+                    ? 'flex items-baseline justify-between border-t border-border py-3'
+                    : 'flex items-baseline justify-between py-3'
+                }
+                data-testid={`${pane}.total`}
+              >
+                <span className="text-body font-semibold text-text">
+                  {tsales('sales.checkout.total')}
+                </span>
+                <span className={`tabular font-semibold text-text text-body`}>
+                  {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
+                </span>
+              </div>
+            )}
             {sale.payment.fromDeposit === 0 ? null : (
               <div
                 className="-mt-1 flex items-baseline justify-between pb-3 text-body"
@@ -1250,7 +1290,7 @@ function CartPane({
                 </span>
               </div>
             )}
-            {ifApproved === null ? null : (
+            {ifApproved === null || totalBelow ? null : (
               <p
                 className="-mt-2 pb-3 text-right text-small text-text-muted"
                 data-testid={`${pane}.ifApproved`}
@@ -1309,13 +1349,25 @@ function CartPane({
           onDismiss={sale.discount.runner.clearError}
         />
         {/* What is paid now (or the change to give), where the button is pressed. */}
-        {checkoutLine(sale) === undefined ? null : (
-          <p
-            className="tabular whitespace-pre-line text-title font-semibold text-text"
-            data-testid={`${pane}.due`}
-          >
-            {checkoutLine(sale)}
-          </p>
+        {due === undefined ? null : (
+          <div data-testid={`${pane}.due`}>
+            {due.split('\n').map((line, index, lines) => (
+              <DueLine
+                key={line}
+                line={line}
+                leads={index === lines.length - 1}
+                testId={index === 0 && totalBelow ? `${pane}.total` : undefined}
+              />
+            ))}
+            {ifApproved === null || !totalBelow ? null : (
+              <p
+                className="text-right text-small text-text-muted"
+                data-testid={`${pane}.ifApproved`}
+              >
+                {ifApproved}
+              </p>
+            )}
+          </div>
         )}
         {hint === null ? null : (
           <p className="text-small text-text-muted" data-testid={`${pane}.hint`}>

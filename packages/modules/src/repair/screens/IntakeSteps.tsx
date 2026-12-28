@@ -37,6 +37,8 @@ import {
   Text,
   TileGrid,
   Rows,
+  bleedMargins,
+  useBleed,
 } from '@bolusi/ui';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Keyboard, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -203,6 +205,7 @@ export function CustomerStep({
   // The list opens under the field being typed in, where the keyboard leaves it in sight.
   const [typedIn, setTypedIn] = useState<'name' | 'phone'>('name');
   const alike = useAlikeFacts(offered);
+  const bleed = useBleed();
 
   const question =
     messages !== undefined && asksMessages(draft, messages.sends) ? (
@@ -311,9 +314,10 @@ export function CustomerStep({
               {tn('repair.customer.sameHint')}
             </Text>
           )}
-          <Rows>
+          <Rows style={bleedMargins(bleed)}>
             {offered.map((row) => (
               <ListRow
+                bleed={bleed}
                 key={row.id}
                 primaryText={row.name}
                 secondaryText={
@@ -377,7 +381,7 @@ export function CustomerStep({
         />
       </RefusedField>
       {typedIn === 'name' ? matches : null}
-      <View style={repairStyles.gap}>
+      <View style={typedIn === 'name' && matches !== null ? styles.afterMatches : repairStyles.gap}>
         <RefusedField problems={['customerPhone']}>
           <TextInput
             label={tn('repair.customer.phoneOptional')}
@@ -1615,6 +1619,8 @@ const CHECK_ROW_TEXT = 340;
 const CHECK_ROW_CHROME = 2 * space.lg + space.md;
 
 const styles = StyleSheet.create({
+  // The next field is no part of the list over it.
+  afterMatches: { marginTop: space['2xl'] },
   messages: { marginTop: space.xl },
   // The text, not the hit box, lines up with the field above.
   otherPhone: { alignItems: 'flex-start', marginLeft: -space.sm, marginTop: space.xs },

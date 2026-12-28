@@ -122,7 +122,12 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
 - Related things close, unrelated things far: a section's title sits `space.sm`
   over its own content and `space['2xl']` below the section before it (`Section`
   on the phone, `Section` in ui-web on the PC), so the eye groups each title with
-  what follows it. Items in a group are `space.sm` to `space.md` apart.
+  what follows it. Items in a group are `space.sm` to `space.md` apart. A line
+  about the whole section is its `note`, right under the title. A muted line about
+  one row, field or figure sits against that row, field or figure, never halfway
+  between two things. `Section` takes back the first and last row's own padding, so
+  rows sit as close to their title as plain text does; a hand-made label over a row
+  does the same.
 - Use the width. One answer from a short set (how it was paid, which day, a
   filter) is a `SegmentedControl`: equal cells across the whole content width,
   as many to a row as keep every label on one line (a set that would otherwise
@@ -169,8 +174,8 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
 - The layout check (`packages/test-support/src/layout-audit.ts`, run on every
   screenshot of both apps) refuses `stranded-action`, `actions-split`,
   `row-misaligned`, `stacked-tabs`, `nested-scroll`, `cramped-edge`, `uneven-choice`,
-  `edge-missed`, `uneven-heights`, `placeholder-cut` and `amount-dropped`, so these come back as
-  a failing test. It does not judge hierarchy or
+  `edge-missed`, `uneven-heights`, `placeholder-cut`, `amount-dropped`, `note-adrift` and
+  `title-offset`, so these come back as a failing test. It does not judge hierarchy or
   readability: §10's fresh-eyes review does.
 - Group with background (`surfaceAlt` box, card) or spacing before reaching for
   borders. Dividers are hairlines.

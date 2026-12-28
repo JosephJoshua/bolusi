@@ -12,7 +12,6 @@ import {
   color,
   radius,
   space,
-  type,
   Text,
 } from '@bolusi/ui';
 import { Image } from 'expo-image';
@@ -183,9 +182,11 @@ function SettingsForm({
           />
         </View>
       </Section>
-      <Section title={tn('repair.printSettings.terms')} testID={`${testID}.terms`}>
-        {/* Said once for both lists, before them. */}
-        <Text style={styles.termsHint}>{tn('repair.printSettings.termsHint')}</Text>
+      <Section
+        title={tn('repair.printSettings.terms')}
+        note={tn('repair.printSettings.termsHint')}
+        testID={`${testID}.terms`}
+      >
         <View style={repairStyles.gap}>
           <TextInput
             label={tn('repair.printSettings.intakeTerms')}
@@ -288,7 +289,6 @@ const styles = StyleSheet.create({
   // The logo and the typed lines are two groups of the header.
   afterLogo: { marginTop: space.xl },
   daysHint: { marginTop: space.xs },
-  termsHint: { ...type.bodySm, color: color.textMuted },
   logoRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
   logoBox: {
     width: 120,

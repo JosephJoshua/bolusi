@@ -5,10 +5,30 @@
  * last row. `List` uses `RowDivider` as its separator; a short list built in a screen wraps its rows
  * here. A `null` or `false` child (a row that is not shown) gets no divider either.
  */
-import { Children, Fragment, isValidElement, type ReactNode } from 'react';
+import {
+  Children,
+  createContext,
+  Fragment,
+  isValidElement,
+  useContext,
+  type ReactNode,
+} from 'react';
 import { StyleSheet, View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 
 import { border, color, size, space } from '../tokens.js';
+
+/**
+ * Set by `Section` for the rows that are its content. A row's own padding keeps its text off the
+ * dividers; over the first row and under the last there is no divider, so there it only pushes the
+ * rows away from the title they belong to, and a line under them away from them. Only the side that
+ * faces the section's own edge is trimmed: rows after other content keep their room from it.
+ */
+export interface SectionEdges {
+  readonly top: boolean;
+  readonly bottom: boolean;
+}
+export const NO_EDGES: SectionEdges = { top: false, bottom: false };
+export const RowsInSection = createContext<SectionEdges>(NO_EDGES);
 
 export interface RowsProps {
   readonly children: ReactNode;
@@ -25,6 +45,8 @@ export interface RowsProps {
 
 const styles = StyleSheet.create({
   divider: { height: border.hairline, backgroundColor: color.border },
+  trimTop: { marginTop: -space.sm },
+  trimBottom: { marginBottom: -space.sm },
   // Out through the screen gutter, under rows that reach through it themselves.
   edge: { marginHorizontal: -space.lg },
   // A row's gutter, its leading slot and the gap after it (`ListRow`).
@@ -48,8 +70,14 @@ export function Rows({
   testID,
 }: RowsProps): React.JSX.Element {
   const rows = Children.toArray(children);
+  const edges = useContext(RowsInSection);
+  const trim = rows.length === 0 ? NO_EDGES : edges;
   return (
-    <View testID={testID} style={style} accessibilityRole={accessibilityRole}>
+    <View
+      testID={testID}
+      style={[trim.top ? styles.trimTop : null, trim.bottom ? styles.trimBottom : null, style]}
+      accessibilityRole={accessibilityRole}
+    >
       {rows.map((row, index) => (
         <Fragment key={isValidElement(row) && row.key !== null ? row.key : index}>
           {index === 0 ? null : inset ? (
@@ -57,7 +85,7 @@ export function Rows({
           ) : (
             <RowDivider />
           )}
-          {row}
+          <RowsInSection.Provider value={NO_EDGES}>{row}</RowsInSection.Provider>
         </Fragment>
       ))}
     </View>

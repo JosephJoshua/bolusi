@@ -430,7 +430,7 @@ const styles = StyleSheet.create({
   actions: { marginTop: space.md, gap: space.sm },
   takeBack: { alignItems: 'center' },
   visits: { marginTop: space.lg },
-  visitsTitle: { ...type.caption, color: color.textMuted },
+  visitsTitle: { ...type.bodyBold, color: color.text },
   visit: { paddingVertical: space.sm },
   visitTitle: { ...type.bodySm, color: color.text },
   visitMeta: { ...type.caption, color: color.textMuted, marginTop: space.xs },

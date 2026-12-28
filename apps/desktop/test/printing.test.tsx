@@ -232,7 +232,7 @@ describe('printing on the counter PC', () => {
     await onBoard();
     await openPrintFor('Ester Mandowen');
     expect((await screen.findByRole('alert')).textContent?.replaceAll('\u00a0', ' ')).toBe(
-      'Belum ada printer di komputer ini. Pasang printer di Windows, lalu cari kembali.',
+      'Belum ada printer di komputer ini. Pasang printer di Windows dulu.',
     );
     expect(screen.queryByTestId('repair.desk.print.printers')).toBeNull();
     expect(byTestId('repair.desk.print.submit').hasAttribute('disabled')).toBe(true);

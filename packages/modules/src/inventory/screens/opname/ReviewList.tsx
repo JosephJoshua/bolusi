@@ -252,13 +252,8 @@ const ReviewRow = memo(function ReviewRow({
             <Text style={styles.place}>{` · ${ti('inventory.opname.sheet.rusak')}`}</Text>
           ) : null}
         </Text>
-        {/* The figures, then the code and who counted: one line where it fits. */}
-        <Text style={styles.figures}>
-          {figures}
-          {details.length === 0 ? null : (
-            <Text style={styles.meta}>{` · ${details.join(' · ')}`}</Text>
-          )}
-        </Text>
+        <Text style={styles.figures}>{figures}</Text>
+        {details.length === 0 ? null : <Text style={styles.meta}>{details.join(' · ')}</Text>}
         {line.recountPending || line.sameCounter || line.movedWhileCounted !== 0 ? (
           <View style={styles.chips}>
             {line.recountPending ? (

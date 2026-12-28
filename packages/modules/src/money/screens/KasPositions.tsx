@@ -131,6 +131,7 @@ export function KasPositionsBody({
               <Section
                 first={first && drawers.length === 0}
                 title={tm('money.positions.banks')}
+                note={tm('money.positions.banksHint')}
                 testID={`${testID}.banks`}
               >
                 <Rows>
@@ -143,7 +144,6 @@ export function KasPositionsBody({
                     />
                   ))}
                 </Rows>
-                <Text style={styles.depositsHint}>{tm('money.positions.banksHint')}</Text>
               </Section>
             )}
             {/* Customers' money inside the drawers and accounts: not the store's to spend. */}
@@ -151,6 +151,7 @@ export function KasPositionsBody({
               <Section
                 first={first && drawers.length === 0 && banks.length === 0}
                 title={tm('money.positions.deposits')}
+                note={tm('money.positions.depositsHint')}
                 testID={`${testID}.deposits`}
               >
                 <Rows>
@@ -160,12 +161,16 @@ export function KasPositionsBody({
                     testID={`${testID}.deposits.total`}
                   />
                 </Rows>
-                <Text style={styles.depositsHint}>{tm('money.positions.depositsHint')}</Text>
               </Section>
             )}
             <Section
               first={first && drawers.length === 0 && banks.length === 0 && deposits === null}
               title={tm('money.positions.period')}
+              note={
+                flows.length > drawers.length && banks.length === 0
+                  ? tm('money.positions.accountsHint')
+                  : null
+              }
               testID={`${testID}.flows`}
             >
               <View style={styles.period}>{periodPick}</View>
@@ -191,9 +196,6 @@ export function KasPositionsBody({
                   </View>
                 ))}
               </Rows>
-              {flows.length > drawers.length && banks.length === 0 ? (
-                <Text style={styles.hint}>{tm('money.positions.accountsHint')}</Text>
-              ) : null}
             </Section>
             {/* Over the same period: each time a customer's money paid for something. */}
             {uses.length === 0 ? null : (
@@ -231,6 +233,4 @@ const styles = StyleSheet.create({
   amounts: { alignItems: 'flex-end', gap: space.xs },
   amount: { ...type.bodySm, color: color.text, ...numeric },
   still: { ...type.bodySm, color: color.textMuted },
-  hint: { ...type.caption, color: color.textMuted, marginTop: space.sm },
-  depositsHint: { ...type.caption, color: color.textMuted, marginTop: space.xs },
 });

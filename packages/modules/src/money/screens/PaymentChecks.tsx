@@ -377,10 +377,10 @@ function CheckRow({
       {onView === undefined || item.day?.outcome === null ? null : (
         <View style={styles.view}>
           <InlineAction
-            besideMax={0.4}
             action={
               <TextButton
-                label={tm('money.checks.card.view')}
+                label={tm('money.checks.qris.view')}
+                accessibilityLabel={tm('money.checks.card.view')}
                 edge="end"
                 onPress={onView}
                 testID={`${testID}.view`}

@@ -439,8 +439,10 @@ export function WaitForPartsStep({
       />
       {!canPickPart ? null : (
         <View style={styles.awaitedPart} testID={`${testID}.part`}>
-          <Text style={styles.feeLabel}>{tn('repair.work.awaitedPartOptional')}</Text>
-          <Rows style={bleedMargins(bleed)}>
+          <Text style={[styles.feeLabel, styles.awaitedPartLabel]}>
+            {tn('repair.work.awaitedPartOptional')}
+          </Text>
+          <Rows style={[bleedMargins(bleed), styles.awaitedPartRow]}>
             <ListRow
               primaryText={part?.name ?? tn('repair.work.pickPart')}
               emphasis={part !== null}
@@ -2628,6 +2630,9 @@ const styles = StyleSheet.create({
   // The caption and its link share one centre line; the link's text lines up with the box's right
   // edge, not its padded hit box, which may overhang the box's padding.
   feeLabel: { ...type.caption, color: color.textMuted },
+  // The row's own room above and below its words, so it stays by its label.
+  awaitedPartLabel: { zIndex: 1 },
+  awaitedPartRow: { marginVertical: -space.md },
   awaitedPart: { marginTop: space.xl, gap: space.xs },
   awaitedPartRemove: { flexDirection: 'row' },
 });

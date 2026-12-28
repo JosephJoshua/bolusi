@@ -816,12 +816,12 @@
       "none": "Tidak ada pembayaran yang tercatat untuk tutup EDC ini."
     },
     "qris": {
-      "arrives": "Masuk sekitar {amount} setelah potongan bank",
+      "arrives": "Masuk sekitar {amount} setelah biaya bank",
       "named": "{name} {date}",
       "ask": "Hanya pembayaran toko ini. Tandai yang tidak ada di catatan bank.",
       "empty": "Tidak ada pembayaran yang perlu dicek di sini.",
       "view": "Lihat",
-      "fee": "Perkiraan potongan bank",
+      "fee": "Perkiraan biaya bank",
       "net": "Perkiraan masuk"
     },
     "voidLabel": "Batalkan pembayaran {title} {amount}",
@@ -911,7 +911,7 @@
       "note": "Catat",
       "noteLabel": "Catat {text}, {amount}",
       "payout": "Uang dari mesin EDC atau QRIS. Catat di Kas, Pindah dari rekening.",
-      "counted": "Potongan bank ini sudah dihitung otomatis.",
+      "counted": "Biaya bank ini sudah dihitung otomatis.",
       "maybe": "Mungkin sudah dicatat {day}. Cek di Kas dulu.",
       "closed": "Bulan ini sudah ditutup. Buka lagi di Laporan untuk mencatatnya."
     },
@@ -1085,7 +1085,7 @@
       "title": "Cicilan bulanan {name}",
       "explain": "Dihitung di Perkiraan uang setiap bulan sampai lunas.",
       "amount": "Cicilan per bulan, termasuk bunga",
-      "amountOptional": "Cicilan per bulan, termasuk bunga (boleh kosong)",
+      "amountOptional": "Cicilan per bulan, termasuk bunga (opsional)",
       "day": "Dibayar setiap tanggal",
       "dayExample": "Contoh: 5",
       "save": "Simpan cicilan",

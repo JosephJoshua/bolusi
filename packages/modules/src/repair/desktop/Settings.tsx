@@ -1198,8 +1198,11 @@ function SlipForm({
         </Section>
       </Card>
       <Card>
-        <Section title={tn('repair.printSettings.terms')} testId={`${testId}.terms`}>
-          <p className="-mt-2 text-small text-text-muted">{tn('repair.printSettings.termsHint')}</p>
+        <Section
+          title={tn('repair.printSettings.terms')}
+          note={tn('repair.printSettings.termsHint')}
+          testId={`${testId}.terms`}
+        >
           <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-4">
             <TextArea
               label={tn('repair.printSettings.intakeTerms')}

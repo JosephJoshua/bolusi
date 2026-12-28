@@ -71,14 +71,21 @@ export function KasPositions({
                   </Section>
                 )}
                 {banks.length === 0 ? null : (
-                  <Section title={tm('money.positions.banks')} testId={`${testId}.banks`}>
+                  <Section
+                    title={tm('money.positions.banks')}
+                    note={tm('money.positions.banksHint')}
+                    testId={`${testId}.banks`}
+                  >
                     <Places places={banks} testId={`${testId}.bank`} />
-                    <p className="text-small text-text-muted">{tm('money.positions.banksHint')}</p>
                   </Section>
                 )}
                 {/* Customers' money inside the drawers and accounts: not the store's to spend. */}
                 {deposits === null ? null : (
-                  <Section title={tm('money.positions.deposits')} testId={`${testId}.deposits`}>
+                  <Section
+                    title={tm('money.positions.deposits')}
+                    note={tm('money.positions.depositsHint')}
+                    testId={`${testId}.deposits`}
+                  >
                     <div className="rounded-md border border-border bg-surface">
                       <div className={`${NOW_GRID} py-3`}>
                         <span className="min-w-0 break-words text-body text-text">
@@ -92,13 +99,15 @@ export function KasPositions({
                         </span>
                       </div>
                     </div>
-                    <p className="text-small text-text-muted">
-                      {tm('money.positions.depositsHint')}
-                    </p>
                   </Section>
                 )}
                 <Section
                   title={tm('money.positions.period')}
+                  note={
+                    flows.length > drawers.length && banks.length === 0
+                      ? tm('money.positions.accountsHint')
+                      : null
+                  }
                   action={
                     <Segmented
                       label={tm('money.positions.period')}
@@ -139,11 +148,6 @@ export function KasPositions({
                       ))}
                     </ul>
                   </div>
-                  {flows.length > drawers.length && banks.length === 0 ? (
-                    <p className="text-small text-text-muted">
-                      {tm('money.positions.accountsHint')}
-                    </p>
-                  ) : null}
                 </Section>
                 {/* Over the same period: each time a customer's money paid for something. */}
                 {uses.length === 0 ? null : (

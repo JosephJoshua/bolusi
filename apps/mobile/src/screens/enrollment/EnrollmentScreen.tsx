@@ -172,7 +172,7 @@ function useWords(): typeof PHONE_WORDS | typeof BROWSER_WORDS {
 
 function CredentialsStep({ state, onChange }: EnrollmentScreenProps): React.JSX.Element {
   return (
-    <View testID="enroll-step-credentials">
+    <View style={styles.first} testID="enroll-step-credentials">
       <TextInput
         label={t('auth.enroll.identifierField')}
         value={state.loginIdentifier}
@@ -479,6 +479,8 @@ function failureMessage(failure: EnrollmentFailure): string {
 const styles = StyleSheet.create({
   lead: { ...type.bodySm, color: color.textMuted, marginTop: space.sm, marginBottom: space.xl },
   gap: { marginTop: space.md },
+  // Clear of the step's title.
+  first: { marginTop: space.lg },
   stores: {
     marginHorizontal: -space.lg,
   },

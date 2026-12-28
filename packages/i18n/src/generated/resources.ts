@@ -2824,7 +2824,7 @@ const source = {
           ack: 'Sudah dibaca',
           acked: 'Sudah Anda baca',
           readers: '{read} dari {total} sudah membaca',
-          who: 'Sudah dibaca oleh',
+          who: 'Status baca',
           read: 'Sudah membaca',
           waiting: 'Belum membaca',
           nobody: 'Belum ada',

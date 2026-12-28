@@ -101,15 +101,18 @@ export function RestockDialog({
               <Section
                 key={ask.storeId}
                 title={ask.storeName}
+                note={tp('purchasing.restock.askHint')}
                 testId={`${testId}.ask.${ask.storeId}`}
               >
-                <p className="text-small text-text-muted">{tp('purchasing.restock.askHint')}</p>
                 <Lines form={form} lines={ask.lines} testId={`${testId}.ask.${ask.storeId}`} />
               </Section>
             ))}
             {data.unknown.length === 0 ? null : (
-              <Section title={tp('purchasing.restock.unknown')} testId={`${testId}.unknown`}>
-                <p className="text-small text-text-muted">{tp('purchasing.restock.unknownHint')}</p>
+              <Section
+                title={tp('purchasing.restock.unknown')}
+                note={tp('purchasing.restock.unknownHint')}
+                testId={`${testId}.unknown`}
+              >
                 <Lines
                   form={form}
                   lines={data.unknown}

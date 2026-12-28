@@ -316,13 +316,12 @@ function ImportSteps({
         onClearError={() => undefined}
         testID={testID}
       >
-        <View style={styles.groups}>
+        <View>
           <Text style={styles.headline} testID={`${testID}.saved`}>
             {tn('repair.opening.saved', { count: String(saved) })}
           </Text>
           {refused.length === 0 ? null : (
             <Section
-              first
               title={tn('repair.opening.refused', { count: String(refused.length) })}
               testID={`${testID}.refused`}
             >

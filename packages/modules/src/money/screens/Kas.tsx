@@ -361,17 +361,19 @@ export function KasBoard({
                         label={tm(line.label)}
                         detail={line.detail}
                         value={request.amount}
-                        action={
-                          <Button
-                            label={tm('money.cashOut.record')}
-                            variant="secondary"
-                            size="compact"
-                            disabled={busy}
-                            onPress={() => record.ask(request)}
-                            testID={`${testID}.cashOut.${request.entryId}.record`}
-                          />
+                        footer={
+                          <View style={styles.cashOutAnswers}>
+                            {withdrawButton(request)}
+                            <Button
+                              label={tm('money.cashOut.record')}
+                              variant="secondary"
+                              size="compact"
+                              disabled={busy}
+                              onPress={() => record.ask(request)}
+                              testID={`${testID}.cashOut.${request.entryId}.record`}
+                            />
+                          </View>
                         }
-                        footer={withdrawButton(request)}
                         testID={`${testID}.cashOut.${request.entryId}`}
                       />
                     );
@@ -546,10 +548,11 @@ export function KasBoard({
               )}
 
               {open.owedBack.length === 0 ? null : (
-                <Section title={tm('money.kas.owedBack')} testID={`${testID}.owedBack`}>
-                  {givesBack(open.owedBack) ? (
-                    <Text style={styles.muted}>{tm('money.kas.owedBackHint')}</Text>
-                  ) : null}
+                <Section
+                  title={tm('money.kas.owedBack')}
+                  note={givesBack(open.owedBack) ? tm('money.kas.owedBackHint') : null}
+                  testID={`${testID}.owedBack`}
+                >
                   <Rows>
                     {open.owedBack.map((row) => (
                       <AmountRow
@@ -598,7 +601,15 @@ const styles = StyleSheet.create({
   lead: { ...type.body, color: color.text },
   status: { marginBottom: space.sm },
   drawers: { marginBottom: space.md },
-  links: { marginTop: space.lg },
+  // The page's other places are no part of the section over them.
+  links: { marginTop: space['2xl'] },
+  cashOutAnswers: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+  },
 });
 
 /**

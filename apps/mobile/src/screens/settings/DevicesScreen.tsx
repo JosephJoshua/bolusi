@@ -379,7 +379,8 @@ export function DevicesScreen({
               <ListRow
                 leading={
                   <Icon
-                    name={item.row.blocked ? 'lock' : 'phoneDevice'}
+                    // A phone or a PC: its record does not say which.
+                    name={item.row.blocked ? 'lock' : 'devices'}
                     size={size.iconInline}
                     color={color.textMuted}
                   />

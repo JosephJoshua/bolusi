@@ -12,6 +12,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { border, color, radius, space } from '../tokens.js';
 import { FreshGlow } from './FreshGlow.js';
+import { NO_EDGES, RowsInSection } from './Rows.js';
 
 export interface CardProps {
   readonly children: ReactNode;
@@ -48,7 +49,8 @@ export function Card({
     return (
       <View testID={testID} style={[styles.base, { backgroundColor: color.surface }]}>
         {glow}
-        {children}
+        {/* Rows in a card keep their padding: its edge, not a title, is over the first. */}
+        <RowsInSection.Provider value={NO_EDGES}>{children}</RowsInSection.Provider>
       </View>
     );
   }
@@ -66,7 +68,7 @@ export function Card({
       ]}
     >
       {glow}
-      {children}
+      <RowsInSection.Provider value={NO_EDGES}>{children}</RowsInSection.Provider>
     </Pressable>
   );
 }

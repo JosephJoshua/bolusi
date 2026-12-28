@@ -293,8 +293,7 @@ function Balance({
 }): React.JSX.Element {
   const { agrees, rows, start } = balance;
   return (
-    <Section title={tm('money.statement.balance.title')} testID={testID}>
-      <Text style={styles.asOf}>{balance.asOf}</Text>
+    <Section title={tm('money.statement.balance.title')} note={balance.asOf} testID={testID}>
       <Rows>
         {rows.map((row) => (
           <AmountRow
@@ -350,8 +349,12 @@ function UnknownLines({
 }): React.JSX.Element | null {
   if (lines.length === 0) return null;
   return (
-    <Section title={tm('money.statement.unknown.title')} count={lines.length} testID={testID}>
-      <Text style={styles.asOf}>{tm('money.statement.unknown.hint')}</Text>
+    <Section
+      title={tm('money.statement.unknown.title')}
+      count={lines.length}
+      note={tm('money.statement.unknown.hint')}
+      testID={testID}
+    >
       <Rows>
         {lines.map((line) => {
           const words = lineWords(line);
@@ -453,7 +456,6 @@ const styles = StyleSheet.create({
   matched: { ...type.bodyBold, color: color.success, flexShrink: 1 },
   hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.xs, flex: 1 },
   item: { paddingVertical: space.md },
-  asOf: { ...type.bodySm, color: color.textMuted },
   verdict: { marginTop: space.sm },
   verdictText: { ...type.bodyBold, color: color.text, flex: 1 },
   start: { marginTop: space.md },

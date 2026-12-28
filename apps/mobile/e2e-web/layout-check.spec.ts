@@ -89,3 +89,53 @@ test('a button beside a field of another height is refused, one on a pinned bar 
   await page.setContent(fieldBeside('position: sticky; bottom: 142px; width: 100px'));
   await audit(page);
 });
+
+const auditTitled = (page: Page) =>
+  expectCleanLayout(page, { ladder: [14, 16, 18], fontScale: 1, minTarget: 24 });
+
+// A title with a muted line under it, then a row whose own padding holds its words away from both.
+const titledRows = (noteBottom: number, rowTop: number, row = 'Kas Laci') => `<!doctype html>
+  <style>
+    * { box-sizing: border-box; margin: 0 }
+    body { font: 16px/24px Arial; color: #18181b; padding: 24px 16px }
+    h2 { font-size: 18px }
+    .note { font-size: 14px; line-height: 20px; color: #52525b; padding-top: 20px; margin-bottom: ${String(noteBottom)}px }
+    .row { min-height: 48px; padding-top: ${String(rowTop)}px }
+  </style>
+  <h2>Transfer</h2><p class="note">Dihitung dari catatan bank</p><div class="row">${row}</div>`;
+
+test('a muted line as far from its title as from the row under it is refused', async ({ page }) => {
+  await page.setContent(titledRows(4, 16));
+  await expect(auditTitled(page)).rejects.toThrow(/note-adrift/);
+  // Close to what follows it, by its words or by the edge of the box they stand in.
+  await page.setContent(titledRows(4, 4));
+  await auditTitled(page);
+  await page.setContent(
+    titledRows(8, 0, '<div style="border: 1px solid #71717a; padding: 16px">Kas Laci</div>'),
+  );
+  await auditTitled(page);
+  // Right under its title.
+  await page.setContent(titledRows(4, 16).replace('padding-top: 20px', 'padding-top: 2px'));
+  await auditTitled(page);
+});
+
+test('rows a few pixels in from their title are refused, one led by an icon is not', async ({
+  page,
+}) => {
+  const rows = (row: string) => `<!doctype html>
+    <style>
+      body { margin: 0; font: 16px/24px Arial; color: #18181b; padding: 24px 16px }
+      h2 { margin: 0; font-size: 18px }
+    </style>
+    <h2>Penghitungan</h2>${row}`;
+  await page.setContent(rows('<div style="padding-left: 16px">Lembar hitung</div>'));
+  await expect(auditTitled(page)).rejects.toThrow(/title-offset/);
+  await page.setContent(rows('<div>Lembar hitung</div>'));
+  await auditTitled(page);
+  await page.setContent(
+    rows(
+      '<div style="display: flex"><i aria-hidden="true" style="width: 20px"></i><span>Lembar hitung</span></div>',
+    ),
+  );
+  await auditTitled(page);
+});

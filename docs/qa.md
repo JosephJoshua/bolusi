@@ -42,6 +42,9 @@ the design guide that a machine can see:
   `edge="end"` lines the words up; `InlineAction` and `Section` do it themselves)
 - a field and the button beside it a few pixels different in height, or a placeholder that does not
   fit its field
+- a small muted line floating between what is above and below it, near neither: a section's belongs in
+  its `note`, one about a row or a figure right under it
+- what stands under a title starting a few pixels off the title's own left edge
 
 A failure names the rule, the element's testID and its text. Fix the layout, not the check. A
 state that breaks a rule on purpose passes `allow: ['rule']` to `shoot` and says why next to it.

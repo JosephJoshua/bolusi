@@ -191,11 +191,11 @@ function SheetPlace({
 }): React.JSX.Element {
   const last = form.startAt + Math.max(form.total, 1) - 1;
   return (
-    <Section title={ti('inventory.label.paper')} testID={testID}>
-      <Text style={styles.muted}>
-        {form.total === 0 ? '' : `${ti('inventory.label.sheets', { count: form.sheets })}. `}
-        {ti('inventory.label.paperHint')}
-      </Text>
+    <Section
+      title={ti('inventory.label.paper')}
+      note={`${form.total === 0 ? '' : `${ti('inventory.label.sheets', { count: form.sheets })}. `}${ti('inventory.label.paperHint')}`}
+      testID={testID}
+    >
       <View style={styles.place}>
         <View style={styles.startAt}>
           <QuantityStepper

@@ -56,7 +56,7 @@ export function ModelsField({
   return (
     <View testID={testID}>
       <Text style={styles.label}>{label}</Text>
-      <Rows style={bleedMargins(bleed)}>
+      <Rows style={[bleedMargins(bleed), value.length === 0 ? null : styles.picked]}>
         {value.map((fit, i) => (
           <ListRow
             key={fitKey(fit)}
@@ -114,5 +114,7 @@ export function ModelsField({
 
 const styles = StyleSheet.create({
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
-  search: { marginTop: space.sm },
+  // The rows' own room above and below their words, so the first stays by the label.
+  picked: { marginVertical: -space.md },
+  search: { marginTop: space.md },
 });

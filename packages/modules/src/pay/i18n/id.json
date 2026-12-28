@@ -316,8 +316,8 @@
     "bpjsWage": "Upah yang dilaporkan ke BPJS",
     "bpjsWageHint": "Kosongkan jika sama dengan gaji.",
     "ptkp": "Status PTKP",
-    "ptkpHint": "TK = tidak kawin, K = kawin, angka = jumlah tanggungan (maks. 3).",
-    "ptkpUnset": "Belum diatur: dihitung TK/0.",
+    "ptkpHint": "TK: tidak kawin. K: kawin. Angka: jumlah tanggungan, paling banyak 3.",
+    "ptkpUnset": "Belum diatur, jadi dihitung TK/0.",
     "percentDecimals": "Paling banyak satu angka di belakang koma, misalnya 7,5.",
     "ownOff": "Komisi teknisi toko sedang tidak aktif, jadi persen ini belum dihitung."
   },

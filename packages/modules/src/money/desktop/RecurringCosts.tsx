@@ -43,7 +43,20 @@ export function RecurringCostsSettings(): React.JSX.Element {
   const rows = costs ?? [];
 
   return (
-    <SettingsPanel title={tm('money.recurring.title')} testId={testId}>
+    <SettingsPanel
+      title={tm('money.recurring.title')}
+      lead={tm('money.recurring.intro')}
+      actions={
+        <Button
+          label={tm('money.recurring.add')}
+          icon={Plus}
+          variant={rows.length === 0 ? 'primary' : 'secondary'}
+          onClick={() => open(null)}
+          data-testid={`${testId}.add`}
+        />
+      }
+      testId={testId}
+    >
       {notice === null ? null : (
         <Banner
           tone="success"
@@ -52,16 +65,6 @@ export function RecurringCostsSettings(): React.JSX.Element {
           dismissLabel={t('core.action.close')}
         />
       )}
-      <div className="flex items-center justify-between gap-4">
-        <p className="text-body text-text-muted">{tm('money.recurring.intro')}</p>
-        <Button
-          label={tm('money.recurring.add')}
-          icon={Plus}
-          variant={rows.length === 0 ? 'primary' : 'secondary'}
-          onClick={() => open(null)}
-          data-testid={`${testId}.add`}
-        />
-      </div>
       {costs === null ? null : rows.length === 0 ? (
         <p
           className="rounded-md border border-dashed border-border px-4 py-6 text-center text-body text-text-muted"
@@ -182,6 +185,7 @@ function RecurringDialog({
               digits={form.digits}
               onChange={form.setDigits}
               error={shown === 'money.recurring.missingAmount' ? tm(shown) : undefined}
+              hint={tm('money.recurring.amountHint')}
               testId={`${testId}.amount`}
             />
           </div>
@@ -198,7 +202,6 @@ function RecurringDialog({
             data-testid={`${testId}.dueDay`}
           />
         </div>
-        <p className="-mt-2 text-small text-text-muted">{tm('money.recurring.amountHint')}</p>
         <div className="flex flex-col gap-2">
           <span className="text-small font-semibold text-text">{tm('money.recurring.every')}</span>
           <Segmented

@@ -279,15 +279,16 @@ interface NumberProps {
 function Web(): React.JSX.Element {
   return (
     <Card>
-      <Section title={tn('repair.number.web')} testId={`${TEST_ID}.web`}>
-        <div className="flex flex-col gap-4">
-          <p className="text-body text-text-muted">{tn('repair.number.webText')}</p>
-          <Steps>
-            {webSteps().map((step, at) => (
-              <Step key={step} at={at + 1} title={step} plain />
-            ))}
-          </Steps>
-        </div>
+      <Section
+        title={tn('repair.number.web')}
+        note={tn('repair.number.webText')}
+        testId={`${TEST_ID}.web`}
+      >
+        <Steps>
+          {webSteps().map((step, at) => (
+            <Step key={step} at={at + 1} title={step} plain />
+          ))}
+        </Steps>
       </Section>
     </Card>
   );

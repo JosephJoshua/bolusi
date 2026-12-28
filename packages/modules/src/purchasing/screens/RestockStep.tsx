@@ -130,10 +130,10 @@ export function RestockStep({
               <Section
                 key={ask.storeId}
                 title={ask.storeName}
+                note={tp('purchasing.restock.askHint')}
                 first={data.groups.length === 0 && index === 0}
                 testID={`${testID}.ask.${ask.storeId}`}
               >
-                <Text style={styles.muted}>{tp('purchasing.restock.askHint')}</Text>
                 <Lines
                   form={form}
                   onPick={setPicking}
@@ -145,10 +145,10 @@ export function RestockStep({
             {data.unknown.length === 0 ? null : (
               <Section
                 title={tp('purchasing.restock.unknown')}
+                note={tp('purchasing.restock.unknownHint')}
                 first={data.groups.length === 0 && data.asks.length === 0}
                 testID={`${testID}.unknown`}
               >
-                <Text style={styles.muted}>{tp('purchasing.restock.unknownHint')}</Text>
                 <Lines
                   form={form}
                   onPick={setPicking}

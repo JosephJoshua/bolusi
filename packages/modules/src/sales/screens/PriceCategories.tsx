@@ -166,13 +166,19 @@ export function PriceCategoriesSurface({
                       key={row.id}
                       primaryText={categoryName(row)}
                       secondaryText={categoryEffect(row) ?? undefined}
+                      amountTrails={categoryEffect(row) !== null}
                       trailing={
-                        <Text
-                          style={row.bonLimit === 0 ? styles.noBon : styles.bon}
-                          testID={`${testID}.row.${row.id}.bon`}
-                        >
-                          {bonLimitText(row.bonLimit)}
-                        </Text>
+                        <View style={styles.limit}>
+                          <Text
+                            style={row.bonLimit === 0 ? styles.noBon : styles.bon}
+                            testID={`${testID}.row.${row.id}.bon`}
+                          >
+                            {bonLimitText(row.bonLimit)}
+                          </Text>
+                          {row.bonLimit === 0 ? null : (
+                            <Text style={styles.limitLabel}>{tsales('sales.categories.bon')}</Text>
+                          )}
+                        </View>
                       }
                       onPress={() => open(row)}
                       testID={`${testID}.row.${row.id}`}
@@ -343,5 +349,7 @@ const styles = StyleSheet.create({
   removeRow: { marginTop: space.xl },
   hint: { ...type.caption, color: color.textMuted, marginTop: -space.sm },
   bon: { ...type.bodySm, fontWeight: '600', color: color.text, ...numeric },
+  limit: { alignItems: 'flex-end' },
+  limitLabel: { ...type.caption, color: color.textMuted },
   noBon: { ...type.bodySm, color: color.textMuted },
 });

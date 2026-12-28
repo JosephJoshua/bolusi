@@ -1,5 +1,6 @@
 // Small layout pieces for detail panes and forms: a titled section, label/value facts, a card.
 // A section's title sits close over its content (8) and far from the next section (the pane's 32).
+// A line that explains the whole section is its `note`, right under the title, so the two read as one.
 import { clsx } from 'clsx';
 import type { ReactNode } from 'react';
 
@@ -7,12 +8,15 @@ import { FreshGlow } from './FreshGlow.js';
 
 export function Section({
   title,
+  note,
   action,
   children,
   className,
   testId,
 }: {
   readonly title: string;
+  /** One muted sentence about the whole section, right under its title. */
+  readonly note?: ReactNode;
   readonly action?: ReactNode;
   readonly children: ReactNode;
   readonly className?: string | undefined;
@@ -20,10 +24,15 @@ export function Section({
 }): React.JSX.Element {
   return (
     <section data-testid={testId} className={clsx('flex flex-col gap-2', className)}>
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3">
-        <h3 className="text-heading font-semibold text-text">{title}</h3>
-        {action === undefined || action === null ? null : (
-          <div className="ml-auto flex items-center text-button-end">{action}</div>
+      <div>
+        <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3">
+          <h3 className="text-heading font-semibold text-text">{title}</h3>
+          {action === undefined || action === null ? null : (
+            <div className="ml-auto flex items-center text-button-end">{action}</div>
+          )}
+        </div>
+        {note === undefined || note === null ? null : (
+          <p className="pb-1 text-small text-text-muted">{note}</p>
         )}
       </div>
       {children}
@@ -63,7 +72,8 @@ export function Fact({
         <dt className="flex items-center justify-between gap-2 text-small text-text-muted">
           {label}
           {action === undefined || action === null ? null : (
-            <span className="text-button-end">{action}</span>
+            // Its height hangs over the lines around it, so the value stays right under its label.
+            <span className="-my-1.5 text-button-end">{action}</span>
           )}
         </dt>
         <dd className="break-words text-body font-semibold text-text">{value}</dd>

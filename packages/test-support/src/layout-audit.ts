@@ -47,6 +47,10 @@
  * - `uneven-heights`: a field and the button beside it drawn a few pixels different in height.
  * - `placeholder-cut`: an empty field whose placeholder does not fit in it.
  * - `amount-dropped`: an amount moved under its label although both fit on one line (`AmountRow`).
+ * - `note-adrift`: a small muted line floating between what is above and below it, near neither, so
+ *   the eye cannot tell what it explains. A note about a section sits right under its title
+ *   (`Section` `note`); one about a row or a figure sits right under that row or figure.
+ * - `title-offset`: what a title stands over starting a few pixels off the title's own left edge.
  */
 
 export type LayoutRule =
@@ -72,7 +76,9 @@ export type LayoutRule =
   | 'edge-missed'
   | 'uneven-heights'
   | 'placeholder-cut'
-  | 'amount-dropped';
+  | 'amount-dropped'
+  | 'note-adrift'
+  | 'title-offset';
 
 export interface LayoutIssue {
   readonly rule: LayoutRule;
@@ -1005,6 +1011,141 @@ export function auditLayout(
           `${String(Math.round(box.height))}px beside ${String(Math.round(other.height))}px`,
         );
     }
+  }
+
+  // Alignment: what a title stands over starts on the title's own left edge.
+  const TITLE_SIZE = 17;
+  for (const el of texts) {
+    const style = getComputedStyle(el);
+    if (parseFloat(style.fontSize) / options.fontScale < TITLE_SIZE) continue;
+    if (
+      Number(style.fontWeight) < 600 ||
+      el.closest('button, [role=button], a[href], nav') !== null
+    )
+      continue;
+    const box = el.getBoundingClientRect();
+    if (!onTop(el, box) || centred(el) || !['left', 'start'].includes(style.textAlign)) continue;
+    // A figure over its unit ("5", "Stok") is no title, and lines up on its right.
+    if (!/\p{L}{2}/u.test(textOf(el).replace(/^[−+-]?Rp/, ''))) continue;
+    const column = [
+      ...texts,
+      ...document.body.querySelectorAll('svg, img, input, textarea'),
+    ].filter(
+      (other) =>
+        other !== el &&
+        !other.contains(el) &&
+        !el.contains(other) &&
+        shown(other) &&
+        // The fade at the end of a row that scrolls is drawn over it, and takes no touch.
+        getComputedStyle(other).pointerEvents !== 'none' &&
+        scrollerOf(other) === scrollerOf(el) &&
+        layer(other) === layer(el),
+    );
+    // The line under the title, whatever it holds: a tick or an icon may be what starts it.
+    const under = column
+      .map((other) => ({ other, at: other.getBoundingClientRect() }))
+      .filter(
+        ({ at }) => at.top >= box.bottom - 2 && at.left < box.right && at.right > box.left - 24,
+      );
+    const top = Math.min(...under.map(({ at }) => at.top));
+    const line = under
+      .filter(({ at }) => at.top < top + 16)
+      .sort((one, two) => one.at.left - two.at.left)[0];
+    if (line === undefined || top - box.bottom > 40) continue;
+    let up: Element | null = line.other;
+    while (up !== null && !up.contains(el) && !isPanel(up)) up = up.parentElement;
+    if (up === null || !up.contains(el) || centred(line.other)) continue;
+    // Nor a name in a box of its own over what stands outside it.
+    let own: Element | null = el;
+    while (own !== null && !own.contains(line.other) && !isPanel(own)) own = own.parentElement;
+    if (own === null || !own.contains(line.other)) continue;
+    // An icon font's glyph is hidden from readers and so is no text here, but it starts the line.
+    const led = (words: Element): boolean => {
+      const { left } = words.getBoundingClientRect();
+      for (let at: Element | null = words; at !== null && at !== up; at = at.parentElement) {
+        const icon = at.previousElementSibling?.getBoundingClientRect();
+        if (icon !== undefined && icon.width > 4 && icon.right <= left + 1) return true;
+      }
+      return false;
+    };
+    if (led(el) || led(line.other)) continue;
+    // From where the words are drawn: a row may hold its padding on the text itself.
+    const off = (inkOf(line.other) ?? line.at).left - (inkOf(el) ?? box).left;
+    if (Math.abs(off) > 3 && Math.abs(off) <= 24)
+      report(
+        'title-offset',
+        `${name(el)} / ${name(line.other)}`,
+        `the first line under it starts ${String(Math.round(off))}px off the title's edge`,
+      );
+  }
+
+  // Proximity: a small muted line belongs to one neighbour, so it stands clearly nearer to it.
+  const NOTE_REACH = 12;
+  const saturation = ([r, g, b]: readonly number[]): number =>
+    Math.max(r!, g!, b!) - Math.min(r!, g!, b!);
+  const blocks = [...document.body.querySelectorAll('svg, img, video, canvas, input, textarea')]
+    .concat([...controls].filter(drawnButton))
+    .filter((el) => shown(el) && el.closest('[data-qa-ignore]') === null);
+  for (const el of texts) {
+    if (el.closest('button, [role=button], a[href], [role=grid], label') !== null) continue;
+    if (texts.some((other) => other !== el && other.contains(el)) || centred(el)) continue;
+    const style = getComputedStyle(el);
+    const size = parseFloat(style.fontSize) / options.fontScale;
+    const ink = rgba(style.color);
+    if (size > 14.5 || Number(style.fontWeight) >= 600 || ink === null) continue;
+    // Muted grey: neither the body's black nor a warning's colour.
+    if (saturation(ink) > 24 || luminance(ink) < 0.05) continue;
+    const box = el.getBoundingClientRect();
+    if (!onTop(el, box)) continue;
+    const scroller = scrollerOf(el);
+    let above = Infinity;
+    let below = Infinity;
+    let under: Element | null = null;
+    let beside = false;
+    for (const other of [...texts, ...blocks]) {
+      if (other === el || other.contains(el) || el.contains(other)) continue;
+      if (scrollerOf(other) !== scroller || layer(other) !== layer(el)) continue;
+      const at = other.getBoundingClientRect();
+      if (at.right <= box.left + 1 || at.left >= box.right - 1) {
+        // Part of a row: its line belongs to the row's own layout.
+        if (at.top < box.bottom - 4 && at.bottom > box.top + 4) beside = true;
+        continue;
+      }
+      if (at.bottom <= box.top + 2) above = Math.min(above, box.top - at.bottom);
+      else if (at.top >= box.bottom - 2) {
+        if (at.top - box.bottom < below) under = other;
+        below = Math.min(below, at.top - box.bottom);
+      } else beside = true;
+    }
+    if (beside || above === Infinity || below === Infinity) continue;
+    // A bar at the foot of a page ("1–9 dari 9") says something of the whole page, and a time in a
+    // chat's bubble stands in its corner.
+    if (above > 96 * options.fontScale || !/\p{L}{2}/u.test(textOf(el))) continue;
+    if (Math.min(above, below) <= NOTE_REACH * options.fontScale) continue;
+    // A field or a tile ends at its drawn edge, and the words inside a small one are no loose note.
+    let chip = false;
+    for (const other of document.body.querySelectorAll('*')) {
+      if (!isPanel(other) || !shown(other)) continue;
+      const at = other.getBoundingClientRect();
+      if (other.contains(el)) {
+        if (at.height < box.height + 24) chip = true;
+        continue;
+      }
+      if (scrollerOf(other) !== scroller || layer(other) !== layer(el)) continue;
+      if (at.right <= box.left + 1 || at.left >= box.right - 1) continue;
+      if (at.bottom <= box.top + 2) above = Math.min(above, box.top - at.bottom);
+      else if (at.top >= box.bottom - 2) below = Math.min(below, at.top - box.bottom);
+    }
+    if (chip) continue;
+    // Who recorded the page, over its final move ("Batalkan"), is a group of its own at the end.
+    if (under?.closest('button, [role=button]') != null && centred(under)) continue;
+    const nearest = Math.min(above, below);
+    if (nearest > NOTE_REACH * options.fontScale)
+      report(
+        'note-adrift',
+        name(el),
+        `${String(Math.round(above))}px under what is above, ${String(Math.round(below))}px over what is below`,
+      );
   }
 
   return issues;

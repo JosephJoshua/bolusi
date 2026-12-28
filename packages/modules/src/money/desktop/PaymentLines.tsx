@@ -263,7 +263,8 @@ export function PaymentLines({
               </div>
             )}
             {kind === 'cash' && !unpicked && offered && amount > 0 ? (
-              <div className="mt-2 flex">
+              // Under "Uang diterima", the right field, which they fill in.
+              <div className="mt-2 flex justify-end">
                 <Segmented
                   label={tm('money.pay.tendered')}
                   size="sm"

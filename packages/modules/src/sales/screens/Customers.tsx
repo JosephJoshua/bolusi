@@ -37,6 +37,7 @@ import {
   type,
   color,
   type ListState,
+  numeric,
 } from '@bolusi/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -1066,13 +1067,11 @@ function CustomerBody({
     );
   };
   const now = clock();
-  const bothDeposits = deposits.take && deposits.giveBack && row.deposit > 0;
   const takeDeposit = (
     <TextButton
       label={tsales(row.deposit > 0 ? 'sales.deposit.addShort' : 'sales.deposit.takeShort')}
       accessibilityLabel={tsales(row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take')}
       onPress={onDepositTake}
-      edge={bothDeposits ? 'start' : undefined}
       testID={`${testID}.deposit.take`}
     />
   );
@@ -1094,57 +1093,59 @@ function CustomerBody({
     />
   );
   return (
-    <View style={styles.body}>
-      {/* Changing the name or number sits beside the number, not on a row of its own. */}
-      <View>
-        <InlineAction
-          action={
-            onEdit === undefined ? null : (
-              <TextButton
-                label={t('core.action.edit')}
-                accessibilityLabel={tsales('sales.customerList.edit')}
-                onPress={onEdit}
-                edge="end"
-                testID={`${testID}.edit`}
-              />
-            )
-          }
-        >
-          {row.phone === null ? (
-            <Text style={styles.phone} testID={`${testID}.phone`}>
-              {tsales('sales.customerList.noPhone')}
+    <View>
+      <View style={styles.top}>
+        {/* Changing the name or number sits beside the number, not on a row of its own. */}
+        <View>
+          <InlineAction
+            action={
+              onEdit === undefined ? null : (
+                <TextButton
+                  label={t('core.action.edit')}
+                  accessibilityLabel={tsales('sales.customerList.edit')}
+                  onPress={onEdit}
+                  edge="end"
+                  testID={`${testID}.edit`}
+                />
+              )
+            }
+          >
+            {row.phone === null ? (
+              <Text style={styles.phone} testID={`${testID}.phone`}>
+                {tsales('sales.customerList.noPhone')}
+              </Text>
+            ) : (
+              <CallPhone phone={row.phone} testID={`${testID}.phone`} />
+            )}
+          </InlineAction>
+          {row.phone === null && onEdit === undefined && deposits.take ? (
+            <Text style={styles.since} testID={`${testID}.noPhoneAsk`}>
+              {tsales('sales.customerList.noPhoneAsk')}
             </Text>
-          ) : (
-            <CallPhone phone={row.phone} testID={`${testID}.phone`} />
-          )}
-        </InlineAction>
-        {row.phone === null && onEdit === undefined && deposits.take ? (
-          <Text style={styles.since} testID={`${testID}.noPhoneAsk`}>
-            {tsales('sales.customerList.noPhoneAsk')}
+          ) : null}
+          <Text style={styles.since}>
+            {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
           </Text>
-        ) : null}
-        <Text style={styles.since}>
-          {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
-        </Text>
+        </View>
+        {note === null ? null : <FactGrid>{noteFact(note)}</FactGrid>}
+        {onNewServisan === undefined ? null : (
+          <ButtonRow testID={`${testID}.next`}>
+            <Button
+              label={tn('repair.action.newIntake')}
+              variant="secondary"
+              size="compact"
+              onPress={() => onNewServisan(buyerOf(row))}
+              testID={`${testID}.newServisan`}
+            />
+          </ButtonRow>
+        )}
       </View>
-      {note === null ? null : <FactGrid>{noteFact(note)}</FactGrid>}
-      {onNewServisan === undefined ? null : (
-        <ButtonRow testID={`${testID}.next`}>
-          <Button
-            label={tn('repair.action.newIntake')}
-            variant="secondary"
-            size="compact"
-            onPress={() => onNewServisan(buyerOf(row))}
-            testID={`${testID}.newServisan`}
-          />
-        </ButtonRow>
-      )}
       {owedRows.length === 0 ? null : (
         <Section
           title={tsales('sales.customerList.owed')}
           count={owedRows.length}
           action={
-            bill === null ? undefined : (
+            bill === null || paper !== null ? undefined : (
               <TextButton
                 label={tsales('sales.customerList.sendBill')}
                 onPress={sendBill}
@@ -1197,16 +1198,27 @@ function CustomerBody({
             </Text>
           ) : null}
           {paper === null ? null : (
-            <ButtonRow>
-              <Button
-                label={tsales('sales.bill.paper.print')}
-                variant="secondary"
-                size="compact"
-                busy={paper.printing}
-                onPress={paper.print}
-                testID={`${testID}.printBill`}
-              />
-            </ButtonRow>
+            <View style={styles.billActions}>
+              <ButtonRow>
+                {bill === null ? null : (
+                  <Button
+                    label={tsales('sales.customerList.sendBill')}
+                    variant="secondary"
+                    size="compact"
+                    onPress={sendBill}
+                    testID={`${testID}.sendBill`}
+                  />
+                )}
+                <Button
+                  label={tsales('sales.bill.paper.print')}
+                  variant="secondary"
+                  size="compact"
+                  busy={paper.printing}
+                  onPress={paper.print}
+                  testID={`${testID}.printBill`}
+                />
+              </ButtonRow>
+            </View>
           )}
         </Section>
       )}
@@ -1253,31 +1265,28 @@ function CustomerBody({
         </Section>
       )}
       {canReach && (row.deposit > 0 || deposits.take) ? (
-        <FactGrid>
-          <Fact
-            label={tsales('sales.deposit.label')}
-            value={row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')}
-            // Taking one sits beside the label, as "Ubah" does; with giving back, both stand together
-            // under the amount.
-            action={deposits.take && !bothDeposits ? takeDeposit : undefined}
-            wide
-            testID={`${testID}.deposit`}
-          >
+        <Section
+          title={tsales('sales.deposit.label')}
+          action={deposits.take ? takeDeposit : undefined}
+          testID={`${testID}.deposits`}
+        >
+          <View style={styles.deposit}>
+            <Text
+              style={row.deposit > 0 ? styles.depositHeld : styles.depositNone}
+              testID={`${testID}.deposit`}
+            >
+              {row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')}
+            </Text>
             {row.deposit > 0 && deposits.giveBack ? (
-              <View style={styles.depositActions}>
-                {deposits.take ? takeDeposit : null}
-                {deposits.giveBack ? (
-                  <TextButton
-                    label={tsales('sales.deposit.giveBack')}
-                    onPress={onDepositBack}
-                    edge={deposits.take ? undefined : 'start'}
-                    testID={`${testID}.deposit.back`}
-                  />
-                ) : null}
-              </View>
+              <TextButton
+                label={tsales('sales.deposit.giveBack')}
+                onPress={onDepositBack}
+                edge="end"
+                testID={`${testID}.deposit.back`}
+              />
             ) : null}
-          </Fact>
-        </FactGrid>
+          </View>
+        </Section>
       ) : null}
       <ComingBookings records={[row, ...row.joined]} now={clock} testID={`${testID}.bookings`} />
       <PastRepairs
@@ -1837,11 +1846,23 @@ function TermsStep({
 }
 
 const styles = StyleSheet.create({
+  // For all that is owed, so clear of the last debt.
+  billActions: { marginTop: space.md },
   // Choice rows reach through the gutter, so their text sits on the column's edge.
   bleed: { marginHorizontal: -space.lg },
   owedAside: { alignItems: 'flex-end' },
   owedLabel: { ...type.caption, color: color.textMuted },
-  body: { gap: space.lg },
+  top: { gap: space.lg },
+  // Stands between sections, so it keeps their distance.
+  deposit: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: space.md,
+  },
+  depositHeld: { ...type.bodyBold, ...numeric, color: color.text },
+  depositNone: { ...type.bodySm, color: color.textMuted },
   shown: { marginTop: space.xs, marginBottom: space.md },
   phone: { ...type.bodyBold, color: color.text },
   muted: { ...type.body, color: color.textMuted },
@@ -1853,7 +1874,6 @@ const styles = StyleSheet.create({
   joinRows: { marginTop: space.sm },
   note: { ...type.body, color: color.textMuted, marginBottom: space.md },
   warning: { ...type.caption, color: color.warning, marginTop: space.xs },
-  depositActions: { flexDirection: 'row', marginTop: space.xs },
   linkActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, marginTop: space.xs },
   billProblem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
 });

@@ -700,6 +700,8 @@
     "title": "{name} bill",
     "owed": "Unpaid {amount}",
     "ahead": "Paid ahead {amount}",
+    "owedLabel": "Unpaid",
+    "aheadLabel": "Paid ahead",
     "settled": "Paid",
     "openLabel": "Open the {name} bill",
     "received": "Shipments received",

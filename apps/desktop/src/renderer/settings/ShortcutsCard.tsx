@@ -43,7 +43,7 @@ export function ShortcutsCard({
             </div>
           ))}
         </dl>
-        <p className="mt-3 max-w-md text-small text-text-muted">{t('auth.pc.shortcuts.scan')}</p>
+        <p className="max-w-md text-small text-text-muted">{t('auth.pc.shortcuts.scan')}</p>
       </Section>
     </Card>
   );

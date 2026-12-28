@@ -65,7 +65,13 @@ const styles = StyleSheet.create({
   labelActionWide: { marginRight: -space.sm },
   value: { ...type.bodySm, fontWeight: '600', color: color.text, flexShrink: 1 },
   link: { color: color.primary },
-  opens: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: touch.min },
+  // Its hit area hangs over the lines around it, so the value stays right under its label.
+  opens: {
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+    minHeight: touch.min,
+    marginVertical: -(touch.min - type.bodySm.lineHeight) / 2,
+  },
 });
 
 export function Fact({

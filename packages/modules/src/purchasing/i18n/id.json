@@ -700,6 +700,8 @@
     "title": "Tagihan {name}",
     "owed": "Belum dibayar {amount}",
     "ahead": "Lebih bayar {amount}",
+    "owedLabel": "Belum dibayar",
+    "aheadLabel": "Lebih bayar",
     "settled": "Lunas",
     "openLabel": "Buka tagihan {name}",
     "received": "Kiriman masuk",

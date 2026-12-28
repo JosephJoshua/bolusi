@@ -625,6 +625,7 @@ function HistoryRow({
   amount,
   voided,
   children,
+  after = null,
   testID,
 }: {
   readonly label: string;
@@ -635,6 +636,8 @@ function HistoryRow({
   readonly amount: number;
   readonly voided: string | null;
   readonly children?: React.ReactNode;
+  /** What can be opened from the row, under all it says. */
+  readonly after?: React.ReactNode;
   readonly testID: string;
 }): React.JSX.Element {
   return (
@@ -652,6 +655,7 @@ function HistoryRow({
       {voided === null ? null : (
         <Text style={styles.meta}>{tpay('pay.person.voided', { reason: voided })}</Text>
       )}
+      {after}
     </View>
   );
 }
@@ -786,6 +790,7 @@ function ExtrasSection({
           <Button
             label={tpay('pay.thr.set')}
             variant="secondary"
+            size="compact"
             onPress={onSet}
             testID={`${testID}.set`}
           />
@@ -1076,6 +1081,16 @@ function PayoutsSection({
             note={row.note}
             amount={row.paid}
             voided={row.voidReason}
+            after={
+              onSlip === undefined || row.voidReason !== null ? null : (
+                <TextButton
+                  label={tpay('pay.slip.open')}
+                  edge="start"
+                  onPress={() => onSlip(row)}
+                  testID={`${testID}.${row.id}.slip`}
+                />
+              )
+            }
             testID={`${testID}.${row.id}`}
           >
             {payoutParts(row).map((part) => (
@@ -1084,14 +1099,6 @@ function PayoutsSection({
                 <Text style={styles.partValue}>{formatMoney(part.amount)}</Text>
               </View>
             ))}
-            {onSlip === undefined || row.voidReason !== null ? null : (
-              <TextButton
-                label={tpay('pay.slip.open')}
-                edge="start"
-                onPress={() => onSlip(row)}
-                testID={`${testID}.${row.id}.slip`}
-              />
-            )}
           </HistoryRow>
         ))}
       </Rows>
