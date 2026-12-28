@@ -250,6 +250,7 @@
     "same": "Sesuai",
     "notNumber": "Isi dengan angka, paling banyak {max}.",
     "farAbove": "Jumlah ini jauh di atas stok tercatat. Tekan Simpan koreksi lagi jika sudah benar.",
+    "fixFirst": "Perbaiki jumlahnya dulu.",
     "isBarcode": "Ini barcode, bukan jumlah. Hapus, lalu isi jumlah barang."
   },
   "detail": {
@@ -1048,7 +1049,6 @@
       "rusakHint": "Barang rusak yang disimpan terpisah.",
       "none": "Tidak ada (0)",
       "enterFirst": "Isi jumlahnya dulu.",
-      "notNumber": "Isi dengan angka, paling banyak {max}.",
       "row": "No. {number}",
       "own": "Sebelumnya Anda yang menghitung. Sebaiknya orang lain yang menghitung ulang."
     },

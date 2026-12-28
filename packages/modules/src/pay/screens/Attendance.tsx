@@ -32,6 +32,7 @@ import {
   touch,
   type,
   ValueText,
+  useViewport,
 } from '@bolusi/ui';
 import type { MediaRef } from '@bolusi/schemas';
 import { useCallback, useEffect, useState } from 'react';
@@ -45,6 +46,7 @@ import {
   type StepBack,
   useDoneNote,
 } from '../../screen-kit/index.js';
+import { AskedPart } from '../../screen-kit/screens/asked-part.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
@@ -1229,6 +1231,7 @@ function LeaveStep({
   readonly onRegisterStepBack?: ((back: StepBack | null) => void) | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
+  const { textScale } = useViewport();
   const form = useLeaveForm(start, people, now, onDone);
   const discard = useDiscardConfirm({
     dirty: form.dirty,
@@ -1287,7 +1290,7 @@ function LeaveStep({
       testID={testID}
     >
       {start.userId === null ? (
-        <View>
+        <AskedPart asked={form.missing === 'pay.leave.missingPerson'}>
           <Text style={styles.fieldLabel}>{tpay('pay.leave.person')}</Text>
           <View testID={`${testID}.people`}>
             <PickField
@@ -1299,7 +1302,7 @@ function LeaveStep({
               testID={`${testID}.person`}
             />
           </View>
-        </View>
+        </AskedPart>
       ) : null}
       <View style={start.userId === null ? styles.group : undefined}>
         <Text style={styles.fieldLabel}>{tpay('pay.leave.kindLabel')}</Text>
@@ -1311,26 +1314,28 @@ function LeaveStep({
         />
       </View>
       <View style={styles.group}>
-        <Text style={styles.fieldLabel}>
-          {tpay(form.byHours ? 'pay.leave.onDay' : 'pay.leave.from')}
-        </Text>
-        <SegmentedControl
-          options={form.starts.map((from) => ({ value: from, label: leaveStartText(from) }))}
-          value={form.from}
-          onChange={form.setFrom}
-          testID={`${testID}.from`}
-        />
-        {form.from === 'other' ? (
-          <View style={styles.field}>
-            <DayField
-              label={tpay('pay.leave.dateField')}
-              value={form.fromOther}
-              onChange={form.setFromOther}
-              now={Date.now()}
-              testID={`${testID}.date`}
-            />
-          </View>
-        ) : null}
+        <AskedPart asked={form.missing === 'pay.leave.badDate'}>
+          <Text style={styles.fieldLabel}>
+            {tpay(form.byHours ? 'pay.leave.onDay' : 'pay.leave.from')}
+          </Text>
+          <SegmentedControl
+            options={form.starts.map((from) => ({ value: from, label: leaveStartText(from) }))}
+            value={form.from}
+            onChange={form.setFrom}
+            testID={`${testID}.from`}
+          />
+          {form.from === 'other' ? (
+            <View style={styles.field}>
+              <DayField
+                label={tpay('pay.leave.dateField')}
+                value={form.fromOther}
+                onChange={form.setFromOther}
+                now={Date.now()}
+                testID={`${testID}.date`}
+              />
+            </View>
+          ) : null}
+        </AskedPart>
       </View>
       {form.offersHours ? (
         <View style={styles.group}>
@@ -1347,55 +1352,69 @@ function LeaveStep({
         </View>
       ) : null}
       {form.byHours ? (
-        <View style={[styles.group, styles.hoursRow]}>
-          <View style={styles.hour}>
-            <TextInput
-              label={tpay('pay.leave.fromTime')}
-              value={form.fromTime}
-              onChangeText={form.setFromTime}
-              placeholder={tpay('pay.correction.timePlaceholder')}
-              keyboardType="numbers-and-punctuation"
-              maxLength={5}
-              testID={`${testID}.fromTime`}
-            />
-          </View>
-          <View style={styles.hour}>
-            <TextInput
-              label={tpay('pay.leave.toTime')}
-              value={form.toTime}
-              onChangeText={form.setToTime}
-              placeholder={tpay('pay.leave.toPlaceholder')}
-              keyboardType="numbers-and-punctuation"
-              maxLength={5}
-              testID={`${testID}.toTime`}
-            />
-          </View>
+        <View style={styles.group}>
+          <AskedPart
+            asked={
+              form.missing === 'pay.leave.missingHours' ||
+              form.missing === 'pay.leave.badHours' ||
+              form.missing === 'pay.correction.badTime'
+            }
+          >
+            <View style={styles.hoursRow}>
+              <View style={[styles.hour, { flexBasis: HOUR_WIDTH * textScale }]}>
+                <TextInput
+                  label={tpay('pay.leave.fromTime')}
+                  value={form.fromTime}
+                  onChangeText={form.setFromTime}
+                  placeholder={tpay('pay.attendanceSet.startPlaceholder')}
+                  keyboardType="numbers-and-punctuation"
+                  maxLength={5}
+                  testID={`${testID}.fromTime`}
+                />
+              </View>
+              <View style={[styles.hour, { flexBasis: HOUR_WIDTH * textScale }]}>
+                <TextInput
+                  label={tpay('pay.leave.toTime')}
+                  value={form.toTime}
+                  onChangeText={form.setToTime}
+                  placeholder={tpay('pay.leave.toPlaceholder')}
+                  keyboardType="numbers-and-punctuation"
+                  maxLength={5}
+                  testID={`${testID}.toTime`}
+                />
+              </View>
+            </View>
+          </AskedPart>
         </View>
       ) : (
         <View style={styles.group}>
-          <QuantityStepper
-            label={tpay('pay.leave.days')}
-            value={form.days}
-            onChange={form.setDays}
-            min={1}
-            max={LEAVE_MAX_DAYS}
-            decreaseLabel={tpay('pay.leave.fewer')}
-            increaseLabel={tpay('pay.leave.more')}
-            caption={
-              form.until === null ? undefined : tpay('pay.leave.until', { date: form.until })
-            }
-            testID={`${testID}.days`}
-          />
+          <AskedPart asked={form.missing === 'pay.leave.badDays'}>
+            <QuantityStepper
+              label={tpay('pay.leave.days')}
+              value={form.days}
+              onChange={form.setDays}
+              min={1}
+              max={LEAVE_MAX_DAYS}
+              decreaseLabel={tpay('pay.leave.fewer')}
+              increaseLabel={tpay('pay.leave.more')}
+              caption={
+                form.until === null ? undefined : tpay('pay.leave.until', { date: form.until })
+              }
+              testID={`${testID}.days`}
+            />
+          </AskedPart>
         </View>
       )}
       <View style={styles.group}>
-        <TextInput
-          label={form.noteLabel}
-          value={form.note}
-          onChangeText={form.setNote}
-          maxLength={MAX_LEAVE_NOTE}
-          testID={`${testID}.note`}
-        />
+        <AskedPart asked={form.missing === 'pay.leave.missingReason'}>
+          <TextInput
+            label={form.noteLabel}
+            value={form.note}
+            onChangeText={form.setNote}
+            maxLength={MAX_LEAVE_NOTE}
+            testID={`${testID}.note`}
+          />
+        </AskedPart>
         <Text style={[styles.caption, styles.field]}>{tpay('pay.leave.noPay')}</Text>
       </View>
     </FlowScreen>
@@ -1450,50 +1469,60 @@ function AttendanceSettingStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <TextInput
-        label={tpay('pay.attendanceSet.start')}
-        value={form.start}
-        onChangeText={form.setStart}
-        placeholder={tpay('pay.attendanceSet.startPlaceholder')}
-        keyboardType="numbers-and-punctuation"
-        testID={`${testID}.start`}
-      />
+      <AskedPart asked={problem === 'pay.attendanceSet.badStart'}>
+        <TextInput
+          label={tpay('pay.attendanceSet.start')}
+          value={form.start}
+          onChangeText={form.setStart}
+          placeholder={tpay('pay.attendanceSet.startPlaceholder')}
+          keyboardType="numbers-and-punctuation"
+          testID={`${testID}.start`}
+        />
+      </AskedPart>
       {form.startNote === null ? null : (
         <Text style={[styles.caption, styles.startNote]} testID={`${testID}.others`}>
           {form.startNote}
         </Text>
       )}
       <View style={styles.field}>
-        <TextInput
-          label={tpay('pay.attendanceSet.grace')}
-          value={form.grace}
-          onChangeText={form.setGrace}
-          suffix={tpay('pay.attendanceSet.graceUnit')}
-          keyboardType="number-pad"
-          maxLength={3}
-          testID={`${testID}.grace`}
-        />
+        <AskedPart asked={problem === 'pay.attendanceSet.badGrace'}>
+          <TextInput
+            label={tpay('pay.attendanceSet.grace')}
+            value={form.grace}
+            onChangeText={form.setGrace}
+            suffix={tpay('pay.attendanceSet.graceUnit')}
+            keyboardType="number-pad"
+            maxLength={3}
+            testID={`${testID}.grace`}
+          />
+        </AskedPart>
       </View>
       <View style={styles.spotField}>
-        <TextInput
-          label={tpay('pay.attendanceSet.spot')}
-          labelAction={
-            form.useHere === null ? undefined : (
-              <TextButton
-                label={tpay(form.locating ? 'pay.clock.locating' : 'pay.attendanceSet.useHere')}
-                onPress={form.useHere}
-                disabled={form.locating}
-                testID={`${testID}.useHere`}
-              />
-            )
+        <AskedPart
+          asked={
+            problem === 'pay.attendanceSet.badSpot' || problem === 'pay.attendanceSet.spotAbroad'
           }
-          value={form.spot}
-          onChangeText={form.setSpot}
-          placeholder={tpay('pay.attendanceSet.spotPlaceholder')}
-          keyboardType="numbers-and-punctuation"
-          errorMessage={form.hereNote === null ? undefined : tpay(form.hereNote)}
-          testID={`${testID}.spot`}
-        />
+        >
+          <TextInput
+            label={tpay('pay.attendanceSet.spot')}
+            labelAction={
+              form.useHere === null ? undefined : (
+                <TextButton
+                  label={tpay(form.locating ? 'pay.clock.locating' : 'pay.attendanceSet.useHere')}
+                  onPress={form.useHere}
+                  disabled={form.locating}
+                  testID={`${testID}.useHere`}
+                />
+              )
+            }
+            value={form.spot}
+            onChangeText={form.setSpot}
+            placeholder={tpay('pay.attendanceSet.spotPlaceholder')}
+            keyboardType="numbers-and-punctuation"
+            errorMessage={form.hereNote === null ? undefined : tpay(form.hereNote)}
+            testID={`${testID}.spot`}
+          />
+        </AskedPart>
         {/* What the spot does, and the spot on a map beside it to check it is the store. */}
         <InlineAction
           action={
@@ -1516,6 +1545,9 @@ function AttendanceSettingStep({
     </FlowScreen>
   );
 }
+
+/** Room for the example time in one of the two hour fields; side by side only where both have it. */
+const HOUR_WIDTH = 140;
 
 const styles = StyleSheet.create({
   mine: { gap: space.xs },
@@ -1581,8 +1613,8 @@ const styles = StyleSheet.create({
     backgroundColor: color.surfaceAlt,
   },
   field: { marginTop: space.md },
-  hoursRow: { flexDirection: 'row', gap: space.md },
-  hour: { flex: 1 },
+  hoursRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
+  hour: { flexGrow: 1 },
   startNote: { marginTop: space.xs },
   spotField: { marginTop: space.md, gap: space.xs },
 });

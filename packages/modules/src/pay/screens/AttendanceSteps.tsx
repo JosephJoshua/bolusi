@@ -20,6 +20,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard, StepBack } from '../../screen-kit/index.js';
+import { AskedPart } from '../../screen-kit/screens/asked-part.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { PickField, PickStep } from '../../screen-kit/screens/pick.js';
@@ -145,15 +146,17 @@ export function CorrectionStep({
     >
       {form.people === null ? null : (
         <View testID={`${testID}.people`}>
-          <Text style={styles.label}>{tpay('pay.leave.person')}</Text>
-          <PickField
-            options={options}
-            value={form.userId}
-            onChange={form.setUserId}
-            onOpen={() => setPicking(true)}
-            placeholder={tpay('pay.leave.personPick')}
-            testID={`${testID}.person`}
-          />
+          <AskedPart asked={form.asks === 'person'}>
+            <Text style={styles.label}>{tpay('pay.leave.person')}</Text>
+            <PickField
+              options={options}
+              value={form.userId}
+              onChange={form.setUserId}
+              onOpen={() => setPicking(true)}
+              placeholder={tpay('pay.leave.personPick')}
+              testID={`${testID}.person`}
+            />
+          </AskedPart>
         </View>
       )}
       <View style={form.people === null ? undefined : styles.group}>
@@ -169,46 +172,52 @@ export function CorrectionStep({
         />
       </View>
       <View style={styles.group}>
-        <Text style={styles.label}>{tpay('pay.correction.day')}</Text>
-        <SegmentedControl<CorrectionDay>
-          options={CORRECTION_DAYS.map((day) => ({ value: day, label: tpay(DAY_LABEL[day]) }))}
-          value={form.on}
-          onChange={form.setOn}
-          testID={`${testID}.day`}
-        />
-        {form.on === 'other' ? (
-          <View style={styles.field}>
-            <DayField
-              label={tpay('pay.attendance.col.day')}
-              value={form.other}
-              onChange={form.setOther}
-              now={form.to}
-              min={form.from}
-              max={form.to}
-              testID={`${testID}.date`}
-            />
-          </View>
-        ) : null}
+        <AskedPart asked={form.asks === 'day'}>
+          <Text style={styles.label}>{tpay('pay.correction.day')}</Text>
+          <SegmentedControl<CorrectionDay>
+            options={CORRECTION_DAYS.map((day) => ({ value: day, label: tpay(DAY_LABEL[day]) }))}
+            value={form.on}
+            onChange={form.setOn}
+            testID={`${testID}.day`}
+          />
+          {form.on === 'other' ? (
+            <View style={styles.field}>
+              <DayField
+                label={tpay('pay.attendance.col.day')}
+                value={form.other}
+                onChange={form.setOther}
+                now={form.to}
+                min={form.from}
+                max={form.to}
+                testID={`${testID}.date`}
+              />
+            </View>
+          ) : null}
+        </AskedPart>
       </View>
       <View style={styles.group}>
-        <TextInput
-          label={tpay('pay.correction.time')}
-          value={form.time}
-          onChangeText={form.setTime}
-          placeholder={tpay('pay.correction.timePlaceholder')}
-          keyboardType="numbers-and-punctuation"
-          maxLength={5}
-          testID={`${testID}.time`}
-        />
+        <AskedPart asked={form.asks === 'time'}>
+          <TextInput
+            label={tpay('pay.correction.time')}
+            value={form.time}
+            onChangeText={form.setTime}
+            placeholder={tpay('pay.correction.timePlaceholder')}
+            keyboardType="numbers-and-punctuation"
+            maxLength={5}
+            testID={`${testID}.time`}
+          />
+        </AskedPart>
       </View>
       <View style={styles.field}>
-        <TextInput
-          label={tpay('pay.correction.note')}
-          value={form.note}
-          onChangeText={form.setNote}
-          maxLength={MAX_CORRECTION_NOTE}
-          testID={`${testID}.note`}
-        />
+        <AskedPart asked={form.asks === 'note'}>
+          <TextInput
+            label={tpay('pay.correction.note')}
+            value={form.note}
+            onChangeText={form.setNote}
+            maxLength={MAX_CORRECTION_NOTE}
+            testID={`${testID}.note`}
+          />
+        </AskedPart>
       </View>
     </FlowScreen>
   );
@@ -314,7 +323,7 @@ export function ScheduleStep({
       onClearError={form.runner.clearError}
       testID={testID}
     >
-      <View>
+      <AskedPart asked={form.asks === 'off'}>
         <Text style={styles.label}>{tpay('pay.schedule.dayOff')}</Text>
         <CheckGrid<Weekday>
           options={WEEKDAYS.map((day) => ({ value: day, label: weekdayText(day) }))}
@@ -323,7 +332,7 @@ export function ScheduleStep({
           testID={`${testID}.off`}
         />
         <Text style={[styles.caption, styles.field]}>{tpay('pay.schedule.offHint')}</Text>
-      </View>
+      </AskedPart>
       <View style={styles.group}>
         <Text style={styles.label}>{tpay('pay.schedule.start')}</Text>
         <SegmentedControl<StartMode>
@@ -334,16 +343,18 @@ export function ScheduleStep({
         />
         {form.mode === 'own' ? (
           <View style={styles.field}>
-            <TextInput
-              label={tpay('pay.schedule.start')}
-              labelHidden
-              value={form.time}
-              onChangeText={form.setTime}
-              placeholder={tpay('pay.attendanceSet.startPlaceholder')}
-              keyboardType="numbers-and-punctuation"
-              maxLength={5}
-              testID={`${testID}.time`}
-            />
+            <AskedPart asked={form.asks === 'time'}>
+              <TextInput
+                label={tpay('pay.schedule.start')}
+                labelHidden
+                value={form.time}
+                onChangeText={form.setTime}
+                placeholder={tpay('pay.attendanceSet.startPlaceholder')}
+                keyboardType="numbers-and-punctuation"
+                maxLength={5}
+                testID={`${testID}.time`}
+              />
+            </AskedPart>
           </View>
         ) : (
           <Text style={[styles.caption, styles.field]} testID={`${testID}.storeStart`}>
@@ -355,20 +366,24 @@ export function ScheduleStep({
         )}
         {form.mode === 'perDay'
           ? form.days.map(({ day, index, time, setTime }) => (
-              <View key={day} style={styles.dayRow}>
-                <Text style={styles.dayName}>{weekdayText(day)}</Text>
-                <View style={styles.dayTime}>
-                  <TextInput
-                    label={weekdayText(day)}
-                    labelHidden
-                    value={time}
-                    onChangeText={setTime}
-                    placeholder={startPlaceholder(storeStarts, index)}
-                    keyboardType="numbers-and-punctuation"
-                    maxLength={5}
-                    testID={`${testID}.time.${day}`}
-                  />
-                </View>
+              <View key={day} style={styles.day}>
+                <AskedPart asked={form.asks === day}>
+                  <View style={styles.dayRow}>
+                    <Text style={styles.dayName}>{weekdayText(day)}</Text>
+                    <View style={styles.dayTime}>
+                      <TextInput
+                        label={weekdayText(day)}
+                        labelHidden
+                        value={time}
+                        onChangeText={setTime}
+                        placeholder={startPlaceholder(storeStarts, index)}
+                        keyboardType="numbers-and-punctuation"
+                        maxLength={5}
+                        testID={`${testID}.time.${day}`}
+                      />
+                    </View>
+                  </View>
+                </AskedPart>
               </View>
             ))
           : null}
@@ -383,7 +398,8 @@ const styles = StyleSheet.create({
   group: { marginTop: space.xl },
   field: { marginTop: space.md },
   rows: { marginHorizontal: -space.lg },
-  dayRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.md },
+  day: { marginTop: space.md },
+  dayRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   dayName: { ...type.body, color: color.text, flex: 1 },
   dayTime: { width: '50%' },
 });

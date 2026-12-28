@@ -74,6 +74,7 @@ import { tpay } from '../i18n.js';
 import type { BpjsSettingRow, KasbonStatement, PayStatement, PayTerms } from '../queries.js';
 import { BPJS_PROGRAMMES, type BpjsTerms } from '../bpjs.js';
 import { PTKP_STATUSES, type PtkpStatus, type TaxOpeningAsk } from '../pph21.js';
+import { AskedPart } from '../../screen-kit/screens/asked-part.js';
 import { CAPPED_PROGRAMMES, useBpjsForm, WORKER_PROGRAMMES } from '../bpjs-forms.js';
 
 interface StepProps {
@@ -110,12 +111,15 @@ function AccountChips({
   accounts,
   value,
   onChange,
+  asked,
   testID,
 }: {
   readonly label: string;
   readonly accounts: readonly PayAccountChoice[];
   readonly value: string;
   readonly onChange: (ref: string) => void;
+  /** The drawer picked holds too little, so another place is asked for. */
+  readonly asked: boolean;
   readonly testID: string;
 }): React.JSX.Element {
   const only = accounts.length === 1 ? accounts[0]! : null;
@@ -129,16 +133,18 @@ function AccountChips({
   }
   return (
     <View style={styles.gap}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      <SegmentedControl
-        options={accounts.map((account) => ({
-          value: account.ref,
-          label: account.name ?? drawerSourceLabel(null, false),
-        }))}
-        value={value}
-        onChange={onChange}
-        testID={testID}
-      />
+      <AskedPart asked={asked}>
+        <Text style={styles.fieldLabel}>{label}</Text>
+        <SegmentedControl
+          options={accounts.map((account) => ({
+            value: account.ref,
+            label: account.name ?? drawerSourceLabel(null, false),
+          }))}
+          value={value}
+          onChange={onChange}
+          testID={testID}
+        />
+      </AskedPart>
     </View>
   );
 }
@@ -245,7 +251,7 @@ export function KasbonStep({
       testID={testID}
     >
       {userId === null ? (
-        <View>
+        <AskedPart asked={missing === 'pay.kasbon.missingPerson'}>
           <Text style={styles.fieldLabel}>{tpay('pay.kasbon.person')}</Text>
           <View testID={`${testID}.people`}>
             <PickField
@@ -257,7 +263,7 @@ export function KasbonStep({
               testID={`${testID}.person`}
             />
           </View>
-        </View>
+        </AskedPart>
       ) : null}
       {owed === null ? null : (
         <Text style={userId === null ? styles.hintGap : styles.hint} testID={`${testID}.current`}>
@@ -267,12 +273,20 @@ export function KasbonStep({
         </Text>
       )}
       <View style={owed !== null ? styles.underOwed : userId === null ? styles.gap : undefined}>
-        <AmountField
-          label={tpay('pay.kasbon.amount')}
-          digits={form.digits}
-          onChange={form.setDigits}
-          testID={`${testID}.amount`}
-        />
+        <AskedPart
+          asked={
+            missing === 'pay.kasbon.missingAmount' ||
+            missing === 'pay.kasbon.aboveDrawer' ||
+            missing === 'pay.kasbon.alreadyAsked'
+          }
+        >
+          <AmountField
+            label={tpay('pay.kasbon.amount')}
+            digits={form.digits}
+            onChange={form.setDigits}
+            testID={`${testID}.amount`}
+          />
+        </AskedPart>
         {limit === null ? null : limit.over ? (
           <View style={styles.warn}>
             <Banner variant="warning" message={limit.text} testID={`${testID}.limit`} />
@@ -284,12 +298,19 @@ export function KasbonStep({
         )}
       </View>
       <View style={styles.gap}>
-        <AmountField
-          label={tpay('pay.kasbon.installment')}
-          digits={form.installmentDigits}
-          onChange={form.setInstallmentDigits}
-          testID={`${testID}.installment`}
-        />
+        <AskedPart
+          asked={
+            missing === 'pay.kasbon.missingInstallment' ||
+            missing === 'pay.kasbon.installmentTooHigh'
+          }
+        >
+          <AmountField
+            label={tpay('pay.kasbon.installment')}
+            digits={form.installmentDigits}
+            onChange={form.setInstallmentDigits}
+            testID={`${testID}.installment`}
+          />
+        </AskedPart>
         {/* A cut above the salary is not paid off that fast: the warning stands instead. */}
         {tooMuch === null ? (
           <Text style={styles.hint} testID={`${testID}.plan`}>
@@ -306,16 +327,19 @@ export function KasbonStep({
         accounts={form.accounts}
         value={form.account}
         onChange={form.setAccount}
+        asked={missing === 'pay.kasbon.aboveDrawerOther'}
         testID={`${testID}.accounts`}
       />
       <View style={styles.gap}>
-        <TextInput
-          label={tpay('pay.kasbon.reason')}
-          value={form.reason}
-          onChangeText={form.setReason}
-          maxLength={MAX_PAY_NOTE}
-          testID={`${testID}.reason`}
-        />
+        <AskedPart asked={missing === 'pay.kasbon.missingReason'}>
+          <TextInput
+            label={tpay('pay.kasbon.reason')}
+            value={form.reason}
+            onChangeText={form.setReason}
+            maxLength={MAX_PAY_NOTE}
+            testID={`${testID}.reason`}
+          />
+        </AskedPart>
       </View>
     </FlowScreen>
   );
@@ -368,18 +392,21 @@ export function RepayStep({
       )}
       <Line label={tpay('pay.repay.owed')} value={formatMoney(balance)} strong />
       <View style={styles.gap}>
-        <AmountField
-          label={tpay('pay.repay.amount')}
-          digits={form.digits}
-          onChange={form.setDigits}
-          testID={`${testID}.amount`}
-        />
+        <AskedPart asked={missing !== null}>
+          <AmountField
+            label={tpay('pay.repay.amount')}
+            digits={form.digits}
+            onChange={form.setDigits}
+            testID={`${testID}.amount`}
+          />
+        </AskedPart>
       </View>
       <AccountChips
         label={tpay('pay.repay.into')}
         accounts={form.accounts}
         value={form.account}
         onChange={form.setAccount}
+        asked={false}
         testID={`${testID}.accounts`}
       />
       <View style={styles.gap}>
@@ -400,9 +427,12 @@ export function RepayStep({
 /** How many of the working days are paid, and what that comes to. */
 function PartOfMonth({
   part,
+  asked,
   testID,
 }: {
   readonly part: NonNullable<ReturnType<typeof usePayMonthForm>['part']>;
+  /** The amount for those days is what the line over the button is about. */
+  readonly asked: boolean;
   readonly testID: string;
 }): React.JSX.Element {
   return (
@@ -420,12 +450,14 @@ function PartOfMonth({
         />
       </View>
       <View style={styles.gap}>
-        <AmountField
-          label={tpay('pay.payout.partSalary')}
-          digits={part.digits}
-          onChange={part.setDigits}
-          testID={`${testID}.partSalary`}
-        />
+        <AskedPart asked={asked}>
+          <AmountField
+            label={tpay('pay.payout.partSalary')}
+            digits={part.digits}
+            onChange={part.setDigits}
+            testID={`${testID}.partSalary`}
+          />
+        </AskedPart>
       </View>
     </>
   );
@@ -513,16 +545,24 @@ export function PayMonthStep({
           />
         </View>
       )}
-      {form.part?.open === true ? <PartOfMonth part={form.part} testID={testID} /> : null}
+      {form.part?.open === true ? (
+        <PartOfMonth
+          part={form.part}
+          asked={missing !== null && missing === form.part.missing}
+          testID={testID}
+        />
+      ) : null}
       {/* The kasbon taken this month first: the sum below follows it. */}
       {kasbon.balance > 0 ? (
         <View style={styles.gap}>
-          <AmountField
-            label={tpay('pay.payout.deductionField')}
-            digits={form.deductionDigits}
-            onChange={form.setDeductionDigits}
-            testID={`${testID}.deductionField`}
-          />
+          <AskedPart asked={missing === 'pay.payout.deductionTooHigh'}>
+            <AmountField
+              label={tpay('pay.payout.deductionField')}
+              digits={form.deductionDigits}
+              onChange={form.setDeductionDigits}
+              testID={`${testID}.deductionField`}
+            />
+          </AskedPart>
           <Text style={styles.hint}>
             {tpay('pay.payout.deductionHint', {
               balance: formatMoney(kasbon.balance),
@@ -533,13 +573,17 @@ export function PayMonthStep({
       ) : null}
       {form.noteLabel !== null ? (
         <View style={styles.gap}>
-          <TextInput
-            label={tpay(form.noteLabel)}
-            value={form.note}
-            onChangeText={form.setNote}
-            maxLength={MAX_PAY_NOTE}
-            testID={`${testID}.note`}
-          />
+          <AskedPart
+            asked={missing === 'pay.payout.missingNote' || missing === 'pay.payout.missingPartNote'}
+          >
+            <TextInput
+              label={tpay(form.noteLabel)}
+              value={form.note}
+              onChangeText={form.setNote}
+              maxLength={MAX_PAY_NOTE}
+              testID={`${testID}.note`}
+            />
+          </AskedPart>
         </View>
       ) : null}
       <View style={[styles.sum, styles.gap]}>
@@ -610,6 +654,7 @@ export function PayMonthStep({
         accounts={form.accounts}
         value={form.account}
         onChange={form.setAccount}
+        asked={missing === 'pay.payout.aboveDrawerOther'}
         testID={`${testID}.accounts`}
       />
     </FlowScreen>
@@ -664,12 +709,14 @@ export function TermsStep({
     >
       <Text style={styles.heading}>{name}</Text>
       <View style={styles.gap}>
-        <AmountField
-          label={tpay('pay.terms.salary')}
-          digits={form.salaryDigits}
-          onChange={form.setSalaryDigits}
-          testID={`${testID}.salary`}
-        />
+        <AskedPart asked={missing === 'pay.terms.missingSalary'}>
+          <AmountField
+            label={tpay('pay.terms.salary')}
+            digits={form.salaryDigits}
+            onChange={form.setSalaryDigits}
+            testID={`${testID}.salary`}
+          />
+        </AskedPart>
         <Text style={styles.hint}>{tpay('pay.terms.salaryHint')}</Text>
       </View>
       <View style={styles.gap}>
@@ -692,12 +739,14 @@ export function TermsStep({
       </View>
       {form.own ? (
         <View style={styles.gap}>
-          <PercentField
-            label={tpay('pay.terms.percent')}
-            digits={form.percentDigits}
-            onChange={form.setPercentDigits}
-            testID={`${testID}.percent`}
-          />
+          <AskedPart asked={missing !== null && missing !== 'pay.terms.missingSalary'}>
+            <PercentField
+              label={tpay('pay.terms.percent')}
+              digits={form.percentDigits}
+              onChange={form.setPercentDigits}
+              testID={`${testID}.percent`}
+            />
+          </AskedPart>
           <Text style={styles.hint}>{tpay('pay.terms.ownHint')}</Text>
           {storePercent === null ? (
             <View style={styles.warn}>
@@ -760,24 +809,28 @@ function RateField({
   label,
   text,
   onChange,
+  asked,
   testID,
 }: {
   readonly label: string;
   readonly text: string;
   readonly onChange: (text: string) => void;
+  readonly asked: boolean;
   readonly testID: string;
 }): React.JSX.Element {
   return (
     <View style={styles.rate}>
-      <TextInput
-        label={label}
-        value={text}
-        onChangeText={(typed) => onChange(typed.replace(/[^\d,.]/g, '').slice(0, 5))}
-        keyboardType="decimal-pad"
-        selectTextOnFocus
-        suffix="%"
-        testID={testID}
-      />
+      <AskedPart asked={asked}>
+        <TextInput
+          label={label}
+          value={text}
+          onChangeText={(typed) => onChange(typed.replace(/[^\d,.]/g, '').slice(0, 5))}
+          keyboardType="decimal-pad"
+          selectTextOnFocus
+          suffix="%"
+          testID={testID}
+        />
+      </AskedPart>
     </View>
   );
 }
@@ -832,6 +885,7 @@ export function BpjsStep({
                     label={tpay('pay.bpjs.worker')}
                     text={form.fields[programme].worker}
                     onChange={(text) => form.set(programme, 'worker', text)}
+                    asked={form.asks === `${programme}.worker`}
                     testID={`${testID}.${programme}.worker`}
                   />
                 ) : null}
@@ -839,17 +893,20 @@ export function BpjsStep({
                   label={tpay('pay.bpjs.store')}
                   text={form.fields[programme].store}
                   onChange={(text) => form.set(programme, 'store', text)}
+                  asked={form.asks === `${programme}.store`}
                   testID={`${testID}.${programme}.store`}
                 />
               </View>
               {CAPPED_PROGRAMMES.includes(programme) ? (
                 <View style={styles.gap}>
-                  <AmountField
-                    label={tpay('pay.bpjs.cap')}
-                    digits={form.fields[programme].cap}
-                    onChange={(digits) => form.set(programme, 'cap', digits)}
-                    testID={`${testID}.${programme}.cap`}
-                  />
+                  <AskedPart asked={form.asks === `${programme}.cap`}>
+                    <AmountField
+                      label={tpay('pay.bpjs.cap')}
+                      digits={form.fields[programme].cap}
+                      onChange={(digits) => form.set(programme, 'cap', digits)}
+                      testID={`${testID}.${programme}.cap`}
+                    />
+                  </AskedPart>
                 </View>
               ) : null}
             </View>
@@ -912,12 +969,14 @@ export function StoreCommissionStep({
       />
       {form.servisan.on ? (
         <View style={styles.gap}>
-          <PercentField
-            label={tpay('pay.storeCommission.percent')}
-            digits={form.servisan.percentDigits}
-            onChange={form.servisan.setPercentDigits}
-            testID={`${testID}.percent`}
-          />
+          <AskedPart asked={form.servisan.missing !== null}>
+            <PercentField
+              label={tpay('pay.storeCommission.percent')}
+              digits={form.servisan.percentDigits}
+              onChange={form.servisan.setPercentDigits}
+              testID={`${testID}.percent`}
+            />
+          </AskedPart>
         </View>
       ) : null}
       <View style={styles.apart}>
@@ -931,12 +990,14 @@ export function StoreCommissionStep({
       </View>
       {form.sales.on ? (
         <View style={styles.gap}>
-          <PercentField
-            label={tpay('pay.storeCommission.percent')}
-            digits={form.sales.percentDigits}
-            onChange={form.sales.setPercentDigits}
-            testID={`${testID}.salesPercent`}
-          />
+          <AskedPart asked={form.servisan.missing === null && form.sales.missing !== null}>
+            <PercentField
+              label={tpay('pay.storeCommission.percent')}
+              digits={form.sales.percentDigits}
+              onChange={form.sales.setPercentDigits}
+              testID={`${testID}.salesPercent`}
+            />
+          </AskedPart>
         </View>
       ) : null}
       {onSetBpjs === undefined || form.dirty ? null : (
@@ -1017,21 +1078,25 @@ export function AdjustStep({
         />
       </View>
       <View style={styles.gap}>
-        <AmountField
-          label={tpay('pay.adjust.amount')}
-          digits={form.digits}
-          onChange={form.setDigits}
-          testID={`${testID}.amount`}
-        />
+        <AskedPart asked={missing === 'pay.adjust.missingAmount'}>
+          <AmountField
+            label={tpay('pay.adjust.amount')}
+            digits={form.digits}
+            onChange={form.setDigits}
+            testID={`${testID}.amount`}
+          />
+        </AskedPart>
       </View>
       <View style={styles.gap}>
-        <TextInput
-          label={tpay('pay.adjust.reason')}
-          value={form.reason}
-          onChangeText={form.setReason}
-          maxLength={MAX_PAY_NOTE}
-          testID={`${testID}.reason`}
-        />
+        <AskedPart asked={missing === 'pay.adjust.missingReason'}>
+          <TextInput
+            label={tpay('pay.adjust.reason')}
+            value={form.reason}
+            onChangeText={form.setReason}
+            maxLength={MAX_PAY_NOTE}
+            testID={`${testID}.reason`}
+          />
+        </AskedPart>
       </View>
     </FlowScreen>
   );
@@ -1078,12 +1143,14 @@ export function KasbonCutStep({
         <Line label={tpay('pay.kasbon.cutNow')} value={formatMoney(kasbon.installment)} />
       </View>
       <View style={styles.gap}>
-        <AmountField
-          label={tpay('pay.kasbon.cutNew')}
-          digits={form.digits}
-          onChange={form.setDigits}
-          testID={`${testID}.amount`}
-        />
+        <AskedPart asked={missing !== null}>
+          <AmountField
+            label={tpay('pay.kasbon.cutNew')}
+            digits={form.digits}
+            onChange={form.setDigits}
+            testID={`${testID}.amount`}
+          />
+        </AskedPart>
         <Text style={styles.hint} testID={`${testID}.plan`}>
           {kasbonPlanText(null, form.plan)}
         </Text>
@@ -1144,20 +1211,24 @@ export function TaxOpeningStep({
         />
       </View>
       <View style={styles.gap}>
-        <AmountField
-          label={tpay('pay.taxOpening.gross')}
-          digits={form.grossDigits}
-          onChange={form.setGross}
-          testID={`${testID}.gross`}
-        />
+        <AskedPart asked={missing === 'pay.taxOpening.missingGross'}>
+          <AmountField
+            label={tpay('pay.taxOpening.gross')}
+            digits={form.grossDigits}
+            onChange={form.setGross}
+            testID={`${testID}.gross`}
+          />
+        </AskedPart>
       </View>
       <View style={styles.gap}>
-        <AmountField
-          label={tpay('pay.taxOpening.held')}
-          digits={form.heldDigits}
-          onChange={form.setHeld}
-          testID={`${testID}.held`}
-        />
+        <AskedPart asked={missing === 'pay.taxOpening.aboveGross'}>
+          <AmountField
+            label={tpay('pay.taxOpening.held')}
+            digits={form.heldDigits}
+            onChange={form.setHeld}
+            testID={`${testID}.held`}
+          />
+        </AskedPart>
       </View>
       {form.pension === null ? null : (
         <View style={styles.gap}>
@@ -1211,23 +1282,27 @@ export function ThrTermsStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={styles.fieldLabel}>{tpay('pay.thr.forHoliday')}</Text>
-      <SegmentedControl<ThrHoliday>
-        options={THR_HOLIDAYS.map((holiday) => ({ value: holiday, label: holidayName(holiday) }))}
-        value={form.holiday}
-        onChange={form.setHoliday}
-        testID={`${testID}.holiday`}
-      />
-      <View style={styles.gap}>
-        <DayField
-          label={tpay('pay.thr.startDay')}
-          value={form.startAt}
-          onChange={form.setStartAt}
-          now={now}
-          max={now}
-          years
-          testID={`${testID}.startDay`}
+      <AskedPart asked={missing === 'pay.thr.missingHoliday'}>
+        <Text style={styles.fieldLabel}>{tpay('pay.thr.forHoliday')}</Text>
+        <SegmentedControl<ThrHoliday>
+          options={THR_HOLIDAYS.map((holiday) => ({ value: holiday, label: holidayName(holiday) }))}
+          value={form.holiday}
+          onChange={form.setHoliday}
+          testID={`${testID}.holiday`}
         />
+      </AskedPart>
+      <View style={styles.gap}>
+        <AskedPart asked={missing === 'pay.thr.missingStart'}>
+          <DayField
+            label={tpay('pay.thr.startDay')}
+            value={form.startAt}
+            onChange={form.setStartAt}
+            now={now}
+            max={now}
+            years
+            testID={`${testID}.startDay`}
+          />
+        </AskedPart>
         <Text style={styles.hint}>{tpay('pay.thr.formHint')}</Text>
       </View>
     </FlowScreen>
@@ -1303,23 +1378,29 @@ export function PayThrStep({
         <Text style={styles.hint}>{facts.basis}</Text>
       </View>
       <View style={styles.gap}>
-        <AmountField
-          label={tpay('pay.thr.payAmount')}
-          digits={form.digits}
-          onChange={form.setDigits}
-          testID={`${testID}.amount`}
-        />
+        <AskedPart
+          asked={missing === 'pay.thr.missingAmount' || missing === 'pay.payout.aboveDrawer'}
+        >
+          <AmountField
+            label={tpay('pay.thr.payAmount')}
+            digits={form.digits}
+            onChange={form.setDigits}
+            testID={`${testID}.amount`}
+          />
+        </AskedPart>
         <HandedTaxNote statement={statement} handed={form.handed} testID={testID} />
       </View>
       {form.changed ? (
         <View style={styles.gap}>
-          <TextInput
-            label={tpay('pay.thr.note')}
-            value={form.note}
-            onChangeText={form.setNote}
-            maxLength={MAX_PAY_NOTE}
-            testID={`${testID}.note`}
-          />
+          <AskedPart asked={missing === 'pay.thr.missingNote'}>
+            <TextInput
+              label={tpay('pay.thr.note')}
+              value={form.note}
+              onChangeText={form.setNote}
+              maxLength={MAX_PAY_NOTE}
+              testID={`${testID}.note`}
+            />
+          </AskedPart>
         </View>
       ) : null}
       <AccountChips
@@ -1327,6 +1408,7 @@ export function PayThrStep({
         accounts={form.accounts}
         value={form.account}
         onChange={form.setAccount}
+        asked={missing === 'pay.payout.aboveDrawerOther'}
         testID={`${testID}.accounts`}
       />
     </FlowScreen>
@@ -1371,20 +1453,26 @@ export function BonusStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <AmountField
-        label={tpay('pay.bonus.amount')}
-        digits={form.digits}
-        onChange={form.setDigits}
-        testID={`${testID}.amount`}
-      />
-      <View style={styles.gap}>
-        <TextInput
-          label={tpay('pay.bonus.reason')}
-          value={form.reason}
-          onChangeText={form.setReason}
-          maxLength={MAX_PAY_NOTE}
-          testID={`${testID}.reason`}
+      <AskedPart
+        asked={missing === 'pay.bonus.missingAmount' || missing === 'pay.payout.aboveDrawer'}
+      >
+        <AmountField
+          label={tpay('pay.bonus.amount')}
+          digits={form.digits}
+          onChange={form.setDigits}
+          testID={`${testID}.amount`}
         />
+      </AskedPart>
+      <View style={styles.gap}>
+        <AskedPart asked={missing === 'pay.bonus.missingReason'}>
+          <TextInput
+            label={tpay('pay.bonus.reason')}
+            value={form.reason}
+            onChangeText={form.setReason}
+            maxLength={MAX_PAY_NOTE}
+            testID={`${testID}.reason`}
+          />
+        </AskedPart>
       </View>
       <View style={styles.gap}>
         <Text style={styles.fieldLabel}>{tpay('pay.bonus.when')}</Text>
@@ -1407,6 +1495,7 @@ export function BonusStep({
           accounts={form.accounts}
           value={form.account}
           onChange={form.setAccount}
+          asked={missing === 'pay.payout.aboveDrawerOther'}
           testID={`${testID}.accounts`}
         />
       ) : null}
@@ -1464,13 +1553,15 @@ export function UndoStep({
       </View>
       <Text style={[styles.body, styles.gap]}>{copy.message}</Text>
       <View style={styles.gap}>
-        <TextInput
-          label={tpay('pay.undo.reason')}
-          value={form.reason}
-          onChangeText={form.setReason}
-          maxLength={MAX_PAY_NOTE}
-          testID={`${testID}.reason`}
-        />
+        <AskedPart asked={form.missing !== null}>
+          <TextInput
+            label={tpay('pay.undo.reason')}
+            value={form.reason}
+            onChangeText={form.setReason}
+            maxLength={MAX_PAY_NOTE}
+            testID={`${testID}.reason`}
+          />
+        </AskedPart>
       </View>
     </FlowScreen>
   );
