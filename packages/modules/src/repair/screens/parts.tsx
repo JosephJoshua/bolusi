@@ -17,6 +17,7 @@ import {
   Text,
   type,
   useViewport,
+  NameLine,
 } from '@bolusi/ui';
 import { Image } from 'expo-image';
 import type { ReactNode } from 'react';
@@ -341,13 +342,17 @@ export function DownPaymentRows({
         split.map((refund) => (
           <View
             key={refund.account}
-            style={[repairStyles.row, stacked && repairStyles.rowStacked, styles.paidRow]}
+            style={styles.paidRow}
             testID={`${testID}.refund.${refund.account}`}
           >
-            <Text style={[styles.balanceLabel, ...label]}>{refundLabel(refund, 'screen')}</Text>
-            <Text style={[styles.balanceValue, styles.amount, repairStyles.rowValue]}>
-              {formatMoney(refund.amount)}
-            </Text>
+            <NameLine
+              name={refundLabel(refund, 'screen')}
+              end={
+                <Text style={[styles.balanceValue, styles.amount]}>
+                  {formatMoney(refund.amount)}
+                </Text>
+              }
+            />
           </View>
         ))
       )}

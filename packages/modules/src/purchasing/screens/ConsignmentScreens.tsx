@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
   owedAmount: { ...type.title, color: color.text, ...numeric },
   // One left edge with the section's title; the name takes the whole width.
   item: { paddingVertical: space.md, gap: space.xs },
-  itemName: { ...type.bodyBold, color: color.text },
+  itemName: { ...type.bodySm, fontWeight: '600', color: color.text },
   facts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md, rowGap: space.xs },
   fact: { ...type.bodySm, color: color.textMuted },
   sold: {
@@ -448,7 +448,7 @@ const styles = StyleSheet.create({
     columnGap: space.md,
     rowGap: space.sm,
   },
-  name: { ...type.bodyBold, color: color.text },
+  name: { ...type.bodySm, fontWeight: '600', color: color.text },
   place: { ...type.bodySm, color: color.text, flexGrow: 1, flexShrink: 1, flexBasis: 128 },
   note: { marginTop: space.lg },
   message: { ...type.bodySm, color: color.text },

@@ -1270,22 +1270,24 @@ function CustomerBody({
           action={deposits.take ? takeDeposit : undefined}
           testID={`${testID}.deposits`}
         >
-          <View style={styles.deposit}>
+          <InlineAction
+            action={
+              row.deposit > 0 && deposits.giveBack ? (
+                <TextButton
+                  label={tsales('sales.deposit.giveBack')}
+                  onPress={onDepositBack}
+                  testID={`${testID}.deposit.back`}
+                />
+              ) : null
+            }
+          >
             <Text
               style={row.deposit > 0 ? styles.depositHeld : styles.depositNone}
               testID={`${testID}.deposit`}
             >
               {row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')}
             </Text>
-            {row.deposit > 0 && deposits.giveBack ? (
-              <TextButton
-                label={tsales('sales.deposit.giveBack')}
-                onPress={onDepositBack}
-                edge="end"
-                testID={`${testID}.deposit.back`}
-              />
-            ) : null}
-          </View>
+          </InlineAction>
         </Section>
       ) : null}
       <ComingBookings records={[row, ...row.joined]} now={clock} testID={`${testID}.bookings`} />
@@ -1854,13 +1856,6 @@ const styles = StyleSheet.create({
   owedLabel: { ...type.caption, color: color.textMuted },
   top: { gap: space.lg },
   // Stands between sections, so it keeps their distance.
-  deposit: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    columnGap: space.md,
-  },
   depositHeld: { ...type.bodyBold, ...numeric, color: color.text },
   depositNone: { ...type.bodySm, color: color.textMuted },
   shown: { marginTop: space.xs, marginBottom: space.md },

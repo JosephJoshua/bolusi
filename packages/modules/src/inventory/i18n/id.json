@@ -564,7 +564,7 @@
       "parts": "{count} barang",
       "progress": "{arrived} dari {sent} sampai",
       "progressUnit": "sampai",
-      "pick": "Pilih kiriman untuk melihat detailnya.",
+      "pick": "Pilih kiriman untuk dilihat.",
       "otherStore": "Toko lain",
       "searchShort": "Cari kiriman"
     },
@@ -853,7 +853,7 @@
         "progress": "Dihitung",
         "stage": "Status"
       },
-      "pick": "Pilih stok opname untuk melihatnya."
+      "pick": "Pilih stok opname dulu."
     },
     "start": {
       "title": "Mulai stok opname",
@@ -880,7 +880,7 @@
       "sheetRecount": "{count} barang perlu dihitung ulang",
       "sheetDone": "Lihat jumlah yang dihitung.",
       "review": "Periksa selisih",
-      "reviewHint": "Bandingkan hasil hitung dengan stok sistem.",
+      "reviewHint": "Cocokkan hitungan dan stok sistem.",
       "sheetPhotos": "Foto lembar hitung",
       "seeSheetPhotos": "Lihat foto lembar hitung",
       "sheetPhotosCount": "{count} foto",
@@ -899,7 +899,7 @@
       "count": "Jumlah {name}",
       "countedBy": "Dihitung {name}",
       "recount": "Hitung ulang",
-      "own": "Sebelumnya dihitung Anda, sebaiknya orang lain",
+      "own": "Sudah Anda hitung, minta karyawan lain",
       "undecided": "{count} rusak dari Kiriman belum diputuskan. Jangan ikut dihitung.",
       "empty": "Tidak ada barang yang cocok.",
       "nothing": "Tidak ada barang untuk dihitung.",

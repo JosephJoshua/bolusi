@@ -173,26 +173,26 @@ function OpenOrder({
             {order.lines.map((line) => (
               <View key={line.itemId} style={styles.line}>
                 <Text style={styles.lineName}>{line.name}</Text>
-                <View style={styles.lineQty}>
-                  <QuantityStepper
-                    label={lineQtyLabel(line)}
-                    value={line.qty}
-                    onChange={(qty) => setOrder(setQty(order, line.itemId, qty))}
-                    min={1}
-                    max={MAX_LINE_QTY}
-                    decreaseLabel={tp('purchasing.form.decrease')}
-                    increaseLabel={tp('purchasing.form.increase')}
-                    testID={`${TEST_ID}.line.${line.itemId}.qty`}
-                  />
-                  <TextButton
-                    label={tp('purchasing.form.remove')}
-                    accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
-                    tone="danger"
-                    onPress={() => setOrder(removeLine(order, line.itemId))}
-                    edge="end"
-                    testID={`${TEST_ID}.line.${line.itemId}.remove`}
-                  />
-                </View>
+                <QuantityStepper
+                  label={lineQtyLabel(line)}
+                  value={line.qty}
+                  onChange={(qty) => setOrder(setQty(order, line.itemId, qty))}
+                  min={1}
+                  max={MAX_LINE_QTY}
+                  decreaseLabel={tp('purchasing.form.decrease')}
+                  increaseLabel={tp('purchasing.form.increase')}
+                  testID={`${TEST_ID}.line.${line.itemId}.qty`}
+                  action={
+                    <TextButton
+                      label={tp('purchasing.form.remove')}
+                      accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
+                      tone="danger"
+                      onPress={() => setOrder(removeLine(order, line.itemId))}
+                      edge="end"
+                      testID={`${TEST_ID}.line.${line.itemId}.remove`}
+                    />
+                  }
+                />
               </View>
             ))}
           </Rows>
@@ -207,12 +207,5 @@ const styles = StyleSheet.create({
   field: { gap: space.xs },
   fieldLabel: { ...type.caption, color: color.textMuted },
   line: { paddingVertical: space.sm, gap: space.sm },
-  lineName: { ...type.bodyBold, color: color.text },
-  lineQty: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: space.sm,
-  },
+  lineName: { ...type.bodySm, fontWeight: '600', color: color.text },
 });

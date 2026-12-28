@@ -139,7 +139,7 @@ export function ConsignmentStep({
 }
 
 const styles = StyleSheet.create({
-  name: { ...type.body, color: color.text },
+  name: { ...type.bodySm, fontWeight: '600', color: color.text },
   intro: { ...type.bodySm, color: color.textMuted },
   held: { ...type.bodySm, color: color.text, marginTop: space.md },
   fields: { gap: space.lg, marginTop: space.md },

@@ -18,6 +18,7 @@ import {
   Rows,
   space,
   type,
+  NameLine,
 } from '@bolusi/ui';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -268,20 +269,24 @@ function ScanRow({
       <View style={styles.head}>
         <Text style={styles.number}>{row.row}</Text>
         <View style={styles.name}>
-          <Text style={row.partName === null ? styles.nameNone : styles.nameText}>
-            {row.partName ?? row.readName}
-          </Text>
-          {row.before === null ? null : (
-            <Text style={styles.muted}>
-              {ti('inventory.opname.scan.before', { count: row.before.count ?? '–' })}
-            </Text>
-          )}
+          <NameLine
+            name={row.partName ?? row.readName}
+            tone={row.partName === null ? 'muted' : undefined}
+            end={
+              row.open ? null : (
+                <Text style={styles.counts} testID={`${testID}.counts`}>
+                  {counts === '' ? '–' : counts}
+                </Text>
+              )
+            }
+          >
+            {row.before === null ? null : (
+              <Text style={styles.muted}>
+                {ti('inventory.opname.scan.before', { count: row.before.count ?? '–' })}
+              </Text>
+            )}
+          </NameLine>
         </View>
-        {row.open ? null : (
-          <Text style={styles.counts} testID={`${testID}.counts`}>
-            {counts === '' ? '–' : counts}
-          </Text>
-        )}
       </View>
       {why === null ? null : (
         <View style={styles.why}>
@@ -368,9 +373,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   number: { ...type.bodySm, ...numeric, color: color.textMuted, width: 32 },
   name: { flex: 1, gap: 2 },
-  nameText: { ...type.body, color: color.text },
-  nameNone: { ...type.body, color: color.textMuted, fontStyle: 'italic' },
-  counts: { ...type.bodyBold, ...numeric, color: color.text },
+  counts: { ...type.bodySm, fontWeight: '600', ...numeric, color: color.text },
   why: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   boxes: { flexDirection: 'row', gap: space.md },
   box: { flex: 1 },

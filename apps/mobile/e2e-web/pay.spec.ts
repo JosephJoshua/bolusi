@@ -949,7 +949,7 @@ test('whoever keeps Absensi sets each person’s week, and adds a clock someone 
   await page.getByTestId('pay.schedule.form.mode').getByText('Jam sendiri').click();
   await fill(page, 'pay.schedule.form.time', '10.00');
   await shoot(page, '38-schedule-own');
-  await page.getByTestId('pay.schedule.form.mode').getByText('Berbeda per hari').click();
+  await page.getByTestId('pay.schedule.form.mode').getByText('Per hari').click();
   await shoot(page, '39-schedule-per-day');
   await fill(page, 'pay.schedule.form.time.sat', '99');
   await page.getByTestId('pay.schedule.form.off').scrollIntoViewIfNeeded();

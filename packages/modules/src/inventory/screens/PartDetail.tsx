@@ -21,6 +21,7 @@ import {
   FactGrid,
   Icon,
   InlineAction,
+  NameLine,
   numeric,
   size,
   space,
@@ -401,27 +402,29 @@ export function PartDetail({
                   ) : null}
                   {sendRusakAction(row)}
                   {reorder === null ? null : (
-                    <InlineAction
-                      action={
-                        canManage && !row.archived ? (
-                          <TextButton
-                            label={ti('inventory.reorder.edit')}
-                            onPress={() => setEditingReorder(true)}
-                            disabled={runner.busy}
-                            testID={`${testID}.reorder.edit`}
-                          />
-                        ) : null
-                      }
-                    >
-                      <View testID={`${testID}.reorder`}>
-                        <Text style={styles.minimum}>{reorderLines(reorder, row.pack).value}</Text>
+                    // The change stands beside the state while both fit on one line, else beside the facts.
+                    <View style={styles.reorder} testID={`${testID}.reorder`}>
+                      <NameLine
+                        name={reorderLines(reorder, row.pack).value}
+                        end={
+                          canManage && !row.archived ? (
+                            <TextButton
+                              label={ti('inventory.reorder.edit')}
+                              onPress={() => setEditingReorder(true)}
+                              disabled={runner.busy}
+                              edge="end"
+                              testID={`${testID}.reorder.edit`}
+                            />
+                          ) : null
+                        }
+                      >
                         {reorderLines(reorder, row.pack).facts.map((fact) => (
                           <Text key={fact} style={styles.minimumSource}>
                             {fact}
                           </Text>
                         ))}
-                      </View>
-                    </InlineAction>
+                      </NameLine>
+                    </View>
                   )}
                   {below || low || row.archived ? (
                     <View style={styles.chips}>
@@ -610,7 +613,14 @@ const styles = StyleSheet.create({
   stock: { ...type.display, color: color.text, ...numeric, marginTop: space.xs },
   below: { color: color.danger },
   rusak: { ...type.bodySm, color: color.textMuted, ...numeric, marginTop: space.xs },
-  minimum: { ...type.body, color: color.text, ...numeric, marginTop: space.sm },
+  minimum: {
+    ...type.bodySm,
+    fontWeight: '600',
+    color: color.text,
+    ...numeric,
+    marginTop: space.sm,
+  },
+  reorder: { marginTop: space.sm },
   minimumSource: { ...type.caption, color: color.textMuted },
   consigned: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.sm },
   consignedText: { marginTop: 0, flexShrink: 1 },

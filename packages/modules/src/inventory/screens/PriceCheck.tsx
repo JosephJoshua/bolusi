@@ -16,6 +16,7 @@ import {
   touch,
   type,
   ValueText,
+  NameLine,
 } from '@bolusi/ui';
 import { memo, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -161,28 +162,28 @@ const PriceRow = memo(function PriceRow({
     onHand < 0 ? styles.below : onHand === 0 ? styles.out : styles.count;
   return (
     <View style={styles.row} testID={testID}>
-      <View style={styles.top}>
-        <View style={styles.names}>
-          <ValueText lines={3} style={styles.name}>
-            {product.name}
+      <NameLine
+        name={product.name}
+        lines={3}
+        endAt="under"
+        end={
+          main === null ? null : (
+            <View style={styles.main} testID={`${testID}.price.marked`}>
+              <Text style={[styles.amount, main.price === null ? styles.amountNone : null]}>
+                {money(main.price)}
+              </Text>
+              <Text style={styles.mainName}>{main.name}</Text>
+            </View>
+          )
+        }
+      >
+        {product.consigned ? <ConsignedMark testID={`${testID}.consigned`} /> : null}
+        {details === '' ? null : (
+          <ValueText lines={2} style={styles.details}>
+            {details}
           </ValueText>
-          {product.consigned ? <ConsignedMark testID={`${testID}.consigned`} /> : null}
-        </View>
-        {main === null ? null : (
-          <View style={styles.main} testID={`${testID}.price.marked`}>
-            <Text style={[styles.amount, main.price === null ? styles.amountNone : null]}>
-              {money(main.price)}
-            </Text>
-            <Text style={styles.mainName}>{main.name}</Text>
-          </View>
         )}
-      </View>
-      {/* Only the name sits beside the price: the lines under it take the row's whole width. */}
-      {details === '' ? null : (
-        <ValueText lines={2} style={styles.details}>
-          {details}
-        </ValueText>
-      )}
+      </NameLine>
       {others.length === 0 ? null : (
         <Text style={styles.others} testID={`${testID}.others`}>
           {/* Each tier stays with its amount: the line breaks only between tiers. */}
@@ -227,9 +228,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     backgroundColor: color.surface,
   },
-  top: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  names: { flex: 1, gap: space.xs },
-  name: { ...type.bodyBold, color: color.text },
   details: { ...type.bodySm, color: color.textMuted },
   main: { alignItems: 'flex-end', flexShrink: 0 },
   amount: { ...type.heading, color: color.text, ...numeric, textAlign: 'right' },

@@ -114,7 +114,7 @@
     "pickChoice": "Gunakan harga ini",
     "declineChoices": "Tolak semua",
     "declineChoicesYes": "Ya, tolak semua",
-    "decideChoice": "Catat pilihan pelanggan",
+    "decideChoice": "Catat pilihan",
     "agreeRisks": "Catat risiko dan izin data",
     "assignShort": "Pilih",
     "reassignShort": "Ganti",
@@ -1873,7 +1873,7 @@
     "handoverPhoto": {
       "title": "Foto serah terima berbeda",
       "otherPhone": "HP di foto serah terima tampak berbeda",
-      "newDamage": "Tampak ada kerusakan baru di foto serah terima",
+      "newDamage": "Ada kerusakan baru di foto serah terima",
       "note": "Bandingkan kedua foto.",
       "returnedAt": "Diserahkan",
       "before": "Saat diterima",

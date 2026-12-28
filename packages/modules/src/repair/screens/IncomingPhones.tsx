@@ -4,7 +4,7 @@ import {
   Button,
   color,
   Icon,
-  InlineAction,
+  NameLine,
   radius,
   size,
   space,
@@ -37,8 +37,9 @@ export function IncomingPhones({
             <Icon name="shipping" size={size.iconInline} color={color.info} />
             <Text style={styles.from}>{phone.from}</Text>
           </View>
-          <InlineAction
-            action={
+          <NameLine
+            name={phone.device}
+            end={
               <Button
                 label={tn('repair.storeJob.take')}
                 variant="secondary"
@@ -47,9 +48,7 @@ export function IncomingPhones({
                 testID={`${testID}.${String(index)}.take`}
               />
             }
-          >
-            <Text style={styles.device}>{phone.device}</Text>
-          </InlineAction>
+          />
           {phone.lines.map((line) => (
             <Text key={line} style={styles.line}>
               {line}
@@ -74,6 +73,5 @@ const styles = StyleSheet.create({
     backgroundColor: color.infoBg,
   },
   from: { ...type.bodySm, color: color.text, flex: 1 },
-  device: { ...type.bodyBold, color: color.text },
   line: { ...type.bodySm, color: color.textMuted },
 });

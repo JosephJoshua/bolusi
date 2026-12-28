@@ -173,5 +173,5 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     gap: space.sm,
   },
-  name: { ...type.bodyBold, color: color.text },
+  name: { ...type.bodySm, fontWeight: '600', color: color.text },
 });

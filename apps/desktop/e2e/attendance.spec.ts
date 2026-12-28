@@ -176,7 +176,7 @@ for (const [width, height] of [
     await check(`schedules-${size}`);
     await page.getByTestId('pay.desk.schedule.person.u-siti').click();
     await page.getByTestId('pay.desk.schedule.form.off.mon').click();
-    await page.getByTestId('pay.desk.schedule.form.mode').getByText('Berbeda per hari').click();
+    await page.getByTestId('pay.desk.schedule.form.mode').getByText('Per hari').click();
     await check(`schedule-per-day-${size}`);
     await page.getByTestId('pay.desk.schedule.form.mode').getByText('Jam sendiri').click();
     await page.getByTestId('pay.desk.schedule.form.time').fill('10.00');

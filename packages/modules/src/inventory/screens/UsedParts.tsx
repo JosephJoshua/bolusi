@@ -157,13 +157,15 @@ export function UsedPartsSection({
                         ) : null}
                       </Pressable>
                       {editable ? (
-                        <TextButton
-                          label={ti('inventory.use.putBack')}
-                          accessibilityLabel={`${ti('inventory.use.putBack')} ${part.name}`}
-                          onPress={() => onPutBack(part)}
-                          edge="end"
-                          testID={`${testID}.putBack.${part.itemId}`}
-                        />
+                        <View style={styles.putBack}>
+                          <TextButton
+                            label={ti('inventory.use.putBack')}
+                            accessibilityLabel={`${ti('inventory.use.putBack')} ${part.name}`}
+                            onPress={() => onPutBack(part)}
+                            edge="end"
+                            testID={`${testID}.putBack.${part.itemId}`}
+                          />
+                        </View>
                       ) : null}
                     </View>
                   );
@@ -558,12 +560,21 @@ const styles = StyleSheet.create({
   nameLink: { color: color.primary },
   usedRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: space.md,
+    columnGap: space.md,
     paddingVertical: space.sm,
   },
-  // Tall enough to tap when it opens the part, a lone name line included.
-  usedText: { flex: 1, minHeight: size.control, justifyContent: 'center' },
+  // As wide as the part's name, so "Kembalikan" goes under a name it would break. Tall enough to tap when it opens the part, a lone name line included.
+  usedText: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 'auto',
+    maxWidth: '100%',
+    minHeight: size.control,
+    justifyContent: 'center',
+  },
+  putBack: { marginLeft: 'auto' },
   flag: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.xs },
   flagText: { ...type.caption, color: color.warning, flexShrink: 1 },
   picked: { marginBottom: space.xl, gap: space.md },

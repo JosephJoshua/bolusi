@@ -3,7 +3,7 @@
  * from, at what Perlu dipesan says to order. Saving makes one order draft per supplier, to check and
  * send from Belanja, and asks each store (the Gudang) for its parts; parts with no source are apart.
  */
-import { color, space, type, Text, TextButton, numeric, Rows } from '@bolusi/ui';
+import { color, space, type, Text, TextButton, numeric, Rows, NameLine } from '@bolusi/ui';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -222,25 +222,30 @@ function Lines({
         const noSource = lineWithoutSource(line);
         return (
           <View key={line.key} style={styles.line} testID={id}>
-            <View style={styles.top}>
-              <Text style={[styles.name, line.left ? styles.nameLeft : null]}>{line.name}</Text>
-              {noSource ? (
-                <Text style={styles.qty}>{tp('purchasing.restock.line', { count: line.qty })}</Text>
-              ) : (
-                <TextButton
-                  label={tp(line.left ? 'purchasing.restock.takeBack' : 'purchasing.restock.leave')}
-                  accessibilityLabel={`${tp(
-                    line.left ? 'purchasing.restock.takeBack' : 'purchasing.restock.leave',
-                  )} ${line.name}`}
-                  onPress={() => form.leave(line.key)}
-                  edge="end"
-                  testID={`${id}.${line.left ? 'back' : 'leave'}`}
-                />
-              )}
-            </View>
-            {line.left ? (
-              <Text style={styles.caption}>{tp('purchasing.restock.left')}</Text>
-            ) : (
+            <NameLine
+              name={line.name}
+              tone={line.left ? 'muted' : undefined}
+              end={
+                noSource ? (
+                  <Text style={styles.qty}>
+                    {tp('purchasing.restock.line', { count: line.qty })}
+                  </Text>
+                ) : line.left ? (
+                  <TextButton
+                    label={tp('purchasing.restock.takeBack')}
+                    accessibilityLabel={`${tp('purchasing.restock.takeBack')} ${line.name}`}
+                    onPress={() => form.leave(line.key)}
+                    edge="end"
+                    testID={`${id}.back`}
+                  />
+                ) : null
+              }
+            >
+              {line.left ? (
+                <Text style={styles.caption}>{tp('purchasing.restock.left')}</Text>
+              ) : null}
+            </NameLine>
+            {line.left ? null : (
               <>
                 <Text style={styles.caption}>{restockCaption(line)}</Text>
                 <FaultyNote note={noteOf?.(line.itemId) ?? null} testID={`${id}.faulty`} />
@@ -275,6 +280,15 @@ function Lines({
                     decreaseLabel={tp('purchasing.form.decrease')}
                     increaseLabel={tp('purchasing.form.increase')}
                     testID={`${id}.qty`}
+                    action={
+                      <TextButton
+                        label={tp('purchasing.restock.leave')}
+                        accessibilityLabel={`${tp('purchasing.restock.leave')} ${line.name}`}
+                        onPress={() => form.leave(line.key)}
+                        edge="end"
+                        testID={`${id}.leave`}
+                      />
+                    }
                   />
                 )}
               </>
@@ -290,9 +304,6 @@ const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
   spend: { marginBottom: space['2xl'] },
   line: { gap: space.xs, paddingVertical: space.md },
-  top: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
-  name: { ...type.bodyBold, color: color.text, flex: 1 },
-  nameLeft: { color: color.textMuted },
   caption: { ...type.bodySm, color: color.textMuted },
-  qty: { ...type.bodyBold, color: color.text, ...numeric },
+  qty: { ...type.bodySm, fontWeight: '600', color: color.text, ...numeric },
 });

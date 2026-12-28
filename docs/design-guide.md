@@ -177,8 +177,8 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
 - The layout check (`packages/test-support/src/layout-audit.ts`, run on every
   screenshot of both apps) refuses `stranded-action`, `actions-split`,
   `row-misaligned`, `stacked-tabs`, `nested-scroll`, `cramped-edge`, `uneven-choice`,
-  `edge-missed`, `uneven-heights`, `placeholder-cut`, `amount-dropped`, `note-adrift` and
-  `title-offset`, so these come back as a failing test. It does not judge hierarchy or
+  `edge-missed`, `uneven-heights`, `placeholder-cut`, `amount-dropped`, `note-adrift`,
+  `title-offset`, and on phones `label-broken` and `name-squeezed`, so these come back as a failing test. It does not judge hierarchy or
   readability: §10's fresh-eyes review does.
 - Group with background (`surfaceAlt` box, card) or spacing before reaching for
   borders. Dividers are hairlines.
@@ -464,6 +464,22 @@ that runs past a scrolling row's edge sits under that edge's fade, so it
 reads as "more", never as a cut label. The only
 ellipsis allowed is a long user-entered value in a list row (a customer
 name), whose full text is one tap away.
+
+**What fits on one line stands on one line.** On a phone, text wraps only when the
+whole row is too short for it, never because of what stands beside it:
+
+- An item's name in a list is 16 px semibold (`NameLine`, `ListRow item`). Its price,
+  stock or button stands beside it while both fit; else the name has the whole
+  line and the rest goes on the line under it, at the end. A label and its amount
+  do the same (`AmountRow`).
+- A line's "Hapus" sits beside its stepper, not beside the name.
+- A button, an option or a tab never breaks its label. A pair of buttons shares the
+  row by what each label needs and stacks when they do not fit (`ButtonRow`);
+  answers share the row the same way (`SegmentedControl`).
+- A fact too long for half the row takes all of it (`Fact`).
+- If the copy still spills by a word or two, shorten the copy.
+
+These components work out the width from the letters (`textWidth`) before drawing.
 
 **Values never split mid-phrase.** A money amount, a date or a name stays on
 one line ("Rp" and "50.000" together). Let the label beside it wrap instead

@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { detailTitleTooLong, rootTitleBreaksWord } from '../src/shell/AppShell.js';
+import { detailTitleStep, rootTitleBreaksWord } from '../src/shell/AppShell.js';
 
-describe('a detail title steps down only when it would need a third line', () => {
-  const phone = 360;
-  it('keeps heading size while two lines hold the name', () => {
-    expect(detailTitleTooLong('Backdoor Redmi Note 8', phone, 1)).toBe(false);
-    expect(detailTitleTooLong('Softcase Apple iPhone 13 Hitam', phone, 1)).toBe(false);
+describe('a detail title steps down to stay on one line', () => {
+  const room = 280;
+  it('keeps heading size while the name fits', () => {
+    expect(detailTitleStep('Backdoor Redmi Note 8', room, 1)).toBe(0);
   });
-  it('steps down at large text, where the same name would take three lines', () => {
-    expect(detailTitleTooLong('Softcase Apple iPhone 13 Hitam', phone, 1.3)).toBe(true);
-    expect(detailTitleTooLong('Backdoor Redmi Note 8', phone, 1.3)).toBe(false);
+  it('takes the first smaller size that holds it on one line', () => {
+    expect(detailTitleStep('Softcase Apple iPhone 13 Biru', room, 1)).toBe(1);
+    expect(detailTitleStep('Softcase Apple iPhone 13 Hitam', room, 1)).toBe(2);
+  });
+  it('keeps the middle size for a name that needs two lines anyway', () => {
+    expect(detailTitleStep('Baterai Samsung Galaxy A10s/A20s Original', room, 1)).toBe(1);
   });
 });
 

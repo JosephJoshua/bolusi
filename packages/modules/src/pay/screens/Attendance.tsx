@@ -1524,21 +1524,23 @@ function AttendanceSettingStep({
           />
         </AskedPart>
         {/* What the spot does, and the spot on a map beside it to check it is the store. */}
-        <View style={styles.spotRow}>
-          <Text style={[styles.caption, styles.spotText]}>
+        <InlineAction
+          action={
+            form.mapUrl === null ? null : (
+              <TextButton
+                label={tpay('pay.attendance.seeMap')}
+                onPress={() => {
+                  if (form.mapUrl !== null) void openLink(form.mapUrl);
+                }}
+                testID={`${testID}.map`}
+              />
+            )
+          }
+        >
+          <Text style={styles.caption}>
             {tpay('pay.attendance.spotLine', { distance: distanceText(FAR_METERS) })}
           </Text>
-          {form.mapUrl === null ? null : (
-            <TextButton
-              label={tpay('pay.attendance.seeMap')}
-              onPress={() => {
-                if (form.mapUrl !== null) void openLink(form.mapUrl);
-              }}
-              edge="end"
-              testID={`${testID}.map`}
-            />
-          )}
-        </View>
+        </InlineAction>
       </View>
     </FlowScreen>
   );
@@ -1615,6 +1617,4 @@ const styles = StyleSheet.create({
   hour: { flexGrow: 1 },
   startNote: { marginTop: space.xs },
   spotField: { marginTop: space.md, gap: space.xs },
-  spotRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  spotText: { flexShrink: 1, flexGrow: 1 },
 });

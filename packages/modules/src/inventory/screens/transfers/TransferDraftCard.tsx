@@ -194,7 +194,7 @@ function OpenTransfer({
 
 const styles = StyleSheet.create({
   line: { paddingVertical: space.md, gap: space.xs },
-  name: { ...type.bodyBold, color: color.text },
+  name: { ...type.bodySm, fontWeight: '600', color: color.text },
   qty: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -149,28 +149,28 @@ function Line({
 }): React.JSX.Element {
   return (
     <View style={styles.line} testID={testID}>
-      <View style={styles.lineTop}>
-        <Text style={styles.lineName}>{line.name}</Text>
-        <TextButton
-          label={ti('inventory.label.remove')}
-          accessibilityLabel={`${ti('inventory.label.remove')} ${line.name}`}
-          tone="danger"
-          onPress={() => form.remove(line.itemId)}
-          edge="end"
-          testID={`${testID}.remove`}
-        />
-      </View>
+      <Text style={styles.lineName}>{line.name}</Text>
       <QuantityStepper
         label={line.name}
         labelShown={false}
         value={line.copies}
+        caption={labelLineCaption(line, form.withPrice)}
         onChange={(copies) => form.setCopies(line.itemId, copies)}
         min={1}
         max={MAX_LABEL_COPIES}
         decreaseLabel={ti('inventory.stepper.decrease')}
         increaseLabel={ti('inventory.stepper.increase')}
-        caption={labelLineCaption(line, form.withPrice)}
         testID={`${testID}.copies`}
+        action={
+          <TextButton
+            label={ti('inventory.label.remove')}
+            accessibilityLabel={`${ti('inventory.label.remove')} ${line.name}`}
+            tone="danger"
+            onPress={() => form.remove(line.itemId)}
+            edge="end"
+            testID={`${testID}.remove`}
+          />
+        }
       />
     </View>
   );
@@ -240,8 +240,7 @@ function SheetPlace({
 const styles = StyleSheet.create({
   muted: { ...type.caption, color: color.textMuted },
   line: { paddingVertical: space.md, gap: space.sm },
-  lineTop: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
-  lineName: { ...type.bodyBold, color: color.text, flex: 1 },
+  lineName: { ...type.bodySm, fontWeight: '600', color: color.text },
   place: {
     flexDirection: 'row',
     flexWrap: 'wrap',
