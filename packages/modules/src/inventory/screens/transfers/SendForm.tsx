@@ -122,7 +122,7 @@ export function SendForm({
           {answersLine(draft, stores)}
         </Text>
       ) : (
-        <AskedPart asked={draft.toStoreId === null} section>
+        <AskedPart asked={draft.toStoreId === null}>
           <Section
             title={ti(asking ? 'inventory.request.form.store' : 'inventory.transfer.form.store')}
             first

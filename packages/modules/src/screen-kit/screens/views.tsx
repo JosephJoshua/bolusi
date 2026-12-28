@@ -345,8 +345,10 @@ function FlowFrame({
               >
                 <Text style={styles.hintLinkText} testID={`${testID}.primaryHint`}>
                   {missing}
+                  {'\u00a0'}
+                  {/* In the text, so it stays by the last word when the line wraps. */}
+                  <Icon name="show" size={size.iconInline} color={color.primary} />
                 </Text>
-                <Icon name="show" size={size.iconInline} color={color.primary} />
               </Pressable>
             ) : missing !== undefined ? (
               <Text style={styles.hint} testID={`${testID}.primaryHint`}>

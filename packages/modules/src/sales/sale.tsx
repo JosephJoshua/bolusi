@@ -1686,10 +1686,6 @@ export function saleHintKey(
   return 'sales.hint.payment';
 }
 
-/**
- * What the footer says under the cart: what still stands in the way of saving, or what it does that the cart
- * does not show. Null where the button says it already.
- */
 /** The part of the checkout the line over the save is about, for its way there; null when none is. */
 export type SalePart = 'items' | 'discount' | 'bon' | 'payment';
 
@@ -1716,6 +1712,10 @@ export function saleHintPart(sale: Parameters<typeof saleHintKey>[0]): SalePart 
   return key === null ? null : (HINT_PART[key] ?? null);
 }
 
+/**
+ * What the footer says under the cart: what still stands in the way of saving, or what it does that the cart
+ * does not show. Null where the button says it already.
+ */
 export function saleHint(
   sale: Pick<
     Sale,

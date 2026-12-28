@@ -158,7 +158,10 @@ export function OrderForm({
           ) : null}
         </View>
       )}
-      <AskedPart asked={missing !== null && draft.supplierId === null} section>
+      <AskedPart
+        asked={missing !== null && draft.supplierId === null}
+        section={onFromNota !== undefined}
+      >
         <Section
           title={tp('purchasing.form.supplier')}
           first={onFromNota === undefined}

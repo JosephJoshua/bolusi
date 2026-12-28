@@ -172,7 +172,7 @@ export function BillForm({
           />
         </View>
       )}
-      <AskedPart asked={gap === 'purchasing.bill.gap.supplier'} section>
+      <AskedPart asked={gap === 'purchasing.bill.gap.supplier'}>
         <Section title={tp('purchasing.bill.supplier')} first testID={`${testID}.supplier`}>
           <QueryView
             query={suppliers}

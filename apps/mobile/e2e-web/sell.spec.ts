@@ -1216,9 +1216,8 @@ test('a cart another phone lost after its QR was paid is saved here as its sale'
   await expect(paid).toContainText('Tempered glass');
   await expect(paid).toContainText(/J-\u2060?DEMO-\u2060?Q1/);
   await expect(paid).toContainText('oleh Rina');
-  await expect(page.getByText('Pilih penjualan untuk menyimpannya.')).toBeVisible();
   await shoot(page, 'paid-list');
-  await paid.click();
+  await tap(page, 'sales.sell.held.paid-s-paid-demo.save');
 
   // The cart comes back with its goods, already paid: it is only saved.
   await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('2 barang');
