@@ -365,7 +365,10 @@ describe('a question whose connection is lost', () => {
           if (next === undefined) throw new TypeError('network');
           return next();
         }) as unknown as typeof fetch,
-      })({ actingUserId: 'u', app: 'phone', question: 'q' }, { askId: ASK, signal });
+      })(
+        { actingUserId: 'u', app: 'phone', question: 'q' },
+        { askId: ASK, ...(signal && { signal }) },
+      );
       await vi.advanceTimersByTimeAsync(120_000);
       return { outcome: await outcome, calls };
     } finally {
