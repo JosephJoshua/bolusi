@@ -179,7 +179,7 @@ test('payments the supplier gave back some of say so, so they add up to what is 
 test("on its supplier's page a bill is named by its nota, with the day under it", () => {
   const { title, meta } = supplierBillText({ ...bill, supplierRef: 'INV/MP/2611' });
   expect(title).toMatch(/^Nota INV.*2611$/);
-  expect(meta.replaceAll('\u2060', '')).toMatch(/^TG-W4M-0002 · \d+.Jul$/);
+  expect(meta.replaceAll('\u2060', '')).toMatch(/^TG.W4M.0002\s·\s\d+\sJul$/);
   const unnamed = supplierBillText({ ...bill, supplierRef: null });
   expect(unnamed.title).toMatch(/^Nota \d/);
   expect(unnamed.meta).toBe('TG-W4M-0002');
