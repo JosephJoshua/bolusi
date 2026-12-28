@@ -431,6 +431,7 @@
     "noDue": "No terms",
     "nota": "Invoice {ref}, {date}",
     "notaDate": "Invoice {date}",
+    "notaRef": "Invoice {ref}",
     "lines": "Items",
     "price": "Unit price",
     "lineAmount": "{qty} × {price} = {amount}",

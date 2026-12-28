@@ -32,6 +32,34 @@ test('the days are said once for the page, and on a card only where they differ'
   expect(daysOf(month, 'open')).toBe('Per 30 November 2026');
 });
 
+test('a week of one day so far does not repeat its total as that day', () => {
+  const res = demoOverview('week', null);
+  const weekFrom = (from: string) =>
+    overviewModel(
+      {
+        ...res,
+        from,
+        cards: res.cards.map((card) =>
+          card.current.by === 'day'
+            ? {
+                ...card,
+                current: {
+                  ...card.current,
+                  from,
+                  rows: card.current.rows.filter((row) => row.key >= from),
+                },
+              }
+            : card,
+        ),
+      },
+      'week',
+    ).cards.find((card) => card.id === 'payments')!.figure;
+  expect(res.cards.find((card) => card.id === 'payments')!.current.by).toBe('day');
+  expect(weekFrom(res.to).rows).toEqual([]);
+  const yesterday = new Date(Date.parse(res.to) - 86_400_000).toISOString().slice(0, 10);
+  expect(weekFrom(yesterday).rows).not.toEqual([]);
+});
+
 /** The demo's cards with some of their figures replaced. */
 function cardsWith(
   period: 'today' | 'week' | 'month',

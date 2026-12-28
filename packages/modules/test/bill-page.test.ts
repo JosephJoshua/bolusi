@@ -6,6 +6,7 @@ import { beforeAll, expect, test } from 'vitest';
 import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
+import { supplierBillText } from '../src/purchasing/bills/bill-form.js';
 import { billPage, voidBillLines } from '../src/purchasing/bills/bill-page.js';
 import type { BillDetailRow } from '../src/purchasing/bills/queries.js';
 import type { PaymentRow } from '../src/purchasing/payments/queries.js';
@@ -173,4 +174,13 @@ test('payments the supplier gave back some of say so, so they add up to what is 
     -40_000,
   ]);
   expect(payments.rows.reduce((sum, row) => sum + (row.amount ?? 0), 0)).toBe(160_000);
+});
+
+test("on its supplier's page a bill is named by its nota, with the day under it", () => {
+  const { title, meta } = supplierBillText({ ...bill, supplierRef: 'INV/MP/2611' });
+  expect(title).toMatch(/^Nota INV.*2611$/);
+  expect(meta.replaceAll('\u2060', '')).toMatch(/^TG-W4M-0002 · \d+.Jul$/);
+  const unnamed = supplierBillText({ ...bill, supplierRef: null });
+  expect(unnamed.title).toMatch(/^Nota \d/);
+  expect(unnamed.meta).toBe('TG-W4M-0002');
 });

@@ -408,7 +408,10 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     cards: comparable(res.cards).map((card, index) => {
-      const base = profitFigure(card.id, assistantFigure(card.current, index), card.current);
+      const whole = profitFigure(card.id, assistantFigure(card.current, index), card.current);
+      // A week that began today has one day, which is the total again.
+      const oneDay = card.current.by === 'day' && card.current.from === card.current.to;
+      const base = oneDay ? { ...whole, rows: [] } : whole;
       const figure = withCompare(
         // The store switch already says which stores: the card says only its days.
         { ...base, title: t(`auth.overview.card.${card.id}`), meta: base.period },

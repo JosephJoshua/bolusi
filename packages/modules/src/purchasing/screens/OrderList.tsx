@@ -49,7 +49,7 @@ import {
 import { tp } from '../i18n.js';
 import { orderChip } from '../order-form.js';
 import type { OrderRow, SupplierRow } from '../queries.js';
-import { notaText, type BelanjaTab } from '../bills/bill-form.js';
+import { notaText, supplierBillText, type BelanjaTab } from '../bills/bill-form.js';
 import type { BillListFilter, BillRow } from '../bills/queries.js';
 import { dayStart } from '../../money/kas.js';
 import {
@@ -706,16 +706,17 @@ export const BillListRow = memo(function BillListRow({
   const voided = row.status === 'void';
   const chip = billChipIn(row, today, view);
   const { amount, spoken, details, meta } = billRowLines(row, notaText(row), today);
+  const own = supplierBillText(row);
   return (
     <RecordRow
-      title={bySupplier ? notaText(row) : row.supplierName}
+      title={bySupplier ? own.title : row.supplierName}
       trailing={
         <Amount value={amount} tone={voided ? 'struck' : row.balance === 0 ? 'muted' : 'text'} />
       }
       spoken={spoken}
       chip={chip === null ? null : { label: tp(chip.key), icon: chip.icon, tone: chip.tone }}
       details={details}
-      meta={bySupplier ? row.billNumber : meta}
+      meta={bySupplier ? own.meta : meta}
       selected={selected}
       onPress={() => onOpen(row.id)}
       testID={testID}

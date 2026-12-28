@@ -20,7 +20,7 @@ import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, viewRows, type RowsHow, type TableView } from '../../screen-kit/table-view.js';
 import type { SupplierRow } from '../queries.js';
 import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
-import { notaText } from '../bills/bill-form.js';
+import { notaText, supplierBillText } from '../bills/bill-form.js';
 import { buysParts } from '../constants.js';
 import { tp } from '../i18n.js';
 import { billChipIn, billRowLines } from '../payments/pay-form.js';
@@ -293,13 +293,14 @@ function Standing({
         >
           {bills.rows.map((bill) => {
             const lines = billRowLines(bill, notaText(bill), today);
+            const own = supplierBillText(bill);
             const chip = billChipIn(bill, today, 'unpaid');
             return (
               <RecordButton
                 key={bill.id}
-                title={notaText(bill)}
+                title={own.title}
                 chip={chip === null ? null : { label: tp(chip.key), ...chip }}
-                lines={[lines.details, bill.billNumber]}
+                lines={[lines.details, own.meta]}
                 amount={formatMoney(lines.amount)}
                 onClick={() => onOpen({ kind: 'bill', id: bill.id })}
                 testId={`${testId}.bill.${bill.id}`}

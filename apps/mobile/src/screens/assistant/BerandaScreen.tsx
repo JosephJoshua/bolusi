@@ -271,9 +271,12 @@ export function BerandaScreen({
         )}
         {/* Before the figures it is missing from. */}
         {shown?.behind.map((line) => (
-          <Text key={line} style={styles.updated} testID="beranda-behind">
-            {line}
-          </Text>
+          <View key={line} style={styles.behind}>
+            <Icon name="warning" size={size.iconChip} color={color.warning} />
+            <Text style={styles.behindText} testID="beranda-behind">
+              {line}
+            </Text>
+          </View>
         ))}
         {shown === null ? (
           overview.state.kind === 'loading' ? (
@@ -505,6 +508,8 @@ const styles = StyleSheet.create({
   // The cards of the last switch stay, quieter, until the new ones arrive.
   stale: { opacity: 0.5 },
   updated: { ...type.caption, color: color.textMuted },
+  behind: { flexDirection: 'row', gap: space.xs },
+  behindText: { ...type.bodySm, flex: 1, fontWeight: '600', color: color.warning },
   heading: { ...type.heading, color: color.text, marginTop: space.md },
   chartsEmpty: { ...type.bodySm, color: color.textMuted },
   chartFoot: {

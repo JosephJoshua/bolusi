@@ -238,7 +238,12 @@ export function BerandaPage({
                   {t('auth.overview.updated', { time: formatTime(overview.state.at) })}
                 </p>
                 {shown?.behind.map((line) => (
-                  <p key={line} data-testid={`${TEST_ID}.behind`}>
+                  <p
+                    key={line}
+                    className="flex items-center gap-1 font-semibold text-warning"
+                    data-testid={`${TEST_ID}.behind`}
+                  >
+                    <TriangleAlert size={16} className="shrink-0" aria-hidden />
                     {line}
                   </p>
                 ))}

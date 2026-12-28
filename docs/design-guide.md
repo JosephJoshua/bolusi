@@ -181,11 +181,13 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   `title-offset`, and on phones `label-broken` and `name-squeezed`, so these come back as a failing test. It does not judge hierarchy or
   readability: §10's fresh-eyes review does.
 - Group with background (`surfaceAlt` box, card) or spacing before reaching for
-  borders. Dividers are hairlines. No coloured stripe down the side of a card, a row or a
-  message: a chip, an icon or a tint says what is different. Only a quoted message keeps its bar.
+  borders. Dividers are hairlines. No coloured stripe down the side of a card, a banner or a
+  message: a chip, an icon or a tint says what is different. Only a quoted message and the open
+  row of a PC table keep a bar.
 - Corners step down as things nest: a card, a dialog or a banner in the page `md`, what stands
   inside it `sm`, a small mark `xs`. A banner that `AppShell` draws edge to edge is square. On the
-  PC only `rounded-xs`, `-sm`, `-md` and `-full` draw anything.
+  PC only `rounded-xs`, `-sm`, `-md` and `-full` draw anything. The message box is a pill that
+  grows, on both apps.
 - Rows in a list are edge to edge, with no chevrons when the whole row is
   tappable.
 - Dividers sit between rows only, never under the last row. Rows draw none

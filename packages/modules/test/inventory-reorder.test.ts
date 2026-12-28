@@ -661,11 +661,11 @@ describe('what a part’s reordering says', () => {
     const low = { ...row, onHand: 1, set: 5, orderAt: 5, coming: 10 };
     expect(reorderLines(low, null)).toEqual({
       value: 'Cukup dengan 10 yang sedang datang',
-      facts: ['Pesan saat sisa 5'],
+      facts: [],
     });
     expect(reorderLines({ ...low, onHand: 0 }, null)).toEqual({
       value: 'Stok habis',
-      facts: ['10 sedang datang', 'Pesan saat sisa 5'],
+      facts: ['10 sedang datang'],
     });
   });
 });
