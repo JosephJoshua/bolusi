@@ -36,6 +36,8 @@ export interface NotaOrderLine {
   /** Where the line is: its page and its place on that page, as `page.line`, both from 0. */
   readonly key: string;
   readonly page: number;
+  /** Where it sits down its page, 0 at the top and 1 at the bottom, when the model said. */
+  readonly top: number | null;
   /** The nota's line, as written. */
   readonly text: string;
   /** How many the nota says came; 1 when it could not be read. */
@@ -84,6 +86,7 @@ export async function matchNotaOrder(
     page.reading.lines.map((line, index) => ({
       key: `${at}.${index}`,
       page: at,
+      top: line.top == null ? null : line.top / 1000,
       text: line.text,
       qty: Math.min(MAX_LINE_QTY, line.qty ?? 1),
       unit: line.unit ?? null,

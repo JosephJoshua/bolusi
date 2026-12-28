@@ -15,7 +15,7 @@
 import type { Kysely } from 'kysely';
 
 import { defineRefusals, isUnheard, type OpRule } from '@bolusi/core';
-import type { SignedOperation } from '@bolusi/schemas';
+import type { MediaRef, SignedOperation } from '@bolusi/schemas';
 
 import { requireReversed, requireVoidReason } from '../inventory/rules.js';
 import type { InventoryDatabase } from '../inventory/schema.js';
@@ -296,6 +296,17 @@ export const notaPhotographedRule: Rule = async (op, { db }) => {
       details: { entityType: PURCHASING_ORDER_ENTITY, entityId: op.entityId },
       message: `order ${order.orderNumber} is ${order.status}`,
     });
+  }
+  // Saved again as it was, by whoever took it: a photo here is never another's, nor another picture.
+  const { photo } = payloadOf<{ readonly photo: MediaRef }>(op);
+  const kept = await db
+    .selectFrom('purchasingNotaPhotos')
+    .select(['addedBy', 'mediaSha256'])
+    .where('mediaId', '=', photo.mediaId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (kept !== undefined && (kept.addedBy !== op.userId || kept.mediaSha256 !== photo.sha256)) {
+    throw alreadyRecorded('photo');
   }
 };
 

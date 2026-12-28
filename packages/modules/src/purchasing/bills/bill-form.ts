@@ -1,7 +1,7 @@
 // What the bill form holds, on the phone and the PC alike: the same lines and prices, the same
 // payment terms, the same checks before saving and the same input to the commands. Pure.
 import { formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
-import { storeDayBounds } from '@bolusi/schemas';
+import { storeDayBounds, type ThumbnailRef } from '@bolusi/schemas';
 
 import { groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
 import {
@@ -64,6 +64,10 @@ export interface BillDraft {
   readonly orderId: string | null;
   readonly orderNumber: string | null;
   readonly supplierRef: string;
+  /** Which of its number and date were read off the nota's photo and not typed since. */
+  readonly fromPhoto?: { readonly number: boolean; readonly day: boolean } | undefined;
+  /** The order's nota photos, first page first, to look at while typing. */
+  readonly notaPhotos?: readonly { readonly mediaId: string; readonly ref: ThumbnailRef }[];
   readonly billedDay: BilledDay;
   /** The day picked when `billedDay` is `other` (its start), null until one is. */
   readonly billedOther: number | null;
@@ -220,6 +224,7 @@ export function billDraftFromOrder(
     supplierId: order.supplierId,
     orderId: order.id,
     orderNumber: order.orderNumber,
+    notaPhotos: order.notaPhotos.map(({ mediaId, ref }) => ({ mediaId, ref })).reverse(),
     lines,
     ...(billed === null ? {} : { billedBefore: { rest: lines.length > 0 } }),
   };
@@ -302,7 +307,7 @@ export function billDraftAgain(
   });
   // Parts the nota names that the order never did stay, marked on the form as never come.
   const added = typed.lines.filter(({ itemId }) => !goods.has(itemId));
-  return { ...typed, lines: [...lines, ...added] };
+  return { ...typed, notaPhotos: draft.notaPhotos ?? [], lines: [...lines, ...added] };
 }
 
 /** A line's count within what a bill holds: MAX_LINE_QTY of its unit, MAX_LINE_PIECES pieces. */
@@ -465,7 +470,8 @@ export function billInput(draft: BillDraft, now: number) {
 
 /** Whether the form holds anything a back press would lose. */
 export function billDraftChanged(draft: BillDraft, from: BillDraft): boolean {
-  return JSON.stringify(draft) !== JSON.stringify(from);
+  const typed = (one: BillDraft): string => JSON.stringify({ ...one, fromPhoto: undefined });
+  return typed(draft) !== typed(from);
 }
 
 // ── reading a bill ─────────────────────────────────────────────────────────────────────────────

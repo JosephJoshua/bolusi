@@ -12,6 +12,8 @@ import type { PaperPageStage, PaperReadOutcome } from './paper-read.js';
 export const PAPER_POLL_MS = 5_000;
 /** How many times before the screen says the photo is still not sent, and offers to ask again. */
 export const PAPER_POLLS = 24;
+/** How many times before a photo counts as held up: the first asks only start its upload. */
+export const PAPER_POLLS_HELD_UP = 3;
 
 export type { PaperPageStage, PaperReadOutcome } from './paper-read.js';
 
@@ -20,6 +22,8 @@ export interface PaperPage<R> {
   readonly ref: ThumbnailRef;
   readonly stage: PaperPageStage;
   readonly result: R | null;
+  /** While it is being read: the photo is slow to reach the server, or the server cannot be reached. */
+  readonly unsent?: boolean;
 }
 
 export interface PaperPages<R> {
@@ -50,9 +54,14 @@ export function usePaperPages<R>(
   const nextToken = useRef(0);
   const empty = useRef(isEmpty);
   empty.current = isEmpty;
-  const setStage = (mediaId: string, stage: PaperPageStage, result: R | null = null) =>
+  const setStage = (
+    mediaId: string,
+    stage: PaperPageStage,
+    result: R | null = null,
+    unsent = false,
+  ) =>
     setPages((now) =>
-      now.map((page) => (page.mediaId === mediaId ? { ...page, stage, result } : page)),
+      now.map((page) => (page.mediaId === mediaId ? { ...page, stage, result, unsent } : page)),
     );
 
   const ask = useCallback(
@@ -77,6 +86,7 @@ export function usePaperPages<R>(
             unsent: true,
             timer: setTimeout(() => void once(left - 1), PAPER_POLL_MS),
           });
+          setStage(mediaId, 'reading', null, left <= PAPER_POLLS - PAPER_POLLS_HELD_UP + 1);
           return;
         }
         asking.current.delete(mediaId);

@@ -6,7 +6,7 @@
  */
 import { DomainError, tablePage, type CommandFrom } from '@bolusi/core';
 import type { ReadNotaRes, ThumbnailRef } from '@bolusi/schemas';
-import { keepsCounter, storeDayBounds } from '@bolusi/schemas';
+import { keepsCounter, storeDayBounds, storeDayOf } from '@bolusi/schemas';
 
 import { demoSpendCheck } from '../money/demo-spend.js';
 import { opensAhead } from '../repair/ahead-access.js';
@@ -2069,8 +2069,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         },
       }),
     readNota: async (mediaId: string): Promise<NotaReadOutcome> => {
+      // Without a connection the photo waits on the device, as in the app.
+      if ((globalThis as { navigator?: { onLine?: boolean } }).navigator?.onLine === false) {
+        return { kind: 'notYet' };
+      }
       // A photo on no order yet is a nota for goods bought on the spot.
-      return { kind: 'read', result: notaPageOf(mediaId) ?? (await readLooseNota(mediaId)) };
+      const result = notaPageOf(mediaId) ?? (await readLooseNota(mediaId));
+      // Written the day before the goods came.
+      const date = result.reading.number === null ? null : storeDayOf(now - 86_400_000);
+      return { kind: 'read', result: { ...result, reading: { ...result.reading, date } } };
     },
     get checkSpend() {
       return opensAhead({ hasPermission: (id) => actor().permissions.includes(id) })
@@ -2081,7 +2088,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       const page = notaPageOf(ref.mediaId);
       return page === null
         ? { kind: 'unavailable' as const }
-        : { kind: 'ready' as const, uri: notaPicture(page) };
+        : { kind: 'ready' as const, uri: notaPicture(page, storeDayOf(now - 86_400_000)) };
     },
   };
   return runtime as unknown as PurchasingRuntime;
@@ -2200,7 +2207,7 @@ function demoLooseNota(names: readonly string[], at: number): ReadNotaRes {
 }
 
 /** A demo nota page drawn as the paper would look, so the screens have a page to show. */
-function notaPicture(page: ReadNotaRes): string {
+function notaPicture(page: ReadNotaRes, date: string): string {
   const { reading } = page;
   const money = (rp: number | null): string =>
     rp === null ? '' : rp.toLocaleString('id-ID').replace(/,/g, '.');
@@ -2225,7 +2232,7 @@ function notaPicture(page: ReadNotaRes): string {
     '<g font-family="Courier New, monospace" font-size="16" fill="#1d2a6b">',
     reading.supplier === null
       ? '<text x="40" y="70" font-size="20">(lanjutan)</text>'
-      : `<text x="40" y="70" font-size="32" font-weight="bold">${escape(reading.supplier)}</text><text x="40" y="104" font-size="18">Jl. Ahmad Yani 12, Sorong</text><text x="520" y="70" font-size="20">No. ${escape(reading.number ?? '')}</text>`,
+      : `<text x="40" y="70" font-size="32" font-weight="bold">${escape(reading.supplier)}</text><text x="40" y="104" font-size="18">Jl. Ahmad Yani 12, Sorong</text><text x="520" y="70" font-size="20">No. ${escape(reading.number ?? '')}</text><text x="520" y="104" font-size="18">${date.split('-').reverse().join('/')}</text>`,
     '<line x1="30" y1="130" x2="730" y2="130" stroke="#1d2a6b" stroke-width="2"/>',
     '<text x="40" y="160" font-size="16">QTY</text><text x="90" y="160" font-size="16">NAMA BARANG</text><text x="610" y="160" font-size="16" text-anchor="end">HARGA</text><text x="720" y="160" font-size="16" text-anchor="end">JUMLAH</text>',
     rows,

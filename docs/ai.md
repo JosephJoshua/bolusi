@@ -258,7 +258,8 @@ A discount taken off the whole nota and an ongkir added to it are read too, so t
 lines less the one plus the other must make the total; the review says them beside
 the total ("Diskon nota", "Ongkir"), because no part's price carries them until the
 order's bill is recorded: the bill form opens with both filled from the reading,
-and the bill spreads them over what each part cost. A page
+beside the nota's number and date where its pages agree (2026-12-27; a date to come or
+over 180 days old is left out), and the bill spreads them over what each part cost. A page
 whose first reading leaves anything to look at (a line read unclearly, sums that are
 off, lines that do not make the total) is read once more by the
 stronger model (`scanReread`), told which lines were doubted, and the reading with fewer doubts is
@@ -318,7 +319,10 @@ part come first, to pick or leave out; the supplier the nota names is filled in
 when the list clearly has it. The order is then placed with its pages and the
 lines matched by hand in one command (`draftOrder` with `notaPhotos` and
 `notaWords`; a nota never rides a draft) and Terima barang opens on the same
-pages, already read, where counts and prices are checked as on any order.
+pages, already read, where counts and prices are checked as on any order. Each
+marked line shows its own strip of the page, which opens whole. Where the pages
+are not read (no connection, an unclear photo), "Pilih barang sendiri" goes back to
+the order to type it by hand, the pages kept with it (2026-12-27).
 
 `POST /v1/ai/read/price-list` reads a photo of the shop's own repair price list,
 handwritten or printed (agreed 2026-12-16), under the same switch and kept the same
@@ -349,7 +353,9 @@ phone. A row read unclearly, whose part is not sure, read twice or on no part
 is not saved until the person types what the paper says or says it is right;
 left so, it stays to count again. Rows that say different counts of one part are none of them saved
 until all but one are left out ("Lewati baris ini"), also when the person settled both. A row left out so is neither to look at nor "belum disimpan". A
-row being typed in keeps its place and its boxes until the person goes on to another or presses "Selesai". One save sends the rest as counts on that sheet.
+row being typed in keeps its place and its boxes until the person goes on to another or presses "Selesai". One save sends the rest as counts on that sheet, with the pages they were
+read from (`inventory.opname_sheet_photographed`, 2026-12-27): whoever checks the opname opens
+them as "Foto lembar hitung".
 
 `POST /v1/ai/read/receipt` reads a photo of a shop's receipt (struk) for a store cost,
 under the same switch and kept the same way. The device sends the business's cost

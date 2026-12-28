@@ -21,6 +21,7 @@ import permissionModulePrefix from './rules/permission-module-prefix.js';
 import reactOnlyInTsx from './rules/react-only-in-tsx.js';
 import refusalsInRules from './rules/refusals-in-rules.js';
 import runtimeEmissionAllowlist from './rules/runtime-emission-allowlist.js';
+import scrollInEffect from './rules/scroll-in-effect.js';
 import testStoreDay from './rules/test-store-day.js';
 const plugin = {
   meta: {
@@ -51,6 +52,7 @@ const plugin = {
     'refusals-in-rules': refusalsInRules,
     'no-clock-in-handlers': noClockInHandlers,
     'runtime-emission-allowlist': runtimeEmissionAllowlist,
+    'scroll-in-effect': scrollInEffect,
     'test-store-day': testStoreDay,
   },
 };

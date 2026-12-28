@@ -13,7 +13,7 @@
  * Something the supplier sent that was never ordered is added too, from its nota line or by hand,
  * and says so wherever it stands.
  */
-import { amountDigits, formatMoney, joinFactsWhole, t } from '@bolusi/i18n';
+import { amountDigits, formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import {
   Button,
   Chip,
@@ -21,7 +21,6 @@ import {
   InlineAction,
   Columns,
   Icon,
-  PhotoViewer,
   SegmentedControl,
   Text,
   TextButton,
@@ -55,6 +54,7 @@ import { PartForm } from '../../inventory/screens/PartForm.js';
 import { PickPartStep } from '../../inventory/screens/PickPartStep.js';
 import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
 import { useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.js';
+import { NotaViewer } from './nota-viewer.js';
 import { PaperStrip, usePageAspect } from '../../screen-kit/screens/paper-strip.js';
 import { PickStep } from '../../screen-kit/screens/pick.js';
 import { OddCostNote } from '../../inventory/screens/OddCostNote.js';
@@ -204,7 +204,12 @@ export function ReceiveStep({
         viewing === null || nota === null ? (
           (saving.sheet ?? removal.sheet)
         ) : (
-          <NotaViewer nota={nota} index={viewing} onClose={() => setViewing(null)} />
+          <NotaViewer
+            pages={nota.pages}
+            index={viewing}
+            onClose={() => setViewing(null)}
+            testID="purchasing.receive.nota.viewer"
+          />
         )
       }
       testID={testID}
@@ -671,16 +676,14 @@ const BAND = 0.034;
 
 /**
  * The page beside the lines, fitted into most of the screen's height, with the line picked
- * banded; or the whole page full screen.
+ * banded.
  */
 function PagePhoto({
   page,
   top = null,
-  full = false,
 }: {
   readonly page: NotaPage;
   readonly top?: number | null;
-  readonly full?: boolean;
 }) {
   const runtime = usePurchasingRuntime();
   const viewport = useViewport();
@@ -691,13 +694,13 @@ function PagePhoto({
   const columnWidth = (Math.min(viewport.width, size.wideMax) - space.lg * 2 - space.xl) / 2;
   const frameHeight = Math.round(viewport.height * 0.62);
   useEffect(() => {
-    if (top === null || full) return;
+    if (top === null) return;
     scroller.current?.scrollTo({
       y: Math.max(0, (top * columnWidth) / aspect - frameHeight / 2),
       animated: true,
     });
-  }, [top, aspect, columnWidth, frameHeight, full]);
-  const frame = full ? styles.full : [styles.pageImage, { height: frameHeight }];
+  }, [top, aspect, columnWidth, frameHeight]);
+  const frame = [styles.pageImage, { height: frameHeight }];
   if (state.kind !== 'ready') {
     return (
       <View style={[frame, styles.pageEmpty]}>
@@ -715,9 +718,6 @@ function PagePhoto({
       </View>
     );
   }
-  if (full) {
-    return <Image source={{ uri: state.uri }} contentFit="contain" style={styles.full} />;
-  }
   // The page at the column's whole width, scrolled so the line picked sits in the middle; the
   // page in a box of its own shape, so the band's place down it is the line's.
   return (
@@ -733,41 +733,6 @@ function PagePhoto({
         )}
       </View>
     </ScrollView>
-  );
-}
-
-function NotaViewer({
-  nota,
-  index,
-  onClose,
-}: {
-  readonly nota: NotaScan;
-  readonly index: number;
-  readonly onClose: () => void;
-}) {
-  return (
-    <PhotoViewer
-      photos={nota.pages.map((page) => ({
-        key: page.mediaId,
-        label: tp('purchasing.receive.nota.pageOf', {
-          number: page.number,
-          pages: nota.pages.length,
-        }),
-      }))}
-      initialIndex={index}
-      renderImage={(at) => {
-        const page = nota.pages[at];
-        return page === undefined ? null : <PagePhoto page={page} full />;
-      }}
-      onClose={onClose}
-      labels={{
-        close: t('core.action.close'),
-        share: '',
-        position: (at, total) => tp('purchasing.receive.nota.pageOf', { number: at, pages: total }),
-        shareFailed: '',
-      }}
-      testID="purchasing.receive.nota.viewer"
-    />
   );
 }
 

@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
+import { zMediaRef } from '@bolusi/schemas';
 
 import { zOptionalText } from '../../shared/optional-text.js';
 import {
@@ -24,6 +25,9 @@ import {
   type OpnameSheetLine,
 } from './queries.js';
 import { sheetCovers } from './state.js';
+
+/** The most photos of a filled sheet one save keeps. */
+export const MAX_SHEET_PHOTOS = 100;
 
 /** The most counts one save sends: a long sheet saves in runs of these. */
 export const MAX_COUNTS_PER_SAVE = 200;
@@ -123,8 +127,14 @@ export const countOpnameInput = z
       )
       .min(1)
       .max(MAX_COUNTS_PER_SAVE),
+    /** The photos of the filled sheet these were read from, kept with the opname. */
+    photos: z.array(zMediaRef).max(MAX_SHEET_PHOTOS).default([]),
   })
-  .strict();
+  .strict()
+  .refine((input) => input.sheetId !== null || input.photos.length === 0, {
+    message: 'a photo is of a sheet',
+    path: ['photos'],
+  });
 
 /** Record what was counted. A part counted again replaces its earlier count. */
 export async function countOpnameHandler(
@@ -169,6 +179,19 @@ export async function countOpnameHandler(
       },
     });
   });
+  const { sheetId } = input;
+  if (sheetId !== null) {
+    for (const photo of input.photos) {
+      ops.push(
+        ctx.op({
+          type: INVENTORY_OP.opnameSheetPhotographed,
+          entityType: INVENTORY_OPNAME_SHEET_ENTITY,
+          entityId: sheetId,
+          payload: { opnameId: input.opnameId, photo },
+        }),
+      );
+    }
+  }
   return { ops, result: { countIds } };
 }
 

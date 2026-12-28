@@ -15,6 +15,7 @@ import {
   PurchasingRuntimeProvider,
   ReceiveDialog,
   registerPurchasingCatalog,
+  OrderDialog,
   SLOW_READING_MS,
   type PurchasingRuntime,
 } from '@bolusi/modules/purchasing/desktop';
@@ -106,6 +107,8 @@ function open(
   lastCosts: readonly { readonly itemId: string; readonly unitCost: number }[] = [],
   /** The parts list. */
   listed: readonly { readonly id: string; readonly name: string }[] = [],
+  /** What is opened, in place of Terima barang. */
+  dialog: React.JSX.Element | null = null,
 ) {
   const run = vi.fn((name: string, input: unknown) => {
     void input;
@@ -125,6 +128,7 @@ function open(
       Promise.resolve({
         mediaRef: { mediaId: `m${String(taken++)}`, sha256: 'x', mimeType: 'image/jpeg' },
       }),
+    loadPhoto: () => Promise.resolve({ kind: 'ready', uri: 'data:image/png;base64,' }),
     readNota: async (mediaId: string) => {
       const reading = await readings[Number(mediaId.slice(1))]!;
       return typeof reading === 'string' ? { kind: reading } : { kind: 'read', result: reading };
@@ -146,9 +150,7 @@ function open(
     <TooltipProvider>
       <InventoryRuntimeProvider runtime={inventory}>
         <PurchasingRuntimeProvider runtime={runtime}>
-          <LeftAsProvider personId="u">
-            <Reopened order={order} />
-          </LeftAsProvider>
+          <LeftAsProvider personId="u">{dialog ?? <Reopened order={order} />}</LeftAsProvider>
         </PurchasingRuntimeProvider>
       </InventoryRuntimeProvider>
     </TooltipProvider>,
@@ -539,4 +541,54 @@ it('adds goods never ordered by hand, and takes them out again', async () => {
     expect.objectContaining({ itemId: 'bat', qty: 3 }),
     expect.objectContaining({ itemId: 'glass', qty: 6 }),
   ]);
+});
+
+it('keeps a nota photographed without a connection with the order typed by hand', async () => {
+  const onDone = vi.fn();
+  open(['notYet'], undefined, [], [], <OrderDialog onClose={() => undefined} onDone={onDone} />);
+  fireEvent.click(byTestId('purchasing.desk.form.fromNota'));
+  // The camera opens at once and hands back a page the server cannot be asked about.
+  await screen.findByTestId('purchasing.desk.notaOrder.page.1');
+  expect(screen.queryByRole('button', { name: 'Pilih barang sendiri' })).toBeNull();
+  // Asked a few times first: a photo is usually on its way.
+  const go = await screen.findByRole(
+    'button',
+    { name: 'Pilih barang sendiri' },
+    { timeout: 20_000 },
+  );
+  expect(byTestId('purchasing.desk.notaOrder.skipped').textContent?.replace(/\s/g, ' ')).toBe(
+    'Foto nota tetap disimpan di pesanan ini.',
+  );
+  fireEvent.click(go);
+  expect((await screen.findByTestId('purchasing.desk.form.notaKept')).textContent).toContain(
+    '1 halaman',
+  );
+  // Opened again it is the same page, and no other is asked for.
+  fireEvent.click(byTestId('purchasing.desk.form.fromNota'));
+  expect(await screen.findByTestId('purchasing.desk.notaOrder.page.1')).toBeTruthy();
+  expect(screen.queryByTestId('purchasing.desk.notaOrder.page.2')).toBeNull();
+}, 30_000);
+
+it('names the page a line is on among all of them, and takes nothing from a nota half read', async () => {
+  const marked = nota(['lcd samsung a14', 2, 200_000]);
+  const smudged = {
+    ...marked,
+    reading: {
+      ...marked.reading,
+      lines: marked.reading.lines.map((line) => ({ ...line, sure: false, top: 0.4 })),
+    },
+  } as ReadNotaRes;
+  const slow = new Promise<ReadNotaRes>(() => undefined);
+  open(
+    [slow, smudged],
+    undefined,
+    [],
+    [{ id: 'lcd', name: 'LCD Samsung A14' }],
+    <OrderDialog onClose={() => undefined} onDone={() => undefined} />,
+  );
+  fireEvent.click(byTestId('purchasing.desk.form.fromNota'));
+  fireEvent.click(await screen.findByTestId('purchasing.desk.notaOrder.add'));
+  const strip = await screen.findByTestId(/^purchasing\.desk\.notaOrder\.line\..*\.strip$/);
+  expect(strip.getAttribute('aria-label')).toContain('2');
+  expect((byTestId('purchasing.desk.notaOrder.apply') as HTMLButtonElement).disabled).toBe(true);
 });

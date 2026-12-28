@@ -966,6 +966,8 @@ fixing one part on the spot (lowering still needs a reason).
   counted again on a device before the counting ends or the opname is approved
   (2026-12-10): the sheet cannot tell a piece taken before it was counted from
   one taken after.
+  A sheet filled in from a photo keeps the photo with the opname, for whoever
+  checks it (2026-12-27).
 - **Rusak:** a part's damaged pieces, kept apart, are counted in their own box
   (phone, PC and paper) against what Rusak held, and set on approval apart from
   its stock. An empty Rusak box leaves them uncounted. A recount is of the part:

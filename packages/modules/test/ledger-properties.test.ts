@@ -470,6 +470,24 @@ describe('average cost', () => {
     expect(Object.is(fold.worth.get('b'), 0)).toBe(true);
   });
 
+  test('never leaves the prices paid when pieces left at an average rounded up', () => {
+    // The property below found it: 8 pieces for Rp 12 average Rp 2, so 7 of them leave with Rp 14.
+    const base = { place: 'stock' as const, fromPlace: null, counted: null, useId: null };
+    const bought = { ...base, kind: 'received' as const, useKind: 'purchase_receipt' };
+    const fold = foldCost(
+      [
+        { ...bought, id: 'a', at: 1, qty: 2, unitCost: 0 },
+        { ...bought, id: 'b', at: 2, qty: 6, unitCost: 2 },
+        { ...base, id: 'c', at: 3, kind: 'taken', qty: -7, unitCost: null, useKind: null },
+        { ...bought, id: 'd', at: 4, qty: 1, unitCost: 0 },
+      ],
+      OWN_ITEM,
+    );
+    expect(fold.average).toBe(0);
+    // The worth itself stays exact: Rp 12 came in and Rp 14 left.
+    expect(fold.value).toBe(-2);
+  });
+
   test('stays a whole rupiah between the cheapest and dearest price paid', () => {
     fc.assert(
       fc.property(movements, (list) => {

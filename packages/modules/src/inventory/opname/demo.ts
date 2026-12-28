@@ -2,7 +2,7 @@
 // partly counted (one part from a paper sheet that moved before it was typed in) and one approved in
 // the past, kept in memory. Expected stock, differences and adjustments come from the same `stockAt`,
 // `adjustmentOf` and `lossValue` the real queries and rules use, so the screens read what they would.
-import type { ReadCountSheetRes } from '@bolusi/schemas';
+import type { MediaRef, ReadCountSheetRes } from '@bolusi/schemas';
 import { OPNAME_USE_KIND, type MovementKind, type OpnameStage } from '../constants.js';
 import { foldCost, type ConsignmentTerm } from '../cost.js';
 import type { MovementRow } from '../queries.js';
@@ -56,6 +56,7 @@ interface DemoOpname {
   readonly counts: OpnameCount[];
   readonly recounts: Map<string, OpnameRecount>;
   readonly sheets: { id: string; printedAt: number; printedBy: string }[];
+  readonly photos: { readonly photo: MediaRef; readonly by: string }[];
 }
 
 export interface DemoOpnamesOptions {
@@ -253,6 +254,17 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       lossValue: costs ? lossValue(adjustments, averages) : null,
       unpricedLoss: costs ? unpricedLoss(adjustments, averages) : null,
       gainValue: costs ? gain : null,
+      sheetPhotos: opname.photos.map(({ photo, by }) => ({
+        mediaId: photo.mediaId,
+        ref: {
+          kind: 'signed' as const,
+          mediaId: photo.mediaId,
+          sha256: photo.sha256,
+          mime: photo.mime,
+        },
+        takenAt: photo.capturedAt,
+        takenByName: nameOf(by),
+      })),
     };
   };
 
@@ -380,6 +392,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
         counts: [],
         recounts: new Map(),
         sheets: [],
+        photos: [],
       });
       return { opnameId: id, opnameNumber: `SO-PC1-${String(numbers).padStart(4, '0')}` };
     },
@@ -430,6 +443,11 @@ export function demoOpnames(options: DemoOpnamesOptions) {
           userId: who.userId,
           at,
         });
+      }
+      for (const photo of (input['photos'] as MediaRef[] | undefined) ?? []) {
+        if (!opname.photos.some((one) => one.photo.mediaId === photo.mediaId)) {
+          opname.photos.push({ photo, by: who.userId });
+        }
       }
       return { countIds: ids };
     },
@@ -544,6 +562,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       counts: [],
       recounts: new Map(),
       sheets: [],
+      photos: [],
     };
     const open: DemoOpname = {
       head: {
@@ -566,6 +585,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       counts: [],
       recounts: new Map(),
       sheets: [{ id: 'sheet-1', printedAt: now - 2 * 3_600_000, printedBy: colleague.userId }],
+      photos: [],
     };
     opnames.push(past, open);
     // Last month's: every part counted, as the shelf was then.

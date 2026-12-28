@@ -3,6 +3,8 @@
 // never rewrite each other's rows. Appliers stay total: the rules refuse what must not be recorded.
 import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } from '@bolusi/core';
 
+import type { MediaRef } from '@bolusi/schemas';
+
 import { insertMovement } from '../applier.js';
 import {
   INVENTORY_OPNAME_COUNT_ENTITY,
@@ -92,6 +94,25 @@ export const inventoryOpnameCountsTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const inventoryOpnameSheetPhotosTable: ProjectionTableManifest = {
+  columns: {
+    media_id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    opname_id: 'text',
+    sheet_id: 'text',
+    media_sha256: 'text',
+    media_mime: 'text',
+    captured_at: 'integer',
+    added_by: 'text',
+    added_at: 'integer',
+  },
+  primaryKey: ['media_id'],
+  entityType: INVENTORY_OPNAME_SHEET_ENTITY,
+  entityIdColumn: 'sheet_id',
+  projectionVersion: 1,
+};
+
 function payloadOf<T>(op: ProjectionOperation): T {
   return op.payload as unknown as T;
 }
@@ -170,6 +191,27 @@ export const opnameCountedApplier: Applier = async (db, op) => {
       userId: op.userId,
       at: op.timestamp,
     })
+    .execute();
+};
+
+/** A sheet's photo is only ever added; the same photo twice keeps its first row. */
+export const opnameSheetPhotographedApplier: Applier = async (db, op) => {
+  const { opnameId, photo } = payloadOf<{ opnameId: string; photo: MediaRef }>(op);
+  await db
+    .insertInto('inventoryOpnameSheetPhotos')
+    .values({
+      mediaId: photo.mediaId,
+      tenantId: op.tenantId,
+      storeId: op.storeId ?? '',
+      opnameId,
+      sheetId: op.entityId,
+      mediaSha256: photo.sha256,
+      mediaMime: photo.mime,
+      capturedAt: photo.capturedAt,
+      addedBy: op.userId,
+      addedAt: op.timestamp,
+    })
+    .onConflict((oc) => oc.column('mediaId').doNothing())
     .execute();
 };
 
