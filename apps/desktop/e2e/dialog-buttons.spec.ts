@@ -86,7 +86,7 @@ test('at handover, while the payment, the checks, then the photo and signature a
   const dialog = page.getByTestId('repair.desk.handover');
   await check(dialog, 'handover-start');
   await dialog.getByText('Tunai', { exact: true }).click();
-  await expect(dialog).toContainText(/Centang semua pemeriksaan atau tulis\salasannya\./);
+  await expect(dialog).toContainText(/Centang semua atau tulis\salasan\./);
   await check(dialog, 'handover-checks');
   const checks = page.getByTestId('repair.desk.handover.checks').getByRole('button');
   for (const line of await checks.all()) await line.click();

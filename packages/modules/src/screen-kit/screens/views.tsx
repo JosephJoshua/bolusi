@@ -467,6 +467,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: space.xs,
     minHeight: touch.min,
+    paddingBottom: space.xs,
   },
   hintLinkText: {
     ...type.bodySm,

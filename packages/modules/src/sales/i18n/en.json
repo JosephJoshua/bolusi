@@ -832,6 +832,7 @@
   "paid": {
     "openCount": "Paid ({count})",
     "title": "Paid, not saved",
+    "pick": "Choose a sale to save it.",
     "when": "Paid {time}",
     "by": "by {name}",
     "noGoods": "Its items were not kept. Add the items bought again.",

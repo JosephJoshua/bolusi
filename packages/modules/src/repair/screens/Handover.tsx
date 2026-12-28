@@ -193,6 +193,16 @@ export function Handover({
 
   const submit = handover.submit;
   const missing = ready ? null : handoverHintPart(handover.hint);
+  const checking = checks.lines.length > 0 && stale === null;
+  const noteField = (
+    <TextInput
+      label={tn(checks.noteNeeded ? 'repair.handover.noteNeeded' : 'repair.handover.note')}
+      value={note}
+      onChangeText={setNote}
+      multiline
+      testID={`${testID}.note`}
+    />
+  );
 
   if (payment.qris.open !== null && qris.port !== undefined) {
     return (
@@ -343,7 +353,7 @@ export function Handover({
                 </Section>
               </AskedPart>
             ) : null}
-            {checks.lines.length === 0 || stale !== null ? null : (
+            {!checking ? null : (
               <AskedPart asked={missing === 'checks'} section>
                 <Section title={tn('repair.handover.checks')} testID={`${testID}.checks`}>
                   {/* A grid, not a sideways row: every line must be in sight to be gone through. */}
@@ -363,6 +373,8 @@ export function Handover({
                       testID={`${testID}.check`}
                     />
                   </View>
+                  {/* Why a line stays open is written where it stays open. */}
+                  {checks.noteNeeded ? <View style={styles.why}>{noteField}</View> : null}
                 </Section>
               </AskedPart>
             )}
@@ -537,17 +549,7 @@ export function Handover({
                 </View>
               )}
             </View>
-            <View>
-              <TextInput
-                label={tn(
-                  checks.noteNeeded ? 'repair.handover.noteNeeded' : 'repair.handover.note',
-                )}
-                value={note}
-                onChangeText={setNote}
-                multiline
-                testID={`${testID}.note`}
-              />
-            </View>
+            {checking && checks.noteNeeded ? null : <View style={styles.note}>{noteField}</View>}
           </>
         }
       />
@@ -572,4 +574,6 @@ const styles = StyleSheet.create({
   proof: { marginTop: space.xl },
   otherTaker: { alignItems: 'flex-start', marginLeft: -space.sm, marginVertical: space.xs },
   photoWarning: { marginTop: space.md },
+  why: { marginTop: space.md },
+  note: { marginTop: space.md },
 });

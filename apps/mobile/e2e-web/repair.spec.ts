@@ -445,7 +445,7 @@ test('the counter goes through the checks with the customer; anything not ticked
   ]);
   await expect(page.getByTestId('repair.handover.primary')).toBeDisabled();
   // The checks are up the page by now: the line over the grey button leads back to them.
-  await page.getByTestId('repair.handover.note').scrollIntoViewIfNeeded();
+  await page.getByTestId('repair.handover.signature.press').scrollIntoViewIfNeeded();
   await expect(lines.first()).not.toBeInViewport();
   await tap(page, 'repair.handover.showMissing');
   await expect(lines.first()).toBeInViewport({ ratio: 1 });

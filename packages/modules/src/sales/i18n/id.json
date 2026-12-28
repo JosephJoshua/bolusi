@@ -832,6 +832,7 @@
   "paid": {
     "openCount": "Sudah dibayar ({count})",
     "title": "Sudah dibayar, belum disimpan",
+    "pick": "Pilih penjualan untuk menyimpannya.",
     "when": "Dibayar {time}",
     "by": "oleh {name}",
     "noGoods": "Barang tidak tercatat. Masukkan lagi barang yang dibeli.",

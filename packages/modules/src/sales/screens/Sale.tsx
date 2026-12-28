@@ -756,6 +756,23 @@ function CartStepper({
 }
 
 /** What is in the cart, over the list: an item no longer searched for is still lowered here. */
+/** What the cart's amount is for: its goods, or what an exchange still owes one way or the other. */
+function cartSaid({ exchange, pieces }: Sale): string {
+  return exchange === null || exchange.blocked
+    ? tsales('sales.sell.cartSummary', { pieces: formatNumber(pieces) })
+    : tsales(exchange.left > 0 ? 'sales.exchange.doneBack' : 'sales.exchange.dueNow');
+}
+
+/** The cart's amount; beside goods brought back, what the customer still pays, never the full price. */
+function cartDue({ exchange, total, rounding }: Sale): string {
+  if (exchange === null) return total === null ? '…' : formatMoney(total + rounding);
+  if (exchange.blocked) {
+    return tsales('sales.exchange.lessBy', { amount: formatMoney(exchange.rest) });
+  }
+  if (exchange.left > 0) return formatMoney(exchange.left);
+  return exchange.due === null ? '…' : formatMoney(exchange.due);
+}
+
 function CartSheet({
   sale,
   onClose,
@@ -773,7 +790,15 @@ function CartSheet({
       closeLabel={t('core.action.close')}
       onClose={onClose}
       footer={
-        <Button label={tsales('sales.sell.toPay')} onPress={onPay} testID={`${testID}.pay`} />
+        <View style={styles.sheetPay}>
+          <View style={styles.cartLineBelow}>
+            <Text style={styles.totalLabel}>{cartSaid(sale)}</Text>
+            <Text style={styles.totalAmount} testID={`${testID}.total`}>
+              {cartDue(sale)}
+            </Text>
+          </View>
+          <Button label={tsales('sales.sell.toPay')} onPress={onPay} testID={`${testID}.pay`} />
+        </View>
       }
       testID={testID}
     >
@@ -799,6 +824,7 @@ function CartSheet({
           </View>
         ))}
       </Rows>
+      <DiscountRows sale={sale} testID={testID} />
     </Sheet>
   );
 }
@@ -817,14 +843,9 @@ function CartBar({
 }): React.JSX.Element {
   const empty = sale.lines.length === 0;
   const { exchange } = sale;
-  // Beside goods brought back, what the customer still pays, never the full price.
-  const amount =
-    exchange === null ? (sale.total === null ? null : sale.total + sale.rounding) : exchange.due;
   const said = empty
     ? tsales(exchange === null ? 'sales.sell.cartEmpty' : 'sales.exchange.pick')
-    : exchange === null || exchange.blocked
-      ? tsales('sales.sell.cartSummary', { pieces: formatNumber(sale.pieces) })
-      : tsales(exchange.left > 0 ? 'sales.exchange.doneBack' : 'sales.exchange.dueNow');
+    : cartSaid(sale);
   return (
     <View style={styles.cartBar} testID={testID}>
       <Pressable
@@ -846,11 +867,7 @@ function CartBar({
         </View>
         {empty ? null : (
           <Text style={styles.cartTotal} testID={`${testID}.total`}>
-            {exchange?.blocked === true
-              ? tsales('sales.exchange.lessBy', { amount: formatMoney(exchange.rest) })
-              : amount === null
-                ? '…'
-                : formatMoney(exchange === null || exchange.left === 0 ? amount : exchange.left)}
+            {cartDue(sale)}
           </Text>
         )}
       </Pressable>
@@ -1147,7 +1164,12 @@ function HeldStep({
         held
       ) : (
         <>
-          <Section title={tsales('sales.paid.title')} first testID={`${testID}.paid`}>
+          <Section
+            title={tsales('sales.paid.title')}
+            note={tsales('sales.paid.pick')}
+            first
+            testID={`${testID}.paid`}
+          >
             {paid}
           </Section>
           {held === null ? null : <Section title={tsales('sales.held.title')}>{held}</Section>}
@@ -2001,6 +2023,7 @@ const styles = StyleSheet.create({
   cartPieces: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
   cartPiecesOpen: { color: color.primary, fontWeight: '600' },
   cartTotal: { ...type.heading, color: color.text, ...numeric },
+  sheetPay: { gap: space.md },
   cartLine: { gap: space.xs, paddingVertical: space.md },
   cartLineBelow: {
     flexDirection: 'row',

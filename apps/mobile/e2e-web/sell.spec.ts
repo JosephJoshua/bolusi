@@ -178,6 +178,10 @@ test('what went in the cart comes out where it was added, without opening the pa
   await tap(page, 'sales.sell.cart.open');
   await sheetUp(page, 'sales.sell.cartSheet');
   const item = row.replace('sales.sell.row.', '');
+  // The two make up a paket: its saving stands over the total, so the lines add up to it.
+  const sheet = page.getByTestId('sales.sell.cartSheet.sheet');
+  await expect(sheet).toContainText(/−Rp\s10\.000/);
+  await expect(page.getByTestId('sales.sell.cartSheet.total')).toHaveText(/^Rp\s1\.130\.000$/);
   await shoot(page, 'cart-sheet');
   await tap(page, `sales.sell.cartSheet.line.${item}.qty.takeOne`);
   await expect(page.getByTestId(`sales.sell.cartSheet.line.${item}`)).toHaveCount(0);
@@ -1212,6 +1216,7 @@ test('a cart another phone lost after its QR was paid is saved here as its sale'
   await expect(paid).toContainText('Tempered glass');
   await expect(paid).toContainText(/J-\u2060?DEMO-\u2060?Q1/);
   await expect(paid).toContainText('oleh Rina');
+  await expect(page.getByText('Pilih penjualan untuk menyimpannya.')).toBeVisible();
   await shoot(page, 'paid-list');
   await paid.click();
 
