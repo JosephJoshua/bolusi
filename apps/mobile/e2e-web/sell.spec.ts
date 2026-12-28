@@ -1126,6 +1126,12 @@ test('the counter swaps a faulty tempered glass under warranty, and finds a past
   await expect(page.getByTestId('sales.history.sale.claim').first()).toContainText(
     'Garansi sampai',
   );
+  // The line leads to the reason still to write.
+  await tap(page, 'sales.history.sale.claim.showMissing');
+  await expect(page.getByTestId('sales.history.sale.claim.reason').first()).toBeInViewport({
+    ratio: 1,
+  });
+  await shoot(page, 'claim-reason-asked');
   await fill(page, 'sales.history.sale.claim.reason', 'Retak sendiri');
   await tap(page, 'sales.history.sale.claim.cause.supplier');
   await shoot(page, 'claim');

@@ -13,6 +13,7 @@ import { RefundStep } from '../../money/screens/KasSteps.js';
 import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines.js';
 import type { MoneyDone } from '../../money/receive-debt.js';
 import type { ReceiptPrinter } from '../../screen-kit/index.js';
+import { AskedPart } from '../../screen-kit/screens/asked-part.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { useCustomerMoneyRuntime } from '../customer-owed.js';
 import {
@@ -115,14 +116,16 @@ function TakeStep({
         </Text>
       )}
       <View style={styles.gap}>
-        <PaymentLines
-          lines={form.lines}
-          entry={form.entry}
-          accounts={form.accounts}
-          onChange={form.setLines}
-          newKey={form.newKey}
-          testID={`${testID}.pay`}
-        />
+        <AskedPart asked={form.hint !== null}>
+          <PaymentLines
+            lines={form.lines}
+            entry={form.entry}
+            accounts={form.accounts}
+            onChange={form.setLines}
+            newKey={form.newKey}
+            testID={`${testID}.pay`}
+          />
+        </AskedPart>
         {form.methodNote === null ? null : (
           <Text style={styles.note} testID={`${testID}.methodNote`}>
             {form.methodNote}

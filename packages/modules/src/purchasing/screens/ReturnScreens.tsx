@@ -20,6 +20,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard } from '../../screen-kit/index.js';
+import { AskedPart } from '../../screen-kit/screens/asked-part.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { PickField } from '../../screen-kit/screens/pick.js';
 import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
@@ -133,119 +134,125 @@ export function ReturnForm({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Section title={tp('purchasing.return.form.supplier')} first testID={`${testID}.supplier`}>
-        <QueryView
-          query={suppliers}
-          onBack={onCancel}
-          onRetry={() => setReloadNonce((n) => n + 1)}
-          testID={`${testID}.suppliers`}
-        >
-          {(rows) =>
-            rows.length === 0 ? (
-              <Text style={styles.muted}>{tp('purchasing.form.noSuppliers')}</Text>
-            ) : (
-              <PickField
-                options={supplierOptions(rows)}
-                value={draft.supplierId}
-                onChange={(supplierId) => onChange({ ...draft, supplierId })}
-                onOpen={onPickSupplier}
-                placeholder={tp('purchasing.supplier.pick')}
-                testID={`${testID}.supplier`}
-              />
-            )
-          }
-        </QueryView>
-      </Section>
+      <AskedPart asked={problem === 'supplier'}>
+        <Section title={tp('purchasing.return.form.supplier')} first testID={`${testID}.supplier`}>
+          <QueryView
+            query={suppliers}
+            onBack={onCancel}
+            onRetry={() => setReloadNonce((n) => n + 1)}
+            testID={`${testID}.suppliers`}
+          >
+            {(rows) =>
+              rows.length === 0 ? (
+                <Text style={styles.muted}>{tp('purchasing.form.noSuppliers')}</Text>
+              ) : (
+                <PickField
+                  options={supplierOptions(rows)}
+                  value={draft.supplierId}
+                  onChange={(supplierId) => onChange({ ...draft, supplierId })}
+                  onOpen={onPickSupplier}
+                  placeholder={tp('purchasing.supplier.pick')}
+                  testID={`${testID}.supplier`}
+                />
+              )
+            }
+          </QueryView>
+        </Section>
+      </AskedPart>
 
-      <Section
-        title={tp('purchasing.return.form.parts')}
-        action={
-          <TextButton
-            label={tp('purchasing.return.form.addPart')}
-            onPress={onPickPart}
-            testID={`${testID}.addPart`}
-          />
-        }
-        testID={`${testID}.lines`}
-      >
-        {draft.lines.length === 0 ? (
-          <Text style={styles.muted}>{tp('purchasing.return.form.noParts')}</Text>
-        ) : (
-          <Rows>
-            {draft.lines.map((line) => {
-              const places = placesOf(line);
-              const held = heldIn(line, line.place);
-              return (
-                <View
-                  key={line.itemId}
-                  style={styles.line}
-                  testID={`${testID}.line.${line.itemId}`}
-                >
-                  <View style={styles.lineTop}>
-                    <Text style={styles.lineName}>{line.name}</Text>
-                    <TextButton
-                      label={tp('purchasing.form.remove')}
-                      accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
-                      tone="danger"
-                      onPress={() => onChange(removeReturnLine(draft, line.itemId))}
-                      edge="end"
-                      testID={`${testID}.line.${line.itemId}.remove`}
-                    />
-                  </View>
-                  {places.length > 1 ? (
-                    <View style={styles.from}>
-                      <Text style={styles.label}>{tp('purchasing.return.form.from')}</Text>
-                      <SegmentedControl
-                        options={places.map((place) => ({
-                          value: place,
-                          label: tp('purchasing.return.form.held', {
-                            qty: heldIn(line, place),
-                            place: tp(PLACE_LABEL[place]),
-                          }),
-                        }))}
-                        value={line.place}
-                        onChange={(place) => onChange(setReturnPlace(draft, line.itemId, place))}
-                        size="compact"
-                        testID={`${testID}.line.${line.itemId}.place`}
+      <AskedPart asked={problem === 'parts' || problem === 'notHere'} section>
+        <Section
+          title={tp('purchasing.return.form.parts')}
+          action={
+            <TextButton
+              label={tp('purchasing.return.form.addPart')}
+              onPress={onPickPart}
+              testID={`${testID}.addPart`}
+            />
+          }
+          testID={`${testID}.lines`}
+        >
+          {draft.lines.length === 0 ? (
+            <Text style={styles.muted}>{tp('purchasing.return.form.noParts')}</Text>
+          ) : (
+            <Rows>
+              {draft.lines.map((line) => {
+                const places = placesOf(line);
+                const held = heldIn(line, line.place);
+                return (
+                  <View
+                    key={line.itemId}
+                    style={styles.line}
+                    testID={`${testID}.line.${line.itemId}`}
+                  >
+                    <View style={styles.lineTop}>
+                      <Text style={styles.lineName}>{line.name}</Text>
+                      <TextButton
+                        label={tp('purchasing.form.remove')}
+                        accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
+                        tone="danger"
+                        onPress={() => onChange(removeReturnLine(draft, line.itemId))}
+                        edge="end"
+                        testID={`${testID}.line.${line.itemId}.remove`}
                       />
                     </View>
-                  ) : null}
-                  <QuantityStepper
-                    label={tp('purchasing.return.form.qty')}
-                    value={line.qty}
-                    onChange={(qty) => onChange(setReturnQty(draft, line.itemId, qty))}
-                    min={1}
-                    max={Math.max(1, returnLineMax(line))}
-                    decreaseLabel={tp('purchasing.form.decrease')}
-                    increaseLabel={tp('purchasing.form.increase')}
-                    caption={
-                      held === 0
-                        ? tp('purchasing.return.form.noneHere')
-                        : places.length > 1
-                          ? undefined
-                          : tp('purchasing.return.form.held', {
-                              qty: held,
-                              place: tp(PLACE_LABEL[line.place]),
-                            })
-                    }
-                    testID={`${testID}.line.${line.itemId}.qty`}
-                  />
-                </View>
-              );
-            })}
-          </Rows>
-        )}
-      </Section>
+                    {places.length > 1 ? (
+                      <View style={styles.from}>
+                        <Text style={styles.label}>{tp('purchasing.return.form.from')}</Text>
+                        <SegmentedControl
+                          options={places.map((place) => ({
+                            value: place,
+                            label: tp('purchasing.return.form.held', {
+                              qty: heldIn(line, place),
+                              place: tp(PLACE_LABEL[place]),
+                            }),
+                          }))}
+                          value={line.place}
+                          onChange={(place) => onChange(setReturnPlace(draft, line.itemId, place))}
+                          size="compact"
+                          testID={`${testID}.line.${line.itemId}.place`}
+                        />
+                      </View>
+                    ) : null}
+                    <QuantityStepper
+                      label={tp('purchasing.return.form.qty')}
+                      value={line.qty}
+                      onChange={(qty) => onChange(setReturnQty(draft, line.itemId, qty))}
+                      min={1}
+                      max={Math.max(1, returnLineMax(line))}
+                      decreaseLabel={tp('purchasing.form.decrease')}
+                      increaseLabel={tp('purchasing.form.increase')}
+                      caption={
+                        held === 0
+                          ? tp('purchasing.return.form.noneHere')
+                          : places.length > 1
+                            ? undefined
+                            : tp('purchasing.return.form.held', {
+                                qty: held,
+                                place: tp(PLACE_LABEL[line.place]),
+                              })
+                      }
+                      testID={`${testID}.line.${line.itemId}.qty`}
+                    />
+                  </View>
+                );
+              })}
+            </Rows>
+          )}
+        </Section>
+      </AskedPart>
 
       <View style={styles.field}>
-        <TextInput
-          label={tp('purchasing.return.form.reason')}
-          value={draft.reason}
-          onChangeText={(reason) => onChange({ ...draft, reason })}
-          multiline
-          maxLength={MAX_RETURN_REASON}
-          testID={`${testID}.reason`}
-        />
+        <AskedPart asked={problem === 'reason'}>
+          <TextInput
+            label={tp('purchasing.return.form.reason')}
+            value={draft.reason}
+            onChangeText={(reason) => onChange({ ...draft, reason })}
+            multiline
+            maxLength={MAX_RETURN_REASON}
+            testID={`${testID}.reason`}
+          />
+        </AskedPart>
       </View>
     </FlowScreen>
   );

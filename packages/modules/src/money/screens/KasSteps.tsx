@@ -982,25 +982,29 @@ export function RefundStep({
       ) : (
         <>
           <View style={styles.gap}>
-            <Text style={styles.fieldLabel}>{tm('money.refund.method')}</Text>
-            <SegmentedControl
-              options={form.methods.map((method) => ({
-                value: method.account,
-                label: method.label,
-              }))}
-              value={form.account}
-              onChange={form.setAccount}
-              testID={`${testID}.method`}
-            />
+            <AskedPart asked={form.problem === 'method'}>
+              <Text style={styles.fieldLabel}>{tm('money.refund.method')}</Text>
+              <SegmentedControl
+                options={form.methods.map((method) => ({
+                  value: method.account,
+                  label: method.label,
+                }))}
+                value={form.account}
+                onChange={form.setAccount}
+                testID={`${testID}.method`}
+              />
+            </AskedPart>
           </View>
           <View style={styles.gap}>
-            <AmountField
-              label={tm('money.refund.amount')}
-              digits={form.digits}
-              onChange={form.setDigits}
-              errorMessage={refundAmountError(form)}
-              testID={`${testID}.amount`}
-            />
+            <AskedPart asked={form.problem === 'amount'}>
+              <AmountField
+                label={tm('money.refund.amount')}
+                digits={form.digits}
+                onChange={form.setDigits}
+                errorMessage={refundAmountError(form)}
+                testID={`${testID}.amount`}
+              />
+            </AskedPart>
             {refundLimitText(form) === null ? null : (
               <Text style={styles.muted} testID={`${testID}.limit`}>
                 {refundLimitText(form)}
@@ -1026,13 +1030,15 @@ export function RefundStep({
             </View>
           )}
           <View style={styles.gap}>
-            <TextInput
-              label={tm('money.refund.reason')}
-              value={form.reason}
-              onChangeText={form.setReason}
-              maxLength={MAX_REASON}
-              testID={`${testID}.reason`}
-            />
+            <AskedPart asked={form.problem === 'reason'}>
+              <TextInput
+                label={tm('money.refund.reason')}
+                value={form.reason}
+                onChangeText={form.setReason}
+                maxLength={MAX_REASON}
+                testID={`${testID}.reason`}
+              />
+            </AskedPart>
           </View>
         </>
       )}

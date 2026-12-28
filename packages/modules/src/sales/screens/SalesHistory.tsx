@@ -95,7 +95,13 @@ import {
   type SaleExchange,
 } from '../sale-exchange.js';
 import { rowTime, type DaySaleRow, type SaleClaimRow, type SaleReturnRow } from '../queries.js';
-import { claimHint, claimTerm, useWarrantyClaim, type WarrantyClaim } from '../warranty-claim.js';
+import {
+  claimAsks,
+  claimHint,
+  claimTerm,
+  useWarrantyClaim,
+  type WarrantyClaim,
+} from '../warranty-claim.js';
 import { ReceiptActions } from './ReceiptActions.js';
 
 export interface SalesHistorySurfaceProps {
@@ -1219,6 +1225,7 @@ function ClaimStep({
   readonly testID: string;
 }): React.JSX.Element {
   const chosen = claim.lines.find((line) => line.itemId === claim.itemId) ?? null;
+  const asks = claim.ready ? null : claimAsks(claim);
   return (
     <FlowScreen
       chrome={chrome}
@@ -1239,18 +1246,20 @@ function ClaimStep({
     >
       <Text style={styles.facts}>{tsales('sales.claim.hint')}</Text>
       <View style={[styles.returnLines, styles.bleed]}>
-        <Rows>
-          {claim.lines.map((line) => (
-            <ListRow
-              key={line.itemId}
-              primaryText={line.name}
-              secondaryText={claimTerm(line)}
-              selected={line.itemId === claim.itemId}
-              onPress={line.open ? () => claim.pick(line.itemId) : undefined}
-              testID={`${testID}.line.${line.itemId}`}
-            />
-          ))}
-        </Rows>
+        <AskedPart asked={asks === 'item'}>
+          <Rows>
+            {claim.lines.map((line) => (
+              <ListRow
+                key={line.itemId}
+                primaryText={line.name}
+                secondaryText={claimTerm(line)}
+                selected={line.itemId === claim.itemId}
+                onPress={line.open ? () => claim.pick(line.itemId) : undefined}
+                testID={`${testID}.line.${line.itemId}`}
+              />
+            ))}
+          </Rows>
+        </AskedPart>
       </View>
       {chosen !== null && chosen.held > 1 ? (
         <View style={styles.reason}>
@@ -1269,21 +1278,25 @@ function ClaimStep({
       ) : null}
       {chosen === null ? null : (
         <View style={styles.reason}>
-          <RusakCausePicker
-            value={claim.cause}
-            onChange={claim.setCause}
-            testID={`${testID}.cause`}
-          />
+          <AskedPart asked={asks === 'cause'}>
+            <RusakCausePicker
+              value={claim.cause}
+              onChange={claim.setCause}
+              testID={`${testID}.cause`}
+            />
+          </AskedPart>
         </View>
       )}
       <View style={styles.reason}>
-        <TextInput
-          label={tsales('sales.claim.reason')}
-          value={claim.reason}
-          onChangeText={claim.setReason}
-          multiline
-          testID={`${testID}.reason`}
-        />
+        <AskedPart asked={asks === 'reason'}>
+          <TextInput
+            label={tsales('sales.claim.reason')}
+            value={claim.reason}
+            onChangeText={claim.setReason}
+            multiline
+            testID={`${testID}.reason`}
+          />
+        </AskedPart>
       </View>
     </FlowScreen>
   );

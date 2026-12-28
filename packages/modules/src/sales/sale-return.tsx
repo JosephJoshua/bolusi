@@ -567,12 +567,12 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
   };
 }
 
-/** What the return still needs before it can go: the pieces, the reason, or both. */
 /** The pieces are picked and only the reason is still to write. */
 export function returnNeedsReason(sale: Pick<SaleReturn, 'lines' | 'reason'>): boolean {
   return sale.lines.some((line) => line.qty > 0) && sale.reason.trim() === '';
 }
 
+/** What the return still needs before it can go: the pieces, the reason, or both. */
 export function returnHint(sale: Pick<SaleReturn, 'lines' | 'reason'>): string {
   const picked = sale.lines.some((line) => line.qty > 0);
   const reasoned = sale.reason.trim() !== '';
