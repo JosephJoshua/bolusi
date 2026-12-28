@@ -98,6 +98,10 @@ test('parts are counted one after another, blind', async ({ page }) => {
   await expect(save).toBeDisabled();
   await expect(page.getByTestId('inventory.opname.countPart.primaryHint')).toContainText('99999');
   await shoot(page, 'phone-04c-count-refused');
+  // One digit too many shows whole: cut, it reads as a count someone could mean.
+  await amount.fill('123456');
+  await amount.blur();
+  await shoot(page, 'phone-04d-count-too-many');
   await amount.fill('');
   await amount.blur();
   await tap(page, 'inventory.opname.countPart.none');

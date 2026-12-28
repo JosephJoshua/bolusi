@@ -18,6 +18,7 @@ import {
   color,
   size,
   space,
+  textWidth,
   touch,
   type,
   Text,
@@ -272,6 +273,7 @@ function FlowFrame({
   // same step opened on another record is another screen.
   const opened = useId();
   useToastScope(`step:${testID}:${opened}`, { over: true });
+  const viewport = useViewport();
   const unread = useHasUnread();
   const why = useWhyUnread();
   const missing = why ?? (primaryDisabled === true && !unread ? primaryHint : undefined);
@@ -343,7 +345,12 @@ function FlowFrame({
                 style={({ pressed }) => [styles.hintLink, pressed && styles.hintPressed]}
                 testID={`${testID}.showMissing`}
               >
-                <Text style={styles.hintLinkText}>
+                <Text
+                  style={[
+                    styles.hintLinkText,
+                    hintStepsDown(missing, viewport, true) ? styles.hintSmall : null,
+                  ]}
+                >
                   <Text testID={`${testID}.primaryHint`}>{missing}</Text>
                   {'\u00a0'}
                   {/* In the text, so it stays by the last word when the line wraps. */}
@@ -351,7 +358,13 @@ function FlowFrame({
                 </Text>
               </Pressable>
             ) : missing !== undefined ? (
-              <Text style={styles.hint} testID={`${testID}.primaryHint`}>
+              <Text
+                style={[
+                  styles.hint,
+                  hintStepsDown(missing, viewport, false) ? styles.hintSmall : null,
+                ]}
+                testID={`${testID}.primaryHint`}
+              >
                 {missing}
               </Text>
             ) : asks !== null && asks !== undefined ? (
@@ -461,6 +474,25 @@ function Answers({
   );
 }
 
+/** Whether the smaller size, and only that, keeps the line over the button on one line (a large font). */
+export function hintStepsDown(
+  text: string,
+  { width, textScale }: { readonly width: number; readonly textScale: number },
+  link: boolean,
+): boolean {
+  const room = width - 2 * space.lg;
+  const wide = (size: { readonly fontSize: number }) => {
+    const words = link ? `${text}\u00a0` : text;
+    const weight = link ? '600' : '400';
+    return (
+      textWidth(words, { fontSize: size.fontSize, fontWeight: weight }, textScale) +
+      (link ? ICON : 0)
+    );
+  };
+  return wide(type.bodySm) > room && wide(type.caption) <= room;
+}
+const ICON = size.iconInline;
+
 const styles = StyleSheet.create({
   hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm, textAlign: 'center' },
   hintLink: {
@@ -478,6 +510,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     flexShrink: 1,
   },
+  hintSmall: { fontSize: type.caption.fontSize, lineHeight: type.caption.lineHeight },
   hintPressed: { opacity: 0.7 },
   primary: { flexGrow: 1 },
   cover: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },

@@ -860,20 +860,7 @@ function ServisanSection({
   const newest = [...statement.servisan].reverse();
   const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
   return (
-    <Section
-      title={tpay('pay.person.servisan')}
-      // The rest of the list opens from the header, so it costs no row under the last servisan.
-      action={
-        all || newest.length <= SERVISAN_SHOWN ? undefined : (
-          <TextButton
-            label={tpay('pay.person.showAll', { count: newest.length })}
-            onPress={() => setAll(true)}
-            testID={`${testID}.all`}
-          />
-        )
-      }
-      testID={testID}
-    >
+    <Section title={tpay('pay.person.servisan')} testID={testID}>
       {statement.servisan.length === 0 ? (
         <Text style={styles.body}>{tpay('pay.person.servisanEmpty')}</Text>
       ) : (
@@ -917,6 +904,9 @@ function ServisanSection({
           ))}
         </Rows>
       )}
+      {all || newest.length <= SERVISAN_SHOWN ? null : (
+        <ShowAll count={newest.length} onPress={() => setAll(true)} testID={`${testID}.all`} />
+      )}
       {statement.adjustments.length === 0 ? null : (
         <AdjustmentRows statement={statement} testID={`${testID}.adjustments`} />
       )}
@@ -937,19 +927,7 @@ function SalesSection({
   const newest = [...statement.sales].reverse();
   const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
   return (
-    <Section
-      title={tpay('pay.person.sales')}
-      action={
-        all || newest.length <= SERVISAN_SHOWN ? undefined : (
-          <TextButton
-            label={tpay('pay.person.showAll', { count: newest.length })}
-            onPress={() => setAll(true)}
-            testID={`${testID}.all`}
-          />
-        )
-      }
-      testID={testID}
-    >
+    <Section title={tpay('pay.person.sales')} testID={testID}>
       <Rows testID={`${testID}.lines`}>
         {shown.map((row) => (
           <RecordPressRow
@@ -991,7 +969,32 @@ function SalesSection({
           </RecordPressRow>
         ))}
       </Rows>
+      {all || newest.length <= SERVISAN_SHOWN ? null : (
+        <ShowAll count={newest.length} onPress={() => setAll(true)} testID={`${testID}.all`} />
+      )}
     </Section>
+  );
+}
+
+/** Under the rows shown: the long section title leaves no room for it beside it. */
+function ShowAll({
+  count,
+  onPress,
+  testID,
+}: {
+  readonly count: number;
+  readonly onPress: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <View style={styles.showAll}>
+      <TextButton
+        label={tpay('pay.person.showAll', { count })}
+        onPress={onPress}
+        edge="end"
+        testID={testID}
+      />
+    </View>
   );
 }
 
@@ -1233,6 +1236,8 @@ export function NoPersonOpen({ testID = 'pay.noPerson' }: { readonly testID?: st
 const styles = StyleSheet.create({
   slip: { gap: space.sm, paddingBottom: space.lg },
   over: { marginBottom: space.lg },
+  // Where every section's action stands.
+  showAll: { flexDirection: 'row', justifyContent: 'flex-end' },
   setTerms: { marginTop: space.md, alignItems: 'flex-start' },
   unset: {
     flexDirection: 'row',

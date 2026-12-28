@@ -630,7 +630,7 @@
       "qty": "Jumlah",
       "note": "Catatan (opsional)",
       "send": "Kirim",
-      "pickFirst": "Pilih toko tujuan dan barang dulu.",
+      "pickFirst": "Pilih toko tujuan dulu.",
       "stockLeaves": "Stok toko ini langsung berkurang.",
       "overAsk": "Stok {name} di sini {onHand}. Benar kirim {count}? Tekan lagi untuk mengirim.",
       "overAskMany": "{count} barang melebihi stok di sini. Sudah benar? Tekan lagi untuk mengirim.",

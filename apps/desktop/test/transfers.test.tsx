@@ -148,9 +148,7 @@ describe('Kiriman on the PC', () => {
     fireEvent.keyDown(window, { key: 'F2' });
     await screen.findByTestId('inventory.desk.send');
     expect(byTestId('inventory.desk.send.submit')).toHaveProperty('disabled', true);
-    expect(byTestId('inventory.desk.send.hint').textContent).toBe(
-      'Pilih toko tujuan dan barang\u00A0dulu.',
-    );
+    expect(byTestId('inventory.desk.send.hint').textContent).toBe('Pilih toko tujuan\u00A0dulu.');
     fireEvent.click(await screen.findByRole('radio', { name: 'Toko Jayapura' }));
     const search = byTestId('inventory.desk.send.part.search');
     fireEvent.change(search, { target: { value: '6941059648208' } });

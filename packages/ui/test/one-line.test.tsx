@@ -6,6 +6,7 @@ import { AmountRow } from '../src/components/Amount.js';
 import { Fact, FactGrid } from '../src/components/Fact.js';
 import { NameLine } from '../src/components/NameLine.js';
 import { ownShares } from '../src/components/OptionGrid.js';
+import { fieldWidth } from '../src/components/QuantityStepper.js';
 import { Text } from '../src/text.js';
 import { textWidth } from '../src/text-width.js';
 import { __windowMetrics } from './doubles/react-native.js';
@@ -114,5 +115,13 @@ describe('AmountRow', () => {
     };
     expect(wide('Servisan')).toBe(false);
     expect(wide('Tempered glass 9D Samsung Galaxy A14')).toBe(true);
+  });
+});
+
+describe('fieldWidth', () => {
+  test('a count typed with too many digits is never cut to one that reads as less', () => {
+    expect(fieldWidth('12', 1)).toBe(96);
+    expect(fieldWidth('123456', 1)).toBeGreaterThan(96);
+    expect(fieldWidth('99999', 1.3)).toBeGreaterThan(fieldWidth('99999', 1));
   });
 });

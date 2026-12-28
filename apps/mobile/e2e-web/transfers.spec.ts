@@ -135,7 +135,7 @@ test('an owner voids an arrival recorded by mistake, and the transfer waits agai
 test('an owner sends parts to another store', async ({ page }) => {
   await openTransfers(page);
   await tap(page, 'inventory.transfers.new');
-  await expect(page.getByText('Pilih toko tujuan dan barang dulu.')).toBeVisible();
+  await expect(page.getByText('Pilih toko tujuan dulu.')).toBeVisible();
   await tap(page, 'inventory.send.showMissing');
   await shoot(page, 'phone-05a-store-asked');
   await tap(page, 'inventory.send.store.store-jayapura');
