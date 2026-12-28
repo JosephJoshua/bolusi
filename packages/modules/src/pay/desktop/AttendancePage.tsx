@@ -852,13 +852,15 @@ function PersonDayDialog({
   );
   const notes = dayNotes(person, true);
   const testId = 'pay.attendance.desk.day';
+  // The answer to a missing clock stands by the note that says so; one more clock, under the clocks.
+  const addByNote = person.unclosed || person.clocks.length === 0;
   const addClock =
     onAddClock === null ? null : (
       <Button
         label={tpay(person.unclosed ? 'pay.correction.unclosedAction' : 'pay.correction.add')}
         variant="text"
         size="sm"
-        edge={person.unclosed && notes.length > 0 ? 'end' : 'start'}
+        edge={addByNote && notes.length > 0 ? 'end' : 'start'}
         className="shrink-0 self-start"
         onClick={onAddClock}
         data-testid={`${testId}.addClock`}
@@ -958,7 +960,7 @@ function PersonDayDialog({
             />
           </dl>
         )}
-        {notes.length === 0 && !(person.unclosed && onAddClock !== null) ? null : (
+        {notes.length === 0 && !(addByNote && onAddClock !== null) ? null : (
           // The missing clock-out is the first note, so its answer stands on the first line.
           <div className="flex items-start justify-between gap-4">
             {notes.length === 0 ? null : (
@@ -974,7 +976,7 @@ function PersonDayDialog({
                 ))}
               </ul>
             )}
-            {person.unclosed ? addClock : null}
+            {addByNote ? addClock : null}
           </div>
         )}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">
@@ -1024,7 +1026,7 @@ function PersonDayDialog({
             </figure>
           ))}
         </div>
-        {person.unclosed ? null : addClock}
+        {addByNote ? null : addClock}
       </div>
       <ConfirmDialog
         open={dropping !== null}

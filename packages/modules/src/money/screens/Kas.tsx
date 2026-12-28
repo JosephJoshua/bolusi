@@ -415,46 +415,48 @@ export function KasBoard({
                 )}
                 testID={`${testID}.differences`}
               >
-                {/* Who counted leads beside the difference; when, and a recount's first figure on
+                <Rows>
+                  {/* Who counted leads beside the difference; when, and a recount's first figure on
                     a line of its own, run the row's width under them. */}
-                {difference === null ? null : (
-                  <AmountRow
-                    label={
-                      // Beside another drawer's, each row leads with its drawer.
-                      otherDifferences.length > 0 && cash.current !== null
-                        ? drawerLabel(cash.current)
-                        : maySettle
-                          ? (runtime.nameOf(difference.countedBy) ??
-                            differencesTitle([difference], countsBlind(runtime)))
-                          : tm('money.kas.waitingOwner')
-                    }
-                    detail={[
-                      countedLine(
-                        difference.countedAt,
+                  {difference === null ? null : (
+                    <AmountRow
+                      label={
+                        // Beside another drawer's, each row leads with its drawer.
                         otherDifferences.length > 0 && cash.current !== null
-                          ? runtime.nameOf(difference.countedBy)
-                          : null,
-                      ),
-                      firstCountLine(difference.firstCounted),
-                    ]
-                      .filter((part) => part !== null)
-                      .join('\n')}
-                    detailWide
-                    value={waitingDifference(difference, countsBlind(runtime)).text}
-                    tone={waitingDifference(difference, countsBlind(runtime)).tone}
-                    onPress={maySettle ? () => onSettle(difference) : undefined}
-                    testID={`${testID}.difference.${difference.id}`}
-                  />
-                )}
-                {/* Other drawers' counts wait too: the drawer leads, and this phone's stays its own. */}
-                {otherDifferences.map((waiting) => (
-                  <DrawerDifferenceRow
-                    key={waiting.count.id}
-                    waiting={waiting}
-                    onSettle={onSettle}
-                    testID={testID}
-                  />
-                ))}
+                          ? drawerLabel(cash.current)
+                          : maySettle
+                            ? (runtime.nameOf(difference.countedBy) ??
+                              differencesTitle([difference], countsBlind(runtime)))
+                            : tm('money.kas.waitingOwner')
+                      }
+                      detail={[
+                        countedLine(
+                          difference.countedAt,
+                          otherDifferences.length > 0 && cash.current !== null
+                            ? runtime.nameOf(difference.countedBy)
+                            : null,
+                        ),
+                        firstCountLine(difference.firstCounted),
+                      ]
+                        .filter((part) => part !== null)
+                        .join('\n')}
+                      detailWide
+                      value={waitingDifference(difference, countsBlind(runtime)).text}
+                      tone={waitingDifference(difference, countsBlind(runtime)).tone}
+                      onPress={maySettle ? () => onSettle(difference) : undefined}
+                      testID={`${testID}.difference.${difference.id}`}
+                    />
+                  )}
+                  {/* Other drawers' counts wait too: the drawer leads, and this phone's stays its own. */}
+                  {otherDifferences.map((waiting) => (
+                    <DrawerDifferenceRow
+                      key={waiting.count.id}
+                      waiting={waiting}
+                      onSettle={onSettle}
+                      testID={testID}
+                    />
+                  ))}
+                </Rows>
               </Section>
             )}
 
@@ -604,6 +606,8 @@ const styles = StyleSheet.create({
   // The page's other places are no part of the section over them.
   links: { marginTop: space['2xl'] },
   cashOutAnswers: {
+    flex: 1,
+    marginTop: space.xs,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
