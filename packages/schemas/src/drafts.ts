@@ -7,15 +7,27 @@ import { ReminderDraft } from './reminders.js';
 /** The most earlier drafts one draft stands in for: a conversation corrected this often is over. */
 export const AI_DRAFT_MAX_REPLACED = 50;
 
+/** The most pieces of work one answer fills in. */
+export const AI_DRAFTS_MAX = 5;
+
+/**
+ * What the record saved from a draft is known by: its own id, on every draft of an answer after the
+ * first, or the answer's.
+ */
+const DRAFT_ID = { id: ReminderDraft.shape.id };
+export const draftIdOf = (turnId: string, draft: { readonly id?: string | undefined }): string =>
+  draft.id ?? turnId;
+
 /** Where filled-in work belongs and what it stands in for, on every draft that is saved. */
 const DRAFT_PLACE = {
+  ...DRAFT_ID,
   /** The store it was filled in for, the asking device's; absent on drafts kept before it. */
   store: z.object({ id: z.string().uuid(), name: z.string().max(200) }).optional(),
   /** Set on reading: the device reading it belongs to another store, so it is not saved there. */
   elsewhere: z.boolean().optional(),
   /**
-   * The answers whose drafts this one corrects ("jadi 400 ribu"), newest first: of them all, only
-   * one is saved.
+   * The drafts this one corrects ("jadi 400 ribu") by {@link draftIdOf}, newest first: of them all,
+   * only one is saved.
    */
   replaces: z.array(z.string().uuid()).max(AI_DRAFT_MAX_REPLACED).optional(),
 };
@@ -107,6 +119,7 @@ export const AI_MESSAGE_NOTE_MAX = 600;
 export const CustomerMessageDraft = z
   .object({
     kind: z.literal('repair.message'),
+    ...DRAFT_ID,
     ticketId: z.string().uuid(),
     ticketNumber: z.string().max(40),
     customerName: z.string().max(200),
@@ -128,6 +141,7 @@ export const AI_TASK_TEXT_MAX = 600;
 export const StaffTaskDraft = z
   .object({
     kind: z.literal('chat.task'),
+    ...DRAFT_ID,
     assigneeId: z.string().uuid(),
     assigneeName: z.string().max(200),
     /** Where they work, to tell two people of one name apart. */

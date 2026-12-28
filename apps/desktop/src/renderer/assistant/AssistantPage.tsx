@@ -12,7 +12,7 @@ import { clsx } from 'clsx';
 import type { SummaryFindingView, SummaryView } from '@bolusi/device/models/assistant/summary';
 import type { ChartsFailure, ReminderRefusal } from '@bolusi/device/bootstrap/ai-transport';
 import {
-  askedBack,
+  receiptTurns,
   ASSISTANT_EXAMPLES,
   ASSISTANT_QUESTION_MAX,
   askStepText,
@@ -52,6 +52,7 @@ import {
   useMemories,
   useReminders,
   useLearned,
+  DraftPlaceContext,
   DraftDropContext,
   useDraftEnds,
   type ChatMemories,
@@ -113,7 +114,13 @@ import { useWindowVoiceRecorder } from '../window-voice.js';
 import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
 import { AskedFiles, Attach, StagedFiles, StagedNotes, takeIn } from './QuestionFiles.js';
 import { AskedPhotos, StagedPhotos } from './QuestionPhotos.js';
-import { ReminderDraftCard, ReminderHeading, ReminderNews, Reminders } from './Reminders.js';
+import {
+  ReminderDraftCard,
+  ReminderHeading,
+  ReminderNews,
+  Reminders,
+  SwitchedReminder,
+} from './Reminders.js';
 
 const TEST_ID = 'desktop.assistant';
 /**
@@ -167,6 +174,7 @@ export function AssistantPage({
 }): React.JSX.Element {
   const chat = useChat<AssistantOutcome>({
     ask: controls.ask,
+    newId: controls.newAskId,
     keptOf: assistantKept,
     rate: controls.rateTurn,
     maxLength: ASSISTANT_QUESTION_MAX,
@@ -249,8 +257,8 @@ export function AssistantPage({
     const last = left?.take() ?? null;
     if (summaryDay !== undefined) openSummary(summaryDay);
     else if (toldIn !== undefined) open(toldIn);
-    else if (last !== null) open(last);
-  }, [left, open, openSummary, summaryDay, toldIn]);
+    else if (last !== null && !chat.resumed) open(last);
+  }, [chat.resumed, left, open, openSummary, summaryDay, toldIn]);
   const { conversationId } = chat;
   const drafts = useDraftEnds(
     useMemo(() => endedDrafts(chat.turns), [chat.turns]),
@@ -392,6 +400,7 @@ export function AssistantPage({
             onOpenSummary={() => openSummary()}
             news={<ReminderNews news={reminders.news} onOpen={open} />}
             isWaiting={(one) => isAsked(one, memories)}
+            switched={(id) => <SwitchedReminder id={id} reminders={reminders} />}
             remembered={(one, main) => (
               <Remembered
                 memory={one}
@@ -426,10 +435,7 @@ export function AssistantPage({
                 </DraftDropContext.Provider>
               );
               if (draft.kind !== 'assistant.reminder') {
-                const receipt = draftReceipt(
-                  chat.turns.map((turn) => ({ ...turn, askedBack: askedBack(turn.outcome) })),
-                  { ...answered, draft },
-                );
+                const receipt = draftReceipt(receiptTurns(chat.turns), { ...answered, draft });
                 return within(
                   draftCards(
                     { ...answered, draft, receipt },
@@ -471,7 +477,10 @@ export function AssistantPage({
         onConfirm={() => {
           if (removing !== null) {
             history.remove(removing.id);
-            if (removing.id === chat.conversationId) chat.reset();
+            if (removing.id === chat.conversationId) {
+              chat.stop();
+              chat.reset();
+            }
           }
           setRemoving(null);
         }}
@@ -1065,6 +1074,7 @@ function Conversation({
   loading,
   onOpenSummary,
   news,
+  switched,
   remembered,
   isWaiting,
   transcribe,
@@ -1088,6 +1098,7 @@ function Conversation({
   readonly verdicts: FindingVerdicts;
   readonly transcribe: AssistantControls['transcribe'];
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
+  readonly switched: (reminderId: string) => ReactNode;
   readonly remembered: (memory: Note, main: boolean) => ReactNode;
   readonly isWaiting: (memory: Note) => boolean;
   readonly openFailed: string | null;
@@ -1128,15 +1139,28 @@ function Conversation({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  // It stays there while the cards of the questions before it take their height, until the person
+  // moves the page.
+  const held = useRef(false);
+  const letGo = (): void => {
+    held.current = false;
+  };
   useEffect(() => {
-    if (asked < 2) return;
     const at = scroller.current?.querySelector(`[data-turn="${String(asked - 1)}"]`);
-    if (at instanceof HTMLElement) at.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (asked < 2 || !(at instanceof HTMLElement)) return undefined;
+    held.current = true;
+    at.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const observer = new ResizeObserver(() => {
+      if (held.current) at.scrollIntoView({ block: 'start' });
+    });
+    for (const turn of at.parentElement?.children ?? []) if (turn !== at) observer.observe(turn);
+    return () => observer.disconnect();
   }, [asked]);
   const last = chat.turns[chat.turns.length - 1];
-  // An answer that drafted work is read to its end, so the button that saves the draft is in view.
+  // An answer that drafted one thing is read to its end, so the button that saves it is in view.
+  // Several are read from the top: at the end, the first would be missed.
   const drafted =
-    last?.outcome?.kind === 'answered' && !last.hidden && last.outcome.answer.drafts.length > 0
+    last?.outcome?.kind === 'answered' && !last.hidden && last.outcome.answer.drafts.length === 1
       ? last.key
       : null;
   useEffect(() => {
@@ -1148,6 +1172,7 @@ function Conversation({
     const observer = new ResizeObserver(() => {
       if (card.offsetHeight === 0) return;
       observer.disconnect();
+      held.current = false;
       card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
     observer.observe(card);
@@ -1217,6 +1242,9 @@ function Conversation({
       ) : null}
       <div
         ref={scroller}
+        onWheel={letGo}
+        onPointerDown={letGo}
+        onKeyDown={letGo}
         className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 [scrollbar-gutter:stable_both-edges]"
       >
         <div className="mx-auto flex max-w-[45rem] flex-col gap-6">
@@ -1253,6 +1281,7 @@ function Conversation({
                   onAgain={() => chat.again(turn.key)}
                   onRate={(helpful) => chat.rate(turn.key, helpful)}
                   draftCards={draftCards}
+                  switched={switched}
                   remembered={remembered}
                   verdicts={verdicts}
                   records={records}
@@ -1434,6 +1463,7 @@ function Turn({
   onAgain,
   onRate,
   draftCards,
+  switched,
   remembered,
   verdicts,
   records,
@@ -1445,6 +1475,7 @@ function Turn({
   readonly onAgain: () => void;
   readonly onRate: (helpful: boolean) => void;
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
+  readonly switched: (reminderId: string) => ReactNode;
   readonly remembered: (memory: Note, main: boolean) => ReactNode;
   readonly verdicts: FindingVerdicts;
 }): React.JSX.Element {
@@ -1550,14 +1581,19 @@ function Turn({
               />
             )}
           </section>
-          {outcome.answer.drafts.map((draft) => {
+          {outcome.answer.drafts.map((draft, index, all) => {
             const card = draftCards(draft);
             return card === null ? null : (
               <div key={draft.key} data-testid={`${TEST_ID}.draft`}>
-                {card}
+                <DraftPlaceContext.Provider value={{ at: index + 1, of: all.length }}>
+                  {card}
+                </DraftPlaceContext.Provider>
               </div>
             );
           })}
+          {outcome.answer.switched.map((id) => (
+            <Fragment key={id}>{switched(id)}</Fragment>
+          ))}
           {outcome.answer.remembered.map((one) => (
             <Fragment key={one.id}>{remembered(one, false)}</Fragment>
           ))}

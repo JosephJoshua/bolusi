@@ -6,10 +6,12 @@
 import { priceModelsText } from '@bolusi/modules/repair';
 import {
   AI_DRAFT_MAX_REPLACED,
+  AI_DRAFTS_MAX,
   AI_FOLLOW_UPS_MAX,
   ASK_SOURCE_MARK,
   AskSource,
   type AppScreen,
+  draftIdOf,
   storeDayOf,
   type AiDraft,
   type NewServisanDraft,
@@ -36,6 +38,7 @@ import type { PhotoPart } from './ask-photos.js';
 import type { AskPerson, AskRead, ToolOutcome } from './tool-kit.js';
 import type { FilledIn, StoreDraft } from './saved-drafts.js';
 import type { AskTrace, Unattended } from './trace.js';
+import { uuidv7 } from '../uuidv7.js';
 
 /** Rounds of looking things up; the one after must answer. */
 const MAX_ROUNDS = 6;
@@ -64,8 +67,8 @@ export interface AskTurn {
   /** The answer it was kept as, and the work it filled in. */
   readonly turnId: string;
   readonly drafts: readonly AiDraft[];
-  /** The person let go of that work. */
-  readonly dropped?: boolean;
+  /** Which of that work the person let go of (`draftIdOf`). */
+  readonly dropped?: readonly string[];
   /** The photos it came with, by id, and those sent again as they are. */
   readonly photoIds: readonly string[];
   readonly photos?: readonly PhotoPart[];
@@ -141,6 +144,7 @@ const ATTENDED_TOOLS: ReadonlySet<string> = new Set([
   'draft_reminder',
   'drop_draft',
   'my_reminders',
+  'switch_reminder',
   'ask_back',
   'remember',
   'forget',
@@ -226,6 +230,7 @@ HOW TO WORK
   masuk, telat, izin, sakit = attendance. hari libur or jam masuk of the staff = staff_schedule. jam buka, toko
   tutup hari apa = store_hours. "kenapa stok X berkurang", "siapa ambil X" = stock_moves. barang ke toko lain =
   find_transfers. "pesanan saya sudah datang?" = find_orders, and what is still owed on it = find_bills.
+  "terakhir beli X berapa, dari siapa?" = last_buys.
   "ada yang perlu saya setujui?" = find_approvals. permintaan barang, "toko X minta barang?" = stock_requests,
   never find_transfers.
 - potongan bank, biaya QRIS or EDC = the measure money.bankFees, or account_money for the rates, card machine
@@ -283,16 +288,19 @@ HOW TO WORK
 - A follow-up is about the last answer: keep its store, period and figure, and change only what the
   person says. After "kalau bulan lalu?", "yang Samsung saja" is about last month only; after "kalau
   toko B?", it is about toko B only, not the store asked before it.
-- You cannot save, change, delete or send anything. You can fill in a store cost, a supplier order, goods to
+- You cannot save, change, delete or send anything, except switch a reminder of theirs. You can fill in a store cost, a supplier order, goods to
   send to another store, new prices, a new servisan, a customer message, a task for a colleague or a reminder for the person to check (the draft tools). When they no longer want what you filled in = drop_draft. Asked for anything else, say so in their
   language ("Saya tidak bisa menghapus servisan.") and, from app_help, where in the app they can.
+- Several pieces of work in one question ("catat listrik 300rb, terus pesan LCD A15 5 buah") = a draft tool for
+  each, all in one go. Look up what else they ask in the same go. Several prices are one draft.
 - "ingatkan saya ...", "setiap Senin ...", "tiap pagi kirim ...", "kabari kalau ...", "kasih tahu begitu ..." =
   draft_reminder, at once and without looking anything up: it is told to this person later, as a
   notification. "record" is each time one thing happens ("kalau ada pengembalian dana di atas 500rb");
   "figure" is a total reaching a value ("kalau omset hari ini tembus 10 juta", "kalau kas di atas 5
   juta"). What neither can watch for (a late staff member, an unanswered chat) becomes a daily or
   weekly question that asks it. No hour said: 08:00. "pengingat saya apa saja?", changing or stopping
-  one = my_reminders first; they switch one off or delete it under "Pengingat" on this page.
+  one = my_reminders first. "matikan pengingat ...", "jangan ingatkan ... lagi", "aktifkan lagi ..." =
+  then switch_reminder; they delete one under "Pengingat" on this page.
 - "suruh Ani ...", "minta Budi ...", "ingatkan Rudi ...", "tugaskan ..." = draft_task, at once: something a
   colleague is to do. "ingatkan saya" alone is a reminder.
 - Questions outside the business (weather, news, general knowledge): say briefly you only know the
@@ -382,6 +390,17 @@ Their own device is a ${person.app === 'phone' ? 'phone' : 'PC'} at ${person.sto
 ${person.costCategories === null ? '' : `\nCOST CATEGORIES\n${list(person.costCategories)}\n`}${person.suppliers === null ? '' : `\nSUPPLIERS\n${list(person.suppliers)}\n`}${person.sendsTo === null ? '' : `\nSTORES GOODS CAN GO TO (for draft_transfer)\n${list(person.sendsTo)}\n`}${person.repairs === null ? '' : `\nREPAIRS THIS STORE OFFERS (for draft_intake and draft_repair_prices)\n${repairsText(person.repairs)}\n`}`;
 }
 
+/** What the person let go of in an answer, said to the model under it. */
+function letGoOf({ turnId, drafts, dropped = [] }: AskTurn): string {
+  if (dropped.length === 0) return '';
+  const gone = drafts.filter((draft) => dropped.includes(draftIdOf(turnId, draft)));
+  const which =
+    gone.length === drafts.length
+      ? 'this work'
+      : gone.map((draft) => workNamed(draft) ?? WORK_OF_TOOL[TOOL_OF_WORK[draft.kind]]!).join(', ');
+  return `\n(They let go of ${which}: it is not to be saved.)`;
+}
+
 /** Earlier turns as the model reads them: the last ones with what was looked up. */
 function historyMessages(history: readonly AskTurn[], names: NameBook): AiMessage[] {
   const recent = history.slice(-ASK_HISTORY_TURNS);
@@ -390,7 +409,7 @@ function historyMessages(history: readonly AskTurn[], names: NameBook): AiMessag
     const answer =
       turn.answer === null
         ? '(tidak terjawab)'
-        : `${names.hide(withoutMarks(turn.answer))}${turn.dropped === true ? '\n(They let go of this work: it is not to be saved.)' : ''}`;
+        : `${names.hide(withoutMarks(turn.answer))}${names.hide(letGoOf(turn))}`;
     return [
       {
         role: 'user' as const,
@@ -413,7 +432,7 @@ function historyMessages(history: readonly AskTurn[], names: NameBook): AiMessag
 }
 
 /** The last answer was a question back, so what is said now answers it. */
-const justAsked = (history: readonly AskTurn[]): boolean =>
+export const justAsked = (history: readonly AskTurn[]): boolean =>
   history
     .at(-1)
     ?.trace?.rounds.at(-1)
@@ -528,7 +547,7 @@ export interface Answered extends WordedAnswer {
   readonly sources: readonly AskSource[];
   readonly reads: readonly AskRead[];
   readonly drafts: readonly AiDraft[];
-  /** The answers whose work the person let go of. */
+  /** The drafts the person let go of. */
   readonly dropped: readonly string[];
   /** What answers it when it is a question back. */
   readonly choices: readonly AskChoice[];
@@ -546,7 +565,7 @@ export interface AskHooks {
     names: NameBook,
     notes: NoteBook,
   ) => Promise<ToolOutcome[]>;
-  /** Of work filled in here, what is saved and still stands: by its answer, what to say of it. */
+  /** Of work filled in here, what is saved and still stands: by its id, what to say of it. */
   readonly saved: (work: readonly FilledIn[]) => Promise<ReadonlyMap<string, string>>;
   readonly step: (step: AskStep) => void;
   /** The answer written so far, as the person may read it. */
@@ -555,19 +574,24 @@ export interface AskHooks {
 }
 
 interface WorkHere extends FilledIn {
+  /** The answer that filled it in. */
+  readonly turnId: string;
   /** The person let go of it. */
   readonly dropped: boolean;
 }
 
 /** The work filled in here that no later work stands in for, newest first. */
 function latestWork(history: readonly AskTurn[]): WorkHere[] {
-  const all = history.flatMap(({ turnId, drafts, dropped }) =>
-    drafts.flatMap((draft): WorkHere[] =>
-      draft.kind === 'repair.message' ? [] : [{ turnId, draft, dropped: dropped === true }],
-    ),
+  const all = history.flatMap(({ turnId, drafts, dropped = [] }) =>
+    drafts.flatMap((draft): WorkHere[] => {
+      const id = draftIdOf(turnId, draft);
+      return draft.kind === 'repair.message'
+        ? []
+        : [{ turnId, id, draft, dropped: dropped.includes(id) }];
+    }),
   );
   const over = new Set(all.flatMap(({ draft }) => draft.replaces ?? []));
-  return all.filter(({ turnId }) => !over.has(turnId)).reverse();
+  return all.filter(({ id }) => !over.has(id)).reverse();
 }
 
 /** That work without what the person let go of. */
@@ -639,13 +663,15 @@ function likeness(a: StoreDraft, b: StoreDraft): number {
 }
 
 /**
- * Of the work open here, the one a correction is about: most alike, the newest of those. A reminder
- * or task like none of several takes the place of none, since the other one would be lost unseen.
+ * Of the work open here, the one a correction is about: most alike, the newest of those. Like none
+ * of several reminders, tasks or things filled in by one answer, it takes the place of none, since
+ * the other one would be lost unseen.
  */
 function correctedBy(draft: StoreDraft, open: readonly WorkHere[]): WorkHere | undefined {
   const most = Math.max(0, ...open.map((one) => likeness(one.draft, draft)));
   const told = draft.kind === 'assistant.reminder' || draft.kind === 'chat.task';
-  if (told && most === 0 && open.length > 1) return undefined;
+  const together = open.length > 1 && open[0]!.turnId === open[1]!.turnId;
+  if (most === 0 && open.length > 1 && (told || together)) return undefined;
   return open.find((one) => likeness(one.draft, draft) === most);
 }
 
@@ -703,52 +729,84 @@ function workNamed(draft: AiDraft): string | null {
  * `likeness`: two jobs of a kind often share a word, and the one taken for the other is lost unseen.
  */
 function sameWork(a: AiDraft, b: AiDraft): boolean {
-  const alike = (one: string, other: string): boolean =>
-    one.trim().toLowerCase() === other.trim().toLowerCase() || wordsShared(one, other) > 0;
+  /** One says nothing the other does not. */
+  const alike = (one: string, other: string): boolean => {
+    const [few, many] = [wordsOf(one), wordsOf(other)].sort((x, y) => x.length - y.length) as [
+      string[],
+      string[],
+    ];
+    // "beli AC" has no word that tells it apart: only the very same words are it again.
+    const [bare, full] = [one, other].map((text) => text.trim().toLowerCase());
+    if (few.length === 0) return bare === '' || full === '' || bare === full;
+    return few.every((word) => many.includes(word));
+  };
   if (a.kind === 'money.cost' && b.kind === 'money.cost') {
     const amounts = a.amountRp === null || b.amountRp === null || a.amountRp === b.amountRp;
     return amounts && alike(a.reason, b.reason);
   }
   if (a.kind === 'assistant.reminder' && b.kind === 'assistant.reminder') {
-    return toldBy(a) === toldBy(b) && alike(a.title, b.title);
+    return JSON.stringify(a.when) === JSON.stringify(b.when) && alike(a.title, b.title);
   }
   if (a.kind === 'repair.intake' && b.kind === 'repair.intake') {
-    return alike(a.customerName, b.customerName);
+    return alike(a.customerName, b.customerName) && alike(a.model, b.model);
   }
   if (a.kind === 'repair.message' && b.kind === 'repair.message') return a.ticketId === b.ticketId;
   if (a.kind === 'chat.task' && b.kind === 'chat.task') {
     return a.assigneeId === b.assigneeId && alike(a.text, b.text);
   }
   if (a.kind === 'inventory.transfer' && b.kind === 'inventory.transfer') {
-    return a.toStoreId === b.toStoreId;
+    return a.toStoreId === b.toStoreId && likeness(a, b) > 1;
   }
   if (a.kind === 'purchasing.order' && b.kind === 'purchasing.order') {
     return a.supplierId === b.supplierId && likeness(a, b) > 0;
   }
-  if (a.kind === 'repair.message' || b.kind === 'repair.message') return false;
-  return likeness(a, b) > 0;
+  if (a.kind === 'repair.prices' && b.kind === 'repair.prices') {
+    const phones = (one: RepairPricesDraft['rows'][number]): string[] =>
+      one.models.map(({ brand, model }) => `${brand} ${model}`.toLowerCase());
+    return a.rows.some((row) =>
+      b.rows.some(
+        (other) =>
+          other.typeId === row.typeId &&
+          other.gradeId === row.gradeId &&
+          phones(other).some((phone) => phones(row).includes(phone)),
+      ),
+    );
+  }
+  return a.kind === 'sales.prices' && b.kind === 'sales.prices' && likeness(a, b) > 0;
 }
 
 /**
- * One card is shown at a time. Whatever else was asked in the same breath is said, so it is asked
- * for next and nobody takes it for done. `refused` are the calls that filled nothing in.
+ * Each piece of work once, in the order asked. Filled in more than once, it is the first the person's
+ * words bear out (`sure`): what was read since changes nothing they asked for.
+ */
+function eachOnce(all: readonly Filled[], sure: (one: Filled) => boolean): Filled[] {
+  const kept: Filled[] = [];
+  for (const one of all) {
+    const at = kept.findIndex((other) => sameWork(other.draft, one.draft));
+    if (at === -1) kept.push(one);
+    else if (sure(one) && !sure(kept[at]!)) kept[at] = one;
+  }
+  return kept;
+}
+
+/**
+ * What else was asked in the same breath and is on none of the cards is said, so it is asked for
+ * next and nobody takes it for done: work past the most one answer fills in (`over`), and by tool
+ * the calls that filled nothing in (`refused`).
  */
 function leftForLater(
-  draft: AiDraft,
-  drafted: readonly ToolOutcome[],
-  refused: readonly string[],
+  shown: readonly AiDraft[],
+  over: readonly AiDraft[],
+  refused: Iterable<string>,
 ): string {
-  const others = drafted.flatMap(({ draft: one }) =>
-    one !== undefined && !sameWork(one, draft) ? [one] : [],
-  );
-  const mine = workNamed(draft);
+  const mine = new Set(shown.map(workNamed));
   // By tool, in the order asked: the names of what it left, null among them for one without its own.
   const left = new Map<string, (string | null)[]>();
   const leave = (tool: string, name: string | null): void =>
     void left.set(tool, [...(left.get(tool) ?? []), name]);
-  for (const one of others) {
+  for (const one of over) {
     const name = workNamed(one);
-    leave(TOOL_OF_WORK[one.kind], name === mine ? null : name);
+    leave(TOOL_OF_WORK[one.kind], mine.has(name) ? null : name);
   }
   for (const tool of refused) if (WORK_OF_TOOL[tool] !== undefined) leave(tool, null);
   if (left.size === 0) return '';
@@ -756,20 +814,24 @@ function leftForLater(
     const named = names.filter((name) => name !== null);
     if (named.length === names.length) return [...new Set(named)];
     const work = WORK_OF_TOOL[tool]!;
-    return [tool === TOOL_OF_WORK[draft.kind] ? `${work} lainnya` : work];
+    return [shown.some((one) => tool === TOOL_OF_WORK[one.kind]) ? `${work} lainnya` : work];
   });
   const all = said.length === 1 ? said[0]! : `${said.slice(0, -1).join(', ')} dan ${said.at(-1)!}`;
   return ` ${all.charAt(0).toUpperCase()}${all.slice(1)} belum saya siapkan. Minta setelah yang ini.`;
 }
+
+/** Beside work filled in, when the model goes on to the rest of the question. */
+const ON_ITS_CARD =
+  'Shown under your answer for them to check. Do not fill it in again, and do not write about it: never that it is saved.';
 
 /** A day before today, as people write it. */
 const EARLIER_DAY =
   /\b(?:kemar[ie]n|kmr[ie]?n|kmrn|tadi malam|semalam|(?:tanggal|tgl)\s*\d|\d+ hari (?:yang |yg )?lalu|minggu lalu)\b/i;
 
 /** A cost prepared here is recorded today, which someone who named another day must know. */
-const todayInstead = (draft: AiDraft, question: string): string =>
-  draft.kind === 'money.cost' && EARLIER_DAY.test(question)
-    ? ' Biaya ini dicatat dengan tanggal hari ini.'
+const todayInstead = (drafts: readonly AiDraft[], question: string): string =>
+  drafts.some((draft) => draft.kind === 'money.cost') && EARLIER_DAY.test(question)
+    ? ` ${drafts.length === 1 ? 'Biaya ini' : 'Biaya'} dicatat dengan tanggal hari ini.`
     : '';
 
 /** A change and nothing else: "jadi 90 ribu", "eh, 5 aja". Anything more may name something new. */
@@ -782,6 +844,9 @@ const ASKS_FOR_WORK =
 
 /** An amount of money as people write it: "10rb", "1,5 juta", "Rp 5000". */
 const SAYS_AMOUNT = /\d\s*(?:rb|ribu|jt|juta|k)\b|\brp\.?\s*\d|\d{4,}|\d\.\d{3}/i;
+
+/** What came of a call that filled work in. */
+type Filled = ToolOutcome & { readonly draft: AiDraft };
 
 interface Asking {
   readonly question: string;
@@ -800,7 +865,7 @@ function doubtAbout(filled: ToolOutcome, { question, history }: Asking): string 
   // An answer to a question back goes with what was asked before it.
   const said = justAsked(history) ? `${history.at(-1)!.question}\n${question}` : question;
   if (filled.amountLeftOut === true && SAYS_AMOUNT.test(said)) {
-    doubts.push('The person said the amount: pass amountRp.');
+    doubts.push('The person said an amount: pass amountRp when it is of this cost.');
   }
   const readings = filled.readings ?? [];
   if (readings.length > 1 && !justAsked(history)) {
@@ -866,44 +931,89 @@ function askedBack(
 const changesSame = (a: StoreDraft, b: StoreDraft): boolean =>
   a.kind === 'assistant.reminder' && b.kind === 'assistant.reminder' && a.instead === b.instead;
 
-/** The draft with every answer it stands in for, when it corrects one filled in earlier here. */
+/**
+ * The draft with every draft it stands in for, when it corrects one filled in earlier here that no
+ * other draft of this answer (`taken`) corrects.
+ */
 function replacing<D extends StoreDraft>(
   draft: D,
   filled: ToolOutcome,
   { question, history }: Asking,
+  taken: ReadonlySet<string>,
 ): D {
   const { insteadOf } = filled;
   if (insteadOf === undefined && !isChange(filled, question)) return draft;
-  const open = changeable(history, draft.kind);
+  const open = changeable(history, draft.kind).filter((one) => !taken.has(one.id));
   // One already on is named: only what filled it in, or changed it since, is what this corrects.
   const earlier =
     insteadOf === undefined
       ? correctedBy(draft, open)
-      : open.find((one) => one.turnId === insteadOf || changesSame(one.draft, draft));
+      : open.find((one) => one.id === insteadOf || changesSame(one.draft, draft));
   if (earlier === undefined) return draft;
-  const replaces = [earlier.turnId, ...(earlier.draft.replaces ?? [])];
+  const replaces = [earlier.id, ...(earlier.draft.replaces ?? [])];
   return { ...draft, replaces: replaces.slice(0, AI_DRAFT_MAX_REPLACED) };
 }
 
 /**
- * The draft with the store it is for and, when it corrects an earlier one, every answer it stands
+ * The draft with the store it is for and, when it corrects an earlier one, every draft it stands
  * in for: a correction of a correction still knows the first.
  */
 function placedDraft(
-  filled: ToolOutcome & { readonly draft: AiDraft },
+  filled: Filled,
   { question, history, person }: Asking & { readonly person: AskPerson },
+  taken: ReadonlySet<string>,
 ): AiDraft {
   const { draft } = filled;
   if (draft.kind === 'repair.message') return draft;
   if (draft.kind === 'assistant.reminder' || draft.kind === 'chat.task') {
-    return replacing(draft, filled, { question, history });
+    return replacing(draft, filled, { question, history }, taken);
   }
   const store = person.stores.find((one) => one.id === person.storeId);
   const placed = store === undefined ? draft : { ...draft, store: { ...store } };
-  const corrected = replacing(placed, filled, { question, history });
+  const corrected = replacing(placed, filled, { question, history }, taken);
   return corrected.replaces === undefined
     ? corrected
     : withAmountKept(corrected, filled, changeable(history, draft.kind));
+}
+
+/** The drafts of one answer, placed, each after the first with an id of its own. */
+function placedDrafts(
+  filled: readonly Filled[],
+  asked: Asking & { readonly person: AskPerson },
+  now: number,
+): AiDraft[] {
+  const taken = new Set<string>();
+  return filled.map((one, at) => {
+    const draft = placedDraft(one, asked, taken);
+    if (draft.kind !== 'repair.message') for (const id of draft.replaces ?? []) taken.add(id);
+    return at === 0 ? draft : { ...draft, id: uuidv7(now) };
+  });
+}
+
+/** Words with their amounts written out, as a draft holds them: "300rb" and "Rp 300.000" are 300000. */
+const withAmountsOut = (text: string): string =>
+  text
+    .replace(/(?<=\d)\.(?=\d{3}(?!\d))/g, '')
+    .replace(/(\d+)\s*(?:rb|ribu|k)\b/gi, '$1000')
+    .replace(/(\d+)\s*(?:jt|juta)\b/gi, '$1000000');
+
+/**
+ * The open work the person lets go of: all, what the last answer filled in, or the one they name;
+ * null when it is not clear which.
+ */
+function letGoAmong(
+  open: readonly WorkHere[],
+  drops: NonNullable<ToolOutcome['drops']>,
+): WorkHere[] | null {
+  if (drops === 'all') return [...open];
+  if (drops === 'last') return open.filter((one) => one.turnId === open[0]!.turnId);
+  const { work, words = '' } = drops;
+  const ofKind = open.filter((one) => work === undefined || one.draft.kind === work);
+  const said = (one: WorkHere): number =>
+    wordsShared(JSON.stringify(one.draft), withAmountsOut(words));
+  const most = Math.max(0, ...ofKind.map(said));
+  const named = ofKind.filter((one) => said(one) === most);
+  return named.length === 1 ? named : null;
 }
 
 /** The tools that look for a customer by the words given, and the fields that hold them. */
@@ -1052,7 +1162,7 @@ export async function answerQuestion(
     // Worded from the earlier answers too, it hides with them.
     reads: joinedReads([...history.flatMap((turn) => turn.reads), ...reads]),
     drafts: more.drafts ?? [],
-    dropped: (more.dropped ?? []).map(({ turnId }) => turnId),
+    dropped: (more.dropped ?? []).map(({ id }) => id),
     choices: more.choices ?? [],
     trace: { rounds, names: names.toJSON(), ...(paidOnly ? { private: true } : {}) },
     memory: notes.changes,
@@ -1060,10 +1170,13 @@ export async function answerQuestion(
 
   const open = openWork(history);
   // Saved meanwhile, it stands: the answer says so, and where it is cancelled.
-  const letGo = async (work: readonly FilledIn[]): Promise<Answered> => {
+  const lettingGo = async (work: readonly FilledIn[]) => {
     const saved = await hooks.saved(work);
-    const dropped = work.filter(({ turnId }) => !saved.has(turnId));
-    const said = [...new Set(saved.values())];
+    const dropped = work.filter(({ id }) => !saved.has(id));
+    return { dropped, said: [...new Set(saved.values())] };
+  };
+  const letGo = async (work: readonly FilledIn[]): Promise<Answered> => {
+    const { dropped, said } = await lettingGo(work);
     return done(
       {
         answer:
@@ -1076,15 +1189,51 @@ export async function answerQuestion(
     );
   };
   if (unattended === undefined && LETS_GO.test(question)) {
-    // Said right after the card, it is about that card; no model is needed to understand it.
-    const [last] = open;
-    if (last !== undefined && last.turnId === history.at(-1)?.turnId) {
-      return letGo([last]);
+    // Said right after the cards, it is about those; no model is needed to understand it.
+    if (open.length > 0 && open[0]!.turnId === history.at(-1)?.turnId) {
+      return letGo(letGoAmong(open, 'last') ?? []);
     }
   }
 
+  /** Work filled in so far, and the tools that filled nothing in and were not called again. */
+  let ready: Filled[] = [];
+  const refused = new Set<string>();
+  /** The open work the person let go of so far, by its id. */
+  const leaving = new Map<string, WorkHere>();
+  /** The cards, under what was worded of anything looked up beside them, and over a question back. */
+  const withCards = async (
+    worded: string,
+    back?: { readonly question: string; readonly choices: readonly AskChoice[] },
+  ): Promise<Answered> => {
+    const drafts = placedDrafts(ready.slice(0, AI_DRAFTS_MAX), asked, hooks.now());
+    const over = ready.slice(AI_DRAFTS_MAX).map(({ draft }) => draft);
+    const said =
+      drafts.length === 1
+        ? DRAFT_ANSWER[drafts[0]!.kind]
+        : `Sudah saya siapkan ${String(drafts.length)} hal. Periksa satu per satu.`;
+    const forgot = notes.refused ? ' Yang Anda minta untuk diingat belum saya catat.' : '';
+    const cards = `${said}${todayInstead(drafts, question)}${leftForLater(drafts, over, refused)}${forgot}`;
+    // What a card takes the place of is closed by it.
+    const replaced = new Set(
+      drafts.flatMap((one) => (one.kind === 'repair.message' ? [] : (one.replaces ?? []))),
+    );
+    const { dropped, said: saved } = await lettingGo(
+      [...leaving.values()].filter(({ id }) => !replaced.has(id)),
+    );
+    const left = [...(dropped.length === 0 ? [] : ['Yang tadi tidak jadi.']), ...saved].join(' ');
+    const answer = [worded, left, cards, back?.question ?? '']
+      .filter((one) => one !== '')
+      .join('\n\n');
+    return done(
+      { answer, followUps: [] },
+      { drafts, dropped, ...(back === undefined ? {} : { choices: back.choices }) },
+    );
+  };
+
   // Work filled in is sent back to be read again once.
   let returned = false;
+  /** Something besides the work was looked up, which the answer tells too. */
+  let besides = false;
   let looks = 0;
   const started = Date.now();
   const isLast = (round: number): boolean =>
@@ -1139,10 +1288,17 @@ export async function answerQuestion(
       },
     );
     if (reply.worded !== null) {
-      return done({
-        answer: byFileName(names.reveal(reply.worded.answer), allFiles),
-        followUps: reply.worded.followUps.map((one) => byFileName(names.reveal(one), allFiles)),
-      });
+      if (ready.length > 0) {
+        return withCards(besides ? byFileName(names.reveal(reply.worded.answer), allFiles) : '');
+      }
+      const { dropped } = await lettingGo([...leaving.values()]);
+      return done(
+        {
+          answer: byFileName(names.reveal(reply.worded.answer), allFiles),
+          followUps: reply.worded.followUps.map((one) => byFileName(names.reveal(one), allFiles)),
+        },
+        { dropped },
+      );
     }
 
     // Words written before looking something up are not the answer.
@@ -1162,11 +1318,25 @@ export async function answerQuestion(
     let back: Exclude<ReturnType<typeof askedBack>, { error: string }> | undefined;
     // Read again once, and only while there is a round left to fill it in.
     const canReturn = !returned && !isLast(round + 1);
+    let sentBack = false;
     const outcomes = ran.map((outcome): ToolOutcome => {
       const doubt = canReturn ? doubtAbout(outcome, asked) : null;
       if (doubt !== null) {
         returned = true;
+        sentBack = true;
         return { result: { error: doubt } };
+      }
+      if (outcome.drops !== undefined && open.length > 0) {
+        const work = letGoAmong(open, outcome.drops);
+        if (work === null) {
+          return {
+            result: {
+              error:
+                'not clear which card: ask back which one, naming each by what is on it, or say there is none like it',
+            },
+          };
+        }
+        for (const one of work) leaving.set(one.id, one);
       }
       if (outcome.ask === undefined) return outcome;
       const read = justAsked(history)
@@ -1196,22 +1366,32 @@ export async function answerQuestion(
       .filter(({ name }) => !MEMORY_TOOLS.has(name));
     if (looked.length > 0) rounds.push(looked);
 
-    // Filled in more than once: the one the person's words bear out.
-    const drafted = outcomes.filter((one) => one.draft !== undefined);
-    const filled = drafted.find((one) => doubtAbout(one, asked) === null) ?? drafted[0];
-    if (filled?.draft !== undefined) {
-      const draft = placedDraft({ ...filled, draft: filled.draft }, asked);
-      const left = calls.filter((_, i) => outcomes[i]!.draft === undefined).map(({ name }) => name);
-      const answer = `${DRAFT_ANSWER[draft.kind]}${todayInstead(draft, question)}${leftForLater(draft, drafted, left)}${notes.refused ? ' Yang Anda minta untuk diingat belum saya catat.' : ''}`;
-      return done({ answer, followUps: [] }, { drafts: [draft] });
+    const filled = outcomes.filter((one): one is Filled => one.draft !== undefined);
+    outcomes.forEach((one, i) => one.draft !== undefined && refused.delete(calls[i]!.name));
+    outcomes.forEach((one, i) => one.draft === undefined && refused.add(calls[i]!.name));
+    ready = eachOnce([...ready, ...filled], (one) => doubtAbout(one, asked) === null);
+    // Reminders are read to switch one of them next, and what was switched is said.
+    const looksBeside =
+      outcomes.some((one) => one.reads !== undefined || one.source !== undefined) ||
+      calls.some(({ name }) => name === 'my_reminders' || name === 'switch_reminder');
+    besides ||= ready.length > 0 && looksBeside;
+    if (ready.length > 0 && !sentBack && !looksBeside) return withCards('', back);
+    const isAll = !sentBack && !looksBeside && back === undefined;
+    if (ready.length === 0 && leaving.size > 0 && isAll) {
+      return letGo([...leaving.values()]);
     }
-    const drops = outcomes.find((one) => one.drops !== undefined)?.drops;
-    if (drops !== undefined && open.length > 0) {
-      return letGo(drops === 'all' ? open : open.slice(0, 1));
-    }
-    if (back !== undefined) {
+    if (ready.length === 0 && back !== undefined) {
       return done({ answer: back.question, followUps: [] }, { choices: back.choices });
     }
-    messages.push(...roundMessages(calls, results));
+    messages.push(
+      ...roundMessages(
+        calls,
+        results.map((one, i) =>
+          outcomes[i]!.draft === undefined
+            ? one
+            : { ...one, result: { ...(one.result as object), card: ON_ITS_CARD } },
+        ),
+      ),
+    );
   }
 }

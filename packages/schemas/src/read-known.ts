@@ -11,6 +11,7 @@ const ITEM_LISTS: ReadonlySet<PropertyKey> = new Set([
   'drafts',
   'figures',
   'findings',
+  'moreDrafts',
   'sources',
 ]);
 
@@ -39,12 +40,15 @@ export function readKnown<S extends z.ZodType>(
         unknown
       >;
       const list = holder[path[at]!] as unknown[];
-      if (path[at] === 'drafts') drafted.set(list, holder);
+      if (path[at] === 'drafts' || path[at] === 'moreDrafts') drafted.set(list, holder);
       unread.set(list, (unread.get(list) ?? new Set()).add(path[at + 1]!));
     }
     for (const [list, holder] of drafted) {
       const read = [...unread.get(list)!].map((i) => NewerDraft.safeParse(list[i as number]));
-      holder['newerDraft'] = { replaces: read.flatMap((one) => one.data?.replaces ?? []) };
+      const known = NewerDraft.safeParse(holder['newerDraft']).data?.replaces ?? [];
+      holder['newerDraft'] = {
+        replaces: [...known, ...read.flatMap((one) => one.data?.replaces ?? [])],
+      };
     }
     for (const [list, items] of unread) {
       list.splice(0, list.length, ...list.filter((_, i) => !items.has(i)));

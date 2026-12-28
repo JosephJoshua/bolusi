@@ -49,6 +49,7 @@ function chat(over: Partial<ChatPhotoParts> = {}) {
         asked.push({ question, photos: photos.map(({ image }) => image), offered });
         return new Promise((resolve) => answers.push(resolve));
       },
+      newId: () => 'id',
       keptOf: () => null,
       rate: () => Promise.resolve(),
       maxLength: 500,
@@ -169,8 +170,8 @@ describe('the receipt of a drafted cost', () => {
     },
   });
   const turns = (a: readonly QuestionPhoto[], b: readonly QuestionPhoto[], askedBack = false) => [
-    { key: 'a', photos: a, askedBack },
-    { key: 'b', photos: b, askedBack: false },
+    { key: 'a', photos: a, askedBack, work: [] },
+    { key: 'b', photos: b, askedBack: false, work: [{ ...cost(), turnId: 'b' }] },
   ];
 
   it('is the one camera photo of its question, or of the one it corrects', () => {
@@ -179,6 +180,29 @@ describe('the receipt of a drafted cost', () => {
     expect(draftReceipt(turns([photo('q', 'camera')], []), cost())).toBeNull();
     // Tanya AI asked back about it first.
     expect(draftReceipt(turns([photo('q', 'camera')], [], true), cost())?.mediaId).toBe('q');
+  });
+
+  it('is found by a draft with its own id, and left out when two costs could own it', () => {
+    const [before, asked] = turns([], [photo('p', 'camera')]);
+    const order = { turnId: 'b', draft: { kind: 'purchasing.order' } };
+    const second = { ...cost(), turnId: 'b2' };
+    const among = (work: readonly (typeof second | typeof order)[]) => [
+      before!,
+      { ...asked!, work },
+    ];
+    expect(draftReceipt(among([order, second]), second)?.mediaId).toBe('p');
+    expect(draftReceipt(among([cost(), second]), second)).toBeNull();
+    expect(draftReceipt(among([cost(), second]), cost())).toBeNull();
+    // Two filled in by the answer to a question back about the photo: neither has it.
+    const back = turns([photo('q', 'camera')], [], true);
+    const both = [back[0]!, { ...back[1]!, work: [cost(), second] }];
+    expect(draftReceipt(both, second)).toBeNull();
+    expect(draftReceipt(both, cost())).toBeNull();
+    // Corrected later, it still is of one of the two.
+    const later = { key: 'c', photos: [], askedBack: false, work: [] };
+    expect(
+      draftReceipt([...among([cost(), second]), later], { ...cost(['b2']), turnId: 'c' }),
+    ).toBeNull();
   });
 
   it('is never a picked picture, one of several, or one read back from the server', () => {

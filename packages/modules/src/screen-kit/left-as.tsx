@@ -62,6 +62,27 @@ export function useHandOver<T>(key: string): readonly [T | null, (value: T) => v
   return [given, leave];
 }
 
+/** Something the app holds for a screen, whether it is open or not. */
+export interface HeldFor<T> {
+  readonly get: () => T | null;
+  /** Null lets go of it. */
+  readonly set: (value: T | null) => void;
+}
+
+/** What a screen started that goes on without it, for the person who started it. */
+export function useHeldFor<T>(key: string): HeldFor<T> {
+  const provided = useContext(LeftAsContext);
+  const own = useRef<Held>(new Map());
+  const held = provided ?? own.current;
+  return useMemo(
+    () => ({
+      get: () => (held.get(key) as T | undefined) ?? null,
+      set: (value) => void (value === null ? held.delete(key) : held.set(key, value)),
+    }),
+    [held, key],
+  );
+}
+
 /** Where a page was scrolled to, read as it opens and told as it scrolls, without drawing again. */
 export interface KeptScroll {
   readonly offset: () => number;

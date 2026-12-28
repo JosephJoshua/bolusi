@@ -15,6 +15,7 @@ import {
   conversations,
   NOV30,
   scriptedAi,
+  seedGoods,
   seedServisan,
   toolResults,
   type Conversation,
@@ -571,6 +572,72 @@ test('off, it is not told, and on again only what happens after counts; deleted,
   expect(await told(shop.owner)).toEqual([]);
   expect((await call(shop.owner, `/${id}`, 'DELETE')).status).toBe(204);
   expect((await call(shop.owner)).list).toEqual([]);
+});
+
+test('switched off and on again by asking, by its own person and only when they say so', async () => {
+  await setUp(shop.owner, REFUNDS);
+  const { id } = (await call(shop.owner)).list[0]!;
+  const { token } = shop.device;
+  const switchTo = async (on: boolean, words: string, userId = shop.owner) => {
+    model.script.push([['my_reminders', {}]], [['switch_reminder', { id, on }]], 'Sudah.');
+    return (await askIn(h, token, userId, words)).body;
+  };
+  // Not in their words: whatever it read, it stays on.
+  expect(
+    (await switchTo(false, 'pengingat saya apa lagi, ada servisan batal?')).switched,
+  ).toBeUndefined();
+  // A colleague has no such reminder.
+  expect((await switchTo(false, 'matikan pengingatnya', shop.manager)).switched).toBeUndefined();
+  expect((await call(shop.owner)).list).toMatchObject([{ active: true }]);
+
+  const off = await switchTo(false, 'matikan pengingat pengembalian dana');
+  expect(off).toMatchObject({ answer: 'Sudah.', switched: [id] });
+  expect((await call(shop.owner)).list).toMatchObject([{ id, active: false }]);
+  const kept = await conversations(h, token, shop.owner, `/${off.conversationId!}`);
+  expect((kept.body as { turns: unknown[] }).turns).toMatchObject([{ switched: [id] }]);
+
+  // The words ask for the other way.
+  expect((await switchTo(true, 'matikan pengingat dana')).switched).toBeUndefined();
+  expect((await switchTo(true, 'aktifkan lagi pengingat dana')).switched).toEqual([id]);
+  expect((await call(shop.owner)).list).toMatchObject([{ id, active: true }]);
+});
+
+test('one said once whose time is past is not switched on again', async () => {
+  const day = '2026-12-01';
+  await setUp(shop.owner, { title: 'Bayar listrik', when: 'once', day, corrects: false });
+  const { id } = (await call(shop.owner)).list[0]!;
+  h.clock.set(NOV30 + 2 * DAY);
+  model.script.push([['switch_reminder', { id, on: true }]], 'Sudah lewat.');
+  const { body } = await askIn(h, shop.device.token, shop.owner, 'aktifkan lagi pengingat listrik');
+  expect(body.switched).toBeUndefined();
+});
+
+test('what is left of a part is watched in the store they are in, unless they say otherwise', async () => {
+  await seedGoods(h, shop, 'LCD A15', []);
+  const stock = {
+    title: 'Stok LCD A15',
+    when: 'figure',
+    measure: 'inventory.stock',
+    filter: { part: 'LCD A15' },
+    is: 'atMost',
+    value: 2,
+    corrects: false,
+  };
+  const storesOf = async (args: Record<string, unknown>) => {
+    model.script.push([['draft_reminder', { ...stock, ...args }]]);
+    const { body } = await askIn(h, shop.device.token, shop.owner, 'kabari kalau stok tinggal 2');
+    const [draft] = body.drafts ?? [];
+    return draft?.kind === 'assistant.reminder' ? (draft.stores?.map(({ id }) => id) ?? null) : [];
+  };
+  expect(await storesOf({})).toEqual([shop.storeA]);
+  expect(await storesOf({ storeIds: [shop.storeB] })).toEqual([shop.storeB]);
+  expect(await storesOf({ everyStore: true })).toBeNull();
+  // Changed, it keeps watching where it did.
+  const { on } = await setUp(shop.owner, { ...stock, storeIds: [shop.storeB] });
+  const { id } = on.list[0] ?? (await call(shop.owner)).list[0]!;
+  expect(await storesOf({ value: 3, instead: id })).toEqual([shop.storeB]);
+  // Any other figure is still the whole business's.
+  expect(await storesOf({ measure: 'inventory.low', filter: {} })).toBeNull();
 });
 
 test('a model that fails is tried again, then the person is told and can ask it themselves', async () => {

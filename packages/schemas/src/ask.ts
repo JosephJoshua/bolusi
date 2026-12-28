@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { AI_MEASURES, MeasureRes, SummaryRes, zStoreDay } from './ai.js';
 import { APP_SCREENS, APPS } from './app-screens.js';
 import { CHAT_SEARCH_KINDS, zChatCardRef } from './chat.js';
-import { AiDraft, NewerDraft } from './drafts.js';
+import { AI_DRAFTS_MAX, AiDraft, NewerDraft } from './drafts.js';
 import { REPORTS, ReportTable } from './reports.js';
 
 // ============ POST /v1/ai/ask ============
@@ -70,6 +70,11 @@ export const AskReq = z
   .object({
     question: z.string().trim().min(1).max(500),
     conversationId: z.string().uuid().optional(),
+    /**
+     * The device's own id for it, which its answer is kept under: it is then answered to the end
+     * though the connection is lost, and followed again or stopped at `/v1/ai/ask/:askId`.
+     */
+    askId: z.string().uuid().optional(),
     /** The app it is asked in, whose screens an answer about the app tells of. */
     app: z.enum(APPS).optional(),
     /** Tapped rather than written: a question Tanya AI offered says nothing about the person. */
@@ -230,6 +235,8 @@ export const ASK_ENTRY_KINDS = [
   'schedules',
   /** The prices of a file someone sent beside the business's own. */
   'filePrices',
+  /** The last times goods were bought: from whom, and for how much a piece. */
+  'buys',
 ] as const;
 export type AskEntryKind = (typeof ASK_ENTRY_KINDS)[number];
 
@@ -403,6 +410,7 @@ export const AskSource = z.discriminatedUnion('kind', [
   records('storeHours', AskEntry),
   records('schedules', AskEntry),
   records('filePrices', AskEntry),
+  records('buys', AskEntry),
   records('messages', AskMessage),
   records('chatTasks', AskMessage),
   /** `unanswered`: each row is a chat whose last message is the customer's. */
@@ -480,6 +488,26 @@ export const MemoriesSeenReq = z
   .strict();
 export type MemoriesSeenReq = z.infer<typeof MemoriesSeenReq>;
 
+/** Work an answer filled in, to open filled on its usual screen; never saved here. */
+const DRAFTED = {
+  drafts: z.array(AiDraft).max(1).optional(),
+  /** The rest, each with its own id; apart, so an app that knows only of one still shows that one. */
+  moreDrafts: z
+    .array(AiDraft)
+    .max(AI_DRAFTS_MAX - 1)
+    .optional(),
+  /** Set on reading: a draft is of a kind this app does not know yet. */
+  newerDraft: NewerDraft.optional(),
+};
+
+/** The drafts of an answer as it is sent. */
+export const draftsSent = (
+  drafts: readonly AiDraft[],
+): { drafts?: AiDraft[]; moreDrafts?: AiDraft[] } => ({
+  ...(drafts.length === 0 ? {} : { drafts: drafts.slice(0, 1) }),
+  ...(drafts.length < 2 ? {} : { moreDrafts: drafts.slice(1) }),
+});
+
 export const AskRes = z.object({
   /**
    * The answer in Indonesian, or a question back when the question could be read two ways. Light
@@ -499,15 +527,14 @@ export const AskRes = z.object({
   followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX).optional(),
   /** The answer is a question back, and these answer it: its best guess first. */
   choices: z.array(AskChoice).max(AI_CHOICES_MAX).optional(),
-  /** Work drafted from the question, to open filled on its usual screen; never saved here. */
-  drafts: z.array(AiDraft).max(1).optional(),
-  /** Set on reading: its draft is of a kind this app does not know yet. */
-  newerDraft: NewerDraft.optional(),
+  ...DRAFTED,
   /** What it remembered from this question, for the person to see and take back. */
   remembered: z.array(AiMemory).optional(),
   /** What it no longer remembers since this question: forgotten, or remembered anew. */
   forgot: z.array(z.string().uuid()).optional(),
-  /** The answers whose drafts the person said they do not want after all: those are not saved. */
+  /** The reminders of the person's it switched off or on, for them to see and switch back. */
+  switched: z.array(z.string().uuid()).optional(),
+  /** The drafts the person said they do not want after all: those are not saved. */
   dropped: z.array(z.string().uuid()).optional(),
 });
 export type AskRes = z.infer<typeof AskRes>;
@@ -577,14 +604,13 @@ export const ConversationTurn = z.object({
   today: zStoreDay,
   followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX),
   choices: z.array(AskChoice).max(AI_CHOICES_MAX).optional(),
-  /** Work drafted from it, to open filled again. */
-  drafts: z.array(AiDraft).max(1).optional(),
-  /** Set on reading: its draft is of a kind this app does not know yet. */
-  newerDraft: NewerDraft.optional(),
-  /** Its own id once the person dropped that work: it is not to be saved. */
+  ...DRAFTED,
+  /** Its drafts the person dropped: they are not to be saved. */
   dropped: z.array(z.string().uuid()).optional(),
   /** What it remembered from it and still does. */
   remembered: z.array(AiMemory).optional(),
+  /** The reminders of the person's it switched. */
+  switched: z.array(z.string().uuid()).optional(),
   /** The evening summary this turn shows: the store day's figures beside the usual day. */
   summary: SummaryRes.optional(),
   /** The person's thumbs up (true) or down (false), if given. */

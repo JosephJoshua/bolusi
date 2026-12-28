@@ -149,9 +149,10 @@ export function useAssistantControls(
     (): AssistantControls | undefined =>
       canAskAi
         ? {
+            newAskId: () => crypto.randomUUID(),
             ask: async (question, conversationId, follow) => {
               // The core answers as the words come; this window hears its own question's only.
-              const askId = crypto.randomUUID();
+              const askId = follow?.askId ?? crypto.randomUUID();
               const stopListening = client.on(CORE_EVENTS.askProgress, (event) => {
                 const progress = event as AskProgress;
                 if (progress.askId !== askId) return;

@@ -16,6 +16,7 @@ import {
 import { conversationTurns, endedDrafts } from '../models/assistant/model.js';
 
 const MEDIA = '01920000-0000-7000-8000-0000000000f1';
+const ASK = '01920000-0000-7000-8000-0000000000a5';
 const RESULT = {
   reading: {
     supplier: 'Sinar Jaya Part',
@@ -318,7 +319,7 @@ describe('Tanya AI', () => {
     const stop = new AbortController();
     let sentSignal: AbortSignal | undefined;
     const hanging = vi.fn((_url: string, init: RequestInit) => {
-      sentSignal = init.signal ?? undefined;
+      sentSignal ??= init.signal ?? undefined;
       return new Promise<Response>((_resolve, reject) => {
         init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
       });
@@ -331,6 +332,89 @@ describe('Tanya AI', () => {
     stop.abort();
     expect(await asked).toEqual({ kind: 'offline' });
     expect(sentSignal?.aborted).toBe(true);
+  });
+});
+
+describe('a question whose connection is lost', () => {
+  const cut = (events: readonly unknown[]) =>
+    new Response(
+      new ReadableStream({
+        start(stream) {
+          const text = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
+          if (text !== '') stream.enqueue(new TextEncoder().encode(text));
+          setTimeout(() => stream.error(new TypeError('network')), 0);
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+    );
+  const RES = { answer: 'Rp 2 juta.', sources: [] };
+  const run = async (
+    replies: readonly (() => Response | Promise<Response>)[],
+    signal?: AbortSignal,
+  ) => {
+    vi.useFakeTimers();
+    try {
+      const calls: string[] = [];
+      const left = [...replies];
+      const outcome = createFetchAssistant({
+        baseUrl: '',
+        deviceToken: () => Promise.resolve('bdt_secret'),
+        fetchImpl: (async (url: string, init: RequestInit) => {
+          calls.push(`${String(init.method)} ${url}`);
+          const next = left.shift();
+          if (next === undefined) throw new TypeError('network');
+          return next();
+        }) as unknown as typeof fetch,
+      })(
+        { actingUserId: 'u', app: 'phone', question: 'q' },
+        { askId: ASK, ...(signal && { signal }) },
+      );
+      await vi.advanceTimersByTimeAsync(120_000);
+      return { outcome: await outcome, calls };
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+  const lost = () => Promise.reject(new TypeError('network'));
+  const AGAIN = `GET /v1/ai/ask/${ASK}`;
+
+  test('is followed again by its id, still being answered or kept by then', async () => {
+    const text = { type: 'text', text: 'Rp 2' };
+    expect(
+      await run([
+        () => cut([text]),
+        lost,
+        () => jsonResponse(502, {}),
+        () => jsonResponse(200, RES),
+      ]),
+    ).toEqual({
+      outcome: { kind: 'answered', res: RES },
+      calls: ['POST /v1/ai/ask', AGAIN, AGAIN, AGAIN],
+    });
+    const whole = () => cut([text, { type: 'done', res: RES }]);
+    expect((await run([() => cut([]), whole])).outcome).toEqual({ kind: 'answered', res: RES });
+  });
+
+  test('is offline when it cannot be found again, or was never sent', async () => {
+    const gone = await run([() => cut([])]);
+    expect(gone.outcome).toEqual({ kind: 'offline' });
+    expect(gone.calls).toHaveLength(7);
+    // It may have arrived without the phone hearing so: looked for once, not for a minute.
+    const never = await run([lost]);
+    expect(never).toEqual({ outcome: { kind: 'offline' }, calls: ['POST /v1/ai/ask', AGAIN] });
+    const arrived = await run([lost, () => jsonResponse(200, RES)]);
+    expect(arrived.outcome).toEqual({ kind: 'answered', res: RES });
+    const unknown = await run([() => cut([]), () => jsonResponse(404, {})]);
+    expect(unknown.outcome).toEqual({ kind: 'offline' });
+  });
+
+  test('stopped, the server is told and it is not looked for again', async () => {
+    const stop = new AbortController();
+    const told = () => new Response(null, { status: 204 });
+    const { calls } = await run([() => (stop.abort(), cut([])), lost, told], stop.signal);
+    // Told until it has heard.
+    const stopped = `DELETE /v1/ai/ask/${ASK}`;
+    expect(calls).toEqual(['POST /v1/ai/ask', stopped, stopped]);
   });
 });
 
@@ -537,7 +621,11 @@ describe('a server newer than this app', () => {
 
   test('an answer lands without the source it cannot read, and one with no words does not', async () => {
     const ask = (body: unknown) =>
-      createFetchAssistant(config(body))({ actingUserId: 'u', app: 'pc', question: 'q' });
+      createFetchAssistant(config(body))({
+        actingUserId: 'u',
+        app: 'pc',
+        question: 'q',
+      });
     expect(await ask({ answer: 'Ada 3.', sources: [unknownRecords, source('S1')] })).toMatchObject({
       kind: 'answered',
       res: { answer: 'Ada 3.', sources: [{ ref: 'S1' }] },

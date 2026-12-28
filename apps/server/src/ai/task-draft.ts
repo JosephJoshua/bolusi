@@ -65,14 +65,14 @@ type SentTask = NonNullable<StaffTaskDraft['sent']>;
 export async function sentTasks(
   db: TenantDb,
   userId: string,
-  turnIds: readonly string[],
+  draftIds: readonly string[],
 ): Promise<ReadonlyMap<string, SentTask>> {
-  if (turnIds.length === 0) return new Map();
+  if (draftIds.length === 0) return new Map();
   const rows = await db
     .selectFrom('chatMessages as m')
     .leftJoin('chatTasks as t', 't.messageId', 'm.id')
     .select(['m.id', 'm.body', 'm.deletedAt', 't.messageId as taskId', 't.dueDay', 't.doneAt'])
-    .where('m.id', 'in', [...turnIds])
+    .where('m.id', 'in', [...draftIds])
     .where('m.authorId', '=', userId)
     .execute();
   return new Map(
@@ -97,10 +97,10 @@ export async function sentTasks(
 /** The draft as it is read later: how what it was sent as stands, and what it corrects does. */
 export function taskAsSent(
   draft: StaffTaskDraft,
-  turnId: string,
+  draftId: string,
   sent: ReadonlyMap<string, SentTask>,
 ): StaffTaskDraft {
-  const own = sent.get(turnId);
+  const own = sent.get(draftId);
   const earlier = (draft.replaces ?? []).filter((id) =>
     ['task', 'message'].includes(sent.get(id)?.stands ?? ''),
   );

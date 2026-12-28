@@ -376,6 +376,8 @@ export interface RootProps {
   readonly personPhotoPicker?: PersonPhotoPicker | undefined;
   /** "Tanya AI" on the server, as the signed-in person. */
   readonly assistant?: AssistantPort | undefined;
+  /** Ids for the questions asked of it. */
+  readonly newAskId?: (() => string) | undefined;
   /** Beranda's saved charts on the server, as the signed-in person. */
   readonly charts?: ChartsPort | undefined;
   /** Tanya AI's conversations on the server, as the signed-in person. */
@@ -456,6 +458,7 @@ export function Root({
   createPersonPhotos,
   personPhotoPicker,
   assistant,
+  newAskId,
   charts,
   conversations,
   capturePlatform,
@@ -1154,18 +1157,20 @@ export function Root({
     () =>
       session === null ||
       assistant === undefined ||
+      newAskId === undefined ||
       charts === undefined ||
       conversations === undefined ||
       !canAskAi
         ? undefined
         : createAssistantControls({
             app: 'phone',
+            newId: newAskId,
             port: assistant,
             charts,
             conversations,
             session,
           }),
-    [session, assistant, charts, conversations, canAskAi],
+    [session, assistant, newAskId, charts, conversations, canAskAi],
   );
 
   /** The code scanner for the items list and form. It reads a code and stores nothing. */

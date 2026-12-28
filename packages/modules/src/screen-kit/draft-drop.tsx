@@ -2,7 +2,8 @@
  * Letting go of work Tanya AI filled in: a card still to be saved has a quiet way to say it is not
  * wanted, whatever its kind. The conversation around the card asks first, and says what that does.
  */
-import { createContext, useCallback, useState } from 'react';
+import { t } from '@bolusi/i18n';
+import { createContext, useCallback, useContext, useState } from 'react';
 
 import type { DraftEnd } from './draft.js';
 
@@ -18,6 +19,15 @@ export interface DraftDrop {
 
 /** Null where there is nothing to close the draft in. */
 export const DraftDropContext = createContext<DraftDrop | null>(null);
+
+/** Which card of an answer this is, from 1: only the first has the filled button. */
+export const DraftPlaceContext = createContext({ at: 1, of: 1 });
+
+/** "1 dari 2 · Biaya toko · belum disimpan": numbered only where an answer filled in several. */
+export function useDraftTitle(title: string): string {
+  const { at, of } = useContext(DraftPlaceContext);
+  return of === 1 ? title : t('auth.assistant.draftOf', { at, of, title });
+}
 
 export interface DraftEnds {
   readonly endOf: (turnId: string | null) => DraftEnd | undefined;

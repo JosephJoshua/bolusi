@@ -28,7 +28,6 @@ import {
   ReadCountSheetRes,
   AskReq,
   type AskEvent,
-  type AskStep,
   type AskRes,
   ConversationsReq,
   LearningReq,
@@ -70,6 +69,7 @@ import {
   type AiLimitScope,
   type MeasureRes,
   storeDayOf,
+  draftsSent,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { Hono, type Context } from 'hono';
@@ -78,6 +78,8 @@ import type { z } from 'zod';
 
 import { requireDevice } from '../auth/principal.js';
 import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
+import { switchedIn } from '../ai/trace.js';
+import { RunningAsk, RunningAsks, type AskKey, type AskListener } from '../ai/running-asks.js';
 import {
   answerAs,
   askPerson,
@@ -121,6 +123,7 @@ import {
 } from '../reports/ahead.js';
 import { keepsAllBooks, saveTaxSettings, taxSettings } from '../reports/tax.js';
 import {
+  answerKept,
   conversationHistory,
   deleteConversation,
   dropDrafts,
@@ -230,6 +233,187 @@ export function createAiRouter(deps: ServerDeps) {
       if (error instanceof AiUnavailableError) throw new ApiError('AI_UNAVAILABLE');
       throw error;
     }
+  }
+
+  /**
+   * Reads what a question needs, the conversation and files it came with, and gives what answers
+   * and keeps it, telling `follow` how far it is. Nothing is kept once `signal` aborts.
+   */
+  async function toAnswer(
+    c: Context<AppEnv>,
+    req: AskReq,
+    signal: AbortSignal,
+  ): Promise<(follow: AskListener) => Promise<AskRes>> {
+    const tenantId = tenantIdFromContext(c);
+    const storeId = requireDevice(c).storeId;
+    if (storeId === null) throw new ApiError('PERMISSION_DENIED');
+    const { app = 'phone', question, conversationId, offered, photos = [], files = [] } = req;
+    const sent = photoParts(photos);
+    const { person, turns } = await withTenant(c, async (db) => {
+      const scope = await askingScope(c, db);
+      // A follow-up reads its conversation's earlier questions; another person's is not found.
+      const earlier =
+        conversationId === undefined
+          ? []
+          : await conversationHistory(db, scope.actor, conversationId, scope.readable);
+      if (earlier === null) throw new ApiError('NOT_FOUND');
+      const person = await askPerson(db, scope, storeId, deps.now(), app);
+      return { person, turns: earlier };
+    });
+    const again = await photosAgain(blobStore, tenantId, turns);
+    const filesRead = await filesAgain(blobStore, tenantId, turns);
+    const history = turns.map((turn) => ({
+      ...turn,
+      photos: again.get(turn.turnId) ?? [],
+      filesRead: filesRead.get(turn.turnId) ?? [],
+    }));
+    const sentFiles = await readAsked(
+      readFile,
+      files,
+      { tenantId, userId: person.userId },
+      deps.now(),
+      signal,
+    );
+    const caller = { tenantId, storeId, userId: person.userId };
+
+    return async (follow) => {
+      const { answer: words, ...answered } = await answerAs(
+        deps,
+        {
+          question,
+          history,
+          person,
+          scope: (db) => askingScope(c, db),
+          photos: sent,
+          files: sentFiles,
+        },
+        {
+          call: (request, onText) =>
+            assistantCall(caller, request, 'assistant', {
+              onText,
+              signal,
+            }),
+          step: follow.step,
+          text: follow.text,
+        },
+      );
+      // Stopped as the last tool ran: nothing is kept of it.
+      if (signal.aborted) throw new AiAbortedError();
+      const today = storeDayOf(deps.now());
+      const photoIds = await storePhotos(blobStore, tenantId, sent, deps.now());
+      const fileIds = sentFiles.map(({ id }) => id);
+      await storeFiles(blobStore, tenantId, sentFiles).catch(async (error: unknown) => {
+        await dropUnkept(blobStore, tenantId, photoIds);
+        throw error;
+      });
+      const switched = switchedIn(answered.trace);
+      const kept = await withTenant(c, async (db) => {
+        for (const [id, on] of switched) {
+          await switchReminder(db, person.userId, id, on, deps.now());
+        }
+        const turn = await keepTurn(db, {
+          tenantId,
+          keeper: await keeperOf(db, person.userId),
+          conversationId,
+          turnId: req.askId,
+          question,
+          offered,
+          answer: words,
+          ...answered,
+          photoIds,
+          files: sentFiles,
+          today,
+          now: deps.now(),
+        });
+        // Stopped until the last moment, nothing of it stands: no reminder switched either.
+        if (signal.aborted) throw new AiAbortedError();
+        return turn;
+      }).catch(async (error: unknown) => {
+        await dropUnkept(blobStore, tenantId, [...photoIds, ...fileIds]);
+        throw error;
+      });
+      return {
+        answer: words,
+        sources: [...answered.sources],
+        today,
+        conversationId: kept.conversationId,
+        turnId: kept.turnId,
+        followUps: [...answered.followUps],
+        ...(answered.choices.length === 0 ? {} : { choices: [...answered.choices] }),
+        ...draftsSent(answered.drafts),
+        ...(answered.dropped.length === 0 ? {} : { dropped: [...answered.dropped] }),
+        ...(switched.size === 0 ? {} : { switched: [...switched.keys()] }),
+        ...(kept.remembered.length === 0 ? {} : { remembered: [...kept.remembered] }),
+        ...(kept.forgot.length === 0 ? {} : { forgot: [...kept.forgot] }),
+      } satisfies AskRes;
+    };
+  }
+
+  const asks = new RunningAsks(deps.now);
+
+  /** The acting person's question under the id their device gave it. */
+  async function askKeyOf(c: Context<AppEnv>, askId: string): Promise<AskKey> {
+    if (!UUID.test(askId)) throw new ApiError('NOT_FOUND');
+    const { userId } = await withTenant(c, (db) => askingScope(c, db));
+    return { tenantId: tenantIdFromContext(c), userId, askId };
+  }
+
+  /** The answer a question was kept with, as it is read again; null when there is none. */
+  async function keptAnswer(c: Context<AppEnv>, { askId }: AskKey): Promise<AskRes | null> {
+    return withTenant(c, async (db) => {
+      const scope = await askingScope(c, db);
+      return answerKept(db, scope.actor, askId, scope.readable, requireDevice(c).storeId);
+    });
+  }
+
+  /** Streams an answer being worked out (AskEvent): what it is doing, its words, then the whole. */
+  const stream = (c: Context<AppEnv>, ask: RunningAsk): Response =>
+    streamSSE(c, async (out) => {
+      const send = (event: AskEvent) => out.writeSSE({ data: JSON.stringify(event) });
+      let writing: Promise<void> = Promise.resolve();
+      let lastText = '';
+      const leave = ask.follow({
+        step: (step) => {
+          writing = writing.then(() => send({ type: 'step', step }));
+        },
+        text: (text) => {
+          if (text === lastText) return;
+          lastText = text;
+          writing = writing.then(() => send({ type: 'text', text }));
+        },
+      });
+      try {
+        const res = await ask.answered;
+        await writing;
+        await send({ type: 'done', res });
+      } catch (error) {
+        if (error instanceof AiAbortedError || ask.stopped) return;
+        const known = error instanceof ApiError ? error : new ApiError('AI_UNAVAILABLE');
+        if (!(error instanceof ApiError)) console.error('ask stream failed', error);
+        await writing;
+        await send({
+          type: 'error',
+          error: {
+            code: known.code,
+            ...(known.details === undefined ? {} : { details: known.details }),
+          },
+        });
+      } finally {
+        leave();
+      }
+    });
+
+  const streams = (c: Context<AppEnv>): boolean =>
+    (c.req.header('Accept') ?? '').includes('text/event-stream');
+
+  /** The question of this id, already asked: followed as it is answered, or as it was kept. */
+  async function askedBefore(c: Context<AppEnv>, key: AskKey): Promise<Response | null> {
+    const running = await asks.find(key);
+    if (running !== null) {
+      return streams(c) ? stream(c, running) : c.json(await running.answered);
+    }
+    const kept = await keptAnswer(c, key);
+    return kept === null ? null : c.json(kept);
   }
 
   /** A pasted order: the same permission and budget as a photo, with nothing to keep. */
@@ -1141,150 +1325,47 @@ export function createAiRouter(deps: ServerDeps) {
       // person, then words the answer from what came back.
       .post('/ask', zJson(AskReq), (c) =>
         withIdentityErrors(c, async () => {
-          const tenantId = tenantIdFromContext(c);
-          const storeId = requireDevice(c).storeId;
-          if (storeId === null) throw new ApiError('PERMISSION_DENIED');
-          const {
-            app = 'phone',
-            question,
-            conversationId,
-            offered,
-            photos = [],
-            files = [],
-          } = c.req.valid('json');
-          const sent = photoParts(photos);
-          const { person, turns } = await withTenant(c, async (db) => {
-            const scope = await askingScope(c, db);
-            // A follow-up reads its conversation's earlier questions; another person's is not found.
-            const earlier =
-              conversationId === undefined
-                ? []
-                : await conversationHistory(db, scope.actor, conversationId, scope.readable);
-            if (earlier === null) throw new ApiError('NOT_FOUND');
-            const person = await askPerson(db, scope, storeId, deps.now(), app);
-            return { person, turns: earlier };
-          });
-          const again = await photosAgain(blobStore, tenantId, turns);
-          const filesRead = await filesAgain(blobStore, tenantId, turns);
-          const history = turns.map((turn) => ({
-            ...turn,
-            photos: again.get(turn.turnId) ?? [],
-            filesRead: filesRead.get(turn.turnId) ?? [],
-          }));
-          const sentFiles = await readAsked(
-            readFile,
-            files,
-            { tenantId, userId: person.userId },
-            deps.now(),
-            c.req.raw.signal,
-          );
-          const caller = { tenantId, storeId, userId: person.userId };
-
-          /** The question answered and kept, telling `follow` what it is doing as it goes. */
-          const answer = async (follow: {
-            readonly step: (step: AskStep) => void;
-            readonly text: (soFar: string) => void;
-            readonly signal?: AbortSignal;
-          }): Promise<AskRes> => {
-            const { answer: words, ...answered } = await answerAs(
-              deps,
-              {
-                question,
-                history,
-                person,
-                scope: (db) => askingScope(c, db),
-                photos: sent,
-                files: sentFiles,
-              },
-              {
-                call: (request, onText) =>
-                  assistantCall(caller, request, 'assistant', {
-                    onText,
-                    ...(follow.signal === undefined ? {} : { signal: follow.signal }),
-                  }),
-                step: follow.step,
-                text: follow.text,
-              },
-            );
-            // Stopped as the last tool ran: nothing is kept of it.
-            if (follow.signal?.aborted === true) throw new AiAbortedError();
-            const today = storeDayOf(deps.now());
-            const photoIds = await storePhotos(blobStore, tenantId, sent, deps.now());
-            const fileIds = sentFiles.map(({ id }) => id);
-            await storeFiles(blobStore, tenantId, sentFiles).catch(async (error: unknown) => {
-              await dropUnkept(blobStore, tenantId, photoIds);
-              throw error;
-            });
-            const kept = await withTenant(c, async (db) =>
-              keepTurn(db, {
-                tenantId,
-                keeper: await keeperOf(db, person.userId),
-                conversationId,
-                question,
-                offered,
-                answer: words,
-                ...answered,
-                photoIds,
-                files: sentFiles,
-                today,
-                now: deps.now(),
-              }),
-            ).catch(async (error: unknown) => {
-              await dropUnkept(blobStore, tenantId, [...photoIds, ...fileIds]);
-              throw error;
-            });
-            return {
-              answer: words,
-              sources: [...answered.sources],
-              today,
-              conversationId: kept.conversationId,
-              turnId: kept.turnId,
-              followUps: [...answered.followUps],
-              ...(answered.choices.length === 0 ? {} : { choices: [...answered.choices] }),
-              ...(answered.drafts.length === 0 ? {} : { drafts: [...answered.drafts] }),
-              ...(answered.dropped.length === 0 ? {} : { dropped: [...answered.dropped] }),
-              ...(kept.remembered.length === 0 ? {} : { remembered: [...kept.remembered] }),
-              ...(kept.forgot.length === 0 ? {} : { forgot: [...kept.forgot] }),
-            } satisfies AskRes;
-          };
-
-          if (!(c.req.header('Accept') ?? '').includes('text/event-stream')) {
-            return c.json(await answer({ step: () => undefined, text: () => undefined }));
+          const req = c.req.valid('json');
+          // Closing the connection stops a question without an id of its own.
+          if (req.askId === undefined) {
+            const { signal } = c.req.raw;
+            const ask = new RunningAsk(signal, await toAnswer(c, req, signal));
+            return streams(c) ? stream(c, ask) : c.json(await ask.answered);
           }
-          // Streamed (AskEvent): what it is doing, the answer as it is written, then the whole of it.
-          // Closing the connection stops the model call; nothing is kept for a stopped question.
-          return streamSSE(c, async (stream) => {
-            const send = (event: AskEvent) => stream.writeSSE({ data: JSON.stringify(event) });
-            let writing: Promise<void> = Promise.resolve();
-            let lastText = '';
-            try {
-              const res = await answer({
-                step: (step) => {
-                  writing = writing.then(() => send({ type: 'step', step }));
-                },
-                text: (text) => {
-                  if (text === lastText) return;
-                  lastText = text;
-                  writing = writing.then(() => send({ type: 'text', text }));
-                },
-                signal: c.req.raw.signal,
-              });
-              await writing;
-              await send({ type: 'done', res });
-            } catch (error) {
-              if (error instanceof AiAbortedError || c.req.raw.signal.aborted) return;
-              const known = error instanceof ApiError ? error : new ApiError('AI_UNAVAILABLE');
-              if (!(error instanceof ApiError)) console.error('ask stream failed', error);
-              await writing;
-              await send({
-                type: 'error',
-                error: {
-                  code: known.code,
-                  ...(known.details === undefined ? {} : { details: known.details }),
-                },
-              });
-            }
+          const key = await askKeyOf(c, req.askId);
+          // Asked again under the same id, it is never answered twice.
+          const before = await askedBefore(c, key);
+          if (before !== null) return before;
+          const held = asks.hold(key);
+          if (held === 'full') throw new ApiError('RATE_LIMITED');
+          // Sent twice at once: the other one answers both.
+          if (held === 'running') {
+            const other = await askedBefore(c, key);
+            if (other === null) throw new ApiError('AI_UNAVAILABLE');
+            return other;
+          }
+          const answer = await toAnswer(c, req, held.signal).catch((error: unknown) => {
+            held.letGo();
+            throw error;
           });
+          const ask = held.start(answer);
+          return streams(c) ? stream(c, ask) : c.json(await ask.answered);
+        }),
+      )
+      // A question asked under an id of the device's own, followed again once its connection was
+      // lost: as it is answered, or the answer it was kept with.
+      .get('/ask/:askId', (c) =>
+        withIdentityErrors(c, async () => {
+          const known = await askedBefore(c, await askKeyOf(c, c.req.param('askId')));
+          if (known === null) throw new ApiError('NOT_FOUND');
+          return known;
+        }),
+      )
+      // The person stops it: nothing is kept of it, also when this comes before the question does.
+      .delete('/ask/:askId', (c) =>
+        withIdentityErrors(c, async () => {
+          asks.stop(await askKeyOf(c, c.req.param('askId')));
+          return c.body(null, 204);
         }),
       )
       // The person's own conversations with Tanya AI, newest first, or those a search finds (ai/conversations.ts).
@@ -1519,7 +1600,7 @@ export function createAiRouter(deps: ServerDeps) {
           }),
         ),
       )
-      // The person no longer wants what an answer filled in: its card closes on every device.
+      // The person no longer wants a draft (`draftIdOf`): its card closes on every device.
       .delete('/conversations/:id/turns/:turnId/draft', (c) =>
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {

@@ -756,6 +756,18 @@ function demoAnswer(question: string): AskRes {
       ],
     };
   }
+  if (/^\s*catat .+, (terus|dan) ingatkan/i.test(question)) {
+    const { drafts } = demoAnswer('catat listrik 300 ribu');
+    return {
+      answer: 'Sudah saya siapkan 2 hal. Periksa satu per satu.',
+      sources: [],
+      drafts,
+      moreDrafts: (demoAnswer('setiap senin').drafts ?? []).map((draft) => ({
+        ...draft,
+        id: '01920000-0000-7000-8000-000000120001',
+      })),
+    };
+  }
   if (/^\s*catat/i.test(question)) {
     return {
       answer: 'Sudah saya siapkan. Periksa dahulu isinya.',
@@ -1194,6 +1206,21 @@ export function createDemoAssistantControls({
     memories = [{ ...memory, keptAt: Date.now(), forgettable: true }, ...memories];
     return { answer: 'Baik, saya ingat untuk seterusnya.', sources: [], remembered: [memory] };
   };
+  /** "Matikan pengingat listrik": switches the one it names, as the server does. */
+  const demoSwitch = (question: string): AskRes | null => {
+    const said = /^\s*(matikan|aktifkan) pengingat (\S+)/i.exec(question);
+    const one = reminders.find(({ title }) =>
+      title.toLowerCase().includes(said?.[2]?.toLowerCase() ?? '\n'),
+    );
+    if (said === null || one === undefined) return null;
+    const active = said[1]!.toLowerCase() === 'aktifkan';
+    reminders = reminders.map((each) => (each === one ? { ...each, active } : each));
+    return {
+      answer: `Pengingat "${one.title}" sudah ${active ? 'aktif lagi' : 'dimatikan'}.`,
+      sources: [],
+      switched: [one.id],
+    };
+  };
   /** "Jadi 400 ribu": the conversation's last cost again with the new amount, in place of it. */
   const demoCorrection = (question: string, conversationId: string | undefined) => {
     const said = /^\s*jadi (\d+) ribu/i.exec(question);
@@ -1216,6 +1243,7 @@ export function createDemoAssistantControls({
     };
   };
   return {
+    newAskId: demoTurnId,
     ask: async (question, conversationId, follow = {}) => {
       // As the server does: choosing, counting, then the answer written a few words at a time.
       const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -1229,6 +1257,7 @@ export function createDemoAssistantControls({
         (file === undefined ? null : demoFileAnswer(file.name)) ??
         demoCorrection(question, conversationId) ??
         demoRemember(question) ??
+        demoSwitch(question) ??
         ((follow.photos ?? []).length > 0 && !/^\s*catat/i.test(question)
           ? DEMO_PHOTO_ANSWER
           : demoAnswer(question));

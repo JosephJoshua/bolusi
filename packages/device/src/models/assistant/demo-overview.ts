@@ -374,7 +374,16 @@ export function demoOverview(
     profitCard(stores, storeId, today),
   ];
   // The demo device is in Toko Sorong Kota.
-  return { today, from: days.from, to: days.to, deviceStoreId: STORES[1].id, cards };
+  return {
+    today,
+    from: days.from,
+    to: days.to,
+    deviceStoreId: STORES[1].id,
+    cards,
+    behind: stores
+      .filter((store) => store.id === STORES[0].id)
+      .map((store) => ({ ...store, at: Date.now() - 26 * 3_600_000 })),
+  };
 }
 
 /**

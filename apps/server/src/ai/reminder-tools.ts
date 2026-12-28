@@ -8,6 +8,7 @@ import {
   REMINDER_RECORDS,
   REMINDER_TITLE_MAX,
   ReminderDraft,
+  type Reminder,
   type AiFilter,
   type ReminderWhen,
 } from '@bolusi/schemas';
@@ -80,8 +81,14 @@ const Args = z.object({
   is: z.enum(['atLeast', 'atMost']).optional().describe('figure'),
   value: z.number().int().optional().describe('figure: the value it reaches'),
   storeIds: storeIds.describe(
-    'record and figure: only the stores they name now; leave out for every store, also when a store is open',
+    'record and figure: only the stores they name now; leave out when they name none, also when a store is open',
   ),
+  everyStore: z
+    .boolean()
+    .optional()
+    .describe(
+      'figure inventory.stock: true only when they say every store ("semua toko"); otherwise it watches the store they are in',
+    ),
   corrects: z
     .boolean()
     .describe(
@@ -97,6 +104,25 @@ type Args = z.infer<typeof Args>;
 const missing = (what: string): never => {
   throw new ToolRefusal(`Pass ${what}.`);
 };
+
+/** Words by which a person has a reminder stop, or go on again. */
+const STOPS =
+  /matikan|matiin|non-?aktif|\bstop\b|\b(?:ber)?henti|\bjangan\b|\b(?:tidak|nggak|gak|ga|tak|ndak|tra) (?:usah|perlu)\b|\bjeda|turn off|pause/i;
+const GOES_ON =
+  /(?<!non-?)aktif(?:kan|in)|nyala(?:kan|in)|hidup(?:kan|in)|(?:ingatkan|kabari|kirim)\b.*\blagi\b|turn on/i;
+const ABOUT_REMINDERS = /ingat|kabar|kirim|notif|\b(?:kasih|beri) ?tahu/i;
+
+/** Whether the person's own words ask for this reminder to be switched so. */
+function asksToSwitch(
+  { words, said }: Pick<ToolRun, 'words' | 'said'>,
+  title: string,
+  on: boolean,
+): boolean {
+  const named = (title.toLowerCase().match(/[\p{L}\d]{4,}/gu) ?? []).some((word) =>
+    said.toLowerCase().includes(word),
+  );
+  return (on ? GOES_ON : STOPS).test(words) && (named || ABOUT_REMINDERS.test(said));
+}
 
 /** What the person asked to be told by, or why it does not fit. */
 function whenOf(args: Args): ReminderWhen {
@@ -151,6 +177,27 @@ function whenOf(args: Args): ReminderWhen {
   }
 }
 
+const isStock = (when: ReminderWhen): boolean =>
+  when.on === 'figure' && when.measure === 'inventory.stock';
+
+/**
+ * Where what is left of a part is watched when they name no store: here, since every store's
+ * together hides that one store has none. One that is changed keeps watching where it did.
+ */
+function watched(
+  { earlier, person }: ToolRun,
+  corrects: boolean,
+  instead: Reminder | undefined,
+): readonly string[] | undefined {
+  const drafted = corrects
+    ? earlier.flatMap((one) =>
+        one.kind === 'assistant.reminder' && isStock(one.when) ? [one] : [],
+      )[0]
+    : undefined;
+  const before = instead ?? drafted;
+  return before === undefined ? [person.storeId] : before.stores?.map(({ id }) => id);
+}
+
 /** A part nobody has reads as none left, and would be told at once. */
 async function requireKnownPart({ db }: ToolRun, when: ReminderWhen): Promise<void> {
   const part = when.on === 'figure' ? when.filter?.part : undefined;
@@ -177,7 +224,6 @@ export const REMINDER_TOOLS = {
       const { person, names } = on;
       const when = whenOf(args);
       const permission = reminderPermission(when);
-      if (permission !== null) await storesFor(on, permission, args.storeIds);
       if (permission === null && nextReminderAt(when, on.now) === null) {
         throw new ToolRefusal('That time is already past.');
       }
@@ -187,7 +233,13 @@ export const REMINDER_TOOLS = {
       if (args.instead !== undefined && instead === undefined) {
         throw new ToolRefusal('They have no reminder with that id.');
       }
-      const chosen = new Set(permission === null ? [] : (args.storeIds ?? []));
+      const where = args.storeIds?.length
+        ? args.storeIds
+        : isStock(when) && args.everyStore !== true
+          ? watched(on, args.corrects, instead)
+          : undefined;
+      if (permission !== null) await storesFor(on, permission, where);
+      const chosen = new Set(permission === null ? [] : where);
       const stores = person.stores.filter((one) => chosen.has(one.id));
       const question = args.question ?? '';
       const draft = ReminderDraft.safeParse({
@@ -218,7 +270,7 @@ export const REMINDER_TOOLS = {
 
   my_reminders: tool({
     description:
-      'List the reminders (pengingat) the person has set, on or off. They switch one off or delete it under "Pengingat" on this page.',
+      'List the reminders (pengingat) the person has set, on or off. They delete one under "Pengingat" on this page.',
     args: z.object({}),
     typed: false,
     look: () => null,
@@ -236,6 +288,30 @@ export const REMINDER_TOOLS = {
           })),
         },
       };
+    },
+  }),
+
+  switch_reminder: tool({
+    description:
+      'Switch a reminder of the person off or on again, when they ask for it now ("matikan pengingat listrik", "jangan kirim omset lagi"). Its id is from my_reminders. When more than one could be meant, ask which. It is off once you answer, with its switch under your answer: say which one in one short sentence.',
+    args: z.object({ id: z.string().describe('from my_reminders'), on: z.boolean() }),
+    typed: false,
+    look: () => null,
+    async run({ id, on }, run) {
+      const { db, person, names, now } = run;
+      const one = (await remindersOf(db, person.userId)).find((each) => each.id === id);
+      if (one === undefined) throw new ToolRefusal('They have no reminder with that id.');
+      // What it reads may hold somebody else's words, which switch nothing.
+      if (!asksToSwitch(run, one.title, on)) {
+        throw new ToolRefusal(
+          'The person did not ask for that. Leave it, and do not say it is switched.',
+        );
+      }
+      if (on && one.when.on === 'once' && nextReminderAt(one.when, now) === null) {
+        throw new ToolRefusal('Its time is past: fill in a new one with draft_reminder.');
+      }
+      for (const name of await namesInReminders(db, person.userId)) names.mark(name);
+      return { result: { switched: { id, on }, title: names.hide(one.title) } };
     },
   }),
 };

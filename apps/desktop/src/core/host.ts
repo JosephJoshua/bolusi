@@ -1051,6 +1051,7 @@ export function createCoreHost(deps: CoreHostDeps) {
     if (!current.snapshot().canAskAi) throw new StaffAdminError('denied');
     return createAssistantControls({
       app: 'pc',
+      newId,
       port: assistant,
       charts,
       conversations,
@@ -1959,6 +1960,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       try {
         return await assistantFor(userId).ask(question, conversationId, {
           ...sent,
+          askId,
           signal: abort.signal,
           onStep: (step) => tell({ askId, step }),
           onText: (text) => tell({ askId, text }),

@@ -133,6 +133,8 @@ export type OpenConversationOutcome =
   | { readonly kind: ChartsFailure | 'gone' };
 
 export interface AssistantControls {
+  /** An id for a question about to be asked (`AskFollow.askId`). */
+  readonly newAskId: () => string;
   /**
    * Asks, in `conversationId` when it follows on from earlier questions. Never rejects: a failure
    * is an outcome the screen explains.
@@ -259,6 +261,7 @@ export interface OverviewControls {
 }
 
 export function createAssistantControls(deps: {
+  readonly newId: () => string;
   readonly port: AssistantPort;
   /** The app these are used in. */
   readonly app: App;
@@ -269,6 +272,7 @@ export function createAssistantControls(deps: {
   // Unreachable from the screens (they are behind a session), so never sent anonymously.
   const acting = (): string | null => deps.session.staffContext()?.actingUserId ?? null;
   return {
+    newAskId: deps.newId,
     ask: async (question, conversationId, follow) => {
       const actingUserId = acting();
       if (actingUserId === null) return { kind: 'denied' };

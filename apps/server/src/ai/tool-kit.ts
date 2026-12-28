@@ -105,9 +105,13 @@ export interface ToolOutcome {
   readonly draft?: AiDraft;
   /** The work filled in changes what was filled in earlier here, rather than adding to it. */
   readonly corrects?: boolean;
-  /** The person lets go of the work filled in last, or all of it, instead of saving it. */
-  readonly drops?: 'last' | 'all';
-  /** The answer that filled in the reminder, already on, that this one takes the place of. */
+  /**
+   * The person lets go of the work the last answer filled in, all of it, or the one of a kind or
+   * words they name, instead of saving it.
+   */
+  readonly drops?:
+    'last' | 'all' | { readonly work?: AiDraft['kind'] | undefined; readonly words?: string };
+  /** The draft of the reminder, already on, that this one takes the place of. */
   readonly insteadOf?: string;
   /** The model gave no amount at all, rather than one that cannot be used. */
   readonly amountLeftOut?: boolean;
@@ -120,6 +124,8 @@ export interface ToolOutcome {
 export interface ToolRun {
   /** The person's own words: the question, after the one it answers a question back to. */
   readonly said: string;
+  /** What they ask in this question: the question, or the one it answers a question back to with it. */
+  readonly words: string;
   /** What was filled in earlier in this conversation, newest first. */
   readonly earlier: readonly AiDraft[];
   readonly db: TenantDb;

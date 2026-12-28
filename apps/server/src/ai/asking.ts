@@ -8,7 +8,7 @@ import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { SALES_PERMISSION } from '@bolusi/modules/sales';
-import type { App, AskStep } from '@bolusi/schemas';
+import { draftIdOf, type App, type AskStep } from '@bolusi/schemas';
 
 import {
   allowanceWithDirectory,
@@ -20,7 +20,7 @@ import {
 } from '../auth/permissions.js';
 import { ApiError } from '../errors.js';
 
-import { answerQuestion, type Answered, type AskHooks, type AskTurn } from './ask.js';
+import { answerQuestion, justAsked, type Answered, type AskHooks, type AskTurn } from './ask.js';
 import type { FileAsked } from './ask-files.js';
 import type { PhotoPart } from './ask-photos.js';
 import { runTool } from './ask-tools.js';
@@ -198,8 +198,13 @@ export async function answerAs(
                 notes,
                 files: [...history.flatMap((turn) => turn.filesRead ?? []), ...files],
                 said: [...history.slice(-1).map((turn) => turn.question), question].join('\n'),
+                words: justAsked(history) ? `${history.at(-1)!.question}\n${question}` : question,
                 earlier: history
-                  .flatMap((turn) => (turn.dropped === true ? [] : turn.drafts))
+                  .flatMap((turn) =>
+                    turn.drafts.filter(
+                      (draft) => turn.dropped?.includes(draftIdOf(turn.turnId, draft)) !== true,
+                    ),
+                  )
                   .reverse(),
                 now: deps.now(),
                 paidKey: deps.ai?.paidKeyFor?.('assistant') === true,
@@ -213,7 +218,7 @@ export async function answerAs(
           const said = new Map<string, string>();
           for (const one of work) {
             const saved = await savedSaid(db, person, one);
-            if (saved !== null) said.set(one.turnId, saved);
+            if (saved !== null) said.set(one.id, saved);
           }
           return said;
         }),
