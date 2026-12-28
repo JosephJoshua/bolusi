@@ -340,11 +340,15 @@ export function AppShell({
   const hasAction = bottomAction !== undefined && bottomAction !== null && bottomAction !== false;
   const titleVariant = titleVariantProp ?? (onBack === undefined ? 'root' : 'detail');
   const viewport = useViewport();
-  const buttons = [onBack, syncChip, avatar, help].filter(
+  const atEnd = [syncChip, avatar, help].filter(
     (one) => one !== undefined && one !== null && one !== false,
   ).length;
+  // The bar's own padding, then the buttons, or the margin a bare edge has in place of one.
   const titleRoom =
-    viewport.width - buttons * touch.min - Math.max(0, buttons - 2) * touch.gap - 2 * space.md;
+    viewport.width -
+    2 * space.xs -
+    (onBack === undefined ? space.md : touch.min) -
+    (atEnd === 0 ? space.md : atEnd * touch.min + (atEnd - 1) * touch.gap);
   const titleStyle =
     titleVariant === 'root'
       ? rootTitleBreaksWord(title, viewport.width, viewport.textScale)
