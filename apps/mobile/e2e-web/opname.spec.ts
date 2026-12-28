@@ -96,8 +96,12 @@ test('parts are counted one after another, blind', async ({ page }) => {
   await amount.fill('8991234567890');
   await amount.blur();
   await expect(save).toBeDisabled();
-  await expect(page.getByTestId('inventory.opname.countPart.primaryHint')).toContainText('99999');
+  await expect(page.getByTestId('inventory.opname.countPart.qty.caption')).toContainText('barcode');
   await shoot(page, 'phone-04c-count-refused');
+  await tap(page, 'inventory.opname.countPart.showMissing');
+  await expect(page.getByTestId('ui.askRing')).toBeVisible();
+  await expect(page.getByTestId('inventory.opname.countPart.qty')).toBeInViewport({ ratio: 1 });
+  await shoot(page, 'phone-04d-count-asked');
   await amount.fill('');
   await amount.blur();
   await tap(page, 'inventory.opname.countPart.none');
@@ -385,6 +389,9 @@ test('the owner approves, and the next opname starts', async ({ page }) => {
   await expect(page.getByTestId('inventory.opname.start')).toBeVisible();
   await tap(page, 'inventory.opname.start.what.pick');
   await expect(page.getByTestId('inventory.opname.start.primaryHint')).toBeVisible();
+  await tap(page, 'inventory.opname.start.showMissing');
+  await expect(page.getByTestId('ui.askRing')).toBeVisible();
+  await shoot(page, 'phone-15-start-asked');
   await page.locator('[data-testid^="inventory.opname.start.category."]').first().click();
   await shoot(page, 'phone-16-start');
   await tap(page, 'inventory.opname.start.primary');

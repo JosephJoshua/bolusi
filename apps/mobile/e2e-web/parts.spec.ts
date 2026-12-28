@@ -39,6 +39,15 @@ test('counting a part three times records each, says a match as a match, and kee
 
   // One more on the shelf.
   await page.getByTestId('inventory.part.count').click();
+  // A count that is no number: the line over the button leads back to the box.
+  const box = page.getByTestId('inventory.countStep.counted.input');
+  await box.fill('8991234567890');
+  await box.blur();
+  await page.getByTestId('inventory.countStep.showMissing').click();
+  await expect(page.getByTestId('ui.askRing')).toBeVisible();
+  await shoot('count-asked');
+  await box.fill(String(recorded));
+  await box.blur();
   await page.getByTestId('inventory.countStep.counted.increase').click();
   await page.getByTestId('inventory.countStep.primary').click();
 

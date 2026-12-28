@@ -57,15 +57,20 @@ export function useBpjsForm(current: BpjsSettingRow, onDone: () => void) {
     setFields((was) => ({ ...was, [programme]: { ...was[programme], [part]: text } }));
   };
   const rates: Partial<Record<BpjsProgramme, BpjsRates[BpjsProgramme]>> = {};
-  let missing: MissingKey | null = null;
+  let missing: {
+    readonly field: `${BpjsProgramme}.${keyof RateFields}`;
+    readonly says: MissingKey;
+  } | null = null;
   for (const programme of BPJS_PROGRAMMES) {
     const typed = fields[programme];
     const worker = WORKER_PROGRAMMES.includes(programme) ? bpjsRateFromText(typed.worker) : 0;
     const store = bpjsRateFromText(typed.store);
     const cap = CAPPED_PROGRAMMES.includes(programme) ? payAmount(typed.cap) : null;
-    if (worker === null || store === null) missing ??= 'pay.bpjs.missingRate';
-    else if (CAPPED_PROGRAMMES.includes(programme) && (cap === null || cap === 0)) {
-      missing ??= 'pay.bpjs.missingCap';
+    if (worker === null || store === null) {
+      const part = worker === null ? 'worker' : 'store';
+      missing ??= { field: `${programme}.${part}`, says: 'pay.bpjs.missingRate' };
+    } else if (CAPPED_PROGRAMMES.includes(programme) && (cap === null || cap === 0)) {
+      missing ??= { field: `${programme}.cap`, says: 'pay.bpjs.missingCap' };
     } else rates[programme] = { worker, store, cap };
   }
   const bpjsDirty =
@@ -101,7 +106,9 @@ export function useBpjsForm(current: BpjsSettingRow, onDone: () => void) {
     setTaxOn,
     fields,
     set,
-    missing: checked,
+    missing: checked?.says ?? null,
+    /** The field that line is about, as "jht.worker". */
+    asks: checked?.field ?? null,
     dirty: bpjsDirty || taxDirty,
     submit,
   };

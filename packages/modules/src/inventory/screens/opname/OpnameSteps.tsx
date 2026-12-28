@@ -23,6 +23,7 @@ import {
 import { StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard, DocumentPrinter } from '../../../screen-kit/index.js';
+import { AskedPart } from '../../../screen-kit/screens/asked-part.js';
 import { useDiscardConfirm, type DiscardCopy } from '../../../screen-kit/screens/discard.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti } from '../../i18n.js';
@@ -129,18 +130,20 @@ export function StartStep({
       />
       {draft.whole ? null : (
         <View style={styles.block} testID={`${testID}.categories`}>
-          <Text style={styles.label}>{ti('inventory.opname.start.categories')}</Text>
-          <View style={styles.chips}>
-            {categories.map((category) => (
-              <ToggleChip
-                key={category.id}
-                label={category.name}
-                selected={draft.categoryIds.includes(category.id)}
-                onToggle={() => toggleCategory(category.id)}
-                testID={`${testID}.category.${category.id}`}
-              />
-            ))}
-          </View>
+          <AskedPart asked={!ready}>
+            <Text style={styles.label}>{ti('inventory.opname.start.categories')}</Text>
+            <View style={styles.chips}>
+              {categories.map((category) => (
+                <ToggleChip
+                  key={category.id}
+                  label={category.name}
+                  selected={draft.categoryIds.includes(category.id)}
+                  onToggle={() => toggleCategory(category.id)}
+                  testID={`${testID}.category.${category.id}`}
+                />
+              ))}
+            </View>
+          </AskedPart>
         </View>
       )}
       <NoteField
@@ -422,13 +425,15 @@ export function ApproveStep({
       )}
       {zeroCaption === null && !missingAsZero ? null : (
         <View style={styles.block}>
-          <SwitchRow
-            label={ti('inventory.opname.approve.missingAsZero')}
-            caption={zeroCaption ?? undefined}
-            value={missingAsZero}
-            onValueChange={setMissingAsZero}
-            testID={`${testID}.missingAsZero`}
-          />
+          <AskedPart asked={form.blocked === 'nothingCounted'}>
+            <SwitchRow
+              label={ti('inventory.opname.approve.missingAsZero')}
+              caption={zeroCaption ?? undefined}
+              value={missingAsZero}
+              onValueChange={setMissingAsZero}
+              testID={`${testID}.missingAsZero`}
+            />
+          </AskedPart>
         </View>
       )}
       <NoteField

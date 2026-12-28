@@ -51,6 +51,9 @@ function dayAt(day: string): number {
   return Date.parse(`${day}T12:00:00Z`) - STORE_UTC_OFFSET_MS;
 }
 
+/** A part of the form that can still be missing or wrong. */
+export type CorrectionPart = 'person' | 'day' | 'time' | 'note';
+
 /** Asks for one's own clock, or adds a colleague's. `onDone` gets what happened, in words. */
 export function useCorrectionForm(
   start: CorrectionStart,
@@ -109,26 +112,25 @@ export function useCorrectionForm(
     kind === 'in' || at === null
       ? undefined
       : clocks.find((clock) => clock.kind === 'in' && storeDayOf(clock.at) === storeDayOf(at));
-  const problem =
-    userId === null
-      ? tpay('pay.leave.missingPerson')
-      : day === null
-        ? tpay('pay.correction.badDate')
-        : minutes === null || at === null
-          ? tpay(time.trim() === '' ? 'pay.correction.missingTime' : 'pay.correction.badTime')
-          : at > now()
-            ? tpay('pay.correction.ahead')
-            : !correctableAt(at, now())
-              ? tpay('pay.correction.tooOld')
-              : misfit === 'clockBeforeIn' && firstIn !== undefined
-                ? tpay('pay.correction.beforeIn', { time: formatTime(firstIn.at) })
-                : misfit !== null
-                  ? tpay(`pay.refusal.${misfit}`)
-                  : note.trim() === ''
-                    ? tpay('pay.correction.missingNote')
-                    : null;
+  const blocked = ((): { readonly asks: CorrectionPart; readonly says: string } | null => {
+    if (userId === null) return { asks: 'person', says: tpay('pay.leave.missingPerson') };
+    if (day === null) return { asks: 'day', says: tpay('pay.correction.badDate') };
+    if (minutes === null || at === null) {
+      const key = time.trim() === '' ? 'pay.correction.missingTime' : 'pay.correction.badTime';
+      return { asks: 'time', says: tpay(key) };
+    }
+    if (at > now()) return { asks: 'time', says: tpay('pay.correction.ahead') };
+    if (!correctableAt(at, now())) return { asks: 'day', says: tpay('pay.correction.tooOld') };
+    if (misfit === 'clockBeforeIn' && firstIn !== undefined) {
+      const before = formatTime(firstIn.at);
+      return { asks: 'time', says: tpay('pay.correction.beforeIn', { time: before }) };
+    }
+    if (misfit !== null) return { asks: 'time', says: tpay(`pay.refusal.${misfit}`) };
+    if (note.trim() === '') return { asks: 'note', says: tpay('pay.correction.missingNote') };
+    return null;
+  })();
   const submit = (): void => {
-    if (problem !== null || at === null || userId === null) return;
+    if (blocked !== null || at === null || userId === null) return;
     const reason = note.trim();
     const input = { userId, kind, at, note: reason };
     void runner
@@ -176,7 +178,9 @@ export function useCorrectionForm(
     setTime,
     note,
     setNote,
-    problem,
+    problem: blocked?.says ?? null,
+    /** The part of the form that line is about. */
+    asks: blocked?.asks ?? null,
     dirty:
       userId !== start.userId ||
       kind !== start.kind ||

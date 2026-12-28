@@ -11,7 +11,9 @@ import { Chip, SwitchRow, Text, TextButton, color, space, type } from '@bolusi/u
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { AskedPart } from '../../../screen-kit/screens/asked-part.js';
 import { QuantityStepper } from '../../../screen-kit/screens/quantity-stepper.js';
+import { notCountText } from '../../typed-count.js';
 import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { MAX_TYPED_COUNT } from '../../constants.js';
 import { ti } from '../../i18n.js';
@@ -59,14 +61,25 @@ export function CountStep({
   // Empty until counted, and again while the part waits for its recount.
   const before = { stock: shownCount(line, 'stock'), rusak: shownCount(line, 'rusak') };
   const [counted, setCounted] = useState<number | null>(before.stock);
-  const [typedWrong, setTypedWrong] = useState({ stock: false, rusak: false });
+  const [typedWrong, setTypedWrong] = useState({ stock: '', rusak: '' });
   // Rusak pieces are kept apart: counted only when someone opens their box, or sent them back.
   const [rusakOpen, setRusakOpen] = useState(
     line.countedRusak !== null || line.awaits.rusak !== null,
   );
   const [rusak, setRusak] = useState<number | null>(before.rusak);
   const missing = counted === null || (rusak === null && line.awaits.rusak !== null);
-  const wrong = typedWrong.stock || typedWrong.rusak;
+  const wrong = typedWrong.stock !== '' || typedWrong.rusak !== '';
+  // The box the line over the button is about: a wrong one before an empty one.
+  const asks =
+    typedWrong.stock !== ''
+      ? 'stock'
+      : typedWrong.rusak !== ''
+        ? 'rusak'
+        : counted === null
+          ? 'stock'
+          : missing
+            ? 'rusak'
+            : null;
   const next = scanned ? null : nextLine(lines, line.itemId);
   const who =
     line.countedByName === null || line.recount ? null : countedByText(line.countedByName);
@@ -96,7 +109,7 @@ export function CountStep({
       primaryDisabled={missing || wrong}
       primaryHint={
         wrong
-          ? ti('inventory.opname.count.notNumber', { max: MAX_TYPED_COUNT })
+          ? ti('inventory.count.fixFirst')
           : missing
             ? ti('inventory.opname.count.enterFirst')
             : undefined
@@ -126,25 +139,29 @@ export function CountStep({
         </Text>
       ) : null}
       <View style={styles.stepper}>
-        <QuantityStepper
-          label={ti('inventory.opname.count.qty')}
-          value={counted}
-          onChange={(next) => {
-            setCounted(next);
-            setTypedWrong((now) => ({ ...now, stock: false }));
-          }}
-          onInvalid={(typed) => {
-            setCounted(null);
-            setTypedWrong((now) => ({ ...now, stock: typed !== '' }));
-          }}
-          min={0}
-          max={MAX_TYPED_COUNT}
-          decreaseLabel={ti('inventory.stepper.decrease')}
-          increaseLabel={ti('inventory.stepper.increase')}
-          testID={`${testID}.qty`}
-        />
+        <AskedPart asked={asks === 'stock'}>
+          <QuantityStepper
+            label={ti('inventory.opname.count.qty')}
+            value={counted}
+            onChange={(next) => {
+              setCounted(next);
+              setTypedWrong((now) => ({ ...now, stock: '' }));
+            }}
+            onInvalid={(typed) => {
+              setCounted(null);
+              setTypedWrong((now) => ({ ...now, stock: typed }));
+            }}
+            min={0}
+            max={MAX_TYPED_COUNT}
+            decreaseLabel={ti('inventory.stepper.decrease')}
+            increaseLabel={ti('inventory.stepper.increase')}
+            caption={typedWrong.stock === '' ? undefined : notCountText(typedWrong.stock)}
+            captionTone={typedWrong.stock === '' ? 'muted' : 'danger'}
+            testID={`${testID}.qty`}
+          />
+        </AskedPart>
       </View>
-      {counted === null && !typedWrong.stock ? (
+      {counted === null && typedWrong.stock === '' ? (
         <View style={styles.link}>
           <TextButton
             label={ti('inventory.opname.count.none')}
@@ -164,24 +181,31 @@ export function CountStep({
         </View>
       ) : (
         <View style={styles.stepper}>
-          <QuantityStepper
-            label={ti('inventory.opname.count.rusak')}
-            value={rusak}
-            onChange={(next) => {
-              setRusak(next);
-              setTypedWrong((now) => ({ ...now, rusak: false }));
-            }}
-            onInvalid={(typed) => {
-              setRusak(null);
-              setTypedWrong((now) => ({ ...now, rusak: typed !== '' }));
-            }}
-            min={0}
-            max={MAX_TYPED_COUNT}
-            decreaseLabel={ti('inventory.stepper.decrease')}
-            increaseLabel={ti('inventory.stepper.increase')}
-            caption={ti('inventory.opname.count.rusakHint')}
-            testID={`${testID}.rusak`}
-          />
+          <AskedPart asked={asks === 'rusak'}>
+            <QuantityStepper
+              label={ti('inventory.opname.count.rusak')}
+              value={rusak}
+              onChange={(next) => {
+                setRusak(next);
+                setTypedWrong((now) => ({ ...now, rusak: '' }));
+              }}
+              onInvalid={(typed) => {
+                setRusak(null);
+                setTypedWrong((now) => ({ ...now, rusak: typed }));
+              }}
+              min={0}
+              max={MAX_TYPED_COUNT}
+              decreaseLabel={ti('inventory.stepper.decrease')}
+              increaseLabel={ti('inventory.stepper.increase')}
+              caption={
+                typedWrong.rusak === ''
+                  ? ti('inventory.opname.count.rusakHint')
+                  : notCountText(typedWrong.rusak)
+              }
+              captionTone={typedWrong.rusak === '' ? 'muted' : 'danger'}
+              testID={`${testID}.rusak`}
+            />
+          </AskedPart>
         </View>
       )}
       {next === null ? null : (

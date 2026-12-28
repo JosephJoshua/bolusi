@@ -96,6 +96,13 @@ export function useScheduleForm(
       : WEEKDAYS.some(unread)
         ? tpay('pay.attendanceSet.badStart')
         : null;
+  // The part that line is about: the days off, the one time, or the first day whose time is wrong.
+  const asks: 'off' | 'time' | Weekday | null =
+    off.size === WEEKDAYS.length
+      ? 'off'
+      : mode === 'own' && problem !== null
+        ? 'time'
+        : (WEEKDAYS.find(unread) ?? null);
   const submit = (): void => {
     if (problem !== null) return;
     void runner
@@ -137,6 +144,7 @@ export function useScheduleForm(
           ],
     ),
     problem,
+    asks,
     dirty: JSON.stringify(week) !== JSON.stringify(current) || mode !== initialMode,
     submit,
   };

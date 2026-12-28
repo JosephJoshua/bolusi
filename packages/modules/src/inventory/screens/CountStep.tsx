@@ -7,6 +7,7 @@ import { TextInput, color, space, type, Text } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard } from '../../screen-kit/index.js';
+import { AskedPart } from '../../screen-kit/screens/asked-part.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
@@ -68,6 +69,7 @@ export function CountStep({
       primaryLabel={ti('inventory.count.save')}
       onPrimary={save}
       primaryDisabled={counted === null}
+      primaryHint={ti('inventory.count.fixFirst')}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -78,18 +80,22 @@ export function CountStep({
         {part.name}
       </Text>
       <View style={styles.fields}>
-        <QuantityStepper
-          label={ti('inventory.count.counted')}
-          value={counted}
-          onChange={setCounted}
-          onInvalid={setInvalid}
-          max={MAX_TYPED_COUNT}
-          decreaseLabel={ti('inventory.stepper.decrease')}
-          increaseLabel={ti('inventory.stepper.increase')}
-          caption={invalid ?? (farAbove ? ti('inventory.count.farAbove') : caption)}
-          captionTone={invalid !== null ? 'danger' : needsReason || farAbove ? 'warning' : 'muted'}
-          testID={`${testID}.counted`}
-        />
+        <AskedPart asked={counted === null}>
+          <QuantityStepper
+            label={ti('inventory.count.counted')}
+            value={counted}
+            onChange={setCounted}
+            onInvalid={setInvalid}
+            max={MAX_TYPED_COUNT}
+            decreaseLabel={ti('inventory.stepper.decrease')}
+            increaseLabel={ti('inventory.stepper.increase')}
+            caption={invalid ?? (farAbove ? ti('inventory.count.farAbove') : caption)}
+            captionTone={
+              invalid !== null ? 'danger' : needsReason || farAbove ? 'warning' : 'muted'
+            }
+            testID={`${testID}.counted`}
+          />
+        </AskedPart>
         <TextInput
           label={ti(needsReason ? 'inventory.count.reason' : 'inventory.count.note')}
           value={note}

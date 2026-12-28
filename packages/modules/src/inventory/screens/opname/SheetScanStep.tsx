@@ -23,6 +23,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard, ThumbnailLoader } from '../../../screen-kit/index.js';
+import { AskedPart } from '../../../screen-kit/screens/asked-part.js';
 import { useDiscardConfirm } from '../../../screen-kit/screens/discard.js';
 import { PaperStrip } from '../../../screen-kit/screens/paper-strip.js';
 import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views.js';
@@ -131,6 +132,9 @@ function ScanBody({
   const [filter, setFilter] = useState<'all' | 'check'>('all');
   const rows = filter === 'check' ? form.rows.filter((row) => row.listed) : form.rows;
   const status = sheetScanStatus(form.pages, form.summary);
+  // Nothing can be saved before a row is checked, so the button leads to the first one.
+  const firstToCheck =
+    form.reading || form.summary.saved > 0 ? undefined : form.rows.find((row) => row.listed)?.key;
   return (
     <View style={styles.body}>
       {form.pages.length > 1 ? (
@@ -212,24 +216,25 @@ function ScanBody({
           {rows.map((row) => {
             const page = form.pages[row.page];
             return (
-              <ScanRow
-                key={row.key}
-                row={row}
-                form={form}
-                strip={
-                  page === undefined || row.top === null ? null : (
-                    <PaperStrip
-                      load={load}
-                      page={page.ref}
-                      top={row.top}
-                      from="end"
-                      zoom={STRIP_ZOOM}
-                      testID={`${testID}.row.${row.number}.strip`}
-                    />
-                  )
-                }
-                testID={`${testID}.row.${row.number}`}
-              />
+              <AskedPart key={row.key} asked={row.key === firstToCheck}>
+                <ScanRow
+                  row={row}
+                  form={form}
+                  strip={
+                    page === undefined || row.top === null ? null : (
+                      <PaperStrip
+                        load={load}
+                        page={page.ref}
+                        top={row.top}
+                        from="end"
+                        zoom={STRIP_ZOOM}
+                        testID={`${testID}.row.${row.number}.strip`}
+                      />
+                    )
+                  }
+                  testID={`${testID}.row.${row.number}`}
+                />
+              </AskedPart>
             );
           })}
         </Rows>
