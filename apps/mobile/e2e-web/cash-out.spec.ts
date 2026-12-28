@@ -33,7 +33,10 @@ test('the counter records an approved cash-out, then asks for one above the limi
     .getByTestId(`money.kas.cashOut.${APPROVED}.withdraw`)
     .first()
     .boundingBox())!;
-  expect(record.x).toBeGreaterThanOrEqual(withdraw.x + withdraw.width + 8);
+  // At a large font size the two no longer fit on one line, and Catat takes the next.
+  const beside = record.x >= withdraw.x + withdraw.width + 8;
+  const under = record.y >= withdraw.y + withdraw.height;
+  expect(beside || under).toBe(true);
   await expect(row).toContainText('Disetujui\u00a0Andi\u00a0Pratama');
   await approved.scrollIntoViewIfNeeded();
   await shoot(page, 'kas-approved');
