@@ -38,6 +38,7 @@ import {
   useThumbnailState,
   type DiscardGuard,
 } from '../../screen-kit/index.js';
+import { AskedPart } from '../../screen-kit/screens/asked-part.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
@@ -54,7 +55,7 @@ import {
 } from '../constants.js';
 import { ta } from '../../approvals/i18n.js';
 import { drawerLabel } from '../drawers.js';
-import { tm } from '../i18n.js';
+import { tm, type MoneyKey } from '../i18n.js';
 import {
   COUNT_OUTCOME,
   OUTCOME_TONE,
@@ -353,6 +354,13 @@ export function CountCashStep({
 
 // ── cash out or in ─────────────────────────────────────────────────────────────────────────────
 
+/** What is missing is the amount itself, or that the drawer holds less. */
+const AMOUNT_GAPS: readonly MoneyKey[] = [
+  'money.move.hintAmount',
+  'money.move.aboveDrawer',
+  'money.move.aboveDrawerAccount',
+];
+
 /** Cash taken out of the drawer or put in, with a reason; a bank deposit names its account. */
 export function MoveCashStep({
   chrome,
@@ -380,35 +388,37 @@ export function MoveCashStep({
   const receiptBlock = move.needsReceipt ? (
     <View style={styles.gap}>
       {/* The tile and, in the half beside it, what to photograph without a receipt. */}
-      <TileGrid min={2} testID={`${testID}.receiptTiles`}>
-        <PhotoSlot
-          label={tm('money.move.receipt')}
-          actionLabel={tm(
-            move.receipt === null ? 'money.move.receiptTake' : 'money.move.receiptRetake',
-          )}
-          image={
-            move.receipt === null ? null : (
-              <ReceiptThumb receipt={move.receipt} testID={`${testID}.receiptThumb`} />
-            )
-          }
-          onPress={move.takeReceipt}
-          testID={`${testID}.receipt`}
-        />
-        <View style={styles.receiptSide}>
-          {move.receiptNote === null ? null : (
-            <Text
-              style={move.receiptNote.warning ? styles.receiptWarning : styles.receiptHint}
-              testID={`${testID}.receiptNote`}
-            >
-              {move.receiptNote.text}
-            </Text>
-          )}
-          {/* Once a receipt is read, what it said takes the hint's place. */}
-          {move.receiptScans && move.receipt !== null ? null : (
-            <Text style={styles.receiptHint}>{move.receiptHint}</Text>
-          )}
-        </View>
-      </TileGrid>
+      <AskedPart asked={missing === 'money.move.hintReceipt'}>
+        <TileGrid min={2} testID={`${testID}.receiptTiles`}>
+          <PhotoSlot
+            label={tm('money.move.receipt')}
+            actionLabel={tm(
+              move.receipt === null ? 'money.move.receiptTake' : 'money.move.receiptRetake',
+            )}
+            image={
+              move.receipt === null ? null : (
+                <ReceiptThumb receipt={move.receipt} testID={`${testID}.receiptThumb`} />
+              )
+            }
+            onPress={move.takeReceipt}
+            testID={`${testID}.receipt`}
+          />
+          <View style={styles.receiptSide}>
+            {move.receiptNote === null ? null : (
+              <Text
+                style={move.receiptNote.warning ? styles.receiptWarning : styles.receiptHint}
+                testID={`${testID}.receiptNote`}
+              >
+                {move.receiptNote.text}
+              </Text>
+            )}
+            {/* Once a receipt is read, what it said takes the hint's place. */}
+            {move.receiptScans && move.receipt !== null ? null : (
+              <Text style={styles.receiptHint}>{move.receiptHint}</Text>
+            )}
+          </View>
+        </TileGrid>
+      </AskedPart>
     </View>
   ) : null;
 
@@ -429,15 +439,17 @@ export function MoveCashStep({
 
   const note = (
     <View style={styles.gap}>
-      <TextInput
-        label={move.reasonLabel}
-        value={reason}
-        onChangeText={setReason}
-        // One filled in from a monthly cost or a servisan can be longer than the field is wide.
-        multiline="fit"
-        maxLength={MAX_REASON}
-        testID={`${testID}.reason`}
-      />
+      <AskedPart asked={missing === 'money.move.hintReason'}>
+        <TextInput
+          label={move.reasonLabel}
+          value={reason}
+          onChangeText={setReason}
+          // One filled in from a monthly cost or a servisan can be longer than the field is wide.
+          multiline="fit"
+          maxLength={MAX_REASON}
+          testID={`${testID}.reason`}
+        />
+      </AskedPart>
     </View>
   );
 
@@ -446,12 +458,14 @@ export function MoveCashStep({
   const checked = (
     <>
       <View style={styles.gap}>
-        <AmountField
-          label={tm('money.pay.amount')}
-          digits={digits}
-          onChange={setDigits}
-          testID={`${testID}.amount`}
-        />
+        <AskedPart asked={missing !== null && AMOUNT_GAPS.includes(missing)}>
+          <AmountField
+            label={tm('money.pay.amount')}
+            digits={digits}
+            onChange={setDigits}
+            testID={`${testID}.amount`}
+          />
+        </AskedPart>
         {/* Above the limit the amount says, under it, who decides and what comes after. */}
         {missing === null && !blocked && ask.asking ? (
           <Text style={[styles.hint, styles.receiptWarning]} testID={`${testID}.askHint`}>
@@ -527,40 +541,46 @@ export function MoveCashStep({
       <CostMonthsField months={move.months} testID={testID} />
       {categories.length === 0 ? null : (
         <View style={styles.gap}>
-          <Text style={styles.fieldLabel}>{tm('money.move.category')}</Text>
-          {/* The owner's list, then "Lainnya", which has no id: one row that scrolls, however long
+          <AskedPart asked={missing === 'money.move.hintCategory'}>
+            <Text style={styles.fieldLabel}>{tm('money.move.category')}</Text>
+            {/* The owner's list, then "Lainnya", which has no id: one row that scrolls, however long
               the list grows, so the amount stays in sight. */}
-          <SegmentedControl
-            options={categories.map((choice) => ({
-              value: choice.id ?? OTHER_CATEGORY,
-              label: choice.name,
-            }))}
-            value={category === undefined ? '' : (category ?? OTHER_CATEGORY)}
-            onChange={(value) => setCategory(value === OTHER_CATEGORY ? null : value)}
-            // The owner's list grows: one sideways row, the picked one scrolled into view.
-            layout="scroll"
-            size="compact"
-            testID={`${testID}.category`}
-          />
+            <SegmentedControl
+              options={categories.map((choice) => ({
+                value: choice.id ?? OTHER_CATEGORY,
+                label: choice.name,
+              }))}
+              value={category === undefined ? '' : (category ?? OTHER_CATEGORY)}
+              onChange={(value) => setCategory(value === OTHER_CATEGORY ? null : value)}
+              // The owner's list grows: one sideways row, the picked one scrolled into view.
+              layout="scroll"
+              size="compact"
+              testID={`${testID}.category`}
+            />
+          </AskedPart>
         </View>
       )}
       {move.bank.sources.length === 0 ? null : (
         <View style={styles.gap}>
-          <Text style={styles.fieldLabel}>{tm('money.move.fromAccount')}</Text>
-          <SegmentedControl
-            options={move.bank.sources}
-            value={move.bank.from ?? ''}
-            onChange={move.bank.setFrom}
-            testID={`${testID}.bankFrom`}
-          />
+          <AskedPart asked={missing === 'money.move.hintBankFrom'}>
+            <Text style={styles.fieldLabel}>{tm('money.move.fromAccount')}</Text>
+            <SegmentedControl
+              options={move.bank.sources}
+              value={move.bank.from ?? ''}
+              onChange={move.bank.setFrom}
+              testID={`${testID}.bankFrom`}
+            />
+          </AskedPart>
           <View style={styles.gap} />
-          <Text style={styles.fieldLabel}>{tm('money.move.bankTo')}</Text>
-          <SegmentedControl
-            options={move.bank.targets}
-            value={move.bank.to ?? ''}
-            onChange={move.bank.setTo}
-            testID={`${testID}.bankTo`}
-          />
+          <AskedPart asked={missing === 'money.move.hintBankTo'}>
+            <Text style={styles.fieldLabel}>{tm('money.move.bankTo')}</Text>
+            <SegmentedControl
+              options={move.bank.targets}
+              value={move.bank.to ?? ''}
+              onChange={move.bank.setTo}
+              testID={`${testID}.bankTo`}
+            />
+          </AskedPart>
           {day}
           <View style={styles.gap} />
           <AmountField
@@ -579,38 +599,42 @@ export function MoveCashStep({
       )}
       {kind === 'deposit' && banks.length > 0 ? (
         <View style={styles.gap}>
-          <Text style={styles.fieldLabel}>{tm('money.move.account')}</Text>
-          {/* The only bank account is a fact, not a choice. */}
-          {banks.length === 1 ? (
-            <Text style={styles.fact} testID={`${testID}.account`}>
-              {banks[0]!.name}
-            </Text>
-          ) : (
-            <SegmentedControl
-              options={banks.map((row) => ({ value: row.id, label: row.name }))}
-              value={depositAccount?.id ?? ''}
-              onChange={(id) => setAccount(`account:${id}`)}
-              testID={`${testID}.account`}
-            />
-          )}
+          <AskedPart asked={missing === 'money.move.hintAccount'}>
+            <Text style={styles.fieldLabel}>{tm('money.move.account')}</Text>
+            {/* The only bank account is a fact, not a choice. */}
+            {banks.length === 1 ? (
+              <Text style={styles.fact} testID={`${testID}.account`}>
+                {banks[0]!.name}
+              </Text>
+            ) : (
+              <SegmentedControl
+                options={banks.map((row) => ({ value: row.id, label: row.name }))}
+                value={depositAccount?.id ?? ''}
+                onChange={(id) => setAccount(`account:${id}`)}
+                testID={`${testID}.account`}
+              />
+            )}
+          </AskedPart>
         </View>
       ) : null}
       {kind === 'transfer' ? (
         <View style={styles.gap}>
-          <Text style={styles.fieldLabel}>{tm('money.move.to')}</Text>
-          {/* One other drawer is a fact, not a choice. */}
-          {targets.length === 1 ? (
-            <Text style={styles.fact} testID={`${testID}.target`}>
-              {drawerLabel(targets[0]!)}
-            </Text>
-          ) : (
-            <SegmentedControl
-              options={targets.map((row) => ({ value: row.ref, label: drawerLabel(row) }))}
-              value={to?.ref ?? ''}
-              onChange={setAccount}
-              testID={`${testID}.target`}
-            />
-          )}
+          <AskedPart asked={missing === 'money.move.hintTo'}>
+            <Text style={styles.fieldLabel}>{tm('money.move.to')}</Text>
+            {/* One other drawer is a fact, not a choice. */}
+            {targets.length === 1 ? (
+              <Text style={styles.fact} testID={`${testID}.target`}>
+                {drawerLabel(targets[0]!)}
+              </Text>
+            ) : (
+              <SegmentedControl
+                options={targets.map((row) => ({ value: row.ref, label: drawerLabel(row) }))}
+                value={to?.ref ?? ''}
+                onChange={setAccount}
+                testID={`${testID}.target`}
+              />
+            )}
+          </AskedPart>
         </View>
       ) : null}
       {move.receiptScans ? null : receiptBlock}
@@ -833,18 +857,20 @@ export function ReceiveDebtStep({
         />
       </View>
       <View style={styles.gap}>
-        <PaymentLines
-          lines={receipt.lines}
-          entry={entry}
-          partial
-          accounts={receipt.accounts}
-          deposit={receipt.deposit}
-          cash={receipt.takesCash}
-          onChange={receipt.setLines}
-          newKey={receipt.newKey}
-          qris={qris}
-          testID={`${testID}.pay`}
-        />
+        <AskedPart asked={receipt.hint !== null}>
+          <PaymentLines
+            lines={receipt.lines}
+            entry={entry}
+            partial
+            accounts={receipt.accounts}
+            deposit={receipt.deposit}
+            cash={receipt.takesCash}
+            onChange={receipt.setLines}
+            newKey={receipt.newKey}
+            qris={qris}
+            testID={`${testID}.pay`}
+          />
+        </AskedPart>
       </View>
       {onReduce === undefined ||
       balances.length > 1 ||

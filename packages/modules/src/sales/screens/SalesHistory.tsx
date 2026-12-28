@@ -37,6 +37,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import type { DocumentPrinter, PlaceStep, ReceiptPrinter } from '../../screen-kit/index.js';
+import { AskedPart } from '../../screen-kit/screens/asked-part.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { ta } from '../../approvals/i18n.js';
 import { ti } from '../../inventory/i18n.js';
@@ -80,6 +81,7 @@ import {
   returnActionLabel,
   returnByLine,
   returnHint,
+  returnNeedsReason,
   returnsTitle,
   saleAfterReturns,
   useSaleReturn,
@@ -947,23 +949,25 @@ function ReturnSaleStep({
       ) : null}
       {waiting ? null : <Text style={styles.facts}>{tsales('sales.return.hint')}</Text>}
       <View style={styles.returnLines}>
-        <Rows>
-          {/* While the ask waits, only what it asked for, as words: nothing here can change. */}
-          {waiting
-            ? sale.lines
-                .filter((line) => line.qty > 0)
-                .map((line) => (
-                  <Text
-                    key={line.itemId}
-                    style={styles.askedLine}
-                    testID={`${testID}.line.${line.itemId}`}
-                  >
-                    {pickedLine(line)}
-                  </Text>
-                ))
-            : null}
-          {waiting ? null : <PieceRows form={sale} testID={testID} />}
-        </Rows>
+        <AskedPart asked={!held && !sale.ready && !returnNeedsReason(sale)}>
+          <Rows>
+            {/* While the ask waits, only what it asked for, as words: nothing here can change. */}
+            {waiting
+              ? sale.lines
+                  .filter((line) => line.qty > 0)
+                  .map((line) => (
+                    <Text
+                      key={line.itemId}
+                      style={styles.askedLine}
+                      testID={`${testID}.line.${line.itemId}`}
+                    >
+                      {pickedLine(line)}
+                    </Text>
+                  ))
+              : null}
+            {waiting ? null : <PieceRows form={sale} testID={testID} />}
+          </Rows>
+        </AskedPart>
       </View>
       <View style={styles.reason}>
         {waiting ? (
@@ -974,13 +978,15 @@ function ReturnSaleStep({
             testID={`${testID}.reason`}
           />
         ) : (
-          <TextInput
-            label={tsales('sales.return.reason')}
-            value={sale.reason}
-            onChangeText={sale.setReason}
-            multiline
-            testID={`${testID}.reason`}
-          />
+          <AskedPart asked={!held && returnNeedsReason(sale)}>
+            <TextInput
+              label={tsales('sales.return.reason')}
+              value={sale.reason}
+              onChangeText={sale.setReason}
+              multiline
+              testID={`${testID}.reason`}
+            />
+          </AskedPart>
         )}
       </View>
       <View style={styles.returnTotal}>

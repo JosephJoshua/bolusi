@@ -18,6 +18,7 @@ import { TextButton, TextInput, color, space, type, Text, Rows } from '@bolusi/u
 import { StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard } from '../../../screen-kit/index.js';
+import { AskedPart } from '../../../screen-kit/screens/asked-part.js';
 import { useDiscardConfirm } from '../../../screen-kit/screens/discard.js';
 import { PickField } from '../../../screen-kit/screens/pick.js';
 import { QuantityStepper } from '../../../screen-kit/screens/quantity-stepper.js';
@@ -91,6 +92,7 @@ export function SendForm({
   // A send answering a request goes back to the store that asked: its store is fixed.
   const answering = draft.requestId !== null;
   const rusak = draft.place === 'rusak';
+  const blocked = sendBlocker(draft, asking);
 
   return (
     <FlowScreen
@@ -108,7 +110,7 @@ export function SendForm({
       primaryLabel={ti(asking ? 'inventory.request.form.send' : 'inventory.transfer.form.send')}
       onPrimary={send}
       primaryDisabled={!canSend(draft)}
-      primaryHint={sendBlocker(draft, asking) ?? undefined}
+      primaryHint={blocked ?? undefined}
       asks={asking ? null : sending.asks(draft)}
       busy={runner.busy || low.busy}
       errorCode={runner.errorCode}
@@ -120,101 +122,109 @@ export function SendForm({
           {answersLine(draft, stores)}
         </Text>
       ) : (
-        <Section
-          title={ti(asking ? 'inventory.request.form.store' : 'inventory.transfer.form.store')}
-          first
-          testID={`${testID}.store`}
-        >
-          {stores.length === 0 ? (
-            <Text style={styles.muted}>{ti('inventory.transfer.form.noStores')}</Text>
-          ) : (
-            <PickField
-              options={storeOptions(sendStores(draft, stores))}
-              value={draft.toStoreId}
-              onChange={(toStoreId) => onChange({ ...draft, toStoreId })}
-              onOpen={onPickStore}
-              placeholder={ti(
-                asking ? 'inventory.request.form.pickStore' : 'inventory.transfer.form.pickStore',
-              )}
-              testID={`${testID}.store`}
-            />
-          )}
-        </Section>
+        <AskedPart asked={draft.toStoreId === null} section>
+          <Section
+            title={ti(asking ? 'inventory.request.form.store' : 'inventory.transfer.form.store')}
+            first
+            testID={`${testID}.store`}
+          >
+            {stores.length === 0 ? (
+              <Text style={styles.muted}>{ti('inventory.transfer.form.noStores')}</Text>
+            ) : (
+              <PickField
+                options={storeOptions(sendStores(draft, stores))}
+                value={draft.toStoreId}
+                onChange={(toStoreId) => onChange({ ...draft, toStoreId })}
+                onOpen={onPickStore}
+                placeholder={ti(
+                  asking ? 'inventory.request.form.pickStore' : 'inventory.transfer.form.pickStore',
+                )}
+                testID={`${testID}.store`}
+              />
+            )}
+          </Section>
+        </AskedPart>
       )}
 
-      <Section
-        title={ti('inventory.transfer.form.lines')}
-        // Answering a request gives only what was asked: no other part can be added.
-        action={
-          answering ? undefined : (
-            <TextButton
-              label={ti('inventory.transfer.form.addPart')}
-              onPress={onPickPart}
-              testID={`${testID}.addPart`}
-            />
-          )
-        }
-        testID={`${testID}.lines`}
-      >
-        {draft.lines.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={styles.muted}>{ti('inventory.transfer.form.noParts')}</Text>
-            {asking ? (
+      <AskedPart asked={blocked !== null && draft.toStoreId !== null} section>
+        <Section
+          title={ti('inventory.transfer.form.lines')}
+          // Answering a request gives only what was asked: no other part can be added.
+          action={
+            answering ? undefined : (
               <TextButton
-                label={ti('inventory.request.form.fillLow')}
-                onPress={() => low.fill(draft, onChange)}
-                disabled={low.busy}
-                edge="start"
-                testID={`${testID}.fillLow`}
+                label={ti('inventory.transfer.form.addPart')}
+                onPress={onPickPart}
+                testID={`${testID}.addPart`}
               />
-            ) : null}
-          </View>
-        ) : (
-          <Rows>
-            {draft.lines.map((line) => (
-              <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-                <Text style={styles.lineName}>{line.name}</Text>
-                {(() => {
-                  const caption = sendLineCaption(line, asking, askedStock, rusak);
-                  return caption === undefined ? null : (
-                    <Text style={caption.warning ? styles.warning : styles.muted}>
-                      {caption.text}
-                    </Text>
-                  );
-                })()}
-                {/* The count sits on the right, as every count in a list does; its own name says
+            )
+          }
+          testID={`${testID}.lines`}
+        >
+          {draft.lines.length === 0 ? (
+            <View style={styles.empty}>
+              <Text style={styles.muted}>{ti('inventory.transfer.form.noParts')}</Text>
+              {asking ? (
+                <TextButton
+                  label={ti('inventory.request.form.fillLow')}
+                  onPress={() => low.fill(draft, onChange)}
+                  disabled={low.busy}
+                  edge="start"
+                  testID={`${testID}.fillLow`}
+                />
+              ) : null}
+            </View>
+          ) : (
+            <Rows>
+              {draft.lines.map((line) => (
+                <View
+                  key={line.itemId}
+                  style={styles.line}
+                  testID={`${testID}.line.${line.itemId}`}
+                >
+                  <Text style={styles.lineName}>{line.name}</Text>
+                  {(() => {
+                    const caption = sendLineCaption(line, asking, askedStock, rusak);
+                    return caption === undefined ? null : (
+                      <Text style={caption.warning ? styles.warning : styles.muted}>
+                        {caption.text}
+                      </Text>
+                    );
+                  })()}
+                  {/* The count sits on the right, as every count in a list does; its own name says
                     "Jumlah" to a screen reader, so no label repeats on every line. */}
-                <View style={styles.lineBottom}>
-                  <TextButton
-                    label={ti('inventory.transfer.form.remove')}
-                    accessibilityLabel={`${ti('inventory.transfer.form.remove')} ${line.name}`}
-                    tone="danger"
-                    onPress={() => onChange(removeSendLine(draft, line.itemId))}
-                    edge="start"
-                    testID={`${testID}.line.${line.itemId}.remove`}
-                  />
-                  <QuantityStepper
-                    label={`${ti('inventory.transfer.form.qty')} ${line.name}`}
-                    labelShown={false}
-                    value={line.qty}
-                    onChange={(qty) => onChange(setSendQty(draft, line.itemId, qty))}
-                    min={1}
-                    max={rusak ? line.onHand : MAX_MOVEMENT_QTY}
-                    decreaseLabel={ti('inventory.stepper.decrease')}
-                    increaseLabel={ti('inventory.stepper.increase')}
-                    testID={`${testID}.line.${line.itemId}.qty`}
-                  />
+                  <View style={styles.lineBottom}>
+                    <TextButton
+                      label={ti('inventory.transfer.form.remove')}
+                      accessibilityLabel={`${ti('inventory.transfer.form.remove')} ${line.name}`}
+                      tone="danger"
+                      onPress={() => onChange(removeSendLine(draft, line.itemId))}
+                      edge="start"
+                      testID={`${testID}.line.${line.itemId}.remove`}
+                    />
+                    <QuantityStepper
+                      label={`${ti('inventory.transfer.form.qty')} ${line.name}`}
+                      labelShown={false}
+                      value={line.qty}
+                      onChange={(qty) => onChange(setSendQty(draft, line.itemId, qty))}
+                      min={1}
+                      max={rusak ? line.onHand : MAX_MOVEMENT_QTY}
+                      decreaseLabel={ti('inventory.stepper.decrease')}
+                      increaseLabel={ti('inventory.stepper.increase')}
+                      testID={`${testID}.line.${line.itemId}.qty`}
+                    />
+                  </View>
                 </View>
-              </View>
-            ))}
-          </Rows>
-        )}
-        {draft.lines.length === 0 ? null : (
-          <Text style={[styles.muted, styles.leaves]}>
-            {sendConsequence(draft, asking, stores)}
-          </Text>
-        )}
-      </Section>
+              ))}
+            </Rows>
+          )}
+          {draft.lines.length === 0 ? null : (
+            <Text style={[styles.muted, styles.leaves]}>
+              {sendConsequence(draft, asking, stores)}
+            </Text>
+          )}
+        </Section>
+      </AskedPart>
 
       <View style={styles.noteField}>
         <TextInput
