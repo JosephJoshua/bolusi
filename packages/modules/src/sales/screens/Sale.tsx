@@ -2063,10 +2063,10 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
   },
   words: { gap: 2 },
-  name: { ...type.bodySm, fontWeight: '600', color: color.text },
+  name: { ...type.name, color: color.text },
   details: { ...type.bodySm, color: color.textMuted },
-  heldTotal: { ...type.body, ...numeric, color: color.text, fontWeight: '600' },
-  price: { ...type.bodyBold, color: color.text, ...numeric },
+  heldTotal: { ...type.name, ...numeric, color: color.text },
+  price: { ...type.name, color: color.text, ...numeric },
   priceNone: { ...type.bodySm, color: color.textMuted },
   // As tall as the buttons beside it, so the price is level with them.
   money: {

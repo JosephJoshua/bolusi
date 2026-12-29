@@ -204,6 +204,7 @@ export function QuotesPage({
           lead={
             <Segmented
               label={tsales('sales.quotes.title')}
+              size="sm"
               options={QUOTE_FILTERS.map((value) => ({ value, label: quoteFilterLabel(value) }))}
               value={quotes.filter}
               onChange={(filter) => {

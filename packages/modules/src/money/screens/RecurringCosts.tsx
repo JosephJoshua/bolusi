@@ -128,7 +128,7 @@ export function RecurringCostsSurface({
               <ListRow
                 key={cost.id}
                 primaryText={cost.name}
-                emphasis={cost.active}
+                item
                 secondaryText={
                   cost.active
                     ? recurringLine(cost)
@@ -251,7 +251,6 @@ function RecurringForm({
             options={form.everyChoices}
             value={form.every}
             onChange={form.setEvery}
-            size="compact"
             testID={`${testID}.every`}
           />
         </View>

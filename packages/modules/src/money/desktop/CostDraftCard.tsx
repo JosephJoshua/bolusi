@@ -115,7 +115,7 @@ function OpenCost({
             />
           </div>
           <div className="flex flex-col gap-2">
-            <span className="text-small font-semibold text-text">{tm('money.move.category')}</span>
+            <span className="question -mb-1">{tm('money.move.category')}</span>
             {/* The owner's list runs long: cells across the card, not a row each. */}
             <ChipGrid
               label={tm('money.move.category')}
@@ -132,7 +132,7 @@ function OpenCost({
           </div>
           {move.throughChoices.length === 0 ? null : (
             <div className="flex flex-col gap-2">
-              <span className="text-small font-semibold text-text">{move.throughLabel}</span>
+              <span className="question -mb-1">{move.throughLabel}</span>
               <Segmented
                 label={move.throughLabel}
                 options={move.throughChoices}

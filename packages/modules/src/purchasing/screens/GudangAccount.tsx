@@ -249,10 +249,10 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
   },
   rowText: { flex: 1, gap: space.xs },
-  rowName: { ...type.body, color: color.text },
+  rowName: { ...type.name, color: color.text },
   rowMeta: { ...type.bodySm, color: color.textMuted },
   rowWarn: { ...type.bodySm, color: color.warning },
-  rowAmount: { ...type.body, color: color.text, ...numeric },
+  rowAmount: { ...type.name, color: color.text, ...numeric },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },
   rowEnd: { alignItems: 'flex-end' },
 });

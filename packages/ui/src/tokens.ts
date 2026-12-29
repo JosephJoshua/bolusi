@@ -111,6 +111,8 @@ export const type = Object.freeze({
   body: Object.freeze({ fontSize: 18, lineHeight: 26, fontWeight: '400' }),
   bodyBold: Object.freeze({ fontSize: 18, lineHeight: 26, fontWeight: '600' }),
   bodySm: Object.freeze({ fontSize: 16, lineHeight: 24, fontWeight: '400' }),
+  /** What a record in a list is known by (an item, a person, a supplier) and the figure beside it. */
+  name: Object.freeze({ fontSize: 16, lineHeight: 24, fontWeight: '600' }),
   caption: Object.freeze({ fontSize: 14, lineHeight: 20, fontWeight: '400' }),
 } as const);
 

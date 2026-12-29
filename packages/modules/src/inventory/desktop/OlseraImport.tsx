@@ -507,7 +507,7 @@ function CategoryChoiceRow({
                 : { kind: 'existing', categoryId: value.slice(3) },
           );
         }}
-        className={`${controlClass(false)} h-9 w-full min-w-0 cursor-pointer`}
+        className={`${controlClass(false)} h-10 w-full min-w-0 cursor-pointer`}
         data-testid={testId}
       >
         {source.name === null ? null : (

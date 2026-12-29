@@ -166,7 +166,7 @@ function PaymentDialog({
         ) : null}
       </div>
       <div>
-        <p className="mb-2 text-small font-semibold text-text">{tp('purchasing.pay.source')}</p>
+        <p className="mb-1 question">{tp('purchasing.pay.source')}</p>
         <QueryPanel query={form.sources} onRetry={form.retrySources}>
           {(rows) => (
             <ChoiceList
@@ -335,7 +335,7 @@ export function SupplierRefundDialog({
         testId={`${testId}.amount`}
       />
       <div>
-        <p className="mb-2 text-small font-semibold text-text">{tp('purchasing.refund.into')}</p>
+        <p className="mb-1 question">{tp('purchasing.refund.into')}</p>
         <QueryPanel query={form.sources} onRetry={form.retrySources}>
           {(rows) => (
             <ChoiceList

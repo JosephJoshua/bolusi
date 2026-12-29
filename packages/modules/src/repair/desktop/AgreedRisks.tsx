@@ -35,7 +35,7 @@ export function AgreedRisksFields({
         data-testid={`${testId}.other`}
       />
       <div>
-        <p className="mb-2 text-small font-semibold text-text">{tn('repair.risks.eraseAsk')}</p>
+        <p className="mb-1 question">{tn('repair.risks.eraseAsk')}</p>
         <Segmented
           label={tn('repair.risks.eraseAsk')}
           options={form.dataOptions}

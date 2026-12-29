@@ -325,6 +325,7 @@ function AuditRow({
   return (
     <ListRow
       primaryText={auditTitle(entry)}
+      item
       // Each fact stays whole on its line (a servisan number, an amount); a long name may wrap.
       secondaryText={joinFactsWhole([formatTime(entry.at), entry.userName ?? '–', ...facts], 24)}
       danger={entry.kind === 'refused'}

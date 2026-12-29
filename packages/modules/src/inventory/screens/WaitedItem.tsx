@@ -1,5 +1,5 @@
 /** "Ditunggu pelanggan" on an item's page: who waits for it (waited-item.tsx). */
-import { border, color, space, Text, type } from '@bolusi/ui';
+import { color, Rows, space, Text, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import { RecordName } from '../../screen-kit/screens/record-name.js';
@@ -18,9 +18,9 @@ export function WaitedItemSection({
   if (waited === null) return null;
   return (
     <Section title={ti('inventory.waited.title')} testID={testID}>
-      <View>
-        {waited.lines.map((line, index) => (
-          <View key={line.key} style={index === 0 ? styles.row : [styles.row, styles.divided]}>
+      <Rows>
+        {waited.lines.map((line) => (
+          <View key={line.key} style={styles.row}>
             <Text style={styles.label}>{line.label}</Text>
             <RecordName
               record={line.record}
@@ -30,8 +30,8 @@ export function WaitedItemSection({
             />
           </View>
         ))}
-        {waited.onTheWay === null ? null : <Text style={styles.muted}>{waited.onTheWay}</Text>}
-      </View>
+      </Rows>
+      {waited.onTheWay === null ? null : <Text style={styles.muted}>{waited.onTheWay}</Text>}
     </Section>
   );
 }
@@ -39,8 +39,7 @@ export function WaitedItemSection({
 const styles = StyleSheet.create({
   // As Stok di toko lain: what waits on the left, which on the right, a hairline between.
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
-  divided: { borderTopWidth: border.hairline, borderTopColor: color.border },
-  label: { ...type.body, color: color.text, flex: 1 },
-  value: { ...type.body, fontWeight: '600', color: color.text },
+  label: { ...type.bodySm, color: color.text, flex: 1 },
+  value: { ...type.name, color: color.text },
   muted: { ...type.bodySm, color: color.textMuted },
 });

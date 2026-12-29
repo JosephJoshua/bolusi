@@ -162,6 +162,7 @@ export function SalesHistorySurface({
     <AmountRow
       key={row.id}
       label={saleItemsLine(row)}
+      named
       detail={`${row.saleNumber} · ${saleRowDetail(row, when)}`}
       detailWide
       flag={saleFlagLine(row, history.owed.get(row.id) ?? 0)}
@@ -594,6 +595,7 @@ function SaleDetail({
                 <AmountRow
                   key={index}
                   label={line.name}
+                  named
                   detail={tsales('sales.receipt.lineDetail', {
                     qty: line.qty,
                     price: formatMoney(line.unitPrice),
@@ -1176,6 +1178,7 @@ function SaleReturns({
           <AmountRow
             key={row.id}
             label={returnByLine(row)}
+            named
             detail={[
               formatDayTime(row.at),
               row.reason,

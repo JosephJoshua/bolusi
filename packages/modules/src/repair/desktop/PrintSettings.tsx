@@ -104,86 +104,92 @@ export function PrintSettings(): React.JSX.Element | null {
           )
         }
       >
-        {printing.printers === undefined ? (
-          <p className="-mt-2 text-small text-text-muted">{tn('repair.printer.hintBrowser')}</p>
-        ) : null}
-        {printing.printers === undefined ? null : (
-          <Group label={tn('repair.printer.printer')}>
-            {state.kind === 'loading' ? (
-              <div className="flex flex-col gap-2" data-testid={`${testId}.loading`}>
-                <Skeleton className="h-10" />
-                <Skeleton className="h-10" />
-              </div>
-            ) : state.kind === 'failed' ? (
-              <Banner
-                tone="danger"
-                message={tn('repair.printer.loadFailed')}
-                action={
-                  <Button
-                    label={t('core.action.retry')}
-                    size="sm"
-                    variant="text"
-                    onClick={reload}
-                  />
-                }
-              />
-            ) : installed.length === 0 ? (
-              <NoPrinters onSearch={reload} testId={`${testId}.none`} />
-            ) : (
-              <ChoiceList
-                label={tn('repair.printer.printer')}
-                options={installed.map((p) => ({ value: p.name, label: p.label }))}
-                value={gone ? null : chosen}
-                onChange={(name) => {
-                  setSent(false);
-                  clearProblem();
-                  void choose(name);
-                }}
-                testId={`${testId}.printers`}
-              />
-            )}
-            {gone ? (
-              <Banner
-                tone="warning"
-                message={tn('repair.printer.gone', { name: chosen })}
-                className="mt-2"
-              />
-            ) : null}
-          </Group>
-        )}
-        <Group label={tn('repair.print.paper')}>
-          <Segmented
-            label={tn('repair.print.paper')}
-            options={papers.map((value) => ({ value, label: tn(PAPER_KEY[value]) }))}
-            value={paper.choice}
-            onChange={(next) => {
-              setSent(false);
-              void paper.choose(next);
-            }}
-            testId={`${testId}.paper`}
-          />
-        </Group>
-        {paper.choice === 'custom' ? (
-          <CustomSize device={paper} testId={`${testId}.size`} onChange={() => setSent(false)} />
-        ) : null}
-        <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
-          <Button
-            label={tn('repair.testPage.print')}
-            icon={Printer}
-            variant="secondary"
-            onClick={printTest}
-            busy={runner.busy}
-            disabled={!canTest}
-            data-testid={`${testId}.test`}
-          />
-          {sent ? (
-            <p role="status" className="text-small text-text-muted" data-testid={`${testId}.sent`}>
-              {tn('repair.testPage.sent')}
-            </p>
+        <div className="flex flex-col gap-4">
+          {printing.printers === undefined ? (
+            <p className="-mt-2 text-small text-text-muted">{tn('repair.printer.hintBrowser')}</p>
           ) : null}
+          {printing.printers === undefined ? null : (
+            <Group label={tn('repair.printer.printer')}>
+              {state.kind === 'loading' ? (
+                <div className="flex flex-col gap-2" data-testid={`${testId}.loading`}>
+                  <Skeleton className="h-10" />
+                  <Skeleton className="h-10" />
+                </div>
+              ) : state.kind === 'failed' ? (
+                <Banner
+                  tone="danger"
+                  message={tn('repair.printer.loadFailed')}
+                  action={
+                    <Button
+                      label={t('core.action.retry')}
+                      size="sm"
+                      variant="text"
+                      onClick={reload}
+                    />
+                  }
+                />
+              ) : installed.length === 0 ? (
+                <NoPrinters onSearch={reload} testId={`${testId}.none`} />
+              ) : (
+                <ChoiceList
+                  label={tn('repair.printer.printer')}
+                  options={installed.map((p) => ({ value: p.name, label: p.label }))}
+                  value={gone ? null : chosen}
+                  onChange={(name) => {
+                    setSent(false);
+                    clearProblem();
+                    void choose(name);
+                  }}
+                  testId={`${testId}.printers`}
+                />
+              )}
+              {gone ? (
+                <Banner
+                  tone="warning"
+                  message={tn('repair.printer.gone', { name: chosen })}
+                  className="mt-2"
+                />
+              ) : null}
+            </Group>
+          )}
+          <Group label={tn('repair.print.paper')}>
+            <Segmented
+              label={tn('repair.print.paper')}
+              options={papers.map((value) => ({ value, label: tn(PAPER_KEY[value]) }))}
+              value={paper.choice}
+              onChange={(next) => {
+                setSent(false);
+                void paper.choose(next);
+              }}
+              testId={`${testId}.paper`}
+            />
+          </Group>
+          {paper.choice === 'custom' ? (
+            <CustomSize device={paper} testId={`${testId}.size`} onChange={() => setSent(false)} />
+          ) : null}
+          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+            <Button
+              label={tn('repair.testPage.print')}
+              icon={Printer}
+              variant="secondary"
+              onClick={printTest}
+              busy={runner.busy}
+              disabled={!canTest}
+              data-testid={`${testId}.test`}
+            />
+            {sent ? (
+              <p
+                role="status"
+                className="text-small text-text-muted"
+                data-testid={`${testId}.sent`}
+              >
+                {tn('repair.testPage.sent')}
+              </p>
+            ) : null}
+          </div>
+          <PrinterProblemBanner problem={problem} onDismiss={clearProblem} />
+          <ActionError errorCode={runner.errorCode} onDismiss={runner.clearError} />
         </div>
-        <PrinterProblemBanner problem={problem} onDismiss={clearProblem} />
-        <ActionError errorCode={runner.errorCode} onDismiss={runner.clearError} />
       </Section>
     </Card>
   );
@@ -264,7 +270,7 @@ function Group({
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-small font-semibold text-text">{label}</p>
+      <p className="question">{label}</p>
       {children}
     </div>
   );

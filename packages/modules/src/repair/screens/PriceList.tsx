@@ -447,11 +447,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     backgroundColor: color.surface,
   },
-  models: { ...type.bodyBold, color: color.text },
+  models: { ...type.name, color: color.text },
   priceLine: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   what: { ...type.bodySm, color: color.textMuted, flex: 1 },
   grow: { flex: 1 },
   amount: { alignItems: 'flex-end', flexShrink: 0 },
-  price: { ...type.bodyBold, color: color.text, ...numeric },
+  price: { ...type.name, color: color.text, ...numeric },
   priceNote: { ...type.caption, color: color.textMuted, marginTop: space.xs },
 });

@@ -919,7 +919,7 @@ function MessagesQuestion({
 }): React.JSX.Element {
   return (
     <div>
-      <p className="mb-2 text-small font-semibold text-text">{tn('repair.messages.question')}</p>
+      <p className="mb-1 question">{tn('repair.messages.question')}</p>
       <Segmented
         label={tn('repair.messages.question')}
         options={[
@@ -1276,7 +1276,7 @@ function ScreenLockFields({
   return (
     <div className="flex flex-col gap-3" data-testid="repair.desk.intake.lock">
       <div>
-        <p className="mb-2 text-small font-semibold text-text">{tn('repair.device.passcode')}</p>
+        <p className="mb-1 question">{tn('repair.device.passcode')}</p>
         <Segmented
           label={tn('repair.device.passcode')}
           options={(['none', ...SCREEN_LOCK_KINDS] as const).map((option) => ({
@@ -1416,9 +1416,7 @@ export function ConditionFields({
           repairs what its servisan did, so it has none of its own. */}
       {options.repairTypes.length === 0 || draft.claimOf !== null ? null : (
         <div>
-          <p className="mb-2 text-small font-semibold text-text">
-            {tn('repair.condition.repairTypes')}
-          </p>
+          <p className="mb-1 question">{tn('repair.condition.repairTypes')}</p>
           <ChipGrid
             label={tn('repair.condition.repairTypes')}
             options={options.repairTypes.map((option) => ({
@@ -1505,7 +1503,7 @@ export function ConditionFields({
             />
           ) : (
             <div>
-              <p className="mb-2 text-small font-semibold text-text">{tn('repair.risks.title')}</p>
+              <p className="mb-1 question">{tn('repair.risks.title')}</p>
               <AgreedRisksFields
                 value={draft.agreedRisks}
                 onChange={(agreedRisks) => update({ agreedRisks })}
@@ -1532,9 +1530,7 @@ export function AccessoryChips({
   if (accessories.length === 0) return null;
   return (
     <div>
-      <p className="mb-2 text-small font-semibold text-text">
-        {tn('repair.condition.peripherals')}
-      </p>
+      <p className="mb-1 question">{tn('repair.condition.peripherals')}</p>
       <ChipGrid
         label={tn('repair.condition.peripherals')}
         options={accessories.map((option) => ({
@@ -1777,7 +1773,6 @@ function PriceFields({
               <div className={`grid ${columns} items-center gap-x-3`}>
                 <Segmented
                   label={tn('repair.desk.priceKind')}
-                  size="sm"
                   options={kinds.map((value) => ({ value, label: tn(PRICE_KIND_KEY[value]) }))}
                   value={line.kind as PriceKind}
                   onChange={(kind) => setLine(index, { kind })}
@@ -1788,7 +1783,7 @@ function PriceFields({
                   value={line.description}
                   onChange={(event) => setLine(index, { description: event.target.value })}
                   data-testid={`repair.desk.intake.line.${String(index)}.description`}
-                  className={`${controlClass(incomplete !== undefined)} h-9`}
+                  className={`${controlClass(incomplete !== undefined)} h-10`}
                 />
                 <div className="relative">
                   <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-body text-text-muted">
@@ -1821,7 +1816,7 @@ function PriceFields({
                     }}
                     data-testid={`repair.desk.intake.line.${String(index)}.amount`}
                     aria-invalid={unpriced || undefined}
-                    className={`${controlClass(unpriced)} tabular h-9 pl-10 text-right`}
+                    className={`${controlClass(unpriced)} tabular h-10 pl-10 text-right`}
                   />
                 </div>
                 {/* A list line may go even alone: the customer may want it checked first. */}
@@ -1925,7 +1920,7 @@ function PriceFields({
         ) : null}
       </div>
       <div>
-        <p className="mb-2 text-small font-semibold text-text">{tn('repair.ticket.readyBy')}</p>
+        <p className="mb-1 question">{tn('repair.ticket.readyBy')}</p>
         <Segmented
           label={tn('repair.ticket.readyBy')}
           options={ready.options}
@@ -1966,9 +1961,7 @@ function QueueFields({
       />
       {queue.assigns ? (
         <div>
-          <p className="mb-2 text-small font-semibold text-text">
-            {tn('repair.ticket.technician')}
-          </p>
+          <p className="mb-1 question">{tn('repair.ticket.technician')}</p>
           <Segmented
             label={tn('repair.ticket.technician')}
             options={queue.options}

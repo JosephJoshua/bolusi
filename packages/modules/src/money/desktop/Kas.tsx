@@ -568,6 +568,7 @@ function Today({
             {day.cash.several ? (
               <Segmented
                 label={tm('money.drawer.pick')}
+                size="sm"
                 options={day.cash.drawers.map((row) => ({
                   value: row.ref,
                   label: drawerLabel(row),

@@ -36,7 +36,7 @@ export interface NameLineProps {
   readonly testID?: string | undefined;
 }
 
-const NAME = { ...type.bodySm, fontWeight: '600' } as const;
+const NAME = type.name;
 
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'flex-start', columnGap: space.md },

@@ -1677,10 +1677,10 @@ function HandoverSheet({
 const styles = StyleSheet.create({
   skip: { alignItems: 'center' },
   kinds: { marginBottom: space.md },
-  search: { marginBottom: space.md },
+  search: { marginBottom: space.sm },
   kindsUnder: { marginTop: space.lg },
   kind: { paddingTop: space.sm },
-  placeSections: { paddingTop: space.md, paddingBottom: space.md },
+  placeSections: { paddingBottom: space.md },
   row: {
     flexDirection: 'row',
     minHeight: touch.rowMin,

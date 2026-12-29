@@ -217,6 +217,7 @@ export function CustomersPage({
     choices.length > 1 ? (
       <Segmented
         label={tsales('sales.customerList.shown')}
+        size="sm"
         options={choices.map((value) => ({
           value,
           label: tsales(CUSTOMERS_SHOWN_LABEL[value]),

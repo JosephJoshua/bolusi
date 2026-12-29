@@ -574,7 +574,7 @@ const styles = StyleSheet.create({
     gap: space.xs,
   },
   groupTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  groupName: { ...type.bodyBold, color: color.text, flex: 1 },
+  groupName: { ...type.name, color: color.text, flex: 1 },
   groupPieces: { ...type.bodySm, ...numeric, color: color.text },
   lateNote: { ...type.bodySm, color: color.danger, marginBottom: space.sm, textAlign: 'center' },
   supplier: { ...type.heading, color: color.text },

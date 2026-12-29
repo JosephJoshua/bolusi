@@ -367,7 +367,7 @@ function CheckRow({
     <View style={styles.item} testID={testID}>
       <View style={styles.head}>
         <Text style={styles.title}>{line.title}</Text>
-        <Amount value={itemAmount(item)} size="strong" testID={`${testID}.amount`} />
+        <Amount value={itemAmount(item)} testID={`${testID}.amount`} />
       </View>
       {/* By what, when and its reference on one line, wrapping between whole facts. */}
       <Text style={styles.fact}>{line.facts.join('\u00a0· ')}</Text>
@@ -527,7 +527,7 @@ export function SettleDepositStep({
     >
       <View style={styles.head}>
         <Text style={styles.title}>{line.title}</Text>
-        <Amount value={entry.amount} size="strong" />
+        <Amount value={entry.amount} />
       </View>
       <Text style={styles.fact}>{line.facts.join('\u00a0· ')}</Text>
       {line.takenBy === null ? null : <Text style={styles.detail}>{line.takenBy}</Text>}
@@ -537,6 +537,7 @@ export function SettleDepositStep({
             options={form.choices.map((value) => ({ value, label: tm(SETTLE_LABEL[value]) }))}
             value={form.choice}
             onChange={form.setChoice}
+            size="long"
             testID={`${testID}.choice`}
           />
         </View>
@@ -561,7 +562,7 @@ export function SettleDepositStep({
 const styles = StyleSheet.create({
   item: { paddingVertical: space.md },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  title: { ...type.bodyBold, color: color.text, flex: 1 },
+  title: { ...type.name, color: color.text, flex: 1 },
   // What the owner looks for on the statement reads at full strength; who took it is quieter.
   fact: { ...type.bodySm, color: color.text, marginTop: space.xs },
   arrives: { ...type.bodySm, fontWeight: '600', color: color.text, marginTop: space.xs },

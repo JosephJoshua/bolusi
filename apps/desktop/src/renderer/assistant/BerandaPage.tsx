@@ -212,6 +212,7 @@ export function BerandaPage({
               value={overview.period}
               onChange={overview.setPeriod}
               label={t('auth.overview.periodLabel')}
+              size="sm"
               testId={`${TEST_ID}.period`}
             />
             {stores.length > 1 ? (
@@ -223,6 +224,7 @@ export function BerandaPage({
                 value={overview.storeId ?? ''}
                 onChange={(id) => overview.setStoreId(id === '' ? null : id)}
                 label={t('auth.overview.storeLabel')}
+                size="sm"
                 crowded="menu"
                 testId={`${TEST_ID}.store`}
               />

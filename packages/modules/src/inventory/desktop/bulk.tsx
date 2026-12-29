@@ -165,7 +165,7 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
             value={category?.id ?? NONE}
             onChange={(event) => pick(event.target.value)}
             disabled={saving}
-            className={`${controlClass(false)} h-9 w-56 min-w-0 cursor-pointer`}
+            className={`${controlClass(false)} h-10 w-56 min-w-0 cursor-pointer`}
             data-testid={`${testId}.category`}
           >
             <option value={NONE}>{ti('inventory.list.noCategory')}</option>

@@ -378,7 +378,7 @@ export function MoveCashDialog({
         <SpendWarningNote warning={move.spendWarning} testId={`${testId}.spend`} />
       )}
       <div className="flex flex-col gap-2">
-        <span className="text-small font-semibold text-text">{tm('money.move.kind')}</span>
+        <span className="question -mb-1">{tm('money.move.kind')}</span>
         <Segmented
           label={tm('money.move.kind')}
           options={move.kindChoices}
@@ -389,7 +389,7 @@ export function MoveCashDialog({
       </div>
       {move.throughChoices.length === 0 ? null : (
         <div className="flex flex-col gap-2">
-          <span className="text-small font-semibold text-text">{move.throughLabel}</span>
+          <span className="question -mb-1">{move.throughLabel}</span>
           <Segmented
             label={move.throughLabel}
             options={move.throughChoices}
@@ -408,7 +408,7 @@ export function MoveCashDialog({
       <CostMonthsField months={move.months} testId={testId} />
       {categories.length === 0 ? null : (
         <div className="flex flex-col gap-2">
-          <span className="text-small font-semibold text-text">{tm('money.move.category')}</span>
+          <span className="question -mb-1">{tm('money.move.category')}</span>
           <Segmented
             label={tm('money.move.category')}
             options={categories.map((choice) => ({
@@ -424,9 +424,7 @@ export function MoveCashDialog({
       {move.bank.sources.length === 0 ? null : (
         <>
           <div className="flex flex-col gap-2" ref={intoView}>
-            <span className="text-small font-semibold text-text">
-              {tm('money.move.fromAccount')}
-            </span>
+            <span className="question -mb-1">{tm('money.move.fromAccount')}</span>
             <Segmented
               label={tm('money.move.fromAccount')}
               options={move.bank.sources}
@@ -436,7 +434,7 @@ export function MoveCashDialog({
             />
           </div>
           <div className="flex flex-col gap-2">
-            <span className="text-small font-semibold text-text">{tm('money.move.bankTo')}</span>
+            <span className="question -mb-1">{tm('money.move.bankTo')}</span>
             <Segmented
               label={tm('money.move.bankTo')}
               options={move.bank.targets}
@@ -458,7 +456,7 @@ export function MoveCashDialog({
       )}
       {kind === 'deposit' && banks.length > 0 ? (
         <div className="flex flex-col gap-2">
-          <span className="text-small font-semibold text-text">{tm('money.move.account')}</span>
+          <span className="question -mb-1">{tm('money.move.account')}</span>
           {/* The only bank account is a fact, not a choice. */}
           {banks.length === 1 ? (
             <span className="text-body text-text" data-testid={`${testId}.account`}>
@@ -477,7 +475,7 @@ export function MoveCashDialog({
       ) : null}
       {kind === 'transfer' ? (
         <div className="flex flex-col gap-2">
-          <span className="text-small font-semibold text-text">{tm('money.move.to')}</span>
+          <span className="question -mb-1">{tm('money.move.to')}</span>
           {/* One other drawer is a fact, not a choice. */}
           {targets.length === 1 ? (
             <span className="text-body text-text" data-testid={`${testId}.targets`}>
@@ -827,7 +825,7 @@ export function RefundDialog({
       ) : (
         <>
           <div className="flex flex-col gap-2">
-            <span className="text-small font-semibold text-text">{tm('money.refund.method')}</span>
+            <span className="question -mb-1">{tm('money.refund.method')}</span>
             <Segmented
               label={tm('money.refund.method')}
               options={form.methods.map((method) => ({

@@ -214,8 +214,8 @@ const styles = StyleSheet.create({
   line: { paddingVertical: space.md, gap: space.xs },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   names: { flex: 1, gap: space.xs },
-  lineName: { ...type.body, color: color.text, fontWeight: '600' },
-  detail: { ...type.body, color: color.text },
+  lineName: { ...type.name, color: color.text },
+  detail: { ...type.bodySm, color: color.text },
   whyRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xs },
   why: { ...type.bodySm, color: color.warning, flexShrink: 1 },
 });

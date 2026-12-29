@@ -260,7 +260,7 @@ export function BackByList({
   if (lines.length === 0) return null;
   return (
     <div className="flex flex-col gap-1" data-testid={testId}>
-      <span className="text-small font-semibold text-text">{tsales('sales.return.backBy')}</span>
+      <span className="question">{tsales('sales.return.backBy')}</span>
       {lines.map((line) => (
         <p
           key={line.key}

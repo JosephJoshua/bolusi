@@ -461,7 +461,7 @@ export function AheadCard({
 
 const styles = StyleSheet.create({
   // A readable column on a tablet; the phone fills it.
-  page: { paddingTop: space.md, gap: space.md, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  page: { gap: space.md, width: '100%', maxWidth: 720, alignSelf: 'center' },
   // The last figures stay, quieter, until the new ones arrive.
   stale: { opacity: 0.5 },
   card: {

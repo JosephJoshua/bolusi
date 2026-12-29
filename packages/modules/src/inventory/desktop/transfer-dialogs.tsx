@@ -125,7 +125,7 @@ export function SendDialog({
         </p>
       ) : (
         <div>
-          <p className="mb-2 text-small font-semibold text-text">
+          <p className="mb-1 question">
             {ti(asking ? 'inventory.request.form.store' : 'inventory.transfer.form.store')}
           </p>
           {stores.length === 0 ? (

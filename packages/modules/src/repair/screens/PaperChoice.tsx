@@ -39,7 +39,6 @@ export function PaperChoice({
           options={PHONE_PAPERS.map((value) => ({ value, label: tn(PAPER_KEY[value]) }))}
           value={device.choice}
           onChange={(next) => void device.choose(next)}
-          size="compact"
           testID={`${testID}.choice`}
         />
       )}

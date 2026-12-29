@@ -1194,9 +1194,7 @@ function LeaveDialog({
     >
       {start.userId === null ? (
         <fieldset className="flex flex-col gap-2" data-testid={`${testId}.people`}>
-          <legend className="mb-1 text-small font-semibold text-text">
-            {tpay('pay.leave.person')}
-          </legend>
+          <legend className="mb-1 question">{tpay('pay.leave.person')}</legend>
           <PickList
             options={people.map((person) => ({ id: person.id, title: person.name }))}
             value={form.userId}
@@ -1208,7 +1206,7 @@ function LeaveDialog({
         </fieldset>
       ) : null}
       <div role="group" aria-label={tpay('pay.leave.kindLabel')}>
-        <p className="mb-2 text-small font-semibold text-text">{tpay('pay.leave.kindLabel')}</p>
+        <p className="mb-1 question">{tpay('pay.leave.kindLabel')}</p>
         <Segmented<LeaveKind>
           label={tpay('pay.leave.kindLabel')}
           options={LEAVE_KINDS.map((kind) => ({ value: kind, label: leaveKindText(kind) }))}
@@ -1220,7 +1218,7 @@ function LeaveDialog({
       </div>
       <div className="flex flex-col gap-4">
         <div role="group" aria-label={tpay(form.byHours ? 'pay.leave.onDay' : 'pay.leave.from')}>
-          <p className="mb-2 text-small font-semibold text-text">
+          <p className="mb-1 question">
             {tpay(form.byHours ? 'pay.leave.onDay' : 'pay.leave.from')}
           </p>
           <Segmented
@@ -1244,7 +1242,7 @@ function LeaveDialog({
         </div>
         {form.offersHours ? (
           <div role="group" aria-label={tpay('pay.leave.span')}>
-            <p className="mb-2 text-small font-semibold text-text">{tpay('pay.leave.span')}</p>
+            <p className="mb-1 question">{tpay('pay.leave.span')}</p>
             <Segmented<LeaveSpan>
               label={tpay('pay.leave.span')}
               options={LEAVE_SPANS.map((span) => ({

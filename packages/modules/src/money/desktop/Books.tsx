@@ -351,7 +351,7 @@ export function BookFormDialog({
       ) : null}
       {form.sources.length === 0 ? null : (
         <div className="flex flex-col gap-1">
-          <span className="text-small font-semibold text-text">{form.sourceLabel}</span>
+          <span className="question">{form.sourceLabel}</span>
           <Segmented
             label={form.sourceLabel}
             options={form.sources}

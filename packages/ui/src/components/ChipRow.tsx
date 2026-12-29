@@ -188,7 +188,9 @@ export function ChipRow({
     (event: LayoutChangeEvent) => {
       width.current = event.nativeEvent.layout.width;
       update();
-      if (pending.current !== null) scrollToShow(pending.current.x, pending.current.width);
+      // Also when the row lost width after it was shown (a button beside it, a turned screen).
+      const show = pending.current ?? wanted.current;
+      if (show !== null) scrollToShow(show.x, show.width);
     },
     [update, scrollToShow],
   );

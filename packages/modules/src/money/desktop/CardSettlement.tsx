@@ -89,7 +89,7 @@ export function CardSettlementDialog({ onDone, onClose }: TaskProps): React.JSX.
     >
       {form.choosesMachine ? (
         <div className="flex flex-col gap-2">
-          <span className="text-small font-semibold text-text">{tm('money.card.machine')}</span>
+          <span className="question -mb-1">{tm('money.card.machine')}</span>
           <Segmented
             label={tm('money.card.machine')}
             options={form.machines.map((row) => ({ value: row.account, label: row.name }))}

@@ -86,6 +86,7 @@ function RepairList({
             <AmountRow
               key={line.id}
               label={line.title}
+              named
               detail={line.detail}
               detailWide
               value={line.amount}

@@ -378,7 +378,7 @@ export function SalePage({
                     onKeyDown={onResultsKey}
                     // In a narrow window (a browser zoomed in) the list scrolls sideways rather than
                     // squeezing the names to a letter a line.
-                    className="w-full min-w-[420px] table-fixed border-collapse text-left"
+                    className="-mx-2 w-[calc(100%+1rem)] min-w-[420px] table-fixed border-collapse text-left"
                     data-testid={`${testId}.table`}
                   >
                     <colgroup>
@@ -1378,6 +1378,7 @@ function CartPane({
           <Button
             label={next.label}
             variant="primary"
+            size="lg"
             onClick={next.run}
             disabled={next.disabled}
             busy={sale.runner.busy || sale.discount.runner.busy}

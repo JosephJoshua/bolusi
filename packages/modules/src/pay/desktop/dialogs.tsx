@@ -140,7 +140,7 @@ function AccountChoice({
     // A few answers side by side (the drawer, a bank or two), standing as rows only when they do
     // not fit, as on Kas.
     <fieldset className="flex flex-col gap-2" data-testid={testId}>
-      <legend className="mb-1 text-small font-semibold text-text">{label}</legend>
+      <legend className="mb-1 question">{label}</legend>
       <Segmented
         options={accounts.map((account) => ({
           value: account.ref,
@@ -203,9 +203,7 @@ export function KasbonDialog({
     >
       {userId === null ? (
         <fieldset className="flex flex-col gap-2" data-testid={`${testId}.people`}>
-          <legend className="mb-1 text-small font-semibold text-text">
-            {tpay('pay.kasbon.person')}
-          </legend>
+          <legend className="mb-1 question">{tpay('pay.kasbon.person')}</legend>
           <PickList
             options={form.people.map((person) => ({ id: person.id, title: person.name }))}
             value={form.userId}
@@ -417,9 +415,7 @@ export function PayMonthDialog({
       )}
       {form.salaries.length === 0 ? null : (
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-small font-semibold text-text">
-            {tpay('pay.payout.salaryChanged')}
-          </legend>
+          <legend className="mb-1 question">{tpay('pay.payout.salaryChanged')}</legend>
           <Segmented
             options={salaryChoices(statement.month, form.salaries)}
             value={String(form.whole)}
@@ -591,9 +587,7 @@ export function TermsDialog({
         <Hint>{tpay('pay.terms.salaryHint')}</Hint>
       </div>
       <fieldset className="flex flex-col gap-2" data-testid={`${testId}.mode`}>
-        <legend className="mb-1 text-small font-semibold text-text">
-          {tpay('pay.terms.commission')}
-        </legend>
+        <legend className="mb-1 question">{tpay('pay.terms.commission')}</legend>
         <Segmented<'store' | 'own'>
           options={[
             {
@@ -1090,9 +1084,7 @@ export function ThrTermsDialog({
       testId={testId}
     >
       <fieldset className="flex flex-col gap-2" data-testid={`${testId}.holiday`}>
-        <legend className="mb-1 text-small font-semibold text-text">
-          {tpay('pay.thr.forHoliday')}
-        </legend>
+        <legend className="mb-1 question">{tpay('pay.thr.forHoliday')}</legend>
         <Segmented<ThrHoliday>
           options={THR_HOLIDAYS.map((holiday) => ({ value: holiday, label: holidayName(holiday) }))}
           value={form.holiday}
@@ -1246,9 +1238,7 @@ export function BonusDialog({
         testId={`${testId}.reason`}
       />
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-small font-semibold text-text">
-          {tpay('pay.bonus.when')}
-        </legend>
+        <legend className="mb-1 question">{tpay('pay.bonus.when')}</legend>
         <Segmented<'now' | 'pay'>
           options={[
             { value: 'now', label: tpay('pay.bonus.now') },

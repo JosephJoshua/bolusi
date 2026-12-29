@@ -55,9 +55,7 @@ export function BankLineDialog({
         ))}
       </div>
       <div className="flex flex-col gap-2">
-        <span className="text-small font-semibold text-text">
-          {tm('money.statement.line.kind')}
-        </span>
+        <span className="question -mb-1">{tm('money.statement.line.kind')}</span>
         <Segmented
           label={tm('money.statement.line.kind')}
           options={form.kinds}
@@ -68,7 +66,7 @@ export function BankLineDialog({
       </div>
       {categories.length === 0 ? null : (
         <div className="flex flex-col gap-2">
-          <span className="text-small font-semibold text-text">{tm('money.move.category')}</span>
+          <span className="question -mb-1">{tm('money.move.category')}</span>
           <Segmented
             label={tm('money.move.category')}
             options={categories.map(({ id, name }) => ({

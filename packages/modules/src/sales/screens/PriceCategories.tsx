@@ -199,6 +199,7 @@ export function PriceCategoriesSurface({
                           <ListRow
                             key={row.id}
                             primaryText={categoryName(row)}
+                            item
                             secondaryText={rule?.reach}
                             trailing={
                               <Text style={rule === null ? styles.noBon : styles.bon}>

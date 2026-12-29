@@ -1599,9 +1599,7 @@ export function TakeDeviceBackDialog({
             <OutsidePriceField form={cost} titled testId="repair.desk.takeBack.cost" />
           ) : (
             <div className="flex flex-col gap-1" data-testid="repair.desk.takeBack.bill">
-              <p className="text-small font-semibold text-text">
-                {tn('repair.outside.cost.title')}
-              </p>
+              <p className="question">{tn('repair.outside.cost.title')}</p>
               {bill.amount === null ? null : (
                 <p className="text-title font-semibold text-text">{bill.amount}</p>
               )}
@@ -3443,7 +3441,7 @@ export function DownPaymentDialog({
           )}
           {form.wrongPayment === null ? null : (
             <div className="flex flex-col gap-1">
-              <p aria-hidden className="text-small font-semibold text-text">
+              <p aria-hidden className="question">
                 {form.wrongPayment.label}
               </p>
               <Segmented

@@ -405,7 +405,7 @@ export function CategoryDialog({
                             }
                             maxLength={MAX_FIELD_LABEL}
                             autoFocus={focusField === field.id}
-                            className={`${controlClass(problem !== undefined)} h-9 min-w-48 flex-1 font-semibold`}
+                            className={`${controlClass(problem !== undefined)} h-10 min-w-48 flex-1 font-semibold`}
                             data-testid={`${testId}.field.${field.id}.label`}
                           />
                           <Segmented

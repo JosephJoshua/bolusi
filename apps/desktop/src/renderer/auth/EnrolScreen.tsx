@@ -233,7 +233,7 @@ export function EnrolScreen({
             </div>
           ) : (
             <div className="flex flex-col gap-1">
-              <p className="text-small font-semibold text-text">{t('auth.enroll.storeTitle')}</p>
+              <p className="question">{t('auth.enroll.storeTitle')}</p>
               <ChoiceList
                 label={t('auth.enroll.storeTitle')}
                 options={stores.map((store) => ({ value: store.id, label: store.name }))}

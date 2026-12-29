@@ -2,7 +2,7 @@
  * StockElsewhereSection: on a part, how many every other store holds now, read live, each with
  * "Minta" for whoever may ask a store for parts (elsewhere-view.tsx).
  */
-import { border, color, numeric, space, Text, TextButton, type } from '@bolusi/ui';
+import { color, numeric, Rows, space, Text, TextButton, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import { Section } from '../../screen-kit/screens/views.js';
@@ -48,11 +48,12 @@ export function StockElsewhereSection({
           {elsewhere.empty}
         </Text>
       ) : null}
-      {state.kind === 'listed'
-        ? state.stores.map((store, index) => (
+      {state.kind === 'listed' ? (
+        <Rows>
+          {state.stores.map((store) => (
             <View
               key={store.storeId}
-              style={index === 0 ? styles.row : [styles.row, styles.divided]}
+              style={styles.row}
               testID={`${testID}.store.${store.storeId}`}
             >
               <Text style={styles.name}>{elsewhere.label(store)}</Text>
@@ -66,8 +67,9 @@ export function StockElsewhereSection({
                 />
               ) : null}
             </View>
-          ))
-        : null}
+          ))}
+        </Rows>
+      ) : null}
     </Section>
   );
 }
@@ -76,7 +78,6 @@ const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted },
   // As Harga jual: the store on the left, its pieces on the right, a hairline between stores.
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
-  divided: { borderTopWidth: border.hairline, borderTopColor: color.border },
-  name: { ...type.body, fontWeight: '600', color: color.text, flex: 1 },
-  count: { ...type.body, fontWeight: '600', color: color.text, ...numeric, flexShrink: 0 },
+  name: { ...type.name, color: color.text, flex: 1 },
+  count: { ...type.name, color: color.text, ...numeric, flexShrink: 0 },
 });

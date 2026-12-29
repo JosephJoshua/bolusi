@@ -141,7 +141,7 @@ export function PartDialog({
     >
       {categories.length === 0 || form.categoryLocked ? null : (
         <div>
-          <p className="mb-2 text-small font-semibold text-text">{ti('inventory.form.category')}</p>
+          <p className="mb-1 question">{ti('inventory.form.category')}</p>
           <ChipGrid
             label={ti('inventory.form.category')}
             options={categories.map((c) => ({ value: c.id, label: c.name }))}
@@ -203,9 +203,7 @@ export function PartDialog({
             </p>
           ) : form.canCount ? (
             <>
-              <p className="mb-1 text-small font-semibold text-text">
-                {ti('inventory.form.stock')}
-              </p>
+              <p className="mb-1 question">{ti('inventory.form.stock')}</p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {form.options.map((option) => (
                   <QtyField
@@ -224,7 +222,7 @@ export function PartDialog({
       )}
       {form.optionOf !== null ? null : autoName ? (
         <div data-testid={`${testId}.autoName`}>
-          <p className="mb-1 text-small font-semibold text-text">{ti('inventory.form.autoName')}</p>
+          <p className="mb-1 question">{ti('inventory.form.autoName')}</p>
           <div className="flex items-center gap-3 rounded-sm bg-surface-alt px-3 py-2">
             <p
               className={
@@ -280,9 +278,7 @@ export function PartDialog({
       )}
       {form.options.length === 0 || nameMissing ? null : (
         <div data-testid={`${testId}.newItems`}>
-          <p className="mb-1 text-small font-semibold text-text">
-            {ti('inventory.form.optionsNames')}
-          </p>
+          <p className="mb-1 question">{ti('inventory.form.optionsNames')}</p>
           <ul className="rounded-sm bg-surface-alt px-3 py-2">
             {form.options.map((option) => (
               <li key={option.value} className="text-body text-text">
@@ -578,9 +574,7 @@ export function ReorderDialog({
         />
         {form.never ? null : (
           <div role="group" aria-label={ti('inventory.reorder.sourceField')}>
-            <p className="mb-2 text-small font-semibold text-text">
-              {ti('inventory.reorder.sourceField')}
-            </p>
+            <p className="mb-1 question">{ti('inventory.reorder.sourceField')}</p>
             <PickList
               options={form.sourceOptions}
               value={form.source}

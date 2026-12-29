@@ -372,6 +372,7 @@ export function KasHistory({
                       // Who a kasbon, a pay or a supplier's money went to is part of what it is, apart
                       // from whoever recorded it.
                       label={[tm(line.label), paidTo].filter((part) => part !== null).join(' · ')}
+                      named
                       // The facts run the row's width under the label and amount; a count's
                       // difference and the figure first checked each say themselves on a line.
                       detail={factsLine([

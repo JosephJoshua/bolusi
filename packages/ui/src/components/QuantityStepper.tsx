@@ -58,7 +58,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     width: touch.min,
     height: touch.min,
-    borderRadius: radius.md,
+    borderRadius: radius.sm,
     borderWidth: border.hairline,
     borderColor: color.border,
     backgroundColor: color.surface,
@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
     // Grows with a large font instead of clipping the number.
     minHeight: touch.min,
     paddingHorizontal: space.md,
-    borderRadius: radius.md,
+    borderRadius: radius.sm,
     backgroundColor: color.surfaceAlt,
     color: color.text,
     textAlign: 'center',

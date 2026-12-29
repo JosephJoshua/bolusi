@@ -102,7 +102,7 @@ test('an owner sees what a customer still owes and takes it from their page', as
   // A demo reseller still owes Rp 350.000 on bon from before.
   const row = page
     .getByTestId(/^sales\.customers\.row\./)
-    .filter({ hasText: /Rp\s350\.000\s*Belum lunas/ })
+    .filter({ hasText: /Rp\s350\.000[\s\S]*Belum lunas/ })
     .first();
   await row.scrollIntoViewIfNeeded();
   await shoot(page, 'list-owes');
@@ -229,7 +229,7 @@ test('a purchase opens its sale, and a sale in Riwayat opens its buyer', async (
   await openList(page, 'owner');
   await page
     .getByTestId(/^sales\.customers\.row\./)
-    .filter({ hasText: /Rp\s350\.000\s*Belum lunas/ })
+    .filter({ hasText: /Rp\s350\.000[\s\S]*Belum lunas/ })
     .first()
     .click();
   const purchase = page.getByTestId(/^sales\.customers\.page\.sales\.row\./).first();

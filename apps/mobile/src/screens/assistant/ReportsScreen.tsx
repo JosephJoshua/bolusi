@@ -1067,7 +1067,7 @@ export function BerandaReportsSheet({
 
 const styles = StyleSheet.create({
   // A readable column on a tablet; the phone fills it.
-  page: { paddingTop: space.md, gap: space.md, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  page: { gap: space.md, width: '100%', maxWidth: 720, alignSelf: 'center' },
   range: { ...type.bodySm, fontWeight: '600', color: color.text },
   compared: { ...type.caption, color: color.textMuted },
   leadNote: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
@@ -1083,7 +1083,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: space.md,
-    marginBottom: space.sm,
   },
   // The heading's first line shares its middle with the button, whose touch area is taller.
   tableTitle: { flex: 1, gap: space.xs, paddingTop: (size.control - type.heading.lineHeight) / 2 },

@@ -199,7 +199,6 @@ export function ReturnForm({
                           }))}
                           value={line.place}
                           onChange={(place) => onChange(setReturnPlace(draft, line.itemId, place))}
-                          size="compact"
                           testID={`${testID}.line.${line.itemId}.place`}
                         />
                       </View>

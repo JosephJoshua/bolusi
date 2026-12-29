@@ -332,7 +332,7 @@ export function MethodDialog({
       testId={testId}
     >
       <div className="flex flex-col gap-2">
-        <span className="text-small font-semibold text-text">{tm('money.methods.kind')}</span>
+        <span className="question -mb-1">{tm('money.methods.kind')}</span>
         {account === undefined ? (
           <Segmented
             options={PAYMENT_ACCOUNT_KINDS.map((value) => ({ value, label: tm(KIND_KEY[value]) }))}
@@ -367,7 +367,7 @@ export function MethodDialog({
       ) : null}
       {form.picksStores ? (
         <div className="flex flex-col gap-2" data-testid={`${testId}.stores`}>
-          <span className="text-small font-semibold text-text">{tm('money.methods.usedAt')}</span>
+          <span className="question -mb-1">{tm('money.methods.usedAt')}</span>
           <Segmented
             options={[
               { value: 'all', label: tm('money.methods.central') },
@@ -463,7 +463,7 @@ function DrawerDialog({
         data-testid={`${testId}.name`}
       />
       <div className="flex flex-col gap-2" data-testid={`${testId}.users`}>
-        <span className="text-small font-semibold text-text">{tm('money.drawers.usedBy')}</span>
+        <span className="question -mb-1">{tm('money.drawers.usedBy')}</span>
         <Segmented
           options={[
             { value: 'all', label: tm('money.drawers.everyone') },

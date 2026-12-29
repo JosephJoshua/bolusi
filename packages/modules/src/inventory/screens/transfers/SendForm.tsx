@@ -191,29 +191,28 @@ export function SendForm({
                       </Text>
                     );
                   })()}
-                  {/* The count sits on the right, as every count in a list does; its own name says
-                    "Jumlah" to a screen reader, so no label repeats on every line. */}
-                  <View style={styles.lineBottom}>
-                    <TextButton
-                      label={ti('inventory.transfer.form.remove')}
-                      accessibilityLabel={`${ti('inventory.transfer.form.remove')} ${line.name}`}
-                      tone="danger"
-                      onPress={() => onChange(removeSendLine(draft, line.itemId))}
-                      edge="start"
-                      testID={`${testID}.line.${line.itemId}.remove`}
-                    />
-                    <QuantityStepper
-                      label={`${ti('inventory.transfer.form.qty')} ${line.name}`}
-                      labelShown={false}
-                      value={line.qty}
-                      onChange={(qty) => onChange(setSendQty(draft, line.itemId, qty))}
-                      min={1}
-                      max={rusak ? line.onHand : MAX_MOVEMENT_QTY}
-                      decreaseLabel={ti('inventory.stepper.decrease')}
-                      increaseLabel={ti('inventory.stepper.increase')}
-                      testID={`${testID}.line.${line.itemId}.qty`}
-                    />
-                  </View>
+                  {/* Its own name says "Jumlah" to a screen reader, so no label repeats on every line. */}
+                  <QuantityStepper
+                    label={`${ti('inventory.transfer.form.qty')} ${line.name}`}
+                    labelShown={false}
+                    value={line.qty}
+                    onChange={(qty) => onChange(setSendQty(draft, line.itemId, qty))}
+                    min={1}
+                    max={rusak ? line.onHand : MAX_MOVEMENT_QTY}
+                    decreaseLabel={ti('inventory.stepper.decrease')}
+                    increaseLabel={ti('inventory.stepper.increase')}
+                    testID={`${testID}.line.${line.itemId}.qty`}
+                    action={
+                      <TextButton
+                        label={ti('inventory.transfer.form.remove')}
+                        accessibilityLabel={`${ti('inventory.transfer.form.remove')} ${line.name}`}
+                        tone="danger"
+                        onPress={() => onChange(removeSendLine(draft, line.itemId))}
+                        edge="end"
+                        testID={`${testID}.line.${line.itemId}.remove`}
+                      />
+                    }
+                  />
                 </View>
               ))}
             </Rows>
@@ -251,11 +250,5 @@ const styles = StyleSheet.create({
     gap: space.xs,
   },
   lineName: { ...type.bodySm, fontWeight: '600', color: color.text },
-  lineBottom: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.md,
-  },
   warning: { ...type.bodySm, color: color.warning },
 });

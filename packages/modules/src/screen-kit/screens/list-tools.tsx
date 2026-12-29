@@ -86,7 +86,10 @@ function useListActions(
 
 function ListActionButtons({
   actions,
+  small = false,
 }: {
+  /** Alone beside a title or a row of pills, not a search field: as tall as those. */
+  readonly small?: boolean;
   readonly actions: readonly ListAction[];
 }): React.JSX.Element {
   const buttons = actions.map((action) => {
@@ -101,10 +104,11 @@ function ListActionButtons({
         onPress={action.onPress}
         style={({ pressed }) => [
           styles.action,
+          small ? styles.actionSmall : null,
           on ? styles.actionOn : null,
           pressed ? styles.pressed : null,
         ]}
-        hitSlop={space.xs}
+        hitSlop={small ? (touch.min - size.control) / 2 : space.xs}
         testID={action.testID}
       >
         {action.busy === true ? (
@@ -136,7 +140,9 @@ export function ListDownloadButton({
   /** The list's own: the button is `${testID}.download`. */
   readonly testID: string;
 }): React.JSX.Element {
-  return <ListActionButtons actions={useListActions(NO_ACTIONS, download, narrowed, testID)} />;
+  return (
+    <ListActionButtons actions={useListActions(NO_ACTIONS, download, narrowed, testID)} small />
+  );
 }
 
 /** "Unduh Excel" in words under a page of sections; nothing for whoever may not. */
@@ -475,6 +481,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  actionSmall: { width: size.control, height: size.control },
   actionOn: { backgroundColor: color.infoBg },
   pressed: { opacity: 0.7 },
   badge: {

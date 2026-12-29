@@ -80,9 +80,7 @@ export function StartOpnameDialog({
       testId={testId}
     >
       <div>
-        <p className="mb-2 text-small font-semibold text-text">
-          {ti('inventory.opname.start.what')}
-        </p>
+        <p className="mb-1 question">{ti('inventory.opname.start.what')}</p>
         <ChoiceList
           options={[
             { value: 'whole', label: ti('inventory.opname.start.whole') },
@@ -96,9 +94,7 @@ export function StartOpnameDialog({
       </div>
       {draft.whole ? null : (
         <div>
-          <p className="mb-2 text-small font-semibold text-text">
-            {ti('inventory.opname.start.categories')}
-          </p>
+          <p className="mb-1 question">{ti('inventory.opname.start.categories')}</p>
           <ChipGrid
             label={ti('inventory.opname.start.categories')}
             options={categories.map((category) => ({ value: category.id, label: category.name }))}
@@ -154,9 +150,7 @@ export function PrintSheetDialog({
     >
       {form.problem === null ? null : <Banner tone="danger" message={form.problem} />}
       <div>
-        <p className="mb-2 text-small font-semibold text-text">
-          {ti('inventory.opname.paper.which')}
-        </p>
+        <p className="mb-1 question">{ti('inventory.opname.paper.which')}</p>
         <ChoiceList
           options={SHEET_FILTERS.filter((value) => value === 'all' || form.countOf(value) > 0).map(
             (value) => ({
