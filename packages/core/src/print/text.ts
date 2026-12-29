@@ -16,6 +16,10 @@ const PUNCTUATION: Readonly<Record<string, string>> = {
   '×': 'x',
   '→': '->',
   '\u2044': '/',
+  // Inches and feet, as in a 6.7″ screen; NFKD splits the double one in two.
+  '\u2032': "'",
+  '°': ' ',
+  '±': '+/-',
   ' ': ' ',
 };
 
@@ -35,6 +39,12 @@ function isEmoji(code: number): boolean {
 }
 
 /**
+ * Characters that show nothing: a phone number copied from WhatsApp or the contacts carries
+ * direction marks around it, and pasted text can hide zero-width spaces.
+ */
+const INVISIBLE = /[\p{Cf}\p{Cc}\ufe00-\ufe0f]/u;
+
+/**
  * Printable ASCII only. Dot-matrix code pages differ between models, and ASCII is the part every
  * Epson-compatible printer agrees on: accents are dropped ("é" → "e"), typographic punctuation
  * becomes its ASCII look-alike, emoji are left out, and anything else becomes "?". Line breaks
@@ -52,7 +62,7 @@ export function toPrinterAscii(text: string, keepLineBreaks = false): string {
     if (code >= 0x20 && code <= 0x7e) out += ch;
     else if (ch === '\n') out += keepLineBreaks ? '\n' : ' ';
     else if (ch === '\t') out += ' ';
-    else out += PUNCTUATION[ch] ?? '?';
+    else if (!INVISIBLE.test(ch)) out += PUNCTUATION[ch] ?? '?';
   }
   return out;
 }

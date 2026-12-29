@@ -294,7 +294,8 @@ Agreed with the owner before building printing.
   longer one tightens to 8 lines per inch to stay on one form (owner,
   2026-11-01; only 1/6" and 1/8" mean the same on 9-pin and 24-pin Epsons). One
   too long even then goes back to 6 and is spread evenly over two forms. Spare
-  lines go above the signatures. Plain paper gets more spacing. A cancelled servisan's
+  lines go above the signatures. On A5 an ordinary slip fits one sheet with its
+  signatures. A4 gets more spacing. A cancelled servisan's
   slip has no warranty terms.
 - **Two documents:** the intake receipt ("Tanda terima servisan") and the
   handover slip ("Nota servisan") for a pickup or a cancel, which is also the

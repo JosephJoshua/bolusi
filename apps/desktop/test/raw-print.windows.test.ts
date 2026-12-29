@@ -3,7 +3,7 @@
 // byte. CI's Windows job installs that printer and names it in BOLUSI_TEST_PRINTER and
 // BOLUSI_TEST_PRINT_FILE; anywhere else this is skipped.
 import { execFile } from 'node:child_process';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, rm, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
@@ -11,6 +11,8 @@ import { sendRaw, watchPage } from '../src/main/raw-print.js';
 
 const printer = process.env['BOLUSI_TEST_PRINTER'];
 const output = process.env['BOLUSI_TEST_PRINT_FILE'];
+const pdfPrinter = process.env['BOLUSI_TEST_PDF_PRINTER'];
+const pdfOutput = process.env['BOLUSI_TEST_PDF_FILE'];
 
 async function waitForFile(path: string, bytes: number): Promise<Buffer> {
   for (let i = 0; i < 100; i += 1) {
@@ -55,6 +57,18 @@ describe.runIf(process.platform === 'win32' && printer !== undefined && output !
       expect(await sendRaw(printer!, bytes, 'Bolusi test')).toEqual({ ok: true });
       expect(new Uint8Array(await waitForFile(output!, bytes.length))).toEqual(bytes);
     }, 60_000);
+
+    // Windows' own PDF driver is a v4 one, as Windows picks by itself for a new printer.
+    it.runIf(pdfPrinter !== undefined && pdfOutput !== undefined)(
+      'reaches a printer on a v4 driver, which drops a RAW job without a word',
+      async () => {
+        const bytes = new TextEncoder().encode('\u001b@BOLUSI V4\r\n\f');
+        await rm(pdfOutput!, { force: true });
+        expect(await sendRaw(pdfPrinter!, bytes, 'Bolusi v4')).toEqual({ ok: true });
+        expect(new Uint8Array(await waitForFile(pdfOutput!, bytes.length))).toEqual(bytes);
+      },
+      60_000,
+    );
 
     it('says a job the printer does not take waits, and prints it once it can', async () => {
       const bytes = new TextEncoder().encode('BOLUSI WAITED\r\n');

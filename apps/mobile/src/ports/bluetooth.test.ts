@@ -15,6 +15,7 @@ const phone = vi.hoisted(() => ({
   stop: vi.fn(async () => undefined),
   services: [] as string[],
   written: [] as string[],
+  closed: vi.fn(async () => undefined),
 }));
 
 vi.mock('react-native', async (original) => ({
@@ -57,11 +58,11 @@ vi.mock('react-native-ble-plx', () => ({
           ],
         })),
     });
-    cancelDeviceConnection = async () => undefined;
+    cancelDeviceConnection = phone.closed;
   },
 }));
 
-import { blePrinterPort, SCAN_MS } from './bluetooth.js';
+import { blePrinterPort, LINGER_MS, SCAN_MS } from './bluetooth.js';
 
 const problemOf = (scan: Promise<unknown>): Promise<unknown> =>
   scan.then(
@@ -129,13 +130,28 @@ describe('sending a receipt', () => {
     phone.os.Version = 31;
     phone.services = services;
     phone.written = [];
-    const problem = await problemOf(blePrinterPort.send('a1', Uint8Array.of(1, 2, 3)));
-    return problem ?? phone.written;
+    const problem = problemOf(blePrinterPort.send('a1', Uint8Array.of(1, 2, 3)));
+    await vi.advanceTimersByTimeAsync(LINGER_MS);
+    return (await problem) ?? phone.written;
   };
 
   test('goes to the print service, not to the first that takes writes', async () => {
     expect(await sent([NAME, OTHER, PRINT])).toEqual([PRINT]);
     expect(await sent([NAME, OTHER])).toEqual([OTHER]);
+  });
+
+  test('keeps the link up until the end of the receipt has left the phone', async () => {
+    phone.os.Version = 31;
+    phone.services = [PRINT];
+    phone.written = [];
+    phone.closed.mockClear();
+    const sending = blePrinterPort.send('a1', Uint8Array.of(1, 2, 3));
+    await vi.advanceTimersByTimeAsync(LINGER_MS - 1);
+    expect(phone.written).toEqual([PRINT]);
+    expect(phone.closed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await sending;
+    expect(phone.closed).toHaveBeenCalledOnce();
   });
 
   test('is never written over the name of a device that is no printer', async () => {

@@ -28,6 +28,12 @@ const jobMs = (bytes: Uint8Array): number => 10_000 + bytes.length * 5;
 const WANTED_MTU = 185;
 /** The pause after each write a printer does not acknowledge. */
 const UNACKED_GAP_MS = 20;
+/**
+ * How long the link stays up after the last piece. The phone may still be sending the end of the job
+ * when the last write is answered, and closing the link drops what has not left: the receipt's last
+ * lines and its cut.
+ */
+export const LINGER_MS = 600;
 
 let manager: BleManager | null = null;
 function ble(): BleManager {
@@ -190,6 +196,7 @@ export const blePrinterPort: BluetoothPort = {
           await new Promise((resolve) => setTimeout(resolve, UNACKED_GAP_MS));
         }
       }
+      await new Promise((resolve) => setTimeout(resolve, LINGER_MS));
     };
     try {
       // A printer that stops answering mid-job lets go, so the next job is not kept waiting.

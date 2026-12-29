@@ -172,10 +172,10 @@ sync, repair or money.
 Printing: the printer and paper are picked once in the app's Settings and kept in
 `device-settings.json` in the app's data folder. Dot-matrix paper (continuous) goes to
 the printer as a RAW ESC/P job through the Windows spooler (`src/main/raw-print.ts`,
-PowerShell calling winspool); A4/A5 pages print without a dialog. The printer's
-Windows driver should be "Generic / Text Only" or an Epson ESC/P (v3) driver; a v4
-(XPS-only) driver does not pass RAW jobs. CI's `desktop-windows` job spools a real job
-to a file-port printer, builds the installer, installs it and runs the e2e suite on it.
+PowerShell calling winspool); A4/A5 pages print without a dialog. A v4 (XPS) Windows
+driver drops RAW jobs without a word, so the script asks the driver and sends those
+as `XPS_PASS`. CI's `desktop-windows` job spools a real job to a file-port printer,
+prints pages through Windows' PDF driver to check their paper, builds the installer, installs it and runs the e2e suite on it.
 The installer turns off Electron's run-as-Node, inspect and `NODE_OPTIONS` switches and only
 loads its own checked `app.asar` (`electronFuses` in `electron-builder.yml`); the CI build
 keeps inspect on, which Playwright needs.
