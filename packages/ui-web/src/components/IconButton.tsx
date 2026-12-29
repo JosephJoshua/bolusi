@@ -14,9 +14,12 @@ export interface IconButtonProps extends Omit<
   /** Shown beside the label in the tooltip, such as "Ctrl+B". */
   readonly shortcut?: string | undefined;
   readonly tooltipSide?: 'top' | 'bottom' | 'left' | 'right';
-  readonly size?: 'sm' | 'md';
+  /** `field`: beside a field, as tall as it. */
+  readonly size?: 'sm' | 'md' | 'field';
   readonly tone?: 'plain' | 'inverse';
 }
+
+const SIZE = { sm: 'size-8', md: 'size-9', field: 'size-10' } as const;
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
   {
@@ -40,7 +43,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         aria-label={label}
         className={clsx(
           'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-          size === 'sm' ? 'size-8' : 'size-9',
+          SIZE[size],
           tone === 'inverse'
             ? 'text-white hover:bg-white/15'
             : 'text-text-muted hover:bg-surface-alt hover:text-text',

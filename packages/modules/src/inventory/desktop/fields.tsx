@@ -267,6 +267,7 @@ export function QtyField({
       <div className="flex items-center gap-2">
         <IconButton
           icon={Minus}
+          size="field"
           label={ti('inventory.stepper.decrease')}
           onClick={() => count.onStep(-1)}
           disabled={value === null || value <= min}
@@ -285,6 +286,7 @@ export function QtyField({
         />
         <IconButton
           icon={Plus}
+          size="field"
           label={ti('inventory.stepper.increase')}
           onClick={() => count.onStep(1)}
           disabled={value !== null && value >= max}
