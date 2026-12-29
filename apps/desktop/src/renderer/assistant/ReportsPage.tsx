@@ -171,6 +171,7 @@ export function ReportsPage({
         value={report.storeId ?? ''}
         onChange={(id) => report.setStoreId(id === '' ? null : id)}
         label={t('auth.overview.storeLabel')}
+        size="sm"
         crowded="menu"
         testId={`${TEST_ID}.store`}
       />
@@ -216,6 +217,7 @@ export function ReportsPage({
                   value={report.period}
                   onChange={report.setPeriod}
                   label={t('auth.overview.periodLabel')}
+                  size="sm"
                   testId={`${TEST_ID}.taxYear`}
                 />
                 {report.report === 'tax' ? null : storeSwitch}
@@ -230,6 +232,7 @@ export function ReportsPage({
                   value={period.kind === 'preset' ? period.preset : ''}
                   onChange={(preset) => report.setPeriod(preset)}
                   label={t('auth.overview.periodLabel')}
+                  size="sm"
                   testId={`${TEST_ID}.period`}
                 />
                 <Menu
@@ -237,6 +240,7 @@ export function ReportsPage({
                   trigger={
                     <Button
                       edge="start"
+                      size="sm"
                       variant={period.kind === 'preset' ? 'text' : 'secondary'}
                       icon={CalendarDays}
                       label={

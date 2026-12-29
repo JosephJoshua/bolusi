@@ -30,6 +30,8 @@ const FILLED =
   'h-10 whitespace-nowrap rounded-sm border border-border bg-surface font-medium text-text hover:bg-surface-alt data-[state=on]:border-primary data-[state=on]:bg-info-bg data-[state=on]:font-semibold data-[state=on]:text-primary';
 
 const ROW = 'inline-flex rounded-sm border border-border bg-surface p-0.5';
+/** As tall as what the row stands beside: a form's field, or the buttons over a list. */
+const HEIGHT = { sm: 'h-8', md: 'h-10' } as const;
 const ITEM = 'whitespace-nowrap rounded-xs font-medium';
 
 /** The width the parent gives its content: what the row has to fit in. */
@@ -138,6 +140,7 @@ export function Segmented<T extends string>({
           trigger={
             <Button
               variant="secondary"
+              size={size === 'sm' ? 'sm' : 'field'}
               label={options.find((option) => option.value === value)?.label ?? label}
               aria-label={`${label}: ${options.find((option) => option.value === value)?.label ?? ''}`}
               trailing={<ChevronDown size={16} aria-hidden className="shrink-0" />}
@@ -163,7 +166,7 @@ export function Segmented<T extends string>({
           onValueChange={onValueChange}
           aria-label={label}
           data-testid={testId}
-          className={fill ? 'grid auto-cols-fr grid-flow-col gap-4' : ROW}
+          className={fill ? 'grid auto-cols-fr grid-flow-col gap-4' : clsx(ROW, HEIGHT[size])}
         >
           {options.map((option) => (
             <ToggleGroup.Item
@@ -179,12 +182,7 @@ export function Segmented<T extends string>({
                 'after:invisible after:h-0 after:overflow-hidden after:font-semibold after:content-[attr(data-label)]',
                 fill
                   ? FILLED
-                  : clsx(
-                      ITEM,
-                      'text-text-muted hover:text-text',
-                      size === 'sm' ? 'h-7' : 'h-8',
-                      CHOSEN[option.tone ?? 'neutral'],
-                    ),
+                  : clsx(ITEM, 'text-text-muted hover:text-text', CHOSEN[option.tone ?? 'neutral']),
               )}
             >
               {option.label}

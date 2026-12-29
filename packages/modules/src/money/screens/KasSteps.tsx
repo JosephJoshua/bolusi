@@ -517,7 +517,7 @@ export function MoveCashStep({
         options={move.kindChoices}
         value={kind}
         onChange={setKind}
-        size="compact"
+        size="long"
         testID={`${testID}.kind`}
       />
       {move.receiptScans ? receiptBlock : null}

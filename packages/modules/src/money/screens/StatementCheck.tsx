@@ -430,7 +430,7 @@ function Payments({
         <View key={entry.id} style={styles.item} testID={`${testID}.${entry.id}`}>
           <View style={styles.head}>
             <Text style={styles.title}>{line.title}</Text>
-            <Amount value={entry.amount} size="strong" />
+            <Amount value={entry.amount} />
           </View>
           <Text style={styles.fact}>{line.facts.join('\u00a0· ')}</Text>
           {line.takenBy === null ? null : <Text style={styles.detail}>{line.takenBy}</Text>}
@@ -459,9 +459,9 @@ const styles = StyleSheet.create({
   verdict: { marginTop: space.sm },
   verdictText: { ...type.bodyBold, color: color.text, flex: 1 },
   start: { marginTop: space.md },
-  lineAmount: { ...type.bodyBold, ...numeric, color: color.text },
+  lineAmount: { ...type.name, ...numeric, color: color.text },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  title: { ...type.bodyBold, color: color.text, flex: 1 },
+  title: { ...type.name, color: color.text, flex: 1 },
   fact: { ...type.bodySm, color: color.text, marginTop: space.xs },
   detail: { ...type.caption, color: color.textMuted, marginTop: space.xs },
 });

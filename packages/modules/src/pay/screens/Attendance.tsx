@@ -1560,7 +1560,7 @@ const styles = StyleSheet.create({
   late: { ...type.bodySm, fontWeight: '600', color: color.warning },
   muted: { ...type.bodySm, color: color.textMuted },
   caption: { ...type.caption, color: color.textMuted },
-  rowName: { ...type.bodyBold, color: color.text },
+  rowName: { ...type.name, color: color.text },
   todayRow: { paddingVertical: space.md, gap: space.xs },
   dayRow: {
     minHeight: touch.rowMin,

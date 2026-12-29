@@ -44,7 +44,10 @@ export interface ListRowProps {
   readonly checked?: boolean | undefined;
   /** The row opens a list to pick from, and something of it is picked: a lesson goes on from it. */
   readonly filled?: boolean | undefined;
-  /** The primary text is the thing to find (a person's name), so it is bold. */
+  /**
+   * The primary text is the thing to find (a person's name), so it is as bold and as large as the
+   * name of any record (`NameLine`). A menu row or a choice is not a record and stays larger.
+   */
   readonly emphasis?: boolean | undefined;
   /** The primary text is an item's name: the size and weight `NameLine` gives one in every list. */
   readonly item?: boolean | undefined;
@@ -102,7 +105,7 @@ const styles = StyleSheet.create({
     rowGap: space.xs,
   },
   primary: { ...type.body, color: color.text },
-  primaryItem: { ...type.bodySm, fontWeight: '600' },
+  primaryItem: type.name,
   primarySelected: { fontWeight: '600' },
   primaryDanger: { color: color.danger },
   secondary: { ...type.bodySm, color: color.textMuted },
@@ -163,8 +166,9 @@ export function ListRow({
             testID={`${testID}.primary`}
             style={[
               styles.primary,
-              item ? styles.primaryItem : null,
-              selected === true || emphasis ? styles.primarySelected : null,
+              // A name is never larger than the amount at the end of its line.
+              item || emphasis || amountTrails ? styles.primaryItem : null,
+              selected === true ? styles.primarySelected : null,
               danger ? styles.primaryDanger : null,
             ]}
           >

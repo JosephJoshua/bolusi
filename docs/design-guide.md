@@ -84,8 +84,14 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   `caption` muted.
 - Controls are sized to their importance. Chips, filters, segmented controls
   and in-content buttons are compact (36 dp drawn, 48 dp hit area via hitSlop);
-  an answer cell in a form is 44 dp.
+  an answer cell in a form is 44 dp, and so is a place's section button,
+  whether its row scrolls or not. So `size="compact"` is for filters, views and
+  a line's own unit, never for a form's question.
+  Many long answers take `size="long"`: the same height, two to a row.
   The status filter once took a quarter of the board; filters stay one row.
+- What a list row is known by, and the figure beside it, is `type.name` (16
+  semibold) in every list: `ListRow`, `NameLine`, or an `AmountRow` with
+  `named`. The one chosen row alone may step up to 18.
 - Photos are thumbnails in one scrolling `PhotoStrip` with "Lihat semua (n)",
   not grids that eat the screen. Tap opens `PhotoViewer` (zoom, swipe, share).
 - Avatars and icons sit inside their bar with padding (36 dp disc), never
@@ -94,6 +100,9 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   ladder is a step smaller: display 28, title 22, heading 17, body 15, small 14.
   The 14 floor is the same. Mouse-first controls are 32 to 40 px tall; tables,
   not cards, carry lists.
+- On the PC, what stands in one row has one height: 40 in a form (fields,
+  `Segmented`, a `field` button), 32 over a list or a page's figures (filters,
+  `size="sm"`). A page's one main button may be 44.
 - The PC window goes down to 1024 × 520 (a small laptop at 125% scaling) and
   nothing is cut off there: a list's view tabs stay on one line and scroll
   sideways (the mouse wheel scrolls them, an edge with more fades, the picked

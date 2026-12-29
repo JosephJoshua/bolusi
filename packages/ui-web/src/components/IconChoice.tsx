@@ -33,8 +33,8 @@ export function IconChoice<T extends string>({
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-small font-medium text-text-muted">{label}</span>
+    <div className="flex flex-col gap-1">
+      <span className="question">{label}</span>
       <ToggleGroup.Root
         type="single"
         value={value ?? ''}

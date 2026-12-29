@@ -1311,10 +1311,10 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
   },
   pressed: { backgroundColor: color.surfaceAlt },
-  time: { ...type.bodyBold, ...numeric, color: color.info },
+  time: { ...type.name, ...numeric, color: color.info },
   rowBody: { flex: 1 },
   nameLine: { flexDirection: 'row', alignItems: 'flex-start', columnGap: space.md },
-  name: { ...type.bodyBold, color: color.text, flex: 1 },
+  name: { ...type.name, color: color.text, flex: 1 },
   // Up into the row's padding, so the phone stays close under the name.
   rowButton: { marginTop: -space.sm },
   device: { ...type.bodySm, color: color.text },

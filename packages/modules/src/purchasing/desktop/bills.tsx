@@ -385,7 +385,7 @@ export function BillDialog({
         testId={`${testId}.leaveToBill`}
       />
       <div>
-        <p className="mb-2 text-small font-semibold text-text">{tp('purchasing.bill.supplier')}</p>
+        <p className="mb-1 question">{tp('purchasing.bill.supplier')}</p>
         <QueryPanel query={suppliers} onRetry={() => setReloadNonce((n) => n + 1)}>
           {(rows) =>
             draft.orderId !== null ? (
@@ -441,9 +441,7 @@ export function BillDialog({
           {seeBill(notaTaken?.billId, 'notaTaken.open')}
         </div>
         <div role="group" aria-label={tp('purchasing.bill.billedOn')}>
-          <p className="mb-2 text-small font-semibold text-text">
-            {tp('purchasing.bill.billedOn')}
-          </p>
+          <p className="mb-1 question">{tp('purchasing.bill.billedOn')}</p>
           <Segmented
             label={tp('purchasing.bill.billedOn')}
             options={DAYS.map((day) => ({ value: day, label: tp(DAY_KEY[day]) }))}
@@ -472,7 +470,7 @@ export function BillDialog({
       </div>
 
       <div role="group" aria-label={tp('purchasing.bill.terms')}>
-        <p className="mb-2 text-small font-semibold text-text">{tp('purchasing.bill.terms')}</p>
+        <p className="mb-1 question">{tp('purchasing.bill.terms')}</p>
         <Segmented
           label={tp('purchasing.bill.terms')}
           options={[...BILL_TERMS, 'other' as const].map((term) => ({
@@ -515,7 +513,7 @@ export function BillDialog({
       </div>
 
       <div role="group" aria-label={tp('purchasing.bill.lines')}>
-        <p className="mb-2 text-small font-semibold text-text">{tp('purchasing.bill.lines')}</p>
+        <p className="mb-1 question">{tp('purchasing.bill.lines')}</p>
         <PartSearch
           owner="own"
           label={tp('purchasing.form.addPart')}

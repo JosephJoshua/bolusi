@@ -200,7 +200,7 @@ function Group({
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-small font-semibold text-text">{label}</p>
+      <p className="question">{label}</p>
       {children}
     </div>
   );

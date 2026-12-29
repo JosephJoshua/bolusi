@@ -69,6 +69,22 @@ test('words on the left that happen to end where the button does make no column'
   await audit(page);
 });
 
+test('a button whose words end on the edge may start under anything', async ({ page }) => {
+  await page.setContent(
+    rowUnder('<div><span id="above">Stok 2</span></div>', '').replace(
+      '<button>Ubah</button>',
+      '<div><button style="text-align: left; width: auto; margin-right: -8px">Tidak jadi</button></div>',
+    ),
+  );
+  // Words over it that happen to start where its unseen box does.
+  await page.evaluate(() => {
+    const above = document.querySelector<HTMLElement>('#above')!;
+    const box = document.querySelector('button')!.getBoundingClientRect();
+    above.style.marginLeft = `${String(box.left - above.getBoundingClientRect().left)}px`;
+  });
+  await audit(page);
+});
+
 // A field 40 px high in a scrolling region, and a button of 36 px standing right of it.
 const fieldBeside = (bar: string) => `<!doctype html>
   <style>

@@ -60,6 +60,11 @@ export type AmountRowProps = AmountRowBase &
 
 interface AmountRowBase {
   readonly label: string;
+  /**
+   * The label is what the record is known by (an item, a customer, a sale), so it is as bold as in
+   * every other list (`NameLine`). Left out where the row is a figure and its name.
+   */
+  readonly named?: boolean | undefined;
   /** The label in the colour of a link, in a list where only some rows open what they name. */
   readonly link?: boolean | undefined;
   /** The amount in the colour of a link: pressing the row opens what it counts. */
@@ -115,8 +120,9 @@ export const STACK_AMOUNT_SCALE = 1.6;
 const ONE_COLUMN_SCALE = 1.3;
 
 const LABEL = type.bodySm;
+const LABEL_NAMED = type.name;
 const LABEL_STRONG = type.bodyBold;
-const VALUE = { ...type.bodySm, fontWeight: '600' } as const;
+const VALUE = type.name;
 
 function longestWordWidth(label: string, textScale: number): number {
   return Math.max(...label.split(' ').map((word) => textWidth(word, LABEL_STRONG, textScale)));
@@ -124,6 +130,7 @@ function longestWordWidth(label: string, textScale: number): number {
 
 export function AmountRow({
   label,
+  named = false,
   link = false,
   valueLink = false,
   detail,
@@ -162,7 +169,11 @@ export function AmountRow({
     ) -
     space.md -
     (action === undefined ? 0 : actionWidth + space.md);
-  const labelWidth = textWidth(label, strong ? LABEL_STRONG : LABEL, textScale);
+  const labelWidth = textWidth(
+    label,
+    strong ? LABEL_STRONG : named ? LABEL_NAMED : LABEL,
+    textScale,
+  );
   // A label the amount would break in two takes the row's whole width, and the amount the line under
   // it. Beside a button it wraps instead, or the amount would stand in the middle of the row.
   // Lines under the label take the row's whole width when the amount would break them, and so do a
@@ -230,7 +241,13 @@ export function AmountRow({
       </View>
     );
   const labelText = (
-    <Text style={[strong ? styles.rowLabelStrong : styles.rowLabel, link && styles.link]}>
+    <Text
+      style={[
+        strong ? styles.rowLabelStrong : styles.rowLabel,
+        named && !strong && styles.rowLabelNamed,
+        link && styles.link,
+      ]}
+    >
       {label}
     </Text>
   );
@@ -375,6 +392,7 @@ const styles = StyleSheet.create({
   // is given back: the gap under it matches the gap under a row without one.
   footer: { flexDirection: 'row', marginBottom: -space.sm },
   rowLabel: { ...type.bodySm, color: color.text },
+  rowLabelNamed: LABEL_NAMED,
   rowLabelStrong: { ...type.bodyBold, color: color.text },
   rowDetail: { ...type.caption, color: color.textMuted, marginTop: space.xs },
   // Its own line across the row; the row's gap already sets it off.

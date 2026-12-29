@@ -711,7 +711,6 @@ function ScreenLockField({
           setTooShort(false);
           if (next !== kind) onChange(next, '');
         }}
-        size="compact"
         testID={`${testID}.kind`}
       />
       {kind === 'pin' ? (
@@ -1264,7 +1263,6 @@ export function PriceStep({
                 }))}
                 value={line.kind as PriceKind}
                 onChange={(kind) => setLine(index, { kind })}
-                size="compact"
                 testID={`${testID}.kind.${index}`}
               />
               <View style={repairStyles.gap}>
@@ -1388,7 +1386,6 @@ export function PriceStep({
           options={ready.options}
           value={ready.value}
           onChange={(ready) => update({ ready })}
-          size="compact"
           testID={`${testID}.ready`}
         />
       </Section>
@@ -1428,7 +1425,6 @@ function QueueChoices({
             options={queue.options}
             value={queue.technician}
             onChange={queue.pickTechnician}
-            size="compact"
             testID={`${testID}.technician`}
           />
           {queue.suggested === null ? null : (

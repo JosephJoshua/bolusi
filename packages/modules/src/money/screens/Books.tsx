@@ -21,7 +21,6 @@ import {
   color,
   numeric,
   type,
-  useViewport,
 } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -51,9 +50,6 @@ import { tm } from '../i18n.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
 import { AmountField } from './KasSteps.js';
 
-/** Past this font scale a row's figure moves under its text. */
-const STACK_SCALE = 1.15;
-
 type BooksView =
   | { readonly kind: 'list' }
   | { readonly kind: 'detail'; readonly id: string }
@@ -78,7 +74,6 @@ export function BooksSurface({
   onRegisterDiscardGuard,
 }: BooksSurfaceProps): React.JSX.Element {
   const books = useBooks();
-  const fontScale = useViewport().textScale;
   const [view, setView] = useState<BooksView>({ kind: 'list' });
   const { note: notice, say: setNotice } = useDoneNote();
   const guardRef = useRef<DiscardGuard | null>(null);
@@ -205,8 +200,6 @@ export function BooksSurface({
     }
   }
   const sections = bookSections(books.entries, books.banks, now());
-  // At a large font the figure takes the row's full width under the text, the same on every row.
-  const stacked = fontScale > STACK_SCALE;
   return (
     <FlowScreen
       chrome={chrome}
@@ -248,24 +241,14 @@ export function BooksSurface({
                   <ListRow
                     key={row.entry.id}
                     primaryText={row.title}
+                    item
                     secondaryText={row.facts}
-                    {...(stacked
-                      ? {
-                          below: (
-                            <Text style={styles.figureLabel}>
-                              {row.figureLabel} <Text style={styles.figureValue}>{row.figure}</Text>
-                            </Text>
-                          ),
-                        }
-                      : {
-                          amountTrails: true,
-                          trailing: (
-                            <View style={styles.figure}>
-                              <Text style={styles.figureValue}>{row.figure}</Text>
-                              <Text style={styles.figureLabel}>{row.figureLabel}</Text>
-                            </View>
-                          ),
-                        })}
+                    // Under the name, which keeps the row's whole width at any font size.
+                    below={
+                      <Text style={styles.figureLabel}>
+                        {row.figureLabel} <Text style={styles.figureValue}>{row.figure}</Text>
+                      </Text>
+                    }
                     onPress={() => {
                       setNotice(null);
                       setView({ kind: 'detail', id: row.entry.id });
@@ -363,9 +346,10 @@ function BookDetail({
                   <ListRow
                     key={payment.entry.id}
                     primaryText={payment.date}
+                    item
                     secondaryText={payment.split ?? undefined}
                     trailing={<Text style={styles.figureValue}>{payment.total}</Text>}
-                    amountTrails={payment.split != null}
+                    amountTrails
                     onPress={() => onVoid(payment.entry.id)}
                     testID={`${testID}.payment.${payment.entry.id}`}
                   />
@@ -667,7 +651,6 @@ const styles = StyleSheet.create({
   list: { marginHorizontal: -space.lg },
   groups: { gap: space.lg },
   empty: { ...type.bodySm, color: color.textMuted },
-  figure: { alignItems: 'flex-end' },
   figureValue: { ...type.bodySm, ...numeric, fontWeight: '600', color: color.text },
   figureLabel: { ...type.caption, color: color.textMuted },
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },

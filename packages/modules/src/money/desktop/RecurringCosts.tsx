@@ -203,7 +203,7 @@ function RecurringDialog({
           />
         </div>
         <div className="flex flex-col gap-2">
-          <span className="text-small font-semibold text-text">{tm('money.recurring.every')}</span>
+          <span className="question -mb-1">{tm('money.recurring.every')}</span>
           <Segmented
             label={tm('money.recurring.every')}
             options={form.everyChoices}
@@ -214,9 +214,7 @@ function RecurringDialog({
         </div>
         {form.monthChoices.length === 0 ? null : (
           <div className="flex flex-col gap-2">
-            <span className="text-small font-semibold text-text">
-              {tm('money.recurring.nextMonth')}
-            </span>
+            <span className="question -mb-1">{tm('money.recurring.nextMonth')}</span>
             <Segmented
               label={tm('money.recurring.nextMonth')}
               options={form.monthChoices}
@@ -233,9 +231,7 @@ function RecurringDialog({
         )}
         {form.categories.length === 0 ? null : (
           <div className="flex flex-col gap-2">
-            <span className="text-small font-semibold text-text">
-              {tm('money.recurring.category')}
-            </span>
+            <span className="question -mb-1">{tm('money.recurring.category')}</span>
             <Segmented
               label={tm('money.recurring.category')}
               options={form.categories.map((choice) => ({

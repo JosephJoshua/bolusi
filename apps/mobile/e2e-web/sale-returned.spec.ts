@@ -17,7 +17,7 @@ test('a return shows on its sale, on its buyer and in the day it came back', asy
   await tap(page, 'sell.sections.customers');
   await page
     .getByTestId(/^sales\.customers\.row\./)
-    .filter({ hasText: /Rp\s350\.000\s*Belum lunas/ })
+    .filter({ hasText: /Rp\s350\.000[\s\S]*Belum lunas/ })
     .first()
     .click();
   const purchase = page

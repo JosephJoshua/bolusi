@@ -19,6 +19,8 @@ import {
   Banner,
   Chip,
   List,
+  Rows,
+  Section,
   color,
   radius,
   space,
@@ -44,33 +46,27 @@ type Loaded =
   | { readonly kind: 'error'; readonly reason: StaffAdminFailure }
   | { readonly kind: 'ready'; readonly view: AiLimitsView };
 
-type Item =
-  | { readonly kind: 'intro'; readonly key: string }
-  | { readonly kind: 'heading'; readonly key: string; readonly text: string }
-  | { readonly kind: 'row'; readonly row: AiLimitRow; readonly hint?: string };
+interface Group {
+  readonly key: string;
+  readonly title: string;
+  readonly note?: string;
+  readonly rows: readonly (AiLimitRow & { readonly hint?: string })[];
+}
 
-/** The month, the business, then each section with its title; an empty section is left out. */
-function itemsOf(view: AiLimitsView): readonly Item[] {
-  const section = (key: string, title: string, rows: readonly AiLimitRow[]): Item[] =>
-    rows.length === 0
-      ? []
-      : [
-          { kind: 'heading', key, text: title },
-          ...rows.map((row) => ({ kind: 'row', row }) as const),
-        ];
+/** The month with the business, then each section with its title; an empty section is left out. */
+function groupsOf(view: AiLimitsView): readonly Group[] {
+  const month = { key: 'month', title: view.month, note: t('auth.aiLimits.intro') };
   return [
-    { kind: 'intro', key: 'intro' },
-    { kind: 'heading', key: 'month', text: view.month },
+    // A store owner sees only their stores: under the month, with no title of their own.
+    view.business === null
+      ? { ...month, rows: view.stores }
+      : { ...month, rows: [{ ...view.business, hint: t('auth.aiLimits.businessHint') }] },
     ...(view.business === null
       ? []
-      : [{ kind: 'row', row: view.business, hint: t('auth.aiLimits.businessHint') } as const]),
-    // A store owner sees only their stores: under the month, with no title of their own.
-    ...(view.business === null
-      ? view.stores.map((row) => ({ kind: 'row', row }) as const)
-      : section('stores', t('auth.aiLimits.stores'), view.stores)),
-    ...section('features', t('auth.aiLimits.features'), view.features),
-    ...section('people', t('auth.aiLimits.people'), view.people),
-  ];
+      : [{ key: 'stores', title: t('auth.aiLimits.stores'), rows: view.stores }]),
+    { key: 'features', title: t('auth.aiLimits.features'), rows: view.features },
+    { key: 'people', title: t('auth.aiLimits.people'), rows: view.people },
+  ].filter((group) => group.key === 'month' || group.rows.length > 0);
 }
 
 export function AiLimitsScreen({
@@ -131,7 +127,7 @@ export function AiLimitsScreen({
     );
   }
 
-  const listState: ListState<Item> =
+  const listState: ListState<readonly Group[]> =
     loaded.kind === 'loading'
       ? { kind: 'loading' }
       : loaded.kind === 'error'
@@ -152,7 +148,7 @@ export function AiLimitsScreen({
               },
             },
           }
-        : { kind: 'ready', items: itemsOf(loaded.view) };
+        : { kind: 'ready', items: [groupsOf(loaded.view)] };
 
   return (
     <AppShell
@@ -177,29 +173,35 @@ export function AiLimitsScreen({
       <View style={styles.list}>
         <List
           state={listState}
-          keyExtractor={(item) => (item.kind === 'row' ? item.row.key : item.key)}
-          renderRow={(item) =>
-            item.kind === 'intro' ? (
-              <Text style={styles.intro}>{t('auth.aiLimits.intro')}</Text>
-            ) : item.kind === 'heading' ? (
-              <Text
-                style={styles.heading}
-                accessibilityRole="header"
-                testID={`ai-limits-heading-${item.key}`}
-              >
-                {item.text}
-              </Text>
-            ) : (
-              <LimitRowView
-                row={item.row}
-                hint={item.hint}
-                onPress={() => {
-                  say(null);
-                  setEditing(item.row);
-                }}
-              />
-            )
-          }
+          keyExtractor={() => 'groups'}
+          // One item: the page's sections, spaced as on every other page, not a list's rows.
+          renderRow={(groups) => (
+            <View style={styles.groups}>
+              {groups.map((group, index) => (
+                <Section
+                  key={group.key}
+                  title={group.title}
+                  note={group.note}
+                  first={index === 0}
+                  testID={`ai-limits-heading-${group.key}`}
+                >
+                  <Rows>
+                    {group.rows.map(({ hint, ...row }) => (
+                      <LimitRowView
+                        key={row.key}
+                        row={row}
+                        hint={hint}
+                        onPress={() => {
+                          say(null);
+                          setEditing(row);
+                        }}
+                      />
+                    ))}
+                  </Rows>
+                </Section>
+              ))}
+            </View>
+          )}
           testID="ai-limits-list"
         />
       </View>
@@ -264,30 +266,19 @@ function LimitRowView({
 
 const styles = StyleSheet.create({
   list: { flex: 1, marginHorizontal: -space.lg },
-  intro: {
-    ...type.body,
-    color: color.textMuted,
-    paddingHorizontal: space.lg,
-    paddingTop: space.md,
-  },
-  heading: {
-    ...type.bodyBold,
-    color: color.text,
-    paddingHorizontal: space.lg,
-    paddingTop: space.xl,
-    paddingBottom: space.xs,
-  },
+  groups: { paddingHorizontal: space.lg, paddingBottom: space.lg },
   row: {
     gap: space.xs,
+    marginHorizontal: -space.lg,
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
     backgroundColor: color.surface,
   },
   rowPressed: { backgroundColor: color.surfaceAlt },
   nameLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
-  name: { ...type.bodyBold, color: color.text, flexShrink: 1 },
+  name: { ...type.name, color: color.text, flexShrink: 1 },
   amounts: { ...type.bodySm, color: color.textMuted },
-  used: { ...type.bodySm, color: color.text, fontWeight: '600' },
+  used: { ...type.name, color: color.text },
   track: {
     height: 6,
     marginTop: space.xs,

@@ -128,7 +128,7 @@ export function FilterStep({
             }))}
             value={draft.stock}
             onChange={(stock) => setDraft((current) => ({ ...current, stock }))}
-            size="compact"
+            size="long"
             testID={`${testID}.stock`}
           />
         </View>
@@ -143,7 +143,6 @@ export function FilterStep({
             onChange={(owner) =>
               setDraft((current) => ({ ...current, owner: owner === ALL_OWNERS ? null : owner }))
             }
-            size="compact"
             testID={`${testID}.owner`}
           />
         </View>

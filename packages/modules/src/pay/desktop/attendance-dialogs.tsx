@@ -83,9 +83,7 @@ export function CorrectionDialog({
     >
       {form.people === null ? null : (
         <fieldset className="flex flex-col gap-2" data-testid={`${testId}.people`}>
-          <legend className="mb-1 text-small font-semibold text-text">
-            {tpay('pay.leave.person')}
-          </legend>
+          <legend className="mb-1 question">{tpay('pay.leave.person')}</legend>
           <PickList
             options={form.people.map((person) => ({ id: person.id, title: person.name }))}
             value={form.userId}
@@ -97,7 +95,7 @@ export function CorrectionDialog({
         </fieldset>
       )}
       <div role="group" aria-label={tpay('pay.correction.kind')}>
-        <p className="mb-2 text-small font-semibold text-text">{tpay('pay.correction.kind')}</p>
+        <p className="mb-1 question">{tpay('pay.correction.kind')}</p>
         <Segmented<AttendanceKind>
           label={tpay('pay.correction.kind')}
           options={ATTENDANCE_KINDS.map((kind) => ({
@@ -110,7 +108,7 @@ export function CorrectionDialog({
         />
       </div>
       <div role="group" aria-label={tpay('pay.correction.day')}>
-        <p className="mb-2 text-small font-semibold text-text">{tpay('pay.correction.day')}</p>
+        <p className="mb-1 question">{tpay('pay.correction.day')}</p>
         <Segmented<CorrectionDay>
           label={tpay('pay.correction.day')}
           options={CORRECTION_DAYS.map((day) => ({ value: day, label: tpay(DAY_LABEL[day]) }))}
@@ -269,7 +267,7 @@ function ScheduleDialog({
       testId={testId}
     >
       <div>
-        <p className="mb-2 text-small font-semibold text-text">{tpay('pay.schedule.dayOff')}</p>
+        <p className="mb-1 question">{tpay('pay.schedule.dayOff')}</p>
         <ChipGrid<Weekday>
           options={dayOptions}
           isSelected={form.isOff}
@@ -282,7 +280,7 @@ function ScheduleDialog({
       </div>
       <div className="flex flex-col gap-3">
         <div role="group" aria-label={tpay('pay.schedule.start')}>
-          <p className="mb-2 text-small font-semibold text-text">{tpay('pay.schedule.start')}</p>
+          <p className="mb-1 question">{tpay('pay.schedule.start')}</p>
           <Segmented<StartMode>
             label={tpay('pay.schedule.start')}
             options={START_MODES.map((mode) => ({ value: mode, label: tpay(MODE_LABEL[mode]) }))}

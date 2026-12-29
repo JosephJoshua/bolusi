@@ -17,11 +17,12 @@ import {
   Button,
   List,
   type ListState,
+  RowDivider,
   SegmentedControl,
   TextButton,
   space,
 } from '@bolusi/ui';
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { pickedDayBounds, widestPreset } from '../../screen-kit/days.js';
@@ -537,32 +538,36 @@ export function OrderList({
       {/* What the store owes for Titip jual or to its Gudang has no bill and sits above the suppliers' bills, in every bills view. */}
       {bills && !searching
         ? debts.map((debt) => (
-            <RecordRow
-              key={debt.supplierId}
-              title={tp('purchasing.consignment.debt', { supplier: debt.supplierName })}
-              trailing={<Amount value={debt.owed} />}
-              spoken={tp('purchasing.consignment.openDebt', {
-                supplier: debt.supplierName,
-                amount: formatMoney(debt.owed),
-              })}
-              chip={null}
-              details={null}
-              meta={tp('purchasing.consignment.owed')}
-              selected={false}
-              onPress={() => onOpenSupplier(debt.supplierId)}
-              testID={`${testID}.titip.${debt.supplierId}`}
-            />
+            <Fragment key={debt.supplierId}>
+              <RecordRow
+                title={tp('purchasing.consignment.debt', { supplier: debt.supplierName })}
+                trailing={<Amount value={debt.owed} />}
+                spoken={tp('purchasing.consignment.openDebt', {
+                  supplier: debt.supplierName,
+                  amount: formatMoney(debt.owed),
+                })}
+                chip={null}
+                details={null}
+                meta={tp('purchasing.consignment.owed')}
+                selected={false}
+                onPress={() => onOpenSupplier(debt.supplierId)}
+                testID={`${testID}.titip.${debt.supplierId}`}
+              />
+              <RowDivider edgeToEdge />
+            </Fragment>
           ))
         : null}
       {bills && !searching
         ? gudangs.map(({ gudang, account }) => (
-            <GudangRow
-              key={gudang.id}
-              gudang={gudang}
-              account={account}
-              onOpen={() => onOpenGudang?.(gudang)}
-              testID={`${testID}.gudang.${gudang.id}`}
-            />
+            <Fragment key={gudang.id}>
+              <GudangRow
+                gudang={gudang}
+                account={account}
+                onOpen={() => onOpenGudang?.(gudang)}
+                testID={`${testID}.gudang.${gudang.id}`}
+              />
+              <RowDivider edgeToEdge />
+            </Fragment>
           ))
         : null}
       <List

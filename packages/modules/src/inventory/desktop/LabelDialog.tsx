@@ -68,7 +68,7 @@ export function LabelDialog({
           and, on the PC, its printer on the right. */}
       <div className="grid grid-cols-[minmax(0,1fr)_17rem] gap-8">
         <div role="group" aria-label={ti('inventory.label.parts')}>
-          <p className="mb-2 text-small font-semibold text-text">{ti('inventory.label.parts')}</p>
+          <p className="mb-1 question">{ti('inventory.label.parts')}</p>
           <PartSearch
             label={ti('inventory.label.addPart')}
             picked={new Set(form.lines.map((line) => line.itemId))}
@@ -101,18 +101,14 @@ export function LabelDialog({
           />
           {preview === null ? null : (
             <div>
-              <p className="mb-2 text-small font-semibold text-text">
-                {ti('inventory.label.preview')}
-              </p>
+              <p className="mb-1 question">{ti('inventory.label.preview')}</p>
               <LabelPreview layout={preview} testId={`${testId}.preview`} />
             </div>
           )}
 
           {form.onSheets ? null : (
             <div>
-              <p className="mb-2 text-small font-semibold text-text">
-                {ti('inventory.label.printer')}
-              </p>
+              <p className="mb-1 question">{ti('inventory.label.printer')}</p>
               {form.printers.length === 0 ? (
                 <p className="text-body text-text-muted">{ti('inventory.label.noPrinters')}</p>
               ) : (

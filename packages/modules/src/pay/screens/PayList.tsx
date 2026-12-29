@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
   header: { marginBottom: space.md, gap: space.xs },
   meta: { ...type.bodySm, color: color.textMuted },
   month: { ...type.heading, color: color.text, flexShrink: 1 },
-  name: { ...type.bodyBold, color: color.text, flexShrink: 1 },
+  name: { ...type.name, color: color.text, flexShrink: 1 },
   nameLine: {
     flex: 1,
     flexDirection: 'row',

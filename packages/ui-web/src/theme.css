@@ -142,6 +142,17 @@
   padding-right: var(--b-pane-end);
 }
 
+/* What a choice in a form asks, over it (`mb-1`, or a column's `gap-1`). A field's own label line is
+ * 24px high, so a choice and a field side by side have their words and their boxes level. */
+@utility question {
+  display: block;
+  padding-block: calc((--spacing(6) - var(--text-small--line-height)) / 2);
+  font-size: var(--text-small);
+  line-height: var(--text-small--line-height);
+  font-weight: 600;
+  color: var(--b-text);
+}
+
 /* The end of a row that holds actions: a text button there gives its padding back, so its words, not
  * its unseen box, end on the edge. */
 @utility text-button-end {

@@ -111,7 +111,6 @@ export function ReceiptPrinterScreen({
                 }))}
                 value={String(settings.width)}
                 onChange={(next) => settings.setWidth(next === '80' ? 80 : 58)}
-                size="compact"
                 testID={`${testID}.width`}
               />
             )}

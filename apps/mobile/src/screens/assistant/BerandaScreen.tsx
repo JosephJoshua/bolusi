@@ -497,7 +497,7 @@ const styles = StyleSheet.create({
   unpricedPart: { ...type.bodySm, color: color.text },
   unpricedText: { ...type.bodySm, color: color.textMuted },
   // A readable column on a tablet; the phone fills it.
-  page: { paddingTop: space.md, gap: space.md, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  page: { gap: space.md, width: '100%', maxWidth: 720, alignSelf: 'center' },
   cards: { gap: space.md },
   noFigures: {
     paddingHorizontal: space.md,

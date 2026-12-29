@@ -134,6 +134,7 @@ export function AheadPage({
                   value={ahead.storeId ?? ''}
                   onChange={(id) => ahead.setStoreId(id === '' ? null : id)}
                   label={t('auth.ahead.storeLabel')}
+                  size="sm"
                   crowded="menu"
                   testId={`${TEST_ID}.store`}
                 />

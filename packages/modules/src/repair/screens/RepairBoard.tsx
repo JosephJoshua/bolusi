@@ -1218,7 +1218,7 @@ const styles = StyleSheet.create({
   rowBody: { flex: 1 },
   // The amount stands on the name's first line when a long name wraps.
   nameRow: { alignItems: 'baseline' },
-  customer: { ...type.bodyBold, color: color.text },
+  customer: { ...type.name, color: color.text },
   details: { ...type.bodySm, color: color.textMuted },
   reason: { ...type.bodySm, color: color.text, marginTop: space.xs },
   footer: {

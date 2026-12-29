@@ -22,7 +22,6 @@ export function CostMonthsField({
           options={months.lengths}
           value={months.length}
           onChange={months.setLength}
-          size="compact"
           testID={`${testID}.months`}
         />
       )}

@@ -48,7 +48,7 @@ export function ValuePicker({
   };
   return (
     <div role="group" aria-label={label} data-testid={testId}>
-      <p className="mb-2 text-small font-semibold text-text">{label}</p>
+      <p className="mb-1 question">{label}</p>
       <div className="flex flex-wrap gap-2">
         {shown.map((option) => (
           // eslint-disable-next-line bolusi/even-chips -- a value typed in place joins these chips in the same row
@@ -267,6 +267,7 @@ export function QtyField({
       <div className="flex items-center gap-2">
         <IconButton
           icon={Minus}
+          size="field"
           label={ti('inventory.stepper.decrease')}
           onClick={() => count.onStep(-1)}
           disabled={value === null || value <= min}
@@ -280,11 +281,12 @@ export function QtyField({
           onChange={(event) => count.onChangeText(event.target.value)}
           onBlur={count.onBlur}
           {...select}
-          className={`${controlClass(wrong !== undefined)} tabular h-9 max-w-32 text-right`}
+          className={`${controlClass(wrong !== undefined)} tabular h-10 max-w-32 text-right`}
           data-testid={testId}
         />
         <IconButton
           icon={Plus}
+          size="field"
           label={ti('inventory.stepper.increase')}
           onClick={() => count.onStep(1)}
           disabled={value !== null && value >= max}

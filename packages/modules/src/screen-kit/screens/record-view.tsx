@@ -514,13 +514,13 @@ const styles = StyleSheet.create({
   },
   // Under a detail too long to share its line, the amount keeps to its column.
   end: { marginLeft: 'auto' },
-  name: { ...type.bodySm, fontWeight: '600', color: color.text },
+  name: { ...type.name, color: color.text },
   detail: { ...type.bodySm, color: color.textMuted, ...numeric },
   standing: { ...type.bodySm, color: color.text, fontWeight: '600' },
   warning: { ...type.bodySm, color: color.warning },
   over: { color: color.warning, fontWeight: '600' },
   note: { marginTop: space.lg },
-  amount: { ...type.body, color: color.text, ...numeric },
+  amount: { ...type.name, color: color.text, ...numeric },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },
   // Space, not a line, sets the sum apart from the rows; one line sits above the total.
   totals: { marginTop: space.xl },

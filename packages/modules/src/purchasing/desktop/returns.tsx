@@ -270,9 +270,7 @@ export function ReturnDialog({ onClose, onDone, initial }: ReturnDialogProps): R
       testId={testId}
     >
       <div>
-        <p className="mb-2 text-small font-semibold text-text">
-          {tp('purchasing.return.form.supplier')}
-        </p>
+        <p className="mb-1 question">{tp('purchasing.return.form.supplier')}</p>
         <QueryPanel query={suppliers} onRetry={() => setReloadNonce((n) => n + 1)}>
           {(rows) =>
             rows.length === 0 ? (
@@ -292,9 +290,7 @@ export function ReturnDialog({ onClose, onDone, initial }: ReturnDialogProps): R
       </div>
 
       <div role="group" aria-label={tp('purchasing.return.form.parts')}>
-        <p className="mb-2 text-small font-semibold text-text">
-          {tp('purchasing.return.form.parts')}
-        </p>
+        <p className="mb-1 question">{tp('purchasing.return.form.parts')}</p>
         <PartSearch
           owner="own"
           label={tp('purchasing.return.form.addPart')}
@@ -443,9 +439,7 @@ export function SettleReturnDialog({
             data-testid={`${testId}.amount`}
           />
           <div>
-            <p className="mb-2 text-small font-semibold text-text">
-              {tp('purchasing.return.settle.against')}
-            </p>
+            <p className="mb-1 question">{tp('purchasing.return.settle.against')}</p>
             <ChoiceList
               options={[
                 { value: HELD, label: tp('purchasing.return.settle.held') },

@@ -213,7 +213,7 @@ export function OrderDialog({
         </div>
 
         <div role="group" aria-label={tp('purchasing.order.lines')}>
-          <p className="mb-2 text-small font-semibold text-text">{tp('purchasing.order.lines')}</p>
+          <p className="mb-1 question">{tp('purchasing.order.lines')}</p>
           <PartSearch
             owner="own"
             label={tp('purchasing.form.addPart')}

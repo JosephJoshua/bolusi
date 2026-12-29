@@ -15,7 +15,7 @@ export function CostMonthsField({
   if (months === null) return null;
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-small font-semibold text-text">{tm('money.costMonths.label')}</span>
+      <span className="question -mb-1">{tm('money.costMonths.label')}</span>
       {months.lengths.length === 0 ? null : (
         <Segmented
           label={tm('money.costMonths.label')}
@@ -27,7 +27,7 @@ export function CostMonthsField({
       )}
       {months.starts.length === 0 ? null : (
         <div className="mt-2 flex flex-col gap-2">
-          <span className="text-small font-semibold text-text">{tm('money.costMonths.start')}</span>
+          <span className="question -mb-1">{tm('money.costMonths.start')}</span>
           <Segmented
             label={tm('money.costMonths.start')}
             options={months.starts}

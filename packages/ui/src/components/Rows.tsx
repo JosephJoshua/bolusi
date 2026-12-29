@@ -71,7 +71,9 @@ export function Rows({
 }: RowsProps): React.JSX.Element {
   const rows = Children.toArray(children);
   const edges = useContext(RowsInSection);
-  const trim = rows.length === 0 ? NO_EDGES : edges;
+  // A stack drawn as a card stands off the title as a box does, and keeps its rows off its border.
+  const boxed = StyleSheet.flatten(style)?.borderWidth !== undefined;
+  const trim = rows.length === 0 || boxed ? NO_EDGES : edges;
   return (
     <View
       testID={testID}

@@ -62,14 +62,20 @@ export interface GridOption<V extends string> {
   readonly count?: number | undefined;
 }
 
+/**
+ * `compact`: a 36 dp cell for a control that is not the screen's subject. `long`: a form's answers,
+ * as tall as any other, whose many long labels ("Pindah dari rekening") are a step smaller so they
+ * stand two to a row instead of in a column down the screen.
+ */
+export type OptionSize = 'regular' | 'long' | 'compact';
+
 export interface OptionGridProps<V extends string> {
   readonly options: readonly GridOption<V>[];
   readonly isSelected: (value: V) => boolean;
   readonly onPress: (value: V) => void;
   /** `radio`: one answer of the set. `checkbox`: each cell on or off by itself. */
   readonly role: 'radio' | 'checkbox';
-  /** `compact`: a 36 dp cell for a control that is not the screen's subject. */
-  readonly size?: 'regular' | 'compact' | undefined;
+  readonly size?: OptionSize | undefined;
   readonly testID: string;
   /**
    * Drawn instead once the labels are measured and the set would not share one row: a place's
@@ -174,8 +180,8 @@ const styles = StyleSheet.create({
   },
   // No lineHeight: Android 15+ drops the last word of a one-line label that has one (RN #57110).
   label: { fontSize: type.bodySm.fontSize, fontWeight: type.bodySm.fontWeight },
-  // The same weight at both sizes, so every choice control reads alike.
-  compactLabel: { fontSize: type.caption.fontSize, fontWeight: type.bodySm.fontWeight },
+  // The same weight at every size, so every choice control reads alike.
+  smallLabel: { fontSize: type.caption.fontSize, fontWeight: type.bodySm.fontWeight },
   // A label longer than the whole width at a large font wraps inside its cell instead of running off.
   cellLabel: { flexShrink: 1, textAlign: 'center' },
   // Several on their own: each cell reads as a line of a checklist, box first, text from the left.
@@ -205,7 +211,7 @@ export function OptionGrid<V extends string>({
   beyondOneRow,
 }: OptionGridProps<V>): React.JSX.Element {
   const compact = size === 'compact';
-  const labelStyle = compact ? styles.compactLabel : styles.label;
+  const labelStyle = size === 'regular' ? styles.label : styles.smallLabel;
   const slop = (touch.min - (compact ? sizes.control : sizes.option)) / 2;
   const [width, setWidth] = useState(0);
   // Each label's one-line width, read from its own cell while the cells sit at their natural size
@@ -381,7 +387,7 @@ export interface CheckGridProps<V extends string> {
   readonly options: readonly GridOption<V>[];
   readonly selected: readonly V[];
   readonly onToggle: (value: V) => void;
-  readonly size?: 'regular' | 'compact' | undefined;
+  readonly size?: OptionSize | undefined;
   readonly testID?: string | undefined;
 }
 

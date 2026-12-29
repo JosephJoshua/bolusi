@@ -125,6 +125,7 @@ export function OpnameWork({
       value={tab}
       onChange={setTab}
       label={opname.opnameNumber}
+      size="sm"
       testId={`${testId}.tabs`}
     />
   ) : null;

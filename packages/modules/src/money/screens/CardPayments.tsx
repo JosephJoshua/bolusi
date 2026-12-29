@@ -224,7 +224,7 @@ function PaymentRow({
     <View style={styles.item} testID={testID}>
       <View style={styles.head}>
         <Text style={styles.title}>{line.title}</Text>
-        <Amount value={line.amount} size="strong" testID={`${testID}.amount`} />
+        <Amount value={line.amount} testID={`${testID}.amount`} />
       </View>
       <View style={styles.foot}>
         <InlineAction
@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
   slip: { height: 280, marginTop: space.lg },
   item: { paddingVertical: space.md },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  title: { ...type.bodyBold, color: color.text, flex: 1 },
+  title: { ...type.name, color: color.text, flex: 1 },
   foot: { marginTop: space.xs },
   ask: { ...type.bodySm, color: color.textMuted },
   missing: { alignItems: 'flex-start', marginTop: space.sm },

@@ -1004,9 +1004,13 @@ export function auditLayout(
       }
       if (((start || end) && (onStart || onEnd)) || isPanel(up)) break;
     }
-    // One hanging outside its row already has its words on the edge.
+    // One hanging outside its row already has its words on the edge: on one side is enough, as its
+    // other side then only happens to meet something above.
+    const hangsEnd = Math.abs(box.right - rowEnd - padEnd) < 2;
+    const hangsStart = Math.abs(rowStart - box.left - padStart) < 2;
     if (
       start &&
+      !hangsEnd &&
       !onStart &&
       !onEnd &&
       Math.abs(box.left - rowStart) < 1 &&
@@ -1016,6 +1020,7 @@ export function auditLayout(
       report('edge-missed', name(el), `${String(Math.round(padStart))}px in from the left edge`);
     else if (
       end &&
+      !hangsStart &&
       !onStart &&
       !onEnd &&
       Math.abs(rowEnd - box.right) < 1 &&

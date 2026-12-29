@@ -25,6 +25,11 @@ export interface RecordRowProps {
   readonly title: string;
   /** Beside the title, on its right: the record's amount. */
   readonly trailing?: ReactNode;
+  /**
+   * What the amount is, when the list does not say ("Titipan"): under it, beside the details, so a
+   * row with one keeps the spacing of a row without.
+   */
+  readonly trailingNote?: string | undefined;
   /** Read aloud for the trailing amount ("Sisa Rp 540.000"). */
   readonly spoken?: string | undefined;
   /** Where it stands; left out where the list's view already says it. */
@@ -45,6 +50,7 @@ export interface RecordRowProps {
 export function RecordRow({
   title,
   trailing,
+  trailingNote,
   chip,
   details = null,
   progress = null,
@@ -92,10 +98,13 @@ export function RecordRow({
         </View>
       )}
       {/* A short detail and the row's small print share a line; each wraps whole when they do not fit. */}
-      <View style={styles.detailLine}>
-        {details === null ? null : <Text style={styles.details}>{details}</Text>}
-        {progress === null ? null : <Progress {...progress} testID={`${testID}.progress`} />}
-        {progress === null ? <Text style={styles.meta}>{meta}</Text> : null}
+      <View style={styles.under}>
+        <View style={styles.detailLine}>
+          {details === null ? null : <Text style={styles.details}>{details}</Text>}
+          {progress === null ? null : <Progress {...progress} testID={`${testID}.progress`} />}
+          {progress === null ? <Text style={styles.meta}>{meta}</Text> : null}
+        </View>
+        {trailingNote === undefined ? null : <Text style={styles.meta}>{trailingNote}</Text>}
       </View>
       {progress === null ? null : <Text style={styles.meta}>{meta}</Text>}
     </CoachedPressable>
@@ -113,10 +122,12 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   topStacked: { flexDirection: 'column', alignItems: 'flex-end', gap: space.xs },
   titleStacked: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', alignSelf: 'stretch' },
-  title: { ...type.bodyBold, color: color.text, flex: 1 },
+  title: { ...type.name, color: color.text, flex: 1 },
   chipLine: { flexDirection: 'row' },
   // The words and what follows them share a line while they fit, and stand under each other when not.
+  under: { flexDirection: 'row', alignItems: 'flex-start', columnGap: space.md },
   detailLine: {
+    flex: 1,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',

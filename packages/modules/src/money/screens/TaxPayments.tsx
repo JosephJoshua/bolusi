@@ -21,7 +21,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useDoneNote, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
-import type { ScreenChrome } from '../../screen-kit/screens/views.js';
+import { Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
 import { useBooks, type Books } from '../book-forms.js';
 import { tm } from '../i18n.js';
@@ -64,51 +64,53 @@ function PaymentRows({
   if (rows.length === 0) return null;
   return (
     <View style={styles.list} testID={TEST_ID}>
-      <Text style={styles.title} accessibilityRole="header">
-        {tm('money.book.tax.title')}
-      </Text>
-      <Rows>
-        {rows.map((row) => (
-          <View
-            key={row.payment.month}
-            style={[styles.row, stacked && styles.stacked]}
-            testID={`${TEST_ID}.${row.payment.month}`}
-          >
-            <View style={stacked ? null : styles.about}>
-              <Text style={styles.month}>{row.month}</Text>
-              <Text style={styles.amount}>{row.amount}</Text>
-              <View style={styles.statusLine}>
-                {row.state === 'due' ? null : (
-                  <Icon
-                    name={row.state === 'paid' ? 'check' : 'warning'}
-                    size={size.iconInline}
-                    color={STATE_COLOR[row.state]}
-                  />
-                )}
-                <Text style={[styles.status, { color: STATE_COLOR[row.state] }]}>{row.status}</Text>
+      <Section title={tm('money.book.tax.title')} first>
+        <Rows>
+          {rows.map((row) => (
+            <View
+              key={row.payment.month}
+              style={[styles.row, stacked && styles.stacked]}
+              testID={`${TEST_ID}.${row.payment.month}`}
+            >
+              <View style={stacked ? null : styles.about}>
+                <Text style={styles.month}>{row.month}</Text>
+                <Text style={styles.amount}>{row.amount}</Text>
+                <View style={styles.statusLine}>
+                  {row.state === 'due' ? null : (
+                    <Icon
+                      name={row.state === 'paid' ? 'check' : 'warning'}
+                      size={size.iconInline}
+                      color={STATE_COLOR[row.state]}
+                    />
+                  )}
+                  <Text style={[styles.status, { color: STATE_COLOR[row.state] }]}>
+                    {row.status}
+                  </Text>
+                </View>
               </View>
+              {onOpen === undefined ? null : row.state !== 'paid' ? (
+                <Button
+                  label={tm('money.book.tax.pay')}
+                  variant="secondary"
+                  size={stacked ? undefined : 'compact'}
+                  disabled={books === null}
+                  onPress={() => onOpen({ kind: 'pay', payment: row.payment })}
+                  fill={stacked}
+                  testID={`${TEST_ID}.${row.payment.month}.pay`}
+                />
+              ) : row.entry === null ? null : (
+                <TextButton
+                  label={tm('money.book.tax.cancel')}
+                  tone="danger"
+                  edge={stacked ? 'start' : 'end'}
+                  onPress={() => onOpen({ kind: 'cancel', entry: row.entry! })}
+                  testID={`${TEST_ID}.${row.payment.month}.cancel`}
+                />
+              )}
             </View>
-            {onOpen === undefined ? null : row.state !== 'paid' ? (
-              <Button
-                label={tm('money.book.tax.pay')}
-                variant="secondary"
-                disabled={books === null}
-                onPress={() => onOpen({ kind: 'pay', payment: row.payment })}
-                fill={stacked}
-                testID={`${TEST_ID}.${row.payment.month}.pay`}
-              />
-            ) : row.entry === null ? null : (
-              <TextButton
-                label={tm('money.book.tax.cancel')}
-                tone="danger"
-                edge={stacked ? 'start' : 'end'}
-                onPress={() => onOpen({ kind: 'cancel', entry: row.entry! })}
-                testID={`${TEST_ID}.${row.payment.month}.cancel`}
-              />
-            )}
-          </View>
-        ))}
-      </Rows>
+          ))}
+        </Rows>
+      </Section>
       {more === null ? null : (
         <TextButton
           label={more.label}
@@ -179,17 +181,16 @@ export function TaxPaymentSurface({
 
 const styles = StyleSheet.create({
   list: { gap: space.md, marginTop: space.md },
-  title: { ...type.heading, color: color.text },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    paddingVertical: space.md,
+    paddingVertical: space.sm,
   },
   stacked: { flexDirection: 'column', alignItems: 'stretch' },
   about: { flex: 1 },
-  month: { ...type.body, fontWeight: '600', color: color.text },
-  amount: { ...type.body, ...numeric, color: color.text },
+  month: { ...type.name, color: color.text },
+  amount: { ...type.bodySm, ...numeric, color: color.text },
   statusLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   status: { ...type.bodySm, flexShrink: 1 },
 });

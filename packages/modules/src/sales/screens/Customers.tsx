@@ -785,14 +785,8 @@ const CustomerListRowView = memo(function CustomerListRowView({
   return (
     <RecordRow
       title={row.name}
-      trailing={
-        aside === null ? undefined : (
-          <View style={styles.owedAside}>
-            <Amount value={aside.value} />
-            <Text style={styles.owedLabel}>{aside.label}</Text>
-          </View>
-        )
-      }
+      trailing={aside === null ? undefined : <Amount value={aside.value} />}
+      trailingNote={aside?.label}
       spoken={
         aside === null
           ? undefined
@@ -1175,6 +1169,7 @@ function CustomerBody({
                 <AmountRow
                   key={debt.documentId}
                   label={line.label}
+                  named
                   detail={line.detail}
                   // The detail takes the row's width under the amount, so it reads in one or two lines.
                   detailWide
@@ -1231,6 +1226,7 @@ function CustomerBody({
                 <AmountRow
                   key={line.id}
                   label={line.label}
+                  named
                   detail={line.note === null ? line.detail : undefined}
                   flag={line.note === null ? null : { text: line.note, tone: 'warning' }}
                   detailWide
@@ -1254,6 +1250,7 @@ function CustomerBody({
               <AmountRow
                 key={quote.id}
                 label={quote.quoteNumber}
+                named
                 detail={quoteRowDetail(quote)}
                 detailWide
                 value={quote.total}
@@ -1311,6 +1308,7 @@ function CustomerBody({
                 <AmountRow
                   key={line.id}
                   label={line.label}
+                  named
                   detail={line.detail}
                   detailWide
                   flag={line.flag}
@@ -1852,13 +1850,11 @@ const styles = StyleSheet.create({
   billActions: { marginTop: space.md },
   // Choice rows reach through the gutter, so their text sits on the column's edge.
   bleed: { marginHorizontal: -space.lg },
-  owedAside: { alignItems: 'flex-end' },
-  owedLabel: { ...type.caption, color: color.textMuted },
   top: { gap: space.lg },
   // Stands between sections, so it keeps their distance.
   depositHeld: { ...type.bodyBold, ...numeric, color: color.text },
   depositNone: { ...type.bodySm, color: color.textMuted },
-  shown: { marginTop: space.xs, marginBottom: space.md },
+  shown: { marginTop: space.sm, marginBottom: space.sm },
   phone: { ...type.bodyBold, color: color.text },
   muted: { ...type.body, color: color.textMuted },
   since: { ...type.bodySm, color: color.textMuted },

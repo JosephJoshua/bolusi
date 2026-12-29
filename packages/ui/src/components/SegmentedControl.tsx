@@ -28,12 +28,13 @@ import { ChipRow, useRevealInRow } from './ChipRow.js';
 import { CountBadge } from './CountBadge.js';
 import { BleedProvider, useBleed } from '../layout.js';
 import { Icon } from './Icon.js';
-import { OptionGrid, type GridOption } from './OptionGrid.js';
+import { OptionGrid, type GridOption, type OptionSize } from './OptionGrid.js';
 import { useCoachTarget } from '../coach.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
 
 /** Grows a compact pill's touch height to the §1.4 floor without growing what is drawn. */
 const COMPACT_SLOP = (touch.min - sizes.control) / 2;
+const SECTION_SLOP = (touch.min - sizes.option) / 2;
 
 export type SegmentedOption<V extends string> = GridOption<V> & {
   /**
@@ -49,7 +50,8 @@ export interface SegmentedControlProps<V extends string> {
   readonly value: V | null;
   readonly onChange: (value: V) => void;
   readonly layout?: 'fill' | 'sections' | 'scroll' | 'inline' | undefined;
-  readonly size?: 'regular' | 'compact' | undefined;
+  /** `long` is for `fill` alone. */
+  readonly size?: OptionSize | undefined;
   /**
    * `scroll` and `sections`: run the row through the screen's side padding (AppShell content, `space.lg`) to
    * the screen edges, so a pill cut off at the edge shows there are more to swipe to.
@@ -87,7 +89,8 @@ const styles = StyleSheet.create({
   },
   // A section in a scrolling row reads as the cells of `OptionGrid` do, where fewer share one row.
   // Tighter than a view's pill, so three with the pinned one ("Laporan") share a small phone's width.
-  sectionCell: { minHeight: touch.min, borderRadius: radius.sm, paddingHorizontal: space.sm },
+  // As tall as those cells too, so the sections never change height from one place to the next.
+  sectionCell: { minHeight: sizes.option, borderRadius: radius.sm, paddingHorizontal: space.sm },
   sectionPicked: {
     borderWidth: border.focus,
     paddingHorizontal: space.sm - (border.focus - border.hairline),
@@ -101,6 +104,9 @@ const styles = StyleSheet.create({
   inlineRow: { flexDirection: 'row', gap: touch.gap, flexShrink: 0 },
   inlineOption: { flexShrink: 0 },
   growRow: { flexGrow: 1 },
+  // The row's room for the cells' touch, given back outside it, so they start where a grid's do.
+  sectionRow: { paddingVertical: SECTION_SLOP },
+  sectionRowFrame: { marginVertical: -SECTION_SLOP },
   withMore: { flexDirection: 'row', alignItems: 'center', columnGap: space.sm },
   beforeMore: { flex: 1, minWidth: 0 },
   growOption: { flexGrow: 1, flexShrink: 0 },
@@ -211,16 +217,18 @@ function PillRow<V extends string>({
   const row = (
     <ChipRow
       bleed={bleed}
-      contentStyle={[styles.row, grow ? styles.growRow : null]}
+      contentStyle={[styles.row, grow ? styles.growRow : null, cells ? styles.sectionRow : null]}
       accessibilityRole="radiogroup"
       testID={testID}
     >
       {items}
     </ChipRow>
   );
-  if (more === undefined) return row;
+  if (more === undefined) {
+    return cells ? <View style={styles.sectionRowFrame}>{row}</View> : row;
+  }
   return (
-    <View style={styles.withMore}>
+    <View style={[styles.withMore, cells ? styles.sectionRowFrame : null]}>
       <View style={styles.beforeMore}>
         <BleedProvider value={{ left: gutter.left, right: 0 }}>{row}</BleedProvider>
       </View>

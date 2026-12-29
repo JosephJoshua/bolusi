@@ -158,31 +158,29 @@ function OpenTransfer({
               <View key={line.itemId} style={styles.line}>
                 <Text style={styles.name}>{line.name}</Text>
                 {short === null ? null : <Warned said={short} />}
-                <View style={styles.qty}>
-                  {form.draft.lines.length === 1 ? (
-                    <View />
-                  ) : (
-                    <TextButton
-                      label={ti('inventory.transfer.form.remove')}
-                      accessibilityLabel={`${ti('inventory.transfer.form.remove')} ${line.name}`}
-                      tone="danger"
-                      onPress={() => form.setDraft(removeSendLine(form.draft, line.itemId))}
-                      edge="start"
-                      testID={`${TEST_ID}.line.${line.itemId}.remove`}
-                    />
-                  )}
-                  <QuantityStepper
-                    label={`${ti('inventory.transfer.form.qty')} ${line.name}`}
-                    labelShown={false}
-                    value={line.qty}
-                    onChange={(qty) => form.setDraft(setSendQty(form.draft, line.itemId, qty))}
-                    min={1}
-                    max={MAX_MOVEMENT_QTY}
-                    decreaseLabel={ti('inventory.stepper.decrease')}
-                    increaseLabel={ti('inventory.stepper.increase')}
-                    testID={`${TEST_ID}.line.${line.itemId}.qty`}
-                  />
-                </View>
+                <QuantityStepper
+                  label={`${ti('inventory.transfer.form.qty')} ${line.name}`}
+                  labelShown={false}
+                  value={line.qty}
+                  onChange={(qty) => form.setDraft(setSendQty(form.draft, line.itemId, qty))}
+                  min={1}
+                  max={MAX_MOVEMENT_QTY}
+                  decreaseLabel={ti('inventory.stepper.decrease')}
+                  increaseLabel={ti('inventory.stepper.increase')}
+                  action={
+                    form.draft.lines.length === 1 ? undefined : (
+                      <TextButton
+                        label={ti('inventory.transfer.form.remove')}
+                        accessibilityLabel={`${ti('inventory.transfer.form.remove')} ${line.name}`}
+                        tone="danger"
+                        onPress={() => form.setDraft(removeSendLine(form.draft, line.itemId))}
+                        edge="end"
+                        testID={`${TEST_ID}.line.${line.itemId}.remove`}
+                      />
+                    )
+                  }
+                  testID={`${TEST_ID}.line.${line.itemId}.qty`}
+                />
               </View>
             );
           })}
@@ -195,10 +193,4 @@ function OpenTransfer({
 const styles = StyleSheet.create({
   line: { paddingVertical: space.md, gap: space.xs },
   name: { ...type.bodySm, fontWeight: '600', color: color.text },
-  qty: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.md,
-  },
 });

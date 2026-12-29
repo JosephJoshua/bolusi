@@ -8,7 +8,6 @@ import { formatDayInText, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
-  Button,
   color,
   EmptyState,
   Rows,
@@ -199,6 +198,7 @@ export function QuotesSurface({
                   <AmountRow
                     key={row.id}
                     label={row.customerName}
+                    named
                     detail={`${keepCodeWhole(row.quoteNumber)} · ${quoteRowDetail(row)}`}
                     detailWide
                     flag={quoteFlag(row.status)}
@@ -340,10 +340,10 @@ function QuoteDetailStep({
               <QuoteLines quote={quote} testID={testID} />
               {view.downPayment === null ? null : (
                 <View style={styles.downPayment}>
-                  <Button
+                  <TextButton
                     label={tsales('sales.downPayment.take')}
-                    variant="secondary"
-                    size="compact"
+                    icon="add"
+                    edge="start"
                     onPress={() => {
                       setDownPayment(view.downPayment);
                       onStep('downPayment');
@@ -403,6 +403,7 @@ export function QuoteLines({
             <AmountRow
               key={index}
               label={line.name}
+              named
               detail={tsales('sales.receipt.lineDetail', {
                 qty: line.qty,
                 price: formatMoney(line.unitPrice),

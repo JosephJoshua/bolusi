@@ -298,7 +298,7 @@ export function OrderForm({
 const styles = StyleSheet.create({
   noteField: { marginTop: space.xl },
   spend: { marginTop: space.lg },
-  nota: { alignItems: 'flex-start', gap: space.sm },
+  nota: { gap: space.sm },
   supplier: { gap: space.sm },
   muted: { ...type.bodySm, color: color.textMuted },
   bleed: { marginHorizontal: -space.lg },

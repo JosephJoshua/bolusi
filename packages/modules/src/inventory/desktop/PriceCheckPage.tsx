@@ -78,6 +78,7 @@ export function PriceCheckPage({ place }: PriceCheckPageProps): React.JSX.Elemen
               value={shown}
               onChange={setMarked}
               label={ti('inventory.priceCheck.priceFor')}
+              size="sm"
               testId={`${testId}.marked`}
             />
           </div>

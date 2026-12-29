@@ -447,7 +447,6 @@ function FieldRow({
             options={FIELD_KINDS.map((kind) => ({ value: kind, label: ti(FIELD_KIND_KEY[kind]) }))}
             value={field.kind}
             onChange={(kind) => onChange({ kind })}
-            size="compact"
             testID={`${testID}.kind`}
           />
           {field.kind === 'one' ? (

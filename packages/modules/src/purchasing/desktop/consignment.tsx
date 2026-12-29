@@ -346,9 +346,7 @@ export function ConsignmentReportDialog({
     >
       <div className="flex flex-col gap-4">
         <div role="group" aria-label={tp('purchasing.consignment.period')}>
-          <p className="mb-2 text-small font-semibold text-text">
-            {tp('purchasing.consignment.period')}
-          </p>
+          <p className="mb-1 question">{tp('purchasing.consignment.period')}</p>
           <Segmented
             label={tp('purchasing.consignment.period')}
             options={statementStarts(everPaid === true).map((start) => ({
@@ -379,9 +377,7 @@ export function ConsignmentReportDialog({
         </div>
         {period.since === null ? null : (
           <div>
-            <p className="mb-2 text-small font-semibold text-text">
-              {tp('purchasing.consignment.preview')}
-            </p>
+            <p className="mb-1 question">{tp('purchasing.consignment.preview')}</p>
             <QueryPanel query={query} onRetry={() => setRetry((n) => n + 1)}>
               {() =>
                 input === null ? null : (

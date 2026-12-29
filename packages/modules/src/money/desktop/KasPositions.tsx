@@ -111,6 +111,7 @@ export function KasPositions({
                   action={
                     <Segmented
                       label={tm('money.positions.period')}
+                      size="sm"
                       options={POSITION_PERIODS.map((value) => ({
                         value,
                         label: tm(PERIOD_LABEL[value]),
