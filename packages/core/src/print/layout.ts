@@ -712,8 +712,10 @@ function headerGroup(doc: PrintDocument, copy: string | null, geometry: TextGeom
     for (const wrapped of wrapText(line, width)) rows.push(text(center(wrapped, width)));
   }
   rows.push(text('='.repeat(width)));
-  rows.push(...sideBySide(doc.title, doc.reference, width, true));
-  rows.push(...sideBySide(doc.meta.join('  |  '), copy ?? '', width));
+  rows.push(...sideBySide(doc.title.toUpperCase(), doc.reference, width, true));
+  if (doc.meta.length > 0 || copy !== null) {
+    rows.push(...sideBySide(doc.meta.join('  |  '), copy ?? '', width));
+  }
   rows.push(text('-'.repeat(width)));
   return { rows, keepTogether: true, keepWithNext: true };
 }

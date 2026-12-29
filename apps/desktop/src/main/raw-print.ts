@@ -78,6 +78,34 @@ public static class BolusiRawPrinter {
   [DllImport("winspool.drv", EntryPoint = "EnumJobsW", CharSet = CharSet.Unicode, SetLastError = true)]
   static extern bool EnumJobs(IntPtr printer, int first, int count, int level, IntPtr info, int size, out int needed, out int returned);
 
+  [StructLayout(LayoutKind.Sequential)]
+  struct DriverInfo {
+    public int Version;
+    public IntPtr Name, Environment, Path, DataFile, ConfigFile, HelpFile, DependentFiles, Monitor, DefaultDataType, PreviousNames;
+    public int DateLow, DateHigh;
+    public long DriverVersion;
+    public IntPtr Maker, Url, HardwareId, Provider, PrintProcessor, VendorSetup, ColorProfiles, InfPath;
+    public int Attributes;
+  }
+  [DllImport("winspool.drv", EntryPoint = "GetPrinterDriverW", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern bool GetPrinterDriver(IntPtr printer, string environment, int level, IntPtr info, int size, out int needed);
+
+  // The drivers Windows finds by itself for a new printer (v4) draw with XPS, and take a RAW job
+  // without a word and print nothing: XPS_PASS is what hands their printer the bytes.
+  static string DataType(IntPtr printer) {
+    int needed = 0;
+    GetPrinterDriver(printer, null, 8, IntPtr.Zero, 0, out needed);
+    if (needed == 0) return "RAW";
+    IntPtr info = Marshal.AllocHGlobal(needed);
+    try {
+      if (!GetPrinterDriver(printer, null, 8, info, needed, out needed)) return "RAW";
+      DriverInfo driver = (DriverInfo)Marshal.PtrToStructure(info, typeof(DriverInfo));
+      return (driver.Attributes & 2) == 0 ? "RAW" : "XPS_PASS"; // PRINTER_DRIVER_XPS
+    } finally {
+      Marshal.FreeHGlobal(info);
+    }
+  }
+
   static int Find(IntPtr printer, string mark) {
     int needed = 0;
     int returned = 0;
@@ -142,7 +170,7 @@ public static class BolusiRawPrinter {
     try {
       DocInfo doc = new DocInfo();
       doc.DocName = job;
-      doc.DataType = "RAW";
+      doc.DataType = DataType(printer);
       int id = StartDocPrinter(printer, 1, doc);
       if (id == 0) return Marshal.GetLastWin32Error();
       try {

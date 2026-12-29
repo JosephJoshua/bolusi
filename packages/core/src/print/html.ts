@@ -172,18 +172,25 @@ const cssText = (text: string): string =>
 
 function styles(doc: PrintDocument, paper: PaperSettings): string {
   // A small sheet (A5, a half form) keeps the type size but gets tighter margins and vertical
-  // spacing, so an ordinary slip still fits one sheet. Plain paper otherwise gets room to breathe.
+  // spacing, and runs its address and dates on in one line, so an ordinary slip still fits one sheet
+  // with its signatures. Plain paper otherwise gets room to breathe.
   const small = Math.min(paper.widthMm, paper.heightMm) < 160;
-  const pad = small ? 9 : 13;
-  const v = (mm: number): string => `${Math.round(mm * (small ? 0.7 : 1) * 10) / 10}mm`;
+  // Lying down it is shorter still: tighter lines, and the QR code beside its caption.
+  const short = small && isLandscape(paper);
+  const pad = small ? 8 : 13;
+  const tightness = short ? 0.45 : small ? 0.5 : 1;
+  const v = (mm: number): string => `${Math.round(mm * tightness * 10) / 10}mm`;
+  // A page of one copy counts its sheets, so a first sheet alone never passes for the whole.
+  const sheet =
+    paper.carbonless || doc.copies.length <= 1 ? ' " \\b7  " counter(page) "/" counter(pages)' : '';
   return `
 @page { size: ${paper.widthMm}mm ${paper.heightMm}mm; margin: ${pad}mm;
   /* In the margin of every sheet, so a loose second sheet still says what it belongs to. */
-  @bottom-right { content: ${cssText(`${doc.title} · ${doc.reference}`)}; font: 7pt "Helvetica Neue", Helvetica, Arial, sans-serif;
+  @bottom-right { content: ${cssText(`${doc.title.toUpperCase()} · ${doc.reference}`)}${sheet}; font: 7pt "Helvetica Neue", Helvetica, Arial, sans-serif;
     color: #555; vertical-align: top; padding-top: 1.5mm; } }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { background: #fff; }
-body { font: 9pt/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #111;
+body { font: 9pt/${short ? 1.3 : 1.45} "Helvetica Neue", Helvetica, Arial, sans-serif; color: #111;
   -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 /* The page margin, not padding, keeps the edges clear on every sheet a copy runs onto. */
 .copy { break-after: page; page-break-after: always; }
@@ -193,9 +200,9 @@ body { font: 9pt/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #11
 .logo { max-height: 15mm; max-width: 36mm; object-fit: contain; flex: none; }
 .store-name { font-size: 14pt; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 .store-line { font-size: 8pt; color: #444; overflow-wrap: anywhere; }
-.doc { display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; margin: ${v(5)} 0 1mm; }
+${small ? '.store-line, .meta { display: inline; }\n.store-line + .store-line::before, .meta + .meta::before { content: " \\2022\\00a0"; }\n' : ''}.doc { display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; margin: ${v(5)} 0 1mm; }
 .doc > div:first-child { flex: 1 1 auto; min-width: 45%; }
-.title { font-size: 11pt; font-weight: 700; letter-spacing: 0.04em; }
+.title { font-size: 11pt; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .meta { font-size: 8pt; color: #444; }
 .doc-right { text-align: right; flex: 0 1 auto; min-width: 0; }
 .copy-label { display: inline-block; border: 0.8pt solid #111; border-radius: 99px; padding: 0.3mm 2.5mm;
@@ -204,7 +211,7 @@ body { font: 9pt/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #11
 main.columns { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 9mm; }
 h2 { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #555;
   margin: ${v(5.5)} 0 ${v(3)}; break-after: avoid; page-break-after: avoid; overflow-wrap: anywhere; }
-main.columns h2:first-child, aside > h2:first-child { margin-top: ${v(4)}; }
+main.columns h2:first-child { margin-top: ${v(4)}; }
 .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(58mm, 1fr)); gap: ${v(1.6)} 7mm; }
 .body > .fields:first-child, main > .fields:first-child { margin-top: ${v(4.5)}; }
 .field { display: grid; grid-template-columns: 22mm minmax(0, 1fr); gap: 2.5mm; }
@@ -217,12 +224,15 @@ main.columns h2:first-child, aside > h2:first-child { margin-top: ${v(4)}; }
 .list { list-style: none; column-width: 44mm; column-gap: 7mm; }
 .list li { break-inside: avoid; padding-left: 3mm; text-indent: -3mm; margin-bottom: 0.6mm; overflow-wrap: anywhere; }
 .list li::before { content: "\\2022"; display: inline-block; width: 3mm; text-indent: 0; }
-.terms { padding-left: 4.5mm; font-size: 7.5pt; line-height: 1.45; color: #333; }
-.terms li { margin-bottom: 0.8mm; overflow-wrap: anywhere; }
+.terms { padding-left: 4.5mm; font-size: 7.5pt; line-height: ${short ? 1.3 : 1.45}; color: #333; }
+.terms li { margin-bottom: ${v(1.1)}; overflow-wrap: anywhere; }
 .amounts { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; table-layout: auto; }
 .amounts td { padding: ${v(1.2)} 0; vertical-align: top; overflow-wrap: anywhere; }
 .amounts .amt { text-align: right; white-space: nowrap; padding-left: 6mm; width: 1%; }
 .amounts .line td { border-bottom: 0.4pt solid #ddd; }
+/* Priced lines stay with their total while they fit a sheet. */
+.amounts, .amounts tr { break-inside: avoid; page-break-inside: avoid; }
+.amounts .total { break-before: avoid; page-break-before: avoid; }
 .amounts .total td { padding-top: 0.8mm; padding-bottom: 0.8mm; }
 .amounts .total td:first-child { text-align: right; color: #444; }
 .amounts .total.first td { padding-top: ${v(2.4)}; }
@@ -244,10 +254,10 @@ main.columns h2:first-child, aside > h2:first-child { margin-top: ${v(4)}; }
 /* A sheet to write on: the printed words sit on the line the pen writes along. */
 .grid.roomy td { height: 9mm; vertical-align: bottom; }
 .end { break-inside: avoid; page-break-inside: avoid; }
-.closing { margin-top: ${v(4)}; }
+.closing { margin-top: ${short ? 2.5 : 4}mm; }
 .closing.with-link { display: flex; align-items: flex-end; gap: 8mm; }
 .closing-blocks { flex: 1; min-width: 0; }
-.link { flex: none; display: flex; flex-direction: column; align-items: center; gap: 1mm; max-width: 42mm; text-align: center; }
+.link { flex: none; display: flex; align-items: center; ${short ? 'flex-direction: row-reverse; gap: 2.5mm; max-width: 58mm; text-align: right' : 'flex-direction: column; gap: 1mm; max-width: 42mm; text-align: center'}; }
 .qr { width: ${small ? 20 : 24}mm; height: ${small ? 20 : 24}mm; display: block; }
 .link-title { font-size: 7.5pt; color: #444; }
 .link-address { font-size: 8.5pt; font-weight: 700; overflow-wrap: anywhere; }
@@ -255,8 +265,8 @@ main.columns h2:first-child, aside > h2:first-child { margin-top: ${v(4)}; }
 .signatures { display: flex; gap: 12mm; padding-top: ${v(4)}; }
 .sig { flex: 1; min-width: 0; text-align: center; }
 .sig-role { font-size: 8pt; color: #444; overflow-wrap: anywhere; }
-.sig-space { height: ${v(20)}; display: flex; align-items: flex-end; justify-content: center; }
-.sig-img { max-height: ${v(19)}; max-width: 100%; object-fit: contain; }
+.sig-space { height: ${small ? 12 : 20}mm; display: flex; align-items: flex-end; justify-content: center; }
+.sig-img { max-height: ${small ? 11 : 19}mm; max-width: 100%; object-fit: contain; }
 .sig-line { border-top: 0.8pt solid #111; padding-top: 1.2mm; min-height: 5mm; font-weight: 500; overflow-wrap: anywhere; }
 .ruler { border: 0.8pt solid #111; padding: 3mm; margin: 4mm 0 3mm; }
 .ruler-scale { display: flex; height: 4mm; overflow: hidden; border-right: 0.3mm solid #111; }

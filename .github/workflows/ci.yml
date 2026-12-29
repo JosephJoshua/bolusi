@@ -171,7 +171,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: pnpm exec tsc -b
-      - name: Install a test printer that writes to a file
+      - name: Install test printers that write to a file
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'bolusi-print.prn'
@@ -180,6 +180,11 @@ jobs:
           Add-Printer -Name 'Bolusi Test' -DriverName 'Generic / Text Only' -PortName $out
           "BOLUSI_TEST_PRINTER=Bolusi Test" >> $env:GITHUB_ENV
           "BOLUSI_TEST_PRINT_FILE=$out" >> $env:GITHUB_ENV
+          $pdf = Join-Path $env:RUNNER_TEMP 'bolusi-page.pdf'
+          Add-PrinterPort -Name $pdf
+          Add-Printer -Name 'Bolusi Test PDF' -DriverName 'Microsoft Print To PDF' -PortName $pdf
+          "BOLUSI_TEST_PDF_PRINTER=Bolusi Test PDF" >> $env:GITHUB_ENV
+          "BOLUSI_TEST_PDF_FILE=$pdf" >> $env:GITHUB_ENV
       - if: matrix.part == '--project=layout-1920x1080'
         run: pnpm --filter @bolusi/desktop exec vitest run test/raw-print.windows.test.ts
       # As released, except Playwright needs the inspect switch (`--inspect=0`) to drive the app.

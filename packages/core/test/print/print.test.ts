@@ -84,6 +84,9 @@ describe('printer text', () => {
     expect(toPrinterAscii('Café – “Rp 50.000” … ✓')).toBe('Cafe - "Rp 50.000" ... ?');
     expect(toPrinterAscii('USB\u2011C, ½ meter, 1½ meter')).toBe('USB-C, 1/2 meter, 1 1/2 meter');
     expect(toPrinterAscii('Makasih 🙏🏽❤️!')).toBe('Makasih !');
+    // A number copied from WhatsApp, in its direction marks, and a screen size.
+    expect(toPrinterAscii('\u202a+62 812\u20113456\u202c\u200b')).toBe('+62 812-3456');
+    expect(toPrinterAscii('LCD 6.7″ 5′')).toBe("LCD 6.7'' 5'");
     expect(toPrinterAscii('✅ Garansi ⭐ 1️⃣ ✨ ➡️ IG → WA')).toBe(' Garansi  1   IG -> WA');
   });
 
@@ -441,8 +444,8 @@ describe('a link beside the signatures', () => {
   });
 
   it('keeps a signature picture inside its space on a small sheet', () => {
-    // A5 scales the vertical room by 0.7: the 20 mm space is 14 mm, so the picture is held to 13.3.
-    expect(renderHtml(sampleDoc(), PAPER_PRESETS.a5)).toContain('.sig-img { max-height: 13.3mm;');
+    // A5 has less room: the 20 mm space is 12 mm, so the picture is held to 11.
+    expect(renderHtml(sampleDoc(), PAPER_PRESETS.a5)).toContain('.sig-img { max-height: 11mm;');
     expect(renderHtml(sampleDoc(), PAPER_PRESETS.a4)).toContain('.sig-img { max-height: 19mm;');
   });
 

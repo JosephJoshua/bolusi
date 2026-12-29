@@ -92,6 +92,25 @@ async function printPage(
   return queued.ok && process.platform === 'win32' ? watchPage(printer, mark) : queued;
 }
 
+/**
+ * The sheet as the driver knows it: a page wider than tall is the upright sheet turned. Asked for as
+ * a sheet of its own size, a driver that has no such paper prints on its usual one and cuts it off.
+ */
+function sheetFor(size: { widthMm: number; heightMm: number }): {
+  readonly landscape: boolean;
+  /** Microns. */
+  readonly pageSize: { readonly width: number; readonly height: number };
+} {
+  const { widthMm, heightMm } = size;
+  return {
+    landscape: widthMm > heightMm,
+    pageSize: {
+      width: Math.min(widthMm, heightMm) * 1000,
+      height: Math.max(widthMm, heightMm) * 1000,
+    },
+  };
+}
+
 /** Hands the page to Windows, which holds it for the printer. */
 function queuePage(
   html: string,
@@ -109,8 +128,8 @@ function queuePage(
             silent: true,
             deviceName: printer,
             printBackground: true,
-            // Microns. The page's own @page rule sets the margins.
-            pageSize: { width: size.widthMm * 1000, height: size.heightMm * 1000 },
+            // The page's own @page rule sets the margins.
+            ...sheetFor(size),
           },
           (success, reason) => {
             clearTimeout(timer);
