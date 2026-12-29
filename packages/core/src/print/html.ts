@@ -180,10 +180,13 @@ function styles(doc: PrintDocument, paper: PaperSettings): string {
   const pad = small ? 8 : 13;
   const tightness = short ? 0.45 : small ? 0.5 : 1;
   const v = (mm: number): string => `${Math.round(mm * tightness * 10) / 10}mm`;
+  // A page of one copy counts its sheets, so a first sheet alone never passes for the whole.
+  const sheet =
+    paper.carbonless || doc.copies.length <= 1 ? ' " \\b7  " counter(page) "/" counter(pages)' : '';
   return `
 @page { size: ${paper.widthMm}mm ${paper.heightMm}mm; margin: ${pad}mm;
   /* In the margin of every sheet, so a loose second sheet still says what it belongs to. */
-  @bottom-right { content: ${cssText(`${doc.title.toUpperCase()} · ${doc.reference}`)}; font: 7pt "Helvetica Neue", Helvetica, Arial, sans-serif;
+  @bottom-right { content: ${cssText(`${doc.title.toUpperCase()} · ${doc.reference}`)}${sheet}; font: 7pt "Helvetica Neue", Helvetica, Arial, sans-serif;
     color: #555; vertical-align: top; padding-top: 1.5mm; } }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { background: #fff; }
@@ -208,7 +211,7 @@ ${small ? '.store-line, .meta { display: inline; }\n.store-line + .store-line::b
 main.columns { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 9mm; }
 h2 { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #555;
   margin: ${v(5.5)} 0 ${v(3)}; break-after: avoid; page-break-after: avoid; overflow-wrap: anywhere; }
-main.columns h2:first-child, aside > h2:first-child { margin-top: ${v(4)}; }
+main.columns h2:first-child { margin-top: ${v(4)}; }
 .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(58mm, 1fr)); gap: ${v(1.6)} 7mm; }
 .body > .fields:first-child, main > .fields:first-child { margin-top: ${v(4.5)}; }
 .field { display: grid; grid-template-columns: 22mm minmax(0, 1fr); gap: 2.5mm; }
@@ -227,8 +230,8 @@ main.columns h2:first-child, aside > h2:first-child { margin-top: ${v(4)}; }
 .amounts td { padding: ${v(1.2)} 0; vertical-align: top; overflow-wrap: anywhere; }
 .amounts .amt { text-align: right; white-space: nowrap; padding-left: 6mm; width: 1%; }
 .amounts .line td { border-bottom: 0.4pt solid #ddd; }
-/* A total stays with the last line it adds up. */
-.amounts tr { break-inside: avoid; page-break-inside: avoid; }
+/* Priced lines stay with their total while they fit a sheet. */
+.amounts, .amounts tr { break-inside: avoid; page-break-inside: avoid; }
 .amounts .total { break-before: avoid; page-break-before: avoid; }
 .amounts .total td { padding-top: 0.8mm; padding-bottom: 0.8mm; }
 .amounts .total td:first-child { text-align: right; color: #444; }
@@ -251,7 +254,7 @@ main.columns h2:first-child, aside > h2:first-child { margin-top: ${v(4)}; }
 /* A sheet to write on: the printed words sit on the line the pen writes along. */
 .grid.roomy td { height: 9mm; vertical-align: bottom; }
 .end { break-inside: avoid; page-break-inside: avoid; }
-.closing { margin-top: ${v(4)}; }
+.closing { margin-top: ${short ? 2.5 : 4}mm; }
 .closing.with-link { display: flex; align-items: flex-end; gap: 8mm; }
 .closing-blocks { flex: 1; min-width: 0; }
 .link { flex: none; display: flex; align-items: center; ${short ? 'flex-direction: row-reverse; gap: 2.5mm; max-width: 58mm; text-align: right' : 'flex-direction: column; gap: 1mm; max-width: 42mm; text-align: center'}; }
