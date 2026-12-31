@@ -105,8 +105,6 @@ export interface AiLearning {
 
 export interface AiLimits {
   monthlyRp: Int8;
-  scope: string;
-  scopeId: string;
   tenantId: string;
   updatedAt: Int8;
   updatedBy: string;

@@ -1,6 +1,7 @@
 // The app's screens by name (src/repair/app-screens.ts): who may open each, as the menus have it.
 import { describe, expect, test } from 'vitest';
 
+import { AUTH_PERMISSION } from '@bolusi/core';
 import { APP_SCREENS, type AppScreen, type StoreKind } from '@bolusi/schemas';
 
 import { openScreens, screenOpener } from '../src/repair/index.js';
@@ -42,6 +43,17 @@ describe('openScreens', () => {
     ] as const) {
       expect(cashier).not.toContain(screen);
     }
+  });
+
+  test('a store owner sets their staff’s limits, and the AI limit is the main owner’s', () => {
+    // A store owner holds all but what only the main owner does (roles).
+    const open = openScreens({
+      hasPermission: (id) => id !== AUTH_PERMISSION.roleManage,
+      storeKind: 'store',
+      visiting: false,
+    });
+    expect(open.has('limits')).toBe(true);
+    expect(open.has('aiLimits')).toBe(false);
   });
 
   test('an accountant opens Laporan and none of the records behind it', () => {

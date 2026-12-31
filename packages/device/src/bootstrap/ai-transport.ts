@@ -282,12 +282,12 @@ async function askOutcomeOf(response: Response): Promise<{ readonly kind: Assist
   return outcome.kind === 'notYet' ? { kind: 'offline' } : outcome;
 }
 
-/** "Batas biaya AI": this month's spending and the limits, read and set as the signed-in owner. */
+/** "Batas biaya AI": this month's spending and the limit, read and set as the signed-in owner. */
 export interface AiLimitsPort {
   /** REJECTS with a `StaffAdminError`. */
   usage(input: { readonly actingUserId: string }): Promise<AiUsageRes>;
   /** Resolves once the server took it; REJECTS with a `StaffAdminError`. */
-  setLimit(input: { readonly actingUserId: string; readonly change: PutAiLimitReq }): Promise<void>;
+  setLimit(input: { readonly actingUserId: string } & PutAiLimitReq): Promise<void>;
 }
 
 export function createFetchAiLimits(config: AiTransportConfig): AiLimitsPort {
@@ -333,7 +333,8 @@ export function createFetchAiLimits(config: AiTransportConfig): AiLimitsPort {
       if (!parsed.success) throw new StaffAdminError('unexpected');
       return parsed.data;
     },
-    setLimit: async ({ actingUserId, change }) => {
+    setLimit: async ({ actingUserId, monthlyRp }) => {
+      const change: PutAiLimitReq = { monthlyRp };
       await call(actingUserId, { method: 'PUT', body: JSON.stringify(change) }, '/v1/ai/limits');
     },
   };

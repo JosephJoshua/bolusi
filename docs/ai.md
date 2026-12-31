@@ -27,13 +27,13 @@ is the Claude Doc "AI assistant and AI features: design proposal".
 
 ## Budgets and models
 
-All model calls go through the gateway in `apps/server/src/ai`. The owner's limits
-are monthly, in rupiah, for the business (default Rp 500.000), a store, a person
-or a feature; months start at midnight WIT. Each call reserves its worst-case cost
+All model calls go through the gateway in `apps/server/src/ai`. The main owner sets one
+monthly limit in rupiah for the whole business (default Rp 500.000); months start at
+midnight WIT. Batas biaya AI also shows what each store, feature and person cost. Each call reserves its worst-case cost
 under a per-business lock and settles at the provider's token counts; a call cut
 off by a stop or timeout, or one that wrote before failing, settles at its prompt
 and the words written so far. Scans keep
-20% of the business limit for themselves. Past 80% of any limit a feature uses
+20% of the limit for themselves. Past 80% of what it may spend a feature uses
 its cheaper models; at 100% it stops until the owner raises the limit.
 
 Models and prices per feature are in `apps/server/src/ai/models.ts`; a price that
@@ -201,8 +201,8 @@ Every photo sent in Chat is described once (Joseph, 2026-12-22), so Tanya AI fin
 shows: a phone and its damage, a nota with its shop and total (`ai/chat-photo.ts`,
 `ai/chat-photos.ts`). It runs in the background after a photo uploads or its message arrives, the
 newest first, old photos included. Always on a paid key, charged to the business and to the store
-of a store's chat, never to a person; its limit is the feature "Foto di chat". With no paid key, in
-an outage or with a limit spent, photos wait. One that models saw and could not describe is
+of a store's chat, never to a person. With no paid key, in
+an outage or with the limit spent, photos wait. One that models saw and could not describe is
 tried three times.
 
 A description belongs to a file of one device (`chat_photo_texts`): a message naming a file another
@@ -377,7 +377,7 @@ whoever recorded it (`apps/server/src/ai/cost-nota-check.ts`). It runs when a pu
 brings a cost and when an upload completes, never on a timer, and reads only costs
 of the last 14 days whose photo has fully arrived, each once (`cost_nota_checks`).
 A reading the Kas form already made is reused from `ai_reads`. The call is charged
-to the store and the business, never to a person's limit, so a Kasir without the
+to the store and the business, never to a person, so a Kasir without the
 switch is still checked. A cost above a total read clearly, or a nota dated more
 than two store days before the cost, raises a significant `money.nota_mismatch`
 conflict that carries what the nota says. Perlu dicek shows it on the phone and the

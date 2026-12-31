@@ -1623,25 +1623,6 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.settings.nav.computer').click();
     await page.getByTestId('sales.desk.receiptPrinter').scrollIntoViewIfNeeded();
     await check(`receipt-printer-${size}`);
-    // What AI cost this month against each limit, and changing one.
-    await page.getByRole('button', { name: 'Batas biaya AI', exact: true }).first().click();
-    await expect(page.getByTestId('desktop.settings.aiLimits.month')).toHaveText(
-      'Biaya November 2026',
-    );
-    await check(`ai-limits-${size}`);
-    await page.getByTestId('desktop.settings.aiLimits.row.business:.edit').click();
-    await expect(page.getByTestId('desktop.settings.aiLimits.edit')).toBeVisible();
-    await check(`ai-limits-edit-${size}`);
-    await page
-      .locator(
-        '[data-testid="desktop.settings.aiLimits.edit.amount"] input, input[data-testid="desktop.settings.aiLimits.edit.amount"]',
-      )
-      .first()
-      .fill('750000');
-    await page.getByTestId('desktop.settings.aiLimits.edit.save').click();
-    await expect(page.getByTestId('desktop.settings.aiLimits.row.business:')).toContainText(
-      'terpakai dari Rp 750.000 · 55%',
-    );
 
     // The main owner's stores, and a pure Gudang added beside them.
     await page.getByRole('button', { name: 'Toko & Gudang', exact: true }).first().click();
@@ -2661,7 +2642,7 @@ for (const [width, height] of [
   [1024, 520],
   [1366, 768],
 ] as const) {
-  test(`the staff limits keep the layout rules and save at ${String(width)}×${String(height)}`, async () => {
+  test(`the staff and AI limits keep the layout rules and save at ${String(width)}×${String(height)}`, async () => {
     const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
     const args = ['--no-sandbox'];
     app = await electron.launch(
@@ -2694,6 +2675,26 @@ for (const [width, height] of [
     await expect(page.getByText('Batas biaya toko disimpan.')).toBeVisible();
     await expect(costs).toHaveValue(/750\.000/);
     await check(`limits-saved-${size}`);
+    await page.getByTestId('nav.settings').click();
+    // What AI cost this month against its limit, and changing that.
+    await page.getByRole('button', { name: 'Batas biaya AI', exact: true }).first().click();
+    await expect(page.getByTestId('desktop.settings.aiLimits.month')).toHaveText(
+      'Biaya November 2026',
+    );
+    await check(`ai-limits-${size}`);
+    await page.getByTestId('desktop.settings.aiLimits.limit.edit').click();
+    await expect(page.getByTestId('desktop.settings.aiLimits.edit')).toBeVisible();
+    await check(`ai-limits-edit-${size}`);
+    await page
+      .locator(
+        '[data-testid="desktop.settings.aiLimits.edit.amount"] input, input[data-testid="desktop.settings.aiLimits.edit.amount"]',
+      )
+      .first()
+      .fill('750000');
+    await page.getByTestId('desktop.settings.aiLimits.edit.save').click();
+    await expect(page.getByTestId('desktop.settings.aiLimits.limit')).toContainText(
+      'terpakai dari Rp 750.000 · 55%',
+    );
   });
 }
 

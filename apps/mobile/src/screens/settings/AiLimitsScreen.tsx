@@ -1,20 +1,21 @@
 /**
- * "Batas biaya AI" (docs/ai.md): what AI cost this month against the owner's monthly limits, for the
- * business, each store, each feature and each person. A row opens its limit to change.
+ * "Batas biaya AI" (docs/ai.md): what AI cost the business this month against its one monthly limit,
+ * and where that went. The limit opens to change.
  *
- * ONLINE ONLY, like "Karyawan": the month and the limits are the server's, and a save is the
+ * ONLINE ONLY, like "Karyawan": the month and the limit are the server's, and a save is the
  * server's change; the screen re-reads afterwards, so it never shows an amount the server refused.
  */
 import { useDoneNote } from '@bolusi/modules/screen-kit';
 import { staffAdminFailure, type StaffAdminFailure } from '@bolusi/core';
 import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import {
-  aiLimitsFailure,
-  type AiLimitRow,
+  aiLimitSaved,
+  aiLimitsUnread,
   type AiLimitsView,
 } from '@bolusi/device/models/ai-limits/model';
 import { t } from '@bolusi/i18n';
 import {
+  AmountRow,
   AppShell,
   Banner,
   Chip,
@@ -46,36 +47,13 @@ type Loaded =
   | { readonly kind: 'error'; readonly reason: StaffAdminFailure }
   | { readonly kind: 'ready'; readonly view: AiLimitsView };
 
-interface Group {
-  readonly key: string;
-  readonly title: string;
-  readonly note?: string;
-  readonly rows: readonly (AiLimitRow & { readonly hint?: string })[];
-}
-
-/** The month with the business, then each section with its title; an empty section is left out. */
-function groupsOf(view: AiLimitsView): readonly Group[] {
-  const month = { key: 'month', title: view.month, note: t('auth.aiLimits.intro') };
-  return [
-    // A store owner sees only their stores: under the month, with no title of their own.
-    view.business === null
-      ? { ...month, rows: view.stores }
-      : { ...month, rows: [{ ...view.business, hint: t('auth.aiLimits.businessHint') }] },
-    ...(view.business === null
-      ? []
-      : [{ key: 'stores', title: t('auth.aiLimits.stores'), rows: view.stores }]),
-    { key: 'features', title: t('auth.aiLimits.features'), rows: view.features },
-    { key: 'people', title: t('auth.aiLimits.people'), rows: view.people },
-  ].filter((group) => group.key === 'month' || group.rows.length > 0);
-}
-
 export function AiLimitsScreen({
   controls,
   onClose,
   onRegisterSurfaceNav,
 }: AiLimitsScreenProps): React.JSX.Element {
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
-  const [editing, setEditing] = useState<AiLimitRow | null>(null);
+  const [editing, setEditing] = useState(false);
   const { note: done, say } = useDoneNote();
 
   const latestLoad = useLatestCallback(controls.load);
@@ -91,7 +69,7 @@ export function AiLimitsScreen({
   }, [reload]);
 
   const back = (): void => {
-    if (editing !== null) setEditing(null);
+    if (editing) setEditing(false);
     else onClose();
   };
   const latestBack = useLatestCallback(back);
@@ -107,27 +85,22 @@ export function AiLimitsScreen({
     return () => onRegisterSurfaceNav(null);
   }, [onRegisterSurfaceNav, latestBack]);
 
-  if (editing !== null) {
+  if (editing && loaded.kind === 'ready') {
     return (
       <AiLimitForm
-        key={editing.key}
-        target={editing}
-        onBack={() => setEditing(null)}
+        view={loaded.view}
+        onBack={() => setEditing(false)}
         onSave={async (monthlyRp) => {
-          await controls.set(editing, monthlyRp);
+          await controls.set(monthlyRp);
           await reload();
-          setEditing(null);
-          say(
-            t(monthlyRp === null ? 'auth.aiLimits.removed' : 'auth.aiLimits.saved', {
-              title: editing.title,
-            }),
-          );
+          setEditing(false);
+          say(aiLimitSaved(monthlyRp));
         }}
       />
     );
   }
 
-  const listState: ListState<readonly Group[]> =
+  const listState: ListState<AiLimitsView> =
     loaded.kind === 'loading'
       ? { kind: 'loading' }
       : loaded.kind === 'error'
@@ -140,7 +113,7 @@ export function AiLimitsScreen({
                     hint: t('auth.aiLimits.offlineHint'),
                     offline: true,
                   }
-                : { title: aiLimitsFailure(loaded.reason) }),
+                : { title: aiLimitsUnread(loaded.reason) }),
               retryLabel: t('core.action.retry'),
               onRetry: () => {
                 setLoaded({ kind: 'loading' });
@@ -148,7 +121,7 @@ export function AiLimitsScreen({
               },
             },
           }
-        : { kind: 'ready', items: [groupsOf(loaded.view)] };
+        : { kind: 'ready', items: [loaded.view] };
 
   return (
     <AppShell
@@ -173,28 +146,39 @@ export function AiLimitsScreen({
       <View style={styles.list}>
         <List
           state={listState}
-          keyExtractor={() => 'groups'}
+          keyExtractor={() => 'month'}
           // One item: the page's sections, spaced as on every other page, not a list's rows.
-          renderRow={(groups) => (
+          renderRow={(view) => (
             <View style={styles.groups}>
-              {groups.map((group, index) => (
+              <Section
+                title={view.month}
+                note={t('auth.aiLimits.intro')}
+                first
+                testID="ai-limits-month"
+              >
+                <Rows>
+                  <LimitRow
+                    view={view}
+                    onPress={() => {
+                      say(null);
+                      setEditing(true);
+                    }}
+                  />
+                </Rows>
+              </Section>
+              {view.groups.map((group) => (
                 <Section
                   key={group.key}
                   title={group.title}
-                  note={group.note}
-                  first={index === 0}
-                  testID={`ai-limits-heading-${group.key}`}
+                  testID={`ai-limits-spent-${group.key}`}
                 >
                   <Rows>
-                    {group.rows.map(({ hint, ...row }) => (
-                      <LimitRowView
-                        key={row.key}
-                        row={row}
-                        hint={hint}
-                        onPress={() => {
-                          say(null);
-                          setEditing(row);
-                        }}
+                    {group.rows.map((row, index) => (
+                      <AmountRow
+                        key={index}
+                        label={row.name}
+                        value={row.spentText}
+                        testID={`ai-limits-spent-${group.key}-${index}`}
                       />
                     ))}
                   </Rows>
@@ -210,56 +194,50 @@ export function AiLimitsScreen({
 }
 
 /**
- * One limit: its name with how it stands beside it, what is spent (the figure first), a bar of how
- * much of the limit that is, and the business's note. The whole row opens the limit.
+ * The limit: what is spent (the figure first), how it stands, and a bar of how much of the limit
+ * that is. The whole row opens it.
  */
-function LimitRowView({
-  row,
-  hint,
+function LimitRow({
+  view,
   onPress,
 }: {
-  readonly row: AiLimitRow;
-  readonly hint: string | undefined;
+  readonly view: AiLimitsView;
   readonly onPress: () => void;
 }): React.JSX.Element {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${row.name}, ${row.usedText}, ${row.ofText}`}
+      accessibilityLabel={`${view.usedText}, ${view.ofText}`}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]}
-      testID={`ai-limits-row-${row.key}`}
+      testID="ai-limits-limit"
     >
-      <View style={styles.nameLine}>
-        <Text style={styles.name}>{row.name}</Text>
-        {row.levelText === null ? null : (
-          <Chip
-            label={row.levelText}
-            icon={row.level === 'stopped' ? 'error' : 'warning'}
-            tone={row.level === 'stopped' ? 'danger' : 'warning'}
-          />
-        )}
+      <View style={styles.head}>
+        <Text style={styles.used}>{view.usedText}</Text>
+        <Text style={styles.change}>{t('auth.aiLimits.edit')}</Text>
       </View>
-      <Text style={styles.amounts}>
-        <Text style={styles.used}>{row.usedText}</Text>
-        {` ${row.ofText}`}
-      </Text>
-      {row.share === null ? null : (
-        <View style={styles.track}>
-          <View
-            style={[
-              styles.fill,
-              row.level === 'stopped'
-                ? styles.fillStopped
-                : row.level === 'cheaper'
-                  ? styles.fillCheaper
-                  : null,
-              { width: `${Math.round(row.share * 100)}%` as `${number}%` },
-            ]}
-          />
-        </View>
+      <Text style={styles.of}>{view.ofText}</Text>
+      {view.levelText === null ? null : (
+        <Chip
+          label={view.levelText}
+          icon={view.level === 'stopped' ? 'error' : 'warning'}
+          tone={view.level === 'stopped' ? 'danger' : 'warning'}
+        />
       )}
-      {hint === undefined ? null : <Text style={styles.hint}>{hint}</Text>}
+      <View style={styles.track}>
+        <View
+          style={[
+            styles.fill,
+            view.level === 'stopped'
+              ? styles.fillStopped
+              : view.level !== 'ok'
+                ? styles.fillCheaper
+                : null,
+            { width: `${Math.round(view.share * 100)}%` as `${number}%` },
+          ]}
+        />
+      </View>
+      <Text style={styles.hint}>{t('auth.aiLimits.hint')}</Text>
     </Pressable>
   );
 }
@@ -275,10 +253,10 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
   },
   rowPressed: { backgroundColor: color.surfaceAlt },
-  nameLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
-  name: { ...type.name, color: color.text, flexShrink: 1 },
-  amounts: { ...type.bodySm, color: color.textMuted },
-  used: { ...type.name, color: color.text },
+  head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: space.sm },
+  used: { ...type.title, color: color.text, flexGrow: 1 },
+  change: { ...type.bodySm, fontWeight: '600', color: color.primary },
+  of: { ...type.bodySm, color: color.textMuted },
   track: {
     height: 6,
     marginTop: space.xs,

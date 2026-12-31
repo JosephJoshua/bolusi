@@ -1792,9 +1792,9 @@ export function Root({
         useVoiceRecorder={useVoiceRecorder}
         fileBase64={fileBase64}
         pickQuestionFile={pickQuestionFile}
-        // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
+        // Settings › Batas biaya AI, for the main owner: the server's month, as them.
         aiLimits={
-          session === null || aiLimits === undefined || sessionSnapshot?.canSetLimits !== true
+          session === null || aiLimits === undefined || sessionSnapshot?.tenantAdmin !== true
             ? undefined
             : createAiLimitControls({ port: decidingAiLimits ?? aiLimits, session })
         }

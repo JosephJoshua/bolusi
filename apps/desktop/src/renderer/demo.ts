@@ -439,8 +439,7 @@ export interface DemoApproval {
   readonly guard: (command: string) => void;
 }
 
-/** "Batas biaya AI" for an owner: the whole business, or a store owner's own store. */
+/** "Batas biaya AI", the main owner's alone. */
 export function demoAiLimitsFor(person: DemoPerson): AiLimitControls | undefined {
-  if (person.role !== 'owner' && person.role !== 'storeOwner') return undefined;
-  return createDemoAiLimitControls(person.role === 'storeOwner');
+  return person.role === 'owner' ? createDemoAiLimitControls() : undefined;
 }

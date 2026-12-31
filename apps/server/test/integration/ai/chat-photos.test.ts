@@ -207,7 +207,7 @@ test('a described photo is found by nobody once its message is deleted', async (
 });
 
 test.each([
-  ['the limit is spent', () => new AiBudgetError('business', '')],
+  ['the limit is spent', () => new AiBudgetError()],
   ['there is no paid key', () => new AiUnavailableError(undefined)],
   ['the provider is down', () => new AiUnavailableError('gemini: HTTP 503')],
 ])('when %s every photo waits, and the next run describes them', async (_why, error) => {
@@ -232,26 +232,6 @@ test('a photo no model can describe is tried three times, apart', async () => {
     expect(calls).toHaveLength(Math.min(run, 3));
     h.clock.set(h.clock.now() + 11 * MINUTE);
   }
-});
-
-test("a store's own limit holds back that store's photos only", async () => {
-  const group = uuidv7(NOV30);
-  await change({
-    type: 'group.create',
-    conversationId: group,
-    title: 'Teknisi',
-    memberIds: [shop.cashier],
-  });
-  await send(await photo(), { conversationId: group });
-  await send(await photo());
-  answer = () => {
-    const [caller] = calls.at(-1)!;
-    return caller.storeId === null
-      ? Promise.resolve(NOTA)
-      : Promise.reject(new AiBudgetError('store', caller.storeId));
-  };
-  await describe();
-  expect(calls.map(([caller]) => caller.storeId)).toEqual([shop.storeA, null]);
 });
 
 test('one run describes them all, also when some were sent twice', async () => {

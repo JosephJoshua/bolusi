@@ -172,7 +172,7 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
               options.onText?.(soFar);
             };
       const tier = await deps.forTenant(caller.tenantId, (db) =>
-        chooseTier(db, caller, feature, deps.now()),
+        chooseTier(db, feature, deps.now()),
       );
       const needsImages = request.messages.some((m) => m.parts.some((p) => p.kind === 'image'));
       const needsAudio = request.messages.some((m) => m.parts.some((p) => p.kind === 'audio'));

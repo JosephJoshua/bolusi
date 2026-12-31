@@ -531,10 +531,10 @@ export function useSettingsAccess(
             move: () => decide<StillHere>('devices.move'),
           }
         : undefined,
-      aiLimits: canSetLimits
+      aiLimits: tenantAdmin
         ? {
             load: () => call<AiLimitsView>('aiLimits.load'),
-            set: (target, monthlyRp) => decide<void>('aiLimits.set', target, monthlyRp),
+            set: (monthlyRp) => decide<void>('aiLimits.set', monthlyRp),
           }
         : undefined,
       chooseLocale: (locale) => call<void>('device.setLocale', locale),

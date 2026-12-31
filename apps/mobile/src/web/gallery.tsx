@@ -1256,11 +1256,10 @@ export const ENTRIES: readonly HarnessEntry[] = [
     ),
   })),
 
-  // Batas biaya AI (owner) — the month against every limit; a store owner's own store; offline.
+  // Batas biaya AI (owner) — the month against the limit and where it went; offline.
   ...(
     [
       ['ready', {}],
-      ['store', { storesOnly: true }],
       ['offline', { offline: true }],
     ] as const
   ).map(([state, props]) => ({

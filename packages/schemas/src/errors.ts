@@ -58,7 +58,7 @@ export const HTTP_ERROR_CODES = [
   // An online change that is an owner's or manager's decision, asked on a shared device without a
   // decision session: the person enters their approval PIN, and the change is sent again.
   'DECISION_PIN_REQUIRED',
-  // AI (server ai/): no model could answer now, or a monthly AI limit is used up (`details.scope`).
+  // AI (server ai/): no model could answer now, or the month's AI limit is used up.
   'AI_UNAVAILABLE',
   'AI_BUDGET_USED',
   // A reminder of Tanya AI: its time is past, or the person keeps the most they may.

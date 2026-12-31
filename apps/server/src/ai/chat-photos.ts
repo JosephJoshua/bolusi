@@ -36,10 +36,8 @@ interface Photo {
 export async function describeChatPhotos(deps: ChatPhotoDeps, tenantId: string): Promise<void> {
   const { ai, forTenant } = deps;
   if (ai === undefined) return;
-  // Stores whose own limit is spent: their photos wait, the others go on.
-  const spent: string[] = [];
   for (;;) {
-    const next = await forTenant(tenantId, (db) => candidate(db, spent, deps.now()));
+    const next = await forTenant(tenantId, (db) => candidate(db, deps.now()));
     if (next === null) return;
     // Another run may have taken it since.
     if (!(await forTenant(tenantId, (db) => claim(db, tenantId, next, deps.now())))) continue;
@@ -47,11 +45,6 @@ export async function describeChatPhotos(deps: ChatPhotoDeps, tenantId: string):
       const text = await look(deps, ai, tenantId, next);
       await forTenant(tenantId, (db) => describeChatPhoto(db, tenantId, next, text, deps.now()));
     } catch (error) {
-      if (error instanceof AiBudgetError && error.scope === 'store') {
-        await forTenant(tenantId, (db) => giveBack(db, next));
-        spent.push(error.scopeId);
-        continue;
-      }
       if (
         error instanceof AiBudgetError ||
         (error instanceof AiUnavailableError && !error.answered)
@@ -87,12 +80,8 @@ async function look(
 }
 
 /** The newest photo to describe. Only the sender's own file counts, in a message still there. */
-async function candidate(
-  db: TenantDb,
-  spent: readonly string[],
-  now: number,
-): Promise<Photo | null> {
-  let query = db
+async function candidate(db: TenantDb, now: number): Promise<Photo | null> {
+  const row = await db
     .selectFrom('chatMessageMedia as a')
     .innerJoin('chatMessages as m', 'm.id', 'a.messageId')
     .innerJoin('chatConversations as c', 'c.id', 'm.conversationId')
@@ -121,13 +110,10 @@ async function candidate(
           eb('p.at', '<', String(now - AGAIN_AFTER_MS)),
         ]),
       ]),
-    );
-  if (spent.length > 0) {
-    query = query.where((eb) =>
-      eb.or([eb('c.storeId', 'is', null), eb('c.storeId', 'not in', spent)]),
-    );
-  }
-  const row = await query.orderBy('m.seq', 'desc').limit(1).executeTakeFirst();
+    )
+    .orderBy('m.seq', 'desc')
+    .limit(1)
+    .executeTakeFirst();
   return row === undefined ? null : { ...row, storageKey: row.storageKey!, tries: row.tries ?? 0 };
 }
 
