@@ -23,7 +23,7 @@ import { expectCleanLayout, type LayoutRule } from '@bolusi/test-support/layout-
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { LAYOUT_WALK_SIZES, layoutWalkTitle } from './screen-sizes.js';
-import { NOON_DEMO, NOON_TODAY } from './noon.js';
+import { NOON_DEMO } from './noon.js';
 import { pointerAway } from './pointer.js';
 import { navButton, openPlace, toBoard, openFoundItem, openView } from './sidebar.js';
 import { shoot } from './shoot.js';
@@ -86,7 +86,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await toBoard(page);
     // The installed app ignores BOLUSI_DESKTOP_DATA_DIR: wipe its page settings (the sidebar) too.
     await page.evaluate(() => window.localStorage.clear());
-    await page.clock.install({ time: NOON_TODAY });
+    await page.clock.install({ time: NOON_DEMO });
     await page.reload();
     await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
@@ -845,7 +845,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.reports.taxYear.lastYear').click();
     // Last year's figures, not this year's still dimmed while they load.
     await expect(page.getByRole('table').first()).toContainText(
-      `Desember ${String(Number(storeDayOf(NOON_TODAY).slice(0, 4)) - 1)}`,
+      `Desember ${String(Number(storeDayOf(NOON_DEMO).slice(0, 4)) - 1)}`,
     );
     await check(`reports-tax-last-year-${size}`);
     // The owner's toolbars carry "Unduh Excel" too: the board's, the busiest, and Barang's.
