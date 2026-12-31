@@ -2378,6 +2378,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await openPlace(page, 'Beranda');
     await navButton(page, 'Ringkasan').first().click();
     await expect(page.getByTestId('desktop.beranda.summaryLook')).toHaveCount(3);
+    await expect(page.getByTestId('desktop.beranda.summaryWeek')).toHaveCount(1);
+    await page.getByTestId('desktop.beranda.summary').scrollIntoViewIfNeeded();
     await check(`beranda-summary-${size}`);
     await page.getByTestId('desktop.beranda.summaryOpen').click();
     await expect(page.getByTestId('desktop.assistant.summary')).toContainText('Pengembalian dana');
