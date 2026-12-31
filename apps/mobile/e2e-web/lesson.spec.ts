@@ -587,8 +587,8 @@ test('a Manajer learns Cuti atau izin', async ({ page }) => {
   ]);
 });
 
-test('a Manajer learns Beri kasbon', async ({ page }) => {
-  await follow(page, 'manager', 'kasbon', [
+test('an owner learns Beri kasbon', async ({ page }) => {
+  await follow(page, 'owner', 'kasbon', [
     ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
     ['Tekan Tim.', 'account-menu-team'],
     ['Tekan Gaji.', 'team.sections.pay'],
