@@ -659,8 +659,8 @@ export function kasbonWith(
 export type MissingKey = PayKey;
 
 /**
- * Giving a kasbon: who, how much, how much comes off each month, from where, and why. Above the
- * giver's limit (a Manajer), the same form asks an owner instead.
+ * Giving a kasbon: who, how much, how much comes off each month, from where, and why. From someone
+ * with limits (a Manajer), the same form asks an owner instead.
  */
 export function useKasbonForm(
   initialUserId: string | null,
@@ -681,7 +681,7 @@ export function useKasbonForm(
   const amount = payAmount(digits);
   const holds = useDrawerHolds(account);
   const installment = payAmount(installmentDigits);
-  const limit = runtime.limitOf(PAY_PERMISSION.advances);
+  const asks = runtime.limitOf(PAY_PERMISSION.advances) !== null;
   // What the person already owes, so the giver sees it before adding to it.
   const current = usePayQuery(
     async (rt) => (userId === null ? null : (await rt.query('kasbon', { userId })).rows[0]!),
@@ -694,7 +694,6 @@ export function useKasbonForm(
       userId === null || !rt.hasPermission(PAY_PERMISSION.read) ? null : salaryNow(rt, userId),
     `payKasbonSalary:${userId ?? ''}`,
   );
-  const owes = before?.balance ?? 0;
   // One ask waits per person at a time: while one does, the form says so instead of asking again.
   const waiting = usePayQuery(
     async (rt) =>
@@ -706,8 +705,6 @@ export function useKasbonForm(
     `payKasbonAsked:${userId ?? ''}`,
   );
   const asked = waiting.status === 'ready' ? waiting.data : null;
-  // The limit is on what they would owe with it, as the rule judges it.
-  const overLimit = amount !== null && limit !== null && owes + amount > limit;
   /** With what they already owe: the total, the monthly cut and the months; null until typed. */
   const plan =
     amount !== null && amount > 0 && installment !== null && installment > 0
@@ -726,7 +723,7 @@ export function useKasbonForm(
               ? 'pay.kasbon.missingReason'
               : holds !== null && amount > holds
                 ? otherSource(accounts, 'pay.kasbon.aboveDrawer', 'pay.kasbon.aboveDrawerOther')
-                : overLimit && asked !== null
+                : asks && asked !== null
                   ? 'pay.kasbon.alreadyAsked'
                   : null;
   const submit = (): void => {
@@ -734,7 +731,7 @@ export function useKasbonForm(
     const input = { userId, amount, installment, account, reason: reason.trim() };
     void runner
       .run(async () => {
-        if (overLimit) {
+        if (asks) {
           await runtime.approvals.run('requestApproval', {
             kind: PAY_APPROVAL_KIND.advance,
             input,
@@ -765,8 +762,8 @@ export function useKasbonForm(
     setReason,
     amount,
     installment,
-    limit,
-    overLimit,
+    /** An owner has to approve it first. */
+    asks,
     current: before?.balance ?? null,
     salary: paid.status === 'ready' ? paid.data : null,
     plan,

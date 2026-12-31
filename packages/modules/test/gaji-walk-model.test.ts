@@ -20,7 +20,7 @@ import { payoutFigures } from '../src/pay/commands.js';
 import { PAY_APPROVAL_KIND } from '../src/pay/constants.js';
 import type { PayStatement } from '../src/pay/queries.js';
 import { payoutUndo } from '../src/pay/statement-view.js';
-import { MANAGER_LIMITS, type RepairHarness } from './support/repair-harness.js';
+import type { RepairHarness } from './support/repair-harness.js';
 import { walkStore } from './support/walk-store.js';
 
 const WALKS = Number(process.env['GAJI_WALKS'] ?? 6);
@@ -122,11 +122,10 @@ test('Gaji and kasbon while the store works offline: everyone owes and is paid w
         clocks += 1;
         path.push(`Kasir clocks ${kind}`);
       } else if (roll < 0.32) {
-        // The kasbon form at the counter: above the Manajer's limit it asks an owner.
+        // The kasbon form at the counter: a Manajer asks an owner for every one.
         const want = amount(800_000);
         const installment = Math.min(want, amount(300_000));
         if (cash < want) continue;
-        const known = await balanceOf(counter, userId);
         const input = {
           userId,
           amount: want,
@@ -134,32 +133,21 @@ test('Gaji and kasbon while the store works offline: everyone owes and is paid w
           account: CASH_ACCOUNT,
           reason: 'Kasbon',
         };
-        if (known + want > MANAGER_LIMITS.advance) {
-          // While one ask for them waits, the form says so instead (forms.tsx `useKasbonForm`).
-          const waiting = (
-            (await counter.approvalsQuery('approvalRequests', { targetId: userId }, manager))
-              .rows as unknown as ApprovalRow[]
-          ).some((row) => row.kind === PAY_APPROVAL_KIND.advance && row.status === 'waiting');
-          if (waiting) continue;
-          const done = await tried(() =>
-            counter.approvals(
-              'requestApproval',
-              { kind: PAY_APPROVAL_KIND.advance, input, reason: 'Kasbon' },
-              manager,
-            ),
-          );
-          if (!done.ok) fail(`kasbon ask refused: ${done.error}`);
-          path.push(`asks kasbon ${want / 1000}k for ${who}`);
-          continue;
-        }
-        const done = await tried(() => counter.pay('giveAdvance', input, manager));
-        if (!done.ok) {
-          fail(`kasbon within the limit refused on the counter: ${done.error}`);
-          continue;
-        }
-        cash -= want;
-        owes.set(userId, owes.get(userId)! + want);
-        path.push(`kasbon ${want / 1000}k to ${who}`);
+        // While one ask for them waits, the form says so instead (forms.tsx `useKasbonForm`).
+        const waiting = (
+          (await counter.approvalsQuery('approvalRequests', { targetId: userId }, manager))
+            .rows as unknown as ApprovalRow[]
+        ).some((row) => row.kind === PAY_APPROVAL_KIND.advance && row.status === 'waiting');
+        if (waiting) continue;
+        const done = await tried(() =>
+          counter.approvals(
+            'requestApproval',
+            { kind: PAY_APPROVAL_KIND.advance, input, reason: 'Kasbon' },
+            manager,
+          ),
+        );
+        if (!done.ok) fail(`kasbon ask refused: ${done.error}`);
+        path.push(`asks kasbon ${want / 1000}k for ${who}`);
       } else if (roll < 0.4) {
         // The owner answers a kasbon ask that reached their phone; approving gives it.
         if (prng() < 0.6) await push(counter);

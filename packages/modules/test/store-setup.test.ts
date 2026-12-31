@@ -9,7 +9,7 @@ import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { missingStaffSteps, rolesWithoutLimits, setupTitle } from '../src/repair/store-setup.js';
 
-const zero = { priceDrop: 0, refund: 0, credit: 0, stockLoss: 0, advance: 0 };
+const zero = { perRecord: 0, perDay: 0 };
 const role = (id: string, limits: StaffRole['limits']): StaffRole => ({
   id,
   key: id as StaffRole['key'],
@@ -42,7 +42,7 @@ describe('the people a new store still lacks', () => {
   it('asks for limits only while someone works as a Manajer at Rp 0', () => {
     const manager = person('m', 'manager');
     expect(missingStaffSteps(store(zero, manager), owner, true)).toEqual(['limits']);
-    expect(missingStaffSteps(store({ ...zero, priceDrop: 1 }, manager), owner, true)).toEqual([]);
+    expect(missingStaffSteps(store({ perRecord: 1, perDay: 1 }, manager), owner, true)).toEqual([]);
     expect(missingStaffSteps(store(zero, person('k', 'cashier')), owner, true)).toEqual([]);
     expect(missingStaffSteps(store(zero, manager), owner, false)).toEqual([]);
   });
@@ -51,7 +51,7 @@ describe('the people a new store still lacks', () => {
     initI18n({ locale: 'id' });
     registerRepairCatalog({ id: idCatalog, en: enCatalog });
     const directory: StaffDirectory = {
-      roles: [role('manager', { ...zero, refund: 1 }), role('Kasir senior', zero)],
+      roles: [role('manager', { perRecord: 1, perDay: 1 }), role('Kasir senior', zero)],
       members: [
         person('owner', 'store_owner'),
         person('m', 'manager'),

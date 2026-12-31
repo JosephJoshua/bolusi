@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { VisitPersonSchema } from './auth.js';
 import { zSignedOperation } from './envelope.js';
 import { zHeldRefusal } from './held-work.js';
+import { LimitUseSchema } from './limit-uses.js';
 import { PaidElsewhereSchema } from './paid-elsewhere.js';
 import { zBase64, zMsEpoch, zUuid, zUuidV7 } from './primitives.js';
 
@@ -246,6 +247,11 @@ export const zPullResponse = z.object({
    * stores set and paid, by person; only those with something there.
    */
   paidElsewhere: z.record(zUuid, PaidElsewhereSchema).optional(),
+  /**
+   * On the last page of a device's own pull: what its store's people used today and yesterday of
+   * their day's limit, on every device.
+   */
+  limitUses: z.array(LimitUseSchema).optional(),
   /**
    * The server was restored from a backup older than what this cursor had seen. `nextCursor` is
    * where its log ended; the reader drops what it pulled that the server no longer has.

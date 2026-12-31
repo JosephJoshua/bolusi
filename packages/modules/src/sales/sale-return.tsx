@@ -427,7 +427,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
   const pieces = usePiecesBack(saleId, now);
   const { sale, back, returnsDone, reason, start } = pieces;
   const holds = money.hasPermission(MONEY_PERMISSION.refund);
-  const limit = holds ? money.limitOf(MONEY_PERMISSION.refund) : null;
+  const limit = holds ? (money.roomOf(MONEY_PERMISSION.refund, saleId)?.amount ?? null) : null;
   const sells = sales.hasPermission(SALES_PERMISSION.sell);
   const lateAllowed = sales.hasPermission(SALES_PERMISSION.returnLate);
   const [confirmingRun, setConfirmingRun] = useState<(() => void) | null>(null);
@@ -444,7 +444,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
   const asks = (loaded ? requests.data : []).filter(
     (row) => row.kind === SALES_APPROVAL_KIND.return,
   );
-  const latest = standingAsk(asks, SALES_APPROVAL_KIND.return, money.limitOf);
+  const latest = standingAsk(asks, SALES_APPROVAL_KIND.return, money.roomOf);
   const request = latest?.status === 'approved' ? null : latest;
   // Once the ask this screen sent is approved, the pieces are back: the form starts over and the
   // step that asked closes, as after taking them at once.
@@ -512,7 +512,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
           weighed.status === 'ready' ? weighed.data : amount,
           { holds, limit, sells, late, lateAllowed },
           request,
-          answerableAsk(asks, SALES_APPROVAL_KIND.return, money.limitOf) !== null,
+          answerableAsk(asks, SALES_APPROVAL_KIND.return, money.roomOf) !== null,
         );
   return {
     status,

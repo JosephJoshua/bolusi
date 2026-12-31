@@ -301,9 +301,7 @@ export const INVENTORY_PERMISSIONS = {
     // Approving writes missing parts off, so it could hide parts that went missing.
     isDangerous: true,
     decision: true,
-    limit: 'stockLoss',
-    description:
-      "Can approve a stock opname, setting the store's stock to what was counted. Limited by the role's stock loss limit.",
+    description: "Can approve a stock opname, setting the store's stock to what was counted.",
   },
   [INVENTORY_PERMISSION.setShippingPrice]: {
     scope: 'store',

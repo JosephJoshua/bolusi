@@ -979,10 +979,8 @@ fixing one part on the spot (lowering still needs a reason).
 - **Uncounted parts** stay unchanged unless the approver picks "Anggap 0".
 - **Approval:** nothing moves until approved. The approver sees each difference
   and, for owners, its value at average cost; approves, sends parts back for a
-  recount, or cancels. A Manajer approves up to the role's
-  stock loss limit ("Selisih stok" in Batas wewenang, Rp 0 until set) and never
-  an opname they counted in; above that an owner approves. A gain never offsets
-  a loss in that limit. Approved differences do not also go to Perlu dicek.
+  recount, or cancels. Only an owner approves (2026-12-31). Approved differences do not also go to
+  Perlu dicek.
 - **Money:** no cash moves, so nothing posts to Kas. The opname keeps its loss
   and gain value for bookkeeping to post later.
 - **Server checks:** every step, including that a count's moment is its own or
@@ -1007,15 +1005,15 @@ governance notes in "Decision" where they differ.
   that gets its first discount, cancel, DP, refund, void or Bayar nanti switch
   becomes limited (Rp 0 until limits are set); the main owner can turn that off.
 - **Limits belong to a role in a store:** a role is either free of limits (the
-  owners) or limited. For a limited role, each store owner sets three amounts
-  for their store in "Batas wewenang": price drops (discounts and a smaller
+  owners) or limited. For a limited role, each store owner sets two amounts
+  for their store in "Batas wewenang": per servisan or sale, and per day (see "Fewer approvals and
+  limits (2026-12-31)"). They cover price drops (discounts and a smaller
   cancel fee), refunds (including voided payments; a corrected DP counts only
   what it went down by, unless it moves to another payment method) and Bayar
-  nanti. Each one counts everything of its kind on one
+  nanti. The first counts everything of its kind on one
   servisan together. A new limit is Rp 0, so a limited role does none of these
   until the owner sets one. Someone holding two roles gets the higher limit, and
-  nobody sets the limits of a role they hold. Being simplified: see "Fewer approvals and limits
-  (2026-12-31)".
+  nobody sets the limits of a role they hold.
 - **Approval requests:** anyone who can start one of these actions may ask for
   approval with a reason; a limited role asks only above its limit. The store's
   owner, the main owner, or another person whose limit covers it approves or
@@ -1090,8 +1088,8 @@ with BPJS and PPh 21 comes later and builds on these records.
   account, with a reason and a monthly installment; never to themselves. It is
   one balance per person. The person may repay into Kas any time; only an
   owner records a repayment into a bank account or cancels a repayment. A
-  Manajer's kasbon limit (2026-12-08) is on what the person would owe with the
-  new kasbon, not the kasbon alone; above it an owner approves. Owners are not paid
+  Manajer asks an owner for every kasbon (2026-12-31), who reads what the person would owe with it.
+  Owners are not paid
   through Gaji, so they are given no kasbon there.
 - **Monthly pay ("Bayar gaji"):** once per person per month: salary +
   commission owed up to that moment − installment = paid, from a drawer or a
@@ -3046,9 +3044,17 @@ Joseph asked whether approvals and money limits were "scattered everywhere". The
 role, one per drawer, four kinds for AI. He agreed to:
 
 - **One amount per role** for discounts, refunds and Bayar nanti on one servisan or sale. Stock count
-  differences and a Manajer's kasbon always need an owner. The role's switches still say who may do what.
+  differences and a Manajer's kasbon always need an owner. The role's switches still say who may do what. (Built.)
 - **A total per person and day** beside that amount, over the three together, so many small ones cannot add
-  up unseen. Past either, staff ask.
+  up unseen. Past either, staff ask. (Built.)
+  - A day is the store's, and adds up every servisan and sale at the store, on all its devices; a decision a
+    Manajer approves counts in their own day. A sale or servisan counts once per kind, by the most it came to,
+    with what an owner or an earlier day took off it. Undoing one gives nothing back, and taking a handover back
+    counts in no day.
+  - The day is known offline as far as the device has heard. Two devices that each stayed within it, but not
+    together, both stand, and an owner sees "Melebihi batas sehari" in Perlu dicek.
+    So does work stamped on days before the device last synced, once together it passes one day's amount.
+  - A store starts with the lowest amount it had set, for the servisan and the day alike.
 - **"Setor ke pemilik" is never asked first.** It waits in Perlu dicek under the person's name until an owner
   says "Sudah terima". (Built.)
 - **One Biaya toko limit per store**, over all its drawers and bank accounts, set in Batas wewenang. Amounts set on

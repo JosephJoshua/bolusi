@@ -766,15 +766,17 @@ describe('a return or cancel refused for what another phone did, its cash alread
     await db.updateTable('roles').set({ limited: true }).where('id', '=', id(3)).execute();
     await db
       .insertInto('roleLimits')
-      .values({
-        tenantId: s.pc.tenantId,
-        roleId: id(3),
-        storeId: s.pc.storeId,
-        kind: 'refund',
-        amount: 100_000n,
-        updatedAt: BigInt(T0),
-        updatedBy: s.pc.userId,
-      })
+      .values(
+        ['perRecord', 'perDay'].map((kind) => ({
+          tenantId: s.pc.tenantId,
+          roleId: id(3),
+          storeId: s.pc.storeId,
+          kind,
+          amount: 100_000n,
+          updatedAt: BigInt(T0),
+          updatedBy: s.pc.userId,
+        })),
+      )
       .execute();
     return userId;
   }

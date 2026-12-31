@@ -13,7 +13,7 @@
 // dressed as an authorization decision. Failing the boot is the loud version of the same fact.
 //
 // Platform-free: this file imports only its sibling authz types (08-stack-and-repo §3.3).
-import type { LimitKind } from './limits.js';
+import type { LimitedUse } from './limits.js';
 
 /** Which scope a permission's check evaluates in (§3.1). Bound to the PERMISSION, not the command. */
 export type PermissionScope = 'tenant' | 'store';
@@ -55,10 +55,10 @@ export interface PermissionEntry {
    */
   readonly description: string;
   /**
-   * The kind of limit a limited role's store sets on this permission (limits.ts): an amount the
-   * customer pays less, gets back or owes. Absent: holding it is all or nothing.
+   * What a limited role's amounts count this permission as (limits.ts): an amount the customer pays
+   * less, gets back or owes, or one an owner always decides. Absent: holding it is all or nothing.
    */
-  readonly limit?: LimitKind | undefined;
+  readonly limit?: LimitedUse | undefined;
   /**
    * An owner's or manager's decision (cancel, refund, void, discount, Bayar nanti, settling Kas, a
    * PIN reset): someone with the device's keys could otherwise record it in their name. On a shared

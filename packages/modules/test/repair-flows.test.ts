@@ -118,6 +118,16 @@ function limitOf(harness: RepairHarness, userId: string, permission: string): nu
   );
 }
 
+/** As `ModulePort.roomOf` answers this person's page. */
+function roomOf(harness: RepairHarness, userId: string, permission: string, record: string | null) {
+  const { tenantId, storeId, deviceId } = harness;
+  return harness.runtime.commands.roomOf(
+    { tenantId, storeId, deviceId, userId },
+    permission,
+    record,
+  );
+}
+
 type State =
   | 'received'
   | 'in_repair'
@@ -728,7 +738,7 @@ describe('servisan walks', () => {
             .then(
               (page) =>
                 page.rows
-                  .filter((r) => holdsStep(r, (id) => limitOf(harness, userId, id)))
+                  .filter((r) => holdsStep(r, (id, record) => roomOf(harness, userId, id, record)))
                   .map((r) => r.kind),
               () => [],
             );
@@ -1739,6 +1749,7 @@ describe('the one step a servisan’s page leads with', () => {
     held: null,
     counted: 0,
     limitedBy: null,
+    countsInDay: true,
     aiDrafted: false,
     ...more,
   });
@@ -1752,7 +1763,13 @@ describe('the one step a servisan’s page leads with', () => {
     }
     // Beyond a Manajer's limit it is an owner's to answer.
     const beyond = request({ counted: 300_000, limitedBy: 'repair.cancel' });
-    expect(kind([beyond], 'handover', none, () => 100_000)).toBe('action');
+    expect(
+      kind([beyond], 'handover', none, () => ({
+        amount: 100_000,
+        byDay: false,
+        perRecord: 100_000,
+      })),
+    ).toBe('action');
   });
 
   test('a cancel that waits for the phone to come back leads with taking it back', () => {

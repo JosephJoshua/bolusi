@@ -678,6 +678,26 @@ export function createCoreHost(deps: CoreHostDeps) {
   /** Once per run, and not for a block the start already knew: the restart is asked for once. */
   let blockedSeen = false;
 
+  /** How far the person may use what they hold; also what a visit does not offer: approving counts. */
+  function limitsView(userId: string): Pick<SessionView, 'limits' | 'usedToday'> {
+    const evaluator = enrollment?.evaluator;
+    const home = repair?.identity;
+    if (evaluator === undefined || home === undefined) return { limits: {}, usedToday: [] };
+    const at = {
+      userId,
+      tenantId: home.tenantId,
+      storeId: activeVisit()?.store.id ?? home.storeId,
+    };
+    const allowance = (permissionId: string) => evaluator.allowance({ ...at, permissionId });
+    const limits = Object.fromEntries(
+      heldPermissions((permission) => allowance(permission).allowed).map((permission) => {
+        const held = allowance(permission);
+        return [permission, held.allowed ? held.limit : null];
+      }),
+    );
+    return { limits, usedToday: evaluator.usedOn(at, workTime.now()) };
+  }
+
   function sessionView(): SessionView | null {
     if (session === null) return null;
     const snapshot = session.snapshot();
@@ -689,15 +709,10 @@ export function createCoreHost(deps: CoreHostDeps) {
       repairRuntime === null
         ? []
         : heldPermissions((permission) => repairRuntime.hasPermission(permission));
-    const limits =
-      repairRuntime === null
-        ? {}
-        : Object.fromEntries(
-            // Every one held, also one a store visit does not offer: approving still counts it.
-            heldPermissions((permission) => repairRuntime.limitOf(permission) !== 0).map(
-              (permission) => [permission, repairRuntime.limitOf(permission)],
-            ),
-          );
+    const { limits, usedToday } =
+      repairRuntime === null || active === null
+        ? { limits: {}, usedToday: [] }
+        : limitsView(active.userId);
     return {
       active,
       users: snapshot.users,
@@ -730,6 +745,7 @@ export function createCoreHost(deps: CoreHostDeps) {
               repairRuntime.colleagueHasPermission(id, permission),
             ),
       limits,
+      usedToday,
     };
   }
 

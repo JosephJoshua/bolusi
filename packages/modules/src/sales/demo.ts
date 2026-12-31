@@ -1,6 +1,7 @@
 // The sales module in memory, for the preview and the screen harnesses: the business's price
 // categories and item sell prices as a shop might set them. Commands change what the screens read and refuse what the
 // real module refuses for what is recorded (demo-rules.ts).
+import type { RoomOf } from '../approvals/copy.js';
 import { DomainError, FuzzyIndex, NO_SYNONYMS, type SearchDocument } from '@bolusi/core';
 import type { MediaRef } from '@bolusi/schemas';
 
@@ -134,6 +135,7 @@ export interface DemoSalesDeps {
   readonly notify: () => void;
   /** Up to what the acting person may do something; null for no limit, 0 for not at all. */
   readonly limitOf?: ((permission: string) => number | null) | undefined;
+  readonly roomOf?: RoomOf | undefined;
   /** An item as a sale reads it; null for one the store does not have. */
   readonly item?:
     | ((itemId: string) => {
@@ -552,7 +554,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       return clock.now();
     },
     holds: deps.hasPermission,
-    limitOf: deps.limitOf ?? (() => null),
+    roomOf: deps.roomOf ?? (() => null),
     item: (itemId) => (deps.item === undefined ? { archived: false } : deps.item(itemId)),
     priced: (id) => (deps.priced === undefined ? { archived: false } : deps.priced(id)),
     priceCategory: (id) =>
@@ -2188,7 +2190,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         // Only `exchange` says what the goods brought back were worth.
         const swapped = input['swappedFor'] as SaleRow | undefined;
         const rest = swapped === undefined ? 0 : swapped.total - totalOf();
-        judgeSwapRest(book, rest);
+        if (swapped !== undefined) judgeSwapRest(book, swapped.id, rest);
         if (swapped !== undefined && rest > 0) deps.judgeReduction?.({ ...swapped, total: rest });
         sales += 1;
         const soldAt = clock.tick();

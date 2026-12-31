@@ -144,6 +144,8 @@ export function auditFlags(entry: AuditEntry): readonly AuditFlag[] {
 
 /** Fields that hold rupiah, and one that holds seconds. */
 const MONEY_FIELDS = new Set([
+  'perRecord',
+  'perDay',
   'priceDrop',
   'refund',
   'credit',

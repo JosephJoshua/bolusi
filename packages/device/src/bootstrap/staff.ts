@@ -36,8 +36,8 @@ export interface StaffControls {
   readonly onSetActive: (userId: string, active: boolean) => Promise<void>;
   /** The signed-in user may set limited roles' amounts at this store (`auth.limit_manage`). */
   readonly canSetLimits: boolean;
-  /** Sets the amounts named; the others stay as the server has them. */
-  readonly onSetLimits: (roleId: string, limits: Partial<LimitAmounts>) => Promise<void>;
+  /** Sets both amounts of the role at this store. */
+  readonly onSetLimits: (roleId: string, limits: LimitAmounts) => Promise<void>;
   /** The role editor, for the main owner ({@link tenantAdmin}) only. */
   readonly onCreateRole: (
     name: string,

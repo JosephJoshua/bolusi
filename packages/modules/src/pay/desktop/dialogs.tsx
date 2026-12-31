@@ -52,7 +52,6 @@ import { usePayRuntime } from '../runtime.js';
 import {
   adjustCopy,
   holidayName,
-  kasbonLimitText,
   kasbonPlanText,
   salaryChoices,
   monthText,
@@ -177,7 +176,6 @@ export function KasbonDialog({
   const runtime = usePayRuntime();
   const chosen = form.userId === null ? null : runtime.nameOf(form.userId);
   const testId = 'pay.desk.kasbon';
-  const limit = kasbonLimitText(form.limit, form.current, form.amount);
   const tooMuch = cutAboveSalary(form.plan?.installment ?? null, form.salary);
   return (
     <PayDialog
@@ -190,7 +188,7 @@ export function KasbonDialog({
       dirty={form.dirty}
       onClose={onClose}
       submitLabel={
-        form.overLimit
+        form.asks
           ? tpay('pay.kasbon.ask')
           : form.amount === null || form.amount === 0
             ? tpay('pay.kasbon.saveEmpty')
@@ -228,15 +226,11 @@ export function KasbonDialog({
           onChange={form.setDigits}
           testId={`${testId}.amount`}
         />
-        {limit === null ? null : limit.over ? (
-          <div className="mt-1" data-testid={`${testId}.limit`}>
-            <Banner tone="warning" message={limit.text} />
-          </div>
-        ) : (
-          <p className="text-small text-text-muted" data-testid={`${testId}.limit`}>
-            {limit.text}
+        {form.asks ? (
+          <p className="text-small text-text-muted" data-testid={`${testId}.asks`}>
+            {tpay('pay.kasbon.needsOwner')}
           </p>
-        )}
+        ) : null}
       </div>
       <div className="flex flex-col gap-1">
         <AmountField

@@ -54,9 +54,14 @@ export {
   limitOfAllowance,
   NO_LIMIT_AMOUNTS,
   parseLimitAmounts,
+  roomOfAllowance,
+  type AllowanceLimit,
   type LimitAmounts,
+  type LimitedUse,
   type LimitKind,
+  type LimitRoom,
   type PermissionAllowance,
+  type RecordUse,
 } from './limits.js';
 
 export { PermissionEvaluator, type PermissionEvaluatorStats } from './memo.js';

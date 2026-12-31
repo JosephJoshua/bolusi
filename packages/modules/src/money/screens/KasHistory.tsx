@@ -79,7 +79,7 @@ import { useMoneyCategories } from '../category-settings.js';
 import type { MoneyEntryRow } from '../queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
 import { useOnVoidDecided, useVoidRequests } from '../void-ask.js';
-import { approvalByLine } from '../../approvals/copy.js';
+import { approvalByLine, limitLine } from '../../approvals/copy.js';
 import { ta } from '../../approvals/i18n.js';
 import { ReceiptThumb } from './KasSteps.js';
 import { paperDate } from '../../screen-kit/paper-dates.js';
@@ -605,7 +605,7 @@ function CancelFields({
       <Text style={styles.body}>{explain}</Text>
       {ask.limit === null ? null : (
         <Text style={styles.muted} testID={`${testID}.limit`}>
-          {tm('money.void.limit', { amount: formatMoney(ask.limit) })}
+          {limitLine(ask.limit, (amount) => tm('money.void.limit', { amount }))}
         </Text>
       )}
       {ask.withEarlier === null ? null : (

@@ -6,6 +6,7 @@ export * from './locale.js';
 export * from './envelope.js';
 export * from './bookkeeping.js';
 export * from './rejection-codes.js';
+export * from './limit-uses.js';
 export * from './paid-elsewhere.js';
 export * from './sync.js';
 export * from './errors.js';

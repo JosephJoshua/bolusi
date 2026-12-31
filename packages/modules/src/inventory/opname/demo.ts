@@ -61,8 +61,6 @@ interface DemoOpname {
 
 export interface DemoOpnamesOptions {
   readonly now: number;
-  /** Up to what the acting person may; null for no limit, 0 for not at all. */
-  readonly limitOf: (permission: string) => number | null;
   readonly category: (
     categoryId: string | null,
   ) => { readonly name: string; readonly service: boolean } | null;
@@ -498,19 +496,8 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       if (awaitedRecounts(opname.recounts, opname.counts, movesOf(opname.counts)).size > 0) {
         throw INVENTORY_REFUSALS.refuse('recountPending');
       }
-      const limit = options.limitOf(P.approve);
-      if (limit !== null && opname.counts.some((count) => count.userId === who.userId)) {
-        throw INVENTORY_REFUSALS.refuse('countedInOpname');
-      }
       const missingAsZero = input['missingAsZero'] === true;
       const adjustments = plan(opname, missingAsZero);
-      const averages = new Map(adjustments.map(({ itemId }) => [itemId, average(itemId)]));
-      if (
-        limit !== null &&
-        (unpricedLoss(adjustments, averages) || lossValue(adjustments, averages) > limit)
-      ) {
-        throw INVENTORY_REFUSALS.refuse('overStockLossLimit', { code: 'PERMISSION_DENIED' });
-      }
       adjust(opname, adjustments);
       close(opname, 'approved', who, noteOf(input));
       opname.head = { ...opname.head, missingAsZero, adjusted: adjustments.length };

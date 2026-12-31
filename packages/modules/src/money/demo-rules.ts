@@ -4,6 +4,7 @@
  * function is that function here too. `test/demo-money-twin.test.ts` does the same steps in the
  * made-up store and in the real module and fails where one refuses and the other does not.
  */
+import type { RoomOf } from '../approvals/copy.js';
 import { DomainError, type RuleRefusal } from '@bolusi/core';
 
 import { storeDayBounds, storeDayOf, type MediaRef } from '@bolusi/schemas';
@@ -84,6 +85,7 @@ export interface DemoBook {
   /** Whether the acting person uses this drawer (rules.ts `drawerOpenTo`). */
   readonly uses: (drawer: DrawerRow) => boolean;
   readonly limitOf: (permission: string) => number | null;
+  readonly roomOf: RoomOf;
   readonly entries: readonly DemoEntry[];
   readonly books: readonly BookEntryRow[];
   readonly accounts: readonly PaymentAccountRow[];
@@ -628,9 +630,14 @@ export function demoTakenOffByVoids(
   );
 }
 
-function requireWithinLimit(book: DemoBook, permission: string, amount: number): void {
-  const limit = book.limitOf(permission);
-  if (limit !== null && amount > limit) {
+function requireWithinLimit(
+  book: DemoBook,
+  permission: string,
+  record: string | null,
+  amount: number,
+): void {
+  const room = book.roomOf(permission, record);
+  if (room !== null && amount > room.amount) {
     throw MONEY_REFUSALS.refuse('overLimit', { code: 'PERMISSION_DENIED' });
   }
 }
@@ -656,6 +663,7 @@ export function judgePaymentFix(
   requireWithinLimit(
     book,
     MONEY_PERMISSION.voidPayment,
+    documentId,
     demoTakenOffByVoids(book, documentId, fix),
   );
 }
@@ -665,7 +673,12 @@ function voidEntry(book: DemoBook, input: Input, kind: string, missing: Refusal)
   if (entry === undefined) throw refuse(missing);
   requireVoidable(book, entry);
   if (kind === 'payment_received') {
-    requireWithinLimit(book, MONEY_PERMISSION.voidPayment, demoVoidCounted(book, entry));
+    requireWithinLimit(
+      book,
+      MONEY_PERMISSION.voidPayment,
+      entry.documentId,
+      demoVoidCounted(book, entry),
+    );
   }
 }
 
@@ -698,6 +711,7 @@ export function judgeReduction(
   requireWithinLimit(
     book,
     MONEY_PERMISSION.refund,
+    document.id,
     demoTakenOff(book, document, { reduced: amount }),
   );
 }
@@ -754,6 +768,7 @@ function refundMoney(book: DemoBook, input: Input): void {
   requireWithinLimit(
     book,
     MONEY_PERMISSION.refund,
+    document.id,
     demoTakenOff(book, document, {
       reduced: Math.max(0, amount - credit),
       refund: { account, amount },

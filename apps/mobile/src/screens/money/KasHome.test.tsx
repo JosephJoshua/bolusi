@@ -855,7 +855,7 @@ describe('money back and lowered bills', () => {
 
   // Android QA (#90): a manager over their limit only learned it when the save was refused.
   test('a manager sees their limit, and asks an owner to take more off a bill', async () => {
-    h = await openRepairScreenHarness(5413);
+    h = await openRepairScreenHarness(5413, undefined, { managerLimits: { perRecord: 30_000 } });
     const ticketId = await handedOver(h, []);
     const screen = await mount(h, h.managerId);
     await press(screen, `money.kas.owed.${ticketId}`);
@@ -1043,7 +1043,7 @@ describe('Riwayat', () => {
   }
 
   test('a manager beyond their cancel limit asks an owner, whose yes cancels the payment', async () => {
-    h = await openRepairScreenHarness(5415);
+    h = await openRepairScreenHarness(5415, undefined, { managerLimits: { perRecord: 30_000 } });
     const entryId = await paid(h);
     const screen = await mount(h, h.managerId);
     await press(screen, 'money.kas.history');
@@ -1073,7 +1073,7 @@ describe('Riwayat', () => {
   });
 
   test('a manager’s limit counts what was already taken off the servisan, and says so', async () => {
-    h = await openRepairScreenHarness(5416);
+    h = await openRepairScreenHarness(5416, undefined, { managerLimits: { perRecord: 30_000 } });
     const entryId = await paid(h);
     const ticket = await h.db
       .selectFrom('moneyEntries')

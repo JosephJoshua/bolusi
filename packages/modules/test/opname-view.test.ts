@@ -278,25 +278,12 @@ describe('an opname waiting on its approver', () => {
   const opname = {
     stage: 'submitted' as const,
     recountCount: 0,
-    counters: [{ userId: 'u-counter', name: 'Maria' }],
   };
-  const owner = { userId: 'u-owner', limit: null };
-  const manager = { userId: 'u-manager', limit: 500_000 };
 
   test('waits once its counting ended and nothing waits for a recount', () => {
-    expect(waitsOnApprover(opname, owner, 900_000)).toBe(true);
-    expect(waitsOnApprover({ ...opname, stage: 'counting' }, owner, 0)).toBe(false);
-    expect(waitsOnApprover({ ...opname, recountCount: 1 }, owner, 0)).toBe(false);
-    expect(waitsOnApprover({ ...opname, stage: 'approved' }, owner, 0)).toBe(false);
-  });
-
-  test('a Manajer is told only within their limit and never about an opname they counted in', () => {
-    expect(waitsOnApprover(opname, manager, 500_000)).toBe(true);
-    expect(waitsOnApprover(opname, manager, 500_001)).toBe(false);
-    // A loss they cannot read is theirs to try; the rules judge it.
-    expect(waitsOnApprover(opname, manager, null)).toBe(true);
-    expect(waitsOnApprover(opname, { ...manager, userId: 'u-counter' }, 0)).toBe(false);
-    // An owner approves even an opname they counted in.
-    expect(waitsOnApprover(opname, { ...owner, userId: 'u-counter' }, 0)).toBe(true);
+    expect(waitsOnApprover(opname)).toBe(true);
+    expect(waitsOnApprover({ ...opname, stage: 'counting' })).toBe(false);
+    expect(waitsOnApprover({ ...opname, recountCount: 1 })).toBe(false);
+    expect(waitsOnApprover({ ...opname, stage: 'approved' })).toBe(false);
   });
 });

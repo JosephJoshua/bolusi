@@ -337,19 +337,18 @@ stateDiagram-v2
   submitted --> counting: recount asked (anyone may make it; Periksa says when it is who counted first)
   counting --> rejected: Batalkan opname
   submitted --> rejected
-  submitted --> approved: approved within stock loss limit, not by a counter (owners excepted)
+  submitted --> approved: approved by an owner
 ```
 
 A count made offline before submit still lands while `submitted`. The loss is
-valued at average cost; a store device without costs saves a Manajer's approval
-and the server judges the limit (a refusal shows under sync problems). Approval posts
+valued at average cost. Approval posts
 one `stock_adjusted` per changed part; an approved opname missing some shows as
 "belum diterapkan" in Perlu dicek.
 
 ## Money
 
 Entries are facts; corrections are new entries. A payment is `live` → `voided`
-(owner or Manajer within the refund limit, drawer user), and a non-cash one is
+(owner or Manajer within their limit, drawer user), and a non-cash one is
 ticked `matched` or `missing` in Cocokkan mutasi (re-tickable). A card machine's
 settlement (`card_settled`) books nothing: it is `live`, correctable only by who
 recorded it, until ticked the same way, for every card payment between it and the

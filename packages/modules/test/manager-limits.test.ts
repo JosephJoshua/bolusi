@@ -1,9 +1,20 @@
-// A manager's limits through the real runtime (product-scope.md, "Managers, limits, approvals and
-// roles"): the owners' money decisions, each as far as the store's limit for the role goes, per
+// A manager's limits through the real runtime (product-scope.md, "Fewer approvals and
+// limits"): the owners' money decisions, each as far as the store's limit for the role goes, per
 // servisan. Every refusal has its control: the same step within the limit, or by an owner.
+import { randomBytes } from 'node:crypto';
+
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { DomainError, refusalKeyOf } from '@bolusi/core';
+import {
+  createUuidV7Generator,
+  DomainError,
+  refusalKeyOf,
+  limitUsesOfOps,
+  markSyncResult,
+  readLimitUses,
+  replaceHeardLimitUses,
+} from '@bolusi/core';
+import { storeDayOf } from '@bolusi/schemas';
 
 import type { DocumentMoney } from '../src/money/queries.js';
 import { withinRefundLimit } from '../src/money/refund.js';
@@ -14,6 +25,9 @@ import {
   openRepairHarness,
   type RepairHarness,
 } from './support/repair-harness.js';
+
+/** What the store set for its Manajer where a test counts money given back. */
+const REFUNDS = { perRecord: 30_000, perDay: 1_000_000 };
 
 let h: RepairHarness | null = null;
 afterEach(async () => {
@@ -31,12 +45,12 @@ async function expectOverLimit(p: Promise<unknown>, module: 'repair' | 'money'):
   expect(refusalKeyOf(err)).toBe(`${module}.refusal.overLimit`);
 }
 
-/** The manager's limit of `kind` as a judging side applies it, noting each amount judged. */
+/** A manager's `limit` per servisan as a judging side applies it, noting each amount judged. */
 const managerLimit =
-  (kind: keyof typeof MANAGER_LIMITS, judged: number[] = []) =>
+  (limit: number, judged: number[] = []) =>
   (_user: string, _permission: string, amount: number) => {
     judged.push(amount);
-    return Promise.resolve(amount <= MANAGER_LIMITS[kind]);
+    return Promise.resolve(amount <= limit);
   };
 
 const discount = (amount: number) => ({
@@ -129,11 +143,11 @@ describe('discounts', () => {
       quoteLines: [{ kind: 'part', description: 'LCD', amount: 650_000 }, discount(amount)],
     });
     await expectOverLimit(
-      h.run('openTicket', intake(h, lines(MANAGER_LIMITS.priceDrop + 1)), h.managerId),
+      h.run('openTicket', intake(h, lines(MANAGER_LIMITS.perRecord + 1)), h.managerId),
       'repair',
     );
-    await h.run('openTicket', intake(h, lines(MANAGER_LIMITS.priceDrop)), h.managerId);
-    await h.run('openTicket', intake(h, lines(MANAGER_LIMITS.priceDrop + 1)), h.storeOwnerId);
+    await h.run('openTicket', intake(h, lines(MANAGER_LIMITS.perRecord)), h.managerId);
+    await h.run('openTicket', intake(h, lines(MANAGER_LIMITS.perRecord + 1)), h.storeOwnerId);
   });
 
   test('the limit is per servisan: discounts already on it count', async () => {
@@ -211,7 +225,10 @@ describe('cancel fees', () => {
     };
     const judged: number[] = [];
     await expectOverLimit(
-      h.checkRule({ ...cancelV1, userId: h.managerId }, managerLimit('priceDrop', judged)),
+      h.checkRule(
+        { ...cancelV1, userId: h.managerId },
+        managerLimit(MANAGER_LIMITS.perRecord, judged),
+      ),
       'repair',
     );
     expect(judged).toEqual([100_000]);
@@ -222,7 +239,7 @@ describe('cancel fees', () => {
 
 describe('Bayar nanti', () => {
   test('a manager lets a phone go for a debt within the limit only', async () => {
-    h = await openRepairHarness(9301);
+    h = await openRepairHarness(9301, undefined, { managerLimits: { perRecord: 100_000 } });
     // The bill is 750.000: paying 650.000 leaves 100.000, the limit; 649.999 leaves one more.
     const ticketId = await repaired(h, {});
     await expectOverLimit(
@@ -237,7 +254,7 @@ describe('Bayar nanti', () => {
 
 describe('refunds and voids', () => {
   test('a void takes the payments voided on the servisan together against the refund limit', async () => {
-    h = await openRepairHarness(9401);
+    h = await openRepairHarness(9401, undefined, { managerLimits: REFUNDS });
     const ticketId = await openTicket(h);
     const document = { kind: 'repair.ticket', id: ticketId, label: 'x' };
     const pay = async (amount: number) =>
@@ -248,7 +265,7 @@ describe('refunds and voids', () => {
           h!.cashierId,
         )) as { entryIds: string[] }
       ).entryIds[0]!;
-    const big = await pay(MANAGER_LIMITS.refund + 1);
+    const big = await pay(REFUNDS.perRecord + 1);
     await expectOverLimit(
       h.money('voidPayment', { entryId: big, reason: 'Salah ketik' }, h.managerId),
       'money',
@@ -272,20 +289,20 @@ describe('refunds and voids', () => {
   });
 
   test('a manager refunds beyond what the customer overpaid only within the limit', async () => {
-    h = await openRepairHarness(9402);
+    h = await openRepairHarness(9402, undefined, { managerLimits: REFUNDS });
     const ticketId = await openTicket(h, { downPayment: 100_000 });
     const document = { kind: 'repair.ticket', id: ticketId, label: 'x' };
     const refund = (amount: number, userId: string) =>
       h!.money('refund', { document, account: 'cash', amount, reason: 'Batal servis' }, userId);
-    await expectOverLimit(refund(MANAGER_LIMITS.refund + 1, h.managerId), 'money');
-    await refund(MANAGER_LIMITS.refund, h.managerId);
+    await expectOverLimit(refund(REFUNDS.perRecord + 1, h.managerId), 'money');
+    await refund(REFUNDS.perRecord, h.managerId);
     // Earlier refunds on the servisan count.
     await expectOverLimit(refund(1, h.managerId), 'money');
     await refund(10_000, h.storeOwnerId);
   });
 
   test('a customer’s Titipan is given back within the limit a day, not once and for all', async () => {
-    h = await openRepairHarness(9405);
+    h = await openRepairHarness(9405, undefined, { managerLimits: REFUNDS });
     const { customerId } = (await h.sales(
       'addSaleCustomer',
       { name: 'Yohanis', phone: '081234567892' },
@@ -299,35 +316,35 @@ describe('refunds and voids', () => {
     );
     const giveBack = (amount: number) =>
       h!.money('refund', { document, account: 'cash', amount, reason: 'Diminta' }, h!.managerId);
-    await giveBack(MANAGER_LIMITS.refund);
+    await giveBack(REFUNDS.perRecord);
     await expectOverLimit(giveBack(1), 'money');
     h.advance(24 * 60 * 60 * 1000);
-    await expectOverLimit(giveBack(MANAGER_LIMITS.refund + 1), 'money');
-    await giveBack(MANAGER_LIMITS.refund);
+    await expectOverLimit(giveBack(REFUNDS.perRecord + 1), 'money');
+    await giveBack(REFUNDS.perRecord);
   });
 
   // What the refund step lets a manager type is what the server lets through (Android QA, #90).
   test('the most a manager is offered to give back is the most the server accepts', async () => {
-    h = await openRepairHarness(9404);
+    h = await openRepairHarness(9404, undefined, { managerLimits: REFUNDS });
     const ticketId = await openTicket(h, { downPayment: 100_000 });
     const document = { kind: 'repair.ticket', id: ticketId, label: 'x' };
     const money = async () =>
       (await h!.moneyQuery('documentMoney', { kind: 'repair.ticket', id: ticketId }, h!.managerId))
         .rows[0] as unknown as DocumentMoney;
-    const most = withinRefundLimit(await money(), 100_000, MANAGER_LIMITS.refund);
-    expect(most).toBe(MANAGER_LIMITS.refund);
+    const most = withinRefundLimit(await money(), 100_000, REFUNDS.perRecord);
+    expect(most).toBe(REFUNDS.perRecord);
     const refund = (amount: number) =>
       h!.money('refund', { document, account: 'cash', amount, reason: 'Batal' }, h!.managerId);
     await expectOverLimit(refund(most + 1), 'money');
     await refund(most - 10_000);
-    const rest = withinRefundLimit(await money(), 100_000 - most + 10_000, MANAGER_LIMITS.refund);
+    const rest = withinRefundLimit(await money(), 100_000 - most + 10_000, REFUNDS.perRecord);
     expect(rest).toBe(10_000);
     await expectOverLimit(refund(rest + 1), 'money');
     await refund(rest);
   });
 
   test('a DP correction counts only what the DP went down by', async () => {
-    h = await openRepairHarness(9403);
+    h = await openRepairHarness(9403, undefined, { managerLimits: REFUNDS });
     const ticketId = await openTicket(h, { downPayment: 100_000 });
     const correct = (amount: number, userId: string) =>
       h!.run('correctDownPayment', { ticketId, amount, reason: 'Salah ketik' }, userId);
@@ -345,13 +362,13 @@ describe('refunds and voids', () => {
   });
 
   test('refunds, voids and charge reductions on one servisan count together', async () => {
-    h = await openRepairHarness(9405);
+    h = await openRepairHarness(9405, undefined, { managerLimits: REFUNDS });
     // Refund, then void: the DP refund fills the limit, so a void on top is refused.
     const first = await openTicket(h, { downPayment: 100_000 });
     const doc1 = { kind: 'repair.ticket', id: first, label: 'x' };
     await h.money(
       'refund',
-      { document: doc1, account: 'cash', amount: MANAGER_LIMITS.refund, reason: 'Batal' },
+      { document: doc1, account: 'cash', amount: REFUNDS.perRecord, reason: 'Batal' },
       h.managerId,
     );
     const later = await payments(h, doc1, [20_000]);
@@ -362,7 +379,7 @@ describe('refunds and voids', () => {
     await h.money('voidPayment', { entryId: later[0]!, reason: 'Dobel' }, h.storeOwnerId);
 
     // Void, then refund, on a paid bill: a void of the whole limit leaves nothing to refund.
-    const second = await paidInFull(h, [750_000 - MANAGER_LIMITS.refund, MANAGER_LIMITS.refund]);
+    const second = await paidInFull(h, [750_000 - REFUNDS.perRecord, REFUNDS.perRecord]);
     const doc2 = { kind: 'repair.ticket', id: second.ticketId, label: 'y' };
     await h.money('voidPayment', { entryId: second.small, reason: 'Salah' }, h.managerId);
     const refund = (amount: number, userId: string) =>
@@ -382,7 +399,7 @@ describe('refunds and voids', () => {
   });
 
   test('a refund beyond an overpayment counts once, as the lower bill; giving back an overpayment never', async () => {
-    h = await openRepairHarness(9406);
+    h = await openRepairHarness(9406, undefined, { managerLimits: REFUNDS });
     const { ticketId } = await paidInFull(h, [750_000]);
     const document = { kind: 'repair.ticket', id: ticketId, label: 'x' };
     const refund = (amount: number, userId: string) =>
@@ -407,7 +424,7 @@ describe('refunds and voids', () => {
     await expectOverLimit(
       h.checkRule(
         { ...last, entityId: '0191e000-0000-7000-8000-00000000f1f1', userId: h.managerId },
-        managerLimit('refund', judged),
+        managerLimit(REFUNDS.perRecord, judged),
       ),
       'money',
     );
@@ -415,7 +432,7 @@ describe('refunds and voids', () => {
   });
 
   test('a DP correction counts only its decrease alongside a refund', async () => {
-    h = await openRepairHarness(9407);
+    h = await openRepairHarness(9407, undefined, { managerLimits: REFUNDS });
     const ticketId = await openTicket(h, { downPayment: 100_000 });
     const document = { kind: 'repair.ticket', id: ticketId, label: 'x' };
     await h.run(
@@ -430,7 +447,7 @@ describe('refunds and voids', () => {
   });
 
   test('an older phone’s DP correction lowers a DP only for an owner', async () => {
-    h = await openRepairHarness(9408);
+    h = await openRepairHarness(9408, undefined, { managerLimits: REFUNDS });
     const ticketId = await openTicket(h);
     // An older phone recorded the DP on the ticket itself (repair.down_payment_received).
     await h.db
@@ -450,15 +467,15 @@ describe('refunds and voids', () => {
     });
     // Nothing counts it with the servisan's other price drops, so even Rp 1 is past any limit.
     await expectOverLimit(
-      h.checkRule(corrected(99_999, h.managerId), managerLimit('priceDrop')),
+      h.checkRule(corrected(99_999, h.managerId), managerLimit(MANAGER_LIMITS.perRecord)),
       'repair',
     );
-    await h.checkRule(corrected(120_000, h.managerId), managerLimit('priceDrop'));
+    await h.checkRule(corrected(120_000, h.managerId), managerLimit(MANAGER_LIMITS.perRecord));
     await h.checkRule(corrected(0, h.storeOwnerId), () => Promise.resolve(true));
   });
 
   test('a payment recorded in place of a DP lowers what its void counts, until the bill', async () => {
-    h = await openRepairHarness(9404);
+    h = await openRepairHarness(9404, undefined, { managerLimits: REFUNDS });
     const ticketId = await repaired(h, { downPayment: 100_000 });
     const other = await openTicket(h, { downPayment: 100_000 });
     await h.run(
@@ -516,7 +533,7 @@ describe('refunds and voids', () => {
   });
 
   test('credit from a payment through one account does not come back free through another', async () => {
-    h = await openRepairHarness(9409);
+    h = await openRepairHarness(9409, undefined, { managerLimits: REFUNDS });
     const { ticketId } = await paidInFull(h, [750_000]);
     const document = { kind: 'repair.ticket', id: ticketId, label: 'x' };
     const qris = `account:${await saveAccount(h, 'qris')}`;
@@ -530,8 +547,8 @@ describe('refunds and voids', () => {
       h!.money('refund', { document, account: 'cash', amount, reason: 'Kembali' }, userId);
     // Only Rp 750.000 came in as cash: the rest of a cash refund counts against the limit.
     await expectOverLimit(refund(5_000_000, h.managerId), 'money');
-    await expectOverLimit(refund(750_000 + MANAGER_LIMITS.refund + 1, h.managerId), 'money');
-    await refund(750_000 + MANAGER_LIMITS.refund, h.managerId);
+    await expectOverLimit(refund(750_000 + REFUNDS.perRecord + 1, h.managerId), 'money');
+    await refund(750_000 + REFUNDS.perRecord, h.managerId);
     // That Rp 30.000 still counts for whatever comes next.
     await expectOverLimit(
       h.money('reduceCharge', { document, amount: 1, reason: 'Diskon' }, h.managerId),
@@ -541,7 +558,7 @@ describe('refunds and voids', () => {
   });
 
   test('a refund through the wrong account and one beyond the credit count together', async () => {
-    h = await openRepairHarness(9410);
+    h = await openRepairHarness(9410, undefined, { managerLimits: REFUNDS });
     const { ticketId } = await paidInFull(h, [750_000]);
     const document = { kind: 'repair.ticket', id: ticketId, label: 'x' };
     const qris = `account:${await saveAccount(h, 'qris')}`;
@@ -567,7 +584,7 @@ describe('refunds and voids', () => {
 
 describe('voids after the bill', () => {
   test('a payment taken again after a void excuses it', async () => {
-    h = await openRepairHarness(9501);
+    h = await openRepairHarness(9501, undefined, { managerLimits: REFUNDS });
     const { ticketId, small } = await paidInFull(h, [700_000, 50_000]);
     const document = { kind: 'repair.ticket', id: ticketId, label: 'x' };
     h.advance(1_000);
@@ -586,7 +603,7 @@ describe('voids after the bill', () => {
   });
 
   test('a payment from before the void does not excuse it', async () => {
-    h = await openRepairHarness(9502);
+    h = await openRepairHarness(9502, undefined, { managerLimits: REFUNDS });
     const { ticketId, small } = await paidInFull(h, [720_000, 30_000]);
     const document = { kind: 'repair.ticket', id: ticketId, label: 'x' };
     h.advance(1_000);
@@ -600,7 +617,7 @@ describe('voids after the bill', () => {
   });
 
   test('a later payment of the debt does not excuse a void', async () => {
-    h = await openRepairHarness(9503);
+    h = await openRepairHarness(9503, undefined, { managerLimits: REFUNDS });
     const ticketId = await repaired(h, {});
     await h.run('returnDevice', unpaid(h, ticketId, 600_000), h.ownerId);
     const document = { kind: 'repair.ticket', id: ticketId, label: 'x' };
@@ -626,3 +643,59 @@ async function saveAccount(harness: RepairHarness, kind: 'qris' | 'transfer'): P
   )) as { accountId: string };
   return accountId;
 }
+
+describe('the day', () => {
+  const newId = createUuidV7Generator({
+    now: () => 1_700_000_000_000,
+    randomBytes: (n) => randomBytes(n),
+  });
+  const LIMITS = { perRecord: 50_000, perDay: 80_000 };
+
+  test('discounts, refunds and Bayar nanti on every servisan come to one amount, until midnight', async () => {
+    h = await openRepairHarness(8291, undefined, { managerLimits: LIMITS });
+    const first = await repaired(h, {});
+    // Rp 10.000 left owing, then Rp 50.000 off another.
+    await h.run('returnDevice', unpaid(h, first, 740_000), h.managerId);
+    const [second, third] = [await openTicket(h), await openTicket(h)];
+    await changePrice(h, second, 50_000, h.managerId);
+    await expectOverLimit(changePrice(h, third, 20_001, h.managerId), 'repair');
+    // More on a servisan counts by what it comes to: the day is full at Rp 80.000.
+    await changePrice(h, third, 15_000, h.managerId);
+    await changePrice(h, third, 5_000, h.managerId);
+    await expectOverLimit(changePrice(h, third, 1, h.managerId), 'repair');
+    // An owner goes on, and what they give is not the Manajer's.
+    await changePrice(h, third, 60_000, h.storeOwnerId);
+    h.advance(24 * 60 * 60 * 1000);
+    await changePrice(h, await openTicket(h), 50_000, h.managerId);
+  });
+
+  test('what another device gave counts once the server says it, and a refused change does not', async () => {
+    h = await openRepairHarness(8292, undefined, { managerLimits: LIMITS });
+    const [one, two] = [await openTicket(h), await openTicket(h)];
+    const elsewhere = {
+      opId: newId(),
+      storeId: h.storeId,
+      userId: h.managerId,
+      day: storeDayOf(h.now()),
+      record: newId(),
+      use: 'refund' as const,
+      amount: 40_000,
+    };
+    expect(await replaceHeardLimitUses(h.db, [elsewhere], h.now())).toBe(true);
+    await expectOverLimit(changePrice(h, one, 40_001, h.managerId), 'repair');
+    await changePrice(h, one, 40_000, h.managerId);
+    await expectOverLimit(changePrice(h, two, 1, h.managerId), 'repair');
+    // The server refuses the discount: it never happened, so its amount is free again.
+    const refused = (await h.ownOps()).at(-1)!;
+    await markSyncResult(h.db as never, {
+      id: refused.id,
+      currentStatus: 'local',
+      event: { kind: 'rejected', rejectionCode: 'RULE_VIOLATED', rejectionReason: 'x' },
+    });
+    await changePrice(h, two, 40_000, h.managerId);
+    // Days later the refused one goes; the one still to be sent stays until the server names it.
+    await replaceHeardLimitUses(h.db, [], h.now() + 3 * 24 * 60 * 60 * 1000);
+    expect((await readLimitUses(h.db)).map((one) => one.record)).toEqual([two]);
+    expect(await limitUsesOfOps(h.db, [refused.id])).toEqual([]);
+  });
+});

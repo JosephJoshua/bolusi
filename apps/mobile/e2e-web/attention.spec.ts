@@ -536,9 +536,7 @@ test('an owner sees a month of pay that paid more commission than was owed', asy
   await shoot(page, 'phone-commission-overpaid-open');
 });
 
-test('an owner sees pay and kasbon recorded offline over what another device changed', async ({
-  page,
-}) => {
+test('an owner sees pay recorded offline over what another device changed', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
   await readKind(page, 'payOffline', 'Gaji dan kasbon perlu dicek');
@@ -546,10 +544,6 @@ test('an owner sees pay and kasbon recorded offline over what another device cha
   const pay = page.getByTestId('attention.payOffline.po-1');
   await expect(pay).toContainText('dibayar Rp\u00a02.000.000');
   await expect(pay).toContainText('Lebih\u00a0Rp\u00a0200.000');
-  // Yohan's kasbon went past the limit with one given on another phone.
-  const kasbon = page.getByTestId('attention.payOffline.kb-2');
-  await expect(kasbon).toContainText('melebihi batas Manajer');
-  await kasbon.scrollIntoViewIfNeeded();
   await shoot(page, 'phone-pay-offline');
   await pay.click();
   await sheetUp(page, 'attention.payOfflines.open');
@@ -675,6 +669,29 @@ test('an owner sees a penawaran two devices sold offline, and marks it checked',
   await sheetUp(page, 'attention.quoteSoldTwices.open');
   await page.getByTestId('attention.quoteSoldTwices.check').click();
   await expect(page.getByTestId('attention.quoteSoldTwices')).toHaveCount(0);
+});
+
+test('an owner sees who passed their limit for the day while offline, and opens the servisan', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  await readKind(page, 'dayLimit', 'Melebihi batas sehari');
+  const row = page.getByTestId('attention.dayLimit.t-3');
+  await expect(row).toContainText('Maria Kogoya');
+  await expect(row).toContainText('Rp\u00a045.000');
+  await shoot(page, 'phone-day-limit');
+  await row.click();
+  await sheetUp(page, 'attention.dayLimits.open');
+  await shoot(page, 'phone-day-limit-open');
+  await page.getByTestId('attention.dayLimits.open.openTicket').click();
+  await expect(page.getByTestId('repair.ticket.status')).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await readKind(page, 'dayLimit', 'Melebihi batas sehari');
+  await row.click();
+  await sheetUp(page, 'attention.dayLimits.open');
+  await page.getByTestId('attention.dayLimits.check').click();
+  await expect(page.getByTestId('attention.dayLimits')).toHaveCount(0);
 });
 
 test('an owner sees a servisan two devices changed at once, and opens it', async ({ page }) => {

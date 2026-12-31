@@ -870,11 +870,8 @@ test('moving a store owner to another store takes their owner powers at the old 
     body: JSON.stringify({
       storeId: s.storeA,
       roleId: await roleIdOf(h, s.tenantId, 'manager'),
-      priceDrop: 9_000_000,
-      refund: 9_000_000,
-      credit: 9_000_000,
-      stockLoss: 9_000_000,
-      advance: 9_000_000,
+      perRecord: 9_000_000,
+      perDay: 9_000_000,
     }),
   });
   expect(limits.status).toBe(403);

@@ -1,6 +1,6 @@
 // What the window and the offline core say to each other: the state the core pushes, and the
 // event names. Types only, so both sides share them without either bundling the other.
-import type { ActiveSession, PinAttemptRow } from '@bolusi/core';
+import type { ActiveSession, AllowanceLimit, PinAttemptRow, RecordUse } from '@bolusi/core';
 import type { DeviceInfo } from '@bolusi/device/models/settings/model';
 import type { AskStep } from '@bolusi/schemas';
 import type { SwitcherUser } from '@bolusi/device/models/switcher/model';
@@ -67,10 +67,12 @@ export interface SessionView {
   /** The same for each colleague, for pickers. */
   readonly colleaguePermissions: Readonly<Record<string, readonly string[]>>;
   /**
-   * How far the person may use each permission they hold (`ModulePort.limitOf`), one a store visit
-   * does not offer too: an approval there counts against it. Left out, they do not hold it.
+   * How far the person may use each permission they hold (null: no limit), one a store visit does
+   * not offer too: an approval there counts against it. Left out, they do not hold it.
    */
-  readonly limits: Readonly<Record<string, number | null>>;
+  readonly limits: Readonly<Record<string, AllowanceLimit | null>>;
+  /** What they already used of a daily limit today, for `ModulePort.roomOf`. */
+  readonly usedToday: readonly RecordUse[];
 }
 
 export interface CoreState {

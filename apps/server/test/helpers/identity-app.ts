@@ -281,20 +281,21 @@ export async function setRefundLimit(
   at: { tenantId: string; storeId: string; roleKey: string; by: string },
   amount: number,
 ): Promise<void> {
-  const row = {
+  const roleId = await roleIdOf(h, at.tenantId, at.roleKey);
+  const rows = ['perRecord', 'perDay'].map((kind) => ({
     tenantId: at.tenantId,
-    roleId: await roleIdOf(h, at.tenantId, at.roleKey),
+    roleId,
     storeId: at.storeId,
-    kind: 'refund',
+    kind,
     amount: BigInt(amount),
     updatedBy: at.by,
     updatedAt: 1n,
-  };
+  }));
   await h.idb.db
     .insertInto('roleLimits')
-    .values(row)
+    .values(rows)
     .onConflict((oc) =>
-      oc.columns(['roleId', 'storeId', 'kind']).doUpdateSet({ amount: row.amount }),
+      oc.columns(['roleId', 'storeId', 'kind']).doUpdateSet({ amount: BigInt(amount) }),
     )
     .execute();
 }

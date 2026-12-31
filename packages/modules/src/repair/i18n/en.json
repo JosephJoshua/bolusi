@@ -1673,6 +1673,14 @@
       "settled": "One of its sales is already cancelled.",
       "sale": "Sale {number}"
     },
+    "dayLimit": {
+      "title": "Over the day’s limit",
+      "note": "The day’s total on all devices is over the limit.",
+      "day": "Date",
+      "priceDrop": "Price reduction",
+      "refund": "Refund",
+      "credit": "Pay later"
+    },
     "countRedone": {
       "title": "Cash difference shrank unsettled",
       "note": "The count before it was off and not settled. Check the drawer."
@@ -1807,7 +1815,6 @@
       "salaryChanged": "The salary had changed to {set}. Cancel it in Pay, then pay again.",
       "bpjsChanged": "The BPJS settings had changed. Check what was held back in Pay.",
       "taxChanged": "The PPh 21 settings had changed. Check what was held back in Pay.",
-      "overLimit": "Kasbon now {amount}, above the Manajer limit. Check it in Pay.",
       "left": "They no longer worked at this store when this record came in. Check it in Pay.",
       "bonus": "Bonus",
       "thr": "THR",
@@ -3139,7 +3146,7 @@
       "able": "You can set limits now.",
       "open": "Press Limits.",
       "role": "Choose Manager.",
-      "amount": "Change the discount limit: Rp 100.000",
+      "amount": "Change the limit per repair: Rp 100.000",
       "save": "Press Save.",
       "resultWho": "Manager",
       "resultWhat": "Discounts up to Rp 100.000",

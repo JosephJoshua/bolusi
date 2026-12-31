@@ -90,7 +90,7 @@ describe('a push signed at a retired schemaVersion', () => {
       roleName: 'manager',
       permissionIds: ['repair.cancel'],
     });
-    // A limited role with no priceDrop row: its limit at this store is Rp 0.
+    // A limited role with no amounts set: its limit at this store is Rp 0.
     await db.updateTable('roles').set({ limited: true }).where('id', '=', roleId).execute();
     await db
       .insertInto('repairStoreCancelFees')

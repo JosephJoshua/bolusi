@@ -8,6 +8,17 @@
  * Photos resolve to a labelled grey placeholder image, never anything that looks like a real photo.
  */
 import {
+  DAY_LIMIT_PASSED,
+  limitOfAllowance,
+  NO_LIMIT_AMOUNTS,
+  roomOfAllowance,
+  type LimitAmounts,
+  type LimitRoom,
+  type PermissionAllowance,
+  type PermissionDeclaration,
+  type RecordUse,
+} from '@bolusi/core';
+import {
   DEMO_LOST_SETTLEMENT_ID,
   DEMO_OTHER_STORES,
   DEMO_STORE_ID,
@@ -165,14 +176,12 @@ import {
   PAY_APPROVAL_KIND,
   PAY_ATTENDANCE_ENTITY,
   PAY_CONFLICT_KEY,
-  PAY_ADVANCE_ENTITY,
   PAY_PAYOUT_ENTITY,
   PAY_PERMISSION,
   PAY_REPAYMENT_ENTITY,
 } from '../pay/constants.js';
 import {
   DEMO_FAR_CLOCK_ID,
-  DEMO_OFFLINE_ADVANCE_ID,
   DEMO_OFFLINE_PAYOUT_ID,
   DEMO_OVERPAID_PAYOUT_ID,
   DEMO_OVERPAID_REPAYMENT_ID,
@@ -345,18 +354,8 @@ export const DEMO_REPAIR_ROLES = {
     userId: 'u-maria',
     name: 'Maria Kogoya',
     permissions: presetPermissions('manager'),
-    /** Per servisan (kasbon: per kasbon), as the store owner set them in "Batas wewenang". */
-    limits: {
-      [P.discount]: 50_000,
-      [SALES_PERMISSION.discount]: 50_000,
-      [P.cancel]: 50_000,
-      [P.correctDownPayment]: 50_000,
-      [M.refund]: 30_000,
-      [M.voidPayment]: 30_000,
-      [M.extendCredit]: 100_000,
-      [INVENTORY_PERMISSION.approveOpname]: 200_000,
-      [PAY_PERMISSION.advances]: 1_000_000,
-    },
+    /** As the store owner set them in "Batas wewenang". */
+    limits: { perRecord: 50_000, perDay: 200_000 },
   },
   /** The business's accountant: Laporan's bookkeeping, and nothing else of the store. */
   accountant: {
@@ -494,14 +493,32 @@ interface DemoPerson {
   readonly userId: string;
   readonly name: string;
   readonly permissions: readonly string[];
-  readonly limits?: Readonly<Record<string, number>>;
+  /** Set for a limited role, with what already counts against today. */
+  readonly limits?: (LimitAmounts & { readonly usedToday?: readonly RecordUse[] }) | undefined;
 }
 
-/** `ModulePort.limitOf` for a demo actor: their limit when they have one, else none if held. */
-function demoLimitOf(actor: DemoPerson, id: string): number | null {
-  if (!actor.permissions.includes(id)) return 0;
-  return actor.limits?.[id] ?? null;
+/** What each limited permission is used for, as the modules declare it. */
+const LIMITED_USES = new Map(
+  [repairModule, inventoryModule, purchasingModule, payModule, salesModule, moneyModule]
+    .flatMap((module) => Object.entries<PermissionDeclaration>(module.permissions))
+    .flatMap(([id, { limit }]) => (limit === undefined ? [] : [[id, limit] as const])),
+);
+
+function demoAllowance({ permissions, limits }: DemoPerson, id: string): PermissionAllowance {
+  if (!permissions.includes(id)) return { allowed: false };
+  const use = LIMITED_USES.get(id);
+  if (limits === undefined || use === undefined) return { allowed: true, limit: null };
+  const { perRecord, perDay } = use === 'ownersOnly' ? NO_LIMIT_AMOUNTS : limits;
+  return { allowed: true, limit: { perRecord, perDay, use } };
 }
+
+/** `ModulePort.limitOf` for a demo actor. */
+const demoLimitOf = (actor: DemoPerson, id: string): number | null =>
+  limitOfAllowance(demoAllowance(actor, id));
+
+/** `ModulePort.roomOf` for a demo actor. */
+const demoRoomOf = (actor: DemoPerson, id: string, record: string | null): LimitRoom | null =>
+  roomOfAllowance(demoAllowance(actor, id), actor.limits?.usedToday ?? [], record);
 
 const DEMO_TENANT_ID = '01920000-0000-7000-8000-0000000000de';
 
@@ -804,6 +821,8 @@ function demoRepairTypes(
 }
 
 /** The demo's flagged servisan changes, by the history entry the server flagged (Perlu dicek). */
+/** The Manajer's price reduction past their day's limit. */
+const DEMO_DAY_LIMIT_OP = 'op-t-3-day-limit';
 export const DEMO_FINISHED_UNTYPED_EVENT = 'ev-t-9-done';
 export const DEMO_ACCESSORY_REMOVED_EVENT = 'ev-t-2-corrected';
 export const DEMO_CANCEL_FEE_LOW_EVENT = 'ev-t-6-cancelled';
@@ -2114,7 +2133,7 @@ export function demoRepairRuntime(
     return {
       userId: actor.userId,
       holds: (id) => held.has(id),
-      limitOf: (id) => demoLimitOf(actor, id),
+      roomOf: (id, record) => demoRoomOf(actor, id, record),
     };
   };
   const claimed = (ticketId: string): boolean =>
@@ -2425,6 +2444,27 @@ export function demoRepairRuntime(
       const note = joinNotes(notedOn.map((id) => customerNotes.get(id) ?? null));
       return page([{ customerId, note, notedOn }]);
     },
+    peopleNames: (input) =>
+      page(
+        (input['userIds'] as readonly string[]).flatMap((userId) => {
+          const name = DEMO_NAMES.get(userId);
+          return name === undefined ? [] : [{ userId, name }];
+        }),
+      ),
+    limitUsesOf: (input) =>
+      page(
+        (input['opIds'] as readonly string[]).includes(DEMO_DAY_LIMIT_OP)
+          ? [
+              {
+                opId: DEMO_DAY_LIMIT_OP,
+                record: 't-3',
+                use: 'priceDrop',
+                amount: 45_000,
+                day: storeDayOf(clock.now() - 26 * 60 * 60 * 1000),
+              },
+            ]
+          : [],
+      ),
     getTicket: (input) => {
       const t = withClaims(find(String(input['ticketId'])));
       return page([t.location === 'in_store' ? t : { ...t, devicePasscode: null }]);
@@ -4150,6 +4190,7 @@ export function demoRepairRuntime(
     clock,
     labelPrinter: onSheets ? labelSheets : undefined,
     limitOf: (id) => demoLimitOf(actor, id),
+    roomOf: (id, record) => demoRoomOf(actor, id, record),
     openingSheet: demoOpeningSheet,
     statementFile: () =>
       demoStatement(ledger as unknown as Pick<MoneyPort, 'query'>, ledger.bankLedger, HARNESS_NOW),
@@ -4222,6 +4263,7 @@ export function demoRepairRuntime(
       nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
       holds: (permission) => actor.permissions.includes(permission),
       limitOf: (permission) => demoLimitOf(actor, permission),
+      roomOf: (permission, record) => demoRoomOf(actor, permission, record),
       rolesHeld: () => DEMO_ROLES.filter((row) => row.heldBy === actor.userId).map((row) => row.id),
       priceOf: ({ kind, id }) => {
         const ticket = tickets.find((t) => t.id === id);
@@ -4420,6 +4462,15 @@ export function demoRepairRuntime(
         entityType: SALES_SALE_ENTITY,
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       },
+      // A discount past the Manajer's day, given on a phone without internet.
+      {
+        entryId: 't-3',
+        opAId: DEMO_DAY_LIMIT_OP,
+        detectedAt: now - 26 * 60 * 60 * 1000,
+        conflictKey: DAY_LIMIT_PASSED,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.manager.userId],
+      },
       // Yesterday's bill of a cancelled servisan, taken while its phone was offline.
       {
         entryId: DEMO_PAID_AFTER_CANCEL_ID,
@@ -4498,13 +4549,6 @@ export function demoRepairRuntime(
         detectedAt: now - 27 * 24 * 60 * 60 * 1000,
         conflictKey: standsKey('salaryAboveTerms'),
         entityType: PAY_PAYOUT_ENTITY,
-        authors: ['u-yosua'],
-      },
-      {
-        entryId: DEMO_OFFLINE_ADVANCE_ID,
-        detectedAt: now - 19 * 24 * 60 * 60 * 1000,
-        conflictKey: standsKey('overLimit'),
-        entityType: PAY_ADVANCE_ENTITY,
         authors: ['u-yosua'],
       },
       // A delivery that brought a part in over its order.
@@ -4618,8 +4662,8 @@ export function demoRepairRuntime(
     nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
     commands: () => asCommands,
     actor: () => {
-      const { holds: can, limitOf } = judged();
-      return { userId: actor.userId, name: actor.name, can, limitOf };
+      const { holds: can, roomOf } = judged();
+      return { userId: actor.userId, name: actor.name, can, roomOf };
     },
     now: clock.now,
     notify,
@@ -4749,7 +4793,7 @@ export function demoRepairRuntime(
     actor: () => ({
       userId: actor.userId,
       permissions: [...permitted],
-      limits: actor.limits ?? {},
+      limits: actor.limits,
     }),
     staff: [...DEMO_NAMES].map(([id, name]) => ({ id, name })),
     // Left last week, this month's pay not handed over yet.
@@ -4798,6 +4842,7 @@ export function demoRepairRuntime(
     },
     hasPermission: (id: string) => permitted.has(id),
     limitOf: (id: string) => demoLimitOf(actor, id),
+    roomOf: (id: string, record: string | null) => demoRoomOf(actor, id, record),
     newId: () => `t-new-${String(counter)}-${String(Math.random()).slice(2, 8)}`,
     colleagueHasPermission: may,
     subscribe: (listener: () => void) => {
@@ -4859,6 +4904,7 @@ export function demoRepairRuntime(
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: may,
       limitOf: (id: string) => demoLimitOf(actor, id),
+      roomOf: (id: string, record: string | null) => demoRoomOf(actor, id, record),
       newId: () => `m-new-${String(Math.random()).slice(2, 10)}`,
       stores: () => Promise.resolve(DEMO_STORES),
       roles: () => Promise.resolve(DEMO_ROLES),
@@ -4897,6 +4943,7 @@ export function demoRepairRuntime(
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
       limitOf: (id: string) => demoLimitOf(actor, id),
+      roomOf: (id: string, record: string | null) => demoRoomOf(actor, id, record),
       newId: () => `a-new-${String(Math.random()).slice(2, 10)}`,
       get userId() {
         return actor.userId;
@@ -4912,6 +4959,7 @@ export function demoRepairRuntime(
         tenantId: DEMO_TENANT_ID,
         hasPermission: (id) => permitted.has(id),
         limitOf: (id) => demoLimitOf(actor, id),
+        roomOf: (id, record) => demoRoomOf(actor, id, record),
         item: inventory.demoItem,
         listed: inventory.demoListed,
         itemDocuments: inventory.demoItemDocuments,
@@ -5049,6 +5097,7 @@ export function demoRepairRuntime(
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
       limitOf: (id: string) => demoLimitOf(actor, id),
+      roomOf: (id: string, record: string | null) => demoRoomOf(actor, id, record),
       newId: () => `s-new-${String(Math.random()).slice(2, 10)}`,
       get userId() {
         return actor.userId;
@@ -5072,6 +5121,7 @@ export function demoRepairRuntime(
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
       limitOf: (id: string) => demoLimitOf(actor, id),
+      roomOf: (id: string, record: string | null) => demoRoomOf(actor, id, record),
       newId: () => `w-new-${String(Math.random()).slice(2, 10)}`,
       subscribe: (listener: () => void) => {
         listeners.add(listener);

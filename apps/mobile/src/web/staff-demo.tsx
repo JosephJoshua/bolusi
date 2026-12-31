@@ -59,7 +59,7 @@ const ROLES: readonly StaffRole[] = [
     custom: false,
     permissionIds: permissionsFor(new Set(PRESET_ROLE_ABILITIES.manager)),
     ownerRole: false,
-    limits: { priceDrop: 50_000, refund: 0, credit: 100_000, stockLoss: 0, advance: 1_000_000 },
+    limits: { perRecord: 50_000, perDay: 200_000 },
   },
   {
     id: 'r-store',
@@ -147,9 +147,7 @@ export function heldWorkStaff(now: number): StaffControls {
 /** An owner's staff controls before a store's first day (`?new=1`): its Manajer still at Rp 0. */
 export function newStoreStaff(now: number): StaffControls {
   const roles = ROLES.map((role) =>
-    role.limits === null
-      ? role
-      : { ...role, limits: { priceDrop: 0, refund: 0, credit: 0, stockLoss: 0, advance: 0 } },
+    role.limits === null ? role : { ...role, limits: { perRecord: 0, perDay: 0 } },
   );
   const staff = heldWorkStaff(now);
   return {
@@ -363,7 +361,7 @@ export function LimitsDemo({
               new Set([...PRESET_ROLE_ABILITIES.cashier, 'repairDiscount']),
             ),
             ownerRole: false,
-            limits: { priceDrop: 25_000, refund: 0, credit: 0, stockLoss: 0, advance: 0 },
+            limits: { perRecord: 25_000, perDay: 100_000 },
           },
         ]
       : ROLES,
@@ -384,9 +382,7 @@ export function LimitsDemo({
         latest.current = {
           ...latest.current,
           roles: latest.current.roles.map((role) =>
-            role.id === roleId && role.limits !== null
-              ? { ...role, limits: { ...role.limits, ...limits } }
-              : role,
+            role.id === roleId && role.limits !== null ? { ...role, limits } : role,
           ),
         };
       }}
@@ -418,7 +414,7 @@ export function RolesDemo({
           new Set([...PRESET_ROLE_ABILITIES.cashier, 'repairDiscount']),
         ),
         ownerRole: false,
-        limits: { priceDrop: 0, refund: 0, credit: 0, stockLoss: 0, advance: 0 },
+        limits: { perRecord: 0, perDay: 0 },
       },
       ...ROLES.slice(3),
     ],
@@ -463,9 +459,7 @@ export function RolesDemo({
                   ...(change.limited === undefined
                     ? {}
                     : {
-                        limits: change.limited
-                          ? { priceDrop: 0, refund: 0, credit: 0, stockLoss: 0, advance: 0 }
-                          : null,
+                        limits: change.limited ? { perRecord: 0, perDay: 0 } : null,
                       }),
                 },
           ),

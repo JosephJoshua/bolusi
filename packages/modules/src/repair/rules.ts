@@ -643,7 +643,7 @@ async function discountsStanding(db: Db, op: TicketRef, exceptLineId?: string) {
 
 /**
  * A limited role (a manager) uses an owner's decision only as far as its store's limit goes
- * (core authz/limits.ts); owners have no limit. The author holds `permissionId` already: the op
+ * (core authz/limits.ts), on this servisan and in the day; owners have no limit. The author holds `permissionId` already: the op
  * type's permission, or a check just made.
  */
 async function requireWithinLimit(
@@ -651,8 +651,9 @@ async function requireWithinLimit(
   ctx: Pick<Parameters<Rule>[1], 'withinLimit'>,
   permissionId: string,
   amount: number,
+  record: string | null = op.entityId,
 ): Promise<void> {
-  if (await ctx.withinLimit(op.userId, permissionId, amount)) return;
+  if (await ctx.withinLimit(op.userId, permissionId, amount, { record })) return;
   throw refuse('overLimit', {
     code: 'PERMISSION_DENIED',
     details: { permissionId, issue: `above the limit for ${amount}` },
@@ -3045,7 +3046,7 @@ export const ticketReopenedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
   requireStep(ticket, 'reopenCancelled', ticket, op.type);
   requireSignedAfterCancel(ticket, op);
-  await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, OWNERS_ONLY);
+  await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, OWNERS_ONLY, null);
   const charged = await documentTotal(
     ctx.db as unknown as Kysely<never>,
     storeOf(op),
@@ -3115,8 +3116,9 @@ export const handoverReversedRule: Rule = async (op, ctx) => {
   const at = Math.max(op.timestamp, ctx.receivedAt ?? op.timestamp);
   requireStep(ticket, 'undoHandover', { ...ticket, at, claimed: await hasClaim(db, op) }, op.type);
   // Like a cancel, a limited role (a Manajer) takes back only a handover of a bill within its
-  // cancel limit: what the customer was charged, less what was taken off it.
-  await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, await ticketBilled(db, op));
+  // limit: what the customer was charged, less what was taken off it. It takes nothing off by
+  // itself, so it counts in no day.
+  await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, await ticketBilled(db, op), null);
 };
 
 /** Whether a warranty claim names this servisan: its pickup is then where that warranty counts from. */

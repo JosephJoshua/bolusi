@@ -490,15 +490,17 @@ describe('owner-only prices and settings', () => {
     const setLimit = (amount: number) =>
       db
         .insertInto('roleLimits')
-        .values({
-          tenantId: world.tenantId,
-          roleId,
-          storeId: world.storeId,
-          kind: 'priceDrop',
-          amount: BigInt(amount),
-          updatedBy: world.userId,
-          updatedAt: 1n,
-        })
+        .values(
+          ['perRecord', 'perDay'].map((kind) => ({
+            tenantId: world.tenantId,
+            roleId,
+            storeId: world.storeId,
+            kind,
+            amount: BigInt(amount),
+            updatedBy: world.userId,
+            updatedAt: 1n,
+          })),
+        )
         .onConflict((oc) =>
           oc.columns(['roleId', 'storeId', 'kind']).doUpdateSet({ amount: BigInt(amount) }),
         )

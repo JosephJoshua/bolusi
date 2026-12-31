@@ -518,6 +518,7 @@ export interface Devices {
   id: string;
   kind: Generated<string>;
   lastHash: string | null;
+  lastPullAt: Int8 | null;
   lastPullCursor: Generated<Int8>;
   lastSeenAt: Int8 | null;
   lastSeq: Generated<Int8>;
@@ -962,6 +963,19 @@ export interface InventoryTransferTracking {
   transferId: string;
   updatedAt: Int8;
   updatedBy: string;
+}
+
+export interface LimitUses {
+  amount: Int8;
+  day: string;
+  deviceId: string;
+  kind: string;
+  opId: string;
+  receivedAt: Int8;
+  recordId: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
 }
 
 export interface LogResends {
@@ -3005,6 +3019,7 @@ export interface DB {
   inventoryTransferSettlementLines: InventoryTransferSettlementLines;
   inventoryTransferSettlements: InventoryTransferSettlements;
   inventoryTransferTracking: InventoryTransferTracking;
+  limitUses: LimitUses;
   logResends: LogResends;
   logRestores: LogRestores;
   media: Media;

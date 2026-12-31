@@ -55,7 +55,7 @@ export function usePaymentCancelAsks(saleId: string): PaymentCancelAsks {
   const rows = read.status === 'ready' ? read.data : [];
   const message = (request: ApprovalRow, method: string): string =>
     tsales(
-      answerableAsk([request], request.kind, money.limitOf) === null
+      answerableAsk([request], request.kind, money.roomOf) === null
         ? 'sales.history.detail.paymentCancelWaiting'
         : 'sales.history.detail.paymentCancelAnswer',
       { method, amount: formatMoney(request.amount) },

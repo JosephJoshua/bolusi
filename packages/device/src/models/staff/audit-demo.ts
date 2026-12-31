@@ -147,7 +147,7 @@ const LINES: readonly Line[] = [
     kind: 'admin',
     subject: 'Manajer',
     changes: [
-      { field: 'priceDrop', of: null, before: 50_000, after: 100_000 },
+      { field: 'perRecord', of: null, before: 50_000, after: 100_000 },
       { field: 'refund', of: null, before: 0, after: 50_000 },
     ],
   },

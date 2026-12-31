@@ -1,9 +1,10 @@
 /**
- * "Batas wewenang": how far a limited role (a manager) may go at this store, per servisan, set by
- * the store owner (product-scope.md, "Managers, limits, approvals and roles"). Shared by the phone
+ * "Batas wewenang": how far a limited role (a manager) may go at this store with discounts,
+ * refunds and unpaid handovers, per servisan and per day, set by the store owner (product-scope.md,
+ * "Fewer approvals and limits"). Shared by the phone
  * and the counter PC; the server checks the same bounds again (`PutRoleLimitsReq`).
  */
-import { amountDigits } from '@bolusi/i18n';
+import { amountDigits, formatMoney, t } from '@bolusi/i18n';
 import {
   LIMIT_KINDS,
   settableLimitRoles,
@@ -19,13 +20,7 @@ import { ROLE_LIMIT_MAX } from '@bolusi/schemas';
 export type LimitsText = Readonly<Record<LimitKind, string>>;
 
 export function limitsText(limits: LimitAmounts): LimitsText {
-  return {
-    priceDrop: String(limits.priceDrop),
-    refund: String(limits.refund),
-    credit: String(limits.credit),
-    stockLoss: String(limits.stockLoss),
-    advance: String(limits.advance),
-  };
+  return { perRecord: String(limits.perRecord), perDay: String(limits.perDay) };
 }
 
 /** Whole rupiah from a field; null when empty or above what the server takes. */
@@ -41,33 +36,30 @@ export function acceptsLimitText(text: string): boolean {
   return amountDigits(text) === '' || parseLimit(text) !== null;
 }
 
-/** The amounts once every field is filled in; null while one is empty. */
-export function parseLimits(text: LimitsText): LimitAmounts | null {
-  const priceDrop = parseLimit(text.priceDrop);
-  const refund = parseLimit(text.refund);
-  const credit = parseLimit(text.credit);
-  const stockLoss = parseLimit(text.stockLoss);
-  const advance = parseLimit(text.advance);
-  if (
-    priceDrop === null ||
-    refund === null ||
-    credit === null ||
-    stockLoss === null ||
-    advance === null
-  )
-    return null;
-  return { priceDrop, refund, credit, stockLoss, advance };
+/** Each field as read: null while it is empty. */
+export type LimitsDraft = Readonly<Record<LimitKind, number | null>>;
+
+export function draftLimits(text: LimitsText): LimitsDraft {
+  return { perRecord: parseLimit(text.perRecord), perDay: parseLimit(text.perDay) };
 }
 
-export function sameLimits(a: LimitAmounts, b: LimitAmounts): boolean {
+/** What a field still lacks: an amount, or a day that covers at least one servisan's. */
+export function limitProblem(kind: LimitKind, { perRecord, perDay }: LimitsDraft): string | null {
+  if ((kind === 'perRecord' ? perRecord : perDay) === null) return t('auth.limits.missing');
+  if (kind === 'perDay' && perRecord !== null && perDay! < perRecord) {
+    return t('auth.limits.dayBelowRecord', { amount: formatMoney(perRecord) });
+  }
+  return null;
+}
+
+/** The amounts to save; null while a field has a problem. */
+export function savableLimits(draft: LimitsDraft): LimitAmounts | null {
+  if (LIMIT_KINDS.some((kind) => limitProblem(kind, draft) !== null)) return null;
+  return { perRecord: draft.perRecord!, perDay: draft.perDay! };
+}
+
+export function sameLimits(a: LimitsDraft, b: LimitsDraft): boolean {
   return LIMIT_KINDS.every((kind) => a[kind] === b[kind]);
-}
-
-/** The amounts that differ from the saved ones: all a save sends. */
-export function changedLimits(limits: LimitAmounts, saved: LimitAmounts): Partial<LimitAmounts> {
-  return Object.fromEntries(
-    LIMIT_KINDS.filter((kind) => limits[kind] !== saved[kind]).map((kind) => [kind, limits[kind]]),
-  );
 }
 
 /** A limited role with its amounts here, as the screens list it. */
@@ -81,28 +73,23 @@ export function limitRoles(directory: StaffDirectory, actor: StaffActor): readon
 }
 
 /**
- * Above this a limit is more than one servisan ever costs, so the field asks to check it: an extra
+ * Above this a limit is more than one servisan ever costs, so its field asks to check it: an extra
  * zero turns Rp 1.000.000 into Rp 10.000.000. A warning only; the owner may mean it.
  */
 export const LIMIT_CHECK_ABOVE = 10_000_000;
 
-/** The field's line under it: what it covers, or a check on an amount that looks like a typo. */
+/** The field's line under it: a check on an amount that looks like a typo; null when there is none. */
 export function limitHintKey(
-  field: (typeof LIMIT_FIELDS)[number],
+  kind: LimitKind,
   amount: number | null,
-): 'auth.limits.checkAmount' | (typeof LIMIT_FIELDS)[number]['hint'] {
-  return amount !== null && amount > LIMIT_CHECK_ABOVE ? 'auth.limits.checkAmount' : field.hint;
+): 'auth.limits.checkAmount' | null {
+  return kind === 'perRecord' && amount !== null && amount > LIMIT_CHECK_ABOVE
+    ? 'auth.limits.checkAmount'
+    : null;
 }
 
-/** Each amount's label and what it covers, in the order the form asks for them. */
+/** Each amount's label, in the order the form asks for them. */
 export const LIMIT_FIELDS = [
-  { kind: 'priceDrop', label: 'auth.limits.priceDrop', hint: 'auth.limits.priceDropHint' },
-  { kind: 'refund', label: 'auth.limits.refund', hint: 'auth.limits.refundHint' },
-  { kind: 'credit', label: 'auth.limits.credit', hint: 'auth.limits.creditHint' },
-  { kind: 'stockLoss', label: 'auth.limits.stockLoss', hint: 'auth.limits.stockLossHint' },
-  { kind: 'advance', label: 'auth.limits.advance', hint: 'auth.limits.advanceHint' },
-] as const satisfies readonly {
-  readonly kind: LimitKind;
-  readonly label: string;
-  readonly hint: string;
-}[];
+  { kind: 'perRecord', label: 'auth.limits.perRecord' },
+  { kind: 'perDay', label: 'auth.limits.perDay' },
+] as const satisfies readonly { readonly kind: LimitKind; readonly label: string }[];

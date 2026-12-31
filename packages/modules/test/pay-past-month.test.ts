@@ -11,7 +11,7 @@ import payEn from '../src/pay/i18n/en.json' with { type: 'json' };
 import payId from '../src/pay/i18n/id.json' with { type: 'json' };
 import type { PayMonthDue } from '../src/pay/payday.js';
 import type { PayPeople, PayStatement } from '../src/pay/queries.js';
-import { commissionBeforeText, kasbonLimitText, monthPayable } from '../src/pay/statement-view.js';
+import { commissionBeforeText, monthPayable } from '../src/pay/statement-view.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -210,14 +210,7 @@ test('commission an earlier pay could not take back says where it comes from', a
   expect(commissionBeforeText(next)).toContain(formatMoney(150_000));
 });
 
-test('the kasbon limit counts what they owe, and a cut of the whole salary is said', () => {
-  expect(kasbonLimitText(null, 0, 100)).toBeNull();
-  expect(kasbonLimitText(1_000_000, 0, 1_200_000)).toMatchObject({ over: true });
-  const both = kasbonLimitText(1_000_000, 700_000, 400_000)!;
-  expect(both.over).toBe(true);
-  expect(both.text).toContain(formatMoney(1_100_000));
-  expect(kasbonLimitText(1_000_000, 700_000, 300_000)).toMatchObject({ over: false });
-
+test('a kasbon cut of the whole salary is said', () => {
   expect(cutAboveSalary(1_000_000, 3_000_000)).toBeNull();
   expect(cutAboveSalary(3_000_000, 3_000_000)).toBe(
     tpay('pay.kasbon.cutAboveSalary', { salary: formatMoney(3_000_000) }),

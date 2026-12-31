@@ -56,6 +56,8 @@ export interface ApprovalRow {
    */
   readonly counted: number;
   readonly limitedBy: string | null;
+  /** Whether it counts in the approver's day too, or only up to their limit per record. */
+  readonly countsInDay: boolean;
   /** Asked from work Tanya AI filled in: what is recorded on it carries the same mark. */
   readonly aiDrafted: boolean;
 }
@@ -183,6 +185,7 @@ async function rowsOf(
       held,
       counted,
       limitedBy: kind === undefined ? null : decisionLimit(kind),
+      countsInDay: kind?.countsInNoDay !== true,
       aiDrafted: drafted.has(row.id),
       subject:
         kind?.subject === undefined || parsed?.success !== true

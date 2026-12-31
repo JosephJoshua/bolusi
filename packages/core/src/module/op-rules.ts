@@ -37,6 +37,22 @@ export interface HoldsPermissionOptions {
   readonly uses?: boolean;
 }
 
+/**
+ * What a limit is asked for: the record it is used on (a servisan, a sale), whose amount then counts
+ * in the author's day; null for a power that takes nothing off by itself, which counts in no day; or
+ * only to know, as `HoldsPermissionOptions.uses`.
+ */
+export type LimitCheck =
+  | {
+      readonly record: string | null;
+      /**
+       * All that was taken off the record, where `amount` leaves out what the author's device had
+       * not heard of: the day counts the whole of it.
+       */
+      readonly takenOff?: number;
+    }
+  | { readonly uses: false };
+
 /** What a rule may consult besides the op itself. */
 export interface OpRuleContext<DB> {
   /** The judging side's projection, inside the transaction that will record the op. */
@@ -89,14 +105,16 @@ export interface OpRuleContext<DB> {
   sha256(data: Uint8Array): Uint8Array;
   /**
    * Whether `userId` holds `permissionId` in the op's store AND may use it for `amount` rupiah:
-   * within the limit their store set for a limited role (authz/limits.ts), or with no limit. The
-   * same directory as `holdsPermission`.
+   * within what their store set for a limited role (authz/limits.ts), for one record and, when it
+   * names the record it is used on, for the store day with all else they used; or with no limit.
+   * `amount` is everything taken off that record so far, this with it. The same directory as
+   * `holdsPermission`.
    */
   withinLimit(
     userId: string,
     permissionId: string,
     amount: number,
-    options?: HoldsPermissionOptions,
+    check: LimitCheck,
   ): Promise<boolean>;
   /**
    * What kind of store `storeId` is, for an op that names another store (a payment to a Gudang):

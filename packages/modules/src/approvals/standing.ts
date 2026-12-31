@@ -1,23 +1,21 @@
 // Which asks a step's screen stands on for one person. One question waits per decision on a record
 // (rules.ts `alreadyAsked`), so an ask someone else sent counts too: while it waits and this person
 // cannot answer it, the step reads as waiting instead of offering an ask that would be refused.
-import { approvalBeyondLimit } from './copy.js';
+import { approvalBeyondLimit, type RoomOf } from './copy.js';
 import type { ApprovalRow } from './queries.js';
 
-type LimitOf = (permissionId: string) => number | null;
-
 /** Someone else's ask, still waiting, that this person may not approve (beyond a Manajer's limit). */
-export function waitsOnOthers(row: ApprovalRow, limitOf: LimitOf): boolean {
+export function waitsOnOthers(row: ApprovalRow, roomOf: RoomOf): boolean {
   return (
     !row.mine &&
     row.status === 'waiting' &&
-    (!row.canDecide || approvalBeyondLimit(row, limitOf) !== null)
+    (!row.canDecide || approvalBeyondLimit(row, roomOf) !== null)
   );
 }
 
 /** An ask still waiting that holds the step for this person: their own, or another's they cannot answer. */
-export function holdsStep(row: ApprovalRow, limitOf: LimitOf): boolean {
-  return (row.mine && row.status === 'waiting') || waitsOnOthers(row, limitOf);
+export function holdsStep(row: ApprovalRow, roomOf: RoomOf): boolean {
+  return (row.mine && row.status === 'waiting') || waitsOnOthers(row, roomOf);
 }
 
 /**
@@ -28,13 +26,13 @@ export function holdsStep(row: ApprovalRow, limitOf: LimitOf): boolean {
 export function standingAsk(
   rows: readonly ApprovalRow[],
   kind: string,
-  limitOf: LimitOf,
+  roomOf: RoomOf,
 ): ApprovalRow | null {
   const ofKind = rows.filter((row) => row.kind === kind);
   const mine = ofKind.filter((row) => row.mine);
   return (
     mine.find((row) => row.status === 'waiting') ??
-    ofKind.find((row) => waitsOnOthers(row, limitOf)) ??
+    ofKind.find((row) => waitsOnOthers(row, roomOf)) ??
     mine[0] ??
     null
   );
@@ -48,7 +46,7 @@ export function standingAsk(
 export function answerableAsk(
   rows: readonly ApprovalRow[],
   kind: string,
-  limitOf: LimitOf,
+  roomOf: RoomOf,
 ): ApprovalRow | null {
   return (
     rows.find(
@@ -57,7 +55,7 @@ export function answerableAsk(
         !row.mine &&
         row.status === 'waiting' &&
         row.canDecide &&
-        approvalBeyondLimit(row, limitOf) === null,
+        approvalBeyondLimit(row, roomOf) === null,
     ) ?? null
   );
 }

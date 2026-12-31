@@ -153,6 +153,8 @@ export interface ApprovalKind<Input = never> {
    * on the approval itself, so it is refused together with a decision over the approver's limit.
    */
   readonly counted?: (db: Kysely<never>, scope: ApprovalScope, input: Input) => Promise<number>;
+  /** The decision takes nothing off by itself (a handover taken back), so it counts in no day. */
+  readonly countsInNoDay?: true;
   /**
    * The permission whose limit the decision's own rules hold the approver to, when not
    * `permission` (a down payment fix voids payments, so the refund limit counts it).

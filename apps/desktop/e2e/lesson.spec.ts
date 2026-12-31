@@ -520,8 +520,8 @@ const LESSONS: readonly {
       ['Tekan Karyawan.', 'nav.team'],
       ['Tekan Batas wewenang.', 'desktop.settings.nav.limits'],
       [
-        'Ganti batas diskon: Rp\u00a0100.000',
-        'desktop.settings.limits.manager.priceDrop',
+        'Ganti batas per servisan: Rp\u00a0100.000',
+        'desktop.settings.limits.manager.perRecord',
         '100000',
       ],
       ['Tekan Simpan.', 'desktop.settings.limits.save'],

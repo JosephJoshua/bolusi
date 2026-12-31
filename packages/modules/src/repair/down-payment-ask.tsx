@@ -3,6 +3,7 @@
 // What a fix counts against the limit is what its voids take off, which the approvals module reads
 // the same way the rules will (repair approval-kinds.ts), so the step asks exactly when it would
 // be refused.
+import type { LimitRoom } from '@bolusi/core';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import type { CorrectDownPaymentInput } from './commands.js';
 import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION } from './constants.js';
@@ -14,7 +15,7 @@ export interface DownPaymentAsk {
   readonly asking: boolean;
   readonly because: RepairKey;
   /** How much this person may take off a servisan's money, null when not limited. */
-  readonly limit: number | null;
+  readonly limit: LimitRoom | null;
   /**
    * What the fix counts against that limit when earlier DP fixes on the servisan count with it
    * (the limit is per servisan, like a discount's), else null: shown so the sum is not a surprise.
@@ -33,7 +34,9 @@ export function useDownPaymentAsk(
 ): DownPaymentAsk {
   const runtime = useRepairRuntime();
   const holds = runtime.hasPermission(REPAIR_PERMISSION.correctDownPayment);
-  const limit = holds ? runtime.limitOf(MONEY_PERMISSION.voidPayment) : null;
+  const limit = holds
+    ? runtime.roomOf(MONEY_PERMISSION.voidPayment, input?.ticketId ?? null)
+    : null;
   // The query reads a whole fix; a stand-in reason makes the half-typed one parse.
   const asked = holds && limit !== null && input !== null ? { ...input, reason: '-' } : null;
   const takenOff = useRepairQuery(
@@ -50,7 +53,7 @@ export function useDownPaymentAsk(
   );
   const counted = takenOff.status === 'ready' ? takenOff.data : 0;
   return {
-    asking: asksApproval(holds, limit, counted),
+    asking: asksApproval(holds, limit?.amount ?? null, counted),
     because: askedBecauseKey(holds),
     limit,
     withEarlier: asked !== null && counted > Math.max(0, current - asked.amount) ? counted : null,

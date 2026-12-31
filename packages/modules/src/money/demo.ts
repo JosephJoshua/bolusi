@@ -2,6 +2,7 @@
 // drawer with today's payments and moves, a count an owner still has to settle and one customer
 // who took their phone before paying. Commands do what the real ones do to the figures the Kas
 // screens read; rules and postings are the real module's job and are tested there.
+import type { RoomOf } from '../approvals/copy.js';
 import {
   AUTH_PERMISSION,
   DomainError,
@@ -124,6 +125,7 @@ export interface DemoMoneyOptions {
   /** What they may do, up to which limit (null for none), as the rules ask it. */
   readonly holds: (permission: string) => boolean;
   readonly limitOf: (permission: string) => number | null;
+  readonly roomOf: RoomOf;
   /** The roles they hold, by which a drawer is theirs to use. */
   readonly rolesHeld: () => readonly string[];
   /** What a servisan or sale costs; null for one the made-up store does not have. */
@@ -1186,6 +1188,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     actor: options.actor,
     holds: options.holds,
     limitOf: options.limitOf,
+    roomOf: options.roomOf,
     priceOf: options.priceOf,
     customerOf: options.customerOf ?? (() => null),
     depositThatPaid: paidFrom,
@@ -2473,6 +2476,7 @@ export function demoCountConflicts(options: {
     hasPermission: options.hasPermission,
     colleagueHasPermission: () => false,
     limitOf: () => null,
+    roomOf: () => null,
     newId: () => `c-new-${String(Math.random()).slice(2, 10)}`,
     waits: (key, entityId) =>
       rows.some(

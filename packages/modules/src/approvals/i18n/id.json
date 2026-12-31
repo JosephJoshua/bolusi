@@ -57,6 +57,11 @@
     "answeredNote": "{status} oleh {name}: {note}",
     "withdrawn": "Ditarik oleh peminta"
   },
+  "limit": {
+    "goneToday": "Batas Anda hari ini sudah habis. Perlu persetujuan pemilik.",
+    "leftToday": "Sisa batas Anda hari ini {amount}.",
+    "overToday": "Sisa batas Anda hari ini {amount}. Perlu persetujuan pemilik."
+  },
   "step": {
     "askedBy": "Diminta oleh {name} · {time}",
     "reason": "Alasan",

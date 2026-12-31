@@ -153,6 +153,7 @@ import { opnameSheetPhotosMigration } from './157-opname-sheet-photos.js';
 import { unlistedPhonesMigration } from './158-unlisted-phones.js';
 import { moneyPaidIntoMigration } from './159-money-paid-into.js';
 import { moneyCostLimitsMigration } from './160-money-cost-limits.js';
+import { limitUsesMigration } from './161-limit-uses.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -310,6 +311,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   unlistedPhonesMigration,
   moneyPaidIntoMigration,
   moneyCostLimitsMigration,
+  limitUsesMigration,
 ];
 
 export interface RunMigrationsOptions {

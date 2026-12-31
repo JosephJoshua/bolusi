@@ -52,7 +52,7 @@ export interface CancelFeeRequest {
 
 /**
  * The request a limited role sends instead of changing the fee to `fee`, or null when the change
- * is theirs to make. `cancelLimit` and `refundLimit` are the person's limits (null: not limited),
+ * is theirs to make. `cancelLimit` and `refundLimit` are how far the person may go (null: not limited),
  * `basis` what the fee counts from (the store's fee now, or a repaired phone's price).
  */
 export function cancelFeeRequest(
@@ -113,8 +113,8 @@ export function useCancelFeeAsk(
           current,
           fee,
           {
-            cancel: runtime.limitOf(REPAIR_PERMISSION.cancel),
-            refund: runtime.limitOf(MONEY_PERMISSION.refund),
+            cancel: runtime.roomOf(REPAIR_PERMISSION.cancel, ticket.id)?.amount ?? null,
+            refund: runtime.roomOf(MONEY_PERMISSION.refund, ticket.id)?.amount ?? null,
           },
           {
             standard: fees.status === 'ready' ? standardCancelFee(ticket, fees.data) : 0,

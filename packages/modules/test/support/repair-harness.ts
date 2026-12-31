@@ -63,13 +63,7 @@ const OWNER_ROLE = 'role-owner';
 const STORE_OWNER_ROLE = 'role-store-owner';
 const MANAGER_ROLE = 'role-manager';
 /** The manager's limits at the harness store (core authz/limits.ts). */
-export const MANAGER_LIMITS = {
-  priceDrop: 50_000,
-  refund: 30_000,
-  credit: 100_000,
-  stockLoss: 200_000,
-  advance: 1_000_000,
-} as const;
+export const MANAGER_LIMITS = { perRecord: 50_000, perDay: 1_000_000 } as const;
 // A fixed id, not one from the seeded generator: drawing another would shift every id after it.
 const MANAGER_ID = '0191e000-0000-7000-8000-00000000a11a';
 const P = REPAIR_PERMISSION;
@@ -100,7 +94,7 @@ export interface RepairHarness {
    *  Everyone holds every permission with no limit, unless `withinLimit` says otherwise. */
   readonly checkRule: (
     op: SignedOperation,
-    withinLimit?: (userId: string, permissionId: string, amount: number) => Promise<boolean>,
+    withinLimit?: OpRuleContext<never>['withinLimit'],
     /** Who holds what instead, the server's clock (none: judged as a device does), and what kind
      *  of store each is (none: the device knows no other store). */
     extra?: Partial<
@@ -499,7 +493,6 @@ export async function openRepairHarness(
                   I.useParts,
                   I.count,
                   I.manageOpname,
-                  I.approveOpname,
                   W.advances,
                   W.attendance,
                   S.read,

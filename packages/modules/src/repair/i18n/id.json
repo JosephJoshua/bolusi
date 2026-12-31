@@ -1673,6 +1673,14 @@
       "settled": "Salah satu penjualannya sudah dibatalkan.",
       "sale": "Penjualan {number}"
     },
+    "dayLimit": {
+      "title": "Melebihi batas sehari",
+      "note": "Total sehari di semua perangkat melebihi batas.",
+      "day": "Tanggal",
+      "priceDrop": "Potongan harga",
+      "refund": "Pengembalian dana",
+      "credit": "Bayar nanti"
+    },
     "countRedone": {
       "title": "Selisih kas berkurang tanpa diselesaikan",
       "note": "Selisih sebelumnya belum selesai. Cek uang di laci kas."
@@ -1807,7 +1815,6 @@
       "salaryChanged": "Gaji berubah jadi {set}. Batalkan di Gaji, lalu bayar ulang.",
       "bpjsChanged": "Aturan BPJS berubah. Cek potongannya di Gaji.",
       "taxChanged": "Aturan PPh 21 berubah. Cek potongannya di Gaji.",
-      "overLimit": "Kasbon jadi {amount}, melebihi batas Manajer. Cek di Gaji.",
       "left": "Sudah tidak bekerja di toko ini saat catatan ini masuk. Cek di Gaji.",
       "bonus": "Bonus",
       "thr": "THR",
@@ -3139,7 +3146,7 @@
       "able": "Anda sudah bisa mengatur batas wewenang.",
       "open": "Tekan Batas wewenang.",
       "role": "Pilih Manajer.",
-      "amount": "Ganti batas diskon: Rp 100.000",
+      "amount": "Ganti batas per servisan: Rp 100.000",
       "save": "Tekan Simpan.",
       "resultWho": "Manajer",
       "resultWhat": "Diskon sampai Rp 100.000",

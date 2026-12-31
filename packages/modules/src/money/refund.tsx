@@ -7,6 +7,8 @@
 // (commands.ts refundHandler), so the customer does not end up owing it. Either way it goes back
 // through a method the customer paid with, as much as went in through it. A manager beyond their
 // limit asks an owner instead (approval-kinds.ts) for the same refund or cut.
+import type { LimitRoom } from '@bolusi/core';
+import { limitLine } from '../approvals/copy.js';
 import { formatMoney } from '@bolusi/i18n';
 import { storeDayOf } from '@bolusi/schemas';
 import { useMemo, useState } from 'react';
@@ -161,7 +163,7 @@ export interface RefundForm {
    */
   readonly max: number;
   /** A limited role's (a manager's) refund limit per document; null when not limited. */
-  readonly limit: number | null;
+  readonly limit: LimitRoom | null;
   /** The amount is above `max` because of `limit`, not the method, and nobody can be asked. */
   readonly overLimit: boolean;
   /** The amount is above `limit`, so saving asks an owner for it instead (`ask`). */
@@ -200,7 +202,8 @@ export function useRefund(target: MoneyTarget, done: MoneyFormDone): RefundForm 
     if (input.account === drawer.ref) drawer.open();
   });
   const owner = runtime.hasPermission(MONEY_PERMISSION.refund);
-  const limit = owner ? runtime.limitOf(MONEY_PERMISSION.refund) : null;
+  const room = owner ? runtime.roomOf(MONEY_PERMISSION.refund, target.document.id) : null;
+  const limit = room?.amount ?? null;
   const mayAsk = askable && mayAskBeyond(runtime, limit);
   const { money, accounts } = useDocumentMoney(target.document);
   const drawers = useStoreDrawers();
@@ -283,7 +286,7 @@ export function useRefund(target: MoneyTarget, done: MoneyFormDone): RefundForm 
     digits,
     setDigits,
     max: most,
-    limit,
+    limit: room,
     overLimit: problem === 'tooMuch' && most < methodMax,
     asking,
     reason,
@@ -331,7 +334,7 @@ export interface ReduceChargeForm {
    */
   readonly max: number;
   /** A limited role's limit on what is taken off a document; null when not limited. */
-  readonly limit: number | null;
+  readonly limit: LimitRoom | null;
   /** The amount is above `max` because of `limit`, and nobody can be asked. */
   readonly overLimit: boolean;
   /** The amount is above `limit`, so saving asks an owner for it instead (`ask`). */
@@ -384,7 +387,8 @@ export function useReduceCharge(
   const runtime = useMoneyRuntime();
   const askable = done.onAsked !== undefined;
   const { runner, save } = useSaveOrAsk<ReduceChargeInput>('reduceCharge', done);
-  const limit = runtime.limitOf(MONEY_PERMISSION.refund);
+  const room = runtime.roomOf(MONEY_PERMISSION.refund, target.document.id);
+  const limit = room?.amount ?? null;
   const mayAsk = askable && mayAskBeyond(runtime, limit);
   const { money } = useDocumentMoney(target.document);
   const [typed, setDigits] = useState<string | null>(null);
@@ -420,7 +424,7 @@ export function useReduceCharge(
     ready: money !== null,
     owed,
     max: most,
-    limit,
+    limit: room,
     overLimit: problem === 'tooMuch' && most < chargedMax,
     asking,
     digits,
@@ -477,7 +481,7 @@ export function refundLimitText(
   if (form.asking) return tm('money.ask.overLimit');
   // Giving back an overpayment is the counter's, which no limit holds: said only beyond it.
   if (form.credit > 0 && (rupiah(form.digits) ?? 0) <= form.credit) return null;
-  return tm('money.refund.limit', { amount: formatMoney(form.limit) });
+  return limitLine(form.limit, (amount) => tm('money.refund.limit', { amount }));
 }
 
 export function reduceLimitText(
@@ -485,7 +489,7 @@ export function reduceLimitText(
 ): string | null {
   if (form.limit === null || form.overLimit) return null;
   if (form.asking) return tm('money.ask.overLimit');
-  return tm('money.reduce.limit', { amount: formatMoney(form.limit) });
+  return limitLine(form.limit, (amount) => tm('money.reduce.limit', { amount }));
 }
 
 /** The amount's error: above what the method (or the limit) allows. */

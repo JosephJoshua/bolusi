@@ -3,6 +3,9 @@
 import { formatDayTime, formatMoney, initI18n, joinFactsWhole } from '@bolusi/i18n';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 
+import enApprovals from '../src/approvals/i18n/en.json' with { type: 'json' };
+import idApprovals from '../src/approvals/i18n/id.json' with { type: 'json' };
+import { registerApprovalsCatalog } from '../src/approvals/i18n.js';
 import enCatalog from '../src/money/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/money/i18n/id.json' with { type: 'json' };
 import { registerMoneyCatalog } from '../src/money/i18n.js';
@@ -1285,9 +1288,15 @@ describe('a manager’s refund limit, as the step says it', () => {
   beforeAll(() => {
     initI18n({ locale: 'id' });
     registerMoneyCatalog({ id: idCatalog, en: enCatalog });
+    registerApprovalsCatalog({ id: idApprovals, en: enApprovals });
   });
 
-  const form = { limit: 30_000, overLimit: false, asking: false, credit: 100_000 };
+  const form = {
+    limit: { amount: 30_000, byDay: false, perRecord: 30_000 },
+    overLimit: false,
+    asking: false,
+    credit: 100_000,
+  };
   test('is not said while only the overpayment goes back, which no limit holds', () => {
     expect(refundLimitText({ ...form, digits: '100000' })).toBeNull();
     expect(refundLimitText({ ...form, digits: '120000' })).toBe(
@@ -1295,6 +1304,13 @@ describe('a manager’s refund limit, as the step says it', () => {
     );
     expect(refundLimitText({ ...form, credit: 0, digits: '' })).toBe(
       `Batas pengembalian Anda ${formatMoney(30_000)}.`,
+    );
+  });
+
+  test('says what is left of the day once that is less than the limit per servisan', () => {
+    const limit = { amount: 10_000, byDay: true, perRecord: 50_000 };
+    expect(refundLimitText({ ...form, limit, credit: 0, digits: '' })).toBe(
+      `Sisa batas Anda hari ini ${formatMoney(10_000)}.`,
     );
   });
 });

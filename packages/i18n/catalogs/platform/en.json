@@ -13,7 +13,8 @@
     "notYourPreference": "Only the account’s owner can change this.",
     "idTaken": "This couldn’t be saved. Create it again.",
     "decisionNeedsPin": "Not approved. This needs your approval PIN, checked online, or approve it on your own phone.",
-    "notThisBusiness": "This change is not for your business."
+    "notThisBusiness": "This change is not for your business.",
+    "dayLimitPassed": "Over your limit for the day. Ask a store owner."
   },
   "searchWords": {
     "title": "Search words",

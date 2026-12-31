@@ -22,6 +22,7 @@
 import { sql, type Kysely } from 'kysely';
 
 import { readVisitedPeople } from '../auth/visited-people.js';
+import { readLimitUses, type PersonDayUse } from '../sync/limit-uses.js';
 import { parseLimitAmounts, type LimitAmounts } from './limits.js';
 
 /** `meta_kv` key holding the device's tenant id (10-db §9.1). */
@@ -78,6 +79,8 @@ export interface DirectorySnapshot {
   readonly users: ReadonlyMap<string, DirectoryUser>;
   readonly roles: ReadonlyMap<string, DirectoryRole>;
   readonly grantsByUser: ReadonlyMap<string, readonly DirectoryGrant[]>;
+  /** What limited people used of their day's limit at each store (sync/limit-uses.ts). */
+  readonly limitUses?: readonly PersonDayUse[];
 }
 
 /** The seam the evaluator loads through — bound to Kysely in production, faked in L1 tests. */
@@ -165,7 +168,7 @@ export async function loadDirectorySnapshot<DB>(db: Kysely<DB>): Promise<Directo
     }
   }
 
-  return { tenantId, users, roles, grantsByUser };
+  return { tenantId, users, roles, grantsByUser, limitUses: await readLimitUses(db) };
 }
 
 /**

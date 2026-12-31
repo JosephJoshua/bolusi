@@ -283,9 +283,9 @@ export function evaluateAllowance(
   const decision = evaluatePermission(registry, snapshot, query, effectiveSetFor);
   if (!decision.allowed) return { allowed: false };
   try {
-    const kind = registry.get(query.permissionId)?.limit;
-    if (kind === undefined) return { allowed: true, limit: null };
-    let limit = 0;
+    const use = registry.get(query.permissionId)?.limit;
+    if (use === undefined) return { allowed: true, limit: null };
+    const limit = { ...NO_LIMIT_AMOUNTS };
     for (const grant of snapshot.grantsByUser.get(query.userId) ?? []) {
       const scoped = classifyGrant(snapshot.roles.get(grant.roleId), grant);
       if (scoped === null) continue;
@@ -295,9 +295,11 @@ export function evaluateAllowance(
       const limits = scoped.role.limits;
       if (limits === null || limits === undefined) return { allowed: true, limit: null };
       const here = query.storeId === null ? undefined : limits.get(query.storeId);
-      limit = Math.max(limit, (here ?? NO_LIMIT_AMOUNTS)[kind]);
+      if (use === 'ownersOnly' || here === undefined) continue;
+      limit.perRecord = Math.max(limit.perRecord, here.perRecord);
+      limit.perDay = Math.max(limit.perDay, here.perDay);
     }
-    return { allowed: true, limit };
+    return { allowed: true, limit: { ...limit, use } };
   } catch {
     return { allowed: false };
   }

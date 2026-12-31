@@ -1,6 +1,8 @@
 // The catalog key for each stored repair value. Values are stored as stable keys (a check, a
 // peripheral, a photo slot) so either language reads them; a key this build does not know shows as
 // it was stored. An intake list item the owner named shows that name instead.
+import type { LimitRoom } from '@bolusi/core';
+import { limitLine, overLimitLine } from '../approvals/copy.js';
 import { risksText, zAgreedRisks } from './agreed-risks.js';
 import { damageText, zShopDamage } from './shop-damage.js';
 import { tm } from '../money/i18n.js';
@@ -778,11 +780,24 @@ export function paidRow(
 }
 
 /** A limited role's discount limit, or what is left of it once the servisan has discounts. */
-export function discountLimitHint(limit: number, discounted: number): string {
-  return discounted === 0
-    ? tn('repair.hint.discountLimit', { amount: formatMoney(limit) })
-    : tn('repair.hint.discountLeft', { amount: formatMoney(Math.max(0, limit - discounted)) });
+export function discountLimitHint(limit: LimitRoom, discounted: number): string {
+  return limitLine(roomAfter(limit, discounted), (amount) =>
+    tn(discounted === 0 ? 'repair.hint.discountLimit' : 'repair.hint.discountLeft', { amount }),
+  );
 }
+
+/** Why a discount goes to an owner: past what is left of the day, or the limit per servisan. */
+export function overDiscountLimitLine(limit: LimitRoom, discounted: number): string {
+  return overLimitLine(limit.byDay ? roomAfter(limit, discounted) : limit, (amount) =>
+    tn('repair.approval.overDiscountLimit', { amount }),
+  );
+}
+
+/** `limit` with what the price drops on the servisan already take of it. */
+const roomAfter = (limit: LimitRoom, discounted: number): LimitRoom => ({
+  ...limit,
+  amount: Math.max(0, limit.amount - discounted),
+});
 
 /** What the amount on a down payment step is. */
 export const DOWN_PAYMENT_AMOUNT_KEY: Readonly<Record<DownPaymentMode, RepairKey>> = {

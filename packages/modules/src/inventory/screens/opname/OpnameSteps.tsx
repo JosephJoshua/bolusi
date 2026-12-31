@@ -3,7 +3,6 @@
  * type in, print one, send parts back for a recount, approve, or cancel. Their rules and commands
  * live in the shared opname/actions; these only draw them.
  */
-import { formatMoney } from '@bolusi/i18n';
 import {
   AmountRow,
   Banner,
@@ -352,13 +351,12 @@ export function ApproveStep({
 }: Guarded & {
   readonly chrome: ScreenChrome;
   readonly opname: OpnameRow;
-  /** `checked` false: the server has still to hold it to the approver's limit. */
-  readonly onDone: (checked: boolean) => void;
+  readonly onDone: () => void;
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const form = useApproveOpname(opname, onDone);
-  const { runner, missingAsZero, setMissingAsZero, note, setNote, limit } = form;
+  const { runner, missingAsZero, setMissingAsZero, note, setNote } = form;
   const discard = useDiscardConfirm({
     dirty: form.dirty,
     copy: discardCopy(),
@@ -367,11 +365,7 @@ export function ApproveStep({
   });
   const ready = form.outlook;
   const blocked =
-    form.blocked === null
-      ? null
-      : form.blocked === 'ownCount' || form.blocked === 'overLimit'
-        ? ti(`inventory.opname.approve.${form.blocked}`)
-        : ti(`inventory.opname.approve.problem.${form.blocked}`);
+    form.blocked === null ? null : ti(`inventory.opname.approve.problem.${form.blocked}`);
   const zeroCaption = missingAsZeroCaption(ready?.review);
   const review = ready?.review ?? null;
   const says = approveText(form);
@@ -417,11 +411,6 @@ export function ApproveStep({
         <View style={styles.block}>
           <Banner variant="warning" message={says.warning} testID={`${testID}.caution`} />
         </View>
-      )}
-      {limit === null || form.caution === 'serverJudges' ? null : (
-        <Text style={styles.hint}>
-          {ti('inventory.opname.approve.limit', { amount: formatMoney(limit) })}
-        </Text>
       )}
       {zeroCaption === null && !missingAsZero ? null : (
         <View style={styles.block}>

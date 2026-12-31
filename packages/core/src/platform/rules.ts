@@ -17,8 +17,14 @@ export const PLATFORM_REFUSALS = defineRefusals('platform', [
   // An owner's or manager's decision on a shared device, without a PIN the server checked
   // (module/runtime.ts on the device, server oplog/steps/decision.ts).
   'decisionNeedsPin',
+  // Above someone's limit for the day by what another device saved, unheard on the one that made
+  // it: it stands, and an owner sees it (server oplog/steps/rules.ts).
+  'dayLimitPassed',
 ] as const);
 const { refuse } = PLATFORM_REFUSALS;
+
+/** The refusal a discount or refund past the day's limit stands despite, and its conflict key. */
+export const DAY_LIMIT_PASSED = 'platform.refusal.dayLimitPassed' as const;
 
 /**
  * An acknowledgment needs the conflict, in the op's store (or tenant-wide). It does not need the

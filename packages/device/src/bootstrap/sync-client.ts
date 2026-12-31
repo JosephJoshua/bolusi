@@ -130,8 +130,10 @@ export interface SyncClientDeps {
   readonly pullLimit?: number;
   /** What the store's people were paid at the other stores changed (core paid-elsewhere.ts). */
   readonly onPaidElsewhere?: () => void;
+  /** What someone used of their day's limit on another device changed (core limit-uses.ts). */
+  readonly onLimitUses?: () => void;
   /** After a push changed ops' sync status (see `SyncLoopOptions.onPushed`). */
-  readonly onPushed?: () => void;
+  readonly onPushed?: SyncLoopOptions<ClientDatabase>['onPushed'];
   /** See `SyncLoopOptions.onRequeued`. */
   readonly onRequeued?: () => void;
   /** After each cycle settles, through or backed off (the person store follows the device's). */
@@ -282,6 +284,7 @@ class SyncClientImpl implements SyncClient {
         // Work is stamped with the server's time from here on (ports/clock.ts `workClock`).
         workClock.anchor(batch.serverTime);
         if (batch.paidElsewhereChanged) deps.onPaidElsewhere?.();
+        if (batch.limitUsesChanged) deps.onLimitUses?.();
         void this.noteFirstSyncBatch(batch);
       },
       ...(deps.copy === undefined
@@ -694,6 +697,9 @@ export function createSyncClientForApp(
       : { onBundleRefreshed: config.onBundleRefreshed }),
     ...(config.onBundleChecked === undefined ? {} : { onBundleChecked: config.onBundleChecked }),
   });
+  // Read with the directory, so it is read again the way a new directory is.
+  const reloadLimitUses = (): void =>
+    void Promise.resolve(config.onBundleRefreshed?.()).catch(() => undefined);
   // A signed-in person's reads beyond the device go over the same server and device token.
   const deviceLeg = {
     baseUrl: config.baseUrl,
@@ -758,6 +764,7 @@ export function createSyncClientForApp(
     // The owner took it in after all (work of someone who has since left): it counts again, and
     // its photos not yet sent, released at the refusal, go back on the upload queue.
     onPaidElsewhere: () => app.invalidation.emit(new Set([PAID_ELSEWHERE_TABLE])),
+    onLimitUses: reloadLimitUses,
     refoldReinstated: async (op) => {
       await app.engine.refoldEntityOf(op);
       const refs = mediaRefsInPayload(op.payload);
@@ -775,8 +782,10 @@ export function createSyncClientForApp(
     // Pushed ops changed status without a projection write: say so on the bus the screens read, so
     // a ticket's "waiting to sync" chip or rejected banner updates as the push lands.
     // Own changes of types the device does not hold keep only their chain links once sent.
-    onPushed: () => {
+    onPushed: ({ rejected }) => {
       app.invalidation.emit(new Set([OP_SYNC_STATUS_TABLE]));
+      // A refused change never happened, so its part of someone's day is free again.
+      if (rejected > 0) reloadLimitUses();
       void clearHeldText(
         app.db.db,
         app.deviceReads.heldTypes(),

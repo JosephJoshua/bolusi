@@ -1,7 +1,7 @@
 /**
  * "Batas wewenang": how much staff may do at this store before an owner has to approve it. First what
  * one person may spend on store costs in a day, then how far each limited role (a manager) may go,
- * per servisan (product-scope.md, "Managers, limits, approvals and roles"). Reached from Settings.
+ * per servisan and per day (product-scope.md, "Fewer approvals and limits"). Reached from Settings.
  *
  * The roles are ONLINE ONLY, like "Karyawan": each save is a server call, and the screen re-reads
  * this phone's directory afterwards, so it never shows an amount the server refused. The store cost
@@ -45,14 +45,14 @@ import { useRouteSurfaceNav } from '../../navigation/useRouteSurfaceNav.js';
 
 import {
   acceptsLimitText,
-  changedLimits,
+  draftLimits,
   LIMIT_FIELDS,
   limitHintKey,
+  limitProblem,
   limitRoles,
   limitsText,
-  parseLimit,
-  parseLimits,
   sameLimits,
+  savableLimits,
   type LimitRole,
   type LimitsText,
 } from '@bolusi/device/models/staff/limits';
@@ -65,9 +65,9 @@ export interface LimitsScreenProps {
   readonly money: MoneyRuntime | null;
   /** Read the roles and their amounts from this phone's directory. */
   readonly load: () => Promise<StaffDirectory>;
-  /** Sends the amounts changed. Resolves once the server has them and this phone's directory was
+  /** Sends both amounts. Resolves once the server has them and this phone's directory was
    *  refreshed; REJECTS with a `StaffAdminError`. */
-  readonly onSave: (roleId: string, limits: Partial<LimitAmounts>) => Promise<void>;
+  readonly onSave: (roleId: string, limits: LimitAmounts) => Promise<void>;
   readonly onClose: () => void;
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
 }
@@ -271,11 +271,11 @@ function CostLimitPage({
   );
 }
 
-/** "Diskon Rp 50.000 · Refund Rp 0 · Bayar nanti Rp 100.000", breaking only between amounts. */
+/** "Per servisan atau penjualan Rp 50.000", then the day's, each amount on a line of its own. */
 function limitsSummary(limits: LimitAmounts): string {
-  return LIMIT_FIELDS.map(({ kind, label }) =>
-    `${t(label)} ${formatMoney(limits[kind])}`.replace(/ /g, '\u00a0'),
-  ).join(' · ');
+  return LIMIT_FIELDS.map(({ kind, label }) => `${t(label)} ${formatMoney(limits[kind])}`).join(
+    '\n',
+  );
 }
 
 /** Typed digits as rupiah; an emptied field stays empty rather than snapping back to "Rp 0". */
@@ -292,7 +292,7 @@ function LimitsForm({
   readonly role: LimitRole;
   readonly onRegisterBack: (back: (() => void) | null) => void;
   readonly onLeave: () => void;
-  readonly onSave: (limits: Partial<LimitAmounts>) => Promise<void>;
+  readonly onSave: (limits: LimitAmounts) => Promise<void>;
 }): React.JSX.Element {
   const [text, setText] = useState<LimitsText>(() => limitsText(role.limits));
   const [attempted, setAttempted] = useState(false);
@@ -307,8 +307,8 @@ function LimitsForm({
     setText(rebaseForm(text, limitsText(base), limitsText(role.limits)));
   }
 
-  const draft = parseLimits(text);
-  const dirty = draft === null || !sameLimits(draft, role.limits);
+  const draft = draftLimits(text);
+  const dirty = !sameLimits(draft, role.limits);
 
   const leave = useLatestCallback(() => {
     if (busy) return;
@@ -323,14 +323,15 @@ function LimitsForm({
 
   const save = (): void => {
     setAttempted(true);
-    if (draft === null) return;
     if (!dirty) {
       onLeave();
       return;
     }
+    const limits = savableLimits(draft);
+    if (limits === null) return;
     setBusy(true);
     setFailure(null);
-    void onSave(changedLimits(draft, role.limits)).then(
+    void onSave(limits).then(
       () => setBusy(false),
       (error: unknown) => {
         setBusy(false);
@@ -375,32 +376,34 @@ function LimitsForm({
       }
     >
       <View style={styles.form} testID={`limits-form-${role.key}`}>
-        <Text style={styles.intro}>{t('auth.limits.intro')}</Text>
+        <Text style={styles.intro}>{`${t('auth.limits.covers')} ${t('auth.limits.intro')}`}</Text>
         <View style={styles.fields}>
-          {LIMIT_FIELDS.map((field) => (
-            <View key={field.kind}>
-              <TextInput
-                label={t(field.label)}
-                // Shown as money while typing ("Rp 50.000"), so there is nothing to read back.
-                value={moneyText(text[field.kind])}
-                onChangeText={(next) => {
-                  if (busy || !acceptsLimitText(next)) return;
-                  setFailure(null);
-                  setText((current) => ({ ...current, [field.kind]: amountDigits(next) }));
-                }}
-                keyboardType="number-pad"
-                selectTextOnFocus
-                errorMessage={
-                  attempted && text[field.kind] === '' ? t('auth.limits.missing') : undefined
-                }
-                disabled={busy}
-                testID={`limits-${field.kind}`}
-              />
-              <Text style={styles.hint}>
-                {t(limitHintKey(field, parseLimit(text[field.kind])))}
-              </Text>
-            </View>
-          ))}
+          {LIMIT_FIELDS.map((field) => {
+            const hint = limitHintKey(field.kind, draft[field.kind]);
+            const problem = attempted ? limitProblem(field.kind, draft) : null;
+            return (
+              <View key={field.kind}>
+                <TextInput
+                  label={t(field.label)}
+                  // Shown as money while typing ("Rp 50.000"), so there is nothing to read back.
+                  value={moneyText(text[field.kind])}
+                  onChangeText={(next) => {
+                    if (busy || !acceptsLimitText(next)) return;
+                    setFailure(null);
+                    setText((current) => ({ ...current, [field.kind]: amountDigits(next) }));
+                  }}
+                  keyboardType="number-pad"
+                  selectTextOnFocus
+                  errorMessage={problem ?? undefined}
+                  disabled={busy}
+                  testID={`limits-${field.kind}`}
+                />
+                {hint === null || problem !== null ? null : (
+                  <Text style={styles.hint}>{t(hint)}</Text>
+                )}
+              </View>
+            );
+          })}
         </View>
       </View>
     </StaffShell>

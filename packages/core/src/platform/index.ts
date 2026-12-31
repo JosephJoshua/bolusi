@@ -9,4 +9,4 @@ export { PRACTICE_LATER, PRACTICE_LATER_OWN_PHONE } from './projections/practice
 export * from './commands.js';
 export * from './queries.js';
 export * from './module.js';
-export { PLATFORM_REFUSALS } from './rules.js';
+export { DAY_LIMIT_PASSED, PLATFORM_REFUSALS } from './rules.js';

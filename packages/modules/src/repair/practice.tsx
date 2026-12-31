@@ -3,6 +3,7 @@
  * database, key or connection, so nothing done in it can reach the store's stock, money, customers
  * or reports; and while it is open nothing leaves the app either (shared/outside.ts).
  */
+import { REPAIR_PERMISSION } from './constants.js';
 import { OWNER_POWER_PERMISSIONS } from '@bolusi/core';
 
 import { MONEY_PERMISSION } from '../money/constants.js';
@@ -80,9 +81,9 @@ function practisedPermissions(
   const { permissions }: { readonly permissions: readonly string[] } =
     DEMO_REPAIR_ROLES[lessonAs ?? 'owner'];
   // The made-up store's own amounts: a real limit of Rp 0 would leave nothing to practise.
-  const limits = Object.entries(DEMO_REPAIR_ROLES.manager.limits).filter(([permission]) =>
-    lessonAs === undefined ? limitOf(permission) !== null : lessonAs === 'manager',
-  );
+  const { limits } = DEMO_REPAIR_ROLES.manager;
+  const limited =
+    lessonAs === undefined ? limitOf(REPAIR_PERMISSION.discount) !== null : lessonAs === 'manager';
   return {
     permissions: permissions.filter(
       (permission) =>
@@ -90,7 +91,7 @@ function practisedPermissions(
         // The person's own pay is about them, not about a job to learn.
         permission !== PAY_PERMISSION.own,
     ),
-    limits: Object.fromEntries(limits),
+    limits: limited ? limits : undefined,
   };
 }
 

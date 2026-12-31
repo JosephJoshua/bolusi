@@ -22,8 +22,7 @@ describe('approveText', () => {
   const text = (adjusted: number, zeroed: number, zeroedRusak = 0, sameCounter: string[] = []) =>
     approveText({
       outlook: { adjusted, zeroed, zeroedRusak, sameCounter, review: null },
-      caution: null,
-      limit: null,
+      unpriced: false,
     });
 
   test('parts nobody counted are a warning of their own, never part of the counted ones', () => {

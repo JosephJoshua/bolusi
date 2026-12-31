@@ -153,7 +153,7 @@ export const PAY_REFUSALS = defineRefusals(
     'zeroAdjustment',
     'writeOffOwners',
     'otherStore',
-    'overLimit',
+    'kasbonNeedsOwner',
     'bankOwners',
     'ownerFundsOwners',
     'openingOwners',
@@ -522,28 +522,6 @@ export const kasbonCutSetRule: Rule = async (op, ctx) => {
   }
 };
 
-/** What a person was handed out as kasbon that the op's device had not heard of. */
-async function unheardAdvances(
-  ctx: Parameters<Rule>[1],
-  op: SignedOperation,
-  userId: string,
-): Promise<{ readonly ids: readonly string[]; readonly amount: number }> {
-  const standing = await ctx.db
-    .selectFrom('payAdvances')
-    .select(['id', 'amount'])
-    .where('tenantId', '=', op.tenantId)
-    .where('storeId', '=', op.storeId ?? '')
-    .where('userId', '=', userId)
-    .where('voidedAt', 'is', null)
-    .execute();
-  const unheard = (await ctx.unheard?.(standing.map((row) => row.id))) ?? new Set<string>();
-  const found = standing.filter((row) => unheard.has(row.id));
-  return {
-    ids: found.map((row) => row.id),
-    amount: found.reduce((sum, row) => sum + Number(row.amount), 0),
-  };
-}
-
 // ── kasbon ───────────────────────────────────────────────────────────────────────────────────
 
 export const advanceGrantedRule: Rule = async (op, ctx) => {
@@ -583,25 +561,14 @@ export const advanceGrantedRule: Rule = async (op, ctx) => {
       details: { field: 'installment', issue: `at most ${payload.amount}` },
     });
   }
-  // A Manajer lets a person owe up to the store's limit, this kasbon with what they owe already, so
-  // kasbon in pieces does not get past it; above it an owner decides (approval-kinds.ts).
-  // One within the limit but for kasbon the device had not heard of was handed out: it stands.
-  const { balance } = await advanceBalance(ctx.db, scopeOf(op), payload.userId);
-  const owed = balance + payload.amount;
-  const within = (amount: number) => ctx.withinLimit(op.userId, PAY_PERMISSION.advances, amount);
-  if (!(await within(owed))) {
-    const elsewhere = await unheardAdvances(ctx, op, payload.userId);
-    await refuseUnlessUnheard(
-      ctx,
-      refuse('overLimit', {
-        code: 'PERMISSION_DENIED',
-        details: {
-          permissionId: PAY_PERMISSION.advances,
-          issue: `above the limit for ${owed} owed`,
-        },
-      }),
-      (await within(owed - elsewhere.amount)) ? elsewhere.ids : [],
-    );
+  // Whoever has limits (a Manajer) asks an owner for every kasbon (approval-kinds.ts).
+  if (
+    !(await ctx.withinLimit(op.userId, PAY_PERMISSION.advances, payload.amount, { record: null }))
+  ) {
+    throw refuse('kasbonNeedsOwner', {
+      code: 'PERMISSION_DENIED',
+      details: { permissionId: PAY_PERMISSION.advances },
+    });
   }
   await requireMoney(ctx.db, op, {
     kind: 'kasbon_granted',

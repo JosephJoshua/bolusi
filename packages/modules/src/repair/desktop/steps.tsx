@@ -826,7 +826,7 @@ export function CancelDialog({
     { fee, reason },
     { onDone, onAsked },
   );
-  const { runner, fees, standard, charged, changed, complete, asking, room } = cancel;
+  const { runner, fees, standard, charged, changed, complete, asking, limitLine } = cancel;
 
   const leave = useLeaveGuard(
     stale === null && (reason.trim() !== '' || fee !== undefined),
@@ -901,12 +901,12 @@ export function CancelDialog({
                   </div>
                 </div>
               )}
-              {!changing || room === null ? null : (
+              {!changing || limitLine === null ? null : (
                 <p
                   className="mt-1 text-small text-text-muted"
                   data-testid="repair.desk.cancel.limit"
                 >
-                  {tn('repair.hint.cancelLimit', { amount: formatMoney(room) })}
+                  {limitLine}
                 </p>
               )}
             </div>
@@ -2391,6 +2391,11 @@ export function PriceChangeDialog({
               data-testid={`${testId}.amount`}
             />
           </div>
+          {form.limitLine === null ? null : (
+            <p className="text-small text-text-muted" data-testid={`${testId}.discountLimit`}>
+              {form.limitLine}
+            </p>
+          )}
           {form.totalLine === null ? null : (
             <p className="tabular font-semibold text-text" data-testid={`${testId}.newTotal`}>
               {form.totalLine}
@@ -2403,11 +2408,6 @@ export function PriceChangeDialog({
             onChange={(event) => setReason(event.target.value)}
             data-testid={`${testId}.reason`}
           />
-          {form.limitLine === null ? null : (
-            <p className="text-small text-text-muted" data-testid={`${testId}.discountLimit`}>
-              {form.limitLine}
-            </p>
-          )}
           {form.belowBillLine !== null ? (
             <p className="text-small text-warning" data-testid={`${testId}.belowBill`}>
               {form.belowBillLine}

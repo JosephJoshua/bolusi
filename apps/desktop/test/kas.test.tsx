@@ -591,7 +591,7 @@ describe('Kas on the PC', () => {
     await openKas('Maria Kogoya');
     await openVoid();
     expect(byTestId('money.desk.void.limit').textContent).toBe(
-      'Batas pembatalan Anda Rp\u00A030.000 per servisan.',
+      'Batas pembatalan Anda Rp\u00A050.000 per servisan.',
     );
     // Every payment today is beyond it: said up front, and the cancel goes to an owner.
     expect((await screen.findByTestId('money.desk.void.asks')).textContent).toBe(

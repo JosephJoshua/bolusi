@@ -1035,8 +1035,7 @@ export function TicketDetail({
     reviewLink,
     uncollectedLimit: limitDays,
     holderLeft,
-    waitingAsks:
-      query.status === 'ready' ? waitingKinds(query.data.approvals, runtime.limitOf) : [],
+    waitingAsks: query.status === 'ready' ? waitingKinds(query.data.approvals, runtime.roomOf) : [],
   });
   const approvals = query.status === 'ready' ? query.data.approvals : [];
   // A cancel asked of an owner holds the work: no next step is pushed until it is answered.
@@ -1049,7 +1048,7 @@ export function TicketDetail({
           approvals,
           primary ?? null,
           ticketMoneyActions(ticket, runtime.hasPermission),
-          runtime.limitOf,
+          runtime.roomOf,
         );
   const closedThere = ticket === undefined ? null : (forStoreFact(ticket)?.closed ?? null);
   // Cancelling the servisan or taking its handover back: at the end of the page and in "Lainnya";

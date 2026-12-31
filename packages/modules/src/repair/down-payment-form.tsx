@@ -1,6 +1,7 @@
 // Recording a down payment after intake, or (owners) changing one already recorded, the same on
 // the phone and the PC: what the typed amount means, which method it went through, what is still
 // missing, and whether a fix goes to an owner instead. Each app only draws the form.
+import { limitLine } from '../approvals/copy.js';
 import { formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
@@ -235,7 +236,7 @@ export function useDownPaymentForm(
     limitLine:
       !correcting || ask.limit === null
         ? null
-        : tn('repair.hint.downPaymentLimit', { amount: formatMoney(ask.limit) }),
+        : limitLine(ask.limit, (amount) => tn('repair.hint.downPaymentLimit', { amount })),
     withEarlierLine:
       ask.withEarlier === null
         ? null

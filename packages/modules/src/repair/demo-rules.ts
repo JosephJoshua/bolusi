@@ -4,6 +4,7 @@
  * has as a function is that function here too. `test/demo-repair-twin.test.ts` does the same steps
  * in the made-up store and in the real module and fails where one refuses and the other does not.
  */
+import type { RoomOf } from '../approvals/copy.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import type { DocumentMoney } from '../money/queries.js';
 import type { ClaimReason } from './claim-reason.js';
@@ -28,7 +29,7 @@ const P = REPAIR_PERMISSION;
 export interface DemoActor {
   readonly userId: string;
   readonly holds: (permission: string) => boolean;
-  readonly limitOf: (permission: string) => number | null;
+  readonly roomOf: RoomOf;
 }
 
 interface PriceLine {
@@ -42,9 +43,15 @@ export function demoStep<S extends TicketStepName>(step: S, facts: TicketStepFac
   if (refusal !== null) throw refuse(refusal.reason);
 }
 
-function requireWithinLimit(actor: DemoActor, permission: string, amount: number): void {
-  const limit = actor.limitOf(permission);
-  if (limit !== null && amount > limit) throw refuse('overLimit', { code: 'PERMISSION_DENIED' });
+function requireWithinLimit(
+  actor: DemoActor,
+  permission: string,
+  record: string | null,
+  amount: number,
+): void {
+  const room = actor.roomOf(permission, record);
+  if (room !== null && amount > room.amount)
+    throw refuse('overLimit', { code: 'PERMISSION_DENIED' });
 }
 
 /** What the price drops standing on a servisan take off, one line aside. */
@@ -54,11 +61,16 @@ export function discountsStanding(ticket: TicketDetailRow, exceptLineId?: string
     .reduce((sum, l) => sum + (l.amount < 0 ? -l.amount : l.loweredBy), 0);
 }
 
-function requireDiscount(actor: DemoActor, amounts: readonly number[], earlier: number): void {
+function requireDiscount(
+  actor: DemoActor,
+  record: string | null,
+  amounts: readonly number[],
+  earlier: number,
+): void {
   const drop = amounts.reduce((sum, amount) => (amount < 0 ? sum - amount : sum), 0);
   if (drop === 0) return;
   if (!actor.holds(P.discount)) throw refuse('discountOwnerOnly', { code: 'PERMISSION_DENIED' });
-  requireWithinLimit(actor, P.discount, earlier + drop);
+  requireWithinLimit(actor, P.discount, record, earlier + drop);
 }
 
 /** The price a phone is taken in at. */
@@ -66,6 +78,7 @@ export function judgeIntakePrice(actor: DemoActor, lines: readonly PriceLine[]):
   for (const line of lines) checkLineSign(line.kind, line.amount);
   requireDiscount(
     actor,
+    null,
     lines.map((line) => line.amount),
     0,
   );
@@ -88,7 +101,8 @@ export function judgePrice(
   }: { readonly applies: boolean; readonly lineId?: string; readonly approved?: boolean },
 ): void {
   checkLineSign(line.kind, line.amount);
-  if (!approved) requireDiscount(actor, [line.amount], discountsStanding(ticket, lineId));
+  if (!approved)
+    requireDiscount(actor, ticket.id, [line.amount], discountsStanding(ticket, lineId));
   demoStep('price', ticket);
   judgeTotal(ticket, line.amount, money);
   if (lineId === undefined) judgeNoChoice(ticket);
@@ -136,7 +150,7 @@ export function judgeCorrection(
   money: DocumentMoney | null,
 ): QuoteLineRow {
   const change = asked.amount - asked.was;
-  requireDiscount(actor, [change], discountsStanding(ticket));
+  requireDiscount(actor, ticket.id, [change], discountsStanding(ticket));
   const line = judgeCorrectionAsk(ticket, asked, money);
   if (change > 0 && !asked.customerAgreed) throw refuse('customerAgreementMismatch');
   if (change > 0 && ticket.claimOfTicketId !== null && !actor.holds(P.warrantyException)) {
@@ -203,7 +217,7 @@ export function judgeCancelFee(
   standard: number,
 ): void {
   const basis = { standard, finished: finishedRepair(ticket), quoteTotal: ticket.quoteTotal };
-  requireWithinLimit(actor, P.cancel, cancelDrop(basis, fee, discountsStanding(ticket)));
+  requireWithinLimit(actor, P.cancel, ticket.id, cancelDrop(basis, fee, discountsStanding(ticket)));
 }
 
 /** "Buka lagi": an owner's, while the cancel is not charged. */
@@ -213,11 +227,11 @@ export function judgeReopen(
   money: DocumentMoney | null,
 ): void {
   demoStep('reopenCancelled', ticket);
-  requireWithinLimit(actor, P.cancel, Number.MAX_SAFE_INTEGER);
+  requireWithinLimit(actor, P.cancel, null, Number.MAX_SAFE_INTEGER);
   if ((money?.charged ?? 0) > 0) throw refuse('feeBelowCharged');
 }
 
-/** A handover taken back counts, as a cancel does, for the bill it takes back. */
+/** A handover taken back is held, as a cancel is, to the bill it takes back, and counts in no day. */
 export function judgeHandoverUndo(
   actor: DemoActor,
   ticket: TicketDetailRow,
@@ -225,7 +239,9 @@ export function judgeHandoverUndo(
   { at, claimed }: { readonly at: number; readonly claimed: boolean },
 ): void {
   demoStep('undoHandover', { ...ticket, at, claimed });
-  requireWithinLimit(actor, P.cancel, money === null ? 0 : money.charged - money.reduced);
+  const room = actor.roomOf(P.cancel, null);
+  if (room !== null && money !== null && money.charged - money.reduced > room.perRecord)
+    throw refuse('overLimit', { code: 'PERMISSION_DENIED' });
 }
 
 /** What is left to pay once `payments` came in, on the bill the handover charges. */
@@ -268,7 +284,7 @@ export function judgeHandover(
   if (!actor.holds(MONEY_PERMISSION.extendCredit)) {
     throw refuse('unpaidOwnerOnly', { code: 'PERMISSION_DENIED' });
   }
-  requireWithinLimit(actor, MONEY_PERMISSION.extendCredit, balance);
+  requireWithinLimit(actor, MONEY_PERMISSION.extendCredit, ticket.id, balance);
 }
 
 /** "Batalkan" takes back the person's own last change, `change`. */

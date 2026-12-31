@@ -612,6 +612,7 @@ export const repairApprovalKinds: ApprovalKinds = {
     }),
     commandPermission: REPAIR_PERMISSION.cancel,
     permission: REPAIR_PERMISSION.cancel,
+    countsInNoDay: true,
     // Only someone who takes handovers back asks: a manager beyond their limit.
     askPermission: REPAIR_PERMISSION.cancel,
     fits: () => true,

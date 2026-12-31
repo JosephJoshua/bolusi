@@ -261,7 +261,7 @@ export function createDemoWorkplaces(
   };
 }
 
-const NO_LIMITS = { priceDrop: 0, refund: 0, credit: 0, stockLoss: 0, advance: 0 };
+const NO_LIMITS = { perRecord: 0, perDay: 0 };
 
 const DEMO_ROLES: StaffDirectory['roles'] = [
   ...(['cashier', 'technician', 'manager', 'accountant'] as const).map((key) => ({
@@ -270,10 +270,7 @@ const DEMO_ROLES: StaffDirectory['roles'] = [
     custom: false,
     permissionIds: permissionsFor(new Set(PRESET_ROLE_ABILITIES[key])),
     ownerRole: false,
-    limits:
-      key === 'manager'
-        ? { priceDrop: 50_000, refund: 30_000, credit: 100_000, stockLoss: 0, advance: 1_000_000 }
-        : null,
+    limits: key === 'manager' ? { perRecord: 50_000, perDay: 200_000 } : null,
   })),
   {
     id: 'r-store_owner',
@@ -384,11 +381,7 @@ export function createDemoStaff({
     canSetLimits: true,
     onSetLimits: async (roleId, limits) => {
       await wait();
-      roles = roles.map((role) =>
-        role.id === roleId
-          ? { ...role, limits: { ...(role.limits ?? NO_LIMITS), ...limits } }
-          : role,
-      );
+      roles = roles.map((role) => (role.id === roleId ? { ...role, limits } : role));
     },
     onCreateRole: async (name, copyFromRoleId) => {
       await wait();

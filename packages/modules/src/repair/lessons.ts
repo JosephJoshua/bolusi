@@ -1125,7 +1125,7 @@ const limits: Lesson = {
   id: 'limits',
   done: {
     command: 'setLimits',
-    when: ({ priceDrop }) => priceDrop === 100_000,
+    when: ({ perRecord }) => perRecord === 100_000,
     retry: () => true,
   },
   scene: 'approve',
@@ -1145,7 +1145,7 @@ const limits: Lesson = {
     {
       on: 'limits-save',
       steps: [
-        { target: 'limits-priceDrop', is: '100.000', say: 'repair.lesson.limits.amount' },
+        { target: 'limits-perRecord', is: '100.000', say: 'repair.lesson.limits.amount' },
         { target: 'limits-save', say: 'repair.lesson.limits.save' },
       ],
     },

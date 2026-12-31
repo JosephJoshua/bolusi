@@ -611,6 +611,8 @@ function LiveCounter({
   // Read at the ask, so the runtime is not rebuilt each time the prompt renders.
   const askDecision = useRef(decision.ask);
   askDecision.current = decision.ask;
+  const usedToday = useRef(session.usedToday);
+  usedToday.current = session.usedToday;
   const runtime = useMemo(
     () =>
       createCoreRepairRuntime({
@@ -619,6 +621,7 @@ function LiveCounter({
           SessionView,
           'permissions' | 'colleaguePermissions' | 'limits'
         >,
+        usedToday: () => usedToday.current,
         userId,
         storeName,
         visiting,

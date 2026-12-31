@@ -60,6 +60,7 @@ import {
 } from '../oplog/bookkeeping.js';
 import { clearHeldText, isClearedOp, restoreClearedOp, type DeviceReads } from './device-reads.js';
 import type { ClockPort } from '../runtime/ports.js';
+import { replaceHeardLimitUses } from './limit-uses.js';
 import { replacePaidElsewhere } from './paid-elsewhere.js';
 import { readDeviceRegistry, replaceDeviceRegistry, type DeviceRegistryEntry } from './devices.js';
 import {
@@ -181,6 +182,8 @@ export interface PulledBatch {
   readonly hasMore: boolean;
   /** What this store's people were paid at the other stores changed (paid-elsewhere.ts). */
   readonly paidElsewhereChanged: boolean;
+  /** What this store's people used of their day's limit changed (limit-uses.ts). */
+  readonly limitUsesChanged: boolean;
 }
 
 export interface PullPhaseResult {
@@ -410,6 +413,7 @@ interface BatchOutcome {
   readonly requeued: boolean;
   readonly unsendable: boolean;
   readonly paidElsewhereChanged: boolean;
+  readonly limitUsesChanged: boolean;
 }
 
 /**
@@ -564,6 +568,13 @@ async function applyBatchAtomically<DB>(
       !catchUp && !parsed.envelope.hasMore
         ? await replacePaidElsewhere(deps.db, 'main', parsed.envelope.paidElsewhere ?? {})
         : false;
+    const limitUsesChanged = !catchUp
+      ? await replaceHeardLimitUses(
+          deps.db,
+          parsed.envelope.limitUses ?? [],
+          parsed.envelope.serverTime,
+        )
+      : false;
 
     // 7. The cursor — in the same atom as everything above. A catch-up page moves the catch-up's own
     //    cursor and ends it when the server has no more; the normal cursor stays where it is.
@@ -600,7 +611,14 @@ async function applyBatchAtomically<DB>(
       await writeSyncState(deps.db, { backfill: next, ...timing });
     }
 
-    return { applied, quarantined, released, paidElsewhereChanged, ...own };
+    return {
+      applied,
+      quarantined,
+      released,
+      paidElsewhereChanged,
+      limitUsesChanged,
+      ...own,
+    };
   });
 
   // Surfacing happens AFTER the commit: a quarantine the transaction rolled back is not a fact, and
@@ -857,7 +875,7 @@ function insertPulledOp<DB>(
 function reportBatch<DB>(
   deps: PullPhaseDeps<DB>,
   parsed: { envelope: Omit<PullResponse, 'ops'>; ops: ParsedOp[] },
-  { applied, paidElsewhereChanged }: BatchOutcome,
+  { applied, paidElsewhereChanged, limitUsesChanged }: BatchOutcome,
 ): void {
   if (deps.onBatchCommitted === undefined) return;
   let oldestOpAt: number | null = null;
@@ -876,6 +894,7 @@ function reportBatch<DB>(
       serverTime: parsed.envelope.serverTime,
       hasMore: parsed.envelope.hasMore,
       paidElsewhereChanged,
+      limitUsesChanged,
     });
   } catch {
     // Progress is display only; it must never fail a pull that already committed.

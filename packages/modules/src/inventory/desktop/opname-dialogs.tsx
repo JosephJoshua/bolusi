@@ -256,19 +256,14 @@ export function ApproveOpnameDialog({
 }: {
   readonly opname: OpnameRow;
   readonly onClose: () => void;
-  /** `checked` false: the server has still to hold it to the approver's limit. */
-  readonly onDone: (checked: boolean) => void;
+  readonly onDone: () => void;
 }): React.JSX.Element {
   const form = useApproveOpname(opname, onDone);
-  const { runner, missingAsZero, setMissingAsZero, note, setNote, limit } = form;
+  const { runner, missingAsZero, setMissingAsZero, note, setNote } = form;
   const testId = 'inventory.desk.opname.approve';
   const ready = form.outlook;
   const blocked =
-    form.blocked === null
-      ? null
-      : form.blocked === 'ownCount' || form.blocked === 'overLimit'
-        ? ti(`inventory.opname.approve.${form.blocked}`)
-        : ti(`inventory.opname.approve.problem.${form.blocked}`);
+    form.blocked === null ? null : ti(`inventory.opname.approve.problem.${form.blocked}`);
   const zeroCaption = missingAsZeroCaption(ready?.review);
   const says = approveText(form);
   return (
@@ -281,12 +276,7 @@ export function ApproveOpnameDialog({
       submitLabel={ti('inventory.opname.approve.submit')}
       onSubmit={form.save}
       submitDisabled={blocked !== null || ready === null}
-      hint={
-        blocked ??
-        (limit === null || form.caution === 'serverJudges'
-          ? null
-          : ti('inventory.opname.approve.limit', { amount: formatMoney(limit) }))
-      }
+      hint={blocked}
       size="md"
       testId={testId}
     >

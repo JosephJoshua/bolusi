@@ -59,6 +59,7 @@ export const USER_NAMES = {
 export async function openRepairScreenHarness(
   seed: number,
   peerOf?: RepairHarness,
+  options?: Parameters<typeof openRepairHarness>[2],
 ): Promise<RepairHarness> {
   const h = await openRepairHarness(
     seed,
@@ -76,6 +77,7 @@ export async function openRepairScreenHarness(
             peerOf.storeOwnerId,
           ],
         },
+    options,
   );
   await h.db
     .insertInto('usersDirectory')

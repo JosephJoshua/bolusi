@@ -785,7 +785,7 @@ describe('price changes and handover', () => {
 
   // A manager's credit limit is said before the handover, not refused at the end (round 2 QA, F6).
   test('a manager is told the Bayar nanti limit, and asks an owner beyond it', async () => {
-    h = await openRepairScreenHarness(5309);
+    h = await openRepairScreenHarness(5309, undefined, { managerLimits: { perRecord: 100_000 } });
     const repairedTicket = async (downPayment: number | null): Promise<string> => {
       const { ticketId } = (await h!.run(
         'openTicket',
@@ -995,7 +995,7 @@ describe('a down payment fix (owners; the counter asks)', () => {
   });
 
   test('a manager cannot approve a DP fix beyond their limit; the asker sees the answer and its note', async () => {
-    h = await openRepairScreenHarness(5532);
+    h = await openRepairScreenHarness(5532, undefined, { managerLimits: { perRecord: 30_000 } });
     const ticketId = await openTicket(h);
     await h.run('recordDownPayment', { ticketId, amount: 100_000 }, h.cashierId);
 
@@ -1034,7 +1034,7 @@ describe('a down payment fix (owners; the counter asks)', () => {
   });
 
   test('a manager’s DP fix counts earlier fixes on the servisan, and says so', async () => {
-    h = await openRepairScreenHarness(5533);
+    h = await openRepairScreenHarness(5533, undefined, { managerLimits: { perRecord: 30_000 } });
     const ticketId = await openTicket(h);
     await h.run('recordDownPayment', { ticketId, amount: 100_000 }, h.cashierId);
     await h.run(
@@ -2424,7 +2424,7 @@ describe('money once the phone went home', () => {
   });
   // Android QA round B: beyond the limit the manager was only told "Melebihi batasmu".
   test('a manager asks an owner to give back beyond their limit, and the owner’s yes does it', async () => {
-    h = await openRepairScreenHarness(5702);
+    h = await openRepairScreenHarness(5702, undefined, { managerLimits: { perRecord: 30_000 } });
     const ticketId = await openTicket(h);
     await h.run('startWork', { ticketId, beforePhotos: [h.photo(20)] }, h.technicianId);
     await h.run('markRepaired', { ticketId, afterPhotos: [h.photo(21)] }, h.technicianId);

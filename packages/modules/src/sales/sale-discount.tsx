@@ -3,7 +3,8 @@
 // counter, which holds no discount of its own) the cart asks an owner or a Manajer first
 // ("Minta persetujuan"), under the cart's own id, and comes off once approved. The server judges
 // the sale the same way (rules.ts, `requireDiscountAllowed`).
-import { formatMoney } from '@bolusi/i18n';
+import type { LimitRoom } from '@bolusi/core';
+import { limitLine } from '../approvals/copy.js';
 
 import type { ApprovalRow } from '../approvals/queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
@@ -55,7 +56,7 @@ export interface SaleDiscount {
   /** What comes off the total now: the amount once it is the seller's own or approved, else 0. */
   readonly applied: number;
   /** The seller's own limit while they are limited (a Manajer); null for owners and the counter. */
-  readonly limit: number | null;
+  readonly limit: LimitRoom | null;
   /** Whether the seller may give any discount without asking. */
   readonly holds: boolean;
   /** The approver's note on a request turned down. */
@@ -144,7 +145,7 @@ export function useSaleDiscount(options: {
   const runner = useActionRunner();
   const { draft, onDraft, gross, knownCartId } = options;
   const holds = sales.hasPermission(SALES_PERMISSION.discount);
-  const limit = holds ? sales.limitOf(SALES_PERMISSION.discount) : null;
+  const limit = holds ? sales.roomOf(SALES_PERMISSION.discount, knownCartId) : null;
   const requests = useMoneyQuery(
     async (rt): Promise<readonly ApprovalRow[]> =>
       knownCartId === null
@@ -157,7 +158,13 @@ export function useSaleDiscount(options: {
     draft.amount,
     gross,
   );
-  const status = discountStatus(draft, gross, { holds, limit }, request, options.quoted ?? null);
+  const status = discountStatus(
+    draft,
+    gross,
+    { holds, limit: limit?.amount ?? null },
+    request,
+    options.quoted ?? null,
+  );
   const applied =
     status === 'own' || status === 'approved' || status === 'quoted' ? (draft.amount ?? 0) : 0;
   return {
@@ -202,7 +209,7 @@ export function discountStatusLine(
   const limit =
     discount.limit === null
       ? null
-      : tsales('sales.discount.limit', { amount: formatMoney(discount.limit) });
+      : limitLine(discount.limit, (amount) => tsales('sales.discount.limit', { amount }));
   switch (discount.status) {
     case 'tooLarge':
       return { text: tsales('sales.discount.tooLarge'), tone: 'warning' };

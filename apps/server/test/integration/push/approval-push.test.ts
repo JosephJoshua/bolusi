@@ -6,6 +6,8 @@ import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { APPROVAL_ENTITY, APPROVAL_OP } from '@bolusi/modules/approvals';
 import { PAY_APPROVAL_KIND, PAY_PERMISSION } from '@bolusi/modules/pay';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
+import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
+import type { ChainWorld } from '@bolusi/test-support';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 
 import {
@@ -32,6 +34,7 @@ import {
   type DeviceContext,
   type PushHarness,
 } from '../../helpers/push.js';
+import { seedRepairTicket } from '../oplog/helpers.js';
 
 let h: PushHarness;
 let port: FakePushPort;
@@ -123,12 +126,12 @@ async function signedIn(
     .execute();
 }
 
-/** A limited role (a Manajer's) holding `permissionIds` with a kasbon limit at the store. */
+/** A limited role (a Manajer's) holding `permissionIds` held to `amount` a servisan at the store. */
 async function grantLimited(
   device: DeviceContext,
   userId: string,
   permissionIds: readonly string[],
-  advanceLimit: number,
+  amount: number,
 ): Promise<void> {
   const storeId = device.storeId!;
   const roleId = detUuid(`limited:${userId}`);
@@ -151,15 +154,17 @@ async function grantLimited(
     .execute();
   await h.db
     .insertInto('roleLimits')
-    .values({
-      tenantId: device.tenantId,
-      roleId,
-      storeId,
-      kind: 'advance',
-      amount: advanceLimit,
-      updatedAt: 1,
-      updatedBy: userId,
-    })
+    .values(
+      ['perRecord', 'perDay'].map((kind) => ({
+        tenantId: device.tenantId,
+        roleId,
+        storeId,
+        kind,
+        amount,
+        updatedAt: 1,
+        updatedBy: userId,
+      })),
+    )
     .execute();
   await h.db
     .insertInto('userRoles')
@@ -214,8 +219,7 @@ test('a waiting request is told to whoever can decide it, on the phone where the
   const owner = await h.seedDeviceInTenant('ap-owner', at);
   const counter = await h.seedDeviceInTenant('ap-counter', at);
   const staff = await h.seedDeviceInTenant('ap-staff', at);
-  const smallManager = await h.seedDeviceInTenant('ap-manager-small', at);
-  const bigManager = await h.seedDeviceInTenant('ap-manager-big', at);
+  const manager = await h.seedDeviceInTenant('ap-manager', at);
   const leftCounter = await h.seedDeviceInTenant('ap-left-counter', at);
   const unsigned = await h.seedDeviceInTenant('ap-unsigned', at);
   const otherStore = await h.seedDeviceInTenant('ap-other-store', {
@@ -224,7 +228,7 @@ test('a waiting request is told to whoever can decide it, on the phone where the
   });
   const revoked = await h.seedDeviceInTenant('ap-revoked', at);
 
-  // The asker may give kasbon too (a Manajer within their limit), and is never told of their own.
+  // The asker may give kasbon too and is never told of their own.
   await h.grantPermissions({ ...where, userId: asker.userId }, [PAY_PERMISSION.advances]);
   await personal(asker);
   await token(asker);
@@ -243,13 +247,10 @@ test('a waiting request is told to whoever can decide it, on the phone where the
     .execute();
   await personal(staff);
   await token(staff);
-  // A Manajer whose kasbon limit is below the request, and one whose limit covers it.
-  await grantLimited(smallManager, smallManager.userId, [PAY_PERMISSION.advances], 100_000);
-  await personal(smallManager);
-  await token(smallManager);
-  await grantLimited(bigManager, bigManager.userId, [PAY_PERMISSION.advances], 1_000_000);
-  await personal(bigManager);
-  const tBig = await token(bigManager);
+  // A Manajer may give kasbon, but only an owner says yes to one.
+  await grantLimited(manager, manager.userId, [PAY_PERMISSION.advances], 1_000_000);
+  await personal(manager);
+  await token(manager);
   // The owner signed out of this shared phone; the token still names the owner (last registrant).
   await signedIn(leftCounter, owner.userId, 'ended');
   await signedIn(leftCounter, owner.userId, 'expired', 'two');
@@ -275,7 +276,7 @@ test('a waiting request is told to whoever can decide it, on the phone where the
   });
   await sendApprovalRequested(deps(), { tenantId: asker.tenantId, requestId });
 
-  expect(sentTokens()).toEqual([tOwner, tCounter, tBig].sort());
+  expect(sentTokens()).toEqual([tOwner, tCounter].sort());
   for (const message of port.allSent) {
     expect(validateComposedPush(message.push).success).toBe(true);
     expect(message.push.data).toEqual({
@@ -298,9 +299,63 @@ test('a waiting request is told to whoever can decide it, on the phone where the
   const counterPush = port.allSent.find((m) => m.to === tCounter)!;
   if (!('title' in counterPush.push)) throw new Error('expected a visible push');
   expect(counterPush.push.title).toBe('New approval request');
-  const managerPush = port.allSent.find((m) => m.to === tBig)!;
-  if (!('title' in managerPush.push)) throw new Error('expected a visible push');
-  expect(managerPush.push.title).toBe('Permintaan persetujuan baru');
+});
+
+test('a discount past the limit is told to the Manajer whose own limit covers it', async () => {
+  const asker = await h.seedDevice('ap-disc-asker');
+  const at = { tenantId: asker.tenantId, storeId: asker.storeId! };
+  const small = await h.seedDeviceInTenant('ap-disc-small', at);
+  const big = await h.seedDeviceInTenant('ap-disc-big', at);
+  const may = [REPAIR_PERMISSION.quoteChange, REPAIR_PERMISSION.discount];
+  await grantLimited(small, small.userId, may, 50_000);
+  await personal(small);
+  await token(small);
+  await grantLimited(big, big.userId, may, 100_000);
+  await personal(big);
+  const tBig = await token(big);
+
+  const ticketId = detUuid('ap-disc-ticket');
+  await seedRepairTicket(
+    h.db,
+    { ...asker, storeId: at.storeId } as unknown as ChainWorld,
+    ticketId,
+  );
+  const ticket = await h.db
+    .selectFrom('repairTickets')
+    .select('customerId')
+    .where('id', '=', ticketId)
+    .executeTakeFirstOrThrow();
+  const requestId = detUuid('ap-disc-request');
+  await h.db
+    .insertInto('approvalRequests')
+    .values({
+      ...at,
+      id: requestId,
+      kind: 'repair.discount',
+      targetType: 'repair_ticket',
+      targetId: ticketId,
+      inputJson: JSON.stringify({
+        ticketId,
+        kind: 'discount',
+        description: 'Diskon',
+        amount: -75_000,
+        reason: 'Langganan',
+        customerAgreed: true,
+      }),
+      amount: 75_000,
+      reason: 'Langganan',
+      basis: `received|in_store|650000|0|${ticket.customerId}`,
+      requestedBy: asker.userId,
+      requestedAt: h.clock.now(),
+      status: 'waiting',
+    })
+    .execute();
+  await sendApprovalRequested(deps(), { tenantId: asker.tenantId, requestId });
+
+  expect(sentTokens()).toEqual([tBig]);
+  const [told] = port.allSent;
+  if (told === undefined || !('title' in told.push)) throw new Error('expected a visible push');
+  expect(told.push.title).toBe('Permintaan persetujuan baru');
 });
 
 test("an owner of several stores is told on their own phone kept at another store, not on that store's shared ones", async () => {

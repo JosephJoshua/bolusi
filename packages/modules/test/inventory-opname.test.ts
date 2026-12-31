@@ -1,11 +1,9 @@
 // Stock opname through the real runtime (agreed with the owner 2026-11-28): counting is blind and
 // shared, the store keeps working while it is counted, a paper sheet is judged as of its printing,
-// nothing moves until approval, a recount goes to someone else, and a Manajer approves only within
-// their stock loss limit and never an opname they counted in.
+// nothing moves until approval, a recount goes to someone else, and only an owner approves.
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
-import type { SignedOperation } from '@bolusi/schemas';
 
 import { OPNAME_OPERATIONS } from '../src/inventory/opname/operations.js';
 import type { OpnameReview, OpnameSheet } from '../src/inventory/opname/queries.js';
@@ -17,7 +15,7 @@ import {
 } from '../src/inventory/opname/state.js';
 import type { OpnameRow } from '../src/inventory/opname/queries.js';
 import { reviewFilterCount } from '../src/inventory/opname/view.js';
-import { MANAGER_LIMITS, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -516,12 +514,11 @@ describe('stock opname', () => {
     await count(h, opnameId, [{ itemId: lcd, counted: 10 }], h.managerId);
     expect((await again())[lcd]).toEqual([false, true, 10]);
 
-    // It stays on the record, and a Manajer still never approves what they counted.
+    // It stays on the record, and a Manajer never approves one.
     await h.runInventory('submitOpname', { opnameId }, h.managerId);
     await expectRefused(
       h.runInventory('approveOpname', { opnameId, missingAsZero: false, note: null }, h.managerId),
-      'INVALID_TRANSITION',
-      'inventory.refusal.countedInOpname',
+      'PERMISSION_DENIED',
     );
     await h.runInventory(
       'approveOpname',
@@ -725,79 +722,22 @@ describe('stock opname', () => {
     expect(await onHand(h, lcd)).toBe(10);
   });
 
-  test('a Manajer approves within the stock loss limit, never an opname they counted in', async () => {
+  test('only an owner approves an opname, one they counted in too', async () => {
     const h = await harness(8106);
-    const { supplierId } = (await h.purchasing(
-      'addSupplier',
-      { name: 'Sumber Jaya', phone: null, note: null },
-      h.storeOwnerId,
-    )) as { supplierId: string };
-    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 0);
-    const { orderId } = (await h.purchasing(
-      'draftOrder',
-      { supplierId, note: null, lines: [{ itemId: lcd, qty: 5 }], place: true },
-      h.storeOwnerId,
-    )) as { orderId: string };
-    await h.purchasing(
-      'receiveOrder',
-      { orderId, lines: [{ itemId: lcd, qty: 5, unitCost: 150_000 }] },
-      h.storeOwnerId,
-    );
-
-    // The manager counted: only an owner may approve it.
-    const first = await start(h);
-    await count(h, first.opnameId, [{ itemId: lcd, counted: 5 }], h.managerId);
-    await h.runInventory('submitOpname', { opnameId: first.opnameId }, h.managerId);
-    await expectRefused(
-      h.runInventory(
-        'approveOpname',
-        { opnameId: first.opnameId, missingAsZero: false, note: null },
-        h.managerId,
-      ),
-      'INVALID_TRANSITION',
-      'inventory.refusal.countedInOpname',
-    );
-    await h.runInventory(
-      'approveOpname',
-      { opnameId: first.opnameId, missingAsZero: false, note: null },
-      h.ownerId,
-    );
-
-    // Two LCDs missing at Rp 150.000 is Rp 300.000, past the manager's Rp 200.000.
-    const second = await start(h);
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 5);
+    const { opnameId } = await start(h);
     h.advance(1_000);
-    await count(h, second.opnameId, [{ itemId: lcd, counted: 3 }], h.storeOwnerId);
-    await h.runInventory('submitOpname', { opnameId: second.opnameId }, h.storeOwnerId);
-    expect((await review(h, second.opnameId)).lossValue).toBe(300_000);
-    expect(MANAGER_LIMITS.stockLoss).toBeLessThan(300_000);
-    await expectRefused(
-      h.runInventory(
-        'approveOpname',
-        { opnameId: second.opnameId, missingAsZero: false, note: null },
-        h.managerId,
-      ),
-      'PERMISSION_DENIED',
-      'inventory.refusal.overStockLossLimit',
-    );
-    // One missing (Rp 150.000) is within it.
-    h.advance(1_000);
-    await h.runInventory(
-      'askOpnameRecount',
-      { opnameId: second.opnameId, itemIds: [lcd], note: null },
-      h.managerId,
-    );
-    h.advance(1_000);
-    await count(h, second.opnameId, [{ itemId: lcd, counted: 4 }], h.ownerId);
-    await h.runInventory('submitOpname', { opnameId: second.opnameId }, h.storeOwnerId);
-    await h.runInventory(
-      'approveOpname',
-      { opnameId: second.opnameId, missingAsZero: false, note: null },
-      h.managerId,
-    );
-    expect(await onHand(h, lcd)).toBe(4);
+    await count(h, opnameId, [{ itemId: lcd, counted: 3 }], h.storeOwnerId);
+    await h.runInventory('submitOpname', { opnameId }, h.storeOwnerId);
+    const approve = (userId: string) =>
+      h.runInventory('approveOpname', { opnameId, missingAsZero: false, note: null }, userId);
+    await expect(approve(h.managerId)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    expect(await onHand(h, lcd)).toBe(5);
+    await approve(h.storeOwnerId);
+    expect(await onHand(h, lcd)).toBe(3);
   });
 
-  test('a missing part with no buy price yet is never Rp 0 to a limited approver', async () => {
+  test('a missing part with no buy price yet is said to have none, not Rp 0', async () => {
     const h = await harness(8107);
     // Stock from a count only: no receipt has priced it.
     const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 50);
@@ -807,76 +747,6 @@ describe('stock opname', () => {
     await h.runInventory('submitOpname', { opnameId: opname.opnameId }, h.storeOwnerId);
     const seen = await review(h, opname.opnameId);
     expect([seen.lossValue, seen.unpricedLoss]).toEqual([0, true]);
-    await expectRefused(
-      h.runInventory(
-        'approveOpname',
-        { opnameId: opname.opnameId, missingAsZero: false, note: null },
-        h.managerId,
-      ),
-      'PERMISSION_DENIED',
-      'inventory.refusal.overStockLossLimit',
-    );
-    // An owner has no limit, so an unknown worth is theirs to approve.
-    await h.runInventory(
-      'approveOpname',
-      { opnameId: opname.opnameId, missingAsZero: false, note: null },
-      h.ownerId,
-    );
-  });
-
-  test('on a store device without costs, a Manajer approves and the server judges the loss', async () => {
-    let costsHere = true;
-    const h = await harness(8108, (read) => read !== 'inventory.read_cost' || costsHere);
-    const { supplierId } = (await h.purchasing(
-      'addSupplier',
-      { name: 'Sumber Jaya', phone: null, note: null },
-      h.storeOwnerId,
-    )) as { supplierId: string };
-    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 0);
-    const { orderId } = (await h.purchasing(
-      'draftOrder',
-      { supplierId, note: null, lines: [{ itemId: lcd, qty: 5 }], place: true },
-      h.storeOwnerId,
-    )) as { orderId: string };
-    await h.purchasing(
-      'receiveOrder',
-      { orderId, lines: [{ itemId: lcd, qty: 5, unitCost: 150_000 }] },
-      h.storeOwnerId,
-    );
-    // One missing at Rp 150.000: within the manager's limit.
-    const { opnameId } = await start(h);
-    h.advance(1_000);
-    await count(h, opnameId, [{ itemId: lcd, counted: 4 }], h.storeOwnerId);
-    await h.runInventory('submitOpname', { opnameId }, h.storeOwnerId);
-    // The server holds the costs and judges the approval: within the limit it stands, past it not.
-    const managerLimit = (_userId: string, _permissionId: string, amount: number) =>
-      Promise.resolve(amount <= MANAGER_LIMITS.stockLoss);
-    const template = (await h.ownOps()).at(-1)!;
-    const approval = {
-      ...template,
-      type: 'inventory.opname_approved',
-      entityType: 'inventory_opname',
-      entityId: opnameId,
-      userId: h.managerId,
-      payload: { missingAsZero: false, note: null, adjusted: 1 },
-    } as SignedOperation;
-    await expect(h.checkRule(approval, managerLimit)).resolves.toBeUndefined();
-    await h.db.updateTable('inventoryCosts').set({ unitCost: 300_000 }).execute();
-    await expectRefused(
-      h.checkRule(approval, managerLimit),
-      'PERMISSION_DENIED',
-      'inventory.refusal.overStockLossLimit',
-    );
-    // The store device holds no costs (least-privilege sync): it cannot value the loss, so it
-    // leaves that to the server, and the Manajer's approval is saved.
-    costsHere = false;
-    await h.db.deleteFrom('inventoryCosts').execute();
-    await h.runInventory(
-      'approveOpname',
-      { opnameId, missingAsZero: false, note: null },
-      h.managerId,
-    );
-    expect(await onHand(h, lcd)).toBe(4);
   });
 
   test('only the approver posts adjustments, each matching its count', async () => {
@@ -959,7 +829,7 @@ describe('stock opname', () => {
     // Only its approver makes the missing change, as it was approved.
     await expectRefused(
       other.runInventory('applyOpname', { opnameId }, other.managerId),
-      'INVALID_TRANSITION',
+      'PERMISSION_DENIED',
     );
     await other.runInventory('applyOpname', { opnameId }, other.ownerId);
     expect(await onHand(other, lcd)).toBe(7);
