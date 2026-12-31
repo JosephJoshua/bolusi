@@ -2,6 +2,8 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
+import { brotliAssets } from './brotli.js';
+
 // The built page loads only its own files and talks only to its own server; the dev server's
 // inline refresh script needs more, so the policy goes into the built page only.
 const CONTENT_SECURITY_POLICY =
@@ -27,7 +29,7 @@ function contentSecurityPolicy(): Plugin {
 export default defineConfig({
   root: 'src',
   base: '/',
-  plugins: [react(), tailwindcss(), contentSecurityPolicy()],
+  plugins: [react(), tailwindcss(), contentSecurityPolicy(), brotliAssets()],
   build: {
     outDir: '../dist',
     emptyOutDir: false,
