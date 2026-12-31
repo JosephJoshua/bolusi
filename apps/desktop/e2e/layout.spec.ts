@@ -23,7 +23,7 @@ import { expectCleanLayout, type LayoutRule } from '@bolusi/test-support/layout-
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { LAYOUT_WALK_SIZES, layoutWalkTitle } from './screen-sizes.js';
-import { NOON_TODAY } from './noon.js';
+import { NOON_DEMO, NOON_TODAY } from './noon.js';
 import { pointerAway } from './pointer.js';
 import { navButton, openPlace, toBoard, openFoundItem, openView } from './sidebar.js';
 import { shoot } from './shoot.js';
@@ -2682,6 +2682,8 @@ for (const [width, height] of [
       window.localStorage.clear();
       window.localStorage.setItem('bolusi.demo.attention', 'busy=1');
     });
+    // Late in a month: on the 1st nobody has worked hours to show yet.
+    await page.clock.install({ time: NOON_DEMO });
     await page.reload();
     await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
