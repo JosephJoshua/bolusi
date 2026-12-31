@@ -39,7 +39,10 @@ const SCREEN_FILES = {
     ],
     [`${MODULES}/repair/desktop/Attention.tsx`, `${MODULES}/approvals/desktop/ApprovalViews.tsx`],
   ],
-  summary: [[`${PHONE}/assistant/BerandaScreen.tsx`], [`${PC}/assistant/BerandaPage.tsx`]],
+  summary: [
+    [`${PHONE}/assistant/BerandaScreen.tsx`, `${MODULES}/repair/screens/missed-card.tsx`],
+    [`${PC}/assistant/BerandaPage.tsx`],
+  ],
   ahead: [[`${PHONE}/assistant/AheadScreen.tsx`], [`${PC}/assistant/AheadPage.tsx`]],
   reports: [
     [`${PHONE}/assistant/ReportsScreen.tsx`, `${MODULES}/money/screens/TaxPayments.tsx`],
