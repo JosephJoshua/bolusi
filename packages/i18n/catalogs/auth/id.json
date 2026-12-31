@@ -542,7 +542,7 @@
       "moneyAdjust": "Sesuaikan selisih kas",
       "moneyAdjustHint": "Mencatat selisih setelah hitung kas",
       "moneyAccounts": "Atur metode pembayaran",
-      "moneyAccountsHint": "Rekening dan QRIS toko",
+      "moneyAccountsHint": "Rekening, QRIS, laci, dan batas biaya toko",
       "stockView": "Lihat stok",
       "stockViewHint": "Daftar barang dan jumlahnya",
       "stockUse": "Ambil sparepart",

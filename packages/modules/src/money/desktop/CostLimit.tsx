@@ -22,7 +22,7 @@ export function CostLimitCard({
       <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
         <MoneyField
           label={tm('money.costLimit.label')}
-          hint={tm('money.costLimit.drawers')}
+          hint={tm('money.costLimit.counted')}
           value={form.amount}
           onChange={form.setAmount}
           max={MAX_AMOUNT}

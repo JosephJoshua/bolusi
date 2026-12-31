@@ -814,7 +814,7 @@ export const SCREEN_LABELS: Readonly<
     ],
     pc: [
       'money.costLimit.saved auth.limits.saved auth.staff.saved auth.pc.settings.staffOffline #auth.limits.title auth.limits.intro auth.limits.offlineTitle !core.action.retry #auth.limits.empty auth.limits.emptyBody =auth.limits.missing !auth.limits.save',
-      'money.costLimit.title =money.costLimit.label money.costLimit.drawers =money.pay.currency',
+      'money.costLimit.title =money.costLimit.label money.costLimit.counted =money.pay.currency',
     ],
   },
   roles: {

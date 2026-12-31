@@ -656,8 +656,8 @@
     "title": "Biaya toko",
     "summary": "{amount} per orang dalam sehari",
     "label": "Batas per orang dalam sehari",
-    "drawers": "Semua laci dihitung bersama.",
-    "hint": "Semua laci dihitung bersama. Lewat batas ini, karyawan perlu persetujuan pemilik.",
+    "counted": "Semua laci dan rekening bank dihitung bersama.",
+    "hint": "Semua laci dan rekening bank dihitung bersama. Lewat batas ini, perlu persetujuan pemilik.",
     "required": "Isi batas biaya toko.",
     "saved": "Batas biaya toko disimpan."
   },

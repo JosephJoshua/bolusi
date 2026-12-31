@@ -30,6 +30,17 @@ export interface CashOutAsk {
 }
 
 /**
+ * What the limit holds: store costs, and the owner's money out of a bank account. Drawer cash for the
+ * owner is confirmed by them afterwards instead.
+ */
+export function hasDayLimit(move: {
+  readonly kind: CashEntryKind;
+  readonly throughBank: boolean;
+}): boolean {
+  return move.kind === 'expense' || (move.kind === 'withdrawal' && move.throughBank);
+}
+
+/**
  * A store owner takes any amount (proven by their approval PIN); everyone else spends up to the
  * store's limit for the day, with what they already spent (`day`, null while it is read).
  */
@@ -37,10 +48,15 @@ export function cashOutAsk(
   runtime: Pick<MoneyRuntime, 'hasPermission'> & {
     readonly approvals: Pick<MoneyRuntime['approvals'], 'hasPermission'>;
   },
-  move: { readonly kind: CashEntryKind; readonly amount: number | null },
+  move: {
+    readonly kind: CashEntryKind;
+    readonly amount: number | null;
+    /** Out of a bank account, not a drawer. */
+    readonly throughBank: boolean;
+  },
   day: CostDay | null,
 ): CashOutAsk {
-  if (move.kind !== 'expense' || day === null)
+  if (!hasDayLimit(move) || day === null)
     return { asking: false, mayAsk: false, limit: null, today: 0 };
   const owner = runtime.hasPermission(MONEY_PERMISSION.manageAccounts);
   return {

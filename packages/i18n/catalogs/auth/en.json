@@ -542,7 +542,7 @@
       "moneyAdjust": "Settle cash differences",
       "moneyAdjustHint": "Record a difference after a count",
       "moneyAccounts": "Payment methods",
-      "moneyAccountsHint": "The store’s accounts and QRIS",
+      "moneyAccountsHint": "Accounts, QRIS, drawers and the store cost limit",
       "stockView": "See stock",
       "stockViewHint": "Items and how many are left",
       "stockUse": "Take parts",

@@ -50,7 +50,7 @@ import {
   movesOut,
 } from './constants.js';
 import { bankOf, banksOf, paysInto } from './paid-into.js';
-import { cashOutAsk, cashOutRequest } from './cash-out.js';
+import { cashOutAsk, cashOutRequest, hasDayLimit } from './cash-out.js';
 import { drawerState, drawerTasks } from './drawer-shift.js';
 import { drawerLabel, useCashDrawer, useStoreDrawers } from './drawers.js';
 import { tm, type MoneyKey } from './i18n.js';
@@ -426,17 +426,21 @@ export function useCashMove(
     to: kind === FROM_BANK ? bank.to : (to?.ref ?? null),
     category,
   });
-  // What this person already spent today, out of any drawer: the limit is for the day.
-  const drawerRef = cash.current?.ref ?? CASH_ACCOUNT;
+  // What this person already spent today, out of any drawer or bank account: the limit is for the day.
+  const source = via ?? cash.current?.ref ?? CASH_ACCOUNT;
+  const limited = hasDayLimit({ kind, throughBank: via !== null });
   const costs = useMoneyQuery(
     async (rt) =>
-      kind === 'expense'
-        ? ((await rt.query('cashedOutToday', { drawer: drawerRef, at: Date.now() })).rows[0] ??
-          null)
+      limited
+        ? ((await rt.query('cashedOutToday', { drawer: source, at: Date.now() })).rows[0] ?? null)
         : null,
-    `cashedOutToday:${kind === 'expense'}:${drawerRef}`,
+    `cashedOutToday:${limited}:${source}`,
   );
-  const ask = cashOutAsk(runtime, { kind, amount }, costs.status === 'ready' ? costs.data : null);
+  const ask = cashOutAsk(
+    runtime,
+    { kind, amount, throughBank: via !== null },
+    costs.status === 'ready' ? costs.data : null,
+  );
   const blocked = ask.asking && !ask.mayAsk;
   // A Biaya rutin or an outside technician's price is already in the forecast: paying it is no news.
   const spends =
@@ -606,7 +610,7 @@ export function useCashMove(
               kind,
               amount,
               reason,
-              drawer: cash.ref,
+              drawer: via ?? cash.ref,
               account: target,
               category: category ?? null,
               recurring: kind === 'expense' ? (prefill?.recurring ?? null) : null,

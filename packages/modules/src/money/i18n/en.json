@@ -656,8 +656,8 @@
     "title": "Store costs",
     "summary": "{amount} per person per day",
     "label": "Limit per person per day",
-    "drawers": "All drawers count together.",
-    "hint": "All drawers count together. Above this limit, staff need an owner’s approval.",
+    "counted": "All drawers and bank accounts count together.",
+    "hint": "All drawers and bank accounts count together. Above this limit, an owner has to approve.",
     "required": "Enter the store cost limit.",
     "saved": "Store cost limit saved."
   },

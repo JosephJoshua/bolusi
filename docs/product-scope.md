@@ -239,11 +239,11 @@ silent edits, and each one names who did it and what it was before.
   berkurang saat dihitung" (part, counted against recorded, who, reason) until
   they tap "Tandai sudah dicek". An approved stock opname is not flagged.
 - **Large store costs need a store owner** (2026-11-28; one limit per store since 2026-12-31): "Biaya
-  toko" paid in cash above the store's limit (default Rp 500.000, set in Batas wewenang) is refused on
+  toko" above the store's limit (default Rp 500.000, set in Batas wewenang) is refused on
   the server unless a store owner saves it or approved that very record first. Staff tap "Minta
   persetujuan" instead; once approved, Kas offers to record exactly the approved amount, category and
   drawer, once, and only to the person who asked (2026-12-01). A Manajer cannot approve it. The limit
-  is per person and store day (WIT), out of all the store's drawers together, the new cost with it, so
+  is per person and store day (WIT), out of all the store's drawers and bank accounts together, the new cost with it, so
   splitting a sum or using another drawer does not get past it. "Setor ke bank" (2026-12-09) and
   "Setor ke pemilik" (2026-12-31) need no approval and do not count: Cek catatan bank checks the one,
   the owner's "Sudah terima" the other.
@@ -3051,7 +3051,7 @@ role, one per drawer, four kinds for AI. He agreed to:
   up unseen. Past either, staff ask.
 - **"Setor ke pemilik" is never asked first.** It waits in Perlu dicek under the person's name until an owner
   says "Sudah terima". (Built.)
-- **One Biaya toko limit per store**, over all its drawers, set in Batas wewenang. Amounts set on
+- **One Biaya toko limit per store**, over all its drawers and bank accounts, set in Batas wewenang. Amounts set on
   drawers before are not taken over: each store starts at Rp 500.000. (Built.)
 - **One AI limit**, for the whole business.
 

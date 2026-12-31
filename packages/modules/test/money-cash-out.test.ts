@@ -217,7 +217,7 @@ describe('the limit is for a day of cash-outs', () => {
       approvals: { hasPermission: () => true },
     };
     const day = (total: number) => ({ limit: 500_000, total });
-    const cost = { kind: 'expense', amount: 300_000 } as const;
+    const cost = { kind: 'expense', amount: 300_000, throughBank: false } as const;
     expect(cashOutAsk(runtime, cost, day(0)).asking).toBe(false);
     expect(cashOutAsk(runtime, cost, day(300_000))).toMatchObject({
       asking: true,
@@ -225,9 +225,10 @@ describe('the limit is for a day of cash-outs', () => {
       today: 300_000,
     });
     // Cash for the owner is never asked about first.
-    expect(cashOutAsk(runtime, { kind: 'withdrawal', amount: 900_000 }, day(500_000)).asking).toBe(
-      false,
-    );
+    const draw = { kind: 'withdrawal', amount: 900_000 } as const;
+    expect(cashOutAsk(runtime, { ...draw, throughBank: false }, day(500_000)).asking).toBe(false);
+    // Out of a bank account nobody confirms it afterwards, so it is.
+    expect(cashOutAsk(runtime, { ...draw, throughBank: true }, day(0)).asking).toBe(true);
   });
 });
 

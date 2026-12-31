@@ -1587,12 +1587,6 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('button', { name: 'Batas waktu', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.uncollected.lateDays')).toBeVisible();
     await check(`time-limits-${size}`);
-    // What one person may spend on costs in a day, and how far each limited role may go.
-    await page.getByTestId('nav.attendance').click();
-    await page.getByTestId('nav.team').click();
-    await page.getByTestId('desktop.settings.nav.limits').click();
-    await expect(page.getByTestId('desktop.settings.limits.costs.amount')).toBeVisible();
-    await check(`limits-${size}`);
     // The owners' equipment, loans and bank balances sit in Kas under Posisi kas, not in Settings:
     // a loan's detail and a new piece of equipment.
     await expect(
@@ -2660,6 +2654,46 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await confirm.getByRole('button', { name: 'Jadikan kasbon', exact: true }).click();
     await expect(page.getByText('Setoran dijadikan kasbon Siti Rahayu.')).toBeVisible();
     await check(`payment-checks-settled-${size}`);
+  });
+}
+
+for (const [width, height] of [
+  [1024, 520],
+  [1366, 768],
+] as const) {
+  test(`the staff limits keep the layout rules and save at ${String(width)}×${String(height)}`, async () => {
+    const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
+    const args = ['--no-sandbox'];
+    app = await electron.launch(
+      INSTALLED === undefined
+        ? { args: [...args, `${import.meta.dirname}/..`], env }
+        : { executablePath: INSTALLED, args, env },
+    );
+    page = await app.firstWindow();
+    page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
+    await page.setViewportSize({ width, height });
+    await toBoard(page);
+    const size = `${String(width)}x${String(height)}`;
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await openPlace(page, 'Tim');
+    await page.getByTestId('nav.team').click();
+    await page.getByTestId('desktop.settings.nav.limits').click();
+    // What one person may spend on costs in a day comes first, then each limited role.
+    const costs = page.getByTestId('desktop.settings.limits.costs.amount');
+    await expect(costs).toHaveValue(/500\.000/);
+    await check(`limits-${size}`);
+    await costs.fill('');
+    await page.getByTestId('desktop.settings.limits.save').click();
+    await expect(page.getByTestId('desktop.settings.limits.costs')).toContainText(
+      'Isi batas biaya toko.',
+    );
+    await costs.fill('750000');
+    await check(`limits-changed-${size}`);
+    await page.getByTestId('desktop.settings.limits.save').click();
+    await expect(page.getByText('Batas biaya toko disimpan.')).toBeVisible();
+    await expect(costs).toHaveValue(/750\.000/);
+    await check(`limits-saved-${size}`);
   });
 }
 
