@@ -18,6 +18,7 @@ import {
 import { sql } from 'kysely';
 
 import { storesBehind } from '../ai/overview.js';
+import { oldCounts } from '../old-repairs/store.js';
 import { USUAL_WEEKS, wellBelowUsual } from './fewer.js';
 
 const DAY_MS = 86_400_000;
@@ -228,6 +229,13 @@ async function readFewer(
     const of = weeks.get(row.storeId) ?? Array.from({ length: USUAL_WEEKS + 1 }, () => 0);
     of[row.week] = Number(row.count);
     weeks.set(row.storeId, of);
+  }
+  // A store new to Bolusi has its usual from the servisan of the system it used before.
+  for (const { storeId, step, count } of await oldCounts(db, { start, end, stepMs: WEEK_MS })) {
+    if (!stores.has(storeId)) continue;
+    const of = weeks.get(storeId) ?? Array.from({ length: USUAL_WEEKS + 1 }, () => 0);
+    of[step]! += count;
+    weeks.set(storeId, of);
   }
   const today = storeDayOf(now);
   const closed = new Set(

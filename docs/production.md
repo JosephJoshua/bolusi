@@ -121,6 +121,36 @@ Devices then send again what they had synced after that backup, by themselves
 What only the server knew in the lost minute is gone: a decision made with the approval PIN has to be
 made again, and shows as refused to whoever made it.
 
+## Old servisan
+
+`import-old-repairs` loads the servisan a store kept in the system before Bolusi, once, around its first
+day. They are read-only history in `old_repairs`: never in Kas, stock, reports, commission or debts, and
+never sent to a customer or a device. The weekly check and the warning of fewer servisan
+learn what is usual from them (how many a store took in, and at what price), and Tanya AI finds an old nota by its
+number, customer or phone.
+
+1. On a computer that can reach the old database, after the store's last day in the old system, export the
+   store (`apps/server/old-repairs/export.sql` only reads, and leaves out phone passcodes):
+
+   ```sh
+   psql "<the store's old database>" -X -q -At -v ON_ERROR_STOP=1 -f apps/server/old-repairs/export.sql > store.jsonl
+   ```
+
+2. Copy it to the server, readable by the server user alone, and look at what it holds. Nothing is saved
+   without `--save`. `--until` is the store's first day in Bolusi: what was entered from then on is left out.
+
+   ```sh
+   sudo install -o bolusi -m 600 store.jsonl /var/lib/bolusi/store.jsonl
+   sudo /srv/bolusi/app/deploy/run.sh import-old-repairs /var/lib/bolusi/store.jsonl \
+     --tenant-id <id> --store-name "..." --until 2027-01-05
+   ```
+
+3. Read the months and the empty days first: a stretch that was badly recorded becomes part of
+   what is usual. Then run it again with `--save`, and delete both copies of the file, which name customers.
+
+Saving again replaces that store's old servisan, so a later export is safe to load. `--remove` instead
+of a file takes them away.
+
 ## Alerts
 
 With `ALERT_URL` set, everything the server logs as an error is also posted there. That covers

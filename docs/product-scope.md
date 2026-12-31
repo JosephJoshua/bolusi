@@ -3006,6 +3006,20 @@ nothing recorded, a slow decline), and said not to "special case everything, so 
 - Only the main owner sees it, because it may be about a store owner or a Manajer (our choice, easy to change).
 - "Berguna" and "Bukan masalah" teach it what to bring up again.
 
+## Old servisan from before Bolusi (2026-12-31)
+
+Joseph asked for the old servisan of PSC and Otto to be imported, so the weekly check need not wait eight weeks:
+"it'll prob only be done once, so just setup the infra for that". It is a command run on the server
+for each store ([production](production.md)), with no screen.
+
+- They are read-only history, kept apart from Bolusi's own servisan. No balance, stock, report, commission,
+  debt or customer message counts them, and no device receives them.
+- The weekly check and "Fewer servisan than usual" learn from how many a store took in; the weekly check also
+  from its prices, where the phone and the repair are certain. Entries made twice are not counted.
+- Tanya AI finds an old nota for whoever may read that store's servisan. Prices need the right to read money.
+- A warranty claim on an old nota is not linked to it, so an owner decides it, as before.
+- Customers' phone passcodes and IMEIs are not taken over.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

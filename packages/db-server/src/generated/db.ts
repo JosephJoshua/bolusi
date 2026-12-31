@@ -1191,6 +1191,30 @@ export interface Notes {
   title: string;
 }
 
+export interface OldRepairs {
+  brand: string | null;
+  condition: string;
+  customerName: string;
+  device: string;
+  downPayment: Int8;
+  enteredAt: Int8;
+  enteredTwice: boolean;
+  model: string | null;
+  note: string;
+  number: string;
+  parts: Json;
+  phone: string;
+  price: Int8;
+  repair: string;
+  repairTypes: string[] | null;
+  returnedAt: Int8 | null;
+  status: string;
+  storeId: string;
+  takenBy: string;
+  technician: string;
+  tenantId: string;
+}
+
 export interface Operations {
   agentConversationId: string | null;
   agentInitiated: Generated<boolean>;
@@ -2990,6 +3014,7 @@ export interface DB {
   moneyRecurringCosts: MoneyRecurringCosts;
   moneyRecurringSettled: MoneyRecurringSettled;
   notes: Notes;
+  oldRepairs: OldRepairs;
   operations: Operations;
   payAdjustments: PayAdjustments;
   payAdvances: PayAdvances;

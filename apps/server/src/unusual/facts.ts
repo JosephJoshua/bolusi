@@ -13,7 +13,8 @@ export interface RecordedOp {
   readonly at: number;
   readonly receivedAt: number;
   readonly storeId: string | null;
-  readonly userId: string;
+  /** Null when nobody in Bolusi made it (an old servisan). */
+  readonly userId: string | null;
   readonly entityId: string;
   readonly payload: Readonly<Record<string, unknown>>;
   /** Earlier changes of the record, or of the one it is for (a payment's servisan), oldest first. */
@@ -32,7 +33,7 @@ export interface Facts {
   readonly id: string;
   readonly at: number;
   readonly storeId: string | null;
-  readonly userId: string;
+  readonly userId: string | null;
   readonly entityId: string;
   /** `path=value`, `path=` for one left empty. */
   readonly marks: readonly string[];

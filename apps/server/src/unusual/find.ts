@@ -67,7 +67,8 @@ export interface Case {
 export interface Counted {
   readonly type: string;
   readonly storeId: string;
-  readonly userId: string;
+  /** Null for the ones nobody in Bolusi made (old servisan). */
+  readonly userId: string | null;
   /** 0 is the oldest week read, `HISTORY_WEEKS - 1` the week looked at. */
   readonly week: number;
   readonly count: number;
@@ -212,6 +213,7 @@ function groupsOf(rows: readonly Facts[]): Group[] {
       if (at === undefined) stores.set(row.storeId, [row]);
       else at.push(row);
     }
+    if (row.userId === null) continue;
     const key = `${row.storeId ?? ''}|${row.userId}`;
     const of = people.get(key);
     if (of === undefined) people.set(key, [row]);
@@ -288,33 +290,45 @@ const marksOf = (key: number, size: number): readonly number[] =>
 /** Lets the server answer whoever is waiting before going on. */
 const breathe = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-/**
- * The cases in one kind of change; `end` is the end of the week looked at. Of a kind with very many
- * changes a part is read, all of the last week's before the rest: `weekOnly` are the ones too many
- * for a longer stretch.
- */
+export interface ReadPart {
+  /**
+   * Of a kind with very many changes a part is read, all of the last week's before the rest: these
+   * are the ones too many for a longer stretch.
+   */
+  readonly weekOnly?: ReadonlySet<string>;
+  /**
+   * The same work from before Bolusi, for its numbers alone: the old system recorded so little else
+   * that every field Bolusi adds would look new.
+   */
+  readonly old?: readonly Facts[];
+  /** Bolusi's own records are too few yet to say how often anything is usual. */
+  readonly numbersOnly?: boolean;
+}
+
+/** The cases in one kind of change; `end` is the end of the week looked at. */
 export async function casesOfType(
   type: string,
   read: readonly Facts[],
   end: number,
-  weekOnly: ReadonlySet<string> = new Set(),
+  { weekOnly = new Set(), old = [], numbersOnly = false }: ReadPart = {},
 ): Promise<Case[]> {
   const rows = withTwins(read);
+  const all = [...rows, ...old];
   const within = (row: Facts, from: number, to: number): boolean =>
     row.at >= end - from * DAY_MS && row.at < end - to * DAY_MS;
   const cases: Case[] = [];
 
   // Numbers first: one far from similar ones is a mark like any other from here on.
   const paths = new Map<string, number>();
-  for (const row of rows)
+  for (const row of all)
     for (const path of row.numbers.keys()) paths.set(path, (paths.get(path) ?? 0) + 1);
-  const words = wordsBy(rows);
+  const words = wordsBy(all);
   const far = new Map<Facts, string[]>();
   const numbers = new Map<string, Compared>();
   for (const [path, times] of paths) {
     if (times < USUAL_FROM) continue;
     await breathe();
-    const held = compared(rows, path, words);
+    const held = compared(all, path, words);
     if (held === null) continue;
     numbers.set(path, held);
     for (const [row, away] of held.away) {
@@ -347,6 +361,22 @@ export async function casesOfType(
     const past = groups.map((group) =>
       group.rows.filter((row) => within(row, days + usualDays, days)),
     );
+    const pastNumbers = groups.map(({ whom }, at) =>
+      whom.userId !== null
+        ? past[at]!
+        : [
+            ...past[at]!,
+            ...old.filter(
+              (row) =>
+                within(row, days + usualDays, days) &&
+                (whom.storeId === null || whom.storeId === row.storeId),
+            ),
+          ],
+    );
+    for (const [path, held] of numbers) {
+      cases.push(...levelCases(type, path, held, { groups, now, past: pastNumbers, days, least }));
+    }
+    if (numbersOnly) continue;
     const nowTally = now.map((of) => tallyOf(of, marked, paired));
     const pastTally = past.map((of) => tallyOf(of, marked, paired));
 
@@ -444,10 +474,6 @@ export async function casesOfType(
           )
           .map((one) => one.case),
       );
-    }
-
-    for (const [path, held] of numbers) {
-      cases.push(...levelCases(type, path, held, { groups, now, past, days, least }));
     }
   }
 
@@ -616,7 +642,7 @@ export function volumeCases(counts: readonly Counted[]): Case[] {
   for (const { type, storeId, userId, week, count } of counts) {
     put(type, { storeId: null, userId: null }, week, count);
     put(type, { storeId, userId: null }, week, count);
-    put(type, { storeId, userId }, week, count);
+    if (userId !== null) put(type, { storeId, userId }, week, count);
   }
   const last = HISTORY_WEEKS - 1;
   return [...series.values()].flatMap(({ type, whom, weeks }): Case[] => {

@@ -106,7 +106,12 @@ export interface EarlierFinding {
 function systemPrompt(
   person: AskPerson,
   now: number,
-  told: { readonly earlier: readonly EarlierFinding[]; readonly fewer: readonly string[] },
+  told: {
+    readonly earlier: readonly EarlierFinding[];
+    readonly fewer: readonly string[];
+    /** Some of what is usual comes from the system used before Bolusi. */
+    readonly withOld: boolean;
+  },
 ): string {
   const lines = (all: readonly string[]): string =>
     all.length === 0 ? '(none)' : all.map((one) => `- ${one}`).join('\n');
@@ -175,7 +180,16 @@ ${lines(told.earlier.map(({ text, verdict }) => `[${verdict === 'notIssue' ? 'no
 DAYS
 ${daysText(now)}
 
-STORES (id: name)
+${
+  told.withOld
+    ? `BEFORE BOLUSI
+Some stores used another system until lately. How many servisan they took in there and at what price is in
+"usual", but your tools do not count or list those servisan: finding none of them means nothing, and a
+new way of working in the first weeks on Bolusi is ordinary.
+
+`
+    : ''
+}STORES (id: name)
 ${lines(person.stores.map((one) => `${one.id}: ${one.name}`))}`;
 }
 
@@ -447,7 +461,7 @@ export async function checkWeek(
   const { written, model } = await lookInto({
     person: await deps.forTenant(tenantId, asOwner),
     cases,
-    told: { earlier, fewer: fewer.map((one) => one.storeName) },
+    told: { earlier, fewer: fewer.map((one) => one.storeName), withOld: found.withOld },
     now,
     call: (request) =>
       deps.ai.run({ tenantId, storeId: null, userId: null }, 'weeklyCheck', request),
