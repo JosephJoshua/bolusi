@@ -44,6 +44,7 @@ export const CANDIDATES: Readonly<Record<string, Candidate>> = {
     ...router('~deepseek/deepseek-flash-latest', [0.3, 0.006, 1.2], OFF),
     images: true,
   },
+  'deepseek-flash-low-router': router('~deepseek/deepseek-flash-latest', [0.3, 0.006, 1.2], LOW),
   'claude-haiku-5.5': router('anthropic/claude-haiku-5.5', [0.1, 0.01, 0.5], { ...OFF, ...KEEP }),
   'claude-haiku-5.5-low': router('anthropic/claude-haiku-5.5', [0.1, 0.01, 0.5], {
     ...LOW,

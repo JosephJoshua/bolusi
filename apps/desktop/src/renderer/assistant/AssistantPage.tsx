@@ -9,6 +9,7 @@ import type {
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
 import { clsx } from 'clsx';
+import type { AnswerData } from '@bolusi/device/models/assistant/answer';
 import type { SummaryFindingView, SummaryView } from '@bolusi/device/models/assistant/summary';
 import type { ChartsFailure, ReminderRefusal } from '@bolusi/device/bootstrap/ai-transport';
 import {
@@ -111,7 +112,7 @@ import {
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { useWindowVoiceRecorder } from '../window-voice.js';
-import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
+import { AnswerBlocks, AnswerFoot, FindingRecords, type SourceProps } from './AnswerView.js';
 import { AskedFiles, Attach, StagedFiles, StagedNotes, takeIn } from './QuestionFiles.js';
 import { AskedPhotos, StagedPhotos } from './QuestionPhotos.js';
 import {
@@ -1489,6 +1490,7 @@ function Turn({
           title={turn.question}
           summary={summary}
           verdicts={verdicts}
+          records={records}
           footer={
             outcome.answer.turnId === null ? null : (
               <Rating helpful={turn.helpful} onRate={onRate} />
@@ -1616,54 +1618,67 @@ function Turn({
   );
 }
 
-/** One thing the nightly AI look found, in its words, and the person's word on it. */
+/** One thing AI found, in its words, the person's word on it, and the records it was found in. */
 function Finding({
   finding,
   verdicts,
+  title = null,
+  sources = [],
+  records,
 }: {
   readonly finding: SummaryFindingView;
   readonly verdicts: FindingVerdicts;
+  /** What stood out, where it is said apart from the rest. */
+  readonly title?: string | null;
+  readonly sources?: readonly AnswerData[];
+  readonly records?: SourceProps['records'];
 }): React.JSX.Element {
   const verdict = verdicts.verdictOf(finding.key, finding.verdict);
+  const chips = (
+    <span className="flex flex-wrap items-center gap-2">
+      <ToggleChip
+        label={t('auth.assistant.summary.useful')}
+        selected={verdict === 'useful'}
+        onToggle={() =>
+          verdicts.give(finding.key, finding.verdict, verdict === 'useful' ? null : 'useful')
+        }
+        testId={`${TEST_ID}.findingUseful`}
+      />
+      <ToggleChip
+        label={t('auth.assistant.summary.notIssue')}
+        selected={verdict === 'notIssue'}
+        onToggle={() =>
+          verdicts.give(finding.key, finding.verdict, verdict === 'notIssue' ? null : 'notIssue')
+        }
+        testId={`${TEST_ID}.findingNotIssue`}
+      />
+      {verdicts.failed(finding.key) ? (
+        <span className="text-small text-danger" role="status">
+          {t('auth.assistant.summary.judgeFailed')}
+        </span>
+      ) : null}
+    </span>
+  );
   return (
     <li className="flex gap-2" data-testid={`${TEST_ID}.finding`}>
       {/* The AI's mark in the icon column the counted looks use: these words are a model's. */}
       <Sparkles size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden />
-      <span className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
         <span className="flex flex-col">
           {finding.store === null ? null : (
             <span className="text-small font-semibold text-text-muted">{finding.store}</span>
           )}
+          {title === null ? null : (
+            <span className="text-body font-semibold text-text">{title}</span>
+          )}
           <span className="text-body text-text">{finding.text}</span>
         </span>
-        <span className="flex flex-wrap items-center gap-2">
-          <ToggleChip
-            label={t('auth.assistant.summary.useful')}
-            selected={verdict === 'useful'}
-            onToggle={() =>
-              verdicts.give(finding.key, finding.verdict, verdict === 'useful' ? null : 'useful')
-            }
-            testId={`${TEST_ID}.findingUseful`}
-          />
-          <ToggleChip
-            label={t('auth.assistant.summary.notIssue')}
-            selected={verdict === 'notIssue'}
-            onToggle={() =>
-              verdicts.give(
-                finding.key,
-                finding.verdict,
-                verdict === 'notIssue' ? null : 'notIssue',
-              )
-            }
-            testId={`${TEST_ID}.findingNotIssue`}
-          />
-          {verdicts.failed(finding.key) ? (
-            <span className="text-small text-danger" role="status">
-              {t('auth.assistant.summary.judgeFailed')}
-            </span>
-          ) : null}
-        </span>
-      </span>
+        {sources.length === 0 ? (
+          chips
+        ) : (
+          <FindingRecords sources={sources} records={records} verdicts={chips} />
+        )}
+      </div>
     </li>
   );
 }
@@ -1676,17 +1691,50 @@ function SummaryCard({
   title,
   summary,
   verdicts,
+  records,
   footer,
 }: {
   readonly title: string;
   readonly summary: SummaryView;
   readonly verdicts: FindingVerdicts;
+  readonly records: SourceProps['records'];
   readonly footer: React.ReactNode;
 }): React.JSX.Element {
   return (
     <section className="flex flex-col gap-5" data-testid={`${TEST_ID}.summary`}>
       <h2 className="text-heading font-semibold text-text">{title}</h2>
-      <div className="flex flex-col gap-2">
+      {summary.week === null ? null : (
+        <div className="flex flex-col gap-3" data-testid={`${TEST_ID}.week`}>
+          <h3 className="text-small font-semibold text-text-muted">
+            {summary.week.heading}
+            {summary.week.findings.length === 0 ? null : (
+              <span className="font-normal">{` · ${t('auth.assistant.summary.foundNote')}`}</span>
+            )}
+          </h3>
+          {summary.week.findings.length === 0 ? (
+            <p className="text-body text-text">{t('auth.assistant.summary.week.nothing')}</p>
+          ) : (
+            <ul className="flex flex-col gap-4">
+              {summary.week.findings.map((finding) => (
+                <Finding
+                  key={finding.key}
+                  finding={finding}
+                  title={finding.title}
+                  sources={finding.sources}
+                  records={records}
+                  verdicts={verdicts}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <div
+        className={clsx(
+          'flex flex-col gap-2',
+          summary.week !== null && 'border-t border-border pt-4',
+        )}
+      >
         <h3 className="text-small font-semibold text-text-muted">
           {t('auth.assistant.summary.looks')}
         </h3>

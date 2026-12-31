@@ -132,7 +132,7 @@ const DRAFT_ANSWER: Readonly<Record<AiDraft['kind'], string>> = {
 };
 
 /** What needs the person there: checking work, answering back, having something remembered. */
-const ATTENDED_TOOLS: ReadonlySet<string> = new Set([
+export const ATTENDED_TOOLS: ReadonlySet<string> = new Set([
   'draft_cost',
   'draft_order',
   'draft_transfer',
@@ -463,7 +463,7 @@ function lastLookedUp(history: readonly AskTurn[]): AiMessage['parts'] {
 }
 
 /** One round: what the model asked for, and what came back. */
-function roundMessages(
+export function roundMessages(
   calls: readonly AiToolCall[],
   results: readonly { readonly id: string; readonly name: string; readonly result: unknown }[],
 ): AiMessage[] {

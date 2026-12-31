@@ -858,6 +858,7 @@
       "router": "Sorting requests",
       "writing": "Writing messages and summaries",
       "nightlyLook": "Nightly check",
+      "weeklyCheck": "Weekly check",
       "chatPhotos": "Photos in chat",
       "learning": "Learning from questions",
       "voice": "Questions by voice"
@@ -1141,7 +1142,16 @@
       "usualNone": "usually none",
       "usualUpTo": "usually at most {amount}",
       "high": "Above usual",
-      "low": "Below usual"
+      "low": "Below usual",
+      "week": {
+        "heading": "Weekly check, {from} to {to}",
+        "nothing": "Nothing needs checking.",
+        "records": "See the records",
+        "hide": "Hide the records",
+        "all": "Several stores",
+        "last": "last week",
+        "lastMore": "last week, and {count} more"
+      }
     },
     "step": {
       "thinking": "Thinking…",
@@ -1257,7 +1267,8 @@
       },
       "unanswered": "Unanswered on WhatsApp",
       "chatWith": "WhatsApp with {name}",
-      "outside": "Phone at {name}"
+      "outside": "Phone at {name}",
+      "some": "See {shown} of {found}"
     },
     "openScreen": "Open {name}",
     "backTo": "Back to Tanya AI",

@@ -377,6 +377,9 @@ export interface ServerDeps {
   /** Tell the owners' phones at closing that the evening summary is ready (ai/summary-push.ts);
    *  production only, since tests send it by hand. */
   readonly summaryPush?: boolean;
+  /** Look over each business's week on Monday mornings (ai/weekly.ts); production only, since tests
+   *  run it by hand. */
+  readonly weekChecks?: boolean;
   /** Tell people what they asked Tanya AI to be told later (ai/reminder-run.ts); production only,
    *  since tests tell it by hand. */
   readonly reminders?: boolean;
@@ -594,6 +597,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(overrides.systemKeyStore === undefined ? {} : { systemKeyStore: overrides.systemKeyStore }),
     ...(overrides.appUpdates === undefined ? {} : { appUpdates: overrides.appUpdates }),
     ...(overrides.summaryPush === true ? { summaryPush: true } : {}),
+    ...(overrides.weekChecks === true ? { weekChecks: true } : {}),
     ...(overrides.reminders === true ? { reminders: true } : {}),
     ...(overrides.approvalPushSweep === true ? { approvalPushSweep: true } : {}),
     ...(overrides.runoutPush === true ? { runoutPush: true } : {}),

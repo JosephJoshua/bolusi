@@ -13,6 +13,7 @@ import { requestId } from 'hono/request-id';
 import { resolveDeps, type ServerDeps } from './deps.js';
 import { startReminders } from './ai/reminder-run.js';
 import { startSummaryPush } from './ai/summary-push.js';
+import { startWeekChecks } from './ai/weekly.js';
 import type { AppEnv } from './env.js';
 import { ApiError, respondError } from './errors.js';
 import { PermissionDeniedError, recordPermissionDenial } from './identity/denial-audit.js';
@@ -101,6 +102,8 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
 
   // At closing the owners' phones are told the evening summary is ready (ai/summary-push.ts).
   if (deps.summaryPush === true) startSummaryPush(deps);
+  // On Mondays the main owner is told what was unusual in the week (ai/weekly.ts).
+  if (deps.weekChecks === true) startWeekChecks(deps);
   // What people asked Tanya AI to tell them later is told on time (ai/reminder-run.ts).
   if (deps.reminders === true) startReminders(deps);
   // A request whose push a restart dropped is told by the sweep (push/fanout.ts).

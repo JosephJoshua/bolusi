@@ -125,6 +125,7 @@ const app = createApp({
   pushPort,
   ...(config.webPush === undefined ? {} : { webPushPublicKey: config.webPush.publicKey }),
   summaryPush: true,
+  weekChecks: true,
   reminders: true,
   approvalPushSweep: true,
   runoutPush: true,

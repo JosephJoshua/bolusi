@@ -946,10 +946,23 @@ test("Tanya AI: today's summary opens as a conversation, what needs a look first
   await expect(page.getByTestId('assistant-summary-look')).toHaveCount(4);
   await expect(summary).toContainText('Pengembalian dana');
   await check(page, 'screens', 'assistant-summary');
+  // The weekly check first: each finding opens the records it was found in.
+  const week = page.getByTestId('assistant-week');
+  await expect(week.getByTestId('assistant-finding')).toHaveCount(3);
+  await week.getByTestId('assistant-finding-records').first().click();
+  await expect(week.getByTestId('assistant-list')).toHaveCount(2);
+  await week.getByTestId('assistant-finding-useful').first().click();
+  await week.getByTestId('assistant-finding-useful').first().scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'assistant-week-records');
+  await week.getByTestId('assistant-finding-records').first().click();
+  await week.getByTestId('assistant-finding-records').last().click();
+  await week.getByTestId('assistant-list').last().scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'assistant-week-counts');
   // What the nightly AI look found, each with the owner's word on it.
-  await expect(page.getByTestId('assistant-finding')).toHaveCount(2);
-  await page.getByTestId('assistant-finding').first().scrollIntoViewIfNeeded();
-  await page.getByTestId('assistant-finding-not-issue').first().click();
+  const findings = page.getByTestId('assistant-findings');
+  await expect(findings.getByTestId('assistant-finding')).toHaveCount(2);
+  await findings.getByTestId('assistant-finding').first().scrollIntoViewIfNeeded();
+  await findings.getByTestId('assistant-finding-not-issue').first().click();
   await check(page, 'screens', 'assistant-findings');
   await page.getByTestId('assistant-summary-store').last().scrollIntoViewIfNeeded();
   await check(page, 'screens', 'assistant-summary-stores');

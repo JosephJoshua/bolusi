@@ -13,7 +13,13 @@ import {
   type AuditValue,
   type zAuditQuery,
 } from '@bolusi/schemas';
-import { sql, type ExpressionBuilder, type RawBuilder, type SqlBool } from 'kysely';
+import {
+  sql,
+  type ExpressionBuilder,
+  type RawBuilder,
+  type Selectable,
+  type SqlBool,
+} from 'kysely';
 import type { z } from 'zod';
 
 import { DENIAL_ACTION } from '../identity/denial-audit.js';
@@ -109,6 +115,60 @@ function typesWanted(eb: ExpressionBuilder<DB, 'operations'>, kinds: readonly Au
   ]);
 }
 
+const OP_COLUMNS = [
+  'operations.id',
+  'operations.type',
+  'operations.timestampMs',
+  'operations.receivedAt',
+  'operations.clockSkewFlagged',
+  'operations.storeId',
+  'operations.userId',
+  'operations.deviceId',
+  'operations.entityType',
+  'operations.entityId',
+  'operations.payload',
+  'operations.location',
+  'operations.agentInitiated',
+] as const;
+
+type OpColumn = (typeof OP_COLUMNS)[number] extends `operations.${infer C}` ? C : never;
+
+/** A change as it is stored in the log. */
+function opRow(row: Pick<Selectable<DB['operations']>, OpColumn>): ChangeRow {
+  return {
+    id: row.id,
+    kind: OP_KIND.get(row.type) ?? 'work',
+    type: row.type,
+    at: Number(row.timestampMs),
+    receivedAt: Number(row.receivedAt),
+    clockOff: row.clockSkewFlagged,
+    storeId: row.storeId,
+    userId: row.userId,
+    deviceId: row.deviceId,
+    entityType: row.entityType,
+    entityId: row.entityId,
+    payload: asRecord(row.payload),
+    location: row.location,
+    byAssistant: row.agentInitiated,
+    refusal: null,
+    before: null,
+    after: null,
+  };
+}
+
+/** These changes of the log, newest first. */
+export async function changesById(db: TenantDb, ids: readonly string[]): Promise<ChangeRow[]> {
+  if (ids.length === 0) return [];
+  const rows = await db
+    .selectFrom('operations')
+    .select(OP_COLUMNS)
+    .where('operations.id', 'in', ids)
+    .orderBy('operations.timestampMs', 'desc')
+    .orderBy('operations.id', 'desc')
+    .execute();
+  return rows.map(opRow);
+}
+
 async function changes(
   db: TenantDb,
   query: ChangeQuery,
@@ -119,21 +179,7 @@ async function changes(
   if (!kinds.some((kind) => kind !== 'refused')) return [];
   let qb = db
     .selectFrom('operations')
-    .select([
-      'operations.id',
-      'operations.type',
-      'operations.timestampMs',
-      'operations.receivedAt',
-      'operations.clockSkewFlagged',
-      'operations.storeId',
-      'operations.userId',
-      'operations.deviceId',
-      'operations.entityType',
-      'operations.entityId',
-      'operations.payload',
-      'operations.location',
-      'operations.agentInitiated',
-    ])
+    .select(OP_COLUMNS)
     .where((eb) => typesWanted(eb, kinds))
     .where((eb) =>
       eb.or([
@@ -177,25 +223,7 @@ async function changes(
     .orderBy('operations.id', 'desc')
     .limit(limit)
     .execute();
-  return rows.map((row) => ({
-    id: row.id,
-    kind: OP_KIND.get(row.type) ?? 'work',
-    type: row.type,
-    at: Number(row.timestampMs),
-    receivedAt: Number(row.receivedAt),
-    clockOff: row.clockSkewFlagged,
-    storeId: row.storeId,
-    userId: row.userId,
-    deviceId: row.deviceId,
-    entityType: row.entityType,
-    entityId: row.entityId,
-    payload: asRecord(row.payload),
-    location: row.location,
-    byAssistant: row.agentInitiated,
-    refusal: null,
-    before: null,
-    after: null,
-  }));
+  return rows.map(opRow);
 }
 
 async function refused(

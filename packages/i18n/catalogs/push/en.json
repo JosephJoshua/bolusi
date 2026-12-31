@@ -27,6 +27,11 @@
     "title": "Today’s summary",
     "body": "Today’s store summary is ready. Tap to view."
   },
+  "week": {
+    "title": "Last week’s check",
+    "found": "There are a few things for you to check.",
+    "nothing": "Nothing needs checking."
+  },
   "approval": {
     "title": "New approval request",
     "body": "A request is waiting for your decision. Tap to view.",

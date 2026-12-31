@@ -858,6 +858,7 @@
       "router": "Memilah permintaan",
       "writing": "Menulis pesan dan ringkasan",
       "nightlyLook": "Pemeriksaan malam",
+      "weeklyCheck": "Pemeriksaan mingguan",
       "chatPhotos": "Foto di chat",
       "learning": "Belajar dari pertanyaan",
       "voice": "Pertanyaan dengan suara"
@@ -1141,7 +1142,16 @@
       "usualNone": "biasanya tidak ada",
       "usualUpTo": "biasanya paling banyak {amount}",
       "high": "Di atas biasanya",
-      "low": "Di bawah biasanya"
+      "low": "Di bawah biasanya",
+      "week": {
+        "heading": "Pemeriksaan mingguan {from} sampai {to}",
+        "nothing": "Tidak ada yang perlu dicek.",
+        "records": "Lihat catatan",
+        "hide": "Tutup catatan",
+        "all": "Beberapa toko",
+        "last": "minggu lalu",
+        "lastMore": "minggu lalu, dan {count} hal lain"
+      }
     },
     "step": {
       "thinking": "Berpikir…",
@@ -1257,7 +1267,8 @@
       },
       "unanswered": "Belum dibalas di WhatsApp",
       "chatWith": "WhatsApp dengan {name}",
-      "outside": "HP di {name}"
+      "outside": "HP di {name}",
+      "some": "Lihat {shown} dari {found}"
     },
     "openScreen": "Buka {name}",
     "backTo": "Kembali ke Tanya AI",

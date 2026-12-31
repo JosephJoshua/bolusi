@@ -52,6 +52,7 @@ import {
   CircleAlert,
   ClipboardCheck,
   MessageCircleQuestion,
+  Sparkles,
   TriangleAlert,
   WifiOff,
 } from 'lucide-react';
@@ -489,6 +490,7 @@ function SummaryCard({
 }): React.JSX.Element {
   const shown = summary.looks.slice(0, SUMMARY_LOOKS);
   const more = summary.looks.length - shown.length;
+  const week = summary.week?.card ?? null;
   return (
     <section
       className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4"
@@ -506,10 +508,19 @@ function SummaryCard({
           data-testid={`${TEST_ID}.summaryOpen`}
         />
       </div>
-      {shown.length === 0 ? (
+      {shown.length === 0 && week === null ? (
         <p className="text-body text-text-muted">{t('auth.assistant.summary.nothing')}</p>
       ) : (
         <ul className="columns-[22rem] gap-x-6 [&>li]:mb-1.5 [&>li]:break-inside-avoid">
+          {week === null ? null : (
+            <li className="flex gap-2" data-testid={`${TEST_ID}.summaryWeek`}>
+              <Sparkles size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden />
+              <span className="flex min-w-0 flex-col">
+                <span className="text-body font-semibold text-text">{week.text}</span>
+                <span className="text-small text-text-muted">{week.detail}</span>
+              </span>
+            </li>
+          )}
           {shown.map((look) => (
             <li key={look.key} className="flex gap-2" data-testid={`${TEST_ID}.summaryLook`}>
               <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden />

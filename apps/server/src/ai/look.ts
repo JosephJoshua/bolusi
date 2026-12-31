@@ -32,7 +32,7 @@ import { daySummary } from './summary.js';
 const VERDICT_DAYS = 30;
 /** The most earlier findings the model reads, newest first. */
 const VERDICTS_READ = 20;
-const MAX_FINDING_CHARS = 300;
+export const MAX_FINDING_CHARS = 300;
 const DAY_MS = 86_400_000;
 
 export const LookPlan = z.object({ queries: z.array(PlanQuery).max(AI_LOOK_MAX_QUERIES) }).strict();
@@ -219,6 +219,13 @@ export function findingSignature(storeId: string | null, sources: readonly Measu
   return `${storeId ?? '*'}|${looks.join(',')}`;
 }
 
+/** A finding on one line; an amount never breaks across two (NBSP after "Rp", as the app shows it). */
+export const findingText = (written: string): string =>
+  written
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/\bRp (?=\d)/g, 'Rp\u00a0');
+
 export interface CheckedFinding {
   readonly storeId: string | null;
   readonly text: string;
@@ -239,11 +246,7 @@ export function checkFindings(
 ): CheckedFinding[] {
   const seen = new Set<string>();
   return found.findings.flatMap((finding): CheckedFinding[] => {
-    // An amount never breaks across lines (NBSP after "Rp", as every amount the app shows).
-    const text = finding.text
-      .trim()
-      .replace(/\s+/g, ' ')
-      .replace(/\bRp (?=\d)/g, 'Rp\u00a0');
+    const text = findingText(finding.text);
     if (text === '' || text.length > MAX_FINDING_CHARS) return [];
     if (finding.storeId !== null && !storeIds.has(finding.storeId)) return [];
     const cites = [...new Set(finding.cites)];
