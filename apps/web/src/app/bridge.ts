@@ -27,7 +27,17 @@ declare const __APP_VERSION__: string;
 /** The browser's data is one database, held by one tab at a time. */
 const TAB_LOCK = 'bolusi-core';
 
+/** Keeps this build's files in the browser (sw.js), so the app opens again without internet. */
+function keepAppFiles(): void {
+  if (!window.isSecureContext || !('serviceWorker' in navigator)) return;
+  navigator.serviceWorker
+    .register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
+    .catch(() => undefined);
+}
+
+/** The core's answer to the window. All the app's code is here by then, so the rest may follow. */
 function hand(mode: CorePortMode, port?: MessagePort): void {
+  keepAppFiles();
   window.postMessage({ type: CORE_PORT_MESSAGE, mode }, window.location.origin, port ? [port] : []);
 }
 
@@ -82,16 +92,7 @@ function connect(): void {
   });
 }
 
-/** Keeps this build's files in the browser (sw.js), so the app opens again without internet. */
-function keepAppFiles(): void {
-  if (!window.isSecureContext || !('serviceWorker' in navigator)) return;
-  navigator.serviceWorker
-    .register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
-    .catch(() => undefined);
-}
-
 export function installWebBridge(): void {
-  keepAppFiles();
   const push: BrowserPushBridge | undefined = browserPush();
   const bridge: Pick<DesktopBridge, 'core' | 'browserPush' | 'browserInstall'> = {
     core: { connect },

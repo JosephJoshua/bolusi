@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
+import { brotliAssets } from './brotli.js';
 import { PHONE_ALIASES, PHONE_EXTENSIONS, phoneIcons } from './phone-screens.js';
 
 // The back office, served at /app/: the PC app's window and core code, with the core in a worker of
@@ -69,7 +70,14 @@ const version = (
 export default defineConfig({
   root: 'src/app',
   base: '/app/',
-  plugins: [react(), tailwindcss(), phoneIcons(), contentSecurityPolicy(), serviceWorker()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    phoneIcons(),
+    contentSecurityPolicy(),
+    serviceWorker(),
+    brotliAssets(),
+  ],
   resolve: {
     // Shared with the PC app and the phone app rather than copied.
     alias: [

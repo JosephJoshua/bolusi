@@ -5,7 +5,7 @@
 // Built assets carry a content hash in their name and are cached for good; every other path gets
 // index.html (the app picks its page by path, e.g. /c/<code>), never cached, so a new build reaches
 // customers on their next visit. The back office is its own build under /app/: its assets are
-// /app/assets/*, its service worker and notification icon sit beside its page (never cached, so a
+// /app/assets/*, its service worker, manifest and icons sit beside its page (never cached, so a
 // new worker is picked up), and every other path under /app/ gets app/index.html; /app itself goes to
 // /app/, where the service worker that opens the page offline reaches. The server's own paths
 // (API, handoff, updates) are never answered here.
@@ -28,11 +28,14 @@ const TYPES: Readonly<Record<string, string>> = {
   '.wasm': 'application/wasm',
 };
 
+/** The assets a build also leaves compressed, as `<name>.br`. */
+const COMPRESSED: ReadonlySet<string> = new Set(['.js', '.css', '.wasm']);
+
 /** The back office's own build, under this path. */
 const APP_PREFIX = '/app';
 
-/** Files of the back office's build that sit beside its page rather than under assets/. */
-const APP_ROOT_FILES = new Set([`${APP_PREFIX}/sw.js`, `${APP_PREFIX}/icon-192.png`]);
+/** A file of the back office's build beside its page rather than under assets/. No page has a dot. */
+const APP_ROOT_FILE = /^\/app\/[\w-]+\.\w+$/;
 
 const PAGE_HEADERS = {
   'Cache-Control': 'no-cache',
@@ -89,8 +92,17 @@ export function webSite(dir: string): MiddlewareHandler<AppEnv> {
     const inApp = path.startsWith(`${APP_PREFIX}/`);
     const assets = inApp ? `${APP_PREFIX}/assets/` : '/assets/';
     const asset = path.startsWith(assets) ? fileUnder(root, path) : null;
-    const assetBytes = asset === null ? null : await readOrNull(asset);
+    // The build's own smaller copy (apps/web/brotli.ts), for a browser that takes it.
+    const small =
+      asset !== null &&
+      COMPRESSED.has(extname(asset)) &&
+      /\bbr\b/.test(c.req.header('accept-encoding') ?? '')
+        ? await readOrNull(`${asset}.br`)
+        : null;
+    const assetBytes = small ?? (asset === null ? null : await readOrNull(asset));
     if (asset !== null && assetBytes !== null) {
+      if (small !== null) c.header('Content-Encoding', 'br');
+      if (COMPRESSED.has(extname(asset))) c.header('Vary', 'Accept-Encoding');
       c.header('Content-Type', TYPES[extname(asset)] ?? 'application/octet-stream');
       c.header('Cache-Control', 'public, max-age=31536000, immutable');
       c.header('X-Content-Type-Options', 'nosniff');
@@ -100,7 +112,7 @@ export function webSite(dir: string): MiddlewareHandler<AppEnv> {
       await next();
       return;
     }
-    if (APP_ROOT_FILES.has(path)) {
+    if (APP_ROOT_FILE.test(path)) {
       const file = fileUnder(root, path);
       const bytes = file === null ? null : await readOrNull(file);
       if (file === null || bytes === null) {
