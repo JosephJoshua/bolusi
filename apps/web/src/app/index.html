@@ -7,9 +7,54 @@
     <link rel="apple-touch-icon" href="/app/icon-ios-180.png" />
     <link rel="manifest" href="/app/app.webmanifest" />
     <title>Bolusi</title>
+    <!-- Seen until the app's code has arrived, which takes long on a slow line; the app replaces it. -->
+    <style>
+      #loading {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        padding: 24px;
+        text-align: center;
+        font:
+          15px/22px system-ui,
+          sans-serif;
+        color: #52525b;
+        background: #f4f4f5;
+        opacity: 0;
+        /* Not on a fast line, where it would only flash. */
+        animation: loading-in 0.2s 0.3s forwards;
+      }
+      #loading::before {
+        content: '';
+        width: 28px;
+        height: 28px;
+        box-sizing: border-box;
+        border: 3px solid #d4d4d8;
+        border-top-color: #1d4ed8;
+        border-radius: 50%;
+        animation: loading-turn 0.8s linear infinite;
+      }
+      #loading.failed::before {
+        display: none;
+      }
+      @keyframes loading-in {
+        to {
+          opacity: 1;
+        }
+      }
+      @keyframes loading-turn {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="loading" role="status">Memuat Bolusi…</div></div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>
