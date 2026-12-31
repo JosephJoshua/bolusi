@@ -20,6 +20,7 @@ import {
   mapControlSessionRow,
   statusLinkQuery,
   bookingLinkQuery,
+  reportLinkQuery,
   orderLinkQuery,
   eveningTenantsQuery,
   unpaidQrisChargesQuery,
@@ -127,6 +128,15 @@ export interface BookingLinkRecord {
 export async function findBookingLink(code: string): Promise<BookingLinkRecord | undefined> {
   const { rows } = await bookingLinkQuery(code).execute(getDb());
   return rows.length === 1 ? rows[0] : undefined;
+}
+
+/**
+ * Resolve the code on a store's counter sign, where a customer reports a repair without a slip.
+ * Cross-tenant, definer-gated. Undefined when no sign carries the code.
+ */
+export async function findReportLink(code: string): Promise<BookingLinkRecord | undefined> {
+  const { rows } = await reportLinkQuery(code).execute(getDb());
+  return rows[0];
 }
 
 /** A QRIS charge still unpaid (migration 0037): its tenant and id, nothing else. */

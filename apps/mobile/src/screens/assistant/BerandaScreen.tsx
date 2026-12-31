@@ -39,6 +39,8 @@ import {
   type StoreSwitch,
   type VisitStore,
 } from '@bolusi/modules/screen-kit';
+import type { MissedRepairControls } from '@bolusi/modules/repair';
+import { MissedRepairsCard, useMissedHeadline } from '@bolusi/modules/repair/screens/missed-card';
 import { appFront } from '@bolusi/modules/screen-kit/screens/front';
 import { OVERVIEW_PERIODS, type OverviewFigure, type OverviewPeriod } from '@bolusi/schemas';
 import {
@@ -90,6 +92,9 @@ export interface BerandaScreenProps {
   readonly sections?: ReactNode;
   /** Opens Perkiraan uang; absent for someone who may not read it, whose page has no card of it. */
   readonly onOpenAhead?: (() => void) | undefined;
+  /** "Servisan tanpa nota" and the way into it, for the main owner only. */
+  readonly missedRepairs?:
+    { readonly controls: MissedRepairControls; readonly onOpen: () => void } | undefined;
   /** Opens Laporan on Laba rugi; absent for someone who may not read it. */
   readonly onOpenProfit?: (() => void) | undefined;
 }
@@ -109,11 +114,13 @@ export function BerandaScreen({
   sections,
   visit,
   onOpenAhead,
+  missedRepairs,
   onOpenProfit,
 }: BerandaScreenProps): React.JSX.Element {
   const ai = assistant ?? NO_AI_PARTS;
   const summary = useLoaded<LatestSummary, ChartsFailure>(ai.latestSummary);
   const ahead = useAheadHeadline(onOpenAhead === undefined ? null : controls.ahead);
+  const missed = useMissedHeadline(missedRepairs?.controls ?? null);
   const charts = useSavedCharts<SavedChart, ChartsFailure>(ai.charts, ai.removeChart);
   const overview = useOverview<OverviewModel, OverviewPeriod, ChartsFailure>(
     controls.overview,
@@ -164,6 +171,7 @@ export function BerandaScreen({
     refresh: () => {
       summary.refresh();
       ahead.reload();
+      missed.reload();
       overview.refresh();
       charts.refresh();
     },
@@ -203,6 +211,7 @@ export function BerandaScreen({
             onAction={() => {
               summary.reload();
               ahead.reload();
+              missed.reload();
               overview.reload();
               charts.reload();
             }}
@@ -249,6 +258,9 @@ export function BerandaScreen({
         {'summary' in summary.state && !summary.state.summary.blank ? (
           <SummaryCard latest={summary.state} onOpen={onOpenSummary} />
         ) : null}
+        {missed.lines.length === 0 || missedRepairs === undefined ? null : (
+          <MissedRepairsCard lines={missed.lines} onOpen={missedRepairs.onOpen} />
+        )}
         {ahead.headline === null || onOpenAhead === undefined ? null : (
           <AheadCard headline={ahead.headline} onOpen={onOpenAhead} />
         )}

@@ -8,7 +8,6 @@ import {
   BOOKING_PAGE_STEPS,
   EMPTY_BOOKING_PAGE,
   PAGE_BRANDS,
-  PAGE_PROBLEMS,
   bookingPageDays,
   bookingPageProblems,
   bookingPageRefusal,
@@ -16,56 +15,40 @@ import {
   bookingPageTime,
   bookingStoreChatUrl,
   modelExample,
-  pageProblemLabel,
   registerRepairCatalog,
   tn,
   type BookingPageDraft,
   type BookingPageField,
-  type PageProblem,
 } from '@bolusi/modules/repair/booking-page';
 import type { PublicBookingPage, PublicBookingRequest } from '@bolusi/schemas';
-import { BrandMark, Button, ButtonLink, Skeleton, TextArea, TextField } from '@bolusi/ui-web';
-import { clsx } from 'clsx';
+import { BrandMark, Button, ButtonLink, TextArea, TextField } from '@bolusi/ui-web';
 import {
-  ArrowLeft,
-  ArrowRight,
-  BatteryLow,
   CalendarClock,
-  Camera,
-  Check,
   CalendarX2,
   CheckCircle2,
   CircleAlert,
-  Droplets,
   Link2Off,
   MapPin,
   MessageCircle,
-  PlugZap,
-  PowerOff,
-  Send,
-  Smartphone,
   TabletSmartphone,
-  Volume2,
   WifiOff,
-  type LucideIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { BigButton, Column, Missing, Notice, newRequestKey } from '../page-parts.js';
+import { Column, Missing, Notice, newRequestKey } from '../page-parts.js';
+import {
+  Choice,
+  Choices,
+  Line,
+  Loading,
+  ProblemChoices,
+  Progress,
+  QuestionNav,
+  useQuestions,
+} from '../questions.js';
 import { fetchBookingPage, sendBookingRequest, type PageResult } from './api.js';
 
 registerRepairCatalog({ id: idRepairCatalog, en: enRepairCatalog });
-
-const PROBLEM_ICON: Readonly<Record<PageProblem, LucideIcon>> = {
-  screen: Smartphone,
-  battery: BatteryLow,
-  charging: PlugZap,
-  dead: PowerOff,
-  camera: Camera,
-  sound: Volume2,
-  water: Droplets,
-  other: CircleAlert,
-};
 
 export function BookingPage({
   code,
@@ -150,21 +133,6 @@ export function BookingPage({
   }
 }
 
-function Loading(): React.JSX.Element {
-  return (
-    <Column>
-      <div aria-busy className="flex flex-col gap-2">
-        <Skeleton className="h-7 w-52" />
-        <Skeleton className="h-5 w-40" />
-      </div>
-      <Skeleton className="h-2 w-full" />
-      {[0, 1, 2, 3].map((n) => (
-        <Skeleton key={n} className="h-14 w-full" />
-      ))}
-    </Column>
-  );
-}
-
 /** What was sent last, until it is taken: sent again unchanged, it goes under the same key. */
 interface Sending {
   readonly key: string;
@@ -190,7 +158,6 @@ function Asking({
   // The server's clock moved on by the time since, whatever this phone's own clock says.
   const now = (): number => page.now + Math.round(performance.now() - loadedAt);
   const [draft, setDraft] = useState<BookingPageDraft>(EMPTY_BOOKING_PAGE);
-  const [stepIndex, setStepIndex] = useState(0);
   const [checked, setChecked] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   // The store takes no more requests now, so the customer is handed its chat instead.
@@ -198,51 +165,24 @@ function Asking({
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<{ readonly at: number; readonly phone: string } | null>(null);
   const sending = useRef<Sending | null>(null);
+  const {
+    index: stepIndex,
+    goBackTo,
+    goOn,
+  } = useQuestions({
+    count: BOOKING_PAGE_STEPS.length,
+    unanswered: (index) =>
+      Object.keys(bookingPageProblems(draft, BOOKING_PAGE_STEPS[index]!)).length > 0,
+    onMove: () => {
+      setChecked(false);
+      setNotice(null);
+    },
+  });
   const step = BOOKING_PAGE_STEPS[stepIndex]!;
   const last = stepIndex === BOOKING_PAGE_STEPS.length - 1;
   const problems = checked ? bookingPageProblems(draft, step) : {};
   const update = (patch: Partial<BookingPageDraft>): void =>
     setDraft((current) => ({ ...current, ...patch }));
-
-  const show = useCallback((index: number): void => {
-    setStepIndex(index);
-    setChecked(false);
-    window.scrollTo(0, 0);
-  }, []);
-  // Each question has its own place in the browser's history, so one press of the phone's back button
-  // goes one question back. The page itself moves along it too, and then shows the question at once.
-  const moving = useRef(false);
-  const goBackTo = useCallback(
-    (from: number, index: number): void => {
-      if (index < from) {
-        moving.current = true;
-        window.history.go(index - from);
-      }
-      show(index);
-    },
-    [show],
-  );
-  const filled = useRef(draft);
-  filled.current = draft;
-  useEffect(() => {
-    // Opened anew where it was left, it starts at the first question with nothing filled in.
-    window.history.replaceState({ bookingStep: 0 }, '');
-    const onBack = (event: PopStateEvent): void => {
-      if (moving.current) {
-        moving.current = false;
-        return;
-      }
-      const to = (event.state as { bookingStep?: number } | null)?.bookingStep ?? 0;
-      // Never past a question that has no answer yet (forward, after a new request began).
-      const open = BOOKING_PAGE_STEPS.findIndex(
-        (one) => Object.keys(bookingPageProblems(filled.current, one)).length > 0,
-      );
-      setNotice(null);
-      goBackTo(to, open === -1 ? to : Math.min(to, open));
-    };
-    window.addEventListener('popstate', onBack);
-    return () => window.removeEventListener('popstate', onBack);
-  }, [goBackTo]);
 
   const send = async (): Promise<void> => {
     const request = bookingPageRequest(draft);
@@ -268,7 +208,7 @@ function Asking({
       case 'refused': {
         const refusal = bookingPageRefusal(result.reason);
         if (refusal.step === 'when') update({ at: null });
-        goBackTo(stepIndex, BOOKING_PAGE_STEPS.indexOf(refusal.step));
+        goBackTo(BOOKING_PAGE_STEPS.indexOf(refusal.step));
         setNotice(refusal.message);
         setFull(result.reason === 'busy');
         return;
@@ -291,8 +231,7 @@ function Asking({
       void send();
       return;
     }
-    window.history.pushState({ bookingStep: stepIndex + 1 }, '');
-    show(stepIndex + 1);
+    goOn();
   };
 
   if (sent !== null) {
@@ -304,7 +243,7 @@ function Asking({
           setSent(null);
           // Their name and number stay; the phone, its problem and the time are asked anew.
           setDraft({ ...EMPTY_BOOKING_PAGE, name: draft.name, phone: draft.phone });
-          goBackTo(stepIndex, 0);
+          goBackTo(0);
         }}
       />
     );
@@ -313,7 +252,7 @@ function Asking({
   return (
     <Column>
       <StoreHeader page={page} intro={stepIndex === 0} />
-      <Progress index={stepIndex} />
+      <Progress index={stepIndex} total={BOOKING_PAGE_STEPS.length} />
       <form
         key={step}
         noValidate
@@ -333,30 +272,12 @@ function Asking({
         {step === 'problem' ? <ProblemQuestion {...fields} /> : null}
         {step === 'when' ? <WhenQuestion {...fields} now={now()} hours={page.hours} /> : null}
         {step === 'who' ? <WhoQuestion {...fields} /> : null}
-        {/* In reach of the thumb whatever the question holds. */}
-        <div className="sticky bottom-0 -mx-4 -mb-6 mt-auto flex gap-3 border-t border-border bg-surface px-4 pb-4 pt-3">
-          {stepIndex === 0 ? null : (
-            <button
-              type="button"
-              aria-label={tn('repair.bookingPage.back')}
-              title={tn('repair.bookingPage.back')}
-              disabled={busy}
-              onClick={() => window.history.back()}
-              className="flex size-14 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-text transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
-              data-testid="booking-back"
-            >
-              <ArrowLeft size={24} aria-hidden />
-            </button>
-          )}
-          <BigButton
-            type="submit"
-            label={tn(last ? 'repair.bookingPage.send' : 'repair.bookingPage.next')}
-            icon={last ? Send : ArrowRight}
-            busy={busy}
-            disabled={busy}
-            data-testid="booking-next"
-          />
-        </div>
+        <QuestionNav
+          first={stepIndex === 0}
+          sendLabel={last ? tn('repair.bookingPage.send') : null}
+          busy={busy}
+          testId="booking"
+        />
       </form>
     </Column>
   );
@@ -377,112 +298,10 @@ function StoreHeader({
   );
 }
 
-function Progress({ index }: { readonly index: number }): React.JSX.Element {
-  const total = BOOKING_PAGE_STEPS.length;
-  return (
-    <div
-      role="progressbar"
-      aria-valuemin={1}
-      aria-valuemax={total}
-      aria-valuenow={index + 1}
-      aria-label={tn('repair.bookingPage.progress', { step: index + 1, total })}
-      className="flex flex-col gap-2"
-    >
-      <div className="flex gap-1.5" aria-hidden>
-        {BOOKING_PAGE_STEPS.map((step, at) => (
-          <span
-            key={step}
-            className={clsx(
-              'h-1.5 flex-1 rounded-full transition-colors duration-300',
-              at <= index ? 'bg-primary' : 'bg-border',
-            )}
-          />
-        ))}
-      </div>
-      <span className="text-small text-text-muted">
-        {tn('repair.bookingPage.progress', { step: index + 1, total })}
-      </span>
-    </div>
-  );
-}
-
 interface QuestionProps {
   readonly draft: BookingPageDraft;
   readonly update: (patch: Partial<BookingPageDraft>) => void;
   readonly problems: Partial<Record<BookingPageField, string>>;
-}
-
-/** A group of answers to tap, named above them, with what is still missing under the name. */
-function Choices({
-  label,
-  error,
-  multiple = false,
-  className,
-  children,
-}: {
-  readonly label: string;
-  readonly error?: string | undefined;
-  readonly multiple?: boolean;
-  readonly className: string;
-  readonly children: ReactNode;
-}): React.JSX.Element {
-  return (
-    <div
-      role={multiple ? 'group' : 'radiogroup'}
-      aria-label={label}
-      className="@container flex flex-col gap-2"
-    >
-      <p className="text-body font-semibold text-text">{label}</p>
-      {error === undefined ? null : <Problem text={error} />}
-      <div className={className}>{children}</div>
-    </div>
-  );
-}
-
-function Problem({ text }: { readonly text: string }): React.JSX.Element {
-  return (
-    <p role="alert" className="flex animate-shake items-center gap-2 text-body text-danger">
-      <CircleAlert size={20} aria-hidden className="shrink-0" />
-      {text}
-    </p>
-  );
-}
-
-function Choice({
-  picked,
-  multiple = false,
-  onPick,
-  className,
-  children,
-  testId,
-}: {
-  readonly picked: boolean;
-  readonly multiple?: boolean;
-  readonly onPick: () => void;
-  readonly className?: string;
-  readonly children: ReactNode;
-  readonly testId: string;
-}): React.JSX.Element {
-  return (
-    <button
-      type="button"
-      role={multiple ? 'checkbox' : 'radio'}
-      aria-checked={picked}
-      onClick={onPick}
-      data-testid={testId}
-      className={clsx(
-        'relative flex min-h-14 items-center rounded-md border px-3 py-2 text-body text-text',
-        'transition-[transform,background-color,border-color] duration-150 ease-out active:scale-[0.97]',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-        picked
-          ? 'border-primary bg-info-bg font-semibold ring-1 ring-primary'
-          : 'border-border bg-surface',
-        className,
-      )}
-    >
-      {children}
-    </button>
-  );
 }
 
 function DeviceQuestion({ draft, update, problems }: QuestionProps): React.JSX.Element {
@@ -533,46 +352,15 @@ function DeviceQuestion({ draft, update, problems }: QuestionProps): React.JSX.E
 }
 
 function ProblemQuestion({ draft, update, problems }: QuestionProps): React.JSX.Element {
-  const toggle = (problem: PageProblem): void =>
-    update({
-      problems: draft.problems.includes(problem)
-        ? draft.problems.filter((one) => one !== problem)
-        : PAGE_PROBLEMS.filter((one) => one === problem || draft.problems.includes(one)),
-    });
   return (
     <>
-      <Choices
+      <ProblemChoices
         label={tn('repair.bookingPage.problems')}
         error={problems.problems}
-        multiple
-        className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-2"
-      >
-        {PAGE_PROBLEMS.map((problem) => {
-          const picked = draft.problems.includes(problem);
-          const Icon = PROBLEM_ICON[problem];
-          return (
-            <Choice
-              key={problem}
-              multiple
-              picked={picked}
-              onPick={() => toggle(problem)}
-              className="min-h-24 flex-col items-start justify-between gap-2 text-left @max-[19rem]:min-h-14 @max-[19rem]:flex-row @max-[19rem]:items-center @max-[19rem]:justify-start @max-[19rem]:gap-3"
-              testId={`booking-problem-${problem}`}
-            >
-              <Icon size={28} aria-hidden className={picked ? 'text-primary' : 'text-text-muted'} />
-              {picked ? (
-                <Check
-                  size={20}
-                  strokeWidth={3}
-                  aria-hidden
-                  className="absolute right-3 top-3 animate-pop-in text-primary"
-                />
-              ) : null}
-              {pageProblemLabel(problem)}
-            </Choice>
-          );
-        })}
-      </Choices>
+        picked={draft.problems}
+        onChange={(picked) => update({ problems: picked })}
+        testId="booking-problem"
+      />
       <TextArea
         label={tn(
           draft.problems.includes('other')
@@ -676,21 +464,6 @@ function WhoQuestion({ draft, update, problems }: QuestionProps): React.JSX.Elem
         </ul>
       )}
     </>
-  );
-}
-
-function Line({
-  icon: Icon,
-  text,
-}: {
-  readonly icon: LucideIcon;
-  readonly text: string;
-}): React.JSX.Element {
-  return (
-    <li className="flex items-start gap-3">
-      <Icon size={20} aria-hidden className="mt-0.5 shrink-0 text-text-muted" />
-      <span className="min-w-0 break-words">{text}</span>
-    </li>
   );
 }
 

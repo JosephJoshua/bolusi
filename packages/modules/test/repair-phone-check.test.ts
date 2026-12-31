@@ -120,6 +120,40 @@ describe('the phones in the store', () => {
 });
 
 describe('a check of the phones', () => {
+  test('notes each phone without a slip, also on a shelf that has no servisan', async () => {
+    const h = await harness(6200);
+    const noted = () =>
+      h.db.selectFrom('repairUnlistedPhones').selectAll().orderBy('foundAt').execute();
+    const photo = h.photo(7);
+    await h.run(
+      'checkPhones',
+      {
+        found: [],
+        missing: [],
+        shelf: true,
+        unlisted: [
+          { what: 'Redmi hitam', photo: null },
+          { what: null, photo },
+        ],
+      },
+      h.cashierId,
+    );
+    expect(await noted()).toMatchObject([
+      { what: 'Redmi hitam', mediaId: null, foundBy: h.cashierId },
+      { what: null, mediaId: photo.mediaId, foundBy: h.cashierId },
+    ]);
+    // Nothing on the shelf was checked, so nothing says it was.
+    expect((await h.query('lastPhoneCheck', {}, h.cashierId)).rows).toEqual([]);
+
+    // One that says nothing about the phone is no note, and an empty check is none either.
+    const says = { found: [], missing: [], shelf: true };
+    await expect(
+      h.run('checkPhones', { ...says, unlisted: [{ what: null, photo: null }] }, h.cashierId),
+    ).rejects.toThrow();
+    await expect(h.run('checkPhones', says, h.cashierId)).rejects.toThrow();
+    expect(await noted()).toHaveLength(2);
+  });
+
   test('flags the phones it did not find until a later check finds them', async () => {
     const h = await harness(6201);
     const a = await openTicket(h);

@@ -672,3 +672,30 @@ describe('a table to write in', () => {
     expect(html).toContain('<tr class="section"><th colspan="4">LCD</th></tr>');
   });
 });
+
+describe('a sign to hang up', () => {
+  const sign = sampleDoc({
+    look: 'sign',
+    title: 'Selalu minta nota servis',
+    link: { modules: [[true]], title: 'Pindai kode ini', address: 'bolusi.id/lapor/K7M2Q9XA4BRS' },
+    copies: ['Toko', 'Pelanggan'],
+  });
+  const paper = PAPER_PRESETS.a4;
+  it('is one page of the words, the code and its address, without the slip around them', () => {
+    const html = renderHtml({ ...sign, copies: [] }, paper);
+    expect(html.match(/<section/g)).toHaveLength(1);
+    for (const said of ['Selalu minta nota servis', 'Pindai kode ini', 'Bolusi Cell Sorong']) {
+      expect(html).toContain(said);
+    }
+    expect(html).toContain('K7M2Q9XA4BRS');
+    expect(html).not.toContain('Jl. Basuki Rahmat');
+  });
+  it('puts the code beside the words on a sheet wider than it is high', () => {
+    expect(renderHtml(sign, { ...paper, widthMm: 210, heightMm: 148 })).toContain(
+      'flex-direction: row',
+    );
+    expect(renderHtml(sign, { ...paper, widthMm: 148, heightMm: 210 })).not.toContain(
+      'flex-direction: row',
+    );
+  });
+});

@@ -3030,6 +3030,10 @@ export function demoRepairRuntime(
       const missing = (input['missing'] as string[] | undefined) ?? [];
       const shelf = input['shelf'] === true;
       const named = [...found, ...missing];
+      const unlisted = (input['unlisted'] as unknown[] | undefined) ?? [];
+      checks += 1;
+      const checkId = `check-${String(checks)}`;
+      if (named.length === 0 && unlisted.length > 0) return { checkId };
       if (named.length === 0) throw REPAIR_REFUSALS.refuse('checkEmpty');
       if (new Set(named).size !== named.length) {
         throw REPAIR_REFUSALS.refuse('checkTwice', { code: 'VALIDATION_FAILED' });
@@ -3037,8 +3041,6 @@ export function demoRepairRuntime(
       if (!named.every((id) => tickets.some((t) => t.id === id))) {
         throw REPAIR_REFUSALS.refuse('ticketNotFound', { code: 'ENTITY_NOT_FOUND' });
       }
-      checks += 1;
-      const checkId = `check-${String(checks)}`;
       if (shelf) {
         lastCheck = {
           id: checkId,

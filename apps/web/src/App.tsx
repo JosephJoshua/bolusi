@@ -12,6 +12,9 @@ const orderPage = async () => (await import('./order/OrderPage.js')).OrderPage;
 // So does a store's booking page.
 const bookingPage = async () => (await import('./booking/BookingPage.js')).BookingPage;
 
+// And the page behind its counter sign.
+const reportPage = async () => (await import('./report/ReportPage.js')).ReportPage;
+
 const lookupPage = async () => {
   const { LookupPage } = await import('./status/LookupPage.js');
   return () => <LookupPage />;
@@ -24,6 +27,8 @@ export function App({ path }: { readonly path: string }): React.JSX.Element {
   const order = /^\/p\/([^/]+)\/?$/i.exec(path);
   // The booking link opens /j/<code> (repair BOOKING_PATH_PREFIX).
   const booking = /^\/j\/([^/]+)\/?$/i.exec(path);
+  // The counter sign's QR opens /lapor/<code> (repair REPORT_PATH_PREFIX).
+  const report = /^\/lapor\/([^/]+)\/?$/i.exec(path);
   return (
     <div className="customer-type contents">
       {match !== null ? (
@@ -32,6 +37,8 @@ export function App({ path }: { readonly path: string }): React.JSX.Element {
         <PageCode load={orderPage} code={decoded(order[1] ?? '')} />
       ) : booking !== null ? (
         <PageCode load={bookingPage} code={decoded(booking[1] ?? '')} />
+      ) : report !== null ? (
+        <PageCode load={reportPage} code={decoded(report[1] ?? '')} />
       ) : (
         <PageCode load={lookupPage} code="" />
       )}

@@ -78,6 +78,8 @@ export const SHELL_ROUTES = [
   'aiLimits',
   // "Kunci layar otomatis": how long devices wait before asking for a PIN again, from Settings.
   'idleLock',
+  // "Servisan tanpa nota": what customers and Cek HP reported, and the counter signs, from Settings.
+  'missedRepairs',
   // "Tanya AI": an owner's or Manajer's question about the figures, from the account menu.
   'assistant',
   // "Absen": clocking in and out with a photo, from the account menu.
@@ -260,6 +262,7 @@ export function backTarget(zone: Zone): BackTarget | null {
       if (zone.route === 'devices') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'aiLimits') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'idleLock') return { kind: 'shellRoute', route: 'settings' };
+      if (zone.route === 'missedRepairs') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'ownPay') return { kind: 'shellRoute', route: 'settings' };
       return { kind: 'shellRoute', route: 'home' };
   }

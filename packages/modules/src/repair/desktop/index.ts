@@ -111,4 +111,6 @@ export { StoreSetupList } from './StoreSetupList.js';
 export { whatsAppUrl } from '../../shared/whatsapp.js';
 export { StoreHoursSettings } from './StoreHours.js';
 export { WhatsAppNumberSettings } from './WhatsAppNumber.js';
+export { MissedRepairsCard, MissedRepairsSettings } from './MissedRepairs.js';
+export { useMissedHeadline } from '../missed-repairs-hook.js';
 export { RepairPricesCard } from './PricesDraftCard.js';

@@ -286,10 +286,11 @@ const BEHIND_MS = 3_600_000;
  * Of these stores, the ones none of whose shop devices reported lately. A person's own phone says
  * nothing of its store: they may be at home with it.
  */
-async function storesBehind(
+export async function storesBehind(
   db: TenantDb,
   stores: ReadonlyMap<string, string>,
   now: number,
+  behindMs = BEHIND_MS,
 ): Promise<{ id: string; name: string; at: number }[]> {
   if (stores.size === 0) return [];
   const devices = await db
@@ -305,7 +306,7 @@ async function storesBehind(
     if (storeId !== null && at > (heard.get(storeId) ?? 0)) heard.set(storeId, at);
   }
   return [...heard]
-    .filter(([, at]) => at < now - BEHIND_MS)
+    .filter(([, at]) => at < now - behindMs)
     .sort(([, a], [, b]) => a - b)
     .map(([id, at]) => ({ id, name: stores.get(id)!, at }));
 }

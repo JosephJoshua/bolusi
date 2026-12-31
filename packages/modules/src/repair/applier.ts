@@ -50,6 +50,7 @@ import {
   REPAIR_STORE_REMINDERS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
+  REPAIR_UNLISTED_PHONE_ENTITY,
   RELEASE_PHOTO_SLOT,
   RELEASE_SIGNATURE_SLOT,
   sentOutPhotoSlot,
@@ -512,6 +513,24 @@ export const repairPhoneCheckItemsTable: ProjectionTableManifest = {
   primaryKey: ['check_id', 'ticket_id'],
   entityType: REPAIR_PHONE_CHECK_ENTITY,
   entityIdColumn: 'check_id',
+  projectionVersion: 1,
+};
+
+export const repairUnlistedPhonesTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    what: 'text',
+    media_id: 'text',
+    media_sha256: 'text',
+    media_mime: 'text',
+    found_by: 'text',
+    found_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: REPAIR_UNLISTED_PHONE_ENTITY,
+  entityIdColumn: 'id',
   projectionVersion: 1,
 };
 
@@ -2956,6 +2975,25 @@ export const phonesCheckedApplier: ProjectionApplier<RepairDatabase> = async (db
       .onConflict((oc) => oc.columns(['checkId', 'ticketId']).doNothing())
       .execute();
   }
+};
+
+export const unlistedPhoneFoundApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { what, photo } = payloadOf<{ what: string | null; photo: MediaRef | null }>(op);
+  await db
+    .insertInto('repairUnlistedPhones')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: storeIdOf(op),
+      what,
+      mediaId: photo?.mediaId ?? null,
+      mediaSha256: photo?.sha256 ?? null,
+      mediaMime: photo?.mime ?? null,
+      foundBy: op.userId,
+      foundAt: op.timestamp,
+    })
+    .onConflict((oc) => oc.column('id').doNothing())
+    .execute();
 };
 
 export const storeRemindersChangedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {

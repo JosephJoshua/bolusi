@@ -1957,6 +1957,14 @@ export interface RepairIntakeOptions {
   updatedBy: string;
 }
 
+export interface RepairMissedDecisions {
+  decidedAt: Int8;
+  decidedBy: string;
+  itemId: string;
+  tenantId: string;
+  verdict: string;
+}
+
 export interface RepairOutsideJobs {
   backAt: Int8;
   backBy: string;
@@ -2045,6 +2053,27 @@ export interface RepairQuoteLines {
   tenantId: string;
   ticketId: string;
   typedAmount: Int8 | null;
+}
+
+export interface RepairReportLinks {
+  code: string;
+  madeAt: Int8;
+  madeBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
+export interface RepairReports {
+  brought: string;
+  device: string;
+  id: string;
+  paid: Int8 | null;
+  phone: string;
+  photo: Buffer | null;
+  problem: string;
+  reportedAt: Int8;
+  storeId: string;
+  tenantId: string;
 }
 
 export interface RepairStatusTexts {
@@ -2279,6 +2308,18 @@ export interface RepairTicketWaiting {
   storeId: string;
   tenantId: string;
   ticketId: string;
+}
+
+export interface RepairUnlistedPhones {
+  foundAt: Int8;
+  foundBy: string;
+  id: string;
+  mediaId: string | null;
+  mediaMime: string | null;
+  mediaSha256: string | null;
+  storeId: string;
+  tenantId: string;
+  what: string | null;
 }
 
 export interface ReportMonthCloses {
@@ -3032,6 +3073,7 @@ export interface DB {
   repairBookings: RepairBookings;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;
+  repairMissedDecisions: RepairMissedDecisions;
   repairOutsideJobs: RepairOutsideJobs;
   repairPhoneCheckItems: RepairPhoneCheckItems;
   repairPhoneChecks: RepairPhoneChecks;
@@ -3040,6 +3082,8 @@ export interface DB {
   repairPriceParts: RepairPriceParts;
   repairPrices: RepairPrices;
   repairQuoteLines: RepairQuoteLines;
+  repairReportLinks: RepairReportLinks;
+  repairReports: RepairReports;
   repairStatusTexts: RepairStatusTexts;
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreClosures: RepairStoreClosures;
@@ -3058,6 +3102,7 @@ export interface DB {
   repairTicketPhotos: RepairTicketPhotos;
   repairTickets: RepairTickets;
   repairTicketWaiting: RepairTicketWaiting;
+  repairUnlistedPhones: RepairUnlistedPhones;
   reportMonthCloses: ReportMonthCloses;
   roleLimits: RoleLimits;
   rolePermissions: RolePermissions;

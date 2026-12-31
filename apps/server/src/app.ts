@@ -35,12 +35,14 @@ import { createChatRouter } from './routes/chat.js';
 import { createPeopleRouter } from './routes/people.js';
 import { createDevicesRouter } from './routes/devices.js';
 import { createHandoffPageRouter, createHandoffRouter } from './routes/handoff.js';
+import { createMissedRepairsRouter } from './routes/missed-repairs.js';
 import { createMediaRouter } from './routes/media.js';
 import { createPushRouter } from './routes/push.js';
 import { createPayRouter } from './routes/pay.js';
 import { createQrisRouter, createXenditCallbackRouter } from './routes/qris.js';
 import { createRealtimeRouter } from './routes/realtime.js';
 import { createPublicBookingRouter } from './routes/public-booking.js';
+import { createPublicReportRouter } from './routes/public-report.js';
 import { createPublicOrderRouter } from './routes/public-order.js';
 import { createPublicStatusRouter } from './routes/public-status.js';
 import { createSyncRouter } from './routes/sync.js';
@@ -261,6 +263,7 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .route('/v1/devices', createDevicesRouter(deps))
       .route('/v1/users', createUsersRouter(deps))
       .route('/v1/users', createWebLoginRouter(deps))
+      .route('/v1/missed-repairs', createMissedRepairsRouter(deps))
       .route('/v1/held-work', createHeldWorkRouter(deps))
       .route('/v1/audit', createAuditRouter(deps))
       .route('/v1/tenant', createTenantRouter(deps))
@@ -275,6 +278,7 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .route('/v1/handoff', createHandoffRouter(deps))
       .route('/v1/public/status', createPublicStatusRouter(deps))
       .route('/v1/public/booking', createPublicBookingRouter(deps))
+      .route('/v1/public/report', createPublicReportRouter(deps))
       .route('/v1/public/order', createPublicOrderRouter(deps))
       // Uptime checks and the deploy script: answers once the server is listening.
       .get('/v1/public/health', (c) => c.text('ok'))

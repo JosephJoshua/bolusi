@@ -102,6 +102,7 @@ function settingsOf({
     devices: hasPermission(AUTH_PERMISSION.deviceRevoke),
     aiLimits: hasPermission(AUTH_PERMISSION.limitManage),
     idleLock: staff && main,
+    missedRepairs: staff && main,
     searchWords: managesSearchWords(may),
     cancelFees: repair.cancelFees,
     uncollected: repair.uncollected,
@@ -230,6 +231,7 @@ const TITLE: Readonly<Record<AppScreen, (app: App) => string>> = {
   searchWords: () => t('platform.searchWords.title'),
   aiLimits: () => t('auth.aiLimits.title'),
   idleLock: () => t('auth.idleLock.title'),
+  missedRepairs: () => tn('repair.missed.title'),
   device: (app) => (app === 'phone' ? t('core.settings.device') : t('auth.pc.settings.thisPc')),
 };
 

@@ -36,6 +36,7 @@
     "cancelFeeChanged": "Bill changed",
     "changeReverted": "Change undone",
     "phonesChecked": "Phones in the store checked",
+    "unlistedPhoneFound": "Phone without a slip noted",
     "priceSaved": "Repair price saved",
     "priceRemoved": "Repair price removed",
     "storePricesSet": "Store prices changed",
@@ -267,7 +268,18 @@
     "missingSince": "Not found at the check on {time}",
     "foundIt": "Found it",
     "foundSaved": "Phone marked as found.",
-    "found": "Found"
+    "found": "Found",
+    "unlisted": "Phone without a slip",
+    "unlistedOpen": "Add a phone without a slip",
+    "unlistedAdd": "Add",
+    "unlistedPhoto": "Photo of the phone",
+    "unlistedWhat": "Which phone?",
+    "unlistedExample": "Example: black Redmi, cracked screen",
+    "unlistedMissing": "Take a photo or write which phone first.",
+    "unlistedNumber": "Phone {n}",
+    "unlistedRemove": "Remove",
+    "unlistedRemoveNamed": "Remove {name}",
+    "savedUnlisted": "{count, plural, one {# phone} other {# phones}} without a slip noted for the owner."
   },
   "condition": {
     "checks": "Condition check",
@@ -2674,6 +2686,54 @@
     "closedTitle": "The store is closed",
     "closedHint": "This store takes no bookings in the next 14 days. Ask on WhatsApp when it opens."
   },
+  "reportPage": {
+    "title": "Report a repair without a slip",
+    "intro": "Was your phone repaired here, but you got no slip? Tell the owner.",
+    "send": "Send report",
+    "step": {
+      "repair": "Which phone was repaired?",
+      "paid": "When, and for how much?",
+      "who": "Your WhatsApp number"
+    },
+    "device": "Phone brand and model",
+    "deviceExample": "Example: Samsung A14",
+    "problems": "What was broken?",
+    "note": "Write what was repaired",
+    "whenAsk": "When was it repaired?",
+    "when": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "thisWeek": "This week",
+      "longer": "Longer ago"
+    },
+    "paid": "Amount paid (optional)",
+    "paidHint": "Leave it empty if you do not remember.",
+    "phone": "WhatsApp number",
+    "phoneHint": "Only the owner sees this report, not the store staff.",
+    "photo": "Add a photo of the phone (optional)",
+    "photoRemove": "Remove photo",
+    "photoAlt": "Photo of your phone",
+    "photoFailed": "The photo could not be opened. Try another.",
+    "missing": {
+      "device": "Write the brand or model as best you can.",
+      "problems": "Choose what was broken.",
+      "note": "Write what was repaired.",
+      "when": "Choose when it was repaired.",
+      "paid": "Check the amount again.",
+      "phone": "Check your WhatsApp number again."
+    },
+    "refused": {
+      "phoneInvalid": "Check your WhatsApp number again.",
+      "photoInvalid": "The photo could not be read. Try another.",
+      "alreadySent": "We already have your report.",
+      "busy": "Reports cannot be taken right now. Try again tomorrow."
+    },
+    "failed": "The report was not sent. Check your internet, then try again.",
+    "sentTitle": "Report sent",
+    "sentHint": "Thank you. The owner will look into it and may contact you on WhatsApp.",
+    "notFoundTitle": "This code is not active",
+    "notFoundHint": "Scan the QR code in the store."
+  },
   "aiIntake": {
     "title": "New repair · not saved yet",
     "closedTitle": "New repair",
@@ -3574,5 +3634,97 @@
     "removeAsk": "Remove this damage note?",
     "removeYes": "Yes, remove",
     "saidFirst": "Before: {was}. Changed by {name}"
+  },
+  "missed": {
+    "title": "Repairs without a slip",
+    "lead": "Repairs that may have been done without being recorded.",
+    "summary": "Customer reports and the counter sign",
+    "fewer": {
+      "title": "Fewer repairs",
+      "line": "{count, plural, one {# repair} other {# repairs}} in the last 7 days, usually {usual}.",
+      "behind": "This store’s data last came in {since}, so some may not be counted yet."
+    },
+    "waiting": {
+      "title": "To check",
+      "empty": "No reports yet."
+    },
+    "report": "Customer report",
+    "brought": "Brought to the store",
+    "when": {
+      "thisWeek": "A few days before the report",
+      "longer": "More than a week before the report"
+    },
+    "paid": "Paid",
+    "paidUnknown": "Does not remember",
+    "phone": "Customer’s number",
+    "chat": "Open WhatsApp",
+    "chatFailed": "WhatsApp is not installed on this phone.",
+    "likely": {
+      "title": "May be this repair",
+      "none": "No repair at this store matches.",
+      "sameNumber": "Same number"
+    },
+    "found": {
+      "unnamed": "Phone without a description",
+      "by": "Found by {name} in a phone check",
+      "noName": "Found in a phone check"
+    },
+    "photo": {
+      "open": "View photo",
+      "failed": "The photo could not be opened. Try again."
+    },
+    "ask": { "report": "Is this report right?", "phone": "Really no slip?" },
+    "answer": {
+      "true": "Yes",
+      "unproven": "Not proven"
+    },
+    "verdict": {
+      "true": "Not recorded",
+      "unproven": "Not proven"
+    },
+    "answered": {
+      "true": "Marked as not recorded.",
+      "unproven": "Marked as not proven."
+    },
+    "reopen": "Check again",
+    "reopened": "Back under To check.",
+    "decided": {
+      "title": "Checked",
+      "by": "Checked by {name}, {time}"
+    },
+    "sign": {
+      "title": "Counter sign",
+      "note": "A customer who got no slip scans the QR code on this sign to tell you.",
+      "open": "Print sign",
+      "openFor": "Print the sign of {store}",
+      "of": "Sign of {store}",
+      "print": "Print",
+      "pdfShared": "Send PDF",
+      "pdfSaved": "Save PDF",
+      "printed": "Sign printed.",
+      "saved": "PDF saved in Downloads.",
+      "failed": "The sign could not be made. Try again.",
+      "replace": "Replace the QR code",
+      "replaceAsk": "Replace the QR code?",
+      "replaceBody": "Signs already hung up stop working. Print a new sign after this.",
+      "replaced": "QR code replaced. Print a new sign.",
+      "job": "Slip sign {store}",
+      "heading": "Always ask for a repair slip",
+      "rule": "No slip, no warranty.",
+      "ask": "Did not get a slip? Scan this code to tell the store’s owner."
+    },
+    "card": {
+      "waiting": "{count, plural, one {# report} other {# reports}} to check",
+      "fewer": "Fewer repairs than usual at {store}",
+      "fewerMany": "Fewer repairs than usual at {count} stores",
+      "open": "View"
+    },
+    "failure": {
+      "offline": "No internet. Try again when connected.",
+      "denied": "Only the main owner can open this.",
+      "rateLimited": "Too many requests. Try again later.",
+      "needsApprovalPin": "Enter your approval PIN to go on.",
+      "unexpected": "Something went wrong. Try again."
+    }
   }
 }

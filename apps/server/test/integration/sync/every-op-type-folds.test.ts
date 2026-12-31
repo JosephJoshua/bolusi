@@ -2842,6 +2842,12 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { found: [ticket], missing: [cancelledTicket], shelf: true },
     },
     {
+      type: 'repair.unlisted_phone_found',
+      entityType: 'repair_unlisted_phone',
+      entityId: id(0x2a1),
+      payload: { what: 'Redmi hitam, layar retak', photo: null },
+    },
+    {
       type: 'repair.technician_assigned',
       entityType: 'repair_ticket',
       entityId: cancelledTicket,

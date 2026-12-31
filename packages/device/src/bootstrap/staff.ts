@@ -11,6 +11,7 @@ import {
   type LeavingCheck,
   type Workplaces,
 } from '@bolusi/core';
+import type { MissedRepairControls } from '@bolusi/modules/repair';
 import type {
   CloseStoreRes,
   StoreClosingRes,
@@ -52,6 +53,8 @@ export interface StaffControls {
   readonly storeClosing: StoreClosingControls;
   /** "Kunci layar otomatis", for the main owner ({@link tenantAdmin}) only. */
   readonly idleLock: IdleLockControls;
+  /** "Servisan tanpa nota", for the main owner ({@link tenantAdmin}) only. */
+  readonly missedRepairs: MissedRepairControls;
   /** Before someone leaves a store: devices that may hold their unsent work, and what they hold. */
   readonly beforeLeaving: (userId: string) => Promise<LeavingCheck>;
   /** Work of people who have since left, waiting in Perlu dicek, and the owner's answer to it. */
@@ -200,6 +203,15 @@ export function createStaffControls(deps: StaffControlsDeps): StaffControls {
       read: deps.loadIdleLock,
       set: async (seconds) =>
         thenRefresh(deps.port.setIdleLock({ actingUserId: context().actingUserId, seconds })),
+    },
+    missedRepairs: {
+      read: async () => deps.port.missedRepairs({ actingUserId: context().actingUserId }),
+      photo: async (itemId) =>
+        deps.port.missedRepairPhoto({ actingUserId: context().actingUserId, itemId }),
+      decide: async (itemId, verdict) =>
+        deps.port.decideMissedRepair({ actingUserId: context().actingUserId, itemId, verdict }),
+      link: async (storeId, replace) =>
+        deps.port.reportLink({ actingUserId: context().actingUserId, storeId, replace }),
     },
     beforeLeaving: async (userId) =>
       deps.port.beforeLeaving({ actingUserId: context().actingUserId, userId }),

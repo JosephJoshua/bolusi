@@ -3822,6 +3822,16 @@ export const phonesCheckedRule: Rule = async (op, { db }) => {
   if (unknown !== undefined) throw notFound(REPAIR_TICKET_ENTITY, unknown);
 };
 
+/** A phone without a slip is noted once: a second note of the same id changes nothing. */
+export const unlistedPhoneFoundRule: Rule = async (op, { db }) => {
+  const taken = await db
+    .selectFrom('repairUnlistedPhones')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .executeTakeFirst();
+  if (taken !== undefined) throw alreadyRecorded('unlistedPhone', op.entityId);
+};
+
 /**
  * A pickup reminder is for a phone waiting in the store to be collected: repaired, or cancelled
  * and to be taken back.

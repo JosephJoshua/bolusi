@@ -16,6 +16,9 @@ import {
   zAuditPage,
   zHeldWorkDecided,
   zHeldWorkResponse,
+  zMissedRepairPhoto,
+  zMissedRepairs,
+  zReportLink,
   zUnsyncedDevicesResponse,
   zWorkplacesResponse,
 } from '@bolusi/schemas';
@@ -305,6 +308,32 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
 
     async reopenStore({ actingUserId, storeId }) {
       await call(actingUserId, 'POST', `/v1/tenant/stores/${storeId}/reopen`, {});
+    },
+
+    async missedRepairs({ actingUserId }) {
+      const json = zMissedRepairs.safeParse(await call(actingUserId, 'GET', '/v1/missed-repairs'));
+      if (!json.success) throw new StaffAdminError('unexpected');
+      return json.data;
+    },
+
+    async missedRepairPhoto({ actingUserId, itemId }) {
+      const json = zMissedRepairPhoto.safeParse(
+        await call(actingUserId, 'GET', `/v1/missed-repairs/${itemId}/photo`),
+      );
+      if (!json.success) throw new StaffAdminError('unexpected');
+      return json.data.jpeg;
+    },
+
+    async decideMissedRepair({ actingUserId, itemId, verdict }) {
+      await call(actingUserId, 'POST', `/v1/missed-repairs/${itemId}/decision`, { verdict });
+    },
+
+    async reportLink({ actingUserId, storeId, replace }) {
+      const json = zReportLink.safeParse(
+        await call(actingUserId, 'POST', `/v1/missed-repairs/stores/${storeId}/link`, { replace }),
+      );
+      if (!json.success) throw new StaffAdminError('unexpected');
+      return json.data.code;
     },
 
     async setIdleLock({ actingUserId, seconds }) {

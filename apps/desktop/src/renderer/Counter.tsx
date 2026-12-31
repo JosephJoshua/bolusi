@@ -1390,6 +1390,7 @@ function CounterPages({
       case 'searchWords':
       case 'aiLimits':
       case 'idleLock':
+      case 'missedRepairs':
         visit({ kind: 'settings', section: screen });
         return;
       default:
@@ -2346,6 +2347,14 @@ function CounterPages({
           onOpen={openFromBeranda}
           onOpenSummary={(day) => go({ kind: 'assistant', summaryDay: day })}
           onOpenAhead={showsAhead ? () => go({ kind: 'ahead' }) : undefined}
+          missedRepairs={
+            settings?.staff?.tenantAdmin === true
+              ? {
+                  controls: settings.staff.missedRepairs,
+                  onOpen: () => go({ kind: 'settings', section: 'missedRepairs' }),
+                }
+              : undefined
+          }
           onOpenProfit={
             readableReports(repair, otherStores).includes('profit')
               ? () => jump(() => go({ kind: 'reports', report: 'profit' }))

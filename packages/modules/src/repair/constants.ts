@@ -28,6 +28,8 @@ export const REPAIR_PRICE_MARGIN_ENTITY = 'repair_price_margin' as const;
 export const REPAIR_PRICE_COST_ENTITY = 'repair_price_cost' as const;
 /** One walk along the shelves ticking off the phones found there: one entity per check. */
 export const REPAIR_PHONE_CHECK_ENTITY = 'repair_phone_check' as const;
+/** A phone a check found on the shelf that has no servisan. */
+export const REPAIR_UNLISTED_PHONE_ENTITY = 'repair_unlisted_phone' as const;
 /** When one store reminds customers: one entity per store, keyed by the store id. */
 export const REPAIR_STORE_REMINDERS_ENTITY = 'repair_store_reminders' as const;
 /** One store's late-servisan limit; the entity id is the store id. */
@@ -65,6 +67,7 @@ export const REPAIR_TABLE = {
   priceParts: 'repair_price_parts',
   phoneChecks: 'repair_phone_checks',
   phoneCheckItems: 'repair_phone_check_items',
+  unlistedPhones: 'repair_unlisted_phones',
   storeReminders: 'repair_store_reminders',
   storeLate: 'repair_store_late',
   storeSkills: 'repair_store_skills',
@@ -184,6 +187,8 @@ export const REPAIR_OP = {
   pricePartSet: 'repair.price_part_set',
   /** Staff walked the shelves and ticked off which phones in the store they found. */
   phonesChecked: 'repair.phones_checked',
+  /** Someone checking the phones found one without a slip. */
+  unlistedPhoneFound: 'repair.unlisted_phone_found',
   /** Someone opened WhatsApp to remind the customer that their phone waits for them. */
   pickupReminded: 'repair.pickup_reminded',
   /** Someone opened WhatsApp to ask the customer, after pickup, for a review. */
@@ -246,6 +251,10 @@ export const REPAIR_UNDO_GRACE_MS = 2 * 60_000;
 
 /** The most phones one check names, found and not found together; far above any store's shelves. */
 export const MAX_CHECKED_PHONES = 1000;
+/** The most phones without a slip one check notes. */
+export const MAX_UNLISTED_PHONES = 50;
+/** Longest description of one. */
+export const MAX_UNLISTED_WHAT = 80;
 
 /**
  * Store-scoped permissions. The split follows the agreed roles: the cashier does intake, quotes,

@@ -1687,6 +1687,18 @@ export interface RepairTicketWaiting {
   ticketId: string | null;
 }
 
+export interface RepairUnlistedPhones {
+  foundAt: number;
+  foundBy: string;
+  id: string | null;
+  mediaId: string | null;
+  mediaMime: string | null;
+  mediaSha256: string | null;
+  storeId: string;
+  tenantId: string;
+  what: string | null;
+}
+
 export interface RolesDirectory {
   id: string | null;
   isSystemDefault: Generated<number>;
@@ -2233,6 +2245,7 @@ export interface DB {
   repairTicketPhotos: RepairTicketPhotos;
   repairTickets: RepairTickets;
   repairTicketWaiting: RepairTicketWaiting;
+  repairUnlistedPhones: RepairUnlistedPhones;
   rolesDirectory: RolesDirectory;
   salesCashRounding: SalesCashRounding;
   salesCategoryBonLimits: SalesCategoryBonLimits;

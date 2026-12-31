@@ -2985,6 +2985,31 @@ Chosen by the owner. Nothing is added to the everyday screens but the key's name
 - **Right click** offers Potong, Salin and Tempel in the installed app.
 - **Kas**: F2 for "Uang keluar/masuk", F3 for "Tutup kas".
 
+## Servisan staff did not record (2026-12-31)
+
+In some small stores staff take cash for a repair and never record the servisan. Joseph chose
+everything proposed but the gift for a customer who reports: no gift code, price or wording for it.
+
+- **The counter sign.** The main owner prints one per store ("Cetak tanda"): always ask for the slip,
+  no slip means no warranty, no slip given means scan this and tell the owner. The slip already says
+  the warranty needs it.
+- **The report page** (`/lapor/<code>`) needs no sign-in. A customer says what was repaired and when, how
+  much they paid if they remember, their WhatsApp number, and may add a photo. It shows the store's
+  name and address and nothing recorded. It is limited per address, per store and per number, and the
+  sign's code can be replaced, which turns the old one off.
+- **Only the main owner sees reports**, read from the server and never synced to a device: a report may
+  be about a store owner or a Manajer. Nothing is sent as a notification, since a shop device may show it.
+- **"Servisan tanpa nota"** (Pengaturan) lists each report beside the servisan with the same number and
+  the store's servisan of about that time. The main owner answers **Benar** or **Tidak terbukti**, and
+  can take the answer back. A card on Beranda appears only while something waits.
+- **"HP tanpa nota" in Cek HP.** Whoever checks the phones adds each one that has no slip, with a photo or
+  a short description. It goes to the same page and never blocks the check. It works offline.
+- **Fewer servisan than usual.** The last 7 full days are compared with the average week of the 8 before.
+  Under 70% shows on the page for a store with about 7 servisan a day or more, under 60% for a smaller one,
+  where weeks vary more. A store needs those 8 weeks first, and one with a planned closure in the week is
+  not compared. It says only that there are fewer, never why. One quiet day never shows.
+- Left out: the gift, a warning for parts going missing, and a checklist for store visits.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

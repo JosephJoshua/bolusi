@@ -33,6 +33,10 @@
       "types": "./dist/repair/screens/index.d.ts",
       "default": "./dist/repair/screens/index.js"
     },
+    "./repair/screens/missed-card": {
+      "types": "./dist/repair/screens/missed-card.d.ts",
+      "default": "./dist/repair/screens/missed-card.js"
+    },
     "./screen-kit/screens/discard": {
       "types": "./dist/screen-kit/screens/discard.d.ts",
       "default": "./dist/screen-kit/screens/discard.js"
@@ -52,6 +56,10 @@
     "./repair/booking-page": {
       "types": "./dist/repair/booking-page.d.ts",
       "default": "./dist/repair/booking-page.js"
+    },
+    "./repair/report-page": {
+      "types": "./dist/repair/report-page.d.ts",
+      "default": "./dist/repair/report-page.js"
     },
     "./repair/demo": {
       "types": "./dist/repair/demo.d.ts",

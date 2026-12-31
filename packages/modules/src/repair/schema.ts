@@ -256,6 +256,19 @@ export interface RepairPhoneCheckItemsTable {
   checkedAt: number;
 }
 
+/** A phone a check found that has no servisan: a photo of it, or what it is, or both. */
+export interface RepairUnlistedPhonesTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  what: string | null;
+  mediaId: string | null;
+  mediaSha256: string | null;
+  mediaMime: string | null;
+  foundBy: string;
+  foundAt: number;
+}
+
 /**
  * One row of the business's price list: what a repair type costs on the phones it names, in one
  * part grade. A removed row stays (removed = 1) so a row saved again keeps its id.
@@ -551,6 +564,7 @@ export interface RepairDatabase {
   repairPriceParts: RepairPricePartsTable;
   repairPhoneChecks: RepairPhoneChecksTable;
   repairPhoneCheckItems: RepairPhoneCheckItemsTable;
+  repairUnlistedPhones: RepairUnlistedPhonesTable;
   repairStoreReminders: RepairStoreRemindersTable;
   repairStoreLate: RepairStoreLateTable;
   repairStoreSkills: RepairStoreSkillsTable;

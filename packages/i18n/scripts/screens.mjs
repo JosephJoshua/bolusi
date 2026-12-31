@@ -39,7 +39,10 @@ const SCREEN_FILES = {
     ],
     [`${MODULES}/repair/desktop/Attention.tsx`, `${MODULES}/approvals/desktop/ApprovalViews.tsx`],
   ],
-  summary: [[`${PHONE}/assistant/BerandaScreen.tsx`], [`${PC}/assistant/BerandaPage.tsx`]],
+  summary: [
+    [`${PHONE}/assistant/BerandaScreen.tsx`, `${MODULES}/repair/screens/missed-card.tsx`],
+    [`${PC}/assistant/BerandaPage.tsx`],
+  ],
   ahead: [[`${PHONE}/assistant/AheadScreen.tsx`], [`${PC}/assistant/AheadPage.tsx`]],
   reports: [
     [`${PHONE}/assistant/ReportsScreen.tsx`, `${MODULES}/money/screens/TaxPayments.tsx`],
@@ -270,6 +273,10 @@ const SCREEN_FILES = {
   ],
   aiLimits: [[`${PHONE}/settings/AiLimitsScreen.tsx`], [`${PC}/settings/AiLimitsPanel.tsx`]],
   idleLock: [[`${PHONE}/settings/IdleLockScreen.tsx`], [`${PC}/settings/IdleLockPanel.tsx`]],
+  missedRepairs: [
+    [`${MODULES}/repair/screens/MissedRepairsScreen.tsx`],
+    [`${MODULES}/repair/desktop/MissedRepairs.tsx`],
+  ],
   device: [
     [
       `${PHONE}/settings/SettingsScreen.tsx`,

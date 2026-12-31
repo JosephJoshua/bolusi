@@ -26,6 +26,7 @@ import { LimitsScreen } from '../screens/staff/LimitsScreen.js';
 import { RolesScreen } from '../screens/staff/RolesScreen.js';
 import { StaffScreen } from '../screens/staff/StaffScreen.js';
 import { StoresScreen } from '../screens/staff/StoresScreen.js';
+import { createDemoMissedRepairs } from '@bolusi/device/models/staff/missed-demo';
 import { IdleLockScreen } from '../screens/settings/IdleLockScreen.js';
 import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
 import { PracticeProgress, RepairRuntimeProvider } from '@bolusi/modules/repair/screens';
@@ -127,6 +128,7 @@ export function heldWorkStaff(now: number): StaffControls {
     onDeleteRole: wait,
     beforeLeaving: () => Promise.resolve({ devices: [], holds: [] }),
     idleLock: createDemoIdleLock(wait),
+    missedRepairs: createDemoMissedRepairs(now, wait),
     heldWork: createDemoHeldWork(now, wait),
     auditLog: createDemoAuditLog(now, wait),
     webLogin: {

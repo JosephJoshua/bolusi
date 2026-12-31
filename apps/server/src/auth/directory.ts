@@ -11,6 +11,7 @@ import {
   findLoginCredential,
   findStatusLink,
   findBookingLink,
+  findReportLink,
   findOrderLink,
   findEveningTenants,
   findUnpaidQrisCharges,
@@ -44,6 +45,8 @@ export interface AuthDirectory {
   /** A reseller's order link code → its customer and store (routes/public-order.ts). */
   findOrderLink(code: string): Promise<OrderLinkRecord | undefined>;
   findBookingLink(code: string): Promise<BookingLinkRecord | undefined>;
+  /** The code on a store's counter sign → its store (routes/public-report.ts). */
+  findReportLink(code: string): Promise<BookingLinkRecord | undefined>;
   /** Unpaid, unsettled QRIS charges whose QR expires after `expiresAfter` (qris/service.ts sweep). */
   findUnpaidQrisCharges(
     expiresAfter: number,
@@ -60,6 +63,7 @@ export const dbAuthDirectory: AuthDirectory = {
   findLoginCredential,
   findStatusLink,
   findBookingLink,
+  findReportLink,
   findOrderLink,
   findUnpaidQrisCharges,
   findEveningTenants,

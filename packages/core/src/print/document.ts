@@ -126,6 +126,12 @@ export interface PrintDocument {
   /** Printed beside the signatures (or on its own at the foot); absent or null for none. */
   readonly link?: PrintLink | null;
   /**
+   * `sign`: a page to hang up and read from across a counter: the title and the body large and
+   * centred over the link's QR code, the store's name small at its foot, and no reference. Text
+   * mode prints it like any other page.
+   */
+  readonly look?: 'sign' | undefined;
+  /**
    * One label per copy, e.g. ["Untuk toko", "Untuk pelanggan"]. On carbonless paper the printer
    * makes every copy in one pass, so the labels are left off.
    */

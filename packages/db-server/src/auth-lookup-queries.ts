@@ -120,6 +120,14 @@ export function bookingLinkQuery(code: string) {
   `;
 }
 
+/** Resolve the code on a store's counter sign to its store. Cross-tenant, definer-gated. */
+export function reportLinkQuery(code: string) {
+  return sql<BookingLinkRow>`
+    SELECT tenant_id AS "tenantId", store_id AS "storeId"
+      FROM public_find_report_link(${code})
+  `;
+}
+
 /** Raw unpaid-QR row: a QRIS charge the server should still check with Xendit. */
 export interface UnpaidQrisChargeRow {
   readonly tenantId: string;

@@ -311,6 +311,7 @@ import {
   type StoreSetupStep,
   type LearnPage,
   LearnHereProvider,
+  MissedRepairsScreen,
   PracticeOffer,
   PracticeProgress,
   RepairRuntimeProvider,
@@ -3595,6 +3596,11 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                   ? () => setRoute('idleLock')
                                   : undefined
                               }
+                              onOpenMissedRepairs={
+                                props.staff?.tenantAdmin === true && props.repair !== undefined
+                                  ? () => setRoute('missedRepairs')
+                                  : undefined
+                              }
                               onOpenDevices={
                                 props.devices === undefined
                                   ? undefined
@@ -4246,6 +4252,22 @@ function AppScreens(props: AppProps): React.JSX.Element {
                             />
                           );
                         }
+                        if (
+                          shellZone.route === 'missedRepairs' &&
+                          props.staff?.tenantAdmin === true &&
+                          props.repair !== undefined
+                        ) {
+                          return (
+                            <RepairRuntimeProvider runtime={props.repair}>
+                              <MissedRepairsScreen
+                                chrome={{ syncChip: routeSyncChip, avatar: null }}
+                                controls={props.staff.missedRepairs}
+                                printer={documentPrinter}
+                                onClose={backToSettings}
+                              />
+                            </RepairRuntimeProvider>
+                          );
+                        }
                         const homeSurface = (): React.JSX.Element => {
                           // `home` is the module surface (task 96): the notes screens, when a live `NotesRuntime` is
                           // available. The session IS wired now (task 119); `props.notes` is `undefined` only when there
@@ -4581,6 +4603,21 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                                           section: 'ahead',
                                                           fromSummary: true,
                                                         })
+                                                    : undefined
+                                                }
+                                                missedRepairs={
+                                                  props.staff?.tenantAdmin === true
+                                                    ? {
+                                                        controls: props.staff.missedRepairs,
+                                                        onOpen: () =>
+                                                          leaveHome(() => {
+                                                            setJumped({
+                                                              to: 'missedRepairs',
+                                                              back: 'home',
+                                                            });
+                                                            setRoute('missedRepairs');
+                                                          }),
+                                                      }
                                                     : undefined
                                                 }
                                                 onOpenSummary={(day) =>

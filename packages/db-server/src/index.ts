@@ -32,6 +32,7 @@ export {
   findStatusLink,
   findOrderLink,
   findBookingLink,
+  findReportLink,
   findEveningTenants,
   findUnpaidQrisCharges,
   type DeviceAuthRecord,
@@ -58,6 +59,7 @@ export {
   statusLinkQuery,
   orderLinkQuery,
   bookingLinkQuery,
+  reportLinkQuery,
   unpaidQrisChargesQuery,
   eveningTenantsQuery,
 } from './auth-lookup-queries.js';

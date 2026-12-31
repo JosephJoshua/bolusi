@@ -18,6 +18,8 @@ import type {
   HeldWorkDecided,
   HeldWorkDecision,
   HeldWorkGroup,
+  MissedRepairVerdict,
+  MissedRepairs,
   StoreKind,
 } from '@bolusi/schemas';
 import { sql, type Kysely } from 'kysely';
@@ -706,6 +708,25 @@ export interface StaffAdminPort {
   reopenStore(input: { readonly actingUserId: string; readonly storeId: string }): Promise<void>;
   /** Set how long a store's devices wait unused before they ask for a PIN again (the main owner). */
   setIdleLock(input: { readonly actingUserId: string; readonly seconds: number }): Promise<void>;
+  /** What points at servisan done without a record, across the business (the main owner). */
+  missedRepairs(input: { readonly actingUserId: string }): Promise<MissedRepairs>;
+  /** A photo sent with a report or taken of a phone without a slip, as base64 JPEG. */
+  missedRepairPhoto(input: {
+    readonly actingUserId: string;
+    readonly itemId: string;
+  }): Promise<string>;
+  /** What the main owner found out about one; null takes it back. */
+  decideMissedRepair(input: {
+    readonly actingUserId: string;
+    readonly itemId: string;
+    readonly verdict: MissedRepairVerdict | null;
+  }): Promise<void>;
+  /** The code on a store's counter sign: made the first time, or anew, which ends the old one. */
+  reportLink(input: {
+    readonly actingUserId: string;
+    readonly storeId: string;
+    readonly replace: boolean;
+  }): Promise<string>;
   /** Delete a made role nobody holds. */
   deleteRole(input: { readonly actingUserId: string; readonly roleId: string }): Promise<void>;
   /**
