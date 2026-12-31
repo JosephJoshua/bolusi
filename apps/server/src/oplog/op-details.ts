@@ -123,6 +123,20 @@ export async function recordNames(
   return out;
 }
 
+/** What records of any kind but a customer's are called, by their ids alone. */
+export async function namesOfIds(
+  db: TenantDb,
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  if (ids.length === 0) return new Map();
+  const kinds = Object.keys(RECORD_NAMES).filter((kind) => !/customer|booking/.test(kind));
+  const names = await recordNames(
+    db,
+    kinds.flatMap((entityType) => ids.map((entityId) => ({ entityType, entityId }))),
+  );
+  return new Map([...names].map(([key, name]) => [key.slice(key.indexOf(':') + 1), name]));
+}
+
 /** The pay records money or a cancel names by id only, each kept for one person. */
 export const PAY_RECORDS = [
   'payAdvances',

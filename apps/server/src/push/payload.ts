@@ -668,6 +668,19 @@ export function composeSummary(day: string, locale: Locale): ComposedPush {
   };
 }
 
+/**
+ * `summary` — visible; the weekly check is ready, deep link to the summary of the Sunday it ends on
+ * (docs/ai.md, "Weekly check"). It says only whether there is something to check: never what.
+ */
+export function composeWeekCheck(day: string, found: boolean, locale: Locale): ComposedPush {
+  return {
+    data: { category: 'summary', route: 'summary', params: { day } },
+    title: pushString(locale, 'push.week.title'),
+    body: pushString(locale, found ? 'push.week.found' : 'push.week.nothing'),
+    channelId: pushChannelId('summary'),
+  };
+}
+
 /** `approval` — visible; a request waits for the recipient's decision, deep link to it in Perlu dicek. */
 export function composeApproval(requestId: string, storeId: string, locale: Locale): ComposedPush {
   return {

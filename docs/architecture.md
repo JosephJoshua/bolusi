@@ -504,7 +504,8 @@ does not have is not shown.
   repair, and nobody checks their own change but the main owner); a tap opens it there.
   A flag Perlu dicek does not list is told to nobody.
 - `device` and `summary`: devices whose current person holds `auth.device_read`, or
-  asks Tanya AI and reads supplier bills (the evening summary, docs/ai.md). A person's
+  asks Tanya AI and reads supplier bills (the evening summary, docs/ai.md); the weekly check tells the main owner
+  alone. A person's
   own sign-out tells nobody, nor does a registration replaced by whoever made it or one
   never used; a block, and replacing a registration someone else made, tell everyone but
   whoever did it.

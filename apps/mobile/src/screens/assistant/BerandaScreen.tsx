@@ -383,12 +383,24 @@ function SummaryCard({
 }): React.JSX.Element {
   const shown = summary.looks.slice(0, SUMMARY_LOOKS);
   const more = summary.looks.length - shown.length;
+  const week = summary.week?.card ?? null;
   return (
     <View style={styles.summary} testID="beranda-summary">
       <Text style={styles.summaryTitle} accessibilityRole="header">
         {title}
       </Text>
-      {shown.length === 0 ? (
+      {week === null ? null : (
+        <View style={styles.summaryLook} testID="beranda-summary-week">
+          <View style={styles.summaryLookIcon}>
+            <Icon name="aiFinding" size={size.iconChip} color={color.primary} />
+          </View>
+          <View style={styles.summaryLookText}>
+            <Text style={styles.summaryLookValue}>{week.text}</Text>
+            <Text style={styles.summaryStore}>{week.detail}</Text>
+          </View>
+        </View>
+      )}
+      {shown.length === 0 && week === null ? (
         <Text style={styles.summaryNothing}>{t('auth.assistant.summary.nothing')}</Text>
       ) : (
         shown.map((look) => (

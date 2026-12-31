@@ -12,13 +12,19 @@ import type {
   AnswerSpan,
   AnswerList,
 } from '@bolusi/device/models/assistant/answer';
-import { listTitle, otherSourcesLabel, shownList } from '@bolusi/device/models/assistant/answer';
+import {
+  listMore,
+  listTitle,
+  otherSourcesLabel,
+  shownList,
+} from '@bolusi/device/models/assistant/answer';
 import { t } from '@bolusi/i18n';
 import { useHeldRecords, type HeldRecords } from '@bolusi/modules/screen-kit';
 import { screenTitle, type ScreenOpener } from '@bolusi/modules/repair';
 import type { ChartSpec } from '@bolusi/schemas';
 import {
   Button,
+  TextButton,
   Icon,
   Rows,
   Text,
@@ -149,6 +155,38 @@ export function AnswerFoot({
   );
 }
 
+/** What a finding of the weekly check was found in, behind one press. */
+export function FindingRecords({
+  sources,
+  records,
+}: {
+  readonly sources: readonly AnswerData[];
+  readonly records: HeldRecords | undefined;
+}): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <TextButton
+        label={t(`auth.assistant.summary.week.${open ? 'hide' : 'records'}`)}
+        onPress={() => setOpen(!open)}
+        edge="start"
+        testID="assistant-finding-records"
+      />
+      {open
+        ? sources.map((source) => (
+            <SourceCard
+              key={source.ref}
+              source={source}
+              records={records}
+              figureFooter={() => null}
+              screenOpener={undefined}
+            />
+          ))
+        : null}
+    </>
+  );
+}
+
 function SourceCard({
   source,
   records,
@@ -229,9 +267,7 @@ function ListCard({
           testID="assistant-list-more"
         >
           <Text style={styles.moreLabel}>
-            {open
-              ? t('auth.assistant.list.less')
-              : t('auth.assistant.list.all', { count: shown.all })}
+            {open ? t('auth.assistant.list.less') : listMore(list, shown.all)}
           </Text>
           <Icon name={open ? 'collapse' : 'expand'} size={size.iconChip} color={color.primary} />
         </Pressable>

@@ -69,6 +69,7 @@ import {
   allowanceWithDirectory,
   evaluateWithDirectory,
   hasPermission,
+  isTenantAdmin,
   holdsOwnerPowers,
   loadUserDirectory,
   storesGranting,
@@ -99,6 +100,7 @@ import {
   composeReorder,
   composeSummary,
   composeSync,
+  composeWeekCheck,
   resolveLocale,
   type AccountNews,
   type ComposedPush,
@@ -729,6 +731,31 @@ export async function sendSummaryReady(
       kind: 'dispatch_failed',
       category: 'summary',
       tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/** `summary`: the weekly check of the week that ended on `day` is ready, told to main owners alone. */
+export async function sendWeekReady(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; day: string; found: boolean },
+): Promise<void> {
+  const { tenantId, day, found } = params;
+  try {
+    const messages = await deps.forTenant(tenantId, async (db) => {
+      const readers: Recipient[] = [];
+      for (const one of await currentPeople(db, deps.now())) {
+        if (await isTenantAdmin(db, tenantId, one.userId)) readers.push(one);
+      }
+      return outgoing(readers, (r) => composeWeekCheck(day, found, resolveLocale(localeRow(r))));
+    });
+    await dispatch(deps, tenantId, 'summary', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'summary',
+      tenantId,
       error: err instanceof Error ? err.message : String(err),
     });
   }

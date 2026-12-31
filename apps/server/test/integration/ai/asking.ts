@@ -1,6 +1,6 @@
 // What the Tanya AI tests share: a business with two stores, a model that replies as scripted, and
 // asking over HTTP as a person of the business.
-import type { AskRes } from '@bolusi/schemas';
+import type { AiFeature, AskRes } from '@bolusi/schemas';
 
 import type { AiGateway, AiRequest } from '../../../src/ai/gateway.js';
 import type { AiToolCall } from '../../../src/ai/providers.js';
@@ -32,7 +32,7 @@ export interface ScriptedAi {
   paid: boolean;
 }
 
-export function scriptedAi(): ScriptedAi {
+export function scriptedAi(scriptedFor: AiFeature = 'assistant'): ScriptedAi {
   const calls: AiRequest<unknown>[] = [];
   const script: Scripted[] = [];
   const next = (): readonly [text: string, asked: readonly AiToolCall[]] => {
@@ -43,7 +43,7 @@ export function scriptedAi(): ScriptedAi {
   const ai: AiGateway = {
     paidKeyFor: () => scripted.paid,
     run(_caller, feature, request, options) {
-      if (feature !== 'assistant') throw new Error(`not scripted: ${feature}`);
+      if (feature !== scriptedFor) throw new Error(`not scripted: ${feature}`);
       if (request.paidOnly === true && !scripted.paid) throw new Error('no paid key');
       // The messages as they stood: the loop adds to them as it goes.
       calls.push({ ...request, messages: [...request.messages] } as AiRequest<unknown>);

@@ -26,6 +26,7 @@ import {
   composeReorder,
   composeSummary,
   composeSync,
+  composeWeekCheck,
   resolveLocale,
   validateComposedPush,
   zComposedPush,
@@ -258,6 +259,15 @@ const PLACED: Record<Exclude<(typeof PUSH_CATEGORIES)[number], 'sync'>, Composed
 };
 
 describe('a tapped notification', () => {
+  test.each([true, false])('the weekly check opens its Sunday, found: %s', (found) => {
+    const push = composeWeekCheck('2026-12-27', found, 'id');
+    expect(() => validateComposedPush(push)).not.toThrow();
+    expect(push).toMatchObject({
+      data: { category: 'summary', route: 'summary', params: { day: '2026-12-27' } },
+      body: found ? 'Ada beberapa hal yang perlu Anda cek.' : 'Tidak ada yang perlu dicek.',
+    });
+  });
+
   test.each(Object.keys(REACHED_WORDS) as ReachedKind[])('%s opens its own record', (kind) => {
     const push = composeReached({ kind, id: REQUEST_ID, storeId: STORE_ID }, 'id');
     expect(() => validateComposedPush(push)).not.toThrow();

@@ -112,6 +112,8 @@ export interface AnswerList {
   readonly sections: readonly AnswerSection[];
   /** "20 dari 57 ditampilkan": more were found than are listed; else null. */
   readonly cut: string | null;
+  /** Its rows are read against each other: none waits behind a button. */
+  readonly whole?: boolean;
 }
 
 /** One thing the answer was worded from, as a card. */
@@ -746,6 +748,12 @@ function recordList(source: Records, today: string, now: number): AnswerList {
   };
 }
 
+/** What opens the rest of a card: "Lihat semua (12)", "Lihat 20 dari 31" where not all are listed. */
+export const listMore = (list: AnswerList, all: string): string =>
+  list.cut === null || list.count === null
+    ? t('auth.assistant.list.all', { count: all })
+    : t('auth.assistant.list.some', { shown: all, found: list.count });
+
 /** How many rows a card shows before "Lihat semua". */
 export const ANSWER_ROWS_SHOWN = 4;
 
@@ -759,7 +767,7 @@ export interface ShownList {
 export function shownList(list: AnswerList, open: boolean): ShownList {
   const total = list.sections.reduce((sum, section) => sum + section.rows.length, 0);
   // One more row takes no more room than the button that would hide it.
-  const fits = total <= ANSWER_ROWS_SHOWN + 1 && list.sections.length <= 1;
+  const fits = list.whole === true || (total <= ANSWER_ROWS_SHOWN + 1 && list.sections.length <= 1);
   if (fits) return { sections: list.sections, all: null };
   const [first] = list.sections;
   const all = formatNumber(total);

@@ -155,6 +155,7 @@ import {
 } from '../ai/reminders.js';
 import { checkReceipt, receiptRequest } from '../ai/receipt.js';
 import { judgeFinding, visibleFindings } from '../ai/look.js';
+import { judgeWeekFinding, visibleWeek } from '../ai/weekly.js';
 import { daySummary, summaryAnswer, summaryTitle } from '../ai/summary.js';
 import { ktpRequest } from '../ai/ktp.js';
 import { transcribeRequest } from '../ai/voice.js';
@@ -212,7 +213,12 @@ export function createAiRouter(deps: ServerDeps) {
   async function summaryFor(db: TenantDb, day: string, scope: AskingScope): Promise<SummaryRes> {
     const summary = await daySummary(db, day, scope.readable, deps.now());
     const findings = await visibleFindings(db, day, scope);
-    return findings.length === 0 ? summary : { ...summary, findings };
+    const week = await visibleWeek(db, day, scope.actor);
+    return {
+      ...summary,
+      ...(findings.length === 0 ? {} : { findings }),
+      ...(week === null ? {} : { week }),
+    };
   }
 
   /** One model call for the assistant (or a pasted order), its failures as the API says them. */
@@ -1563,7 +1569,7 @@ export function createAiRouter(deps: ServerDeps) {
           }),
         ),
       )
-      // The person's word on a nightly AI finding they may see (ai/look.ts): "Bukan masalah" keeps
+      // The person's word on a finding they may see, the night's (ai/look.ts) or the week's (ai/weekly.ts): "Bukan masalah" keeps
       // the same look from being raised again.
       .put('/findings/:id/verdict', zJson(FindingVerdictReq), (c) =>
         withIdentityErrors(c, () =>
@@ -1571,12 +1577,12 @@ export function createAiRouter(deps: ServerDeps) {
             const scope = await askingScope(c, db);
             const id = c.req.param('id');
             const { verdict } = c.req.valid('json');
-            if (
-              !UUID.test(id) ||
-              !(await judgeFinding(db, { id, reader: scope, verdict, now: deps.now() }))
-            ) {
-              throw new ApiError('NOT_FOUND');
-            }
+            const now = deps.now();
+            const judged =
+              UUID.test(id) &&
+              ((await judgeFinding(db, { id, reader: scope, verdict, now })) ||
+                (await judgeWeekFinding(db, { id, reader: scope.actor, verdict, now })));
+            if (!judged) throw new ApiError('NOT_FOUND');
             return c.body(null, 204);
           }),
         ),

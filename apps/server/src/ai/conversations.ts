@@ -28,6 +28,7 @@ import { AskTrace, switchedIn } from './trace.js';
 import type { AskRead } from './tool-kit.js';
 import type { MemoryChange } from './notes.js';
 import { recheckFindings } from './look.js';
+import { visibleWeek } from './weekly.js';
 import { changeMemories, rememberedIn, type Keeper, type MemoriesChanged } from './memories.js';
 import { measurePermission, wordsIn } from './catalog.js';
 import { stillReadable } from '../chat/lookup.js';
@@ -147,6 +148,11 @@ function hiddenCheck(
       if (findings === null) hidden = true;
       else summary.findings = findings;
     }
+    if (summary?.week !== undefined) {
+      const week = await visibleWeek(db, summary.week.to, { tenantId, userId });
+      if (week === null) hidden = true;
+      else summary.week = week;
+    }
     return hidden;
   };
 }
@@ -194,7 +200,8 @@ export async function conversationHistory(
       // The names stay known, so a question that says one is still sent without it.
       trace: hidden && trace !== null ? { ...trace, rounds: [] } : trace,
       reads: hidden ? [] : [...(reads ?? []), ...summaryReads(summary)],
-      private: trace?.private === true,
+      // A week's findings are written from what people typed.
+      private: trace?.private === true || summary?.week !== undefined,
       turnId: row.id,
       photoIds: photos.get(row.id) ?? [],
       files: files.get(row.id) ?? [],

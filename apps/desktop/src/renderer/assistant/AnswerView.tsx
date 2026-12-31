@@ -1,6 +1,11 @@
 // A Tanya AI answer on the PC (docs/ai.md, "Answering a question"): its words in paragraphs and
 // points, and under the line that names it, the chart, records or report they came from.
-import { listTitle, otherSourcesLabel, shownList } from '@bolusi/device/models/assistant/answer';
+import {
+  listMore,
+  listTitle,
+  otherSourcesLabel,
+  shownList,
+} from '@bolusi/device/models/assistant/answer';
 import type {
   AnswerBlock,
   AnswerData,
@@ -15,6 +20,7 @@ import { t } from '@bolusi/i18n';
 import { useHeldRecords, type HeldRecords } from '@bolusi/modules/screen-kit';
 import { screenTitle, screenTrail, type ScreenOpener } from '@bolusi/modules/repair';
 import type { ChartSpec } from '@bolusi/schemas';
+import { Button } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import {
   ArrowDown,
@@ -150,6 +156,45 @@ export function AnswerFoot({
   );
 }
 
+/** The person's word on a finding of the weekly check, and at the end of its line what it was found in. */
+export function FindingRecords({
+  sources,
+  records,
+  verdicts,
+}: {
+  readonly sources: readonly AnswerData[];
+  readonly records: HeldRecords | undefined;
+  readonly verdicts: React.ReactNode;
+}): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className="flex items-center justify-between gap-4">
+        {verdicts}
+        <Button
+          variant="text"
+          edge="end"
+          label={t(`auth.assistant.summary.week.${open ? 'hide' : 'records'}`)}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          data-testid={`${TEST_ID}.findingRecords`}
+        />
+      </div>
+      {open
+        ? sources.map((source) => (
+            <SourceCard
+              key={source.ref}
+              source={source}
+              records={records}
+              figureAction={() => null}
+              screenOpener={undefined}
+            />
+          ))
+        : null}
+    </>
+  );
+}
+
 function SourceCard({
   source,
   records,
@@ -241,9 +286,7 @@ function ListCard({
           className="-mb-1 flex w-full items-center justify-between gap-3 border-t border-border px-4 py-2 text-body font-medium text-primary hover:bg-surface-alt hover:text-primary-pressed focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
           data-testid={`${TEST_ID}.listMore`}
         >
-          {open
-            ? t('auth.assistant.list.less')
-            : t('auth.assistant.list.all', { count: shown.all })}
+          {open ? t('auth.assistant.list.less') : listMore(list, shown.all)}
           <Glyph size={16} aria-hidden />
         </button>
       )}

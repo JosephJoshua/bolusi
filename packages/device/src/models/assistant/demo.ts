@@ -534,7 +534,126 @@ interface DemoConversation {
 const DEMO_SORONG = { id: '01920000-0000-7000-8000-000000000001', name: 'Toko Sorong Kota' };
 const DEMO_ABEPURA = { id: '01920000-0000-7000-8000-000000000002', name: 'Toko Abepura' };
 
+/** The changes a finding of the weekly check was read in: servisan entered twice, then cancelled. */
+const demoChange = (
+  at: number,
+  store: { readonly id: string; readonly name: string },
+  title: string,
+  customerName: string,
+  by: string,
+  note?: string,
+): AskEntry => ({
+  id: `demo-change-${store.name}-${String(at)}`,
+  storeId: store.id,
+  storeName: store.name,
+  title,
+  customerName,
+  at: Date.UTC(2026, 10, 27, 5, 40 - at * 7),
+  value: null,
+  status: null,
+  facts: [`Oleh ${by}`, ...(note === undefined ? [] : [`Catatan: ${note}`])],
+  lines: [],
+  figures: [],
+  record: null,
+});
+const DEMO_COPIED = ['Yohana Wenda', 'Markus Rumbiak', 'Siti Aminah', 'Bapak Yulianus Kogoya'];
+
+const DEMO_WEEK: NonNullable<SummaryRes['week']> = {
+  from: '2026-11-23',
+  to: '2026-11-29',
+  findings: [
+    {
+      id: '01920000-0000-7000-8000-0000000af101',
+      storeId: DEMO_SORONG.id,
+      title: '31 servisan dibatalkan, biasanya 7',
+      text: 'Pada 27 November banyak servisan dicatat dua kali, lalu salinannya dibatalkan. Cek apakah setiap HP hanya punya satu tagihan.',
+      sources: [
+        {
+          ref: 'S1',
+          kind: 'changes',
+          about: 'Servisan dibatalkan',
+          found: 31,
+          rows: Array.from({ length: 12 }, (_, at) =>
+            demoChange(
+              at,
+              DEMO_SORONG,
+              `Servisan dibatalkan: K7Q-0${String(412 - at)}`,
+              DEMO_COPIED[at % DEMO_COPIED.length]!,
+              at % 3 === 0 ? 'Maria Kogoya' : 'Yosua Wonda',
+            ),
+          ),
+        },
+        {
+          ref: 'S2',
+          kind: 'changes',
+          about: 'Servisan diterima',
+          found: 27,
+          rows: Array.from({ length: 6 }, (_, at) =>
+            demoChange(
+              at + 12,
+              DEMO_SORONG,
+              `Servisan diterima: K7Q-0${String(412 - at)}`,
+              DEMO_COPIED[at % DEMO_COPIED.length]!,
+              'Yosua Wonda',
+            ),
+          ),
+        },
+      ],
+      verdict: null,
+    },
+    {
+      id: '01920000-0000-7000-8000-0000000af102',
+      storeId: DEMO_ABEPURA.id,
+      title: 'Baterai tidak ada di rak pada 4 servisan',
+      text: 'Stoknya masih tercatat 4 di Bolusi. Hitung ulang baterai Vivo Y12 di rak.',
+      sources: [
+        {
+          ref: 'S1',
+          kind: 'changes',
+          about: 'Servisan diterima',
+          found: 4,
+          rows: DEMO_COPIED.map((name, at) =>
+            demoChange(
+              at,
+              DEMO_ABEPURA,
+              `Servisan diterima: A3D-0${String(208 - at)}`,
+              name,
+              'Siti Rahayu',
+              'part tidak ada di rak padahal di Bolusi masih 4',
+            ),
+          ),
+        },
+      ],
+      verdict: null,
+    },
+    {
+      id: '01920000-0000-7000-8000-0000000af103',
+      storeId: null,
+      title: 'Servisan masuk turun 25% dalam setengah tahun',
+      text: 'Turunnya sedikit demi sedikit di semua toko. Bandingkan harga servis Anda dengan toko lain di sekitar.',
+      sources: [
+        {
+          ref: 'S1',
+          kind: 'changes',
+          about: 'Servisan diterima',
+          found: 6,
+          rows: [212, 226, 231, 254, 268, 283].map((value, at) => ({
+            ...demoChange(at, { id: '', name: 'Semua toko' }, '', '', ''),
+            title: ['November', 'Oktober', 'September', 'Agustus', 'Juli', 'Juni'][at]!,
+            customerName: null,
+            at: null,
+            value: { value, unit: 'count' as const },
+            facts: [],
+          })),
+        },
+      ],
+      verdict: null,
+    },
+  ],
+};
+
 const DEMO_SUMMARY: SummaryRes = {
+  week: DEMO_WEEK,
   day: DEMO_TODAY,
   findings: [
     {
