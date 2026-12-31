@@ -1111,26 +1111,19 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     ),
   },
   'PUT /v1/ai/limits': {
-    // The store is another business's: refused as a denial, never a 404 that confirms it exists.
-    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    // The one limit of the acting owner's own business; another business's person is not one of
+    // this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
     crossTenantRequest: (ctx) => ({
       path: '/v1/ai/limits',
       init: {
         method: 'PUT',
-        headers: actingHeaders(ctx, ctx.tenantAUserId),
-        body: JSON.stringify({ scope: 'store', scopeId: ctx.tenantBStoreId, monthlyRp: 1 }),
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ monthlyRp: 1 }),
       },
-      foreignId: ctx.tenantBStoreId,
+      foreignId: ctx.tenantBUserId,
     }),
-    unassignedStore: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
-    unassignedStoreRequest: (ctx) => ({
-      path: '/v1/ai/limits',
-      init: {
-        method: 'PUT',
-        headers: actingHeaders(ctx, ctx.tenantAUserId),
-        body: JSON.stringify({ scope: 'store', scopeId: ctx.tenantAStore2Id, monthlyRp: 1 }),
-      },
-    }),
+    unassignedStore: { kind: 'absent', reason: 'no scope parameter: one limit for the business' },
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('PUT', () => '/v1/ai/limits'),
   },
