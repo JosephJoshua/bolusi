@@ -20,6 +20,8 @@ function build(): string {
     new Uint8Array([0, 97, 115, 109]),
   );
   writeFileSync(join(dir, 'app', 'sw.js'), "self.addEventListener('push', () => {});");
+  writeFileSync(join(dir, 'app', 'app.webmanifest'), '{"name":"Bolusi"}');
+  writeFileSync(join(dir, 'app', 'icon-ios-180.png'), new Uint8Array([137, 80, 78, 71]));
   writeFileSync(join(dir, '..', 'secret.txt'), 'not for the web');
   return dir;
 }
@@ -118,6 +120,17 @@ describe('the web app', () => {
     expect(await worker.text()).toContain("addEventListener('push'");
     // Its icon is not in this build: a missing file, not the page.
     expect((await app.request('http://srv.test/app/icon-192.png')).status).toBe(404);
+  });
+
+  test('what a browser needs to install the back office is sent as files, not as the page', async () => {
+    const { app } = makeTestApp({ webDir: build() });
+    const manifest = await app.request('http://srv.test/app/app.webmanifest');
+    expect(manifest.status).toBe(200);
+    expect(manifest.headers.get('content-type')).toBe('application/manifest+json');
+    expect(manifest.headers.get('cache-control')).toBe('no-cache');
+    expect(await manifest.json()).toEqual({ name: 'Bolusi' });
+    const icon = await app.request('http://srv.test/app/icon-ios-180.png');
+    expect(icon.headers.get('content-type')).toBe('image/png');
   });
 
   test('nothing outside the build is served', async () => {
