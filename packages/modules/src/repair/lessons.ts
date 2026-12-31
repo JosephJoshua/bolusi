@@ -1141,6 +1141,7 @@ const limits: Lesson = {
     ...OPEN_TEAM,
     ...OPEN_STAFF,
     press('team.staff.limits', 'repair.lesson.limits.open'),
+    press('limits-role-manager', 'repair.lesson.limits.role'),
     {
       on: 'limits-save',
       steps: [

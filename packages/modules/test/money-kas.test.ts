@@ -8,7 +8,7 @@ import idCatalog from '../src/money/i18n/id.json' with { type: 'json' };
 import { registerMoneyCatalog } from '../src/money/i18n.js';
 import { methodStores, methodSummary } from '../src/money/methods.js';
 import { historyEmptyKey, shiftDay } from '../src/money/day-records.js';
-import { DEFAULT_CASH_OUT_LIMIT, MONEY_PERMISSION } from '../src/money/constants.js';
+import { MONEY_PERMISSION } from '../src/money/constants.js';
 import { turnedDownLines } from '../src/money/void-ask.js';
 import { reduceStartDigits, refundLimitText } from '../src/money/refund.js';
 import { paymentVoidLock } from '../src/money/rules.js';
@@ -287,7 +287,6 @@ describe('several drawers', () => {
     initI18n({ locale: 'id' });
     registerMoneyCatalog({ id: idCatalog, en: enCatalog });
   });
-  const limit = { cashOutLimit: 500_000, cashOutLimitSet: false };
   const main = {
     ref: 'cash',
     name: null,
@@ -295,7 +294,6 @@ describe('several drawers', () => {
     roleIds: [],
     active: true,
     usable: true,
-    ...limit,
   };
   const accessories = {
     ref: 'account:a',
@@ -304,7 +302,6 @@ describe('several drawers', () => {
     roleIds: ['role-manager'],
     active: true,
     usable: true,
-    ...limit,
   };
 
   test('each drawer reads its own moves, and a transfer from both sides', () => {
@@ -403,15 +400,15 @@ describe('several drawers', () => {
   });
 });
 
-describe('a cash-out above the drawer limit', () => {
+describe('a cost above the store limit', () => {
   test("says the day's running total against the limit", () => {
     const ask = { asking: true, mayAsk: true, limit: 500_000, today: 250_000 };
     const base = { kind: 'expense' as const, amount: 800_000, missing: null, ask, leaves: null };
     expect(cashMoveHint({ ...base, blocked: false })).toBe(
-      'Uang keluar hari ini Rp\u00A01.050.000, lewat batas Rp\u00A0500.000. Perlu persetujuan pemilik.',
+      'Dengan ini, total Anda hari ini Rp\u00A01.050.000. Batasnya Rp\u00A0500.000.',
     );
     expect(cashMoveHint({ ...base, blocked: true })).toBe(
-      'Uang keluar hari ini Rp\u00A01.050.000, lewat batas Rp\u00A0500.000. Minta pemilik mencatatnya.',
+      'Dengan ini, total Anda hari ini Rp\u00A01.050.000. Batasnya Rp\u00A0500.000. Minta pemilik mencatatnya.',
     );
     expect(
       cashMoveHint({ ...base, ask: { ...ask, asking: false }, blocked: false }),
@@ -510,8 +507,6 @@ describe('history', () => {
         roleIds: [],
         active: true,
         usable: true,
-        cashOutLimit: DEFAULT_CASH_OUT_LIMIT,
-        cashOutLimitSet: false,
       },
       {
         ref: 'account:acc',
@@ -520,8 +515,6 @@ describe('history', () => {
         roleIds: [],
         active: true,
         usable: true,
-        cashOutLimit: DEFAULT_CASH_OUT_LIMIT,
-        cashOutLimitSet: false,
       },
     ];
     expect(
@@ -762,8 +755,6 @@ describe('history', () => {
       roleIds: [],
       active: true,
       usable: true,
-      cashOutLimit: DEFAULT_CASH_OUT_LIMIT,
-      cashOutLimitSet: false,
     });
     const moved = entry({
       kind: 'cash_moved',
@@ -795,8 +786,6 @@ describe('history', () => {
       roleIds: [],
       active: true,
       usable: true,
-      cashOutLimit: DEFAULT_CASH_OUT_LIMIT,
-      cashOutLimitSet: false,
     });
     const bri = {
       id: 'bri',

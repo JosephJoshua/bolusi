@@ -6,7 +6,7 @@
 //   part's own, which win.
 // - A return's courier and resi are noted by whoever may send it, when it is sent or later.
 // - Shipping paid from a drawer is a store cost in Kas, recorded first under its own id with every
-//   check a cash-out has (the drawer's limit, the owner's approval, its photo: money rules.ts). The
+//   check a cash-out has (the store's limit, the owner's approval, its photo: money rules.ts). The
 //   record here follows it under the same id and requires it exactly, so no return says money moved
 //   that did not; one return has one standing shipping cost. The cost names the return and the two
 //   are one unit (core op-units.ts): the server accepts both or neither, so no cost is left in Kas

@@ -49,8 +49,9 @@ import {
   accountVisibleTo,
   cashMoveDrawers,
   cashMoveLock,
-  cashedOut,
-  cashOutLimitOf,
+  costLimit,
+  costsTaken,
+  isStoreDrawer,
   centralStoreIds,
   countShrankUnsettled,
   countsExpected,
@@ -861,9 +862,18 @@ export const drawerForMoveQuery = {
   permission: MONEY_PERMISSION.moveCash,
 } as const;
 
+/** What a person may still spend on the store's costs today without asking. */
+export interface CostDay {
+  /** What one person spends in a day without asking. */
+  readonly limit: number;
+  /** What the reader already spent today. */
+  readonly total: number;
+}
+
 /**
- * What the reader took out of a drawer today, for the owner and as costs, so the form asks a store owner
- * by the day's total, as the rule judges it (rules.ts `requireCashOutAllowed`).
+ * The store's limit and what the reader spent of it today, so the form asks a store owner by the
+ * day's total, as the rule judges it (rules.ts `requireCashOutAllowed`). `drawer` is where the
+ * money comes from.
  */
 export const cashedOutTodayQuery = {
   name: 'cashedOutToday',
@@ -872,36 +882,43 @@ export const cashedOutTodayQuery = {
   handler: async (
     input: { readonly drawer: string; readonly at: number },
     qctx: Qctx,
-  ): Promise<QueryPage<{ readonly total: number }>> => {
+  ): Promise<QueryPage<CostDay>> => {
     const day = storeDayBounds(input.at);
-    const total = await cashedOut(qctx.db, storeOf(qctx), {
+    const store = storeOf(qctx);
+    const total = await costsTaken(qctx.db, store, {
       userId: qctx.userId,
-      drawer: input.drawer,
       from: day.start,
       before: day.end,
+      throughBank: !(await isStoreDrawer(qctx.db, store, input.drawer)),
     });
-    return { rows: [{ total }], nextCursor: null };
+    return { rows: [{ limit: await costLimit(qctx.db, store), total }], nextCursor: null };
   },
 } as const;
 
+/** The store's limit for a day of costs, as its setting shows it. */
+export const costLimitQuery = {
+  name: 'costLimit',
+  permission: MONEY_PERMISSION.manageAccounts,
+  input: z.object({}).strict(),
+  handler: async (_input: object, qctx: Qctx): Promise<QueryPage<{ readonly amount: number }>> => ({
+    rows: [{ amount: await costLimit(qctx.db, storeOf(qctx)) }],
+    nextCursor: null,
+  }),
+} as const;
+
 /**
- * What everyone took out of a drawer between `from` and `before`, for the owner and as costs: what
- * an approver reads beside a cash-out they are asked for. Null for a drawer the reader does not use,
- * whose records are not theirs to read.
+ * What one person spent on the store's costs between `from` and `before`, out of any drawer: what an
+ * approver reads beside a cost that person asks for.
  */
-export const drawerCashedOutQuery = {
-  name: 'drawerCashedOut',
-  permission: MONEY_PERMISSION.read,
-  input: z.object({ drawer: z.string().min(1), from: zMsEpoch, before: zMsEpoch }).strict(),
+export const costsTakenQuery = {
+  name: 'costsTaken',
+  permission: MONEY_PERMISSION.manageAccounts,
+  input: z.object({ userId: zUuid, from: zMsEpoch, before: zMsEpoch }).strict(),
   handler: async (
-    input: { readonly drawer: string; readonly from: number; readonly before: number },
+    input: { readonly userId: string; readonly from: number; readonly before: number },
     qctx: Qctx,
-  ): Promise<QueryPage<{ readonly total: number | null }>> => {
-    const drawers = (await drawersHandler({ includeInactive: true }, qctx)).rows;
-    const usable = drawers.find((row) => row.ref === input.drawer)?.usable ?? false;
-    const total = usable
-      ? await cashedOut(qctx.db, storeOf(qctx), { userId: null, ...input })
-      : null;
+  ): Promise<QueryPage<{ readonly total: number }>> => {
+    const total = await costsTaken(qctx.db, storeOf(qctx), { ...input, throughBank: false });
     return { rows: [{ total }], nextCursor: null };
   },
 } as const;
@@ -1041,10 +1058,6 @@ export interface DrawerRow {
   readonly active: boolean;
   /** Whether the caller may use it (`drawerOpenTo`); nobody once the store has closed. */
   readonly usable: boolean;
-  /** The most one cash-out takes without a store owner: the owner's amount, or the default. */
-  readonly cashOutLimit: number;
-  /** Whether the owner set `cashOutLimit` (else it is the default). */
-  readonly cashOutLimitSet: boolean;
 }
 
 export const drawersInput = z.object({ includeInactive: z.boolean().default(false) }).strict();
@@ -1075,8 +1088,6 @@ export async function drawersHandler(
       roleIds,
       active: row === undefined || Number(row.active) === 1,
       usable: qctx.storeClosed !== true && drawerOpenTo(roleIds, held, manages),
-      cashOutLimit: cashOutLimitOf(row),
-      cashOutLimitSet: row?.cashOutLimit != null,
     };
   };
   const main = toRow(

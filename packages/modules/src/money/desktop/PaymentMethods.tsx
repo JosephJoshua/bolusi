@@ -20,9 +20,8 @@ import { CircleOff, Plus } from 'lucide-react';
 import { useState } from 'react';
 
 import { QueryPanel } from '../../screen-kit/desktop/index.js';
-import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 
-import { MAX_ACCOUNT_NAME, MAX_AMOUNT, type PaymentAccountKind } from '../constants.js';
+import { MAX_ACCOUNT_NAME, type PaymentAccountKind } from '../constants.js';
 import {
   drawersInOrder,
   drawerUsers,
@@ -538,16 +537,6 @@ function DrawerDialog({
           </>
         )}
       </div>
-      <MoneyField
-        label={tm('money.drawers.cashOutLimit')}
-        hint={tm('money.drawers.cashOutLimitHint')}
-        value={form.cashOutLimit}
-        onChange={form.setCashOutLimit}
-        max={MAX_AMOUNT}
-        prefix={tm('money.pay.currency')}
-        error={form.tried && form.limitMissing ? tm('money.drawers.limitRequired') : undefined}
-        data-testid={`${testId}.cashOutLimit`}
-      />
       {drawer === undefined || !form.switchable ? null : (
         <Switch
           label={tm('money.methods.active')}

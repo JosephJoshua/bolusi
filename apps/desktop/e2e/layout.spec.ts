@@ -2657,6 +2657,46 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
   });
 }
 
+for (const [width, height] of [
+  [1024, 520],
+  [1366, 768],
+] as const) {
+  test(`the staff limits keep the layout rules and save at ${String(width)}×${String(height)}`, async () => {
+    const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
+    const args = ['--no-sandbox'];
+    app = await electron.launch(
+      INSTALLED === undefined
+        ? { args: [...args, `${import.meta.dirname}/..`], env }
+        : { executablePath: INSTALLED, args, env },
+    );
+    page = await app.firstWindow();
+    page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
+    await page.setViewportSize({ width, height });
+    await toBoard(page);
+    const size = `${String(width)}x${String(height)}`;
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await openPlace(page, 'Tim');
+    await page.getByTestId('nav.team').click();
+    await page.getByTestId('desktop.settings.nav.limits').click();
+    // What one person may spend on costs in a day comes first, then each limited role.
+    const costs = page.getByTestId('desktop.settings.limits.costs.amount');
+    await expect(costs).toHaveValue(/500\.000/);
+    await check(`limits-${size}`);
+    await costs.fill('');
+    await page.getByTestId('desktop.settings.limits.save').click();
+    await expect(page.getByTestId('desktop.settings.limits.costs')).toContainText(
+      'Isi batas biaya toko.',
+    );
+    await costs.fill('750000');
+    await check(`limits-changed-${size}`);
+    await page.getByTestId('desktop.settings.limits.save').click();
+    await expect(page.getByText('Batas biaya toko disimpan.')).toBeVisible();
+    await expect(costs).toHaveValue(/750\.000/);
+    await check(`limits-saved-${size}`);
+  });
+}
+
 /** The approved store cost the demo's counter has still to record. */
 const APPROVED_CASH_OUT = '01920000-0000-7000-8000-00000000ca01';
 
@@ -2792,7 +2832,9 @@ for (const [width, height] of [
     await expect(answer).toContainText('800.000');
     // What it is for, and what already left the drawer that day.
     await expect(answer).toContainText('Kategori:');
-    await expect(answer).toContainText(/Sudah keluar hari ini|Belum ada uang keluar hari ini/);
+    await expect(answer).toContainText(
+      /Di hari yang sama, Siti Rahayu (sudah|belum) mencatat biaya/,
+    );
     // Seeded 90 minutes before the clock, so just after midnight it is yesterday's.
     await expect(answer).toContainText(/Hari ini|Kemarin/);
     // Clear of the window's top bar, even at 1024 x 520.

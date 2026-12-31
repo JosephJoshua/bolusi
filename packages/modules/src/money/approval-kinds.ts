@@ -37,7 +37,13 @@ import { zCategoryId } from './categories.js';
 import { zCostMonths, zMonth } from './cost-months.js';
 import type { MoneyDocumentSources } from './documents.js';
 import { zAccountRef, zAmount, zReason } from './operations.js';
-import { documentBalance, documentTotal, takenOffDocument, voidCounted } from './rules.js';
+import {
+  documentBalance,
+  documentTotal,
+  isStoreDrawer,
+  takenOffDocument,
+  voidCounted,
+} from './rules.js';
 import type { MoneyDatabase } from './schema.js';
 
 export const voidPaymentRequestInput = voidPaymentInput
@@ -78,9 +84,9 @@ export const refundRequestInput = refundInput
   .strict();
 
 /**
- * Cash out for the owner or a store cost above the drawer's limit, asked before it is taken: the
- * record it will be, under the id it will be recorded with, so the approval covers that one record.
- * A deposit was asked for before deposits left the limit; such a request reads as closed.
+ * A store cost above the store's limit, asked before it is taken: the record it will be, under the
+ * id it will be recorded with, so the approval covers that one record. Deposits and drawer cash for
+ * the owner were asked for before they left the limit; such a request reads as closed.
  */
 export const cashOutRequestInput = z
   .object({
@@ -113,6 +119,21 @@ async function cashOutRecorded(db: Db, scope: ApprovalScope, entryId: string): P
     .where('storeId', '=', scope.storeId)
     .executeTakeFirst();
   return row !== undefined;
+}
+
+/**
+ * Whether a cash-out still waits on an approval: not recorded yet, and one that needs asking. A
+ * deposit and drawer cash for the owner need none any more, so one asked before is closed.
+ */
+async function cashOutOpen(
+  db: Db,
+  scope: ApprovalScope,
+  input: { readonly entryId: string; readonly kind: string; readonly drawer: string },
+): Promise<boolean> {
+  if (!isCashOut(input.kind)) return false;
+  if (input.kind === 'withdrawal' && (await isStoreDrawer(db, scope.storeId, input.drawer)))
+    return false;
+  return !(await cashOutRecorded(db, scope, input.entryId));
 }
 
 type Document = { readonly kind: string; readonly id: string };
@@ -319,15 +340,10 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
       askPermission: MONEY_PERMISSION.moveCash,
       fits: () => true,
       target: (input) => ({ entityType: MONEY_ENTRY_ENTITY, entityId: input.entryId }),
-      // A deposit needs no approval any more: one asked before is closed, and none is asked again.
       amount: async (db, scope, input) =>
-        !isCashOut(input.kind) || (await cashOutRecorded(db as unknown as Db, scope, input.entryId))
-          ? null
-          : input.amount,
+        (await cashOutOpen(db as unknown as Db, scope, input)) ? input.amount : null,
       basis: async (db, scope, input) =>
-        !isCashOut(input.kind) || (await cashOutRecorded(db as unknown as Db, scope, input.entryId))
-          ? null
-          : `${input.entryId}|open`,
+        (await cashOutOpen(db as unknown as Db, scope, input)) ? `${input.entryId}|open` : null,
     }),
     [MONEY_APPROVAL_KIND.reduceCharge]: approvalKind({
       id: MONEY_APPROVAL_KIND.reduceCharge,

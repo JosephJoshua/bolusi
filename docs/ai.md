@@ -837,7 +837,7 @@ The cards live in their modules (`money/cost-draft.tsx`, `purchasing/order-draft
 
 - **Biaya toko**: "catat biaya token listrik 350 ribu" fills a store cost with the
   amount, what it was for and the category; the card asks for the receipt's photo,
-  then saves. Above the drawer's limit it asks the owner instead. Drafted only for
+  then saves. Above the store's limit it asks the owner instead. Drafted only for
   someone who may take money out of this store's drawer (`money.move_cash`); a
   category the business does not have, or an amount past Rp 1 miliar, is left for
   the person to fill in. Paying an outside technician is not a store cost: no card is made, and the

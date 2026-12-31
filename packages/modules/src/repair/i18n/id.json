@@ -3138,6 +3138,7 @@
       "intro": "Naikkan batas diskon Manajer, supaya ia bisa memutuskan sendiri.",
       "able": "Anda sudah bisa mengatur batas wewenang.",
       "open": "Tekan Batas wewenang.",
+      "role": "Pilih Manajer.",
       "amount": "Ganti batas diskon: Rp 100.000",
       "save": "Tekan Simpan.",
       "resultWho": "Manajer",

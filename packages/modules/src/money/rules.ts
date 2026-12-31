@@ -35,7 +35,7 @@ import { lockedSettlements, standingSettlements, tookInWindow } from './card-win
 import {
   CASH_ACCOUNT,
   FROM_BANK,
-  DEFAULT_CASH_OUT_LIMIT,
+  DEFAULT_COST_LIMIT,
   DEPOSIT_SETTLING_KINDS,
   DEPOSIT_DOCUMENT_KIND,
   DRAWER_KIND,
@@ -321,24 +321,14 @@ export async function drawerRoles(db: Db, storeId: string, drawer: string): Prom
   return JSON.parse(row?.roleIdsJson ?? '[]') as string[];
 }
 
-/** A drawer's cash-out limit: the owner's amount, or the default when none is set. */
-export function cashOutLimitOf(row: { cashOutLimit: number | string | null } | undefined): number {
-  const set = row?.cashOutLimit;
-  return set === null || set === undefined ? DEFAULT_CASH_OUT_LIMIT : Number(set);
-}
-
-/** The cash-out limit of one of a store's drawers. */
-export async function drawerCashOutLimit(db: Db, storeId: string, drawer: string): Promise<number> {
-  const id = drawerAccountId(drawer, storeId);
-  if (id === null) return DEFAULT_CASH_OUT_LIMIT;
+/** What one person spends on a store's costs in a day without asking: the owner's amount, or the default. */
+export async function costLimit(db: Db, storeId: string): Promise<number> {
   const row = await db
-    .selectFrom('moneyAccounts')
-    .select('cashOutLimit')
-    .where('id', '=', id)
+    .selectFrom('moneyCostLimits')
+    .select('amount')
     .where('storeId', '=', storeId)
-    .where('kind', '=', DRAWER_KIND)
     .executeTakeFirst();
-  return cashOutLimitOf(row);
+  return row === undefined ? DEFAULT_COST_LIMIT : Number(row.amount);
 }
 
 /**
@@ -1350,66 +1340,53 @@ export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, draw
 }
 
 /**
- * What one person (or everyone) took out of a drawer between `from` and `before` for the owner and
- * as store costs together (`CASH_OUT_KINDS`), not counting cancelled ones: what a drawer's limit is held to
- * over a store day. Out of a bank account, the owner's own money counts from the owners' book too.
+ * What one person spent on the store's costs between `from` and `before`, out of whichever drawer or
+ * bank account, not counting cancelled ones: what the store's limit is held to over a store day.
+ * For money leaving a bank account (`throughBank`) the owner's own money they took out of one counts
+ * too: no owner confirms that afterwards, and only those who may record it read the owners' book.
  */
-export async function cashedOut(
+export async function costsTaken(
   db: Db,
   storeId: string,
-  move: {
-    /** Whose cash-outs count; every person's when null. */
-    readonly userId: string | null;
-    readonly drawer: string;
+  of: {
+    readonly userId: string;
     readonly from: number;
     readonly before: number;
+    readonly throughBank: boolean;
   },
 ): Promise<number> {
-  let query = db
+  const moves = await db
     .selectFrom('moneyEntries')
-    .select(sql<string | number>`COALESCE(SUM(amount), 0)`.as('total'))
+    .select(['subKind', 'drawer', 'amount'])
     .where('storeId', '=', storeId)
     .where('kind', '=', 'cash_moved')
-    .where('subKind', 'in', CASH_OUT_KINDS)
+    .where('subKind', 'in', of.throughBank ? CASH_OUT_KINDS : ['expense'])
     .where('voidedBy', 'is', null)
-    .where((eb) =>
-      move.drawer === CASH_ACCOUNT
-        ? eb.or([eb('drawer', '=', CASH_ACCOUNT), eb('drawer', 'is', null)])
-        : eb('drawer', '=', move.drawer),
+    .where('createdBy', '=', of.userId)
+    .where('createdAt', '>=', of.from)
+    .where('createdAt', '<', of.before)
+    .execute();
+  let total = 0;
+  for (const move of moves) {
+    if (
+      move.subKind !== 'expense' &&
+      (await isStoreDrawer(db, storeId, move.drawer ?? CASH_ACCOUNT))
     )
-    .where('createdAt', '>=', move.from)
-    .where('createdAt', '<', move.before);
-  if (move.userId !== null) query = query.where('createdBy', '=', move.userId);
-  const row = await query.executeTakeFirst();
-  return Number(row?.total ?? 0) + (await ownerMoneyOut(db, storeId, move));
-}
-
-/** The owner's own money taken out of a bank account; none of a drawer, whose devices lack that book. */
-async function ownerMoneyOut(
-  db: Db,
-  storeId: string,
-  move: Parameters<typeof cashedOut>[2],
-): Promise<number> {
-  const id = paymentAccountIdOf(move.drawer);
-  if (id === null) return 0;
-  const account = await db
-    .selectFrom('moneyAccounts')
-    .select('kind')
-    .where('id', '=', id)
-    .executeTakeFirst();
-  if (account === undefined || account.kind === DRAWER_KIND) return 0;
-  let query = db
+      continue;
+    total += Number(move.amount);
+  }
+  if (!of.throughBank) return total;
+  const owners = await db
     .selectFrom('moneyOwnerEntries')
     .select(sql<string | number>`COALESCE(SUM(amount), 0)`.as('total'))
     .where('storeId', '=', storeId)
     .where('kind', '=', OWNER_MONEY_KIND.withdrawal)
     .where('voidedBy', 'is', null)
-    .where('account', '=', move.drawer)
-    .where('createdAt', '>=', move.from)
-    .where('createdAt', '<', move.before);
-  if (move.userId !== null) query = query.where('createdBy', '=', move.userId);
-  const row = await query.executeTakeFirst();
-  return Number(row?.total ?? 0);
+    .where('createdBy', '=', of.userId)
+    .where('createdAt', '>=', of.from)
+    .where('createdAt', '<', of.before)
+    .executeTakeFirst();
+  return total + Number(owners?.total ?? 0);
 }
 
 /** Whether an owner approved this person's request for exactly this cash-out beforehand. */
@@ -1451,14 +1428,15 @@ export async function cashOutApproved(
 }
 
 /**
- * Cash out for the owner or a store cost is held to the drawer's limit over a store day (a bank
- * deposit is not, `CASH_OUT_KINDS`): what this person took out of that drawer that day, for the
- * owner and as costs together (owner decision 2026-12-12), this one with it, so splitting a sum
- * into smaller ones or across the two kinds does not get past it. The day is the op's own, stretched to the
- * day the server received it, so a clock set back counts today's too. A store owner records any
- * cash-out themselves, proven by their approval PIN on a shared device. Above it, an owner approved the counter's
- * request for exactly this record beforehand (`MONEY_APPROVAL_KIND.cashOut`, a permit on the entry
- * id): asked by this same person, the same kind, from the same drawer, and no more than they approved.
+ * Who may take this money out of the business. A store owner takes any amount themselves, proven by
+ * their approval PIN on a shared device, so nobody at the counter takes "Setor ke pemilik" in the
+ * owner's name. Anyone else hands the owner any amount of drawer cash: an owner confirms it in Perlu
+ * dicek afterwards. Their store costs, and the owner's money they take out of a bank account, are
+ * held to the store's limit for a day (`costsTaken`), this one with it, so neither smaller sums nor
+ * another drawer get past it. The day is the op's own, stretched to the day the server received it,
+ * so a clock set back counts today's too. Above it, an owner approved the request for exactly this
+ * record beforehand (`MONEY_APPROVAL_KIND.cashOut`, a permit on the entry id): asked by this same
+ * person, the same kind, from the same drawer, and no more than they approved.
  */
 async function requireCashOutAllowed(
   ctx: Pick<Parameters<Rule>[1], 'db' | 'holdsPermission' | 'receivedAt'>,
@@ -1471,17 +1449,16 @@ async function requireCashOutAllowed(
   },
 ): Promise<void> {
   if (!isCashOut(move.kind)) return;
-  // A store owner takes cash out on their own power, within the limit or above it: on a shared
-  // device that is a decision, proven by their approval PIN, so nobody who has the counter takes
-  // "Ambil untuk pemilik" in the owner's name.
   if (await ctx.holdsPermission(op.userId, MONEY_PERMISSION.manageAccounts)) return;
-  const limit = await drawerCashOutLimit(ctx.db, storeOf(op), move.drawer);
+  const throughBank = !(await isStoreDrawer(ctx.db, storeOf(op), move.drawer));
+  if (move.kind === 'withdrawal' && !throughBank) return;
+  const limit = await costLimit(ctx.db, storeOf(op));
   const received = ctx.receivedAt ?? op.timestamp;
-  const earlier = await cashedOut(ctx.db, storeOf(op), {
+  const earlier = await costsTaken(ctx.db, storeOf(op), {
     userId: op.userId,
-    drawer: move.drawer,
     from: storeDayBounds(Math.min(op.timestamp, received)).start,
     before: storeDayBounds(Math.max(op.timestamp, received)).end,
+    throughBank,
   });
   if (earlier + move.amount <= limit) return;
   const out = { ...move, id: op.entityId, tenantId: op.tenantId, storeId: storeOf(op) };
@@ -1490,7 +1467,7 @@ async function requireCashOutAllowed(
     code: 'PERMISSION_DENIED',
     details: {
       field: 'amount',
-      issue: `above the drawer's limit of ${limit} for the day`,
+      issue: `above the store's limit of ${limit} for the day`,
       limit,
       today: earlier,
     },
@@ -1612,11 +1589,12 @@ async function requireDrawerOfKind(
 }
 
 /** Whether money through `account` is drawer cash, without asking whether it is usable. */
-export async function isDrawerAccount(
-  db: Db,
-  op: SignedOperation,
-  account: string,
-): Promise<boolean> {
+export function isDrawerAccount(db: Db, op: SignedOperation, account: string): Promise<boolean> {
+  return isStoreDrawer(db, storeOf(op), account);
+}
+
+/** As `isDrawerAccount`, for a store named by its id. */
+export async function isStoreDrawer(db: Db, storeId: string, account: string): Promise<boolean> {
   if (account === CASH_ACCOUNT) return true;
   const id = paymentAccountIdOf(account);
   if (id === null) return false;
@@ -1624,7 +1602,7 @@ export async function isDrawerAccount(
     .selectFrom('moneyAccounts')
     .select('kind')
     .where('id', '=', id)
-    .where('storeId', '=', storeOf(op))
+    .where('storeId', '=', storeId)
     .executeTakeFirst();
   return row?.kind === DRAWER_KIND;
 }
@@ -4001,6 +3979,17 @@ async function requireLinks(db: Db, op: SignedOperation): Promise<void> {
         ));
   if (!reached) throw refuseField('paidInto', 'not a bank account it can pay into');
 }
+
+/** A store's own setting: the record is named by the store itself. */
+export const costLimitSetRule: Rule = (op) =>
+  op.storeId !== null && op.entityId === op.storeId
+    ? Promise.resolve()
+    : Promise.reject(
+        refuse('notThisStore', {
+          code: 'PERMISSION_DENIED',
+          details: { reason: 'restriction_violated', entityId: op.entityId },
+        }),
+      );
 
 export const accountSavedRule: Rule = async (op, { db }) => {
   if (op.storeId === null) {

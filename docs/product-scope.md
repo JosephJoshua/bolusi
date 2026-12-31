@@ -238,18 +238,15 @@ silent edits, and each one names who did it and what it was before.
   made it, so the business owner sees each write-off in Perlu dicek as "Stok
   berkurang saat dihitung" (part, counted against recorded, who, reason) until
   they tap "Tandai sudah dicek". An approved stock opname is not flagged.
-- **Large cash-outs need a store owner** (2026-11-28): "Setor ke pemilik" or
-  "Biaya toko" above the drawer's limit (default Rp 500.000, set per drawer by
-  the store owner) is refused on the server unless a store owner saves it or
-  approved that very record first. Staff tap "Minta persetujuan" instead; once
-  approved, Kas offers to record exactly the approved kind, amount and drawer
-  (and a deposit's bank account), once, and only to the person who asked
-  (2026-12-01). A Manajer cannot approve it. The limit is per store day (WIT)
-  (2026-12-08): what one person took out of that drawer that day, for the owner
-  and as costs together (2026-12-12), the new one with it, so splitting a sum
-  or spreading it over the two kinds does not get past it. "Setor ke bank"
-  is not limited (2026-12-09): Cocokkan mutasi checks it, it needs no approval
-  and does not count toward the other cash-outs' day.
+- **Large store costs need a store owner** (2026-11-28; one limit per store since 2026-12-31): "Biaya
+  toko" above the store's limit (default Rp 500.000, set in Batas wewenang) is refused on
+  the server unless a store owner saves it or approved that very record first. Staff tap "Minta
+  persetujuan" instead; once approved, Kas offers to record exactly the approved amount, category and
+  drawer, once, and only to the person who asked (2026-12-01). A Manajer cannot approve it. The limit
+  is per person and store day (WIT), out of all the store's drawers and bank accounts together, the new cost with it, so
+  splitting a sum or using another drawer does not get past it. "Setor ke bank" (2026-12-09) and
+  "Setor ke pemilik" (2026-12-31) need no approval and do not count: Cek catatan bank checks the one,
+  the owner's "Sudah terima" the other.
 - **An owner confirms cash handed to them** (owner, 2026-12-26): "Setor ke pemilik" out of a drawer
   waits in Perlu dicek until an owner says "Sudah terima". "Belum" keeps it there, flagged with the
   person's name, until the cash arrives, it becomes their kasbon (also once they have left), or it
@@ -264,7 +261,7 @@ silent edits, and each one names who did it and what it was before.
   costs (name, usual amount, due day 1 to 28, category) in Pengaturan. From the
   due day each month waits in Perlu dicek for whoever records store costs, for
   this month and the two before, until a "Biaya toko" is recorded for it ("Catat"
-  opens the cost form filled in; the receipt photo and the drawer limit apply as
+  opens the cost form filled in; the receipt photo and the limit apply as
   usual) or an owner skips it. A cancelled cost brings its month back. Nothing is
   ever recorded by itself.
 - **Costs for several months** (owner, 2026-12-26, "All eleven"): a Biaya rutin
@@ -1017,7 +1014,8 @@ governance notes in "Decision" where they differ.
   nanti. Each one counts everything of its kind on one
   servisan together. A new limit is Rp 0, so a limited role does none of these
   until the owner sets one. Someone holding two roles gets the higher limit, and
-  nobody sets the limits of a role they hold.
+  nobody sets the limits of a role they hold. Being simplified: see "Fewer approvals and limits
+  (2026-12-31)".
 - **Approval requests:** anyone who can start one of these actions may ask for
   approval with a reason; a limited role asks only above its limit. The store's
   owner, the main owner, or another person whose limit covers it approves or
@@ -3041,6 +3039,23 @@ combinations to work, simpler and easier to reason about.
 - **Xendit is removed.** Payments it confirmed stay as they were recorded.
 - Who may change or see any of this is unchanged. It works offline. A direct connection to BNI's machine
   waits for BNI; it would belong to that machine.
+
+## Fewer approvals and limits (2026-12-31)
+
+Joseph asked whether approvals and money limits were "scattered everywhere". They were: five amounts per
+role, one per drawer, four kinds for AI. He agreed to:
+
+- **One amount per role** for discounts, refunds and Bayar nanti on one servisan or sale. Stock count
+  differences and a Manajer's kasbon always need an owner. The role's switches still say who may do what.
+- **A total per person and day** beside that amount, over the three together, so many small ones cannot add
+  up unseen. Past either, staff ask.
+- **"Setor ke pemilik" is never asked first.** It waits in Perlu dicek under the person's name until an owner
+  says "Sudah terima". (Built.)
+- **One Biaya toko limit per store**, over all its drawers and bank accounts, set in Batas wewenang. Amounts set on
+  drawers before are not taken over: each store starts at Rp 500.000. (Built.)
+- **One AI limit**, for the whole business.
+
+Bon limits of customers, the lowest profit, the safe cash and the WhatsApp limit stay where they are.
 
 ## Open product choices
 

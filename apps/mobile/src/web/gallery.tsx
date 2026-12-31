@@ -1366,7 +1366,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
     ),
   })),
 
-  // Batas wewenang (store owner) — one limited role opens its form; two show a list first.
+  // Batas wewenang (store owner) — the store's cost limit, then the limited roles.
   ...(
     [
       ['ready', {}],

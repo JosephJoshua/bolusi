@@ -1,6 +1,6 @@
 // Kas walked at random by the counter and an owner's phone, each offline in turns (product-scope.md,
 // "Kas"). The Kasir at the counter sells for cash, takes cash out for the owner or a store cost
-// (asking the owner above the drawer's limit, as the form asks, and recording it once approved),
+// (asking the owner above the store's limit, as the form asks, and recording it once approved),
 // takes cash to the bank, and counts the drawers blind. The owner's phone moves change money to the
 // second drawer, ticks deposits off against the statement (Cek catatan bank), writes off one that
 // never arrived, and settles counts. Cash also goes missing unrecorded now and then, and some
@@ -81,17 +81,14 @@ test('Kas while the store works offline: the books end at exactly the cash there
       await pull(h);
     };
 
-    // The shop: a second drawer, a bank account, the main drawer's limit, one thing to sell.
-    await owner.money(
-      'saveDrawer',
-      { drawer: CASH_ACCOUNT, name: 'Laci utama', cashOutLimit: LIMIT },
-      owner.ownerId,
-    );
+    // The shop: a second drawer, a bank account, the store's cost limit, one thing to sell.
+    await owner.money('saveDrawer', { drawer: CASH_ACCOUNT, name: 'Laci utama' }, owner.ownerId);
     const { drawer: second } = (await owner.money(
       'saveDrawer',
-      { name: 'Laci aksesoris', cashOutLimit: LIMIT },
+      { name: 'Laci aksesoris' },
       owner.ownerId,
     )) as { drawer: string };
+    await owner.money('setCostLimit', { amount: LIMIT }, owner.ownerId);
     const { accountId } = (await owner.money(
       'saveAccount',
       { kind: 'transfer', name: 'BRI toko' },
@@ -161,7 +158,7 @@ test('Kas while the store works offline: the books end at exactly the cash there
             )
           ).rows[0] as { total: number }
         ).total;
-        if (today + want > LIMIT) {
+        if (kind === 'expense' && today + want > LIMIT) {
           const done = await tried(() =>
             counter.approvals(
               'requestApproval',

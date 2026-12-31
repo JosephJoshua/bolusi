@@ -45,7 +45,8 @@ const STEPS: Steps<TwinStore> = {
       name: 'BCA pusat uji',
       storeIds: [w.storeId],
     }),
-  second: (w) => owner(w).run('saveDrawer', { name: 'Laci uji', cashOutLimit: 75_000 }),
+  second: (w) => owner(w).run('saveDrawer', { name: 'Laci uji' }),
+  'cost limit': (w) => owner(w).run('setCostLimit', { amount: 75_000 }),
   category: (w) => owner(w).run('saveCategory', { kind: 'expense', name: 'Sabun uji' }),
   'category renamed': (w, s) =>
     owner(w).run('saveCategory', {
@@ -528,10 +529,11 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
     query: 'cashedOutToday',
     input: (w) => ({ drawer: 'cash', at: w.now() }),
   },
-  drawerCashedOut: {
+  costLimit: { of, query: 'costLimit' },
+  costsTaken: {
     of,
-    query: 'drawerCashedOut',
-    input: (w) => ({ drawer: 'cash', from: today(w), before: today(w) + DAY }),
+    query: 'costsTaken',
+    input: (w) => ({ userId: w.userOf('owner'), from: today(w), before: today(w) + DAY }),
   },
   drawerUntilCount: {
     of,

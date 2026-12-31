@@ -7,11 +7,9 @@
 import { paidAfterCancel } from '@bolusi/modules';
 import {
   CASH_ACCOUNT,
-  CASH_OUT_KINDS,
   cashOutApproved,
   countAfter,
-  drawerCashOutLimit,
-  isCashOut,
+  costLimit,
   landedInMatchedSettlement,
   settlementWindows,
   standingSettlements,
@@ -427,16 +425,15 @@ async function stampedBefore(db: TenantDb, op: SignedOperation): Promise<number>
 }
 
 /**
- * Whether this cash-out is dated on an earlier store day than its own device had already reached,
- * and what this person took from the same drawer that came in on the same day is above the
- * drawer's limit for a day (owners, and what an owner approved, aside). Of several in one push only
- * the last says so.
+ * Whether this store cost is dated on an earlier store day than its own device had already reached,
+ * and what this person spent that came in on the same day is above the store's limit for a day
+ * (owners, and what an owner approved, aside). Of several in one push only the last says so. Drawer
+ * cash for the owner is not limited: they confirm it whatever its date.
  */
 async function cashOutBackdated(db: TenantDb, op: SignedOperation): Promise<boolean> {
-  const { kind, drawer: named } = op.payload as { kind?: unknown; drawer?: string | null };
-  if (op.storeId === null || !isCashOut(String(kind))) return false;
+  const { kind } = op.payload as { kind?: unknown };
+  if (op.storeId === null || kind !== 'expense') return false;
   const storeId = op.storeId;
-  const drawer = named ?? CASH_ACCOUNT;
   const me = await db
     .selectFrom('operations')
     .select('receivedAt')
@@ -452,13 +449,12 @@ async function cashOutBackdated(db: TenantDb, op: SignedOperation): Promise<bool
     .innerJoin('operations as o', (join) =>
       join.onRef('o.entityId', '=', 'e.id').on('o.type', '=', MONEY_OP.cashMoved),
     )
-    .select(['e.id', 'e.subKind', 'e.amount', 'e.account', 'o.deviceId', 'o.seq', 'o.timestampMs'])
+    .select(['e.id', 'e.drawer', 'e.amount', 'e.account', 'o.deviceId', 'o.seq', 'o.timestampMs'])
     .where('e.storeId', '=', storeId)
     .where('e.createdBy', '=', op.userId)
     .where('e.kind', '=', 'cash_moved')
-    .where('e.subKind', 'in', [...CASH_OUT_KINDS])
+    .where('e.subKind', '=', 'expense')
     .where('e.voidedBy', 'is', null)
-    .where(sql<boolean>`COALESCE(e.drawer, 'cash') = ${drawer}`)
     .where('o.receivedAt', '>=', String(received.start))
     .where('o.receivedAt', '<', String(received.end))
     .execute();
@@ -469,7 +465,7 @@ async function cashOutBackdated(db: TenantDb, op: SignedOperation): Promise<bool
       backdated(Number(row.timestampMs)),
   );
   if (later || !together.some((row) => row.id === op.entityId)) return false;
-  const limit = await drawerCashOutLimit(moneyDb(db), storeId, drawer);
+  const limit = await costLimit(moneyDb(db), storeId);
   if (together.reduce((sum, row) => sum + Number(row.amount), 0) <= limit) return false;
   if (
     await hasPermission(db, {
@@ -489,9 +485,9 @@ async function cashOutBackdated(db: TenantDb, op: SignedOperation): Promise<bool
       tenantId: op.tenantId,
       storeId,
       userId: op.userId,
-      kind: row.subKind ?? '',
+      kind: 'expense',
       amount,
-      drawer,
+      drawer: row.drawer ?? CASH_ACCOUNT,
       account: row.account,
     });
     if (!approved) unasked += amount;
@@ -500,8 +496,8 @@ async function cashOutBackdated(db: TenantDb, op: SignedOperation): Promise<bool
 }
 
 /**
- * `money:cash_out_backdated`: cash taken out on a device whose clock was set back, day by day past
- * the drawer's daily limit. A device's own operations are signed in order, so one dated before a day
+ * `money:cash_out_backdated`: store costs on a device whose clock was set back, day by day past
+ * the store's daily limit. A device's own operations are signed in order, so one dated before a day
  * the device had already reached shows it; days worked offline are in order and never flag.
  */
 export const MONEY_CASH_OUT_BACKDATED: InvariantCheck = {

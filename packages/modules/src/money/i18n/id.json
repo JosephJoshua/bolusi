@@ -13,6 +13,7 @@
     "drawerOpened": "Uang awal laci dicatat",
     "cashMoveVoided": "Catatan kas dibatalkan",
     "categoriesChanged": "Kategori kas diubah",
+    "costLimitSet": "Batas biaya toko diubah",
     "supplierPaid": "Supplier dibayar",
     "supplierRefunded": "Uang dari supplier diterima",
     "supplierPaymentVoided": "Pembayaran supplier dibatalkan",
@@ -328,8 +329,8 @@
     "category": "Kategori",
     "hintCategory": "Pilih kategori.",
     "ask": "Minta persetujuan",
-    "askHint": "Uang keluar hari ini {total}, lewat batas {amount}. Perlu persetujuan pemilik.",
-    "askBlocked": "Uang keluar hari ini {total}, lewat batas {amount}. Minta pemilik mencatatnya.",
+    "askHint": "Dengan ini, total Anda hari ini {total}. Batasnya {amount}.",
+    "askBlocked": "Dengan ini, total Anda hari ini {total}. Batasnya {amount}. Minta pemilik mencatatnya.",
     "receipt": "Foto nota",
     "receiptHint": "Jika tidak ada nota, foto barang yang dibeli.",
     "hintReceipt": "Ambil foto nota dulu.",
@@ -617,9 +618,6 @@
     "someRoles": "Jabatan tertentu",
     "roleRequired": "Pilih minimal satu jabatan.",
     "activeCaption": "Jika dinonaktifkan, laci tidak bisa dipilih. Catatan lama tetap ada.",
-    "cashOutLimit": "Batas per hari tanpa persetujuan",
-    "cashOutLimitHint": "Berlaku untuk setor ke pemilik dan biaya toko.",
-    "limitRequired": "Isi batas uang keluar.",
     "nameTaken": "Sudah ada laci dengan nama ini.",
     "holdsCash": "Laci ini masih berisi {amount}. Pindahkan uangnya dulu.",
     "holdsCashBlind": "Laci ini masih berisi uang. Pindahkan uangnya dulu."
@@ -654,6 +652,16 @@
     "nameTaken": "Kategori dengan nama ini sudah ada.",
     "activeCaption": "Jika dinonaktifkan, kategori tidak bisa dipilih. Catatan lama tetap aman."
   },
+  "costLimit": {
+    "title": "Biaya toko",
+    "formTitle": "Batas biaya toko",
+    "summary": "{amount} per orang dalam sehari",
+    "label": "Batas per orang dalam sehari",
+    "counted": "Semua laci dan rekening bank dihitung bersama.",
+    "hint": "Semua laci dan rekening bank dihitung bersama. Di atas batas ini, perlu persetujuan pemilik.",
+    "required": "Isi batas biaya toko.",
+    "saved": "Batas biaya toko disimpan."
+  },
   "cashOut": {
     "approvedTitle": "Disetujui, belum dicatat",
     "waitingTitle": "Menunggu persetujuan",
@@ -671,8 +679,8 @@
     "fromMain": "Dari laci utama",
     "toAccount": "Ke rekening {account}",
     "category": "Kategori: {category}",
-    "dayOut": "Sudah keluar hari ini: {amount}",
-    "dayOutNone": "Belum ada uang keluar hari ini.",
+    "spentBefore": "Di hari yang sama, {name} sudah mencatat biaya {amount}.",
+    "spentNone": "Di hari yang sama, {name} belum mencatat biaya lain.",
     "drawerNow": "Uang di laci sekarang: {amount}",
     "aboveDrawer": "Uang di laci hanya {amount}, tidak cukup untuk permintaan ini."
   },

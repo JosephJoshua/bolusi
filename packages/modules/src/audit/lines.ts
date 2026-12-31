@@ -159,6 +159,7 @@ const MONEY_FIELDS = new Set([
   'cashCount',
   'sellPrice',
   'bonLimit',
+  'costLimit',
   'salary',
   'kasbonCut',
   'taxOpeningGross',

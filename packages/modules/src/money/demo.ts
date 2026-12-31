@@ -35,7 +35,8 @@ import {
 import type { ConflictsPort } from './count-changes.js';
 import {
   demoAccountVisible,
-  demoCashedOutToday,
+  demoCostDay,
+  demoCostsTaken,
   demoSettledAfter,
   demoTakenOff,
   demoTakenOffByVoids,
@@ -57,11 +58,10 @@ import {
   DEPOSIT_DOCUMENT_KIND,
   depositDocument,
   SYSTEM_ACCOUNT,
-  DEFAULT_CASH_OUT_LIMIT,
+  DEFAULT_COST_LIMIT,
   DEPOSIT_SETTLING_KINDS,
   handedToOwner,
   settledFrom,
-  isCashOut,
   MONEY_CONFLICT_KEY,
   MONEY_PERMISSION,
   movesOut,
@@ -745,6 +745,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   }
   entries.push(...[...feeDays.values()].filter((row) => row.amount > 0));
 
+  let costLimit = DEFAULT_COST_LIMIT;
   const drawerRows: DrawerRow[] = [
     {
       ref: CASH_ACCOUNT,
@@ -753,8 +754,6 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       roleIds: [],
       active: true,
       usable: true,
-      cashOutLimit: DEFAULT_CASH_OUT_LIMIT,
-      cashOutLimitSet: false,
     },
     ...(options.drawers ?? []).map((row) => ({
       ref: `account:${row.id}`,
@@ -763,8 +762,6 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       roleIds: [],
       active: true,
       usable: true,
-      cashOutLimit: DEFAULT_CASH_OUT_LIMIT,
-      cashOutLimitSet: false,
     })),
   ];
   const inDrawer = (e: DemoEntry): string => e.drawer ?? CASH_ACCOUNT;
@@ -1203,6 +1200,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     drawers: drawerRows,
     categories,
     drawer,
+    costLimit: () => costLimit,
     documentMoney,
     depositLeft,
     owedOn,
@@ -1558,9 +1556,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return page(row !== undefined && uses(row) ? [drawer(row.ref)] : []);
         }
         case 'cashedOutToday':
-          return page([
-            { total: demoCashedOutToday(ledgerBook, String(input['drawer'] ?? CASH_ACCOUNT)) },
-          ]);
+          return page([demoCostDay(ledgerBook, String(input['drawer'] ?? CASH_ACCOUNT))]);
+        case 'costLimit':
+          return page([{ amount: costLimit }]);
         case 'drawerUntilCount': {
           const count = byId(String(input['countId']));
           if (count === undefined || !seesExpected(options.holds, options.limitOf)) return page([]);
@@ -1583,20 +1581,10 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           const out = before + cashIn - countExpected(count);
           return page([{ before, cashIn: cashIn - Math.min(0, out), cashOut: Math.max(0, out) }]);
         }
-        case 'drawerCashedOut': {
-          const total = entries
-            .filter(
-              (e) =>
-                e.kind === 'cash_moved' &&
-                e.subKind !== null &&
-                isCashOut(e.subKind) &&
-                inDrawer(e) === input['drawer'] &&
-                e.voidedBy === null &&
-                e.createdAt >= Number(input['from']) &&
-                e.createdAt < Number(input['before']),
-            )
-            .reduce((sum, e) => sum + e.amount, 0);
-          return page([{ total }]);
+        case 'costsTaken': {
+          const [userId, from, before] = [input['userId'], input['from'], input['before']];
+          const of = { userId: String(userId), from: Number(from), before: Number(before) };
+          return page([{ total: demoCostsTaken(ledgerBook, { ...of, throughBank: false }) }]);
         }
         case 'drawers':
           return page(
@@ -2262,6 +2250,10 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           notify();
           return Promise.resolve(null);
         }
+        case 'setCostLimit':
+          costLimit = Number(input['amount']);
+          notify();
+          return Promise.resolve(null);
         case 'saveDrawer': {
           const ref = (input['drawer'] as string | undefined) ?? `account:d-${String((ids += 1))}`;
           const at = drawerRows.findIndex((row) => row.ref === ref);
@@ -2272,9 +2264,6 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             roleIds: (input['roleIds'] as string[] | undefined) ?? [],
             active: input['active'] !== false,
             usable: true,
-            cashOutLimit:
-              (input['cashOutLimit'] as number | null | undefined) ?? DEFAULT_CASH_OUT_LIMIT,
-            cashOutLimitSet: typeof input['cashOutLimit'] === 'number',
           };
           if (at === -1) drawerRows.push(saved);
           else drawerRows[at] = saved;

@@ -7,7 +7,11 @@ import { DomainError } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 
 import { bankLedger } from '../src/money/bank-ledger.js';
-import { DEFAULT_CASH_OUT_LIMIT, MONEY_PERMISSION } from '../src/money/constants.js';
+import {
+  DEFAULT_COST_LIMIT,
+  MONEY_APPROVAL_KIND,
+  MONEY_PERMISSION,
+} from '../src/money/constants.js';
 import type { MoneyEntryRow } from '../src/money/queries.js';
 import { BUILT_IN_CATEGORY_LISTS, historyLine } from '../src/money/kas.js';
 import { storeMoneyIn, type StatementReads } from '../src/money/statement-claims.js';
@@ -196,7 +200,7 @@ test('a Manajer who keeps the accounts takes the owner’s money out of a bank o
       { kind: 'withdrawal', amount, reason: 'Untuk pemilik', drawer: w.bca },
       w.harness.managerId,
     );
-  await take(DEFAULT_CASH_OUT_LIMIT - 100_000);
+  await take(DEFAULT_COST_LIMIT - 100_000);
   await expect(take(100_001)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
   await take(100_000);
   const today = await w.harness.moneyQuery(
@@ -204,5 +208,41 @@ test('a Manajer who keeps the accounts takes the owner’s money out of a bank o
     { drawer: w.bca, at: w.harness.now() },
     w.harness.managerId,
   );
-  expect(today.rows).toStrictEqual([{ total: DEFAULT_CASH_OUT_LIMIT }]);
+  expect(today.rows).toStrictEqual([{ limit: DEFAULT_COST_LIMIT, total: DEFAULT_COST_LIMIT }]);
+});
+
+test('a cost paid from a bank account counts toward the same day’s limit, and may be approved', async () => {
+  const w = await world(8409, { managerAlso: [MONEY_PERMISSION.recordAccountMoney] });
+  const h = w.harness;
+  const cost = (amount: number, drawer: string, photo: number, entryId?: string) =>
+    h.money(
+      'moveCash',
+      { kind: 'expense', amount, reason: 'Listrik', drawer, receipt: h.photo(photo), entryId },
+      h.managerId,
+    );
+  await h.money(
+    'moveCash',
+    { kind: 'float', amount: 2_000_000, reason: 'Modal', account: null },
+    h.cashierId,
+  );
+  await cost(300_000, w.bca, 1);
+  await expect(cost(200_001, 'cash', 2)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  await cost(200_000, 'cash', 3);
+  const input = {
+    entryId: '01920000-0000-7000-8000-00000000c057',
+    kind: 'expense',
+    amount: 900_000,
+    reason: 'Sewa',
+  };
+  const { requestId } = (await h.approvals(
+    'requestApproval',
+    { kind: MONEY_APPROVAL_KIND.cashOut, input: { ...input, drawer: w.bca }, reason: 'Sewa' },
+    h.managerId,
+  )) as { requestId: string };
+  await h.approvals('approveRequest', { requestId }, h.ownerId);
+  // From the account it was approved for, not the drawer.
+  await expect(cost(900_000, 'cash', 4, input.entryId)).rejects.toMatchObject({
+    code: 'PERMISSION_DENIED',
+  });
+  await cost(900_000, w.bca, 5, input.entryId);
 });

@@ -9,7 +9,7 @@ import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import { countsBlind, useDrawer } from './cash-forms.js';
 import { nameKey } from './categories.js';
-import { CASH_ACCOUNT, DEFAULT_CASH_OUT_LIMIT, MONEY_PERMISSION } from './constants.js';
+import { CASH_ACCOUNT, MONEY_PERMISSION } from './constants.js';
 import { drawerLabel, useStoreDrawers } from './drawers.js';
 import { tm } from './i18n.js';
 import type { DrawerRow } from './queries.js';
@@ -66,10 +66,6 @@ export interface DrawerForm {
   readonly setActive: (active: boolean) => void;
   /** The main drawer is always on, so it has no switch. */
   readonly switchable: boolean;
-  /** The most one cash-out takes without a store owner; null while the field is empty. */
-  readonly cashOutLimit: number | null;
-  readonly setCashOutLimit: (limit: number | null) => void;
-  readonly limitMissing: boolean;
   readonly dirty: boolean;
   /** A save was tried, so what is missing shows. */
   readonly tried: boolean;
@@ -92,8 +88,6 @@ export function useDrawerForm(drawer: DrawerRow | undefined): DrawerForm {
   const [everyone, setEveryone] = useState((drawer?.roleIds.length ?? 0) === 0);
   const [picked, setPicked] = useState<readonly string[]>(drawer?.roleIds ?? []);
   const [active, setActive] = useState(drawer?.active ?? true);
-  const startLimit = drawer?.cashOutLimit ?? DEFAULT_CASH_OUT_LIMIT;
-  const [cashOutLimit, setCashOutLimit] = useState<number | null>(startLimit);
   const [tried, setTried] = useState(false);
   const roleIds = everyone ? [] : [...picked].sort();
 
@@ -102,7 +96,6 @@ export function useDrawerForm(drawer: DrawerRow | undefined): DrawerForm {
       ? name.trim() !== ''
       : name.trim() !== startName ||
         active !== drawer.active ||
-        cashOutLimit !== startLimit ||
         roleIds.join() !== [...drawer.roleIds].sort().join();
   // Two drawers under one name read as one: only a name typed now is refused.
   const storeDrawers = useStoreDrawers();
@@ -124,12 +117,11 @@ export function useDrawerForm(drawer: DrawerRow | undefined): DrawerForm {
       : countsBlind(runtime)
         ? tm('money.drawers.holdsCashBlind')
         : tm('money.drawers.holdsCash', { amount: formatMoney(held) });
-  const limitMissing = cashOutLimit === null;
   const noRole = !everyone && picked.length === 0;
 
   const save = (onDone: (notice: string) => void, onUnchanged: () => void): void => {
     setTried(true);
-    if (nameProblem !== null || holdsCash !== null || noRole || cashOutLimit === null) return;
+    if (nameProblem !== null || holdsCash !== null || noRole) return;
     if (drawer !== undefined && !dirty) {
       onUnchanged();
       return;
@@ -141,11 +133,6 @@ export function useDrawerForm(drawer: DrawerRow | undefined): DrawerForm {
           name: name.trim(),
           active,
           roleIds,
-          // The default stays the default until the owner changes it.
-          cashOutLimit:
-            drawer?.cashOutLimitSet !== true && cashOutLimit === DEFAULT_CASH_OUT_LIMIT
-              ? null
-              : cashOutLimit,
         }),
       )
       .then((result) => {
@@ -168,9 +155,6 @@ export function useDrawerForm(drawer: DrawerRow | undefined): DrawerForm {
     active,
     setActive,
     switchable: drawer?.main !== true,
-    cashOutLimit,
-    setCashOutLimit,
-    limitMissing,
     dirty,
     tried,
     nameError: tried ? nameProblem : null,

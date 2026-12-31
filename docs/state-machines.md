@@ -384,7 +384,7 @@ stands, the deposit leaves Cocokkan mutasi and refuses a new tick or a cancel
 (`cash_moved` / `withdrawal` out of a drawer) runs through the same states: an owner who did not
 record it answers `matched` or `missing` in Perlu dicek, and a missing one is settled the same way,
 off `owner_draw` instead of a bank. A bank deposit is
-outside the cash-out day limit.
+outside the day limit, which is on store costs alone.
 
 A month of a monthly cost (Biaya rutin) is settled by the store cost recorded in the same
 command, at most the next month it falls due in, or skipped by an owner. A cost paid
@@ -392,8 +392,8 @@ every 3, 6 or 12 months falls due only in those months. The server also flags fo
 dicek (`sync/money-conflicts.ts`): the second cost recorded for a month already paid, or
 skipped by someone else; a payment cancelled after it or its settlement was ticked
 `matched`; a count that shrinks an unsettled difference, also when the earlier count
-comes in later; and cash out dated before a day its device had already reached, once what
-came in from that person and drawer that day is above the drawer's day limit.
+comes in later; and a cash store cost dated before a day its device had already reached, once
+the costs that came in from that person that day are above the store's limit.
 
 ## Platform
 

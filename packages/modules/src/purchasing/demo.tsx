@@ -24,7 +24,7 @@ import { daysOverdue, type ArrivalDays } from '../inventory/reorder.js';
 import type { ItemPack } from '../inventory/item-pack.js';
 import type { DemoMoneyLedger } from '../money/demo.js';
 import { CASH_ACCOUNT, MONEY_PERMISSION } from '../money/constants.js';
-import type { DrawerRow } from '../money/queries.js';
+import type { CostDay, DrawerRow } from '../money/queries.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
 import {
   OWNER_FUNDS,
@@ -407,20 +407,16 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (!may(MONEY_PERMISSION.read) || !may(MONEY_PERMISSION.moveCash)) return [];
       const drawers = (await money.query('drawers', {})).rows as readonly DrawerRow[];
       const owner = may(MONEY_PERMISSION.manageAccounts);
-      return Promise.all(
-        drawers
-          .filter((row) => row.usable && row.active)
-          .map(async ({ ref, name, cashOutLimit }) => {
-            const taken = (await money.query('cashedOutToday', { drawer: ref, at: later() }))
-              .rows as readonly { readonly total: number }[];
-            return {
-              ref,
-              name,
-              limit: owner ? null : cashOutLimit,
-              takenToday: taken[0]!.total,
-            };
-          }),
-      );
+      const [day] = (await money.query('cashedOutToday', { drawer: CASH_ACCOUNT, at: later() }))
+        .rows as readonly CostDay[];
+      return drawers
+        .filter((row) => row.usable && row.active)
+        .map(({ ref, name }) => ({
+          ref,
+          name,
+          limit: owner ? null : day!.limit,
+          takenToday: day!.total,
+        }));
     },
     payShipping: async (returnId, { amount, drawer, reason, category, receipt }) => {
       const cost = await money.run('moveCash', {

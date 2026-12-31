@@ -17,7 +17,6 @@ import { categoryListProblems, type MoneyCategory } from './categories.js';
 import {
   CASH_ACCOUNT,
   FROM_BANK,
-  DEFAULT_CASH_OUT_LIMIT,
   DEPOSIT_DOCUMENT_KIND,
   DEPOSIT_SETTLING_KINDS,
   DRAWER_KIND,
@@ -42,7 +41,7 @@ import type { MoneyDocument } from './documents.js';
 import { reaches } from './paid-into.js';
 import type { PayoutKind } from './payouts.js';
 import { dayStart, seesExpected } from './kas.js';
-import { methodNamed } from './queries.js';
+import { methodNamed, type CostDay } from './queries.js';
 import type {
   CashCountRow,
   CashDrawer,
@@ -91,6 +90,8 @@ export interface DemoBook {
   readonly drawers: readonly DrawerRow[];
   readonly categories: Readonly<Record<CategoryKind, readonly MoneyCategory[]>>;
   readonly drawer: (ref: string) => CashDrawer;
+  /** What one person spends on the store's costs in a day without asking. */
+  readonly costLimit: () => number;
   readonly documentMoney: (documentId: string) => DocumentMoney | null;
   readonly depositLeft: (customerId: string) => number;
   readonly owedOn: (loanId: string) => number;
@@ -171,20 +172,46 @@ function requireUse(book: DemoBook, ref: string): void {
   if (drawer !== undefined && !book.uses(drawer)) throw refuse('drawerNotYours');
 }
 
-/** What the acting person took out of a drawer today, which the form asks by and the rule judges. */
-export function demoCashedOutToday(book: DemoBook, drawer: string): number {
+/** `costsTaken` over the kept records. */
+export function demoCostsTaken(
+  book: Pick<DemoBook, 'entries' | 'drawers'>,
+  of: {
+    readonly userId: string;
+    readonly from: number;
+    readonly before: number;
+    readonly throughBank: boolean;
+  },
+): number {
   return book.entries
     .filter(
       (e) =>
         ((e.kind === 'cash_moved' &&
-          isCashOut(e.subKind ?? '') &&
-          (e.drawer ?? CASH_ACCOUNT) === drawer) ||
-          ((e.kind as string) === OWNER_MONEY_KIND.withdrawal && e.account === drawer)) &&
+          (e.subKind === 'expense' ||
+            (of.throughBank && e.subKind === 'withdrawal' && !isDrawer(book, e.drawer)))) ||
+          (of.throughBank && (e.kind as string) === OWNER_MONEY_KIND.withdrawal)) &&
         e.voidedBy === null &&
-        e.createdBy === book.actor() &&
-        e.createdAt >= dayStart(book.now),
+        e.createdBy === of.userId &&
+        e.createdAt >= of.from &&
+        e.createdAt < of.before,
     )
     .reduce((sum, e) => sum + e.amount, 0);
+}
+
+function isDrawer(book: Pick<DemoBook, 'drawers'>, ref: string | null): boolean {
+  return book.drawers.some((row) => row.ref === (ref ?? CASH_ACCOUNT));
+}
+
+/** The limit and what the acting person spent today, which the form asks by and the rule judges. */
+export function demoCostDay(book: DemoBook, drawer: string): CostDay {
+  return {
+    limit: book.costLimit(),
+    total: demoCostsTaken(book, {
+      userId: book.actor(),
+      from: dayStart(book.now),
+      before: Number.POSITIVE_INFINITY,
+      throughBank: !isDrawer(book, drawer),
+    }),
+  };
 }
 
 function moveCash(book: DemoBook, input: Input): void {
@@ -226,10 +253,12 @@ function moveCash(book: DemoBook, input: Input): void {
   ) {
     throw refuse('categoryNotUsable');
   }
-  if (isCashOut(kind) && !book.holds(MONEY_PERMISSION.manageAccounts)) {
-    const taken = demoCashedOutToday(book, from);
-    const limit =
-      book.drawers.find((row) => row.ref === from)?.cashOutLimit ?? DEFAULT_CASH_OUT_LIMIT;
+  if (
+    isCashOut(kind) &&
+    !(kind === 'withdrawal' && drawer) &&
+    !book.holds(MONEY_PERMISSION.manageAccounts)
+  ) {
+    const { limit, total: taken } = demoCostDay(book, from);
     const approved =
       typeof entryId === 'string' ? book.approvedCashOut({ entryId, kind, drawer: from }) : 0;
     if (taken + amount > limit && amount > approved) throw refuse('cashOutNeedsApproval');

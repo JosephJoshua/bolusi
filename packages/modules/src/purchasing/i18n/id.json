@@ -846,7 +846,7 @@
     "needSomething": "Isi kurir, resi, atau foto resi.",
     "kasReason": "Ongkir retur {number}",
     "paidFrom": "Dibayar dari laci",
-    "aboveLimit": "Melebihi batas laci kas hari ini. Catat ongkir di Kas.",
+    "aboveLimit": "Melebihi batas biaya toko hari ini. Catat ongkir di Kas.",
     "mainDrawer": "Laci utama"
   },
   "attention": {

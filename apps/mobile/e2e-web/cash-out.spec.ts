@@ -1,6 +1,7 @@
 /**
- * Cash out above the drawer's limit on the phone: the counter records the store cost the owner
- * approved, then asks for a larger one instead of saving it. The owner sets each drawer's limit.
+ * A store cost above the store's limit on the phone: the counter records the one the owner approved,
+ * then asks for a larger one instead of saving it. Cash for the owner is saved whatever its size.
+ * The owner sets the limit in Batas wewenang.
  */
 import type { Page } from '@playwright/test';
 
@@ -145,21 +146,38 @@ test('the counter deposits into the bank above the limit without asking', async 
   await shoot(page, 'deposit-no-ask');
 });
 
-test('the owner sets the limit of a drawer', async ({ page }) => {
-  await page.goto('/?screen=repair&state=owner');
+test('the counter hands the owner more than the limit without asking', async ({ page }) => {
+  await page.goto('/?screen=repair&state=counter');
   await toServisan(page);
-  await tap(page, 'ui.avatarButton');
-  await tap(page, 'shell-open-settings');
-  await tap(page, 'settings-section-money');
-  await tap(page, 'settings-payment-methods');
-  await tap(page, 'money.methods.drawer.cash');
-  const limit = page.getByTestId('money.drawerForm.cashOutLimit.field');
+  await tap(page, 'shell-tabs.kas');
+  await tap(page, 'money.kas.move');
+  await page.getByTestId('money.move').getByText('Setor ke pemilik').first().click();
+  await fill(page, 'money.move.amount', '1500000');
+  await fill(page, 'money.move.reason', 'Hasil minggu ini');
+  await expect(page.getByTestId('money.move.primary')).not.toContainText('Minta persetujuan');
+  await shoot(page, 'handover-no-ask');
+});
+
+test('the owner sets what one person may spend on costs in a day', async ({ page }) => {
+  await page.goto('/?screen=limits&state=ready');
+  const row = page.getByTestId('limits-costs');
+  await expect(row).toContainText(/Rp.500\.000 per orang/);
+  await shoot(page, 'limits');
+  await row.click();
+  const limit = page.getByTestId('money.costLimit.amount.field');
   await expect(limit).toHaveValue(/500\.000/);
   await limit.fill('1000000');
   await expect(limit).toHaveValue(/1\.000\.000/);
-  await shoot(page, 'drawer-limit');
-  await tap(page, 'money.drawerForm.primary');
-  await expect(page.getByText('disimpan.').first()).toBeVisible();
+  await shoot(page, 'cost-limit');
+  await tap(page, 'money.costLimit.primary');
+  await expect(row).toContainText(/Rp.1\.000\.000/);
+  await shoot(page, 'limits-saved');
+});
+
+test('without internet the cost limit is still there to set', async ({ page }) => {
+  await page.goto('/?screen=limits&state=unreachable');
+  await expect(page.getByTestId('limits-costs')).toContainText(/Rp.500\.000/);
+  await shoot(page, 'limits-offline');
 });
 
 test('an owner photographs a receipt first and the cost is filled from it', async ({ page }) => {

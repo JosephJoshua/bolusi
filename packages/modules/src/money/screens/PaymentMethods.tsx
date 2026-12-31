@@ -33,8 +33,7 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 
-import { MAX_ACCOUNT_NAME, MAX_AMOUNT, type PaymentAccountKind } from '../constants.js';
-import { AmountField } from './KasSteps.js';
+import { MAX_ACCOUNT_NAME, type PaymentAccountKind } from '../constants.js';
 import {
   drawerSummary,
   drawersInOrder,
@@ -566,20 +565,6 @@ export function DrawerForm({
               ) : null}
             </View>
           )}
-        </View>
-        <View>
-          <AmountField
-            label={tm('money.drawers.cashOutLimit')}
-            digits={form.cashOutLimit === null ? '' : String(form.cashOutLimit)}
-            onChange={(digits) =>
-              form.setCashOutLimit(digits === '' ? null : Math.min(Number(digits), MAX_AMOUNT))
-            }
-            errorMessage={
-              form.tried && form.limitMissing ? tm('money.drawers.limitRequired') : undefined
-            }
-            testID={`${testID}.cashOutLimit`}
-          />
-          <Text style={styles.hint}>{tm('money.drawers.cashOutLimitHint')}</Text>
         </View>
         {drawer === undefined || !form.switchable ? null : (
           <SwitchRow

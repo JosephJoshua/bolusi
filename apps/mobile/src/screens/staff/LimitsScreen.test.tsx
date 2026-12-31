@@ -9,10 +9,17 @@ import {
   type StaffRole,
 } from '@bolusi/core';
 import { t } from '@bolusi/i18n';
+import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
+import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
+import { registerMoneyCatalog, tm } from '@bolusi/modules/money/screens';
+import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
+import { moneyRuntimeOf } from '@bolusi/modules/repair/screens';
 import { act } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 
 import { fire, render, textsIn } from '../../../../../packages/ui/test/render.js';
+
+import { ensureRepairCatalog } from '../../../test/repair-support.js';
 
 import { LimitsScreen, type LimitsScreenProps } from './LimitsScreen.js';
 
@@ -71,6 +78,7 @@ function setup(
   let directory: StaffDirectory = { roles, members: [person('u-me', ['r-store'])] };
   const props: LimitsScreenProps = {
     actor: { userId: 'u-me', tenantAdmin: false },
+    money: null,
     load: vi.fn(() => Promise.resolve(directory)),
     onSave: vi.fn((roleId, limits) => {
       directory = {
@@ -95,10 +103,11 @@ function setup(
   };
 }
 
-describe('one limited role', () => {
+describe('a limited role', () => {
   test('opens its form with the saved amounts and sends what was typed', async () => {
     const { screen, props, press, type } = setup();
     await flush();
+    press('limits-role-manager');
     expect(screen.query('limits-form-manager')).not.toBeNull();
     type('limits-refund.field', 'Rp 25.000');
     press('limits-save');
@@ -112,9 +121,11 @@ describe('one limited role', () => {
   test('what another owner set meanwhile shows after a save, and the next save leaves it', async () => {
     const { screen, props, press, type } = setup({}, ROLES, { priceDrop: 70_000 });
     await flush();
+    press('limits-role-manager');
     type('limits-refund.field', '25000');
     press('limits-save');
     await flush();
+    press('limits-role-manager');
     expect(String(screen.get('limits-priceDrop.field').props['value'])).toContain('70.000');
     type('limits-credit.field', '1000');
     press('limits-save');
@@ -125,6 +136,7 @@ describe('one limited role', () => {
   test('an emptied field is not Rp 0: it says so and sends nothing', async () => {
     const { screen, props, press, type } = setup();
     await flush();
+    press('limits-role-manager');
     type('limits-credit.field', '');
     press('limits-save');
     await flush();
@@ -138,6 +150,7 @@ describe('one limited role', () => {
     const onSave = vi.fn(() => Promise.reject(new StaffAdminError('offline')));
     const { screen, press, type } = setup({ onSave });
     await flush();
+    press('limits-role-manager');
     type('limits-priceDrop.field', '75000');
     press('limits-save');
     await flush();
@@ -150,12 +163,54 @@ describe('one limited role', () => {
   });
 
   test('leaving with changes asks first', async () => {
-    const { screen, props, type } = setup();
+    const { screen, props, press, type } = setup();
     await flush();
+    press('limits-role-manager');
     type('limits-refund.field', '1');
     fire(screen.get('staff-screen.back'), 'onPress');
     expect(screen.query('limits-discard')).not.toBeNull();
     expect(props.onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('what one person may spend on costs in a day', () => {
+  const owner = () => {
+    ensureRepairCatalog();
+    registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
+    const repair = demoRepairRuntime('owner');
+    return { repair, money: moneyRuntimeOf(repair, () => null) };
+  };
+
+  test('is set from its own row, also without internet', async () => {
+    const { money } = owner();
+    const { screen, press, type } = setup({
+      money,
+      load: () => Promise.reject(new StaffAdminError('offline')),
+    });
+    await flush();
+    expect(textsIn(screen.get('limits-costs')).join(' ')).toContain('Rp\u00a0500.000');
+    press('limits-costs');
+    await flush();
+    // An emptied field is not Rp 0.
+    type('money.costLimit.amount.field', '');
+    press('money.costLimit.primary');
+    await flush();
+    expect(textsIn(screen.get('money.costLimit')).join(' ')).toContain(
+      tm('money.costLimit.required'),
+    );
+    type('money.costLimit.amount.field', '250000');
+    press('money.costLimit.primary');
+    await flush();
+    expect(textsIn(screen.get('limits-costs')).join(' ')).toContain('Rp\u00a0250.000');
+    expect((await money.query('costLimit', {})).rows).toEqual([{ amount: 250_000 }]);
+  });
+
+  test('is not offered to someone who does not manage the store’s money', async () => {
+    const { repair, money } = owner();
+    repair.actAs('manager');
+    const { screen } = setup({ money });
+    await flush();
+    expect(screen.query('limits-costs')).toBeNull();
   });
 });
 

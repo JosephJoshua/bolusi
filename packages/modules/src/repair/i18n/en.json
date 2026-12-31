@@ -3138,6 +3138,7 @@
       "intro": "Raise the manager’s discount limit, so they can decide themselves.",
       "able": "You can set limits now.",
       "open": "Press Limits.",
+      "role": "Choose Manager.",
       "amount": "Change the discount limit: Rp 100.000",
       "save": "Press Save.",
       "resultWho": "Manager",

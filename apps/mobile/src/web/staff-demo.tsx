@@ -29,7 +29,11 @@ import { StoresScreen } from '../screens/staff/StoresScreen.js';
 import { createDemoMissedRepairs } from '@bolusi/device/models/staff/missed-demo';
 import { IdleLockScreen } from '../screens/settings/IdleLockScreen.js';
 import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
-import { PracticeProgress, RepairRuntimeProvider } from '@bolusi/modules/repair/screens';
+import {
+  moneyRuntimeOf,
+  PracticeProgress,
+  RepairRuntimeProvider,
+} from '@bolusi/modules/repair/screens';
 import { flipSwitches, PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules/roles';
 
 const ROLES: readonly StaffRole[] = [
@@ -346,6 +350,7 @@ export function LimitsDemo({
   /** No connection as the screen opens: its first read fails, as a real phone's would. */
   readonly unreachable?: boolean;
 }): React.JSX.Element {
+  const [money] = useState(() => moneyRuntimeOf(demoRepairRuntime('owner'), () => null));
   const latest = useRef<StaffDirectory>({
     roles: extraRole
       ? [
@@ -367,6 +372,7 @@ export function LimitsDemo({
   return (
     <LimitsScreen
       actor={{ userId: STAFF_ACTOR, tenantAdmin: false }}
+      money={money}
       load={
         unreachable
           ? () => Promise.reject(new StaffAdminError('offline'))

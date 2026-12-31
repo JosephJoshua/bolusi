@@ -60,10 +60,10 @@ export interface CashOutPlaces {
   /** A store cost's category ('other' for Lainnya); null for any other kind, or unread. */
   readonly category?: MoneyCategory | 'other' | null;
   /**
-   * Cash already taken out of the same drawer that store day, as costs or for the owner, before
-   * this request; null when the device can't read it.
+   * What the asker already spent on store costs that day, out of any drawer, before this request;
+   * null for a reader who does not decide it.
    */
-  readonly dayOut?: number | null;
+  readonly spentBefore?: number | null;
   /** The cash in that drawer now, for a reader who sees it; null otherwise. */
   readonly holds?: number | null;
 }
@@ -183,12 +183,15 @@ export function describeRepairApproval(
       notes: [
         ...(category === null ? [] : [tm('money.cashOut.category', { category })]),
         ...(places?.from == null ? [] : [places.from]),
-        ...(places?.dayOut == null
+        ...(places?.spentBefore == null || row.requestedByName === null
           ? []
           : [
-              places.dayOut === 0
-                ? tm('money.cashOut.dayOutNone')
-                : tm('money.cashOut.dayOut', { amount: formatMoney(places.dayOut) }),
+              places.spentBefore === 0
+                ? tm('money.cashOut.spentNone', { name: row.requestedByName })
+                : tm('money.cashOut.spentBefore', {
+                    name: row.requestedByName,
+                    amount: formatMoney(places.spentBefore),
+                  }),
             ]),
         ...(places?.holds == null
           ? []

@@ -846,7 +846,7 @@
     "needSomething": "Fill in the courier, tracking number or a photo.",
     "kasReason": "Shipping for return {number}",
     "paidFrom": "Paid from the drawer",
-    "aboveLimit": "Above today’s drawer limit. Record this shipping in Cash.",
+    "aboveLimit": "Above today’s store cost limit. Record this shipping in Cash.",
     "mainDrawer": "Main drawer"
   },
   "attention": {

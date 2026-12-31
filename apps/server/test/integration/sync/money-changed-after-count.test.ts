@@ -230,6 +230,30 @@ const cashOut = (n: number, at: number): OpSpec => ({
   schemaVersion: 3,
 });
 
+/** A store cost, its nota photographed on the counter PC by who records it. */
+const cost =
+  (s: Awaited<ReturnType<typeof store>>, userId: string) =>
+  (n: number, at: number, amount: number): OpSpec => ({
+    ...cashOut(n, at),
+    payload: {
+      ...cashOut(n, at).payload,
+      kind: 'expense',
+      amount,
+      receipt: {
+        mediaId: id(n + 0x1000),
+        sha256: n.toString(16).padStart(64, 'c'),
+        mime: 'image/jpeg',
+        type: 'image',
+        sizeBytes: 100,
+        capturedAt: at,
+        location: null,
+        userId,
+        deviceId: s.pcUser.deviceId,
+      },
+    },
+    userId,
+  });
+
 async function flagged(): Promise<string[]> {
   const rows = await db
     .selectFrom('conflicts')
@@ -713,15 +737,11 @@ test('a late count the next one agrees with flags nothing', async () => {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-test('cash taken out day by day with the clock set back is flagged once over a day’s limit', async () => {
+test('costs recorded day by day with the clock set back is flagged once over a day’s limit', async () => {
   const s = await store(7132);
   const cashier = id(0x820);
   await s.staff(cashier, ['money.read', 'money.move_cash']);
-  const out = (n: number, at: number, amount: number): OpSpec => ({
-    ...cashOut(n, at),
-    payload: { ...cashOut(n, at).payload, amount },
-    userId: cashier,
-  });
+  const out = cost(s, cashier);
   // The device has reached today, then its clock goes back three days.
   await s.pushPc([
     out(0x820, T0 + 1_000, 10_000),
@@ -736,11 +756,7 @@ test('changes a phone carries over after it is registered again are not taken fo
   const s = await store(7135);
   const cashier = id(0x840);
   await s.staff(cashier, ['money.read', 'money.move_cash']);
-  const out = (n: number, at: number, amount: number): OpSpec => ({
-    ...cashOut(n, at),
-    payload: { ...cashOut(n, at).payload, amount },
-    userId: cashier,
-  });
+  const out = cost(s, cashier);
   const transferred: OpSpec = {
     type: 'auth.device_changes_transferred',
     entityType: 'device',
@@ -761,11 +777,7 @@ test('days worked offline in order are not flagged, however much they come to', 
   const s = await store(7133);
   const cashier = id(0x830);
   await s.staff(cashier, ['money.read', 'money.move_cash']);
-  const out = (n: number, at: number, amount: number): OpSpec => ({
-    ...cashOut(n, at),
-    payload: { ...cashOut(n, at).payload, amount },
-    userId: cashier,
-  });
+  const out = cost(s, cashier);
   // Offline since four days ago: well over one day's limit together, each on its own day in order.
   await s.pushPc([
     out(0x830, T0 - 4 * DAY, 400_000),
@@ -776,15 +788,22 @@ test('days worked offline in order are not flagged, however much they come to', 
   expect(await flaggedIds(MONEY_CONFLICT_KEY.cashOutBackdated)).toEqual([]);
 });
 
-test('cash taken out under a clock set back, within one day’s limit together, is not flagged', async () => {
+test('costs under a clock set back, within one day’s limit together, is not flagged', async () => {
   const s = await store(7134);
   const cashier = id(0x83f);
   await s.staff(cashier, ['money.read', 'money.move_cash']);
-  await s.pushPc(
-    [cashOut(0x834, T0 + 1_000), cashOut(0x835, T0 - 2 * DAY), cashOut(0x836, T0 - DAY)].map(
-      (spec) => ({ ...spec, userId: cashier }),
-    ),
-  );
+  const out = cost(s, cashier);
+  await s.pushPc([
+    out(0x834, T0 + 1_000, 40_000),
+    out(0x835, T0 - 2 * DAY, 40_000),
+    out(0x836, T0 - DAY, 40_000),
+    // Cash for the owner is confirmed by them whatever its date, so no limit holds it.
+    ...[0x837, 0x838].map((n): OpSpec => ({
+      ...cashOut(n, T0 - DAY),
+      payload: { ...cashOut(n, T0 - DAY).payload, amount: 900_000 },
+      userId: cashier,
+    })),
+  ]);
   expect(await flaggedIds(MONEY_CONFLICT_KEY.cashOutBackdated)).toEqual([]);
 });
 

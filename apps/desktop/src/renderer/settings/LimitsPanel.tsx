@@ -1,7 +1,8 @@
-// "Batas wewenang" on the PC: the store owner sets how far each limited role (a manager) may go at
-// this store, per servisan (product-scope.md, "Managers, limits, approvals and roles"). The phone's
-// limits model decides which roles are offered; each save is a server call, so it needs the
-// internet and the page shows only what the server took.
+// "Batas wewenang" on the PC: how much staff may do at this store before an owner has to approve it.
+// First what one person may spend on store costs in a day, then how far each limited role (a manager)
+// may go, per servisan (product-scope.md, "Managers, limits, approvals and roles"). The phone's
+// limits model decides which roles are offered; saving a role is a server call, so it needs the
+// internet and the page shows only what the server took. The store cost limit saves offline too.
 import { rebaseForm, useDoneNote, useOnChange } from '@bolusi/modules/screen-kit';
 import { staffAdminFailure, type LimitAmounts } from '@bolusi/core';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
@@ -15,6 +16,14 @@ import {
 } from '@bolusi/device/models/staff/limits';
 import { roleName } from '@bolusi/device/models/staff/roles';
 import { t } from '@bolusi/i18n';
+import {
+  CostLimitCard,
+  managesPaymentMethods,
+  tm,
+  useCostLimit,
+  useCostLimitForm,
+  useMoneyRuntime,
+} from '@bolusi/modules/money/desktop';
 import { FormFooter, MoneyField, SaveBar } from '@bolusi/modules/repair/desktop';
 import { Banner, Button, Card, SettingsPanel, Skeleton, StatePanel } from '@bolusi/ui-web';
 import { CircleAlert, Users, WifiOff } from 'lucide-react';
@@ -96,12 +105,15 @@ export function LimitsPanel({
   );
   useOnChange(() => void reload(), [reload]);
 
+  const setsCosts = managesPaymentMethods(useMoneyRuntime());
+  const costs = useCostLimitForm(useCostLimit());
+
   const roles = loaded.kind === 'ready' ? loaded.roles : [];
   const changed = roles.filter((role) => {
     const values = complete(draft[role.id]);
     return values === null || !sameLimits(values, role.limits);
   });
-  const dirty = changed.length > 0;
+  const dirty = changed.length > 0 || costs.dirty;
   const report = useRef(onDirtyChange);
   report.current = onDirtyChange;
   useEffect(() => {
@@ -119,6 +131,16 @@ export function LimitsPanel({
     setBusy(true);
     setFailure(null);
     void (async () => {
+      const costsChanged = costs.dirty;
+      if (!(await costs.save())) {
+        setBusy(false);
+        return;
+      }
+      if (pending.length === 0) {
+        setBusy(false);
+        setNotice(tm('money.costLimit.saved'));
+        return;
+      }
       try {
         // One role at a time: each is its own server change, and a refusal stops the rest.
         for (const { role, limits } of pending) {
@@ -127,7 +149,7 @@ export function LimitsPanel({
         await reload();
         setAttempted(false);
         setNotice(
-          pending.length === 1
+          pending.length === 1 && !costsChanged
             ? t('auth.limits.saved', { role: roleName(pending[0]!.role) })
             : t('auth.staff.saved'),
         );
@@ -153,37 +175,38 @@ export function LimitsPanel({
       testId="desktop.settings.limits"
     >
       {failure === null ? null : <Banner tone="danger" message={failure} />}
-      {loaded.kind === 'loading' ? (
-        <Skeleton className="h-32" />
-      ) : loaded.kind === 'error' ? (
-        <StatePanel
-          // No connection says so as the page opens, not as a fault.
-          {...(loaded.kind === 'error' && loaded.offline
-            ? {
-                icon: WifiOff,
-                tone: 'neutral' as const,
-                title: t('auth.limits.offlineTitle'),
-                hint: t('auth.pc.settings.staffOffline'),
-              }
-            : { icon: CircleAlert, tone: 'danger' as const, title: t('auth.limits.loadFailed') })}
-          action={
-            <Button
-              label={t('core.action.retry')}
-              variant="secondary"
-              onClick={() => void reload()}
-            />
-          }
-        />
-      ) : roles.length === 0 ? (
-        <StatePanel
-          icon={Users}
-          title={t('auth.limits.empty')}
-          hint={t('auth.limits.emptyBody')}
-          testId="desktop.settings.limits.empty"
-        />
-      ) : (
-        <div className="flex flex-1 flex-col gap-4">
-          {roles.map((role) => (
+      <div className="flex flex-1 flex-col gap-4">
+        {setsCosts ? <CostLimitCard form={costs} testId="desktop.settings.limits.costs" /> : null}
+        {loaded.kind === 'loading' ? (
+          <Skeleton className="h-32" />
+        ) : loaded.kind === 'error' ? (
+          <StatePanel
+            // No connection says so as the page opens, not as a fault.
+            {...(loaded.offline
+              ? {
+                  icon: WifiOff,
+                  tone: 'neutral' as const,
+                  title: t('auth.limits.offlineTitle'),
+                  hint: t('auth.pc.settings.staffOffline'),
+                }
+              : { icon: CircleAlert, tone: 'danger' as const, title: t('auth.limits.loadFailed') })}
+            action={
+              <Button
+                label={t('core.action.retry')}
+                variant="secondary"
+                onClick={() => void reload()}
+              />
+            }
+          />
+        ) : roles.length === 0 ? (
+          <StatePanel
+            icon={Users}
+            title={t('auth.limits.empty')}
+            hint={t('auth.limits.emptyBody')}
+            testId="desktop.settings.limits.empty"
+          />
+        ) : (
+          roles.map((role) => (
             <Card key={role.id} testId={`desktop.settings.limits.${role.key}`}>
               <h3 className="pb-3 text-body font-semibold text-text">{roleName(role)}</h3>
               <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4">
@@ -212,24 +235,25 @@ export function LimitsPanel({
                 })}
               </div>
             </Card>
-          ))}
-          <FormFooter>
-            <SaveBar
-              dirty={dirty}
-              busy={busy}
-              saved={notice}
-              onSave={save}
-              onDiscard={() => {
-                setAttempted(false);
-                setFailure(null);
-                setDraft(draftOf(roles));
-              }}
-              saveLabel={t('auth.limits.save')}
-              testId="desktop.settings.limits"
-            />
-          </FormFooter>
-        </div>
-      )}
+          ))
+        )}
+        <FormFooter>
+          <SaveBar
+            dirty={dirty}
+            busy={busy}
+            saved={notice}
+            onSave={save}
+            onDiscard={() => {
+              setAttempted(false);
+              setFailure(null);
+              setDraft(draftOf(roles));
+              costs.discard();
+            }}
+            saveLabel={t('auth.limits.save')}
+            testId="desktop.settings.limits"
+          />
+        </FormFooter>
+      </div>
     </SettingsPanel>
   );
 }

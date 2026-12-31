@@ -330,12 +330,15 @@ describe('a cash-out asked of a store owner', () => {
     expect(described.amount).toBe(formatMoney(800_000));
     const book = (await rt.money.query('cashDrawer', { drawer: CASH_ACCOUNT })).rows[0]!;
     expect(book.expected).toBeGreaterThan(800_000);
-    // What it is for, and what already left that drawer on the store day it was asked.
+    // What it is for, and what its asker had already spent on the store day it was asked.
     expect(item.places?.category).toBe('other');
     expect(described.notes).toEqual([
       tm('money.cashOut.category', { category: tm('money.category.other') }),
       from,
-      tm('money.cashOut.dayOut', { amount: formatMoney(item.places?.dayOut ?? -1) }),
+      tm('money.cashOut.spentBefore', {
+        name: item.request.requestedByName!,
+        amount: formatMoney(item.places?.spentBefore ?? -1),
+      }),
       tm('money.cashOut.drawerNow', { amount: formatMoney(book.expected) }),
     ]);
     const line = attentionGroups(attention, DEMO_NOW)
@@ -361,16 +364,19 @@ describe('a cash-out asked of a store owner', () => {
     ]);
   });
 
-  test('says so when nothing left the drawer yet that day', () => {
+  test('says what the asker already spent that day', () => {
     const row = {
+      requestedByName: 'Rina',
       kind: MONEY_APPROVAL_KIND.cashOut,
       amount: 600_000,
-      input: { kind: 'withdrawal', amount: 600_000, drawer: CASH_ACCOUNT },
+      input: { kind: 'expense', amount: 600_000, drawer: CASH_ACCOUNT },
     } as unknown as ApprovalRow;
-    const notes = (dayOut: number) =>
-      describeRepairApproval(row, { from: null, to: null, category: null, dayOut }).notes;
-    expect(notes(0)).toEqual([tm('money.cashOut.dayOutNone')]);
-    expect(notes(150_000)).toEqual([tm('money.cashOut.dayOut', { amount: formatMoney(150_000) })]);
+    const notes = (spentBefore: number) =>
+      describeRepairApproval(row, { from: null, to: null, category: null, spentBefore }).notes;
+    expect(notes(0)).toEqual([tm('money.cashOut.spentNone', { name: 'Rina' })]);
+    expect(notes(150_000)).toEqual([
+      tm('money.cashOut.spentBefore', { name: 'Rina', amount: formatMoney(150_000) }),
+    ]);
   });
 
   test('whoever gives kasbon but takes no payments still reads the list with one waiting', async () => {

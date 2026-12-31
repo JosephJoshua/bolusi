@@ -2240,6 +2240,12 @@ function journey(world: ChainWorld): OpSpec[] {
         ],
       },
     },
+    {
+      type: 'money.cost_limit_set',
+      entityType: 'money_cost_limit',
+      entityId: world.storeId,
+      payload: { amount: 750_000 },
+    },
     // Two monthly costs due on the journey's day (11 September 2024 on the store's clock): the
     // electricity's month is paid by the store cost below, the internet's an owner skips.
     {
@@ -3803,7 +3809,6 @@ async function foldJourney(): Promise<ChainWorld> {
       kind: 'transfer',
       name: 'BRI toko',
       active: 1,
-      cashOutLimit: null,
       roleIdsJson: null,
       storeIdsJson: null,
       createdAt: 1_726_000_000_000n,

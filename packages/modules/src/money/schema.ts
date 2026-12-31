@@ -21,8 +21,6 @@ export interface MoneyAccountsTable {
   storeIdsJson: string | null;
   /** Drawers only: JSON array of the role ids that use it; `[]` or null means every role. */
   roleIdsJson: string | null;
-  /** Drawers only: the most one cash-out takes without a store owner; null for the default. */
-  cashOutLimit: number | null;
   /** Transfer methods only: the `BankAccount` behind it as JSON; null while not filled in. */
   bankJson: string | null;
   /** QRIS and card machines only: the transfer method (bank account) it pays into; null while unknown. */
@@ -214,6 +212,15 @@ export interface MoneyFeeRatesTable {
   setAt: number;
 }
 
+/** What one person spends on a store's costs in a day without asking, once its owner set it. */
+export interface MoneyCostLimitsTable {
+  storeId: string;
+  tenantId: string;
+  amount: number;
+  updatedBy: string;
+  updatedAt: number;
+}
+
 export interface MoneyDatabase {
   moneyAccounts: MoneyAccountsTable;
   moneyEntries: MoneyEntriesTable;
@@ -224,4 +231,5 @@ export interface MoneyDatabase {
   moneyRecurringCosts: MoneyRecurringCostsTable;
   moneyRecurringSettled: MoneyRecurringSettledTable;
   moneyFeeRates: MoneyFeeRatesTable;
+  moneyCostLimits: MoneyCostLimitsTable;
 }
