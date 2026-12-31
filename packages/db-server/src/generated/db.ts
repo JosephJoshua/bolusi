@@ -176,17 +176,6 @@ export interface AiSummaryPushes {
   tenantId: string;
 }
 
-export interface AiWeekChecks {
-  claimedAt: Int8;
-  doneAt: Int8 | null;
-  findings: Json | null;
-  looked: Generated<Json>;
-  model: string | null;
-  tenantId: string;
-  tries: number;
-  week: string;
-}
-
 export interface AiTurnFiles {
   id: string;
   kind: string;
@@ -222,6 +211,17 @@ export interface AiTurns {
   tenantId: string;
   today: string;
   trace: Json | null;
+}
+
+export interface AiWeekChecks {
+  claimedAt: Int8;
+  doneAt: Int8 | null;
+  findings: Json | null;
+  looked: Generated<Json>;
+  model: string | null;
+  tenantId: string;
+  tries: number;
+  week: string;
 }
 
 export interface ApprovalPushes {
@@ -2939,10 +2939,10 @@ export interface DB {
   aiReminders: AiReminders;
   aiReminderTold: AiReminderTold;
   aiSummaryPushes: AiSummaryPushes;
-  aiWeekChecks: AiWeekChecks;
   aiTurnFiles: AiTurnFiles;
   aiTurnPhotos: AiTurnPhotos;
   aiTurns: AiTurns;
+  aiWeekChecks: AiWeekChecks;
   approvalPushes: ApprovalPushes;
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
