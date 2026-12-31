@@ -87,7 +87,6 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Metode pembayaran' }).click();
     await page.getByTestId('money.desk.methods.addDrawer').click();
     await page.getByTestId('money.desk.drawerForm.name').fill('Laci aksesoris');
-    await page.getByTestId('money.desk.drawerForm.cashOutLimit').fill('500000');
     await page.getByTestId('money.desk.drawerForm.submit').click();
     await expect(page.getByTestId('money.desk.drawerForm')).toHaveCount(0);
 

@@ -1587,6 +1587,12 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('button', { name: 'Batas waktu', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.uncollected.lateDays')).toBeVisible();
     await check(`time-limits-${size}`);
+    // What one person may spend on costs in a day, and how far each limited role may go.
+    await page.getByTestId('nav.attendance').click();
+    await page.getByTestId('nav.team').click();
+    await page.getByTestId('desktop.settings.nav.limits').click();
+    await expect(page.getByTestId('desktop.settings.limits.costs.amount')).toBeVisible();
+    await check(`limits-${size}`);
     // The owners' equipment, loans and bank balances sit in Kas under Posisi kas, not in Settings:
     // a loan's detail and a new piece of equipment.
     await expect(
@@ -2792,7 +2798,9 @@ for (const [width, height] of [
     await expect(answer).toContainText('800.000');
     // What it is for, and what already left the drawer that day.
     await expect(answer).toContainText('Kategori:');
-    await expect(answer).toContainText(/Sudah keluar hari ini|Belum ada uang keluar hari ini/);
+    await expect(answer).toContainText(
+      /Di hari yang sama, Siti Rahayu (sudah|belum) mencatat biaya/,
+    );
     // Seeded 90 minutes before the clock, so just after midnight it is yesterday's.
     await expect(answer).toContainText(/Hari ini|Kemarin/);
     // Clear of the window's top bar, even at 1024 x 520.

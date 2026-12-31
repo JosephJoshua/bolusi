@@ -1,6 +1,6 @@
-// A cash-out for the owner or a store cost above the drawer's limit needs a store owner: the server
-// refuses a counter's pushed move above it unless the owner approved that very record first, so a
-// tampered device cannot take a large sum alone. Real Postgres, the production modules.
+// A store cost above the store's limit for a day needs a store owner: the server refuses a counter's
+// pushed cost above it unless the owner approved that very record first, so a tampered device cannot
+// spend a large sum alone. Drawer cash for the owner is taken as recorded: an owner confirms it. Real Postgres, the production modules.
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { MONEY_APPROVAL_KIND, MONEY_PERMISSION } from '@bolusi/modules/money';
@@ -151,32 +151,50 @@ test("an owner's cash-out is their decision: a shared device without their PIN i
   ]);
 });
 
-test('a counter cash-out above the limit is refused, and one within it accepted', async () => {
+test('a counter cost above the limit is refused, and cash for the owner accepted whatever its size', async () => {
   const { world, builder } = await cashier(7101);
   const results = await push(world, builder, [
     [10, { kind: 'expense', amount: 500_000 }],
-    [11, { kind: 'expense', amount: 500_001 }],
+    [11, { kind: 'expense', amount: 1 }],
     [12, { kind: 'withdrawal', amount: 2_000_000 }],
     [13, { kind: 'float', amount: 2_000_000 }],
   ]);
-  expect(results).toEqual([accepted, refusedAboveLimit, refusedAboveLimit, accepted]);
+  expect(results).toEqual([accepted, refusedAboveLimit, accepted, accepted]);
 });
 
-test('cash-outs add up over the store day whatever their kind, so a split one is refused', async () => {
+test('costs add up over the store day whatever drawer they leave, so a split one is refused', async () => {
   const { world, builder } = await cashier(7103);
+  await db
+    .insertInto('moneyAccounts')
+    .values({
+      id: id(0x90),
+      tenantId: world.tenantId,
+      storeId: world.storeId,
+      kind: 'drawer',
+      name: 'Laci aksesoris',
+      active: 1,
+      storeIdsJson: null,
+      roleIdsJson: '[]',
+      createdAt: BigInt(NOW),
+      updatedBy: world.userId,
+      updatedAt: BigInt(NOW),
+    })
+    .execute();
+  const drawer = `account:${id(0x90)}`;
   const results = await push(world, builder, [
-    [20, { kind: 'withdrawal', amount: 300_000 }],
-    [21, { kind: 'withdrawal', amount: 300_000 }],
-    [22, { kind: 'withdrawal', amount: 200_000 }],
-    // A store cost counts toward the same day total.
-    [23, { kind: 'expense', amount: 400_000 }],
+    [20, { kind: 'expense', amount: 300_000 }],
+    [21, { kind: 'expense', amount: 300_000 }],
+    [22, { kind: 'expense', amount: 300_000, drawer }],
+    // Cash handed to the owner is no cost.
+    [23, { kind: 'withdrawal', amount: 400_000 }],
+    [24, { kind: 'expense', amount: 200_000, drawer }],
   ]);
-  expect(results).toEqual([accepted, refusedAboveLimit, accepted, refusedAboveLimit]);
+  expect(results).toEqual([accepted, refusedAboveLimit, refusedAboveLimit, accepted, accepted]);
 });
 
-test('a cash-out dated back to yesterday still counts today’s', async () => {
+test('a cost dated back to yesterday still counts today’s', async () => {
   const { world, builder } = await cashier(7104);
-  const today = await push(world, builder, [[30, { kind: 'withdrawal', amount: 400_000 }]]);
+  const today = await push(world, builder, [[30, { kind: 'expense', amount: 400_000 }]]);
   expect(today).toEqual([accepted]);
   // A phone clock set back a day: the server judges it with what was taken out on the day it came.
   const earlier = builder.append({
@@ -186,12 +204,12 @@ test('a cash-out dated back to yesterday still counts today’s', async () => {
     schemaVersion: 3,
     timestamp: NOW - 86_400_000,
     payload: {
-      kind: 'withdrawal',
+      kind: 'expense',
       amount: 400_000,
       reason: 'Beli galon',
       account: null,
       category: null,
-      receipt: null,
+      receipt: receiptOf(world, 31),
     },
   });
   const deps = resolveDeps({ forTenant: forTenantOn(db), now: () => NOW });
@@ -212,21 +230,14 @@ test('a cash-out dated back to yesterday still counts today’s', async () => {
   expect(results).toEqual([refusedAboveLimit]);
 });
 
-test("the owner's own limit for the drawer counts, read back from Postgres", async () => {
+test("the owner's own limit for the store counts, read back from Postgres", async () => {
   const { world, builder } = await cashier(7102);
   await db
-    .insertInto('moneyAccounts')
+    .insertInto('moneyCostLimits')
     .values({
-      id: world.storeId,
-      tenantId: world.tenantId,
       storeId: world.storeId,
-      kind: 'drawer',
-      name: 'Laci utama',
-      active: 1,
-      storeIdsJson: null,
-      roleIdsJson: '[]',
-      cashOutLimit: 1_000_000n,
-      createdAt: BigInt(NOW),
+      tenantId: world.tenantId,
+      amount: 1_000_000n,
       updatedBy: world.userId,
       updatedAt: BigInt(NOW),
     })
@@ -268,8 +279,8 @@ test('an approved request lets the counter record exactly that cash-out', async 
     .execute();
   const results = await push(world, builder, [
     [30, { kind: 'expense', amount: 800_000 }],
-    // Another kind than approved, or a record nobody approved yet.
-    [31, { kind: 'withdrawal', amount: 800_000 }],
+    // More than approved, or a record nobody approved yet.
+    [31, { kind: 'expense', amount: 800_001 }],
     [32, { kind: 'expense', amount: 800_000 }],
   ]);
   expect(results).toEqual([accepted, refusedAboveLimit, refusedAboveLimit]);

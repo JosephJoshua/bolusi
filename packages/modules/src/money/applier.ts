@@ -13,6 +13,7 @@ import {
   FROM_BANK,
   DRAWER_KIND,
   MONEY_ACCOUNT_ENTITY,
+  MONEY_COST_LIMIT_ENTITY,
   MONEY_CATEGORIES_ENTITY,
   MONEY_ENTRY_ENTITY,
   MONEY_MODULE_ID,
@@ -53,7 +54,6 @@ export const moneyAccountsTable: ProjectionTableManifest = {
     active: 'integer',
     store_ids_json: 'text',
     role_ids_json: 'text',
-    cash_out_limit: 'integer',
     bank_json: 'text',
     paid_into: 'text',
     takes_transfers: 'integer',
@@ -65,6 +65,20 @@ export const moneyAccountsTable: ProjectionTableManifest = {
   entityType: MONEY_ACCOUNT_ENTITY,
   entityIdColumn: 'id',
   projectionVersion: 2,
+};
+
+export const moneyCostLimitsTable: ProjectionTableManifest = {
+  columns: {
+    store_id: 'text',
+    tenant_id: 'text',
+    amount: 'integer',
+    updated_by: 'text',
+    updated_at: 'integer',
+  },
+  primaryKey: ['store_id'],
+  entityType: MONEY_COST_LIMIT_ENTITY,
+  entityIdColumn: 'store_id',
+  projectionVersion: 1,
 };
 
 export const moneyEntriesTable: ProjectionTableManifest = {
@@ -717,7 +731,6 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     active: boolean;
     storeIds?: readonly string[];
     roleIds?: readonly string[];
-    cashOutLimit?: number | null;
     bank?: BankAccount | null;
     paidInto?: string | null;
     takesTransfers?: boolean;
@@ -729,7 +742,6 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     storeIdsJson: op.storeId === null ? canonicalJson([...(payload.storeIds ?? [])].sort()) : null,
     roleIdsJson:
       payload.kind === DRAWER_KIND ? canonicalJson([...(payload.roleIds ?? [])].sort()) : null,
-    cashOutLimit: payload.kind === DRAWER_KIND ? (payload.cashOutLimit ?? null) : null,
     // Left as it was by a save that does not name it.
     ...(payload.bank === undefined
       ? {}
@@ -777,6 +789,22 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     return;
   }
   await db.updateTable('moneyAccounts').set(values).where('id', '=', op.entityId).execute();
+};
+
+/** The entity is the store itself, so an op naming any other is not one a real device writes. */
+export const costLimitSetApplier: ProjectionApplier<MoneyDatabase> = async (db, op) => {
+  const storeId = storeIdOf(op);
+  if (op.entityId !== storeId) return;
+  const values = {
+    amount: payloadOf<{ amount: number }>(op).amount,
+    updatedBy: op.userId,
+    updatedAt: op.timestamp,
+  };
+  await db
+    .insertInto('moneyCostLimits')
+    .values({ storeId, tenantId: op.tenantId, ...values })
+    .onConflict((oc) => oc.column('storeId').doUpdateSet(values))
+    .execute();
 };
 
 /**

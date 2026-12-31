@@ -57,7 +57,8 @@ const ABOUT: Readonly<Record<AppScreen, string>> = {
   account: 'the person’s own PIN, approval PIN and password',
   staff: 'add and edit staff, their store and job, web log-in, leaving',
   staffPins: 'unlock or reset a colleague’s PIN',
-  limits: 'how far each job may go: discounts, prices, amounts',
+  limits:
+    'how far each job may go (discounts, prices, amounts) and what one person may spend on store costs in a day',
   roles: 'the jobs and what each may do',
   cancelFees: 'the fee when a servisan is cancelled',
   storeHours:

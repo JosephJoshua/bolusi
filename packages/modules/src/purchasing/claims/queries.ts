@@ -13,7 +13,7 @@ import {
   type SupplierFaultStock,
 } from '../../inventory/queries.js';
 import type { InventoryDatabase } from '../../inventory/schema.js';
-import { MONEY_PERMISSION } from '../../money/constants.js';
+import { CASH_ACCOUNT, MONEY_PERMISSION } from '../../money/constants.js';
 import { cashedOutTodayQuery, drawersHandler } from '../../money/queries.js';
 import type { MoneyDatabase } from '../../money/schema.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
@@ -335,16 +335,16 @@ export interface ShippingDrawerRow {
   readonly ref: string;
   /** Null for the main drawer until an owner names it. */
   readonly name: string | null;
-  /** The most this person takes out of it in a day without a store owner; null for a store owner. */
+  /** The most this person spends on costs in a day without a store owner; null for a store owner. */
   readonly limit: number | null;
-  /** What this person already took out of it today. */
+  /** What this person already spent today, out of any drawer. */
   readonly takenToday: number;
 }
 
 export const shippingDrawersInput = z.object({ at: zMsEpoch }).strict();
 
 /**
- * The drawers this person may pay a return's shipping from, each with its day's limit as Kas holds
+ * The drawers this person may pay a return's shipping from, with the day's limit as Kas holds
  * it. Empty for whoever does not take cash out or does not read Kas: their form offers no cost.
  */
 export async function shippingDrawersHandler(
@@ -362,17 +362,14 @@ export async function shippingDrawersHandler(
   const drawers = (await drawersHandler({ includeInactive: false }, money)).rows.filter(
     (row) => row.usable && row.active,
   );
-  const rows = await Promise.all(
-    drawers.map(async (drawer): Promise<ShippingDrawerRow> => {
-      const taken = await cashedOutTodayQuery.handler({ drawer: drawer.ref, at: input.at }, money);
-      return {
-        ref: drawer.ref,
-        name: drawer.name,
-        limit: owner ? null : drawer.cashOutLimit,
-        takenToday: taken.rows[0]?.total ?? 0,
-      };
-    }),
-  );
+  const day = (await cashedOutTodayQuery.handler({ drawer: CASH_ACCOUNT, at: input.at }, money))
+    .rows[0]!;
+  const rows = drawers.map(({ ref, name }): ShippingDrawerRow => ({
+    ref,
+    name,
+    limit: owner ? null : day.limit,
+    takenToday: day.total,
+  }));
   return { rows, nextCursor: null };
 }
 

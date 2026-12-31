@@ -216,6 +216,8 @@ export function demoApprovalKinds(
     money(documentOf(input).id) === null ? null : Number(input['amount']);
   const cashOutOpen = (input: Input): boolean =>
     isCashOut(input['kind'] as (typeof CASH_OUT_REQUEST_KINDS)[number]) &&
+    // Drawer cash for the owner needs no asking.
+    !(input['kind'] === 'withdrawal' && facts.methodName(String(input['drawer'])) === undefined) &&
     facts.ledger().entry(String(input['entryId'])) === null;
 
   const clockOf = (input: Input) => ({

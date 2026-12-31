@@ -47,7 +47,6 @@ import {
   MONEY_PERMISSION,
   goesThroughAccount,
   hasCategory,
-  isCashOut,
   movesOut,
 } from './constants.js';
 import { bankOf, banksOf, paysInto } from './paid-into.js';
@@ -327,7 +326,7 @@ export const DRAWER_CHOICE = 'drawer';
 
 /**
  * Taking money out of the drawer or putting it in, to a bank account where it goes to one. A
- * cash-out above the drawer's limit is asked of a store owner instead: a toast says so, and the
+ * cost above the store's limit is asked of a store owner instead: a toast says so, and the
  * request waits on the board, so `onDone` runs either way.
  */
 export function useCashMove(
@@ -427,23 +426,17 @@ export function useCashMove(
     to: kind === FROM_BANK ? bank.to : (to?.ref ?? null),
     category,
   });
-  // What this person already took out of this drawer today, for the owner and as costs together:
-  // the limit is for the day.
+  // What this person already spent today, out of any drawer: the limit is for the day.
   const drawerRef = cash.current?.ref ?? CASH_ACCOUNT;
-  const takenToday = useMoneyQuery(
+  const costs = useMoneyQuery(
     async (rt) =>
-      isCashOut(kind)
-        ? ((await rt.query('cashedOutToday', { drawer: drawerRef, at: Date.now() })).rows[0]
-            ?.total ?? 0)
-        : 0,
-    `cashedOutToday:${isCashOut(kind)}:${drawerRef}`,
+      kind === 'expense'
+        ? ((await rt.query('cashedOutToday', { drawer: drawerRef, at: Date.now() })).rows[0] ??
+          null)
+        : null,
+    `cashedOutToday:${kind === 'expense'}:${drawerRef}`,
   );
-  const ask = cashOutAsk(
-    runtime,
-    { kind, amount },
-    cash.current,
-    takenToday.status === 'ready' ? takenToday.data : 0,
-  );
+  const ask = cashOutAsk(runtime, { kind, amount }, costs.status === 'ready' ? costs.data : null);
   const blocked = ask.asking && !ask.mayAsk;
   // A Biaya rutin or an outside technician's price is already in the forecast: paying it is no news.
   const spends =
@@ -751,7 +744,7 @@ export function useCashMove(
         : { text: tm(note.key, note.values), warning: note.warning },
     /** What the receipt says of the amount typed, under it; null when they agree. */
     amountNote: note?.at === 'amount' ? tm(note.key, note.values) : null,
-    /** Above the drawer's limit: saving asks a store owner (`blocked` when this person cannot). */
+    /** Above the store's limit: saving asks a store owner (`blocked` when this person cannot). */
     ask,
     blocked,
     dirty:

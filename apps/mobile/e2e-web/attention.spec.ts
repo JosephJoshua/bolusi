@@ -451,7 +451,7 @@ test('an owner answers a cash-out in Perlu dicek itself, with its drawer, kind a
   await expect(page.getByTestId('approvals.step')).toContainText('Dari');
   // What it is for, and what already left the drawer that day, so the owner sees the whole day.
   await expect(page.getByTestId('approvals.step')).toContainText('Kategori: Perbaikan toko');
-  await expect(page.getByTestId('approvals.step')).toContainText('Sudah keluar hari ini');
+  await expect(page.getByTestId('approvals.step')).toContainText('mencatat biaya');
   await expect(page.getByTestId('approvals.step.reason')).toContainText('Ganti kaca etalase');
   // When it was asked reads as on the row; the step owns the bottom, so no place tabs under it.
   await expect(page.getByTestId('approvals.step.asked')).toContainText('Hari ini');

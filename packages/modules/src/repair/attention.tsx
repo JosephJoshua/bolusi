@@ -259,20 +259,15 @@ async function cashOutPlaces(
   const categories = reads
     ? ((await rt.money.query('moneyCategories', {})).rows[0]?.expense ?? null)
     : null;
-  // The cash already out of each asked drawer on its request's day, before it was asked: summed by
-  // the store's records, so a busy day's sales never push a cash-out out of the count.
-  const outBefore = new Map<string, number | null>();
-  if (reads) {
+  // What each asker had already spent on costs that day, before this one: summed by the store's
+  // records, out of any drawer, as the limit counts it.
+  const spentBefore = new Map<string, number>();
+  if (rt.money.hasPermission(MONEY_PERMISSION.manageAccounts)) {
     for (const request of asked) {
-      const drawerRef = String(request.input['drawer'] ?? CASH_ACCOUNT);
-      const total = (
-        await rt.money.query('drawerCashedOut', {
-          drawer: drawerRef,
-          from: storeDayStart(request.requestedAt),
-          before: request.requestedAt,
-        })
-      ).rows[0]?.total;
-      outBefore.set(request.id, total ?? null);
+      const { requestedBy: userId, requestedAt } = request;
+      const day = { userId, from: storeDayStart(requestedAt), before: requestedAt };
+      const total = (await rt.money.query('costsTaken', day)).rows[0]?.total;
+      if (total !== undefined) spentBefore.set(request.id, total);
     }
   }
   // What each drawer holds now, for a reader who sees that figure (kas.ts `seesExpected`).
@@ -297,7 +292,7 @@ async function cashOutPlaces(
     return {
       category:
         request.input['kind'] !== 'expense' || categories === null ? null : (item ?? 'other'),
-      dayOut: outBefore.get(request.id) ?? null,
+      spentBefore: spentBefore.get(request.id) ?? null,
       holds: holds.get(drawerRef) ?? null,
       from: drawer === null ? null : drawerSourceLine(drawer, several),
       to:

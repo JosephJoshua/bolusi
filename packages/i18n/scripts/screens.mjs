@@ -165,7 +165,10 @@ const SCREEN_FILES = {
     [`${PC}/settings/StaffPanel.tsx`],
   ],
   staffPins: [[`${PHONE}/pin/StaffPinScreen.tsx`], [`${PC}/settings/StaffPinsPanel.tsx`]],
-  limits: [[`${PHONE}/staff/LimitsScreen.tsx`], [`${PC}/settings/LimitsPanel.tsx`]],
+  limits: [
+    [`${PHONE}/staff/LimitsScreen.tsx`, `${MODULES}/money/screens/CostLimit.tsx`],
+    [`${PC}/settings/LimitsPanel.tsx`, `${MODULES}/money/desktop/CostLimit.tsx`],
+  ],
   roles: [[`${PHONE}/staff/RolesScreen.tsx`], [`${PC}/settings/RolesPanel.tsx`]],
   audit: [[`${MODULES}/audit/screens/AuditLog.tsx`], [`${MODULES}/audit/desktop/AuditPage.tsx`]],
   chat: [

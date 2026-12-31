@@ -7,7 +7,7 @@ import { DomainError } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 
 import { bankLedger } from '../src/money/bank-ledger.js';
-import { DEFAULT_CASH_OUT_LIMIT, MONEY_PERMISSION } from '../src/money/constants.js';
+import { DEFAULT_COST_LIMIT, MONEY_PERMISSION } from '../src/money/constants.js';
 import type { MoneyEntryRow } from '../src/money/queries.js';
 import { BUILT_IN_CATEGORY_LISTS, historyLine } from '../src/money/kas.js';
 import { storeMoneyIn, type StatementReads } from '../src/money/statement-claims.js';
@@ -196,7 +196,7 @@ test('a Manajer who keeps the accounts takes the owner’s money out of a bank o
       { kind: 'withdrawal', amount, reason: 'Untuk pemilik', drawer: w.bca },
       w.harness.managerId,
     );
-  await take(DEFAULT_CASH_OUT_LIMIT - 100_000);
+  await take(DEFAULT_COST_LIMIT - 100_000);
   await expect(take(100_001)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
   await take(100_000);
   const today = await w.harness.moneyQuery(
@@ -204,5 +204,5 @@ test('a Manajer who keeps the accounts takes the owner’s money out of a bank o
     { drawer: w.bca, at: w.harness.now() },
     w.harness.managerId,
   );
-  expect(today.rows).toStrictEqual([{ total: DEFAULT_CASH_OUT_LIMIT }]);
+  expect(today.rows).toStrictEqual([{ limit: DEFAULT_COST_LIMIT, total: DEFAULT_COST_LIMIT }]);
 });

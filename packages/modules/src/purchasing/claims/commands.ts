@@ -100,7 +100,7 @@ export const noteReturnShippingInput = z
 
 /**
  * Note a return's courier and resi, and pay its shipping from a drawer when asked. The cost is a
- * store cost in Kas, made by Kas's own command, so the drawer's book, its limit, the owner's
+ * store cost in Kas, made by Kas's own command, so the drawer's book, the store's limit, the owner's
  * approval and the photo all apply as for any other; the return's record follows it under its id.
  */
 export async function noteReturnShippingHandler(

@@ -21,6 +21,7 @@ import {
   MAX_REASON,
   MAX_REFERENCE,
   MONEY_ACCOUNT_ENTITY,
+  MONEY_COST_LIMIT_ENTITY,
   MONEY_ACCOUNT_KINDS,
   MONEY_CATEGORIES_ENTITY,
   MONEY_ENTRY_ENTITY,
@@ -48,6 +49,7 @@ import { feeRateSetPayload } from './bank-fees.js';
 import { zDocument, type MoneyDocument } from './documents.js';
 import {
   zAccountRef,
+  costLimitSetPayload,
   zSettledFrom,
   zAmount,
   zSlipTotal,
@@ -203,8 +205,6 @@ export type PaymentInput = z.input<typeof zPaymentInput>;
 
 // ── accounts ───────────────────────────────────────────────────────────────────────────────────
 
-const zCashOutLimit = z.number().int().min(0).max(MAX_AMOUNT).nullable().default(null);
-
 const accountFields = {
   /** Absent for a new account. */
   accountId: zUuid.optional(),
@@ -219,8 +219,6 @@ export const saveAccountInput = z
     kind: z.enum(MONEY_ACCOUNT_KINDS),
     /** Drawers only: the roles that use it; empty for every role. */
     roleIds: z.array(zRoleId).max(MAX_DRAWER_ROLES).default([]),
-    /** Drawers only: the most one cash-out takes without a store owner; null for the default. */
-    cashOutLimit: zCashOutLimit,
     ...methodLinks,
   })
   .strict();
@@ -291,9 +289,7 @@ function savedAccount(
           kind: input.kind,
           name: input.name,
           active: input.active,
-          ...(input.kind === DRAWER_KIND
-            ? { roleIds: [...new Set(input.roleIds)].sort(), cashOutLimit: input.cashOutLimit }
-            : {}),
+          ...(input.kind === DRAWER_KIND ? { roleIds: [...new Set(input.roleIds)].sort() } : {}),
           ...linksOf(input),
         },
       }),
@@ -338,7 +334,6 @@ export const saveDrawerInput = z
     name: z.string().trim().min(1).max(MAX_ACCOUNT_NAME),
     active: z.boolean().default(true),
     roleIds: z.array(zRoleId).max(MAX_DRAWER_ROLES).default([]),
-    cashOutLimit: zCashOutLimit,
   })
   .strict();
 
@@ -357,11 +352,30 @@ export function saveDrawerHandler(
       name: input.name,
       active: input.active,
       roleIds: input.roleIds,
-      cashOutLimit: input.cashOutLimit,
     },
     ctx,
   );
   return { ops, result: { drawer: drawerRef(accountId, store) } };
+}
+
+export const setCostLimitInput = costLimitSetPayload;
+
+/** Set what one person spends on this store's costs in a day without asking. */
+export function setCostLimitHandler(
+  input: z.output<typeof setCostLimitInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return {
+    ops: [
+      ctx.op({
+        type: MONEY_OP.costLimitSet,
+        entityType: MONEY_COST_LIMIT_ENTITY,
+        entityId: ctx.storeId ?? '',
+        payload: { amount: input.amount },
+      }),
+    ],
+    result: null,
+  };
 }
 
 export const saveCentralAccountInput = z

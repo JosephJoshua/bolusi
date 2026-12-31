@@ -691,15 +691,11 @@ describe('how a return travels', () => {
     }
   });
 
-  test("the drawer's cash-out limit holds for shipping as for any store cost", async () => {
+  test("the store's cost limit holds for shipping as for any store cost", async () => {
     const h = await harness(7734);
     const { supplierId, itemId } = await setUp(h);
     const { returnId } = await send(h, supplierId, itemId, 2);
-    await h.money(
-      'saveDrawer',
-      { drawer: 'cash', name: 'Laci utama', cashOutLimit: 20_000 },
-      h.ownerId,
-    );
+    await h.money('setCostLimit', { amount: 20_000 }, h.ownerId);
     await h.purchasing(
       'noteReturnShipping',
       { returnId, courier: 'JNE', resi: 'JP1', photo: h.photo(2), paid: paid(25_000) },
@@ -707,7 +703,7 @@ describe('how a return travels', () => {
     );
     const cost = (await h.ownOps()).filter((op) => op.type === 'money.cash_moved').at(-1)!;
     await h.db.deleteFrom('moneyEntries').where('id', '=', cost.entityId).execute();
-    // Someone who does not own the store's money is held to the drawer's limit.
+    // Someone who does not own the store's money is held to the store's limit.
     const err = await h
       .checkRule(cost, undefined, {
         holdsPermission: (_userId, permission) =>

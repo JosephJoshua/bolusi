@@ -8,6 +8,8 @@ export { OpenFirstProvider } from './OpenFirst.js';
 export { ReceiveDebtDialog } from './KasDialogs.js';
 export { PaymentLines, type PaymentLinesProps } from './PaymentLines.js';
 export { PaymentMethodField, type PaymentMethodFieldProps } from './PaymentMethodField.js';
+export { CostLimitCard } from './CostLimit.js';
+export { useCostLimit, useCostLimitForm } from '../cost-limit.js';
 export { PaymentMethodsSettings } from './PaymentMethods.js';
 export {
   keepsBooks,

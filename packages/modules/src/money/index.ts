@@ -59,7 +59,7 @@ export {
   documentBalance,
   documentPaidIn,
   documentTotal,
-  drawerCashOutLimit,
+  costLimit,
   drawerOpenTo,
   overpaidByAccount,
   type OverpaymentEntry,

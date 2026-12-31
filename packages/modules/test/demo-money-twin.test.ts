@@ -907,8 +907,14 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   },
   'costs that pass the limit together': async (w) => {
     await move(w, 'counter', { kind: 'expense', amount: 300_000, receipt: w.receipt() });
-    return move(w, 'counter', { kind: 'withdrawal', amount: 300_000 });
+    const drawer = w.second;
+    return move(w, 'counter', { kind: 'expense', amount: 300_000, drawer, receipt: w.receipt() });
   },
+  'a cost above the limit the owner set': async (w) => {
+    await w.money('owner').run('setCostLimit', { amount: 50_000 });
+    return move(w, 'counter', { kind: 'expense', amount: 60_000, receipt: w.receipt() });
+  },
+  'the limit set by a manager': (w) => w.money('manager').run('setCostLimit', { amount: 50_000 }),
   'draw over limit by a store owner': (w) =>
     move(w, 'storeOwner', { kind: 'withdrawal', amount: 700_000 }),
   'a check left open': async (w) => {

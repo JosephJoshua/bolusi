@@ -1,7 +1,7 @@
-// Cash out for the owner or a store cost above the drawer's limit, the same on the
-// phone and the PC. Whoever is not a store owner asks first; once the owner approves, the asker records exactly
-// that cash-out from Kas, under the id the owner approved (rules.ts `requireCashOutAllowed`). The
-// screens ask exactly when saving would be refused, by the same limit the rule reads.
+// A store cost above what one person may spend in a day, the same on the phone and the PC. Whoever is
+// not a store owner asks first; once the owner approves, the asker records exactly that cost from
+// Kas, under the id the owner approved (rules.ts `requireCashOutAllowed`). The screens ask exactly
+// when saving would be refused, by the same limit the rule reads.
 import { formatDayTime, formatMoney, formatTime, keepNumbersWhole } from '@bolusi/i18n';
 import { storeDayOf, type MediaRef } from '@bolusi/schemas';
 import { useMemo, useState } from 'react';
@@ -16,40 +16,38 @@ import { zCostMonths, type CostMonths } from './cost-months.js';
 import type { CashEntryKind, CashMoveKind } from './constants.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { CASH_MOVE_LABEL } from './kas.js';
-import type { DrawerRow } from './queries.js';
+import type { CostDay } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
 
-/** Whether this cash-out goes to a store owner first, and the drawer limit that decides it. */
+/** Whether this cash-out goes to a store owner first, and the store's limit that decides it. */
 export interface CashOutAsk {
   readonly asking: boolean;
   /** Asking is open to this person (they use approvals). */
   readonly mayAsk: boolean;
   readonly limit: number | null;
-  /** What this person already took out of the drawer as this kind today. */
+  /** What this person already spent today. */
   readonly today: number;
 }
 
 /**
- * A store owner takes any amount (proven by their approval PIN); everyone else up to the drawer's
- * limit for the day, with what they already took out as this kind today (`today`).
+ * A store owner takes any amount (proven by their approval PIN); everyone else spends up to the
+ * store's limit for the day, with what they already spent (`day`, null while it is read).
  */
 export function cashOutAsk(
   runtime: Pick<MoneyRuntime, 'hasPermission'> & {
     readonly approvals: Pick<MoneyRuntime['approvals'], 'hasPermission'>;
   },
   move: { readonly kind: CashEntryKind; readonly amount: number | null },
-  drawer: Pick<DrawerRow, 'cashOutLimit'> | null,
-  today: number,
+  day: CostDay | null,
 ): CashOutAsk {
-  if (!isCashOut(move.kind) || drawer === null)
-    return { asking: false, mayAsk: false, limit: null, today };
-  const limit = drawer.cashOutLimit;
+  if (move.kind !== 'expense' || day === null)
+    return { asking: false, mayAsk: false, limit: null, today: 0 };
   const owner = runtime.hasPermission(MONEY_PERMISSION.manageAccounts);
   return {
-    asking: !owner && move.amount !== null && today + move.amount > limit,
+    asking: !owner && move.amount !== null && day.total + move.amount > day.limit,
     mayAsk: runtime.approvals.hasPermission(APPROVAL_PERMISSION.use),
-    limit,
-    today,
+    limit: day.limit,
+    today: day.total,
   };
 }
 
@@ -66,7 +64,7 @@ export function cashMoveHint(move: {
 }): string | undefined {
   if (move.missing !== null) return tm(move.missing, move.missingValues);
   if (!move.ask.asking) return move.leaves ?? undefined;
-  // The day's running total with this one, against the drawer's limit.
+  // The day's running total with this one, against the store's limit.
   return tm(move.blocked ? 'money.move.askBlocked' : 'money.move.askHint', {
     total: formatMoney(move.ask.today + (move.amount ?? 0)),
     amount: formatMoney(move.ask.limit ?? 0),
@@ -145,8 +143,6 @@ export function requestOf(row: ApprovalRow): CashOutRequest | null {
   };
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /**
  * This person's cash-out requests still to act on: the approved ones not yet recorded, and the
  * ones waiting for the owner. Turned-down ones are told on the board with the other money asks.
@@ -161,21 +157,14 @@ export function useOpenCashOuts(): {
     async (rt) => {
       if (!mayAsk) return [];
       const mine = await rt.approvals.query('approvalRequests', { mine: true });
-      const asked = mine.rows
-        .filter((row) => row.kind === MONEY_APPROVAL_KIND.cashOut)
-        .map(requestOf)
-        .filter((row): row is CashOutRequest => row !== null)
-        .filter((row) => row.status === 'approved' || row.status === 'waiting');
-      const approved = asked.filter((row) => row.status === 'approved');
-      if (approved.length === 0) return asked;
-      // An approved one is done once recorded under its id.
-      const recorded = await rt.query('moneyEntries', {
-        from: Math.min(...approved.map((row) => row.requestedAt)),
-        to: Date.now() + DAY_MS,
-        ids: approved.map((row) => row.entryId).slice(0, 100),
-      });
-      const done = new Set(recorded.rows.map((row) => row.id));
-      return asked.filter((row) => !done.has(row.entryId));
+      return (
+        mine.rows
+          .filter((row) => row.kind === MONEY_APPROVAL_KIND.cashOut)
+          // An approved one is done once recorded under its id.
+          .filter((row) => row.status === 'waiting' || row.openPermit)
+          .map(requestOf)
+          .filter((row): row is CashOutRequest => row !== null)
+      );
     },
     `cashOuts:${String(mayAsk)}`,
   );

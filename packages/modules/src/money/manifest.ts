@@ -8,6 +8,7 @@ import { defineModule, type ModuleDefinition, type ModuleManifest } from '@bolus
 import {
   moneyAccountsTable,
   moneyCategoriesTable,
+  moneyCostLimitsTable,
   moneyEntriesTable,
   moneyLinesTable,
   moneyOwnerEntriesTable,
@@ -47,6 +48,8 @@ import {
   saveCategoryHandler,
   saveCategoryInput,
   saveDrawerHandler,
+  setCostLimitHandler,
+  setCostLimitInput,
   setCentralMethodFeeHandler,
   setMethodFeeHandler,
   setMethodFeeInput,
@@ -89,7 +92,8 @@ import type { MoneyPayoutSources } from './payouts.js';
 import {
   cashDrawerQuery,
   cashedOutTodayQuery,
-  drawerCashedOutQuery,
+  costLimitQuery,
+  costsTakenQuery,
   drawerUntilCountQuery,
   createVoidCountQuery,
   createCustomerDepositQuery,
@@ -142,6 +146,7 @@ function moneyManifest(
         [MONEY_TABLE.recurringCosts]: moneyRecurringCostsTable,
         [MONEY_TABLE.recurringSettled]: moneyRecurringSettledTable,
         [MONEY_TABLE.feeRates]: moneyFeeRatesTable,
+        [MONEY_TABLE.costLimits]: moneyCostLimitsTable,
       },
     },
 
@@ -249,6 +254,11 @@ function moneyManifest(
         permission: MONEY_PERMISSION.manageAccounts,
         input: saveDrawerInput,
         handler: saveDrawerHandler,
+      },
+      setCostLimit: {
+        permission: MONEY_PERMISSION.manageAccounts,
+        input: setCostLimitInput,
+        handler: setCostLimitHandler,
       },
       saveCentralAccount: {
         permission: MONEY_PERMISSION.manageCentralAccounts,
@@ -403,7 +413,8 @@ function moneyManifest(
       customerDeposit: createCustomerDepositQuery(sources),
       cashDrawer: cashDrawerQuery,
       cashedOutToday: cashedOutTodayQuery,
-      drawerCashedOut: drawerCashedOutQuery,
+      costLimit: costLimitQuery,
+      costsTaken: costsTakenQuery,
       drawerUntilCount: drawerUntilCountQuery,
       drawers: drawersQuery,
       moneyCategories: moneyCategoriesQuery,

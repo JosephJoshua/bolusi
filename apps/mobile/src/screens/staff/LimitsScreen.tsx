@@ -1,12 +1,19 @@
 /**
- * "Batas wewenang" — the store owner sets how far each limited role (a manager) may go at this store,
- * per servisan: discounts, refunds and Bayar nanti (product-scope.md, "Managers, limits, approvals
- * and roles"). Reached from Settings.
+ * "Batas wewenang": how much staff may do at this store before an owner has to approve it. First what
+ * one person may spend on store costs in a day, then how far each limited role (a manager) may go,
+ * per servisan (product-scope.md, "Managers, limits, approvals and roles"). Reached from Settings.
  *
- * ONLINE ONLY, like "Karyawan": each save is a server call, and the screen re-reads this phone's
- * directory afterwards, so it never shows an amount the server refused. With one limited role (the
- * usual store) the form opens straight away; otherwise a list of roles comes first.
+ * The roles are ONLINE ONLY, like "Karyawan": each save is a server call, and the screen re-reads
+ * this phone's directory afterwards, so it never shows an amount the server refused. The store cost
+ * limit is a record like any other, saved offline too.
  */
+import { managesPaymentMethods } from '@bolusi/modules/money';
+import {
+  CostLimitRow,
+  CostLimitSurface,
+  MoneyRuntimeProvider,
+  type MoneyRuntime,
+} from '@bolusi/modules/money/screens';
 import { rebaseForm, useDoneNote } from '@bolusi/modules/screen-kit';
 import {
   staffAdminFailure,
@@ -34,6 +41,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { useLatestCallback } from '../../hooks/useLatestCallback.js';
 import type { SurfaceNav } from '../../navigation/surface.js';
+import { useRouteSurfaceNav } from '../../navigation/useRouteSurfaceNav.js';
 
 import {
   acceptsLimitText,
@@ -53,6 +61,8 @@ import { StaffShell } from './StaffPages.js';
 
 export interface LimitsScreenProps {
   readonly actor: StaffActor;
+  /** The store's money, for its cost limit; null on a phone without it. */
+  readonly money: MoneyRuntime | null;
   /** Read the roles and their amounts from this phone's directory. */
   readonly load: () => Promise<StaffDirectory>;
   /** Sends the amounts changed. Resolves once the server has them and this phone's directory was
@@ -69,6 +79,7 @@ type Loaded =
 
 export function LimitsScreen({
   actor,
+  money,
   load,
   onSave,
   onClose,
@@ -91,9 +102,8 @@ export function LimitsScreen({
   }, [reload]);
 
   const roles = loaded.kind === 'ready' ? loaded.roles : null;
-  // One role: its form is the whole screen, so its back leaves.
-  const single = roles?.length === 1 ? roles[0]! : null;
-  const open = single ?? roles?.find((role) => role.id === openId) ?? null;
+  const open = roles?.find((role) => role.id === openId) ?? null;
+  const [costsOpen, setCostsOpen] = useState(false);
 
   const [formBack, setFormBack] = useState<(() => void) | null>(null);
   const back = (): void => {
@@ -102,7 +112,8 @@ export function LimitsScreen({
   };
   const latestBack = useLatestCallback(back);
   useEffect(() => {
-    if (onRegisterSurfaceNav === undefined) return undefined;
+    // The cost form registers its own back.
+    if (onRegisterSurfaceNav === undefined || costsOpen) return undefined;
     onRegisterSurfaceNav({
       handleBack: () => {
         latestBack();
@@ -111,27 +122,38 @@ export function LimitsScreen({
       requestLeave: (proceed) => proceed(),
     });
     return () => onRegisterSurfaceNav(null);
-  }, [onRegisterSurfaceNav, latestBack]);
+  }, [onRegisterSurfaceNav, latestBack, costsOpen]);
+
+  if (costsOpen && money !== null) {
+    return (
+      <CostLimitPage
+        money={money}
+        onClose={() => setCostsOpen(false)}
+        onSaved={(said) => {
+          setNotice(said);
+          setCostsOpen(false);
+        }}
+        onRegisterSurfaceNav={onRegisterSurfaceNav}
+      />
+    );
+  }
 
   if (open !== null) {
     const leave = (): void => {
       setFormBack(null);
-      if (single === null) setOpenId(null);
-      else onClose();
+      setOpenId(null);
     };
     return (
       <LimitsForm
         key={open.id}
         role={open}
-        notice={single === null ? null : notice}
-        onClearNotice={() => setNotice(null)}
         onRegisterBack={setFormBack}
         onLeave={leave}
         onSave={async (limits) => {
           await onSave(open.id, limits);
           await reload();
           setNotice(t('auth.limits.saved', { role: roleName(open) }));
-          if (single === null) leave();
+          leave();
         }}
       />
     );
@@ -183,6 +205,17 @@ export function LimitsScreen({
       }
     >
       <View style={styles.list}>
+        {money === null || !managesPaymentMethods(money) ? null : (
+          <MoneyRuntimeProvider runtime={money}>
+            <CostLimitRow
+              onPress={() => {
+                setNotice(null);
+                setCostsOpen(true);
+              }}
+              testID="limits-costs"
+            />
+          </MoneyRuntimeProvider>
+        )}
         <List
           state={listState}
           keyExtractor={(role) => role.id}
@@ -205,6 +238,31 @@ export function LimitsScreen({
   );
 }
 
+/** The store cost limit's form, with its own back to the list. */
+function CostLimitPage({
+  money,
+  onClose,
+  onSaved,
+  onRegisterSurfaceNav,
+}: {
+  readonly money: MoneyRuntime;
+  readonly onClose: () => void;
+  readonly onSaved: (notice: string) => void;
+  readonly onRegisterSurfaceNav: LimitsScreenProps['onRegisterSurfaceNav'];
+}): React.JSX.Element {
+  const close = useLatestCallback(onClose);
+  const { registerDiscardGuard } = useRouteSurfaceNav(close, onRegisterSurfaceNav);
+  return (
+    <MoneyRuntimeProvider runtime={money}>
+      <CostLimitSurface
+        onClose={onClose}
+        onSaved={onSaved}
+        onRegisterDiscardGuard={registerDiscardGuard}
+      />
+    </MoneyRuntimeProvider>
+  );
+}
+
 /** "Diskon Rp 50.000 · Refund Rp 0 · Bayar nanti Rp 100.000", breaking only between amounts. */
 function limitsSummary(limits: LimitAmounts): string {
   return LIMIT_FIELDS.map(({ kind, label }) =>
@@ -219,15 +277,11 @@ function moneyText(digits: string): string {
 
 function LimitsForm({
   role,
-  notice,
-  onClearNotice,
   onRegisterBack,
   onLeave,
   onSave,
 }: {
   readonly role: LimitRole;
-  readonly notice: string | null;
-  readonly onClearNotice: () => void;
   readonly onRegisterBack: (back: (() => void) | null) => void;
   readonly onLeave: () => void;
   readonly onSave: (limits: Partial<LimitAmounts>) => Promise<void>;
@@ -268,7 +322,6 @@ function LimitsForm({
     }
     setBusy(true);
     setFailure(null);
-    onClearNotice();
     void onSave(changedLimits(draft, role.limits)).then(
       () => setBusy(false),
       (error: unknown) => {
@@ -289,13 +342,6 @@ function LimitsForm({
             variant={failure === 'offline' ? 'warning' : 'danger'}
             message={t(`auth.limits.failure.${failure}`)}
             testID="limits-failure"
-          />
-        ) : notice !== null ? (
-          <Banner
-            variant="info"
-            message={notice}
-            onDismiss={onClearNotice}
-            testID="limits-notice"
           />
         ) : undefined
       }
@@ -332,7 +378,6 @@ function LimitsForm({
                 onChangeText={(next) => {
                   if (busy || !acceptsLimitText(next)) return;
                   setFailure(null);
-                  onClearNotice();
                   setText((current) => ({ ...current, [field.kind]: amountDigits(next) }));
                 }}
                 keyboardType="number-pad"

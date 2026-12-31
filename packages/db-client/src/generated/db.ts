@@ -493,7 +493,6 @@ export interface Migrations {
 export interface MoneyAccounts {
   active: number;
   bankJson: string | null;
-  cashOutLimit: number | null;
   createdAt: number;
   id: string | null;
   kind: string;
@@ -511,6 +510,14 @@ export interface MoneyAccounts {
 export interface MoneyCategories {
   itemsJson: string;
   kind: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
+export interface MoneyCostLimits {
+  amount: number;
+  storeId: string | null;
   tenantId: string;
   updatedAt: number;
   updatedBy: string;
@@ -2157,6 +2164,7 @@ export interface DB {
   migrations: Migrations;
   moneyAccounts: MoneyAccounts;
   moneyCategories: MoneyCategories;
+  moneyCostLimits: MoneyCostLimits;
   moneyEntries: MoneyEntries;
   moneyFeeRates: MoneyFeeRates;
   moneyLines: MoneyLines;

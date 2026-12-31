@@ -1028,7 +1028,6 @@ export interface MediaReads {
 export interface MoneyAccounts {
   active: number;
   bankJson: string | null;
-  cashOutLimit: Int8 | null;
   createdAt: Int8;
   id: string;
   kind: string;
@@ -1046,6 +1045,14 @@ export interface MoneyAccounts {
 export interface MoneyCategories {
   itemsJson: string;
   kind: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
+export interface MoneyCostLimits {
+  amount: Int8;
+  storeId: string;
   tenantId: string;
   updatedAt: Int8;
   updatedBy: string;
@@ -3008,6 +3015,7 @@ export interface DB {
   mediaReads: MediaReads;
   moneyAccounts: MoneyAccounts;
   moneyCategories: MoneyCategories;
+  moneyCostLimits: MoneyCostLimits;
   moneyEntries: MoneyEntries;
   moneyFeeRates: MoneyFeeRates;
   moneyLines: MoneyLines;

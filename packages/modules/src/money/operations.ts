@@ -21,6 +21,7 @@ import {
   bookVoidedApplier,
   cashMoveVoidedApplier,
   categoriesChangedApplier,
+  costLimitSetApplier,
   entryRecordedApplier,
   paymentCheckedApplier,
   ownerPayoutApplier,
@@ -44,6 +45,7 @@ import {
   MAX_REASON,
   MAX_REFERENCE,
   MONEY_ACCOUNT_ENTITY,
+  MONEY_COST_LIMIT_ENTITY,
   MONEY_ACCOUNT_KINDS,
   MONEY_CATEGORIES_ENTITY,
   MONEY_RECURRING_ENTITY,
@@ -101,6 +103,7 @@ import {
   bookVoidedRule,
   loanDueSetRule,
   categoriesChangedRule,
+  costLimitSetRule,
   centralAccountSavedRule,
   createMoneyRules,
 } from './rules.js';
@@ -162,10 +165,7 @@ export const accountSavedPayload = z
     kind: z.enum(MONEY_ACCOUNT_KINDS),
     /** Drawers only: the roles that use it; empty for every role. */
     roleIds: z.array(zRoleId).max(MAX_DRAWER_ROLES).optional(),
-    /**
-     * Drawers only: the most one cash-out for the owner or a store cost may take without a store
-     * owner; null or absent for the default (`DEFAULT_CASH_OUT_LIMIT`).
-     */
+    /** A drawer's own limit, saved until 2026-12-31. The store's one limit replaced it (`costLimitSet`). */
     cashOutLimit: zMoneyIdr.min(0).max(MAX_AMOUNT).nullable().optional(),
     ...methodLinks,
   })
@@ -368,6 +368,9 @@ export function shippingReturnOf(op: { readonly payload: unknown }): string | nu
   const named = (op.payload as { readonly shippingOfReturn?: unknown } | null)?.shippingOfReturn;
   return typeof named === 'string' ? named : null;
 }
+
+/** What one person spends on this store's costs in a day without asking, replacing the last amount. */
+export const costLimitSetPayload = z.object({ amount: zMoneyIdr.min(0).max(MAX_AMOUNT) }).strict();
 
 /** The whole of one of the business's category lists, replacing the previous one. */
 export const categoriesChangedPayload = z
@@ -1000,6 +1003,21 @@ export function createMoneyOperations(
       rule: rules.cashMovedRule,
       permission: MONEY_PERMISSION.moveCash,
       read: MONEY_PERMISSION.read,
+    },
+    [MONEY_OP.costLimitSet]: {
+      schemaVersion: 1,
+      payload: costLimitSetPayload,
+      reversal: 'Reversed by setting the previous amount again.',
+      apply: costLimitSetApplier,
+      rule: costLimitSetRule,
+      permission: MONEY_PERMISSION.manageAccounts,
+      read: MONEY_PERMISSION.read,
+      entityType: MONEY_COST_LIMIT_ENTITY,
+      audit: {
+        fields: [
+          { field: 'costLimit', after: 'amount', before: { previous: [MONEY_OP.costLimitSet] } },
+        ],
+      },
     },
     [MONEY_OP.categoriesChanged]: {
       schemaVersion: 1,

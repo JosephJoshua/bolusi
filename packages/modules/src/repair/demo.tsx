@@ -4639,7 +4639,7 @@ export function demoRepairRuntime(
         by: DEMO_REPAIR_ROLES.counter,
         at: HARNESS_NOW - 20 * 60_000,
       },
-      // A store upkeep cost above the drawer's limit, approved by the owner, for the counter to record.
+      // A store upkeep cost above the store's limit, approved by the owner, for the counter to record.
       {
         kind: MONEY_APPROVAL_KIND.cashOut,
         input: {

@@ -235,9 +235,6 @@ describe('Kas on the PC', () => {
     fireEvent.change(byTestId('money.desk.drawerForm.name'), {
       target: { value: 'Laci aksesoris' },
     });
-    fireEvent.change(byTestId('money.desk.drawerForm.cashOutLimit'), {
-      target: { value: '500000' },
-    });
     fireEvent.click(byTestId('money.desk.drawerForm.submit'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.drawerForm')).toBeNull());
     fireEvent.click(await screen.findByRole('button', { name: 'Kas' }));

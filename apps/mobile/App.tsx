@@ -4204,11 +4204,12 @@ function AppScreens(props: AppProps): React.JSX.Element {
                           props.staff !== undefined &&
                           currentUser !== null
                         ) {
-                          // The store owner's "Batas wewenang": a limited role's amounts here, online.
+                          // The store owner's "Batas wewenang": the store's cost limit and the limited roles'.
                           const staff = props.staff;
                           return (
                             <LimitsScreen
                               actor={{ userId: currentUser.id, tenantAdmin: staff.tenantAdmin }}
+                              money={moneyRuntime}
                               load={staff.load}
                               onSave={staff.onSetLimits}
                               onClose={backToTeam}

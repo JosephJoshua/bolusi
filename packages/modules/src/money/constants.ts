@@ -21,6 +21,9 @@ export const MONEY_FEE_RATE_ENTITY = 'money_fee_rate' as const;
 /** A cost the store pays each month ("Biaya rutin": rent, electricity). */
 export const MONEY_RECURRING_ENTITY = 'money_recurring_cost' as const;
 
+/** What one person spends on one store's costs in a day unasked; the entity id is the store id. */
+export const MONEY_COST_LIMIT_ENTITY = 'money_cost_limit' as const;
+
 export const MONEY_TABLE = {
   accounts: 'money_accounts',
   entries: 'money_entries',
@@ -35,6 +38,7 @@ export const MONEY_TABLE = {
   recurringCosts: 'money_recurring_costs',
   recurringSettled: 'money_recurring_settled',
   feeRates: 'money_fee_rates',
+  costLimits: 'money_cost_limits',
 } as const;
 
 export const MONEY_OP = {
@@ -81,6 +85,8 @@ export const MONEY_OP = {
   cardSettlementVoided: 'money.card_settlement_voided',
   /** The business's list of one kind of category replaced (last save wins). */
   categoriesChanged: 'money.categories_changed',
+  /** An owner set how much one person spends on store costs in a day without asking. */
+  costLimitSet: 'money.cost_limit_set',
   /** An owner adds or changes a store's monthly cost ("Biaya rutin"): name, amount, day due. */
   recurringCostSaved: 'money.recurring_cost_saved',
   /** A month of a monthly cost done: recorded as a store cost, or skipped by an owner. */
@@ -224,8 +230,8 @@ export const MONEY_CONFLICT_KEY = {
    */
   recurringTwice: 'money.recurring_twice',
   /**
-   * Cash taken out under an earlier day than the same device had already stamped, by one person from
-   * one drawer, where what the server got from them that day is above the drawer's limit for a day.
+   * Store costs under an earlier day than the same device had already stamped, by one person, where
+   * what the server got from them that day is above the store's limit for a day.
    * A device that was offline for days stamps them in order; only a clock set back does this.
    */
   cashOutBackdated: 'money.cash_out_backdated',
@@ -533,17 +539,19 @@ export const CASH_MOVE_KINDS_V1 = [
 ] as const;
 
 /**
- * The moves that take cash out of the drawers and out of the business: for the owner, or a store
- * cost. Above the drawer's limit over a store day, a store owner records or approves them (rules.ts
- * `requireCashOutAllowed`). A bank deposit ("Setor ke bank") is not one: its cash stays the
- * store's and waits in Cek catatan bank until the owner finds it on the statement (owner decision
- * 2026-12-09), so it is neither limited nor counted with these.
+ * The moves that take money out of the business: for the owner, or a store cost. An owner's own is
+ * their decision, proven by their approval PIN. Of everyone else's, a store cost is held to the
+ * store's limit for a day (rules.ts `requireCashOutAllowed`); drawer cash for the owner is not,
+ * since an owner confirms it in Perlu dicek afterwards ("Sudah terima", owner decision 2026-12-31).
+ * A bank deposit ("Setor ke bank") is not one: its cash stays the store's and waits in Cek catatan
+ * bank until the owner finds it on the statement (owner decision 2026-12-09).
  */
 export const CASH_OUT_KINDS = ['withdrawal', 'expense'] as const satisfies readonly CashMoveKind[];
 
 /**
- * The kinds a cash-out request was ever asked for. A deposit was one until 2026-12-09: a stored
- * request still reads, and the approval kind treats it as closed (approval-kinds.ts).
+ * The kinds a cash-out request was ever asked for. A deposit was one until 2026-12-09 and drawer
+ * cash for the owner until 2026-12-31: a stored request still reads, and the approval kind treats a
+ * waiting one as closed (approval-kinds.ts).
  */
 export const CASH_OUT_REQUEST_KINDS = [
   ...CASH_OUT_KINDS,
@@ -554,8 +562,8 @@ export function isCashOut(kind: string): boolean {
   return (CASH_OUT_KINDS as readonly string[]).includes(kind);
 }
 
-/** How much one cash-out may take from a drawer without a store owner, until the owner sets it. */
-export const DEFAULT_CASH_OUT_LIMIT = 500_000;
+/** What one person spends on a store's costs in a day without asking, until its owner sets it. */
+export const DEFAULT_COST_LIMIT = 500_000;
 
 /** Whether a move takes cash out of the drawer (all but change money put in and other income). */
 export function movesOut(kind: CashEntryKind): boolean {
@@ -676,6 +684,6 @@ export const MONEY_APPROVAL_KIND = {
   refund: 'money.refund',
   /** Lowering a bill beyond a manager's limit, asked from the servisan. */
   reduceCharge: 'money.reduceCharge',
-  /** Taking cash out for the owner or a store cost above the drawer's limit, asked from Kas. */
+  /** A store cost above the store's limit for a day, asked from Kas. */
   cashOut: 'money.cashOut',
 } as const;
