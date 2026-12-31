@@ -6,6 +6,7 @@ import { AUTH_OP_AUDIT_KIND } from '@bolusi/core';
 import { addStoreDays, storeDayBounds, storeDayOf } from '@bolusi/schemas';
 import { sql, type RawBuilder } from 'kysely';
 
+import { OLD_REPAIRS_ARE, oldCounts, oldPrices } from '../old-repairs/store.js';
 import { asRecord } from '../oplog/op-details.js';
 
 import { factsOf, type EarlierOp, type Facts } from './facts.js';
@@ -56,6 +57,37 @@ export interface Looked {
   /** Changes a week, by kind and store, oldest first; the last is the week looked at. */
   readonly weeks: readonly Counted[];
   readonly days: readonly CountedDay[];
+  /** Whether a part of the servisan counted were taken in before Bolusi, in the system used then. */
+  readonly withOld: boolean;
+}
+
+/** The old servisan of stores now on Bolusi, counted and priced like the ones taken in since. */
+async function readOld(db: TenantDb, start: number, end: number) {
+  const like = { type: OLD_REPAIRS_ARE, userId: null };
+  const [weeks, days, prices] = [
+    await oldCounts(db, { start, end, stepMs: WEEK_MS }),
+    await oldCounts(db, { start, end, stepMs: DAY_MS }),
+    await oldPrices(db, start, end),
+  ];
+  return {
+    weeks: weeks.map(({ step, ...one }): Counted => ({ ...one, ...like, week: step })),
+    days: days.map(({ step, ...one }): CountedDay => ({
+      ...one,
+      type: OLD_REPAIRS_ARE,
+      ago: HISTORY_DAYS - 1 - step,
+    })),
+    prices,
+  };
+}
+
+/** Counts of one store, kind and day from both sources as one: a day has one count. */
+function joined(days: readonly CountedDay[]): CountedDay[] {
+  const all = new Map<string, CountedDay>();
+  for (const one of days) {
+    const key = `${one.type}|${one.storeId}|${String(one.ago)}`;
+    all.set(key, { ...one, count: one.count + (all.get(key)?.count ?? 0) });
+  }
+  return [...all.values()];
 }
 
 async function countedWeeks(db: TenantDb, start: number, end: number): Promise<Counted[]> {
@@ -252,15 +284,22 @@ export async function lookOver(
   end: number,
 ): Promise<Looked | null> {
   const start = end - HISTORY_DAYS * DAY_MS;
-  const { weeks, days, closed } = await forTenant(tenantId, async (db) => ({
-    weeks: await countedWeeks(db, start, end),
-    days: await countedDays(db, start, end),
+  const { own, ownDays, closed, old } = await forTenant(tenantId, async (db) => ({
+    own: await countedWeeks(db, start, end),
+    ownDays: await countedDays(db, start, end),
     closed: await closedDays(db, end),
+    old: await readOld(db, start, end),
   }));
-  const first = weeks.reduce((least, one) => Math.min(least, one.week), HISTORY_WEEKS);
-  if (HISTORY_WEEKS - first < LEARNS_WEEKS) return null;
+  const weeks = [...own, ...old.weeks];
+  const days = joined([...ownDays, ...old.days]);
+  const known = (all: readonly Counted[]): boolean =>
+    HISTORY_WEEKS - all.reduce((least, one) => Math.min(least, one.week), HISTORY_WEEKS) >=
+    LEARNS_WEEKS;
+  if (!known(weeks)) return null;
+  // Until Bolusi has weeks of its own, only what the old servisan hold is compared: how many, at what price.
+  const numbersOnly = !known(own);
 
-  const parts = partsRead(weeks);
+  const parts = partsRead(own);
   const drawn = (stretch: (at: number) => boolean): ReadonlySet<string> =>
     new Set(parts.flatMap((one) => (one.parts < PARTS && stretch(one.stretch) ? [one.type] : [])));
   const week = drawn((at) => at === 0);
@@ -274,17 +313,24 @@ export async function lookOver(
   );
   const cases: Case[] = [];
   for (const [type, all] of ids) {
+    if (numbersOnly && type !== OLD_REPAIRS_ARE) continue;
     const facts = await readFacts(forTenant, tenantId, all);
     const weekOnly = daysLeftOut(facts, end, (storeId) => {
       const key = `${type}|${storeId}`;
       return (quarter.get(key) ?? PARTS) / (whole.get(key) ?? PARTS);
     });
-    cases.push(...(await casesOfType(type, facts, end, weekOnly)));
+    cases.push(
+      ...(await casesOfType(type, facts, end, {
+        weekOnly,
+        old: type === OLD_REPAIRS_ARE ? old.prices : [],
+        numbersOnly,
+      })),
+    );
   }
   cases.push(...volumeCases(weeks), ...silentCases(days, closed));
   const inPart: Looked['inPart'] = ({ type, days: over }) =>
     (over <= WEEK_MS / DAY_MS ? week : quarterToo).has(type);
-  return { cases, inPart, weeks, days };
+  return { cases, inPart, weeks, days, withOld: old.weeks.length > 0 };
 }
 
 /** The last week's changes beyond the part read of its quarter, by whole store days. */

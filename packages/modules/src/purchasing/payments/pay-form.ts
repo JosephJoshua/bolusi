@@ -112,7 +112,7 @@ export function billRowLines(
   readonly meta: string;
 } {
   const { owed } = billStanding(bill, today);
-  const due = owed === null || bill.dueOn === null ? null : dueTextOf(bill.dueOn);
+  const due = owed === null || bill.dueOn === null ? null : dueTextOf(bill.dueOn, today);
   const total =
     owed === null || bill.balance === bill.total
       ? null
@@ -126,8 +126,8 @@ export function billRowLines(
   };
 }
 
-function dueTextOf(dueOn: number): string {
-  return tp('purchasing.bill.due', { date: formatDayInText(dueOn) });
+function dueTextOf(dueOn: number, today: number): string {
+  return tp('purchasing.bill.due', { date: formatDayInText(dueOn, today) });
 }
 
 /**
