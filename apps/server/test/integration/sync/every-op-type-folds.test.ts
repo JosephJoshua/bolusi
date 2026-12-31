@@ -3894,7 +3894,10 @@ async function foldJourney(): Promise<ChainWorld> {
   const refused = [...result.results, ...atGudang.results, ...released.results]
     .map((r, i) => ({ type: ops[i]!.type, ...r }))
     .filter((r) => r.status !== 'accepted');
-  expect(refused).toEqual([]);
+  // A cart paid by a QR from Bolusi is on record only: the one an old app still opens is refused.
+  expect(refused.map(({ type, reason }) => [type, reason])).toEqual([
+    ['sales.checkout_opened', 'sales.refusal.qrRemoved'],
+  ]);
   return world;
 }
 
