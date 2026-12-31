@@ -28,6 +28,9 @@ const TYPES: Readonly<Record<string, string>> = {
   '.wasm': 'application/wasm',
 };
 
+/** The assets a build also leaves compressed, as `<name>.br`. */
+const COMPRESSED: ReadonlySet<string> = new Set(['.js', '.css', '.wasm']);
+
 /** The back office's own build, under this path. */
 const APP_PREFIX = '/app';
 
@@ -89,8 +92,17 @@ export function webSite(dir: string): MiddlewareHandler<AppEnv> {
     const inApp = path.startsWith(`${APP_PREFIX}/`);
     const assets = inApp ? `${APP_PREFIX}/assets/` : '/assets/';
     const asset = path.startsWith(assets) ? fileUnder(root, path) : null;
-    const assetBytes = asset === null ? null : await readOrNull(asset);
+    // The build's own smaller copy (apps/web/brotli.ts), for a browser that takes it.
+    const small =
+      asset !== null &&
+      COMPRESSED.has(extname(asset)) &&
+      /\bbr\b/.test(c.req.header('accept-encoding') ?? '')
+        ? await readOrNull(`${asset}.br`)
+        : null;
+    const assetBytes = small ?? (asset === null ? null : await readOrNull(asset));
     if (asset !== null && assetBytes !== null) {
+      if (small !== null) c.header('Content-Encoding', 'br');
+      if (COMPRESSED.has(extname(asset))) c.header('Vary', 'Accept-Encoding');
       c.header('Content-Type', TYPES[extname(asset)] ?? 'application/octet-stream');
       c.header('Cache-Control', 'public, max-age=31536000, immutable');
       c.header('X-Content-Type-Options', 'nosniff');
