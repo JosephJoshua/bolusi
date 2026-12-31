@@ -19,6 +19,7 @@ import {
 } from './payment-entry.js';
 import type { PaymentAccountRow } from './queries.js';
 import { useCashDrawer, useDrawerHere } from './drawers.js';
+import { takenAtCounter } from './paid-into.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
 import type { ReceivePaymentsInput } from './commands.js';
 
@@ -97,7 +98,7 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
     [balance.documentKind, balance.documentId, balance.documentLabel],
   );
   const accounts = useMoneyQuery(
-    async (rt) => (await rt.query('paymentAccounts', {})).rows,
+    async (rt) => takenAtCounter((await rt.query('paymentAccounts', {})).rows),
     'accounts',
   );
   // Live, so a payment that syncs in from another device lowers what is owed.
@@ -171,6 +172,7 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
 function receiveHint(entry: PaymentEntry): string {
   const problems = Object.values(entry.problems);
   if (problems.includes('pick')) return tm('money.pay.problem.pick');
+  if (problems.includes('which')) return tm('money.pay.problem.which');
   if (problems.includes('tendered')) return tm('money.receive.tendered');
   if (problems.includes('reference')) return tm('money.receive.reference');
   return tm('money.receive.hint');

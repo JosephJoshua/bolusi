@@ -2,7 +2,7 @@
 // (see repair/schema.ts). No boolean columns (0/1 integers instead); times are ms epoch integers;
 // money is integer IDR. Column order is the DDL order in both migrations and the manifest.
 
-import type { ColumnType } from 'kysely';
+import type { ColumnType, Generated } from 'kysely';
 
 import type { CountShift } from './constants.js';
 
@@ -25,6 +25,10 @@ export interface MoneyAccountsTable {
   cashOutLimit: number | null;
   /** Transfer methods only: the `BankAccount` behind it as JSON; null while not filled in. */
   bankJson: string | null;
+  /** QRIS and card machines only: the transfer method (bank account) it pays into; null while unknown. */
+  paidInto: string | null;
+  /** Transfer methods only: 0 for a bank account customers do not transfer to themselves. */
+  takesTransfers: Generated<number>;
   createdAt: number;
   updatedBy: string;
   updatedAt: number;

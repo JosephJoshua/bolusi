@@ -18,9 +18,11 @@ import {
   NO_METHOD,
   paymentEntry,
   pickedAccount,
+  stillToPick,
   type PaymentEntry,
   type PaymentLine,
 } from '../money/payment-entry.js';
+import { takenAtCounter } from '../money/paid-into.js';
 import type { PaymentAccountRow } from '../money/queries.js';
 import type { MoneyDone } from '../money/receive-debt.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from '../money/runtime.js';
@@ -98,7 +100,7 @@ export function useDepositTake(
   const cash = useCashDrawer();
   const drawer = useDrawerHere();
   const accounts = useMoneyQuery(
-    async (rt) => (await rt.query('paymentAccounts', {})).rows,
+    async (rt) => takenAtCounter((await rt.query('paymentAccounts', {})).rows),
     'accounts',
   );
   const accountRows = accounts.status === 'ready' ? accounts.data : [];
@@ -114,20 +116,22 @@ export function useDepositTake(
     accounts.status === 'ready' && entry.complete && !overQuote
       ? { document, payments: [...entry.payments] }
       : null;
-  const problems = Object.values(entry.problems);
+  const unpicked = lines.find((line) => stillToPick(line.account, accountRows));
   const hint =
     input !== null
       ? null
       : // The method comes first: before it is picked there is no amount to fill in.
-        lines.some((line) => pickedAccount(line.account, accountRows) === NO_METHOD)
-        ? tm('money.pay.problem.pick')
+        unpicked !== undefined
+        ? tm(
+            pickedAccount(unpicked.account, accountRows) === NO_METHOD
+              ? 'money.pay.problem.pick'
+              : 'money.pay.problem.which',
+          )
         : amount <= 0
           ? tsales(quote === null ? 'sales.deposit.amountHint' : 'sales.downPayment.amountHint')
           : overQuote
             ? tsales('sales.downPayment.tooMuch', { amount: formatMoney(quote.open) })
-            : problems.includes('pick')
-              ? tm('money.pay.problem.pick')
-              : tm('money.receive.hint');
+            : tm('money.receive.hint');
   const submit = (): void => {
     if (input === null) return;
     const byCash = input.payments.some((payment) => payment.account === drawer.ref);

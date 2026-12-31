@@ -96,7 +96,9 @@ for (const [width, height] of [
     await check(`edc-typed-${size}`);
     await page.getByTestId('money.desk.methodForm.submit').click();
     // A transfer keeps the bank account customers pay into, all three parts or none.
-    await list.getByText('Transfer BRI').click();
+    await page
+      .getByTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a003.open')
+      .click();
     const bank = 'money.desk.methodForm.bank';
     await page.getByTestId(`${bank}.holder`).fill('');
     await page.getByTestId('money.desk.methodForm.submit').click();

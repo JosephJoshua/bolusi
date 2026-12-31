@@ -64,7 +64,7 @@ import {
   readLinkedRefusals,
 } from '../../bootstrap/entity-sync-statuses.js';
 import { readRefill } from '../../bootstrap/refused-work.js';
-import { drawerChoiceStorage, statementQrisStorage } from '../../bootstrap/drawer-choice.js';
+import { drawerChoiceStorage } from '../../bootstrap/drawer-choice.js';
 import { roleName } from '../staff/roles.js';
 import { consoleDiagnostics } from '../../ports/diagnostics.js';
 
@@ -288,7 +288,6 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
       checkSpend: deps.checkSpend,
       statementElsewhere: othersOf(deps.statementElsewhere, deps.db, deps.identity),
       lateDevices: lateDevicesHere(deps.lateDevices, deps.db, deps.identity),
-      statementQris: statementQrisStorage(deps.db),
     },
     approvals: bindModulePort(approvalsModule, deps.runtime, deps.identity),
     pay: payPort(deps),

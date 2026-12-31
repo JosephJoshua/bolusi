@@ -285,10 +285,6 @@ export function createCoreRepairRuntime(deps: {
         read: () => call('money.drawer.read'),
         write: (drawer) => call('money.drawer.write', drawer),
       }),
-      statementQris: {
-        read: () => call('money.statementQris.read'),
-        write: (paidInto) => call('money.statementQris.write', paidInto),
-      },
     },
     approvals: {
       userId,

@@ -256,7 +256,7 @@ describe('counter app over demo data', () => {
     // Paid through QRIS: the reference is optional, so nothing more is asked.
     fireEvent.click(
       within(byTestId('repair.desk.intake.downPaymentMethod')).getByRole('radio', {
-        name: 'QRIS BCA',
+        name: 'QRIS',
       }),
     );
     expect(byTestId('repair.desk.intake.downPaymentMethod.reference')).toHaveProperty('value', '');
@@ -751,7 +751,7 @@ describe('counter app over demo data', () => {
     // Through the EDC, the approval code comes first.
     fireEvent.click(
       within(byTestId('repair.desk.downPayment.record.method')).getByRole('radio', {
-        name: 'EDC Mandiri',
+        name: 'Kartu',
       }),
     );
     expect(byTestId('repair.desk.downPayment.record.submit')).toHaveProperty('disabled', true);
@@ -921,7 +921,7 @@ describe('counter app over demo data', () => {
     fireEvent.click(byTestId('repair.desk.ticket.action.handover'));
     await screen.findByTestId('repair.desk.handover');
     const methods = within(byTestId('repair.desk.handover.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS' }));
     expect(byTestId('repair.desk.handover.pay.line0.reference')).toBeTruthy();
     await captureHandover();
     await waitFor(() =>
@@ -986,7 +986,7 @@ describe('counter app over demo data', () => {
     expect(byTestId('repair.desk.handover.pay.remaining').textContent).toContain('10.000');
     fireEvent.click(byTestId('repair.desk.handover.pay.add'));
     const second = await screen.findByTestId('repair.desk.handover.pay.line1');
-    fireEvent.click(within(second).getByRole('radio', { name: 'EDC Mandiri' }));
+    fireEvent.click(within(second).getByRole('radio', { name: 'Kartu' }));
     expect(byTestId('repair.desk.handover.pay.line1.amount')).toHaveProperty('value', '10.000');
     expect(byTestId('repair.desk.handover.submit')).toHaveProperty('disabled', true);
     fireEvent.change(byTestId('repair.desk.handover.pay.line1.reference'), {

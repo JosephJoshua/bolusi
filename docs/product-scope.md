@@ -498,7 +498,8 @@ book for repairs and starts the store's money ledger.
   counter, and a cancelled phone is unchanged.
 - **Methods:** Tunai, QRIS (the store's own QR, marked received by the counter),
   EDC and Transfer, and one payment may be split across them. Owners set each
-  store's methods and name the account the money lands in. An account belongs to
+  store's methods under the bank account the money lands in (see "Every method belongs to a
+  bank account"). An account belongs to
   one store or is a central account the franchise shares (the main owner picks
   which stores use it). An EDC payment needs the slip's approval code; other
   references are optional.
@@ -2536,8 +2537,9 @@ The owner's own money through a bank ("Modal dari pemilik", "Diambil pemilik") i
 so no store device holds it (2026-12-26). Costs and other income through a bank stay in the store's
 book, where repairs, returns and Biaya rutin look for them; only those who may record it are shown them.
 
-- "Pindah dari rekening" in Uang keluar/masuk: from any of the store's QRIS, card machine or bank
-  accounts, into a drawer of the store or another of its bank accounts. An amount, and what the bank
+- "Pindah dari rekening" in Uang keluar/masuk: from any of the store's bank accounts, or a QRIS or
+  card machine whose bank account nobody has said, into a drawer of the store or another of its bank
+  accounts. An amount, and what the bank
   took for it if anything. The note is optional.
 - The move is neither income nor cost. The bank's charge is a cost ("Biaya bank") in Laba rugi and
   Arus kas, its own line in Riwayat kas, saved with the move or not at all.
@@ -2564,7 +2566,7 @@ came first. The connection needs KlikBCA Bisnis and BCA's approval.
 - A store with more than one device needs internet for this: the server says until when the others
   have reported, and what they recorded that this device has not received yet. While one is out of
   reach, the file is matched only up to two days before it was last heard.
-- With several bank accounts the owner says which one each QRIS is paid into; the device remembers.
+- The file is held against the bank account and every QRIS and card machine paid into it.
 - An account several stores share needs internet: the server says what each of those stores recorded
   into it (time and amount only), so another store's money is never lent to a payment here. Only
   someone who may see bank account money, tick payments and see Kas at every one of those stores can use it, and it ticks the open store's payments; for another, open that store and pick the same file. When a device of
@@ -2767,13 +2769,14 @@ Joseph chose all eleven missing features of the Kas audit.
   "Dicatat {tanggal}" beside it. Never cash from a drawer, whose counts would no longer add up,
   never a day in a month the owner closed, and never a loan payment before its loan.
 - **A bank file also checks the balance.** "Cocokkan mutasi" shows the bank's balance, Bolusi's, the
-  QRIS the bank still has to pay out, and how far apart they are. Bank lines Bolusi does not know are
+  QRIS and card money the bank still has to pay out, and how far apart they are. Bank lines Bolusi does not know are
   listed with "Catat", which records one as a store cost, other income or the owner's money on the
   bank's day, with the bank's words instead of a receipt. A file from before the store used Bolusi
   asks for nothing: that money is in the starting balance, which the file can fill in. Only for those
   who keep the owners' book, and only when the server can be asked.
-- **Posisi kas shows owners what each bank account should hold**, with the QRIS paid into it. An
-  account other stores use too, or one without a starting balance, is left out.
+- **Posisi kas shows owners what each bank account should hold**, with the QRIS and card
+  machines paid into it. An account other stores use too is left out; one without a starting
+  balance says so instead of a figure.
 - **"Jurnal dan buku besar" is one Excel file under Untuk akuntan**, for the month or year on show:
   every account with its opening, moves and closing, every entry with its two sides, and each
   account's entries with its balance. It comes to the Neraca saldo above it. Stock is added up by
@@ -3006,6 +3009,24 @@ nothing recorded, a slow decline), and said not to "special case everything, so 
   that somebody cheated.
 - Only the main owner sees it, because it may be about a store owner or a Manajer (our choice, easy to change).
 - "Berguna" and "Bukan masalah" teach it what to bring up again.
+
+## Every method belongs to a bank account (2026-12-31)
+
+A store may have a QRIS code from each bank and one card machine, or just one code. Joseph asked for all
+combinations to work, simpler and easier to reason about.
+
+- **Setup goes by bank account.** Metode pembayaran lists each bank account with its QRIS codes and card
+  machines under it. One nobody knows the account of may stay blank; Bolusi lists it first and reminds in
+  Cek catatan bank. With a single bank account, never another
+  beside it, everything is paid into that one. A bank account still paid into cannot be switched off.
+- **The counter picks Tunai, QRIS, Kartu or Transfer**, then which code, machine or account only where the
+  store has several. One bill may still be split. QRIS shown by the card machine is recorded as that bank's
+  QRIS, the same as its printed code. Transfer offers only accounts the owner lets customers transfer to.
+- **One balance for each bank account**, with its QRIS and card money in it. Card money is no longer moved
+  by hand. The list to check and the bank's file go by bank account too.
+- **Xendit is removed.** Payments it confirmed stay as they were recorded.
+- Who may change or see any of this is unchanged. It works offline. A direct connection to BNI's machine
+  waits for BNI; it would belong to that machine.
 
 ## Open product choices
 

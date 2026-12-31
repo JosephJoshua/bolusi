@@ -47,6 +47,7 @@ import {
   setOf,
   settlesAsDeposit,
   takesFile,
+  useBankFilter,
   useCardAnswers,
   useCheckAnswers,
   useMaySettleDeposits,
@@ -103,6 +104,7 @@ export function PaymentChecksStep({
   } | null>(null);
   // A downloaded statement being matched against the list.
   const [reading, setReading] = useState(false);
+  const banks = useBankFilter(checks.status === 'ready' ? checks.data : null);
   const settled = useDoneNote();
   const byFile = matchesByFile(useMoneyRuntime().hasPermission);
   const maySettle = useMaySettleDeposits();
@@ -115,6 +117,7 @@ export function PaymentChecksStep({
       <StatementCheckStep
         chrome={chrome}
         now={now}
+        bankId={banks.bankId}
         onBack={() => setReading(false)}
         onDone={(note) => {
           setReading(false);
@@ -216,7 +219,11 @@ export function PaymentChecksStep({
         testID={testID}
       >
         {(data) => {
-          const { missing, open, unsettled, matched } = checkGroups(data);
+          const groups = checkGroups(data);
+          const missing = groups.missing.filter(banks.shows);
+          const open = groups.open.filter(banks.shows);
+          const unsettled = groups.unsettled.filter(banks.shows);
+          const matched = groups.matched.filter(banks.shows);
           const waiting = missing.length + open.length + unsettled.length;
           // The list by hand is for what the file leaves over; the file also checks the balance.
           const file =
@@ -231,9 +238,23 @@ export function PaymentChecksStep({
                 />
               </View>
             );
+          const bank =
+            banks.options === null ? null : (
+              <View style={styles.banks}>
+                <SegmentedControl
+                  options={banks.options}
+                  value={banks.value}
+                  onChange={banks.set}
+                  layout="scroll"
+                  size="compact"
+                  testID={`${testID}.bank`}
+                />
+              </View>
+            );
           if (waiting === 0 && matched.length === 0) {
             return (
               <View>
+                {bank}
                 {file}
                 <EmptyState title={tm('money.checks.none')} testID={`${testID}.empty`} />
               </View>
@@ -269,6 +290,7 @@ export function PaymentChecksStep({
           );
           return (
             <View>
+              {bank}
               {file}
               {missing.length === 0 ? null : (
                 <Section
@@ -577,6 +599,7 @@ const styles = StyleSheet.create({
   differs: { ...type.bodySm, fontWeight: '600', color: color.danger, flexShrink: 1 },
   answered: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.md },
   more: { marginTop: space.lg },
+  banks: { marginBottom: space.md },
   file: { marginBottom: space['2xl'] },
   settle: { alignItems: 'flex-start', marginLeft: -space.sm, marginTop: space.xs },
   field: { marginTop: space.lg },

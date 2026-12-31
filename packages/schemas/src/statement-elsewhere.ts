@@ -14,14 +14,19 @@ export const StatementElsewhereReq = z
   .object({
     /** The bank account the statement is of. */
     bankId: zUuidV7,
-    /** The QRIS methods paid into it. */
+    /** The QRIS methods paid into it, as far as the device knows. */
     qrisIds: z.array(zUuidV7).max(50),
+    /**
+     * The card machines paid into it. Absent from an app that knows no links: it kept card money
+     * apart, and is answered for the methods it names alone.
+     */
+    cardIds: z.array(zUuidV7).max(50).optional(),
     from: z.number().int().nonnegative(),
     before: z.number().int().nonnegative(),
   })
   .strict()
   .refine(({ from, before }) => from < before && before - from <= MAX_STATEMENT_DAYS * DAY_MS);
-export type StatementElsewhereReq = z.infer<typeof StatementElsewhereReq>;
+export type StatementElsewhereReq = z.output<typeof StatementElsewhereReq>;
 
 const zMoneyIn = z.object({ id: z.string(), at: z.number().int(), amount: z.number().int() });
 
@@ -52,12 +57,14 @@ export const StatementElsewhereRes = z.object({
     started: z.boolean(),
     /** When the first money record of those stores was made (ms); null before one. */
     since: z.number().int().nullable(),
-    /** What the account and its QRIS hold by the books at `before`, the start included. */
+    /** What the account, its QRIS and its card machines hold by the books at `before`, the start included. */
     balance: z.number().int(),
     /** What each record moved in (or out, below zero) of the account from `from` on. */
     bank: z.array(zMoneyIn),
     /** The same for the QRIS paid into it, together. */
     qris: z.array(zMoneyIn),
+    /** The same for its card machines. */
+    cards: z.array(zMoneyIn),
   }),
 });
 export type StatementElsewhereRes = z.infer<typeof StatementElsewhereRes>;

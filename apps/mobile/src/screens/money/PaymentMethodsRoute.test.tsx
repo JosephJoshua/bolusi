@@ -68,9 +68,10 @@ test('a store owner adds a method the counter can then take payments with', asyn
   h = await openRepairScreenHarness(5501);
   const screen = await mount(h, h.storeOwnerId);
   expect(text(screen, 'money.methods.drawer.cash')).toContain('Laci utama');
-  expect(screen.query('money.methods.empty')).not.toBeNull();
+  // With no bank account yet, what is asked for is one.
+  expect(text(screen, 'money.methods.bank.none')).toContain('Tambah rekening bank');
 
-  await press(screen, 'money.methods.add');
+  await press(screen, 'money.methods.add.none');
   // Only the business owner adds one for every store.
   expect(screen.query('money.methodForm.central')).toBeNull();
   await press(screen, 'money.methodForm.primary');
@@ -142,8 +143,7 @@ test('a method switched off is kept, last and marked, and no longer offered', as
 test('the business owner adds one for every store; a store owner cannot change it', async () => {
   h = await openRepairScreenHarness(5503);
   const owner = await mount(h, h.ownerId);
-  await press(owner, 'money.methods.add');
-  await press(owner, 'money.methodForm.kind.transfer');
+  await press(owner, 'money.methods.addBank');
   type(owner, 'money.methodForm.name', 'BCA pusat');
   await settle();
   await press(owner, 'money.methodForm.central');
@@ -153,9 +153,8 @@ test('the business owner adds one for every store; a store owner cannot change i
   owner.unmount();
 
   const storeOwner = await mount(h, h.storeOwnerId);
-  const row = storeOwner.all(`money.methods.row.${central!.id}`)[0]!;
-  expect(text(storeOwner, `money.methods.row.${central!.id}`)).toContain('Semua toko');
-  expect(row.props['onPress']).toBeUndefined();
+  expect(text(storeOwner, `money.methods.bank.${central!.id}`)).toContain('Semua toko');
+  expect(storeOwner.query(`money.methods.row.${central!.id}`)).toBeNull();
 });
 
 test('the business owner gives a method to some stores only, and can give it to all again', async () => {
@@ -170,7 +169,7 @@ test('the business owner gives a method to some stores only, and can give it to 
     ]),
   );
   const owner = await mount(h, h.ownerId);
-  await press(owner, 'money.methods.add');
+  await press(owner, 'money.methods.add.none');
   type(owner, 'money.methodForm.name', 'QRIS pusat');
   await settle();
   await press(owner, 'money.methodForm.central');
@@ -201,7 +200,7 @@ test('back from a half-typed method asks before dropping it', async () => {
   const screen = await mount(h, h.storeOwnerId, (next) => {
     nav = next;
   });
-  await press(screen, 'money.methods.add');
+  await press(screen, 'money.methods.add.none');
   type(screen, 'money.methodForm.name', 'QRIS');
   await settle();
   expect(nav!.handleBack()).toBe(true);
