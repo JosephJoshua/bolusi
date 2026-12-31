@@ -3895,7 +3895,7 @@ async function foldJourney(): Promise<ChainWorld> {
     .map((r, i) => ({ type: ops[i]!.type, ...r }))
     .filter((r) => r.status !== 'accepted');
   // A cart paid by a QR from Bolusi is on record only: the one an old app still opens is refused.
-  expect(refused.map(({ type, reason }) => [type, reason])).toEqual([
+  expect(refused.map((r) => [r.type, 'reason' in r ? r.reason : r.status])).toEqual([
     ['sales.checkout_opened', 'sales.refusal.qrRemoved'],
   ]);
   return world;
