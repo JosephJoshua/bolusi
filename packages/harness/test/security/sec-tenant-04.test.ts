@@ -106,7 +106,7 @@ describe('SEC-TENANT-04 cross-tenant probe per endpoint', () => {
       // Bearer-exempt: login, a browser collecting its approved registration (or taking its request
       // back) with its secret, the
       // phone handoff page, the customer status page and its price answers, the reseller order page
-      // and the store booking page, whose path key is the credential, Xendit's callback, whose QR's callback token is, and
+      // the store booking page and the counter sign's report page, whose path key is the credential, Xendit's callback, whose QR's callback token is, and
       // the signed, tenant-free
       // app update manifest, and the health check, which reads nothing.
       expect(
@@ -121,6 +121,7 @@ describe('SEC-TENANT-04 cross-tenant probe per endpoint', () => {
         'GET /v1/public/booking/:code',
         'GET /v1/public/health',
         'GET /v1/public/order/:code',
+        'GET /v1/public/report/:code',
         'GET /v1/public/status/:code',
         'GET /whatsapp/:tenantId/:connectionId/:secret',
         'POST /h/:key/send',
@@ -130,11 +131,12 @@ describe('SEC-TENANT-04 cross-tenant probe per endpoint', () => {
         'POST /v1/public/booking/:code/requests',
         'POST /v1/public/order/:code/orders',
         'POST /v1/public/order/:code/quotes/:quoteId/agree',
+        'POST /v1/public/report/:code',
         'POST /v1/public/status/:code/prices/:lineId',
         'POST /whatsapp/:tenantId/:connectionId/:secret',
         'POST /xendit/qr/:tenantId',
       ]);
-      expect(census.unauthenticatedProbes).toBe(endpoints.length - 18);
+      expect(census.unauthenticatedProbes).toBe(endpoints.length - 20);
     } finally {
       await fixture.close();
     }

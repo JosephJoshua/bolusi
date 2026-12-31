@@ -424,36 +424,6 @@ function SignStep({
   );
 }
 
-/** Ringkasan's card of it; the caller leaves it out while there is nothing to say. */
-export function MissedRepairsCard({
-  lines,
-  onOpen,
-}: {
-  readonly lines: readonly string[];
-  readonly onOpen: () => void;
-}): React.JSX.Element {
-  return (
-    <View style={styles.home} testID="beranda-missed">
-      <InlineAction
-        action={
-          <TextButton
-            label={tn('repair.missed.card.open')}
-            onPress={onOpen}
-            testID="beranda-missed-open"
-          />
-        }
-      >
-        <Text style={styles.name}>{tn('repair.missed.title')}</Text>
-        {lines.map((line) => (
-          <Text key={line} style={styles.text}>
-            {line}
-          </Text>
-        ))}
-      </InlineAction>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   group: { gap: space.md },
   card: { gap: space.md },
@@ -480,11 +450,4 @@ const styles = StyleSheet.create({
   signText: { ...type.body, color: color.text, textAlign: 'center' },
   signStore: { ...type.bodySm, color: color.textMuted, textAlign: 'center' },
   replace: { alignItems: 'center', marginTop: space.xl },
-  home: {
-    padding: space.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.border,
-    backgroundColor: color.surface,
-  },
 });

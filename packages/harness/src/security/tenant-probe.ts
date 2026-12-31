@@ -164,6 +164,13 @@ export async function openTenantProbeFixture(): Promise<TenantProbeFixture> {
     passwordKdf: fastPasswordKdf,
     accessLogSink: (record: unknown) => accessLogs.push(JSON.stringify(record)),
     qris: probeQris,
+    // One device walks every endpoint within the clock's one minute, more than a real one may ask; a
+    // 429 would hide the verdict each probe is after.
+    deviceRateLimits: {
+      perRoutePerMinute: 10_000,
+      realtimePerMinute: 10_000,
+      aggregatePerMinute: 10_000,
+    },
     systemKeyStore: { getSystemSigner: () => undefined },
   } as unknown as NonNullable<Parameters<typeof createApp>[0]>);
 

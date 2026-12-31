@@ -40,7 +40,7 @@ import {
   type VisitStore,
 } from '@bolusi/modules/screen-kit';
 import type { MissedRepairControls } from '@bolusi/modules/repair';
-import { MissedRepairsCard, useMissedHeadline } from '@bolusi/modules/repair/screens';
+import { MissedRepairsCard, useMissedHeadline } from '@bolusi/modules/repair/screens/missed-card';
 import { appFront } from '@bolusi/modules/screen-kit/screens/front';
 import { OVERVIEW_PERIODS, type OverviewFigure, type OverviewPeriod } from '@bolusi/schemas';
 import {

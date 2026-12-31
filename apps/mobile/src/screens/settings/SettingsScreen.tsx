@@ -9,7 +9,7 @@
  */
 import { getLocale, t } from '@bolusi/i18n';
 import type { Locale } from '@bolusi/i18n';
-import { tn } from '@bolusi/modules/repair/screens';
+import { tn } from '@bolusi/modules/repair';
 import {
   AppShell,
   AvatarButton,
