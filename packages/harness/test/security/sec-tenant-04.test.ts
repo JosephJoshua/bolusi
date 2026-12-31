@@ -135,7 +135,7 @@ describe('SEC-TENANT-04 cross-tenant probe per endpoint', () => {
         'POST /v1/public/status/:code/prices/:lineId',
         'POST /whatsapp/:tenantId/:connectionId/:secret',
       ]);
-      expect(census.unauthenticatedProbes).toBe(endpoints.length - 20);
+      expect(census.unauthenticatedProbes).toBe(endpoints.length - 19);
     } finally {
       await fixture.close();
     }
