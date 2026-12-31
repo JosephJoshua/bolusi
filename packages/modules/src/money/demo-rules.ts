@@ -39,6 +39,7 @@ import {
 import { isOpenCheck, sameCount } from './count-checks.js';
 import { demoLockedSettlements, demoSettlementCovers } from './demo-cards.js';
 import type { MoneyDocument } from './documents.js';
+import { reaches } from './paid-into.js';
 import type { PayoutKind } from './payouts.js';
 import { dayStart, seesExpected } from './kas.js';
 import { methodNamed } from './queries.js';
@@ -907,7 +908,17 @@ function saveAccount(book: DemoBook, input: Input, central: boolean): void {
   const saved = book.accounts.find((row) => row.id === input['accountId']);
   if (saved !== undefined && saved.central !== central) throw refuse('notThisStore');
   if (saved !== undefined && saved.kind !== input['kind']) throw refuse('accountKindChanged');
-  if (input['bank'] != null && input['kind'] !== 'transfer') throw refuse('accountNotUsable');
+  if (input['kind'] !== 'transfer' && (input['bank'] != null || input['takesTransfers'] != null)) {
+    throw refuse('accountNotUsable');
+  }
+  if (input['paidInto'] != null && saved?.paidInto !== input['paidInto']) {
+    const into = book.accounts.find((row) => row.id === input['paidInto']);
+    const pays = input['kind'] === 'qris' || input['kind'] === 'edc';
+    const scope = { central, storeIds: (input['storeIds'] as string[] | undefined) ?? [] };
+    if (!pays || into?.kind !== 'transfer' || !into.active || !reaches(into, scope)) {
+      throw refuse('accountNotUsable');
+    }
+  }
   if (input['active'] === false) return;
   if (
     methodNamed(book.accounts, {

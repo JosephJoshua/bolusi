@@ -698,7 +698,8 @@
     "collectedBy": "Enter who collects it first.",
     "readyBy": "Pick a day first.",
     "note": "Write a note first.",
-    "call": "Choose whether they answered first."
+    "call": "Choose whether they answered first.",
+    "handoverWhich": "Pick the one they used."
   },
   "discardPhotos": {
     "title": "Leave without saving?",

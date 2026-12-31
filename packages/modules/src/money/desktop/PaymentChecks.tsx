@@ -10,6 +10,7 @@ import {
   Banner,
   Button,
   Chip,
+  Segmented,
   ChoiceList,
   ConfirmDialog,
   OverflowText,
@@ -37,6 +38,7 @@ import {
   liveSet,
   settlesAsDeposit,
   takesFile,
+  useBankFilter,
   useCardAnswers,
   useCheckAnswers,
   useMaySettleDeposits,
@@ -87,9 +89,10 @@ export function PaymentChecks({
   const voidsMissing = useVoidsMissing();
   const loaded = checks.status === 'ready' ? checks.data : null;
   const testId = 'money.desk.checks';
+  const banks = useBankFilter(loaded);
   // The whole list on one page, as a worklist: the search box only narrows it.
   const [view, setView] = useTableView('money.checks', () => tableView(NO_FACETS));
-  const rows = useMemo(() => {
+  const listed = useMemo(() => {
     if (loaded === null) return [];
     const { missing, open, unsettled, matched } = checkGroups(loaded);
     const all = [...missing, ...open, ...unsettled, ...matched];
@@ -109,6 +112,7 @@ export function PaymentChecks({
       return words.split(/\s+/).every((word) => haystack.includes(word));
     });
   }, [loaded, view.text]);
+  const rows = listed.filter(banks.shows);
 
   const columns = useMemo((): ColumnDef<CheckItem, unknown>[] => {
     const lineFor = (item: CheckItem) => itemLine(item, loaded ?? NOTHING_LOADED);
@@ -325,6 +329,7 @@ export function PaymentChecks({
       {!reading ? null : (
         <StatementCheckDialog
           now={now}
+          bankId={banks.bankId}
           onClose={() => setReading(false)}
           onDone={(words) => {
             setReading(false);
@@ -392,6 +397,21 @@ export function PaymentChecks({
         </QueryPanel>
       ) : (
         <>
+          {banks.options === null ? null : (
+            <div className="px-6 pt-4">
+              <Segmented
+                label={tm('money.statement.account')}
+                options={banks.options.map(({ value, label, count }) => ({
+                  value,
+                  label: `${label} (${String(count)})`,
+                }))}
+                value={banks.value}
+                onChange={banks.set}
+                crowded="menu"
+                testId={`${testId}.bank`}
+              />
+            </div>
+          )}
           <TableFrame
             view={view}
             onViewChange={setView}

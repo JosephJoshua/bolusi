@@ -18,7 +18,8 @@ import {
   newPaymentLine,
   NO_METHOD,
   pickedAccount,
-  paymentMethods,
+  methodChoices,
+  stillToPick,
   rupiah,
   DEPOSIT_METHOD,
   type PaymentDeposit,
@@ -59,11 +60,14 @@ export function PaymentLines({
   optional = false,
   testId = 'money.desk.payment',
 }: PaymentLinesProps): React.JSX.Element {
-  const methods = paymentMethods(accounts, deposit, cash);
+  // Which methods there are does not depend on the line.
+  const { methods } = methodChoices(NO_METHOD, accounts, deposit, cash);
   const labelOf = (account: string) =>
-    methods.find((method) => method.account === account)?.label ?? tm('money.method.cash');
+    accounts.find((row) => `account:${row.id}` === account)?.name ??
+    methods.find((method) => method.account === account)?.label ??
+    tm('money.method.cash');
   // Another method is offered once every line has its own.
-  const anyUnpicked = lines.some((line) => pickedAccount(line.account, accounts) === NO_METHOD);
+  const anyUnpicked = lines.some((line) => stillToPick(line.account, accounts));
   const overDeposit = Object.values(entry.problems).includes('deposit');
   const set = (key: string, patch: Partial<PaymentLine>) =>
     onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
@@ -74,12 +78,32 @@ export function PaymentLines({
         const id = `${testId}.line${String(index)}`;
         const account = pickedAccount(line.account, accounts);
         // Nothing picked yet, or a method switched off since it was: no chip is on, and it asks.
-        const unpicked = account === NO_METHOD;
+        const unpicked = stillToPick(account, accounts);
+        const { chosen, which } = methodChoices(account, accounts, deposit, cash);
         const offered = unpicked || methodOffered(account, accounts, deposit);
         const fromDeposit = account === DEPOSIT_METHOD;
         const kind = lineKind(account, accounts);
         const amount = Number(line.amount === '' ? 0 : line.amount);
         const tendered = Number(line.tendered === '' ? 0 : line.tendered);
+        const pick = (next: string): void => {
+          // Paying all of it in cash: the money the customer hands over is what is typed next, so
+          // the cursor goes there; with no amount yet (a deposit, where nothing is due) the amount
+          // comes first.
+          if (lines.length === 1 && lineKind(next, accounts) === 'cash') {
+            focusSoon((rupiah(line.amount) ?? 0) > 0 ? `${id}.tendered` : `${id}.amount`);
+          }
+          set(line.key, {
+            account: next,
+            // From the deposit, never more than is left of it.
+            ...(next === DEPOSIT_METHOD && deposit !== null
+              ? (rupiah(line.amount) ?? 0) > deposit.left
+                ? { amount: String(deposit.left) }
+                : {}
+              : {}),
+            tendered: '',
+            reference: '',
+          });
+        };
         return (
           <div
             key={line.key}
@@ -94,30 +118,27 @@ export function PaymentLines({
                     value: method.account,
                     label: method.label,
                   }))}
-                  value={account}
-                  onChange={(next) => {
-                    // Paying all of it in cash: the money the customer hands over is what is
-                    // typed next, so the cursor goes there; with no amount yet (a deposit, where
-                    // nothing is due) the amount comes first.
-                    if (lines.length === 1 && lineKind(next, accounts) === 'cash') {
-                      focusSoon((rupiah(line.amount) ?? 0) > 0 ? `${id}.tendered` : `${id}.amount`);
-                    }
-                    set(line.key, {
-                      account: next,
-                      // From the deposit, never more than is left of it.
-                      ...(next === DEPOSIT_METHOD && deposit !== null
-                        ? (rupiah(line.amount) ?? 0) > deposit.left
-                          ? { amount: String(deposit.left) }
-                          : {}
-                        : {}),
-                      tendered: '',
-                      reference: '',
-                    });
-                  }}
+                  value={chosen}
+                  onChange={pick}
                   testId={`${id}.methods`}
                 />
               </div>
             ) : null}
+            {which === null ? null : (
+              <div className="mb-3 flex flex-col gap-1">
+                {/* The control carries the same words as its name. */}
+                <p aria-hidden className="question -mb-1">
+                  {which.label}
+                </p>
+                <Segmented
+                  label={which.label}
+                  options={which.options.map((one) => ({ value: one.account, label: one.label }))}
+                  value={which.chosen}
+                  onChange={pick}
+                  testId={`${id}.which`}
+                />
+              </div>
+            )}
             {/* Until a method is picked there is nothing to fill in; the footer asks for it. */}
             {unpicked ? null : (
               <div className="grid grid-cols-2 gap-3">

@@ -86,7 +86,7 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
 
   // "Tahan" keeps its place and size whatever the method.
   const hold = page.getByTestId('sales.sell.checkout.hold').first();
-  await page.getByText('QRIS BCA', { exact: true }).first().click();
+  await page.getByText('QRIS', { exact: true }).first().click();
   const underQris = (await hold.boundingBox())!;
   await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
   // One press is the exact cash; a note over it leaves its change.
@@ -591,7 +591,7 @@ test('cash already handed over stays when the rest goes on bon, and a method pic
   await saved.click();
 
   await toCheckout();
-  await page.getByText('QRIS BCA', { exact: true }).first().click();
+  await page.getByText('QRIS', { exact: true }).first().click();
   await tap(page, 'sales.sell.checkout.bon.toggle');
   await expect(page.getByTestId('sales.sell.checkout.actionBar').first()).toContainText('Jadi bon');
   await shoot(page, 'bon-after-qris');

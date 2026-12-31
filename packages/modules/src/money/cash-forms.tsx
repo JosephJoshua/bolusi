@@ -50,6 +50,7 @@ import {
   isCashOut,
   movesOut,
 } from './constants.js';
+import { bankOf, banksOf, paysInto } from './paid-into.js';
 import { cashOutAsk, cashOutRequest } from './cash-out.js';
 import { drawerState, drawerTasks } from './drawer-shift.js';
 import { drawerLabel, useCashDrawer, useStoreDrawers } from './drawers.js';
@@ -280,17 +281,18 @@ function useBankMove(
       mayMove ? (await rt.query('paymentAccounts', { includeInactive: true })).rows : [],
     `accounts:every:${String(mayMove)}`,
   );
-  const banks = accounts.filter((row) => row.kind === 'transfer');
+  const banks = banksOf(accounts);
   const optionOf = (row: PaymentAccountRow) => ({
     value: paymentAccountRef(row.id),
     label: row.active ? row.name : `${row.name} · ${tm('money.methods.inactive')}`,
   });
-  // Bank accounts first: that is where most of it is taken from. One switched off may still hold
-  // money, so it stays as a source, last, and is never picked for the person.
-  const open = [...banks, ...accounts.filter((row) => row.kind !== 'transfer')].map(optionOf);
-  const closed = (every.status === 'ready' ? every.data : [])
-    .filter((row) => !row.active)
-    .map(optionOf);
+  const all = every.status === 'ready' ? every.data : accounts;
+  // QRIS and card money is in the bank account it is paid into; only a method nobody said the
+  // account of still holds its own. One switched off may hold money too, so it stays as a source,
+  // last, and is never picked for the person.
+  const holdsOwn = (row: PaymentAccountRow): boolean => !paysInto(row) || bankOf(row, all) === null;
+  const open = [...banks, ...accounts.filter(paysInto)].filter(holdsOwn).map(optionOf);
+  const closed = all.filter((row) => !row.active && holdsOwn(row)).map(optionOf);
   const sources = [...open, ...closed];
   const from = sources.some((row) => row.value === fromPicked)
     ? fromPicked

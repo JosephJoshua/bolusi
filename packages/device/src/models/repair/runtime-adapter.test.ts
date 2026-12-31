@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { openBetterSqlite3Driver } from '../../../test/better-sqlite3-driver.js';
 import { lateDevicesHere, othersOf } from './runtime-adapter.js';
 
-const ASK = { bankId: 'bank', qrisIds: [], from: 0, before: 1 };
+const ASK = { bankId: 'bank', qrisIds: [], cardIds: [], from: 0, before: 1 };
 const HERE = { storeId: 'here', deviceId: 'phone' };
 let db: ClientDb;
 
@@ -34,7 +34,7 @@ test("this store's own records are kept apart from the other stores'", async () 
     qris: [],
   });
   const stores = [store('there', null), store('here', 5)];
-  const ledger = { started: false, since: null, balance: 0, bank: [], qris: [] };
+  const ledger = { started: false, since: null, balance: 0, bank: [], qris: [], cards: [] };
   const read = othersOf(
     () => Promise.resolve({ kind: 'listed', res: { stores, ledger } }),
     db.db,

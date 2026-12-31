@@ -428,6 +428,7 @@ const DEMO_ACCOUNTS = [
     active: true,
     central: false,
     storeIds: [],
+    paidInto: '01920000-0000-7000-8000-00000000a003',
   },
   {
     id: '01920000-0000-7000-8000-00000000a002',
@@ -436,6 +437,7 @@ const DEMO_ACCOUNTS = [
     active: true,
     central: false,
     storeIds: [],
+    paidInto: '01920000-0000-7000-8000-00000000a003',
   },
   {
     id: '01920000-0000-7000-8000-00000000a003',
@@ -455,6 +457,35 @@ const DEMO_ACCOUNTS = [
     storeIds: [],
   },
 ] as const;
+
+/** A store with a QRIS code of each bank it has an account at, and one machine (`demoManyBanks`). */
+const MANY_BANKS_ACCOUNTS = [
+  ...DEMO_ACCOUNTS.map((row) =>
+    row.kind === 'qris'
+      ? { ...row, paidInto: '01920000-0000-7000-8000-00000000a011' }
+      : row.kind === 'edc'
+        ? { ...row, name: 'EDC BNI', paidInto: undefined }
+        : row,
+  ).filter(({ id }) => id !== DEMO_CLOSED_ACCOUNT_ID),
+  ...(
+    [
+      ['a011', 'transfer', 'Bank BCA', undefined],
+      ['a012', 'transfer', 'Bank BNI', undefined],
+      ['a013', 'qris', 'QRIS BNI', 'a012'],
+      ['a014', 'qris', 'QRIS BRI', 'a003'],
+      ['a015', 'qris', 'QRIS Mandiri', undefined],
+    ] as const
+  ).map(([id, kind, name, into]) => ({
+    id: `01920000-0000-7000-8000-00000000${id}`,
+    kind,
+    name,
+    active: true,
+    central: false,
+    storeIds: [],
+    ...(kind === 'transfer' ? { takesTransfers: false as const } : {}),
+    ...(into === undefined ? {} : { paidInto: `01920000-0000-7000-8000-00000000${into}` }),
+  })),
+];
 
 export type DemoRepairRole = keyof typeof DEMO_REPAIR_ROLES;
 
@@ -1361,6 +1392,11 @@ export function demoSharedBank(search: string): boolean {
   return new URLSearchParams(search).get('sharedbank') === '1';
 }
 
+/** Whether a preview URL's store has several bank accounts and QRIS codes (`?manybanks=1`). */
+export function demoManyBanks(search: string): boolean {
+  return new URLSearchParams(search).get('manybanks') === '1';
+}
+
 /** Whether a preview URL's store has a phone whose sales have not arrived (`?latedevice=1`). */
 export function demoLateDevice(search: string): boolean {
   return new URLSearchParams(search).get('latedevice') === '1';
@@ -1569,6 +1605,8 @@ export interface DemoRepairOptions {
   readonly konterBon?: number | null | undefined;
   /** The bank account takes another store's money too (`demoSharedBank`). */
   readonly sharedBank?: boolean | undefined;
+  /** Several bank accounts, each with its QRIS code (`demoManyBanks`). */
+  readonly manyBanks?: boolean | undefined;
   /** A phone of the store took cash and has been silent since (`demoLateDevice`). */
   readonly lateDevice?: boolean | undefined;
   /** The store sends WhatsApp messages by itself, and two did not arrive. */
@@ -1743,6 +1781,7 @@ export function demoRepairRuntime(
     betweenStores = false,
     konterBon = null,
     sharedBank = false,
+    manyBanks = false,
     lateDevice = false,
     offers = () => true,
     practising,
@@ -4166,14 +4205,6 @@ export function demoRepairRuntime(
   // A repaired phone that went home unpaid: the Kas unpaid list names its customer.
   const unpaid = tickets.find((t) => t.id === 't-9');
   const drawerChoice = memoryDrawerChoice();
-  let qrisPaidInto: string | null = null;
-  const statementQris = {
-    read: () => Promise.resolve(qrisPaidInto),
-    write: (paidInto: string) => {
-      qrisPaidInto = paidInto;
-      return Promise.resolve();
-    },
-  };
   /** Since when a servisan is owed on, as its money document says; null while it is in the store. */
   const owedSince = (documentId: string, chargedAt: number): number | null => {
     const t = tickets.find((one) => one.id === documentId);
@@ -4186,7 +4217,7 @@ export function demoRepairRuntime(
     {
       now,
       clock,
-      accounts: DEMO_ACCOUNTS,
+      accounts: manyBanks ? MANY_BANKS_ACCOUNTS : DEMO_ACCOUNTS,
       actor: () => actor.userId,
       nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
       holds: (permission) => actor.permissions.includes(permission),
@@ -4824,7 +4855,6 @@ export function demoRepairRuntime(
       statementElsewhere: demoStatementElsewhere(sharedBank, ledger.bankLedger),
       lateDevices: () =>
         Promise.resolve({ kind: 'listed' as const, names: lateDevice ? ['HP Kasir Depan'] : [] }),
-      statementQris,
       run: runMoney,
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: may,

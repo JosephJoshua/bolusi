@@ -13,7 +13,6 @@ import {
   RevealWhen,
   Rows,
   SegmentedControl,
-  SwitchRow,
   TextButton,
   color,
   numeric,
@@ -38,27 +37,33 @@ import {
 } from '../statement-check.js';
 import type { StatementLine } from '../statement.js';
 
+import type { PaymentAccountRow } from '../queries.js';
+
 import { BankLineStep } from './BankLine.js';
 import { PaymentMethodForm } from './PaymentMethods.js';
 
 export function StatementCheckStep({
   chrome,
   now,
+  bankId = null,
   onBack,
   onDone,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly now: () => number;
+  /** The bank account being checked, picked already; null where none is. */
+  readonly bankId?: string | null | undefined;
   readonly onBack: () => void;
   readonly onDone: (note: string) => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const check = useStatementCheck(now, onDone);
-  const { result, runner, bank, banks, qris, pick } = check;
+  const check = useStatementCheck(now, onDone, bankId);
+  const { result, runner, bank, banks, pick } = check;
   const count = result?.found.length ?? 0;
   const [listed, setListed] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [linking, setLinking] = useState<PaymentAccountRow | null>(null);
   const [noting, setNoting] = useState<StatementLine | null>(null);
   const access = useMethodAccess();
   const mayAdd = access.store || access.central;
@@ -88,6 +93,22 @@ export function StatementCheckStep({
     const back = (): void => setAdding(false);
     return <PaymentMethodForm chrome={chrome} firstKind="transfer" onDone={back} onCancel={back} />;
   }
+  // Its bank account said, the file is read again with its money.
+  if (linking !== null) {
+    const back = (): void => setLinking(null);
+    return (
+      <PaymentMethodForm
+        chrome={chrome}
+        account={linking}
+        onDone={() => {
+          check.again();
+          back();
+        }}
+        onCancel={back}
+      />
+    );
+  }
+  const unsaid = <Unsaid check={check} onPick={setLinking} testID={`${testID}.unsaid`} />;
   if (noting !== null && bank !== null) {
     return (
       <BankLineStep
@@ -157,22 +178,12 @@ export function StatementCheckStep({
               {check.sharedNote}
             </Text>
           )}
-          {qris.length === 0 || bank === null ? null : (
-            <View>
-              <Text style={styles.label}>{tm('money.statement.qris')}</Text>
-              <Rows>
-                {qris.map((row) => (
-                  <SwitchRow
-                    key={row.id}
-                    label={row.name}
-                    value={row.on}
-                    onValueChange={(on) => check.setQris(row.id, on)}
-                    testID={`${testID}.qris.${row.id}`}
-                  />
-                ))}
-              </Rows>
-            </View>
+          {check.includes === null ? null : (
+            <Text style={styles.muted} testID={`${testID}.includes`}>
+              {tm('money.statement.includes', { names: check.includes })}
+            </Text>
           )}
+          {unsaid}
         </View>
       ) : (
         <View>
@@ -204,25 +215,11 @@ export function StatementCheckStep({
             </View>
           )}
           {check.leftOut === null ? null : (
-            <InlineAction
-              action={
-                <TextButton
-                  label={tm('money.statement.pickQris')}
-                  edge="end"
-                  onPress={check.again}
-                  disabled={runner.busy}
-                  testID={`${testID}.pickQris`}
-                />
-              }
-            >
-              <View style={styles.state}>
-                <Icon name="warning" size={16} color={color.warning} />
-                <Text style={styles.hint} testID={`${testID}.leftOut`}>
-                  {check.leftOut}
-                </Text>
-              </View>
-            </InlineAction>
+            <Text style={styles.muted} testID={`${testID}.leftOut`}>
+              {check.leftOut}
+            </Text>
           )}
+          {unsaid}
           {check.balance?.agrees !== false ? null : (
             <View style={[styles.state, styles.behind]}>
               <Icon name="warning" size={16} color={color.warning} />
@@ -278,6 +275,42 @@ export function StatementCheckStep({
         </View>
       )}
     </FlowScreen>
+  );
+}
+
+/** The QRIS and card machines nobody said an account of, and where to say it. */
+function Unsaid({
+  check: { unsaid, runner },
+  onPick,
+  testID,
+}: {
+  readonly check: Pick<ReturnType<typeof useStatementCheck>, 'unsaid' | 'runner'>;
+  readonly onPick: (method: PaymentAccountRow) => void;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (unsaid === null) return null;
+  const { words, fix } = unsaid;
+  const said = (
+    <View style={styles.state}>
+      <Icon name="warning" size={16} color={color.warning} />
+      <Text style={styles.hint} testID={testID}>
+        {words}
+      </Text>
+    </View>
+  );
+  if (fix === null) return said;
+  return (
+    <View style={styles.unsaid}>
+      {said}
+      <Button
+        label={tm('money.statement.pickAccount', { name: fix.name })}
+        variant="secondary"
+        size="compact"
+        onPress={() => onPick(fix)}
+        disabled={runner.busy}
+        testID={`${testID}.pick`}
+      />
+    </View>
   );
 }
 
@@ -452,6 +485,7 @@ const styles = StyleSheet.create({
   step: { flexDirection: 'row', gap: space.sm, marginBottom: space.sm },
   number: { ...type.bodyBold, color: color.primary },
   stepText: { ...type.body, color: color.text, flex: 1 },
+  unsaid: { gap: space.md },
   state: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   matched: { ...type.bodyBold, color: color.success, flexShrink: 1 },
   hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.xs, flex: 1 },

@@ -10,6 +10,15 @@ import type { Fee } from './bank-fees.js';
 import { MONEY_PERMISSION, type PaymentAccountKind } from './constants.js';
 import { feeSummary, useFeeForm, type FeeForm } from './fee-form.js';
 import { tm, type MoneyKey } from './i18n.js';
+import {
+  bankGroups,
+  bankOf,
+  banksFor,
+  banksOf,
+  openBanks,
+  paysInto,
+  type BankGroup,
+} from './paid-into.js';
 import { methodNamed, type PaymentAccountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyStore } from './runtime.js';
 
@@ -18,6 +27,9 @@ export const KIND_KEY: Readonly<Record<PaymentAccountKind, MoneyKey>> = {
   edc: 'money.kind.edc',
   transfer: 'money.kind.transfer',
 };
+
+/** What a method paid into a bank account can be. */
+export const PAYING_KINDS = ['qris', 'edc'] as const satisfies readonly PaymentAccountKind[];
 
 /** An example of a name, for the kind picked. */
 const EXAMPLE_KEY: Readonly<Record<PaymentAccountKind, MoneyKey>> = {
@@ -42,6 +54,41 @@ export function methodFeeText(
   fees: ReadonlyMap<string, Fee> | null,
 ): string | null {
   return account.bank !== undefined ? bankAccountText(account.bank) : feeSummary(account, fees);
+}
+
+/**
+ * The list, by bank account: first the methods whose account nobody has said yet, or where the
+ * store has no account at all the place to add one; those switched off last.
+ */
+export function groupsOf(
+  rows: readonly PaymentAccountRow[],
+): readonly BankGroup<PaymentAccountRow>[] {
+  const groups = bankGroups(methodsInOrder(rows));
+  return openBanks(rows).length > 0 || groups.some(({ bank }) => bank === null)
+    ? groups
+    : [{ bank: null, methods: [] }, ...groups];
+}
+
+/** What stands over a group: the account, or what is asked of the methods with none. */
+export function bankHeading(
+  bank: PaymentAccountRow | null,
+  stores: readonly MoneyStore[],
+  hasBanks: boolean,
+): { readonly title: string; readonly note: string | null } {
+  if (bank !== null) return { title: bank.name, note: bankSummary(bank, stores) };
+  return hasBanks
+    ? { title: tm('money.methods.unknownTitle'), note: tm('money.methods.unknownHint') }
+    : { title: tm('money.methods.noBankTitle'), note: tm('money.methods.noBankHint') };
+}
+
+/** What stands under a bank account's name: its number, its stores, whether it is in use. */
+function bankSummary(bank: PaymentAccountRow, stores: readonly MoneyStore[]): string | null {
+  const parts = [
+    bank.bank === undefined ? '' : bankAccountText(bank.bank),
+    bank.central ? methodStores(bank, stores) : '',
+    bank.active ? '' : tm('money.methods.inactive'),
+  ].filter((part) => part !== '');
+  return parts.length === 0 ? null : parts.join(' · ');
 }
 
 /** "QRIS · Sorong, Manokwari · Biaya bank 0,7%". */
@@ -83,6 +130,19 @@ export function useMoneyStores(): readonly MoneyStore[] {
   return stores.status === 'ready' ? stores.data : [];
 }
 
+/** "Uang masuk ke rekening": which bank account a QRIS or card machine is paid into. */
+export interface PaidIntoField {
+  /** The accounts it can be paid into, then "Belum tahu". */
+  readonly options: readonly { readonly value: string; readonly label: string }[];
+  /** `UNKNOWN_BANK` while nobody knows; null until the counter says either. */
+  readonly value: string | null;
+  readonly set: (value: string) => void;
+  /** What moves with it, once another account than the one it paid into is picked; else null. */
+  readonly moves: string | null;
+}
+
+export const UNKNOWN_BANK = 'unknown';
+
 export interface PaymentMethodForm {
   readonly runner: ActionRunner;
   /** "Tambah rekening" for a bank account, "Tambah metode" for the rest. */
@@ -113,7 +173,13 @@ export interface PaymentMethodForm {
   /** Why the name cannot be saved, once that shows. */
   readonly nameError: string | undefined;
   readonly noStore: boolean;
-  /** The account a customer transfers to (bank-account.ts). */
+  /** The bank account it is paid into; null for a bank account, and where there is none to name. */
+  readonly paidInto: PaidIntoField | null;
+  /** Whether customers transfer to it themselves; null for a QRIS or card machine. */
+  readonly transfers: { readonly on: boolean; readonly set: (on: boolean) => void } | null;
+  /** Why it cannot be switched off yet: QRIS or card machines still pay into it. */
+  readonly keepsActive: string | null;
+  /** The account a customer transfers to (bank-account.ts); not shown while they do not. */
   readonly bank: BankForm;
   /** What the bank keeps of its payments (fee-form.tsx). */
   readonly fee: FeeForm;
@@ -121,10 +187,14 @@ export interface PaymentMethodForm {
   readonly save: (onDone: (notice: string) => void, onUnchanged: () => void) => void;
 }
 
-/** The add or edit form for one method; `account` absent to add one, starting at `firstKind`. */
+/**
+ * The add or edit form for one method; `account` absent to add one, starting at `firstKind`, and
+ * for a QRIS or card machine paid into `into`.
+ */
 export function usePaymentMethodForm(
   account: PaymentAccountRow | undefined,
   firstKind: PaymentAccountKind = 'qris',
+  into?: string,
 ): PaymentMethodForm {
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
@@ -152,32 +222,88 @@ export function usePaymentMethodForm(
   // Saved already when only its fee failed: a second try sets the fee of that same method.
   const [savedId, setSavedId] = useState<string | undefined>(undefined);
 
+  // Every method that may stand beside it: its own, the head office's, those switched off.
+  const all = useMoneyQuery(
+    (rt) => rt.query('paymentAccounts', { includeInactive: true, everyStore: central }),
+    `methodLinks:${String(central)}`,
+  );
+  const rows = all.status === 'ready' ? all.data.rows : [];
+  const [intoPicked, setInto] = useState<string | null>(into ?? null);
+  const [transfersPicked, setTransfers] = useState<boolean | null>(null);
+  const banks = paysInto({ kind }) ? banksFor(rows, { central, storeIds }) : [];
+  // The one it names, or the only one there is, stands until another is picked.
+  const intoSaved = account === undefined ? null : (bankOf(account, rows)?.id ?? null);
+  const intoStart =
+    intoSaved ?? (account !== undefined ? UNKNOWN_BANK : banks.length === 1 ? banks[0]!.id : null);
+  const intoNow = intoPicked ?? intoStart;
+  const namable = [...banks, ...banksOf(rows).filter(({ id }) => id === intoNow)].filter(
+    (row, index, list) => list.findIndex(({ id }) => id === row.id) === index,
+  );
+  const intoValid =
+    intoNow === UNKNOWN_BANK || banks.some(({ id }) => id === intoNow) || intoNow === intoSaved;
+  const paidInto: PaidIntoField | null =
+    !paysInto({ kind }) || namable.length === 0
+      ? null
+      : {
+          options: [
+            ...namable.map((row) => ({ value: row.id, label: row.name })),
+            { value: UNKNOWN_BANK, label: tm('money.methods.paidIntoUnknown') },
+          ],
+          value: intoValid ? intoNow : null,
+          set: setInto,
+          moves:
+            intoSaved !== null && intoNow !== intoSaved && intoNow !== UNKNOWN_BANK
+              ? tm('money.methods.paidIntoMoves')
+              : null,
+        };
+  const takes = transfersPicked ?? account?.takesTransfers !== false;
+  const paidHere =
+    account === undefined || account.kind !== 'transfer'
+      ? []
+      : rows.filter((row) => row.active && paysInto(row) && row.paidInto === account.id);
+  const keepsActive =
+    !active && paidHere.length > 0
+      ? tm('money.methods.stillPaidInto', { names: paidHere.map((row) => row.name).join(', ') })
+      : null;
+  // Its number stays as saved while customers do not transfer to it.
+  const bankValue = takes && bank.valid ? bank.value : (account?.bank ?? null);
+  const linksDirty =
+    (paidInto !== null && intoPicked !== null && intoPicked !== intoStart) ||
+    (kind === 'transfer' && takes !== (account?.takesTransfers !== false));
+
   const changed =
     account === undefined
-      ? name.trim() !== '' || bank.dirty
+      ? name.trim() !== '' || bank.dirty || linksDirty
       : name.trim() !== account.name ||
         active !== account.active ||
         bank.dirty ||
+        linksDirty ||
         storeIds.join() !== [...account.storeIds].sort().join();
   const dirty = changed || fee.dirty;
   const nameMissing = name.trim() === '';
   const noStore = picksStores && !everyStore && picked.length === 0;
 
-  const others = useMoneyQuery(
-    (rt) => rt.query('paymentAccounts', { everyStore: central }),
-    `methodNames:${String(central)}`,
-  );
   // The counter picks a method by its name alone, so two on offer in one store need two names.
   const nameTaken =
     changed &&
     active &&
-    others.status === 'ready' &&
-    methodNamed(others.data.rows, { id: account?.id ?? savedId, name, central, storeIds }) !==
-      undefined;
+    all.status === 'ready' &&
+    methodNamed(
+      rows.filter((row) => row.active),
+      { id: account?.id ?? savedId, name, central, storeIds },
+    ) !== undefined;
 
   const save = (onDone: (notice: string) => void, onUnchanged: () => void): void => {
     setTried(true);
-    if (nameMissing || nameTaken || noStore || !bank.valid || !fee.valid) return;
+    if (
+      nameMissing ||
+      nameTaken ||
+      noStore ||
+      (takes && !bank.valid) ||
+      !fee.valid ||
+      keepsActive !== null
+    )
+      return;
     if (account !== undefined && !dirty) {
       onUnchanged();
       return;
@@ -188,7 +314,11 @@ export function usePaymentMethodForm(
       kind,
       name: name.trim(),
       active,
-      ...(bank.shown ? { bank: bank.value } : {}),
+      ...(bank.shown ? { bank: bankValue, takesTransfers: takes } : {}),
+      // Said or not: what stays open is kept as not known, which the list then asks about.
+      ...(paidInto === null
+        ? {}
+        : { paidInto: paidInto.value === UNKNOWN_BANK ? null : paidInto.value }),
     };
     void runner
       .run(async () => {
@@ -212,7 +342,9 @@ export function usePaymentMethodForm(
     runner,
     title: tm(
       account !== undefined
-        ? 'money.methods.editTitle'
+        ? kind === 'transfer'
+          ? 'money.methods.editAccountTitle'
+          : 'money.methods.editTitle'
         : kind === 'transfer'
           ? 'money.methods.addAccountTitle'
           : 'money.methods.addTitle',
@@ -245,7 +377,10 @@ export function usePaymentMethodForm(
           ? tm('money.methods.nameTaken')
           : undefined,
     noStore,
-    bank,
+    paidInto,
+    transfers: kind === 'transfer' ? { on: takes, set: setTransfers } : null,
+    keepsActive,
+    bank: { ...bank, shown: bank.shown && takes },
     fee,
     save,
   };

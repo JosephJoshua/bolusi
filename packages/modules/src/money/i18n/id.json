@@ -177,7 +177,8 @@
       "deposit": "Melebihi sisa titipan ({amount}).",
       "pick": "Pilih metode pembayaran dulu.",
       "method": "Metode ini sudah tidak tersedia. Pilih metode lain.",
-      "tendered": "Uang yang diterima kurang dari tagihan."
+      "tendered": "Uang yang diterima kurang dari tagihan.",
+      "which": "Pilih yang digunakan pelanggan dulu."
     },
     "method": "Dibayar dengan",
     "currency": "Rp",
@@ -187,6 +188,16 @@
       "message": "Uang diterima {tendered} untuk pembayaran {amount}.",
       "confirm": "Sudah benar",
       "keep": "Cek lagi"
+    },
+    "kind": {
+      "qris": "QRIS",
+      "edc": "Kartu",
+      "transfer": "Transfer"
+    },
+    "which": {
+      "qris": "QRIS yang mana?",
+      "edc": "Mesin kartu yang mana?",
+      "transfer": "Ke rekening mana?"
     }
   },
   "kas": {
@@ -472,21 +483,21 @@
   },
   "methods": {
     "title": "Metode pembayaran",
-    "listTitle": "Nontunai",
-    "summary": "QRIS, EDC, dan rekening transfer",
-    "add": "Tambah metode",
-    "addTitle": "Tambah metode",
+    "listTitle": "Rekening bank",
+    "summary": "Rekening bank, QRIS, dan EDC",
+    "add": "Tambah QRIS atau EDC",
+    "addTitle": "Tambah QRIS atau EDC",
     "editTitle": "Ubah metode",
     "central": "Semua toko",
     "inactive": "Nonaktif",
-    "none": "Belum ada QRIS, EDC, atau rekening.",
-    "noneHint": "Tambahkan agar kasir bisa memilihnya saat menerima pembayaran.",
     "kind": "Jenis",
     "name": "Nama",
     "namePlaceholder": "Contoh: QRIS BCA",
     "nameRequired": "Isi nama.",
     "nameTaken": "Nama ini sudah digunakan metode lain.",
     "allStores": "Milik pusat",
+    "allStoresCaption": "Bisa digunakan toko lain.",
+    "paidIntoMoves": "Catatan lama ikut pindah ke rekening ini. Jika banknya mengganti QRIS atau EDC, tambahkan yang baru.",
     "active": "Aktif",
     "activeCaption": "Jika dinonaktifkan, kasir tidak bisa memilihnya. Catatan lama tetap ada.",
     "save": "Simpan",
@@ -496,12 +507,25 @@
     "storeCount": "{count} toko",
     "storeRequired": "Pilih minimal satu toko.",
     "thisStore": "Toko ini",
-    "addAccountTitle": "Tambah rekening",
+    "addAccountTitle": "Tambah rekening bank",
     "exampleEdc": "Contoh: EDC Mandiri",
-    "exampleTransfer": "Contoh: Transfer BCA"
+    "exampleTransfer": "Contoh: BCA toko",
+    "addAccount": "Tambah rekening bank",
+    "editAccountTitle": "Ubah rekening bank",
+    "edit": "Ubah",
+    "editLabel": "Ubah {name}",
+    "unknownTitle": "Rekening belum dipilih",
+    "unknownHint": "Buka satu per satu, lalu pilih uangnya masuk ke rekening mana.",
+    "noBankTitle": "QRIS dan EDC",
+    "noBankHint": "Tambah rekening bank tempat uangnya masuk.",
+    "paidInto": "Uangnya masuk ke rekening",
+    "paidIntoUnknown": "Belum tahu",
+    "stillPaidInto": "Rekening ini masih digunakan {names}. Pindahkan dulu ke rekening lain.",
+    "transfers": "Pelanggan bisa transfer ke rekening ini",
+    "transfersCaption": "Jika dimatikan, rekening ini tidak muncul di pilihan transfer dan di tagihan."
   },
   "bank": {
-    "title": "Rekening bank",
+    "title": "Untuk transfer pelanggan",
     "hint": "Ditulis di tagihan, faktur, dan penawaran agar pelanggan tahu harus transfer ke mana.",
     "bank": "Bank",
     "bankPlaceholder": "Contoh: BCA",
@@ -673,7 +697,10 @@
     "depositUses": "Titipan yang digunakan",
     "openHintBlind": "QRIS, EDC, dan transfer",
     "banks": "Saldo rekening menurut Bolusi",
-    "banksHint": "Termasuk QRIS yang belum masuk rekening. Cocokkan dengan file catatan bank."
+    "banksHint": "Termasuk QRIS dan kartu yang belum masuk rekening. Cocokkan dengan file catatan bank.",
+    "unknown": "Belum diketahui",
+    "noStart": "Catat saldo awalnya di Peralatan dan pinjaman.",
+    "noAccount": "Rekening belum dipilih."
   },
   "handover": {
     "received": "Sudah terima",
@@ -758,19 +785,20 @@
     },
     "voidLabel": "Batalkan pembayaran {title} {amount}",
     "open": "Buka",
-    "voided": "Pembayaran dibatalkan."
+    "voided": "Pembayaran dibatalkan.",
+    "everyBank": "Semua",
+    "noBank": "Rekening belum dipilih"
   },
   "statement": {
     "action": "Cocokkan dengan file",
     "title": "File catatan bank",
     "private": "File tidak dikirim ke mana pun.",
     "account": "Rekening di file ini",
-    "qris": "QRIS yang masuk ke rekening ini",
     "pick": "Pilih file",
     "pickOther": "Pilih file lain",
     "close": "Tutup",
     "accountFirst": "Pilih rekening dulu.",
-    "noAccount": "Tambahkan rekening bank tempat uang transfer dan QRIS masuk.",
+    "noAccount": "Tambahkan rekening bank tempat uang transfer, QRIS, dan kartu masuk.",
     "found": "{found} dari {total} transaksi cocok",
     "noneFound": "Belum ada yang cocok",
     "allFound": "Semua {total} transaksi cocok",
@@ -817,7 +845,6 @@
     "behindHere": "Dicocokkan sampai {to} karena {device} terakhir tersambung {day}. Sambungkan lalu pilih file lagi, atau blokir di Perangkat jika tidak digunakan lagi.",
     "unnamedDevice": "perangkat tanpa nama",
     "leftOut": "{count} pembayaran QRIS belum dicocokkan.",
-    "pickQris": "Pilih QRIS",
     "noAccountAsk": "Belum ada rekening bank di toko ini. Minta pemilik menambahkannya di Metode pembayaran.",
     "addAccount": "Tambah rekening",
     "balance": {
@@ -825,7 +852,7 @@
       "asOf": "Per {date}",
       "bank": "Saldo di bank",
       "bolusi": "Saldo di Bolusi",
-      "waiting": "QRIS belum masuk rekening",
+      "waiting": "Belum masuk rekening",
       "agrees": "Saldo sama dengan bank.",
       "more": "Uang di bank lebih {amount}.",
       "less": "Uang di bank kurang {amount}.",
@@ -842,7 +869,7 @@
       "hint": "Catat agar saldo dan laporan benar.",
       "note": "Catat",
       "noteLabel": "Catat {text}, {amount}",
-      "payout": "Uang dari mesin EDC atau QRIS. Catat di Kas, Pindah dari rekening.",
+      "payout": "Uang dari EDC atau QRIS. Pilih rekeningnya di Metode pembayaran.",
       "counted": "Biaya bank ini sudah dihitung otomatis.",
       "maybe": "Mungkin sudah dicatat {day}. Cek di Kas dulu.",
       "closed": "Bulan ini sudah ditutup. Buka lagi di Laporan untuk mencatatnya."
@@ -862,7 +889,10 @@
       "drawer": "Tarik tunai untuk laci: Kas, Pindah dari rekening",
       "customer": "Pembayaran pelanggan: servisan atau penjualannya",
       "deposit": "Setoran dari laci: Kas, Setor ke bank"
-    }
+    },
+    "unsaid": "Rekening untuk {names} belum dipilih.",
+    "pickAccount": "Atur {name}",
+    "includes": "Termasuk {names}"
   },
   "receiptScan": {
     "reading": "Membaca nota…",

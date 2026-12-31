@@ -21,6 +21,7 @@ import {
   lastLineNumber,
   LARGEST_NOTE,
   lineKind,
+  methodChoices,
   methodMissing,
   newPaymentLine,
   NO_METHOD,
@@ -125,6 +126,65 @@ describe('paymentEntry', () => {
     expect(entry.complete).toBe(false);
     expect(entry.payments).toEqual([]);
     expect(entry.problems).toEqual({ a: 'method' });
+  });
+});
+
+describe('the counter picks a way to pay, then which one only where there are several', () => {
+  const row = (id: string, kind: PaymentAccountRow['kind'], name: string): PaymentAccountRow => ({
+    ...QRIS,
+    id,
+    kind,
+    name,
+  });
+  const BNI = row(OTHER, 'qris', 'QRIS BNI');
+  const EDC = row('01920000-0000-7000-8000-0000000000a3', 'edc', 'EDC BNI');
+  const labels = (account: string, accounts: readonly PaymentAccountRow[]) =>
+    methodChoices(account, accounts).methods.map(({ label }) => label);
+
+  test('however many codes a store has, it is asked for one of four', () => {
+    expect(labels(NO_METHOD, [QRIS, BNI, EDC])).toEqual(['Tunai', 'QRIS', 'Kartu']);
+    expect(labels(NO_METHOD, [])).toEqual(['Tunai']);
+  });
+
+  test('a store with one code is never asked which: QRIS is that code', () => {
+    const [, qris] = methodChoices(NO_METHOD, [QRIS, EDC]).methods;
+    expect(qris?.account).toBe(`account:${QRIS.id}`);
+    const { chosen, which } = methodChoices(qris!.account, [QRIS, EDC]);
+    expect([chosen, which]).toEqual([qris!.account, null]);
+  });
+
+  test('several codes: the payment waits for which, then goes through that one', () => {
+    const accounts = [QRIS, BNI, EDC];
+    const picked = methodChoices(NO_METHOD, accounts).methods[1]!.account;
+    const asked = methodChoices(picked, accounts);
+    expect(asked.chosen).toBe(picked);
+    expect(asked.which?.options.map(({ label }) => label)).toEqual(['QRIS toko', 'QRIS BNI']);
+    const waiting = paymentEntry(50_000, [newPaymentLine('a', 50_000, picked)], accounts, 'cash');
+    expect([waiting.complete, waiting.payments, waiting.problems]).toEqual([
+      false,
+      [],
+      { a: 'which' },
+    ]);
+    const line = newPaymentLine('a', 50_000, `account:${BNI.id}`);
+    expect(methodChoices(line.account, accounts)).toMatchObject({
+      chosen: picked,
+      which: { chosen: `account:${BNI.id}` },
+    });
+    expect(paymentEntry(50_000, [line], accounts, 'cash').payments).toMatchObject([
+      { account: `account:${BNI.id}`, amount: 50_000 },
+    ]);
+  });
+
+  test('one of two codes switched off while it asks: the one left is still asked for, never assumed', () => {
+    const waiting = methodChoices(NO_METHOD, [QRIS, BNI]).methods[1]!.account;
+    const asked = methodChoices(waiting, [QRIS]);
+    expect(asked.which).toMatchObject({
+      options: [{ account: `account:${QRIS.id}` }],
+      chosen: waiting,
+    });
+    const line = newPaymentLine('a', 50_000, waiting);
+    expect(paymentEntry(50_000, [line], [QRIS], 'cash').problems).toEqual({ a: 'which' });
+    expect(paymentEntry(50_000, [line], [EDC], 'cash').problems).toEqual({ a: 'pick' });
   });
 });
 

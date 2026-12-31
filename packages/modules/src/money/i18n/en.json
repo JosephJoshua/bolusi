@@ -177,7 +177,8 @@
       "deposit": "More than the deposit left ({amount}).",
       "pick": "Pick how they paid first.",
       "method": "This method is no longer available. Pick another.",
-      "tendered": "Cash received is less than the amount."
+      "tendered": "Cash received is less than the amount.",
+      "which": "Pick the one they used first."
     },
     "method": "Paid with",
     "currency": "Rp",
@@ -187,6 +188,16 @@
       "message": "Cash received {tendered} to pay {amount}.",
       "confirm": "That’s right",
       "keep": "Check again"
+    },
+    "kind": {
+      "qris": "QRIS",
+      "edc": "Card",
+      "transfer": "Transfer"
+    },
+    "which": {
+      "qris": "Which QRIS?",
+      "edc": "Which card machine?",
+      "transfer": "To which account?"
     }
   },
   "kas": {
@@ -472,21 +483,21 @@
   },
   "methods": {
     "title": "Payment methods",
-    "listTitle": "Non-cash",
-    "summary": "QRIS, EDC and transfer accounts",
-    "add": "Add method",
-    "addTitle": "Add method",
+    "listTitle": "Bank accounts",
+    "summary": "Bank accounts, QRIS and EDC",
+    "add": "Add QRIS or EDC",
+    "addTitle": "Add QRIS or EDC",
     "editTitle": "Edit method",
     "central": "All stores",
     "inactive": "Not in use",
-    "none": "No QRIS, EDC or bank accounts yet.",
-    "noneHint": "Add them so the counter can pick them when taking a payment.",
     "kind": "Type",
     "name": "Name",
     "namePlaceholder": "E.g. QRIS BCA",
     "nameRequired": "Enter a name.",
     "nameTaken": "Another method already has this name.",
     "allStores": "Head office method",
+    "allStoresCaption": "Other stores can use it.",
+    "paidIntoMoves": "Its earlier records move to this account too. If the bank gave you a new QRIS or machine, add that one instead.",
     "active": "In use",
     "activeCaption": "When off, the counter can no longer pick it. Past records stay.",
     "save": "Save",
@@ -496,12 +507,25 @@
     "storeCount": "{count} stores",
     "storeRequired": "Pick at least one store.",
     "thisStore": "This store",
-    "addAccountTitle": "Add account",
+    "addAccountTitle": "Add bank account",
     "exampleEdc": "E.g. EDC Mandiri",
-    "exampleTransfer": "E.g. Transfer BCA"
+    "exampleTransfer": "E.g. Store BCA",
+    "addAccount": "Add bank account",
+    "editAccountTitle": "Edit bank account",
+    "edit": "Edit",
+    "editLabel": "Edit {name}",
+    "unknownTitle": "Account not chosen yet",
+    "unknownHint": "Open each one and choose the account its money goes to.",
+    "noBankTitle": "QRIS and EDC",
+    "noBankHint": "Add the bank account their money goes to.",
+    "paidInto": "Its money goes to",
+    "paidIntoUnknown": "Not sure yet",
+    "stillPaidInto": "{names} still pay into this account. Move them to another account first.",
+    "transfers": "Customers can transfer to this account",
+    "transfersCaption": "When off, it is not offered for transfers or written on bills."
   },
   "bank": {
-    "title": "Bank account",
+    "title": "For customer transfers",
     "hint": "Written on bills, invoices and quotes, so customers know where to transfer.",
     "bank": "Bank",
     "bankPlaceholder": "Example: BCA",
@@ -673,7 +697,10 @@
     "depositUses": "Deposits used",
     "openHintBlind": "QRIS, EDC and transfer",
     "banks": "Account balances by Bolusi",
-    "banksHint": "Includes QRIS not paid out yet. Check it with the bank file."
+    "banksHint": "Includes QRIS and card money not paid out yet. Check it with the bank file.",
+    "unknown": "Not known yet",
+    "noStart": "Record its starting balance in Equipment and loans.",
+    "noAccount": "No account chosen yet."
   },
   "handover": {
     "received": "I got it",
@@ -758,19 +785,20 @@
     },
     "voidLabel": "Cancel payment {title} {amount}",
     "open": "Open",
-    "voided": "Payment cancelled."
+    "voided": "Payment cancelled.",
+    "everyBank": "All",
+    "noBank": "No account chosen"
   },
   "statement": {
     "action": "Match with a file",
     "title": "Statement file",
     "private": "The file is not sent anywhere.",
     "account": "Account in this file",
-    "qris": "QRIS paid into this account",
     "pick": "Choose file",
     "pickOther": "Choose another file",
     "close": "Close",
     "accountFirst": "Choose the account first.",
-    "noAccount": "Add the bank account that transfers and QRIS are paid into.",
+    "noAccount": "Add the bank account that transfers, QRIS and card money go to.",
     "found": "{found} of {total} transactions match",
     "noneFound": "Nothing else matches",
     "allFound": "All {total} transactions match",
@@ -817,7 +845,6 @@
     "behindHere": "Matched up to {to} because {device} was last connected {day}. Connect it and pick the file again, or block it in Devices if it is no longer used.",
     "unnamedDevice": "an unnamed device",
     "leftOut": "{count} QRIS payments are not matched yet.",
-    "pickQris": "Choose QRIS",
     "noAccountAsk": "This store has no bank account yet. Ask the owner to add it in Payment methods.",
     "addAccount": "Add account",
     "balance": {
@@ -825,7 +852,7 @@
       "asOf": "As of {date}",
       "bank": "Balance at the bank",
       "bolusi": "Balance in Bolusi",
-      "waiting": "QRIS not paid out yet",
+      "waiting": "Not paid out yet",
       "agrees": "The balance matches the bank.",
       "more": "The bank has {amount} more.",
       "less": "The bank has {amount} less.",
@@ -842,7 +869,7 @@
       "hint": "Record these so the balance and reports are right.",
       "note": "Record",
       "noteLabel": "Record {text}, {amount}",
-      "payout": "Money from the card machine or QRIS. Record it in Kas, Move from an account.",
+      "payout": "Card or QRIS money. Choose its account in Payment methods.",
       "counted": "This bank fee is already counted automatically.",
       "maybe": "May already be recorded on {day}. Check in Kas first.",
       "closed": "This month is closed. Reopen it in Reports to record this."
@@ -862,7 +889,10 @@
       "drawer": "Cash taken out for a drawer: Cash, Move from account",
       "customer": "Customer payments: their repair or sale",
       "deposit": "Cash paid in from a drawer: Cash, Bank deposit"
-    }
+    },
+    "unsaid": "No account chosen yet for {names}.",
+    "pickAccount": "Set up {name}",
+    "includes": "Includes {names}"
   },
   "receiptScan": {
     "reading": "Reading the receipt…",

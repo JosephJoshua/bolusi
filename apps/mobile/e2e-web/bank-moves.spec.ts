@@ -39,7 +39,9 @@ test('an owner moves money out of a bank account', async ({ page }) => {
   await tap(page, 'money.kas.move');
   await tap(page, 'money.move.kind.from_bank');
   await fill(page, 'money.move.amount', '1000000');
-  await page.getByTestId('money.move.bankFrom').getByText('QRIS BCA').click();
+  // QRIS and card money is in the bank account already: neither is a place to move it from.
+  await expect(page.getByTestId('money.move.bankFrom')).not.toContainText('QRIS BCA');
+  await page.getByTestId('money.move.bankFrom').getByText('Transfer BNI').click();
   await shoot(page, 'form-to-pick');
   await page.getByTestId('money.move.bankTo').getByText('Transfer BRI').click();
   await tap(page, 'money.move.primary');

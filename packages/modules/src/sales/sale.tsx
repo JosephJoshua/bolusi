@@ -15,14 +15,15 @@ import {
   startingLines,
   holdsTyped,
   moneyInHand,
-  NO_METHOD,
   paymentEntry,
   pickedAccount,
+  stillToPick,
   rupiah,
   type PaymentDeposit,
   type PaymentEntry,
   type PaymentLine,
 } from '../money/payment-entry.js';
+import { takenAtCounter } from '../money/paid-into.js';
 import type { PaymentAccountRow } from '../money/queries.js';
 import type { ItemPack } from '../inventory/item-pack.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
@@ -322,7 +323,7 @@ const NO_SALE_PAKETS: readonly SalePaket[] = [];
 
 function usePaymentAccounts(): readonly PaymentAccountRow[] | null {
   const accounts = useMoneyQuery(
-    async (rt) => (await rt.query('paymentAccounts', {})).rows,
+    async (rt) => takenAtCounter((await rt.query('paymentAccounts', {})).rows),
     'paymentAccounts',
   );
   if (accounts.status === 'ready') return accounts.data;
@@ -588,7 +589,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const beforeBon = Math.max(0, (total ?? 0) - swapped);
   const typedPaid = (typedLines ?? []).reduce((sum, line) => {
     const amount = rupiah(line.amount) ?? 0;
-    const set = typedLines !== null && typedLines.length > 1 && line.account !== NO_METHOD;
+    const set =
+      typedLines !== null && typedLines.length > 1 && !stillToPick(line.account, accounts);
     return sum + (set ? amount : moneyInHand(line, deposit, beforeBon));
   }, 0);
   // The DP on the penawaran it is made from pays first, until the counter types the payment itself.
@@ -1390,6 +1392,7 @@ export function saleHintKey(
   if (sale.ready) return readyHintKey(sale);
   const problems = Object.values(sale.payment.entry.problems);
   if (problems.includes('pick')) return 'sales.hint.pick';
+  if (problems.includes('which')) return 'sales.hint.which';
   if (problems.includes('deposit')) return 'sales.hint.depositOver';
   if (cashBesideBon(sale)) return 'sales.hint.cashBesideBon';
   // Too much in: taking some off, not filling more in, is what is left to do.
@@ -1411,6 +1414,7 @@ const HINT_PART: Partial<Record<SalesKey, SalePart>> = {
   'sales.hint.bonTooLarge': 'bon',
   'sales.hint.bonOverRoom': 'bon',
   'sales.hint.pick': 'payment',
+  'sales.hint.which': 'payment',
   'sales.hint.depositOver': 'payment',
   'sales.hint.cashBesideBon': 'payment',
   'sales.hint.overpaid': 'payment',

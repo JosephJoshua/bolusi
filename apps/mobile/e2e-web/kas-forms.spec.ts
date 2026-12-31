@@ -113,12 +113,7 @@ test('an amount is read as it is written, and one that reads two ways is refused
 
 test('Setor ke bank asks which bank where there are several', async ({ page }) => {
   await methods(page);
-  await tap(page, 'money.methods.add');
-  await page
-    .getByTestId('money.methodForm')
-    .getByText('Transfer', { exact: false })
-    .first()
-    .click();
+  await tap(page, 'money.methods.addBank');
   await fill(page, 'money.methodForm.name', 'transfer bri');
   await tap(page, 'money.methodForm.primary');
   await expect(page.getByText('Nama ini sudah digunakan metode lain.')).toBeVisible();

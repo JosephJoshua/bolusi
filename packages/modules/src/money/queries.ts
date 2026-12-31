@@ -99,6 +99,10 @@ export interface PaymentAccountRow {
   readonly storeIds: readonly string[];
   /** Transfer methods: the bank account a customer pays into; absent while not filled in. */
   readonly bank?: BankAccount | undefined;
+  /** QRIS and card machines: the bank account (a transfer method) it pays into; absent while unknown. */
+  readonly paidInto?: string | undefined;
+  /** False for a bank account customers do not transfer to themselves; absent for every other. */
+  readonly takesTransfers?: false | undefined;
 }
 
 export const paymentAccountsInput = z
@@ -137,6 +141,8 @@ export async function paymentAccountsHandler(
       central: row.storeId === null,
       storeIds: row.storeId === null ? centralStoreIds(row.storeIdsJson) : [],
       ...(row.bankJson === null ? {} : { bank: JSON.parse(row.bankJson) as BankAccount }),
+      ...(row.paidInto === null ? {} : { paidInto: row.paidInto }),
+      ...(Number(row.takesTransfers) === 0 ? { takesTransfers: false as const } : {}),
     }))
     // Own accounts are this store's by the query; central ones only where they are shared.
     .filter(
@@ -1129,6 +1135,8 @@ export interface MoneyPositionRow {
    * reads the owners'. Null for everyone else, whose books lack what the owners moved.
    */
   readonly balance: number | null;
+  /** False for an account switched off, listed for those who read what it still holds. */
+  readonly active: boolean;
   /** Whether a bank account's balance at the start is recorded: without it `balance` is short. */
   readonly started: boolean;
   /** Money in and out over the period, leaving out records later cancelled. */
@@ -1163,7 +1171,7 @@ async function moneyPositionsHandler(
   // not told here what the machine took.
   const seesCards = CARD_TOTAL_READERS.some((permission) => qctx.hasPermission(permission));
   const accounts = (
-    await paymentAccountsHandler({ includeInactive: false, everyStore: false }, qctx)
+    await paymentAccountsHandler({ includeInactive: keepsAccounts, everyStore: false }, qctx)
   ).rows.filter((row) => row.kind !== 'edc' || seesCards);
   const refs = [...drawers.map((row) => row.ref), ...accounts.map((row) => `account:${row.id}`)];
   if (refs.length === 0) return { rows: [], nextCursor: null };
@@ -1234,13 +1242,12 @@ async function moneyPositionsHandler(
       name: drawer.name,
       main: drawer.main,
       balance,
+      active: drawer.active,
       started: true,
       ...flow(drawer.ref),
     });
   }
-  const kept = keepsAccounts
-    ? accounts.filter(({ kind }) => kind !== 'edc').map(({ id }) => paymentAccountRef(id))
-    : [];
+  const kept = keepsAccounts ? accounts.map(({ id }) => paymentAccountRef(id)) : [];
   const held = await heldIn(qctx.db, [store], kept, input.to);
   const started = kept.length === 0 ? new Set() : await startedAccounts(qctx.db, [store]);
   for (const account of accounts) {
@@ -1251,6 +1258,7 @@ async function moneyPositionsHandler(
       name: account.name,
       main: false,
       balance: kept.includes(ref) ? (held.get(ref) ?? 0) : null,
+      active: account.active,
       started: started.has(ref),
       ...flow(ref),
     });

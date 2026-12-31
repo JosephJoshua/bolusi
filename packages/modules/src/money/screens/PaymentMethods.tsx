@@ -7,7 +7,7 @@
  */
 import { useDoneNote } from '../../screen-kit/index.js';
 import {
-  EmptyState,
+  Button,
   Icon,
   ListRow,
   SegmentedControl,
@@ -33,12 +33,7 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 
-import {
-  MAX_ACCOUNT_NAME,
-  MAX_AMOUNT,
-  PAYMENT_ACCOUNT_KINDS,
-  type PaymentAccountKind,
-} from '../constants.js';
+import { MAX_ACCOUNT_NAME, MAX_AMOUNT, type PaymentAccountKind } from '../constants.js';
 import { AmountField } from './KasSteps.js';
 import {
   drawerSummary,
@@ -51,13 +46,17 @@ import { drawerLabel } from '../drawers.js';
 import { useMethodFees } from '../fee-form.js';
 import { tm } from '../i18n.js';
 import {
+  bankHeading,
+  groupsOf,
   KIND_KEY,
   methodSummary,
   methodsInOrder,
+  PAYING_KINDS,
   useMethodAccess,
   useMoneyStores,
   usePaymentMethodForm,
 } from '../methods.js';
+import { openBanks } from '../paid-into.js';
 import type { DrawerRow, PaymentAccountRow } from '../queries.js';
 import { useMoneyQuery } from '../runtime.js';
 
@@ -66,8 +65,16 @@ import { FeeSection } from './FeeSection.js';
 
 type MethodsView =
   | { readonly kind: 'list' }
-  | { readonly kind: 'form'; readonly account?: PaymentAccountRow }
+  | ({ readonly kind: 'form' } & MethodOpened)
   | { readonly kind: 'drawer'; readonly drawer?: DrawerRow | undefined };
+
+/** What the form opens on: a method to edit, or what to add. */
+interface MethodOpened {
+  readonly account?: PaymentAccountRow | undefined;
+  readonly firstKind?: PaymentAccountKind | undefined;
+  /** The bank account a new QRIS or card machine is added under. */
+  readonly into?: string | undefined;
+}
 
 export interface PaymentMethodsSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -127,6 +134,8 @@ export function PaymentMethodsSurface({
       <PaymentMethodForm
         chrome={chrome}
         account={view.account}
+        firstKind={view.firstKind}
+        into={view.into}
         onDone={done}
         onCancel={() => setView({ kind: 'list' })}
         onRegisterDiscardGuard={registerGuard}
@@ -137,13 +146,9 @@ export function PaymentMethodsSurface({
     <PaymentMethodList
       chrome={chrome}
       onBack={onClose}
-      onOpen={(account) => {
+      onOpen={(opened) => {
         setNotice(null);
-        setView({ kind: 'form', account });
-      }}
-      onAdd={() => {
-        setNotice(null);
-        setView({ kind: 'form' });
+        setView({ kind: 'form', ...opened });
       }}
       onDrawer={(drawer) => {
         setNotice(null);
@@ -160,8 +165,7 @@ export function PaymentMethodsSurface({
 export interface PaymentMethodListProps {
   readonly chrome: ScreenChrome;
   readonly onBack: () => void;
-  readonly onOpen: (account: PaymentAccountRow) => void;
-  readonly onAdd: () => void;
+  readonly onOpen: (opened: MethodOpened) => void;
   /** Open a drawer's settings, or with none add one. */
   readonly onDrawer: (drawer?: DrawerRow) => void;
   readonly notice?: string | null | undefined;
@@ -173,7 +177,6 @@ export function PaymentMethodList({
   chrome,
   onBack,
   onOpen,
-  onAdd,
   onDrawer,
   notice,
   onClearNotice,
@@ -225,6 +228,7 @@ export function PaymentMethodList({
                 managesDrawers ? (
                   <TextButton
                     label={tm('money.drawers.add')}
+                    icon="add"
                     onPress={() => onDrawer()}
                     testID={`${testID}.addDrawer`}
                   />
@@ -246,41 +250,58 @@ export function PaymentMethodList({
                 </Rows>
               </View>
             </Section>
-            <Section
-              title={tm('money.methods.listTitle')}
-              action={
-                <TextButton
-                  label={tm('money.methods.add')}
-                  onPress={onAdd}
-                  testID={`${testID}.add`}
-                />
-              }
-              testID={`${testID}.methods`}
-            >
-              <View style={styles.list}>
-                <Rows>
-                  {methodsInOrder(rows).map((account) => {
-                    const editable = access.mayEdit(account);
-                    return (
-                      <ListRow
-                        key={account.id}
-                        primaryText={account.name}
-                        secondaryText={methodSummary(account, stores, fees)}
-                        onPress={editable ? () => onOpen(account) : undefined}
-                        testID={`${testID}.row.${account.id}`}
+            {groupsOf(rows).map(({ bank, methods }) => {
+              const into = bank?.id ?? 'none';
+              return (
+                <Section
+                  key={into}
+                  {...bankHeading(bank, stores, openBanks(rows).length > 0)}
+                  action={
+                    bank !== null && access.mayEdit(bank) ? (
+                      <TextButton
+                        label={tm('money.methods.edit')}
+                        accessibilityLabel={tm('money.methods.editLabel', { name: bank.name })}
+                        onPress={() => onOpen({ account: bank })}
+                        testID={`${testID}.row.${bank.id}`}
                       />
-                    );
-                  })}
-                </Rows>
-                {rows.length === 0 ? (
-                  <EmptyState
-                    title={tm('money.methods.none')}
-                    hint={tm('money.methods.noneHint')}
-                    testID={`${testID}.empty`}
-                  />
-                ) : null}
-              </View>
-            </Section>
+                    ) : undefined
+                  }
+                  testID={`${testID}.bank.${into}`}
+                >
+                  <View style={styles.list}>
+                    <Rows>
+                      {methodsInOrder(methods).map((account) => (
+                        <ListRow
+                          key={account.id}
+                          primaryText={account.name}
+                          secondaryText={methodSummary(account, stores, fees)}
+                          onPress={access.mayEdit(account) ? () => onOpen({ account }) : undefined}
+                          testID={`${testID}.row.${account.id}`}
+                        />
+                      ))}
+                    </Rows>
+                  </View>
+                  {bank?.active === false ? null : (
+                    <View style={styles.add}>
+                      <TextButton
+                        label={tm('money.methods.add')}
+                        icon="add"
+                        onPress={() => onOpen({ into: bank?.id })}
+                        testID={`${testID}.add.${into}`}
+                      />
+                    </View>
+                  )}
+                </Section>
+              );
+            })}
+            <View style={styles.addBank}>
+              <Button
+                label={tm('money.methods.addAccount')}
+                variant="secondary"
+                onPress={() => onOpen({ firstKind: 'transfer' })}
+                testID={`${testID}.addBank`}
+              />
+            </View>
           </View>
         )}
       </QueryView>
@@ -296,6 +317,8 @@ export interface PaymentMethodFormProps {
   readonly account?: PaymentAccountRow | undefined;
   /** The kind a new one starts as. */
   readonly firstKind?: PaymentAccountKind | undefined;
+  /** The bank account a new QRIS or card machine is added under. */
+  readonly into?: string | undefined;
   /** Saved, with the notice the list shows. */
   readonly onDone: (notice: string) => void;
   readonly onCancel: () => void;
@@ -307,12 +330,13 @@ export function PaymentMethodForm({
   chrome,
   account,
   firstKind,
+  into,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'money.methodForm',
 }: PaymentMethodFormProps): React.JSX.Element {
-  const form = usePaymentMethodForm(account, firstKind);
+  const form = usePaymentMethodForm(account, firstKind, into);
   const { runner, kind, name, active, central, everyStore, picked, stores: storeList } = form;
   const discard = useDiscardConfirm({
     dirty: form.dirty,
@@ -334,17 +358,19 @@ export function PaymentMethodForm({
       overlay={discard.overlay}
       primaryLabel={tm('money.methods.save')}
       onPrimary={() => form.save(onDone, onCancel)}
+      primaryDisabled={form.keepsActive !== null}
+      primaryHint={form.keepsActive ?? undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
       testID={testID}
     >
       <View style={styles.groups}>
-        {account === undefined ? (
+        {account !== undefined || kind === 'transfer' ? null : (
           <View>
             <Text style={styles.label}>{tm('money.methods.kind')}</Text>
             <SegmentedControl
-              options={PAYMENT_ACCOUNT_KINDS.map((value) => ({
+              options={PAYING_KINDS.map((value) => ({
                 value,
                 label: tm(KIND_KEY[value]),
               }))}
@@ -352,13 +378,6 @@ export function PaymentMethodForm({
               onChange={form.setKind}
               testID={`${testID}.kind`}
             />
-          </View>
-        ) : (
-          <View>
-            <Text style={styles.label}>{tm('money.methods.kind')}</Text>
-            <Text style={styles.value} testID={`${testID}.kind`}>
-              {tm(KIND_KEY[kind])}
-            </Text>
           </View>
         )}
         <TextInput
@@ -373,6 +392,7 @@ export function PaymentMethodForm({
         {form.choosesCentral ? (
           <SwitchRow
             label={tm('money.methods.allStores')}
+            caption={tm('money.methods.allStoresCaption')}
             value={central}
             onValueChange={form.setCentral}
             testID={`${testID}.central`}
@@ -413,6 +433,31 @@ export function PaymentMethodForm({
             )}
           </View>
         ) : null}
+        {form.paidInto === null ? null : (
+          <View>
+            <Text style={styles.label}>{tm('money.methods.paidInto')}</Text>
+            <SegmentedControl
+              options={form.paidInto.options}
+              value={form.paidInto.value}
+              onChange={form.paidInto.set}
+              testID={`${testID}.paidInto`}
+            />
+            {form.paidInto.moves === null ? null : (
+              <Text style={styles.hint} testID={`${testID}.paidIntoMoves`}>
+                {form.paidInto.moves}
+              </Text>
+            )}
+          </View>
+        )}
+        {form.transfers === null ? null : (
+          <SwitchRow
+            label={tm('money.methods.transfers')}
+            caption={tm('money.methods.transfersCaption')}
+            value={form.transfers.on}
+            onValueChange={form.transfers.set}
+            testID={`${testID}.transfers`}
+          />
+        )}
         <BankSection form={form.bank} testID={`${testID}.bank`} />
         <FeeSection form={form.fee} testID={`${testID}.fee`} />
         {account === undefined ? null : (
@@ -552,10 +597,12 @@ export function DrawerForm({
 
 const styles = StyleSheet.create({
   list: { marginHorizontal: -space.lg },
+  // The text, not the hit box, lines up with the rows above.
+  add: { alignItems: 'flex-start', marginLeft: -space.sm },
+  addBank: { marginTop: space['2xl'] },
   groups: { gap: space.lg },
   hint: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
-  value: { ...type.body, color: color.text },
   storeRows: { marginTop: space.sm, marginHorizontal: -space.lg },
   // As a field's own error reads (TextInput).
   errorRow: {

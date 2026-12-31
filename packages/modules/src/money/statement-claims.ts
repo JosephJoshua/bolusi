@@ -19,6 +19,7 @@ export type StatementReads = Pick<ModulePort<MoneyModule>, 'query' | 'hasPermiss
 export interface StatementAsk {
   readonly bankId: string;
   readonly qrisIds: readonly string[];
+  readonly cardIds: readonly string[];
   readonly from: number;
   readonly before: number;
 }
@@ -28,6 +29,8 @@ export interface StoreMoneyIn {
   readonly checks: ReadonlyMap<string, readonly MoneyEntryRow[]>;
   /** Money into the bank account nobody ticks off: its line is no customer's. */
   readonly others: readonly Claim[];
+  /** Payments through its card machines, for whoever may read Kas. */
+  readonly cards: readonly Claim[];
 }
 
 /** Every row of a paged read. */
@@ -62,12 +65,13 @@ export const claimOf = ({
 
 export async function storeMoneyIn(
   money: StatementReads,
-  { bankId, qrisIds, from, before }: StatementAsk,
+  { bankId, qrisIds, cardIds, from, before }: StatementAsk,
 ): Promise<StoreMoneyIn> {
   const rows = await allRows((page) =>
     money.query('paymentChecks', { between: { from, before }, ...page }),
   );
   const ref = paymentAccountRef(bankId);
+  const machines = new Set(cardIds.map(paymentAccountRef));
   const entries = money.hasPermission(MONEY_PERMISSION.read)
     ? await allRows((page) => money.query('moneyEntries', { from, to: before, ...page }))
     : [];
@@ -89,5 +93,15 @@ export async function storeMoneyIn(
       ]),
     ),
     others: [...entries.filter((row) => otherMoneyIn(row, ref)), ...loans].map(claimOf),
+    cards: entries
+      .filter(
+        (row) =>
+          row.kind === 'payment_received' &&
+          row.voidedAt === null &&
+          !row.amountHidden &&
+          row.account !== null &&
+          machines.has(row.account),
+      )
+      .map(claimOf),
   };
 }

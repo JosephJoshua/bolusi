@@ -41,6 +41,7 @@ import { useCashDrawerOf, type CashDrawer, type DrawerHere } from '../money/draw
 import type { ConflictsPort } from '../money/count-changes.js';
 import type { MoneyPort, MoneyRuntime } from '../money/runtime.js';
 import { DEPOSIT_METHOD, type PaymentDeposit } from '../money/payment-entry.js';
+import { takenAtCounter } from '../money/paid-into.js';
 import type { PaymentAccountRow } from '../money/queries.js';
 import type { LivePayment } from './down-payment-fix.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
@@ -609,7 +610,7 @@ export function useRepairCashDrawer(): CashDrawer {
  */
 export function usePaymentAccounts(): readonly PaymentAccountRow[] | null {
   const accounts = useRepairQuery(
-    async (rt) => (await rt.money.query('paymentAccounts', {})).rows,
+    async (rt) => takenAtCounter((await rt.money.query('paymentAccounts', {})).rows),
     'paymentAccounts',
   );
   if (accounts.status === 'ready') return accounts.data;

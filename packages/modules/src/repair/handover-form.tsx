@@ -80,6 +80,7 @@ const HINT_PART: Partial<Record<RepairKey, HandoverPart>> = {
   'repair.hint.freeAskNow': 'free',
   'repair.hint.handoverChecks': 'checks',
   'repair.hint.handoverPick': 'payment',
+  'repair.hint.handoverWhich': 'payment',
   'repair.hint.handoverPayment': 'payment',
   'repair.hint.payLaterAsk': 'payment',
   'repair.hint.reason': 'payment',

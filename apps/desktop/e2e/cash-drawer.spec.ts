@@ -113,7 +113,7 @@ test('a cash sale opens the drawer once it is turned on in Settings, and nothing
   await expect.poll(async () => (await jobs()).length).toBe(3);
 
   await page.getByTestId('sales.desk.sell.cart.new').click();
-  await sell(page, 'Transfer BRI');
+  await sell(page, 'Transfer');
   await page.waitForTimeout(300);
   expect((await jobs()).filter((name) => name === 'Buka laci kas')).toHaveLength(1);
 });
@@ -190,7 +190,10 @@ test('the drawer opens when Titipan is left and given back in cash, not by trans
     await expect(page.getByTestId('sales.desk.deposit')).toHaveCount(0);
     await page.getByTestId('sales.desk.customers.pane.deposit.back').click();
     const refund = page.getByTestId('money.desk.refund');
-    await refund.getByText(method, { exact: true }).click();
+    // Given back through the very account it came in by, which is named.
+    await refund
+      .getByText(method === 'Transfer' ? 'Transfer BRI' : method, { exact: true })
+      .click();
     await page.getByTestId('money.desk.refund.amount').fill('200000');
     await page.getByTestId('money.desk.refund.reason').fill('Diambil pelanggan');
     await page.getByTestId('money.desk.refund.submit').click();
@@ -203,7 +206,7 @@ test('the drawer opens when Titipan is left and given back in cash, not by trans
   await page.getByTestId('nav.customers').click();
   await page.getByTestId('sales.desk.customers.search').fill('yulianus');
   await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
-  await leaveAndGiveBack('Transfer BRI');
+  await leaveAndGiveBack('Transfer');
   await page.waitForTimeout(300);
   expect(await jobs()).toEqual([]);
   await leaveAndGiveBack('Tunai');
