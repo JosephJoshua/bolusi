@@ -326,7 +326,10 @@ export function summaryAnswer(summary: SummaryRes): string {
       : week.findings.length === 0
         ? [`Pemeriksaan minggu ${weekName(week)}: tidak ada yang perlu dicek.`]
         : [
-            [`Perlu dicek dari minggu ${weekName(week)}:`, ...week.findings.map(lineOf)].join('\n'),
+            [
+              `Perlu dicek dari minggu ${weekName(week)}:`,
+              ...week.findings.map((one) => lineOf({ ...one, text: `${one.title}. ${one.text}` })),
+            ].join('\n'),
           ]),
     looks.length === 0 ? 'Tidak ada yang menonjol.' : ['Perlu perhatian:', ...looks].join('\n'),
     ...(found.length === 0 ? [] : [['Temuan Bolusi:', ...found].join('\n')]),

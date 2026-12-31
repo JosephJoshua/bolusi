@@ -147,7 +147,7 @@ dollar, prices in `models.ts`); a call on a free key costs Rp 0:
 | ----------------------------------- | ------------------- | ---------- |
 | Tanya AI question                   | about Rp 20         | Rp 12.000  |
 | Nightly look                        | Rp 3.000 a night    | Rp 90.000  |
-| Weekly check                        | Rp 500 a week       | Rp 2.000   |
+| Weekly check                        | Rp 600 a week       | Rp 3.000   |
 | Learning at night, 30 people asking | Rp 10 a person      | Rp 9.000   |
 | Biaya toko nota check               | Rp 50               | Rp 75.000  |
 | Nota, count sheet, price list pages | Rp 50 to 150 a page | Rp 15.000  |
@@ -969,7 +969,7 @@ covered the day it is first recorded.
 Only the main owner sees it, since a finding may be about a store owner or a Manajer. It runs only with a
 paid key, so nothing staff or customers wrote goes to a free one, and customers are marks (`[[P1]]`) to the model. The result
 is kept in `ai_week_checks`. `apps/server/eval/weekly.eval.ts` runs it with a real model on a made-up week with four
-problems and two innocent reasons (Rp 310 to Rp 500 a run, 2026-12-31; both runs told all four); `unusual/find.test.ts` holds the noise a quiet
+problems and two innocent reasons (Rp 310 to Rp 600 a run, 2026-12-31; all three runs told all four); `unusual/find.test.ts` holds the noise a quiet
 year may make.
 
 ## Evening summary

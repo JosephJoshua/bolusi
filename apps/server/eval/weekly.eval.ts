@@ -155,7 +155,7 @@ test('a week with four problems and two ordinary reasons', async () => {
     const seconds = Math.round((performance.now() - started) / 1_000);
     say(`Rp ${costRp.toFixed(1)}, ${String(rounds)} calls, ${String(seconds)} s`);
     for (const one of done?.findings ?? []) {
-      say(`FOUND ${one.text}\n   ${one.cases.join('\n   ')}`);
+      say(`FOUND [${one.title}] ${one.text}\n   ${one.cases.join('\n   ')}`);
     }
     for (const one of done?.looked ?? []) {
       if (one.why !== null) say(`left out: ${one.key}\n   ${one.why}`);

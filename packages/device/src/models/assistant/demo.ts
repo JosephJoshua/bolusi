@@ -565,7 +565,8 @@ const DEMO_WEEK: NonNullable<SummaryRes['week']> = {
     {
       id: '01920000-0000-7000-8000-0000000af101',
       storeId: DEMO_SORONG.id,
-      text: 'Pada 27 November banyak servisan dicatat dua kali, lalu salinannya dibatalkan. Ada 31 pembatalan, biasanya 7 seminggu. Cek apakah setiap HP hanya punya satu tagihan.',
+      title: '31 servisan dibatalkan, biasanya 7',
+      text: 'Pada 27 November banyak servisan dicatat dua kali, lalu salinannya dibatalkan. Cek apakah setiap HP hanya punya satu tagihan.',
       sources: [
         {
           ref: 'S1',
@@ -603,7 +604,8 @@ const DEMO_WEEK: NonNullable<SummaryRes['week']> = {
     {
       id: '01920000-0000-7000-8000-0000000af102',
       storeId: DEMO_ABEPURA.id,
-      text: 'Catatan “part tidak ada di rak” muncul di 4 servisan minggu ini, padahal stoknya masih tercatat. Hitung ulang baterai Vivo Y12 di rak.',
+      title: 'Baterai tidak ada di rak pada 4 servisan',
+      text: 'Stoknya masih tercatat 4 di Bolusi. Hitung ulang baterai Vivo Y12 di rak.',
       sources: [
         {
           ref: 'S1',
@@ -627,7 +629,8 @@ const DEMO_WEEK: NonNullable<SummaryRes['week']> = {
     {
       id: '01920000-0000-7000-8000-0000000af103',
       storeId: null,
-      text: 'Servisan masuk di semua toko turun sedikit demi sedikit, 25% dibanding setengah tahun lalu. Bandingkan harga servis Anda dengan toko lain di sekitar.',
+      title: 'Servisan masuk turun 25% dalam setengah tahun',
+      text: 'Turunnya sedikit demi sedikit di semua toko. Bandingkan harga servis Anda dengan toko lain di sekitar.',
       sources: [
         {
           ref: 'S1',

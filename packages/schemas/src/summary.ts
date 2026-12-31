@@ -62,6 +62,8 @@ export const WeekFinding = z.object({
   id: z.string().uuid(),
   /** The store it is about; null when it is about several. */
   storeId: z.string().uuid().nullable(),
+  /** What stood out, in a few words: "31 servisan dibatalkan, biasanya 7". */
+  title: z.string(),
   text: z.string(),
   sources: z.array(AskSource).min(1),
   verdict: z.enum(AI_FINDING_VERDICTS).nullable(),

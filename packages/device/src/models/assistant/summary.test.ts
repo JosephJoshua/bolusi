@@ -147,16 +147,17 @@ test('the weekly check leads with its records called by what was done, and says 
     {
       id: STORE,
       storeId: STORE,
+      title: '31 dibatalkan',
       text: 'Cek pembatalan.',
       sources: [source('S1', null), source('S2', { value: 9, unit: 'count' })],
       verdict: null,
     },
   ]);
   expect(view.blank).toBe(false);
-  expect(view.week?.heading).toBe('Pemeriksaan 28\u00a0Desember sampai 3\u00a0Januari');
+  expect(view.week?.heading).toBe('Pemeriksaan mingguan 28\u00a0Desember sampai 3\u00a0Januari');
   expect(view.week?.card).toEqual({
-    text: '1 hal perlu dicek dari minggu lalu',
-    detail: 'Sentani',
+    text: '31 dibatalkan',
+    detail: 'Sentani\u00a0· minggu lalu',
   });
   expect(
     view.week?.findings[0]?.sources.map((one) => (one.kind === 'list' ? listTitle(one.list) : '')),

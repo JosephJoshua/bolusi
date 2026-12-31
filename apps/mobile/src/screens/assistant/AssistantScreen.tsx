@@ -1296,6 +1296,7 @@ function SummaryCard({
               <Finding
                 key={finding.key}
                 finding={finding}
+                title={finding.title}
                 sources={finding.sources}
                 records={records}
                 verdicts={verdicts}
@@ -1371,11 +1372,14 @@ function SummaryCard({
 function Finding({
   finding,
   verdicts,
+  title = null,
   sources = [],
   records,
 }: {
   readonly finding: SummaryFindingView;
   readonly verdicts: FindingVerdicts;
+  /** What stood out, where it is said apart from the rest. */
+  readonly title?: string | null;
   readonly sources?: readonly AnswerData[];
   readonly records?: SourceProps['records'];
 }): React.JSX.Element {
@@ -1389,6 +1393,7 @@ function Finding({
       <View style={styles.finding}>
         <View style={styles.summaryLookText}>
           {finding.store === null ? null : <Text style={styles.findingStore}>{finding.store}</Text>}
+          {title === null ? null : <Text style={styles.summaryLookValue}>{title}</Text>}
           <Text style={styles.answer}>{finding.text}</Text>
         </View>
         {sources.length === 0 ? null : <FindingRecords sources={sources} records={records} />}

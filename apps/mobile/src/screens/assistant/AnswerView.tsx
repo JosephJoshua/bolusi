@@ -12,7 +12,12 @@ import type {
   AnswerSpan,
   AnswerList,
 } from '@bolusi/device/models/assistant/answer';
-import { listTitle, otherSourcesLabel, shownList } from '@bolusi/device/models/assistant/answer';
+import {
+  listMore,
+  listTitle,
+  otherSourcesLabel,
+  shownList,
+} from '@bolusi/device/models/assistant/answer';
 import { t } from '@bolusi/i18n';
 import { useHeldRecords, type HeldRecords } from '@bolusi/modules/screen-kit';
 import { screenTitle, type ScreenOpener } from '@bolusi/modules/repair';
@@ -262,9 +267,7 @@ function ListCard({
           testID="assistant-list-more"
         >
           <Text style={styles.moreLabel}>
-            {open
-              ? t('auth.assistant.list.less')
-              : t('auth.assistant.list.all', { count: shown.all })}
+            {open ? t('auth.assistant.list.less') : listMore(list, shown.all)}
           </Text>
           <Icon name={open ? 'collapse' : 'expand'} size={size.iconChip} color={color.primary} />
         </Pressable>

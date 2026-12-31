@@ -1622,11 +1622,14 @@ function Turn({
 function Finding({
   finding,
   verdicts,
+  title = null,
   sources = [],
   records,
 }: {
   readonly finding: SummaryFindingView;
   readonly verdicts: FindingVerdicts;
+  /** What stood out, where it is said apart from the rest. */
+  readonly title?: string | null;
   readonly sources?: readonly AnswerData[];
   readonly records?: SourceProps['records'];
 }): React.JSX.Element {
@@ -1664,6 +1667,9 @@ function Finding({
         <span className="flex flex-col">
           {finding.store === null ? null : (
             <span className="text-small font-semibold text-text-muted">{finding.store}</span>
+          )}
+          {title === null ? null : (
+            <span className="text-body font-semibold text-text">{title}</span>
           )}
           <span className="text-body text-text">{finding.text}</span>
         </span>
@@ -1713,6 +1719,7 @@ function SummaryCard({
                 <Finding
                   key={finding.key}
                   finding={finding}
+                  title={finding.title}
                   sources={finding.sources}
                   records={records}
                   verdicts={verdicts}

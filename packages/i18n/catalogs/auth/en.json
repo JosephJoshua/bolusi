@@ -1144,12 +1144,13 @@
       "high": "Above usual",
       "low": "Below usual",
       "week": {
-        "heading": "Check of {from} to {to}",
+        "heading": "Weekly check, {from} to {to}",
         "nothing": "Nothing needs checking.",
         "records": "See the records",
         "hide": "Hide the records",
-        "card": "{count, plural, one {# thing} other {# things}} to check from last week",
-        "all": "Several stores"
+        "all": "Several stores",
+        "last": "last week",
+        "lastMore": "last week, and {count} more"
       }
     },
     "step": {
@@ -1266,7 +1267,8 @@
       },
       "unanswered": "Unanswered on WhatsApp",
       "chatWith": "WhatsApp with {name}",
-      "outside": "Phone at {name}"
+      "outside": "Phone at {name}",
+      "some": "See {shown} of {found}"
     },
     "openScreen": "Open {name}",
     "backTo": "Back to Tanya AI",

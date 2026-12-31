@@ -131,6 +131,7 @@ const shownIn = (at: number): Shown[] => {
     .map((line) => JSON.parse(line) as Shown);
 };
 
+const TITLE = 'Servisan dicatat dua kali';
 const FOUND = 'Dalam dua hari banyak servisan dicatat dua kali lalu dibatalkan. Cek alasannya.';
 
 test('it runs on Monday morning only, and finds the copies without being told of them', async () => {
@@ -164,17 +165,17 @@ test('it runs on Monday morning only, and finds the copies without being told of
     ],
     JSON.stringify({
       findings: [
-        { cases: [1], text: 'Kasir curang, rugi Rp 98.765.432.' },
-        { cases: [1], text: FOUND },
+        { cases: [1], title: TITLE, text: 'Kasir curang, rugi Rp 98.765.432.' },
+        { cases: [1], title: TITLE, text: FOUND },
       ],
       explained: [],
     }),
     JSON.stringify({
       findings: [
-        { cases: [1], text: FOUND },
+        { cases: [1], title: TITLE, text: FOUND },
         // Told already, and one that is not there.
-        { cases: [1], text: 'Sekali lagi.' },
-        { cases: [77], text: 'Tidak ada kasusnya.' },
+        { cases: [1], title: TITLE, text: 'Sekali lagi.' },
+        { cases: [77], title: TITLE, text: 'Tidak ada kasusnya.' },
       ],
       explained: [{ case: 2, why: 'Bagian dari hal yang sama.' }],
     }),
@@ -230,7 +231,7 @@ test('only the main owner reads it, with the records behind it, and says whether
   const opened = await request<ConversationRes>(shop.ownerUserId, 'POST', 'summary/open', {
     day: SUNDAY,
   });
-  expect(opened.body.turns[0]?.answer).toContain(`Sorong Kota: ${FOUND}`);
+  expect(opened.body.turns[0]?.answer).toContain(`Sorong Kota: ${TITLE}. ${FOUND}`);
   expect(opened.body.turns[0]?.summary?.week?.findings[0]?.verdict).toBe('notIssue');
   const managers = await request<ConversationRes>(shop.manager, 'POST', 'summary/open', {
     day: SUNDAY,

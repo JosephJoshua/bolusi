@@ -43,6 +43,7 @@ const MAX_ROUNDS = 8;
 const MAX_CALLS = 8;
 const MAX_LOOK_UP_MS = 4 * 60_000;
 const WHY_MAX = 200;
+const TITLE_MAX = 60;
 const WRITE_NOW = 'You have looked enough. Write the JSON now, from what you found.';
 const IDS_KEPT = 1_000;
 
@@ -59,6 +60,7 @@ const LookedInto = z.object({
 const KeptFinding = z.object({
   id: z.string(),
   storeId: z.string().nullable(),
+  title: z.string(),
   text: z.string(),
   sources: z.array(AskSource),
   cases: z.array(z.string()),
@@ -69,7 +71,9 @@ export type KeptFinding = z.infer<typeof KeptFinding>;
 export const KeptFindings = z.array(KeptFinding);
 
 const Written = z.object({
-  findings: z.array(z.object({ cases: z.array(z.number().int()).min(1), text: z.string() })),
+  findings: z.array(
+    z.object({ cases: z.array(z.number().int()).min(1), title: z.string(), text: z.string() }),
+  ),
   explained: z.array(z.object({ case: z.number().int(), why: z.string() })).default([]),
 });
 type Written = z.infer<typeof Written>;
@@ -139,10 +143,11 @@ HOW TO LOOK INTO A CASE
 
 WHAT YOU WRITE
 Reply with JSON only, no other words:
-{"findings":[{"cases":[1,4],"text":"..."}],"explained":[{"case":2,"why":"..."}]}
+{"findings":[{"cases":[1,4],"title":"...","text":"..."}],"explained":[{"case":2,"why":"..."}]}
 - findings: at most ${String(AI_WEEK_MAX_FINDINGS)}, the most important first. None is a good answer: never fill the list.
-- text: one to three short sentences in formal Indonesian ("Anda"), everyday words, at most 260
-  characters. Say what happened, how it differs from usual, and what to check first. The store's name is
+- title: what stood out in at most ${String(TITLE_MAX)} characters, with its most telling figure: "31 servisan dibatalkan, biasanya 7".
+- text: one or two short sentences in formal Indonesian ("Anda"), everyday words, at most 260
+  characters. Add what the title does not say, and end with what to check first. The week is "minggu lalu" or its dates. The store's name is
   shown above it when it is about one store: do not repeat it. Name a staff member only when the case is theirs, and never a customer: give the
   servisan number instead.
 - Only figures the cases or tools gave you, written as "Rp 1.250.000" or "25%". Never add, subtract or
@@ -183,10 +188,10 @@ function writtenIn(reply: string): Written {
 }
 
 /** What is wrong with a finding's words, for the model to put right; null when nothing is. */
-function wrongWith(text: string, given: readonly string[]): string | null {
+function wrongWith(text: string, given: readonly string[], most: number): string | null {
   const said = findingText(text);
   if (said === '') return 'a finding has no text';
-  if (said.length > MAX_FINDING_CHARS) return `too long, at most 260 characters: ${said}`;
+  if (said.length > most) return `too long, at most ${String(most)} characters: ${said}`;
   if (/\[\[P?\d*/.test(said)) return 'name no customer: say the number of the servisan or sale';
   const accuses = ACCUSES.exec(said);
   if (accuses !== null) return `"${accuses[0]}" accuses: say only what to check`;
@@ -211,6 +216,12 @@ const toldTwice = (
             `cases ${one.cases.join(', ')} and ${other.cases.join(', ')} are about the same records: tell them as one`,
           ];
     }),
+  );
+
+/** What is wrong with a finding's title and text. */
+const wrongIn = (one: Written['findings'][number], given: readonly string[]): readonly string[] =>
+  [wrongWith(one.title, given, TITLE_MAX), wrongWith(one.text, given, MAX_FINDING_CHARS)].flatMap(
+    (wrong) => wrong ?? [],
   );
 
 /** Looks into the cases: rounds of look-ups, then the findings the server can stand behind. */
@@ -266,7 +277,7 @@ export async function lookInto(asked: {
         if (calls.length > 0 && !last) return { calls, written: null };
         const written = writtenIn(text);
         const wrong = [
-          ...written.findings.flatMap((one) => wrongWith(one.text, given) ?? []),
+          ...written.findings.flatMap((one) => wrongIn(one, given)),
           ...toldTwice(written, same),
         ];
         if (wrong.length > 0 && !doubted) {
@@ -274,7 +285,7 @@ export async function lookInto(asked: {
           throw new Error(wrong.join('. '));
         }
         // Told once and still so: that finding is left out, the others stand.
-        const findings = written.findings.filter((one) => wrongWith(one.text, given) === null);
+        const findings = written.findings.filter((one) => wrongIn(one, given).length === 0);
         return { calls: [], written: { ...written, findings } };
       },
     });
@@ -370,7 +381,7 @@ async function toldBefore(db: TenantDb, week: string) {
   return {
     known,
     earlier: [
-      ...findings.map(({ text, verdict }) => ({ text, verdict })),
+      ...findings.map(({ title, text, verdict }) => ({ text: `${title}. ${text}`, verdict })),
       ...nights.map(({ text, verdict }) => ({ text, verdict: verdictOf(verdict) })),
     ],
   };
@@ -475,7 +486,7 @@ async function kept(
 ): Promise<KeptFinding[]> {
   const left = new Map(cases.map((one) => [one.number, one]));
   const out: KeptFinding[] = [];
-  for (const { cases: cited, text } of written.findings) {
+  for (const { cases: cited, title, text } of written.findings) {
     if (out.length >= AI_WEEK_MAX_FINDINGS) break;
     const mine = [...new Set(cited)].flatMap((number) => left.get(number) ?? []);
     if (mine.length === 0) continue;
@@ -489,6 +500,7 @@ async function kept(
     out.push({
       id: newId(),
       storeId: stores.size === 1 ? [...stores][0]! : null,
+      title: findingText(title).replace(/\.$/, ''),
       text: findingText(text),
       sources,
       cases: mine.map((one) => caseKey(one.case)),
@@ -499,9 +511,17 @@ async function kept(
   return out;
 }
 
-export const asShown = ({ id, storeId, text, sources, verdict }: KeptFinding): WeekFinding => ({
+export const asShown = ({
   id,
   storeId,
+  title,
+  text,
+  sources,
+  verdict,
+}: KeptFinding): WeekFinding => ({
+  id,
+  storeId,
+  title,
   text,
   sources,
   verdict,

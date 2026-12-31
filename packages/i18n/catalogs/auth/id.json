@@ -1144,12 +1144,13 @@
       "high": "Di atas biasanya",
       "low": "Di bawah biasanya",
       "week": {
-        "heading": "Pemeriksaan {from} sampai {to}",
+        "heading": "Pemeriksaan mingguan {from} sampai {to}",
         "nothing": "Tidak ada yang perlu dicek.",
         "records": "Lihat catatan",
         "hide": "Tutup catatan",
-        "card": "{count} hal perlu dicek dari minggu lalu",
-        "all": "Beberapa toko"
+        "all": "Beberapa toko",
+        "last": "minggu lalu",
+        "lastMore": "minggu lalu, dan {count} hal lain"
       }
     },
     "step": {
@@ -1266,7 +1267,8 @@
       },
       "unanswered": "Belum dibalas di WhatsApp",
       "chatWith": "WhatsApp dengan {name}",
-      "outside": "HP di {name}"
+      "outside": "HP di {name}",
+      "some": "Lihat {shown} dari {found}"
     },
     "openScreen": "Buka {name}",
     "backTo": "Kembali ke Tanya AI",

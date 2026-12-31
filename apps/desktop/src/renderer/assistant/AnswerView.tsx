@@ -1,6 +1,11 @@
 // A Tanya AI answer on the PC (docs/ai.md, "Answering a question"): its words in paragraphs and
 // points, and under the line that names it, the chart, records or report they came from.
-import { listTitle, otherSourcesLabel, shownList } from '@bolusi/device/models/assistant/answer';
+import {
+  listMore,
+  listTitle,
+  otherSourcesLabel,
+  shownList,
+} from '@bolusi/device/models/assistant/answer';
 import type {
   AnswerBlock,
   AnswerData,
@@ -281,9 +286,7 @@ function ListCard({
           className="-mb-1 flex w-full items-center justify-between gap-3 border-t border-border px-4 py-2 text-body font-medium text-primary hover:bg-surface-alt hover:text-primary-pressed focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
           data-testid={`${TEST_ID}.listMore`}
         >
-          {open
-            ? t('auth.assistant.list.less')
-            : t('auth.assistant.list.all', { count: shown.all })}
+          {open ? t('auth.assistant.list.less') : listMore(list, shown.all)}
           <Glyph size={16} aria-hidden />
         </button>
       )}

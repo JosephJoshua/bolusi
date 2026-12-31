@@ -50,16 +50,22 @@ export interface SummaryFindingView {
   readonly verdict: AiFindingVerdict | null;
 }
 
+/** One thing the weekly check found: what stood out in a few words, then the rest. */
+export interface WeekFindingView extends SummaryFindingView {
+  readonly title: string;
+  readonly sources: readonly AnswerData[];
+}
+
 /** The weekly check: what stood out in the week, each thing with the records it was found in. */
 export interface SummaryWeek {
-  /** "Pemeriksaan 21 sampai 27 Desember". */
+  /** "Pemeriksaan mingguan 21 sampai 27 Desember". */
   readonly heading: string;
-  readonly findings: readonly (SummaryFindingView & { readonly sources: readonly AnswerData[] })[];
+  readonly findings: readonly WeekFindingView[];
   /** What Beranda's card says of it; null when nothing needs checking. */
   readonly card: {
-    /** "3 hal perlu dicek dari minggu lalu". */
+    /** The first of them: "31 servisan dibatalkan, biasanya 7". */
     readonly text: string;
-    /** The stores they are about: "Toko Sorong Kota, Toko Sentani". */
+    /** "Toko Sorong Kota · minggu lalu, dan 2 hal lain". */
     readonly detail: string;
   } | null;
 }
@@ -126,6 +132,7 @@ function weekSource(source: AskSource, today: string): AnswerData[] {
     if (one.kind === 'figure' || source.kind !== 'changes' || source.about === undefined) {
       return [one];
     }
+    const { about } = source;
     // Rows that are counts, a week each, are not themselves counted.
     const counts = source.rows.some((row) => row.value !== null);
     const stores = [...new Set(source.rows.map((row) => row.storeName))];
@@ -134,7 +141,18 @@ function weekSource(source: AskSource, today: string): AnswerData[] {
         ...one,
         list: {
           ...one.list,
-          title: source.about,
+          title: about,
+          sections: one.list.sections.map((section) => ({
+            ...section,
+            // The card's title says it for all of them.
+            rows: section.rows.map((row) =>
+              row.title.startsWith(`${about}: `)
+                ? { ...row, title: row.title.slice(about.length + 2) }
+                : row,
+            ),
+          })),
+          // What a count is read against stands beside it.
+          whole: counts,
           count: counts ? null : one.list.count,
           meta: stores.length === 1 ? stores[0]! : '',
         },
@@ -147,12 +165,13 @@ function weekView(week: NonNullable<SummaryRes['week']>, names: ReadonlyMap<stri
   const [from, to] = [withoutYear(week.from), withoutYear(week.to)];
   const findings = week.findings.map((finding) => ({
     key: finding.id,
+    title: finding.title,
     text: finding.text,
-    store: storeOf(finding, names),
+    store: storeOf(finding, names) ?? t('auth.assistant.summary.week.all'),
     verdict: finding.verdict,
     sources: finding.sources.flatMap((source) => weekSource(source, week.to)),
   }));
-  const stores = [...new Set(findings.flatMap(({ store }) => store ?? []))];
+  const [first, ...others] = findings;
   return {
     heading: t('auth.assistant.summary.week.heading', {
       // "21 sampai 27 Desember", the month said once when both days are in it.
@@ -161,11 +180,15 @@ function weekView(week: NonNullable<SummaryRes['week']>, names: ReadonlyMap<stri
     }),
     findings,
     card:
-      findings.length === 0
+      first === undefined
         ? null
         : {
-            text: t('auth.assistant.summary.week.card', { count: findings.length }),
-            detail: stores.length === 0 ? t('auth.assistant.summary.week.all') : stores.join(', '),
+            text: first.title,
+            detail: `${first.store}\u00a0· ${
+              others.length === 0
+                ? t('auth.assistant.summary.week.last')
+                : t('auth.assistant.summary.week.lastMore', { count: others.length })
+            }`,
           },
   };
 }
