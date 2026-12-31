@@ -16,6 +16,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
+import { NOON_DEMO } from './noon.js';
 import { pointerAway } from './pointer.js';
 import { shoot } from './shoot.js';
 import { toBoard } from './sidebar.js';
@@ -45,6 +46,9 @@ async function atChat(width: number, height: number): Promise<Page> {
   );
   const page = await app.firstWindow();
   await page.setViewportSize({ width, height });
+  // Everything a chat holds is in one month: on the 1st its media would be split over two.
+  await page.clock.install({ time: NOON_DEMO });
+  await page.reload();
   await toBoard(page);
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
