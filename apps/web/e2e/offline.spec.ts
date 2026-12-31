@@ -14,8 +14,28 @@ test.afterAll(async () => {
   await running?.close();
 });
 
-test('the app opens again after a reload with no internet', async ({ browser }) => {
+test('a slow line shows that the app is loading, and a dropped one that it failed', async ({
+  browser,
+}) => {
   running = await startLane();
+  const slow = await browser.newContext();
+  const first = await slow.newPage();
+  let drop = (): void => undefined;
+  const dropped = new Promise<void>((resolve) => (drop = resolve));
+  // The window's own code never arrives, only what the page starts with.
+  await first.route(/\/app\/assets\/(main|person-controls)-[^/]+\.js$/, async (route) => {
+    await dropped;
+    await route.abort();
+  });
+  await first.goto(running.appUrl, { waitUntil: 'commit' });
+  await expect(first.getByRole('status')).toHaveText('Memuat Bolusi…');
+  await shot(first, 'loading');
+  drop();
+  await expect(first.getByRole('status')).toContainText('gagal dimuat');
+  await slow.close();
+});
+
+test('the app opens again after a reload with no internet', async ({ browser }) => {
   context = await browser.newContext();
   page = await context.newPage();
   await page.addInitScript(() => {

@@ -5,4 +5,14 @@ import { installWebBridge } from './bridge.js';
 import { onPhone } from './on-phone.js';
 
 installWebBridge();
-await (onPhone() ? import('../phone/main.js') : import('@desktop/renderer/main.js'));
+try {
+  await (onPhone() ? import('../phone/main.js') : import('@desktop/renderer/main.js'));
+} catch (error) {
+  // The line dropped before the code had arrived: say so instead of loading forever.
+  const sign = document.getElementById('loading');
+  if (sign !== null) {
+    sign.className = 'failed';
+    sign.textContent = 'Bolusi gagal dimuat. Periksa internet, lalu muat ulang halaman ini.';
+  }
+  throw error;
+}
