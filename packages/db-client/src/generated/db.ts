@@ -461,6 +461,7 @@ export interface LimitUses {
   kind: string;
   opId: string;
   recordId: string;
+  storeId: string;
   userId: string;
 }
 
