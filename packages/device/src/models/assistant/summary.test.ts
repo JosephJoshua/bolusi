@@ -116,10 +116,14 @@ test('a day before the business had records is blank; a quiet day of a working s
 });
 
 test('the weekly check leads with its records called by what was done, and says when all is well', () => {
-  const week = (from: string, findings: NonNullable<SummaryRes['week']>['findings']) =>
+  const week = (
+    from: string,
+    findings: NonNullable<SummaryRes['week']>['findings'],
+    unchecked = 0,
+  ) =>
     summaryView({
       day: '2027-01-03',
-      week: { from, to: '2027-01-03', findings },
+      week: { from, to: '2027-01-03', findings, unchecked },
       stores: [{ id: STORE, name: 'Sentani', figures: [], checks: [] }],
     });
   const row = (value: AskEntry['value']): AskEntry => ({
@@ -143,16 +147,15 @@ test('the weekly check leads with its records called by what was done, and says 
     found: 31,
     rows: [row(value)],
   });
-  const view = week('2026-12-28', [
-    {
-      id: STORE,
-      storeId: STORE,
-      title: '31 dibatalkan',
-      text: 'Cek pembatalan.',
-      sources: [source('S1', null), source('S2', { value: 9, unit: 'count' })],
-      verdict: null,
-    },
-  ]);
+  const finding = {
+    id: STORE,
+    storeId: STORE,
+    title: '31 dibatalkan',
+    text: 'Cek pembatalan.',
+    sources: [source('S1', null), source('S2', { value: 9, unit: 'count' })],
+    verdict: null,
+  };
+  const view = week('2026-12-28', [finding]);
   expect(view.blank).toBe(false);
   expect(view.week?.heading).toBe('Pemeriksaan mingguan 28\u00a0Desember sampai 3\u00a0Januari');
   expect(view.week?.card).toEqual({
@@ -165,5 +168,26 @@ test('the weekly check leads with its records called by what was done, and says 
 
   const quiet = week('2026-12-28', []);
   expect(quiet.blank).toBe(false);
-  expect(quiet.week).toMatchObject({ findings: [], card: null });
+  expect(quiet.week).toMatchObject({
+    findings: [],
+    more: [],
+    note: 'Tidak ada yang perlu dicek.',
+    card: null,
+  });
+
+  // Five stand in view, and none of the others is lost: they wait behind a press.
+  const titles = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const many = week(
+    '2026-12-28',
+    titles.map((title) => ({ ...finding, title })),
+  ).week!;
+  expect(many.findings.map((one) => one.title)).toEqual(titles.slice(0, 5));
+  expect(many.more.map((one) => one.title)).toEqual(titles.slice(5));
+  expect(many.card?.detail).toBe('Sentani\u00a0· minggu lalu, dan 7 hal lain');
+  expect(many.note).toBeNull();
+
+  // What could not be looked into is said, never "nothing needs checking".
+  const cut = week('2026-12-28', [], 4).week!;
+  expect(cut.note).toBe('Bolusi belum selesai memeriksa 4 hal tidak biasa.');
+  expect(cut.card?.text).toBe(cut.note);
 });

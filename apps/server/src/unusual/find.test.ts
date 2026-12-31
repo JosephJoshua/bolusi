@@ -6,10 +6,9 @@ import { caseKey, strongest, type Case } from './find.js';
 import { casesIn, idOf, madeUpYear, SHOPS, type MadeUpOp, type Plant } from './made-up-shop.js';
 
 const [BUSY, MIDDLE, SMALL] = SHOPS.map(({ id }) => id) as [string, string, string];
-const MOST = 12;
 
 const found = async (seed: number, plant?: Plant): Promise<Case[]> =>
-  strongest(await casesIn(madeUpYear(seed, plant)), MOST);
+  strongest(await casesIn(madeUpYear(seed, plant)));
 const about = (cases: readonly Case[], type: string, storeId: string): Case[] =>
   cases.filter((one) => one.type === type && one.whom.storeId === storeId);
 
@@ -139,10 +138,33 @@ describe('what stands out in a year', () => {
         ? [{ ...op, payload: { ...op.payload, difference: -150_000 } }]
         : [op];
     const all = await casesIn(madeUpYear(2, plant));
-    const [first, ...others] = strongest(all, MOST);
+    const [first, ...others] = strongest(all);
     const seen = { keys: new Set<string>(), ids: new Set(first!.ids) };
-    expect(strongest(all, MOST, seen).map(caseKey)).toEqual(others.map(caseKey));
+    expect(strongest(all, seen).map(caseKey)).toEqual(others.map(caseKey));
     const known = { keys: new Set(all.map(caseKey)), ids: new Set<string>() };
-    expect(strongest(all, MOST, known)).toEqual([]);
+    expect(strongest(all, known)).toEqual([]);
+  });
+
+  it('every case, those crowding one kind of work after the others', () => {
+    const one = (n: number, z: number, type = 'repair.ticket_opened'): Case => ({
+      kind: 'share',
+      type,
+      whom: { storeId: BUSY, userId: null },
+      days: 7,
+      what: [`mark=${String(n)}`],
+      against: 'past',
+      similarBy: [],
+      seen: 9,
+      of: 20,
+      usual: 0.1,
+      z,
+      rupiah: 0,
+      ids: [`${type}-${String(n)}`],
+    });
+    const many = Array.from({ length: 20 }, (_, n) => one(n, 11 - n / 10));
+    const weaker = one(99, 5, 'money.cash_counted');
+    const order = strongest([...many, weaker]);
+    expect(order).toHaveLength(21);
+    expect(order.indexOf(weaker)).toBe(3);
   });
 });

@@ -1146,6 +1146,8 @@
       "week": {
         "heading": "Pemeriksaan mingguan {from} sampai {to}",
         "nothing": "Tidak ada yang perlu dicek.",
+        "unchecked": "Bolusi belum selesai memeriksa {count} hal tidak biasa.",
+        "more": "Lihat {count} lainnya",
         "records": "Lihat catatan",
         "hide": "Tutup catatan",
         "all": "Beberapa toko",

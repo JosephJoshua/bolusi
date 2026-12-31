@@ -11,7 +11,11 @@ import type {
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
 import type { AnswerData } from '@bolusi/device/models/assistant/answer';
-import type { SummaryFindingView, SummaryView } from '@bolusi/device/models/assistant/summary';
+import type {
+  SummaryFindingView,
+  SummaryView,
+  SummaryWeek,
+} from '@bolusi/device/models/assistant/summary';
 import type { ChartsFailure, ReminderRefusal } from '@bolusi/device/bootstrap/ai-transport';
 import {
   receiptTurns,
@@ -1289,20 +1293,7 @@ function SummaryCard({
               <Text style={styles.foundNote}>{` · ${t('auth.assistant.summary.foundNote')}`}</Text>
             )}
           </Text>
-          {summary.week.findings.length === 0 ? (
-            <Text style={styles.answer}>{t('auth.assistant.summary.week.nothing')}</Text>
-          ) : (
-            summary.week.findings.map((finding) => (
-              <Finding
-                key={finding.key}
-                finding={finding}
-                title={finding.title}
-                sources={finding.sources}
-                records={records}
-                verdicts={verdicts}
-              />
-            ))
-          )}
+          <WeekFindings week={summary.week} verdicts={verdicts} records={records} />
         </View>
       )}
       <View style={styles.summarySection}>
@@ -1365,6 +1356,47 @@ function SummaryCard({
       ))}
       {footer}
     </View>
+  );
+}
+
+/** What the weekly check found: the most important ones, and the rest behind one press. */
+function WeekFindings({
+  week,
+  verdicts,
+  records,
+}: {
+  readonly week: SummaryWeek;
+  readonly verdicts: FindingVerdicts;
+  readonly records: SourceProps['records'];
+}): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {(open ? [...week.findings, ...week.more] : week.findings).map((finding) => (
+        <Finding
+          key={finding.key}
+          finding={finding}
+          title={finding.title}
+          sources={finding.sources}
+          records={records}
+          verdicts={verdicts}
+        />
+      ))}
+      {week.more.length === 0 ? null : (
+        <TextButton
+          label={
+            open
+              ? t('auth.assistant.list.less')
+              : t('auth.assistant.summary.week.more', { count: week.more.length })
+          }
+          icon={open ? 'collapse' : 'expand'}
+          onPress={() => setOpen(!open)}
+          edge="start"
+          testID="assistant-week-more"
+        />
+      )}
+      {week.note === null ? null : <Text style={styles.answer}>{week.note}</Text>}
+    </>
   );
 }
 

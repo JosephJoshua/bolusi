@@ -775,7 +775,7 @@ export function silentCases(
 
 // ── the ones worth a look ───────────────────────────────────────────────────────────────────
 
-/** Of one store, person or kind of change, so one trouble does not crowd out the others. */
+/** Of one kind of change at one store before the others come first, so one trouble does not crowd them out. */
 const ALIKE_MAX = 3;
 
 /** What was looked into lately: cases by {@link caseKey}, and the changes behind them. */
@@ -788,15 +788,17 @@ export interface LookedAt {
 const NEWS_FROM = 0.5;
 
 /**
- * The strongest cases, each told once: of several about much the same changes, the clearest stays.
- * One that was looked into lately, or is mostly made of changes that were, is left out.
+ * The cases to look into, the strongest first, each told once: of several about much the same
+ * changes, the clearest stays. One that was looked into lately, or is mostly made of changes that
+ * were, is left out. Those beyond {@link ALIKE_MAX} of a kind come after all the others.
  */
 export function strongest(
   all: readonly Case[],
-  most: number,
   { keys, ids }: LookedAt = { keys: new Set(), ids: new Set() },
 ): Case[] {
-  const kept: Case[] = [];
+  const first: Case[] = [];
+  const later: Case[] = [];
+  const kept: Held[] = [];
   const isNews = (one: Case): boolean =>
     !keys.has(caseKey(one)) &&
     (one.ids.length === 0 ||
@@ -804,14 +806,14 @@ export function strongest(
   const sorted = narrowest(all.filter(isNews)).sort((a, b) => strength(b) - strength(a));
   const alike = new Map<string, number>();
   for (const one of sorted) {
-    if (kept.length >= most) break;
-    const key = `${one.type}|${one.whom.storeId ?? '*'}`;
-    if ((alike.get(key) ?? 0) >= ALIKE_MAX) continue;
     if (kept.some((other) => sameThing(one, other))) continue;
-    alike.set(key, (alike.get(key) ?? 0) + 1);
-    kept.push(one);
+    const key = `${one.type}|${one.whom.storeId ?? '*'}`;
+    const before = alike.get(key) ?? 0;
+    alike.set(key, before + 1);
+    kept.push({ case: one, ids: new Set(one.ids) });
+    (before < ALIKE_MAX ? first : later).push(one);
   }
-  return kept;
+  return [...first, ...later];
 }
 
 /** How much of a wider case one store or person must be for it to be theirs. */
@@ -850,12 +852,13 @@ function narrowest(all: readonly Case[]): Case[] {
 }
 const DEPTH = { business: 0, store: 1, person: 2 } as const;
 
-const sharedIds = (one: Case, other: Case): number => {
-  const theirs = new Set(other.ids);
-  return one.ids.filter((id) => theirs.has(id)).length;
-};
+/** A case kept, with its changes ready to be compared with those of the next ones. */
+interface Held {
+  readonly case: Case;
+  readonly ids: ReadonlySet<string>;
+}
 
-function sameThing(one: Case, other: Case): boolean {
+function sameThing(one: Case, { case: other, ids: theirs }: Held): boolean {
   if (one.ids.length === 0 || other.ids.length === 0) {
     // Fewer of what always comes together (a servisan and its photos) is one thing.
     return (
@@ -865,5 +868,7 @@ function sameThing(one: Case, other: Case): boolean {
       one.kind === other.kind
     );
   }
-  return sharedIds(one, other) * 2 >= Math.min(one.ids.length, other.ids.length);
+  return (
+    one.ids.filter((id) => theirs.has(id)).length * 2 >= Math.min(one.ids.length, other.ids.length)
+  );
 }
