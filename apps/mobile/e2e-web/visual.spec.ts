@@ -948,16 +948,27 @@ test("Tanya AI: today's summary opens as a conversation, what needs a look first
   await check(page, 'screens', 'assistant-summary');
   // The weekly check first: each finding opens the records it was found in.
   const week = page.getByTestId('assistant-week');
-  await expect(week.getByTestId('assistant-finding')).toHaveCount(3);
+  await expect(week.getByTestId('assistant-finding')).toHaveCount(5);
   await week.getByTestId('assistant-finding-records').first().click();
   await expect(week.getByTestId('assistant-list')).toHaveCount(2);
   await week.getByTestId('assistant-finding-useful').first().click();
   await week.getByTestId('assistant-finding-useful').first().scrollIntoViewIfNeeded();
   await check(page, 'screens', 'assistant-week-records');
   await week.getByTestId('assistant-finding-records').first().click();
-  await week.getByTestId('assistant-finding-records').last().click();
+  await week.getByTestId('assistant-finding-records').nth(2).click();
   await week.getByTestId('assistant-list').last().scrollIntoViewIfNeeded();
   await check(page, 'screens', 'assistant-week-counts');
+  // The five most important stand in view; the others open with a press, and close again.
+  const more = week.getByTestId('assistant-week-more');
+  await expect(more).toContainText('Lihat 3 lainnya');
+  await more.scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'assistant-week-more');
+  await more.click();
+  await expect(week.getByTestId('assistant-finding')).toHaveCount(8);
+  await more.scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'assistant-week-all');
+  await more.click();
+  await expect(week.getByTestId('assistant-finding')).toHaveCount(5);
   // What the nightly AI look found, each with the owner's word on it.
   const findings = page.getByTestId('assistant-findings');
   await expect(findings.getByTestId('assistant-finding')).toHaveCount(2);

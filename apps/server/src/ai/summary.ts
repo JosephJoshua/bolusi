@@ -323,12 +323,15 @@ export function summaryAnswer(summary: SummaryRes): string {
   return [
     ...(week === undefined
       ? []
-      : week.findings.length === 0
+      : week.findings.length === 0 && week.unchecked === 0
         ? [`Pemeriksaan minggu ${weekName(week)}: tidak ada yang perlu dicek.`]
         : [
             [
               `Perlu dicek dari minggu ${weekName(week)}:`,
               ...week.findings.map((one) => lineOf({ ...one, text: `${one.title}. ${one.text}` })),
+              ...(week.unchecked === 0
+                ? []
+                : [`- Bolusi belum selesai memeriksa ${String(week.unchecked)} hal tidak biasa.`]),
             ].join('\n'),
           ]),
     looks.length === 0 ? 'Tidak ada yang menonjol.' : ['Perlu perhatian:', ...looks].join('\n'),

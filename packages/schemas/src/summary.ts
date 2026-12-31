@@ -47,9 +47,6 @@ export const SummaryFinding = z.object({
 });
 export type SummaryFinding = z.infer<typeof SummaryFinding>;
 
-/** The most the weekly check tells the owner of. */
-export const AI_WEEK_MAX_FINDINGS = 5;
-
 /** PUT /v1/ai/findings/:id/verdict; null takes the person's word back. */
 export const FindingVerdictReq = z
   .object({ verdict: z.enum(AI_FINDING_VERDICTS).nullable() })
@@ -70,11 +67,13 @@ export const WeekFinding = z.object({
 });
 export type WeekFinding = z.infer<typeof WeekFinding>;
 
-/** What stood out in a store week (docs/ai.md, "Weekly check"); no findings is good news. */
+/** What stood out in a store week (docs/ai.md, "Weekly check"), the most important first. */
 export const WeekCheck = z.object({
   from: zStoreDay,
   to: zStoreDay,
-  findings: z.array(WeekFinding).max(AI_WEEK_MAX_FINDINGS),
+  findings: z.array(WeekFinding),
+  /** How many more things stood out that were not looked into to the end. */
+  unchecked: z.number().int().nonnegative(),
 });
 export type WeekCheck = z.infer<typeof WeekCheck>;
 

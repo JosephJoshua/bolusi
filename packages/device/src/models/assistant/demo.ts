@@ -558,6 +558,39 @@ const demoChange = (
 });
 const DEMO_COPIED = ['Yohana Wenda', 'Markus Rumbiak', 'Siti Aminah', 'Bapak Yulianus Kogoya'];
 
+const DEMO_WEEK_MORE = [
+  [
+    DEMO_SORONG,
+    'Laci kurang Rp 150.000 pada 5 malam',
+    'Selisihnya selalu sama. Cek hitungan Kas malam bersama yang bertugas.',
+    'Kas dihitung',
+  ],
+  [
+    DEMO_ABEPURA,
+    '9 servisan diambil sebelum dibayar, biasanya 1',
+    'Semuanya diambil pada 26 November. Cek apakah pembayarannya belum dicatat.',
+    'Servisan diambil',
+  ],
+  [
+    DEMO_SORONG,
+    'Harga ganti LCD 25% di bawah biasanya',
+    'Ada 6 servisan dengan harga lebih rendah dari HP yang sama. Cek apakah ada potongan harga.',
+    'Servisan diterima',
+  ],
+  [
+    DEMO_ABEPURA,
+    '12 koreksi stok, biasanya 2',
+    'Kebanyakan mengurangi kabel data dan tempered glass. Hitung ulang keduanya di rak.',
+    'Stok dikoreksi',
+  ],
+  [
+    DEMO_SORONG,
+    '7 HP belum diambil lebih dari 60 hari',
+    'Biasanya paling lama 21 hari. Hubungi pelanggannya.',
+    'Servisan selesai',
+  ],
+] as const;
+
 const DEMO_WEEK: NonNullable<SummaryRes['week']> = {
   from: '2026-11-23',
   to: '2026-11-29',
@@ -649,7 +682,26 @@ const DEMO_WEEK: NonNullable<SummaryRes['week']> = {
       ],
       verdict: null,
     },
+    ...DEMO_WEEK_MORE.map(([store, title, text, about], n) => ({
+      id: `01920000-0000-7000-8000-0000000af10${String(n + 4)}`,
+      storeId: store.id,
+      title,
+      text,
+      sources: [
+        {
+          ref: 'S1',
+          kind: 'changes' as const,
+          about,
+          found: 4,
+          rows: DEMO_COPIED.map((name, at) =>
+            demoChange(at + n, store, `${about}: ${String(4 - at)}`, name, 'Maria Kogoya'),
+          ),
+        },
+      ],
+      verdict: null,
+    })),
   ],
+  unchecked: 2,
 };
 
 const DEMO_SUMMARY: SummaryRes = {
