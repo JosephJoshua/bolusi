@@ -1,59 +1,56 @@
-// "Batas biaya AI": this month's spending against each limit, how each limit stands, and the change
-// a save sends.
+// "Batas biaya AI": this month's spending against the business's one limit, how it stands, and where
+// the money went.
 import { describe, expect, test } from 'vitest';
 
-import { aiLimitChange, aiLimitFieldHint, aiLimitsView, aiMonthName } from './model.js';
-
-const STORE = '01920000-0000-7000-8000-0000000000a1';
-const ANI = '01920000-0000-7000-8000-0000000000b1';
-const BUDI = '01920000-0000-7000-8000-0000000000b2';
+import { aiLimitFieldHint, aiLimitSaved, aiLimitsView, aiMonthName } from './model.js';
 
 const usage = {
   month: '2026-12',
-  business: { limitRp: 500_000, spentRp: 410_000 },
-  stores: [{ storeId: STORE, name: 'Toko Sentani', limitRp: 100_000, spentRp: 100_000 }],
+  limitRp: 500_000,
+  spentRp: 410_000,
+  stores: [
+    { name: 'Toko Abepura', spentRp: 10_000 },
+    { name: 'Toko Sentani', spentRp: 400_000 },
+  ],
   features: [
-    { feature: 'assistant' as const, limitRp: null, spentRp: 10_000 },
-    { feature: 'scan' as const, limitRp: 200_000, spentRp: 40_000 },
+    { feature: 'assistant' as const, spentRp: 10_000 },
+    { feature: 'scan' as const, spentRp: 40_000 },
   ],
-  users: [
-    { userId: BUDI, name: 'Budi', limitRp: null, spentRp: 0 },
-    { userId: ANI, name: 'Ani', limitRp: 50_000, spentRp: 12_000 },
-  ],
+  users: [],
 };
 
-describe('the month’s spending against each limit', () => {
+describe('the month’s spending against the limit', () => {
   const view = aiLimitsView(usage);
 
-  test('the business past 80% uses cheaper models; a store at its limit has stopped', () => {
-    expect(view.month).toBe('Biaya Desember 2026');
-    expect(view.business).toMatchObject({
+  test('past 80% cheaper models are used', () => {
+    expect(view).toMatchObject({
+      month: 'Biaya Desember 2026',
       level: 'cheaper',
       share: 0.82,
-      usedText: 'Rp 410.000',
-      ofText: 'terpakai dari Rp 500.000 · 82%',
-      title: 'Batas seluruh usaha',
+      usedText: 'Rp\u00a0410.000',
+      ofText: 'terpakai dari Rp\u00a0500.000 · 82%',
       levelText: 'Mode hemat aktif',
     });
-    expect(view.stores[0]).toMatchObject({ name: 'Toko Sentani', level: 'stopped', share: 1 });
   });
 
-  test('features in their fixed order, people most spent first, no limit said as spent only', () => {
-    expect(view.features.map((row) => row.name)).toEqual(['Membaca nota dan kertas', 'Asisten']);
-    expect(view.people.map((row) => row.name)).toEqual(['Ani', 'Budi']);
-    expect(view.people[1]).toMatchObject({
-      limitRp: null,
-      share: null,
-      level: 'ok',
-      usedText: 'Rp 0',
-      ofText: 'terpakai · tanpa batas sendiri',
-      title: 'Batas Budi',
+  test('at the limit, or with a limit of Rp 0, AI has stopped', () => {
+    expect(aiLimitsView({ ...usage, spentRp: 500_000 })).toMatchObject({
+      level: 'stopped',
+      share: 1,
     });
+    expect(aiLimitsView({ ...usage, limitRp: 0, spentRp: 0 })).toMatchObject({
+      level: 'stopped',
+      share: 1,
+    });
+    expect(aiLimitsView({ ...usage, spentRp: 0 })).toMatchObject({ level: 'ok', levelText: null });
   });
 
-  test('a store owner sees only their stores', () => {
-    const only = aiLimitsView({ month: '2026-12', stores: usage.stores });
-    expect([only.business, only.features, only.people]).toEqual([null, [], []]);
+  test('where it went, most spent first; a group nothing was spent on is left out', () => {
+    expect(view.groups.map(({ key, rows }) => [key, rows.map((row) => row.name)])).toEqual([
+      ['stores', ['Toko Sentani', 'Toko Abepura']],
+      ['features', ['Membaca nota dan kertas', 'Asisten']],
+    ]);
+    expect(view.groups[0]!.rows[0]!.spentText).toBe('Rp\u00a0400.000');
   });
 
   test('a month the server never sends is shown as it came', () => {
@@ -61,28 +58,8 @@ describe('the month’s spending against each limit', () => {
   });
 });
 
-describe('the change a save sends', () => {
-  const view = aiLimitsView(usage);
-
-  test('each scope with its id; empty removes the row’s own limit', () => {
-    expect(aiLimitChange(view.business!, 300_000)).toEqual({
-      scope: 'business',
-      monthlyRp: 300_000,
-    });
-    expect(aiLimitChange(view.features[0]!, null)).toEqual({
-      scope: 'feature',
-      scopeId: 'scan',
-      monthlyRp: null,
-    });
-    expect(aiLimitChange(view.people[0]!, 0)).toEqual({
-      scope: 'user',
-      scopeId: ANI,
-      monthlyRp: 0,
-    });
-  });
-
-  test('leaving the business empty returns it to the default; another row follows the business', () => {
-    expect(aiLimitFieldHint(view.business!)).toBe('Kosongkan untuk batas bawaan Rp 500.000.');
-    expect(aiLimitFieldHint(view.stores[0]!)).toBe('Kosongkan agar ikut batas seluruh usaha.');
-  });
+test('an emptied amount returns to the default, and the save says the amount it left', () => {
+  expect(aiLimitFieldHint()).toBe('Kosongkan untuk kembali ke Rp\u00a0500.000.');
+  expect(aiLimitSaved(null)).toBe('Batas biaya AI sekarang Rp\u00a0500.000 per bulan.');
+  expect(aiLimitSaved(750_000)).toBe('Batas biaya AI sekarang Rp\u00a0750.000 per bulan.');
 });

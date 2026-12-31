@@ -121,7 +121,6 @@ import {
   type PackedChatState,
 } from '@bolusi/device/models/chat/pack';
 import type { OverviewOpen } from '@bolusi/device/models/assistant/overview';
-import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
 import {
   createFetchAutomaticStatus,
   createFetchCustomerReplies,
@@ -990,10 +989,10 @@ export function createCoreHost(deps: CoreHostDeps) {
     });
   }
 
-  /** "Batas biaya AI" as the person signed in now: someone who sets limits. */
+  /** "Batas biaya AI" as the person signed in now: the main owner. */
   function aiLimitsFor(userId: string): AiLimitControls {
     const current = actingSession(session, userId);
-    if (!current.snapshot().canSetLimits) throw new StaffAdminError('denied');
+    if (!current.snapshot().tenantAdmin) throw new StaffAdminError('denied');
     return createAiLimitControls({ port: aiLimits, session: current });
   }
 
@@ -1854,10 +1853,10 @@ export function createCoreHost(deps: CoreHostDeps) {
       devicesFor(userId).decide(requestId, approve),
     'devices.move': (userId: string) => devicesFor(userId).move(),
 
-    // ── Batas biaya AI (online only; the server's month and limits, as the signed-in owner) ───
+    // ── Batas biaya AI (online only; the server's month and limit, as the signed-in owner) ───
     'aiLimits.load': (userId: string) => aiLimitsFor(userId).load(),
-    'aiLimits.set': (userId: string, target: AiLimitRow, monthlyRp: number | null) =>
-      aiLimitsFor(userId).set(target, monthlyRp),
+    'aiLimits.set': (userId: string, monthlyRp: number | null) =>
+      aiLimitsFor(userId).set(monthlyRp),
 
     // ── Chat (the server keeps every conversation; the window holds them, the core fetches) ────
     'chat.sync': (userId: string, request: ChatSyncRequest) => chatFor(userId).sync(request),

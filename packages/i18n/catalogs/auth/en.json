@@ -830,12 +830,11 @@
     }
   },
   "aiLimits": {
-    "title": "AI spending limits",
+    "title": "AI cost limit",
     "monthHeading": "Cost in {month}",
-    "settingsSummary": "This month’s AI cost and its limits",
-    "intro": "Past 80% of a limit, AI uses cheaper models. At 100%, AI stops.",
-    "business": "Whole business",
-    "businessHint": "20% of this limit is kept for reading notas and paper.",
+    "settingsSummary": "This month’s AI cost and its limit",
+    "intro": "Past 80% of the limit, AI uses cheaper models. At 100%, AI stops.",
+    "hint": "20% of this limit is kept for reading notas and paper.",
     "stores": "By store",
     "features": "By feature",
     "people": "By person",
@@ -844,13 +843,10 @@
       "stopped": "Stopped, limit used up"
     },
     "edit": "Change",
-    "editTitle": "{name} limit",
     "field": "Monthly limit",
-    "emptyBusiness": "Leave empty to use the default limit of {amount}.",
-    "emptyOwn": "Leave empty to follow only the business limit.",
     "save": "Save",
-    "saved": "{title} saved.",
-    "removed": "{title} removed.",
+    "saved": "The AI cost limit is now {amount} a month.",
+    "empty": "Leave empty to go back to {amount}.",
     "feature": {
       "scan": "Reading notas and paper",
       "scanReread": "Rereading doubtful lines",
@@ -888,9 +884,7 @@
     "offlineTitle": "Not connected to the internet",
     "offlineHint": "AI costs and limits show once this device is online.",
     "ofLimit": "spent of {limit} · {percent}%",
-    "usedThisMonth": "Spent this month: {spent}",
-    "businessTitle": "Whole business limit",
-    "unlimited": "spent · no limit of its own"
+    "usedThisMonth": "Spent this month: {spent}"
   },
   "assistant": {
     "prices": {

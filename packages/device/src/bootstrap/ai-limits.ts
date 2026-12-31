@@ -1,13 +1,8 @@
-// Composes "Batas biaya AI" (docs/ai.md): this month's AI spending and the owner's limits, read and
-// set on the server as the signed-in owner. Online only, like "Karyawan". NODE-SAFE.
+// Composes "Batas biaya AI" (docs/ai.md): this month's AI spending and the business's limit, read and
+// set on the server as the signed-in main owner. Online only, like "Karyawan". NODE-SAFE.
 import { StaffAdminError } from '@bolusi/core';
 
-import {
-  aiLimitChange,
-  aiLimitsView,
-  type AiLimitRow,
-  type AiLimitsView,
-} from '../models/ai-limits/model.js';
+import { aiLimitsView, type AiLimitsView } from '../models/ai-limits/model.js';
 
 import type { AiLimitsPort } from './ai-transport.js';
 import type { AppSessionController } from './session.js';
@@ -15,8 +10,8 @@ import type { AppSessionController } from './session.js';
 export interface AiLimitControls {
   /** As the server has it now. REJECTS with a `StaffAdminError`. */
   readonly load: () => Promise<AiLimitsView>;
-  /** Set or, with null, remove a row's own limit. REJECTS with a `StaffAdminError`. */
-  readonly set: (target: AiLimitRow, monthlyRp: number | null) => Promise<void>;
+  /** Sets the monthly limit; null returns it to the default. REJECTS with a `StaffAdminError`. */
+  readonly set: (monthlyRp: number | null) => Promise<void>;
 }
 
 export function createAiLimitControls(deps: {
@@ -31,11 +26,8 @@ export function createAiLimitControls(deps: {
   };
   return {
     load: async () => aiLimitsView(await deps.port.usage({ actingUserId: actingUserId() })),
-    set: async (target, monthlyRp) => {
-      await deps.port.setLimit({
-        actingUserId: actingUserId(),
-        change: aiLimitChange(target, monthlyRp),
-      });
+    set: async (monthlyRp) => {
+      await deps.port.setLimit({ actingUserId: actingUserId(), monthlyRp });
     },
   };
 }

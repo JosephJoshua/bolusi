@@ -1,25 +1,19 @@
-// Monthly AI budgets in Rupiah (docs/ai.md). The owner sets a limit for the business and, if they
-// like, for a store, a person or a feature. Before each model call the gateway reserves its
+// The business's monthly AI budget in Rupiah (docs/ai.md), set by the main owner. Before each model call the gateway reserves its
 // worst-case cost under a per-business lock, so two calls at once cannot both take the last rupiah;
 // after the call it settles the real cost. Scans keep a share of the business limit that the other
 // features cannot spend, and every feature switches to its cheaper models once most of what it may
 // spend is gone.
-import {
-  AI_SCAN_FEATURES,
-  STORE_UTC_OFFSET_MS,
-  type AiFeature,
-  type AiLimitScope,
-} from '@bolusi/schemas';
+import { AI_SCAN_FEATURES, STORE_UTC_OFFSET_MS, type AiFeature } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { sql } from 'kysely';
 
 import type { AiAccount } from './models.js';
 
 /** A business with no limit of its own gets this much a month (Joseph, 2026-11-28). */
-export const DEFAULT_BUSINESS_LIMIT_RP = 500_000;
+export const DEFAULT_LIMIT_RP = 500_000;
 /** The share of the business limit kept for scans. */
 export const SCAN_SHARE = 0.2;
-/** Past this share of any limit that applies, a feature uses its cheaper models. */
+/** Past this share of what it may spend, a feature uses its cheaper models. */
 export const ECONOMY_AT = 0.8;
 /** A reservation older than this was left by a call that never settled (a crash) and no longer counts. */
 export const STALE_RESERVATION_MS = 15 * 60_000;
@@ -43,13 +37,10 @@ export interface AiCaller {
   readonly userId: string | null;
 }
 
-/** A limit the call would pass; which one, so the owner is told what to raise. */
+/** The call would pass the business's limit for the month. */
 export class AiBudgetError extends Error {
-  constructor(
-    readonly scope: AiLimitScope,
-    readonly scopeId: string,
-  ) {
-    super(`AI budget used up: ${scope} ${scopeId}`);
+  constructor() {
+    super('AI budget used up');
     this.name = 'AiBudgetError';
   }
 }
@@ -98,72 +89,39 @@ export async function monthSpend(db: TenantDb, now: number): Promise<Spend> {
   return { all, scans, byStore, byUser, byFeature };
 }
 
-export type Limits = ReadonlyMap<string, number>;
-
-export const limitKey = (scope: AiLimitScope, scopeId: string): string => `${scope}:${scopeId}`;
-
-/** The business's limits, in rupiah, keyed by `limitKey`. The business's own is always present. */
-export async function loadLimits(db: TenantDb): Promise<Limits> {
-  const rows = await db.selectFrom('aiLimits').select(['scope', 'scopeId', 'monthlyRp']).execute();
-  const limits = new Map(
-    rows.map((r) => [limitKey(r.scope as AiLimitScope, r.scopeId), Number(r.monthlyRp)]),
-  );
-  if (!limits.has(limitKey('business', ''))) {
-    limits.set(limitKey('business', ''), DEFAULT_BUSINESS_LIMIT_RP);
-  }
-  return limits;
+/** The business's monthly limit, in rupiah. */
+export async function monthlyLimit(db: TenantDb): Promise<number> {
+  const row = await db.selectFrom('aiLimits').select('monthlyRp').executeTakeFirst();
+  return row === undefined ? DEFAULT_LIMIT_RP : Number(row.monthlyRp);
 }
 
-interface Headroom {
-  readonly scope: AiLimitScope;
-  readonly scopeId: string;
-  /** Thousandths of a Rupiah. */
-  readonly limit: number;
-  readonly spent: number;
+/** What a feature may spend of the month, and what is already spent; thousandths of a Rupiah. */
+async function headroom(
+  db: TenantDb,
+  feature: AiFeature,
+  now: number,
+): Promise<{ readonly limit: number; readonly spent: number }> {
+  const limit = (await monthlyLimit(db)) * 1000;
+  const spend = await monthSpend(db, now);
+  // Scans may use the whole limit; the others leave scans' unspent share alone.
+  const keptForScans = isScan(feature) ? 0 : Math.max(0, limit * SCAN_SHARE - spend.scans);
+  return { limit: limit - keptForScans, spent: spend.all };
 }
 
-/** Every limit this call counts against, with what is already spent under it. */
-function headrooms(limits: Limits, spend: Spend, caller: AiCaller, feature: AiFeature): Headroom[] {
-  const business = (limits.get(limitKey('business', '')) ?? DEFAULT_BUSINESS_LIMIT_RP) * 1000;
-  // Scans may use the whole business limit; the others leave scans' unspent share alone.
-  const keptForScans = isScan(feature) ? 0 : Math.max(0, business * SCAN_SHARE - spend.scans);
-  const out: Headroom[] = [
-    { scope: 'business', scopeId: '', limit: business - keptForScans, spent: spend.all },
-  ];
-  const own = (scope: AiLimitScope, id: string | null, spent: ReadonlyMap<string, number>) => {
-    if (id === null) return;
-    const rp = limits.get(limitKey(scope, id));
-    if (rp !== undefined)
-      out.push({ scope, scopeId: id, limit: rp * 1000, spent: spent.get(id) ?? 0 });
-  };
-  own('store', caller.storeId, spend.byStore);
-  own('user', caller.userId, spend.byUser);
-  own('feature', feature, spend.byFeature);
-  return out;
-}
-
-/**
- * Whether this call uses the feature's usual or cheaper models. Throws AiBudgetError when a limit
- * that applies is already used up.
- */
+/** Whether this call uses the feature's usual or cheaper models. Throws AiBudgetError with none left. */
 export async function chooseTier(
   db: TenantDb,
-  caller: AiCaller,
   feature: AiFeature,
   now: number,
 ): Promise<'usual' | 'economy'> {
-  const rooms = headrooms(await loadLimits(db), await monthSpend(db, now), caller, feature);
-  let economy = false;
-  for (const room of rooms) {
-    if (room.spent >= room.limit) throw new AiBudgetError(room.scope, room.scopeId);
-    if (room.spent >= room.limit * ECONOMY_AT) economy = true;
-  }
-  return economy ? 'economy' : 'usual';
+  const { limit, spent } = await headroom(db, feature, now);
+  if (spent >= limit) throw new AiBudgetError();
+  return spent >= limit * ECONOMY_AT ? 'economy' : 'usual';
 }
 
 /**
  * Reserve a call's worst-case cost, under the business's lock, and record the call. Throws
- * AiBudgetError, recording nothing, when the reservation would pass a limit.
+ * AiBudgetError, recording nothing, when the reservation would pass the limit.
  */
 export async function reserveCall(
   db: TenantDb,
@@ -182,17 +140,8 @@ export async function reserveCall(
   await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`ai:${call.caller.tenantId}`}, 0))`.execute(
     db,
   );
-  const rooms = headrooms(
-    await loadLimits(db),
-    await monthSpend(db, call.now),
-    call.caller,
-    call.feature,
-  );
-  for (const room of rooms) {
-    if (room.spent + call.worstMilliRp > room.limit) {
-      throw new AiBudgetError(room.scope, room.scopeId);
-    }
-  }
+  const { limit, spent } = await headroom(db, call.feature, call.now);
+  if (spent + call.worstMilliRp > limit) throw new AiBudgetError();
   await db
     .insertInto('aiCalls')
     .values({

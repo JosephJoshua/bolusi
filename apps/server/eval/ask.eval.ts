@@ -216,8 +216,6 @@ test('Tanya AI answers the shop’s questions', async () => {
       .insertInto('aiLimits')
       .values({
         tenantId: world.tenantId,
-        scope: 'business',
-        scopeId: world.tenantId,
         monthlyRp: '100000000',
         updatedBy: world.owner,
         updatedAt: '0',

@@ -103,9 +103,8 @@ const MATRIX: readonly Row[] = [
     testId: 'devices-list.error',
     text: 'Tidak ada internet',
   },
-  // Batas biaya AI: the month against each limit, a store owner's own store, and offline.
-  { screen: 'ai-limits', state: 'ready', testId: 'ai-limits-list', text: 'Seluruh usaha' },
-  { screen: 'ai-limits', state: 'store', testId: 'ai-limits-list', text: 'Toko Sorong Kota' },
+  // Batas biaya AI: the month against the limit, where it went, and offline.
+  { screen: 'ai-limits', state: 'ready', testId: 'ai-limits-list', text: 'Biaya November 2026' },
   {
     screen: 'ai-limits',
     state: 'offline',
@@ -1392,22 +1391,24 @@ test('Laporan: the profit, what the business holds and owes, and its stock', asy
   await page.getByTestId('reports-records.close').click();
 });
 
-test('Batas biaya AI: a row opens its limit, and the saved amount is what the row then says', async ({
+test('Batas biaya AI: the limit opens, and the saved amount is what the page then says', async ({
   page,
 }) => {
   await open(page, 'ai-limits', 'ready');
-  await expect(page.getByTestId('ai-limits-row-business:')).toContainText('Mode hemat aktif');
-  await page.getByTestId('ai-limits-row-feature:assistant').scrollIntoViewIfNeeded();
-  await check(page, 'screens', 'ai-limits-features');
-  await page.getByTestId('ai-limits-row-business:').click();
+  await expect(page.getByTestId('ai-limits-limit')).toContainText('Mode hemat aktif');
+  await page.getByTestId('ai-limits-spent-people').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'ai-limits-spent');
+  await page.getByTestId('ai-limits-limit').click();
   await expect(page.getByTestId('ai-limits-form')).toBeVisible();
   await page.getByTestId('ai-limits-amount').locator('input').fill('750000');
   await check(page, 'screens', 'ai-limits-edit');
   await page.getByTestId('ai-limits-save').click();
-  await expect(page.getByTestId('ai-limits-row-business:')).toContainText(
+  await expect(page.getByTestId('ai-limits-limit')).toContainText(
     'terpakai dari Rp\u00a0750.000 · 55%',
   );
-  await expect(page.getByText('Batas seluruh usaha disimpan.').first()).toBeVisible();
+  await expect(
+    page.getByText('Batas biaya AI sekarang Rp\u00a0750.000 per bulan.').first(),
+  ).toBeVisible();
 });
 
 test('Tanya AI: a servisan in an answer opens, and back returns to the conversation', async ({

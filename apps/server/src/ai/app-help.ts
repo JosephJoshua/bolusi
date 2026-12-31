@@ -79,7 +79,7 @@ const ABOUT: Readonly<Record<AppScreen, string>> = {
   stores: 'add and edit stores and Gudang',
   devices: 'phones and PCs in use: approve, block',
   searchWords: 'other words an item is searched by',
-  aiLimits: 'monthly cost limits of AI',
+  aiLimits: 'what AI cost this month and its monthly limit',
   idleLock: 'how long devices wait unused before they ask for a PIN again',
   missedRepairs:
     'servisan that may not have been recorded: customer reports, phones without a slip, stores with fewer servisan than usual, and the counter sign to print',

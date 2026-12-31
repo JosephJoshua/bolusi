@@ -81,13 +81,11 @@ const ask = (parse = (t: string) => JSON.parse(t) as unknown) => ({
   parse,
 });
 
-async function setLimit(tenantId: string, scope: string, scopeId: string, monthlyRp: number) {
+async function setLimit(tenantId: string, monthlyRp: number) {
   await h.idb.db
     .insertInto('aiLimits')
     .values({
       tenantId,
-      scope,
-      scopeId,
       monthlyRp: String(monthlyRp),
       updatedBy: uuidv7(),
       updatedAt: '0',
@@ -219,20 +217,19 @@ test('with every model failing, the caller is told AI is unavailable', async () 
 
 test('a used-up limit stops the call before any model is asked', async () => {
   const { caller, p } = await setup();
-  await setLimit(p.tenantId, 'user', p.ownerUserId, 0);
+  await setLimit(p.tenantId, 0);
   const qwen = scripted(() => '{}');
   const error = await gateway({ qwen })
     .run(caller, 'assistant', ask())
     .catch((e: unknown) => e);
   expect(error).toBeInstanceOf(AiBudgetError);
-  expect(error).toMatchObject({ scope: 'user', scopeId: p.ownerUserId });
   expect(qwen.calls).toHaveLength(0);
 });
 
 test('scans keep their share: questions stop while a scan still goes through', async () => {
   const { caller, p } = await setup();
   // Rp 100 a month; spend Rp 85 on questions, so only scans' Rp 20 share is left.
-  await setLimit(p.tenantId, 'business', '', 100);
+  await setLimit(p.tenantId, 100);
   await h.idb.db
     .insertInto('aiCalls')
     .values({
@@ -253,9 +250,9 @@ test('scans keep their share: questions stop while a scan still goes through', a
   expect((await g.run(caller, 'scan', ask())).model).toMatch(/^gemini/);
 });
 
-test('past 80% of a limit the feature uses its cheaper models', async () => {
+test('past 80% of what it may spend a feature uses its cheaper models', async () => {
   const { caller, p } = await setup();
-  await setLimit(p.tenantId, 'feature', 'assistant', 10);
+  await setLimit(p.tenantId, 13);
   await h.idb.db
     .insertInto('aiCalls')
     .values({
@@ -275,8 +272,8 @@ test('past 80% of a limit the feature uses its cheaper models', async () => {
 
 test('calls at once cannot together pass a limit', async () => {
   const { caller, p } = await setup();
-  // Each call reserves its worst case (500 tokens out of Qwen 3.7 Plus, Rp 12,8); Rp 20 fits one.
-  await setLimit(p.tenantId, 'store', caller.storeId ?? '', 20);
+  // Each call reserves its worst case (500 tokens out of Qwen 3.7 Plus, Rp 12,8); the Rp 20 scans leave of Rp 25 fits one.
+  await setLimit(p.tenantId, 25);
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -305,7 +302,7 @@ test('calls at once cannot together pass a limit', async () => {
 test('another business’s spending never counts against this one', async () => {
   const a = await setup();
   const b = await setup();
-  await setLimit(a.p.tenantId, 'business', '', 100);
+  await setLimit(a.p.tenantId, 100);
   await h.idb.db
     .insertInto('aiCalls')
     .values({
@@ -554,7 +551,7 @@ test('a question goes to DeepSeek, then GLM, before any free key; a photo still 
 test('with no room left for a paid question a free key answers it; with none, the limit is said', async () => {
   const { caller, p } = await setup();
   // Rp 1 left is less than any paid call may cost.
-  await setLimit(p.tenantId, 'user', p.ownerUserId, 1);
+  await setLimit(p.tenantId, 1);
   const deepseek = scripted(() => '{}');
   const free = scripted(() => '{"free":true}');
   const result = await gateway({ deepseek }, { gemini: free }).run(caller, 'assistant', ask());

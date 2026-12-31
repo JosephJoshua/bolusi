@@ -92,7 +92,7 @@ const CODE_MESSAGE: Record<HttpErrorCode, string> = {
   APPROVAL_PIN_WEAK: 'This approval PIN is easy to guess or is the sign-in PIN',
   DECISION_PIN_REQUIRED: 'This change is a decision: open a decision session with the approval PIN',
   AI_UNAVAILABLE: 'No AI model can answer right now',
-  AI_BUDGET_USED: 'A monthly AI limit is used up',
+  AI_BUDGET_USED: 'The monthly AI limit is used up',
   REMINDER_OVER: 'The time of this reminder is already past',
   REMINDERS_FULL: 'This person keeps as many reminders as they may',
 };

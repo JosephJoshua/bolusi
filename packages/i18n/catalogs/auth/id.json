@@ -834,8 +834,7 @@
     "monthHeading": "Biaya {month}",
     "settingsSummary": "Biaya AI bulan ini dan batasnya",
     "intro": "Di atas 80%, AI beralih ke mode hemat. Di 100%, AI berhenti.",
-    "business": "Seluruh usaha",
-    "businessHint": "20% dari batas ini disisihkan untuk baca nota dan lembar hitung.",
+    "hint": "20% dari batas ini disisihkan untuk baca nota dan lembar hitung.",
     "stores": "Per toko",
     "features": "Per fitur",
     "people": "Per orang",
@@ -844,13 +843,10 @@
       "stopped": "Berhenti, batas habis"
     },
     "edit": "Ubah",
-    "editTitle": "Batas {name}",
     "field": "Batas per bulan",
-    "emptyBusiness": "Kosongkan untuk batas bawaan {amount}.",
-    "emptyOwn": "Kosongkan agar ikut batas seluruh usaha.",
     "save": "Simpan",
-    "saved": "{title} disimpan.",
-    "removed": "{title} dihapus.",
+    "saved": "Batas biaya AI sekarang {amount} per bulan.",
+    "empty": "Kosongkan untuk kembali ke {amount}.",
     "feature": {
       "scan": "Membaca nota dan kertas",
       "scanReread": "Membaca ulang baris yang meragukan",
@@ -888,9 +884,7 @@
     "offlineTitle": "Tidak ada internet",
     "offlineHint": "Muncul saat ada internet.",
     "ofLimit": "terpakai dari {limit} · {percent}%",
-    "usedThisMonth": "Terpakai bulan ini: {spent}",
-    "businessTitle": "Batas seluruh usaha",
-    "unlimited": "terpakai · tanpa batas sendiri"
+    "usedThisMonth": "Terpakai bulan ini: {spent}"
   },
   "assistant": {
     "prices": {

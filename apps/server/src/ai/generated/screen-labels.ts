@@ -1140,11 +1140,11 @@ export const SCREEN_LABELS: Readonly<
   },
   aiLimits: {
     phone: [
-      'auth.aiLimits.removed auth.aiLimits.saved #auth.aiLimits.offlineTitle #auth.aiLimits.offlineHint core.action.retry #auth.aiLimits.title core.action.back auth.aiLimits.intro auth.aiLimits.businessHint auth.aiLimits.stores auth.aiLimits.features auth.aiLimits.people',
-      'core.action.back !auth.aiLimits.save auth.aiLimits.usedThisMonth =auth.aiLimits.field',
+      '#auth.aiLimits.offlineTitle #auth.aiLimits.offlineHint core.action.retry #auth.aiLimits.title core.action.back auth.aiLimits.intro auth.aiLimits.edit auth.aiLimits.hint',
+      '#auth.aiLimits.title core.action.back !auth.aiLimits.save auth.aiLimits.usedThisMonth =auth.aiLimits.field',
     ],
     pc: [
-      '#auth.aiLimits.title auth.aiLimits.intro core.action.close #auth.aiLimits.offlineTitle auth.aiLimits.offlineHint !core.action.retry auth.aiLimits.businessHint #auth.aiLimits.stores #auth.aiLimits.features #auth.aiLimits.people auth.aiLimits.removed auth.aiLimits.saved !auth.aiLimits.edit auth.aiLimits.usedThisMonth !core.action.back !auth.aiLimits.save =auth.aiLimits.field',
+      '#auth.aiLimits.title auth.aiLimits.intro core.action.close #auth.aiLimits.offlineTitle auth.aiLimits.offlineHint !core.action.retry !auth.aiLimits.edit auth.aiLimits.hint auth.aiLimits.usedThisMonth !core.action.back !auth.aiLimits.save =auth.aiLimits.field',
     ],
   },
   idleLock: {

@@ -1,6 +1,5 @@
-// AI (docs/ai.md). Budgets: what AI cost this month and the owner's monthly limits. Whoever may set
-// role limits sets these, the same way: the business's own limit, a feature's and a person's need
-// that power business-wide (the main owner); a store's needs it at that store.
+// AI (docs/ai.md). Budget: what AI cost this month and the business's monthly limit, read and set by
+// whoever may set role limits in the whole business (the main owner).
 //
 // Reading paper (a supplier nota, an opname count sheet): a photo already uploaded from this store
 // is read by a model into a form for the person to check. It needs the "read paper with AI" switch
@@ -66,7 +65,6 @@ import {
   ReadReceiptRes,
   ReadNotaReq,
   ReadNotaRes,
-  type AiLimitScope,
   type MeasureRes,
   storeDayOf,
   draftsSent,
@@ -77,7 +75,7 @@ import { streamSSE } from 'hono/streaming';
 import type { z } from 'zod';
 
 import { requireDevice } from '../auth/principal.js';
-import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
+import { AiBudgetError, monthlyLimit, monthOf, monthSpend } from '../ai/budget.js';
 import { switchedIn } from '../ai/trace.js';
 import { RunningAsk, RunningAsks, type AskKey, type AskListener } from '../ai/running-asks.js';
 import {
@@ -164,7 +162,6 @@ import {
   requireDecisionProof,
   requirePermission,
   requirePermissionInStores,
-  storesGranting,
 } from '../auth/permissions.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
@@ -234,7 +231,7 @@ export function createAiRouter(deps: ServerDeps) {
       return (await ai.run(caller, feature, request, options)).value;
     } catch (error) {
       if (error instanceof AiBudgetError) {
-        throw new ApiError('AI_BUDGET_USED', { scope: error.scope, scopeId: error.scopeId });
+        throw new ApiError('AI_BUDGET_USED');
       }
       if (error instanceof AiUnavailableError) throw new ApiError('AI_UNAVAILABLE');
       throw error;
@@ -522,15 +519,8 @@ export function createAiRouter(deps: ServerDeps) {
     // Asked twice at once (two devices, a tap repeated), it is read and paid for once.
     const key = `${tenantId}:${reader.kind}:${mediaId}`;
     const others = beingRead.get(key);
-    if (others !== undefined) {
-      try {
-        return c.json(reader.res.parse(await others));
-      } catch (error) {
-        // The limit reached was that asker's own, which says nothing about this one's.
-        if (!(error instanceof ApiError && error.code === 'AI_BUDGET_USED')) throw error;
-      }
-    }
-    const running = beingRead.get(key) ?? readNow().finally(() => beingRead.delete(key));
+    if (others !== undefined) return c.json(reader.res.parse(await others));
+    const running = readNow().finally(() => beingRead.delete(key));
     beingRead.set(key, running);
     return c.json(reader.res.parse(await running));
 
@@ -549,7 +539,7 @@ export function createAiRouter(deps: ServerDeps) {
         result = await ai.run(caller, 'scan', reader.request(photo));
       } catch (error) {
         if (error instanceof AiBudgetError) {
-          throw new ApiError('AI_BUDGET_USED', { scope: error.scope, scopeId: error.scopeId });
+          throw new ApiError('AI_BUDGET_USED');
         }
         if (error instanceof AiUnavailableError) throw new ApiError('AI_UNAVAILABLE');
         throw error;
@@ -604,61 +594,36 @@ export function createAiRouter(deps: ServerDeps) {
     new Hono<AppEnv>()
       .get('/usage', (c) =>
         withIdentityErrors(c, async () => {
-          const tenantId = tenantIdFromContext(c);
           const now = deps.now();
           const body = await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, now);
-            const granted = await storesGranting(db, {
-              userId: acting.userId,
-              tenantId,
-              permissionId: PERM.limitManage,
-            });
-            if (!granted.tenantWide && granted.storeIds.length === 0) {
-              throw new ApiError('PERMISSION_DENIED');
-            }
-            const [limits, spend] = [await loadLimits(db), await monthSpend(db, now)];
-            const limit = (scope: AiLimitScope, id: string) =>
-              limits.get(limitKey(scope, id)) ?? null;
-            const storeNames =
-              granted.storeIds.length === 0
-                ? []
-                : await db
-                    .selectFrom('stores')
-                    .select(['id', 'name'])
-                    .where('id', 'in', granted.storeIds)
-                    .execute();
-            const storeName = new Map(storeNames.map((store) => [store.id, store.name]));
-            const stores = granted.storeIds.map((storeId) => ({
-              storeId,
-              name: storeName.get(storeId) ?? '',
-              limitRp: limit('store', storeId),
-              spentRp: toRp(spend.byStore.get(storeId) ?? 0),
-            }));
-            if (!granted.tenantWide) return { month: monthOf(now).label, stores };
-            // Everyone who may still use AI, so a limit can be set before they spend; someone gone
-            // stays listed while they have a limit or spent this month.
-            const users = await db
-              .selectFrom('users')
-              .select(['id', 'name', 'status'])
-              .where('isSystem', '=', false)
-              .orderBy('name')
-              .execute();
+            await requirePermissionInStores(
+              db,
+              { actor: acting, permissionId: PERM.limitManage },
+              [],
+            );
+            const limitRp = await monthlyLimit(db);
+            const spend = await monthSpend(db, now);
+            const spentBy = async (table: 'stores' | 'users', by: ReadonlyMap<string, number>) => {
+              const ids = [...by].filter(([, milli]) => milli > 0).map(([id]) => id);
+              if (ids.length === 0) return [];
+              const rows = await db
+                .selectFrom(table)
+                .select(['id', 'name'])
+                .where('id', 'in', ids)
+                .execute();
+              return rows.map(({ id, name }) => ({ name, spentRp: toRp(by.get(id) ?? 0) }));
+            };
             return {
               month: monthOf(now).label,
-              business: { limitRp: limit('business', ''), spentRp: toRp(spend.all) },
-              stores,
-              features: AI_FEATURES.map((feature) => ({
-                feature,
-                limitRp: limit('feature', feature),
-                spentRp: toRp(spend.byFeature.get(feature) ?? 0),
-              })),
-              users: users.flatMap((u) => {
-                const limitRp = limit('user', u.id);
-                const spentRp = toRp(spend.byUser.get(u.id) ?? 0);
-                return u.status === 'active' || limitRp !== null || spentRp > 0
-                  ? [{ userId: u.id, name: u.name, limitRp, spentRp }]
-                  : [];
+              limitRp,
+              spentRp: toRp(spend.all),
+              stores: await spentBy('stores', spend.byStore),
+              features: AI_FEATURES.flatMap((feature) => {
+                const milli = spend.byFeature.get(feature) ?? 0;
+                return milli > 0 ? [{ feature, spentRp: toRp(milli) }] : [];
               }),
+              users: await spentBy('users', spend.byUser),
             };
           });
           return c.json(AiUsageRes.parse(body));
@@ -666,86 +631,42 @@ export function createAiRouter(deps: ServerDeps) {
       )
       .put('/limits', zJson(PutAiLimitReq), (c) =>
         withIdentityErrors(c, async () => {
-          const body = c.req.valid('json');
+          const { monthlyRp } = c.req.valid('json');
           const tenantId = tenantIdFromContext(c);
           const t = deps.now();
-          const scopeId = body.scope === 'business' ? '' : body.scopeId;
           await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, t);
-            // A store's limit needs the power at that store; every other one, business-wide.
-            const stores: string[] = [];
-            if (body.scope === 'store') {
-              const store = await db
-                .selectFrom('stores')
-                .select('id')
-                .where('id', '=', scopeId)
-                .executeTakeFirst();
-              if (store === undefined) throw new ApiError('PERMISSION_DENIED');
-              stores.push(store.id);
-            }
-            if (body.scope === 'user') {
-              const user = await db
-                .selectFrom('users')
-                .select('id')
-                .where('id', '=', scopeId)
-                .executeTakeFirst();
-              if (user === undefined) throw new ApiError('PERMISSION_DENIED');
-            }
             await requirePermissionInStores(
               db,
               { actor: acting, permissionId: PERM.limitManage },
-              stores,
+              [],
             );
-
-            const before = await db
-              .selectFrom('aiLimits')
-              .select('monthlyRp')
-              .where('scope', '=', body.scope)
-              .where('scopeId', '=', scopeId)
-              .executeTakeFirst();
-            if (body.monthlyRp === null) {
-              await db
-                .deleteFrom('aiLimits')
-                .where('scope', '=', body.scope)
-                .where('scopeId', '=', scopeId)
-                .execute();
+            const before = await monthlyLimit(db);
+            if (monthlyRp === null) {
+              await db.deleteFrom('aiLimits').where('tenantId', '=', tenantId).execute();
             } else {
+              const saved = {
+                monthlyRp: String(monthlyRp),
+                updatedBy: acting.userId,
+                updatedAt: String(t),
+              };
               await db
                 .insertInto('aiLimits')
-                .values({
-                  tenantId,
-                  scope: body.scope,
-                  scopeId,
-                  monthlyRp: String(body.monthlyRp),
-                  updatedBy: acting.userId,
-                  updatedAt: String(t),
-                })
-                .onConflict((oc) =>
-                  oc.columns(['tenantId', 'scope', 'scopeId']).doUpdateSet({
-                    monthlyRp: String(body.monthlyRp),
-                    updatedBy: acting.userId,
-                    updatedAt: String(t),
-                  }),
-                )
+                .values({ tenantId, ...saved })
+                .onConflict((oc) => oc.column('tenantId').doUpdateSet(saved))
                 .execute();
             }
             await appendAudit(db, tenantId, {
               actorUserId: acting.userId,
               action: 'ai_limits.changed',
               entityType: 'ai_limit',
-              // A feature is no record: its name rides in the before/after.
-              entityId:
-                body.scope === 'business' ? tenantId : body.scope === 'feature' ? null : scopeId,
-              before: {
-                scope: body.scope,
-                scopeId,
-                monthlyRp: before === undefined ? null : Number(before.monthlyRp),
-              },
-              after: { scope: body.scope, scopeId, monthlyRp: body.monthlyRp },
+              entityId: tenantId,
+              before: { monthlyRp: before },
+              after: { monthlyRp: await monthlyLimit(db) },
               at: t,
             });
           });
-          return c.json({ scope: body.scope, scopeId, monthlyRp: body.monthlyRp });
+          return c.json({ monthlyRp });
         }),
       )
       .post('/read/nota', zJson(ReadNotaReq), (c) =>
@@ -865,7 +786,7 @@ export function createAiRouter(deps: ServerDeps) {
             return c.json(CheckHandoverPhotoRes.parse(look));
           } catch (error) {
             if (error instanceof AiBudgetError) {
-              throw new ApiError('AI_BUDGET_USED', { scope: error.scope, scopeId: error.scopeId });
+              throw new ApiError('AI_BUDGET_USED');
             }
             if (error instanceof AiUnavailableError) throw new ApiError('AI_UNAVAILABLE');
             throw error;

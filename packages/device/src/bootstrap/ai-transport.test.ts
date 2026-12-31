@@ -138,15 +138,11 @@ describe('reading a count sheet photo', () => {
 describe('AI limits', () => {
   const USAGE = {
     month: '2026-12',
-    business: { limitRp: 500_000, spentRp: 2 },
-    stores: [
-      {
-        storeId: '01920000-0000-7000-8000-0000000000a1',
-        name: 'Toko Sentani',
-        limitRp: null,
-        spentRp: 2,
-      },
-    ],
+    limitRp: 500_000,
+    spentRp: 2,
+    stores: [{ name: 'Toko Sentani', spentRp: 2 }],
+    features: [],
+    users: [],
   };
   const limits = (fetchImpl: typeof fetch) =>
     createFetchAiLimits({
@@ -164,12 +160,12 @@ describe('AI limits', () => {
     expect(await port.usage({ actingUserId: 'u-owner' })).toEqual(USAGE);
     await port.setLimit({
       actingUserId: 'u-owner',
-      change: { scope: 'business', monthlyRp: 300_000 },
+      monthlyRp: 300_000,
     });
     const [url, init] = doFetch.mock.calls[1]!;
     expect(url).toBe('https://api.example.com/v1/ai/limits');
     expect(init?.method).toBe('PUT');
-    expect(JSON.parse(String(init?.body))).toEqual({ scope: 'business', monthlyRp: 300_000 });
+    expect(JSON.parse(String(init?.body))).toEqual({ monthlyRp: 300_000 });
     expect((init?.headers as Record<string, string>)['X-Acting-User']).toBe('u-owner');
   });
 

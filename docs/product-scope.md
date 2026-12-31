@@ -3053,7 +3053,8 @@ role, one per drawer, four kinds for AI. He agreed to:
   says "Sudah terima". (Built.)
 - **One Biaya toko limit per store**, over all its drawers and bank accounts, set in Batas wewenang. Amounts set on
   drawers before are not taken over: each store starts at Rp 500.000. (Built.)
-- **One AI limit**, for the whole business.
+- **One AI limit**, for the whole business, set by the main owner, who also sees which store, feature and
+  person it went to. (Built.)
 
 Bon limits of customers, the lowest profit, the safe cash and the WhatsApp limit stay where they are.
 

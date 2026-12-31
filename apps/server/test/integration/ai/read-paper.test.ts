@@ -178,7 +178,7 @@ test('a photo asked about twice at once is read and paid for once', async () => 
   expect(calls.filter((call) => call.feature === 'scan')).toHaveLength(1);
 });
 
-test("one person's used-up limit does not refuse another asking about the same photo", async () => {
+test('a used-up limit refuses everyone waiting on the same photo', async () => {
   const { p, storeA, device, manager } = await setup();
   const other = await seedUser(h, {
     tenantId: p.tenantId,
@@ -203,9 +203,11 @@ test("one person's used-up limit does not refuse another asking about the same p
   // Long enough for the second to be waiting on the first.
   await new Promise((later) => setTimeout(later, 300));
   expect(calls).toHaveLength(1);
-  refuse(new AiBudgetError('user', manager));
+  refuse(new AiBudgetError());
   expect((await first).status).toBe(409);
-  expect((await second).status).toBe(200);
+  // The same month's limit stops both.
+  expect((await second).status).toBe(409);
+  expect(calls).toHaveLength(1);
 });
 
 test('a doubtful nota is read once more by the stronger model, and the clearer reading is kept', async () => {
@@ -243,9 +245,7 @@ test('a doubtful nota is read once more by the stronger model, and the clearer r
 test('with no budget left for the second look, the first reading stands', async () => {
   const { p, storeA, device, manager } = await setup();
   answer = (feature) =>
-    feature === 'scanReread'
-      ? Promise.reject(new AiBudgetError('feature', 'scanReread'))
-      : Promise.resolve(READING);
+    feature === 'scanReread' ? Promise.reject(new AiBudgetError()) : Promise.resolve(READING);
   const res = await read(
     device.token,
     manager,
@@ -303,15 +303,15 @@ test('a photo another device took is read only when a change the asker may read 
   expect((await read(device.token, manager, mediaId)).status).toBe(200);
 });
 
-test('a used-up budget says which limit, and nothing is kept', async () => {
+test('a used-up budget says so, and nothing is kept', async () => {
   const { p, storeA, device, manager } = await setup();
   const mediaId = await photo(p.tenantId, storeA, device.deviceId, manager);
-  answer = () => Promise.reject(new AiBudgetError('store', storeA));
+  answer = () => Promise.reject(new AiBudgetError());
 
   const res = await read(device.token, manager, mediaId);
   expect(res.status).toBe(409);
   expect(res.body).toMatchObject({
-    error: { code: 'AI_BUDGET_USED', details: { scope: 'store', scopeId: storeA } },
+    error: { code: 'AI_BUDGET_USED' },
   });
   expect(await h.idb.db.selectFrom('aiReads').selectAll().execute()).toHaveLength(0);
 });

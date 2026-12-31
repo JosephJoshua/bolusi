@@ -87,7 +87,7 @@ function settingsOf({
 }: ScreenHolder): Readonly<Record<SettingsScreen, boolean>> {
   const may = { hasPermission };
   const repair = repairSettingsAccess(repairAbilities(hasPermission), placesAt(storeKind));
-  // The role editor, and adding stores, are the main owner's alone.
+  // The role editor, adding stores and the AI limit are the main owner's alone.
   const main = hasPermission(AUTH_PERMISSION.roleManage);
   const staff = hasPermission(AUTH_PERMISSION.userCreate);
   return {
@@ -100,7 +100,7 @@ function settingsOf({
     roles: staff && main,
     stores: staff && main,
     devices: hasPermission(AUTH_PERMISSION.deviceRevoke),
-    aiLimits: hasPermission(AUTH_PERMISSION.limitManage),
+    aiLimits: main,
     idleLock: staff && main,
     missedRepairs: staff && main,
     searchWords: managesSearchWords(may),

@@ -366,7 +366,7 @@ test('a handover whose intake photo is still on its way from another device wait
 test('a spent budget leaves the handover for a later run', async () => {
   const s = await store(5103);
   const one = await s.servisan(1);
-  s.model.answer = () => Promise.reject(new AiBudgetError('store', s.world.storeId));
+  s.model.answer = () => Promise.reject(new AiBudgetError());
   await s.run();
   expect(await s.outcomes()).toEqual({ [one.ticketId]: 'again' });
 

@@ -330,7 +330,7 @@ test('a cost whose photo is still uploading waits, and a spent budget leaves it 
   expect(await s.outcomes()).toEqual({});
 
   await s.cost(0x51, 90_000);
-  s.model.answer = () => Promise.reject(new AiBudgetError('business', s.world.tenantId));
+  s.model.answer = () => Promise.reject(new AiBudgetError());
   await s.run();
   expect(await s.outcomes()).toEqual({ [id(0x51)]: 'again' });
   expect(await s.flags()).toEqual([]);

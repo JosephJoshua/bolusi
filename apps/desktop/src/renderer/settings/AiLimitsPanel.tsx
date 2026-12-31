@@ -1,18 +1,29 @@
-// "Batas biaya AI" on the PC (docs/ai.md): what AI cost this month against the owner's monthly
-// limits, for the business, each store, each feature and each person, and changing one. Online only;
-// the shared model decides the rows and their words, and every save is a server call.
+// "Batas biaya AI" on the PC (docs/ai.md): what AI cost the business this month against its one
+// monthly limit, changing that limit, and where the money went. Online only; the shared model
+// decides the rows and their words, and every save is a server call.
 import { useDoneNote, useOnChange } from '@bolusi/modules/screen-kit';
 import { MoneyField } from '@bolusi/modules/repair/desktop';
 import { staffAdminFailure, type StaffAdminFailure } from '@bolusi/core';
 import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import {
   aiLimitFieldHint,
+  aiLimitSaved,
   aiLimitsFailure,
-  type AiLimitRow,
+  type AiLimitLevel,
   type AiLimitsView,
+  type AiSpendGroup,
 } from '@bolusi/device/models/ai-limits/model';
-import { formatMoney, t } from '@bolusi/i18n';
-import { Banner, Button, Chip, Dialog, SettingsPanel, Skeleton, StatePanel } from '@bolusi/ui-web';
+import { t } from '@bolusi/i18n';
+import {
+  Banner,
+  Button,
+  Card,
+  Chip,
+  Dialog,
+  SettingsPanel,
+  Skeleton,
+  StatePanel,
+} from '@bolusi/ui-web';
 import clsx from 'clsx';
 import { CircleAlert, OctagonX, TriangleAlert, WifiOff } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
@@ -30,7 +41,7 @@ export function AiLimitsPanel({
   readonly controls: AiLimitControls;
 }): React.JSX.Element {
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
-  const [editing, setEditing] = useState<AiLimitRow | null>(null);
+  const [editing, setEditing] = useState(false);
   const { note: done, say } = useDoneNote();
   const latest = useRef(controls);
   latest.current = controls;
@@ -88,48 +99,21 @@ export function AiLimitsPanel({
         />
       ) : (
         <div className="flex max-w-2xl flex-col gap-6">
-          <p className="text-body font-semibold text-text" data-testid={`${TEST_ID}.month`}>
-            {loaded.view.month}
-          </p>
-          {loaded.view.business === null ? null : (
-            <LimitRows
-              rows={[loaded.view.business]}
-              hint={t('auth.aiLimits.businessHint')}
-              onEdit={setEditing}
-            />
-          )}
-          <LimitRows
-            // A store owner sees only their stores: under the month, with no title of their own.
-            title={loaded.view.business === null ? undefined : t('auth.aiLimits.stores')}
-            rows={loaded.view.stores}
-            onEdit={setEditing}
-          />
-          <LimitRows
-            title={t('auth.aiLimits.features')}
-            rows={loaded.view.features}
-            onEdit={setEditing}
-          />
-          <LimitRows
-            title={t('auth.aiLimits.people')}
-            rows={loaded.view.people}
-            onEdit={setEditing}
-          />
+          <LimitCard view={loaded.view} onEdit={() => setEditing(true)} />
+          {loaded.view.groups.map((group) => (
+            <SpendGroup key={group.key} group={group} />
+          ))}
         </div>
       )}
-      {editing === null ? null : (
+      {!editing || loaded.kind !== 'ready' ? null : (
         <EditDialog
-          key={editing.key}
-          target={editing}
-          onClose={() => setEditing(null)}
+          view={loaded.view}
+          onClose={() => setEditing(false)}
           onSave={async (monthlyRp) => {
-            await latest.current.set(editing, monthlyRp);
-            setEditing(null);
+            await latest.current.set(monthlyRp);
+            setEditing(false);
             await reload();
-            say(
-              t(monthlyRp === null ? 'auth.aiLimits.removed' : 'auth.aiLimits.saved', {
-                title: editing.title,
-              }),
-            );
+            say(aiLimitSaved(monthlyRp));
           }}
         />
       )}
@@ -137,57 +121,58 @@ export function AiLimitsPanel({
   );
 }
 
-function LimitRows({
-  title,
-  hint,
-  rows,
+/** What is spent of the limit, how that stands, and the limit's one change. */
+function LimitCard({
+  view,
   onEdit,
 }: {
-  readonly title?: string | undefined;
-  readonly hint?: string | undefined;
-  readonly rows: readonly AiLimitRow[];
-  readonly onEdit: (row: AiLimitRow) => void;
-}): React.JSX.Element | null {
-  if (rows.length === 0) return null;
+  readonly view: AiLimitsView;
+  readonly onEdit: () => void;
+}): React.JSX.Element {
   return (
-    <section className="flex flex-col gap-2">
-      {title === undefined ? null : <h3 className="text-body font-semibold text-text">{title}</h3>}
-      <ul
-        className="divide-y divide-border rounded-md border border-border bg-surface"
-        aria-label={title ?? rows[0]!.name}
-      >
-        {rows.map((row) => (
-          <li
-            key={row.key}
-            className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
-            data-testid={`${TEST_ID}.row.${row.key}`}
-          >
-            <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <p className="break-words text-body font-semibold text-text">{row.name}</p>
-                {row.levelText === null ? null : (
-                  <Chip
-                    label={row.levelText}
-                    icon={row.level === 'stopped' ? OctagonX : TriangleAlert}
-                    tone={row.level === 'stopped' ? 'danger' : 'warning'}
-                  />
-                )}
-              </div>
-              <p className="tabular break-words text-small text-text-muted">
-                <span className="font-semibold text-text">{row.usedText}</span> {row.ofText}
-              </p>
-              {row.share === null ? null : <Meter row={row} />}
-              {hint === undefined ? null : <p className="text-small text-text-muted">{hint}</p>}
-            </div>
-            <div className="ml-auto flex shrink-0 items-center">
-              <Button
-                label={t('auth.aiLimits.edit')}
-                variant="secondary"
-                size="sm"
-                onClick={() => onEdit(row)}
-                data-testid={`${TEST_ID}.row.${row.key}.edit`}
+    <Card testId={`${TEST_ID}.limit`}>
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
+          <h3 className="text-body font-semibold text-text" data-testid={`${TEST_ID}.month`}>
+            {view.month}
+          </h3>
+          <p className="tabular break-words text-small text-text-muted">
+            <span className="text-title font-semibold text-text">{view.usedText}</span>{' '}
+            {view.ofText}
+          </p>
+          {view.levelText === null ? null : (
+            <div>
+              <Chip
+                label={view.levelText}
+                icon={view.level === 'stopped' ? OctagonX : TriangleAlert}
+                tone={view.level === 'stopped' ? 'danger' : 'warning'}
               />
             </div>
+          )}
+        </div>
+        <Button
+          label={t('auth.aiLimits.edit')}
+          variant="secondary"
+          size="sm"
+          onClick={onEdit}
+          data-testid={`${TEST_ID}.limit.edit`}
+        />
+      </div>
+      <Meter share={view.share} level={view.level} />
+      <p className="pt-2 text-small text-text-muted">{t('auth.aiLimits.hint')}</p>
+    </Card>
+  );
+}
+
+function SpendGroup({ group }: { readonly group: AiSpendGroup }): React.JSX.Element {
+  return (
+    <section className="flex flex-col gap-2" data-testid={`${TEST_ID}.${group.key}`}>
+      <h3 className="text-body font-semibold text-text">{group.title}</h3>
+      <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+        {group.rows.map((row, index) => (
+          <li key={index} className="flex items-baseline gap-4 px-4 py-2 text-body text-text">
+            <span className="min-w-0 flex-1 break-words">{row.name}</span>
+            <span className="tabular shrink-0">{row.spentText}</span>
           </li>
         ))}
       </ul>
@@ -196,35 +181,37 @@ function LimitRows({
 }
 
 /** How much of the limit is spent, coloured by how the limit stands. */
-function Meter({ row }: { readonly row: AiLimitRow }): React.JSX.Element {
+function Meter({
+  share,
+  level,
+}: {
+  readonly share: number;
+  readonly level: AiLimitLevel;
+}): React.JSX.Element {
   return (
-    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-border" aria-hidden>
+    <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-border" aria-hidden>
       <div
         className={clsx(
           'h-full rounded-full',
-          row.level === 'stopped'
-            ? 'bg-danger'
-            : row.level === 'cheaper'
-              ? 'bg-warning'
-              : 'bg-primary',
+          level === 'stopped' ? 'bg-danger' : level === 'cheaper' ? 'bg-warning' : 'bg-primary',
         )}
-        style={{ width: `${String(Math.round((row.share ?? 0) * 100))}%` }}
+        style={{ width: `${String(Math.round(share * 100))}%` }}
       />
     </div>
   );
 }
 
 function EditDialog({
-  target,
+  view,
   onClose,
   onSave,
 }: {
-  readonly target: AiLimitRow;
+  readonly view: AiLimitsView;
   readonly onClose: () => void;
   /** REJECTS with a `StaffAdminError`. */
   readonly onSave: (monthlyRp: number | null) => Promise<void>;
 }): React.JSX.Element {
-  const [value, setValue] = useState<number | null>(target.limitRp);
+  const [value, setValue] = useState<number | null>(view.limitRp);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<StaffAdminFailure | null>(null);
   const save = (): void => {
@@ -240,8 +227,8 @@ function EditDialog({
     <Dialog
       open
       onRequestClose={onClose}
-      title={target.title}
-      description={t('auth.aiLimits.usedThisMonth', { spent: formatMoney(target.spentRp) })}
+      title={t('auth.aiLimits.title')}
+      description={t('auth.aiLimits.usedThisMonth', { spent: view.usedText })}
       closeLabel={t('core.action.close')}
       size="sm"
       banner={
@@ -274,7 +261,7 @@ function EditDialog({
       >
         <MoneyField
           label={t('auth.aiLimits.field')}
-          hint={aiLimitFieldHint(target)}
+          hint={aiLimitFieldHint()}
           value={value}
           onChange={setValue}
           disabled={busy}
