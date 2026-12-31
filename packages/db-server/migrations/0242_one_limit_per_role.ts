@@ -57,6 +57,11 @@ export async function up(db: Kysely<unknown>): Promise<void> {
         WHERE NOT (is_system_default AND name IN ('main_owner', 'store_owner'))
       )
   `.execute(db);
+  await sql`
+    UPDATE permissions
+    SET description = 'Can approve a stock opname, setting the store''s stock to what was counted.'
+    WHERE id = 'inventory.approve_opname'
+  `.execute(db);
 
   await sql`
     CREATE TABLE limit_uses (
