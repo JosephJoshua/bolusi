@@ -537,10 +537,14 @@ function AppMode({
     return () => window.removeEventListener('demo-tap', onTap);
   }, []);
   // `?new=1`: a store before its first day, its Manajer's limits still at Rp 0.
-  // `?held=1`: a former cashier's changes wait in the owner's Perlu dicek.
+  // `?held=1`: a former cashier's changes wait in the owner's Perlu dicek; with `main`, they are the
+  // main owner, whose Pengaturan has the stores and Servisan tanpa nota.
   const [staff] = useState(() =>
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('held')
-      ? heldWorkStaff(HARNESS_NOW)
+      ? {
+          ...heldWorkStaff(HARNESS_NOW),
+          tenantAdmin: new URLSearchParams(window.location.search).has('main'),
+        }
       : typeof window !== 'undefined' && demoNewStore(window.location.search)
         ? newStoreStaff(HARNESS_NOW)
         : undefined,

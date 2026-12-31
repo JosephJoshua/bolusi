@@ -22,6 +22,7 @@ import {
 import type { HeldWorkControls, StaffControls, StaffWorkplaces } from '../../bootstrap/staff.js';
 
 import { createDemoAuditLog } from './audit-demo.js';
+import { createDemoMissedRepairs } from './missed-demo.js';
 
 const MINUTE = 60 * 1000;
 
@@ -360,6 +361,7 @@ export function createDemoStaff({
       changeMember(userId, { active });
     },
     idleLock: createDemoIdleLock(wait),
+    missedRepairs: createDemoMissedRepairs(now, wait),
     beforeLeaving: (userId) =>
       Promise.resolve({ devices: unsynced, holds: demoHeldElsewhere(userId) }),
     heldWork: createDemoHeldWork(now, wait),

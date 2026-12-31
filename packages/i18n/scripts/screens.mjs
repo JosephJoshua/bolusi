@@ -270,6 +270,10 @@ const SCREEN_FILES = {
   ],
   aiLimits: [[`${PHONE}/settings/AiLimitsScreen.tsx`], [`${PC}/settings/AiLimitsPanel.tsx`]],
   idleLock: [[`${PHONE}/settings/IdleLockScreen.tsx`], [`${PC}/settings/IdleLockPanel.tsx`]],
+  missedRepairs: [
+    [`${MODULES}/repair/screens/MissedRepairsScreen.tsx`],
+    [`${MODULES}/repair/desktop/MissedRepairs.tsx`],
+  ],
   device: [
     [
       `${PHONE}/settings/SettingsScreen.tsx`,

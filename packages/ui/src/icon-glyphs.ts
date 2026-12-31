@@ -212,6 +212,8 @@ export const ICON_GLYPHS = Object.freeze({
   count: 'clipboard-check-outline',
   /** Stock: find or fill in an item by scanning its barcode or QR code. */
   scan: 'barcode-scan',
+  /** A QR code, where a printed page's own stands. */
+  qr: 'qrcode',
   /** Lists: narrow what is shown (category, values, tags, stock). */
   filter: 'filter-variant',
   /** PhotoSlot: an empty slot that takes a video clip, not a photo. */

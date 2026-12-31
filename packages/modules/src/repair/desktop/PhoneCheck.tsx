@@ -1,29 +1,41 @@
 // Checking the phones in the store from the counter PC: every phone still here in servisan number
 // order, a click (or Space) ticks the one in hand, and typing part of a number narrows the table.
 // Saving records the unticked ones as not found, which flags them in Perlu dicek. Leaving with ticks
-// asks first; a saved check says what it found.
+// asks first; a saved check says what it found. "HP tanpa nota" notes a phone that has no servisan,
+// for the main owner to look into.
 import { t } from '@bolusi/i18n';
 import {
   Button,
+  CaptureTile,
   ConfirmDialog,
   PageHeader,
   SearchField,
   StatePanel,
+  TextField,
   type ColumnDef,
   RecordNumber,
 } from '@bolusi/ui-web';
-import { Check, CircleCheck, Smartphone, TriangleAlert } from 'lucide-react';
+import { Check, CircleCheck, Plus, Smartphone, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { MAX_UNLISTED_WHAT } from '../constants.js';
 import { technicianLabel } from '../labels.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { tableView, useTableView } from '../../screen-kit/table-view.js';
 import { ticketStatus } from '../flows.js';
 import { tn } from '../i18n.js';
-import { usePhoneCheck } from '../phone-check-state.js';
+import {
+  checkDoneText,
+  unlistedName,
+  usePhoneCheck,
+  useUnlistedForm,
+  type PhoneCheckDone,
+  type UnlistedPhone,
+} from '../phone-check-state.js';
 import type { TicketSummaryRow } from '../queries.js';
-import { StatusChip, TwoLines } from './parts.js';
+import { StatusChip, TwoLines, photoLabels } from './parts.js';
+import { CapturedTile, StepDialog, useLeaveGuard } from './steps.js';
 
 const NO_FACETS: Readonly<Record<string, never>> = {};
 
@@ -49,10 +61,11 @@ export function PhoneCheckPage({
   const [selected, setSelected] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
-  const [saved, setSaved] = useState<number | null>(null);
+  const [saved, setSaved] = useState<PhoneCheckDone | null>(null);
+  const [adding, setAdding] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const dirty = check.ticked.size > 0 && saved === null;
+  const dirty = check.dirty && saved === null;
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   useEffect(() => {
@@ -67,7 +80,7 @@ export function PhoneCheckPage({
   const save = (): void => {
     setAsking(false);
     void check.save().then((done) => {
-      if (done !== undefined) setSaved(done.missing);
+      if (done !== undefined) setSaved(done);
     });
   };
   const tick = (row: TicketSummaryRow): void => {
@@ -94,18 +107,14 @@ export function PhoneCheckPage({
           trailLabel={t('core.nav.trail')}
         />
         <StatePanel
-          icon={saved === 0 ? CircleCheck : TriangleAlert}
+          icon={saved.missing === 0 ? CircleCheck : TriangleAlert}
           title={tn('repair.check.saved')}
-          hint={
-            saved === 0
-              ? tn('repair.check.allFound')
-              : tn('repair.check.savedMissing', { count: saved })
-          }
+          hint={checkDoneText(saved, check.total)}
           action={
             <Button
               label={tn('repair.check.close')}
               variant="primary"
-              onClick={() => onDone(saved)}
+              onClick={() => onDone(saved.missing)}
               autoFocus
               data-testid="repair.desk.check.close"
             />
@@ -150,11 +159,11 @@ export function PhoneCheckPage({
         <ActionError errorCode={check.runner.errorCode} onDismiss={check.runner.clearError} />
       </div>
       <QueryPanel query={check.phones} onRetry={() => setReloadNonce((n) => n + 1)}>
-        {(phones) =>
-          phones.length === 0 ? (
-            <StatePanel icon={Smartphone} title={tn('repair.board.empty.inStore')} />
-          ) : (
-            <>
+        {(phones) => (
+          <>
+            {phones.length === 0 ? (
+              <StatePanel icon={Smartphone} title={tn('repair.board.empty.inStore')} />
+            ) : (
               <TableFrame
                 view={{ ...view, text }}
                 onViewChange={(next) => {
@@ -192,22 +201,63 @@ export function PhoneCheckPage({
                 label={tn('repair.check.title')}
                 testId="repair.desk.check.table"
               />
-              <div
-                className="flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface px-6 py-3"
-                data-testid="repair.desk.check.footer"
+            )}
+            <div
+              className="flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface px-6 py-3"
+              data-testid="repair.desk.check.footer"
+            >
+              <ul
+                className="mr-auto flex min-w-0 flex-wrap items-center gap-2"
+                aria-label={tn('repair.check.unlisted')}
               >
+                {check.unlisted.length === 0 ? null : (
+                  <li className="text-body text-text" aria-hidden>
+                    {tn('repair.check.unlisted')}
+                  </li>
+                )}
+                {check.unlisted.map((phone, index) => (
+                  <li key={phone.photo?.mediaId ?? `${String(index)}:${String(phone.what)}`}>
+                    <Button
+                      label={unlistedName(phone, index)}
+                      aria-label={tn('repair.check.unlistedRemoveNamed', {
+                        name: unlistedName(phone, index),
+                      })}
+                      icon={X}
+                      size="sm"
+                      onClick={() => check.removeUnlisted(phone)}
+                      data-testid={`repair.desk.check.unlistedRow.${String(index)}`}
+                    />
+                  </li>
+                ))}
+              </ul>
+              {check.mayAddUnlisted ? (
                 <Button
-                  label={tn('repair.check.save')}
-                  variant="primary"
-                  disabled={check.runner.busy}
-                  onClick={() => (check.missing === 0 ? save() : setAsking(true))}
-                  data-testid="repair.desk.check.save"
+                  label={tn('repair.check.unlistedOpen')}
+                  icon={Plus}
+                  onClick={() => setAdding(true)}
+                  data-testid="repair.desk.check.unlisted"
                 />
-              </div>
-            </>
-          )
-        }
+              ) : null}
+              <Button
+                label={tn('repair.check.save')}
+                variant="primary"
+                disabled={check.runner.busy || (check.total === 0 && check.unlisted.length === 0)}
+                onClick={() => (check.missing === 0 ? save() : setAsking(true))}
+                data-testid="repair.desk.check.save"
+              />
+            </div>
+          </>
+        )}
       </QueryPanel>
+      {adding ? (
+        <UnlistedDialog
+          onAdd={(phone) => {
+            check.addUnlisted(phone);
+            setAdding(false);
+          }}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
       <ConfirmDialog
         open={asking}
         title={tn('repair.check.confirmTitle', { count: check.missing })}
@@ -236,6 +286,71 @@ export function PhoneCheckPage({
         testId="repair.desk.check.discard"
       />
     </div>
+  );
+}
+
+/** A phone on the shelf without a slip: a photo of it, or what it is. */
+function UnlistedDialog({
+  onAdd,
+  onClose,
+}: {
+  readonly onAdd: (phone: UnlistedPhone) => void;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const form = useUnlistedForm(onAdd);
+  const leave = useLeaveGuard(form.dirty, onClose);
+  const testId = 'repair.desk.unlisted';
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.check.unlisted')}
+        runner={form.runner}
+        stale={null}
+        onRequestClose={leave.requestClose}
+        testId={testId}
+        note={form.missing}
+        footer={
+          <Button
+            label={tn('repair.check.unlistedAdd')}
+            variant="primary"
+            disabled={form.missing !== null}
+            onClick={form.add}
+            data-testid={`${testId}.add`}
+          />
+        }
+      >
+        <div className="flex flex-col gap-6">
+          <div className="grid grid-cols-3 gap-3">
+            {form.photo === null ? (
+              <CaptureTile
+                label={tn('repair.check.unlistedPhoto')}
+                actionLabel={tn('repair.photo.take')}
+                state={null}
+                labels={photoLabels()}
+                onCapture={form.take}
+                testId={`${testId}.photo`}
+              />
+            ) : (
+              <CapturedTile
+                label={tn('repair.check.unlistedPhoto')}
+                photo={form.photo}
+                onRetake={form.take}
+                testId={`${testId}.photo`}
+              />
+            )}
+          </div>
+          <TextField
+            label={tn('repair.check.unlistedWhat')}
+            placeholder={tn('repair.check.unlistedExample')}
+            value={form.what}
+            onChange={(event) => form.setWhat(event.target.value)}
+            maxLength={MAX_UNLISTED_WHAT}
+            data-testid={`${testId}.what`}
+          />
+        </div>
+      </StepDialog>
+      {leave.confirm}
+    </>
   );
 }
 

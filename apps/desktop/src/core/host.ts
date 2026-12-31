@@ -203,6 +203,7 @@ import {
   type StatementElsewhereReq,
   type ReceiptCategoryChoice,
   type Location,
+  type MissedRepairVerdict,
   type StoreKind,
   type VideoMime,
   zLocation,
@@ -1836,6 +1837,16 @@ export function createCoreHost(deps: CoreHostDeps) {
     'staff.idleLock': (userId: string) => staffFor(userId).idleLock.read(),
     'staff.setIdleLock': (userId: string, seconds: number) =>
       staffFor(userId).idleLock.set(seconds),
+    'staff.missedRepairs': (userId: string) => staffFor(userId).missedRepairs.read(),
+    'staff.missedRepairPhoto': (userId: string, itemId: string) =>
+      staffFor(userId).missedRepairs.photo(itemId),
+    'staff.decideMissedRepair': (
+      userId: string,
+      itemId: string,
+      verdict: MissedRepairVerdict | null,
+    ) => staffFor(userId).missedRepairs.decide(itemId, verdict),
+    'staff.reportLink': (userId: string, storeId: string, replace: boolean) =>
+      staffFor(userId).missedRepairs.link(storeId, replace),
     'staff.beforeLeaving': (userId: string, memberId: string) =>
       staffFor(userId).beforeLeaving(memberId),
     'staff.webLogin': (userId: string, memberId: string) =>

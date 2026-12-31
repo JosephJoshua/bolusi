@@ -28,6 +28,7 @@ import {
   statusLinkQuery,
   orderLinkQuery,
   bookingLinkQuery,
+  reportLinkQuery,
   unpaidQrisChargesQuery,
   eveningTenantsQuery,
   type ControlSessionAuthRecord,
@@ -56,6 +57,7 @@ export interface PgliteAuthDirectory {
   findStatusLink(code: string): Promise<StatusLinkRecord | undefined>;
   findOrderLink(code: string): Promise<OrderLinkRecord | undefined>;
   findBookingLink(code: string): Promise<BookingLinkRecord | undefined>;
+  findReportLink(code: string): Promise<BookingLinkRecord | undefined>;
   findUnpaidQrisCharges(
     expiresAfter: number,
     settleMs: number,
@@ -103,6 +105,10 @@ export function createPgliteAuthDirectory(db: Kysely<DB>): PgliteAuthDirectory {
     async findBookingLink(code) {
       const { rows } = await bookingLinkQuery(code).execute(db);
       return rows.length === 1 ? rows[0] : undefined;
+    },
+    async findReportLink(code) {
+      const { rows } = await reportLinkQuery(code).execute(db);
+      return rows[0];
     },
     async findUnpaidQrisCharges(expiresAfter, settleMs) {
       const { rows } = await unpaidQrisChargesQuery(expiresAfter, settleMs).execute(db);

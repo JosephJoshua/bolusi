@@ -54,6 +54,33 @@ function renderCheck(runtime: DemoRepairRuntime, onDone: (missing: number) => vo
   );
 }
 
+it('notes a phone without a slip, and takes it off again', async () => {
+  const runtime = demoRepairRuntime('counter', { now: Date.now() });
+  const run = vi.spyOn(runtime, 'run');
+  renderCheck(runtime, vi.fn());
+  await waitFor(() => expect(byTestId('repair.desk.check.progress')).toBeTruthy());
+  const add = (what: string): void => {
+    fireEvent.click(byTestId('repair.desk.check.unlisted'));
+    fireEvent.change(byTestId('repair.desk.unlisted.what'), { target: { value: what } });
+    fireEvent.click(byTestId('repair.desk.unlisted.add'));
+  };
+  add('Redmi hitam');
+  add('Salah catat');
+  expect(byTestId('repair.desk.check').getAttribute('data-unsaved')).toBe('true');
+  fireEvent.click(byTestId('repair.desk.check.unlistedRow.1'));
+  fireEvent.click(byTestId('repair.desk.check.save'));
+  await waitFor(() => expect(byTestId('repair.desk.check.confirm')).toBeTruthy());
+  fireEvent.click(screen.getByRole('button', { name: 'Simpan hasil cek' }));
+  await waitFor(() => expect(byTestId('repair.desk.check.done')).toBeTruthy());
+  expect(byTestId('repair.desk.check.done').textContent).toContain(
+    '1 HP tanpa nota dicatat untuk pemilik.',
+  );
+  expect(run).toHaveBeenCalledWith(
+    'checkPhones',
+    expect.objectContaining({ unlisted: [{ what: 'Redmi hitam', photo: null }] }),
+  );
+});
+
 it('ticks by click and by typed number, then flags the rest as not found', async () => {
   const runtime = demoRepairRuntime('counter', { now: Date.now() });
   const phones = await inStore(runtime);

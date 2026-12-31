@@ -76,6 +76,7 @@ const directory: AuthDirectory = {
   findLoginCredential: () => Promise.reject(new Error('no tokens in this suite')),
   findUnpaidQrisCharges: () => Promise.resolve([]),
   findEveningTenants: () => Promise.resolve([]),
+  findReportLink: () => Promise.resolve(undefined),
   findStatusLink: () => Promise.resolve(undefined),
   findOrderLink: () => Promise.resolve(undefined),
   async findBookingLink(code) {

@@ -287,7 +287,7 @@ export function useLeaveGuard(dirty: boolean, onClose: () => void) {
 
 // ── work photos ─────────────────────────────────────────────────────────────────────────────
 
-function CapturedTile({
+export function CapturedTile({
   label,
   photo,
   onRetake,

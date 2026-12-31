@@ -85,6 +85,7 @@ import {
   claimReasonChangedApplier,
   statusLinkMadeApplier,
   phonesCheckedApplier,
+  unlistedPhoneFoundApplier,
   storePrintSettingsChangedApplier,
   technicianAssignedApplier,
   ticketCancelledApplier,
@@ -141,7 +142,9 @@ import {
   REPAIR_BOOKING_ENTITY,
   REPAIR_BOOKING_LINK_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
+  REPAIR_UNLISTED_PHONE_ENTITY,
   MAX_CHECKED_PHONES,
+  MAX_UNLISTED_WHAT,
   MAX_RECEIPT_NOTE,
   REPAIR_TICKET_ENTITY,
   SLIP_KINDS,
@@ -225,6 +228,7 @@ import {
   priceCostKeptRule,
   pricePartSetRule,
   phonesCheckedRule,
+  unlistedPhoneFoundRule,
   technicianAssignedRule,
   ticketCancelledRule,
   ticketClaimedRule,
@@ -1090,6 +1094,15 @@ const zCheckedPhones = z.array(zUuid).max(MAX_CHECKED_PHONES);
 export const phonesCheckedPayload = z
   .object({ found: zCheckedPhones, missing: zCheckedPhones, shelf: z.boolean() })
   .strict();
+
+/** A phone found on the shelf without a slip: a photo of it, or what it is, or both. */
+export const unlistedPhoneFoundPayload = z
+  .object({
+    what: z.string().trim().min(1).max(MAX_UNLISTED_WHAT).nullable(),
+    photo: zMediaRef.nullable(),
+  })
+  .strict()
+  .refine(({ what, photo }) => what !== null || photo !== null, { message: 'says nothing' });
 
 /** Longest terms a slip prints, all lines together. */
 export const MAX_TERMS = 2000;
@@ -1957,6 +1970,16 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     permission: REPAIR_PERMISSION.handover,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_PHONE_CHECK_ENTITY,
+  },
+  [REPAIR_OP.unlistedPhoneFound]: {
+    schemaVersion: 1,
+    payload: unlistedPhoneFoundPayload,
+    reversal: 'Answered by the main owner with "Tidak terbukti" (server routes/missed-repairs.ts).',
+    apply: unlistedPhoneFoundApplier,
+    rule: unlistedPhoneFoundRule,
+    permission: REPAIR_PERMISSION.handover,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_UNLISTED_PHONE_ENTITY,
   },
   [REPAIR_OP.storeRemindersChanged]: {
     schemaVersion: 1,

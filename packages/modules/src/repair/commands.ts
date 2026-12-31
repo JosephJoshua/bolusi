@@ -27,6 +27,8 @@ import {
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
   MAX_CHECKED_PHONES,
+  MAX_UNLISTED_PHONES,
+  REPAIR_UNLISTED_PHONE_ENTITY,
   MAX_RECEIPT_NOTE,
   PRICE_CHOICES_MAX,
   PRICE_CHOICES_MIN,
@@ -75,6 +77,7 @@ import {
   storeMessagesChangedPayload,
   storeSkillsChangedPayload,
   storeRemindersChangedPayload,
+  unlistedPhoneFoundPayload,
   zOutsidePrice,
 } from './operations.js';
 import {
@@ -1011,12 +1014,19 @@ export async function setCancelFeesHandler(
 const zCheckedIds = z.array(z.string().min(1)).max(MAX_CHECKED_PHONES);
 
 export const checkPhonesInput = z
-  .object({ found: zCheckedIds, missing: zCheckedIds, shelf: z.boolean() })
+  .object({
+    found: zCheckedIds,
+    missing: zCheckedIds,
+    shelf: z.boolean(),
+    /** Phones found that no servisan names. */
+    unlisted: z.array(unlistedPhoneFoundPayload).max(MAX_UNLISTED_PHONES).default([]),
+  })
   .strict();
 
 /**
  * Record a check of the phones in the store: which servisan's phone was found on the shelf and
- * which was not. One phone found after a check is a check of its own, with that phone alone.
+ * which was not. One phone found after a check is a check of its own, with that phone alone. Each
+ * phone without a slip is noted by itself, also in a store that has no servisan to check.
  */
 export function checkPhonesHandler(
   input: z.output<typeof checkPhonesInput>,
@@ -1025,12 +1035,24 @@ export function checkPhonesHandler(
   const checkId = ctx.newId();
   return Promise.resolve({
     ops: [
-      ctx.op({
-        type: REPAIR_OP.phonesChecked,
-        entityType: REPAIR_PHONE_CHECK_ENTITY,
-        entityId: checkId,
-        payload: { found: input.found, missing: input.missing, shelf: input.shelf },
-      }),
+      ...(input.unlisted.length > 0 && input.found.length + input.missing.length === 0
+        ? []
+        : [
+            ctx.op({
+              type: REPAIR_OP.phonesChecked,
+              entityType: REPAIR_PHONE_CHECK_ENTITY,
+              entityId: checkId,
+              payload: { found: input.found, missing: input.missing, shelf: input.shelf },
+            }),
+          ]),
+      ...input.unlisted.map((phone) =>
+        ctx.op({
+          type: REPAIR_OP.unlistedPhoneFound,
+          entityType: REPAIR_UNLISTED_PHONE_ENTITY,
+          entityId: ctx.newId(),
+          payload: phone,
+        }),
+      ),
     ],
     result: { checkId },
   });

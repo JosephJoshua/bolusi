@@ -85,6 +85,10 @@ export const DECOMPRESSED_CAP_SYNC_PUSH = 10 * 1024 * 1024; // 10 MiB
 const ASK_PATH = '/v1/ai/ask';
 export const CAP_ASK = 13 * 1024 * 1024; // 13 MiB
 
+/** A customer's report from a counter sign, with its photo in base64 (`REPORT_PHOTO_BYTES_MAX`). */
+const REPORT_PATH = /^\/v1\/public\/report\/[^/]+$/;
+export const CAP_REPORT = 768 * 1024; // 768 KiB
+
 export interface BodyCaps {
   readonly wireBytes: number;
   readonly decompressedBytes: number;
@@ -92,6 +96,7 @@ export interface BodyCaps {
 
 export function defaultBodyCaps(path: string): BodyCaps {
   if (path === ASK_PATH) return { wireBytes: CAP_ASK, decompressedBytes: CAP_ASK };
+  if (REPORT_PATH.test(path)) return { wireBytes: CAP_REPORT, decompressedBytes: CAP_REPORT };
   return path === SYNC_PUSH_PATH
     ? { wireBytes: WIRE_CAP_SYNC_PUSH, decompressedBytes: DECOMPRESSED_CAP_SYNC_PUSH }
     : { wireBytes: WIRE_CAP_DEFAULT, decompressedBytes: DECOMPRESSED_CAP_DEFAULT };

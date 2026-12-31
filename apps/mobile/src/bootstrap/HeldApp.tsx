@@ -78,6 +78,7 @@ const LEFT_ON_SHARED: ReadonlySet<ShownPage> = new Set<ShownPage>([
   'devices',
   'aiLimits',
   'idleLock',
+  'missedRepairs',
 ]);
 
 export function HeldApp({

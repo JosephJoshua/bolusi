@@ -2683,6 +2683,118 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     },
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/public/booking/000000000000/requests'),
   },
+  // ── servisan staff did not record ─────────────────────────────────────────────────────────────
+  'GET /v1/missed-repairs': {
+    // Read and answered as the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/missed-repairs',
+      init: {
+        method: 'GET',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'the page is the main owner’s alone, who belongs to every store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/missed-repairs'),
+  },
+  'GET /v1/missed-repairs/:id/photo': {
+    // Read and answered as the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/missed-repairs/00000000-0000-7000-8000-000000000001/photo',
+      init: {
+        method: 'GET',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'the page is the main owner’s alone, who belongs to every store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      () => '/v1/missed-repairs/00000000-0000-7000-8000-000000000001/photo',
+    ),
+  },
+  'POST /v1/missed-repairs/:id/decision': {
+    // Read and answered as the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/missed-repairs/00000000-0000-7000-8000-000000000001/decision',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ verdict: 'true' }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'the page is the main owner’s alone, who belongs to every store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'POST',
+      () => '/v1/missed-repairs/00000000-0000-7000-8000-000000000001/decision',
+    ),
+  },
+  'POST /v1/missed-repairs/stores/:storeId/link': {
+    // Another business's store is refused like one that exists nowhere.
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/missed-repairs/stores/${ctx.tenantBStoreId}/link`,
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+        body: JSON.stringify({ replace: false }),
+      },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'the sign is the main owner’s alone, who belongs to every store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'POST',
+      (ctx) => `/v1/missed-repairs/stores/${ctx.tenantBStoreId}/link`,
+    ),
+  },
+  // ── a customer without a slip ─────────────────────────────────────────────────────────────────
+  'GET /v1/public/report/:code': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'no tenant-scoped id: the code names one store, and only its name and address come back (apps/server missed-repairs.test.ts)',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — the code carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason:
+        'bearer-exempt by design: customers have no account, and the store’s sign shows the page',
+    },
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/public/report/000000000000'),
+  },
+  'POST /v1/public/report/:code': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'no tenant-scoped id: a report is kept only for the store the code names, and nothing recorded comes back (apps/server missed-repairs.test.ts)',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — the code carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason: 'bearer-exempt by design: anyone who stands at the sign may report',
+    },
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/public/report/000000000000'),
+  },
   'GET /v1/public/health': {
     crossTenant: {
       kind: 'absent',

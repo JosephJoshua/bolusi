@@ -159,6 +159,10 @@ Selesai or correction not taken back. **Belum masuk Rusak** flags a Selesai blam
 while the claim put nothing into Rusak. **Sering rusak** flags the part, or its supplier,
 once claims blamed on it and pieces dead before they served are far more than usual (`apps/server/src/reports/often-faulty.ts`).
 
+**Servisan tanpa nota:** a customer's report or a phone Cek HP found without a slip waits, then is
+**Benar** or **Tidak terbukti**, and "Periksa lagi" or the toast's Batalkan puts it back. The main owner
+alone, online (`apps/server/src/routes/missed-repairs.ts`).
+
 **Price lines:** `intake` at opening; a technician's proposal or a counter
 change waiting for the customer is `proposed`, then `applied` or `declined`.
 Lines with the same `choice_id` are prices the customer picks one from: applying one declines the

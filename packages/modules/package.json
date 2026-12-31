@@ -53,6 +53,10 @@
       "types": "./dist/repair/booking-page.d.ts",
       "default": "./dist/repair/booking-page.js"
     },
+    "./repair/report-page": {
+      "types": "./dist/repair/report-page.d.ts",
+      "default": "./dist/repair/report-page.js"
+    },
     "./repair/demo": {
       "types": "./dist/repair/demo.d.ts",
       "default": "./dist/repair/demo.js"

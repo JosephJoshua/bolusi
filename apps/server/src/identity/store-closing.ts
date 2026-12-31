@@ -165,6 +165,7 @@ export async function removeStore(db: TenantDb, storeId: string): Promise<boolea
     await db.deleteFrom('chatMessages').where('conversationId', 'in', chats).execute();
     await db.deleteFrom('chatMembers').where('conversationId', 'in', chats).execute();
     await db.deleteFrom('chatConversations').where('storeId', '=', storeId).execute();
+    await db.deleteFrom('repairReportLinks').where('storeId', '=', storeId).execute();
     await db.deleteFrom('userStores').where('storeId', '=', storeId).execute();
     await db.deleteFrom('userRoles').where('storeId', '=', storeId).execute();
     await db.deleteFrom('stores').where('id', '=', storeId).execute();

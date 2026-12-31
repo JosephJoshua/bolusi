@@ -29,6 +29,7 @@ export {
 } from './ahead-access.js';
 export * from './constants.js';
 export * from './intake-options.js';
+export type { MissedRepairControls } from './missed-repairs.js';
 export { builtInLabel, statusLabel } from './labels.js';
 export * from './options-editor.js';
 export * from './screen-lock.js';
@@ -85,6 +86,13 @@ export { deviceCode, formatTicketNumber, ticketCounter } from './ticket-number.j
 // Whether a customer's number can take a WhatsApp message, for the server's drafted messages.
 export { whatsAppNumber } from '../shared/whatsapp.js';
 export * from './status-link.js';
+export {
+  REPORT_PATH_PREFIX,
+  normalizeReportCode,
+  reportCodeFor,
+  reportLink,
+} from './report-link.js';
+export { normalizePhone, phoneInvalid } from './contact.js';
 export { BOOKING_PATH_PREFIX, bookingCodeFor, normalizeBookingCode } from './booking-link.js';
 export {
   MAX_WAITING_PER_PHONE,

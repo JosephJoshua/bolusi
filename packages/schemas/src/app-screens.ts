@@ -33,6 +33,8 @@ export const SETTINGS_SCREENS = [
   'searchWords',
   'aiLimits',
   'idleLock',
+  /** Servisan that may have been done without a record, and the counter sign. */
+  'missedRepairs',
   /** This phone or PC: its name, printer, language and data status. */
   'device',
 ] as const;

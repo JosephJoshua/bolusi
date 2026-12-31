@@ -21,7 +21,7 @@ import {
 } from '@bolusi/core';
 import type { DecisionOpening } from '@bolusi/device/bootstrap/person-access';
 import { proofKindsFor, type ProofKind } from '@bolusi/device/models/approval-pin/model';
-import type { CloseStoreRes, StoreClosingRes } from '@bolusi/schemas';
+import type { CloseStoreRes, MissedRepairs, StoreClosingRes } from '@bolusi/schemas';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import type { AiLimitsView } from '@bolusi/device/models/ai-limits/model';
 import type {
@@ -470,6 +470,12 @@ export function useSettingsAccess(
           idleLock: {
             read: () => call<number>('staff.idleLock'),
             set: (seconds) => decide<void>('staff.setIdleLock', seconds),
+          },
+          missedRepairs: {
+            read: () => call<MissedRepairs>('staff.missedRepairs'),
+            photo: (itemId) => call<string>('staff.missedRepairPhoto', itemId),
+            decide: (itemId, verdict) => decide<void>('staff.decideMissedRepair', itemId, verdict),
+            link: (storeId, replace) => decide<string>('staff.reportLink', storeId, replace),
           },
           beforeLeaving: (memberId) =>
             call<Awaited<ReturnType<StaffControls['beforeLeaving']>>>(

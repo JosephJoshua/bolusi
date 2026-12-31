@@ -36,6 +36,7 @@
     "cancelFeeChanged": "Biaya diubah",
     "changeReverted": "Perubahan dibatalkan",
     "phonesChecked": "HP di toko dicek",
+    "unlistedPhoneFound": "HP tanpa nota dicatat",
     "priceSaved": "Harga servisan disimpan",
     "priceRemoved": "Harga servisan dihapus",
     "storePricesSet": "Harga toko diubah",
@@ -267,7 +268,18 @@
     "missingSince": "Tidak ditemukan saat cek {time}",
     "foundIt": "Sudah ditemukan",
     "foundSaved": "HP ditandai sudah ketemu.",
-    "found": "Ada"
+    "found": "Ada",
+    "unlisted": "HP tanpa nota",
+    "unlistedOpen": "Tambah HP tanpa nota",
+    "unlistedAdd": "Tambahkan",
+    "unlistedPhoto": "Foto HP",
+    "unlistedWhat": "HP apa?",
+    "unlistedExample": "Contoh: Redmi hitam",
+    "unlistedMissing": "Ambil foto atau tulis nama HP dulu.",
+    "unlistedNumber": "HP {n}",
+    "unlistedRemove": "Hapus",
+    "unlistedRemoveNamed": "Hapus {name}",
+    "savedUnlisted": "{count} HP tanpa nota dicatat untuk pemilik."
   },
   "condition": {
     "checks": "Cek fungsi",
@@ -2674,6 +2686,54 @@
     "closedTitle": "Toko sedang tutup",
     "closedHint": "Toko ini belum menerima janji dalam 14 hari ke depan. Tanyakan lewat WhatsApp kapan toko buka."
   },
+  "reportPage": {
+    "title": "Lapor servis tanpa nota",
+    "intro": "HP Anda diservis di sini tetapi tidak diberi nota? Beri tahu pemilik toko.",
+    "send": "Kirim laporan",
+    "step": {
+      "repair": "HP apa yang diservis?",
+      "paid": "Kapan dan berapa bayarnya?",
+      "who": "Nomor WhatsApp Anda"
+    },
+    "device": "Merek dan tipe HP",
+    "deviceExample": "Contoh: Samsung A14",
+    "problems": "Apa yang rusak?",
+    "note": "Tulis yang rusak",
+    "whenAsk": "Kapan HP diservis?",
+    "when": {
+      "today": "Hari ini",
+      "yesterday": "Kemarin",
+      "thisWeek": "Minggu ini",
+      "longer": "Lebih lama"
+    },
+    "paid": "Jumlah yang dibayar (opsional)",
+    "paidHint": "Kosongkan jika tidak ingat.",
+    "phone": "Nomor WhatsApp",
+    "phoneHint": "Hanya pemilik yang melihat laporan ini, bukan karyawan toko.",
+    "photo": "Tambah foto HP (opsional)",
+    "photoRemove": "Hapus foto",
+    "photoAlt": "Foto HP Anda",
+    "photoFailed": "Foto tidak bisa dibuka. Coba foto lain.",
+    "missing": {
+      "device": "Tulis merek atau tipe HP semampunya.",
+      "problems": "Pilih yang rusak.",
+      "note": "Tulis yang diperbaiki.",
+      "when": "Pilih kapan HP diservis.",
+      "paid": "Periksa lagi jumlahnya.",
+      "phone": "Periksa lagi nomor WhatsApp Anda."
+    },
+    "refused": {
+      "phoneInvalid": "Periksa lagi nomor WhatsApp Anda.",
+      "photoInvalid": "Foto tidak bisa dibaca. Coba foto lain.",
+      "alreadySent": "Laporan Anda sudah masuk.",
+      "busy": "Laporan belum bisa diterima sekarang. Coba lagi besok."
+    },
+    "failed": "Laporan gagal dikirim. Periksa internet, lalu coba lagi.",
+    "sentTitle": "Laporan terkirim",
+    "sentHint": "Terima kasih. Pemilik akan memeriksanya dan bisa menghubungi Anda lewat WhatsApp.",
+    "notFoundTitle": "Kode ini tidak aktif",
+    "notFoundHint": "Pindai kode QR yang ada di toko."
+  },
   "aiIntake": {
     "title": "Servisan baru · belum disimpan",
     "closedTitle": "Servisan baru",
@@ -3574,5 +3634,97 @@
     "removeAsk": "Hapus catatan kerusakan ini?",
     "removeYes": "Ya, hapus",
     "saidFirst": "Sebelumnya: {was}. Diubah {name}"
+  },
+  "missed": {
+    "title": "Servisan tanpa nota",
+    "lead": "Servisan yang mungkin dikerjakan tanpa dicatat.",
+    "summary": "Laporan pelanggan dan tanda di meja toko",
+    "fewer": {
+      "title": "Servisan berkurang",
+      "line": "{count} servisan dalam 7 hari terakhir, biasanya {usual}.",
+      "behind": "Data toko ini terakhir masuk {since}, jadi sebagian mungkin belum terhitung."
+    },
+    "waiting": {
+      "title": "Perlu diperiksa",
+      "empty": "Belum ada laporan."
+    },
+    "report": "Laporan pelanggan",
+    "brought": "Dibawa ke toko",
+    "when": {
+      "thisWeek": "Beberapa hari sebelum laporan",
+      "longer": "Lebih dari seminggu sebelum laporan"
+    },
+    "paid": "Dibayar",
+    "paidUnknown": "Tidak ingat",
+    "phone": "Nomor pelanggan",
+    "chat": "Buka WhatsApp",
+    "chatFailed": "WhatsApp belum terpasang di HP ini.",
+    "likely": {
+      "title": "Mungkin servisan ini",
+      "none": "Tidak ada servisan yang cocok di toko ini.",
+      "sameNumber": "Nomor sama"
+    },
+    "found": {
+      "unnamed": "HP tanpa keterangan",
+      "by": "Ditemukan {name} saat Cek HP",
+      "noName": "Ditemukan saat Cek HP"
+    },
+    "photo": {
+      "open": "Lihat foto",
+      "failed": "Foto tidak bisa dibuka. Coba lagi."
+    },
+    "ask": { "report": "Apakah laporan ini benar?", "phone": "Benar tanpa nota?" },
+    "answer": {
+      "true": "Benar",
+      "unproven": "Tidak terbukti"
+    },
+    "verdict": {
+      "true": "Benar tidak dicatat",
+      "unproven": "Tidak terbukti"
+    },
+    "answered": {
+      "true": "Ditandai benar tidak dicatat.",
+      "unproven": "Ditandai tidak terbukti."
+    },
+    "reopen": "Periksa lagi",
+    "reopened": "Kembali ke Perlu diperiksa.",
+    "decided": {
+      "title": "Sudah diperiksa",
+      "by": "Diperiksa {name}, {time}"
+    },
+    "sign": {
+      "title": "Tanda di meja toko",
+      "note": "Pelanggan yang tidak diberi nota memindai kode QR di tanda ini untuk memberi tahu Anda.",
+      "open": "Cetak tanda",
+      "openFor": "Cetak tanda {store}",
+      "of": "Tanda {store}",
+      "print": "Cetak",
+      "pdfShared": "Kirim PDF",
+      "pdfSaved": "Simpan PDF",
+      "printed": "Tanda dicetak.",
+      "saved": "PDF disimpan di folder Unduhan.",
+      "failed": "Tanda tidak bisa dibuat. Coba lagi.",
+      "replace": "Ganti kode QR",
+      "replaceAsk": "Ganti kode QR?",
+      "replaceBody": "Tanda yang sudah dipasang tidak bisa digunakan lagi. Cetak tanda baru setelah ini.",
+      "replaced": "Kode QR diganti. Cetak tanda baru.",
+      "job": "Tanda nota {store}",
+      "heading": "Selalu minta nota servis",
+      "rule": "Tanpa nota, tidak ada garansi.",
+      "ask": "Tidak diberi nota? Pindai kode ini untuk memberi tahu pemilik toko."
+    },
+    "card": {
+      "waiting": "{count} laporan perlu diperiksa",
+      "fewer": "Servisan di {store} lebih sedikit dari biasanya",
+      "fewerMany": "Servisan di {count} toko lebih sedikit dari biasanya",
+      "open": "Lihat"
+    },
+    "failure": {
+      "offline": "Tidak ada internet. Coba lagi saat tersambung.",
+      "denied": "Hanya pemilik utama yang bisa membuka ini.",
+      "rateLimited": "Terlalu banyak permintaan. Coba lagi nanti.",
+      "needsApprovalPin": "Masukkan PIN persetujuan untuk melanjutkan.",
+      "unexpected": "Terjadi kesalahan. Coba lagi."
+    }
   }
 }

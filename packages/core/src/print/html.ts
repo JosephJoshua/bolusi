@@ -152,7 +152,23 @@ function closing(doc: PrintDocument): string {
   )}</div>${linked === null ? '' : link(linked)}</div>`;
 }
 
+/** A page to hang up (`PrintDocument.look`). */
+function sign(doc: PrintDocument): string {
+  const linked = doc.link ?? null;
+  const ask = linked === null ? '' : `<div class="sign-ask">${esc(linked.title)}</div>`;
+  const code =
+    linked === null
+      ? ''
+      : `<div class="sign-code">${qrSvg(linked.modules)}<div class="sign-address">${address(linked.address)}</div></div>`;
+  return `<section class="copy sign"><div class="sign-words"><div class="sign-title">${esc(
+    doc.title,
+  )}</div><div class="sign-body">${blocks(doc.blocks)}</div>${ask}<div class="sign-store">${esc(
+    doc.header.name,
+  )}</div></div>${code}</section>`;
+}
+
 function copy(doc: PrintDocument, label: string | null, paper: PaperSettings): string {
+  if (doc.look === 'sign') return sign(doc);
   const header = `<header class="store">${img(doc.header.logo, 'logo')}<div><div class="store-name">${esc(
     doc.header.name,
   )}</div>${doc.header.lines.map((l) => `<div class="store-line">${esc(l)}</div>`).join('')}</div></header>`;
@@ -171,6 +187,7 @@ const cssText = (text: string): string =>
   `"${[...text].map((c) => (/[A-Za-z0-9 ]/.test(c) ? c : `\\${c.codePointAt(0)!.toString(16)} `)).join('')}"`;
 
 function styles(doc: PrintDocument, paper: PaperSettings): string {
+  if (doc.look === 'sign') return signStyles(paper);
   // A small sheet (A5, a half form) keeps the type size but gets tighter margins and vertical
   // spacing, and runs its address and dates on in one line, so an ordinary slip still fits one sheet
   // with its signatures. Plain paper otherwise gets room to breathe.
@@ -274,6 +291,41 @@ main.columns h2:first-child { margin-top: ${v(4)}; }
 .ruler p { margin-top: 2mm; }
 @media screen { body { background: #e5e5e5; } .copy { width: ${paper.widthMm}mm; min-height: ${paper.heightMm}mm;
   padding: ${pad}mm; background: #fff; margin: 6mm auto; box-shadow: 0 1px 4px rgba(0,0,0,.2); } }
+`;
+}
+
+/** An upright sheet puts the code under the words, a wide one beside them, so both fill the sheet. */
+function signStyles(paper: PaperSettings): string {
+  const pad = 12;
+  const width = paper.widthMm - 2 * pad;
+  const height = paper.heightMm - 2 * pad;
+  const wide = width > height;
+  const gap = 10;
+  const code = wide ? Math.min(height * 0.8, width * 0.42) : Math.min(width * 0.56, height * 0.4);
+  const words = wide ? width - code - gap : width;
+  const unit = Math.min(words, height / (wide ? 1.1 : 1.42)) / 100;
+  const mm = (share: number): string => `${Math.round(share * unit * 10) / 10}mm`;
+  return `
+@page { size: ${paper.widthMm}mm ${paper.heightMm}mm; margin: ${pad}mm; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #fff; }
+body { font: ${mm(5)}/1.3 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #111;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+/* A hair short of the sheet: rounding must never start a second one. */
+.sign { height: ${height - 1}mm; overflow: hidden; display: flex; flex-direction: ${wide ? 'row' : 'column'};
+  align-items: center; justify-content: space-between; gap: ${gap}mm; text-align: ${wide ? 'left' : 'center'}; }
+.sign-words { ${wide ? 'flex: 1; min-width: 0;' : 'flex: 1; width: 100%; align-items: center; justify-content: space-between;'}
+  display: flex; flex-direction: column; gap: ${mm(5)}; }
+.sign-title { font-size: ${mm(wide ? 14 : 12.5)}; font-weight: 800; line-height: 1.08; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.sign-body { font-size: ${mm(6.6)}; font-weight: 600; }
+.sign-ask { font-size: ${mm(wide ? 6 : 5.2)}; max-width: ${wide ? '100%' : mm(86)}; }
+.sign-code { width: ${wide ? `${code}mm` : '100%'}; text-align: center; }
+.qr { width: ${code}mm; height: ${code}mm; display: block; margin: 0 auto ${mm(4)}; }
+.sign-address { font-size: ${wide ? `${Math.round(code * 0.5) / 10}mm` : mm(4)}; font-weight: 700; }
+.link-code { white-space: nowrap; }
+.sign-store { font-size: ${mm(4.4)}; font-weight: 700; overflow-wrap: anywhere; }
+@media screen { body { background: #e5e5e5; } .copy { width: ${paper.widthMm}mm; height: ${paper.heightMm}mm;
+  padding: ${pad}mm; background: #fff; margin: 6mm auto; } }
 `;
 }
 

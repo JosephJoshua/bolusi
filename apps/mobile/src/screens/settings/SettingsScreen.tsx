@@ -9,6 +9,7 @@
  */
 import { getLocale, t } from '@bolusi/i18n';
 import type { Locale } from '@bolusi/i18n';
+import { tn } from '@bolusi/modules/repair/screens';
 import {
   AppShell,
   AvatarButton,
@@ -114,6 +115,8 @@ export interface SettingsScreenProps {
   readonly onOpenStores?: (() => void) | undefined;
   /** The main owner's "Kunci layar otomatis". */
   readonly onOpenIdleLock?: (() => void) | undefined;
+  /** The main owner's "Servisan tanpa nota". */
+  readonly onOpenMissedRepairs?: (() => void) | undefined;
   /** "Perangkat": the store's devices, and blocking a lost one; absent for anyone who may not block. */
   readonly onOpenDevices?: (() => void) | undefined;
   /**
@@ -148,6 +151,7 @@ export function SettingsScreen({
   onOpenSetup,
   onOpenStores,
   onOpenIdleLock,
+  onOpenMissedRepairs,
   onOpenDevices,
   modules = [],
   syncChip,
@@ -391,6 +395,15 @@ export function SettingsScreen({
                     secondaryText={t('auth.idleLock.settingsSummary')}
                     onPress={onOpenIdleLock}
                     testID="settings-idle-lock"
+                  />
+                )}
+                {onOpenMissedRepairs === undefined ? null : (
+                  <ListRow
+                    leading={<RowIcon name="bill" />}
+                    primaryText={tn('repair.missed.title')}
+                    secondaryText={tn('repair.missed.summary')}
+                    onPress={onOpenMissedRepairs}
+                    testID="settings-missed-repairs"
                   />
                 )}
               </Rows>

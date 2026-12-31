@@ -27,6 +27,8 @@ import {
   SkillsSettings,
   SlipSettings,
   MessagesSettings,
+  MissedRepairsSettings,
+  deskDocumentPrinter,
   WhatsAppNumberSettings,
   StoreHoursSettings,
   UncollectedSettings,
@@ -98,6 +100,7 @@ export type SettingsPageKey =
   | 'limits'
   | 'aiLimits'
   | 'idleLock'
+  | 'missedRepairs'
   | 'roles'
   | 'stores'
   | 'fees'
@@ -308,7 +311,10 @@ export function SettingsPage({
             ? []
             : [{ value: 'devices' as const, label: t('auth.devices.title') }]),
           ...(staff?.tenantAdmin === true
-            ? [{ value: 'idleLock' as const, label: t('auth.idleLock.title') }]
+            ? [
+                { value: 'idleLock' as const, label: t('auth.idleLock.title') },
+                { value: 'missedRepairs' as const, label: tn('repair.missed.title') },
+              ]
             : []),
           ...(words
             ? [{ value: 'searchWords' as const, label: t('platform.searchWords.title') }]
@@ -504,6 +510,13 @@ function Page({
       return <DevicesPanel controls={access.devices!} />;
     case 'idleLock':
       return <IdleLockPanel controls={access.staff!.idleLock} />;
+    case 'missedRepairs':
+      return (
+        <MissedRepairsSettings
+          controls={access.staff!.missedRepairs}
+          printer={deskDocumentPrinter(runtime)}
+        />
+      );
     case 'aiLimits':
       return <AiLimitsPanel controls={access.aiLimits!} />;
     case 'fees':
