@@ -5,6 +5,7 @@ import { utf8ToBytes } from '@bolusi/core';
 import type { DemoMoneyLedger } from './demo.js';
 import { MATCH_DAYS } from './statement-match.js';
 import { paymentAccountRef } from './constants.js';
+import { banksOf, paidInto } from './paid-into.js';
 import type { MoneyPort } from './runtime.js';
 import type { StatementElsewhere } from './statement-elsewhere.js';
 import { bankDayOf, bankDayStart } from './statement.js';
@@ -26,7 +27,9 @@ export async function demoStatement(
 ): Promise<{ readonly name: string; readonly bytes: Uint8Array }> {
   const today = bankDayOf(now);
   const accounts = (await money.query('paymentAccounts', {})).rows;
-  const bank = accounts.find((row) => row.kind === 'transfer');
+  // The account customers transfer to, where the store has several.
+  const bank = banksOf(accounts).find((row) => row.takesTransfers !== false) ?? null;
+  const { qris, cards } = paidInto(bank, accounts);
   const { rows } = await money.query('paymentChecks', {
     between: { from: bankDayStart(today - DAYS), before: now },
     limit: 500,
@@ -39,7 +42,8 @@ export async function demoStatement(
   const deposited = new Set(own.filter((row) => row.kind === 'cash_moved').map(({ id }) => id));
   const ledger = bankLedger({
     bankId: bank?.id ?? '',
-    qrisIds: accounts.filter((row) => row.kind === 'qris').map(({ id }) => id),
+    qrisIds: qris.map(({ id }) => id),
+    cardIds: cards.map(({ id }) => id),
     from: bankDayStart(today - DAYS),
     before: now + 1,
   });
@@ -55,8 +59,10 @@ export async function demoStatement(
       amount,
     })),
   ].sort((a, b) => a.day - b.day);
-  // What the books hold, with the QRIS the bank has paid out by now, before these lines.
-  const waiting = ledger.qris.filter(({ at }) => bankDayOf(at) >= today - MATCH_DAYS.after);
+  // What the books hold, with the QRIS and cards the bank has paid out by now, before these lines.
+  const waiting = [...ledger.qris, ...ledger.cards].filter(
+    ({ at }) => bankDayOf(at) >= today - MATCH_DAYS.after,
+  );
   let balance =
     ledger.balance - [...waiting, ...ledger.bank].reduce((sum, { amount }) => sum + amount, 0);
   const table = lines.map(({ day, text, amount }) => {
@@ -85,7 +91,7 @@ export const demoStatementElsewhere =
       bank: [{ id: 'elsewhere-1', at, amount: 65_000 }],
       qris: [],
     };
-    const own = bankLedger(ask);
+    const own = bankLedger({ ...ask, cardIds: ask.cardIds ?? [] });
     const theirs = shared ? other.bank : [];
     const ledger = {
       ...own,

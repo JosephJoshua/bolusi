@@ -17,6 +17,7 @@ import {
   depositsLabel,
   positionLines,
   useMoneyPositions,
+  type BankNow,
   type DrawerNow,
 } from '../positions.js';
 
@@ -194,12 +195,12 @@ export function KasPositions({
   );
 }
 
-/** Drawers, or bank accounts, with what each holds. */
+/** Drawers, or bank accounts with the methods paid into them, and what each holds. */
 function Places({
   places,
   testId,
 }: {
-  readonly places: readonly DrawerNow[];
+  readonly places: readonly (DrawerNow | BankNow)[];
   readonly testId: string;
 }): React.JSX.Element {
   return (
@@ -210,12 +211,26 @@ function Places({
           className={`${NOW_GRID} border-b border-border py-3 last:border-b-0`}
           data-testid={`${testId}.${place.ref}`}
         >
-          <span className="min-w-0 break-words text-body font-semibold text-text">
-            {place.name}
+          <span className="flex min-w-0 flex-col">
+            <span className="break-words text-body font-semibold text-text">{place.name}</span>
+            {!('includes' in place) || place.includes === null ? null : (
+              <span className="break-words text-small text-text-muted">
+                {tm('money.statement.includes', { names: place.includes })}
+              </span>
+            )}
+            {!('note' in place) || place.note === null ? null : (
+              <span className="text-small text-text-muted">{place.note}</span>
+            )}
           </span>
-          <span className="tabular text-right text-body font-semibold text-text">
-            {formatMoney(place.balance)}
-          </span>
+          {place.balance === null ? (
+            <span className="text-right text-body text-text-muted">
+              {tm('money.positions.unknown')}
+            </span>
+          ) : (
+            <span className="tabular text-right text-body font-semibold text-text">
+              {formatMoney(place.balance)}
+            </span>
+          )}
         </li>
       ))}
     </ul>

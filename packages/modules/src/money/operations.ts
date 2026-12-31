@@ -146,6 +146,14 @@ export const zBankAccount = z
 export type BankAccount = z.output<typeof zBankAccount>;
 /** Transfer methods only; null to take it off, absent to leave it as it was. */
 export const zMethodBank = zBankAccount.nullable().optional();
+/** What ties a method to the bank account its money ends up in; absent to leave each as it was. */
+export const methodLinks = {
+  bank: zMethodBank,
+  /** QRIS and card machines only: the transfer method it pays into; null while nobody knows. */
+  paidInto: zUuid.nullable().optional(),
+  /** Transfer methods only: whether customers transfer to it themselves. */
+  takesTransfers: z.boolean().optional(),
+};
 
 /** A store's own account: a payment method, or one of its cash drawers. */
 export const accountSavedPayload = z
@@ -159,7 +167,7 @@ export const accountSavedPayload = z
      * owner; null or absent for the default (`DEFAULT_CASH_OUT_LIMIT`).
      */
     cashOutLimit: zMoneyIdr.min(0).max(MAX_AMOUNT).nullable().optional(),
-    bank: zMethodBank,
+    ...methodLinks,
   })
   .strict();
 /** Central accounts are payment methods: a drawer is always one store's. */
@@ -168,7 +176,7 @@ export const centralAccountSavedPayload = z
     ...accountFields,
     /** The stores that use it; empty for every store. */
     storeIds: z.array(zUuid).max(500),
-    bank: zMethodBank,
+    ...methodLinks,
   })
   .strict();
 

@@ -259,7 +259,8 @@
     "discountAsk": "This discount needs an owner or Manajer to approve it.",
     "discountWaiting": "Waiting for the discount to be approved.",
     "discountRejected": "The discount was turned down. Change or remove it.",
-    "short": "{amount} short. Add another payment."
+    "short": "{amount} short. Add another payment.",
+    "which": "Pick the one they used."
   },
   "done": {
     "wrong": "Wrong sale?",

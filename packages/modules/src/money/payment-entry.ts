@@ -28,11 +28,11 @@ export interface PaymentLine {
 }
 
 /**
- * `pick`: no method picked yet. `method`: the store switched the line's method off since it was
- * picked.
+ * `pick`: no method picked yet. `which`: QRIS, card or transfer is, but not yet which of the
+ * store's several. `method`: the store switched the line's method off since it was picked.
  */
 export type PaymentLineProblem =
-  'amount' | 'pick' | 'method' | 'reference' | 'tendered' | 'deposit';
+  'amount' | 'pick' | 'which' | 'method' | 'reference' | 'tendered' | 'deposit';
 
 /** The method a line names to pay from the customer's deposit ("Titipan"). */
 export const DEPOSIT_METHOD = SYSTEM_ACCOUNT.customerDeposits;
@@ -58,9 +58,29 @@ function depositOffered(deposit: PaymentDeposit | null | undefined): deposit is 
  */
 export const NO_METHOD = '';
 
-/** The method a line or a DP names, with "none picked" read as cash where cash is all there is. */
+const KINDS = ['qris', 'edc', 'transfer'] as const satisfies readonly PaymentAccountKind[];
+
+/** QRIS, card or transfer picked where the store has several: which one is still asked. */
+const pickOf = (kind: PaymentAccountKind): string => `pick:${kind}`;
+const kindAsked = (account: string): PaymentAccountKind | undefined =>
+  KINDS.find((kind) => pickOf(kind) === account);
+
+/**
+ * The method a line or a DP names, with "none picked" read as cash where cash is all there is, and
+ * a kind picked read as none once the store takes none of it. A kind picked from several stays asked
+ * even when a sync leaves just one: which one the customer paid through is the counter's to say.
+ */
 export function pickedAccount(account: string, accounts: readonly PaymentAccountRow[]): string {
-  return account === NO_METHOD && accounts.length === 0 ? CASH_ACCOUNT : account;
+  if (account === NO_METHOD && accounts.length === 0) return CASH_ACCOUNT;
+  const asked = kindAsked(account);
+  if (asked === undefined) return account;
+  return accounts.some(({ kind }) => kind === asked) ? account : NO_METHOD;
+}
+
+/** Whether the counter still has to pick, the kind or which of its several. */
+export function stillToPick(account: string, accounts: readonly PaymentAccountRow[]): boolean {
+  const picked = pickedAccount(account, accounts);
+  return picked === NO_METHOD || kindAsked(picked) !== undefined;
 }
 
 export interface PaymentEntry {
@@ -168,6 +188,8 @@ export function lineKind(
 ): PaymentAccountKind | 'cash' | 'deposit' {
   if (account === DEPOSIT_METHOD) return 'deposit';
   if (account === CASH_ACCOUNT) return 'cash';
+  const asked = kindAsked(account);
+  if (asked !== undefined) return asked;
   return accounts.find((row) => `account:${row.id}` === account)?.kind ?? 'cash';
 }
 
@@ -195,8 +217,8 @@ export function paymentEntry(
     }
     paid += amount;
     const account = pickedAccount(line.account, accounts);
-    if (account === NO_METHOD) {
-      problems[line.key] = 'pick';
+    if (stillToPick(account, accounts)) {
+      problems[line.key] = account === NO_METHOD ? 'pick' : 'which';
       continue;
     }
     // A method switched off while the line was open is picked again, never booked to the drawer.
@@ -305,7 +327,8 @@ export function offeredAccount(
   accounts: readonly PaymentAccountRow[],
   deposit: PaymentDeposit | null = null,
 ): string {
-  if (methodOffered(account, accounts, deposit)) return account;
+  const picked = pickedAccount(account, accounts);
+  if (methodOffered(picked, accounts, deposit)) return picked;
   return accounts.length === 0 ? CASH_ACCOUNT : NO_METHOD;
 }
 
@@ -404,18 +427,57 @@ export interface PaymentMethod {
   readonly label: string;
 }
 
+/** How a payment is picked, in at most two steps (owner decision 2026-12-31). */
+export interface MethodChoices {
+  /** Cash, QRIS, card and transfer, as far as the store takes them, then the customer's deposit. */
+  readonly methods: readonly PaymentMethod[];
+  /** The one of `methods` that is on; `NO_METHOD` for none. */
+  readonly chosen: string;
+  /** Which of the store's several QRIS codes, card machines or accounts; null with one or none. */
+  readonly which: {
+    readonly label: string;
+    readonly options: readonly PaymentMethod[];
+    readonly chosen: string;
+  } | null;
+}
+
+const WHICH = {
+  qris: 'money.pay.which.qris',
+  edc: 'money.pay.which.edc',
+  transfer: 'money.pay.which.transfer',
+} as const;
+
+const KIND_LABEL = {
+  qris: 'money.pay.kind.qris',
+  edc: 'money.pay.kind.edc',
+  transfer: 'money.pay.kind.transfer',
+} as const;
+
 /**
- * The methods a counter picks from, the drawer first, the customer's deposit last. `cash` is false
- * where no drawer takes it: a store that has closed.
+ * What a counter picks from: the drawer first, the customer's deposit last. `cash` is false where
+ * no drawer takes it: a store that has closed.
  */
-export function paymentMethods(
+export function methodChoices(
+  account: string,
   accounts: readonly PaymentAccountRow[],
   deposit: PaymentDeposit | null = null,
   cash = true,
-): PaymentMethod[] {
-  return [
+): MethodChoices {
+  const picked = pickedAccount(account, accounts);
+  const rowsOf = (kind: PaymentAccountKind) => accounts.filter((row) => row.kind === kind);
+  // The only one of its kind is picked with the kind itself.
+  const valueOf = (kind: PaymentAccountKind): string => {
+    const [only, ...others] = rowsOf(kind);
+    return only !== undefined && others.length === 0 ? `account:${only.id}` : pickOf(kind);
+  };
+  const offered = methodOffered(picked, accounts, deposit) || kindAsked(picked) !== undefined;
+  const kind = offered ? lineKind(picked, accounts) : 'cash';
+  const methods = [
     ...(cash ? [{ account: CASH_ACCOUNT, label: tm('money.method.cash') }] : []),
-    ...accounts.map((row) => ({ account: `account:${row.id}`, label: row.name })),
+    ...KINDS.filter((one) => rowsOf(one).length > 0).map((one) => ({
+      account: valueOf(one),
+      label: tm(KIND_LABEL[one]),
+    })),
     ...(depositOffered(deposit)
       ? [
           {
@@ -425,6 +487,24 @@ export function paymentMethods(
         ]
       : []),
   ];
+  if (kind === 'cash' || kind === 'deposit') {
+    return { methods, chosen: offered ? picked : NO_METHOD, which: null };
+  }
+  const several = rowsOf(kind);
+  // Picked from several of which one is left: that one is still asked for.
+  const asking = several.length === 1 && kindAsked(picked) !== undefined;
+  return {
+    methods,
+    chosen: valueOf(kind),
+    which:
+      several.length < 2 && !asking
+        ? null
+        : {
+            label: tm(WHICH[kind]),
+            options: several.map((row) => ({ account: `account:${row.id}`, label: row.name })),
+            chosen: picked,
+          },
+  };
 }
 
 /**

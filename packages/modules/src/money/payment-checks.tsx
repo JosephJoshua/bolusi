@@ -20,11 +20,13 @@ import {
   handedToOwner,
   MAX_CHECKED_AT_ONCE,
   MONEY_PERMISSION,
+  paymentAccountRef,
   settledFrom,
   type PaymentCheckOutcome,
 } from './constants.js';
 import { tm } from './i18n.js';
 import { accountLabel, CASH_MOVE_LABEL, firstSlipLine, voidable, voidAbilities } from './kas.js';
+import { bankOf, banksOf } from './paid-into.js';
 import { QRIS_DAYS_PAGE, type QrisDayRow } from './qris-days.js';
 import type { MoneyEntryRow, PaymentAccountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime } from './runtime.js';
@@ -219,6 +221,63 @@ export function checkGroups({ rows, matched, cards, days }: PaymentChecks): Chec
     open: of('open'),
     unsettled: of('unsettled'),
     matched: of('matched'),
+  };
+}
+
+export interface BankFilter {
+  /** Every bank account with something on the list; null where there is nothing to choose between. */
+  readonly options:
+    readonly { readonly value: string; readonly label: string; readonly count: number }[] | null;
+  readonly value: string;
+  readonly set: (value: string) => void;
+  /** The bank account chosen, whose file is then read first; null for all of them. */
+  readonly bankId: string | null;
+  readonly shows: (item: CheckItem) => boolean;
+}
+
+const EVERY_BANK = 'all';
+const NO_BANK = 'none';
+
+/** One bank account's payments at a time, as its statement lists them, where the store has several. */
+export function useBankFilter(checks: PaymentChecks | null): BankFilter {
+  const [picked, set] = useState(EVERY_BANK);
+  const accounts = checks?.accounts ?? [];
+  const bankIn = (item: CheckItem): string => {
+    const ref = item.day?.account ?? item.card?.account ?? item.entry?.account;
+    const method = accounts.find(({ id }) => paymentAccountRef(id) === ref);
+    return (method === undefined ? null : bankOf(method, accounts)?.id) ?? NO_BANK;
+  };
+  const items = checks === null ? [] : Object.values(checkGroups(checks)).flat();
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    const open = itemState(item) === 'matched' ? 0 : 1;
+    counts.set(bankIn(item), (counts.get(bankIn(item)) ?? 0) + open);
+  }
+  const named = [
+    ...banksOf(accounts).map(({ id, name }) => ({ value: id, label: name })),
+    { value: NO_BANK, label: tm('money.checks.noBank') },
+  ]
+    // The one being worked on stays, though its last payment is ticked off.
+    .filter(({ value }) => counts.has(value) || value === picked)
+    .map((row) => ({ ...row, count: counts.get(row.value) ?? 0 }));
+  const options =
+    named.length < 2
+      ? null
+      : [
+          {
+            value: EVERY_BANK,
+            label: tm('money.checks.everyBank'),
+            count: named.reduce((sum, { count }) => sum + count, 0),
+          },
+          ...named,
+        ];
+  const value = options === null ? EVERY_BANK : picked;
+  return {
+    options,
+    value,
+    set,
+    bankId: value === EVERY_BANK || value === NO_BANK ? null : value,
+    shows: (item) => value === EVERY_BANK || bankIn(item) === value,
   };
 }
 

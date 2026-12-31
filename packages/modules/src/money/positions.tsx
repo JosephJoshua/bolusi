@@ -11,6 +11,7 @@ import { DRAWER_KIND, paymentAccountRef } from './constants.js';
 import { shiftDay } from './day-records.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { dayStart } from './kas.js';
+import { bankGroups, banksOf, namesOf, paidInto } from './paid-into.js';
 import type {
   DepositUseRow,
   DepositsHeldRow,
@@ -18,7 +19,7 @@ import type {
   PaymentAccountRow,
 } from './queries.js';
 import { useMoneyQuery } from './runtime.js';
-import { ownOnly, paidIntoFrom, qrisOf } from './statement-check.js';
+import { ownOnly } from './statement-check.js';
 
 export const POSITION_PERIODS = ['today', 'week', 'month'] as const;
 export type PositionPeriod = (typeof POSITION_PERIODS)[number];
@@ -70,7 +71,10 @@ export function positionLines(rows: readonly MoneyPositionRow[]): {
   const nameOf = (row: MoneyPositionRow): string =>
     row.name ?? (row.kind === DRAWER_KIND ? tm('money.drawer.main') : '');
   const drawers = rows.filter((row) => row.kind === DRAWER_KIND);
-  const accounts = rows.filter((row) => row.kind !== DRAWER_KIND);
+  // One switched off is listed only for a period in which money still moved through it.
+  const accounts = rows.filter(
+    (row) => row.kind !== DRAWER_KIND && (row.active || row.in !== 0 || row.out !== 0),
+  );
   return {
     drawers: drawers.map((row) => ({ ref: row.ref, name: nameOf(row), balance: row.balance ?? 0 })),
     flows: [...drawers, ...accounts].map((row) => ({
@@ -86,36 +90,83 @@ export function positionLines(rows: readonly MoneyPositionRow[]): {
   };
 }
 
-/** A bank account and what it holds by the books, with the QRIS paid into it. */
-export type BankNow = DrawerNow;
+/** A bank account and what it holds by the books, with the QRIS and card machines paid into it. */
+export interface BankNow extends Omit<DrawerNow, 'balance'> {
+  /** Null until its balance at the start is recorded: what the books hold is short of it. */
+  readonly balance: number | null;
+  /** Their names; null for none. */
+  readonly includes: string | null;
+  /** What is still to be put right about it; null for nothing. */
+  readonly note: string | null;
+}
 
 /**
- * The bank accounts whose books are whole on this device: its own store's alone, with the balance it
- * started with recorded. A QRIS counts in the account it is paid into.
+ * The bank accounts whose books are whole on this device: its own store's alone. A QRIS or card machine counts in the account it is paid into;
+ * one nobody said the account of stands by itself after them, so its money is not lost from sight.
  */
 export function banksNow(
   rows: readonly MoneyPositionRow[],
   accounts: readonly PaymentAccountRow[],
   stores: number,
-  paidInto: ReturnType<typeof paidIntoFrom>,
 ): readonly BankNow[] {
   const balances = new Map(rows.map((row) => [row.ref, row] as const));
   const rowOf = ({ id }: PaymentAccountRow) => balances.get(paymentAccountRef(id));
-  const banks = accounts.filter(({ kind }) => kind === 'transfer');
-  const qris = accounts.filter(({ kind }) => kind === 'qris');
-  return banks.flatMap((bank) => {
+  const all = banksOf(accounts);
+  // One switched off stays while money sits in it or a method still pays into it.
+  const banks = all.filter((bank) => {
+    const { qris, cards } = paidInto(bank, accounts);
+    const through = [...qris, ...cards];
+    return (
+      bank.active ||
+      through.some(({ active }) => active) ||
+      [bank, ...through].some((row) => (rowOf(row)?.balance ?? 0) !== 0)
+    );
+  });
+  const loose = (all.length === 0 ? [] : paidInto(null, accounts).unsaid).flatMap((row) => {
+    const held = rowOf(row)?.balance;
+    if (held == null || held === 0 || !ownOnly(row, stores)) return [];
+    return [
+      {
+        ref: paymentAccountRef(row.id),
+        name: row.name,
+        balance: held,
+        includes: null,
+        note: tm('money.positions.noAccount'),
+      },
+    ];
+  });
+  const whole = banks.flatMap((bank) => {
     const own = rowOf(bank);
-    const { through } = qrisOf(bank, banks, qris, paidInto);
-    if (own?.balance == null || !own.started) return [];
+    const { qris, cards } = paidInto(bank, accounts);
+    const through = [...qris, ...cards];
+    if (own?.balance == null) return [];
+    // Never a balance short of what one of its methods took, where this person may not read that.
+    if (through.some((row) => rowOf(row)?.balance == null)) return [];
     if (![bank, ...through].every((row) => ownOnly(row, stores))) return [];
     return [
       {
         ref: own.ref,
         name: bank.name,
-        balance: through.reduce((sum, row) => sum + (rowOf(row)?.balance ?? 0), own.balance),
+        includes: namesOf(through),
+        balance: own.started
+          ? through.reduce((sum, row) => sum + (rowOf(row)?.balance ?? 0), own.balance)
+          : null,
+        note: own.started ? null : tm('money.positions.noStart'),
       },
     ];
   });
+  return [...whole, ...loose];
+}
+
+/** The places in the order a store thinks of them: drawers, then each bank account with its methods. */
+function byBank(
+  rows: readonly MoneyPositionRow[],
+  accounts: readonly PaymentAccountRow[],
+): readonly MoneyPositionRow[] {
+  const order = bankGroups(accounts).flatMap(({ bank, methods }) =>
+    [...(bank === null ? [] : [bank]), ...methods].map(({ id }) => paymentAccountRef(id)),
+  );
+  return [...rows].sort((a, b) => order.indexOf(a.ref) - order.indexOf(b.ref));
 }
 
 /** Uang saat ini as read: the places, and the customers' deposits held inside their money. */
@@ -169,21 +220,20 @@ export function useMoneyPositions(now: () => number, again = 0): MoneyPositions 
   const { from, to } = periodRange(period, now());
   const query = useMoneyQuery(
     async (rt): Promise<PositionsRead> => {
-      const [positions, held, uses, accounts, stores, paidInto] = await Promise.all([
+      const [positions, held, uses, accounts, stores] = await Promise.all([
         rt.query('moneyPositions', { from, to }),
         rt.query('depositsHeld', {}),
         rt.query('depositUses', { from, to }),
-        rt.query('paymentAccounts', {}),
+        rt.query('paymentAccounts', { includeInactive: true }),
         rt.stores(),
-        rt.statementQris?.read(),
       ]);
       const deposits = held.rows[0] ?? null;
       const customers = await rt.customersOf(
         uses.rows.map((row) => ({ kind: row.documentKind, id: row.documentId })),
       );
       return {
-        rows: positions.rows,
-        banks: banksNow(positions.rows, accounts.rows, stores.length, paidIntoFrom(paidInto)),
+        rows: byBank(positions.rows, accounts.rows),
+        banks: banksNow(positions.rows, accounts.rows, stores.length),
         deposits: deposits === null || deposits.total === 0 ? null : deposits,
         uses: uses.rows.map((row) => depositUse(row, customers)),
       };

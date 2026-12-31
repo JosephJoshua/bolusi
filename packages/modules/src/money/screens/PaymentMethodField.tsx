@@ -1,6 +1,6 @@
 /**
- * PaymentMethodField — how a single payment came in (a DP at intake or later): the store's methods
- * as chips, and the reference the picked one takes (an EDC's approval code). Shows nothing while
+ * PaymentMethodField — how a single payment came in (a DP at intake or later): cash, QRIS, card or
+ * transfer as chips, which one where the store has several, and the reference the picked one takes (an EDC's approval code). Shows nothing while
  * the store takes cash only.
  */
 import { SegmentedControl, Text, TextInput, color, space, type } from '@bolusi/ui';
@@ -8,7 +8,13 @@ import { StyleSheet, View } from 'react-native';
 
 import { referenceRequired } from '../constants.js';
 import { tm } from '../i18n.js';
-import { lineKind, offeredAccount, type PaymentDeposit, paymentMethods } from '../payment-entry.js';
+import {
+  lineKind,
+  methodChoices,
+  NO_METHOD,
+  offeredAccount,
+  type PaymentDeposit,
+} from '../payment-entry.js';
 import type { PaymentAccountRow } from '../queries.js';
 
 export interface PaymentMethodFieldProps {
@@ -34,30 +40,36 @@ export function PaymentMethodField({
   referenceError,
   testID,
 }: PaymentMethodFieldProps): React.JSX.Element | null {
-  const methods = paymentMethods(accounts, deposit);
+  const { methods, chosen: picked, which } = methodChoices(account, accounts, deposit);
   // Cash alone needs no picking.
   if (methods.length === 1) return null;
   const chosen = offeredAccount(account, accounts, deposit);
   const kind = lineKind(chosen, accounts);
   return (
     <View style={styles.field} testID={testID}>
-      {methods.length === 1 ? null : (
+      <View>
+        <Text style={styles.label}>{tm('money.pay.method')}</Text>
+        <SegmentedControl
+          options={methods.map((method) => ({ value: method.account, label: method.label }))}
+          value={picked}
+          onChange={(next) => onChange({ account: next, reference: '' })}
+          testID={`${testID}.method`}
+        />
+      </View>
+      {which === null ? null : (
         <View>
-          <Text style={styles.label}>{tm('money.pay.method')}</Text>
+          <Text style={styles.label}>{which.label}</Text>
           <SegmentedControl
-            options={methods.map((method) => ({
-              value: method.account,
-              label: method.label,
-            }))}
-            value={chosen}
-            onChange={(picked) => onChange({ account: picked, reference: '' })}
-            testID={`${testID}.method`}
+            options={which.options.map((one) => ({ value: one.account, label: one.label }))}
+            value={which.chosen}
+            onChange={(next) => onChange({ account: next, reference: '' })}
+            testID={`${testID}.which`}
           />
         </View>
       )}
       {error === undefined ? null : (
         <Text style={styles.error} testID={`${testID}.error`}>
-          {error}
+          {which !== null && chosen === NO_METHOD ? tm('money.pay.problem.which') : error}
         </Text>
       )}
       {kind === 'cash' || kind === 'deposit' ? null : (

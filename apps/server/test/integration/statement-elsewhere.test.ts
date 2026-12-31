@@ -35,7 +35,12 @@ async function setup() {
   const [storeA, storeB, storeC] = p.storeIds as [string, string, string];
   const now = h.clock.now();
   const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
-  const account = async (kind: string, storeIds: readonly string[], storeId: string | null) => {
+  const account = async (
+    kind: string,
+    storeIds: readonly string[],
+    storeId: string | null,
+    paidInto: string | null = null,
+  ) => {
     const id = uuidv7(now);
     await h.idb.db
       .insertInto('moneyAccounts')
@@ -44,6 +49,7 @@ async function setup() {
         tenantId: p.tenantId,
         storeId,
         kind,
+        paidInto,
         name: kind,
         active: 1,
         storeIdsJson: storeId === null ? JSON.stringify(storeIds) : null,
@@ -148,6 +154,7 @@ test('the account in the books of every store using it: what it holds, and what 
   const { p, storeA, storeB, now, account, ask } = await setup();
   const bank = await account('transfer', [storeA, storeB], null);
   const other = await account('transfer', [storeA], null);
+  const machine = await account('edc', [storeA], null);
   const moved = async (
     table: 'moneyLines' | 'moneyOwnerLines',
     storeId: string,
@@ -177,8 +184,17 @@ test('the account in the books of every store using it: what it holds, and what 
   await moved('moneyLines', storeA, other, 77_000, now - DAY);
   await moved('moneyLines', storeA, bank, 5_000, now + DAY);
 
+  const swiped = await moved('moneyLines', storeA, machine, 25_000, now - DAY);
+
+  // An app that kept card money apart names no machine, and is told of none.
   const { ledger } = (await ask(p.ownerUserId, { bankId: bank })).body;
-  expect(ledger).toMatchObject({ started: false, balance: 960_000, qris: [] });
+  expect(ledger).toMatchObject({ started: false, balance: 960_000, qris: [], cards: [] });
+  const whole = (await ask(p.ownerUserId, { bankId: bank, cardIds: [machine] })).body.ledger;
+  expect(whole).toMatchObject({
+    balance: 985_000,
+    qris: [],
+    cards: [{ id: swiped, at: now - DAY, amount: 25_000 }],
+  });
   expect([...ledger.bank].sort((a, b) => a.amount - b.amount)).toEqual([
     { id: owners, at: now - 2 * DAY, amount: -40_000 },
     { id: here, at: now - DAY, amount: 100_000 },
@@ -223,6 +239,18 @@ test('a device of the asking store that is out of reach counts too, but not the 
   await heard(phone.deviceId, now - 31 * DAY);
   await heard(counter.deviceId, now - 31 * DAY);
   expect(await until()).toEqual([null]);
+});
+
+test('what another store pays into the account counts, for an app that knows of links', async () => {
+  const { p, storeA, storeB, account, paid, ask } = await setup();
+  const bank = await account('transfer', [storeA, storeB], null);
+  const theirs = await account('qris', [], storeB, bank);
+  const id = await paid(storeB, theirs, 40_000);
+  const known = await ask(p.ownerUserId, { bankId: bank, cardIds: [] });
+  const qrisAt = (body: StatementElsewhereRes) =>
+    body.stores.find((store) => store.id === storeB)!.qris;
+  expect(qrisAt(known.body)).toMatchObject([{ accountId: theirs, claims: [{ id }] }]);
+  expect(qrisAt((await ask(p.ownerUserId, { bankId: bank })).body)).toEqual([]);
 });
 
 test('an account of the asking store alone needs no right to read Kas', async () => {

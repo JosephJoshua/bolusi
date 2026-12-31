@@ -100,22 +100,27 @@ test('the balance beside the bank’s, and a line of the bank recorded from it',
   await shoot(page, 'line-recorded');
 });
 
-test('a QRIS switched off is said to be left out, and stays off on this device', async ({
+test('several bank accounts: one is checked at a time, and a machine of none is put right', async ({
   page,
 }) => {
-  await page.goto('/?screen=repair&state=owner');
+  await page.goto('/?screen=repair&state=owner&manybanks=1');
   await toServisan(page);
   await page.getByTestId('shell-tabs.kas').click();
   await page.getByTestId('money.kas.checks.open').click();
+  await shoot(page, 'banks-list');
+  await page.getByTestId('money.checks.bank').getByText('Transfer BRI').click();
+  await expect(page.getByTestId('money.checks')).not.toContainText('EDC BNI');
+  await shoot(page, 'banks-one');
   await page.getByTestId('money.checks.file').click();
-  await page.getByRole('switch').first().click();
-  await page.getByRole('button', { name: 'Pilih file' }).click();
-  await expect(page.getByTestId('money.checks.statement.leftOut')).toContainText('QRIS');
-  await shoot(page, 'qris-left-out');
-  // The way to say which QRIS are paid into this account.
-  await page.getByTestId('money.checks.statement.pickQris').click();
-  await expect(page.getByRole('switch').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Kembali' }).first().click();
-  await page.getByTestId('money.checks.file').click();
-  await expect(page.getByRole('switch').first()).not.toBeChecked();
+  const step = page.getByTestId('money.checks.statement');
+  // The account being checked is picked already, with the QRIS paid into it.
+  await expect(page.getByTestId('money.checks.statement.includes')).toHaveText('Termasuk QRIS BRI');
+  await expect(page.getByTestId('money.checks.statement.unsaid')).toContainText('EDC BNI');
+  await shoot(page, 'banks-pick');
+  await page.getByTestId('money.checks.statement.unsaid.pick').click();
+  await page.getByTestId('money.methodForm.paidInto').getByText('Bank BNI').click();
+  await shoot(page, 'banks-link');
+  await page.getByTestId('money.methodForm.primary').click();
+  await expect(step).toBeVisible();
+  await expect(page.getByTestId('money.checks.statement.unsaid')).not.toContainText('EDC BNI');
 });

@@ -11,6 +11,8 @@ import { useActionRunner, useToast } from '../screen-kit/index.js';
 
 import { MONEY_PERMISSION, paymentAccountRef } from './constants.js';
 import { tm } from './i18n.js';
+import { useMethodAccess } from './methods.js';
+import { namesOf, openBanks, paidInto } from './paid-into.js';
 import { checkLine, type CheckLine } from './payment-checks.js';
 import type { MoneyEntryRow, PaymentAccountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
@@ -25,7 +27,6 @@ import {
 import { claimOf, storeMoneyIn } from './statement-claims.js';
 import type { StatementElsewhereOutcome, StoreRecorded } from './statement-elsewhere.js';
 import {
-  isSettlement,
   isSettlementFee,
   MATCH_DAYS,
   matchStatement,
@@ -56,7 +57,7 @@ export interface StatementResult {
   readonly rest: readonly StatementRow[];
   /** Whose missing reports ended the match before the file does; null when none did. */
   readonly behind: Behind | null;
-  /** Payments of those days through a QRIS not said to be paid into this account. */
+  /** Payments of those days through a QRIS nobody said an account of. */
   readonly leftOut: number;
   /** Whether other stores' money is on the statement too. */
   readonly shared: boolean;
@@ -68,25 +69,26 @@ export interface StatementResult {
 export interface StatementBooks {
   /** Null where the file writes no balance. */
   readonly bank: number | null;
-  /** What the account and its QRIS hold by the books. */
+  /** What the account, its QRIS and its card machines hold by the books. */
   readonly bolusi: number;
-  /** QRIS money the bank has not paid out yet, less what it kept so far. */
+  /** QRIS and card money the bank has not paid out yet, less what it kept so far. */
   readonly waiting: number;
   /** Whether the balance the account started with is recorded: without it the books cannot agree. */
   readonly started: boolean;
   /** Lines the books know nothing of, oldest first. */
   readonly unknown: readonly UnknownLine[];
   /**
-   * Whether the file pays out money the books hold in a card machine, or may, where its words do
-   * not say of what: the difference is then not a starting balance.
+   * Whether the file pays out the money of a QRIS or card machine nobody said is paid into this
+   * account, or may, where its words do not say of what: the difference is then not a starting
+   * balance.
    */
   readonly cardMoney: boolean;
 }
 
 export interface UnknownLine extends StatementLine {
   /**
-   * What it is when it is not to be recorded on its own: `payout` pays out card or QRIS money the
-   * books hold in another account, `counted` is a fee Bolusi records by itself every night, and
+   * What it is when it is not to be recorded on its own: `payout` pays out card or QRIS money whose
+   * method is not said to be paid into this account, `counted` is a fee Bolusi records by itself every night, and
    * `closed` is of a month the books no longer take records in.
    */
   readonly is: 'payout' | 'counted' | 'closed' | null;
@@ -175,7 +177,9 @@ export interface StatementAccounts {
   readonly account: PaymentAccountRow;
   /** The QRIS paid into it. */
   readonly qris: readonly PaymentAccountRow[];
-  /** QRIS nobody said are paid into it or into another account. */
+  /** The card machines paid into it. */
+  readonly cards?: readonly PaymentAccountRow[];
+  /** Methods nobody said are paid into it or into another account. */
   readonly unsaid?: readonly PaymentAccountRow[];
   readonly accounts: readonly PaymentAccountRow[];
 }
@@ -191,10 +195,12 @@ export interface StatementKnown {
 export async function checkStatement(
   rt: MoneyRuntime,
   file: Statement,
-  { account, qris, unsaid = [], accounts }: StatementAccounts,
+  { account, qris, cards = [], unsaid = [], accounts }: StatementAccounts,
   known: StatementKnown = { own: null, others: [] },
 ): Promise<StatementResult> {
   const { ledger } = known;
+  const unsaidQris = unsaid.filter(({ kind }) => kind === 'qris');
+  const unsaidCards = unsaid.filter(({ kind }) => kind === 'edc');
   // The payments held against the lines are those of the file's own days; the ledger runs on.
   const { before } = claimWindow(file);
   const inWindow = (store: StoreRecorded): StoreRecorded => ({
@@ -205,9 +211,14 @@ export async function checkStatement(
   const own = known.own === null ? null : inWindow(known.own);
   const stores = known.others.map(inWindow);
   const { behind, known: statement } = readable(file, own, stores);
-  const { checks, others } = await storeMoneyIn(rt, {
+  const {
+    checks,
+    others,
+    cards: cardClaims,
+  } = await storeMoneyIn(rt, {
     bankId: account.id,
-    qrisIds: [...qris, ...unsaid].map(({ id }) => id),
+    qrisIds: [...qris, ...unsaidQris].map(({ id }) => id),
+    cardIds: cards.map(({ id }) => id),
     ...claimWindow(file),
   });
   // Fees are the owners' to read; for anyone else a batch is matched on its whole amount only.
@@ -242,6 +253,11 @@ export async function checkStatement(
       store.qris.filter(({ accountId }) => accountId === id).flatMap(({ claims }) => claims),
     ),
   ];
+  // Other stores' QRIS paid into this account too, which this device does not know of.
+  const named = new Set([...qris, ...unsaidQris].map(({ id }) => id));
+  const foreign = [
+    ...new Set(elsewhere.flatMap((store) => store.qris.map(({ accountId }) => accountId))),
+  ].filter((id) => !named.has(id));
   const {
     found: proved,
     absent,
@@ -250,7 +266,7 @@ export async function checkStatement(
   } = matchStatement(
     statement,
     [...through(account.id).map(claimOf), ...others, ...elsewhere.flatMap(({ bank }) => bank)],
-    qris.map(({ id }) => ({
+    [...qris.map(({ id }) => id), ...foreign].map((id) => ({
       rates: fees.get(id) ?? [],
       missing: new Set(
         through(id)
@@ -299,7 +315,7 @@ export async function checkStatement(
     absent: asked.filter((row) => absent.has(row.id)).map(shown),
     rest: asked.filter((row) => !found.has(row.id) && !absent.has(row.id)).map(shown),
     behind,
-    leftOut: unsaid.flatMap(({ id }) => through(id)).filter((row) => open(row) && inFile(row))
+    leftOut: unsaidQris.flatMap(({ id }) => through(id)).filter((row) => open(row) && inFile(row))
       .length,
     shared: stores.length > 0,
     books:
@@ -310,16 +326,18 @@ export async function checkStatement(
             batches,
             proved,
             openFrom,
-            takesQris: qris.length > 0,
-            takesCards: accounts.some(({ kind }) => kind === 'edc'),
-            feesCounted: accounts.some(
-              ({ id, kind }) =>
-                (kind === 'edc' || qris.some((row) => row.id === id)) &&
-                (fees.get(id) ?? []).some(({ percent }) => percent > 0),
+            takesQris: qris.length + foreign.length > 0,
+            // A machine only other stores use shows in the books of them all alone.
+            takesCards: cards.length > 0 || ledger.cards.length > 0,
+            qrisUnsaid: unsaidQris.length > 0,
+            cardsUnsaid: unsaidCards.length > 0,
+            feesCounted: [...qris, ...cards, ...unsaid].some(({ id }) =>
+              (fees.get(id) ?? []).some(({ percent }) => percent > 0),
             ),
             // What this device recorded and has not sent yet.
             bank: [...through(account.id).map(claimOf), ...others],
-            qris: qris.flatMap(({ id }) => qrisClaims(id)),
+            qris: [...qris.map(({ id }) => id), ...foreign].flatMap(qrisClaims),
+            cards: cardClaims,
           }),
   };
 }
@@ -333,13 +351,17 @@ function booksOf(
     readonly proved: ReadonlySet<string>;
     /** The first store month the books take records in; null when never heard. */
     readonly openFrom: string | null;
-    /** Whether a QRIS is paid into this account, and whether the store has a card machine. */
+    /** Whether a QRIS and whether a card machine is paid into this account. */
     readonly takesQris: boolean;
     readonly takesCards: boolean;
+    /** Whether the store has a QRIS and whether a card machine whose account nobody has said. */
+    readonly qrisUnsaid: boolean;
+    readonly cardsUnsaid: boolean;
     /** Whether Bolusi records what the bank keeps of those payments by itself. */
     readonly feesCounted: boolean;
     readonly bank: readonly Claim[];
     readonly qris: readonly Claim[];
+    readonly cards: readonly Claim[];
   },
 ): StatementBooks {
   const sum = (rows: readonly { readonly amount: number }[]): number =>
@@ -350,29 +372,51 @@ function booksOf(
   };
   const unsent = notIn(ledger.bank, match.bank);
   const unsentQris = notIn(ledger.qris, match.qris);
+  const unsentCards = notIn(ledger.cards, match.cards);
   const end = bankDayStart(to + 1);
   const moves = [...ledger.bank, ...unsent];
-  const after = [...moves, ...ledger.qris, ...unsentQris].filter(({ at }) => at >= end);
-  // Card money the books hold in the machine's own account, until someone moves it here.
-  const elsewhere = ({ at, text }: StatementLine): boolean =>
-    match.payouts.has(at) && !match.batches.has(at) && (saysCard(text) || !match.takesQris);
-  // The bank pays QRIS out in batches, a day or more later: what came in since the last one waits.
-  const paidOut = lines
-    .filter((line) => match.payouts.has(line.at) && !elsewhere(line))
-    .at(-1)?.day;
-  const since = paidOut ?? to - MATCH_DAYS.after;
+  const after = [...moves, ...ledger.qris, ...unsentQris, ...ledger.cards, ...unsentCards].filter(
+    ({ at }) => at >= end,
+  );
+  /** By its words, whether a payout or a fee is of either kind; words that name neither may be both. */
+  const either = (text: string, qris: boolean, cards: boolean): boolean =>
+    saysCard(text) ? cards : saysQris(text) ? qris : qris || cards;
+  const loosePayout = ({ at }: StatementLine): boolean =>
+    match.payouts.has(at) && !match.batches.has(at);
+  // Money of a method nobody said is paid in here, which the books hold in its own account.
+  const elsewhere = (line: StatementLine): boolean =>
+    loosePayout(line) && !either(line.text, match.takesQris, match.takesCards);
   // A payout recorded by hand moves money both accounts hold together: it leaves nothing waiting.
   // Where the file names no payout, that move is what tells the payment it paid out is in.
   const moved = new Set(moves.map(({ id }) => id));
-  const waiting = [...ledger.qris, ...unsentQris].filter(({ id, at }) => {
-    const day = bankDayOf(at);
-    return (
-      day >= since &&
-      day <= to &&
-      !match.proved.has(id) &&
-      (paidOut === undefined || !moved.has(id))
-    );
-  });
+  // The bank pays QRIS and cards out in batches, each on its own, a day or more later: what came in
+  // since the last one waits.
+  const waitingOf = (
+    claims: readonly Claim[],
+    paysOut: (line: StatementLine) => boolean,
+  ): readonly Claim[] => {
+    const paidOut = lines.filter((line) => match.payouts.has(line.at) && paysOut(line)).at(-1)?.day;
+    const since = paidOut ?? to - MATCH_DAYS.after;
+    return claims.filter(({ id, at }) => {
+      const day = bankDayOf(at);
+      return (
+        day >= since &&
+        day <= to &&
+        !match.proved.has(id) &&
+        (paidOut === undefined || !moved.has(id))
+      );
+    });
+  };
+  const waiting = [
+    ...waitingOf(
+      [...ledger.qris, ...unsentQris],
+      (line) => !(loosePayout(line) && saysCard(line.text)),
+    ),
+    ...waitingOf(
+      [...ledger.cards, ...unsentCards],
+      (line) => loosePayout(line) && !saysQris(line.text),
+    ),
+  ];
   const unknown = unknownLines(
     lines.filter(
       (line) =>
@@ -385,8 +429,8 @@ function booksOf(
     moves,
   ).flatMap(({ line, recordedOn }): UnknownLine[] => {
     const counted = line.amount < 0 && match.feesCounted && isSettlementFee(line.text);
-    // The fee of a QRIS paid into this account is in its balance already.
-    if (counted && match.takesQris && !saysCard(line.text)) return [];
+    // The fee of a method paid into this account is in its balance already.
+    if (counted && either(line.text, match.takesQris, match.takesCards)) return [];
     const closed =
       match.openFrom !== null && storeDayOf(bankDayStart(line.day)).slice(0, 7) < match.openFrom;
     const is = elsewhere(line) ? 'payout' : counted ? 'counted' : closed ? 'closed' : null;
@@ -394,21 +438,18 @@ function booksOf(
   });
   return {
     bank: lines.at(-1)?.balance ?? null,
-    bolusi: ledger.balance + sum(unsent) + sum(unsentQris) - sum(after),
+    bolusi: ledger.balance + sum(unsent) + sum(unsentQris) + sum(unsentCards) - sum(after),
     waiting: sum(waiting),
     started: ledger.started,
     unknown,
     cardMoney:
       unknown.some(({ is }) => is === 'payout' || is === 'counted') ||
-      (match.takesCards &&
-        lines.some(
-          ({ at, text, amount }) =>
-            amount > 0 &&
-            isSettlement(text) &&
-            !saysQris(text) &&
-            !saysCard(text) &&
-            !match.batches.has(at),
-        )),
+      lines.some(
+        (line) =>
+          loosePayout(line) &&
+          !elsewhere(line) &&
+          either(line.text, match.qrisUnsaid, match.cardsUnsaid),
+      ),
   };
 }
 
@@ -426,32 +467,6 @@ type UnknownProblem =
   | 'unavailableHere'
   | 'behindHere';
 
-/** The bank account each QRIS is paid into, as last said on this device; null for none here. */
-type PaidInto = Readonly<Record<string, string | null>>;
-
-/** The QRIS paid into `bank`, and those nobody said are paid into another account. */
-export function qrisOf(
-  bank: PaymentAccountRow | null,
-  banks: readonly PaymentAccountRow[],
-  qris: readonly PaymentAccountRow[],
-  said: PaidInto,
-): {
-  readonly through: readonly PaymentAccountRow[];
-  readonly unsaid: readonly PaymentAccountRow[];
-} {
-  // With one bank account every QRIS is paid into it; with more, the owner says which.
-  const alone = banks.length === 1 ? banks[0]!.id : undefined;
-  const intoOf = (id: string): string | null | undefined => {
-    const into = said[id];
-    // An account there is no more says nothing.
-    return into === null || banks.some((row) => row.id === into) ? into : alone;
-  };
-  return {
-    through: qris.filter((row) => bank !== null && intoOf(row.id) === bank.id),
-    unsaid: qris.filter((row) => intoOf(row.id) == null),
-  };
-}
-
 /** What every device recorded, as far as a match may rest on it, or why it cannot be told. */
 export function knownOf(
   outcome: StatementElsewhereOutcome,
@@ -462,15 +477,6 @@ export function knownOf(
   // The store's only device holds all there is to know of its own account.
   if (outcome.alone) return { own: null, others: [] };
   return outcome.kind === 'offline' ? 'offlineHere' : 'unavailableHere';
-}
-
-export function paidIntoFrom(saved: string | null | undefined): PaidInto {
-  try {
-    const read: unknown = JSON.parse(saved ?? '{}');
-    return typeof read === 'object' && read !== null ? (read as PaidInto) : {};
-  } catch {
-    return {};
-  }
 }
 
 /** A line as a list shows it. */
@@ -568,27 +574,28 @@ export function balanceView(
 
 export type StatementFile = { readonly name: string; readonly bytes: Uint8Array | null };
 
-export function useStatementCheck(now: () => number, onSaved: (words: string) => void) {
+/** `bankId`: the bank account picked already, null for none. */
+export function useStatementCheck(
+  now: () => number,
+  onSaved: (words: string) => void,
+  bankId: string | null = null,
+) {
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
   const accounts = useMoneyQuery(async (rt) => {
-    const [{ rows }, stores, saved] = await Promise.all([
-      rt.query('paymentAccounts', {}),
+    const [{ rows }, stores] = await Promise.all([
+      rt.query('paymentAccounts', { includeInactive: true }),
       rt.stores(),
-      rt.statementQris?.read(),
     ]);
     return {
       all: rows,
-      remembered: paidIntoFrom(saved),
       shared: rows.filter((row) => !ownOnly(row, stores.length)).map(({ id }) => id),
     };
   }, 'statementAccounts');
-  const { all, shared, remembered } =
-    accounts.status === 'ready' ? accounts.data : { all: [], shared: [], remembered: {} };
-  const banks = all.filter((row) => row.kind === 'transfer');
-  const qris = all.filter((row) => row.kind === 'qris');
-  const [picked, setPicked] = useState<string | null>(null);
-  const [said, setSaid] = useState<PaidInto>({});
+  const access = useMethodAccess();
+  const { all, shared } = accounts.status === 'ready' ? accounts.data : { all: [], shared: [] };
+  const banks = openBanks(all);
+  const [picked, setPicked] = useState<string | null>(bankId);
   const [problem, setProblem] = useState<{
     readonly kind: StatementProblem | UnknownProblem;
     readonly row?: number | undefined;
@@ -604,8 +611,9 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
   const [recorded, setRecorded] = useState<object | null>(null);
   const toast = useToast();
   const bank = banks.find((row) => row.id === picked) ?? (banks.length === 1 ? banks[0]! : null);
-  const into: PaidInto = { ...remembered, ...said };
-  const { through, unsaid } = qrisOf(bank, banks, qris, into);
+  const { qris, cards, unsaid } = paidInto(bank, all);
+  const through = [...qris, ...cards];
+  const unsaidNow = unsaid.filter(({ active }) => active);
   const sharing = bank !== null && [bank, ...through].some(({ id }) => shared.includes(id));
 
   const read = (file: StatementFile | null): void => {
@@ -626,7 +634,8 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
       }
       const outcome = await runtime.statementElsewhere?.({
         bankId: bank.id,
-        qrisIds: through.map(({ id }) => id),
+        qrisIds: qris.map(({ id }) => id),
+        cardIds: cards.map(({ id }) => id),
         ...askWindow(read.statement, now()),
       });
       const known = knownOf(outcome ?? { kind: 'unavailable', alone: false }, sharing);
@@ -638,7 +647,7 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
       const checked = await checkStatement(
         runtime,
         read.statement,
-        { account: bank, qris: through, unsaid, accounts: all },
+        { account: bank, qris, cards, unsaid, accounts: all },
         known,
       );
       // Not one day of the file is known of every device.
@@ -758,14 +767,16 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
     },
     /** Puts the result away, to choose another file. */
     again: () => setResult(null),
-    qris: qris.map((row) => ({ id: row.id, name: row.name, on: through.includes(row) })),
-    setQris: (id: string, on: boolean) => {
-      const next = { ...into, [id]: on && bank !== null ? bank.id : null };
-      setSaid(next);
-      setResult(null);
-      // Only a convenience: one that cannot be kept is asked again.
-      void runtime.statementQris?.write(JSON.stringify(next)).catch(() => undefined);
-    },
+    /** The QRIS and card machines whose money the file holds too; null for none. */
+    includes: namesOf(through),
+    /** Those nobody has said an account of, and the first this person may put right. */
+    unsaid:
+      unsaidNow.length === 0
+        ? null
+        : {
+            words: tm('money.statement.unsaid', { names: namesOf(unsaidNow) ?? '' }),
+            fix: unsaidNow.find(access.mayEdit) ?? null,
+          },
     /** The device's own picker; the PC's page uses the browser's where there is none. */
     pick:
       runtime.pickStatement === undefined

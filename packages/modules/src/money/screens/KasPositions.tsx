@@ -139,7 +139,15 @@ export function KasPositionsBody({
                     <AmountRow
                       key={bank.ref}
                       label={bank.name}
-                      value={bank.balance}
+                      detail={
+                        bank.includes === null
+                          ? undefined
+                          : tm('money.statement.includes', { names: bank.includes })
+                      }
+                      detailWide
+                      value={bank.balance ?? tm('money.positions.unknown')}
+                      tone={bank.balance === null ? 'muted' : 'text'}
+                      note={bank.note}
                       testID={`${testID}.bank.${bank.ref}`}
                     />
                   ))}

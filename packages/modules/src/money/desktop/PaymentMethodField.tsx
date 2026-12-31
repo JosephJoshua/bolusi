@@ -1,13 +1,20 @@
 /**
  * PaymentMethodField — the phone's method picker for a single payment (a DP) on the counter PC:
- * the store's methods as chips and the reference the picked one takes. Nothing while the store
+ * cash, QRIS, card or transfer as chips, which one where the store has several, and the reference the
+ * picked one takes. Nothing while the store
  * takes cash only.
  */
 import { Segmented, TextField } from '@bolusi/ui-web';
 
 import { referenceRequired } from '../constants.js';
 import { tm } from '../i18n.js';
-import { lineKind, offeredAccount, type PaymentDeposit, paymentMethods } from '../payment-entry.js';
+import {
+  lineKind,
+  methodChoices,
+  NO_METHOD,
+  offeredAccount,
+  type PaymentDeposit,
+} from '../payment-entry.js';
 import type { PaymentAccountRow } from '../queries.js';
 
 export interface PaymentMethodFieldProps {
@@ -36,7 +43,7 @@ export function PaymentMethodField({
   testId,
   align = 'start',
 }: PaymentMethodFieldProps): React.JSX.Element | null {
-  const methods = paymentMethods(accounts, deposit);
+  const { methods, chosen: picked, which } = methodChoices(account, accounts, deposit);
   // Cash alone needs no picking.
   if (methods.length === 1) return null;
   const chosen = offeredAccount(account, accounts, deposit);
@@ -46,27 +53,30 @@ export function PaymentMethodField({
       className={align === 'end' ? 'flex flex-col items-end gap-3' : 'flex flex-col gap-3'}
       data-testid={testId}
     >
-      {methods.length === 1 ? null : (
-        <div className={`flex flex-col gap-1 ${align === 'end' ? 'w-full items-end' : ''}`}>
+      {[
+        { id: 'methods', label: tm('money.pay.method'), options: methods, chosen: picked },
+        ...(which === null ? [] : [{ id: 'which', ...which }]),
+      ].map((step) => (
+        <div
+          key={step.id}
+          className={`flex flex-col gap-1 ${align === 'end' ? 'w-full items-end' : ''}`}
+        >
           {/* The control carries the same words as its name. */}
           <p aria-hidden className="question -mb-1">
-            {tm('money.pay.method')}
+            {step.label}
           </p>
           <Segmented
-            label={tm('money.pay.method')}
-            options={methods.map((method) => ({
-              value: method.account,
-              label: method.label,
-            }))}
-            value={chosen}
+            label={step.label}
+            options={step.options.map((one) => ({ value: one.account, label: one.label }))}
+            value={step.chosen}
             onChange={(next) => onChange({ account: next, reference: '' })}
-            testId={`${testId}.methods`}
+            testId={`${testId}.${step.id}`}
           />
         </div>
-      )}
+      ))}
       {error === undefined ? null : (
         <p role="alert" className="text-small text-danger" data-testid={`${testId}.error`}>
-          {error}
+          {which !== null && chosen === NO_METHOD ? tm('money.pay.problem.which') : error}
         </p>
       )}
       {kind === 'cash' || kind === 'deposit' ? null : (

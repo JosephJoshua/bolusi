@@ -38,7 +38,7 @@ import {
   readDeviceInfo,
   renameDevice,
 } from '@bolusi/device/bootstrap/device-info';
-import { drawerChoiceStorage, statementQrisStorage } from '@bolusi/device/bootstrap/drawer-choice';
+import { drawerChoiceStorage } from '@bolusi/device/bootstrap/drawer-choice';
 import {
   createDeviceRequestTransport,
   createEnrollTransport,
@@ -2129,15 +2129,6 @@ export function createCoreHost(deps: CoreHostDeps) {
     'money.drawer.write': async (userId: string, drawer: string) => {
       repairFor(userId);
       if (app !== null) await drawerChoiceStorage(app.db.db).write(drawer);
-    },
-    // The bank account each QRIS is paid into, for checking a statement: the PC's own too.
-    'money.statementQris.read': async (userId: string) => {
-      repairFor(userId);
-      return app === null ? null : statementQrisStorage(app.db.db).read();
-    },
-    'money.statementQris.write': async (userId: string, paidInto: string) => {
-      repairFor(userId);
-      if (app !== null) await statementQrisStorage(app.db.db).write(paidInto);
     },
     // Approval requests on servisan (a discount or a cancel asked of an owner), for the same person.
     'approvals.query': (userId: string, name: string, input: unknown) =>

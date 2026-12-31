@@ -698,7 +698,8 @@
     "collectedBy": "Isi nama yang mengambil dulu.",
     "readyBy": "Pilih hari dulu.",
     "note": "Tulis catatan dulu.",
-    "call": "Pilih diangkat atau tidak dulu."
+    "call": "Pilih diangkat atau tidak dulu.",
+    "handoverWhich": "Pilih yang digunakan pelanggan."
   },
   "discardPhotos": {
     "title": "Keluar tanpa menyimpan?",

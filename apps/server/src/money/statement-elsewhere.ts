@@ -13,6 +13,7 @@ import {
   claimOf,
   paymentAccountRef,
   storeMoneyIn,
+  type StatementAsk,
   type StatementReads,
 } from '@bolusi/modules/money';
 import { PAY_PERMISSION } from '@bolusi/modules/pay';
@@ -27,12 +28,36 @@ const IN_USE_MS = 30 * 86_400_000;
 /** One heard from within this is in touch: an open app reports every minute, noted every five. */
 const IN_TOUCH_MS = 10 * 60_000;
 
+/**
+ * The account asked about with everything paid into it: the methods the device names, and those of
+ * other stores that say they pay into it, which only the server knows of.
+ */
+async function wholeAccount(
+  db: TenantDb,
+  { cardIds, ...ask }: StatementElsewhereReq,
+): Promise<StatementAsk> {
+  if (cardIds === undefined) return { ...ask, cardIds: [] };
+  const linked = await db
+    .selectFrom('moneyAccounts')
+    .select(['id', 'kind'])
+    .where('paidInto', '=', ask.bankId)
+    .execute();
+  const withLinked = (ids: readonly string[], kind: string): string[] => [
+    ...new Set([...ids, ...linked.filter((row) => row.kind === kind).map(({ id }) => id)]),
+  ];
+  return {
+    ...ask,
+    qrisIds: withLinked(ask.qrisIds, 'qris'),
+    cardIds: withLinked(cardIds, 'edc'),
+  };
+}
+
 /** The stores an account is used at now, or ever moved money at: its balance holds that money too. */
 async function storesUsing(
   db: TenantDb,
-  { bankId, qrisIds }: StatementElsewhereReq,
+  { bankId, qrisIds, cardIds }: StatementAsk,
 ): Promise<string[]> {
-  const ids = [bankId, ...qrisIds];
+  const ids = [bankId, ...qrisIds, ...cardIds];
   const accounts = await db
     .selectFrom('moneyAccounts')
     .select(['id', 'storeId', 'storeIdsJson'])
@@ -88,11 +113,12 @@ function readsAt(
 export async function statementElsewhere(
   db: TenantDb,
   scope: AskingScope,
-  ask: StatementElsewhereReq,
+  asked: StatementElsewhereReq,
   now: number,
   /** The device asking: it knows its own records itself. */
   asking: { readonly deviceId: string; readonly storeId: string | null },
 ): Promise<StatementElsewhereRes> {
+  const ask = await wholeAccount(db, asked);
   const ids = await storesUsing(db, ask);
   const held = new Map<string, ReadonlySet<string>>();
   for (const permission of [

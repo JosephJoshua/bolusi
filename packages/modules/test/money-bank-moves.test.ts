@@ -144,6 +144,7 @@ test('the owner’s own money through a bank: Riwayat names it, the statement fi
   const { others } = await storeMoneyIn(reads, {
     bankId: w.bca.slice('account:'.length),
     qrisIds: [],
+    cardIds: [],
     from: 0,
     before: days.to,
   });
@@ -152,6 +153,7 @@ test('the owner’s own money through a bank: Riwayat names it, the statement fi
   const ledger = await bankLedger(w.harness.db, [w.harness.storeId], {
     bankId: w.bca.slice('account:'.length),
     qrisIds: [],
+    cardIds: [],
     from: 0,
     before: days.to,
   });

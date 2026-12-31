@@ -76,6 +76,7 @@ import type {
   MoneyDocumentSource,
   MoneyDocumentSources,
 } from './documents.js';
+import { reaches } from './paid-into.js';
 import type { MoneyPayoutSource, MoneyPayoutSources, PayoutKind } from './payouts.js';
 import { isOpenCheck, openingOfCounts, sameCount, type OpenCheckFacts } from './count-checks.js';
 import type { OutsideJobSource } from './outside-job.js';
@@ -3942,14 +3943,63 @@ export const categoriesChangedRule: Rule = async (op, { db }) => {
   }
 };
 
-/** Only a transfer goes to a bank account a customer pays into themselves. */
-function requireBankKind(op: SignedOperation): void {
-  const { kind, bank } = payloadOf<{ kind: string; bank?: unknown }>(op);
-  if (kind === 'transfer' || bank === undefined || bank === null) return;
-  throw refuse('accountNotUsable', {
-    code: 'VALIDATION_FAILED',
-    details: { field: 'bank', issue: 'only a transfer method has a bank account' },
-  });
+/**
+ * Only a transfer method is a bank account, with its number and whether customers transfer to it; a
+ * QRIS or card machine names the one it pays into: its own store's or a central one the store uses,
+ * and for a central method a central one every store of it uses. One switched off since keeps what
+ * already pays into it, and takes nothing new.
+ */
+async function requireLinks(db: Db, op: SignedOperation): Promise<void> {
+  const {
+    kind,
+    bank,
+    paidInto,
+    takesTransfers,
+    storeIds = [],
+  } = payloadOf<{
+    kind: string;
+    bank?: unknown;
+    paidInto?: string | null;
+    takesTransfers?: boolean;
+    storeIds?: readonly string[];
+  }>(op);
+  const refuseField = (field: string, issue: string) =>
+    refuse('accountNotUsable', { code: 'VALIDATION_FAILED', details: { field, issue } });
+  if (kind !== 'transfer' && (bank != null || takesTransfers !== undefined)) {
+    throw refuseField(bank != null ? 'bank' : 'takesTransfers', 'only a transfer method has one');
+  }
+  if (paidInto == null) return;
+  if (kind !== 'qris' && kind !== 'edc') {
+    throw refuseField('paidInto', 'only a QRIS or card machine pays into a bank account');
+  }
+  const saved = await db
+    .selectFrom('moneyAccounts')
+    .select('paidInto')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  // One that stands is kept, so the method's name can still be put right.
+  if (saved?.paidInto === paidInto) return;
+  const into = await db
+    .selectFrom('moneyAccounts')
+    .select(['kind', 'storeId', 'storeIdsJson', 'active'])
+    .where('id', '=', paidInto)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  const reached =
+    into?.kind === 'transfer' &&
+    Number(into.active) === 1 &&
+    (op.storeId === null
+      ? into.storeId === null &&
+        reaches(
+          { central: true, storeIds: centralStoreIds(into.storeIdsJson) },
+          { central: true, storeIds },
+        )
+      : accountVisibleTo(
+          { storeId: into.storeId, storeIds: centralStoreIds(into.storeIdsJson) },
+          op.storeId,
+        ));
+  if (!reached) throw refuseField('paidInto', 'not a bank account it can pay into');
 }
 
 export const accountSavedRule: Rule = async (op, { db }) => {
@@ -3976,12 +4026,12 @@ export const accountSavedRule: Rule = async (op, { db }) => {
       details: { field: 'active', issue: "the store's main drawer stays a drawer, and on" },
     });
   }
-  requireBankKind(op);
+  await requireLinks(db, op);
   await requireSameAccount(db, op, kind);
 };
 
 export const centralAccountSavedRule: Rule = async (op, { db }) => {
-  requireBankKind(op);
+  await requireLinks(db, op);
   await requireSameAccount(db, op, payloadOf<{ kind: string }>(op).kind);
 };
 

@@ -151,6 +151,7 @@ import { countShiftMigration } from './155-count-shift.js';
 import { repairPriceChoicesMigration } from './156-repair-price-choices.js';
 import { opnameSheetPhotosMigration } from './157-opname-sheet-photos.js';
 import { unlistedPhonesMigration } from './158-unlisted-phones.js';
+import { moneyPaidIntoMigration } from './159-money-paid-into.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -306,6 +307,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   repairPriceChoicesMigration,
   opnameSheetPhotosMigration,
   unlistedPhonesMigration,
+  moneyPaidIntoMigration,
 ];
 
 export interface RunMigrationsOptions {

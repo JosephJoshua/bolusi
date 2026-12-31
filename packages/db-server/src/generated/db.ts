@@ -1033,9 +1033,11 @@ export interface MoneyAccounts {
   id: string;
   kind: string;
   name: string;
+  paidInto: string | null;
   roleIdsJson: string | null;
   storeId: string | null;
   storeIdsJson: string | null;
+  takesTransfers: Generated<number>;
   tenantId: string;
   updatedAt: Int8;
   updatedBy: string;
