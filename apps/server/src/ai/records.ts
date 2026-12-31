@@ -81,7 +81,7 @@ export interface FoundOver {
 const none = <T>(): FoundRecords<T> => ({ rows: [], found: 0 });
 
 /** The words of a search, "pak" and "bu" left out: nobody is written down with them. */
-function searched(words: string): string {
+export function searched(words: string): string {
   return words
     .split(/\s+/)
     .filter((word) => !/^(pak|bapak|bu|ibu|mas|mbak|kak|bang|hp|servisan)\.?$/i.test(word))

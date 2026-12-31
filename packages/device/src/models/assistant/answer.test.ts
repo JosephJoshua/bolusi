@@ -16,6 +16,7 @@ import {
 import { assistantAnswer } from './model.js';
 
 const TODAY = '2026-12-10';
+const NOON = Date.parse(`${TODAY}T03:00:00Z`);
 const SENTANI = { storeId: 's-1', storeName: 'Toko Sentani' };
 const ABEPURA = { storeId: 's-2', storeName: 'Toko Abepura' };
 
@@ -55,7 +56,7 @@ const short = (blocks: readonly AnswerBlock[]) =>
   });
 
 function listOf(source: AskSource): AnswerList {
-  const [view] = answerSources([source], TODAY);
+  const [view] = answerSources([source], TODAY, NOON);
   if (view?.kind !== 'list') throw new Error('not drawn as a list');
   return view.list;
 }

@@ -66,6 +66,7 @@ export {
   sameModelAnySpelling,
   samePhone,
   deviceModelSearchSource,
+  phoneKey,
   type DeviceModelKind,
   type DeviceModelPhoto,
   type DeviceModelRow,

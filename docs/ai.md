@@ -956,7 +956,10 @@ covered the day it is first recorded.
    how often it comes up, how high an amount is, how many there are in a week, a slow rise or fall over half
    a year, and days with nothing at all. Medians and robust spreads keep one odd week from becoming the usual, a
    small or noisy store needs more before it counts, and one story seen from several sides is one case. A business
-   needs eight weeks of records first. Phone numbers, PINs and patterns only count as filled in or left blank.
+   needs eight weeks of records first. For a store that came from another system, its imported old servisan
+   (`old_repairs`, docs/production.md) say how many it took in and at what price from the first week;
+   everything else still waits for Bolusi's own eight weeks, since the old system did not record it alike (it kept no day a servisan was
+   cancelled, and one status for cancelled and not repairable). Phone numbers, PINs and patterns only count as filled in or left blank.
 2. **What explains it** (`ai/weekly-check.ts`). A model gets the cases, the strongest 12 first and up to 36 in a week, and looks into them
    with Tanya AI's reading tools as the main owner: the records, their notes, chat, attendance. What has an
    ordinary reason that something recorded says is dropped; a reason it only guesses is not. The server refuses a

@@ -1643,6 +1643,21 @@ function omzetOf(from: string, to: string, today: string): number {
   );
 }
 
+/** The months of `to`'s year up to that day: omzet, what of it is taxed and the PPh final. */
+function taxedMonths(settings: TaxSettings, to: string, today: string) {
+  const free = settings.form === 'person' ? PPH_FREE_OMZET : 0;
+  let before = 0;
+  return Array.from({ length: Number(to.slice(5, 7)) }, (_, index) => {
+    const month = `${to.slice(0, 4)}-${String(index + 1).padStart(2, '0')}`;
+    const end = monthEnd(month) < to ? monthEnd(month) : to;
+    const omzet = omzetOf(monthStart(month), end, today);
+    const after = before + omzet;
+    const taxable = Math.max(0, after - free) - Math.max(0, before - free);
+    before = after;
+    return { month, omzet, taxable, pph: Math.floor((taxable * PPH_FINAL_PERMILLE) / 1000) };
+  });
+}
+
 function taxReport(
   range: { readonly from: string; readonly to: string },
   today: string,
@@ -1663,17 +1678,9 @@ function taxReport(
   if (settings === null) return { ...base, tables: [] };
   const year = Number(range.to.slice(0, 4));
   const final = paysFinal(settings, year);
-  const free = settings.form === 'person' ? PPH_FREE_OMZET : 0;
-  let before = 0;
+  const months = taxedMonths(settings, range.to, today);
   const totals = [0, 0, 0];
-  const rows = Array.from({ length: Number(range.to.slice(5, 7)) }, (_, index) => {
-    const month = `${String(year)}-${String(index + 1).padStart(2, '0')}`;
-    const end = monthEnd(month) < range.to ? monthEnd(month) : range.to;
-    const omzet = omzetOf(monthStart(month), end, today);
-    const after = before + omzet;
-    const taxable = Math.max(0, after - free) - Math.max(0, before - free);
-    before = after;
-    const pph = Math.floor((taxable * PPH_FINAL_PERMILLE) / 1000);
+  const rows = months.map(({ month, omzet, taxable, pph }) => {
     totals[0]! += omzet;
     totals[1]! += taxable;
     totals[2]! += pph;
@@ -1686,13 +1693,19 @@ function taxReport(
   });
   const figure = (id: 'omzet' | 'taxable' | 'pph') =>
     ({ id, unit: 'rupiah', compares: false }) as const;
-  // Every finished month to pay: the practice store's own book says which are (money/demo.ts).
-  const payments = rows.flatMap((one): TaxPayment[] => {
-    const amount = Number(one.values[2] ?? 0);
-    return amount > 0 && one.key < today.slice(0, 7)
-      ? [{ month: one.key, amount, dueOn: pphDueOn(one.key), paid: null }]
+  // Every finished month to pay, with last year's December through January, as the server lists
+  // them: the practice store's own book says which are paid (money/demo.ts).
+  const december = `${String(year - 1)}-12`;
+  const settling =
+    range.to.slice(5, 7) === '01' && paysFinal(settings, year - 1)
+      ? taxedMonths(settings, monthEnd(december), today).slice(-1)
       : [];
-  });
+  const payments = [...settling, ...(final ? months : [])].flatMap(
+    ({ month, pph }): TaxPayment[] =>
+      pph > 0 && month < today.slice(0, 7)
+        ? [{ month, amount: pph, dueOn: pphDueOn(month), paid: null }]
+        : [],
+  );
   return {
     ...base,
     tax: { ...base.tax, payments },

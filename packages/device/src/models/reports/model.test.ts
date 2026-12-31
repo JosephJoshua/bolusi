@@ -588,6 +588,17 @@ test('Koreksi bulan lalu counts in the first open month and opens what came late
   expect(september.tables[0]!.rows.map((row) => row.label)).not.toContain('Koreksi bulan lalu');
 });
 
+test('last year’s December waits to be paid through January', () => {
+  const months = (to: string) =>
+    demoReport('tax', { from: `${to.slice(0, 4)}-01-01`, to }, null, to, [], {
+      form: 'personalPt',
+      pkp: false,
+    }).tax!.payments.map((one) => [one.month, one.dueOn]);
+  expect(months('2027-01-01')).toStrictEqual([['2026-12', '2027-01-15']]);
+  expect(months('2027-01-31')).toStrictEqual([['2026-12', '2027-01-15']]);
+  expect(months('2027-02-01')).toStrictEqual([['2027-01', '2027-02-15']]);
+});
+
 test('Pajak names each month and what it counts, as the business is taxed', () => {
   const range = { from: '2026-01-01', to: '2026-11-30' };
   const off = reportModel(demoReport('tax', range, null, '2026-11-30'));
