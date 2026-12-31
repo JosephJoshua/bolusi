@@ -176,6 +176,17 @@ export interface AiSummaryPushes {
   tenantId: string;
 }
 
+export interface AiWeekChecks {
+  claimedAt: Int8;
+  doneAt: Int8 | null;
+  findings: Json | null;
+  looked: Generated<Json>;
+  model: string | null;
+  tenantId: string;
+  tries: number;
+  week: string;
+}
+
 export interface AiTurnFiles {
   id: string;
   kind: string;
@@ -2928,6 +2939,7 @@ export interface DB {
   aiReminders: AiReminders;
   aiReminderTold: AiReminderTold;
   aiSummaryPushes: AiSummaryPushes;
+  aiWeekChecks: AiWeekChecks;
   aiTurnFiles: AiTurnFiles;
   aiTurnPhotos: AiTurnPhotos;
   aiTurns: AiTurns;

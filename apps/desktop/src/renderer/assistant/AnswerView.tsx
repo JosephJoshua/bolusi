@@ -120,9 +120,11 @@ function Words({
 export function AnswerFoot({
   sources,
   rating,
+  label = otherSourcesLabel(sources),
   ...props
 }: SourceProps & {
   readonly sources: readonly AnswerData[];
+  readonly label?: string;
   readonly rating: React.ReactNode;
 }): React.JSX.Element | null {
   const [open, setOpen] = useState(false);
@@ -139,7 +141,7 @@ export function AnswerFoot({
           className="-mr-2 flex items-center gap-1.5 rounded-md px-2 py-1 text-small text-text-muted hover:bg-surface-alt hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
           data-testid={`${TEST_ID}.otherSources`}
         >
-          {otherSourcesLabel(sources)}
+          {label}
           <Glyph size={14} aria-hidden />
         </button>
       </div>

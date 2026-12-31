@@ -858,6 +858,7 @@
       "router": "Sorting requests",
       "writing": "Writing messages and summaries",
       "nightlyLook": "Nightly check",
+      "weeklyCheck": "Weekly check",
       "chatPhotos": "Photos in chat",
       "learning": "Learning from questions",
       "voice": "Questions by voice"
@@ -1141,7 +1142,14 @@
       "usualNone": "usually none",
       "usualUpTo": "usually at most {amount}",
       "high": "Above usual",
-      "low": "Below usual"
+      "low": "Below usual",
+      "week": {
+        "heading": "Check of {from} to {to}",
+        "nothing": "Nothing needs checking.",
+        "records": "See the records",
+        "card": "{count, plural, one {# thing} other {# things}} to check from last week",
+        "all": "Several stores"
+      }
     },
     "step": {
       "thinking": "Thinking…",

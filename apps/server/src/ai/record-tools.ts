@@ -203,7 +203,10 @@ async function recordMeant(
  * The customers of the servisan and sales that changes are about, as marks: a reason often names
  * them.
  */
-async function markCustomers({ db, names }: ToolRun, rows: readonly ChangeRow[]): Promise<void> {
+export async function markCustomers(
+  { db, names }: ToolRun,
+  rows: readonly ChangeRow[],
+): Promise<void> {
   const about = [
     ...new Set(
       rows.flatMap((row) => {
@@ -247,7 +250,7 @@ function tally(all: readonly string[]): [string, number][] {
 }
 
 /** A change as "Riwayat perubahan" words it: what was done to what, by whom, and the values it set. */
-function changeEntry(entry: AuditEntry): EntryOf {
+export function changeEntry(entry: AuditEntry): EntryOf {
   const kind = OPENS[entry.entityType];
   // A record called by its customer keeps the name apart, for the model to read as a mark.
   const customer = CUSTOMER_RECORD.test(entry.entityType) ? entry.subject : null;

@@ -10,6 +10,7 @@ import type {
   Opening as OpeningListed,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
+import type { AnswerData } from '@bolusi/device/models/assistant/answer';
 import type { SummaryFindingView, SummaryView } from '@bolusi/device/models/assistant/summary';
 import type { ChartsFailure, ReminderRefusal } from '@bolusi/device/bootstrap/ai-transport';
 import {
@@ -1110,6 +1111,7 @@ function Turn({
           title={turn.question}
           summary={summary}
           verdicts={verdicts}
+          records={records}
           footer={
             outcome.answer.turnId === null ? null : (
               <Rating helpful={turn.helpful} onRate={onRate} />
@@ -1265,11 +1267,13 @@ function SummaryCard({
   title,
   summary,
   verdicts,
+  records,
   footer,
 }: {
   readonly title: string;
   readonly summary: SummaryView;
   readonly verdicts: FindingVerdicts;
+  readonly records: SourceProps['records'];
   readonly footer: React.ReactNode;
 }): React.JSX.Element {
   return (
@@ -1277,6 +1281,29 @@ function SummaryCard({
       <Text style={styles.summaryTitle} accessibilityRole="header">
         {title}
       </Text>
+      {summary.week === null ? null : (
+        <View style={styles.summarySection} testID="assistant-week">
+          <Text style={styles.summaryHeading}>
+            {summary.week.heading}
+            {summary.week.findings.length === 0 ? null : (
+              <Text style={styles.foundNote}>{` · ${t('auth.assistant.summary.foundNote')}`}</Text>
+            )}
+          </Text>
+          {summary.week.findings.length === 0 ? (
+            <Text style={styles.answer}>{t('auth.assistant.summary.week.nothing')}</Text>
+          ) : (
+            summary.week.findings.map((finding) => (
+              <Finding
+                key={finding.key}
+                finding={finding}
+                sources={finding.sources}
+                records={records}
+                verdicts={verdicts}
+              />
+            ))
+          )}
+        </View>
+      )}
       <View style={styles.summarySection}>
         <Text style={styles.summaryHeading}>{t('auth.assistant.summary.looks')}</Text>
         {summary.looks.length === 0 ? (
@@ -1340,13 +1367,17 @@ function SummaryCard({
   );
 }
 
-/** One thing the nightly AI look found, in its words, and the person's word on it. */
+/** One thing AI found, in its words, the person's word on it, and the records it was found in. */
 function Finding({
   finding,
   verdicts,
+  sources = [],
+  records,
 }: {
   readonly finding: SummaryFindingView;
   readonly verdicts: FindingVerdicts;
+  readonly sources?: readonly AnswerData[];
+  readonly records?: SourceProps['records'];
 }): React.JSX.Element {
   const verdict = verdicts.verdictOf(finding.key, finding.verdict);
   return (
@@ -1360,28 +1391,41 @@ function Finding({
           {finding.store === null ? null : <Text style={styles.findingStore}>{finding.store}</Text>}
           <Text style={styles.answer}>{finding.text}</Text>
         </View>
-        <View style={styles.verdicts}>
-          <ToggleChip
-            label={t('auth.assistant.summary.useful')}
-            selected={verdict === 'useful'}
-            onToggle={() =>
-              verdicts.give(finding.key, finding.verdict, verdict === 'useful' ? null : 'useful')
-            }
-            testID="assistant-finding-useful"
-          />
-          <ToggleChip
-            label={t('auth.assistant.summary.notIssue')}
-            selected={verdict === 'notIssue'}
-            onToggle={() =>
-              verdicts.give(
-                finding.key,
-                finding.verdict,
-                verdict === 'notIssue' ? null : 'notIssue',
-              )
-            }
-            testID="assistant-finding-not-issue"
-          />
-        </View>
+        <AnswerFoot
+          sources={sources}
+          label={t('auth.assistant.summary.week.records')}
+          records={records}
+          screenOpener={undefined}
+          figureFooter={() => null}
+          rating={
+            <View style={styles.verdicts}>
+              <ToggleChip
+                label={t('auth.assistant.summary.useful')}
+                selected={verdict === 'useful'}
+                onToggle={() =>
+                  verdicts.give(
+                    finding.key,
+                    finding.verdict,
+                    verdict === 'useful' ? null : 'useful',
+                  )
+                }
+                testID="assistant-finding-useful"
+              />
+              <ToggleChip
+                label={t('auth.assistant.summary.notIssue')}
+                selected={verdict === 'notIssue'}
+                onToggle={() =>
+                  verdicts.give(
+                    finding.key,
+                    finding.verdict,
+                    verdict === 'notIssue' ? null : 'notIssue',
+                  )
+                }
+                testID="assistant-finding-not-issue"
+              />
+            </View>
+          }
+        />
         {verdicts.failed(finding.key) ? (
           <Text style={styles.saveFailed} accessibilityLiveRegion="polite">
             {t('auth.assistant.summary.judgeFailed')}

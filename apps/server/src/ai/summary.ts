@@ -215,11 +215,20 @@ const MONTHS = [
   'Desember',
 ] as const;
 
+/** `2026-12-06` → "6 Desember", kept on one line. */
+export function dayMonthName(day: string): string {
+  const [, m, d] = day.split('-').map(Number) as [number, number, number];
+  return `${String(d)}\u00a0${MONTHS[m - 1] ?? ''}`;
+}
+
 /** `2026-12-06` → "6 Desember 2026", kept on one line. */
 export function summaryDayName(day: string): string {
-  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
-  return `${String(d)}\u00a0${MONTHS[m - 1] ?? ''}\u00a0${String(y)}`;
+  return `${dayMonthName(day)}\u00a0${day.slice(0, 4)}`;
 }
+
+/** "21 sampai 27 Desember". */
+const weekName = ({ from, to }: { readonly from: string; readonly to: string }): string =>
+  `${dayMonthName(from)} sampai ${dayMonthName(to)}`;
 
 /** The conversation's title, as the history lists it. */
 export function summaryTitle(day: string): string {
@@ -299,11 +308,26 @@ export function summaryAnswer(summary: SummaryRes): string {
     return line === null ? [] : [line];
   });
   const names = new Map(summary.stores.map((store) => [store.id, store.name]));
-  const found = (summary.findings ?? []).map((finding) => {
-    const name = finding.storeId === null ? undefined : names.get(finding.storeId);
-    return `- ${name === undefined ? '' : `${name}: `}${finding.text}`;
-  });
+  const lineOf = ({
+    storeId,
+    text,
+  }: {
+    readonly storeId: string | null;
+    readonly text: string;
+  }) => {
+    const name = storeId === null ? undefined : names.get(storeId);
+    return `- ${name === undefined ? '' : `${name}: `}${text}`;
+  };
+  const found = (summary.findings ?? []).map(lineOf);
+  const { week } = summary;
   return [
+    ...(week === undefined
+      ? []
+      : week.findings.length === 0
+        ? [`Pemeriksaan minggu ${weekName(week)}: tidak ada yang perlu dicek.`]
+        : [
+            [`Perlu dicek dari minggu ${weekName(week)}:`, ...week.findings.map(lineOf)].join('\n'),
+          ]),
     looks.length === 0 ? 'Tidak ada yang menonjol.' : ['Perlu perhatian:', ...looks].join('\n'),
     ...(found.length === 0 ? [] : [['Temuan Bolusi:', ...found].join('\n')]),
     ...(days.length === 0 ? [] : [days.join('\n')]),

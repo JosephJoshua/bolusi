@@ -116,9 +116,11 @@ function Words({
 export function AnswerFoot({
   sources,
   rating,
+  label = otherSourcesLabel(sources),
   ...props
 }: SourceProps & {
   readonly sources: readonly AnswerData[];
+  readonly label?: string;
   readonly rating: React.ReactNode;
 }): React.JSX.Element | null {
   const [open, setOpen] = useState(false);
@@ -134,7 +136,7 @@ export function AnswerFoot({
           style={({ pressed }) => [styles.othersToggle, pressed && styles.pressed]}
           testID="assistant-other-sources"
         >
-          <Text style={styles.othersLabel}>{otherSourcesLabel(sources)}</Text>
+          <Text style={styles.othersLabel}>{label}</Text>
           <Icon
             name={open ? 'collapse' : 'expand'}
             size={size.iconInline}

@@ -11,6 +11,8 @@ import { formatMoney, formatNumber, t } from '@bolusi/i18n';
 
 import { aiDayName } from '../ai-limits/model.js';
 
+import { answerSources, type AnswerData } from './answer.js';
+
 /** One figure of a store's day. */
 export interface SummaryRow {
   readonly key: string;
@@ -47,7 +49,23 @@ export interface SummaryFindingView {
   readonly verdict: AiFindingVerdict | null;
 }
 
+/** The weekly check: what stood out in the week, each thing with the records it was found in. */
+export interface SummaryWeek {
+  /** "Pemeriksaan 21 sampai 27 Desember". */
+  readonly heading: string;
+  readonly findings: readonly (SummaryFindingView & { readonly sources: readonly AnswerData[] })[];
+  /** What Beranda's card says of it; null when nothing needs checking. */
+  readonly card: {
+    /** "3 hal perlu dicek dari minggu lalu". */
+    readonly text: string;
+    /** The stores they are about: "Toko Sorong Kota, Toko Sentani". */
+    readonly detail: string;
+  } | null;
+}
+
 export interface SummaryView {
+  /** Null for everybody but the main owner, and on every day but the last of a week. */
+  readonly week: SummaryWeek | null;
   /** The most pressing first, over every store. */
   readonly looks: readonly SummaryLook[];
   /** A day no store has records of, such as one before the business began: nothing to sum up. */
@@ -98,6 +116,42 @@ export function usualText({ usual, stands, unit }: SummaryFigure): string | null
 const detailOf = (store: string, usual: string | null): string =>
   usual === null ? store : `${store} · ${usual}`;
 
+const withoutYear = (day: string): string => aiDayName(day).replace(/\u00a0\d{4}$/, '');
+
+function weekView(week: NonNullable<SummaryRes['week']>, names: ReadonlyMap<string, string>) {
+  const [from, to] = [withoutYear(week.from), withoutYear(week.to)];
+  const findings = week.findings.map((finding) => ({
+    key: finding.id,
+    text: finding.text,
+    store: storeOf(finding, names),
+    verdict: finding.verdict,
+    sources: answerSources(finding.sources, week.to).filter(
+      (source): source is AnswerData => source.kind !== 'screen',
+    ),
+  }));
+  const stores = [...new Set(findings.flatMap(({ store }) => store ?? []))];
+  return {
+    heading: t('auth.assistant.summary.week.heading', {
+      // "21 sampai 27 Desember", the month said once when both days are in it.
+      from: week.from.slice(0, 7) === week.to.slice(0, 7) ? from.replace(/\u00a0.*$/, '') : from,
+      to,
+    }),
+    findings,
+    card:
+      findings.length === 0
+        ? null
+        : {
+            text: t('auth.assistant.summary.week.card', { count: findings.length }),
+            detail: stores.length === 0 ? t('auth.assistant.summary.week.all') : stores.join(', '),
+          },
+  };
+}
+
+const storeOf = (
+  { storeId }: { readonly storeId: string | null },
+  names: ReadonlyMap<string, string>,
+): string | null => (storeId === null ? null : (names.get(storeId) ?? null));
+
 export function summaryView(summary: SummaryRes): SummaryView {
   const found: { readonly rank: number; readonly value: number; readonly look: SummaryLook }[] = [];
   const stores = summary.stores.map((store) => {
@@ -138,21 +192,23 @@ export function summaryView(summary: SummaryRes): SummaryView {
   const findings = (summary.findings ?? []).map((finding): SummaryFindingView => ({
     key: finding.id,
     text: finding.text,
-    store: finding.storeId === null ? null : (names.get(finding.storeId) ?? null),
+    store: storeOf(finding, names),
     verdict: finding.verdict,
   }));
   // Of one kind, the store with the most of it leads.
   const looks = found.sort((a, b) => a.rank - b.rank || b.value - a.value).map(({ look }) => look);
+  const week = summary.week === undefined ? null : weekView(summary.week, names);
   const blank =
+    week === null &&
     looks.length === 0 &&
     findings.length === 0 &&
     summary.stores.every(({ figures }) =>
       figures.every((figure) => figure.value === 0 && figure.usual === null),
     );
-  return { looks, blank, findings, stores };
+  return { week, looks, blank, findings, stores };
 }
 
 /** Beranda's card title for a store day, the year left out (it is always a recent day): "Ringkasan 30 November". */
 export function summaryCardTitle(day: string): string {
-  return t('auth.assistant.summary.cardTitle', { day: aiDayName(day).replace(/\u00a0\d{4}$/, '') });
+  return t('auth.assistant.summary.cardTitle', { day: withoutYear(day) });
 }

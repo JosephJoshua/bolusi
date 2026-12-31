@@ -27,6 +27,11 @@
     "title": "Ringkasan hari ini",
     "body": "Ringkasan toko hari ini sudah siap."
   },
+  "week": {
+    "title": "Pemeriksaan minggu lalu",
+    "found": "Ada beberapa hal yang perlu Anda cek.",
+    "nothing": "Tidak ada yang perlu dicek."
+  },
   "approval": {
     "title": "Permintaan persetujuan baru",
     "body": "Ada permintaan yang menunggu keputusan Anda.",
