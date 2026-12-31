@@ -1,17 +1,24 @@
 // "Batas biaya AI" (docs/ai.md, "Budgets and models"): what AI cost the business this month against
 // the main owner's one monthly limit, and where that went. Both apps draw this; the wording and the
 // order live here once.
-import { AI_LIMIT_MAX_RP, type AiFeature, type AiUsageRes } from '@bolusi/schemas';
+import {
+  AI_LIMIT_MAX_RP,
+  AI_SCAN_FEATURES,
+  type AiFeature,
+  type AiUsageRes,
+} from '@bolusi/schemas';
 import type { StaffAdminFailure } from '@bolusi/core';
 import { amountDigits, formatMoney, t } from '@bolusi/i18n';
 
-/** Past this share of the limit the features use their cheaper models (the server's rule). */
+/** The share of the limit kept for reading paper (the server's rule). */
+export const AI_SCAN_SHARE = 0.2;
+/** Past this share of what a feature may spend it uses its cheaper models (the server's rule). */
 export const AI_CHEAPER_AT = 0.8;
 /** The limit when the owner set none (the server's default). */
 export const AI_DEFAULT_LIMIT_RP = 500_000;
 
-/** How the limit stands this month. */
-export type AiLimitLevel = 'ok' | 'cheaper' | 'stopped';
+/** How the limit stands this month; `scansOnly`: only what is kept for reading paper is left. */
+export type AiLimitLevel = 'ok' | 'cheaper' | 'scansOnly' | 'stopped';
 
 /** Where the month's money went: to one store, feature or person. */
 export interface AiSpendRow {
@@ -82,9 +89,11 @@ export function aiDayName(day: string): string {
 }
 
 function spendRows(
-  spent: readonly { readonly name: string; readonly spentRp: number }[],
+  spent: readonly { readonly name: string | null; readonly spentRp: number }[],
+  unnamed = '',
 ): readonly AiSpendRow[] {
-  return [...spent]
+  return spent
+    .map(({ name, spentRp }) => ({ name: name ?? unnamed, spentRp }))
     .sort((a, b) => b.spentRp - a.spentRp || a.name.localeCompare(b.name))
     .map(({ name, spentRp }) => ({ name, spentText: formatMoney(spentRp) }));
 }
@@ -92,10 +101,25 @@ function spendRows(
 export function aiLimitsView(usage: AiUsageRes): AiLimitsView {
   const { limitRp, spentRp } = usage;
   const spent = limitRp === 0 ? 1 : spentRp / limitRp;
+  // Everything but reading paper stops while the share kept for that is still unspent.
+  const scans = usage.features
+    .filter((one) => AI_SCAN_FEATURES.includes(one.feature))
+    .reduce((sum, one) => sum + one.spentRp, 0);
+  const forOthers = limitRp - Math.max(0, limitRp * AI_SCAN_SHARE - scans);
   const level: AiLimitLevel =
-    spentRp >= limitRp ? 'stopped' : spent >= AI_CHEAPER_AT ? 'cheaper' : 'ok';
+    spentRp >= limitRp
+      ? 'stopped'
+      : spentRp >= forOthers
+        ? 'scansOnly'
+        : spentRp >= forOthers * AI_CHEAPER_AT
+          ? 'cheaper'
+          : 'ok';
   const groups: readonly AiSpendGroup[] = [
-    { key: 'stores', title: t('auth.aiLimits.stores'), rows: spendRows(usage.stores) },
+    {
+      key: 'stores',
+      title: t('auth.aiLimits.stores'),
+      rows: spendRows(usage.stores, t('auth.aiLimits.noStore')),
+    },
     {
       key: 'features',
       title: t('auth.aiLimits.features'),
@@ -103,7 +127,11 @@ export function aiLimitsView(usage: AiUsageRes): AiLimitsView {
         usage.features.map((one) => ({ name: aiFeatureName(one.feature), spentRp: one.spentRp })),
       ),
     },
-    { key: 'people', title: t('auth.aiLimits.people'), rows: spendRows(usage.users) },
+    {
+      key: 'people',
+      title: t('auth.aiLimits.people'),
+      rows: spendRows(usage.users, t('auth.aiLimits.noPerson')),
+    },
   ];
   return {
     month: t('auth.aiLimits.monthHeading', { month: aiMonthName(usage.month) }),
@@ -131,7 +159,12 @@ export function aiLimitSaved(monthlyRp: number | null): string {
   return t('auth.aiLimits.saved', { amount: formatMoney(monthlyRp ?? AI_DEFAULT_LIMIT_RP) });
 }
 
-/** Why reading or saving did not happen, as the page says it. */
+/** Why the month could not be read, as the page says it. */
+export function aiLimitsUnread(reason: StaffAdminFailure): string {
+  return reason === 'denied' ? aiLimitsFailure(reason) : t('auth.aiLimits.loadFailed');
+}
+
+/** Why saving did not happen, as the form says it. */
 export function aiLimitsFailure(reason: StaffAdminFailure): string {
   return t(`auth.aiLimits.failure.${reason}`);
 }

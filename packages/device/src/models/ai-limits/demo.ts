@@ -12,7 +12,8 @@ export function createDemoAiLimitControls(): AiLimitControls {
     limitRp: 500_000,
     spentRp: 412_500,
     stores: [
-      { name: 'Toko Sorong Kota', spentRp: 298_000 },
+      { name: 'Toko Sorong Kota', spentRp: 288_000 },
+      { name: null, spentRp: 10_000 },
       { name: 'Toko Abepura', spentRp: 114_500 },
     ],
     features: [
@@ -26,7 +27,8 @@ export function createDemoAiLimitControls(): AiLimitControls {
       { feature: 'learning', spentRp: 1_500 },
     ],
     users: [
-      { name: 'Andi Pratama', spentRp: 186_000 },
+      { name: 'Andi Pratama', spentRp: 176_000 },
+      { name: null, spentRp: 10_000 },
       { name: 'Yosua Wonda', spentRp: 121_000 },
       { name: 'Maria Kogoya', spentRp: 105_500 },
     ],

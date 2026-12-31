@@ -48,9 +48,11 @@ export const AiUsageRes = z.object({
   month: z.string(),
   limitRp: z.number().int(),
   spentRp: z.number().int(),
-  stores: z.array(z.object({ name: z.string(), spentRp: z.number().int() })),
+  /** By store; a null name is what no single store asked for. */
+  stores: z.array(z.object({ name: z.string().nullable(), spentRp: z.number().int() })),
   features: z.array(z.object({ feature: z.enum(AI_FEATURES), spentRp: z.number().int() })),
-  users: z.array(z.object({ name: z.string(), spentRp: z.number().int() })),
+  /** By person; a null name is what ran by itself. */
+  users: z.array(z.object({ name: z.string().nullable(), spentRp: z.number().int() })),
 });
 export type AiUsageRes = z.infer<typeof AiUsageRes>;
 

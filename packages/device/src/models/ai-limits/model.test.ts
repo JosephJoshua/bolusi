@@ -10,6 +10,7 @@ const usage = {
   spentRp: 410_000,
   stores: [
     { name: 'Toko Abepura', spentRp: 10_000 },
+    { name: null, spentRp: 2_000 },
     { name: 'Toko Sentani', spentRp: 400_000 },
   ],
   features: [
@@ -22,7 +23,13 @@ const usage = {
 describe('the month’s spending against the limit', () => {
   const view = aiLimitsView(usage);
 
-  test('past 80% cheaper models are used', () => {
+  test('near the limit cheaper models are used, and only reading paper spends the share kept for it', () => {
+    // Rp 60.000 of that share is unspent, so the rest stops at Rp 440.000 and goes cheaper at 352.000.
+    expect(aiLimitsView({ ...usage, spentRp: 351_000 }).level).toBe('ok');
+    expect(aiLimitsView({ ...usage, spentRp: 440_000 })).toMatchObject({
+      level: 'scansOnly',
+      levelText: 'Hanya baca nota yang masih bisa',
+    });
     expect(view).toMatchObject({
       month: 'Biaya Desember 2026',
       level: 'cheaper',
@@ -47,7 +54,7 @@ describe('the month’s spending against the limit', () => {
 
   test('where it went, most spent first; a group nothing was spent on is left out', () => {
     expect(view.groups.map(({ key, rows }) => [key, rows.map((row) => row.name)])).toEqual([
-      ['stores', ['Toko Sentani', 'Toko Abepura']],
+      ['stores', ['Toko Sentani', 'Toko Abepura', 'Bukan dari satu toko']],
       ['features', ['Membaca nota dan kertas', 'Asisten']],
     ]);
     expect(view.groups[0]!.rows[0]!.spentText).toBe('Rp\u00a0400.000');
@@ -59,7 +66,7 @@ describe('the month’s spending against the limit', () => {
 });
 
 test('an emptied amount returns to the default, and the save says the amount it left', () => {
-  expect(aiLimitFieldHint()).toBe('Kosongkan untuk kembali ke Rp\u00a0500.000.');
+  expect(aiLimitFieldHint()).toBe('Kosongkan untuk batas bawaan Rp\u00a0500.000.');
   expect(aiLimitSaved(null)).toBe('Batas biaya AI sekarang Rp\u00a0500.000 per bulan.');
   expect(aiLimitSaved(750_000)).toBe('Batas biaya AI sekarang Rp\u00a0750.000 per bulan.');
 });

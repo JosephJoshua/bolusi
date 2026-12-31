@@ -10,7 +10,7 @@ import { staffAdminFailure, type StaffAdminFailure } from '@bolusi/core';
 import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import {
   aiLimitSaved,
-  aiLimitsFailure,
+  aiLimitsUnread,
   type AiLimitsView,
 } from '@bolusi/device/models/ai-limits/model';
 import { t } from '@bolusi/i18n';
@@ -113,7 +113,7 @@ export function AiLimitsScreen({
                     hint: t('auth.aiLimits.offlineHint'),
                     offline: true,
                   }
-                : { title: aiLimitsFailure(loaded.reason) }),
+                : { title: aiLimitsUnread(loaded.reason) }),
               retryLabel: t('core.action.retry'),
               onRetry: () => {
                 setLoaded({ kind: 'loading' });
@@ -230,7 +230,7 @@ function LimitRow({
             styles.fill,
             view.level === 'stopped'
               ? styles.fillStopped
-              : view.level === 'cheaper'
+              : view.level !== 'ok'
                 ? styles.fillCheaper
                 : null,
             { width: `${Math.round(view.share * 100)}%` as `${number}%` },

@@ -52,8 +52,10 @@ export interface Spend {
   /** Thousandths of a Rupiah. */
   readonly all: number;
   readonly scans: number;
-  readonly byStore: ReadonlyMap<string, number>;
-  readonly byUser: ReadonlyMap<string, number>;
+  /** Null: what no single store asked for. */
+  readonly byStore: ReadonlyMap<string | null, number>;
+  /** Null: what ran by itself. */
+  readonly byUser: ReadonlyMap<string | null, number>;
   readonly byFeature: ReadonlyMap<string, number>;
 }
 
@@ -72,12 +74,11 @@ export async function monthSpend(db: TenantDb, now: number): Promise<Spend> {
     .execute();
   let all = 0;
   let scans = 0;
-  const byStore = new Map<string, number>();
-  const byUser = new Map<string, number>();
+  const byStore = new Map<string | null, number>();
+  const byUser = new Map<string | null, number>();
   const byFeature = new Map<string, number>();
-  const add = (map: Map<string, number>, key: string | null, value: number) => {
-    if (key !== null) map.set(key, (map.get(key) ?? 0) + value);
-  };
+  const add = <K>(map: Map<K, number>, key: K, value: number) =>
+    map.set(key, (map.get(key) ?? 0) + value);
   for (const row of rows) {
     const milli = Number(row.milli);
     all += milli;

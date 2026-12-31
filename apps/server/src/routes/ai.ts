@@ -604,15 +604,25 @@ export function createAiRouter(deps: ServerDeps) {
             );
             const limitRp = await monthlyLimit(db);
             const spend = await monthSpend(db, now);
-            const spentBy = async (table: 'stores' | 'users', by: ReadonlyMap<string, number>) => {
-              const ids = [...by].filter(([, milli]) => milli > 0).map(([id]) => id);
-              if (ids.length === 0) return [];
-              const rows = await db
-                .selectFrom(table)
-                .select(['id', 'name'])
-                .where('id', 'in', ids)
-                .execute();
-              return rows.map(({ id, name }) => ({ name, spentRp: toRp(by.get(id) ?? 0) }));
+            const spentBy = async (
+              table: 'stores' | 'users',
+              by: ReadonlyMap<string | null, number>,
+            ) => {
+              const spent = [...by].filter(([, milli]) => milli > 0);
+              const ids = spent.flatMap(([id]) => (id === null ? [] : [id]));
+              const rows =
+                ids.length === 0
+                  ? []
+                  : await db
+                      .selectFrom(table)
+                      .select(['id', 'name'])
+                      .where('id', 'in', ids)
+                      .execute();
+              const names = new Map(rows.map((row) => [row.id, row.name]));
+              return spent.map(([id, milli]) => ({
+                name: id === null ? null : (names.get(id) ?? null),
+                spentRp: toRp(milli),
+              }));
             };
             return {
               month: monthOf(now).label,

@@ -9,6 +9,7 @@ import {
   aiLimitFieldHint,
   aiLimitSaved,
   aiLimitsFailure,
+  aiLimitsUnread,
   type AiLimitLevel,
   type AiLimitsView,
   type AiSpendGroup,
@@ -82,7 +83,7 @@ export function AiLimitsPanel({
           title={
             loaded.reason === 'offline'
               ? t('auth.aiLimits.offlineTitle')
-              : aiLimitsFailure(loaded.reason)
+              : aiLimitsUnread(loaded.reason)
           }
           hint={loaded.reason === 'offline' ? t('auth.aiLimits.offlineHint') : undefined}
           action={
@@ -193,7 +194,7 @@ function Meter({
       <div
         className={clsx(
           'h-full rounded-full',
-          level === 'stopped' ? 'bg-danger' : level === 'cheaper' ? 'bg-warning' : 'bg-primary',
+          level === 'stopped' ? 'bg-danger' : level !== 'ok' ? 'bg-warning' : 'bg-primary',
         )}
         style={{ width: `${String(Math.round(share * 100))}%` }}
       />
