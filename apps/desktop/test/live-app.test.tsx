@@ -807,7 +807,6 @@ describe('the PC over the offline core', () => {
       ...Object.keys(SALES_PERMISSIONS),
     ];
     core = new FakeCore(ready({ session: session(signedIn(OWNER, selling)) }));
-    core.answers['money.qris.connections'] = () => [];
     // The core keeps what the PC writes and reports it back a moment later, as the real one does.
     core.answers['session.updateDeviceDraft'] = (moduleId, draft) => {
       setTimeout(() => {
@@ -854,7 +853,6 @@ describe('the PC over the offline core', () => {
       key: 'held-1',
       customer,
       lines: [{ itemId: 'item-1', name: 'Tempered glass', qty: 1, onHand: 5 }],
-      checkout: null,
       total: 10_000,
       heldAt: 1,
     };
@@ -866,7 +864,6 @@ describe('the PC over the offline core', () => {
         }),
       }),
     );
-    core.answers['money.qris.connections'] = () => [];
     const umum = (
       (await core.demo.sales!.query('priceCategories', {})).rows as readonly PriceCategoryRow[]
     ).find((row) => row.isUmum)!.id;
@@ -898,7 +895,6 @@ describe('the PC over the offline core', () => {
       key,
       customer: null,
       lines: itemIds.map((itemId) => ({ itemId, name: `Barang ${itemId}`, qty: 2, onHand: 5 })),
-      checkout: null,
       total: null,
       rungAt,
       removed: [],
@@ -921,7 +917,6 @@ describe('the PC over the offline core', () => {
         }),
       }),
     );
-    core.answers['money.qris.connections'] = () => [];
     const recorded: unknown[] = [];
     core.answers['sales.run'] = (_user, name, input) => {
       if (name === 'recordEmptiedCart') recorded.push(input);

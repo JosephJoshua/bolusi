@@ -2490,15 +2490,14 @@ const zHandoverDraft = z.strictObject({
     /** The payment lines as typed; null while the counter has not touched them. */
     lines: z
       .array(
-        z.strictObject({
+        // Not strict: a line kept by an earlier build held its QR besides, which is dropped.
+        z.object({
           key: z.string(),
           account: z.string(),
           amount: z.string(),
           amountTyped: z.boolean().optional(),
           tendered: z.string(),
           reference: z.string(),
-          qr: z.strictObject({ id: z.string(), amount: z.number().int() }).optional(),
-          manual: z.boolean().optional(),
         }),
       )
       .nullable(),

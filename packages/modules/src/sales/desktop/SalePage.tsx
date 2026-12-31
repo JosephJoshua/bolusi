@@ -62,7 +62,6 @@ import { stockText } from '../../inventory/labels.js';
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
 import { ConsignedMark } from '../../inventory/desktop/ConsignedMark.js';
 import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
-import { QrisDialog } from '../../money/desktop/QrisDialog.js';
 import { useMoneyRuntime } from '../../money/runtime.js';
 import { takesPayments } from '../customer-owed.js';
 import { BonPayDialog } from './BonPayDialog.js';
@@ -78,7 +77,7 @@ import {
 } from '../../screen-kit/desktop/index.js';
 import { lineCount } from '../cart-packs.js';
 import { MAX_QUOTE_NOTE, MAX_SALE_LINES } from '../constants.js';
-import { heldLines, heldWhen, paidLines } from '../held.js';
+import { heldLines, heldWhen } from '../held.js';
 import { paketItemsText } from '../paket-settings.js';
 import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
@@ -244,25 +243,12 @@ export function SalePage({
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  const otherCount = sale.paidCarts.length + sale.held.length;
   const otherCarts =
-    otherCount === 0
+    sale.held.length === 0
       ? null
       : {
-          short: tsales(
-            sale.paidCarts.length > 0 && sale.held.length > 0
-              ? 'sales.held.bothShort'
-              : sale.paidCarts.length > 0
-                ? 'sales.paid.short'
-                : 'sales.held.short',
-            { count: otherCount },
-          ),
-          label:
-            sale.paidCarts.length > 0 && sale.held.length > 0
-              ? tsales('sales.held.bothCount', { count: otherCount })
-              : sale.paidCarts.length > 0
-                ? tsales('sales.paid.openCount', { count: otherCount })
-                : tsales('sales.held.openCount', { count: otherCount }),
+          short: tsales('sales.held.short', { count: sale.held.length }),
+          label: tsales('sales.held.openCount', { count: sale.held.length }),
         };
 
   return (
@@ -314,20 +300,17 @@ export function SalePage({
             />
           ) : null}
           {otherCarts === null ? null : (
-            // Paid and held carts open the same list: one button, so the bar never squeezes the search.
             // Below 1600 it says "1 ditahan" in place of the longer words and the icon: a bare
             // number beside a cart read as what is in the cart in hand.
             <Button
               label={otherCarts.label}
-              icon={sale.paidCarts.length > 0 ? ShoppingCart : PauseCircle}
+              icon={PauseCircle}
               variant="secondary"
               size="field"
               onClick={() => setViewingHeld(true)}
               className="ml-3 shrink-0 max-[1599px]:[&>span]:hidden max-[1599px]:[&>svg]:hidden"
               trailing={
-                <b
-                  className={`tabular whitespace-nowrap font-semibold min-[1600px]:hidden ${sale.paidCarts.length > 0 ? 'text-warning' : ''}`}
-                >
+                <b className="tabular whitespace-nowrap font-semibold min-[1600px]:hidden">
                   {otherCarts.short}
                 </b>
               }
@@ -922,13 +905,7 @@ function CartPane({
   const [payingOld, setPayingOld] = useState(false);
   const [readingKtp, setReadingKtp] = useState(false);
   useDialogScope(
-    clearing ||
-      dropping ||
-      quoting ||
-      payingOld ||
-      readingKtp ||
-      sale.changeCheck.asking !== null ||
-      sale.payment.qris.open !== null,
+    clearing || dropping || quoting || payingOld || readingKtp || sale.changeCheck.asking !== null,
   );
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
   const unread = useHasUnread();
@@ -1000,7 +977,7 @@ function CartPane({
     <aside className={frame} data-testid={pane}>
       <button
         type="button"
-        onClick={() => sale.pickCustomer(onPickCustomer)}
+        onClick={onPickCustomer}
         className="flex items-center gap-3 border-b border-border px-4 py-3 text-left hover:bg-surface-alt"
         data-testid={`${pane}.customer`}
       >
@@ -1015,13 +992,9 @@ function CartPane({
             </div>
           ) : null}
         </div>
-        {sale.heldByQr ? null : (
-          <span className="text-body font-semibold text-primary">
-            {tsales(
-              sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer',
-            )}
-          </span>
-        )}
+        <span className="text-body font-semibold text-primary">
+          {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
+        </span>
       </button>
       {/* "Tukar barang": whose goods this cart replaces and what they are worth. */}
       {sale.exchange === null ? null : (
@@ -1078,32 +1051,29 @@ function CartPane({
               <span className="text-small font-semibold text-text">
                 {tsales('sales.sell.cartSummary', { pieces: formatNumber(sale.pieces) })}
               </span>
-              {/* A paid cart only saves: nothing to hold or clear. One whose discount waits may be
-                  set aside for the next customer. */}
-              {sale.heldByQr ? null : (
-                <span className="flex items-center gap-4">
+              {/* One whose discount waits may be set aside for the next customer. */}
+              <span className="flex items-center gap-4">
+                <Button
+                  label={tsales('sales.held.hold')}
+                  icon={PauseCircle}
+                  variant="text"
+                  size="sm"
+                  edge={sale.locked ? 'end' : 'start'}
+                  onClick={sale.hold}
+                  disabled={!sale.canHold}
+                  data-testid={`${pane}.hold`}
+                />
+                {sale.locked ? null : (
                   <Button
-                    label={tsales('sales.held.hold')}
-                    icon={PauseCircle}
-                    variant="text"
+                    label={tsales('sales.checkout.clear')}
+                    variant="dangerText"
                     size="sm"
-                    edge={sale.locked ? 'end' : 'start'}
-                    onClick={sale.hold}
-                    disabled={!sale.canHold}
-                    data-testid={`${pane}.hold`}
+                    edge="end"
+                    onClick={() => setClearing(true)}
+                    data-testid={`${pane}.clear`}
                   />
-                  {sale.locked ? null : (
-                    <Button
-                      label={tsales('sales.checkout.clear')}
-                      variant="dangerText"
-                      size="sm"
-                      edge="end"
-                      onClick={() => setClearing(true)}
-                      data-testid={`${pane}.clear`}
-                    />
-                  )}
-                </span>
-              )}
+                )}
+              </span>
             </div>
             {sale.locked ? (
               <p className="pt-1 text-small text-text-muted" data-testid={`${pane}.locked`}>
@@ -1333,7 +1303,6 @@ function CartPane({
                   accounts={sale.accounts}
                   onChange={sale.payment.setLines}
                   newKey={sale.payment.newKey}
-                  qris={sale.payment.qris}
                   deposit={sale.payment.deposit}
                   testId={`${pane}.pay`}
                 />
@@ -1412,19 +1381,6 @@ function CartPane({
         />
       ) : null}
       <ChangeCheckDialog check={sale.changeCheck} testId={pane} />
-      {sale.payment.qris.open !== null && sale.payment.qrisPort !== undefined ? (
-        <QrisDialog
-          open={sale.payment.qris.open}
-          port={sale.payment.qrisPort}
-          canSimulate={sale.payment.canSimulate}
-          onPaid={sale.payment.qris.paid}
-          onRenew={sale.payment.qris.renew}
-          onTakeByHand={sale.payment.qris.takeByHand}
-          onCancel={sale.payment.qris.cancelOpen}
-          onClose={sale.payment.qris.close}
-          testId={`${pane}.qris`}
-        />
-      ) : null}
       <ConfirmDialog
         open={dropping && sale.exchange !== null}
         title={tsales('sales.exchange.detachTitle')}
@@ -1522,7 +1478,6 @@ function HeldDialog({
   readonly onClose: () => void;
 }): React.JSX.Element {
   const dialog = `${testId}.held`;
-  const both = sale.paidCarts.length > 0 && sale.held.length > 0;
   const carryOn = (key: string): void => {
     sale.resume(key);
     onClose();
@@ -1533,88 +1488,34 @@ function HeldDialog({
     <Dialog
       open
       onRequestClose={onClose}
-      title={tsales(sale.paidCarts.length > 0 ? 'sales.held.both' : 'sales.held.title')}
+      title={tsales('sales.held.title')}
       closeLabel={t('core.action.close')}
       size="md"
       testId={dialog}
     >
-      {sale.paidCarts.length === 0 ? null : (
-        <section className="flex flex-col gap-1" data-testid={`${dialog}.paid`}>
-          <h3 className="text-body font-semibold text-text">{tsales('sales.paid.title')}</h3>
-          <ul className="-mx-2 flex flex-col">
-            {sale.paidCarts.map((paid) => {
-              const lines = paidLines(paid);
-              return (
-                <li key={paid.cart.key} className="border-b border-border last:border-b-0">
-                  <button
-                    type="button"
-                    onClick={() => carryOn(paid.cart.key)}
-                    className={rowClass}
-                    data-testid={`${dialog}.${paid.cart.key}`}
-                  >
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="text-body font-semibold text-text">{lines.title}</span>
-                      <span
-                        className={`text-small ${paid.noGoods ? 'text-warning' : 'text-text-muted'}`}
-                      >
-                        {lines.detail}
-                      </span>
-                      {lines.by === '' ? null : (
-                        <span className="text-small text-text-muted">{lines.by}</span>
-                      )}
-                    </span>
-                    <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-                      <span className="text-body font-semibold tabular-nums text-text">
-                        {formatMoney(paid.paid)}
-                      </span>
-                      <span className="text-small tabular-nums text-text-muted">{lines.when}</span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-      {sale.held.length === 0 ? null : (
-        <section className={`flex flex-col gap-1 ${both ? 'mt-4' : ''}`}>
-          {both ? (
-            <h3 className="text-body font-semibold text-text">{tsales('sales.held.title')}</h3>
-          ) : null}
-          <ul className="-mx-2 flex flex-col">
-            {sale.held.map((cart) => (
-              <li key={cart.key} className="border-b border-border last:border-b-0">
-                <button
-                  type="button"
-                  onClick={() => carryOn(cart.key)}
-                  className={rowClass}
-                  data-testid={`${dialog}.${cart.key}`}
-                >
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-body font-semibold text-text">
-                      {heldLines(cart).title}
-                    </span>
-                    <span className="text-small text-text-muted">{heldLines(cart).detail}</span>
-                    {cart.checkout === null ? null : (
-                      <span className="text-small text-text-muted">
-                        {tsales('sales.held.qr', { number: cart.checkout.saleNumber })}
-                      </span>
-                    )}
-                  </span>
-                  <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-                    <span className="text-body font-semibold tabular-nums text-text">
-                      {cart.total === null ? '' : formatMoney(cart.total)}
-                    </span>
-                    <span className="text-small tabular-nums text-text-muted">
-                      {heldWhen(cart)}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <ul className="-mx-2 flex flex-col">
+        {sale.held.map((cart) => (
+          <li key={cart.key} className="border-b border-border last:border-b-0">
+            <button
+              type="button"
+              onClick={() => carryOn(cart.key)}
+              className={rowClass}
+              data-testid={`${dialog}.${cart.key}`}
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-body font-semibold text-text">{heldLines(cart).title}</span>
+                <span className="text-small text-text-muted">{heldLines(cart).detail}</span>
+              </span>
+              <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                <span className="text-body font-semibold tabular-nums text-text">
+                  {cart.total === null ? '' : formatMoney(cart.total)}
+                </span>
+                <span className="text-small tabular-nums text-text-muted">{heldWhen(cart)}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </Dialog>
   );
 }

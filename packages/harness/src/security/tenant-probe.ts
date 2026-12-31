@@ -59,10 +59,6 @@ const ID = {
   mediaAOther: '0a444444-4444-7444-8444-444444444444',
   mediaB: '0b555555-5555-7555-8555-555555555555',
   pushTokenB: '0b666666-6666-7666-8666-666666666666',
-  qrisAccountA2: '0a777777-7777-7777-8777-777777777777',
-  qrisAccountB: '0b777777-7777-7777-8777-777777777777',
-  qrisChargeA2: '0a888888-8888-7888-8888-888888888888',
-  qrisChargeB: '0b888888-8888-7888-8888-888888888888',
   customerA2: '0a999999-9999-7999-8999-999999999999',
   customerB: '0b999999-9999-7999-8999-999999999999',
   ticketA2: '0aaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaab',
@@ -80,24 +76,6 @@ const TENANT_B_LOGIN = 'tenant-b-owner@probe.invalid';
 const TENANT_B_HELD_PUSH_TOKEN = 'ExponentPushToken[sec-tenant-04-held-by-b]';
 
 /** A test password KDF: real shape, no argon2 cost. Only the login probe reaches it. */
-/**
- * QRIS switched on, so its routes reach their scope checks instead of answering 503. Xendit, the
- * sealer and the system signer refuse loudly: every probe must be turned away before any of them.
- */
-const refuse = (): never => {
-  throw new Error('a QRIS probe reached past its scope check');
-};
-const probeQris = {
-  publicUrl: 'https://probe.invalid',
-  sealer: { seal: refuse, open: refuse },
-  xendit: {
-    setQrWebhook: refuse,
-    createDynamicQr: refuse,
-    listQrPayments: refuse,
-    simulateQrPayment: refuse,
-  },
-};
-
 const fastPasswordKdf = {
   createVerifier: (password: string) => Promise.resolve(`fake:${password}`),
   verify: (password: string, verifierJson: string) =>
@@ -163,7 +141,6 @@ export async function openTenantProbeFixture(): Promise<TenantProbeFixture> {
     authDirectory,
     passwordKdf: fastPasswordKdf,
     accessLogSink: (record: unknown) => accessLogs.push(JSON.stringify(record)),
-    qris: probeQris,
     // One device walks every endpoint within the clock's one minute, more than a real one may ask; a
     // 429 would hide the verdict each probe is after.
     deviceRateLimits: {
@@ -248,30 +225,6 @@ export async function openTenantProbeFixture(): Promise<TenantProbeFixture> {
             VALUES (${ID.pushTokenB}, ${ID.tenantB}, ${ID.deviceB}, ${ID.userB}, ${TENANT_B_HELD_PUSH_TOKEN}, ${'android'}, ${CREATED_AT})`.execute(
     db,
   );
-
-  // A store's QRIS account and a QR made on it: tenant B's, and tenant A's in the store the prober
-  // is not in.
-  const seedQris = async (
-    tenantId: string,
-    storeId: string,
-    accountId: string,
-    chargeId: string,
-    deviceId: string,
-    userId: string,
-  ): Promise<void> => {
-    await sql`INSERT INTO money_accounts (id, tenant_id, store_id, kind, name, active, store_ids_json, created_at, updated_by, updated_at)
-              VALUES (${accountId}, ${tenantId}, ${storeId}, ${'qris'}, ${'QRIS'}, ${1}, ${null}, ${CREATED_AT}, ${userId}, ${CREATED_AT})`.execute(
-      db,
-    );
-    await sql`INSERT INTO qris_charges (id, tenant_id, store_id, account_id, document_json, amount, xendit_qr_id, qr_string,
-                                        environment, expires_at, requested_by, device_id, created_at, secret_sealed, callback_token_hash,
-                                        document_id)
-              VALUES (${chargeId}, ${tenantId}, ${storeId}, ${accountId}, ${'{}'}, ${15000n}, ${`qr_${chargeId}`}, ${'000201'},
-                      ${'test'}, ${BigInt(CLOCK_BASE + 900_000)}, ${userId}, ${deviceId}, ${CREATED_AT}, ${'sealed'}, ${'0'.repeat(64)},
-                      ${chargeId})`.execute(db);
-  };
-  await seedQris(ID.tenantB, ID.storeB, ID.qrisAccountB, ID.qrisChargeB, ID.deviceB, ID.userB);
-  await seedQris(ID.tenantA, ID.storeA2, ID.qrisAccountA2, ID.qrisChargeA2, ID.deviceA2, ID.userA2);
 
   // A servisan with its customer: tenant B's, and tenant A's in the store the prober is not in.
   const seedTicket = async (
@@ -359,8 +312,6 @@ export async function openTenantProbeFixture(): Promise<TenantProbeFixture> {
     tenantAStore2MediaId: ID.mediaA2,
     tenantAOtherDeviceMediaId: ID.mediaAOther,
     tenantAStore2HandoffId: handoffA2,
-    tenantAStore2QrisAccountId: ID.qrisAccountA2,
-    tenantAStore2QrisChargeId: ID.qrisChargeA2,
     tenantAStore2TicketId: ID.ticketA2,
     tenantBTenantId: ID.tenantB,
     tenantBUserId: ID.userB,
@@ -370,8 +321,6 @@ export async function openTenantProbeFixture(): Promise<TenantProbeFixture> {
     tenantBLoginIdentifier: TENANT_B_LOGIN,
     tenantBHeldPushToken: TENANT_B_HELD_PUSH_TOKEN,
     tenantBHandoffId: handoffB,
-    tenantBQrisAccountId: ID.qrisAccountB,
-    tenantBQrisChargeId: ID.qrisChargeB,
     tenantBTicketId: ID.ticketB,
     nonexistentId: ID.nonexistent,
   };

@@ -127,7 +127,6 @@ import {
   createFetchCustomerReplies,
   createFetchWhatsAppNumber,
 } from '@bolusi/device/bootstrap/whatsapp-transport';
-import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
 import { resolveShellInputs } from '@bolusi/device/bootstrap/shell-inputs';
 import { createSyncClientForApp, type SyncClient } from '@bolusi/device/bootstrap/sync-client';
@@ -171,7 +170,6 @@ import {
   salesModule,
   purchasingModule,
 } from '@bolusi/modules';
-import { QrisError, type QrisPort } from '@bolusi/modules/money';
 import { repairModule, type WhatsAppNumberPort } from '@bolusi/modules/repair';
 import {
   searchWordsOperations,
@@ -198,7 +196,6 @@ import {
   type HandoffAsk,
   type HandoffPageLabels,
   type MediaRef,
-  type QrisChargeBody,
   type AheadSpendReq,
   type StatementElsewhereReq,
   type ReceiptCategoryChoice,
@@ -563,12 +560,6 @@ export function createCoreHost(deps: CoreHostDeps) {
     personSession,
     ...fetchOptions,
   });
-  const qrisFor = createFetchQris({
-    baseUrl: deps.apiBaseUrl,
-    deviceToken: loadDeviceToken,
-    personSession,
-    ...fetchOptions,
-  });
   const ownPayFor = createFetchOwnPay({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
@@ -870,7 +861,6 @@ export function createCoreHost(deps: CoreHostDeps) {
         // A PC's thumbnails are already `data:` URIs.
         readBase64: (uri) => Promise.resolve(uri.slice(uri.indexOf(',') + 1)),
       },
-      qris: qrisFor,
       ownPay: ownPayFor,
       elsewhereDays: elsewhereDaysFor,
       readNota: notaReaderFor,
@@ -903,16 +893,9 @@ export function createCoreHost(deps: CoreHostDeps) {
     return runtime;
   }
 
-  /** QRIS for the person signed in now; a call for anyone else is refused like a repair call. */
   function numberOf(userId: string): WhatsAppNumberPort {
     const port = repairFor(userId).whatsAppNumber;
     if (port === undefined) throw new Error('this session is at no store');
-    return port;
-  }
-
-  function qrisOf(userId: string): QrisPort {
-    const port = repairFor(userId).money.qris;
-    if (port === undefined) throw new QrisError('unavailable');
     return port;
   }
 
@@ -2156,19 +2139,6 @@ export function createCoreHost(deps: CoreHostDeps) {
       repairFor(userId);
       if (app !== null) await statementQrisStorage(app.db.db).write(paidInto);
     },
-    // QRIS through Xendit: server calls as the same person, made from here like the staff calls.
-    'money.qris.connections': (userId: string) => qrisOf(userId).connections(),
-    'money.qris.connect': (userId: string, accountId: string, secretKey: string) =>
-      qrisOf(userId).connect(accountId, secretKey),
-    'money.qris.disconnect': (userId: string, accountId: string) =>
-      qrisOf(userId).disconnect(accountId),
-    'money.qris.createCharge': (userId: string, body: QrisChargeBody) =>
-      qrisOf(userId).createCharge(body),
-    'money.qris.charge': (userId: string, id: string) => qrisOf(userId).charge(id),
-    'money.qris.openCharges': (userId: string, documentId: string) =>
-      qrisOf(userId).openCharges(documentId),
-    'money.qris.cancel': (userId: string, id: string) => qrisOf(userId).cancel(id),
-    'money.qris.simulate': (userId: string, id: string) => qrisOf(userId).simulate(id),
     // Approval requests on servisan (a discount or a cancel asked of an owner), for the same person.
     'approvals.query': (userId: string, name: string, input: unknown) =>
       untyped(repairFor(userId).approvals.query)(knownName(approvalsModule.queries, name), input),

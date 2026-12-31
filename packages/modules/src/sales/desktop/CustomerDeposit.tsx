@@ -108,11 +108,6 @@ function TakeDialog({ customer, quote, onClose }: DepositDialogProps): React.JSX
         newKey={form.newKey}
         testId={`${testId}.pay`}
       />
-      {form.methodNote === null ? null : (
-        <p className="text-small text-text-muted" data-testid={`${testId}.methodNote`}>
-          {form.methodNote}
-        </p>
-      )}
       <KtpLine
         customerId={customer.id}
         onRead={() => setReadingKtp(true)}
@@ -138,7 +133,7 @@ function BackDialog({ customer, onClose }: DepositDialogProps): React.JSX.Elemen
     <RefundDialog
       target={target}
       onDone={(_amount, entryIds) =>
-        setGiven({ documents: [target.document], entryIds, qr: [], at: Date.now() })
+        setGiven({ documents: [target.document], entryIds, at: Date.now() })
       }
       onAsked={onClose}
       onClose={onClose}

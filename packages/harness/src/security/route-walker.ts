@@ -140,9 +140,6 @@ export interface ProbeContext {
   readonly tenantAOtherDeviceMediaId: string;
   /** A live phone handoff pairing of tenant A's store-2 PC (another device's, another store's). */
   readonly tenantAStore2HandoffId: string;
-  /** A QRIS payment account of tenant A's store 2, and a QR made on it. */
-  readonly tenantAStore2QrisAccountId: string;
-  readonly tenantAStore2QrisChargeId: string;
   /** A servisan taken in at tenant A's store 2. */
   readonly tenantAStore2TicketId: string;
 
@@ -162,9 +159,6 @@ export interface ProbeContext {
   readonly tenantBHeldPushToken: string;
   /** A live phone handoff pairing of tenant B's PC. */
   readonly tenantBHandoffId: string;
-  /** Tenant B's QRIS payment account, and a QR made on it. */
-  readonly tenantBQrisAccountId: string;
-  readonly tenantBQrisChargeId: string;
   /** A servisan of tenant B. */
   readonly tenantBTicketId: string;
 

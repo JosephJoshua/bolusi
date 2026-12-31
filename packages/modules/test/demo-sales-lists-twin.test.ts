@@ -22,9 +22,7 @@ import {
 
 const DAY = 86_400_000;
 const PRICE = 35_000;
-const CART = '01920000-0000-7000-8000-00000000abcd';
 const QUOTE = '01920000-0000-7000-8000-00000000abce';
-const CART_LOST = '01920000-0000-7000-8000-00000000abcf';
 const QUOTE_SOLD = '01920000-0000-7000-8000-00000000abd0';
 const today = (w: TwinStore) => storeDayBounds(w.now()).start;
 const owner = (w: TwinStore) => w.sales('owner');
@@ -293,35 +291,6 @@ const STEPS: Steps<TwinStore> = {
       ],
       quoteId: QUOTE_SOLD,
     }),
-  checkout: (w, s) =>
-    counter(w).run('openCheckout', {
-      checkoutId: CART,
-      customerId: s['buyer'].customerId,
-      lines: glasses(s, 2),
-    }),
-  'checkout sold': (w, s) =>
-    counter(w).run('recordSale', {
-      checkoutId: CART,
-      saleId: CART,
-      customerId: s['buyer'].customerId,
-      lines: glasses(s, 2),
-      payments: cash(2 * PRICE),
-    }),
-  'checkout left': (w, s) =>
-    counter(w).run('openCheckout', {
-      checkoutId: CART_LOST,
-      customerId: null,
-      lines: [...glasses(s, 1), { itemId: s['fitting'].itemId, qty: 1 }],
-    }),
-  'checkout left paid': (w, s) =>
-    w.money('counter').run('receivePayments', {
-      document: {
-        kind: 'sales.sale',
-        id: CART_LOST,
-        label: s['checkout left'].saleNumber,
-      },
-      payments: [{ account: `account:${s['bank'].accountId}`, amount: PRICE + 10_000 }],
-    }),
   words: (w, s) =>
     counter(w).run('learnOrderWords', {
       customerId: s['reseller'].customerId,
@@ -451,8 +420,6 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
   priceRuleCosts: { of, query: 'priceRuleCosts' },
   resellerPricesSet: { of, query: 'resellerPricesSet' },
   saleItems: { of, query: 'saleItems', input: (_, s) => ({ itemIds: items(s) }) },
-  saleCheckout: { of, query: 'saleCheckout', input: () => ({ checkoutId: CART }), by: 'counter' },
-  lostCarts: { of, query: 'lostCarts', input: (w) => ({ paidBefore: soon(w) }), by: 'counter' },
   daySales: {
     of,
     query: 'daySales',

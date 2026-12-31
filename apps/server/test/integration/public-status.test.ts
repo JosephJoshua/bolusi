@@ -82,7 +82,6 @@ const directory: AuthDirectory = {
   findDeviceByTokenHash: () => Promise.reject(new Error('no tokens in this suite')),
   findControlSessionByTokenHash: () => Promise.reject(new Error('no tokens in this suite')),
   findLoginCredential: () => Promise.reject(new Error('no tokens in this suite')),
-  findUnpaidQrisCharges: () => Promise.resolve([]),
   findEveningTenants: () => Promise.resolve([]),
   findOrderLink: () => Promise.resolve(undefined),
   findBookingLink: () => Promise.resolve(undefined),

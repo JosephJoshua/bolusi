@@ -32,8 +32,6 @@ import { StyleSheet, View } from 'react-native';
 import { type DiscardGuard } from '../../screen-kit/index.js';
 
 import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines.js';
-import { QrisStep, useQrStepBack } from '../../money/screens/QrisStep.js';
-import { canSimulateQris } from '../../money/qris.js';
 import { tn } from '../i18n.js';
 import {
   capturedThumbnailRef,
@@ -119,7 +117,7 @@ export function Handover({
     },
     restored,
   );
-  const { runner, accounts, due, qris, payment, checks, ready, changeCheck } = handover;
+  const { runner, accounts, due, payment, checks, ready, changeCheck } = handover;
   const bon = bonNotice(payment);
   const stale =
     ticket === undefined ? null : staleStep({ kind: 'handover' }, ticket, can, runtime.userId);
@@ -129,11 +127,7 @@ export function Handover({
   const dirty = stale === null && handover.touched;
   const discard = useDiscardConfirm({
     dirty,
-    onRegisterDiscardGuard: useQrStepBack(
-      onRegisterDiscardGuard,
-      payment.qris.open !== null,
-      payment.qris.close,
-    ),
+    onRegisterDiscardGuard,
     onDiscard: () => onDraftChange?.(null),
     testID,
   });
@@ -203,23 +197,6 @@ export function Handover({
       testID={`${testID}.note`}
     />
   );
-
-  if (payment.qris.open !== null && qris.port !== undefined) {
-    return (
-      <QrisStep
-        chrome={chrome}
-        open={payment.qris.open}
-        port={qris.port}
-        canSimulate={canSimulateQris(runtime.hasPermission)}
-        onPaid={payment.qris.paid}
-        onRenew={payment.qris.renew}
-        onTakeByHand={payment.qris.takeByHand}
-        onCancel={payment.qris.cancelOpen}
-        onClose={payment.qris.close}
-        testID={`${testID}.qris`}
-      />
-    );
-  }
 
   return (
     <FlowScreen
@@ -413,7 +390,6 @@ export function Handover({
                       accounts={accounts}
                       onChange={payment.setLines}
                       newKey={payment.newKey}
-                      qris={payment.qris}
                       testID={`${testID}.pay`}
                     />
                   )}

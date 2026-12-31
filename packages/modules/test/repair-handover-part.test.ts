@@ -38,7 +38,6 @@ test('the footer asks for the payment first, then for an owner’s yes to the re
     payLaterHintKey({
       access: { kind },
       unpaid: true,
-      qris: { blocking: 0 },
       entry: part(lines).entry,
     } as unknown as Parameters<typeof payLaterHintKey>[0]);
   expect(hint([cash('')], 'ask')).toBe('repair.hint.handoverPayment');
@@ -48,7 +47,7 @@ test('the footer asks for the payment first, then for an owner’s yes to the re
   expect(hint([], 'none')).toBe('repair.hint.handoverPayment');
 });
 
-test('a kept handover comes back with its typed amount and its QR', () => {
+test('a kept handover comes back with its typed amount', () => {
   const draft: HandoverDraft = {
     kind: 'handover',
     ticketId: 't-1',
@@ -57,13 +56,13 @@ test('a kept handover comes back with its typed amount and its QR', () => {
     note: '',
     ticked: [],
     payment: {
-      lines: [
-        { ...cash('100000'), manual: false },
-        { ...cash('50000'), key: 'line2', qr: { id: 'q-1', amount: 50_000 } },
-      ],
+      lines: [cash('100000'), { ...cash('50000'), key: 'line2' }],
       payLater: true,
       unpaidReason: '',
     },
   } as HandoverDraft;
   expect(parseRepairDraft(draft)).toEqual(draft);
+  // One kept while Bolusi showed QRs still held them on its lines.
+  const lines = draft.payment.lines!.map((line) => ({ ...line, manual: false, qr: { id: 'q-1' } }));
+  expect(parseRepairDraft({ ...draft, payment: { ...draft.payment, lines } })).toEqual(draft);
 });

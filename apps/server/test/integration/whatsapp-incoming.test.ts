@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { loggedPath } from '../../src/middleware/access-log.js';
-import { createSecretSealer } from '../../src/qris/seal.js';
+import { createSecretSealer } from '../../src/whatsapp/seal.js';
 import { uuidv7 } from '../../src/uuidv7.js';
 import { webhookSecretContext, webhookVerifyToken } from '../../src/whatsapp/incoming.js';
 import { makeIdentityHarness, provision, type IdentityHarness } from '../helpers/identity-app.js';

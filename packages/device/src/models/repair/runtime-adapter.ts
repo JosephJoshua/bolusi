@@ -39,7 +39,6 @@ import {
   createDrawerChoice,
   MONEY_ENTRY_ENTITY,
   MONEY_TABLE,
-  type QrisPort,
   type ReceiptReader,
   type SpendCheck,
   type LateDevicesRead,
@@ -95,8 +94,6 @@ export interface RepairRuntimeDeps {
   readonly printing?: RepairRuntime['printing'];
   readonly inventory?: RepairRuntime['inventory'];
   readonly purchasing?: RepairRuntime['purchasing'];
-  /** QRIS through Xendit, as this user; absent on a device that cannot reach the server. */
-  readonly qris?: QrisPort | undefined;
   /** The server reading a store cost's receipt, as this user; absent, no receipt is read. */
   readonly readReceipt?: ReceiptReader | undefined;
   /** What each store using an account recorded into it, as this user; absent, none is read. */
@@ -287,7 +284,6 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
           .filter((role) => !role.ownerRole)
           .map((role) => ({ id: role.id, name: roleName(role) })),
       drawerChoice: createDrawerChoice(drawerChoiceStorage(deps.db)),
-      ...(deps.qris === undefined ? {} : { qris: deps.qris }),
       ...(deps.readReceipt === undefined ? {} : { readReceipt: deps.readReceipt }),
       checkSpend: deps.checkSpend,
       statementElsewhere: othersOf(deps.statementElsewhere, deps.db, deps.identity),

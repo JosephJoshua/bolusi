@@ -67,14 +67,12 @@ import {
   sellPrice,
   underUmum,
 } from './pricing.js';
-import type { SaleDiscount } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { amountSaid, bestFits, receiptPart, saleWords, wordHits } from './find-words.js';
 import { plainNumber } from '../shared/record-number.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
 import type { SaleSwaps } from './returns.js';
 import { returnDaysFrom, saleSwaps, stillBilled } from './sale-ledger.js';
-import { openedTerms, termsHeld, type OpenedTerms, type TermsHeld } from './checkout-opened.js';
 import { cashRoundingAt } from './cash-rounding.js';
 import { claimDeadline, returnDeadline } from './arrived-late.js';
 import {
@@ -1074,7 +1072,7 @@ async function nextSaleNumberHandler(
   qctx: Qctx,
 ): Promise<QueryPage<{ readonly saleNumber: string }>> {
   const prefix = `${SALE_NUMBER_PREFIX}${deviceCode(input.deviceId)}-`;
-  // A cart opened for a QR payment holds its number too, rung up or not.
+  // A cart once opened for a QR payment holds its number too, rung up or not.
   const [sold, carts, refused] = await Promise.all([
     maxSaleCounter(qctx.db, 'salesSales', qctx, prefix).executeTakeFirst(),
     maxSaleCounter(qctx.db, 'salesCheckouts', qctx, prefix).executeTakeFirst(),
@@ -1093,7 +1091,7 @@ async function nextSaleNumberHandler(
 }
 
 /**
- * The highest counter after `J-<code>-` in one store's sales or open carts: one index seek
+ * The highest counter after `J-<code>-` in one store's sales or opened carts: one index seek
  * (client migration 98). Only well-formed numbers (4 to 9 digits) count. Exported so a test can
  * check its plan.
  */
@@ -1116,221 +1114,6 @@ export function maxSaleCounter(
     .where('storeId', '=', scope.storeId ?? '')
     .where(sql<string>`substr(sale_number, 1, 6)`, '=', prefix);
 }
-
-export const saleCheckoutInput = z.object({ checkoutId: zUuid }).strict();
-
-export interface CheckoutCart {
-  readonly lines: readonly { readonly itemId: string; readonly qty: number }[];
-  readonly discount: SaleDiscount | null;
-  /** "Penawaran": the quote the cart was made from; absent when none. */
-  readonly quoteId?: string;
-}
-
-export interface SaleCheckoutRow {
-  readonly id: string;
-  readonly saleNumber: string;
-  readonly total: number;
-  readonly customerId: string | null;
-  /** The cart as it was last opened; null when an app before carts were kept opened it. */
-  readonly cart: CheckoutCart | null;
-  /**
-   * The prices and pakets it was opened on (`openedTerms`), and how long a payment its provider
-   * confirmed holds them (`termsHeld`); null for a cart no such payment came in for.
-   */
-  readonly terms: (OpenedTerms & TermsHeld) | null;
-}
-
-function checkoutCart(json: string | null): CheckoutCart | null {
-  return json === null ? null : (JSON.parse(json) as CheckoutCart);
-}
-
-/** A cart opened here for a QR payment, as the last `checkout_opened` left it. */
-async function saleCheckoutHandler(
-  input: z.output<typeof saleCheckoutInput>,
-  qctx: Qctx,
-): Promise<QueryPage<SaleCheckoutRow>> {
-  const row = await qctx.db
-    .selectFrom('salesCheckouts')
-    .select(['id', 'saleNumber', 'total', 'customerId', 'cartJson', 'openedAt'])
-    .where('id', '=', input.checkoutId)
-    .where('tenantId', '=', qctx.tenantId)
-    .where('storeId', '=', qctx.storeId ?? '')
-    .executeTakeFirst();
-  if (row === undefined) return { rows: [], nextCursor: null };
-  const checkout = {
-    id: row.id,
-    saleNumber: row.saleNumber,
-    total: Number(row.total),
-    customerId: row.customerId,
-    cart: checkoutCart(row.cartJson),
-  };
-  const scope = { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' };
-  const cart = { ...checkout, openedAt: Number(row.openedAt) };
-  const held = await termsHeld(qctx.db, scope.storeId, cart);
-  const opened =
-    held === null
-      ? null
-      : await openedTerms(qctx.db as unknown as Kysely<SalesDatabase>, scope, cart);
-  const terms = held === null || opened === null ? null : { ...opened, ...held };
-  return { rows: [{ ...checkout, terms }], nextCursor: null };
-}
-
-// ── lostCarts (carts paid by QR and not rung up) ─────────────────────────────────────────────────
-// A cart lives on the device that rings it up. If that device loses it after the customer paid by
-// QR (a wiped phone, a broken PC), the money is in, the goods left, and no sale says so. The cart
-// was opened on the server with its goods, so any device of the store can ring it up, and Perlu
-// dicek counts the ones left too long (Joseph 2026-12-10).
-
-/** How long a paid cart may wait before it counts as lost: a paid cart is saved in seconds. */
-export const LOST_CART_AFTER_MS = 5 * 60_000;
-
-export interface LostCartLine {
-  readonly itemId: string;
-  readonly name: string;
-  readonly qty: number;
-  /** Null for Jasa, which keeps no stock. */
-  readonly onHand: number | null;
-}
-
-export interface LostCartRow {
-  readonly id: string;
-  readonly saleNumber: string;
-  /** What the cart came to when it was last opened. */
-  readonly total: number;
-  readonly paid: number;
-  readonly customer: SaleCustomerRow | null;
-  /** Its goods, as named now; null when an app before carts were kept opened it. */
-  readonly lines: readonly LostCartLine[] | null;
-  readonly discount: SaleDiscount | null;
-  /** "Penawaran": the quote the cart was made from; null when none. */
-  readonly quoteId: string | null;
-  readonly openedByName: string | null;
-  /** When the first payment came in. */
-  readonly paidAt: number;
-}
-
-export const lostCartsInput = z.object({ paidBefore: zMsEpoch }).strict();
-
-/**
- * This store's carts opened for a QR and paid, with no sale rung up for them, whose first payment
- * came in before `paidBefore`: oldest first.
- */
-async function lostCartsHandler(
-  input: z.output<typeof lostCartsInput>,
-  qctx: Qctx,
-): Promise<QueryPage<LostCartRow>> {
-  const db = qctx.db as unknown as Kysely<SalesDatabase & MoneyDatabase>;
-  const storeId = qctx.storeId ?? '';
-  const carts = await db
-    .selectFrom('salesCheckouts as c')
-    .innerJoin('moneyLines as l', (join) =>
-      join
-        .onRef('l.documentId', '=', 'c.id')
-        .on('l.documentKind', '=', SALES_DOCUMENT_KIND)
-        .on('l.account', '=', SYSTEM_ACCOUNT.receivable)
-        .on('l.storeId', '=', storeId),
-    )
-    .innerJoin('moneyEntries as e', 'e.id', 'l.entryId')
-    .leftJoin('salesSales as s', 's.id', 'c.id')
-    .select([
-      'c.id',
-      'c.saleNumber',
-      'c.total',
-      'c.customerId',
-      'c.cartJson',
-      'c.openedBy',
-      sql<string | number>`SUM(l.credit - l.debit)`.as('paid'),
-      sql<string | number>`MIN(e.created_at)`.as('paidAt'),
-    ])
-    .where('c.tenantId', '=', qctx.tenantId)
-    .where('c.storeId', '=', storeId)
-    .where('s.id', 'is', null)
-    .groupBy(['c.id', 'c.saleNumber', 'c.total', 'c.customerId', 'c.cartJson', 'c.openedBy'])
-    .having(sql<boolean>`SUM(l.credit - l.debit) > 0`)
-    .having(sql<boolean>`MIN(e.created_at) <= ${input.paidBefore}`)
-    .execute();
-  if (carts.length === 0) return { rows: [], nextCursor: null };
-
-  const cartOf = new Map(carts.map((cart) => [cart.id, checkoutCart(cart.cartJson)]));
-  const itemIds = [
-    ...new Set(
-      [...cartOf.values()].flatMap((kept) => (kept?.lines ?? []).map((line) => line.itemId)),
-    ),
-  ];
-  const items = new Map<string, SaleItemRow>();
-  for (let at = 0; at < itemIds.length; at += MAX_SALE_LINES) {
-    const page = await saleItemsHandler({ itemIds: itemIds.slice(at, at + MAX_SALE_LINES) }, qctx);
-    for (const row of page.rows) items.set(row.id, row);
-  }
-  const stock = await stockHere(qctx, itemIds);
-  const customerIds = carts.map((cart) => cart.customerId).filter((id) => id !== null);
-  const customers = new Map(
-    customerIds.length === 0
-      ? []
-      : (
-          await db
-            .selectFrom('repairCustomers')
-            .select(['id', 'name', 'phone'])
-            .where('tenantId', '=', qctx.tenantId)
-            .where('id', 'in', customerIds)
-            .execute()
-        ).map((row) => [row.id, row]),
-  );
-  const categories = new Map(
-    (await termsOfCustomers(qctx, customerIds)).map((row) => [row.customerId, row.categoryId]),
-  );
-  const people = await userNames(
-    qctx.db,
-    carts.map((cart) => cart.openedBy),
-  );
-
-  const rows = carts.map((cart): LostCartRow => {
-    const kept = cartOf.get(cart.id) ?? null;
-    const customer = cart.customerId === null ? undefined : customers.get(cart.customerId);
-    return {
-      id: cart.id,
-      saleNumber: cart.saleNumber,
-      total: Number(cart.total),
-      paid: Number(cart.paid),
-      customer:
-        customer === undefined
-          ? null
-          : { ...customer, categoryId: categories.get(customer.id) ?? qctx.tenantId },
-      lines:
-        kept === null
-          ? null
-          : kept.lines
-              .filter((line) => items.has(line.itemId))
-              .map((line) => ({
-                ...line,
-                name: items.get(line.itemId)!.name,
-                onHand: items.get(line.itemId)!.service ? null : (stock.get(line.itemId) ?? 0),
-              })),
-      discount: kept?.discount ?? null,
-      quoteId: kept?.quoteId ?? null,
-      openedByName: people.get(cart.openedBy) ?? null,
-      paidAt: Number(cart.paidAt),
-    };
-  });
-  return {
-    rows: rows.sort((a, b) => a.paidAt - b.paidAt || a.id.localeCompare(b.id)),
-    nextCursor: null,
-  };
-}
-
-export const lostCartsQuery = {
-  name: 'lostCarts',
-  permission: SALES_PERMISSION.sell,
-  input: lostCartsInput,
-  handler: lostCartsHandler,
-} as const;
-
-export const saleCheckoutQuery = {
-  name: 'saleCheckout',
-  permission: SALES_PERMISSION.sell,
-  input: saleCheckoutInput,
-  handler: saleCheckoutHandler,
-} as const;
 
 export const nextSaleNumberQuery = {
   name: 'nextSaleNumber',

@@ -14,24 +14,12 @@ import { AmountField } from './KasSteps.js';
 
 export function FeeSection({
   form,
-  xendit,
   testID,
 }: {
   readonly form: FeeForm;
-  /** Connected to Xendit, which says what it kept of each payment itself. */
-  readonly xendit: boolean;
   readonly testID: string;
 }): React.JSX.Element | null {
   if (!form.shown) return null;
-  if (xendit) {
-    // Xendit reports what it keeps, so no percentage is asked for.
-    return (
-      <View style={[styles.section, styles.heading]} testID={testID}>
-        <Text style={styles.title}>{tm('money.fee.title')}</Text>
-        <Text style={styles.muted}>{tm('money.fee.xendit')}</Text>
-      </View>
-    );
-  }
   return (
     <View style={styles.section} testID={testID}>
       <View style={styles.heading}>

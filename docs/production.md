@@ -124,7 +124,7 @@ made again, and shows as refused to whoever made it.
 ## Alerts
 
 With `ALERT_URL` set, everything the server logs as an error is also posted there. That covers
-failed requests, failed QRIS or summary sweeps, and crashes. Each kind of error is sent at most
+failed requests, failed summary sweeps, and crashes. Each kind of error is sent at most
 once per 10 minutes, with a count of the repeats (`apps/server/src/alerts.ts`). Failed systemd
 units post their last log lines through `deploy/unit-failed.sh`; a server that keeps crashing posts
 once, when systemd stops restarting it. For outages that stop the whole

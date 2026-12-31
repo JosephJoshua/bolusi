@@ -490,7 +490,10 @@ export const PAYMENT_CHECK_OUTCOMES = ['matched', 'missing'] as const;
 export const MAX_CHECKED_AT_ONCE = 1_000;
 export type PaymentCheckOutcome = (typeof PAYMENT_CHECK_OUTCOMES)[number];
 
-/** Who confirmed a payment on their side; such a payment needs no check against a statement. */
+/**
+ * Who confirmed a payment on their side, in records made while Bolusi took QRIS through Xendit; such a
+ * payment needs no check against a statement.
+ */
 export const PAYMENT_PROVIDERS = ['xendit'] as const;
 export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
 

@@ -1857,41 +1857,6 @@ export interface PushTokens {
   userId: string | null;
 }
 
-export interface QrisCharges {
-  accountId: string;
-  amount: Int8;
-  callbackTokenHash: string;
-  cancelledAt: Int8 | null;
-  cancelledBy: string | null;
-  checkedAt: Int8 | null;
-  createdAt: Int8;
-  deviceId: string;
-  documentId: string;
-  documentJson: string;
-  environment: string;
-  expiresAt: Int8;
-  fee: Int8 | null;
-  id: string;
-  paidAt: Int8 | null;
-  paymentId: string | null;
-  qrString: string;
-  requestedBy: string;
-  secretSealed: string | null;
-  storeId: string;
-  tenantId: string;
-  xenditQrId: string;
-}
-
-export interface QrisConnections {
-  accountId: string;
-  callbackTokenHash: string;
-  connectedAt: Int8;
-  connectedBy: string;
-  environment: string;
-  secretSealed: string;
-  tenantId: string;
-}
-
 export interface RefusedOperations {
   code: string;
   deviceId: string;
@@ -3078,8 +3043,6 @@ export interface DB {
   purchasingSuppliers: PurchasingSuppliers;
   purchasingSupplierWords: PurchasingSupplierWords;
   pushTokens: PushTokens;
-  qrisCharges: QrisCharges;
-  qrisConnections: QrisConnections;
   refusedOperations: RefusedOperations;
   repairBookingLinks: RepairBookingLinks;
   repairBookings: RepairBookings;

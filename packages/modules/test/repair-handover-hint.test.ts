@@ -13,7 +13,6 @@ const paid = {
   settled: true,
   access: 'full',
   unpaid: 0,
-  qris: { pending: 0, blocking: 0 },
   entry: null,
 } as unknown as Parameters<typeof handoverHint>[0]['payment'];
 

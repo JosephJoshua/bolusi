@@ -81,18 +81,9 @@ const zCart = z
       // name besides; those keys are dropped, the cart kept.
       .nullable(),
     lines: z.array(zCartLine).max(MAX_SALE_LINES),
-    /** Opened on the server for a QR payment: the sale it becomes keeps this id and number. */
-    checkout: z
-      .object({
-        id: z.string().min(1).max(64),
-        saleNumber: z.string().min(1).max(30),
-        total: z.number().int(),
-      })
-      .strict()
-      .nullable(),
     /**
-     * The cart's own id once a discount was asked for it (or a QR opened it): its sale takes it, so
-     * an approval given for this cart still counts after a hold or a restart.
+     * The cart's own id once a discount was asked for it: its sale takes it, so an
+     * approval given for this cart still counts after a hold or a restart.
      */
     saleId: z.string().min(1).max(64).nullable().default(null),
     /** "Isi lagi": filled in from a refused sale, which `saleId` is and which saving it settles. */
@@ -160,7 +151,10 @@ export function heldLines(
 }
 
 function parseCart(value: unknown): CartDraft | null {
-  const parsed = zCart.safeParse(value);
+  const cart = { ...z.record(z.string(), z.unknown()).safeParse(value).data };
+  // A cart kept by an earlier build names the QR it was opened for, if any.
+  delete cart['checkout'];
+  const parsed = zCart.safeParse(cart);
   return parsed.success ? parsed.data : null;
 }
 

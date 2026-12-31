@@ -29,7 +29,6 @@ import { documentMoneyQuery } from '../money/queries.js';
 import { zPhone } from '../repair/phone-input.js';
 import { REPAIR_CUSTOMER_ENTITY, REPAIR_OP } from '../repair/constants.js';
 import { recordedAs } from '../repair/contact.js';
-import { canonicalJson } from '../shared/canonical-json.js';
 import {
   DEFAULT_BON_DAYS,
   MAX_DISCOUNT_REASON,
@@ -89,7 +88,6 @@ import {
 import { nextQuoteNumberQuery, quoteQuery } from './quotes.js';
 import {
   customerTermsQuery,
-  saleCheckoutQuery,
   itemPricesQuery,
   nextSaleNumberQuery,
   saleCustomersQuery,
@@ -112,8 +110,6 @@ import {
   type SalePaket,
 } from './paket.js';
 import { keptPieces, returnAmount, returnSplit, swapSaving, type SwapSaving } from './returns.js';
-import { sameAsOpened, type OpenedTerms } from './checkout-opened.js';
-import { checkoutCartOf } from './applier.js';
 import { saleAllows, saleStage } from './machine.js';
 
 export const setPriceCategoriesInput = z
@@ -520,12 +516,6 @@ const zSaleLines = z
   .max(MAX_SALE_LINES);
 
 /**
- * The terms a paid cart was opened on ran out (`termsHoldAt`), by the screen's clock: it is priced
- * at the list again. The sale's rule judges it by its own time.
- */
-const zLapsed = z.boolean().default(false);
-
-/**
  * The quote a cart names is past its last day, by the screen's clock, or its seller chose the usual
  * prices ("Gunakan harga biasa"): it lends no prices, and is still sold with the cart. The sale's
  * rule judges it by its own time, and takes the list's prices beside the quote's.
@@ -538,21 +528,13 @@ export const recordSaleInput = z
     customerId: zUuid.nullable(),
     lines: zSaleLines,
     /**
-     * The cart opened for a QR payment (`openCheckout`), whose id and number the sale takes; null
-     * when nothing was paid by QR.
-     */
-    checkoutId: zUuid.nullable().default(null),
-    /**
      * The cart's own id, minted on the device when a discount was asked for it, which the sale
-     * takes; null otherwise. With a QR checkout, the same id.
+     * takes; null otherwise.
      */
     saleId: zUuidV7.nullable().default(null),
     /** An amount off the whole sale, and why; null when sold at the list. */
     discount: zSaleDiscount.nullable().default(null),
-    /**
-     * How the rest is paid: with what the QR already took, exactly its total. None when the QR took
-     * more than the total (paid twice).
-     */
+    /** How it is paid: with goods brought back and what goes on bon, exactly its total. */
     payments: z.array(zPaymentInput).max(MAX_PAYMENTS),
     /** Left owing on bon by the named customer; the payments cover the rest. */
     bon: z.number().int().min(0).default(0),
@@ -566,7 +548,6 @@ export const recordSaleInput = z
     /** "Penawaran": the quote the cart was made from, whose prices it charges while it holds. */
     quoteId: zUuid.nullable().default(null),
     quoteLapsed: zQuoteLapsed,
-    lapsed: zLapsed,
   })
   .strict();
 
@@ -603,10 +584,8 @@ async function priceSale(
     readonly pakets: z.output<typeof zCartPakets>;
     readonly quoteId: string | null;
     readonly quoteLapsed?: boolean;
-    /** The sale's id where already known (a QR's checkout, a minted cart). */
+    /** The sale's id where already known (a minted cart). */
     readonly saleId?: string | null;
-    readonly checkoutId?: string | null;
-    readonly lapsed?: boolean;
   },
   ctx: CommandContext,
 ): Promise<PricedSale> {
@@ -614,15 +593,6 @@ async function priceSale(
   const qtyOf = new Map<string, number>();
   for (const line of input.lines) qtyOf.set(line.itemId, (qtyOf.get(line.itemId) ?? 0) + line.qty);
   const itemIds = [...qtyOf.keys()];
-  const opened =
-    input.checkoutId == null
-      ? undefined
-      : (await ctx.query(saleCheckoutQuery, { checkoutId: input.checkoutId })).rows[0];
-  const openedOn = opened !== undefined && sameAsOpened(opened, input) ? opened.terms : null;
-  if (openedOn !== null && input.lapsed !== true) {
-    return pricedAsOpened(openedOn, input, qtyOf, ctx);
-  }
-
   const categoryId =
     input.customerId === null
       ? ctx.tenantId
@@ -642,11 +612,10 @@ async function priceSale(
     if (quote === undefined || quote.customerId !== input.customerId) {
       throw invalid('quoteId', 'not a quote of this customer here');
     }
-    const thisSale = input.checkoutId ?? input.saleId ?? null;
     if (
       input.quoteLapsed !== true &&
       quote.cancelledAt === null &&
-      (quote.saleId === null || quote.saleId === thisSale)
+      (quote.saleId === null || quote.saleId === (input.saleId ?? null))
     ) {
       const lent = lentByQuote(quote, input.lines);
       for (const [itemId, unitPrice] of lent.prices) {
@@ -654,10 +623,6 @@ async function priceSale(
       }
       quoted = lent.pakets;
     }
-  }
-  // An item off the list by now keeps the price a paid cart was opened at, so it can be rung up.
-  for (const line of openedOn?.prices ?? []) {
-    if (prices.get(line.itemId) == null) prices.set(line.itemId, line.unitPrice);
   }
   const { lines, services } = await pricedLines(qtyOf, prices, ctx);
   const gross = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
@@ -698,27 +663,6 @@ async function pricedLines(
   return { lines, services };
 }
 
-/** A cart its customer already paid for by QR, on the terms it was opened on. */
-async function pricedAsOpened(
-  terms: OpenedTerms,
-  input: { readonly discount: SaleDiscount | null; readonly quoteId: string | null },
-  qtyOf: ReadonlyMap<string, number>,
-  ctx: CommandContext,
-): Promise<PricedSale> {
-  const prices = new Map(terms.prices.map((one) => [one.itemId, one.unitPrice]));
-  const { lines, services } = await pricedLines(qtyOf, prices, ctx);
-  const total =
-    lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0) -
-    paketsSaving(terms.pakets) -
-    (input.discount?.amount ?? 0);
-  const { categoryId, pakets } = terms;
-  // Opened past its quote's last day, the terms hold none of its prices, but it is still sold here.
-  const quoteId = terms.quoteId ?? input.quoteId;
-  // What its pakets held is not kept with it.
-  const loose = pakets.length > 0 ? [] : lines;
-  return { categoryId, lines, total, services, pakets, loose, quoteId };
-}
-
 /** The cart's pakets as its quote holds them, else as the list has them now, at the sale's prices. */
 async function pricePakets(
   asked: z.output<typeof zCartPakets>,
@@ -754,14 +698,6 @@ async function pricePakets(
   };
 }
 
-/** What a cart opened for a QR payment has been paid so far, as this device's ledger holds it. */
-async function paidOnCheckout(ctx: CommandContext, checkoutId: string): Promise<number> {
-  return (
-    (await ctx.query(documentMoneyQuery, { kind: SALES_DOCUMENT_KIND, id: checkoutId })).rows[0]
-      ?.paid ?? 0
-  );
-}
-
 export const recordEmptiedCartInput = cartEmptiedPayload;
 
 /** Keep on record a cart emptied before it was paid. */
@@ -783,69 +719,9 @@ export function recordEmptiedCartHandler(
   };
 }
 
-export const openCheckoutInput = z
-  .object({
-    /** The cart's id, minted on the device; the sale takes it when it is rung up. */
-    checkoutId: zUuid,
-    customerId: zUuid.nullable(),
-    lines: zSaleLines,
-    discount: zSaleDiscount.nullable().default(null),
-    pakets: zCartPakets,
-    quoteId: zUuid.nullable().default(null),
-    quoteLapsed: zQuoteLapsed,
-    lapsed: zLapsed,
-  })
-  .strict();
-
-/**
- * Open the cart for a QR payment at its total now, so the server takes a QR for it; again, under
- * the same number, when the total changed. Nothing leaves stock and nothing is charged yet.
- */
-export async function openCheckoutHandler(
-  input: z.output<typeof openCheckoutInput>,
-  ctx: CommandContext,
-): Promise<CommandHandlerResult<{ saleNumber: string; total: number }>> {
-  requireStore(ctx, 'lines');
-  const { total, quoteId } = await priceSale(input, ctx);
-  const opened = (await ctx.query(saleCheckoutQuery, { checkoutId: input.checkoutId })).rows[0];
-  const lines = input.lines.map((line) => ({ itemId: line.itemId, qty: line.qty }));
-  // Opened again only when what another device would ring up from it changed.
-  if (
-    opened !== undefined &&
-    opened.total === total &&
-    opened.customerId === input.customerId &&
-    canonicalJson(opened.cart) ===
-      canonicalJson(checkoutCartOf({ lines, discount: input.discount, quoteId }))
-  ) {
-    return { ops: [], result: { saleNumber: opened.saleNumber, total } };
-  }
-  const saleNumber =
-    opened?.saleNumber ??
-    (await ctx.query(nextSaleNumberQuery, { deviceId: ctx.deviceId })).rows[0]!.saleNumber;
-  return {
-    ops: [
-      ctx.op({
-        type: SALES_OP.checkoutOpened,
-        entityType: SALES_SALE_ENTITY,
-        entityId: input.checkoutId,
-        payload: {
-          saleNumber,
-          total,
-          customerId: input.customerId,
-          lines,
-          discount: input.discount,
-          quoteId,
-        },
-      }),
-    ],
-    result: { saleNumber, total },
-  };
-}
-
 /**
  * Ring up a sale: each item at the customer's category price here, its pieces out of stock, the
- * total charged and paid, then the sale settled. A cart paid by QR first is rung up under its own
- * id and number, its QR payments counted. Every op is judged again by its rule.
+ * total charged and paid, then the sale settled. Every op is judged again by its rule.
  */
 export function recordSaleHandler(
   input: z.output<typeof recordSaleInput>,
@@ -879,39 +755,22 @@ async function ringUp(
     exchange === null || carried === null
       ? priced.pakets
       : [...priced.pakets, { paketId: exchange.from.id, count: 1, ...carried }];
-  // Rounding is for a sale paid here and now in cash: never one a QR or bon had a share of.
-  if (input.rounding !== 0 && (input.checkoutId !== null || input.bon > 0)) {
+  // Rounding is for a sale paid here and now in cash: never one bon had a share of.
+  if (input.rounding !== 0 && input.bon > 0) {
     throw invalid('rounding', 'only a sale paid all in cash');
   }
   const total = priced.total - (carried?.saving ?? 0) + input.rounding;
-  const checkout =
-    input.checkoutId === null
-      ? undefined
-      : (await ctx.query(saleCheckoutQuery, { checkoutId: input.checkoutId })).rows[0];
-  if (input.checkoutId !== null && checkout === undefined) {
-    throw invalid('checkoutId', 'not opened');
-  }
-  if (input.checkoutId !== null && input.saleId !== null && input.checkoutId !== input.saleId) {
-    throw invalid('saleId', 'not the checkout');
-  }
-  const before = checkout === undefined ? 0 : await paidOnCheckout(ctx, checkout.id);
   const given = input.payments.reduce((sum, payment) => sum + payment.amount, 0);
-  const swapped = Math.min(exchange?.amount ?? 0, Math.max(0, total - before));
+  const swapped = Math.min(exchange?.amount ?? 0, Math.max(0, total));
   if (total < 0) throw invalid('pakets', 'save more than the goods cost');
-  if (before > total) {
-    // A QR paid twice, or prices lower now: the cart as it was opened is rung up, and the extra is
-    // given back from Kas.
-    if (given > 0) throw invalid('payments', 'already paid in full');
-    if (!sameAsOpened(checkout!, input)) throw invalid('lines', `at least ${String(before)}`);
-  } else if (before + given + swapped + input.bon !== total) {
-    throw invalid('payments', `expected ${String(total - before - swapped - input.bon)}`);
+  if (given + swapped + input.bon !== total) {
+    throw invalid('payments', `expected ${String(total - swapped - input.bon)}`);
   }
   if (input.bon > 0 && input.customerId === null) throw invalid('bon', 'needs a customer');
 
-  const saleNumber =
-    checkout?.saleNumber ??
-    (await ctx.query(nextSaleNumberQuery, { deviceId: ctx.deviceId })).rows[0]!.saleNumber;
-  const saleId = exchange?.saleId ?? checkout?.id ?? input.saleId ?? ctx.newId();
+  const { saleNumber } = (await ctx.query(nextSaleNumberQuery, { deviceId: ctx.deviceId }))
+    .rows[0]!;
+  const saleId = exchange?.saleId ?? input.saleId ?? ctx.newId();
   const sink = { kind: SALE_SINK_KIND, id: saleId, label: saleNumber };
   const document = { kind: SALES_DOCUMENT_KIND, id: saleId, label: saleNumber };
   const saleOp = (type: string, payload: Record<string, unknown>) =>
@@ -1349,7 +1208,7 @@ export async function exchangeSaleHandler(
     throw invalid('lines', 'a service cannot be handed back');
   }
   const { reason } = input.back;
-  const saleId = input.sale.checkoutId ?? input.sale.saleId ?? ctx.newId();
+  const saleId = input.sale.saleId ?? ctx.newId();
   const money = (await ctx.query(documentMoneyQuery, { kind: SALES_DOCUMENT_KIND, id: from.id }))
     .rows[0]!;
   const { refunds } = returnSplit(amount, Math.max(0, money.balance));

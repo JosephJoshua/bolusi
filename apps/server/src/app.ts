@@ -11,7 +11,6 @@ import { HTTPException } from 'hono/http-exception';
 import { requestId } from 'hono/request-id';
 
 import { resolveDeps, type ServerDeps } from './deps.js';
-import { startQrisSweep } from './qris/service.js';
 import { startReminders } from './ai/reminder-run.js';
 import { startSummaryPush } from './ai/summary-push.js';
 import { startWeekChecks } from './ai/weekly.js';
@@ -40,7 +39,6 @@ import { createMissedRepairsRouter } from './routes/missed-repairs.js';
 import { createMediaRouter } from './routes/media.js';
 import { createPushRouter } from './routes/push.js';
 import { createPayRouter } from './routes/pay.js';
-import { createQrisRouter, createXenditCallbackRouter } from './routes/qris.js';
 import { createRealtimeRouter } from './routes/realtime.js';
 import { createPublicBookingRouter } from './routes/public-booking.js';
 import { createPublicReportRouter } from './routes/public-report.js';
@@ -102,9 +100,6 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
   const deps = resolveDeps(overrides);
   const app = new Hono<AppEnv>();
 
-  // Unpaid QRIS QRs are followed by the server itself, so a payment is recorded even when Xendit's
-  // webhook is lost and no device is asking (qris/service.ts).
-  if (deps.qrisSweep === true && deps.qris !== undefined) startQrisSweep(deps);
   // At closing the owners' phones are told the evening summary is ready (ai/summary-push.ts).
   if (deps.summaryPush === true) startSummaryPush(deps);
   // On Mondays the main owner is told what was unusual in the week (ai/weekly.ts).
@@ -285,7 +280,6 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .route('/v1/public/order', createPublicOrderRouter(deps))
       // Uptime checks and the deploy script: answers once the server is listening.
       .get('/v1/public/health', (c) => c.text('ok'))
-      .route('/v1/money/qris', createQrisRouter(deps))
       .route('/v1/whatsapp', createWhatsAppRouter(deps))
       .route('/v1/pay', createPayRouter(deps))
       .route('/v1/chat', createChatRouter(deps, typingBoard))
@@ -294,8 +288,6 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .route('/h', createHandoffPageRouter(deps))
       // Phones check for an over-the-air update before they hold a token, so also outside /v1.
       .route('/updates', createAppUpdatesRouter(deps.appUpdates))
-      // Xendit's payment callbacks: no bearer token (the account's callback token), so outside /v1.
-      .route('/xendit', createXenditCallbackRouter(deps))
       // WhatsApp's events about linked numbers: proven by the number's own address, so outside /v1.
       .route('/whatsapp', createWhatsAppWebhookRouter(deps))
   );

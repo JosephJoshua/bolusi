@@ -5,7 +5,7 @@
 # qa-mobile.mjs takes ~/.bolusi-qa.lock itself; down.sh releases it.
 source ~/qa-helpers/env.sh
 T=$1; R=$2; rm -f ~/build-$T.done
-cp $H/qa-mobile.mjs $H/qa-proxy.mjs $H/qa-fake-xendit.mjs scripts/ 2>/dev/null   # untracked QA tools
+cp $H/qa-mobile.mjs $H/qa-proxy.mjs scripts/ 2>/dev/null   # untracked QA tools
 node scripts/qa-mobile.mjs down
 bash $H/killgradle.sh >/dev/null 2>&1          # leaked gradle daemons can hang a build for an hour
 git checkout -q --detach $R || { echo "CHECKOUT_FAILED $R" >> ~/build-$T.done; exit 1; }

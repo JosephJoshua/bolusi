@@ -35,10 +35,7 @@ export function DiscountPanel({
     if (asking) panel.current?.scrollIntoView({ block: 'nearest' });
   }, [asking]);
   if (sale.lines.length === 0) return null;
-  // A cart whose QR is open is rung up as it was opened: its discount stays as it is.
-  const locked = sale.heldByQr;
   if (discount.status === 'none' && !opened) {
-    if (locked) return null;
     return (
       <div className="pb-2">
         <Button
@@ -54,7 +51,7 @@ export function DiscountPanel({
     );
   }
   // Asked or approved, the discount stands as it is; "Hapus diskon" starts again.
-  const fixed = locked || discount.settled;
+  const fixed = discount.settled;
   const line = discountStatusLine(discount);
   return (
     <div
@@ -64,19 +61,17 @@ export function DiscountPanel({
     >
       <div className="flex items-baseline justify-between gap-2 overflow-x-clip">
         <p className="text-small font-semibold text-text">{tsales('sales.discount.title')}</p>
-        {locked ? null : (
-          <Button
-            edge="end"
-            label={tsales('sales.discount.remove')}
-            variant="text"
-            size="sm"
-            onClick={() => {
-              discount.clear();
-              onClose();
-            }}
-            data-testid={`${testId}.remove`}
-          />
-        )}
+        <Button
+          edge="end"
+          label={tsales('sales.discount.remove')}
+          variant="text"
+          size="sm"
+          onClick={() => {
+            discount.clear();
+            onClose();
+          }}
+          data-testid={`${testId}.remove`}
+        />
       </div>
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
         <MoneyField

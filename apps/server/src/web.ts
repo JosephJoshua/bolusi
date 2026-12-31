@@ -44,9 +44,9 @@ const PAGE_HEADERS = {
 
 /**
  * The server's own top-level paths (app.ts): the API, the phone handoff, the phones' updates,
- * and what WhatsApp and Xendit post.
+ * and what WhatsApp posts.
  */
-const SERVER_PATHS = ['/v1', '/h', '/updates', '/whatsapp', '/xendit'] as const;
+const SERVER_PATHS = ['/v1', '/h', '/updates', '/whatsapp'] as const;
 
 function isApi(path: string): boolean {
   return SERVER_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));

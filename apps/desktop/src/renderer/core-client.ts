@@ -14,7 +14,6 @@ import {
   type StaffAdminFailure,
 } from '@bolusi/core';
 import { getLocale, setLocale } from '@bolusi/i18n';
-import { QRIS_FAILURES, QrisError, type QrisFailure } from '@bolusi/modules/money';
 
 import { CORE_EVENTS, type CoreMethod, type CoreState, type RepairChange } from '../core/api.js';
 import { markFresh } from '@bolusi/ui-web';
@@ -49,7 +48,7 @@ const APPROVAL_FAILURES: readonly ApprovalPinFailure[] = [
   >),
 ] as readonly ApprovalPinFailure[];
 
-/** Rebuild the error the core threw, as its own class when it is a domain, staff or QRIS error. */
+/** Rebuild the error the core threw, as its own class when it is a domain or staff error. */
 export function reviveCoreError(wire: WireError): Error {
   const { code, details, refusal, reason } = wire.fields;
   // A refused staff change says why, so "Karyawan" can tell offline from a refusal.
@@ -86,12 +85,6 @@ export function reviveCoreError(wire: WireError): Error {
         : STAFF_FAILURES.includes(reason as StaffAdminFailure)
           ? (reason as StaffAdminFailure)
           : 'unexpected',
-    );
-  }
-  // So the QR and Xendit's settings can say offline, refused or Xendit down.
-  if (wire.name === 'QrisError') {
-    return new QrisError(
-      QRIS_FAILURES.includes(reason as QrisFailure) ? (reason as QrisFailure) : 'unexpected',
     );
   }
   if (wire.name !== 'DomainError' || typeof code !== 'string' || !isDomainErrorCode(code)) {

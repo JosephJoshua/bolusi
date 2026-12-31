@@ -10,7 +10,7 @@ import enInventoryCatalog from '@bolusi/modules/inventory/i18n/en.json';
 import { registerInventoryCatalog } from '@bolusi/modules/inventory/desktop';
 import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
-import { forgetShownQrs, registerMoneyCatalog } from '@bolusi/modules/money/desktop';
+import { registerMoneyCatalog } from '@bolusi/modules/money/desktop';
 import idPurchasingCatalog from '@bolusi/modules/purchasing/i18n/id.json';
 import enPurchasingCatalog from '@bolusi/modules/purchasing/i18n/en.json';
 import { registerPurchasingCatalog } from '@bolusi/modules/purchasing/desktop';
@@ -36,7 +36,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  forgetShownQrs();
 });
 
 const byTestId = (id: string): HTMLElement => screen.getByTestId(id);

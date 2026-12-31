@@ -10,7 +10,7 @@ import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import idApprovalsCatalog from '@bolusi/modules/approvals/i18n/id.json';
 import enApprovalsCatalog from '@bolusi/modules/approvals/i18n/en.json';
 import { registerApprovalsCatalog } from '@bolusi/modules/approvals/desktop';
-import { forgetShownQrs, registerMoneyCatalog } from '@bolusi/modules/money/desktop';
+import { registerMoneyCatalog } from '@bolusi/modules/money/desktop';
 import { registerRepairCatalog } from '@bolusi/modules/repair/desktop';
 import { TooltipProvider } from '@bolusi/ui-web';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -65,7 +65,6 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   // Each test opens fresh demo data: QRs shown in one are not the next one's.
-  forgetShownQrs();
   delete (window as { bolusi?: unknown }).bolusi;
 });
 
@@ -521,23 +520,6 @@ describe('Kas on the PC', () => {
     expect(Number(text('money.desk.kas.expected').replace(/\D/g, ''))).toBe(drawer - 50_000);
   });
 
-  it('takes a whole debt by QRIS, recorded by the server, and the step just closes', async () => {
-    await openKas('Andi Pratama');
-    fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
-    await screen.findByTestId('money.desk.receive');
-    const methods = within(byTestId('money.desk.receive.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('radio', { name: 'QRIS Xendit' }));
-    fireEvent.click(await screen.findByTestId('money.desk.receive.pay.line0.showQr'));
-    expect(text('money.desk.receive.qris.amount')).toBe('Rp450.000');
-    fireEvent.click(await screen.findByTestId('money.desk.receive.qris.simulate'));
-    fireEvent.click(await screen.findByTestId('money.desk.receive.qris.done'));
-    await waitFor(() => expect(text('money.desk.receive.owed')).toBe('Rp0'));
-    expect(byTestId('money.desk.receive.submit').textContent).toBe('Selesai');
-    fireEvent.click(byTestId('money.desk.receive.submit'));
-    await waitFor(() => expect(screen.queryByTestId('money.desk.receive')).toBeNull());
-    await waitFor(() => expect(screen.queryByTestId('money.desk.kas.owed.t-9')).toBeNull());
-  });
-
   // QA round B: a line with no method yet was named after Tunai to a screen reader.
   it('names a payment line to remove by its method, and an unpicked one by none', async () => {
     await openKas('Andi Pratama');
@@ -557,38 +539,24 @@ describe('Kas on the PC', () => {
     expect(second.getAttribute('aria-label')).toBe('Hapus pembayaran ini');
   });
 
-  it('takes part of a debt by QRIS and the rest in cash, taking a sum below what QRIS takes by hand', async () => {
+  it('takes part of a debt by QRIS and the rest in cash', async () => {
     await openKas('Andi Pratama');
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     const methods = within(byTestId('money.desk.receive.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('radio', { name: 'QRIS Xendit' }));
-    fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
-      target: { value: '1000' },
-    });
-    // Below what QRIS takes, the line is taken by hand with its reference.
-    expect(screen.queryByTestId('money.desk.receive.pay.line0.showQr')).toBeNull();
-    expect(byTestId('money.desk.receive.pay.line0.reference')).toBeTruthy();
-    expect(byTestId('money.desk.receive.pay.line0.qrMinimum').textContent).toContain('1.500');
-    // No QR for more than is owed: Xendit gives no change.
-    fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
-      target: { value: '500000' },
-    });
-    expect(byTestId('money.desk.receive.pay.line0.showQr')).toHaveProperty('disabled', true);
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
     fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
       target: { value: '100000' },
     });
-    // A QR line is only paid once the customer pays its QR.
-    expect(byTestId('money.desk.receive.submit')).toHaveProperty('disabled', true);
-    fireEvent.click(byTestId('money.desk.receive.pay.line0.showQr'));
-    fireEvent.click(await screen.findByTestId('money.desk.receive.qris.simulate'));
-    fireEvent.click(await screen.findByTestId('money.desk.receive.qris.done'));
-    await waitFor(() => expect(text('money.desk.receive.owed')).toBe('Rp350.000'));
     fireEvent.click(byTestId('money.desk.receive.pay.add'));
+    const added = screen
+      .getAllByTestId(/^money\.desk\.receive\.pay\.line\d+\.methods$/)
+      .map((one) => one.getAttribute('data-testid')!.replace(/\.methods$/, ''))
+      .find((line) => line !== 'money.desk.receive.pay.line0')!;
     // The new line asks for its method before anything else.
-    expect(screen.queryByTestId('money.desk.receive.pay.line0.amount')).toBeNull();
-    pick('money.desk.receive.pay.line0');
-    expect(byTestId('money.desk.receive.pay.line0.amount')).toHaveProperty('value', '350.000');
+    expect(screen.queryByTestId(`${added}.amount`)).toBeNull();
+    pick(added);
+    expect(byTestId(`${added}.amount`)).toHaveProperty('value', '350.000');
     fireEvent.click(byTestId('money.desk.receive.submit'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.receive')).toBeNull());
     await waitFor(() => expect(screen.queryByTestId('money.desk.kas.owed.t-9')).toBeNull());
@@ -805,64 +773,7 @@ describe('payment methods in PC Settings', () => {
     expect(await since()).not.toBe(before);
   });
 
-  it('connects a QRIS method to Xendit with its secret key, and disconnects it after asking', async () => {
-    await openMethods('Yosua Wonda');
-    fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a005.open'));
-    await screen.findByTestId('money.desk.methodForm');
-    expect(
-      (await screen.findByTestId('money.desk.methodForm.qris.connected')).textContent,
-    ).toContain('Terhubung, mode uji');
-    fireEvent.click(byTestId('money.desk.methodForm.qris.disconnect'));
-    fireEvent.click(await screen.findByTestId('money.desk.methodForm.qris.confirm.confirm'));
-    // Only offered until someone asks for it.
-    expect(screen.queryByTestId('money.desk.methodForm.qris.key')).toBeNull();
-    fireEvent.click(await screen.findByTestId('money.desk.methodForm.qris.offer'));
-    const key = byTestId('money.desk.methodForm.qris.key');
-    fireEvent.change(key, { target: { value: 'xnd_production_0123456789abcdef' } });
-    // One button does both, and says so once there is a key to connect.
-    expect(byTestId('money.desk.methodForm.submit').textContent).toBe('Hubungkan dan simpan');
-    fireEvent.click(byTestId('money.desk.methodForm.submit'));
-    await waitFor(() => expect(screen.queryByTestId('money.desk.methodForm')).toBeNull());
-    fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a005.open'));
-    expect(
-      (await screen.findByTestId('money.desk.methodForm.qris.connected')).textContent,
-    ).toContain('Terhubung');
-    expect(byTestId('money.desk.methodForm.qris.connected').textContent).not.toContain('mode uji');
-    // Other kinds have nothing to connect.
-    fireEvent.click(
-      within(byTestId('money.desk.methodForm')).getByRole('button', { name: 'Kembali' }),
-    );
-    await waitFor(() => expect(screen.queryByTestId('money.desk.methodForm')).toBeNull());
-    fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a002.open'));
-    await screen.findByTestId('money.desk.methodForm');
-    expect(screen.queryByTestId('money.desk.methodForm.qris')).toBeNull();
-  });
-
-  const XENDIT = '01920000-0000-7000-8000-00000000a005';
   const formName = 'money.desk.methodForm';
-
-  it('says which QRIS is Xendit, and Simpan connects a key that was typed', async () => {
-    await openMethods('Yosua Wonda');
-    const row = () => byTestId(`money.desk.methods.row.${XENDIT}`).textContent;
-    await waitFor(() => expect(row()).toContain('QR Xendit'));
-    fireEvent.click(byTestId(`money.desk.methods.row.${XENDIT}.open`));
-    fireEvent.click(await screen.findByTestId(`${formName}.qris.disconnect`));
-    fireEvent.click(await screen.findByTestId(`${formName}.qris.confirm.confirm`));
-    fireEvent.click(await screen.findByTestId(`${formName}.qris.offer`));
-    // What connecting changes at the counter is said before the key is typed.
-    expect(byTestId(`${formName}.qris`).textContent).toContain('hanya untuk QR Xendit');
-    // Part of a key is not dropped by Simpan.
-    fireEvent.change(byTestId(`${formName}.qris.key`), { target: { value: 'xnd_prod' } });
-    fireEvent.click(byTestId(`${formName}.submit`));
-    expect(await screen.findByText(/^Kunci rahasia belum lengkap/)).toBeTruthy();
-    fireEvent.change(byTestId(`${formName}.qris.key`), {
-      target: { value: 'xnd_production_0123456789abcdef' },
-    });
-    fireEvent.click(byTestId(`${formName}.submit`));
-    await waitFor(() => expect(screen.queryByTestId(formName)).toBeNull());
-    expect(await screen.findByText(/disimpan\.$/)).toBeTruthy();
-    await waitFor(() => expect(row()).toContain('QR Xendit'));
-  });
 
   it('refuses a name another method on offer already has', async () => {
     await openMethods('Yosua Wonda');

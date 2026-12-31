@@ -88,12 +88,6 @@ export type AssertHttpErrorCodeUnion = Expect<
     | 'ENROLL_KEY_REUSED'
     | 'LAST_ADMIN_PROTECTED'
     | 'LOGIN_IDENTIFIER_TAKEN'
-    // Integrated QRIS.
-    | 'QRIS_UNAVAILABLE'
-    | 'QRIS_NOT_CONNECTED'
-    | 'QRIS_KEY_REFUSED'
-    | 'QRIS_AMOUNT_REFUSED'
-    | 'QRIS_CHARGE_OPEN'
     | 'CHANGE_REFUSED'
     // Least-privilege sync: a person session that is unknown, expired or no longer usable here.
     | 'PERSON_SESSION_INVALID'

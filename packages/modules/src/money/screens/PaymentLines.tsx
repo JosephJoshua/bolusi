@@ -4,14 +4,11 @@
  * "Tambah metode lain" splits the bill. The arithmetic is `paymentEntry`, shared with the PC.
  * A line shows its fields once its method is picked. A field still empty is not an error: the
  * bottom bar's hint says what is missing. Only a value
- * that cannot be right (less cash than the amount) is marked. On a QRIS method connected to Xendit
- * the line shows its QR instead (`qris`, QrisSheet), unless the counter takes it by hand.
+ * that cannot be right (less cash than the amount) is marked.
  */
 import { formatMoney } from '@bolusi/i18n';
-import { QRIS_MIN_AMOUNT } from '@bolusi/schemas';
 import {
   border,
-  Button,
   color,
   ConfirmSheet,
   numeric,
@@ -36,7 +33,6 @@ import {
   newPaymentLine,
   NO_METHOD,
   pickedAccount,
-  paidByQr,
   paymentMethods,
   rupiah,
   DEPOSIT_METHOD,
@@ -45,7 +41,6 @@ import {
   type PaymentLine,
 } from '../payment-entry.js';
 import type { PaymentAccountRow } from '../queries.js';
-import { qrAmountOk, unresolvedText, type QrisCheckout } from '../qris-hooks.js';
 
 import { AmountField } from './AmountField.js';
 
@@ -57,8 +52,6 @@ export interface PaymentLinesProps {
   readonly onChange: (lines: readonly PaymentLine[]) => void;
   /** Where a line's key comes from, so a screen keeps keys stable across renders. */
   readonly newKey: () => string;
-  /** QRIS through Xendit; absent where payments are only taken by hand. */
-  readonly qris?: QrisCheckout | undefined;
   /** The customer's deposit, offered as "Titipan" while something is left; absent elsewhere. */
   readonly deposit?: PaymentDeposit | null | undefined;
   /** Cash can be taken; false at a store that has closed. */
@@ -70,72 +63,12 @@ export interface PaymentLinesProps {
   readonly testID?: string | undefined;
 }
 
-/** What came in by QR, and the QRs the customer can still pay: each shown again or cancelled. */
-export function QrisNotes({
-  qris,
-  testID,
-}: {
-  readonly qris: QrisCheckout;
-  readonly testID: string;
-}): React.JSX.Element {
-  return (
-    <>
-      {qris.received > 0 ? (
-        <Text style={styles.received} testID={`${testID}.qrisReceived`}>
-          {tm('money.qris.received', { amount: formatMoney(qris.received) })}
-        </Text>
-      ) : null}
-      {qris.unresolved.map((stray, index) => (
-        <View
-          key={stray.charge.id}
-          style={styles.stray}
-          testID={`${testID}.qrisUnresolved${index === 0 ? '' : String(index)}`}
-        >
-          <Text style={styles.unresolved}>{unresolvedText(stray.charge.amount)}</Text>
-          {stray.cancelFailed ? (
-            <Text style={styles.problem}>{tm('money.qris.cancelFailed')}</Text>
-          ) : null}
-          <View style={styles.strayActions}>
-            <TextButton
-              label={tm('money.qris.show')}
-              disabled={stray.cancelling}
-              onPress={() => qris.showAgain(stray.charge.id)}
-              testID={`${testID}.showAgain${index === 0 ? '' : String(index)}`}
-            />
-            <TextButton
-              label={tm(
-                stray.cancelling
-                  ? 'money.qris.cancelling'
-                  : stray.cancelFailed
-                    ? 'money.qris.retry'
-                    : 'money.qris.cancelQr',
-              )}
-              tone="danger"
-              disabled={stray.cancelling}
-              onPress={() => qris.cancel(stray.charge.id)}
-              testID={`${testID}.cancelQr${index === 0 ? '' : String(index)}`}
-            />
-            {stray.cancelFailed ? (
-              <TextButton
-                label={tm('money.qris.letGo')}
-                onPress={() => qris.letGo(stray.charge.id)}
-                testID={`${testID}.letGo${index === 0 ? '' : String(index)}`}
-              />
-            ) : null}
-          </View>
-        </View>
-      ))}
-    </>
-  );
-}
-
 export function PaymentLines({
   lines,
   entry,
   accounts,
   onChange,
   newKey,
-  qris,
   deposit = null,
   cash = true,
   partial = false,
@@ -153,7 +86,6 @@ export function PaymentLines({
 
   return (
     <View style={styles.lines} testID={testID}>
-      {qris === undefined ? null : <QrisNotes qris={qris} testID={testID} />}
       {lines.map((line, index) => {
         const id = `${testID}.line${String(index)}`;
         const account = pickedAccount(line.account, accounts);
@@ -166,8 +98,6 @@ export function PaymentLines({
         const amount = Number(line.amount === '' ? 0 : line.amount);
         const tendered = Number(line.tendered === '' ? 0 : line.tendered);
         const big = changeLooksWrong(tendered, amount);
-        const connected = qris?.qrAccounts.has(account) === true;
-        const byQr = connected && paidByQr(line, qris.qrAccounts);
         return (
           <View key={line.key} style={[styles.line, index > 0 && styles.nextLine]} testID={id}>
             {methods.length > 1 || !offered ? (
@@ -185,8 +115,6 @@ export function PaymentLines({
                       : {}),
                     tendered: '',
                     reference: '',
-                    qr: undefined,
-                    manual: false,
                   })
                 }
                 testID={`${id}.method`}
@@ -212,7 +140,7 @@ export function PaymentLines({
               </Text>
             ) : fromDeposit && deposit !== null && problem === 'deposit' ? (
               <Text
-                style={problem === 'deposit' ? styles.problem : styles.qrNote}
+                style={problem === 'deposit' ? styles.problem : styles.note}
                 testID={`${id}.depositLeft`}
               >
                 {tm(problem === 'deposit' ? 'money.pay.problem.deposit' : 'money.pay.depositLeft', {
@@ -269,17 +197,6 @@ export function PaymentLines({
                   </View>
                 ) : null}
               </View>
-            ) : byQr ? (
-              <View style={styles.qr}>
-                <Button
-                  label={tm('money.qris.show')}
-                  variant="secondary"
-                  size="compact"
-                  disabled={!qrAmountOk(line) || entry.overpaid > 0}
-                  onPress={() => qris.show(line.key)}
-                  testID={`${id}.showQr`}
-                />
-              </View>
             ) : (
               <View style={styles.field}>
                 <TextInput
@@ -292,19 +209,6 @@ export function PaymentLines({
                   autoCapitalize="characters"
                   testID={`${id}.reference`}
                 />
-                {connected && line.manual !== true ? (
-                  <Text style={styles.qrNote} testID={`${id}.qrMinimum`}>
-                    {tm('money.qris.minimum', { amount: formatMoney(QRIS_MIN_AMOUNT) })}
-                  </Text>
-                ) : connected ? (
-                  <View style={styles.lineAction}>
-                    <TextButton
-                      label={tm('money.qris.useQr')}
-                      onPress={() => qris.useQr(line.key)}
-                      testID={`${id}.useQr`}
-                    />
-                  </View>
-                ) : null}
               </View>
             )}
             {lines.length > 1 || optional ? (
@@ -342,7 +246,7 @@ export function PaymentLines({
       {methods.length > 1 &&
       lines.length < 10 &&
       !anyUnpicked &&
-      // Nothing left to pay (a QR took it all): there is nothing to split.
+      // Nothing left to pay: there is nothing to split.
       (entry.paid > 0 || entry.remaining > 0) ? (
         <View style={styles.add}>
           <TextButton
@@ -382,13 +286,7 @@ const styles = StyleSheet.create({
   changeValue: { ...type.bodyBold, color: color.text, ...numeric },
   changeWarn: { color: color.warning },
   changeBig: { ...type.bodySm, color: color.warning },
-  qr: { gap: space.sm, alignItems: 'flex-start' },
-  qrNote: { ...type.bodySm, color: color.textMuted },
-  received: { ...type.bodySm, color: color.success },
-  unresolved: { ...type.bodySm, color: color.warning },
-  stray: { gap: space.xs },
-  // The text, not the hit box, lines up with the line above.
-  strayActions: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -space.sm },
+  note: { ...type.bodySm, color: color.textMuted },
   remaining: { marginTop: -space.md },
   remainingText: { ...type.bodySm, fontWeight: '600', color: color.warning },
   overpaid: { ...type.bodySm, color: color.danger, marginTop: -space.md },

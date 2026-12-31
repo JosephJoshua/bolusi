@@ -53,7 +53,6 @@ export function demoRefill(
       key: 'refused-sale',
       customer: null,
       lines: [{ itemId: glass.id, name: glass.name, qty: 2, onHand: null }],
-      checkout: null,
       refused: true,
       saleId: '01920000-0000-7000-8000-00000000fe01',
       discount: null,

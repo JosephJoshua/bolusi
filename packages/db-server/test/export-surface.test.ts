@@ -48,8 +48,6 @@ const EXPECTED_EXPORTS = [
   'findOrderLink',
   'findBookingLink',
   'findReportLink',
-  // Migration 0037: the server's own check of unpaid QRIS charges lists them by tenant and id only.
-  'findUnpaidQrisCharges',
   // Migration 0077: the evening summary push lists the businesses with a phone to tell, ids only.
   'findEveningTenants',
   // Task 204 (approach 1): the lookups' SQL as UNEXECUTED query builders, so @bolusi/harness
@@ -67,7 +65,6 @@ const EXPECTED_EXPORTS = [
   'orderLinkQuery',
   'bookingLinkQuery',
   'reportLinkQuery',
-  'unpaidQrisChargesQuery',
   'eveningTenantsQuery',
   // Task 47: the server watermark store (10-db §8). It CONSUMES a tenant-bound handle rather
   // than producing one, and returns a read/advance store with no `selectFrom` — so the D7

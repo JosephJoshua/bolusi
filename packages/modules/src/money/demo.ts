@@ -1,8 +1,7 @@
 // The money ledger in memory, for the preview and the screen harnesses: the store's methods, the
 // drawer with today's payments and moves, a count an owner still has to settle and one customer
 // who took their phone before paying. Commands do what the real ones do to the figures the Kas
-// screens read; rules and postings are the real module's job and are tested there. `demoQris` is a
-// pretend Xendit test account, so a QR can be shown and "paid".
+// screens read; rules and postings are the real module's job and are tested there.
 import {
   AUTH_PERMISSION,
   DomainError,
@@ -15,14 +14,10 @@ import {
 } from '@bolusi/core';
 import {
   type StatementLedger,
-  QRIS_TTL_MS,
   storeDayBounds,
   storeDayOf,
   storeMonth,
   type MediaRef,
-  type QrisCharge,
-  type QrisChargeBody,
-  type QrisConnection,
 } from '@bolusi/schemas';
 
 import { demoClock, type DemoClock } from '../shared/demo-clock.js';
@@ -78,7 +73,6 @@ import {
   type CategoryKind,
   type EntryKind,
   type PaymentCheckOutcome,
-  type PaymentProvider,
   type CountShift,
 } from './constants.js';
 import type { BankAccount } from './operations.js';
@@ -93,7 +87,6 @@ import {
 import { drawerOpenTo, MONEY_REFUSALS } from './rules.js';
 import type { MoneyDocument } from './documents.js';
 import { qrisDayRows } from './qris-days.js';
-import { QrisError, type QrisPort } from './qris.js';
 import {
   addMonths,
   recurringMonthStage,
@@ -166,8 +159,7 @@ export interface DemoMoneyLedger {
   query(name: string, input: Input): Promise<{ rows: unknown[]; nextCursor: null }>;
   run(name: string, input: Input, from?: CommandFrom): Promise<unknown>;
   /**
-   * A payment the server would record (a paid QR), or one a servisan's handover took, under the id
-   * it was made with; `at` when it was not just now.
+   * A payment a servisan's handover or DP took, under the id it was made with; `at` when it was not just now.
    */
   recordPayment(payment: {
     readonly id: string;
@@ -175,8 +167,6 @@ export interface DemoMoneyLedger {
     readonly account: string;
     readonly amount: number;
     readonly at?: number | undefined;
-    /** Confirmed by its provider, as the server records a paid Xendit QR. */
-    readonly provider?: PaymentProvider | undefined;
     /** Cash handed over, for the change. */
     readonly tendered?: number | null | undefined;
     /** Paid from this customer's deposit ("Titipan"). */
@@ -1450,7 +1440,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       for (const id of voiding) markVoided(id, reason);
     },
     recordPayment: (payment) => {
-      const { id, document: doc, account, amount, at, provider, tendered, depositOf } = payment;
+      const { id, document: doc, account, amount, at, tendered, depositOf } = payment;
       const spender =
         depositOf ??
         (account === SYSTEM_ACCOUNT.customerDeposits ? options.customerOf?.(doc.id) : null);
@@ -1462,7 +1452,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         amount,
         tendered: tendered ?? null,
         relatedEntryId: payment.replaces ?? null,
-        provider: provider ?? null,
+        provider: null,
         documentKind: doc.kind,
         documentId: doc.id,
         documentLabel: doc.label,
@@ -2329,105 +2319,6 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         default:
           return Promise.reject(new Error(`demo money: no command ${name}`));
       }
-    },
-  };
-}
-
-/**
- * QRIS through a pretend Xendit test account: `connectedAccounts` start connected, a QR waits until
- * "Bayar (mode uji)" pays it, and the payment lands through `onPaid` as the server would record it.
- */
-export function demoQris(options: {
-  readonly now: () => number;
-  readonly connectedAccounts: readonly string[];
-  readonly onPaid: (body: QrisChargeBody) => void;
-}): QrisPort {
-  const connections = new Map<string, QrisConnection>(
-    options.connectedAccounts.map((accountId) => [
-      accountId,
-      { accountId, environment: 'test', connectedAt: options.now() },
-    ]),
-  );
-  const charges = new Map<string, { body: QrisChargeBody; charge: QrisCharge }>();
-  const current = (id: string): QrisCharge => {
-    const found = charges.get(id);
-    if (found === undefined) throw new QrisError('notFound');
-    const { charge } = found;
-    return charge.status === 'waiting' && charge.expiresAt <= options.now()
-      ? { ...charge, status: 'expired' }
-      : charge;
-  };
-  return {
-    connections: () => Promise.resolve([...connections.values()]),
-    connect: (accountId, secretKey) => {
-      const connection: QrisConnection = {
-        accountId,
-        environment: secretKey.startsWith('xnd_development_') ? 'test' : 'live',
-        connectedAt: options.now(),
-      };
-      connections.set(accountId, connection);
-      return Promise.resolve(connection);
-    },
-    disconnect: (accountId) => {
-      connections.delete(accountId);
-      return Promise.resolve();
-    },
-    createCharge: (body) => {
-      const known = charges.get(body.id);
-      if (known !== undefined) return Promise.resolve(current(body.id));
-      const open = [...charges.values()].some(
-        (other) =>
-          other.body.document.id === body.document.id &&
-          current(other.charge.id).status === 'waiting',
-      );
-      if (open) return Promise.reject(new QrisError('chargeOpen'));
-      const connection = connections.get(body.accountId);
-      if (connection === undefined) return Promise.reject(new QrisError('notConnected'));
-      const charge: QrisCharge = {
-        id: body.id,
-        status: 'waiting',
-        amount: body.amount,
-        // Xendit's test mode answers with a placeholder rather than a payable QRIS string.
-        qrString: `DEMO-QRIS-${body.document.label}-${String(body.amount)}-${body.id}`,
-        environment: connection.environment,
-        expiresAt: options.now() + QRIS_TTL_MS,
-        paidAt: null,
-        cancelledAt: null,
-      };
-      charges.set(body.id, { body, charge });
-      return Promise.resolve(charge);
-    },
-    charge: (id) => {
-      try {
-        return Promise.resolve(current(id));
-      } catch (error) {
-        return Promise.reject(error);
-      }
-    },
-    openCharges: (documentId) =>
-      Promise.resolve(
-        [...charges.values()]
-          .filter((found) => found.body.document.id === documentId)
-          .map((found) => current(found.charge.id))
-          .filter((charge) => charge.status === 'waiting'),
-      ),
-    cancel: (id) => {
-      const found = charges.get(id);
-      if (found === undefined) return Promise.reject(new QrisError('notFound'));
-      if (current(id).status === 'waiting') {
-        found.charge = { ...found.charge, status: 'cancelled', cancelledAt: options.now() };
-      }
-      return Promise.resolve(current(id));
-    },
-    simulate: (id) => {
-      const found = charges.get(id);
-      if (found === undefined) return Promise.reject(new QrisError('notFound'));
-      if (found.charge.status !== 'paid') {
-        // A cancelled QR can still be paid, as at Xendit.
-        found.charge = { ...found.charge, status: 'paid', paidAt: options.now() };
-        options.onPaid(found.body);
-      }
-      return Promise.resolve(found.charge);
     },
   };
 }

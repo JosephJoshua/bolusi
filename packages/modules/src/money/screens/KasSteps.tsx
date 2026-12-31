@@ -66,7 +66,6 @@ import {
   receiveLabel,
 } from '../kas.js';
 import { rupiah } from '../payment-entry.js';
-import { canSimulateQris } from '../qris.js';
 import type { CashCountRow, DrawerRow } from '../queries.js';
 import {
   reduceAmountError,
@@ -84,7 +83,6 @@ import { useMoneyRuntime } from '../runtime.js';
 import { AmountField } from './AmountField.js';
 import { CostMonthsField } from './CostMonthsField.js';
 import { ChangeCheckSheet, PaymentLines } from './PaymentLines.js';
-import { QrisStep, useQrStepBack } from './QrisStep.js';
 
 export { AmountField };
 
@@ -790,35 +788,13 @@ export function ReceiveDebtStep({
 }): React.JSX.Element {
   const runtime = useMoneyRuntime();
   const { receipt, notice, runner, changeCheck, submit } = useReceiveDebt(balances, onPaid);
-  const { entry, inputs, qris } = receipt;
+  const { entry, inputs } = receipt;
   const heading = debtsHeading(receipt.debts.length > 0 ? receipt.debts : balances);
   const leave = useStepLeave(
-    receipt.dirty && !receipt.paidByQr,
-    {
-      chrome,
-      onDone,
-      onCancel,
-      onRegisterDiscardGuard: useQrStepBack(onRegisterDiscardGuard, qris.open !== null, qris.close),
-    },
+    receipt.dirty,
+    { chrome, onDone, onCancel, onRegisterDiscardGuard },
     testID,
   );
-
-  if (qris.open !== null && runtime.qris !== undefined) {
-    return (
-      <QrisStep
-        chrome={chrome}
-        open={qris.open}
-        port={runtime.qris}
-        canSimulate={canSimulateQris(runtime.hasPermission)}
-        onPaid={qris.paid}
-        onRenew={qris.renew}
-        onTakeByHand={qris.takeByHand}
-        onCancel={qris.cancelOpen}
-        onClose={qris.close}
-        testID={`${testID}.qris`}
-      />
-    );
-  }
 
   return (
     <FlowScreen
@@ -832,11 +808,9 @@ export function ReceiveDebtStep({
           <ChangeCheckSheet check={changeCheck} testID={testID} />
         </>
       }
-      primaryLabel={
-        receipt.paidByQr ? tm('money.qris.done') : receiveLabel(entry.paid, receipt.lines)
-      }
+      primaryLabel={receiveLabel(entry.paid, receipt.lines)}
       onPrimary={submit}
-      primaryDisabled={!receipt.paidByQr && inputs === null}
+      primaryDisabled={inputs === null}
       primaryHint={receipt.hint ?? undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -867,7 +841,6 @@ export function ReceiveDebtStep({
             cash={receipt.takesCash}
             onChange={receipt.setLines}
             newKey={receipt.newKey}
-            qris={qris}
             testID={`${testID}.pay`}
           />
         </AskedPart>

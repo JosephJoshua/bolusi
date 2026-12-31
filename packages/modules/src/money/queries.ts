@@ -1597,7 +1597,7 @@ export function createMoneyEntriesQuery(payouts: MoneyPayoutSources) {
 //
 // Transfer, QRIS and EDC payments the counter recorded by hand, and cash deposited into a bank
 // ("Setor ke bank"): the money only exists if the bank's statement shows it. A provider-confirmed
-// payment (Xendit QRIS) is not here; nor is a cancelled one. `open` is what still needs the owner:
+// payment (`PAYMENT_PROVIDERS`) is not here; nor is a cancelled one. `open` is what still needs the owner:
 // never checked, or flagged missing.
 
 export const paymentChecksInput = z

@@ -126,11 +126,6 @@ function TakeStep({
             testID={`${testID}.pay`}
           />
         </AskedPart>
-        {form.methodNote === null ? null : (
-          <Text style={styles.note} testID={`${testID}.methodNote`}>
-            {form.methodNote}
-          </Text>
-        )}
       </View>
       <View style={styles.gap}>
         <KtpLine
@@ -188,7 +183,7 @@ function BackStep({
       chrome={chrome}
       target={target}
       onDone={(_amount, entryIds) =>
-        setGiven({ documents: [target.document], entryIds, qr: [], at: Date.now() })
+        setGiven({ documents: [target.document], entryIds, at: Date.now() })
       }
       onAsked={onDone}
       onCancel={onDone}

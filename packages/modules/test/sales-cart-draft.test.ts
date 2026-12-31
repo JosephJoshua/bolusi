@@ -8,7 +8,6 @@ const cart = (key: string, heldAt: number | null) => ({
   key,
   customer: null,
   lines: [{ itemId: 'item-1', name: 'Tempered glass', qty: 2, onHand: 10 }],
-  checkout: null,
   total: 760_000,
   heldAt,
 });
@@ -24,6 +23,17 @@ describe('parseSalesDraft', () => {
     const older: Record<string, unknown> = { ...cart('held-1', 1) };
     delete older['total'];
     expect(parseSalesDraft({ current: null, held: [older] })?.held[0]?.total).toBeNull();
+  });
+
+  test('a cart an earlier build opened for a QR is kept, without the QR', () => {
+    const checkout = { id: 'sale-1', saleNumber: 'J-K7Q-0002', total: 760_000 };
+    const draft = parseSalesDraft({
+      current: { ...cart('current', null), saleId: 'sale-1', checkout },
+      held: [{ ...cart('held-1', 1), checkout: null }],
+    });
+    expect(draft?.current).toMatchObject({ saleId: 'sale-1', lines: [{ qty: 2 }] });
+    expect(draft?.current).not.toHaveProperty('checkout');
+    expect(draft?.held).toHaveLength(1);
   });
 
   test('a customer picked from the list keeps the cart, with only what the cart keeps of them', () => {

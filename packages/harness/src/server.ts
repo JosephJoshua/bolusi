@@ -22,7 +22,6 @@ import {
   type TenantDb,
 } from '@bolusi/db-server';
 import { scaledBundleLimits } from './limits.js';
-import { harnessQris } from './qris.js';
 import { createApp, serveWithRealtime } from '@bolusi/server';
 import {
   createVerifyToken,
@@ -264,8 +263,6 @@ export class HarnessServer {
       readonly realtimePerMinute: number;
       readonly aggregatePerMinute: number;
     };
-    /** QRIS through a stand-in Xendit (qris.ts), for the businesses in `testTenants`. */
-    readonly qrisTestTenants?: ReadonlySet<string>;
     /** A VAPID public key, so browsers may subscribe to Web Push (nothing is sent from here). */
     readonly webPushPublicKey?: string;
   }): Promise<HarnessServer> {
@@ -346,9 +343,6 @@ export class HarnessServer {
             // the hourly cap expects of a real counter, so that cap scales with the others.
             identityRateStore: scaledBundleLimits(new InMemoryWindowLimitStore(), 100),
           }),
-      ...(options?.qrisTestTenants === undefined
-        ? {}
-        : { qris: harnessQris(options.qrisTestTenants) }),
       ...(options?.webPushPublicKey === undefined
         ? {}
         : { webPushPublicKey: options.webPushPublicKey }),

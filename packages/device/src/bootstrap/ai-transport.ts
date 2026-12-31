@@ -1,6 +1,6 @@
 // The fetch adapter for AI reading paper (apps/server/src/routes/ai.ts): asking the server to read a
 // supplier's nota photo kept on an order, a photo of a filled opname count sheet, or a store cost's
-// receipt, made as the person signed in (`X-Acting-User`) on this device's bearer, the same shape as `qris-transport.ts`. The server holds the photo, the budget and
+// receipt, made as the person signed in (`X-Acting-User`) on this device's bearer, the same shape as `pay-transport.ts`. The server holds the photo, the budget and
 // the reading; this only turns its answers into the closed outcomes the screens explain.
 //
 // No queue: the photo itself uploads through the media queue when the device is online. Until the

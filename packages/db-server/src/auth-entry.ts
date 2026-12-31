@@ -23,7 +23,6 @@ import {
   reportLinkQuery,
   orderLinkQuery,
   eveningTenantsQuery,
-  unpaidQrisChargesQuery,
 } from './auth-lookup-queries.js';
 
 import { getDb } from './db.js';
@@ -137,24 +136,6 @@ export async function findBookingLink(code: string): Promise<BookingLinkRecord |
 export async function findReportLink(code: string): Promise<BookingLinkRecord | undefined> {
   const { rows } = await reportLinkQuery(code).execute(getDb());
   return rows[0];
-}
-
-/** A QRIS charge still unpaid (migration 0037): its tenant and id, nothing else. */
-export interface UnpaidQrisChargeRecord {
-  readonly tenantId: string;
-  readonly chargeId: string;
-}
-
-/**
- * The unpaid QRIS charges whose QR expires after `expiresAfter`, not yet settled (`settleMs`), for the server's own check with
- * Xendit (qris/service.ts sweep). Cross-tenant, definer-gated; at most 500.
- */
-export async function findUnpaidQrisCharges(
-  expiresAfter: number,
-  settleMs: number,
-): Promise<readonly UnpaidQrisChargeRecord[]> {
-  const { rows } = await unpaidQrisChargesQuery(expiresAfter, settleMs).execute(getDb());
-  return rows;
 }
 
 /**

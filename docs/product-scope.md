@@ -508,21 +508,13 @@ book for repairs and starts the store's money ledger.
   DP is settled at pickup. "Tambah DP" takes more of it like the first one. "Ubah DP"
   changes only the payment that was wrong: with several methods used, whoever fixes it
   picks which. Once the bill is recorded or part was given back, it is put right in Kas.
-- **Integrated QRIS:** Xendit (Bolusi shows a QR for the exact amount and Xendit
-  confirms it). Built after manual payments; each settlement owner (a store or
-  the franchise) opens its own Xendit account. While its QR is unpaid nothing
-  else is taken until the counter cancels it (agreed 2026-11-25). It is an option,
-  not the default (Joseph 2026-12-25): it costs about Rp 4.440 a payment on top of
-  the QRIS fee. The normal QRIS is the store's own, recorded by hand: the bank's QR
-  on its card machine, or a fixed printed code. No method is picked in advance. A DP on
-  a saved servisan is paid by the same QR; at intake (no servisan yet), for Titipan and
-  when raising a DP, a method through Xendit is not offered. A QR still unpaid can be
-  shown again from the payment.
+- **QRIS by hand:** the bank's QR on its card machine, or a printed code, recorded by the
+  counter. No method is picked in advance. QRIS through Xendit was removed (Joseph, 2026-12-31)
+  because of its fee; payments it confirmed stay as they were recorded.
 - **Cocokkan mutasi:** transfer, manual QRIS and EDC payments are a staff claim
   until an owner (or whom they give it to) ticks each off against the bank
   statement: "Cocok", or "Tidak ada di mutasi", which keeps it listed, flagged
-  with who took it, until found or cancelled. Xendit-confirmed payments skip
-  the list; only the server can mark a payment provider-confirmed. Every
+  with who took it, until found or cancelled. Every
   "Setor ke bank" is listed the same way (2026-12-01); a deposit goes only
   into a bank account, never a QRIS or card machine. Card payments are checked by
   the day's total instead (see "Settlement EDC"). A deposit flagged missing
@@ -1347,15 +1339,8 @@ checked by the server, and the whole sale works offline.
   and paid in full. Selling past the stock warns on the line; the
   stock below zero shows in Perlu dicek. Whoever may register a customer (Kasir,
   Manajer) adds one from the sale's customer pick, also at a selling Gudang; a
-  phone number already on the list picks that customer. A QRIS line on a method connected to
-  Xendit is paid by its QR: the cart is opened on the server first under the number its sale
-  will carry (nothing leaves stock), the QR takes at most its total, and the sale is rung up
-  once the payment arrives, the QR counted. A cart whose QR was paid twice (a cancelled QR paid
-  anyway) is rung up as it was opened, and the extra shows in Kas as Lebih bayar to give back.
-  A cart Xendit confirmed a payment for keeps the prices, pakets, category and penawaran it was
-  opened on, as long as its goods, customer and discount are the same: for good once the payments
-  cover its whole total, in part only to the end of the next store day, after which today's prices
-  apply and anything paid above them shows as Lebih bayar (2026-12-25). How much may stay on bon is
+  phone number already on the list picks that customer.
+  How much may stay on bon is
   always judged by the customer's category and limit when it is rung up.
   "Tahan" sets a cart aside on the device (up to 20) while the next customer is served; anyone
   signed in on that device carries on with it, and the cart in hand and the held ones survive a
@@ -2542,8 +2527,6 @@ Agreed with the owner, who should not have to type what a bank keeps.
 - **Every night after 01:00** the server records each method's fee of the day in the owners' book as
   "Biaya bank": out of that account, and a cost ("Biaya bank") in Laba rugi and Arus kas. Only the server may.
   Late payments, cancelled ones and a changed fee put the last 31 days right the next night.
-- **Through Xendit** the fee Xendit reports is used instead, once its key may read transactions,
-  plus its processing fee of Rp 4.440 a payment (its standard price, checked 2026-12-24).
 - A card machine's real fee differs by card, so its percentage is an estimate.
 
 ## Moving money out of an account (2026-12-24)
@@ -2575,7 +2558,7 @@ came first. The connection needs KlikBCA Bisnis and BCA's approval.
   line of its exact amount from a day before to four days after; QRIS by batches that follow each
   other without a gap. Two payments and one line prove neither. The rest stays on the list, and
   Bolusi never flags a payment missing by itself.
-  A line that names a QRIS, card or Xendit payout never proves a transfer.
+  A line that names a QRIS or card payout never proves a transfer.
 - A file whose balances do not fit its lines is refused, and so is one with a row whose date or
   amount cannot be read; the message names the row.
 - A store with more than one device needs internet for this: the server says until when the others

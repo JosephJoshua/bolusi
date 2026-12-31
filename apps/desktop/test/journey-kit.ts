@@ -82,8 +82,6 @@ export class JourneyRig {
       readonly deviceRateLimits?: NonNullable<
         Parameters<typeof startHarnessServer>[0]
       >['deviceRateLimits'];
-      /** QRIS through a stand-in Xendit in test mode, for this journey's business. */
-      readonly qris?: boolean;
     } = {},
   ) {}
 
@@ -99,7 +97,6 @@ export class JourneyRig {
     // With the tenant's system key, as production runs: the server writes its own records after a
     // push (an arrival priced at harga kirim, a delivery at its bill's price).
     const systemSecrets = new Map<string, Uint8Array>();
-    const qrisTenants = new Set<string>();
     this.#running = await startHarnessServer({
       productionAuth: true,
       wallClock: true,
@@ -108,12 +105,10 @@ export class JourneyRig {
       ...(this.options.deviceRateLimits === undefined
         ? {}
         : { deviceRateLimits: this.options.deviceRateLimits }),
-      ...(this.options.qris === true ? { qrisTestTenants: qrisTenants } : {}),
     });
     this.#lane = await provisionLaneOwner(this.#running.server, (tenantId, seed) =>
       systemSecrets.set(tenantId, seed),
     );
-    qrisTenants.add(this.#lane.tenantId);
   }
 
   async close(): Promise<void> {

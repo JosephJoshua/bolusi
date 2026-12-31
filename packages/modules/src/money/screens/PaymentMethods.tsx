@@ -5,10 +5,8 @@
  * their name, and its kind never changes once payments may have gone through it. The store's cash
  * drawers are listed first: an owner adds one and sets which roles use it (drawer-settings.tsx).
  */
-import { t } from '@bolusi/i18n';
 import { useDoneNote } from '../../screen-kit/index.js';
 import {
-  ConfirmSheet,
   EmptyState,
   Icon,
   ListRow,
@@ -60,13 +58,11 @@ import {
   useMoneyStores,
   usePaymentMethodForm,
 } from '../methods.js';
-import { useXenditMethods } from '../qris-hooks.js';
 import type { DrawerRow, PaymentAccountRow } from '../queries.js';
-import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
+import { useMoneyQuery } from '../runtime.js';
 
 import { BankSection } from './BankSection.js';
 import { FeeSection } from './FeeSection.js';
-import { QrisConnectSection } from './QrisConnect.js';
 
 type MethodsView =
   | { readonly kind: 'list' }
@@ -197,7 +193,6 @@ export function PaymentMethodList({
     `drawers:${String(nonce)}`,
   );
   const fees = useMethodFees(nonce);
-  const xendit = useXenditMethods(useMoneyRuntime().qris, nonce);
   const roles = useMoneyRoles();
   const managesDrawers = useMayManageDrawers();
   const drawerRows = drawers.status === 'ready' ? drawersInOrder(drawers.data) : [];
@@ -270,7 +265,7 @@ export function PaymentMethodList({
                       <ListRow
                         key={account.id}
                         primaryText={account.name}
-                        secondaryText={methodSummary(account, stores, fees, xendit)}
+                        secondaryText={methodSummary(account, stores, fees)}
                         onPress={editable ? () => onOpen(account) : undefined}
                         testID={`${testID}.row.${account.id}`}
                       />
@@ -318,9 +313,7 @@ export function PaymentMethodForm({
   testID = 'money.methodForm',
 }: PaymentMethodFormProps): React.JSX.Element {
   const form = usePaymentMethodForm(account, firstKind);
-  const { xendit } = form;
   const { runner, kind, name, active, central, everyStore, picked, stores: storeList } = form;
-  const [askDisconnect, setAskDisconnect] = useState(false);
   const discard = useDiscardConfirm({
     dirty: form.dirty,
     copy: {
@@ -338,25 +331,8 @@ export function PaymentMethodForm({
       title={form.title}
       dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
-      overlay={
-        askDisconnect ? (
-          <ConfirmSheet
-            title={tm('money.qris.disconnectTitle')}
-            message={tm('money.qris.disconnectMessage')}
-            confirmLabel={tm('money.qris.disconnect')}
-            cancelLabel={t('core.action.back')}
-            onConfirm={() => {
-              setAskDisconnect(false);
-              void xendit?.disconnect();
-            }}
-            onCancel={() => setAskDisconnect(false)}
-            testID={`${testID}.qris.confirm`}
-          />
-        ) : (
-          discard.overlay
-        )
-      }
-      primaryLabel={form.saveLabel}
+      overlay={discard.overlay}
+      primaryLabel={tm('money.methods.save')}
       onPrimary={() => form.save(onDone, onCancel)}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -438,11 +414,7 @@ export function PaymentMethodForm({
           </View>
         ) : null}
         <BankSection form={form.bank} testID={`${testID}.bank`} />
-        <FeeSection
-          form={form.fee}
-          xendit={xendit !== null && xendit.connection !== null}
-          testID={`${testID}.fee`}
-        />
+        <FeeSection form={form.fee} testID={`${testID}.fee`} />
         {account === undefined ? null : (
           <SwitchRow
             label={tm('money.methods.active')}
@@ -450,15 +422,6 @@ export function PaymentMethodForm({
             value={active}
             onValueChange={form.setActive}
             testID={`${testID}.active`}
-          />
-        )}
-        {xendit === null ? null : (
-          <QrisConnectSection
-            control={xendit}
-            name={account?.name ?? ''}
-            incomplete={form.keyIncomplete}
-            onDisconnect={() => setAskDisconnect(true)}
-            testID={`${testID}.qris`}
           />
         )}
       </View>

@@ -1,11 +1,8 @@
 // Taking a payment at a counter, platform-free so the phone and the PC (and a till later) work
 // the same: one or more lines, each a method and an amount, against what is due. A cash line may
 // carry what the customer handed over, so the screen can show the change; an EDC line needs its
-// approval code (`referenceRequired`). A QRIS line on a method connected to Xendit is paid by
-// showing the customer a QR (qris-hooks.tsx): it is never recorded from here, since the server
-// records the payment once Xendit confirms it, unless the counter falls back to taking it by hand.
+// approval code (`referenceRequired`).
 import { amountDigits, formatNumber } from '@bolusi/i18n';
-import { QRIS_MIN_AMOUNT } from '@bolusi/schemas';
 
 import {
   CASH_ACCOUNT,
@@ -28,18 +25,14 @@ export interface PaymentLine {
   /** Cash handed over, for the change; cash lines only. */
   readonly tendered: string;
   readonly reference: string;
-  /** The QR shown for this line: its charge id, for the amount it was made for. */
-  readonly qr?: { readonly id: string; readonly amount: number } | undefined;
-  /** Taken by hand on a method connected to Xendit (offline, or Xendit not answering). */
-  readonly manual?: boolean | undefined;
 }
 
 /**
  * `pick`: no method picked yet. `method`: the store switched the line's method off since it was
- * picked. `qr`: still to be paid by the customer scanning its QR.
+ * picked.
  */
 export type PaymentLineProblem =
-  'amount' | 'pick' | 'method' | 'reference' | 'tendered' | 'qr' | 'deposit';
+  'amount' | 'pick' | 'method' | 'reference' | 'tendered' | 'deposit';
 
 /** The method a line names to pay from the customer's deposit ("Titipan"). */
 export const DEPOSIT_METHOD = SYSTEM_ACCOUNT.customerDeposits;
@@ -82,18 +75,11 @@ export interface PaymentEntry {
   /** Change to hand back on cash lines with what was handed over. */
   readonly change: number;
   readonly problems: Readonly<Record<string, PaymentLineProblem>>;
-  /**
-   * A QR the customer can still pay is open for the bill: nothing is taken another way until it is
-   * paid, cancelled or expired (qris-hooks.ts, "One way at a time").
-   */
-  readonly blocked: boolean;
-  /** Every line is complete, together they pay exactly what is due, and no QR is open. */
+  /** Every line is complete and together they pay exactly what is due. */
   readonly complete: boolean;
 }
 
 const MAX_DIGITS = 13;
-
-const NO_QR_ACCOUNTS: ReadonlySet<string> = new Set();
 
 /**
  * The largest rupiah note. Change of a whole one or more means the customer handed over a note they
@@ -142,7 +128,7 @@ export interface ChangeToCheck {
 
 /**
  * The cash lines whose change looks wrong, summed; null when none does. Read from the payments
- * that will be recorded, so a payment let go unpaid or paid by QR never asks.
+ * that will be recorded, so a payment let go unpaid never asks.
  */
 export function changeToCheck(payments: readonly PaymentInput[]): ChangeToCheck | null {
   let change = 0;
@@ -186,31 +172,14 @@ export function lineKind(
 }
 
 /**
- * Whether a line is paid by its QR rather than recorded here. Below what QRIS takes there is no QR,
- * so such a line is taken by hand.
- */
-export function paidByQr(line: PaymentLine, qrAccounts: ReadonlySet<string>): boolean {
-  const amount = rupiah(line.amount);
-  return (
-    line.manual !== true &&
-    qrAccounts.has(line.account) &&
-    (amount === null || amount >= QRIS_MIN_AMOUNT)
-  );
-}
-
-/**
  * `drawer` is the cash drawer this device takes cash into (`CashDrawer.ref`): a cash line is booked
- * there. `qrAccounts` are the methods (`account:<id>`) connected to Xendit here: their lines count toward
- * what is paid, so the rest adds up, but stay incomplete until the customer pays the QR.
- * `openQrs` is how many QRs for the bill the customer can still pay (`QrisCheckout.blocking`).
+ * there.
  */
 export function paymentEntry(
   due: number,
   lines: readonly PaymentLine[],
   accounts: readonly PaymentAccountRow[],
   drawer: string,
-  qrAccounts: ReadonlySet<string> = NO_QR_ACCOUNTS,
-  openQrs = 0,
   deposit: PaymentDeposit | null = null,
 ): PaymentEntry {
   let fromDeposit = 0;
@@ -251,10 +220,6 @@ export function paymentEntry(
       });
       continue;
     }
-    if (paidByQr(line, qrAccounts)) {
-      problems[line.key] = 'qr';
-      continue;
-    }
     const kind = lineKind(account, accounts);
     const reference = kind === 'cash' ? '' : line.reference.trim();
     if (referenceRequired(kind) && reference === '') {
@@ -274,8 +239,7 @@ export function paymentEntry(
       tendered,
     });
   }
-  const blocked = openQrs > 0;
-  const complete = !blocked && Object.keys(problems).length === 0 && paid === due && due > 0;
+  const complete = Object.keys(problems).length === 0 && paid === due && due > 0;
   return {
     payments: complete ? payments : [],
     paid,
@@ -283,7 +247,6 @@ export function paymentEntry(
     overpaid: Math.max(0, paid - due),
     change,
     problems,
-    blocked,
     complete,
   };
 }
@@ -417,8 +380,7 @@ export function holdsTyped(lines: readonly PaymentLine[]): boolean {
 
 /**
  * A payment on one line is all of what is due, so it follows it as the cart changes, its method and
- * the cash handed over kept, until somebody types its amount or its QR is shown. With nothing due it
- * goes, unless it holds money in hand (`moneyInHand`), which the counter lowers. From the customer's
+ * the cash handed over kept, until somebody types its amount. With nothing due it goes, unless it holds money in hand (`moneyInHand`), which the counter lowers. From the customer's
  * deposit it takes at most what is left.
  */
 export function followDue(
@@ -428,7 +390,7 @@ export function followDue(
 ): readonly PaymentLine[] {
   const [line] = lines;
   if (lines.length !== 1 || line === undefined) return lines;
-  if (line.amountTyped === true || line.qr !== undefined) return lines;
+  if (line.amountTyped === true) return lines;
   if (due <= 0) return moneyInHand(line, deposit) > 0 ? lines : [];
   const amount = String(
     line.account === DEPOSIT_METHOD && depositOffered(deposit) ? Math.min(due, deposit.left) : due,

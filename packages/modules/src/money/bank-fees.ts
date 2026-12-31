@@ -1,4 +1,4 @@
-// "Biaya bank" (owner decision 2026-12-24): what a bank or provider keeps of each QRIS and card
+// "Biaya bank" (owner decision 2026-12-24): what a bank keeps of each QRIS and card
 // payment. The owner sets a method's fee once; every night the server works out the day's fee per
 // method and records it in the owners' book, so a bank account, Laba rugi and Arus kas hold what
 // really arrives without anyone typing it. A payment that came late or was cancelled, or a fee set
@@ -6,7 +6,7 @@
 //
 // - A payment above `freeUpTo` pays the percentage of its whole amount; one up to it pays nothing
 //   (the QRIS rule for small payments).
-// - Xendit says what it kept of each payment: that is used rather than the percentage, once known.
+// - A day with a payment its provider confirmed keeps the fee recorded for it: the provider's own.
 //
 // Platform-free: the ops, appliers, rules and reads the server and both apps share.
 import { z } from 'zod';
@@ -350,15 +350,13 @@ export interface FeeToRecord {
 }
 
 /**
- * The fees of one store that do not stand as they should: each method's day whose payments, fee or
- * provider's own figures say another amount than is recorded. Nothing when every day is right.
+ * The fees of one store that do not stand as they should: each method's day whose payments or fee
+ * say another amount than is recorded. Nothing when every day is right.
  */
 export async function feesToRecord(
   db: Db,
   scope: { readonly tenantId: string; readonly storeId: string },
   now: number,
-  /** What Xendit kept of its payments, by the payment's reference. */
-  kept: ReadonlyMap<string, number>,
 ): Promise<FeeToRecord[]> {
   const { from, before } = feeWindow(now);
   const rates = await ratesByAccount(db, scope);
@@ -375,7 +373,7 @@ export async function feesToRecord(
   if (methods.size === 0) return [];
   const payments = await db
     .selectFrom('moneyEntries')
-    .select(['account', 'amount', 'createdAt', 'provider', 'reference'])
+    .select(['account', 'amount', 'createdAt', 'provider'])
     .where('storeId', '=', scope.storeId)
     .where('kind', '=', 'payment_received')
     .where('account', 'in', [...methods.keys()])
@@ -383,17 +381,18 @@ export async function feesToRecord(
     .where('createdAt', '>=', from)
     .where('createdAt', '<', before)
     .execute();
+  // Days whose fee the provider said itself.
+  const providers = new Set<string>();
   const fees = new Map<string, { account: string; at: number; amount: number }>();
   for (const payment of payments) {
     const account = payment.account!;
     const paidAt = Number(payment.createdAt);
     const rate = rateOn(methods.get(account)!, storeDayOf(paidAt));
-    const known =
-      payment.provider === null ? undefined : kept.get((payment.reference ?? '').trim());
-    const fee = known ?? (rate === null ? 0 : feeOn(rate, Number(payment.amount)));
-    if (fee === 0) continue;
     const at = storeDayBounds(paidAt).end - 1;
     const key = `${account}@${String(at)}`;
+    if (payment.provider !== null) providers.add(key);
+    const fee = rate === null ? 0 : feeOn(rate, Number(payment.amount));
+    if (fee === 0) continue;
     fees.set(key, { account, at, amount: (fees.get(key)?.amount ?? 0) + fee });
   }
   const standing = await db
@@ -411,7 +410,7 @@ export async function feesToRecord(
     const key = `${account}@${String(at)}`;
     const amount = fees.get(key)?.amount ?? 0;
     fees.delete(key);
-    if (amount !== Number(row.amount)) {
+    if (amount !== Number(row.amount) && !providers.has(key)) {
       wrong.push({ entryId: row.id, payload: { account, at, amount } });
     }
   }

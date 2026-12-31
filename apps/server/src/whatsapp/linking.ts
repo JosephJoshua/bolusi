@@ -35,7 +35,7 @@ import type { ServerDeps } from '../deps.js';
 import { ApiError } from '../errors.js';
 import { PermissionDeniedError } from '../identity/denial-audit.js';
 import { TENANT_ADMIN_PERMISSION } from '../identity/permissions.js';
-import type { SecretSealer } from '../qris/seal.js';
+import type { SecretSealer } from './seal.js';
 import { announceChange } from '../realtime/announce.js';
 import { writeAsServer, type RecordServerOp } from '../sync/server-writes.js';
 import { uuidv7 } from '../uuidv7.js';

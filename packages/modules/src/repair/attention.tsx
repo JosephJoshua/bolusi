@@ -61,7 +61,6 @@ import { ti } from '../inventory/i18n.js';
 import { rusakCauseLabel } from '../inventory/labels.js';
 import { claimReasonLabel, historyEntry, statusLabel, unrepairableReasonLabel } from './labels.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
-import { LOST_CART_AFTER_MS } from '../sales/queries.js';
 import { readIntoRusak, type IntoRusak } from '../inventory/into-rusak.js';
 import { readFlaggedCounts, type FlaggedCount } from '../inventory/lowered-counts.js';
 import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders.js';
@@ -401,8 +400,6 @@ export interface Attention {
   readonly opnameWaiting: number | null;
   /** Approved opnames whose stock changes did not all arrive, for whoever approves them. */
   readonly opnameUnapplied: number | null;
-  /** Carts paid by QR that their device lost, not saved as a sale; null for who does not sell. */
-  readonly lostCarts: number | null;
   /**
    * Customers with bon past its due date or above their limit (offline sales add up), most overdue
    * first; null for whoever does not keep customers' terms. A state, not a flag: each leaves by
@@ -2664,11 +2661,6 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
   const handovers = await readHandovers(rt.money);
   const thr = await readThrToPay(rt.pay, now);
 
-  const lostCarts =
-    sales?.hasPermission(SALES_PERMISSION.sell) === true
-      ? (await sales.query('lostCarts', { paidBefore: now - LOST_CART_AFTER_MS })).rows.length
-      : null;
-
   const kasDifference = rt.money.hasPermission(MONEY_PERMISSION.adjustCash)
     ? await readKasDifferences(rt.money)
     : null;
@@ -2691,7 +2683,6 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     transfersLate,
     opnameWaiting,
     opnameUnapplied,
-    lostCarts,
     bon,
     recurring,
     handovers,
@@ -2853,7 +2844,6 @@ export const ATTENTION_COUNTS = [
   'transfersLate',
   'opnameWaiting',
   'opnameUnapplied',
-  'lostCarts',
   'kasDifference',
   'kasOpening',
   'refused',
@@ -2872,7 +2862,6 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   transfersLate: 'repair.attention.transfersLate',
   opnameWaiting: 'repair.attention.opnameWaiting',
   opnameUnapplied: 'repair.attention.opnameUnapplied',
-  lostCarts: 'repair.attention.lostCarts',
   kasDifference: 'repair.attention.kasDifference',
   kasOpening: 'repair.attention.kasOpening',
   refused: 'repair.attention.refused',
@@ -2891,7 +2880,6 @@ export const ATTENTION_COUNTED_KEY: Readonly<Record<AttentionCount, RepairKey>> 
   transfersLate: 'repair.attention.counted.transfers',
   opnameWaiting: 'repair.attention.counted.opnames',
   opnameUnapplied: 'repair.attention.counted.opnames',
-  lostCarts: 'repair.attention.counted.carts',
   kasDifference: 'repair.attention.counted.drawers',
   kasOpening: 'repair.attention.counted.drawers',
   refused: 'repair.attention.counted.changes',
@@ -2936,8 +2924,6 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.opnameWaiting ?? 0;
     case 'opnameUnapplied':
       return attention.opnameUnapplied ?? 0;
-    case 'lostCarts':
-      return attention.lostCarts ?? 0;
     case 'kasDifference':
       return attention.kasDifference ?? 0;
     case 'kasOpening':

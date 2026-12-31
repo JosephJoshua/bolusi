@@ -37,12 +37,6 @@ export const HTTP_ERROR_CODES = [
   'ENROLL_KEY_REUSED',
   'LAST_ADMIN_PROTECTED',
   'LOGIN_IDENTIFIER_TAKEN',
-  // Integrated QRIS (./qris.ts).
-  'QRIS_UNAVAILABLE',
-  'QRIS_NOT_CONNECTED',
-  'QRIS_KEY_REFUSED',
-  'QRIS_AMOUNT_REFUSED',
-  'QRIS_CHARGE_OPEN',
   // Linking a store's WhatsApp number (./whatsapp.ts).
   'WHATSAPP_NOT_SET_UP',
   'WHATSAPP_UNAVAILABLE',

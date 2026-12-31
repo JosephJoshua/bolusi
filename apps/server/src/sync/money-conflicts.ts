@@ -95,7 +95,7 @@ const moneyDb = (db: TenantDb) => db as unknown as Parameters<typeof countAfter>
  * Whether one of the records `op` may repeat (modules money/rules.ts `otherPaymentsOf`,
  * `otherRefundsOf`) came in from another device before it, unseen by the device `op` was made on, or
  * after the time `op` says it was made: the rule let it stand by that stamp, true or set back. A
- * payment Xendit confirmed, which the server records itself, repeats nobody's.
+ * payment the server recorded itself repeats nobody's.
  */
 async function repeatsUnheard(
   db: TenantDb,

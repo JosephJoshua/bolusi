@@ -41,9 +41,7 @@ import { useCashDrawerOf, type CashDrawer, type DrawerHere } from '../money/draw
 import type { ConflictsPort } from '../money/count-changes.js';
 import type { MoneyPort, MoneyRuntime } from '../money/runtime.js';
 import { DEPOSIT_METHOD, type PaymentDeposit } from '../money/payment-entry.js';
-import { methodsByHand, useXenditMethods, type MethodsByHand } from '../money/qris-hooks.js';
 import type { PaymentAccountRow } from '../money/queries.js';
-import type { HandoverQris } from './handover-payment.js';
 import type { LivePayment } from './down-payment-fix.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import { documentCustomers, moneyParties } from './money-parties.js';
@@ -616,39 +614,6 @@ export function usePaymentAccounts(): readonly PaymentAccountRow[] | null {
   );
   if (accounts.status === 'ready') return accounts.data;
   return accounts.status === 'error' ? NO_ACCOUNTS : null;
-}
-
-/** The same methods for a DP taken before its servisan is saved, which no QR can be shown for. */
-export function useMethodsByHand(accounts: readonly PaymentAccountRow[] | null): MethodsByHand {
-  return methodsByHand(accounts ?? NO_ACCOUNTS, useXenditMethods(useRepairRuntime().money.qris));
-}
-
-/**
- * QRIS at a servisan's handover: the port, the servisan as the ledger names it (null until its
- * number is known), and the ids of the payments the ledger already holds for it, so a QR payment
- * that synced in is no longer counted as on its way.
- */
-export function useTicketQris(ticketId: string, ticketNumber: string | null): HandoverQris {
-  const runtime = useRepairRuntime();
-  const entries = useRepairQuery(
-    async (rt) =>
-      (await rt.money.query('documentMoney', { kind: REPAIR_DOCUMENT_KIND, id: ticketId })).rows[0]
-        ?.entries ?? [],
-    `documentMoney:${ticketId}`,
-  );
-  const recorded = useMemo(
-    () => (entries.status === 'ready' ? new Set(entries.data.map((entry) => entry.id)) : null),
-    [entries],
-  );
-  return {
-    port: runtime.money.qris,
-    document:
-      ticketNumber === null
-        ? null
-        : { kind: REPAIR_DOCUMENT_KIND, id: ticketId, label: ticketNumber },
-    recorded,
-    newId: () => runtime.money.newId(),
-  };
 }
 
 /** What a customer has left with this store ("Titipan"), to pay their servisan from. */

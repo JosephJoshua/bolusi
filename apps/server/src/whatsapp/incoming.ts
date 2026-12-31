@@ -8,7 +8,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { normalizeText } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 
-import type { SecretSealer } from '../qris/seal.js';
+import type { SecretSealer } from './seal.js';
 import { uuidv7 } from '../uuidv7.js';
 
 import { stopIfAsked, type AutomaticDeps } from './automatic.js';

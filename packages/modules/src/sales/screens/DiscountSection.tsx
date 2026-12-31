@@ -18,8 +18,7 @@ import type { Sale } from '../sale.js';
 
 /** Whether "Beri diskon" stands under the cart's total: while no discount is open. */
 export function offersDiscount(sale: Sale, opened: boolean): boolean {
-  // A cart whose QR is open is rung up as it was opened: its discount stays as it is.
-  return sale.lines.length > 0 && !sale.heldByQr && !opened && sale.discount.status === 'none';
+  return sale.lines.length > 0 && !opened && sale.discount.status === 'none';
 }
 
 /** "Beri diskon" alone under the cart's total. */
@@ -57,9 +56,8 @@ export function DiscountSection({
   const { discount } = sale;
   if (sale.lines.length === 0) return null;
   if (discount.status === 'none' && !opened) return null;
-  const locked = sale.heldByQr;
   // Asked or approved, the discount stands as it is; "Hapus diskon" starts again.
-  const fixed = locked || discount.settled;
+  const fixed = discount.settled;
   // The phone's bar shows no hint beside an enabled button: why asking is next is said here.
   const line =
     discount.status === 'ask'
@@ -72,16 +70,14 @@ export function DiscountSection({
     <Section
       title={tsales('sales.discount.title')}
       action={
-        locked ? undefined : (
-          <TextButton
-            label={tsales('sales.discount.remove')}
-            onPress={() => {
-              discount.clear();
-              onClose();
-            }}
-            testID={`${testID}.remove`}
-          />
-        )
+        <TextButton
+          label={tsales('sales.discount.remove')}
+          onPress={() => {
+            discount.clear();
+            onClose();
+          }}
+          testID={`${testID}.remove`}
+        />
       }
       testID={testID}
     >

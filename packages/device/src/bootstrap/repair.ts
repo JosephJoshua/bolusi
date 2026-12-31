@@ -9,7 +9,6 @@ import { askingDecision, type CommandIdentity, type DecisionAbout } from '@bolus
 import type { ClientDatabase } from '@bolusi/db-client';
 import {
   MONEY_ENTRY_ENTITY,
-  type QrisPort,
   type ReceiptReader,
   type SpendCheck,
   type LateDevicesRead,
@@ -126,8 +125,6 @@ export function createSessionRepairRuntime(deps: {
   readonly print?: PrintPlatform | undefined;
   /** The camera's code scanner for the items screens and the IMEI field; absent ⇒ no scan. */
   readonly scanCode?: RepairRuntime['scanCode'];
-  /** QRIS through Xendit for a user (`qris-transport.ts`); absent ⇒ QRIS is only taken by hand. */
-  readonly qris?: ((userId: string) => QrisPort) | undefined;
   /** "Gaji saya" from the server for a user (`pay-transport.ts`); absent ⇒ it is not offered. */
   readonly ownPay?: ((userId: string) => (at: number) => Promise<OwnPayResult>) | undefined;
   /** What other stores' Absensi has of a store's people (`pay-transport.ts`); absent ⇒ not asked. */
@@ -205,7 +202,6 @@ export function createSessionRepairRuntime(deps: {
     visit === undefined
       ? deps.runtime.moduleRuntimeFor(home)
       : deps.runtime.visitRuntimeFor(home, visit);
-  const qrisPort = deps.qris?.(identity.userId);
   const whatsAppNumber =
     identity.storeId === null
       ? undefined
@@ -269,7 +265,6 @@ export function createSessionRepairRuntime(deps: {
     purchasing,
     // Connecting an account is an owner's decision: from a shared device the server asks for the
     // approval PIN, which the prompt this runtime's commands use asks for.
-    qris: qrisPort === undefined ? undefined : askingDecision(qrisPort, askDecision),
     readReceipt: deps.readReceipt?.(identity.userId),
     lateDevices: deps.lateDevices?.(identity.userId),
     statementElsewhere: deps.statementElsewhere?.(identity.userId),

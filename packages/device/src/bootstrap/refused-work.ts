@@ -85,7 +85,6 @@ export async function readRefill(
       saleId: lead.entityId,
       payload,
       customer,
-      checkout: await checkoutOf(db, lead.entityId),
     });
     return cart === null ? null : { kind: 'sale', cart };
   }
@@ -110,15 +109,6 @@ async function customerOf(db: Kysely<ClientDatabase>, id: unknown) {
   const row = await db
     .selectFrom('repairCustomers')
     .select(['name', 'phone'])
-    .where('id', '=', id)
-    .executeTakeFirst();
-  return row === undefined ? null : { id, ...row };
-}
-
-async function checkoutOf(db: Kysely<ClientDatabase>, id: string) {
-  const row = await db
-    .selectFrom('salesCheckouts')
-    .select(['saleNumber', 'total'])
     .where('id', '=', id)
     .executeTakeFirst();
   return row === undefined ? null : { id, ...row };

@@ -54,7 +54,6 @@
     "notCharged": "Penjualan belum ditagih penuh.",
     "notPaid": "Penjualan belum dibayar penuh.",
     "notOnSale": "Barang keluar tidak sesuai dengan penjualan.",
-    "belowPaid": "Total kurang dari yang sudah dibayar lewat QRIS.",
     "discountOverLimit": "Diskon melebihi batas Anda. Minta persetujuan dulu.",
     "bonNeedsCustomer": "Isi nama dan nomor HP pelanggan dulu untuk bon.",
     "bonOverLimit": "Bon ini melebihi batas bon pelanggan.",
@@ -94,7 +93,8 @@
     "quoteClosed": "Penawaran sudah terjual atau kedaluwarsa.",
     "downPaymentNotTheirs": "DP ini bukan titipan pelanggan penawaran ini.",
     "wrongNik": "NIK tidak valid. Cek 16 angka di KTP.",
-    "ktpNotKept": "Foto KTP belum tersimpan. Foto ulang KTP."
+    "ktpNotKept": "Foto KTP belum tersimpan. Foto ulang KTP.",
+    "qrRemoved": "Pembayaran dengan QR dari Bolusi sudah tidak ada. Perbarui aplikasi."
   },
   "category": {
     "umum": "Umum"
@@ -217,7 +217,6 @@
   },
   "checkout": {
     "changeLine": "Kembalian {amount}",
-    "qrLine": "{amount} lewat {method}",
     "dueLine": "Total {amount}",
     "dueNowLine": "Dibayar sekarang {amount}",
     "allBon": "Jadi bon {amount}",
@@ -232,8 +231,6 @@
     "noPriceOwn": "Belum ada harga {category}. Isi harganya di Barang.",
     "qtyTimes": "{qty} × {price}",
     "qtyLocked": "Jumlah {qty}",
-    "lockedQr": "Batalkan QR dulu untuk mengubah barang atau pelanggan.",
-    "lockedPaid": "Barang dan pelanggan tidak bisa diubah setelah dibayar.",
     "lockedDiscount": "Keranjang tidak bisa diubah saat menunggu persetujuan diskon.",
     "lockedSaving": "Penjualan sedang disimpan. Tambahkan barang setelah selesai.",
     "overStock": "Stok tercatat {stock}. Penjualan tetap bisa disimpan, stok minus akan dicek pemilik.",
@@ -257,17 +254,11 @@
     "payment": "Isi pembayaran sampai pas dengan total.",
     "tendered": "Uang diterima masih kurang.",
     "reference": "Isi kode approval dari struk EDC.",
-    "paidTwice": "QRIS terbayar lebih dari total. Kembalikan kelebihannya di Kas.",
-    "showQr": "Tampilkan QR untuk dipindai pelanggan.",
-    "qrOpen": "Menunggu pembayaran QR. Batalkan QR jika tidak jadi.",
-    "qrComing": "QRIS dibayar. Menunggu dana masuk…",
-    "belowPaid": "Total di bawah pembayaran QRIS.",
     "discountIncomplete": "Isi jumlah dan alasan diskon.",
     "discountTooLarge": "Diskon harus lebih kecil dari total.",
     "discountAsk": "Diskon perlu disetujui pemilik atau Manajer.",
     "discountWaiting": "Menunggu persetujuan diskon.",
     "discountRejected": "Diskon ditolak. Ubah atau hapus diskon.",
-    "paidByQr": "Sudah dibayar lewat QRIS.",
     "short": "Kurang {amount}. Tambah pembayaran lain."
   },
   "done": {
@@ -301,15 +292,11 @@
     "open": "Keranjang ditahan",
     "hold": "Tahan",
     "title": "Keranjang ditahan",
-    "qr": "QR untuk {number} sudah dibuat. Selesaikan pembayaran atau batalkan QR dulu.",
     "summary": "{pieces} barang · {names}",
     "openCount": "Ditahan ({count})",
     "when": "Ditahan {time}",
-    "both": "Keranjang",
-    "bothCount": "Keranjang lain ({count})",
     "full": "Sudah ada {max} keranjang ditahan. Simpan salah satunya dulu.",
-    "short": "{count} ditahan",
-    "bothShort": "{count} lainnya"
+    "short": "{count} ditahan"
   },
   "customerList": {
     "title": "Pelanggan",
@@ -828,16 +815,6 @@
   },
   "everywhere": {
     "sales": "Penjualan"
-  },
-  "paid": {
-    "openCount": "Sudah dibayar ({count})",
-    "title": "Sudah dibayar, belum disimpan",
-    "when": "Dibayar {time}",
-    "by": "oleh {name}",
-    "noGoods": "Barang tidak tercatat. Masukkan lagi barang yang dibeli.",
-    "banner": "{count} QR sudah dibayar",
-    "save": "Simpan sekarang",
-    "short": "{count} dibayar"
   },
   "bill": {
     "greeting": "Halo {name}, berikut tagihan Anda:",

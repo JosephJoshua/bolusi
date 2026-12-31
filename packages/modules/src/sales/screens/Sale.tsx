@@ -10,7 +10,6 @@ import {
   formatMoney,
   formatNumber,
   formatPhone,
-  joinFactsWhole,
   keepCodeWhole,
   t,
   translateErrorCode,
@@ -57,7 +56,6 @@ import { useScanSell } from '../scan-sell.js';
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
 import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines.js';
-import { QrisStep } from '../../money/screens/QrisStep.js';
 import {
   useJustOpened,
   useSettledValue,
@@ -100,7 +98,7 @@ import { useOrderFill } from '../order-fill.js';
 import { OrderFillStep } from './OrderFill.js';
 import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
-import { heldLines, heldWhen, paidLines } from '../held.js';
+import { heldLines, heldWhen } from '../held.js';
 import { paketItemsText } from '../paket-settings.js';
 import { takesPayments, useCustomerBonOwed } from '../customer-owed.js';
 import type { SaleCustomerRow } from '../queries.js';
@@ -201,7 +199,7 @@ export function SaleSurface({
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
   const toList = (): void => setView('list');
 
-  // Back reads the sale as it is when pressed. `sale` and its QRIS checkout are new objects every
+  // Back reads the sale as it is when pressed. `sale` is a new object every
   // render, so the step is registered only when the step shown changes: registering on every render
   // re-rendered the host, which re-rendered this, without end (timers then never ran on iOS).
   const saleRef = useRef(sale);
@@ -218,8 +216,7 @@ export function SaleSurface({
         else if (current.quoteSaved !== null) {
           current.closeQuoteSaved();
           setView('list');
-        } else if (current.payment.qris.open !== null) current.payment.qris.close();
-        else if (guardRef.current !== null) guardRef.current(() => setView('list'));
+        } else if (guardRef.current !== null) guardRef.current(() => setView('list'));
         else setView('list');
       },
       listBeside: false,
@@ -337,23 +334,6 @@ export function SaleSurface({
               }
         }
         testID={`${testID}.done`}
-      />
-    );
-  }
-  const { qris, qrisPort } = sale.payment;
-  if (shown === 'checkout' && qris.open !== null && qrisPort !== undefined) {
-    return (
-      <QrisStep
-        chrome={chrome}
-        open={qris.open}
-        port={qrisPort}
-        canSimulate={sale.payment.canSimulate}
-        onPaid={qris.paid}
-        onRenew={qris.renew}
-        onTakeByHand={qris.takeByHand}
-        onCancel={qris.cancelOpen}
-        onClose={qris.close}
-        testID={`${testID}.qris`}
       />
     );
   }
@@ -630,20 +610,6 @@ function SaleList({
           narrowed={false}
           testID={testID}
         />
-        {/* Money already in for a cart no device saved: a lasting state, said in words, while
-            nothing is searched (the search results need the room). */}
-        {sale.paidCarts.length === 0 || typed !== '' || sale.exchange !== null ? null : (
-          // Money is in but no sale is recorded yet: a warning with its one move, saving it.
-          <View style={styles.paidBanner}>
-            <Banner
-              variant="warning"
-              message={tsales('sales.paid.banner', { count: sale.paidCarts.length })}
-              actionLabel={tsales('sales.paid.save')}
-              onAction={onOpenHeld}
-              testID={`${testID}.paidOpen`}
-            />
-          </View>
-        )}
         {onAddNew === null ||
         typed === '' ||
         sale.full ||
@@ -702,7 +668,7 @@ function CustomerLine({
   const name = sale.customer?.name ?? tsales('sales.sell.anyone');
   return (
     <Pressable
-      onPress={() => sale.pickCustomer(onPick)}
+      onPress={onPick}
       accessibilityRole="button"
       accessibilityLabel={`${tsales('sales.sell.customer')}: ${name}. ${tsales(
         sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer',
@@ -722,11 +688,9 @@ function CustomerLine({
           </Text>
         ) : null}
       </View>
-      {sale.heldByQr ? null : (
-        <Text style={styles.customerAction}>
-          {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
-        </Text>
-      )}
+      <Text style={styles.customerAction}>
+        {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
+      </Text>
     </Pressable>
   );
 }
@@ -1098,74 +1062,10 @@ function HeldStep({
     sale.resume(key);
     onDone();
   };
-  const paid =
-    sale.paidCarts.length === 0 ? null : (
-      <>
-        {/* The amount beside the first line, the facts under it the row's whole width (§4). */}
-        <Rows>
-          {sale.paidCarts.map((one) => {
-            const lines = paidLines(one);
-            const number = one.cart.checkout?.saleNumber ?? '';
-            // Its number leads beside the amount, as a sale's does; the goods and when go under it.
-            return (
-              <View key={one.cart.key} style={styles.paidCart}>
-                <AmountRow
-                  label={number === '' ? lines.title : keepCodeWhole(number)}
-                  value={one.paid}
-                  detail={[
-                    ...(one.noGoods || number === '' ? [] : [lines.title]),
-                    ...(one.noGoods ? [] : [lines.detail]),
-                    joinFactsWhole([
-                      lines.when,
-                      one.openedByName === null
-                        ? ''
-                        : tsales('sales.paid.by', { name: one.openedByName }),
-                    ]),
-                  ].join('\n')}
-                  detailWide
-                  flag={one.noGoods ? { text: lines.detail, tone: 'warning' } : null}
-                  onPress={() => carryOn(one.cart.key)}
-                  testID={`${testID}.${one.cart.key}`}
-                />
-                <Button
-                  label={tsales('sales.paid.save')}
-                  onPress={() => carryOn(one.cart.key)}
-                  variant="secondary"
-                  size="compact"
-                  testID={`${testID}.${one.cart.key}.save`}
-                />
-              </View>
-            );
-          })}
-        </Rows>
-      </>
-    );
-  const held =
-    sale.held.length === 0 ? null : (
-      <Rows>
-        {sale.held.map((cart) => (
-          <AmountRow
-            key={cart.key}
-            label={heldLines(cart).title}
-            value={cart.total ?? ''}
-            detail={[
-              heldLines(cart).detail,
-              heldWhen(cart),
-              ...(cart.checkout === null
-                ? []
-                : [tsales('sales.held.qr', { number: cart.checkout.saleNumber })]),
-            ].join('\n')}
-            detailWide
-            onPress={() => carryOn(cart.key)}
-            testID={`${testID}.${cart.key}`}
-          />
-        ))}
-      </Rows>
-    );
   return (
     <FlowScreen
       chrome={chrome}
-      title={tsales(sale.paidCarts.length > 0 ? 'sales.held.both' : 'sales.held.title')}
+      title={tsales('sales.held.title')}
       dirty={false}
       onBack={onDone}
       busy={false}
@@ -1173,16 +1073,19 @@ function HeldStep({
       onClearError={() => undefined}
       testID={testID}
     >
-      {paid === null ? (
-        held
-      ) : (
-        <>
-          <Section title={tsales('sales.paid.title')} first testID={`${testID}.paid`}>
-            {paid}
-          </Section>
-          {held === null ? null : <Section title={tsales('sales.held.title')}>{held}</Section>}
-        </>
-      )}
+      <Rows>
+        {sale.held.map((cart) => (
+          <AmountRow
+            key={cart.key}
+            label={heldLines(cart).title}
+            value={cart.total ?? ''}
+            detail={[heldLines(cart).detail, heldWhen(cart)].join('\n')}
+            detailWide
+            onPress={() => carryOn(cart.key)}
+            testID={`${testID}.${cart.key}`}
+          />
+        ))}
+      </Rows>
     </FlowScreen>
   );
 }
@@ -1763,7 +1666,6 @@ function CheckoutStep({
               accounts={sale.accounts}
               onChange={sale.payment.setLines}
               newKey={sale.payment.newKey}
-              qris={sale.payment.qris}
               deposit={sale.payment.deposit}
               testID={`${testID}.pay`}
             />
@@ -2045,7 +1947,6 @@ const styles = StyleSheet.create({
   cartPieces: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
   cartPiecesOpen: { color: color.primary, fontWeight: '600' },
   cartTotal: { ...type.heading, color: color.text, ...numeric },
-  paidCart: { alignItems: 'stretch', paddingBottom: space.md },
   sheetPay: { gap: space.md },
   cartLine: { gap: space.xs, paddingVertical: space.md },
   cartLineBelow: {

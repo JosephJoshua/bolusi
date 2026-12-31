@@ -331,11 +331,6 @@ test('a busy store: requests lead, then losses by rupiah, then the rest', async 
   await expect(rows.and(page.getByRole('button'))).toHaveCount(3);
   await page.getByTestId('attention.band.waiting.seeAll').click();
   await expect(rows.and(page.getByRole('button'))).toHaveCount(15);
-  // A list worked off in its own place stands among the records it is worth as much as.
-  const lost = page.getByTestId('attention.list.lostCarts');
-  await expect(page.getByTestId('attention.band.waiting')).toContainText('belum disimpan');
-  await lost.scrollIntoViewIfNeeded();
-  await shoot(page, 'phone-busy-lists');
   await page.getByTestId('attention.band.loss').scrollIntoViewIfNeeded();
   await shoot(page, 'phone-busy-loss');
 });
