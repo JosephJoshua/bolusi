@@ -48,14 +48,12 @@ import {
   useMoneyStores,
   usePaymentMethodForm,
 } from '../methods.js';
-import { useXenditMethods } from '../qris-hooks.js';
 import type { DrawerRow, PaymentAccountRow } from '../queries.js';
-import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
+import { useMoneyQuery } from '../runtime.js';
 
 import { BankSection } from './BankSection.js';
 import { FeeSection } from './FeeSection.js';
 import { MoneyDialog } from './parts.js';
-import { QrisConnectSection } from './QrisConnect.js';
 
 type Editing =
   | { readonly kind: 'add' }
@@ -82,15 +80,9 @@ export function PaymentMethodsSettings(): React.JSX.Element {
     `drawers:${String(nonce)}`,
   );
   const fees = useMethodFees(nonce);
-  const xendit = useXenditMethods(useMoneyRuntime().qris, nonce);
   const roles = useMoneyRoles();
   const managesDrawers = useMayManageDrawers();
   const testId = 'money.desk.methods';
-  // Xendit is connected from the dialog without saving it, so the list asks again.
-  const closeMethod = (): void => {
-    setEditing(null);
-    setNonce((n) => n + 1);
-  };
 
   return (
     <SettingsPanel title={tm('money.methods.title')} testId={testId}>
@@ -189,7 +181,7 @@ export function PaymentMethodsSettings(): React.JSX.Element {
                     key={account.id}
                     name={account.name}
                     kind={tm(KIND_KEY[account.kind])}
-                    fee={methodFeeText(account, fees, xendit)}
+                    fee={methodFeeText(account, fees)}
                     active={account.active}
                     usedAt={
                       account.central
@@ -236,9 +228,9 @@ export function PaymentMethodsSettings(): React.JSX.Element {
           account={editing.kind === 'edit' ? editing.account : undefined}
           onDone={(saved) => {
             setNotice(saved);
-            closeMethod();
+            setEditing(null);
           }}
-          onClose={closeMethod}
+          onClose={() => setEditing(null)}
         />
       )}
     </SettingsPanel>
@@ -257,7 +249,7 @@ function MethodRow({
   readonly name: string;
   /** Absent for a drawer, which is always cash: the name takes its column. */
   readonly kind?: string | undefined;
-  /** What its bank keeps of each payment ("Biaya bank 0,7%"), or that its QR is Xendit's. */
+  /** What its bank keeps of each payment ("Biaya bank 0,7%"), or its account. */
   readonly fee?: string | null | undefined;
   readonly active: boolean;
   readonly usedAt: string;
@@ -318,7 +310,6 @@ export function MethodDialog({
   readonly onClose: () => void;
 }): React.JSX.Element {
   const form = usePaymentMethodForm(account, firstKind);
-  const { xendit } = form;
   const testId = 'money.desk.methodForm';
   return (
     <MoneyDialog
@@ -326,7 +317,7 @@ export function MethodDialog({
       runner={form.runner}
       dirty={form.dirty}
       onClose={onClose}
-      submitLabel={form.saveLabel}
+      submitLabel={tm('money.methods.save')}
       onSubmit={() => form.save(onDone, onClose)}
       size="md"
       testId={testId}
@@ -402,11 +393,7 @@ export function MethodDialog({
         </div>
       ) : null}
       <BankSection form={form.bank} testId={`${testId}.bank`} />
-      <FeeSection
-        form={form.fee}
-        xendit={xendit !== null && xendit.connection !== null}
-        testId={`${testId}.fee`}
-      />
+      <FeeSection form={form.fee} testId={`${testId}.fee`} />
       {account === undefined ? null : (
         <Switch
           label={tm('money.methods.active')}
@@ -414,14 +401,6 @@ export function MethodDialog({
           checked={form.active}
           onChange={form.setActive}
           testId={`${testId}.active`}
-        />
-      )}
-      {xendit === null ? null : (
-        <QrisConnectSection
-          control={xendit}
-          name={account?.name ?? ''}
-          incomplete={form.keyIncomplete}
-          testId={`${testId}.qris`}
         />
       )}
     </MoneyDialog>

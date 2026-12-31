@@ -105,13 +105,11 @@ import { whatsAppNumber } from '../../shared/whatsapp.js';
 import {
   useIntakeOptionSettings,
   useSendsMessages,
-  useMethodsByHand,
   usePaymentAccounts,
   useRepairRuntime,
 } from '../runtime.js';
 import { useSmallPriceCheck } from '../small-price-check.js';
 import type { PaymentAccountRow } from '../../money/queries.js';
-import { tm } from '../../money/i18n.js';
 import { PaymentMethodField } from '../../money/desktop/PaymentMethodField.js';
 import type { MediaRef } from '@bolusi/schemas';
 import { useOwnershipVideo } from '../ownership-video.js';
@@ -225,7 +223,7 @@ export function IntakePage({
   const dirty = intakeDirty(draft) && (!prefilled || draft !== startedAs);
   // Null while loading: a restored draft's DP method waits for them rather than becoming cash.
   const loadedAccounts = usePaymentAccounts();
-  const { accounts, leftOut } = useMethodsByHand(loadedAccounts);
+  const accounts = loadedAccounts ?? [];
   const deposit = useIntakeDeposit(draft);
   const quote = useListedQuote(draft, setDraft, options, settings.status !== 'loading');
   const hints = useIntakeHints(draft, options, now);
@@ -545,7 +543,6 @@ export function IntakePage({
                   downPaymentError={intakeDownPaymentError(problems, deposit)}
                   deposit={deposit}
                   accounts={accounts}
-                  leftOut={leftOut}
                   methodError={problemText('downPaymentMethod')}
                   referenceError={problemText('downPaymentReference')}
                 />
@@ -1697,7 +1694,6 @@ function PriceFields({
   downPaymentError,
   deposit,
   accounts,
-  leftOut,
   methodError,
   referenceError,
   listed,
@@ -1724,8 +1720,6 @@ function PriceFields({
   /** The customer's deposit ("Titipan"), offered for the DP while something is left. */
   readonly deposit: PaymentDeposit | null;
   readonly accounts: readonly PaymentAccountRow[];
-  /** The method through Xendit a DP cannot use yet, when there is no other but cash. */
-  readonly leftOut: string | null;
   /** Said beside the methods when none is picked. */
   readonly methodError: string | undefined;
   readonly referenceError: string | undefined;
@@ -1912,7 +1906,6 @@ function PriceFields({
               }
               error={methodError}
               referenceError={referenceError}
-              note={leftOut === null ? null : tm('money.qris.afterIntake', { name: leftOut })}
               align="end"
               testId="repair.desk.intake.downPaymentMethod"
             />

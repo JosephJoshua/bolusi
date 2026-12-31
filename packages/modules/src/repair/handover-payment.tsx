@@ -3,9 +3,7 @@
 // left after part of it is paid now. Bayar nanti is an
 // owner's decision (a manager's within their limit), unless the debt fits what is left of the
 // customer's bon limit; anyone else asks for it, and an approval lets the counter use it at this
-// handover. A QRIS line on a method connected to Xendit is paid by its
-// QR (money/qris-hooks.tsx); the handover then waits for that payment to sync, since the ledger
-// must show the phone paid in full.
+// handover.
 import { formatMoney } from '@bolusi/i18n';
 import { useRef, useState } from 'react';
 
@@ -19,10 +17,7 @@ import {
   type PaymentEntry,
   type PaymentLine,
 } from '../money/payment-entry.js';
-import type { MoneyDocument } from '../money/documents.js';
 import { debtPayment } from '../money/kas.js';
-import { useQrisCheckout, type QrisCheckout } from '../money/qris-hooks.js';
-import type { QrisPort } from '../money/qris.js';
 import type { PaymentAccountRow } from '../money/queries.js';
 import type { ReturnDeviceInput } from './commands.js';
 import { REPAIR_APPROVAL_KIND } from './constants.js';
@@ -39,16 +34,15 @@ export interface HandoverPayment {
   readonly newKey: () => string;
   /** The customer's deposit ("Titipan"), offered as a method while something is left. */
   readonly deposit: PaymentDeposit | null;
-  /** Against what is due less QR payments still on their way here. */
+  /** Against what is due. */
   readonly entry: PaymentEntry;
-  readonly qris: QrisCheckout;
   /** "Bayar nanti" is on, with something still due. */
   readonly unpaid: boolean;
   /** What Bayar nanti leaves unpaid: what is due, less what is paid now. */
   readonly rest: number;
   /** Whether Bayar nanti can be picked here at all, for all of it or for part of it. */
   readonly canPayLater: boolean;
-  /** With Bayar nanti: the payment lines show, since something is paid now (or by QR already). */
+  /** With Bayar nanti: the payment lines show, since something is paid now. */
   readonly payingPart: boolean;
   /** Adds the first line of what is paid now beside Bayar nanti. */
   readonly payPart: () => void;
@@ -173,19 +167,10 @@ export function useHandoverBon(
   return read.status === 'ready' && read.data !== null && read.data.bonLimit > 0 ? read.data : null;
 }
 
-export interface HandoverQris {
-  readonly port: QrisPort | undefined;
-  readonly document: MoneyDocument | null;
-  /** The payments this device's ledger holds for the servisan, by id; null while they load. */
-  readonly recorded: ReadonlySet<string> | null;
-  readonly newId: () => string;
-}
-
 export function useHandoverPayment(
   ticketId: string,
   due: number,
   accounts: readonly PaymentAccountRow[],
-  qrisInput: HandoverQris,
   deposit: PaymentDeposit | null,
   /** A kept handover's payment, restored as it was entered. */
   restored?: HandoverPaymentDraft | null,
@@ -222,24 +207,10 @@ export function useHandoverPayment(
   const payLater = chosenLater ?? between !== null;
   const unpaid = canPayLater && payLater && due > 0;
   const keys = useRef(lastLineNumber(restored?.lines ?? []));
-  const qris = useQrisCheckout({
-    ...qrisInput,
-    lines:
-      typedLines ??
-      (unpaid ? askedLines(due, asked) : due > 0 ? [newPaymentLine('line0', due)] : []),
-    setLines,
-  });
-  const { lines } = qris;
+  const lines =
+    typedLines ?? (unpaid ? askedLines(due, asked) : due > 0 ? [newPaymentLine('line0', due)] : []);
   const cash = useRepairCashDrawer();
-  const paying = [
-    due - qris.pending,
-    lines,
-    accounts,
-    cash.ref,
-    qris.qrAccounts,
-    qris.blocking,
-    deposit,
-  ] as const;
+  const paying = [due, lines, accounts, cash.ref, deposit] as const;
   const part = partPayment(...paying);
   const entry = unpaid ? part.entry : paymentEntry(...paying);
   const rest = unpaid ? part.rest : due;
@@ -253,7 +224,6 @@ export function useHandoverPayment(
           ? (asked?.reason ?? '')
           : tn('repair.storeJob.paysLater', { name: between })));
   const allowed = access.kind === 'own' || access.kind === 'bon' || access.kind === 'permitted';
-  const waiting = qris.pending > 0;
   /** The lines for all of it, back as they were when Bayar nanti is taken back. */
   const paidInFull = useRef<readonly PaymentLine[] | null>(null);
   const newKey = (): string => `line${String((keys.current += 1))}`;
@@ -263,11 +233,10 @@ export function useHandoverPayment(
     newKey,
     deposit,
     entry,
-    qris,
     unpaid,
     rest,
     canPayLater,
-    payingPart: unpaid && (lines.length > 0 || qris.received > 0 || qris.unresolved.length > 0),
+    payingPart: unpaid && lines.length > 0,
     payPart: () => setLines([newPaymentLine(newKey(), 0)]),
     access,
     limit,
@@ -279,24 +248,20 @@ export function useHandoverPayment(
         if (typedLines === null || typedLines.length === 0) setLines(paidInFull.current);
         return;
       }
-      // Part of it typed already (or its QR shown) stays as what is paid now; the untouched line for
+      // Part of it typed already stays as what is paid now; the untouched line for
       // all of it goes, since nothing is.
-      const partTyped = entry.paid > 0 && entry.remaining > 0;
-      if (partTyped || lines.some((line) => line.qr !== undefined)) return;
+      if (entry.paid > 0 && entry.remaining > 0) return;
       paidInFull.current = typedLines;
       setLines(null);
     },
     unpaidReason,
     needsReason: rest > 0 && access.kind !== 'bon' && access.kind !== 'none',
     setUnpaidReason,
-    // One way at a time: a QR the customer can still pay settles first, even before Bayar nanti.
     settled:
-      !waiting &&
-      qris.blocking === 0 &&
-      (due === 0 ||
-        (unpaid
-          ? part.ready && (rest === 0 || (allowed && unpaidReason.trim() !== ''))
-          : entry.complete)),
+      due === 0 ||
+      (unpaid
+        ? part.ready && (rest === 0 || (allowed && unpaidReason.trim() !== ''))
+        : entry.complete),
     touched: typedLines !== null || (typedReason ?? '').trim() !== '',
     input: {
       payments: [...entry.payments],
@@ -443,10 +408,8 @@ export function payLaterLines(
 
 /** What the handover still waits on when the payment is not settled. */
 export function payLaterHintKey(
-  payment: Pick<HandoverPayment, 'access' | 'unpaid' | 'qris' | 'entry'>,
+  payment: Pick<HandoverPayment, 'access' | 'unpaid' | 'entry'>,
 ): RepairKey {
-  // A QR the customer can still pay: it is paid, or cancelled, before anything else.
-  if (payment.qris.blocking > 0) return 'repair.hint.handoverQrOpen';
   const { kind } = payment.access;
   // With Bayar nanti, what is paid now is finished first; so is a rest that must get smaller.
   if (

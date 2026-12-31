@@ -202,7 +202,6 @@ test('a refused sale comes back as its cart, payments left to enter again', asyn
   expect(refill.cart).toMatchObject({
     saleId,
     customer: null,
-    checkout: null,
     lines: [{ itemId, name: 'Softcase', qty: 2 }],
     bon: null,
     discount: null,

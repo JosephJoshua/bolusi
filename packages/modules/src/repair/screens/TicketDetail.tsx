@@ -819,7 +819,6 @@ export function TicketDetail({
       return (
         <DownPaymentStep
           {...stepProps}
-          ticketNumber={ticket?.ticketNumber ?? null}
           customerId={ticket?.customerId ?? null}
           mode={step.mode}
           current={ticket?.downPayment ?? null}

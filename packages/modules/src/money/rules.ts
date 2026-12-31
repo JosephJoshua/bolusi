@@ -1029,7 +1029,7 @@ export function overpaidByAccount<E extends OverpaymentEntry>(
 
 /**
  * For a document charged and paid in one go (`MoneyDocumentSource.paidAsCharged`): whether an entry
- * is a payment made by the time it was charged, a QR paid just before included.
+ * is a payment made by the time it was charged.
  */
 export function paidAtSale(
   entries: readonly { readonly kind: string; readonly createdAt: number }[],

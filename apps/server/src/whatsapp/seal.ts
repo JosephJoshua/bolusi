@@ -1,6 +1,6 @@
-// Sealing a payment provider's secret key at rest. The server needs the key again for every QR, so
-// it cannot be hashed like a token; it is encrypted with AES-256-GCM under PAYMENT_SECRETS_KEY,
-// which lives in the deployment's secrets, never in Postgres. The row's tenant and account are the
+// Sealing a WhatsApp number's keys at rest. The server needs them again for every message, so they
+// cannot be hashed like a token; they are encrypted with AES-256-GCM under PAYMENT_SECRETS_KEY,
+// which lives in the deployment's secrets, never in Postgres. The row it belongs to is the
 // associated data, so a sealed key copied onto another row does not open.
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 

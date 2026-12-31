@@ -212,11 +212,6 @@ export function judgePaket(
   if (itemIds.some((id) => book.item(id)?.archived !== false)) throw refuse('wrongPaket');
 }
 
-export function judgeCheckout(sold: boolean, total: number, paid: number): void {
-  if (sold) throw refuse('saleRecordedTwice');
-  if (total < paid) throw refuse('belowPaid');
-}
-
 export function judgeClaim(
   book: DemoSalesBook,
   sale: Pick<SaleRow, 'soldAt'>,

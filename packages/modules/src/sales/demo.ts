@@ -25,7 +25,6 @@ import { plainNumber } from '../shared/record-number.js';
 import { amountSaid, bestFits, receiptPart, saleWords, wordHits } from './find-words.js';
 import {
   judgeBuyerTerms,
-  judgeCheckout,
   judgeClaim,
   judgeItemCategory,
   judgePaket,
@@ -40,7 +39,6 @@ import {
 } from './demo-rules.js';
 import { isNik } from './ktp.js';
 import { learnedItems, orderWordKey } from './order-words.js';
-import { checkoutCartOf } from './applier.js';
 import { checkCategoryList, SALES_REFUSALS, staleCategories } from './rules.js';
 import {
   paketApplied,
@@ -52,13 +50,6 @@ import {
   type PaketItem,
   type SalePaket,
 } from './paket.js';
-import {
-  heldBy,
-  sameAsOpened,
-  termsHoldAt,
-  type OpenedTerms,
-  type TermsHeld,
-} from './checkout-opened.js';
 import { quoteHolds, shareDownPaid } from './quotes.js';
 import {
   priceCategoriesBasisOf,
@@ -68,8 +59,6 @@ import {
   type ArrivedLateSaleRow,
   type QuoteSoldTwiceRow,
   type CategoryPrice,
-  type CheckoutCart,
-  type LostCartRow,
   type CustomerTermsRow,
   type OpenBon,
   type OpeningAnswerRow,
@@ -88,7 +77,6 @@ import { underUmum } from './pricing.js';
 import { normalizePhone, sameCustomer } from '../repair/contact.js';
 import type { DemoClock } from '../shared/demo-clock.js';
 import type { ChargedPrice } from '../inventory/commands.js';
-import { canonicalJson } from '../shared/canonical-json.js';
 import { phoneOf } from '../shared/same-customer.js';
 import {
   swapsOf,
@@ -264,26 +252,6 @@ export interface DemoSalesDeps {
         prefix: string,
       ) => { readonly id: string; readonly name: string; readonly onHand: number } | null)
     | undefined;
-  /** A cart paid by QR whose phone lost it: its payment in Kas, as Xendit's would be. */
-  readonly paidCart?:
-    | ((cart: {
-        readonly id: string;
-        readonly saleNumber: string;
-        readonly total: number;
-        readonly paidAt: number;
-      }) => void)
-    | undefined;
-  /**
-   * What was paid under a cart's id, how much of it a provider confirmed, and when the first of it
-   * came in; null for nothing.
-   */
-  readonly paidOn?:
-    | ((id: string) => {
-        readonly amount: number;
-        readonly confirmed: number;
-        readonly since: number;
-      } | null)
-    | undefined;
   /** An item's category, for its warranty. */
   readonly categoryOf?: ((itemId: string) => string | null) | undefined;
   /** Whether an item is Jasa, sold with no stock. */
@@ -312,9 +280,6 @@ export interface DemoSalesDeps {
 
 /** What the preview's regular left with the store ("Titipan"). */
 export const DEMO_DEPOSIT = 150_000;
-
-/** The cart a phone lost after its customer paid by QR. */
-export const DEMO_LOST_CART_ID = 's-paid-demo';
 
 export interface DemoOpeningBon {
   readonly id: string;
@@ -378,8 +343,6 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   readonly sales: () => readonly Pick<SaleRow, 'id' | 'saleNumber' | 'soldBy' | 'soldAt'>[];
   /** Whether this cart was rung up, cancelled since or not. */
   rungUp: (saleId: string) => boolean;
-  /** Whether a cart was opened under this id for a QR payment, which money may then name. */
-  readonly openedCart: (id: string) => boolean;
   readonly openingBonStands: (bonId: string) => boolean;
   /** A customer's records, all of one number: who Titipan is kept for. None without a number. */
   readonly depositorsWith: (customerId: string) => readonly string[];
@@ -441,28 +404,6 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     recordedAt: number;
     voidedAt: number | null;
   }[] = [];
-  // Carts opened for a QR payment, with the number their sale will carry.
-  const checkouts = new Map<
-    string,
-    {
-      readonly saleNumber: string;
-      readonly total: number;
-      readonly customerId: string | null;
-      readonly cart: CheckoutCart;
-      /** What it was opened on, for one its customer paid. */
-      readonly terms: OpenedTerms;
-      readonly openedAt: number;
-      readonly openedByName: string | null;
-    }
-  >();
-  /** The terms a cart was opened on, for one its QR brought money in for (`termsHeld`). */
-  const paidTerms = (id: string): (OpenedTerms & TermsHeld) | null => {
-    const opened = checkouts.get(id);
-    const paid = deps.paidOn?.(id) ?? null;
-    if (opened === undefined || paid === null) return null;
-    const held = heldBy(opened, { confirmed: paid.confirmed, left: paid.amount });
-    return held === null ? null : { ...opened.terms, ...held };
-  };
   // Sales rung up, as the `sale` query reads them.
   const recorded = new Map<string, RecordedSale>();
   // Warranty days by item category: glass a week, chargers a month, cases none.
@@ -808,32 +749,6 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   if (depositor !== undefined) {
     deps.openDeposit?.({ customerId: depositor.id, amount: DEMO_DEPOSIT });
   }
-  // A cart a phone lost after its customer paid by QR 25 minutes ago: a tempered glass and a
-  // charger, at Umum.
-  ((): void => {
-    const picked = ['Tempered glass 9D', 'Charger Xiaomi']
-      .map((prefix) => deps.itemNamed?.(prefix) ?? null)
-      .filter((item) => item !== null);
-    if (picked.length < 2) return;
-    const umumOf = (itemId: string): number =>
-      pricesOf(itemId).find((price) => price.categoryId === deps.tenantId)?.price ?? 0;
-    const total = picked.reduce((sum, item) => sum + umumOf(item.id), 0);
-    const cart = { id: DEMO_LOST_CART_ID, saleNumber: 'J-DEMO-Q1', total };
-    checkouts.set(cart.id, {
-      ...cart,
-      customerId: null,
-      cart: { lines: picked.map(({ id }) => ({ itemId: id, qty: 1 })), discount: null },
-      terms: {
-        categoryId: deps.tenantId,
-        prices: picked.map(({ id }) => ({ itemId: id, unitPrice: umumOf(id) })),
-        pakets: [],
-        quoteId: null,
-      },
-      openedAt: bonNow - 26 * 60_000,
-      openedByName: 'Rina',
-    });
-    deps.paidCart?.({ ...cart, paidAt: bonNow - 25 * 60_000 });
-  })();
   /** What a cart's goods are now: Jasa keeps no stock. */
   const onHandOf = (itemId: string): number | null =>
     deps.isService?.(itemId) === true ? null : (deps.item?.(itemId)?.onHand ?? null);
@@ -1204,7 +1119,6 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     },
     sales: () => [...recorded.values()],
     rungUp: (saleId) => recorded.has(saleId),
-    openedCart: (id) => checkouts.has(id),
     openingBonStands: (bonId) =>
       openingBons.some((bon) => bon.id === bonId && bon.voidedAt === null),
     depositorsWith: (customerId) => {
@@ -1509,46 +1423,6 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         );
         return Promise.resolve({ rows: [terms], nextCursor: null });
       }
-      if (name === 'lostCarts') {
-        if (!deps.hasPermission(SALES_PERMISSION.sell)) {
-          return Promise.reject(new DomainError('PERMISSION_DENIED'));
-        }
-        const rows = [...checkouts].flatMap(([id, opened]): LostCartRow[] => {
-          const paid = deps.paidOn?.(id) ?? null;
-          if (recorded.has(id) || paid === null || paid.amount <= 0) return [];
-          if (paid.since > Number(input['paidBefore'])) return [];
-          const customer = everyone().find((row) => row.id === opened.customerId);
-          return [
-            {
-              id,
-              saleNumber: opened.saleNumber,
-              total: opened.total,
-              paid: paid.amount,
-              customer:
-                customer === undefined
-                  ? null
-                  : {
-                      id: customer.id,
-                      name: customer.name,
-                      phone: customer.phone,
-                      categoryId: categoryOf(customer.id),
-                    },
-              lines: opened.cart.lines.flatMap(({ itemId, qty }) => {
-                const item = deps.item?.(itemId) ?? null;
-                return item === null
-                  ? []
-                  : [{ itemId, qty, name: item.name, onHand: onHandOf(itemId) }];
-              }),
-              discount: opened.cart.discount,
-              quoteId: opened.cart.quoteId ?? null,
-              openedByName: opened.openedByName,
-              paidAt: paid.since,
-            },
-          ];
-        });
-        rows.sort((a, b) => a.paidAt - b.paidAt);
-        return Promise.resolve({ rows, nextCursor: null });
-      }
       if (name === 'quotesSoldTwice') {
         const rows = (input['saleIds'] as readonly string[]).flatMap((id): QuoteSoldTwiceRow[] => {
           const sale = recorded.get(id);
@@ -1819,26 +1693,6 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
-      if (name === 'saleCheckout') {
-        const id = String(input['checkoutId']);
-        const opened = checkouts.get(id);
-        return Promise.resolve({
-          rows:
-            opened === undefined
-              ? []
-              : [
-                  {
-                    id,
-                    saleNumber: opened.saleNumber,
-                    total: opened.total,
-                    customerId: opened.customerId,
-                    cart: opened.cart,
-                    terms: paidTerms(id),
-                  },
-                ],
-          nextCursor: null,
-        });
-      }
       if (name === 'nextSaleNumber') {
         return Promise.resolve({
           rows: [{ saleNumber: `J-DEMO-${String(sales + 1)}` }],
@@ -1996,25 +1850,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         deps.notify();
         return Promise.resolve({ customerId: customer.id });
       }
-      /** The terms of the cart asked for, when it is the one a QR brought money in for. */
-      const openedSame = (): (OpenedTerms & TermsHeld) | null => {
-        const id = String(input['checkoutId'] ?? '');
-        const opened = checkouts.get(id);
-        return opened !== undefined &&
-          sameAsOpened(opened, {
-            customerId: input['customerId'] as string | null,
-            lines: input['lines'] as readonly PaketItem[],
-            discount: discountOf(),
-          })
-          ? paidTerms(id)
-          : null;
-      };
-      const openedOn = (): OpenedTerms | null => {
-        const terms = openedSame();
-        return terms !== null && termsHoldAt(terms, clock.now()) ? terms : null;
-      };
       const heldQuote = (): DemoQuote | null => {
-        const saleId = input['saleId'] ?? input['checkoutId'];
+        const saleId = input['saleId'];
         const quote =
           typeof input['quoteId'] === 'string' ? quotes.get(input['quoteId']) : undefined;
         return quote !== undefined && input['quoteLapsed'] !== true && quoteLends(quote, saleId)
@@ -2029,15 +1866,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       };
       const buyerCategory = (): string => {
         const customerId = (input['customerId'] as string | null) ?? null;
-        return (
-          openedOn()?.categoryId ?? (customerId === null ? deps.tenantId : categoryOf(customerId))
-        );
+        return customerId === null ? deps.tenantId : categoryOf(customerId);
       };
       const unitPriceOf = (itemId: string): number | null =>
-        openedOn()?.prices.find((line) => line.itemId === itemId)?.unitPrice ??
-        (openedOn() === null ? lentNow()?.prices.get(itemId) : undefined) ??
+        lentNow()?.prices.get(itemId) ??
         pricesOf(itemId).find((price) => price.categoryId === buyerCategory())?.price ??
-        openedSame()?.prices.find((line) => line.itemId === itemId)?.unitPrice ??
         null;
       const grossOf = (): number => {
         const lines = input['lines'] as readonly { itemId: string; qty: number }[];
@@ -2047,13 +1880,6 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         (input['discount'] as { amount: number; reason: string } | null | undefined) ?? null;
       const paketsOf = (): (SalePaket & { items: PaketItem[] })[] => {
         const listed = withQuoted([...pakets.values()], lentNow()?.pakets ?? []);
-        const opened = openedOn();
-        if (opened !== null) {
-          return opened.pakets.map((paket) => ({
-            ...paket,
-            items: [...(listed.find((one) => one.id === paket.paketId)?.items ?? [])],
-          }));
-        }
         const asked =
           (input['pakets'] as readonly { paketId: string; count: number }[] | undefined) ?? [];
         const applied = asked.flatMap((one) => {
@@ -2172,50 +1998,6 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
         return Promise.resolve({});
-      }
-      if (name === 'openCheckout') {
-        if (!deps.hasPermission(SALES_PERMISSION.sell)) {
-          return Promise.reject(new DomainError('PERMISSION_DENIED'));
-        }
-        const id = input['checkoutId'] as string;
-        const opened = checkouts.get(id);
-        const total = totalOf();
-        const customerId = input['customerId'] as string | null;
-        const cart: CheckoutCart = checkoutCartOf({
-          lines: [...(input['lines'] as readonly PaketItem[])],
-          discount: discountOf(),
-          quoteId: input['quoteId'] as string | null | undefined,
-        });
-        const same =
-          opened?.total === total &&
-          opened.customerId === customerId &&
-          canonicalJson(opened.cart) === canonicalJson(cart);
-        if (!same) judgeCheckout(recorded.has(id), total, -(deps.owedOn?.(id) ?? 0));
-        if (opened === undefined) sales += 1;
-        const saleNumber = opened?.saleNumber ?? `J-DEMO-${String(sales)}`;
-        checkouts.set(id, {
-          saleNumber,
-          total,
-          customerId,
-          cart,
-          openedAt: same && opened !== undefined ? opened.openedAt : clock.now(),
-          openedByName: opened === undefined ? (deps.sellerName?.() ?? null) : opened.openedByName,
-          terms: {
-            categoryId: buyerCategory(),
-            prices: cart.lines.map(({ itemId }) => ({
-              itemId,
-              unitPrice: unitPriceOf(itemId) ?? 0,
-            })),
-            pakets: paketsOf().map(({ paketId, name, count, saving }) => ({
-              paketId,
-              name,
-              count,
-              saving,
-            })),
-            quoteId: heldQuote()?.id ?? null,
-          },
-        });
-        return Promise.resolve({ saleNumber, total });
       }
       if (name === 'cancelSale') {
         const sale = saleNow(String(input['saleId']));
@@ -2388,7 +2170,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const rounding = Number(input['rounding'] ?? 0);
         const discount = discountOf()?.amount ?? 0;
         judgeSale(book, {
-          id: ((input['checkoutId'] ?? input['saleId']) as string | null | undefined) ?? null,
+          id: (input['saleId'] as string | null | undefined) ?? null,
           customerId: input['customerId'] as string | null,
           itemIds: lines.map((line) => line.itemId),
           bon: Number(input['bon'] ?? 0),
@@ -2408,15 +2190,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const rest = swapped === undefined ? 0 : swapped.total - totalOf();
         judgeSwapRest(book, rest);
         if (swapped !== undefined && rest > 0) deps.judgeReduction?.({ ...swapped, total: rest });
-        const checkoutId = (input['checkoutId'] as string | null | undefined) ?? null;
-        const opened = checkoutId === null ? undefined : checkouts.get(checkoutId)?.saleNumber;
-        if (opened === undefined) sales += 1;
+        sales += 1;
         const soldAt = clock.tick();
         const sale = {
           soldAt,
-          id:
-            checkoutId ?? (input['saleId'] as string | null | undefined) ?? `sale-${String(sales)}`,
-          saleNumber: opened ?? `J-DEMO-${String(sales)}`,
+          id: (input['saleId'] as string | null | undefined) ?? `sale-${String(sales)}`,
+          saleNumber: `J-DEMO-${String(sales)}`,
           total,
           lines,
           payments: input['payments'] as DemoSale['payments'],

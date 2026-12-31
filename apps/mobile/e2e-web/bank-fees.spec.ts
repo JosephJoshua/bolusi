@@ -39,12 +39,6 @@ test('an owner sets the fee of a QRIS and of a card machine', async ({ page }) =
   await page.getByTestId('money.methodForm.fee.percent.field').fill('0,65');
   await page.getByTestId('money.methodForm.fee.from').scrollIntoViewIfNeeded();
   await shoot(page, 'qris-own');
-  // Xendit is only offered: its key is asked for once someone wants it.
-  await page.getByTestId('money.methodForm.qris.offer').scrollIntoViewIfNeeded();
-  await shoot(page, 'qris-xendit-offer');
-  await tap(page, 'money.methodForm.qris.offer');
-  await page.getByTestId('money.methodForm.qris.key.field').scrollIntoViewIfNeeded();
-  await shoot(page, 'qris-xendit-key');
   await tap(page, 'money.methodForm.primary');
   await expect(rows).toContainText('Biaya bank 0,65%');
   await shoot(page, 'methods-saved');

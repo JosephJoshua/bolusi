@@ -690,8 +690,6 @@
     "downPaymentLimit": "You can take up to {amount} off the money taken in.",
     "cancelLimit": "You can cut the fee by up to {amount}.",
     "downPaymentWithEarlier": "With earlier DP changes, that’s {amount} in total.",
-    "handoverQris": "Waiting for the QRIS payment. Check the internet is on.",
-    "handoverQrOpen": "Cancel the unpaid QR first.",
     "freeAsk": "Free repair. Write why, then ask for approval.",
     "freeAskNow": "Free repair. Ask the store owner to approve.",
     "freeWaiting": "Waiting for the store owner to approve.",
@@ -1641,14 +1639,12 @@
     },
     "missing": "Phones not found",
     "opnameUnapplied": "Stock opname not fully applied",
-    "lostCarts": "Paid by QRIS, sale not saved",
     "counted": {
       "phones": "{count, plural, one {# phone} other {# phones}}",
       "items": "{count, plural, one {# item} other {# items}}",
       "orders": "{count, plural, one {# order} other {# orders}}",
       "transfers": "{count, plural, one {# transfer} other {# transfers}}",
       "opnames": "{count, plural, one {# stock count} other {# stock counts}}",
-      "carts": "{count, plural, one {# cart} other {# carts}}",
       "drawers": "{count, plural, one {# difference} other {# differences}}",
       "changes": "{count, plural, one {# change} other {# changes}}"
     },
@@ -3673,7 +3669,10 @@
       "open": "View photo",
       "failed": "The photo could not be opened. Try again."
     },
-    "ask": { "report": "Is this report right?", "phone": "Really no slip?" },
+    "ask": {
+      "report": "Is this report right?",
+      "phone": "Really no slip?"
+    },
     "answer": {
       "true": "Yes",
       "unproven": "Not proven"

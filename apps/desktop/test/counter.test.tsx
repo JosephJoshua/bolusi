@@ -7,7 +7,7 @@ import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import idApprovalsCatalog from '@bolusi/modules/approvals/i18n/id.json';
 import enApprovalsCatalog from '@bolusi/modules/approvals/i18n/en.json';
 import { registerApprovalsCatalog } from '@bolusi/modules/approvals/desktop';
-import { forgetShownQrs, registerMoneyCatalog } from '@bolusi/modules/money/desktop';
+import { registerMoneyCatalog } from '@bolusi/modules/money/desktop';
 import { registerRepairCatalog } from '@bolusi/modules/repair/desktop';
 import { TooltipProvider } from '@bolusi/ui-web';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -77,7 +77,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   // Each test opens fresh demo data: QRs shown in one are not the next one's.
-  forgetShownQrs();
   delete (window as { bolusi?: unknown }).bolusi;
 });
 
@@ -253,14 +252,6 @@ describe('counter app over demo data', () => {
     fireEvent.change(byTestId('repair.desk.intake.downPayment'), { target: { value: '500000' } });
     await waitFor(() =>
       expect(byTestId('repair.desk.intake.balance').textContent).toContain('750.000'),
-    );
-    // A QR through Xendit needs a saved servisan, so a DP cannot be typed on that method here.
-    await waitFor(() =>
-      expect(
-        within(byTestId('repair.desk.intake.downPaymentMethod')).queryByRole('radio', {
-          name: 'QRIS Xendit',
-        }),
-      ).toBeNull(),
     );
     // Paid through QRIS: the reference is optional, so nothing more is asked.
     fireEvent.click(
@@ -922,82 +913,22 @@ describe('counter app over demo data', () => {
     await waitFor(() => expect(chosenSlip()).toBe('Nota servisan'));
   });
 
-  it('takes the rest by QRIS: the same QR again after closing, then paid and handed back', async () => {
+  it('takes the rest by QRIS, with or without its reference, and hands the phone back', async () => {
     renderApp();
     await onBoard();
-    // Test mode's "pay it" is for someone who manages the method.
-    fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Andi Pratama' }));
     await showView('pickup');
     await openTicket('Ester Mandowen');
     fireEvent.click(byTestId('repair.desk.ticket.action.handover'));
     await screen.findByTestId('repair.desk.handover');
     const methods = within(byTestId('repair.desk.handover.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('radio', { name: 'QRIS Xendit' }));
-    // A connected QRIS takes no reference: the customer scans the QR.
-    expect(screen.queryByTestId('repair.desk.handover.pay.line0.reference')).toBeNull();
-    fireEvent.click(await screen.findByTestId('repair.desk.handover.pay.line0.showQr'));
-    const code = await screen.findByTestId('repair.desk.handover.qris.code');
-    const shown = code.getAttribute('data-value');
-    expect(text('repair.desk.handover.qris.amount')).toBe('Rp15.000');
-    fireEvent.click(byTestId('repair.desk.handover.qris.close'));
-    await waitFor(() => expect(screen.queryByTestId('repair.desk.handover.qris')).toBeNull());
-    expect(byTestId('repair.desk.handover.submit')).toHaveProperty('disabled', true);
-
-    fireEvent.click(byTestId('repair.desk.handover.pay.line0.showQr'));
-    expect(
-      (await screen.findByTestId('repair.desk.handover.qris.code')).getAttribute('data-value'),
-    ).toBe(shown);
-    fireEvent.click(byTestId('repair.desk.handover.qris.simulate'));
-    await screen.findByTestId('repair.desk.handover.qris.paid');
-    fireEvent.click(byTestId('repair.desk.handover.qris.done'));
-    await waitFor(() => expect(screen.queryByTestId('repair.desk.handover.qris')).toBeNull());
-    // Paid in full: nothing is left to take here.
-    await waitFor(() => expect(screen.queryByTestId('repair.desk.handover.payment')).toBeNull());
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
+    expect(byTestId('repair.desk.handover.pay.line0.reference')).toBeTruthy();
     await captureHandover();
     await waitFor(() =>
       expect(byTestId('repair.desk.handover.submit')).toHaveProperty('disabled', false),
     );
     fireEvent.click(byTestId('repair.desk.handover.submit'));
     await waitFor(() => expect(screen.queryByTestId('repair.desk.handover')).toBeNull());
-  });
-
-  it('takes a DP on a saved servisan by the QR through Xendit', async () => {
-    renderApp();
-    await onBoard();
-    fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Andi Pratama' }));
-    await openTicket('Petrus Yikwa');
-    const form = 'repair.desk.downPayment.record';
-    fireEvent.click(byTestId('repair.desk.ticket.downPayment.record'));
-    fireEvent.change(await screen.findByTestId(`${form}.amount`), { target: { value: '20000' } });
-    const methods = within(byTestId(`${form}.method`));
-    fireEvent.click(methods.getByRole('radio', { name: 'QRIS Xendit' }));
-    // Nothing to type that says it was paid: the customer pays the QR.
-    await waitFor(() => expect(byTestId(`${form}.submit`).textContent).toBe('Tampilkan QR'));
-    expect(screen.queryByTestId(`${form}.method.reference`)).toBeNull();
-    fireEvent.click(byTestId(`${form}.submit`));
-    await screen.findByTestId(`${form}.qris.code`);
-    fireEvent.click(byTestId(`${form}.qris.close`));
-    // Cash is not taken beside a QR the customer can still pay; the QR is shown again instead.
-    fireEvent.click(methods.getByRole('radio', { name: 'Tunai' }));
-    expect((await screen.findByTestId(`${form}.qrisUnresolved`)).textContent).toContain('20.000');
-    expect(byTestId(`${form}.submit`)).toHaveProperty('disabled', true);
-    fireEvent.click(byTestId(`${form}.showAgain`));
-    fireEvent.click(await screen.findByTestId(`${form}.qris.simulate`));
-    await screen.findByTestId(`${form}.qris.paid`);
-    fireEvent.click(byTestId(`${form}.qris.done`));
-    await waitFor(() => expect(screen.queryByTestId(form)).toBeNull());
-    await waitFor(() =>
-      expect(byTestId('repair.desk.ticket.balance').textContent).toContain('30.000'),
-    );
-    // Raising it later takes no money by QR, so that method is not offered for the difference.
-    fireEvent.click(byTestId('repair.desk.ticket.downPayment.correct'));
-    fireEvent.change(await screen.findByTestId('repair.desk.downPayment.correct.amount'), {
-      target: { value: '25000' },
-    });
-    const fix = within(byTestId('repair.desk.downPayment.correct.method'));
-    await waitFor(() => expect(fix.queryByRole('radio', { name: 'QRIS Xendit' })).toBeNull());
   });
 
   it('hands a phone back with something not ticked only with a note saying why', async () => {

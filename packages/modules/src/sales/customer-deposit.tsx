@@ -22,7 +22,6 @@ import {
   type PaymentLine,
 } from '../money/payment-entry.js';
 import type { PaymentAccountRow } from '../money/queries.js';
-import { methodsByHand, useXenditMethods } from '../money/qris-hooks.js';
 import type { MoneyDone } from '../money/receive-debt.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from '../money/runtime.js';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
@@ -48,8 +47,6 @@ export interface DepositTake {
   /** What the lines add up to: the amount left with the store. */
   readonly amount: number;
   readonly accounts: readonly PaymentAccountRow[];
-  /** Why only cash is offered, where the store's one other method is through Xendit. */
-  readonly methodNote: string | null;
   readonly lines: readonly PaymentLine[];
   readonly setLines: (lines: readonly PaymentLine[]) => void;
   readonly newKey: () => string;
@@ -104,10 +101,7 @@ export function useDepositTake(
     async (rt) => (await rt.query('paymentAccounts', {})).rows,
     'accounts',
   );
-  const { accounts: accountRows, leftOut } = methodsByHand(
-    accounts.status === 'ready' ? accounts.data : [],
-    useXenditMethods(runtime.qris),
-  );
+  const accountRows = accounts.status === 'ready' ? accounts.data : [];
   const [typedLines, setLines] = useState<readonly PaymentLine[] | null>(null);
   const keys = useRef(0);
   const lines = typedLines ?? [newPaymentLine('line0', 0)];
@@ -153,7 +147,6 @@ export function useDepositTake(
           onDone({
             documents: [input.document],
             entryIds: result.entryIds,
-            qr: [],
             at: Date.now(),
             change: entry.change,
           });
@@ -165,7 +158,6 @@ export function useDepositTake(
   return {
     amount,
     accounts: accountRows,
-    methodNote: leftOut === null ? null : tm('money.qris.notForDeposit', { name: leftOut }),
     lines,
     setLines,
     newKey: () => `line${String((keys.current += 1))}`,

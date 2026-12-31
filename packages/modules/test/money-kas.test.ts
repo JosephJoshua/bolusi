@@ -976,19 +976,16 @@ describe('payment methods', () => {
   });
 
   test("the list's line: kind, where it is used, and whether it is switched off", () => {
-    expect(
-      methodSummary(method({ storeIds: ['s2'], active: false }), stores, null, new Set()),
-    ).toBe('QRIS · Bolusi Sorong · Nonaktif');
+    expect(methodSummary(method({ storeIds: ['s2'], active: false }), stores, null)).toBe(
+      'QRIS · Bolusi Sorong · Nonaktif',
+    );
     const edc = method({ central: false, kind: 'edc' });
-    expect(methodSummary(edc, stores, null, new Set())).toBe('EDC');
+    expect(methodSummary(edc, stores, null)).toBe('EDC');
     const fees = (percent: number) =>
       new Map([[edc.id, { accountId: edc.id, percent, freeUpTo: 0, from: '2026-12-01' }]]);
-    expect(methodSummary(edc, stores, fees(70), new Set())).toBe('EDC · Biaya bank 0,7%');
-    expect(methodSummary(edc, stores, fees(0), new Set())).toBe('EDC · Tanpa biaya bank');
-    expect(methodSummary(edc, stores, new Map(), new Set())).toBe('EDC · Biaya bank belum diatur');
-    // Xendit reports its own fee, so no bank fee is asked for.
-    const qris = method({ central: false });
-    expect(methodSummary(qris, stores, new Map(), new Set([qris.id]))).toBe('QRIS · QR Xendit');
+    expect(methodSummary(edc, stores, fees(70))).toBe('EDC · Biaya bank 0,7%');
+    expect(methodSummary(edc, stores, fees(0))).toBe('EDC · Tanpa biaya bank');
+    expect(methodSummary(edc, stores, new Map())).toBe('EDC · Biaya bank belum diatur');
   });
 });
 

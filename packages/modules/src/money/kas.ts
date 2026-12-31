@@ -1361,14 +1361,12 @@ export function debtPayment(
   lines: readonly PaymentLine[],
   accounts: readonly PaymentAccountRow[],
   drawer: string,
-  qrAccounts?: ReadonlySet<string>,
-  openQrs = 0,
   deposit: PaymentDeposit | null = null,
 ): DebtPayment {
-  const entry = paymentEntry(owed, lines, accounts, drawer, qrAccounts, openQrs, deposit);
+  const entry = paymentEntry(owed, lines, accounts, drawer, deposit);
   const taken =
     entry.paid > 0 && entry.overpaid === 0
-      ? paymentEntry(entry.paid, lines, accounts, drawer, qrAccounts, openQrs, deposit)
+      ? paymentEntry(entry.paid, lines, accounts, drawer, deposit)
       : null;
   return { entry, taken };
 }

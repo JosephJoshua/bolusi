@@ -54,7 +54,6 @@
     "notCharged": "The sale is not charged in full.",
     "notPaid": "The sale is not paid in full.",
     "notOnSale": "The stock out does not match the sale.",
-    "belowPaid": "The total is below what was already paid by QRIS.",
     "discountOverLimit": "This discount is above your limit. Ask for approval first.",
     "bonNeedsCustomer": "Bon is only for a named customer with a phone number.",
     "bonOverLimit": "This bon is above the customer’s bon limit.",
@@ -94,7 +93,8 @@
     "quoteClosed": "This quotation was already sold or is past its last day.",
     "downPaymentNotTheirs": "This down payment is not the quotation customer’s deposit.",
     "wrongNik": "This NIK is not right. Compare the 16 digits with the KTP.",
-    "ktpNotKept": "This customer’s KTP is not kept yet. Take the KTP photo again."
+    "ktpNotKept": "This customer’s KTP is not kept yet. Take the KTP photo again.",
+    "qrRemoved": "Paying by a QR from Bolusi is gone. Update the app."
   },
   "category": {
     "umum": "Umum"
@@ -217,7 +217,6 @@
   },
   "checkout": {
     "changeLine": "Change {amount}",
-    "qrLine": "{amount} by {method}",
     "dueLine": "Total {amount}",
     "dueNowLine": "Paid now {amount}",
     "allBon": "On credit {amount}",
@@ -232,8 +231,6 @@
     "noPriceOwn": "No {category} price yet. Set it in Items.",
     "qtyTimes": "{qty} × {price}",
     "qtyLocked": "Quantity {qty}",
-    "lockedQr": "Cancel the QR first to change the items or the customer.",
-    "lockedPaid": "The items and the customer cannot change once it is paid.",
     "lockedDiscount": "The cart cannot change while the discount waits for approval.",
     "lockedSaving": "The sale is being saved. Add goods once it is done.",
     "overStock": "Stock on record is {stock}. The sale can still be saved; the owner checks stock below zero.",
@@ -257,17 +254,11 @@
     "payment": "Enter payments that add up to the total.",
     "tendered": "The cash received is still short.",
     "reference": "Enter the approval code from the EDC slip.",
-    "paidTwice": "The QRIS paid more than the total. Give the extra back in Cash.",
-    "showQr": "Show the QR for the customer to scan.",
-    "qrOpen": "Waiting for the QR payment. Cancel the QR if the customer will not pay.",
-    "qrComing": "QRIS paid. Waiting for the payment to arrive…",
-    "belowPaid": "The total is below what was paid by QRIS.",
     "discountIncomplete": "Fill in the discount amount and reason.",
     "discountTooLarge": "The discount must be less than the total.",
     "discountAsk": "This discount needs an owner or Manajer to approve it.",
     "discountWaiting": "Waiting for the discount to be approved.",
     "discountRejected": "The discount was turned down. Change or remove it.",
-    "paidByQr": "Already paid by QRIS.",
     "short": "{amount} short. Add another payment."
   },
   "done": {
@@ -301,15 +292,11 @@
     "open": "Held carts",
     "hold": "Hold",
     "title": "Held carts",
-    "qr": "A QR for {number} is open. Finish the payment or cancel the QR first.",
     "summary": "{pieces} items · {names}",
     "openCount": "Held carts ({count})",
     "when": "Held {time}",
-    "both": "Carts",
-    "bothCount": "Other carts ({count})",
     "full": "There are already {max} held carts. Save one of them first.",
-    "short": "{count} held",
-    "bothShort": "{count} others"
+    "short": "{count} held"
   },
   "customerList": {
     "title": "Customers",
@@ -828,16 +815,6 @@
   },
   "everywhere": {
     "sales": "Sales"
-  },
-  "paid": {
-    "openCount": "Paid ({count})",
-    "title": "Paid, not saved",
-    "when": "Paid {time}",
-    "by": "by {name}",
-    "noGoods": "Its items were not kept. Add the items bought again.",
-    "banner": "{count} QR already paid",
-    "save": "Save",
-    "short": "{count} paid"
   },
   "bill": {
     "greeting": "Hello {name}, here is your bill:",

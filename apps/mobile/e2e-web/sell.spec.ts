@@ -84,10 +84,9 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
   await expect(page.getByTestId('sales.sell.checkout.total').first()).toContainText('Rp');
   await shoot(page, 'checkout');
 
-  // "Tahan" keeps its place and size whatever the primary says ("Tampilkan QR", "Simpan penjualan").
+  // "Tahan" keeps its place and size whatever the method.
   const hold = page.getByTestId('sales.sell.checkout.hold').first();
-  await page.getByText('QRIS Xendit', { exact: true }).first().click();
-  await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText('QR');
+  await page.getByText('QRIS BCA', { exact: true }).first().click();
   const underQris = (await hold.boundingBox())!;
   await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
   // One press is the exact cash; a note over it leaves its change.
@@ -279,40 +278,6 @@ test('a Jasa sells beside the goods with no stock, and Barang shows it as Jasa',
   await expect(page.getByTestId('inventory.part.service').first()).toBeVisible();
   await expect(page.getByTestId('inventory.part.count')).toHaveCount(0);
   await shoot(page, 'jasa-item');
-});
-
-test('a sale paid by QRIS opens on the server first and is saved once the QR is paid', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 360, height: 760 });
-  // An owner, who may have Xendit pay a test QR.
-  await page.goto('/?screen=repair&state=owner');
-  await tap(page, 'shell-tabs.sell');
-  await page
-    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
-    .first()
-    .click();
-  await tap(page, 'sales.sell.cart.pay');
-  // Nothing is picked for the counter, also with a method connected to Xendit.
-  await expect(page.getByTestId('sales.sell.checkout.pay.line0.showQr')).toHaveCount(0);
-  await page.getByText('QRIS Xendit', { exact: true }).first().click();
-  await expect(page.getByTestId('sales.sell.checkout.pay.line0.showQr').first()).toBeVisible();
-  await shoot(page, 'checkout-qris');
-  await tap(page, 'sales.sell.checkout.pay.line0.showQr');
-  await expect(page.getByTestId('sales.sell.qris.code').first()).toBeVisible();
-  await shoot(page, 'qris-waiting');
-  // Test mode: the step's main button has Xendit pay it.
-  await tap(page, 'sales.sell.qris.primary');
-  await expect(page.getByTestId('sales.sell.qris.paid').first()).toBeVisible();
-  await tap(page, 'sales.sell.qris.primary');
-  // Paid in full by the QR: nothing is left to take, and the sale saves.
-  await expect(page.getByTestId('sales.sell.checkout.pay.qrisReceived').first()).toBeVisible();
-  await expect(page.getByTestId('sales.sell.checkout.clearCart')).toHaveCount(0);
-  await shoot(page, 'checkout-qris-paid');
-  await tap(page, 'sales.sell.checkout.primary');
-  await expect(page.getByTestId('sales.sell.done').first()).toBeVisible();
-  await page.waitForTimeout(800);
-  await shoot(page, 'done-qris');
 });
 
 test('a cart is held while the next customer is served, then carried on with', async ({ page }) => {
@@ -596,7 +561,7 @@ test('a Reseller takes all of it on bon and pays nothing now', async ({ page }) 
   await shoot(page, 'bon-all-done');
 });
 
-test('cash already handed over stays when the rest goes on bon, and a cancelled QR lets it all go there', async ({
+test('cash already handed over stays when the rest goes on bon, and a method picked by mistake lets it all go there', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
@@ -626,18 +591,10 @@ test('cash already handed over stays when the rest goes on bon, and a cancelled 
   await saved.click();
 
   await toCheckout();
-  await page.getByText('QRIS Xendit', { exact: true }).first().click();
-  await tap(page, 'sales.sell.checkout.pay.line0.showQr');
-  // Closed while the customer looks for their phone: the main button brings the QR back.
-  await tap(page, 'sales.sell.qris.back');
-  await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText(
-    'Tampilkan QR',
-  );
-  await tap(page, 'sales.sell.checkout.primary');
-  await tap(page, 'sales.sell.qris.cancelQr');
+  await page.getByText('QRIS BCA', { exact: true }).first().click();
   await tap(page, 'sales.sell.checkout.bon.toggle');
   await expect(page.getByTestId('sales.sell.checkout.actionBar').first()).toContainText('Jadi bon');
-  await shoot(page, 'bon-after-qr');
+  await shoot(page, 'bon-after-qris');
   await tap(page, 'sales.sell.checkout.primary');
   await expect(saved).toBeVisible();
 });
@@ -1211,37 +1168,6 @@ test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills th
   await fill(page, 'sales.sell.order.text', 'softcase ip 13 biru 3');
   await tap(page, 'sales.sell.order.primary');
   await expect(lines.nth(2).getByTestId(/\.learned$/)).toBeVisible();
-});
-
-test('a cart another phone lost after its QR was paid is saved here as its sale', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 360, height: 760 });
-  await page.goto('/?screen=repair&state=counter');
-  await toServisan(page);
-  await tap(page, 'shell-tabs.sell');
-  await expect(page.getByTestId('sales.sell.paidOpen').first()).toBeVisible();
-  await tap(page, 'sales.sell.paidOpen.action');
-  const paid = page.getByTestId('sales.sell.held.paid-s-paid-demo').first();
-  await expect(paid).toContainText('Tempered glass');
-  await expect(paid).toContainText(/J-\u2060?DEMO-\u2060?Q1/);
-  await expect(paid).toContainText('oleh Rina');
-  await shoot(page, 'paid-list');
-  await tap(page, 'sales.sell.held.paid-s-paid-demo.save');
-
-  // The cart comes back with its goods, already paid: it is only saved.
-  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('2 barang');
-  await tap(page, 'sales.sell.cart.pay');
-  await expect(page.getByTestId('sales.sell.checkout.primary').first()).toBeEnabled();
-  await shoot(page, 'paid-checkout');
-  await page.getByTestId('sales.sell.checkout.payment').first().scrollIntoViewIfNeeded();
-  await expect(page.getByTestId('sales.sell.checkout.pay.qrisReceived').first()).toBeVisible();
-  await shoot(page, 'paid-checkout-pay');
-  await tap(page, 'sales.sell.checkout.primary');
-  await expect(page.getByTestId('sales.sell.done.primary').first()).toBeVisible();
-  await tap(page, 'sales.sell.done.primary');
-  // Saved: nothing paid is left unsaved.
-  await expect(page.getByTestId('sales.sell.paidOpen')).toHaveCount(0);
 });
 
 test('an owner adds an item Barang does not have yet from Jual, prices it, and it is in the cart', async ({

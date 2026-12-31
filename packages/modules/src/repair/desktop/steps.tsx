@@ -44,10 +44,7 @@ import {
   type SetStateAction,
 } from 'react';
 
-import { ChangeCheckDialog, PaymentLines, QrisNotes } from '../../money/desktop/PaymentLines.js';
-import { tm } from '../../money/i18n.js';
-import { QrisDialog } from '../../money/desktop/QrisDialog.js';
-import { canSimulateQris } from '../../money/qris.js';
+import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
 import { PaymentMethodField } from '../../money/desktop/PaymentMethodField.js';
 import { handoverLineLabel } from '../handover-checks.js';
 import { handoverSignatureLabel, useHandoverForm } from '../handover-form.js';
@@ -2957,7 +2954,7 @@ function HandoverStep({
   useEffect(() => {
     if (photoWarning !== null) warningRef.current?.scrollIntoView({ block: 'nearest' });
   }, [photoWarning]);
-  const { runner, accounts, balance, due, qris, payment, checks, changeCheck } = handover;
+  const { runner, accounts, balance, due, payment, checks, changeCheck } = handover;
   const bon = bonNotice(payment);
   const cancelled = ticket.outcome === 'cancelled';
   const { downPayment, reduced } = ticket;
@@ -3041,7 +3038,7 @@ function HandoverStep({
               )}
               {downPayment === null || downPayment === 0 ? null : (
                 <>
-                  {/* The DP and anything paid at this counter already (a QR): all of it is paid. */}
+                  {/* The DP and anything paid already: all of it is paid. */}
                   <dt className="text-text-muted">{tn('repair.price.paid')}</dt>
                   <dd className="tabular text-right text-text">
                     <RollingText value={downPayment}>{formatMoney(-downPayment)}</RollingText>
@@ -3169,7 +3166,6 @@ function HandoverStep({
                 accounts={accounts}
                 onChange={payment.setLines}
                 newKey={payment.newKey}
-                qris={payment.qris}
                 testId="repair.desk.handover.pay"
               />
             )}
@@ -3294,19 +3290,6 @@ function HandoverStep({
           data-testid="repair.desk.handover.note"
         />
       </StepDialog>
-      {payment.qris.open !== null && qris.port !== undefined ? (
-        <QrisDialog
-          open={payment.qris.open}
-          port={qris.port}
-          canSimulate={canSimulateQris(runtime.hasPermission)}
-          onPaid={payment.qris.paid}
-          onRenew={payment.qris.renew}
-          onTakeByHand={payment.qris.takeByHand}
-          onCancel={payment.qris.cancelOpen}
-          onClose={payment.qris.close}
-          testId="repair.desk.handover.qris"
-        />
-      ) : null}
       {leave.confirm}
       <ChangeCheckDialog check={changeCheck} testId="repair.desk.handover" />
     </>
@@ -3321,7 +3304,6 @@ function HandoverStep({
  */
 export function DownPaymentDialog({
   ticketId,
-  ticketNumber,
   stale,
   customerId,
   mode,
@@ -3331,7 +3313,6 @@ export function DownPaymentDialog({
   onAsked,
   onClose,
 }: StepDialogProps & {
-  readonly ticketNumber: string;
   readonly customerId: string | null;
   readonly mode: DownPaymentMode;
   /** The down payment recorded now; null when none is. */
@@ -3343,24 +3324,19 @@ export function DownPaymentDialog({
   const [typed, setTyped] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const form = useDownPaymentForm(
-    { ticketId, ticketNumber, customerId, mode, current, total },
+    { ticketId, customerId, mode, current, total },
     { typed, reason },
     { onDone, onAsked },
   );
-  const { correcting, qris } = form;
-  // A DP just paid by QR closes the form by itself; it is not out of date.
-  const outdated = form.paid ? null : stale;
+  const { correcting } = form;
   const testId = `repair.desk.downPayment.${mode}`;
-  const leave = useLeaveGuard(
-    outdated === null && (typed !== null || reason.trim() !== ''),
-    onClose,
-  );
+  const leave = useLeaveGuard(stale === null && (typed !== null || reason.trim() !== ''), onClose);
   return (
     <>
       <StepDialog
         title={form.title}
         runner={form.runner}
-        stale={outdated}
+        stale={stale}
         onRequestClose={leave.requestClose}
         size="sm"
         testId={testId}
@@ -3376,7 +3352,7 @@ export function DownPaymentDialog({
               variant="primary"
               onClick={form.submit}
               busy={form.runner.busy}
-              disabled={!form.complete || outdated !== null}
+              disabled={!form.complete || stale !== null}
               data-testid={`${testId}.submit`}
             />
           </>
@@ -3415,7 +3391,6 @@ export function DownPaymentDialog({
             autoFocus
             data-testid={`${testId}.amount`}
           />
-          <QrisNotes qris={qris} testId={testId} />
           {form.asksMethod ? (
             <PaymentMethodField
               accounts={form.accounts}
@@ -3423,22 +3398,9 @@ export function DownPaymentDialog({
               account={form.method.account}
               reference={form.method.reference}
               onChange={form.setMethod}
-              byQr={form.byQr}
-              note={form.methodNote}
               testId={`${testId}.method`}
             />
           ) : null}
-          {form.useQr === null ? null : (
-            <Button
-              label={tm('money.qris.useQr')}
-              variant="text"
-              size="sm"
-              edge="start"
-              className="self-start"
-              onClick={form.useQr}
-              data-testid={`${testId}.useQr`}
-            />
-          )}
           {form.wrongPayment === null ? null : (
             <div className="flex flex-col gap-1">
               <p aria-hidden className="question">
@@ -3484,19 +3446,6 @@ export function DownPaymentDialog({
           )}
         </form>
       </StepDialog>
-      {qris.open !== null && form.qrisPort !== undefined ? (
-        <QrisDialog
-          open={qris.open}
-          port={form.qrisPort}
-          canSimulate={form.canSimulate}
-          onPaid={qris.paid}
-          onRenew={qris.renew}
-          onTakeByHand={qris.takeByHand}
-          onCancel={qris.cancelOpen}
-          onClose={qris.close}
-          testId={`${testId}.qris`}
-        />
-      ) : null}
       {leave.confirm}
     </>
   );

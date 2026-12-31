@@ -24,7 +24,6 @@
 //
 // `SHOP_FUZZ_SEED` replays one walk; `SHOP_FUZZ_STEPS` makes it longer.
 import { appendFileSync } from 'node:fs';
-import { HARNESS_XENDIT_KEY } from '@bolusi/harness';
 import { initI18n, t, type TranslationKey } from '@bolusi/i18n';
 import { abilitiesOf } from '@bolusi/modules';
 import { costedItems } from '@bolusi/modules/inventory';
@@ -55,7 +54,6 @@ import {
 // phone; production's per-device caps would put them in a minute's backoff. The books are what
 // this checks, not the caps (those have their own tests).
 const rig = new JourneyRig({
-  qris: true,
   deviceRateLimits: {
     perRoutePerMinute: 6_000,
     realtimePerMinute: 600,
@@ -275,14 +273,12 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     name: 'BRI Wamena',
   })) as { accountId: string };
   const bank = `account:${bankId}`;
-  // QRIS through Xendit: the customer pays the QR, and the money lands in this account.
+  // The store's own QRIS code: its payments land in this account.
   const { accountId: qrisId } = (await ownerAt('money')('saveAccount', {
     kind: 'qris',
     name: 'QRIS Toko',
   })) as { accountId: string };
   const qrisAccount = `account:${qrisId}`;
-  await settle(counter);
-  await counter.call('money.qris.connect', owner, qrisId, HARNESS_XENDIT_KEY);
   const customers: string[] = [];
   for (const [name, phone] of [
     ['Yakobus Mandowen', '0813-4455-6677'],
@@ -2551,64 +2547,23 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         if (lines.size === 0) return false;
         const cart = [...lines].map(([itemId, qty]) => ({ itemId, qty }));
         await asCashier();
-        // A QR is made by the server: the counter is online for it.
-        if (!counterOnline) {
-          await counter.setOnline(true);
-          counterOnline = true;
-        }
-        await settle(counter);
-        const checkoutId = uuidv7();
-        const opened = (await kasir('sales')('openCheckout', {
-          checkoutId,
-          customerId: null,
-          lines: cart,
-          discount: null,
-          pakets: [],
-        })) as { saleNumber: string; total: number };
-        await settle(counter);
-        const charge = await counter.call<{ id: string; status: string }>(
-          'money.qris.createCharge',
-          cashier,
-          {
-            id: uuidv7(),
-            accountId: qrisId,
-            document: { kind: 'sales.sale', id: checkoutId, label: opened.saleNumber },
-            amount: opened.total,
-          },
-        );
-        // The customer pays the QR (Xendit's test mode, which only an owner may ask for: from
-        // their phone); the counter sees it paid and its payment syncs in.
-        await openApproval(ownerPhone);
-        await ownerPhone.call('money.qris.simulate', owner, charge.id);
-        await until(
-          async () =>
-            (await counter.call<{ status: string }>('money.qris.charge', cashier, charge.id))
-              .status,
-          (status) => status === 'paid',
-          'the QR to be paid',
-        );
-        await until(
-          async () => {
-            await settle(counter);
-            return Number((await moneyOf({ kind: 'sales.sale', id: checkoutId }))?.['paid'] ?? 0);
-          },
-          (paid) => paid === opened.total,
-          "the QR's payment to reach the counter",
+        const total = cart.reduce(
+          (sum, line) => sum + line.qty * saleItems.find((item) => item.id === line.itemId)!.price,
+          0,
         );
         const sold = (await kasir('sales')('recordSale', {
           customerId: null,
           lines: cart,
-          checkoutId,
-          payments: [],
+          payments: [{ account: qrisAccount, amount: total }],
         })) as { saleId: string; saleNumber: string; total: number };
-        if (sold.total !== opened.total) {
-          surprises.push(`QRIS sale total ${String(sold.total)} != ${String(opened.total)}`);
+        if (sold.total !== total) {
+          surprises.push(`QRIS sale total ${String(sold.total)} != ${String(total)}`);
         }
         for (const [id, qty] of lines) {
           stock.set(id, stock.get(id)! - qty);
           gone(id, qty, sold.saleId);
         }
-        inQris += opened.total;
+        inQris += total;
         sales.push({
           id: sold.saleId,
           number: sold.saleNumber,
@@ -2621,7 +2576,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           bon: 0,
           paidBack: [],
         });
-        note(`  ${sold.saleNumber} ${String(opened.total)} by QRIS`);
+        note(`  ${sold.saleNumber} ${String(total)} by QRIS`);
         return true;
       },
     },

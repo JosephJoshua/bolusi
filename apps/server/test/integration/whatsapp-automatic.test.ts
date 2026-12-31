@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, inject, test } from 'vitest';
 
 import type { AuthDirectory } from '../../src/auth/directory.js';
 import { resolveDeps, SERVER_MODULES } from '../../src/deps.js';
-import { createSecretSealer } from '../../src/qris/seal.js';
+import { createSecretSealer } from '../../src/whatsapp/seal.js';
 import { serverCryptoPort } from '../../src/oplog/crypto.js';
 import { processPushBatch } from '../../src/oplog/pipeline.js';
 import {

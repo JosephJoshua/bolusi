@@ -87,12 +87,6 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.methodForm.fee.percent').fill('0,65');
     await fee.getByText('Berlaku sejak').scrollIntoViewIfNeeded();
     await check(`qris-own-${size}`);
-    // Xendit is only offered: its key is asked for once someone wants it.
-    await page.getByTestId('money.desk.methodForm.qris.offer').scrollIntoViewIfNeeded();
-    await check(`qris-own-end-${size}`);
-    await page.getByTestId('money.desk.methodForm.qris.offer').click();
-    await page.getByTestId('money.desk.methodForm.qris.key').scrollIntoViewIfNeeded();
-    await check(`qris-xendit-key-${size}`);
     await fee.getByText('Usaha mikro').click();
     await page.getByTestId('money.desk.methodForm.submit').click();
     await expect(list).toContainText('Biaya bank 0,3%');

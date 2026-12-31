@@ -100,19 +100,6 @@ bash ~/qa-helpers/seed-q.sh utama stop
 | `pin.sh <digits>`                                     | Wait for the PIN pad and tap the digits.                                                                                                                                  |
 | `qa-ui.py dump\|tap <text> [n]`                       | uiautomator dump as `x,y Class cl= en= \| 'text' 'desc'` lines.                                                                                                           |
 
-## QRIS against a fake Xendit
-
-The lane server has no QRIS config. These patch the lane (built `dist` files and the serve script) to
-use a local fake of the four Xendit QR calls on port 3999. Use a made-up `xnd_development_qafake…` key
-when connecting QRIS in the app. Always turn it off afterwards: `git checkout` only restores the
-`.mjs`; `fake-xendit-off.sh` reverts the `dist` edits too.
-
-| Script               | What it does                                                                                            |
-| -------------------- | ------------------------------------------------------------------------------------------------------- |
-| `qa-fake-xendit.mjs` | The fake Xendit (accepts only `xnd_development_*` keys).                                                |
-| `fake-xendit-on.sh`  | Patch the lane for QRIS, then restart lane + fake.                                                      |
-| `fake-xendit-off.sh` | Revert the patches and stop the restarted lane and fake (then `down.sh`/`build-and-start.sh` as usual). |
-
 ## Gotchas
 
 - uiautomator dumps often return the previous screen; take a screenshot first, or dump twice.
@@ -120,4 +107,3 @@ when connecting QRIS in the app. Always turn it off afterwards: `git checkout` o
 - Back on the Servisan board exits the app; Back on a form with edits asks "Keluar tanpa menyimpan?".
 - After 15 idle minutes the app locks to "Siapa yang pakai?".
 - Full-screen sheets such as the approval-PIN prompt are often missing from uiautomator dumps: work from screenshots there.
-- A lane server restarted by `fake-xendit-on.sh` is not stopped by `qa-mobile.mjs down`; `fake-xendit-off.sh` stops it.

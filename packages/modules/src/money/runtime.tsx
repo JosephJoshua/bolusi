@@ -18,7 +18,6 @@ import type { ApprovalsPort } from '../approvals/runtime.js';
 import type { DrawerChoice, DrawerChoiceStorage } from './drawer-choice.js';
 import type { MoneyParty, PartyEntry } from './kas.js';
 import type { MoneyModule } from './manifest.js';
-import type { QrisPort } from './qris.js';
 import type { ReceiptReader } from './receipt-scan.js';
 import type { SpendCheck } from './spend-check.js';
 import type { LateDevicesRead } from './late-devices.js';
@@ -56,8 +55,6 @@ export interface MoneyPort extends ModulePort<MoneyModule> {
   readonly booksOpenFrom?: (() => Promise<string | null>) | undefined;
   /** The cash drawer this device takes cash into (drawers.tsx). */
   readonly drawerChoice: DrawerChoice;
-  /** QRIS through Xendit; absent on a device that cannot reach the server (a demo). */
-  readonly qris?: QrisPort;
   /**
    * The server reading a store cost's receipt photo, with the categories it may suggest
    * (`POST /v1/ai/read/receipt`); absent where the device cannot ask it.

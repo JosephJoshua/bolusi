@@ -385,23 +385,6 @@ const bonsNow = async (w: World, customerId: string) =>
       .filter((row) => row.customerId === customerId)
       .map((row) => [row.kind, row.amount, row.left, row.voidedAt !== null]),
   );
-const checkout = (w: World, more: object = {}, role: DemoRepairRole = 'counter') =>
-  w.sales(role).run('openCheckout', {
-    checkoutId: CART,
-    customerId: null,
-    lines: [{ itemId: w.glass, qty: 2 }],
-    ...more,
-  });
-/** What opening a cart said and left: its total, and whether it kept the number `first` had. */
-const opened = async (w: World, first: { saleNumber: string }, again: { saleNumber: string }) => {
-  const [row] = await rowsOf(w, 'saleCheckout', { checkoutId: CART });
-  return new Told([
-    again.saleNumber === first.saleNumber,
-    row.saleNumber === first.saleNumber,
-    row.total,
-    row.customerId !== null,
-  ]);
-};
 const paket = (w: World, more: object = {}, role: DemoRepairRole = 'owner') =>
   w.sales(role).run('setPaket', {
     paketId: null,
@@ -1126,72 +1109,6 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     });
     return voidBon(w, bonId);
   },
-  'a cart opened for a QR': async (w) => {
-    const first = await checkout(w);
-    return opened(w, first, first);
-  },
-  'a cart opened again as it was': async (w) => opened(w, await checkout(w), await checkout(w)),
-  'a cart opened again with more in it': async (w) =>
-    opened(w, await checkout(w), await checkout(w, { lines: [{ itemId: w.glass, qty: 3 }] })),
-  'a cart opened again for a customer': async (w) => {
-    const first = await checkout(w);
-    return opened(w, first, await checkout(w, { customerId: await buyer(w) }));
-  },
-  'a cart opened again for less than was paid': async (w) => {
-    await checkout(w);
-    await w.money('counter').run('receivePayments', {
-      document: { kind: 'sales.sale', id: CART, label: 'Keranjang' },
-      payments: cash(50_000),
-    });
-    return checkout(w, { lines: [{ itemId: w.glass, qty: 1 }] });
-  },
-  'a cart paid by QR, then sold after its price went up': async (w) => {
-    const { saleNumber } = await checkout(w);
-    await w.money('counter').run('receivePayments', {
-      document: { kind: 'sales.sale', id: CART, label: saleNumber },
-      payments: cash(2 * PRICE),
-    });
-    await setPrice(w, w.glass, 45_000);
-    await sell(w, 2, { checkoutId: CART, payments: [] });
-    return new Told((await rowsOf(w, 'sale', { saleId: CART }))[0].total);
-  },
-  'a cart opened, then sold': async (w) => {
-    const first = await checkout(w);
-    const sale = await sell(w, 2, { checkoutId: CART });
-    return new Told([sale.saleNumber === first.saleNumber, sale.saleId === CART]);
-  },
-  'a sale between a cart opened and sold': async (w) => {
-    const first = await checkout(w);
-    const other = await sell(w, 1);
-    const sale = await sell(w, 2, { checkoutId: CART });
-    return new Told([sale.saleNumber === first.saleNumber, other.saleNumber === first.saleNumber]);
-  },
-  'a cart opened once it was sold': async (w) => {
-    await checkout(w);
-    await sell(w, 2, { checkoutId: CART });
-    return checkout(w, { lines: [{ itemId: w.glass, qty: 3 }] });
-  },
-  'a cart opened as it was once it was sold': async (w) => {
-    await checkout(w);
-    await sell(w, 2, { checkoutId: CART });
-    return checkout(w);
-  },
-  'a cart opened by a technician': (w) => checkout(w, {}, 'technician'),
-  'a cart opened with goods that are not there': (w) =>
-    checkout(w, { lines: [{ itemId: NOBODY, qty: 1 }] }),
-  'a cart opened with goods with no price': (w) =>
-    checkout(w, { lines: [{ itemId: w.unpriced, qty: 1 }] }),
-  'a cart opened with goods no longer sold': async (w) => {
-    await archive(w);
-    return checkout(w);
-  },
-  'a cart opened for a customer who is not there': (w) => checkout(w, { customerId: NOBODY }),
-  'a cart opened with a discount past the limit': async (w) => {
-    const first = await checkout(w, { discount: { amount: 5_000, reason: 'Langganan' } });
-    return opened(w, first, first);
-  },
-  'a cart opened with a discount of all of it': (w) =>
-    checkout(w, { discount: { amount: 2 * PRICE, reason: 'Langganan' } }),
   'a cart emptied': (w) => emptied(w),
   'a cart emptied of goods that are not there': (w) => emptied(w, NOBODY),
   'a cart emptied by a technician': (w) => emptied(w, w.glass, 'technician'),

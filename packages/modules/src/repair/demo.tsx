@@ -95,7 +95,6 @@ import {
   demoCountConflicts,
   DEMO_PAID_AFTER_CANCEL_ID,
   demoMoneyLedger,
-  demoQris,
 } from '../money/demo.js';
 import { demoSpendCheck } from '../money/demo-spend.js';
 import { opensAhead } from './ahead-access.js';
@@ -420,7 +419,7 @@ const DEMO_ORDER: OrderReading = {
   ],
 };
 
-/** The demo store's payment methods besides cash. Its own QRIS is recorded by hand. */
+/** The demo store's payment methods besides cash. */
 const DEMO_ACCOUNTS = [
   {
     id: '01920000-0000-7000-8000-00000000a001',
@@ -456,16 +455,6 @@ const DEMO_ACCOUNTS = [
     storeIds: [],
   },
 ] as const;
-
-/** The option of a QRIS through Xendit: in previews and tests, not in Latihan (few stores have it). */
-const DEMO_XENDIT_ACCOUNT = {
-  id: '01920000-0000-7000-8000-00000000a005',
-  kind: 'qris',
-  name: 'QRIS Xendit',
-  active: true,
-  central: false,
-  storeIds: [],
-} as const;
 
 export type DemoRepairRole = keyof typeof DEMO_REPAIR_ROLES;
 
@@ -1761,7 +1750,6 @@ export function demoRepairRuntime(
 ): DemoRepairRuntime {
   HARNESS_NOW = now;
   const clock = demoClock(now);
-  const withXendit = practising === undefined;
   let actor: DemoPerson = { ...DEMO_REPAIR_ROLES[role], ...practising };
   /** What anyone here may do: whoever acts by their own permissions, a colleague by their role's. */
   const may = (userId: string, permission: string): boolean =>
@@ -4198,7 +4186,7 @@ export function demoRepairRuntime(
     {
       now,
       clock,
-      accounts: withXendit ? [...DEMO_ACCOUNTS, DEMO_XENDIT_ACCOUNT] : DEMO_ACCOUNTS,
+      accounts: DEMO_ACCOUNTS,
       actor: () => actor.userId,
       nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
       holds: (permission) => actor.permissions.includes(permission),
@@ -4210,7 +4198,7 @@ export function demoRepairRuntime(
         if (kind === DEPOSIT_DOCUMENT_KIND) {
           return (salesDemo?.depositorsWith(id).length ?? 0) > 0 ? 0 : null;
         }
-        return ledger.documentMoney(id) !== null || salesDemo?.openedCart(id) === true ? 0 : null;
+        return ledger.documentMoney(id) !== null ? 0 : null;
       },
       reducible: ({ kind, id }) =>
         kind !== OPENING_BON_DOCUMENT_KIND || salesDemo?.openingBonStands(id) !== true,
@@ -4241,29 +4229,6 @@ export function demoRepairRuntime(
     },
     notify,
   );
-  // Its "QRIS Xendit" is connected to a Xendit test account; a paid QR lands as the server would
-  // record it, lowering what the servisan or the debt still owes.
-  const qris = demoQris({
-    now: () => Date.now(),
-    connectedAccounts: withXendit ? [DEMO_XENDIT_ACCOUNT.id] : [],
-    onPaid: (body) => {
-      ledger.recordPayment({
-        id: body.id,
-        document: body.document,
-        account: `account:${body.accountId}`,
-        amount: body.amount,
-        provider: 'xendit',
-      });
-      if ((ledger.documentMoney(body.document.id)?.charged ?? 0) === 0) {
-        tickets = tickets.map((t) =>
-          t.id === body.document.id
-            ? withTotals({ ...t, downPayment: (t.downPayment ?? 0) + body.amount })
-            : t,
-        );
-        notify();
-      }
-    },
-  });
   /**
    * The handover as the ledger records it: the charge, a DP taken by hand before it (in cash) and
    * what was paid now, so money can go back or the bill come down afterwards.
@@ -4856,7 +4821,6 @@ export function demoRepairRuntime(
         }
         return ledger.query(name, input);
       },
-      qris,
       statementElsewhere: demoStatementElsewhere(sharedBank, ledger.bankLedger),
       lateDevices: () =>
         Promise.resolve({ kind: 'listed' as const, names: lateDevice ? ['HP Kasir Depan'] : [] }),
@@ -4939,16 +4903,6 @@ export function demoRepairRuntime(
         customers: () => [...phoneCustomers().values()],
         itemName: inventory.demoItemName,
         itemNamed: inventory.demoItemNamed,
-        paidCart: (cart) => {
-          ledger.recordPayment({
-            id: `m-${cart.id}`,
-            document: { kind: SALES_DOCUMENT_KIND, id: cart.id, label: cart.saleNumber },
-            account: withXendit ? `account:${DEMO_XENDIT_ACCOUNT.id}` : ledger.qrisAccount(),
-            amount: cart.total,
-            at: cart.paidAt,
-            provider: 'xendit',
-          });
-        },
         categoryOf: inventory.demoCategoryOf,
         isService: inventory.demoIsService,
         isNew: inventory.demoIsNew,
@@ -4983,18 +4937,6 @@ export function demoRepairRuntime(
         billedOn: (saleId) => {
           const money = ledger.documentMoney(saleId);
           return money === null ? 0 : money.charged - money.reduced;
-        },
-        paidOn: (id) => {
-          const money = ledger.documentMoney(id);
-          return money === null
-            ? null
-            : {
-                amount: -money.balance,
-                confirmed: money.entries
-                  .filter((e) => e.kind === 'payment_received' && e.provider !== null)
-                  .reduce((sum, e) => sum + (e.voidedBy === null ? e.amount : 0), 0),
-                since: Math.min(...money.entries.map((e) => e.createdAt)),
-              };
         },
         depositOf: ledger.depositOf,
         takeDeposit: async (customerId, payments) => {

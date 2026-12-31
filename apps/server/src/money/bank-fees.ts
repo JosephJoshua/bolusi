@@ -1,55 +1,28 @@
 // "Biaya bank" (owner decision 2026-12-24): each night, for every store, the server records what
 // the banks kept of the QRIS and card payments of the days before (@bolusi/modules money
-// bank-fees.ts), signed by the business's system device into the owners' book. Payments made through
-// Xendit take the fee Xendit reports, asked for here.
+// bank-fees.ts), signed by the business's system device into the owners' book.
 //
 // A day is counted again on every run while it is within the window, and only what changed is
 // written: a restart, a second server or a missed night neither records a fee twice nor loses one.
-import type { TenantDb } from '@bolusi/db-server';
 import {
   MONEY_OP,
   MONEY_OWNER_ENTRY_ENTITY,
-  feeWindow,
   feesToRecord,
   type FeeToRecord,
 } from '@bolusi/modules/money';
 import { storeDayBounds, storeDayOf } from '@bolusi/schemas';
 
 import type { AuthDirectory } from '../auth/directory.js';
-import { fetchPaymentFees, type QrisServiceDeps } from '../qris/service.js';
-import { announceChange } from '../realtime/announce.js';
-import { writeAsServer } from '../sync/server-writes.js';
+import { announceChange, type AnnounceDeps } from '../realtime/announce.js';
+import { writeAsServer, type ServerWriteDeps } from '../sync/server-writes.js';
 
 /** How often the server looks whether a night's count is due. */
 const LOOK_EVERY_MS = 5 * 60_000;
 /** The count starts at 01:00 store time, when the stores are closed and their day has synced. */
 const RUN_AFTER_MS = 60 * 60_000;
 
-export interface BankFeeDeps extends QrisServiceDeps {
+export interface BankFeeDeps extends AnnounceDeps, ServerWriteDeps {
   readonly authDirectory: Pick<AuthDirectory, 'findEveningTenants'>;
-}
-
-/** What Xendit kept of the store's payments in the window, by the reference each was recorded with. */
-async function keptByXendit(
-  db: TenantDb,
-  storeId: string,
-  now: number,
-): Promise<Map<string, number>> {
-  const { from, before } = feeWindow(now);
-  const rows = await db
-    .selectFrom('qrisCharges')
-    .select(['paymentId', 'environment', 'fee'])
-    .where('storeId', '=', storeId)
-    .where('fee', 'is not', null)
-    .where('paidAt', '>=', String(from))
-    .where('paidAt', '<', String(before))
-    .execute();
-  return new Map(
-    rows.map((row) => [
-      row.environment === 'test' ? `test:${row.paymentId!}` : row.paymentId!,
-      Number(row.fee),
-    ]),
-  );
 }
 
 /** Records every fee of the store that does not stand as it should; how many it wrote. */
@@ -60,7 +33,6 @@ async function recordStore(deps: BankFeeDeps, tenantId: string, storeId: string)
       db as never,
       { tenantId, storeId },
       now,
-      await keptByXendit(db, storeId, now),
     );
     if (fees.length === 0) return 0;
     for (const { entryId, payload } of fees) {
@@ -84,23 +56,14 @@ async function recordStore(deps: BankFeeDeps, tenantId: string, storeId: string)
   });
 }
 
-/** One business's night: Xendit's figures first, then each store's fees. */
+/** One business's night: each store's fees. */
 export async function recordBankFees(deps: BankFeeDeps, tenantId: string): Promise<void> {
   if (deps.systemKeyStore === undefined) return;
   const methods = await deps.forTenant(tenantId, async (db) => ({
     stores: await db.selectFrom('stores').select('id').execute(),
     rated: await db.selectFrom('moneyFeeRates').select('id').limit(1).executeTakeFirst(),
-    xendit: await db
-      .selectFrom('qrisCharges')
-      .select('id')
-      .where('paidAt', '>=', String(feeWindow(deps.now()).from))
-      .limit(1)
-      .executeTakeFirst(),
   }));
-  if (methods.rated === undefined && methods.xendit === undefined) return;
-  if (methods.xendit !== undefined) {
-    await fetchPaymentFees(deps, tenantId, feeWindow(deps.now()).from);
-  }
+  if (methods.rated === undefined) return;
   for (const { id } of methods.stores) {
     if ((await recordStore(deps, tenantId, id)) > 0) {
       announceChange(deps, [{ tenantId, storeId: id }]);

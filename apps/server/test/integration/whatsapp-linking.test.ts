@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import type { AuthDirectory } from '../../src/auth/directory.js';
 import { FakePushPort } from '../../src/push/port.js';
-import { createSecretSealer } from '../../src/qris/seal.js';
+import { createSecretSealer } from '../../src/whatsapp/seal.js';
 import { uuidv7 } from '../../src/uuidv7.js';
 import type { DualhookAccount, DualhookHealth } from '../../src/whatsapp/dualhook.js';
 import { resolveDeps, type ServerDeps } from '../../src/deps.js';

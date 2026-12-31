@@ -27,7 +27,6 @@ import {
   offeredAccount,
   paymentEntry,
 } from '../src/money/payment-entry.js';
-import { methodsByHand } from '../src/money/qris-hooks.js';
 import { methodNamed, type PaymentAccountRow } from '../src/money/queries.js';
 
 beforeAll(() => {
@@ -77,11 +76,9 @@ describe('followDue', () => {
     expect(followDue([cash], 0)).toEqual([cash]);
   });
 
-  test('an amount somebody typed stays, as does one its QR was made for, and a split', () => {
+  test('an amount somebody typed stays, as does a split', () => {
     const typed = { ...cash, amountTyped: true };
     expect(followDue([typed], 250_000)).toEqual([typed]);
-    const shown = { ...cash, qr: { id: 'qr-1', amount: 100_000 } };
-    expect(followDue([shown], 250_000)).toEqual([shown]);
     const split = [cash, newPaymentLine('b', 50_000)];
     expect(followDue(split, 250_000)).toBe(split);
   });
@@ -129,17 +126,6 @@ describe('paymentEntry', () => {
     expect(entry.payments).toEqual([]);
     expect(entry.problems).toEqual({ a: 'method' });
   });
-
-  test('while a QR the customer can still pay is open, nothing is taken another way', () => {
-    const line = { ...newPaymentLine('a', 100_000, CASH_ACCOUNT), tendered: '100000' };
-    const blocked = paymentEntry(100_000, [line], [QRIS], CASH_ACCOUNT, new Set(), 1);
-    expect(blocked).toMatchObject({ blocked: true, complete: false, payments: [] });
-    expect(blocked.problems).toEqual({});
-    expect(paymentEntry(100_000, [line], [QRIS], CASH_ACCOUNT, new Set(), 0)).toMatchObject({
-      blocked: false,
-      complete: true,
-    });
-  });
 });
 
 describe('the method is picked by the counter, never guessed', () => {
@@ -154,7 +140,7 @@ describe('the method is picked by the counter, never guessed', () => {
 
   test("cash goes into this device's drawer, other methods through their own account", () => {
     const cash = { ...newPaymentLine('a', 60_000, CASH_ACCOUNT), tendered: '100000' };
-    const qr = { ...newPaymentLine('b', 40_000, `account:${QRIS.id}`), manual: true };
+    const qr = { ...newPaymentLine('b', 40_000, `account:${QRIS.id}`) };
     const entry = paymentEntry(100_000, [cash, qr], [QRIS], 'account:laci');
     expect(entry.payments.map((p) => p.account)).toEqual(['account:laci', `account:${QRIS.id}`]);
     expect(chosenMethod(CASH_ACCOUNT, '123', [QRIS], 'account:laci')).toEqual({
@@ -233,16 +219,5 @@ describe('change that looks wrong', () => {
       amount: 125_000,
     });
     expect(changeToCheck([])).toBeNull();
-  });
-});
-
-describe('money no QR can be shown for (a DP at intake, a deposit)', () => {
-  test('leaves out a method through Xendit, and names it when only cash is left', () => {
-    const edc: PaymentAccountRow = { ...QRIS, id: 'edc', kind: 'edc', name: 'EDC' };
-    const xendit = new Set([QRIS.id]);
-    expect(methodsByHand([QRIS, edc], xendit)).toEqual({ accounts: [edc], leftOut: null });
-    expect(methodsByHand([QRIS], xendit)).toEqual({ accounts: [], leftOut: 'QRIS toko' });
-    expect(methodsByHand([QRIS], new Set())).toEqual({ accounts: [QRIS], leftOut: null });
-    expect(methodsByHand([], xendit).leftOut).toBeNull();
   });
 });

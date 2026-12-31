@@ -27,8 +27,7 @@ import { clientIpBehindProxies } from './middleware/client-ip.js';
 import { serverCryptoPort } from './oplog/index.js';
 import { pushPortFromConfig } from './push/expo-transport.js';
 import { WebPushSender, withWebPush } from './push/web-push.js';
-import { qrisFromConfig } from './qris/config.js';
-import { createSecretSealer } from './qris/seal.js';
+import { createSecretSealer } from './whatsapp/seal.js';
 import { createDualhookClient, dualhookHealth } from './whatsapp/dualhook.js';
 import { dualhookAccount } from './whatsapp/linking.js';
 import { serveWithRealtime } from './realtime/serve.js';
@@ -75,7 +74,7 @@ const pushPort = withWebPush(pushPortFromConfig(config), webPush);
 
 // SYSTEM KEYS (review 2026-12-09): `SYSTEM_KEY_DIR` holds the `system-device-<tenantId>.key` files
 // `provision-tenant` writes. The server signs its own records with them (conflicts, stock prices, a
-// kept down payment's charge, QRIS payments), so a running server requires the directory, and every
+// kept down payment's charge, bank fees), so a running server requires the directory, and every
 // business with an active device must have a key there that matches its system device. Checked
 // here, before serving: a missing key would otherwise fail that business's pushes, every retry.
 const systemKeyStore = new DirectorySystemKeyStore(requireSystemKeyDir(config), serverCryptoPort);
@@ -86,11 +85,8 @@ await assertSystemKeys({
   crypto: serverCryptoPort,
 });
 
-// Integrated QRIS (qris/service.ts): on when PAYMENT_SECRETS_KEY and PUBLIC_URL are both set.
-const qris = qrisFromConfig(config);
-
-// WhatsApp through Dualhook (whatsapp/): on with the same two, which seal each number's keys and make
-// its address.
+// WhatsApp through Dualhook (whatsapp/): on when PAYMENT_SECRETS_KEY and PUBLIC_URL are both set,
+// which seal each number's keys and make its address.
 const sealer =
   config.paymentSecretsKey === undefined ? undefined : createSecretSealer(config.paymentSecretsKey);
 const whatsapp =
@@ -142,7 +138,6 @@ const app = createApp({
   ...(config.appUpdatesRepo === undefined
     ? {}
     : { appUpdates: gitHubReleaseSource({ repo: config.appUpdatesRepo }) }),
-  ...(qris === undefined ? {} : { qris, qrisSweep: true }),
   ...(ai === undefined ? {} : { ai }),
   ...whatsapp,
 });

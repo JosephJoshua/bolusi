@@ -10,7 +10,6 @@ import type { Fee } from './bank-fees.js';
 import { MONEY_PERMISSION, type PaymentAccountKind } from './constants.js';
 import { feeSummary, useFeeForm, type FeeForm } from './fee-form.js';
 import { tm, type MoneyKey } from './i18n.js';
-import { useQrisConnection, type QrisConnectionControl } from './qris-hooks.js';
 import { methodNamed, type PaymentAccountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyStore } from './runtime.js';
 
@@ -37,14 +36,12 @@ export function methodStores(account: PaymentAccountRow, stores: readonly MoneyS
     : tm('money.methods.storeCount', { count: account.storeIds.length });
 }
 
-/** The account behind a transfer, what a method costs, or that its QR is Xendit's (its own fee). */
+/** The account behind a transfer, or what a method costs. */
 export function methodFeeText(
   account: PaymentAccountRow,
   fees: ReadonlyMap<string, Fee> | null,
-  xendit: ReadonlySet<string>,
 ): string | null {
-  if (account.bank !== undefined) return bankAccountText(account.bank);
-  return xendit.has(account.id) ? tm('money.methods.xendit') : feeSummary(account, fees);
+  return account.bank !== undefined ? bankAccountText(account.bank) : feeSummary(account, fees);
 }
 
 /** "QRIS · Sorong, Manokwari · Biaya bank 0,7%". */
@@ -52,13 +49,12 @@ export function methodSummary(
   account: PaymentAccountRow,
   stores: readonly MoneyStore[],
   fees: ReadonlyMap<string, Fee> | null,
-  xendit: ReadonlySet<string>,
 ): string {
   return [
     tm(KIND_KEY[account.kind]),
     account.central ? methodStores(account, stores) : '',
     account.active ? '' : tm('money.methods.inactive'),
-    methodFeeText(account, fees, xendit) ?? '',
+    methodFeeText(account, fees) ?? '',
   ]
     .filter((part) => part !== '')
     .join(' · ');
@@ -91,8 +87,6 @@ export interface PaymentMethodForm {
   readonly runner: ActionRunner;
   /** "Tambah rekening" for a bank account, "Tambah metode" for the rest. */
   readonly title: string;
-  /** What saving does: a secret key typed is connected by the same press. */
-  readonly saveLabel: string;
   readonly example: string;
   readonly kind: PaymentAccountKind;
   readonly setKind: (kind: PaymentAccountKind) => void;
@@ -123,10 +117,6 @@ export interface PaymentMethodForm {
   readonly bank: BankForm;
   /** What the bank keeps of its payments (fee-form.tsx). */
   readonly fee: FeeForm;
-  /** Xendit for a saved QRIS method; null where it cannot be connected. */
-  readonly xendit: QrisConnectionControl | null;
-  /** Save was tried with part of a secret key typed. */
-  readonly keyIncomplete: boolean;
   /** Saves it; `onDone` gets the notice to show. Nothing changed on an edit just closes it. */
   readonly save: (onDone: (notice: string) => void, onUnchanged: () => void) => void;
 }
@@ -169,11 +159,7 @@ export function usePaymentMethodForm(
         active !== account.active ||
         bank.dirty ||
         storeIds.join() !== [...account.storeIds].sort().join();
-  // Xendit, once the method exists: the server must know it before it can be connected.
-  const qris = account?.kind === 'qris' ? runtime.qris : undefined;
-  const xendit = useQrisConnection(qris, account?.id ?? '');
-  const keyTyped = xendit.connection === null && xendit.secretKey.trim() !== '';
-  const dirty = changed || fee.dirty || keyTyped;
+  const dirty = changed || fee.dirty;
   const nameMissing = name.trim() === '';
   const noStore = picksStores && !everyStore && picked.length === 0;
 
@@ -192,7 +178,6 @@ export function usePaymentMethodForm(
   const save = (onDone: (notice: string) => void, onUnchanged: () => void): void => {
     setTried(true);
     if (nameMissing || nameTaken || noStore || !bank.valid || !fee.valid) return;
-    if (keyTyped && !xendit.keyTyped) return;
     if (account !== undefined && !dirty) {
       onUnchanged();
       return;
@@ -207,8 +192,6 @@ export function usePaymentMethodForm(
     };
     void runner
       .run(async () => {
-        // First, so a refused key keeps the form open with the key still in it.
-        if (keyTyped && !(await xendit.connect())) return false;
         let id = accountId;
         if (account === undefined || changed) {
           const done = central
@@ -234,7 +217,6 @@ export function usePaymentMethodForm(
           ? 'money.methods.addAccountTitle'
           : 'money.methods.addTitle',
     ),
-    saveLabel: tm(keyTyped ? 'money.methods.connectAndSave' : 'money.methods.save'),
     example: tm(EXAMPLE_KEY[kind]),
     kind,
     setKind,
@@ -265,8 +247,6 @@ export function usePaymentMethodForm(
     noStore,
     bank,
     fee,
-    xendit: qris === undefined ? null : xendit,
-    keyIncomplete: tried && keyTyped && !xendit.keyTyped,
     save,
   };
 }

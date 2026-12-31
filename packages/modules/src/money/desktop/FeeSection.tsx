@@ -13,24 +13,12 @@ import { AmountField } from './parts.js';
 
 export function FeeSection({
   form,
-  xendit,
   testId,
 }: {
   readonly form: FeeForm;
-  /** Connected to Xendit, which says what it kept of each payment itself. */
-  readonly xendit: boolean;
   readonly testId: string;
 }): React.JSX.Element | null {
   if (!form.shown) return null;
-  if (xendit) {
-    // Xendit reports what it keeps, so no percentage is asked for.
-    return (
-      <section className="flex flex-col gap-1 border-t border-border pt-4" data-testid={testId}>
-        <h3 className="text-body font-semibold text-text">{tm('money.fee.title')}</h3>
-        <p className="text-small text-text-muted">{tm('money.fee.xendit')}</p>
-      </section>
-    );
-  }
   return (
     <section className="flex flex-col gap-3 border-t border-border pt-4" data-testid={testId}>
       <div className="flex flex-col gap-1">

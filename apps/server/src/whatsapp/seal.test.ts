@@ -4,17 +4,17 @@ import { createSecretSealer } from './seal.js';
 
 const KEY = Buffer.alloc(32, 1).toString('base64');
 
-describe('sealing a provider key', () => {
+describe('sealing a WhatsApp key', () => {
   test('opens to the same key, under the same row only', () => {
     const sealer = createSecretSealer(KEY);
-    const sealed = sealer.seal('xnd_development_secret', 'qris:t1:a1');
+    const sealed = sealer.seal('dualhook_secret', 'whatsapp:t1:a1');
     expect(sealed).not.toContain('secret');
-    expect(sealer.open(sealed, 'qris:t1:a1')).toBe('xnd_development_secret');
-    expect(() => sealer.open(sealed, 'qris:t1:a2')).toThrow();
+    expect(sealer.open(sealed, 'whatsapp:t1:a1')).toBe('dualhook_secret');
+    expect(() => sealer.open(sealed, 'whatsapp:t1:a2')).toThrow();
   });
 
   test('a sealed key does not open under another server key, or once altered', () => {
-    const sealed = createSecretSealer(KEY).seal('xnd_development_secret', 'ctx');
+    const sealed = createSecretSealer(KEY).seal('dualhook_secret', 'ctx');
     expect(() =>
       createSecretSealer(Buffer.alloc(32, 2).toString('base64')).open(sealed, 'ctx'),
     ).toThrow();

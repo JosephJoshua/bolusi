@@ -1,6 +1,6 @@
 // "Biaya bank" (product-scope.md): what a bank keeps of each QRIS and card payment. An owner sets a
 // method's fee from a day; the server's count of each store day follows the payments that stand, the
-// fee that day had and what Xendit says it kept; only the server records it.
+// fee that day had; only the server records it.
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
@@ -64,8 +64,7 @@ async function world(seed: number) {
       { accountId, ...fee, from: storeDayOf(now - daysAgo * DAY) },
       who,
     );
-  const count = (kept: ReadonlyMap<string, number> = new Map()) =>
-    feesToRecord(harness.db as never, scope, now, kept);
+  const count = () => feesToRecord(harness.db as never, scope, now);
   /** Stands as the server's own op would leave it. */
   const stand = async (fees: readonly FeeToRecord[]) => {
     for (const { entryId, payload } of fees) {
@@ -184,7 +183,6 @@ describe('the server’s count', () => {
       w.harness.db as never,
       { tenantId: w.harness.tenantId, storeId: w.harness.storeId },
       w.now + DAY,
-      new Map(),
     );
     expect(tomorrow.map(({ payload }) => [storeDayOf(payload.at), payload.amount])).toStrictEqual([
       [storeDayOf(w.now - 31 * DAY), 7_000],
@@ -219,17 +217,14 @@ describe('the server’s count', () => {
     ]);
   });
 
-  test('what Xendit says it kept is used over the percentage, and without one', async () => {
+  test('a day with a payment Xendit confirmed keeps the fee recorded for it', async () => {
     const w = await world(8304);
-    const xendit = { provider: 'xendit', reference: 'qrpy_1' };
-    await w.pay(150_000, 1, xendit);
-    await w.pay(150_000, 1);
-    const kept = new Map([['qrpy_1', 1_166]]);
-    expect((await w.count(kept)).map((fee) => fee.payload.amount)).toStrictEqual([1_166]);
     await w.setFee(QRIS_FEES.regular, 5);
-    expect((await w.count(kept)).map((fee) => fee.payload.amount)).toStrictEqual([2_216]);
-    // Not said yet: the percentage stands in until it is.
-    expect((await w.count()).map((fee) => fee.payload.amount)).toStrictEqual([2_100]);
+    await w.pay(150_000, 1, { provider: 'xendit', reference: 'qrpy_1' });
+    const [counted] = await w.count();
+    // What Xendit itself said it kept, recorded while Bolusi took QRIS through it.
+    await w.stand([{ ...counted!, payload: { ...counted!.payload, amount: 1_166 } }]);
+    expect(await w.count()).toStrictEqual([]);
   });
 });
 

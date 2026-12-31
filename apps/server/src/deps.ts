@@ -27,7 +27,6 @@ import type { Context } from 'hono';
 import { dbAuthDirectory, type AuthDirectory } from './auth/directory.js';
 import type { UpdateSource } from './app-updates/releases.js';
 import type { AiGateway } from './ai/gateway.js';
-import type { QrisConfig } from './qris/service.js';
 import { HandoffRelay } from './handoff/relay.js';
 import { isDecisionPermission } from './auth/permissions.js';
 import { createDbVerifyToken } from './auth/verify-token.js';
@@ -64,7 +63,7 @@ import {
 } from './sync/conflict-wiring.js';
 import { buildSystemWrites, type SystemWritesFn } from './sync/system-writes.js';
 import { uuidv7 } from './uuidv7.js';
-import type { SecretSealer } from './qris/seal.js';
+import type { SecretSealer } from './whatsapp/seal.js';
 import type { DualhookAccount, DualhookHealth } from './whatsapp/dualhook.js';
 import type { WhatsAppPort } from './whatsapp/port.js';
 import { chatPhotoDescriber } from './ai/chat-photos.js';
@@ -375,12 +374,6 @@ export interface ServerDeps {
   readonly copies?: CopyService;
   /** Where phones' over-the-air updates come from (app-updates/releases.ts); absent ⇒ none. */
   readonly appUpdates?: UpdateSource;
-  /** Integrated QRIS through Xendit (qris/service.ts). Absent ⇒ its routes answer 503; it also
-   *  needs `systemKeyStore`, since a confirmed payment is a record the server signs. */
-  readonly qris?: QrisConfig;
-  /** Start the server's own check of unpaid QRs (qris/service.ts sweep); production only, since
-   *  tests run the sweep by hand. */
-  readonly qrisSweep?: boolean;
   /** Tell the owners' phones at closing that the evening summary is ready (ai/summary-push.ts);
    *  production only, since tests send it by hand. */
   readonly summaryPush?: boolean;
@@ -600,8 +593,6 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(systemWrites === undefined ? {} : { systemWrites }),
     ...(overrides.systemKeyStore === undefined ? {} : { systemKeyStore: overrides.systemKeyStore }),
     ...(overrides.appUpdates === undefined ? {} : { appUpdates: overrides.appUpdates }),
-    ...(overrides.qris === undefined ? {} : { qris: overrides.qris }),
-    ...(overrides.qrisSweep === true ? { qrisSweep: true } : {}),
     ...(overrides.summaryPush === true ? { summaryPush: true } : {}),
     ...(overrides.reminders === true ? { reminders: true } : {}),
     ...(overrides.approvalPushSweep === true ? { approvalPushSweep: true } : {}),

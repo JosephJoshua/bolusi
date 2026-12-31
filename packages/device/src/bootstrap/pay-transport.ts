@@ -1,6 +1,6 @@
 // The fetch adapter for "Gaji saya" (apps/server/src/routes/pay.ts): the signed-in person's own pay,
 // read as them (`X-Acting-User`, with their person session on a shared device) on this device's
-// bearer, the same shape as `qris-transport.ts`. No device keeps a colleague's pay for them, so this
+// bearer, the same shape as `ai-transport.ts`. No device keeps a colleague's pay for them, so this
 // is always a live read; with no connection it says so and the screen offers to try again. The days
 // a store's people were at another store are read the same way, for the store's Absensi.
 import {

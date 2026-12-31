@@ -62,7 +62,6 @@ async function main(): Promise<void> {
     'pay.attendanceToday': { at: now },
     'pay.attendance': month,
     'sales.bonOverdue': { now },
-    'sales.lostCarts': { paidBefore: now },
     'sales.daySales': { from: now - DAY_MS, to: now },
     'sales.daySales:month': month,
     'sales.findSales': { text: 'charger samsung' },

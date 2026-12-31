@@ -1,13 +1,11 @@
 /**
  * PaymentLines — taking a payment at the counter PC: the phone's step (money/screens) in the
  * desktop's denser form, over the same `paymentEntry` arithmetic. Each method is a row of chips,
- * then its amount beside what that method needs (cash handed over, an EDC's approval code). On a
- * QRIS method connected to Xendit that is the QR instead (`qris`, QrisDialog).
+ * then its amount beside what that method needs (cash handed over, an EDC's approval code).
  */
 import { formatMoney, t } from '@bolusi/i18n';
-import { QRIS_MIN_AMOUNT } from '@bolusi/schemas';
 import { Button, ConfirmDialog, Segmented, TextField } from '@bolusi/ui-web';
-import { Plus, QrCode } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 import { changeCheckCopy, type ChangeCheck } from '../change-check.js';
 import { referenceRequired } from '../constants.js';
@@ -20,7 +18,6 @@ import {
   newPaymentLine,
   NO_METHOD,
   pickedAccount,
-  paidByQr,
   paymentMethods,
   rupiah,
   DEPOSIT_METHOD,
@@ -29,7 +26,6 @@ import {
   type PaymentLine,
 } from '../payment-entry.js';
 import type { PaymentAccountRow } from '../queries.js';
-import { qrAmountOk, unresolvedText, type QrisCheckout } from '../qris-hooks.js';
 import { focusSoon } from '../../screen-kit/desktop/index.js';
 
 import { AmountField } from './parts.js';
@@ -40,8 +36,6 @@ export interface PaymentLinesProps {
   readonly accounts: readonly PaymentAccountRow[];
   readonly onChange: (lines: readonly PaymentLine[]) => void;
   readonly newKey: () => string;
-  /** QRIS through Xendit; absent where payments are only taken by hand. */
-  readonly qris?: QrisCheckout | undefined;
   /** The customer's deposit, offered as "Titipan" while something is left; absent elsewhere. */
   readonly deposit?: PaymentDeposit | null | undefined;
   /** Cash can be taken; false at a store that has closed. */
@@ -53,81 +47,12 @@ export interface PaymentLinesProps {
   readonly testId?: string | undefined;
 }
 
-/** What came in by QR, and the QRs the customer can still pay: each shown again or cancelled. */
-export function QrisNotes({
-  qris,
-  testId,
-}: {
-  readonly qris: QrisCheckout;
-  readonly testId: string;
-}): React.JSX.Element {
-  return (
-    <>
-      {qris.received > 0 ? (
-        <p className="text-body text-success" data-testid={`${testId}.qrisReceived`}>
-          {tm('money.qris.received', { amount: formatMoney(qris.received) })}
-        </p>
-      ) : null}
-      {qris.unresolved.map((stray, index) => {
-        const suffix = index === 0 ? '' : String(index);
-        return (
-          <div
-            key={stray.charge.id}
-            className="flex flex-wrap items-center gap-x-3 gap-y-1"
-            data-testid={`${testId}.qrisUnresolved${suffix}`}
-          >
-            <p className="text-body text-warning">{unresolvedText(stray.charge.amount)}</p>
-            {stray.cancelFailed ? (
-              <p className="text-small text-danger">{tm('money.qris.cancelFailed')}</p>
-            ) : null}
-            <div className="flex gap-2">
-              <Button
-                label={tm('money.qris.show')}
-                variant="text"
-                edge="start"
-                size="sm"
-                disabled={stray.cancelling}
-                onClick={() => qris.showAgain(stray.charge.id)}
-                data-testid={`${testId}.showAgain${suffix}`}
-              />
-              <Button
-                label={tm(
-                  stray.cancelling
-                    ? 'money.qris.cancelling'
-                    : stray.cancelFailed
-                      ? 'money.qris.retry'
-                      : 'money.qris.cancelQr',
-                )}
-                variant="dangerText"
-                size="sm"
-                busy={stray.cancelling}
-                onClick={() => qris.cancel(stray.charge.id)}
-                data-testid={`${testId}.cancelQr${suffix}`}
-              />
-              {stray.cancelFailed ? (
-                <Button
-                  label={tm('money.qris.letGo')}
-                  variant="text"
-                  size="sm"
-                  onClick={() => qris.letGo(stray.charge.id)}
-                  data-testid={`${testId}.letGo${suffix}`}
-                />
-              ) : null}
-            </div>
-          </div>
-        );
-      })}
-    </>
-  );
-}
-
 export function PaymentLines({
   lines,
   entry,
   accounts,
   onChange,
   newKey,
-  qris,
   deposit = null,
   cash = true,
   partial = false,
@@ -145,7 +70,6 @@ export function PaymentLines({
 
   return (
     <div className="flex flex-col gap-4" data-testid={testId}>
-      {qris === undefined ? null : <QrisNotes qris={qris} testId={testId} />}
       {lines.map((line, index) => {
         const id = `${testId}.line${String(index)}`;
         const account = pickedAccount(line.account, accounts);
@@ -156,8 +80,6 @@ export function PaymentLines({
         const kind = lineKind(account, accounts);
         const amount = Number(line.amount === '' ? 0 : line.amount);
         const tendered = Number(line.tendered === '' ? 0 : line.tendered);
-        const connected = qris?.qrAccounts.has(account) === true;
-        const byQr = connected && paidByQr(line, qris.qrAccounts);
         return (
           <div
             key={line.key}
@@ -190,8 +112,6 @@ export function PaymentLines({
                         : {}),
                       tendered: '',
                       reference: '',
-                      qr: undefined,
-                      manual: false,
                     });
                   }}
                   testId={`${id}.methods`}
@@ -237,17 +157,6 @@ export function PaymentLines({
                     }
                     testId={`${id}.tendered`}
                   />
-                ) : byQr ? (
-                  <div className="flex flex-col justify-end gap-1">
-                    <Button
-                      label={tm('money.qris.show')}
-                      icon={QrCode}
-                      size="field"
-                      disabled={!qrAmountOk(line) || entry.overpaid > 0}
-                      onClick={() => qris.show(line.key)}
-                      data-testid={`${id}.showQr`}
-                    />
-                  </div>
                 ) : (
                   <TextField
                     label={tm(
@@ -297,19 +206,6 @@ export function PaymentLines({
               ) : (
                 <span />
               )}
-              {connected && !byQr && line.manual !== true ? (
-                <p className="text-small text-text-muted" data-testid={`${id}.qrMinimum`}>
-                  {tm('money.qris.minimum', { amount: formatMoney(QRIS_MIN_AMOUNT) })}
-                </p>
-              ) : connected && !byQr ? (
-                <Button
-                  label={tm('money.qris.useQr')}
-                  variant="text"
-                  size="sm"
-                  onClick={() => qris.useQr(line.key)}
-                  data-testid={`${id}.useQr`}
-                />
-              ) : null}
               {/* Handed over exactly: no change to give, so nothing to say. Nor while the payment is short:
                   what is over goes to the rest first. */}
               {!unpicked &&
@@ -342,7 +238,7 @@ export function PaymentLines({
         {methods.length > 1 &&
         lines.length < 10 &&
         !anyUnpicked &&
-        // Nothing left to pay (a QR took it all): there is nothing to split.
+        // Nothing left to pay: there is nothing to split.
         (entry.paid > 0 || entry.remaining > 0) ? (
           <Button
             edge="start"

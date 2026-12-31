@@ -14,8 +14,6 @@ export interface RefusedSale {
     readonly name: string;
     readonly phone: string | null;
   } | null;
-  /** The cart as opened on the server for a QR payment, whose sale must keep its number and total. */
-  readonly checkout: CartDraft['checkout'];
 }
 
 /** "Tukar barang" also takes goods back, which a cart alone would not: it is redone from its sale. */
@@ -40,7 +38,6 @@ export function refusedCart(refused: RefusedSale): CartDraft | null {
             categoryId: sale.categoryId,
           },
     lines: sale.lines.map(({ itemId, name, qty }) => ({ itemId, name, qty, onHand: null })),
-    checkout: refused.checkout,
     saleId: refused.saleId,
     refused: true,
     discount: sale.discount === null ? null : { ...sale.discount },

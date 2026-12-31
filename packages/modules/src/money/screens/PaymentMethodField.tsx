@@ -21,10 +21,6 @@ export interface PaymentMethodFieldProps {
   /** Said under the methods, such as none being picked yet. */
   readonly error?: string | undefined;
   readonly referenceError?: string | undefined;
-  /** The picked method is paid by showing a QR: there is no reference to type. */
-  readonly byQr?: boolean | undefined;
-  /** Said under it: why a method is missing, or why it is taken by hand. */
-  readonly note?: string | null | undefined;
   readonly testID: string;
 }
 
@@ -36,13 +32,11 @@ export function PaymentMethodField({
   onChange,
   error,
   referenceError,
-  byQr = false,
-  note = null,
   testID,
 }: PaymentMethodFieldProps): React.JSX.Element | null {
   const methods = paymentMethods(accounts, deposit);
   // Cash alone needs no picking.
-  if (methods.length === 1 && note === null) return null;
+  if (methods.length === 1) return null;
   const chosen = offeredAccount(account, accounts, deposit);
   const kind = lineKind(chosen, accounts);
   return (
@@ -66,7 +60,7 @@ export function PaymentMethodField({
           {error}
         </Text>
       )}
-      {kind === 'cash' || kind === 'deposit' || byQr ? null : (
+      {kind === 'cash' || kind === 'deposit' ? null : (
         <TextInput
           label={tm(referenceRequired(kind) ? 'money.pay.approvalCode' : 'money.pay.reference')}
           value={reference}
@@ -77,11 +71,6 @@ export function PaymentMethodField({
           testID={`${testID}.reference`}
         />
       )}
-      {note === null ? null : (
-        <Text style={styles.note} testID={`${testID}.note`}>
-          {note}
-        </Text>
-      )}
     </View>
   );
 }
@@ -89,6 +78,5 @@ export function PaymentMethodField({
 const styles = StyleSheet.create({
   field: { gap: space.md },
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
-  note: { ...type.bodySm, color: color.textMuted },
   error: { ...type.bodySm, color: color.danger },
 });

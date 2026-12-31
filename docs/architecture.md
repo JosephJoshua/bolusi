@@ -133,8 +133,7 @@ behind adapters. Node tests do not establish native performance or correctness.
   sent only to fill their chain positions, never judged again. For two hours after the first device
   sends to the restored server, an older change that breaks a rule waits on its device, since what
   it builds on may still be on another one; after that the oldest such change is refused first, and
-  what its device holds behind it comes in before the others are judged. What only the server had is gone: its own records are written anew, a QRIS payment's
-  notice and work done in the web app's online calls are not. A shared device clears the text of an
+  what its device holds behind it comes in before the others are judged. What only the server had is gone: its own records are written anew, work done in the web app's online calls is not. A shared device clears the text of an
   owner's change (least-privilege sync) an hour after sending it, and cannot send it again after that; it stops pushing and asks to be
   enrolled again, which carries the rest over. An owner's decision whose approval session the server
   lost is refused and shows as such.
@@ -343,29 +342,9 @@ A cash count records what was counted; the difference is computed against the
 book at the count's time, so late-synced cash shows up correctly. Stock and
 purchasing post through the same module (reserved accounts in `constants.ts`).
 
-QRIS through Xendit (`apps/server/src/qris`) is online only. An owner connects a
-QRIS account with its Xendit secret key; the server points that Xendit account's
-QR webhook at `/xendit/qr/<tenant>` and keeps the key sealed and the callback
-token hashed. The counter asks the server for a dynamic QR (checked by the same
-rule as a device's own payment); each QR keeps the key and token it was made
-under. A callback or a device's status check makes the server read the payment
-back from Xendit, then record it as a `money.payment_received` signed by the
-tenant's system device, with the charge id as its entry id, so one QR records at
-most one payment. Devices pull it like any other payment. Test-mode payments
-carry a `test:` reference, and only a test business (`QRIS_TEST_TENANTS`) may
-connect a Xendit test key, make a test-mode QR or have Xendit pay one.
-
-A QR lives 10 minutes, and a bill has at most one open QR: the server refuses a
-second (`QRIS_CHARGE_OPEN`), and while one is open the counter takes no other
-method. Xendit cannot withdraw a dynamic QR, so "Batalkan QR" is the server's own
-mark; a QR paid after it is still recorded and shows as an overpayment to give
-back. The server also sweeps every unpaid QR with Xendit every 30 seconds (a
-definer lookup across tenants, like token auth), so a payment is recorded even
-with no webhook and no device asking. One it could not ask about in time (an outage)
-is still asked about for three days. Connecting a method is
-optional, and no payment line starts on it by itself. `test/integration/xendit-live.test.ts` runs
-the flow against Xendit's test mode when `XENDIT_TEST_SECRET_KEY` holds a test
-key.
+Every payment is recorded by hand; Bolusi asks no payment provider anything. A past payment
+that Xendit confirmed keeps its provider mark, and a `sales.checkout_opened` from an old app is
+refused.
 
 WhatsApp messages the server sends by itself go through `apps/server/src/whatsapp`:
 the store's own connected number, or else the personal one a main owner chose for that store
@@ -568,7 +547,7 @@ it is keyed by the rightmost forwarded address that is not a trusted proxy.
 `SYSTEM_KEY_DIR` is required. The server signs its own records with these keys:
 conflicts, its stock prices (a delivery counted in after its bill gets the bill's
 price, and a Kiriman arrival the sender's average when sent; `sync/stock-pricing.ts`),
-the charge of a kept down payment, and QRIS payments. It contains one mode-0600
+the charge of a kept down payment, and bank fees. It contains one mode-0600
 `system-device-<tenantId>.key` per tenant: a base64 Ed25519 private key created by
 tenant provisioning. The server refuses to boot without the directory, or while a
 business with an active device has no key there that matches its system device
@@ -587,12 +566,10 @@ the quarantine) and stores it compressed. Businesses under 5,000 changes get no 
 It holds the same business data as the database, so keep it on the server's own disk;
 it needs no backup. Unset, a new device replays every change.
 
-`PAYMENT_SECRETS_KEY` (32 bytes, base64) and `PUBLIC_URL` together turn on QRIS
-through Xendit (production: `PUBLIC_URL=https://api.bolusi.id`, or wherever the
-server is reachable under bolusi.id); it also needs `SYSTEM_KEY_DIR`. `QRIS_TEST_TENANTS` (comma-separated
-tenant ids) names the test businesses allowed Xendit test keys; unset, every
-business needs a live key. Losing the secrets key means
-reconnecting every Xendit account.
+`PAYMENT_SECRETS_KEY` (32 bytes, base64) and `PUBLIC_URL` together turn on linking a WhatsApp
+number: the key seals each number's key, and `PUBLIC_URL` (production:
+`https://api.bolusi.id`, or wherever the server is reachable under bolusi.id) is where its
+messages are posted. Losing the secrets key means linking every number again.
 
 `AI_GEMINI_API_KEY`, `AI_QWEN_API_KEY`, `AI_DEEPSEEK_API_KEY` and `AI_GLM_API_KEY` turn on AI through
 those providers (each optional); any of them needs `AI_RP_PER_USD`, the rupiah per

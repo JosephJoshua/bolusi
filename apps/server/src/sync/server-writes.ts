@@ -45,8 +45,8 @@ export interface ServerWrite {
 
 /**
  * Records one op. `refused` is called when the op's own rule refuses it, and must throw, which takes
- * the whole write back. `'unjudged'` is for what has already happened (money Xendit received, a
- * flag), which no rule may turn down.
+ * the whole write back. `'unjudged'` is for what has already happened (a flag an AI check
+ * raised), which no rule may turn down.
  */
 export type RecordServerOp = (
   write: ServerWrite,

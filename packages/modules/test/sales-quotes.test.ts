@@ -22,7 +22,7 @@ import {
   type QuoteRow,
   type QuoteStatus,
 } from '../src/sales/quotes.js';
-import type { SaleCheckoutRow, SaleRow } from '../src/sales/queries.js';
+import type { SaleRow } from '../src/sales/queries.js';
 import { openRepairHarness, refuseOwnOp, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -336,89 +336,6 @@ describe('Penawaran', () => {
     });
   });
 
-  test('a cart paid by QR at the usual prices keeps them, and closes the quote', async () => {
-    const h = await harness(3232);
-    const s = await shop(h);
-    const written = await writeQuote(h, s, h.cashierId, { days: 3 });
-    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
-    const cart = {
-      customerId: s.customerId,
-      lines: [
-        { itemId: s.lcd, qty: 2 },
-        { itemId: s.glass, qty: 10 },
-      ],
-      quoteId: written.quoteId,
-      quoteLapsed: true,
-      checkoutId: ids(),
-    };
-    const opened = (await h.sales('openCheckout', cart, h.cashierId)) as { saleNumber: string };
-    await h.money(
-      'receivePayments',
-      {
-        document: { kind: 'sales.sale', id: cart.checkoutId, label: opened.saleNumber },
-        payments: [{ account: 'cash', amount: 910_000 }],
-      },
-      h.cashierId,
-    );
-    await h.db
-      .updateTable('moneyEntries')
-      .set({ provider: 'xendit' })
-      .where('documentId', '=', cart.checkoutId)
-      .execute();
-    // Dearer since: the cart is rung up as it was opened, whichever device does it.
-    await setPrices(h, s.lcd, s.reseller, 500_000, 480_000);
-    const { terms } = (
-      await h.salesQuery('saleCheckout', { checkoutId: cart.checkoutId }, h.cashierId)
-    ).rows[0] as SaleCheckoutRow;
-    expect(terms).toMatchObject({ quoteId: null });
-    expect(terms!.prices.find((one) => one.itemId === s.lcd)?.unitPrice).toBe(380_000);
-    const sold = await h.sales(
-      'recordSale',
-      { ...cart, quoteLapsed: false, payments: [] },
-      h.cashierId,
-    );
-    expect(sold).toMatchObject({ total: 910_000 });
-    expect((await quote(h, written.quoteId)).status).toBe('sold');
-  });
-
-  test('a cart paid by QR once its quote is past its last day sells the quote too', async () => {
-    const h = await harness(323);
-    const s = await shop(h);
-    const written = await writeQuote(h, s, h.cashierId, { days: 1 });
-    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
-    h.advance(2 * DAY_MS);
-    const cart = {
-      customerId: s.customerId,
-      lines: [
-        { itemId: s.lcd, qty: 2 },
-        { itemId: s.glass, qty: 10 },
-      ],
-      quoteId: written.quoteId,
-      quoteLapsed: true,
-      checkoutId: ids(),
-    };
-    const opened = (await h.sales('openCheckout', cart, h.cashierId)) as {
-      saleNumber: string;
-      total: number;
-    };
-    expect(opened.total).toBe(910_000);
-    await h.money(
-      'receivePayments',
-      {
-        document: { kind: 'sales.sale', id: cart.checkoutId, label: opened.saleNumber },
-        payments: [{ account: 'cash', amount: 910_000 }],
-      },
-      h.cashierId,
-    );
-    await h.db
-      .updateTable('moneyEntries')
-      .set({ provider: 'xendit' })
-      .where('documentId', '=', cart.checkoutId)
-      .execute();
-    await h.sales('recordSale', { ...cart, payments: [] }, h.cashierId);
-    expect((await quote(h, written.quoteId)).status).toBe('sold');
-  });
-
   test('a quote keeps its paket after the owner raises it or takes it off the list', async () => {
     const h = await harness(309);
     const s = await shop(h);
@@ -497,61 +414,6 @@ describe('Penawaran', () => {
       'INVALID_TRANSITION',
       'sales.refusal.quoteClosed',
     );
-  });
-
-  test('a cart its customer already paid by QR keeps the quote another sale used up', async () => {
-    const h = await harness(320);
-    const s = await shop(h);
-    const written = await writeQuote(h, s, h.cashierId);
-    const checkoutId = ids();
-    const cart = {
-      customerId: s.customerId,
-      lines: [
-        { itemId: s.lcd, qty: 2 },
-        { itemId: s.glass, qty: 10 },
-      ],
-      quoteId: written.quoteId,
-      checkoutId,
-    };
-    const opened = (await h.sales('openCheckout', cart, h.cashierId)) as { saleNumber: string };
-    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
-    expect((await sell(h, s, written.quoteId, 850_000)).total).toBe(850_000);
-    // Unpaid, it is judged at the list like any second sale.
-    const ring = () => h.sales('recordSale', { ...cart, payments: [] }, h.cashierId);
-    await expect(ring()).rejects.toBeInstanceOf(DomainError);
-    await h.money(
-      'receivePayments',
-      {
-        document: { kind: 'sales.sale', id: checkoutId, label: opened.saleNumber },
-        payments: [{ account: 'cash', amount: 850_000 }],
-      },
-      h.cashierId,
-    );
-    await h.db
-      .updateTable('moneyEntries')
-      .set({ provider: 'xendit' })
-      .where('documentId', '=', checkoutId)
-      .execute();
-    expect(await ring()).toMatchObject({ total: 850_000 });
-  });
-
-  test('a cart opened once the quote is sold takes the list, paid by QR or not', async () => {
-    const h = await harness(322);
-    const s = await shop(h);
-    const written = await writeQuote(h, s, h.cashierId);
-    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
-    await sell(h, s, written.quoteId, 850_000);
-    h.advance(60_000);
-    const cart = {
-      customerId: s.customerId,
-      lines: [
-        { itemId: s.lcd, qty: 2 },
-        { itemId: s.glass, qty: 10 },
-      ],
-      quoteId: written.quoteId,
-      checkoutId: ids(),
-    };
-    expect(await h.sales('openCheckout', cart, h.cashierId)).toMatchObject({ total: 910_000 });
   });
 
   test('a second sale of a quote stands from a phone that had not heard of the first', async () => {
@@ -647,7 +509,11 @@ describe('Penawaran', () => {
     );
     const written = await writeQuote(h, s, h.cashierId);
     await expectRefused(
-      h.sales('openCheckout', { ...both, checkoutId: written.quoteId }, h.cashierId),
+      h.sales(
+        'recordSale',
+        { ...both, saleId: written.quoteId, payments: [{ account: 'cash', amount: 850_000 }] },
+        h.cashierId,
+      ),
       'VALIDATION_FAILED',
       'sales.refusal.saleRecordedTwice',
     );

@@ -289,21 +289,6 @@ export function createCoreRepairRuntime(deps: {
         read: () => call('money.statementQris.read'),
         write: (paidInto) => call('money.statementQris.write', paidInto),
       },
-      // QRIS through Xendit, made by the core like the staff calls; errors come back as QrisError.
-      qris: {
-        connections: () => call('money.qris.connections'),
-        // An owner's change to the account: on this shared PC the server takes it only with the
-        // approval PIN, so a refusal for want of it asks and sends it once more.
-        connect: (accountId, secretKey) =>
-          retryAfterDecision(() => call('money.qris.connect', accountId, secretKey), ask),
-        disconnect: (accountId) =>
-          retryAfterDecision(() => call('money.qris.disconnect', accountId), ask),
-        createCharge: (body) => call('money.qris.createCharge', body),
-        charge: (id) => call('money.qris.charge', id),
-        openCharges: (documentId) => call('money.qris.openCharges', documentId),
-        cancel: (id) => call('money.qris.cancel', id),
-        simulate: (id) => retryAfterDecision(() => call('money.qris.simulate', id), ask),
-      },
     },
     approvals: {
       userId,

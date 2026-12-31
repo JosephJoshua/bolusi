@@ -21,7 +21,6 @@ page says where to look and what the shop sees.
 | Money entry                        | `voidedBy`, `checkedOutcome`                 | Kas screens (`voidable`)                      | Cash moves: `cashMoveLock`; payments: `paymentVoidLock` |
 | Kasbon, repayment, pay, THR, bonus | `voidedAt`; balance folded                   | `kasbonLines`, `payoutUndo`, opening kit      | Yes (`pay/machine.ts`)                                  |
 | Penawaran (quote)                  | `agreedAt`, `cancelledAt`; sold folded       | `quoteLive`, `quoteAllows` (`quote-list.tsx`) | Yes (`sales/machine.ts`, also the order page)           |
-| QRIS charge                        | server table (`apps/server/src/qris`)        | `qris-hooks.tsx`                              | Server only                                             |
 | Op sync, sync loop                 | `packages/core/src/state-machines`           | sync status screen                            | Explicit tables with parity tests                       |
 
 Where a fold is shared, a screen cannot offer what the server refuses. The
@@ -395,11 +394,6 @@ skipped by someone else; a payment cancelled after it or its settlement was tick
 `matched`; a count that shrinks an unsettled difference, also when the earlier count
 comes in later; and cash out dated before a day its device had already reached, once what
 came in from that person and drawer that day is above the drawer's day limit.
-
-**QRIS charge** (server): `open` (10 min) → `paid` (webhook, sweep or device
-check records the payment as the system device), `cancelled` by the counter
-(still payable until it expires; a late payment shows as an overpayment), or
-expired. One open QR per bill blocks other methods.
 
 ## Platform
 

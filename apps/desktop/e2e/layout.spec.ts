@@ -339,15 +339,6 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`jual-discount-waiting-${size}`);
     await page.getByTestId('sales.desk.sell.cart.discount.remove').click();
     await expect(page.getByTestId('sales.desk.sell.cart.discount')).toHaveCount(0);
-    // A QR through Xendit is shown, then the customer pays cash instead, so it is cancelled first.
-    await page
-      .getByTestId('sales.desk.sell.cart.pay')
-      .getByText('QRIS Xendit', { exact: true })
-      .click();
-    await page.getByTestId('sales.desk.sell.cart.pay.line0.showQr').click();
-    await expect(page.getByTestId('sales.desk.sell.cart.qris.amount')).toBeVisible();
-    await check(`jual-qris-${size}`);
-    await page.getByTestId('sales.desk.sell.cart.qris.cancelQr').click();
     const pay = page.getByTestId('sales.desk.sell.cart.pay');
     await pay.getByText('Tunai', { exact: true }).click();
     await page.getByTestId('sales.desk.sell.cart.pay.line0.tendered').fill('2000000');
@@ -393,33 +384,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .getByTestId(/^sales\.desk\.sell\.held\.held-/)
       .first()
       .click();
-    // The cart in hand was held in its place: two held and the paid one, behind one button.
-    await expect(page.getByTestId('sales.desk.sell.heldOpen')).toHaveAttribute(
-      'aria-label',
-      'Keranjang lain (3)',
-    );
-    await page.getByTestId('sales.desk.sell.cart.clear').click();
-    await page.getByTestId('sales.desk.sell.cart.clearConfirm.confirm').click();
-    // A cart another device lost after its QR was paid: carried on with here, it only saves.
-    await page.getByTestId('sales.desk.sell.heldOpen').click();
-    await page.getByTestId('sales.desk.sell.held.paid-s-paid-demo').click();
-    await expect(page.getByTestId('sales.desk.sell.cart.pay.qrisReceived')).toBeVisible();
-    // Paid: the lines read as they were paid for, with nothing to change or hold.
-    await expect(page.getByTestId('sales.desk.sell.cart.locked')).toContainText('setelah dibayar');
-    await expect(
-      page.locator('[data-testid$=".remove"][data-testid^="sales.desk.sell.cart.line."]'),
-    ).toHaveCount(0);
-    await expect(page.getByTestId('sales.desk.sell.cart.hold')).toHaveCount(0);
-    await expect(page.getByTestId('sales.desk.sell.cart.clear')).toHaveCount(0);
-    await check(`jual-paid-cart-${size}`);
-    await page.getByTestId('sales.desk.sell.cart.save').click();
-    await expect(page.getByTestId('sales.desk.sell.cart.done')).toBeVisible();
-    // Saved, the paid cart leaves the list: only the held ones are left.
+    // The cart in hand was held in its place: two are held again.
     await expect(page.getByTestId('sales.desk.sell.heldOpen')).toHaveAttribute(
       'aria-label',
       'Ditahan (2)',
     );
-    await page.getByTestId('sales.desk.sell.cart.new').click();
+    await page.getByTestId('sales.desk.sell.cart.clear').click();
+    await page.getByTestId('sales.desk.sell.cart.clearConfirm.confirm').click();
     // A Reseller takes goods on bon: part paid in cash, the rest owed under their name.
     await page.getByTestId('sales.desk.sell.search').fill('tempered a14');
     await expect(heldGlass).toContainText('Tempered glass');

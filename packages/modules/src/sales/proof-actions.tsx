@@ -28,7 +28,7 @@ export function useProofPaper(
 ): ProofPaper {
   const read = useCustomer(customerId);
   const customer = read.status === 'ready' ? read.data : null;
-  const proofId = `proof:${done.entryIds.join()}:${done.qr.map((qr) => qr.id).join()}`;
+  const proofId = `proof:${done.entryIds.join()}`;
   const query = useMoneyQuery(
     async (rt): Promise<Omit<MoneyProof, 'customerName' | 'left'> & { readonly owed: number }> => {
       const [accounts, drawers, ...money] = await Promise.all([
@@ -38,29 +38,20 @@ export function useProofPaper(
           rt.query('documentMoney', { kind: document.kind, id: document.id }),
         ),
       ]);
-      const ids = new Set([...done.entryIds, ...done.qr.map((charge) => charge.id)]);
-      const documents = money.map(({ rows }, at) => {
+      const ids = new Set(done.entryIds);
+      const documents = money.map(({ rows }) => {
         const entries = (rows[0]?.entries ?? []).filter((entry) => ids.has(entry.id));
-        // Paid by QR and not in this device's Kas yet: it is one document's, and counted here.
-        const onTheirWay =
-          at === 0 ? done.qr.filter((qr) => !entries.some((entry) => entry.id === qr.id)) : [];
-        const sum = (rows: readonly { readonly amount: number }[]): number =>
-          rows.reduce((total, row) => total + row.amount, 0);
         return {
           entries,
-          onTheirWay,
-          amount: sum(entries) + sum(onTheirWay),
-          balance: (rows[0]?.balance ?? 0) - sum(onTheirWay),
+          amount: entries.reduce((total, entry) => total + entry.amount, 0),
+          balance: rows[0]?.balance ?? 0,
         };
       });
       const methods = new Map<string, number>();
-      for (const { entries, onTheirWay } of documents) {
+      for (const { entries } of documents) {
         for (const entry of entries) {
           const method = accountLabel(entry.account ?? '', accounts.rows, drawers.rows);
           methods.set(method, (methods.get(method) ?? 0) + entry.amount);
-        }
-        for (const qr of onTheirWay) {
-          methods.set(qr.method, (methods.get(qr.method) ?? 0) + qr.amount);
         }
       }
       const last = documents.flatMap((one) => one.entries).at(-1);

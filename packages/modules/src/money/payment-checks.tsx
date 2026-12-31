@@ -1,5 +1,5 @@
 // "Cek catatan bank", shared by the phone and the PC: the transfer, QRIS and EDC payments the
-// counter took by hand, for an owner to tick off against the bank statement. A payment Xendit
+// counter took by hand, for an owner to tick off against the bank statement. A payment its provider
 // confirmed is not here, nor a cancelled one. One flagged missing stays, with who took it and who
 // flagged it, until it is found (matched) or cancelled. Card payments are ticked off a settlement at
 // a time ("Tutup EDC"): the machine's slip beside what Bolusi has, and only where the two

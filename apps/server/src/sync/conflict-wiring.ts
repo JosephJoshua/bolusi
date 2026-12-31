@@ -160,7 +160,7 @@ async function loadSystemDirectory(
 
 /**
  * The tenant's system actor, device and signer, for an op the server writes itself (a detected
- * conflict, a QRIS payment Xendit confirmed). Throws when the key store has no key for the tenant:
+ * conflict, a night's bank fees). Throws when the key store has no key for the tenant:
  * an op that cannot be signed must not be half-recorded (10-db §3 atomic).
  */
 export async function loadSystemIdentity(

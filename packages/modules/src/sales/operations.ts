@@ -519,8 +519,8 @@ export const orderWordLearnedPayload = z
 export type OrderWordLearnedPayload = z.infer<typeof orderWordLearnedPayload>;
 
 /**
- * A cart about to be paid by QR: the number its sale will carry and its total now, which caps what
- * the QR may take for it. Opened again, with the same number, when the cart's total changes.
+ * A cart that was about to be paid by a payment provider's QR: the number its sale would carry and
+ * its total then. On record only: none is opened any more (rules.ts `checkoutOpenedRule`).
  */
 const checkoutOpenedPayloadV1 = z
   .object({
@@ -529,9 +529,7 @@ const checkoutOpenedPayloadV1 = z
   })
   .strict();
 /**
- * The cart as it was opened, its customer, goods and discount besides its total, so another device
- * of the store can ring it up if this one loses it. They are what the counter had in the cart; the
- * sale rung up from it is priced and judged on its own.
+ * The cart as it was opened, its customer, goods and discount besides its total.
  */
 export const checkoutOpenedPayload = checkoutOpenedPayloadV1
   .extend({
@@ -541,7 +539,7 @@ export const checkoutOpenedPayload = checkoutOpenedPayloadV1
       .min(1)
       .max(MAX_SALE_LINES),
     discount: zSaleDiscount.nullable(),
-    /** "Penawaran": the quote the cart was made from, so the device ringing it up prices it alike. */
+    /** "Penawaran": the quote the cart was made from. */
     quoteId: zUuid.nullable().default(null),
   })
   .strict();

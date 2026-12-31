@@ -1,15 +1,85 @@
 // "Biaya bank" over the real app and PostgreSQL (money/bank-fees.ts): a night's run records what the
-// bank and Xendit kept into the owners' book, once; only changed days are written again.
+// bank kept into the owners' book, once; only changed days are written again.
+import { base64ToBytes } from '@bolusi/core';
 import { MONEY_OP } from '@bolusi/modules/money';
 import { storeDayBounds } from '@bolusi/schemas';
 import { afterEach, expect, test } from 'vitest';
 
+import { serverCryptoPort } from '../../src/oplog/crypto.js';
 import { uuidv7 } from '../../src/uuidv7.js';
-import { FakeXendit, makeQrisWorld, qrisCalls, type World } from '../helpers/qris-world.js';
+import {
+  makeIdentityHarness,
+  provision,
+  seedUser,
+  type IdentityHarness,
+} from '../helpers/identity-app.js';
 
 const DAY = 86_400_000;
+
+/** A business with a store, its counter and one QRIS method, whose server can sign as the system. */
+interface World {
+  readonly h: IdentityHarness;
+  readonly tenantId: string;
+  readonly storeId: string;
+  readonly ownerId: string;
+  readonly cashierId: string;
+  readonly systemDeviceId: string;
+  readonly accountId: string;
+}
+
+async function makeWorld(): Promise<World> {
+  let systemKey: Uint8Array | null = null;
+  const h = await makeIdentityHarness({
+    deps: () => ({
+      systemKeyStore: {
+        getSystemSigner: () =>
+          systemKey === null ? undefined : (hash) => serverCryptoPort.sign(hash, systemKey!),
+      },
+    }),
+  });
+  const p = await provision(h, {
+    tenantName: 'Bolusi',
+    storeNames: ['Toko Utama'],
+    ownerName: 'Owner',
+    ownerLogin: 'owner@bolusi.test',
+  });
+  systemKey = base64ToBytes(p.systemDevicePrivateKeyB64);
+  const [storeId] = p.storeIds as [string];
+  const cashierId = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Kasir',
+    storeIds: [storeId],
+    roleKeys: ['cashier'],
+  });
+  const accountId = uuidv7(h.clock.now());
+  const at = BigInt(h.clock.now());
+  await h.idb.db
+    .insertInto('moneyAccounts')
+    .values({
+      id: accountId,
+      tenantId: p.tenantId,
+      storeId,
+      kind: 'qris',
+      name: 'QRIS Toko',
+      active: 1,
+      storeIdsJson: null,
+      createdAt: at,
+      updatedBy: p.ownerUserId,
+      updatedAt: at,
+    })
+    .execute();
+  return {
+    h,
+    tenantId: p.tenantId,
+    storeId,
+    ownerId: p.ownerUserId,
+    cashierId,
+    systemDeviceId: p.systemDeviceId,
+    accountId,
+  };
+}
+
 let world: World | undefined;
-const { call, connect, chargeBody, callback } = qrisCalls(() => world!);
 
 afterEach(async () => {
   await world?.h.close();
@@ -76,7 +146,7 @@ async function paid(w: World, amount: number): Promise<string> {
 }
 
 test('a night records each day’s fee once, as the system, and only a changed day again', async () => {
-  const w = (world = await makeQrisWorld({ xendit: new FakeXendit() }));
+  const w = (world = await makeWorld());
   await setRate(w);
   await paid(w, 200_000);
   const day = storeDayBounds(w.h.clock.now());
@@ -106,24 +176,4 @@ test('a night records each day’s fee once, as the system, and only a changed d
   expect((await feesOf(w)).map((fee) => fee.amount)).toStrictEqual([0]);
   expect(await linesOf(w)).toStrictEqual([]);
   expect(await written(w)).toHaveLength(2);
-});
-
-test('a Xendit payment takes the fee Xendit kept, once it says so', async () => {
-  const w = (world = await makeQrisWorld({ xendit: new FakeXendit() }));
-  expect((await connect()).status).toBe(200);
-  const body = chargeBody();
-  expect((await call('POST', '/v1/money/qris/charges', { body })).status).toBe(200);
-  w.xendit.pay('qr_1', undefined, w.h.clock.now());
-  expect((await callback(body.id, 'qr_1')).status).toBe(200);
-  w.h.clock.advance(DAY);
-  // Not said yet, and no percentage set: nothing to record.
-  await w.h.recordBankFees(w.tenantId);
-  expect(await feesOf(w)).toStrictEqual([]);
-  // The key may not read them: passed over, not failed.
-  w.xendit.feesRefused = true;
-  await w.h.recordBankFees(w.tenantId);
-  w.xendit.feesRefused = false;
-  w.xendit.fees.set('qrpy_qr_1', 1_166);
-  await w.h.recordBankFees(w.tenantId);
-  expect((await feesOf(w)).map((fee) => fee.amount)).toStrictEqual([1_166]);
 });

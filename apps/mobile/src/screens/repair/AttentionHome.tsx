@@ -62,7 +62,6 @@ const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
   opnameWaiting: { place: 'items', open: { section: 'opname', show: 'waiting' } },
   opnameUnapplied: { place: 'items', open: { section: 'opname', show: 'unapplied' } },
   // Jual lists them, to save each as its sale.
-  lostCarts: { place: 'sell' },
   // Kas shows the count and settles it.
   kasDifference: { place: 'kas' },
   kasOpening: { place: 'kas' },

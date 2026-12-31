@@ -88,8 +88,6 @@ const SECTION_BAND: Readonly<Record<AttentionSection, AttentionBand>> = {
 };
 
 const COUNT_BAND: Readonly<Record<AttentionCount, AttentionBand>> = {
-  // The customer has paid and has no receipt yet.
-  lostCarts: 'waiting',
   opnameWaiting: 'waiting',
   refused: 'waiting',
   missing: 'loss',

@@ -690,8 +690,6 @@
     "downPaymentLimit": "Batas pengurangan uang masuk Anda {amount}.",
     "cancelLimit": "Batas potongan biaya Anda {amount}.",
     "downPaymentWithEarlier": "Ditambah perubahan DP sebelumnya, totalnya {amount}.",
-    "handoverQris": "Tunggu pembayaran QRIS masuk. Pastikan internet aktif.",
-    "handoverQrOpen": "Batalkan dulu QR yang belum dibayar.",
     "freeAsk": "Servisan gratis. Tulis alasan, lalu minta persetujuan.",
     "freeAskNow": "Servisan gratis. Minta persetujuan pemilik.",
     "freeWaiting": "Menunggu persetujuan pemilik.",
@@ -1641,14 +1639,12 @@
     },
     "missing": "HP tidak ditemukan",
     "opnameUnapplied": "Stok opname belum diterapkan",
-    "lostCarts": "Sudah dibayar QRIS, belum disimpan",
     "counted": {
       "phones": "{count} HP",
       "items": "{count} barang",
       "orders": "{count} pesanan",
       "transfers": "{count} kiriman",
       "opnames": "{count} opname",
-      "carts": "{count} keranjang",
       "drawers": "{count} selisih",
       "changes": "{count} perubahan"
     },
@@ -3673,7 +3669,10 @@
       "open": "Lihat foto",
       "failed": "Foto tidak bisa dibuka. Coba lagi."
     },
-    "ask": { "report": "Apakah laporan ini benar?", "phone": "Benar tanpa nota?" },
+    "ask": {
+      "report": "Apakah laporan ini benar?",
+      "phone": "Benar tanpa nota?"
+    },
     "answer": {
       "true": "Benar",
       "unproven": "Tidak terbukti"

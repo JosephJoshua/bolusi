@@ -7,7 +7,6 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import { createApp } from '../../src/app.js';
 import { resolveDeps, type ServerDeps } from '../../src/deps.js';
 import { recordBankFees } from '../../src/money/bank-fees.js';
-import { sweepUnpaidCharges } from '../../src/qris/service.js';
 import { argon2PasswordKdf, sha256Hex, type PasswordKdf } from '../../src/crypto/index.js';
 import { uuidv7 } from '../../src/uuidv7.js';
 import {
@@ -34,8 +33,6 @@ export interface IdentityHarness {
   readonly dummyCalls: () => number;
   /** Every `sync.poke` scope the app published, in order. */
   readonly pokes: PokeScope[];
-  /** One run of the server's own check of unpaid QRIS charges (qris/service.ts), over the same deps. */
-  sweepQris(): Promise<void>;
   /** One night's count of what banks kept (money/bank-fees.ts), over the same deps. */
   recordBankFees(tenantId: string): Promise<void>;
   close(): Promise<void>;
@@ -44,7 +41,7 @@ export interface IdentityHarness {
 export async function makeIdentityHarness(
   opts: {
     realKdf?: boolean;
-    /** More dependencies for the app, given the harness's clock (QRIS, a system key store). */
+    /** More dependencies for the app, given the harness's clock (a system key store). */
     deps?: (clock: FakeClock) => Partial<ServerDeps>;
   } = {},
 ): Promise<IdentityHarness> {
@@ -71,8 +68,8 @@ export async function makeIdentityHarness(
     ...opts.deps?.(clock),
   };
   const app = createApp(overrides);
-  // The sweep's own deps: the same database, clock, Xendit and poke hub as the app's.
-  const sweepDeps = resolveDeps(overrides);
+  // The nightly run's own deps: the same database, clock and poke hub as the app's.
+  const nightDeps = resolveDeps(overrides);
   return {
     app,
     idb,
@@ -83,8 +80,7 @@ export async function makeIdentityHarness(
     kdf,
     dummyCalls,
     pokes,
-    sweepQris: () => sweepUnpaidCharges(sweepDeps),
-    recordBankFees: (tenantId) => recordBankFees(sweepDeps, tenantId),
+    recordBankFees: (tenantId) => recordBankFees(nightDeps, tenantId),
     close: async () => {
       await deliveries.flush();
       await idb.close();

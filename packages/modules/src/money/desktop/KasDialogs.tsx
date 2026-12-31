@@ -40,7 +40,6 @@ import {
 import { useMoneyCategories } from '../category-settings.js';
 import { rupiah } from '../payment-entry.js';
 import type { CashCountRow, DrawerRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
-import { canSimulateQris } from '../qris.js';
 import {
   reduceAmountError,
   reduceHint,
@@ -57,7 +56,6 @@ import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.
 
 import { AmountField, AmountLine, MoneyDialog } from './parts.js';
 import { ChangeCheckDialog, PaymentLines } from './PaymentLines.js';
-import { QrisDialog } from './QrisDialog.js';
 
 export interface TaskProps {
   /** The task landed. */
@@ -651,7 +649,7 @@ export function ReceiveDebtDialog({
 }): React.JSX.Element {
   const runtime = useMoneyRuntime();
   const { receipt, notice, runner, changeCheck, submit } = useReceiveDebt(balances, onPaid);
-  const { entry, inputs, qris } = receipt;
+  const { entry, inputs } = receipt;
   const balance = balances[0]!;
   const heading = debtsHeading(receipt.debts.length > 0 ? receipt.debts : balances);
   // An owner lowers the bill over this dialog, so what was typed here waits underneath.
@@ -664,13 +662,11 @@ export function ReceiveDebtDialog({
         title={tm('money.receive.title')}
         description={[heading.title, heading.detail].filter(Boolean).join(' · ')}
         runner={runner}
-        dirty={receipt.dirty && !receipt.paidByQr}
+        dirty={receipt.dirty}
         onClose={onClose}
-        submitLabel={
-          receipt.paidByQr ? tm('money.qris.done') : receiveLabel(entry.paid, receipt.lines)
-        }
+        submitLabel={receiveLabel(entry.paid, receipt.lines)}
         onSubmit={submit}
-        submitDisabled={!receipt.paidByQr && inputs === null}
+        submitDisabled={inputs === null}
         hint={receipt.hint}
         size="md"
         testId={testId}
@@ -697,7 +693,6 @@ export function ReceiveDebtDialog({
           cash={receipt.takesCash}
           onChange={receipt.setLines}
           newKey={receipt.newKey}
-          qris={qris}
           testId={`${testId}.pay`}
         />
         {balances.length === 1 && runtime.hasPermission(MONEY_PERMISSION.refund) ? (
@@ -719,19 +714,6 @@ export function ReceiveDebtDialog({
           onDone={onDone}
           onAsked={onAsked}
           onClose={() => setReducing(false)}
-        />
-      ) : null}
-      {qris.open !== null && runtime.qris !== undefined ? (
-        <QrisDialog
-          open={qris.open}
-          port={runtime.qris}
-          canSimulate={canSimulateQris(runtime.hasPermission)}
-          onPaid={qris.paid}
-          onRenew={qris.renew}
-          onTakeByHand={qris.takeByHand}
-          onCancel={qris.cancelOpen}
-          onClose={qris.close}
-          testId={`${testId}.qris`}
         />
       ) : null}
     </>

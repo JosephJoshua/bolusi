@@ -76,17 +76,9 @@ import { customersSharingPhone } from './deposit-document.js';
 import { returnAmount, sameProduct, swapSaving, withinReturnDays, zSwapSaving } from './returns.js';
 import { returnDaysFrom, saleStandings, stillBilled } from './sale-ledger.js';
 import { pricesSince, sellPrice } from './pricing.js';
-import {
-  openedTerms,
-  quoteTerms,
-  sameAsOpened,
-  termsHeld,
-  termsHoldAt,
-  type OpenedCart,
-} from './checkout-opened.js';
+import { quoteTerms } from './quote-terms.js';
 
 import type {
-  CheckoutOpenedPayload,
   PriceCategoriesSetPayload,
   PricesSetPayload,
   PriceRulesSetPayload,
@@ -152,7 +144,7 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'notPaid',
   'notOnSale',
   'notSold',
-  'belowPaid',
+  'qrRemoved',
   'discountOverLimit',
   'bonNeedsCustomer',
   'bonOverLimit',
@@ -620,22 +612,6 @@ async function requireNotRecorded(db: Db, op: SignedOperation): Promise<void> {
   }
 }
 
-/** The cart opened for a QR payment under this id, if there is one. */
-async function checkoutOf(db: Db, op: SignedOperation) {
-  const checkout = await db
-    .selectFrom('salesCheckouts')
-    .select(['storeId', 'saleNumber', 'total', 'customerId', 'cartJson', 'openedAt'])
-    .where('id', '=', op.entityId)
-    .where('tenantId', '=', op.tenantId)
-    .executeTakeFirst();
-  if (checkout !== undefined && checkout.storeId !== op.storeId) {
-    throw refuse('otherStore', {
-      details: { entityType: SALES_SALE_ENTITY, entityId: op.entityId },
-    });
-  }
-  return checkout;
-}
-
 function numberUsed() {
   return refuse('saleNumberUsed', {
     code: 'VALIDATION_FAILED',
@@ -644,86 +620,42 @@ function numberUsed() {
 }
 
 /**
- * A cart opened for a QR payment: a number this device minted and has not used, kept when the cart
- * is opened again, and a total no lower than what was already paid for it.
+ * No cart is opened for a QR payment any more: those on record stay, as what they opened.
  */
-export const checkoutOpenedRule: Rule = async (op, { db }) => {
-  const payload = payloadOf<CheckoutOpenedPayload>(op);
-  await requireNotRecorded(db, op);
-  const checkout = await checkoutOf(db, op);
-  if (checkout !== undefined) {
-    if (checkout.saleNumber !== payload.saleNumber) throw numberUsed();
-  } else {
-    await requireDeviceNumber(db, op, {
-      number: payload.saleNumber,
-      prefix: SALE_NUMBER_PREFIX,
-      table: 'sales_checkouts',
-      column: 'sale_number',
-      notThisDevice: () =>
-        refuse('saleNumberNotThisDevice', {
-          code: 'VALIDATION_FAILED',
-          details: { field: 'saleNumber', issue: 'not minted by this device' },
-        }),
-      used: numberUsed,
-    });
-    const sold = await db
-      .selectFrom('salesSales')
-      .select('id')
-      .where('tenantId', '=', op.tenantId)
-      .where('storeId', '=', op.storeId ?? '')
-      .where('saleNumber', '=', payload.saleNumber)
-      .executeTakeFirst();
-    if (sold !== undefined) throw numberUsed();
-  }
-  // Nothing is charged before the sale is rung up: what was paid is what the balance is below 0.
-  const money = db as unknown as Parameters<typeof documentBalance>[0];
-  const paid = -(await documentBalance(money, op.storeId ?? '', {
-    kind: SALES_DOCUMENT_KIND,
-    id: op.entityId,
-  }));
-  if (payload.total < paid) {
-    throw refuse('belowPaid', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'total', issue: `at least ${String(paid)}` },
-    });
-  }
+export const checkoutOpenedRule: Rule = async () => {
+  throw refuse('qrRemoved');
 };
 
 export const saleRecordedRule: Rule = async (op, ctx) => {
   const { db } = ctx;
   const payload = payloadOf<SaleRecordedPayload>(op);
   await requireNotRecorded(db, op);
-  // A cart paid by QR first is rung up under the number it was opened with, by any device of the
-  // store (the one that opened it may have lost the cart): the number was its device's when opened.
-  const checkout = await checkoutOf(db, op);
-  if (checkout !== undefined) {
-    if (checkout.saleNumber !== payload.saleNumber) throw numberUsed();
-    const sold = await db
-      .selectFrom('salesSales')
-      .select('id')
-      .where('tenantId', '=', op.tenantId)
-      .where('storeId', '=', op.storeId ?? '')
-      .where('saleNumber', '=', payload.saleNumber)
-      .executeTakeFirst();
-    if (sold !== undefined) throw numberUsed();
-  } else {
-    await requireDeviceNumber(db, op, {
-      number: payload.saleNumber,
-      prefix: SALE_NUMBER_PREFIX,
-      table: 'sales_sales',
-      column: 'sale_number',
-      notThisDevice: () =>
-        refuse('saleNumberNotThisDevice', {
-          code: 'VALIDATION_FAILED',
-          details: { field: 'saleNumber', issue: 'not minted by this device' },
-        }),
-      used: () =>
-        refuse('saleNumberUsed', {
-          code: 'VALIDATION_FAILED',
-          details: { field: 'saleNumber', issue: 'already used' },
-        }),
-    });
-    // Nor the number of a cart this device opened for a QR, which could then never be rung up.
+  await requireDeviceNumber(db, op, {
+    number: payload.saleNumber,
+    prefix: SALE_NUMBER_PREFIX,
+    table: 'sales_sales',
+    column: 'sale_number',
+    notThisDevice: () =>
+      refuse('saleNumberNotThisDevice', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'saleNumber', issue: 'not minted by this device' },
+      }),
+    used: () =>
+      refuse('saleNumberUsed', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'saleNumber', issue: 'already used' },
+      }),
+  });
+  // Nor the number of another cart once opened for a QR. An old app rings up its own such cart,
+  // already paid, under the id and number it was opened with.
+  const opened = await db
+    .selectFrom('salesCheckouts')
+    .select('saleNumber')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (opened?.saleNumber !== payload.saleNumber) {
     await requireNumberUnused(db, op, {
       number: payload.saleNumber,
       table: 'sales_checkouts',
@@ -733,15 +665,7 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     });
   }
 
-  const knownSince = await soldFrom(op, ctx, payload);
-  // A cart its customer paid for by QR is rung up as it was opened: its terms are judged from then.
-  const same = checkout !== undefined && sameCart(checkout, payload);
-  const paidCart = same ? await paidCartTerms(db, op, checkout) : null;
-  const openedAt =
-    paidCart?.holds === true && Number(checkout?.total) === payload.total
-      ? paidCart.openedAt
-      : null;
-  const since = Math.min(knownSince, openedAt ?? knownSince);
+  const since = await soldFrom(op, ctx, payload);
   // The customer's category as it stood when the sale was made; anonymous buys at Umum.
   let categories: readonly string[] = [op.tenantId];
   if (payload.customerId !== null) {
@@ -752,9 +676,7 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
 
   // A quote it was made from lends its prices while it holds ("Penawaran").
   const quote =
-    payload.quoteId == null
-      ? null
-      : await quoteHeld(ctx, op, payload.quoteId, payload, since, openedAt);
+    payload.quoteId == null ? null : await quoteHeld(ctx, op, payload.quoteId, payload, since);
   await requireListedLines(
     ctx,
     op,
@@ -762,7 +684,6 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     payload.categoryId,
     since,
     quote?.prices ?? null,
-    paidCart,
   );
   // An op from before pakets carries none.
   const pakets = payload.pakets ?? [];
@@ -779,9 +700,9 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     paketsSaving(pakets) -
     (payload.discount?.amount ?? 0);
   // An op from before rounding carries none. Rounded only to a step the store had then, and only
-  // a sale paid in cash at the counter: neither a bon nor a QR cart is rounded.
+  // a sale paid in cash at the counter: a bon is not rounded.
   const rounding = payload.rounding ?? 0;
-  if (rounding !== 0 && (payload.bon > 0 || checkout !== undefined)) {
+  if (rounding !== 0 && payload.bon > 0) {
     throw refuse('wrongRounding', {
       code: 'VALIDATION_FAILED',
       details: { field: 'rounding', issue: 'only a sale paid in cash is rounded' },
@@ -819,75 +740,7 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     );
   }
   if (payload.bon > 0) await requireBonAllowed(op, ctx, payload.customerId, payload.bon);
-  // A QR paid twice (one cancelled but still paid), or prices lowered since, leave more paid than
-  // the cart, kept as money to give back. Taking goods off it after paying is refused.
-  if (checkout !== undefined && !same) {
-    const paid = -(await documentBalance(
-      db as unknown as Parameters<typeof documentBalance>[0],
-      op.storeId ?? '',
-      { kind: SALES_DOCUMENT_KIND, id: op.entityId },
-    ));
-    if (total < paid) {
-      throw refuse('belowPaid', {
-        code: 'VALIDATION_FAILED',
-        details: { field: 'total', issue: `at least ${String(paid)}` },
-      });
-    }
-  }
 };
-
-type Checkout = NonNullable<Awaited<ReturnType<typeof checkoutOf>>>;
-
-/** Whether a sale is the very cart that was opened: its goods, its customer and its discount. */
-function sameCart(
-  checkout: Checkout,
-  sale: Pick<SaleRecordedPayload, 'customerId' | 'lines' | 'discount'>,
-): boolean {
-  if (checkout.cartJson === null) return false;
-  const cart = JSON.parse(checkout.cartJson) as OpenedCart;
-  const asked = { customerId: sale.customerId, lines: sale.lines, discount: sale.discount ?? null };
-  return sameAsOpened({ customerId: checkout.customerId, cart }, asked);
-}
-
-/** A cart a provider confirmed a payment for, as the rules judge it. */
-interface PaidCart {
-  readonly openedAt: number;
-  /** Whether that payment still holds the terms it was opened on. */
-  readonly holds: boolean;
-  /**
-   * What its items cost when it was opened. Once its terms lapsed they count only for an item the
-   * list has no price for any more, so a cart already paid for can always be rung up.
-   */
-  readonly prices: ReadonlyMap<string, number>;
-}
-
-/** Null when no payment its provider confirmed stands on it: it is then judged as any cart. */
-async function paidCartTerms(
-  db: Db,
-  op: SignedOperation,
-  checkout: Checkout,
-): Promise<PaidCart | null> {
-  const storeId = op.storeId ?? '';
-  const cart = {
-    id: op.entityId,
-    customerId: checkout.customerId,
-    cart: JSON.parse(checkout.cartJson ?? 'null') as OpenedCart | null,
-    total: Number(checkout.total),
-    openedAt: Number(checkout.openedAt),
-  };
-  const held = await termsHeld(db, storeId, cart);
-  if (held === null) return null;
-  const terms = await openedTerms(
-    db as unknown as Kysely<SalesDatabase>,
-    { tenantId: op.tenantId, storeId },
-    cart,
-  );
-  return {
-    openedAt: cart.openedAt,
-    holds: termsHoldAt(held, op.timestamp),
-    prices: new Map((terms?.prices ?? []).map((one) => [one.itemId, one.unitPrice])),
-  };
-}
 
 /**
  * Every item on the business's list (one taken off it after the op still sold), each at its
@@ -903,8 +756,6 @@ async function requireListedLines(
   categoryId: string,
   since: number,
   held: ReadonlyMap<string, number> | null,
-  /** The cart as it was opened, for one paid by QR: an item taken off the list since still sells. */
-  paidCart: PaidCart | null = null,
 ): Promise<void> {
   const { db } = ctx;
   const itemIds = lines.map((line) => line.itemId);
@@ -926,7 +777,7 @@ async function requireListedLines(
         details: { field: 'lines', entityId: itemId },
       });
     }
-    if (await takenOffList(ctx, { ...op, timestamp: paidCart?.openedAt ?? op.timestamp }, item)) {
+    if (await takenOffList(ctx, op, item)) {
       throw refuse('itemArchived', { details: { field: 'lines', entityId: itemId } });
     }
   }
@@ -943,8 +794,6 @@ async function requireListedLines(
     );
     const quoted = held?.get(line.itemId);
     if (quoted !== undefined) known.push(quoted);
-    const opened = paidCart?.prices.get(line.itemId);
-    if (known.length === 0 && opened !== undefined) known.push(opened);
     if (known.length === 0) {
       throw refuse('noPrice', { details: { field: 'lines', entityId: line.itemId } });
     }
@@ -977,8 +826,6 @@ async function quoteHeld(
   quoteId: string,
   { customerId, lines }: Pick<SaleRecordedPayload, 'customerId' | 'lines'>,
   since: number,
-  /** When the cart was opened, for one paid by QR: the quote held then. */
-  openedAt: number | null,
 ): Promise<QuoteHeld | null> {
   const quote = await db
     .selectFrom('salesQuotes')
@@ -1001,17 +848,16 @@ async function quoteHeld(
       details: { field: 'quoteId', entityId: quoteId },
     });
   }
-  if ((openedAt ?? op.timestamp) > Number(quote.validUntil)) return null;
+  if (op.timestamp > Number(quote.validUntil)) return null;
   if (quote.cancelledAt !== null && since >= Number(quote.cancelledAt)) return null;
-  // One sale per quote: a second would take its prices, and any discount, twice. A cart its customer
-  // paid by QR stands over a sale made after it was opened; and any sale stands over those its phone
-  // had not heard of, as its goods have gone, and is flagged (quote-sold-twice.ts).
-  const sold = await otherSalesOfQuote(db, {
+  // One sale per quote: a second would take its prices, and any discount, twice. A sale
+  // stands over those its phone had not heard of, as its goods have gone, and is flagged
+  // (quote-sold-twice.ts).
+  const before = await otherSalesOfQuote(db, {
     tenantId: op.tenantId,
     quoteId,
     saleId: op.entityId,
   });
-  const before = sold.filter((sale) => openedAt === null || Number(sale.soldAt) < openedAt);
   if (before.length > 0) {
     const missed = await unheard?.(before.map((sale) => sale.id));
     if (before.some((sale) => missed?.has(sale.id) !== true)) return null;

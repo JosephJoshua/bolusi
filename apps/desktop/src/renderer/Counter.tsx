@@ -1164,10 +1164,6 @@ function CounterPages({
       case 'opnameUnapplied':
         go({ kind: 'opname', unapplied: true });
         return;
-      case 'lostCarts':
-        // Jual lists them, to save each as its sale.
-        go({ kind: 'sell' });
-        return;
       case 'kasDifference':
       case 'kasOpening':
         // Kas settles the drawer's difference.

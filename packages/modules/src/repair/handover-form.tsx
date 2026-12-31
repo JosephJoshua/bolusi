@@ -20,7 +20,6 @@ import {
   usePaymentAccounts,
   useRepairDrawerHere,
   useRepairRuntime,
-  useTicketQris,
 } from './runtime.js';
 
 /** What the handover reads off the servisan: its bill, what was paid, and what the checks cover. */
@@ -51,13 +50,13 @@ export function handoverSignatureLabel(collectedBy: string | null): string {
 }
 
 /**
- * Why a handover cannot finish yet, in the order the form asks: the owner, a QR already shown, an
+ * Why a handover cannot finish yet, in the order the form asks: the owner, an
  * answer being waited for, the checks, the payment, who takes it, then whichever of the photo and the signature is still missing.
  */
 export function handoverHint(state: {
   readonly ownerNeeded: boolean;
   readonly free: Pick<FreeHandover, 'access' | 'reason'>;
-  readonly payment: Pick<HandoverPayment, 'settled' | 'access' | 'unpaid' | 'qris' | 'entry'>;
+  readonly payment: Pick<HandoverPayment, 'settled' | 'access' | 'unpaid' | 'entry'>;
   readonly checksBlock: boolean;
   readonly collectedBy: string | null;
   readonly photo: MediaRef | null;
@@ -65,7 +64,6 @@ export function handoverHint(state: {
 }): RepairKey {
   const { ownerNeeded, free, payment, checksBlock, collectedBy, photo, signature } = state;
   if (ownerNeeded) return freeHandoverHintKey(free);
-  if (payment.qris.pending > 0) return 'repair.hint.handoverQris';
   if (payment.unpaid && payment.access.kind === 'waiting') return payLaterHintKey(payment);
   if (checksBlock) return 'repair.hint.handoverChecks';
   if (!payment.settled) return payLaterHintKey(payment);
@@ -81,7 +79,6 @@ const HINT_PART: Partial<Record<RepairKey, HandoverPart>> = {
   'repair.hint.freeAsk': 'free',
   'repair.hint.freeAskNow': 'free',
   'repair.hint.handoverChecks': 'checks',
-  'repair.hint.handoverQrOpen': 'payment',
   'repair.hint.handoverPick': 'payment',
   'repair.hint.handoverPayment': 'payment',
   'repair.hint.payLaterAsk': 'payment',
@@ -126,12 +123,10 @@ export function useHandoverForm(
     amount: ticket === undefined || ticket.paymentsReadable ? 0 : amountOwed(ticket),
   };
   const due = balance.kind === 'due' ? balance.amount : 0;
-  const qris = useTicketQris(ticketId, ticket?.ticketNumber ?? null);
   const payment = useHandoverPayment(
     ticketId,
     due,
     accounts,
-    qris,
     useCustomerDeposit(ticket?.customerId ?? null),
     restored?.payment,
     ticket === undefined || ticket.forStore === null ? null : ticket.customerName,
@@ -200,7 +195,6 @@ export function useHandoverForm(
     balance,
     /** What is left to pay now; 0 when nothing is or money goes back. */
     due,
-    qris,
     payment,
     checks,
     ownerNeeded,

@@ -24,7 +24,6 @@ import type { RepairKey } from './i18n.js';
 import { PRACTICE_PHOTO, PRACTICE_RECEIPT, PRACTICE_SIGNATURE } from './practice-photo.js';
 import type { RepairPrinting, RepairRuntime } from './runtime.js';
 export * from './practice-chat.js';
-import type { SalesPort } from '../sales/runtime.js';
 import type { PracticeWork } from './start.js';
 
 /** How long the bar says what practice held back. */
@@ -111,15 +110,6 @@ function heldPrinting(printing: RepairPrinting): RepairPrinting {
   };
 }
 
-/** Sales with no cart to rescue: a warning about one is not theirs to solve. */
-function withoutLostCarts(sales: SalesPort): SalesPort {
-  const query: SalesPort['query'] = (name, input) =>
-    name === 'lostCarts'
-      ? sales.query(name, { ...input, paidBefore: 0 })
-      : sales.query(name, input);
-  return { ...sales, query };
-}
-
 /** The made-up store with the places and jobs this person has in the real one, fresh each time. */
 export function practiceRuntime(
   start: PracticeWork,
@@ -148,7 +138,7 @@ export function practiceRuntime(
       if (signed !== null) pictures.set(signed.mediaRef.mediaId, PRACTICE_SIGNATURE);
       return signed;
     },
-    sales: demo.sales === undefined ? undefined : withoutLostCarts(demo.sales),
+    sales: demo.sales,
     // Photos and signatures are taken for them: no camera, no file, no paired phone.
     loadThumbnail: ({ mediaId }) =>
       Promise.resolve({

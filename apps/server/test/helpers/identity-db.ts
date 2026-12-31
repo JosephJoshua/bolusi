@@ -108,13 +108,6 @@ export async function makeIdentityDb(): Promise<IdentityDb> {
       const { rows } = await reportLinkQuery(code).execute(db);
       return rows[0];
     },
-    async findUnpaidQrisCharges(expiresAfter, settleMs) {
-      const { rows } = await sql<{
-        tenantId: string;
-        chargeId: string;
-      }>`SELECT * FROM qris_find_unpaid_charges(${expiresAfter}, ${settleMs})`.execute(db);
-      return rows;
-    },
     async findEveningTenants() {
       const { rows } = await eveningTenantsQuery().execute(db);
       return rows.map((row) => row.tenantId);

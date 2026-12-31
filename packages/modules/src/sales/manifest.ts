@@ -45,8 +45,6 @@ import {
 import {
   addSaleCustomerHandler,
   addSaleCustomerInput,
-  openCheckoutHandler,
-  openCheckoutInput,
   recordEmptiedCartHandler,
   recordEmptiedCartInput,
   recordSaleHandler,
@@ -115,8 +113,6 @@ import {
   resellerPricesSetQuery,
   priceRuleCostsQuery,
   nextSaleNumberQuery,
-  saleCheckoutQuery,
-  lostCartsQuery,
   priceCategoriesQuery,
   saleCustomersQuery,
   saleItemsQuery,
@@ -314,11 +310,6 @@ export const salesModuleManifest = {
       input: setPriceRulesInput,
       handler: setPriceRulesHandler,
     },
-    openCheckout: {
-      permission: P.sell,
-      input: openCheckoutInput,
-      handler: openCheckoutHandler,
-    },
     recordEmptiedCart: {
       permission: P.sell,
       input: recordEmptiedCartInput,
@@ -404,8 +395,6 @@ export const salesModuleManifest = {
     resellerPricesSet: resellerPricesSetQuery,
     priceRuleCosts: priceRuleCostsQuery,
     nextSaleNumber: nextSaleNumberQuery,
-    saleCheckout: saleCheckoutQuery,
-    lostCarts: lostCartsQuery,
     saleItems: saleItemsQuery,
     sale: saleQuery,
     daySales: daySalesQuery,

@@ -19,7 +19,6 @@ export * from './sales-order-page.js';
 export * from './store-hours.js';
 export * from './booking-page.js';
 export * from './missed-repairs.js';
-export * from './qris.js';
 export * from './ai.js';
 export * from './reports.js';
 export * from './ahead.js';

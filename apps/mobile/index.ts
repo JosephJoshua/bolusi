@@ -73,7 +73,6 @@ import {
   createFetchCustomerReplies,
   createFetchWhatsAppNumber,
 } from '@bolusi/device/bootstrap/whatsapp-transport';
-import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
 import {
   createPhoneNotices,
@@ -688,12 +687,6 @@ function createRepair(
     pickSpreadsheet,
     labelPrinter: labelSheets(expoPrintPlatform),
     scanCode,
-    // QRIS through Xendit: online-only server calls as the signed-in person, on the device bearer.
-    qris: createFetchQris({
-      baseUrl: apiBaseUrl(),
-      deviceToken: () => keystore.loadDeviceToken(),
-      personSession: (userId) => app.person.sessionFor(userId),
-    }),
     // Which days this store's people were at another one, for its Absensi.
     elsewhereDays: createFetchElsewhereDays({
       baseUrl: apiBaseUrl(),

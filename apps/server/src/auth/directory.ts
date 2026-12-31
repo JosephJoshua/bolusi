@@ -14,14 +14,12 @@ import {
   findReportLink,
   findOrderLink,
   findEveningTenants,
-  findUnpaidQrisCharges,
   type ControlSessionAuthRecord,
   type DeviceAuthRecord,
   type LoginCredentialRecord,
   type StatusLinkRecord,
   type BookingLinkRecord,
   type OrderLinkRecord,
-  type UnpaidQrisChargeRecord,
 } from '@bolusi/db-server';
 
 export type {
@@ -31,7 +29,6 @@ export type {
   StatusLinkRecord,
   BookingLinkRecord,
   OrderLinkRecord,
-  UnpaidQrisChargeRecord,
 };
 
 export interface AuthDirectory {
@@ -47,11 +44,6 @@ export interface AuthDirectory {
   findBookingLink(code: string): Promise<BookingLinkRecord | undefined>;
   /** The code on a store's counter sign → its store (routes/public-report.ts). */
   findReportLink(code: string): Promise<BookingLinkRecord | undefined>;
-  /** Unpaid, unsettled QRIS charges whose QR expires after `expiresAfter` (qris/service.ts sweep). */
-  findUnpaidQrisCharges(
-    expiresAfter: number,
-    settleMs: number,
-  ): Promise<readonly UnpaidQrisChargeRecord[]>;
   /** Businesses with an active device, for the evening summary and AI look (ai/summary-push.ts). */
   findEveningTenants(): Promise<readonly string[]>;
 }
@@ -65,6 +57,5 @@ export const dbAuthDirectory: AuthDirectory = {
   findBookingLink,
   findReportLink,
   findOrderLink,
-  findUnpaidQrisCharges,
   findEveningTenants,
 };
