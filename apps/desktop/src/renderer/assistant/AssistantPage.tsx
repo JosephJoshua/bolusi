@@ -1733,15 +1733,7 @@ function WeekFindings({
           />
         </div>
       )}
-      {week.note === null ? null : (
-        <p
-          className={
-            week.findings.length === 0 ? 'text-body text-text' : 'text-small text-text-muted'
-          }
-        >
-          {week.note}
-        </p>
-      )}
+      {week.note === null ? null : <p className="text-body text-text">{week.note}</p>}
     </>
   );
 }

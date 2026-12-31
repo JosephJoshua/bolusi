@@ -1395,9 +1395,7 @@ function WeekFindings({
           testID="assistant-week-more"
         />
       )}
-      {week.note === null ? null : (
-        <Text style={week.findings.length === 0 ? styles.answer : styles.muted}>{week.note}</Text>
-      )}
+      {week.note === null ? null : <Text style={styles.answer}>{week.note}</Text>}
     </>
   );
 }
