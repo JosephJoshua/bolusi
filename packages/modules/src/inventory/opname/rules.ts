@@ -18,7 +18,6 @@ import {
   INVENTORY_CATEGORY_ENTITY,
   INVENTORY_ITEM_ENTITY,
   INVENTORY_OPNAME_ENTITY,
-  INVENTORY_PERMISSION,
   OPNAME_USE_KIND,
 } from '../constants.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
@@ -26,12 +25,9 @@ import type { InventoryDatabase } from '../schema.js';
 import { placeOf } from './applier.js';
 import {
   adjustmentOf,
-  averageCosts,
   inScope,
   latestCounts,
   loadOpnameHead,
-  lossValue,
-  unpricedLoss,
   opnameCounts,
   opnameLines,
   opnameOpen,
@@ -258,11 +254,6 @@ export const opnameRecountAskedRule: Rule = async (op, { db }) => {
   }
 };
 
-/** Whether `userId` may approve an opname they counted in: only someone with no limit (an owner). */
-async function mayApproveOwnCount(ctx: Parameters<Rule>[1], userId: string): Promise<boolean> {
-  return ctx.withinLimit(userId, INVENTORY_PERMISSION.approveOpname, Number.MAX_SAFE_INTEGER);
-}
-
 /**
  * What an approval would change, and what the missing pieces are worth at average cost: the rule and
  * the approval screen read it alike.
@@ -304,41 +295,13 @@ export const opnameApprovedRule: Rule = async (op, ctx) => {
     await sheetCountMovements(db, { tenantId: op.tenantId, storeId: head.storeId }, counts),
   );
   if (awaiting.size > 0) throw refuse('recountPending');
-  if (
-    counts.some((count) => count.userId === op.userId) &&
-    !(await mayApproveOwnCount(ctx, op.userId))
-  ) {
-    throw refuse('countedInOpname');
-  }
   const payload = payloadOf<{ missingAsZero: boolean; adjusted: number }>(op);
-  const { adjustments, movements } = await opnameApproval(
-    db,
-    head,
-    op.tenantId,
-    payload.missingAsZero,
-  );
+  const { adjustments } = await opnameApproval(db, head, op.tenantId, payload.missingAsZero);
   // It names how many changes follow, so one left out shows ("belum diterapkan").
   if (payload.adjusted !== adjustments.length) {
     throw refuse('adjustmentMismatch', {
       code: 'VALIDATION_FAILED',
       details: { field: 'adjusted', issue: `expected ${String(adjustments.length)}` },
-    });
-  }
-  // A store device without costs cannot value the loss: the server, which holds them, judges it.
-  if (ctx.readHere?.(INVENTORY_PERMISSION.readCost) === false) return;
-  const averages = await averageCosts(
-    db,
-    { tenantId: op.tenantId, storeId: head.storeId },
-    movements,
-  );
-  const loss = lossValue(adjustments, averages);
-  // A missing part with no cost yet has an unknown worth: only an approver with no limit covers it.
-  const unpriced = unpricedLoss(adjustments, averages);
-  const judged = unpriced ? Number.MAX_SAFE_INTEGER : loss;
-  if (!(await ctx.withinLimit(op.userId, INVENTORY_PERMISSION.approveOpname, judged))) {
-    throw refuse('overStockLossLimit', {
-      code: 'PERMISSION_DENIED',
-      details: { amount: loss, unpriced },
     });
   }
 };

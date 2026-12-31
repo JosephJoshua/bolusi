@@ -3,6 +3,7 @@
  * demo beside its ledger. Uses the module's own pure pieces (the payout figures, the commission on
  * a profit) and mirrors the rules closely enough that a reviewer sees the same flow and refusals.
  */
+import type { LimitAmounts } from '@bolusi/core';
 import type { StaffAway } from '@bolusi/schemas';
 import { storeClock, storeDayOf, storeTime } from '@bolusi/schemas';
 import { DomainError } from '@bolusi/core';
@@ -126,7 +127,8 @@ export interface DemoPayOptions {
   readonly actor: () => {
     readonly userId: string;
     readonly permissions: readonly string[];
-    readonly limits?: Readonly<Record<string, number>>;
+    /** Set for a limited role, whose kasbon always need an owner. */
+    readonly limits?: LimitAmounts | undefined;
   };
   /** The store's people, by id and name; owners among them are not paid through Gaji. */
   readonly staff: readonly PayPerson[];
@@ -217,6 +219,10 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   // Never one of the seeded ids below.
   const newId = (prefix: string): string => `${prefix}-new-${String((ids += 1))}`;
   const can = (id: string): boolean => actor().permissions.includes(id);
+  const limitOf = (permission: string): number | null => {
+    if (!can(permission)) return 0;
+    return actor().limits !== undefined && permission === PAY_PERMISSION.advances ? 0 : null;
+  };
   const userId = (input: Input): string => String(input['userId']);
 
   const storeRates: Rate[] = [{ at: 0, percent: 10 }];
@@ -873,10 +879,6 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     if (!isOwn(account) || can(MONEY_PERMISSION.recordAccountMoney)) return;
     throw MONEY_REFUSALS.refuse('payoutNotAllowed', { code: 'PERMISSION_DENIED' });
   };
-  const withinLimit = (amount: number): boolean => {
-    const limit = actor().limits?.[PAY_PERMISSION.advances];
-    return limit === undefined || amount <= limit;
-  };
   /** Kasbon's cancels start with its money in Kas: one cancelled, or never there, stops there. */
   const requireStandingMoney = <T extends { readonly voidedAt: number | null }>(
     row: T | undefined,
@@ -1174,7 +1176,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       const account = String(input['account']);
       const installment = Number(input['installment']);
       requireOwn(account);
-      if (!withinLimit(amount)) {
+      // The money's rule comes first, and holds a limited role's kasbon back too.
+      if (actor().limits !== undefined) {
         throw MONEY_REFUSALS.refuse('overLimit', { code: 'PERMISSION_DENIED' });
       }
       requireStaff(userId(input));
@@ -1189,10 +1192,6 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       }
       if (installment > amount) {
         throw PAY_REFUSALS.refuse('installmentAboveAmount', { code: 'VALIDATION_FAILED' });
-      }
-      // With what they owe already, so kasbon in pieces does not get past the limit.
-      if (!withinLimit(kasbon(userId(input)).balance + amount)) {
-        throw PAY_REFUSALS.refuse('overLimit', { code: 'PERMISSION_DENIED' });
       }
       const id = newId('kb');
       money.recordPayout({ id, kind: 'kasbon_granted', amount, account, own: isOwn(account) });
@@ -1579,7 +1578,11 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         ? owners.includes(id)
         : permission === PAY_PERMISSION.own &&
           !(options.former ?? []).some((person) => person.id === id),
-    limitOf: (permission: string) => (can(permission) ? (actor().limits?.[permission] ?? null) : 0),
+    limitOf,
+    roomOf: (permission: string) => {
+      const amount = limitOf(permission);
+      return amount === null ? null : { amount, byDay: false };
+    },
     newId: () => newId('pay'),
     staff: () =>
       Promise.resolve(

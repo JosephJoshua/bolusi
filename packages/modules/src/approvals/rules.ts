@@ -299,7 +299,10 @@ export function createApprovalRules(kinds: ApprovalKinds) {
         ? request.amount
         : await request.kind.counted(asNever(ctx.db), scopeOf(op), request.input);
     const limited = request.kind.limitPermission ?? request.kind.permission;
-    if (!(await ctx.withinLimit(op.userId, limited, counted))) {
+    // On the request's record, so the approver's own day counts it once with the decision it runs.
+    const record =
+      request.kind.countsInNoDay === true ? null : request.kind.target(request.input).entityId;
+    if (!(await ctx.withinLimit(op.userId, limited, counted, { record }))) {
       throw refuse('overLimit', { code: 'PERMISSION_DENIED', details: { permissionId: limited } });
     }
   };

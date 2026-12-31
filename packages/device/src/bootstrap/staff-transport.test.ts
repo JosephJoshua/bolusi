@@ -249,13 +249,13 @@ describe('the staff wire', () => {
     );
   });
 
-  test('setLimits puts a role’s three amounts at this store', async () => {
+  test('setLimits puts a role’s two amounts at this store', async () => {
     const doFetch = vi.fn(async () => jsonResponse(200, { roleId: 'r-m', storeId: 's-1' }));
     await admin(doFetch as unknown as typeof fetch).setLimits({
       actingUserId: 'u-owner',
       storeId: 's-1',
       roleId: 'r-m',
-      limits: { priceDrop: 50_000, refund: 0, credit: 100_000, stockLoss: 0, advance: 0 },
+      limits: { perRecord: 50_000, perDay: 200_000 },
     });
     expect(sent(doFetch)).toMatchObject({
       url: 'https://api.example.com/v1/role-limits',
@@ -264,11 +264,8 @@ describe('the staff wire', () => {
       body: {
         storeId: 's-1',
         roleId: 'r-m',
-        priceDrop: 50_000,
-        refund: 0,
-        credit: 100_000,
-        stockLoss: 0,
-        advance: 0,
+        perRecord: 50_000,
+        perDay: 200_000,
       },
     });
   });

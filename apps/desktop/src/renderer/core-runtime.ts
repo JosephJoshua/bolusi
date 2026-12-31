@@ -5,9 +5,13 @@
 // handed to the core.
 import {
   createUuidV7Generator,
+  limitOfAllowance,
   retryAfterDecision,
+  roomOfAllowance,
   type CommandFrom,
   type DecisionAbout,
+  type LimitRoom,
+  type PermissionAllowance,
 } from '@bolusi/core';
 import { consoleDiagnostics } from '@bolusi/device/ports/diagnostics';
 import type { InventoryRuntime } from '@bolusi/modules/inventory/desktop';
@@ -111,6 +115,8 @@ export function windowCapture(
 export function createCoreRepairRuntime(deps: {
   readonly client: CoreClient;
   readonly session: Pick<SessionView, 'permissions' | 'colleaguePermissions' | 'limits'>;
+  /** Read as an amount is judged: it grows as the person works. */
+  readonly usedToday: () => SessionView['usedToday'];
   readonly userId: string;
   readonly storeName: string;
   /** Another store open for a visit. */
@@ -138,10 +144,13 @@ export function createCoreRepairRuntime(deps: {
         ask,
       );
   const granted = new Set(deps.session.permissions);
-  const limitOf = (permission: string): number | null => {
+  const allowance = (permission: string): PermissionAllowance => {
     const limit = deps.session.limits[permission];
-    return limit === undefined ? 0 : limit;
+    return limit === undefined ? { allowed: false } : { allowed: true, limit };
   };
+  const limitOf = (permission: string): number | null => limitOfAllowance(allowance(permission));
+  const roomOf = (permission: string, record: string | null): LimitRoom | null =>
+    roomOfAllowance(allowance(permission), deps.usedToday(), record);
   const call = <T>(method: CoreMethod, ...args: readonly unknown[]): Promise<T> =>
     client.call<T>(method, userId, ...args);
 
@@ -177,6 +186,7 @@ export function createCoreRepairRuntime(deps: {
     colleagueHasPermission: (colleague, permission) =>
       deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
     limitOf,
+    roomOf,
     newId,
     subscribe: (listener) => client.on(CORE_EVENTS.repairChanged, listener),
     searchModels: catalogModelSearch({ query }),
@@ -203,6 +213,7 @@ export function createCoreRepairRuntime(deps: {
     colleagueHasPermission: (colleague, permission) =>
       deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
     limitOf,
+    roomOf,
     newId,
     subscribe: (listener) => client.on(CORE_EVENTS.repairChanged, listener),
     storeName: () => call('purchasing.storeName'),
@@ -232,6 +243,7 @@ export function createCoreRepairRuntime(deps: {
     colleagueHasPermission: (colleague, permission) =>
       deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
     limitOf,
+    roomOf,
     newId,
     staff: () => call('pay.staff'),
     formerStaff: () => call('pay.formerStaff'),
@@ -250,6 +262,7 @@ export function createCoreRepairRuntime(deps: {
     colleagueHasPermission: (colleague, permission) =>
       deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
     limitOf,
+    roomOf,
     newId,
     readOrder: (order) => call('sales.readOrder', order),
   };
@@ -262,6 +275,7 @@ export function createCoreRepairRuntime(deps: {
     colleagueHasPermission: (colleague, permission) =>
       deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
     limitOf,
+    roomOf,
     newId,
     // The ledger's port: the same person, permissions and change feed as the repair screens.
     money: {
@@ -273,6 +287,7 @@ export function createCoreRepairRuntime(deps: {
       colleagueHasPermission: (colleague, permission) =>
         deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
       limitOf,
+      roomOf,
       newId,
       stores: () => call('money.stores'),
       booksOpenFrom: () => call('money.booksOpenFrom'),
@@ -295,6 +310,7 @@ export function createCoreRepairRuntime(deps: {
       colleagueHasPermission: (colleague, permission) =>
         deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
       limitOf,
+      roomOf,
       newId,
     },
     conflicts: {
@@ -306,6 +322,7 @@ export function createCoreRepairRuntime(deps: {
       colleagueHasPermission: (colleague, permission) =>
         deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
       limitOf,
+      roomOf,
       newId,
     },
     searchWords: {
@@ -317,6 +334,7 @@ export function createCoreRepairRuntime(deps: {
       colleagueHasPermission: (colleague, permission) =>
         deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
       limitOf,
+      roomOf,
       newId,
       subscribe: (listener) => client.on(CORE_EVENTS.repairChanged, listener),
     },

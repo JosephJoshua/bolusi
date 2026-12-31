@@ -76,12 +76,18 @@ function runtime(): { readonly rt: RepairRuntime; readonly pages: number[] } {
 
 test('the count on Mulai leaves out a request above what this person may allow', () => {
   const asked = [
-    { id: 'small', canDecide: true, limitedBy: 'p', counted: 40_000 },
-    { id: 'large', canDecide: true, limitedBy: 'p', counted: 60_000 },
-    { id: 'own', canDecide: false, limitedBy: 'p', counted: 10_000 },
+    { id: 'small', canDecide: true, limitedBy: 'p', countsInDay: true, counted: 40_000 },
+    { id: 'large', canDecide: true, limitedBy: 'p', countsInDay: true, counted: 60_000 },
+    { id: 'own', canDecide: false, limitedBy: 'p', countsInDay: true, counted: 10_000 },
   ] as unknown as ApprovalRow[];
-  expect(requestsToAnswer(asked, () => 50_000).map((row) => row.id)).toEqual(['small']);
-  expect(requestsToAnswer(asked, () => 0)).toEqual([]);
+  expect(
+    requestsToAnswer(asked, () => ({ amount: 50_000, byDay: false, perRecord: 50_000 })).map(
+      (row) => row.id,
+    ),
+  ).toEqual(['small']);
+  expect(requestsToAnswer(asked, () => ({ amount: 0, byDay: true, perRecord: 50_000 }))).toEqual(
+    [],
+  );
 });
 
 describe('Perlu dicek', () => {

@@ -568,7 +568,7 @@ export function CancelStep({
     { fee: feeText === null ? undefined : parseRupiah(feeText), reason },
     { onDone, onAsked },
   );
-  const { runner, fees, standard, charged, changed, asking, room } = cancel;
+  const { runner, fees, standard, charged, changed, asking, limitLine } = cancel;
   const discard = useDiscardConfirm({
     dirty: stale === null && (reason.trim() !== '' || feeText !== null),
     onRegisterDiscardGuard,
@@ -647,9 +647,9 @@ export function CancelStep({
             autoFocus
             testID={`${testID}.feeInput`}
           />
-          {room === null ? null : (
+          {limitLine === null ? null : (
             <Text style={repairStyles.caption} testID={`${testID}.limit`}>
-              {tn('repair.hint.cancelLimit', { amount: formatMoney(room) })}
+              {limitLine}
             </Text>
           )}
         </View>

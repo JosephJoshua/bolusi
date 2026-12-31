@@ -3,7 +3,7 @@
 // the rules the server runs again on every op.
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { createUuidV7Generator, DomainError, refusalKeyOf } from '@bolusi/core';
+import { createUuidV7Generator, DomainError, refusalKeyOf, type LimitAmounts } from '@bolusi/core';
 import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import { initI18n } from '@bolusi/i18n';
@@ -36,8 +36,11 @@ async function listBasis(h: RepairHarness): Promise<number | null> {
   );
 }
 
-async function harness(seed: number): Promise<RepairHarness> {
-  const h = await openRepairHarness(seed);
+async function harness(
+  seed: number,
+  managerLimits?: Partial<LimitAmounts>,
+): Promise<RepairHarness> {
+  const h = await openRepairHarness(seed, undefined, managerLimits && { managerLimits });
   open.push(h);
   return h;
 }
@@ -1591,7 +1594,7 @@ describe('Retur barang', () => {
   });
 
   test('a Manajer takes back part of a sale: a good piece to stock, a damaged one to Rusak', async () => {
-    const h = await harness(91);
+    const h = await harness(91, { perRecord: 30_000 });
     const { softcase } = await shop(h);
     const sale = await sell(h, {
       lines: [{ itemId: softcase, qty: 3 }],
@@ -1735,7 +1738,7 @@ describe('Retur barang', () => {
   });
 
   test('a Manajer’s cancel after a return is weighed with what that return took off, as the rules weigh it', async () => {
-    const h = await harness(97);
+    const h = await harness(97, { perRecord: 30_000 });
     const { softcase } = await shop(h);
     // Two at Rp 35.000 less Rp 30.000: Rp 20.000 a piece.
     const sale = (await h.sales(
@@ -1999,7 +2002,7 @@ describe('Klaim garansi', () => {
   });
 
   test('a swap’s stock moves stand only under their claim, once', async () => {
-    const h = await harness(97);
+    const h = await harness(97, { perRecord: 30_000 });
     const { charger } = await chargerShop(h, 7);
     const sale = await sell(h, {
       lines: [{ itemId: charger, qty: 1 }],

@@ -81,7 +81,7 @@ const ROLES: DeviceBundle['rolesSnapshot'] = [
     scopeType: 'store',
     isSystemDefault: true,
     permissionIds: ['repair.read', 'repair.discount'],
-    limits: { priceDrop: 50_000, refund: 0, credit: 100_000, stockLoss: 0, advance: 0 },
+    limits: { perRecord: 50_000, perDay: 100_000 },
   },
   {
     id: 'r-staff',
@@ -212,11 +212,8 @@ describe('limited roles', () => {
   it('reads a limited role’s amounts here; a role free of limits has none', async () => {
     const { roles } = await readStaffDirectory(await seeded([]));
     expect(roles.find((role) => role.key === 'manager')?.limits).toEqual({
-      priceDrop: 50_000,
-      refund: 0,
-      credit: 100_000,
-      stockLoss: 0,
-      advance: 0,
+      perRecord: 50_000,
+      perDay: 100_000,
     });
     expect(roles.find((role) => role.key === 'cashier')?.limits).toBeNull();
   });

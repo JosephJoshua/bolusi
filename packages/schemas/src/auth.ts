@@ -367,15 +367,11 @@ export const DeviceBundleSchema = z.object({
       isSystemDefault: z.boolean(),
       permissionIds: z.array(zPermissionId),
       // A limited role's amounts at this bundle's store, in rupiah; null for a role free of
-      // limits. Absent from an older server, which knows no limits; one from before stock
-      // opname has no `stockLoss`, which then reads as Rp 0 (an owner approves).
+      // limits. Absent from an older server, which knows no limits.
       limits: z
         .object({
-          priceDrop: zLimitAmount,
-          refund: zLimitAmount,
-          credit: zLimitAmount,
-          stockLoss: zLimitAmount.default(0),
-          advance: zLimitAmount.default(0),
+          perRecord: zLimitAmount,
+          perDay: zLimitAmount,
         })
         .nullable()
         .optional(),
@@ -495,18 +491,19 @@ export type ForgottenPinAnswer = z.infer<typeof ForgottenPinAnswer>;
 /** The highest limit a store can set, in rupiah: the largest price line a servisan takes. */
 export const ROLE_LIMIT_MAX = 1_000_000_000_000;
 const zRoleLimit = z.number().int().min(0).max(ROLE_LIMIT_MAX);
-/** A limited role's amounts at one store: those named are replaced, the others stay. */
+/**
+ * A limited role's two amounts at one store: per servisan or sale, and all of a person's day
+ * together, which is never the lower one.
+ */
 export const PutRoleLimitsReq = z
   .object({
     storeId: z.string().uuid(),
     roleId: z.string().uuid(),
-    priceDrop: zRoleLimit.optional(),
-    refund: zRoleLimit.optional(),
-    credit: zRoleLimit.optional(),
-    stockLoss: zRoleLimit.optional(),
-    advance: zRoleLimit.optional(),
+    perRecord: zRoleLimit,
+    perDay: zRoleLimit,
   })
-  .strict();
+  .strict()
+  .refine((body) => body.perDay >= body.perRecord, { path: ['perDay'] });
 export type PutRoleLimitsReq = z.infer<typeof PutRoleLimitsReq>;
 
 // ============ /v1/roles (role editor, main owner) ============

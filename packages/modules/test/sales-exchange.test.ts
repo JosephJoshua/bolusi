@@ -247,7 +247,7 @@ describe('Tukar barang', () => {
   });
 
   test('a bon is never lowered by swapping its goods for cheaper ones at the counter', async () => {
-    h = await openRepairHarness(7410);
+    h = await openRepairHarness(7410, undefined, { managerLimits: { perRecord: 30_000 } });
     const s = await shop();
     const customerId = await yohana();
     const old = await sell({
@@ -278,7 +278,7 @@ describe('Tukar barang', () => {
   });
 
   test('swaps for less count together against a manager’s limit', async () => {
-    h = await openRepairHarness(7414);
+    h = await openRepairHarness(7414, undefined, { managerLimits: { perRecord: 30_000 } });
     const s = await shop();
     const customerId = await yohana();
     const old = await sell({
@@ -552,7 +552,7 @@ describe('Tukar barang', () => {
   });
 
   test('goods that came back before the counter heard their bill was lowered stand, flagged', async () => {
-    h = await openRepairHarness(7414);
+    h = await openRepairHarness(7414, undefined, { managerLimits: { perRecord: 30_000 } });
     const s = await shop();
     const owner = {
       refund: (document: object) =>
@@ -666,7 +666,7 @@ describe('Tukar barang', () => {
   });
 
   test('swapping between small refunds does not get past a Manajer’s refund limit', async () => {
-    h = await openRepairHarness(7410);
+    h = await openRepairHarness(7410, undefined, { managerLimits: { perRecord: 30_000 } });
     const s = await shop();
     const sale = await sell({ lines: [{ itemId: s.cable, qty: 5 }], payments: [cash(100_000)] });
     const giveBack = (saleId: string) =>
@@ -680,6 +680,20 @@ describe('Tukar barang', () => {
     );
     await expectRefused(giveBack(next.saleId), 'money.refusal.overLimit');
     await h.sales('returnSale', back(next.saleId, s.cable), h.storeOwnerId);
+  });
+
+  test('a return is one use of a Manajer’s day, though it writes the sale and its bill', async () => {
+    h = await openRepairHarness(7412, undefined, {
+      managerLimits: { perRecord: 20_000, perDay: 20_000 },
+    });
+    const s = await shop();
+    const sold = () => sell({ lines: [{ itemId: s.cable, qty: 1 }], payments: [cash(20_000)] });
+    const [one, two] = [await sold(), await sold()];
+    await h.sales('returnSale', back(one.saleId, s.cable), h.managerId);
+    await expectRefused(
+      h.sales('returnSale', back(two.saleId, s.cable), h.managerId),
+      'sales.refusal.returnOverLimit',
+    );
   });
 
   test('a swap does not start the return days again', async () => {

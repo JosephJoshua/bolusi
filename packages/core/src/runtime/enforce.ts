@@ -17,7 +17,7 @@
 // reference either of them uses.
 import type { DenialAttempt, DenialEmitter, DenialSurface } from '../authz/denials.js';
 import type { PermissionEvaluator } from '../authz/memo.js';
-import type { PermissionAllowance } from '../authz/limits.js';
+import type { LimitRoom, PermissionAllowance } from '../authz/limits.js';
 import { DomainError } from '../errors/domain-error.js';
 import type { CommandIdentity, InvocationMeta } from './ctx.js';
 import type { DenialAuditDiagnosticsPort, DenialAuditFailure, RuntimeTimerPort } from './ports.js';
@@ -118,6 +118,25 @@ export class PermissionEnforcementPoint {
       storeId: identity.storeId,
       permissionId,
     });
+  }
+
+  /** What is left of the user's limit on `record` (null: a new one) in the store day of `at`. */
+  room(
+    identity: CommandIdentity,
+    permissionId: string,
+    record: string | null,
+    at: number,
+  ): LimitRoom | null {
+    return this.#evaluator.room(
+      {
+        userId: identity.userId,
+        tenantId: identity.tenantId,
+        storeId: identity.storeId,
+        permissionId,
+      },
+      record,
+      at,
+    );
   }
 
   /**

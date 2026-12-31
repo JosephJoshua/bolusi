@@ -1,4 +1,4 @@
-// A store's limits for a limited role (product-scope.md, "Managers, limits, approvals and roles"):
+// A store's limits for a limited role (product-scope.md, "Fewer approvals and limits"):
 // set by whoever holds auth.limit_manage at that store, never by someone holding the role, only for
 // a limited role, audited, and carried in that store's bundle only.
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -22,11 +22,8 @@ afterEach(async () => {
 });
 
 const AMOUNTS = {
-  priceDrop: 50_000,
-  refund: 25_000,
-  credit: 100_000,
-  stockLoss: 300_000,
-  advance: 1_000_000,
+  perRecord: 50_000,
+  perDay: 200_000,
 };
 
 async function setup() {
@@ -55,7 +52,7 @@ async function put(token: string, body: Record<string, unknown>): Promise<Respon
 }
 
 async function bundleRoles(token: string) {
-  const res = await h.app.request('http://srv.test/v1/devices/me/bundle', {
+  const res = await h.app.request('http://srv.test/v1/devices/me/bundle?knows=dayLimit', {
     headers: { Authorization: `Bearer ${token}` },
   });
   const body = (await res.json()) as {
@@ -71,11 +68,8 @@ test('the owner sets a store’s manager limits; that store’s bundle carries t
 
   const before = await bundleRoles(deviceA.token);
   expect(before.find((r) => r.id === manager)?.limits).toStrictEqual({
-    priceDrop: 0,
-    refund: 0,
-    credit: 0,
-    stockLoss: 0,
-    advance: 0,
+    perRecord: 0,
+    perDay: 0,
   });
   // A role free of limits says so.
   expect(before.find((r) => r.name === 'store_owner')?.limits).toBeNull();
@@ -86,18 +80,15 @@ test('the owner sets a store’s manager limits; that store’s bundle carries t
     AMOUNTS,
   );
   expect((await bundleRoles(deviceB.token)).find((r) => r.id === manager)?.limits).toStrictEqual({
-    priceDrop: 0,
-    refund: 0,
-    credit: 0,
-    stockLoss: 0,
-    advance: 0,
+    perRecord: 0,
+    perDay: 0,
   });
 
   // A second change replaces the first, and both are audited.
-  await put(owner, { storeId: storeA, roleId: manager, ...AMOUNTS, refund: 0 });
+  await put(owner, { storeId: storeA, roleId: manager, ...AMOUNTS, perRecord: 0 });
   expect((await bundleRoles(deviceA.token)).find((r) => r.id === manager)?.limits).toMatchObject({
-    refund: 0,
-    priceDrop: 50_000,
+    perRecord: 0,
+    perDay: 200_000,
   });
   const audit = await h.idb.db
     .selectFrom('identityAudit')
@@ -108,26 +99,14 @@ test('the owner sets a store’s manager limits; that store’s bundle carries t
   expect(audit[0]).toStrictEqual({ actorUserId: p.ownerUserId, entityId: manager });
 });
 
-test('two owners with the page open: each save sets only the amounts it names', async () => {
+test('the log keeps the amounts before and after each save', async () => {
   const { storeA, manager, owner } = await setup();
-  const save = (amounts: Partial<typeof AMOUNTS>) => {
+  const save = (amounts: typeof AMOUNTS) => {
     h.clock.advance(1);
     return put(owner, { storeId: storeA, roleId: manager, ...amounts });
   };
-  await save({ refund: 100_000 });
-  expect((await save({ priceDrop: 50_000 })).status).toBe(200);
-  expect((await save({})).status).toBe(200);
-  const rows = await h.idb.db
-    .selectFrom('roleLimits')
-    .select(['kind', 'amount'])
-    .orderBy('kind')
-    .execute();
-  expect(rows.map((row) => [row.kind, Number(row.amount)])).toEqual([
-    ['priceDrop', 50_000],
-    ['refund', 100_000],
-  ]);
-  // The log names what each save changed, and nothing for one that changed nothing.
-  await save({ refund: 0 });
+  await save(AMOUNTS);
+  await save({ ...AMOUNTS, perDay: 300_000 });
   const audit = await h.idb.db
     .selectFrom('identityAudit')
     .select(['before', 'after'])
@@ -135,11 +114,10 @@ test('two owners with the page open: each save sets only the amounts it names', 
     .orderBy('id')
     .execute();
   expect(audit).toStrictEqual([
-    { before: { storeId: storeA }, after: { storeId: storeA, refund: 100_000 } },
-    { before: { storeId: storeA }, after: { storeId: storeA, priceDrop: 50_000 } },
+    { before: { storeId: storeA }, after: { storeId: storeA, ...AMOUNTS } },
     {
-      before: { storeId: storeA, refund: 100_000 },
-      after: { storeId: storeA, refund: 0 },
+      before: { storeId: storeA, ...AMOUNTS },
+      after: { storeId: storeA, ...AMOUNTS, perDay: 300_000 },
     },
   ]);
 });
@@ -187,10 +165,10 @@ test('refused: no auth.limit_manage, a role free of limits, and anyone holding t
   expect(rows).toHaveLength(0);
 });
 
-test('amounts are whole, never negative, and bounded', async () => {
+test('amounts are whole, never negative, bounded, and a day covers a servisan', async () => {
   const { storeA, manager, owner } = await setup();
-  for (const bad of [-1, 1.5, 1_000_000_000_001]) {
-    const res = await put(owner, { storeId: storeA, roleId: manager, ...AMOUNTS, refund: bad });
+  for (const bad of [-1, 1.5, 1_000_000_000_001, AMOUNTS.perRecord - 1]) {
+    const res = await put(owner, { storeId: storeA, roleId: manager, ...AMOUNTS, perDay: bad });
     expect(res.status).toBe(422);
   }
 });

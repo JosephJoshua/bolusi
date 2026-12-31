@@ -3,7 +3,6 @@
 // typed on the PC sheet lives in `count-saver.tsx`.
 // The screens only draw them.
 import { NO_SYNONYMS } from '@bolusi/core';
-import { formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import {
@@ -12,7 +11,6 @@ import {
   type DocumentPrinter,
 } from '../../screen-kit/index.js';
 
-import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import type { CategoryRow } from '../queries.js';
@@ -208,9 +206,6 @@ export function useRejectOpname(opnameId: string, onDone: () => void): NotedActi
   };
 }
 
-/** Why this person cannot approve the opname now. */
-export type ApproveBlock = ApproveProblem | 'ownCount' | 'overLimit';
-
 export interface ApproveOutlook {
   readonly review: OpnameReview | null;
   /** Lines whose stock follows what was counted. */
@@ -228,21 +223,17 @@ export interface ApproveOpnameForm extends NotedAction {
   readonly setMissingAsZero: (missingAsZero: boolean) => void;
   /** What approving would do, once read. */
   readonly outlook: ApproveOutlook | null;
-  /** This person's loss limit; null for no limit (the owner). */
-  readonly limit: number | null;
-  /**
-   * What approving still depends on, said before it is pressed: the worth of the missing pieces is
-   * not readable here, so the server checks the limit; or some of them have no buy price.
-   */
-  readonly caution: 'serverJudges' | 'unpriced' | null;
-  readonly blocked: ApproveBlock | null;
+  /** Some of the missing pieces have no buy price, so their worth is not in the total. */
+  readonly unpriced: boolean;
+  /** Why it cannot be approved yet. */
+  readonly blocked: ApproveProblem | null;
 }
 
 /**
  * What approving does, in words, and what to stop at first: stock set to 0 without a count, then
  * what is not known here. A recount no second person made comes first.
  */
-export function approveText(form: Pick<ApproveOpnameForm, 'outlook' | 'caution' | 'limit'>): {
+export function approveText(form: Pick<ApproveOpnameForm, 'outlook' | 'unpriced'>): {
   readonly adjust: string | null;
   readonly warning: string | null;
 } {
@@ -262,13 +253,7 @@ export function approveText(form: Pick<ApproveOpnameForm, 'outlook' | 'caution' 
     ...(zeroedRusak === 0
       ? []
       : [ti('inventory.opname.approve.zeroedRusak', { count: zeroedRusak })]),
-    ...(form.caution === null
-      ? []
-      : [
-          ti(`inventory.opname.approve.${form.caution}`, {
-            amount: formatMoney(form.limit ?? 0),
-          }),
-        ]),
+    ...(form.unpriced ? [ti('inventory.opname.approve.unpriced')] : []),
   ];
   return {
     adjust:
@@ -297,12 +282,8 @@ export function missingAsZeroCaption(
   ].join(' ');
 }
 
-/** Approves the counts, adjusting stock; a Manajer within their limit and never their own count. */
-export function useApproveOpname(
-  opname: OpnameRow,
-  /** `checked` false: the server has still to check the limit, so stock may yet stay as it was. */
-  onDone: (checked: boolean) => void,
-): ApproveOpnameForm {
+/** Approves the counts, adjusting stock. */
+export function useApproveOpname(opname: OpnameRow, onDone: () => void): ApproveOpnameForm {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
   const [missingAsZero, setMissingAsZero] = useState(false);
@@ -337,21 +318,6 @@ export function useApproveOpname(
     `opname.approve:${opname.id}:${String(missingAsZero)}`,
   );
   const outlook = read.status === 'ready' ? read.data : null;
-  const limit = runtime.limitOf(INVENTORY_PERMISSION.approveOpname);
-  const countedHere = opname.counters.some((counter) => counter.userId === runtime.userId);
-  const loss = outlook?.review?.lossValue ?? null;
-  // Pieces missing whose worth this person may not read: only the server can hold it to the limit.
-  const unread = limit !== null && loss === null && (outlook?.review?.missingQty ?? 0) > 0;
-  const unpriced = outlook?.review?.unpricedLoss === true;
-  const problem = approveProblem(opname, missingAsZero);
-  const blocked: ApproveBlock | null =
-    problem !== null
-      ? problem
-      : limit !== null && countedHere
-        ? 'ownCount'
-        : limit !== null && ((loss !== null && loss > limit) || unpriced || (unread && limit === 0))
-          ? 'overLimit'
-          : null;
   return {
     runner,
     note,
@@ -359,15 +325,14 @@ export function useApproveOpname(
     missingAsZero,
     setMissingAsZero,
     outlook,
-    limit,
-    blocked,
-    caution: unpriced ? 'unpriced' : unread && blocked === null ? 'serverJudges' : null,
+    blocked: approveProblem(opname, missingAsZero),
+    unpriced: outlook?.review?.unpricedLoss === true,
     dirty: note.trim() !== '' || missingAsZero,
     save: () => {
       void runner
         .run(() => runtime.run('approveOpname', { opnameId: opname.id, missingAsZero, note }))
         .then((result) => {
-          if (result !== undefined) onDone(!unread);
+          if (result !== undefined) onDone();
         });
     },
   };

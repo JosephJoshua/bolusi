@@ -3,6 +3,7 @@
 // asks. What a cancel counts against the limit is read from the ledger the way its rule counts it
 // (`voidCounted`, with what was already taken off the servisan), so the screen asks exactly when
 // saving would be refused.
+import type { LimitRoom } from '@bolusi/core';
 import { formatMoney } from '@bolusi/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -26,7 +27,7 @@ export interface VoidAsk {
   readonly pending: boolean;
   readonly because: MoneyKey;
   /** How much this person may take off a servisan's money, null when not limited. */
-  readonly limit: number | null;
+  readonly limit: LimitRoom | null;
   /** What this cancel counts against that limit, with what was already taken off. */
   readonly counted: number;
   /** That count when earlier reductions on the servisan add to it, else null: said up front. */
@@ -44,7 +45,8 @@ export function useVoidAsk(entry: MoneyEntryRow): VoidAsk {
   const runtime = useMoneyRuntime();
   const payment = voidKind(entry).command === 'voidPayment';
   const holds = runtime.hasPermission(MONEY_PERMISSION.voidPayment);
-  const limit = payment && holds ? runtime.limitOf(MONEY_PERMISSION.voidPayment) : null;
+  const limit =
+    payment && holds ? runtime.roomOf(MONEY_PERMISSION.voidPayment, entry.documentId) : null;
   const count = useMoneyQuery(
     async (rt) =>
       payment ? ((await rt.query('voidCount', { entryId: entry.id })).rows[0] ?? null) : null,
@@ -55,7 +57,7 @@ export function useVoidAsk(entry: MoneyEntryRow): VoidAsk {
   return {
     // The warning is waited for, but a failed read holds up only whoever has a limit.
     pending: payment && count.status !== 'ready' && (limit !== null || count.status === 'loading'),
-    asking: payment && (!holds || (limit !== null && counted > limit)),
+    asking: payment && (!holds || (limit !== null && counted > limit.amount)),
     mayAsk: payment && mayAskVoid(runtime, entry),
     because: holds ? 'money.ask.overLimit' : 'money.ask.needsApproval',
     limit,

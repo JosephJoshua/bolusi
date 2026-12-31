@@ -9,6 +9,7 @@ import {
   PLATFORM_PERMISSION,
   RuleRefusal,
   StaffAdminError,
+  type LimitAmounts,
   type StaffDirectory,
 } from '@bolusi/core';
 import type { DeviceList, DeviceRow } from '@bolusi/device/models/devices/model';
@@ -712,7 +713,7 @@ describe('Settings on the PC', () => {
           custom: false,
           permissionIds: [],
           ownerRole: false,
-          limits: { priceDrop: 50_000, refund: 0, credit: 100_000, stockLoss: 0, advance: 0 },
+          limits: { perRecord: 50_000, perDay: 200_000 },
         },
       ],
     };
@@ -723,57 +724,58 @@ describe('Settings on the PC', () => {
       directory = {
         ...directory,
         roles: directory.roles.map((role) =>
-          role.id === roleId
-            ? { ...role, limits: { ...role.limits!, ...(limits as object) } }
-            : role,
+          role.id === roleId ? { ...role, limits: limits as LimitAmounts } : role,
         ),
       };
       return undefined;
     };
     renderApp();
     await openSettings('limits');
-    const refund = await screen.findByTestId('desktop.settings.limits.manager.refund');
-    fireEvent.change(refund, { target: { value: '25.000' } });
+    const perRecord = await screen.findByTestId('desktop.settings.limits.manager.perRecord');
+    fireEvent.change(perRecord, { target: { value: '25.000' } });
 
     // An emptied amount is not Rp 0: nothing is sent.
-    const credit = byTestId('desktop.settings.limits.manager.credit');
-    fireEvent.change(credit, { target: { value: '' } });
+    const perDay = byTestId('desktop.settings.limits.manager.perDay') as HTMLInputElement;
+    fireEvent.change(perDay, { target: { value: '' } });
     fireEvent.click(byTestId('desktop.settings.limits.save'));
     expect(byTestId('desktop.settings.limits').textContent).toContain('Isi semua batas');
     expect(callsTo('staff.setLimits')).toEqual([]);
 
-    fireEvent.change(credit, { target: { value: '100.000' } });
+    fireEvent.change(perDay, { target: { value: '200.000' } });
     fireEvent.click(byTestId('desktop.settings.limits.save'));
     await screen.findByText(/Tidak ada internet/);
 
     online = true;
     fireEvent.click(byTestId('desktop.settings.limits.save'));
     await screen.findByTestId('toast');
-    expect(callsTo('staff.setLimits').at(-1)).toEqual([OWNER.id, 'r-manager', { refund: 25_000 }]);
+    expect(callsTo('staff.setLimits').at(-1)).toEqual([
+      OWNER.id,
+      'r-manager',
+      { perRecord: 25_000, perDay: 200_000 },
+    ]);
 
-    // A save that fails re-reads, with what another owner set meanwhile: only the typed amount is
-    // still a change.
+    // A save that fails re-reads, with what another owner set meanwhile: what was typed stays
+    // over it.
     online = false;
-    fireEvent.change(byTestId('desktop.settings.limits.manager.credit'), {
+    fireEvent.change(byTestId('desktop.settings.limits.manager.perRecord'), {
       target: { value: '70.000' },
     });
     directory = {
       ...directory,
       roles: directory.roles.map((role) =>
-        role.id === 'r-manager' ? { ...role, limits: { ...role.limits!, priceDrop: 0 } } : role,
+        role.id === 'r-manager' ? { ...role, limits: { ...role.limits!, perDay: 300_000 } } : role,
       ),
     };
     fireEvent.click(byTestId('desktop.settings.limits.save'));
     await screen.findByText(/Tidak ada internet/);
-    const priceDrop = byTestId('desktop.settings.limits.manager.priceDrop') as HTMLInputElement;
-    await waitFor(() => expect(priceDrop.value).not.toContain('50.000'));
+    await waitFor(() => expect(perDay.value).toContain('300.000'));
     online = true;
     fireEvent.click(byTestId('desktop.settings.limits.save'));
     await waitFor(() =>
       expect(callsTo('staff.setLimits').at(-1)).toEqual([
         OWNER.id,
         'r-manager',
-        { credit: 70_000 },
+        { perRecord: 70_000, perDay: 300_000 },
       ]),
     );
   });

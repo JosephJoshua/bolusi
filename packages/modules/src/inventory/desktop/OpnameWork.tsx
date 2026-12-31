@@ -410,13 +410,7 @@ export function OpnameWork({
         <ApproveOpnameDialog
           opname={opname}
           onClose={() => setTask(null)}
-          onDone={(checked) =>
-            done(
-              checked
-                ? 'inventory.opname.done.approved'
-                : 'inventory.opname.done.approvedUnchecked',
-            )
-          }
+          onDone={() => done('inventory.opname.done.approved')}
         />
       ) : task === 'print' && printer !== null && loaded?.sheet != null ? (
         <PrintSheetDialog

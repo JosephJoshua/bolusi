@@ -100,8 +100,6 @@
     "recountPending": "Masih ada barang yang menunggu hitung ulang.",
     "sheetChanged": "Stok berubah setelah dicetak. Hitung ulang di Lembar hitung.",
     "recountMismatch": "Data hitungan berubah. Muat ulang lalu coba lagi.",
-    "countedInOpname": "Anda ikut menghitung, jadi pemilik yang menyetujui.",
-    "overStockLossLimit": "Selisih melebihi batas Anda. Minta persetujuan pemilik.",
     "adjustmentMismatch": "Penyesuaian tidak cocok dengan hitungan.",
     "notCounted": "Harga modal awal hanya untuk stok hasil hitung.",
     "openingCostTaken": "Barang ini sudah punya modal di toko ini.",
@@ -973,15 +971,11 @@
       "sameCounterOne": "{name} dihitung ulang oleh orang yang sama.",
       "note": "Catatan (opsional)",
       "submit": "Setujui",
-      "limit": "Batas Anda {amount}",
-      "overLimit": "Nilai selisih melebihi batas Anda. Harus disetujui pemilik.",
-      "ownCount": "Anda ikut menghitung. Harus disetujui pemilik.",
       "problem": {
         "counting": "Selesaikan penghitungan dulu.",
         "recountPending": "Tunggu hitung ulang selesai.",
         "nothingCounted": "Belum ada barang yang dihitung."
       },
-      "serverJudges": "Nilai barang yang kurang tidak bisa dilihat di sini. Server memeriksanya dengan batas Anda, {amount}. Jika lebih, pemilik toko perlu menyetujui.",
       "unpriced": "Sebagian barang yang kurang belum punya harga beli, jadi nilainya belum termasuk.",
       "refused": "Persetujuan ditolak. {reason}",
       "zeroed": "{count} barang yang belum dihitung menjadi 0.",
@@ -1005,8 +999,7 @@
       "approved": "Stok opname disetujui. Stok sudah disesuaikan.",
       "rejected": "Stok opname dibatalkan.",
       "printed": "Lembar hitung dicetak.",
-      "applied": "Stok sudah disesuaikan.",
-      "approvedUnchecked": "Persetujuan disimpan. Stok berubah setelah server memeriksa batas Anda."
+      "applied": "Stok sudah disesuaikan."
     },
     "paper": {
       "print": "Cetak lembar",

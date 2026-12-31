@@ -57,6 +57,11 @@
     "answeredNote": "{status} by {name}: {note}",
     "withdrawn": "Withdrawn by the person who asked"
   },
+  "limit": {
+    "goneToday": "You have used up your daily limit. An owner has to approve this.",
+    "leftToday": "You have {amount} of your daily limit left.",
+    "overToday": "You have {amount} of your daily limit left. An owner has to approve this."
+  },
   "step": {
     "askedBy": "Asked by {name} · {time}",
     "reason": "Reason",

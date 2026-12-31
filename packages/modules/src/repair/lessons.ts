@@ -1012,7 +1012,7 @@ const kasbon: Lesson = {
       userId === 'u-budi' && amount === 200_000 && installment === 100_000,
   },
   scene: 'spend',
-  as: 'manager',
+  as: 'owner',
   title: 'repair.lesson.kasbon.title',
   hint: 'repair.lesson.kasbon.hint',
   asks: 'repair.lesson.kasbon.asks',
@@ -1125,7 +1125,7 @@ const limits: Lesson = {
   id: 'limits',
   done: {
     command: 'setLimits',
-    when: ({ priceDrop }) => priceDrop === 100_000,
+    when: ({ perRecord }) => perRecord === 100_000,
     retry: () => true,
   },
   scene: 'approve',
@@ -1145,7 +1145,7 @@ const limits: Lesson = {
     {
       on: 'limits-save',
       steps: [
-        { target: 'limits-priceDrop', is: '100.000', say: 'repair.lesson.limits.amount' },
+        { target: 'limits-perRecord', is: '100.000', say: 'repair.lesson.limits.amount' },
         { target: 'limits-save', say: 'repair.lesson.limits.save' },
       ],
     },
@@ -1451,7 +1451,11 @@ const MORE: readonly { readonly lesson: Lesson; readonly may: (may: May) => bool
   { lesson: claim, may: (may) => may(REPAIR_PERMISSION.intake) },
   { lesson: check, may: (may) => may(REPAIR_PERMISSION.handover) },
   { lesson: leave, may: (may) => may(PAY_PERMISSION.attendance) },
-  { lesson: kasbon, may: (may) => may(PAY_PERMISSION.advances) },
+  // Only an owner gives one: a Manajer's form asks an owner instead.
+  {
+    lesson: kasbon,
+    may: (may) => may(PAY_PERMISSION.advances) && may(AUTH_PERMISSION.limitManage),
+  },
   { lesson: salary, may: (may) => may(PAY_PERMISSION.read) && may(PAY_PERMISSION.pay) },
   { lesson: figures, may: (may) => may(PLATFORM_PERMISSION.viewOverview) },
   { lesson: hire, may: (may) => may(AUTH_PERMISSION.userCreate) },

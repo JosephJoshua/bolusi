@@ -100,8 +100,6 @@
     "recountPending": "Some items are still waiting for a recount.",
     "sheetChanged": "Some items changed after the sheet was printed. Count them again in the count sheet.",
     "recountMismatch": "The counts changed. Reload and try again.",
-    "countedInOpname": "You counted in it, so an owner approves it.",
-    "overStockLossLimit": "The difference is above your limit. Ask an owner to approve.",
     "adjustmentMismatch": "The adjustment does not match the count.",
     "notCounted": "An opening cost is only for counted stock.",
     "openingCostTaken": "This item already has a buy price at this store.",
@@ -973,15 +971,11 @@
       "sameCounterOne": "{name} was recounted by the same person.",
       "note": "Note (optional)",
       "submit": "Approve",
-      "limit": "Your limit {amount}",
-      "overLimit": "The value short is above your limit. A store owner needs to approve.",
-      "ownCount": "You counted in this one. A store owner needs to approve.",
       "problem": {
         "counting": "Finish counting first.",
         "recountPending": "Wait for the recount.",
         "nothingCounted": "Nothing has been counted."
       },
-      "serverJudges": "The value short cannot be seen here. The server checks it against your limit, {amount}. Above it, a store owner needs to approve.",
       "unpriced": "Some missing items have no buy price yet, so their value is not included.",
       "refused": "The approval was refused. {reason}",
       "zeroed": "{count} items nobody counted become 0.",
@@ -1005,8 +999,7 @@
       "approved": "Stock take approved. Stock is updated.",
       "rejected": "Stock take cancelled.",
       "printed": "Count sheet printed.",
-      "applied": "Stock changes applied.",
-      "approvedUnchecked": "Approval saved. Stock changes once the server has checked your limit."
+      "applied": "Stock changes applied."
     },
     "paper": {
       "print": "Print sheet",

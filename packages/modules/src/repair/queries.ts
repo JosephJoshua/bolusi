@@ -9,10 +9,12 @@ import {
   DomainError,
   fetchKeysetPage,
   keysetPredicate,
+  limitUsesOfOps,
   NO_SYNONYMS,
   type QueryContext,
   type QueryPage,
   type ReadonlyProjectionDb,
+  type RecordUse,
   searchIndexFor,
   shopSynonyms,
 } from '@bolusi/core';
@@ -2070,6 +2072,48 @@ export const lastPhoneCheckQuery = {
   permission: REPAIR_PERMISSION.read,
   input: lastPhoneCheckInput,
   handler: lastPhoneCheckHandler,
+} as const;
+
+// ── peopleNames (whose change a flag is about) ──────────────────────────────────────────────
+
+export const peopleNamesInput = z.object({ userIds: z.array(z.string().min(1)).max(500) }).strict();
+
+/** The names of the people this device knows among `userIds`. */
+export const peopleNamesQuery = {
+  name: 'peopleNames',
+  permission: REPAIR_PERMISSION.read,
+  input: peopleNamesInput,
+  handler: async (
+    { userIds }: z.infer<typeof peopleNamesInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly userId: string; readonly name: string }>> => ({
+    rows: [...(await userNames(qctx.db, userIds))].map(([userId, name]) => ({ userId, name })),
+    nextCursor: null,
+  }),
+} as const;
+
+// ── limitUsesOf (what the changes flagged past a day's limit took) ──────────────────────────
+
+export const limitUsesOfInput = z.object({ opIds: z.array(z.string().min(1)).max(500) }).strict();
+
+/** What a change took of its author's limits (core sync/limit-uses.ts): the server says it. */
+export interface LimitUseRow extends RecordUse {
+  readonly opId: string;
+  /** The store day, `2026-12-31`. */
+  readonly day: string;
+}
+
+export const limitUsesOfQuery = {
+  name: 'limitUsesOf',
+  permission: REPAIR_PERMISSION.read,
+  input: limitUsesOfInput,
+  handler: async (
+    { opIds }: z.infer<typeof limitUsesOfInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<LimitUseRow>> => ({
+    rows: await limitUsesOfOps(qctx.db as never, opIds),
+    nextCursor: null,
+  }),
 } as const;
 
 export const uncollectedDaysQuery = {

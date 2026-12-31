@@ -79,6 +79,7 @@ import {
 } from './steps/departed.js';
 import { checkPermission, createAuthorLookup, type AuthorLookup } from './steps/permission.js';
 import type { Departure } from '../identity/departures.js';
+import { noteLimitUses } from '../identity/limit-uses.js';
 import { checkRules, deviceKnewUntil } from './steps/rules.js';
 import { classifySchema } from './steps/schema.js';
 import { checkScope, createScopeLookup, visitsAnotherStore } from './steps/scope.js';
@@ -108,6 +109,7 @@ async function loadDevice(db: TenantDb, deviceId: string): Promise<DeviceRecord 
       'lastHash',
       'lastSyncAt',
       'lastPullCursor',
+      'lastPullAt',
       'personalUserId',
       'enrolledAt',
       'lastSeenAt',
@@ -127,6 +129,7 @@ async function loadDevice(db: TenantDb, deviceId: string): Promise<DeviceRecord 
     lastHash: row.lastHash,
     lastSyncAt: row.lastSyncAt === null ? null : Number(row.lastSyncAt),
     lastPullCursor: Number(row.lastPullCursor),
+    lastPullAt: row.lastPullAt === null ? null : Number(row.lastPullAt),
     personalUserId: row.personalUserId,
     directoryHeardAt: Math.max(Number(row.enrolledAt), Number(row.lastSeenAt ?? 0)),
   };
@@ -781,6 +784,7 @@ async function judgeBatch(
 
       head = { seq: op.seq, hash: op.hash };
       accepted.push(op);
+      await noteLimitUses(db, op, rules.limitUses, receivedAt);
       if (rules.stands !== null) stands.set(op.id, rules.stands);
       results.push({ id: op.id, status: 'accepted', serverSeq });
     };

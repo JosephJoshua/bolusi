@@ -296,6 +296,7 @@ describe('batch progress is reported only for committed batches', () => {
         serverTime: 1_726_000_500_000,
         hasMore: false,
         paidElsewhereChanged: false,
+        limitUsesChanged: false,
       },
     ]);
   });

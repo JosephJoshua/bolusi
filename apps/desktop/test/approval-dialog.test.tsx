@@ -40,14 +40,18 @@ const REQUEST: ApprovalRow = {
   held: null,
   counted: 60_000,
   limitedBy: 'money.void_payment',
+  countsInDay: true,
   openPermit: false,
   aiDrafted: false,
   subject: null,
 };
 
-function open(limit: number | null, held: string | null = null) {
+function open(amount: number | null, held: string | null = null) {
   const run = vi.fn(async () => ({}));
-  const port = { limitOf: () => limit, run } as unknown as ApprovalsPort;
+  const port = {
+    roomOf: () => (amount === null ? null : { amount, byDay: false, perRecord: amount }),
+    run,
+  } as unknown as ApprovalsPort;
   const onDone = vi.fn();
   render(
     <ApprovalDialog

@@ -16,6 +16,7 @@ const kas = (now: number) =>
       actor: () => 'u-andi',
       holds: () => true,
       limitOf: () => null,
+      roomOf: () => null,
       rolesHeld: () => [],
       priceOf: () => null,
       depositorsWith: (customerId) => [customerId],

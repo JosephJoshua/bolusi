@@ -888,7 +888,7 @@ describe('kasbon', () => {
         reason: 'Biaya sekolah anak',
         installment: 300_000,
       },
-      h.managerId,
+      h.storeOwnerId,
     );
     await h.pay(
       'giveAdvance',
@@ -931,9 +931,9 @@ describe('kasbon', () => {
       h.pay(
         'giveAdvance',
         { userId, amount: 500_000, account: 'cash', reason: 'Kontrakan', installment },
-        h.managerId,
+        h.storeOwnerId,
       );
-    await expectRefused(give(h.managerId, 100_000), 'PERMISSION_DENIED', 'pay.refusal.self');
+    await expectRefused(give(h.storeOwnerId, 100_000), 'PERMISSION_DENIED', 'pay.refusal.self');
     await expectRefused(
       give(h.technicianId, 600_000),
       'VALIDATION_FAILED',
@@ -1040,7 +1040,7 @@ describe('kasbon', () => {
         reason: 'x',
         installment: 100_000,
       },
-      h.managerId,
+      h.storeOwnerId,
     );
     await expectRefused(
       h.pay('writeOffAdvance', { userId: h.technicianId, reason: 'Keluar' }, h.managerId),
@@ -1096,7 +1096,7 @@ describe('kasbon', () => {
     ).toMatchObject({ balance: 300_000, installment: 100_000 });
   });
 
-  test('a Manajer gives kasbon up to the store limit; above it an owner approves', async () => {
+  test('a Manajer asks an owner for every kasbon', async () => {
     const h = await harness(9204);
     const input = {
       userId: h.technicianId,
@@ -1110,8 +1110,11 @@ describe('kasbon', () => {
       'PERMISSION_DENIED',
       'money.refusal.overLimit',
     );
-    // Within the limit is the Manajer's own decision.
-    await h.pay('giveAdvance', { ...input, amount: 1_000_000 }, h.managerId);
+    await expectRefused(
+      h.pay('giveAdvance', { ...input, amount: 1_000, installment: 1_000 }, h.managerId),
+      'PERMISSION_DENIED',
+      'money.refusal.overLimit',
+    );
     const { requestId } = (await h.approvals(
       'requestApproval',
       { kind: 'pay.advance', input, reason: 'Darurat' },
@@ -1124,34 +1127,7 @@ describe('kasbon', () => {
     await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
     expect(
       (await h.payQuery('kasbon', { userId: h.technicianId }, h.managerId)).rows[0],
-    ).toMatchObject({ balance: 2_500_000, installment: 1_000_000 });
-  });
-});
-
-describe('the kasbon limit', () => {
-  test('is for what the person owes after it, so kasbon in pieces is refused', async () => {
-    const h = await harness(9206);
-    const give = (amount: number) =>
-      h.pay(
-        'giveAdvance',
-        { userId: h.technicianId, amount, account: 'cash', reason: 'x', installment: amount },
-        h.managerId,
-      );
-    await give(600_000);
-    await expectRefused(give(600_000), 'PERMISSION_DENIED', 'pay.refusal.overLimit');
-    await h.pay(
-      'repayAdvance',
-      { userId: h.technicianId, amount: 300_000, account: 'cash', note: null },
-      h.managerId,
-    );
-    // Paid down, there is room again.
-    await give(600_000);
-    // An owner decides above the limit.
-    await h.pay(
-      'giveAdvance',
-      { userId: h.technicianId, amount: 600_000, account: 'cash', reason: 'x', installment: 1 },
-      h.storeOwnerId,
-    );
+    ).toMatchObject({ balance: 1_500_000, installment: 500_000 });
   });
 });
 
@@ -1172,7 +1148,7 @@ describe('monthly pay', () => {
         reason: 'x',
         installment: 300_000,
       },
-      h.managerId,
+      h.storeOwnerId,
     );
     const { itemId } = await stockedLcd(h);
     await handedOver(h, await repairedWithLcd(h, itemId));
@@ -1698,9 +1674,6 @@ describe('in Kas', () => {
 });
 
 describe('where kasbon moves', () => {
-  const MANAGER_ROLE = 'role-manager';
-  const CASHIER_ROLE = 'role-cashier';
-
   async function bank(h: RepairHarness): Promise<string> {
     const { accountId } = (await h.money(
       'saveAccount',
@@ -1710,20 +1683,6 @@ describe('where kasbon moves', () => {
     return `account:${accountId}`;
   }
 
-  async function drawerFor(h: RepairHarness, roleId: string): Promise<string> {
-    const { drawer } = (await h.money(
-      'saveDrawer',
-      { name: 'Laci aksesoris', roleIds: [roleId] },
-      h.ownerId,
-    )) as { drawer: string };
-    await h.money(
-      'moveCash',
-      { kind: 'float', amount: 5_000_000, reason: 'Modal', account: null, drawer },
-      h.storeOwnerId,
-    );
-    return drawer;
-  }
-
   const give = (h: RepairHarness, account: string, by: string) =>
     h.pay(
       'giveAdvance',
@@ -1731,10 +1690,10 @@ describe('where kasbon moves', () => {
       by,
     );
 
-  test('a Manajer gives from a bank account, but only an owner records a repayment into one', async () => {
+  test('only an owner records a repayment into a bank account', async () => {
     const h = await harness(9501);
     const bri = await bank(h);
-    await give(h, bri, h.managerId);
+    await give(h, bri, h.storeOwnerId);
     const repay = { userId: h.technicianId, amount: 100_000, account: bri, note: null };
     await expectRefused(
       h.pay('repayAdvance', repay, h.managerId),
@@ -1744,19 +1703,9 @@ describe('where kasbon moves', () => {
     await h.pay('repayAdvance', repay, h.storeOwnerId);
   });
 
-  test('kasbon comes from any drawer its giver uses, and from no other', async () => {
-    const h = await harness(9502);
-    await give(h, await drawerFor(h, MANAGER_ROLE), h.managerId);
-    await expectRefused(
-      give(h, await drawerFor(h, CASHIER_ROLE), h.managerId),
-      'PERMISSION_DENIED',
-      'money.refusal.drawerNotYours',
-    );
-  });
-
   test('only an owner cancels a repayment: its cash would leave no trace in a count', async () => {
     const h = await harness(9503);
-    await give(h, 'cash', h.managerId);
+    await give(h, 'cash', h.storeOwnerId);
     await h.pay(
       'repayAdvance',
       { userId: h.technicianId, amount: 100_000, account: 'cash', note: null },

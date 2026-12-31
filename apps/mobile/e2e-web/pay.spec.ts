@@ -412,7 +412,7 @@ test('the main owner turns PPh 21 on: TER held back each month, and the year for
   await shoot(page, '28c-tax-year-whole');
 });
 
-test('a Manajer over the store limit asks an owner', async ({ page }) => {
+test('a Manajer asks an owner for a kasbon of any amount', async ({ page }) => {
   await openPay(page, 'manager');
   await shoot(page, '11-manager-list');
   await tap(page, 'pay.list.giveKasbon');
@@ -420,8 +420,8 @@ test('a Manajer over the store limit asks an owner', async ({ page }) => {
   await fill(page, 'pay.kasbon.amount', '2000000');
   await fill(page, 'pay.kasbon.installment', '500000');
   await fill(page, 'pay.kasbon.reason', 'Sewa kamar');
-  await expect(page.getByTestId('pay.kasbon.limit')).toContainText('1.000.000');
-  await shoot(page, '12-manager-over-limit');
+  await expect(page.getByTestId('pay.kasbon.asks')).toContainText('Perlu persetujuan pemilik');
+  await shoot(page, '12-manager-asks');
   await tap(page, 'pay.kasbon.primary');
   await expect(toast(page)).toContainText('Permintaan kasbon dikirim ke pemilik.');
   await expect(page.getByTestId('pay.list.row.u-siti.asked')).toBeVisible();

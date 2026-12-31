@@ -657,12 +657,12 @@ export interface StaffAdminPort {
     readonly userId: string;
     readonly active: boolean;
   }): Promise<void>;
-  /** Set how far a limited role may go at this store, per servisan: the amounts named, only. */
+  /** Set how far a limited role may go at this store, per servisan and per day. */
   setLimits(input: {
     readonly actingUserId: string;
     readonly storeId: string;
     readonly roleId: string;
-    readonly limits: Partial<LimitAmounts>;
+    readonly limits: LimitAmounts;
   }): Promise<void>;
   /** Rename the device this runs on (an owner who may register devices here). */
   renameDevice(input: { readonly actingUserId: string; readonly name: string }): Promise<void>;

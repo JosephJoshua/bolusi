@@ -102,6 +102,13 @@ export {
   visitTypes,
   type VisitScopeRegistry,
 } from './read-scope.js';
+export {
+  limitUsesOfOps,
+  readLimitUses,
+  recordLimitUse,
+  replaceHeardLimitUses,
+  usesOfDay,
+} from './limit-uses.js';
 export { PAID_ELSEWHERE_TABLE, readPaidElsewhere, replacePaidElsewhere } from './paid-elsewhere.js';
 export { purgePulledOps, type PurgeDeps, type PurgedRecord } from './read-purge.js';
 export { clearHeldText, DeviceReads, HELD_TEXT_KEPT_MS, isClearedOp } from './device-reads.js';

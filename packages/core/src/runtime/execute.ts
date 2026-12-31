@@ -43,7 +43,7 @@ import {
   type DenialSurface,
 } from '../authz/denials.js';
 import { authOperationRegistry } from '../auth/operations.js';
-import { limitOfAllowance } from '../authz/limits.js';
+import { limitOfAllowance, type LimitRoom } from '../authz/limits.js';
 import type { PermissionEvaluator } from '../authz/memo.js';
 import { describeParseFailure } from '../errors/describe-parse-failure.js';
 import { DomainError } from '../errors/domain-error.js';
@@ -230,6 +230,8 @@ export interface CommandRuntimeOptions {
    * always wires the registry's; only a runtime built by hand for modules without rules omits it.
    */
   readonly checkOp?: OpCheck;
+  /** Once a command's changes are saved, before it answers. Must not throw. */
+  readonly afterAppend?: () => Promise<void>;
   /**
    * What the last pull told of this device's clock (sync/clock-guard.ts): a command is refused on a
    * clock known to be wrong, and never stamped before a time the server already gave. Devices wire
@@ -290,6 +292,7 @@ export class CommandRuntime {
   readonly #queryExecutor: QueryExecutorPort;
   readonly #applyProjection: ProjectionApply;
   readonly #checkOp: OpCheck | undefined;
+  readonly #afterAppend: (() => Promise<void>) | undefined;
   readonly #readClock: (() => Promise<ClockReading>) | undefined;
   readonly #syncScheduler: SyncSchedulerPort;
   readonly #denialEmitter: DenialEmitter;
@@ -317,6 +320,7 @@ export class CommandRuntime {
     this.#queryExecutor = options.queryExecutor;
     this.#applyProjection = options.applyProjection;
     this.#checkOp = options.checkOp;
+    this.#afterAppend = options.afterAppend;
     this.#readClock = options.readClock;
     this.#syncScheduler = options.syncScheduler;
 
@@ -394,6 +398,11 @@ export class CommandRuntime {
   /** The denial emitter's throttle state — for diagnostics and for the suite's denominator (T-14). */
   get denialEmitter(): DenialEmitter {
     return this.#denialEmitter;
+  }
+
+  /** What is left of the user's limit on `record` (null: a new one) in today's store day. */
+  roomOf(identity: CommandIdentity, permissionId: string, record: string | null): LimitRoom | null {
+    return this.#enforcement.room(identity, permissionId, record, this.#clock.now());
   }
 
   /**
@@ -697,6 +706,8 @@ export class CommandRuntime {
       ...(this.#checkOp !== undefined ? { checkOp: this.#checkOp } : {}),
       ...(options.withinAppend === undefined ? {} : { withinAppend: options.withinAppend }),
     });
+
+    await this.#afterAppend?.();
 
     // Step 7 — schedule sync (debounced; task 15 owns the loop). AFTER the transaction committed,
     // and never inside it: a locally durable op is already a successful command, and sync

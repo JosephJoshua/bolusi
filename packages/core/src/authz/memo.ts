@@ -32,7 +32,13 @@ import {
   type DirectorySnapshot,
   type DirectorySource,
 } from './directory.js';
-import type { PermissionAllowance } from './limits.js';
+import { usesOfDay } from '../sync/limit-uses.js';
+import {
+  roomOfAllowance,
+  type LimitRoom,
+  type PermissionAllowance,
+  type RecordUse,
+} from './limits.js';
 import type { PermissionRegistry } from './registry.js';
 
 /** Memo key. A NUL separator cannot occur in a UUIDv7, so no `(userId, storeId)` pair can collide. */
@@ -114,6 +120,14 @@ export class PermissionEvaluator {
   }
 
   /**
+   * What someone used of their day's limit changed: they saved a discount here, or a pull named one
+   * from another device.
+   */
+  async onLimitUse(): Promise<void> {
+    await this.reload();
+  }
+
+  /**
    * `hasPermission` (§5.2) — synchronous, allocation-light, no I/O.
    *
    * Before the first successful load there is no directory to evaluate against, so every call
@@ -137,6 +151,22 @@ export class PermissionEvaluator {
     return evaluateAllowance(this.registry, this.snapshot, query, (userId, storeId) =>
       this.effectiveSetFor(userId, storeId),
     );
+  }
+
+  /**
+   * What is left of the user's limit on `record` (null: a new one) in the store day of `at`; null
+   * when nothing limits them.
+   */
+  room(query: PermissionQuery, record: string | null, at: number): LimitRoom | null {
+    return roomOfAllowance(this.allowance(query), this.usedOn(query, at), record);
+  }
+
+  /** What counts against the user's day at the store in the store day of `at`. */
+  usedOn(
+    { userId, storeId }: Pick<PermissionQuery, 'userId' | 'storeId'>,
+    at: number,
+  ): readonly RecordUse[] {
+    return storeId === null ? [] : usesOfDay(this.snapshot.limitUses ?? [], storeId, userId, at);
   }
 
   /** The roles the user holds in the store (evaluate.ts `rolesHeld`); none before the first load. */

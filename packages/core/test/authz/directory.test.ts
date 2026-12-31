@@ -188,31 +188,22 @@ describe('a limited role’s amounts (the mirror’s `limits`)', () => {
     let snapshot = await loadDirectorySnapshot(db);
     expect(snapshot.roles.get(ROLE_STAFF)?.limits).toBeNull();
 
-    await setLimits(JSON.stringify({ priceDrop: 50_000, refund: 20_000, credit: 0 }));
+    await setLimits(JSON.stringify({ perRecord: 50_000, perDay: 20_000 }));
     snapshot = await loadDirectorySnapshot(db);
     expect(snapshot.roles.get(ROLE_STAFF)?.limits?.get(STORE_A)).toEqual({
-      priceDrop: 50_000,
-      refund: 20_000,
-      credit: 0,
-      stockLoss: 0,
-      advance: 0,
+      perRecord: 50_000,
+      perDay: 20_000,
     });
     expect(snapshot.roles.get(ROLE_STAFF)?.limits?.get(STORE_B)).toBeUndefined();
   });
 
   test('a corrupt or negative row stays limited, at Rp 0', async () => {
-    for (const bad of [
-      '{"priceDrop":',
-      JSON.stringify({ priceDrop: -5, refund: 1.5, credit: 'x' }),
-    ]) {
+    for (const bad of ['{"perRecord":', JSON.stringify({ perRecord: -5, perDay: 1.5 })]) {
       await setLimits(bad);
       const snapshot = await loadDirectorySnapshot(db);
       expect(snapshot.roles.get(ROLE_STAFF)?.limits?.get(STORE_A)).toEqual({
-        priceDrop: 0,
-        refund: 0,
-        credit: 0,
-        stockLoss: 0,
-        advance: 0,
+        perRecord: 0,
+        perDay: 0,
       });
     }
   });

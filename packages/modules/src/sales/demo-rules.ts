@@ -4,6 +4,7 @@
  * over the made-up store first (shared/demo-judge.ts). `test/demo-sales-twin.test.ts` holds both to
  * the real module.
  */
+import type { RoomOf } from '../approvals/copy.js';
 import type { RuleRefusal } from '@bolusi/core';
 
 import { MONEY_PERMISSION } from '../money/constants.js';
@@ -23,7 +24,7 @@ export interface DemoSalesBook {
   readonly now: number;
   readonly holds: (permission: string) => boolean;
   /** Up to what the acting person may; null for no limit, 0 for not at all. */
-  readonly limitOf: (permission: string) => number | null;
+  readonly roomOf: RoomOf;
   readonly item: (itemId: string) => { readonly archived: boolean } | null;
   /** An item, or a product whose options share its price; archived once none of them is sold. */
   readonly priced: (id: string) => { readonly archived: boolean } | null;
@@ -44,9 +45,14 @@ const refuse = (
   code: 'VALIDATION_FAILED' | 'PERMISSION_DENIED' | 'ENTITY_NOT_FOUND' = 'VALIDATION_FAILED',
 ): RuleRefusal => SALES_REFUSALS.refuse(reason, { code });
 
-const within = (book: DemoSalesBook, permission: string, amount: number): boolean => {
-  const limit = book.limitOf(permission);
-  return limit === null || amount <= limit;
+const within = (
+  book: DemoSalesBook,
+  permission: string,
+  record: string | null,
+  amount: number,
+): boolean => {
+  const room = book.roomOf(permission, record);
+  return room === null || amount <= room.amount;
 };
 
 interface DemoCart {
@@ -69,7 +75,8 @@ export function judgeCart(book: DemoSalesBook, cart: DemoCart): void {
     if (item === null) throw refuse('itemNotFound', 'ENTITY_NOT_FOUND');
     if (item.archived) throw SALES_REFUSALS.refuse('itemArchived');
   }
-  if (cart.discount === 0 || within(book, SALES_PERMISSION.discount, cart.discount)) return;
+  if (cart.discount === 0 || within(book, SALES_PERMISSION.discount, cart.id, cart.discount))
+    return;
   const permits = cart.id === null ? [] : book.approvedDiscounts(cart.id);
   if (permits.some((one) => one.discount >= cart.discount && one.total <= cart.gross)) return;
   throw refuse('discountOverLimit', 'PERMISSION_DENIED');
@@ -118,7 +125,7 @@ export function judgeQuote(
 
 export function judgeSaleCancel(book: DemoSalesBook, sale: SaleRow): void {
   if (book.countedSince(sale.id, sale.soldAt)) throw refuse('drawerClosed');
-  if (!within(book, MONEY_PERMISSION.refund, sale.left)) {
+  if (!within(book, MONEY_PERMISSION.refund, sale.id, sale.left)) {
     throw refuse('cancelOverLimit', 'PERMISSION_DENIED');
   }
 }
@@ -136,14 +143,14 @@ export function judgeSaleReturn(
   ) {
     throw refuse('pastReturnDays', 'PERMISSION_DENIED');
   }
-  if (!forGoods && !within(book, MONEY_PERMISSION.refund, amount)) {
+  if (!forGoods && !within(book, MONEY_PERMISSION.refund, sale.id, amount)) {
     throw refuse('returnOverLimit', 'PERMISSION_DENIED');
   }
 }
 
 /** Goods worth `rest` less taken for the ones brought back: leaving it off the bill is a refund. */
-export function judgeSwapRest(book: DemoSalesBook, rest: number): void {
-  if (rest > 0 && !within(book, MONEY_PERMISSION.refund, rest)) {
+export function judgeSwapRest(book: DemoSalesBook, saleId: string, rest: number): void {
+  if (rest > 0 && !within(book, MONEY_PERMISSION.refund, saleId, rest)) {
     throw refuse('returnOverLimit', 'PERMISSION_DENIED');
   }
 }

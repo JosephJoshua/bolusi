@@ -58,7 +58,6 @@ import { usePayRuntime } from '../runtime.js';
 import {
   adjustCopy,
   holidayName,
-  kasbonLimitText,
   kasbonPlanText,
   salaryChoices,
   monthText,
@@ -198,8 +197,7 @@ export function KasbonStep({
   const runtime = usePayRuntime();
   const chosen = form.userId === null ? null : (runtime.nameOf(form.userId) ?? null);
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
-  const { runner, amount, missing, overLimit } = form;
-  const limit = kasbonLimitText(form.limit, form.current, amount);
+  const { runner, amount, missing, asks } = form;
   const owed = form.current === 0 || chosen === null ? null : form.current;
   const tooMuch = cutAboveSalary(form.plan?.installment ?? null, form.salary);
   // A store with many people finds one by name in a step of its own; the form keeps what was typed.
@@ -236,7 +234,7 @@ export function KasbonStep({
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={
-        overLimit
+        asks
           ? tpay('pay.kasbon.ask')
           : amount === null || amount === 0
             ? tpay('pay.kasbon.saveEmpty')
@@ -287,15 +285,11 @@ export function KasbonStep({
             testID={`${testID}.amount`}
           />
         </AskedPart>
-        {limit === null ? null : limit.over ? (
-          <View style={styles.warn}>
-            <Banner variant="warning" message={limit.text} testID={`${testID}.limit`} />
-          </View>
-        ) : (
-          <Text style={styles.hint} testID={`${testID}.limit`}>
-            {limit.text}
+        {asks ? (
+          <Text style={styles.hint} testID={`${testID}.asks`}>
+            {tpay('pay.kasbon.needsOwner')}
           </Text>
-        )}
+        ) : null}
       </View>
       <View style={styles.gap}>
         <AskedPart

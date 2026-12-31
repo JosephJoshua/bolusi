@@ -174,6 +174,7 @@ export function session(over: Partial<SessionView> = {}): SessionView {
     permissions: [],
     colleaguePermissions: {},
     limits: {},
+    usedToday: [],
     ...over,
   };
 }

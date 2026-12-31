@@ -201,15 +201,16 @@ const { refuse } = MONEY_REFUSALS;
 
 /**
  * A limited role (a manager) uses an owner's decision only as far as its store's limit goes
- * (core authz/limits.ts); owners have no limit.
+ * (core authz/limits.ts), on the record and in the day; owners have no limit.
  */
 async function requireWithinLimit(
   op: SignedOperation,
   ctx: Pick<Parameters<Rule>[1], 'withinLimit'>,
   permissionId: string,
   amount: number,
+  on: { readonly record: string | null; readonly takenOff?: number },
 ): Promise<void> {
-  if (await ctx.withinLimit(op.userId, permissionId, amount)) return;
+  if (await ctx.withinLimit(op.userId, permissionId, amount, on)) return;
   throw refuse('overLimit', {
     code: 'PERMISSION_DENIED',
     details: { permissionId, issue: `above the limit for ${amount}` },
@@ -2345,10 +2346,12 @@ export function createMoneyRules(
     // limit.
     if (ctx.bySystem === true) return;
     const unheard = happened ? await unheardReductions(db, ctx, store, document) : [];
-    const takenOff =
-      (await takenOffBy(ctx, op, document, { reduced: amount })) -
-      unheard.reduce((sum, row) => sum + row.amount, 0);
-    await requireWithinLimit(op, ctx, MONEY_PERMISSION.refund, takenOff);
+    const takenOff = await takenOffBy(ctx, op, document, { reduced: amount });
+    const unseen = unheard.reduce((sum, row) => sum + row.amount, 0);
+    await requireWithinLimit(op, ctx, MONEY_PERMISSION.refund, takenOff - unseen, {
+      record: document.id,
+      takenOff,
+    });
   };
 
   /**
@@ -2687,7 +2690,8 @@ export function createMoneyRules(
     // Cash taken into a drawer is cancelled only by someone who uses that drawer.
     const account = entry.account ?? CASH_ACCOUNT;
     if (await isDrawerAccount(db, op, account)) await requireDrawerUse(ctx, op, account);
-    await requireWithinLimit(op, ctx, MONEY_PERMISSION.voidPayment, takenOff);
+    const record = entry.documentId ?? op.entityId;
+    await requireWithinLimit(op, ctx, MONEY_PERMISSION.voidPayment, takenOff, { record });
   };
 
   /**
@@ -3023,7 +3027,10 @@ export function createMoneyRules(
     if (!(await holdsPermission(op.userId, MONEY_PERMISSION.refund))) throw counterRefusal;
     // A limited role (a manager): everything taken off the document, this with it, within limit.
     const takenOff = await takenOffBy(ctx, op, document, { refund: { account, amount } });
-    await requireWithinLimit(op, ctx, MONEY_PERMISSION.refund, takenOff - unseen);
+    await requireWithinLimit(op, ctx, MONEY_PERMISSION.refund, takenOff - unseen, {
+      record: document.id,
+      takenOff,
+    });
   };
 
   /**
@@ -3460,7 +3467,9 @@ export function createMoneyRules(
         await requirePayoutAccount(ctx, op, kind, account);
         await requireBook(db, op, kind, book, account);
         if (PAYOUT_DIRECTION[kind] === 'out') {
-          await requireWithinLimit(op, ctx, payouts[kind].permission, amount);
+          await requireWithinLimit(op, ctx, payouts[kind].permission, amount, {
+            record: null,
+          });
         }
         return;
       }

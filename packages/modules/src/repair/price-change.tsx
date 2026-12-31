@@ -20,7 +20,7 @@ import {
   type PriceKind,
 } from './flows.js';
 import { tn } from './i18n.js';
-import { discountLimitHint, repairTypeLabel } from './labels.js';
+import { discountLimitHint, overDiscountLimitLine, repairTypeLabel } from './labels.js';
 import { useTicketLastPaid } from './last-paid.js';
 import { listedLines, type ListedLine } from './listed-quote.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
@@ -137,7 +137,7 @@ export function usePriceChange(
   const lastPaid = useTicketLastPaid(ticketId);
   const holdsDiscount = runtime.hasPermission(REPAIR_PERMISSION.discount);
   // A limited role (a manager) sees how far they may discount before it goes to an owner.
-  const discountLimit = runtime.limitOf(REPAIR_PERMISSION.discount);
+  const discountLimit = runtime.roomOf(REPAIR_PERMISSION.discount, ticketId);
   const complete = description.trim() !== '' && amount !== null && reason.trim() !== '';
   const bill = useChargedBill(ticketId);
   // Below the bill already recorded the change cannot be saved: the bill itself is lowered instead.
@@ -152,7 +152,7 @@ export function usePriceChange(
     !belowBill &&
     done.onAsked !== undefined &&
     kind === 'discount' &&
-    asksApproval(holdsDiscount, discountLimit, discounted + (amount ?? 0));
+    asksApproval(holdsDiscount, discountLimit?.amount ?? null, discounted + (amount ?? 0));
   // One discount is asked of an owner at a time (approvals `alreadyAsked`).
   const waitingDiscount = useRepairQuery(
     async (rt) =>
@@ -263,7 +263,7 @@ export function usePriceChange(
       !asking || waiting !== null
         ? null
         : holdsDiscount && discountLimit !== null
-          ? tn('repair.approval.overDiscountLimit', { amount: formatMoney(discountLimit) })
+          ? overDiscountLimitLine(discountLimit, discounted)
           : tn(askedBecauseKey(holdsDiscount)),
     submit,
   };
@@ -297,12 +297,14 @@ export function usePriceCorrection(
   const { amount, reason } = form;
   const change = amount === null ? 0 : amount - line.amount;
   const holdsDiscount = runtime.hasPermission(REPAIR_PERMISSION.discount);
-  const discountLimit = runtime.limitOf(REPAIR_PERMISSION.discount);
+  const discountLimit = runtime.roomOf(REPAIR_PERMISSION.discount, ticketId);
   const bill = useChargedBill(ticketId);
   const shortfall = belowBillBy(bill, 'adjustment', change);
   const belowBill = change < 0 && shortfall > 0;
   const asking =
-    change < 0 && !belowBill && asksApproval(holdsDiscount, discountLimit, discounted - change);
+    change < 0 &&
+    !belowBill &&
+    asksApproval(holdsDiscount, discountLimit?.amount ?? null, discounted - change);
   // One correction is asked of an owner at a time (approvals `alreadyAsked`).
   const waitingCorrection = useRepairQuery(
     async (rt) =>
@@ -379,7 +381,7 @@ export function usePriceCorrection(
           ? null
           : asking && !waiting
             ? holdsDiscount && discountLimit !== null
-              ? tn('repair.approval.overDiscountLimit', { amount: formatMoney(discountLimit) })
+              ? overDiscountLimitLine(discountLimit, discounted)
               : tn('repair.price.correctLower')
             : change < 0 && holdsDiscount && discountLimit !== null
               ? discountLimitHint(discountLimit, discounted)

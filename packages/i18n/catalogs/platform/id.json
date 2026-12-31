@@ -13,7 +13,8 @@
     "notYourPreference": "Hanya pemilik akun yang bisa mengubah ini.",
     "idTaken": "Gagal disimpan. Coba buat ulang.",
     "decisionNeedsPin": "Masukkan PIN persetujuan saat ada internet, atau setujui di HP Anda.",
-    "notThisBusiness": "Perubahan ini bukan untuk usaha Anda."
+    "notThisBusiness": "Perubahan ini bukan untuk usaha Anda.",
+    "dayLimitPassed": "Melebihi batas sehari. Minta persetujuan pemilik."
   },
   "searchWords": {
     "title": "Kata pencarian",

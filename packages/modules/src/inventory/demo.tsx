@@ -4,6 +4,7 @@
  * rules (rules.ts, commands.ts and repair/part-use.ts) closely enough that a reviewer sees the same
  * names, filters and refusals.
  */
+import type { RoomOf } from '../approvals/copy.js';
 import { RETURN_STOCK_SOURCE, type StockOutcome } from '../purchasing/constants.js';
 import type { z } from 'zod';
 
@@ -116,6 +117,7 @@ export interface DemoInventoryOptions {
   readonly labelPrinter?: LabelPrinter | undefined;
   /** Up to what the acting person may; null for no limit, 0 for not at all. */
   readonly limitOf: (permission: string) => number | null;
+  readonly roomOf: RoomOf;
   /** The file the preview "picks" for the sheet of debts from before Bolusi. */
   readonly openingSheet?: (() => PickedFile) | undefined;
   /** The bank statement the preview's picker reads for Cek catatan bank. */
@@ -2221,7 +2223,6 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   // The store's stock opnames: one open, partly counted, and last month's approved one.
   const opnames = demoOpnames({
     now,
-    limitOf: options.limitOf,
     category: categoryOf,
     storeId: DEMO_STORE_ID,
     actor,
@@ -2281,6 +2282,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     hasPermission: (id: string) => actor().permissions.includes(id),
     colleagueHasPermission: () => false,
     limitOf: options.limitOf,
+    roomOf: options.roomOf,
     newId: () => newId('new'),
     subscribe: options.subscribe,
     searchModels: options.searchModels,

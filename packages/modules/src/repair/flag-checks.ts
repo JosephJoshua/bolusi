@@ -1,7 +1,7 @@
 // What a person must hold to find each flagged record in Perlu dicek: the permissions the readers
 // behind `readAttention` ask for before listing its kind. The server tells a new flag to the people
 // who may check it (push/fanout.ts) by the same table.
-import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { DAY_LIMIT_PASSED, PLATFORM_PERMISSION } from '@bolusi/core';
 
 import { INVENTORY_CONFLICT_KEY, INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { MONEY_CONFLICT_KEY, MONEY_PERMISSION } from '../money/constants.js';
@@ -23,6 +23,7 @@ type SameTimeRepairKey = (typeof REPAIR_CONFLICT_KEY)[
   'outcome' | 'location' | 'technician' | 'customer' | 'downPayment' | 'repairTypes' | 'details'];
 
 type FlagKey =
+  | typeof DAY_LIMIT_PASSED
   | ValueOf<typeof MONEY_CONFLICT_KEY>
   | ValueOf<typeof INVENTORY_CONFLICT_KEY>
   | ValueOf<typeof PURCHASING_CONFLICT_KEY>
@@ -35,7 +36,15 @@ const stock = [INVENTORY_PERMISSION.read];
 const servisan = [REPAIR_PERMISSION.read];
 const paidOut = [PAY_PERMISSION.manage, PAY_PERMISSION.read];
 
+/** A day's limit passed may be on a servisan or a sale, and is money on either. */
+export const DAY_LIMIT_NEEDS: readonly string[] = [
+  REPAIR_PERMISSION.read,
+  SALES_PERMISSION.read,
+  MONEY_PERMISSION.read,
+];
+
 const NEEDS: Readonly<Record<FlagKey, readonly string[]>> = {
+  [DAY_LIMIT_PASSED]: DAY_LIMIT_NEEDS,
   [MONEY_CONFLICT_KEY.beforeCount]: money,
   [MONEY_CONFLICT_KEY.notaMismatch]: money,
   [MONEY_CONFLICT_KEY.paidAfterCancel]: money,

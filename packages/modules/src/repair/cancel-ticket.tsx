@@ -1,6 +1,8 @@
 // Cancelling a servisan, the same on the phone and the PC: the store's fee and an owner's change
 // to it, what goes back to the customer, and whether a limited role (a manager) asks an owner
 // instead. Each app only draws the form.
+import type { LimitRoom } from '@bolusi/core';
+import { limitLine } from '../approvals/copy.js';
 import { formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
@@ -28,6 +30,18 @@ export interface CancelTicketFacts {
   readonly downPayment: number;
   /** The discounts standing on the servisan, which a smaller fee counts with against a limit. */
   readonly discounted: number;
+}
+
+/** How far below the store's fee a limited person may go; null without a limit or any room. */
+function cancelLimitLine(
+  limit: LimitRoom | null,
+  basis: CancelBasis | null,
+  discounted: number,
+): string | null {
+  const room = cancelRoom(limit?.amount ?? null, basis, discounted);
+  return limit === null || room === null
+    ? null
+    : limitLine({ ...limit, amount: room }, (amount) => tn('repair.hint.cancelLimit', { amount }));
 }
 
 /**
@@ -64,10 +78,10 @@ export function useCancelTicket(
   const complete = charged !== null && reason.trim() !== '';
   const holds = runtime.hasPermission(REPAIR_PERMISSION.cancel);
   // A limited role (a manager) sees how far below the store's fee they may go before it is asked.
-  const limit = holds ? runtime.limitOf(REPAIR_PERMISSION.cancel) : null;
+  const limit = holds ? runtime.roomOf(REPAIR_PERMISSION.cancel, facts.ticketId) : null;
   const asking = asksApproval(
     holds,
-    limit,
+    limit?.amount ?? null,
     basis === null || charged === null ? 0 : cancelDrop(basis, charged, facts.discounted),
   );
   const refund = cancelRefund(facts.downPayment, charged);
@@ -104,8 +118,8 @@ export function useCancelTicket(
     changed,
     complete,
     asking,
-    /** How far below the store's fee this person may go before it is asked; null without a limit. */
-    room: cancelRoom(limit, basis, facts.discounted),
+    /** How far below the store's fee this person may go before it is asked, in words. */
+    limitLine: cancelLimitLine(limit, basis, facts.discounted),
     title: tn(holds ? 'repair.cancel.title' : 'repair.approval.askCancel'),
     submitLabel: asking ? ta('approvals.action.ask') : tn('repair.action.cancel'),
     /** The parts taken for it and not put back, named first; null when there are none. */

@@ -587,8 +587,8 @@ test('a Manajer learns Cuti atau izin', async ({ page }) => {
   ]);
 });
 
-test('a Manajer learns Beri kasbon', async ({ page }) => {
-  await follow(page, 'manager', 'kasbon', [
+test('an owner learns Beri kasbon', async ({ page }) => {
+  await follow(page, 'owner', 'kasbon', [
     ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
     ['Tekan Tim.', 'account-menu-team'],
     ['Tekan Gaji.', 'team.sections.pay'],
@@ -635,7 +635,7 @@ test('an owner learns Batas wewenang', async ({ page }) => {
     ['Tekan Karyawan.', 'team.sections.staff'],
     ['Tekan Batas wewenang.', 'team.staff.limits'],
     ['Pilih Manajer.', 'limits-role-manager'],
-    ['Ganti batas diskon: Rp\u00a0100.000', 'limits-priceDrop', '100000'],
+    ['Ganti batas per servisan: Rp\u00a0100.000', 'limits-perRecord', '100000'],
     ['Tekan Simpan.', 'limits-save'],
   ]);
 });

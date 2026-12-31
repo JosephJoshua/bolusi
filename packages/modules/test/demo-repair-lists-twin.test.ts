@@ -621,6 +621,8 @@ const UNMOVED = [
   'storeJobs',
   'takenStoreJobs',
   'workReached',
+  'limitUsesOf',
+  'peopleNames',
 ];
 
 let real: Readonly<Record<string, Shown>>;

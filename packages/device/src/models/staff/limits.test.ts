@@ -2,38 +2,42 @@
 // only a change when an amount moved.
 import { describe, expect, test } from 'vitest';
 
+import { formatMoney, t } from '@bolusi/i18n';
 import { ROLE_LIMIT_MAX } from '@bolusi/schemas';
 
 import {
   acceptsLimitText,
+  draftLimits,
   LIMIT_CHECK_ABOVE,
-  LIMIT_FIELDS,
   limitHintKey,
+  limitProblem,
   limitsText,
-  parseLimits,
   sameLimits,
+  savableLimits,
 } from './limits.js';
 
 describe('limit amounts', () => {
+  const read = (perRecord: string, perDay: string) => draftLimits({ perRecord, perDay });
+
   test('typed money reads as whole rupiah, and empty stays empty', () => {
-    expect(
-      parseLimits({
-        priceDrop: 'Rp 50.000',
-        refund: '0',
-        credit: '100000',
-        stockLoss: '0',
-        advance: 'Rp 1.000.000',
-      }),
-    ).toEqual({
-      priceDrop: 50_000,
-      refund: 0,
-      credit: 100_000,
-      stockLoss: 0,
-      advance: 1_000_000,
+    expect(savableLimits(read('Rp 50.000', '200000'))).toEqual({
+      perRecord: 50_000,
+      perDay: 200_000,
     });
-    expect(
-      parseLimits({ priceDrop: '', refund: '0', credit: '0', stockLoss: '0', advance: '' }),
-    ).toBeNull();
+    expect(savableLimits(read('0', '0'))).toEqual({ perRecord: 0, perDay: 0 });
+    expect(savableLimits(read('', '0'))).toBeNull();
+    expect(limitProblem('perRecord', read('', '0'))).toBe(t('auth.limits.missing'));
+    expect(limitProblem('perDay', read('', '0'))).toBeNull();
+  });
+
+  test('a day never covers less than one servisan', () => {
+    const short = read('50.000', '49.999');
+    expect(savableLimits(short)).toBeNull();
+    expect(limitProblem('perDay', short)).toBe(
+      t('auth.limits.dayBelowRecord', { amount: formatMoney(50_000) }),
+    );
+    expect(limitProblem('perRecord', short)).toBeNull();
+    expect(savableLimits(read('50.000', '50.000'))).not.toBeNull();
   });
 
   test('a keystroke past what the server takes is not kept', () => {
@@ -43,20 +47,21 @@ describe('limit amounts', () => {
   });
 
   test('the form starts from the saved amounts and compares against them', () => {
-    const saved = { priceDrop: 50_000, refund: 0, credit: 100_000, stockLoss: 0, advance: 0 };
-    expect(parseLimits(limitsText(saved))).toEqual(saved);
+    const saved = { perRecord: 50_000, perDay: 200_000 };
+    expect(draftLimits(limitsText(saved))).toEqual(saved);
     expect(sameLimits(saved, { ...saved })).toBe(true);
-    expect(sameLimits(saved, { ...saved, refund: 1 })).toBe(false);
+    expect(sameLimits(saved, { ...saved, perDay: 1 })).toBe(false);
   });
 });
 
 describe('an amount that looks like a typo', () => {
-  test('asks to check it, while an ordinary one keeps its explanation', () => {
-    const [priceDrop] = LIMIT_FIELDS;
-    expect(limitHintKey(priceDrop, 500_000)).toBe(priceDrop.hint);
-    expect(limitHintKey(priceDrop, null)).toBe(priceDrop.hint);
-    expect(limitHintKey(priceDrop, LIMIT_CHECK_ABOVE)).toBe(priceDrop.hint);
+  test('asks to check it, and an ordinary one says nothing', () => {
+    expect(limitHintKey('perRecord', 500_000)).toBeNull();
+    expect(limitHintKey('perRecord', null)).toBeNull();
+    expect(limitHintKey('perRecord', LIMIT_CHECK_ABOVE)).toBeNull();
     // Rp 1.000.000 with three zeros too many.
-    expect(limitHintKey(priceDrop, 1_000_000_000)).toBe('auth.limits.checkAmount');
+    expect(limitHintKey('perRecord', 1_000_000_000)).toBe('auth.limits.checkAmount');
+    // A busy day may well come to more than one servisan ever costs.
+    expect(limitHintKey('perDay', LIMIT_CHECK_ABOVE + 1)).toBeNull();
   });
 });

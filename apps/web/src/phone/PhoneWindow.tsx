@@ -84,6 +84,7 @@ const NO_SESSION: SessionView = {
   permissions: [],
   colleaguePermissions: {},
   limits: {},
+  usedToday: [],
   personal: false,
 };
 
@@ -141,6 +142,8 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
   });
   const askDecision = useRef(approval.ask);
   askDecision.current = approval.ask;
+  const usedToday = useRef(session.usedToday);
+  usedToday.current = session.usedToday;
 
   // A new runtime when the person's grants change, so every screen re-derives what it offers.
   const grants = JSON.stringify({
@@ -160,6 +163,7 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
         SessionView,
         'permissions' | 'colleaguePermissions' | 'limits'
       >,
+      usedToday: () => usedToday.current,
       userId,
       storeName,
       visiting: visiting !== null,

@@ -29,6 +29,7 @@ import { sql, type RawBuilder } from 'kysely';
 
 import { PAY_PERMISSION } from '@bolusi/modules/pay';
 import { storePeople, storeUserIds } from '../identity/bundle.js';
+import { recentLimitUses } from '../identity/limit-uses.js';
 import { paidElsewhere } from '../identity/paid-elsewhere.js';
 import { kindsReadWith, othersAsk, withheldKinds } from './private-asks.js';
 import { deviceReadSet, ownerLeft, personalDeviceReadSet, personExtraReadSet } from './read-set.js';
@@ -422,7 +423,10 @@ export async function runPull(
     ) {
       await db
         .updateTable('devices')
-        .set({ lastPullCursor: sql`GREATEST(last_pull_cursor, ${String(request.cursor)}::bigint)` })
+        .set({
+          lastPullCursor: sql`GREATEST(last_pull_cursor, ${String(request.cursor)}::bigint)`,
+          lastPullAt: String(deps.now()),
+        })
         .where('id', '=', pulling.deviceId)
         .execute();
     }
@@ -461,6 +465,18 @@ export async function runPull(
         await storeUserIds(db, storeId),
         deps.now(),
       );
+    }
+
+    // Everyone's: the day's total is one across the store's devices, whoever may read the records.
+    // On every page: the changes of a page the device has read are ones it has heard of.
+    if (
+      pulling !== undefined &&
+      person === undefined &&
+      storeId !== null &&
+      backfill === undefined
+    ) {
+      const uses = await recentLimitUses(db, storeId, deps.now());
+      if (uses.length > 0) response.limitUses = uses;
     }
 
     // The device's own pull carries back its held changes the owner decided against.

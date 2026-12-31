@@ -12,12 +12,13 @@
 // type-checks, passes its tests, and quietly creates a second enforcement point (runtime/enforce.ts
 // explains what that costs). Composing it once here is CLAUDE.md §2.8 applied to wiring.
 import { readBooksOpenFrom, readStores } from '../auth/repo.js';
-import { allowanceCovers } from '../authz/limits.js';
+import { allowanceCovers, roomOfAllowance } from '../authz/limits.js';
 import { CommandRuntime, type CommandRuntimeOptions } from '../runtime/execute.js';
 import type { CommandIdentity, QueryExecutorPort, QueryHandle } from '../runtime/ctx.js';
 import { QueryRuntime, type DataHerePort } from '../query/execute.js';
 import type { DecisionPrompt } from './port.js';
 import { projectionTableReads } from '../sync/person-store.js';
+import { readLimitUses, recordLimitUse, usesOfDay } from '../sync/limit-uses.js';
 import { readPaidElsewhere } from '../sync/paid-elsewhere.js';
 import type { ProjectionDb } from '../projection/manifest.js';
 import type { SearchIndexCache } from '../search/live-index.js';
@@ -31,7 +32,7 @@ import type { ModuleRegistry } from './registry.js';
  */
 export type ModuleRuntimeOptions = Omit<
   CommandRuntimeOptions,
-  'operations' | 'queryExecutor' | 'checkOp'
+  'operations' | 'queryExecutor' | 'checkOp' | 'afterAppend'
 > & {
   /** Live search indexes for every query (search/live-index.ts). Devices pass one. */
   readonly search?: SearchIndexCache;
@@ -110,10 +111,18 @@ export function createModuleRuntime<DB>(
     options.homeStoreId === undefined ? options.device.storeId : options.homeStoreId;
   const isDecision = (permissionId: string | null | undefined): boolean =>
     permissionId != null && registry.permissions.get(permissionId)?.decision === true;
+  let limitUsed = false;
   const commands = new CommandRuntime({
     ...commandOptions,
     operations: registry.operations,
     queryExecutor,
+    // What is left of someone's day is read again before the screen that spent it asks.
+    afterAppend: async () => {
+      if (!limitUsed) return;
+      limitUsed = false;
+      // Saved already: a failed read leaves what the screens knew, and the rules read the rows.
+      await options.evaluator.onLimitUse().catch(() => undefined);
+    },
     // Every op a command produces passes its type's rule before it is saved, judged against this
     // device's projection and directory: the same rule the server runs on push (op-rules.ts).
     // A decision (a permission declared `decision`) the author uses, as the op's own permission or
@@ -184,23 +193,42 @@ export function createModuleRuntime<DB>(
         },
         storeClosed: async (storeId) =>
           (await readStores(db)).some((row) => row.id === storeId && row.closed === true),
-        withinLimit: (userId, permissionId, amount, check) =>
-          Promise.resolve(
-            used(
+        withinLimit: async (userId, permissionId, amount, check) => {
+          const allowance = options.evaluator.allowance({
+            userId,
+            tenantId: op.tenantId,
+            storeId: op.storeId,
+            permissionId,
+          });
+          if ('uses' in check) return allowanceCovers(allowance, amount);
+          const { record } = check;
+          const limited = allowance.allowed ? allowance.limit : null;
+          if (limited === null || record === null || amount <= 0 || op.storeId === null) {
+            return used(userId, permissionId, allowanceCovers(allowance, amount), amount);
+          }
+          const today = usesOfDay(
+            await readLimitUses(db as never),
+            op.storeId,
+            userId,
+            op.timestamp,
+          );
+          const within = amount <= (roomOfAllowance(allowance, today, record)?.amount ?? 0);
+          // In the append's transaction: a rule that refuses after this takes it back with the op.
+          if (within) {
+            const use = {
+              opId: op.id,
+              storeId: op.storeId,
               userId,
-              check?.uses === false ? null : permissionId,
-              allowanceCovers(
-                options.evaluator.allowance({
-                  userId,
-                  tenantId: op.tenantId,
-                  storeId: op.storeId,
-                  permissionId,
-                }),
-                amount,
-              ),
+              at: op.timestamp,
+              record,
+              use: limited.use,
               amount,
-            ),
-          ),
+            };
+            await recordLimitUse(db as never, use);
+            limitUsed = true;
+          }
+          return used(userId, permissionId, within, amount);
+        },
       });
       if (usedDecision && decisionProven !== undefined && !decisionProven(op.userId)) {
         // The op type rides along, so the PIN prompt can say what is being approved.

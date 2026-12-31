@@ -184,7 +184,7 @@ export function useSaleCancel(saleId: string): SaleCancel {
   // What it opened with: the reason of an ask taken back or turned down, else nothing.
   const [start, setStart] = useState('');
   const holds = money.hasPermission(MONEY_PERMISSION.refund);
-  const limit = holds ? money.limitOf(MONEY_PERMISSION.refund) : null;
+  const limit = holds ? (money.roomOf(MONEY_PERMISSION.refund, saleId)?.amount ?? null) : null;
   const sells = sales.hasPermission(SALES_PERMISSION.sell);
   const read = useSalesQuery(
     async (rt) => (await rt.query('sale', { saleId })).rows[0] ?? null,
@@ -199,7 +199,7 @@ export function useSaleCancel(saleId: string): SaleCancel {
     `saleCancelAsks:${saleId}`,
   );
   const asks = requests.status === 'ready' ? requests.data : [];
-  const request = standingAsk(asks, SALES_APPROVAL_KIND.cancel, money.limitOf);
+  const request = standingAsk(asks, SALES_APPROVAL_KIND.cancel, money.roomOf);
   const cancelled = sale?.cancelled ?? null;
   // Money waits to be given back once the sale is cancelled or anything on it came back.
   const takenBack = cancelled !== null || (sale?.returns.length ?? 0) > 0;
@@ -241,7 +241,7 @@ export function useSaleCancel(saleId: string): SaleCancel {
           { holds, limit, sells },
           request,
           weighed.status === 'ready' ? weighed.data : undefined,
-          answerableAsk(asks, SALES_APPROVAL_KIND.cancel, money.limitOf) !== null,
+          answerableAsk(asks, SALES_APPROVAL_KIND.cancel, money.roomOf) !== null,
         );
   const giveBack = owed.status === 'ready' ? owed.data : null;
   const back = useMoneyBack(saleId, `cancel:${String(sale?.returns.length ?? 0)}`);

@@ -6,7 +6,7 @@
 // error at every caller. Permission checks stay where they are: in the runtimes this delegates to.
 import type { z } from 'zod';
 
-import { limitOfAllowance } from '../authz/limits.js';
+import { limitOfAllowance, type LimitRoom } from '../authz/limits.js';
 import type { CommandIdentity, InputParser, QueryHandle } from '../runtime/ctx.js';
 import type {
   CommandDefinition,
@@ -80,11 +80,17 @@ export interface ModulePort<M extends ModuleOperations> {
    */
   colleagueHasPermission(userId: string, permissionId: string): boolean;
   /**
-   * The most the user may use a limited permission for, in rupiah per servisan (a discount, a
-   * refund, a phone handed over unpaid): null when nothing limits them, 0 when they do not hold it.
-   * For showing what is within reach; the op's rule decides on save.
+   * The most the user may use a limited permission for on one servisan or sale (a discount, a
+   * refund, a phone handed over unpaid), whatever they used today: null when nothing limits them, 0
+   * when they do not hold it. What an amount is held to is {@link roomOf}.
    */
   limitOf(permissionId: string): number | null;
+  /**
+   * How far the user may go on `record` now (null: one not saved yet): their limit, or what is left
+   * of their day. Null when nothing limits them. For showing what is within reach; the op's rule
+   * decides on save.
+   */
+  roomOf(permissionId: string, record: string | null): LimitRoom | null;
   /**
    * A fresh id from the runtime's id source. A form takes one up front for the record it will
    * create and keeps it in its draft, so a draft restored after the app died mid-submit cannot
@@ -135,6 +141,7 @@ export function bindModulePort<M extends ModuleOperations, DB>(
       runtime.commands.enforcementPoint.hasPermission({ ...identity, userId }, permissionId),
     limitOf: (permissionId) =>
       limitOfAllowance(runtime.commands.enforcementPoint.allowance(identity, permissionId)),
+    roomOf: (permissionId, record) => runtime.commands.roomOf(identity, permissionId, record),
     newId: () => ctx.newId(),
   };
 }

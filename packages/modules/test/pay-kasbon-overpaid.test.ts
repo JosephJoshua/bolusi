@@ -45,7 +45,7 @@ describe('kasbon paid back after it was settled elsewhere', () => {
     await counter.pay(
       'giveAdvance',
       { userId: kasir, amount: 500_000, account: 'cash', reason: 'Sewa', installment: 250_000 },
-      counter.managerId,
+      counter.storeOwnerId,
     );
     await syncAll();
     // The owner writes it off; the counter, offline, takes 300k of it back in cash.
@@ -103,7 +103,7 @@ describe('kasbon paid back after it was settled elsewhere', () => {
     await counter.pay(
       'giveAdvance',
       { userId: kasir, amount: 200_000, account: 'cash', reason: 'Sewa', installment: 100_000 },
-      counter.managerId,
+      counter.storeOwnerId,
     );
     const refusal = await counter
       .pay(

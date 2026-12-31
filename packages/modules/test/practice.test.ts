@@ -153,7 +153,7 @@ describe('the practice store', () => {
         practiceRuntime({ tasks: ['receive', 'sell'], ...made(abilities, limited) }, NOW).limitOf(
           REPAIR_PERMISSION.discount,
         );
-      expect(limitOf(true)).toBe(DEMO_REPAIR_ROLES.manager.limits[REPAIR_PERMISSION.discount]);
+      expect(limitOf(true)).toBe(DEMO_REPAIR_ROLES.manager.limits.perRecord);
       expect(limitOf(false)).toBeNull();
     });
 

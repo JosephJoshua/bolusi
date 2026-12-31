@@ -144,7 +144,7 @@ export const payApprovalKinds: ApprovalKinds = {
     fits: () => true,
     target: (input) => ({ entityType: PAY_EMPLOYEE_ENTITY, entityId: input.userId }),
     amount: async (_db, _scope, input) => input.amount,
-    // What the person would owe with it: the limit is on that, as the rule judges it.
+    // What the person would owe with it, for the owner to read.
     counted: async (db, scope, input) =>
       (await advanceBalance(db as unknown as Kysely<PayDatabase>, scope, input.userId)).balance +
       input.amount,

@@ -9,16 +9,20 @@
 // op by accident.
 import {
   allowanceCovers,
+  DAY_LIMIT_PASSED,
   CLOCK_AHEAD_MARGIN_MS,
   DomainError,
   refusalKeyOf,
   rolesHeld,
+  roomOfAllowance,
   type CryptoPort,
+  type RecordUse,
 } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
-import type { SignedOperation } from '@bolusi/schemas';
+import { storeDayOf, storeDayStart, type LimitUse, type SignedOperation } from '@bolusi/schemas';
 
 import { allowanceWithDirectory, evaluateWithDirectory } from '../../auth/permissions.js';
+import { limitUsesOf, limitUsesReceivedSince } from '../../identity/limit-uses.js';
 import { departuresOf, whereaboutsAt, type Departure } from '../../identity/departures.js';
 import { paidElsewhere, paidElsewhereSince } from '../../identity/paid-elsewhere.js';
 import { booksOpenFrom } from '../../reports/months.js';
@@ -36,6 +40,8 @@ export type RuleOutcome =
       readonly stands: Standing | null;
       /** It names a record that is not here but may still come, so it waits while it may. */
       readonly lacks: boolean;
+      /** What it used of its author's day (identity/limit-uses.ts), noted once it is accepted. */
+      readonly limitUses: readonly LimitUse[];
     };
 
 /**
@@ -152,6 +158,18 @@ async function knewWhenMade(
   knewUntil: number | null,
 ): Promise<number | null> {
   if (knewUntil === null || knewUntil <= op.timestamp) return knewUntil;
+  return Math.min(knewUntil, await notMadeBefore(db, op, storeId));
+}
+
+/**
+ * The op's own stamp, or later when its device had already recorded something later: a clock set
+ * back cannot put a change in a day that is over.
+ */
+async function notMadeBefore(
+  db: TenantDb,
+  op: SignedOperation,
+  storeId: string | null,
+): Promise<number> {
   let newest = db
     .selectFrom('operations')
     .select('timestampMs')
@@ -161,9 +179,7 @@ async function knewWhenMade(
     .where('timestampMs', '>', String(op.timestamp + CLOCK_AHEAD_MARGIN_MS));
   if (storeId !== null) newest = newest.where('storeId', '=', storeId);
   const before = await newest.orderBy('timestampMs', 'desc').limit(1).executeTakeFirst();
-  const madeAfter =
-    before === undefined ? op.timestamp : Number(before.timestampMs) - CLOCK_AHEAD_MARGIN_MS;
-  return Math.min(knewUntil, madeAfter);
+  return before === undefined ? op.timestamp : Number(before.timestampMs) - CLOCK_AHEAD_MARGIN_MS;
 }
 
 /**
@@ -190,6 +206,7 @@ export async function checkRules(
     /** What the device knew up to when it pushed ({@link deviceKnewUntil}); null: never synced. */
     readonly knewUntil?: number | null;
     readonly lastPullCursor?: number;
+    readonly lastPullAt?: number | null;
     /** Absent for the server's own ops, which hand nothing to anyone. */
     readonly directoryHeardAt?: number;
   },
@@ -211,6 +228,7 @@ export async function checkRules(
   const knewUntil = await knewWhenMade(db, op, storeId, device.knewUntil ?? null);
   let stands: Standing | null = null;
   let lacks = false;
+  const limitUses: LimitUse[] = [];
   try {
     await registry.checkRule(op, {
       db,
@@ -289,26 +307,57 @@ export async function checkRules(
       monthOpen: async (month) => month >= (await booksOpenFrom(db)),
       // The limit a limited role has at this store by the server's current directory: an owner who
       // lowered it since the device acted is the one who counts.
-      withinLimit: async (userId, permissionId, amount, options) => {
+      withinLimit: async (userId, permissionId, amount, check) => {
         if (storeId === null || !(await lookup.stores(userId)).includes(storeId)) {
           return false;
         }
-        return used(
+        const allowance = allowanceWithDirectory(await lookup.directory(userId), {
           userId,
-          options?.uses === false ? null : permissionId,
-          allowanceCovers(
-            allowanceWithDirectory(await lookup.directory(userId), {
-              userId,
-              tenantId: op.tenantId,
-              storeId,
-              permissionId,
-            }),
-            amount,
-          ),
-        );
+          tenantId: op.tenantId,
+          storeId,
+          permissionId,
+        });
+        if ('uses' in check) return allowanceCovers(allowance, amount);
+        const { record } = check;
+        const limited = allowance.allowed ? allowance.limit : null;
+        if (limited === null || record === null || amount <= 0 || limited.use === 'ownersOnly') {
+          return used(userId, permissionId, allowanceCovers(allowance, amount));
+        }
+        const day = storeDayOf(await notMadeBefore(db, op, storeId));
+        const today = await limitUsesOf(db, storeId, userId, day);
+        const roomWith = (uses: readonly RecordUse[]) =>
+          roomOfAllowance(allowance, uses, record)?.amount ?? 0;
+        if (amount > roomWith(today)) {
+          // What another device saved meanwhile took the rest of the day. The discount is given and
+          // the money gone, so it stands, and an owner looks at it.
+          const heard = today.filter(
+            (one) =>
+              one.deviceId === op.deviceId || (knewUntil !== null && one.receivedAt <= knewUntil),
+          );
+          if (amount > roomWith(heard)) return false;
+          stands ??= { refusal: DAY_LIMIT_PASSED, lacks: false };
+        }
+        // The device had pulled on a later day, and sends its changes before it pulls: its clock was
+        // set back, to spend what an earlier day had left. All that came in since is one day's.
+        const pulledDay = device.lastPullAt == null ? day : storeDayOf(device.lastPullAt);
+        if (pulledDay > day) {
+          const since = storeDayStart(pulledDay);
+          const late = await limitUsesReceivedSince(db, storeId, userId, since);
+          if (amount > roomWith(late)) stands ??= { refusal: DAY_LIMIT_PASSED, lacks: false };
+        }
+        limitUses.push({
+          opId: op.id,
+          storeId,
+          userId,
+          day,
+          record,
+          use: limited.use,
+          amount: Math.max(amount, check.takenOff ?? 0),
+        });
+        return used(userId, permissionId, true);
       },
     });
-    return { refused: null, stands, lacks };
+    return { refused: null, stands, lacks, limitUses };
   } catch (error) {
     if (error instanceof DomainError) return { refused: refusalKeyOf(error) ?? error.message };
     throw error;

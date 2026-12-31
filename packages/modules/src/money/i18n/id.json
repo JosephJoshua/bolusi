@@ -655,8 +655,8 @@
   "costLimit": {
     "title": "Biaya toko",
     "formTitle": "Batas biaya toko",
-    "summary": "{amount} per orang dalam sehari",
-    "label": "Batas per orang dalam sehari",
+    "summary": "{amount} per orang per hari",
+    "label": "Batas per orang per hari",
     "counted": "Semua laci dan rekening bank dihitung bersama.",
     "hint": "Semua laci dan rekening bank dihitung bersama. Di atas batas ini, perlu persetujuan pemilik.",
     "required": "Isi batas biaya toko.",

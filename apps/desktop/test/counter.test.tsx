@@ -803,9 +803,9 @@ describe('counter app over demo data', () => {
     fireEvent.click(byTestId('repair.desk.ticket.downPayment.correct'));
     await screen.findByTestId('repair.desk.downPayment.correct');
     expect(screen.queryByTestId('repair.desk.downPayment.correct.asks')).toBeNull();
-    // Rp\u00A040.000 off is above her Rp\u00A030.000; no reason typed yet.
+    // Rp\u00A060.000 off is above her Rp\u00A050.000; no reason typed yet.
     fireEvent.change(byTestId('repair.desk.downPayment.correct.amount'), {
-      target: { value: '60000' },
+      target: { value: '40000' },
     });
     await screen.findByTestId('repair.desk.downPayment.correct.asks');
     expect(byTestId('repair.desk.downPayment.correct.submit').textContent).toBe(
@@ -1235,9 +1235,9 @@ describe('money after pickup on the servisan', () => {
     await openTicket('Yakob Tabuni');
     await openMore('Kembalikan uang');
     await screen.findByTestId('money.desk.refund');
-    fireEvent.change(byTestId('money.desk.refund.amount'), { target: { value: '40000' } });
+    fireEvent.change(byTestId('money.desk.refund.amount'), { target: { value: '60000' } });
     expect(text('money.desk.refund.limit')).toBe('MelebihibatasAnda.Perlupersetujuan.');
-    expect(byTestId('money.desk.refund.lowersBill').textContent).toContain('40.000');
+    expect(byTestId('money.desk.refund.lowersBill').textContent).toContain('60.000');
     fireEvent.change(byTestId('money.desk.refund.reason'), { target: { value: 'Garansi kaca' } });
     expect(byTestId('money.desk.refund.submit').textContent).toBe('Minta persetujuan');
     fireEvent.click(byTestId('money.desk.refund.submit'));

@@ -94,7 +94,7 @@ describe('createStaffControls', () => {
       active: false,
     });
 
-    const limits = { priceDrop: 50_000, refund: 0, credit: 100_000, stockLoss: 0, advance: 0 };
+    const limits = { perRecord: 50_000, perDay: 200_000 };
     await controls.onSetLimits('r-manager', limits);
     expect(admin.setLimits).toHaveBeenCalledWith({
       actingUserId: 'u-owner',

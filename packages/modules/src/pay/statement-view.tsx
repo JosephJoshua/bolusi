@@ -229,33 +229,6 @@ export function salaryChoices(
 }
 
 /**
- * The kasbon limit of the person giving it, which counts all someone owes: with what they owe
- * already, so a small kasbon over it is not a riddle. Null for an owner, who has none.
- */
-export function kasbonLimitText(
-  limit: number | null,
-  owes: number | null,
-  amount: number | null,
-): { readonly over: boolean; readonly text: string } | null {
-  if (limit === null) return null;
-  const total = Math.max(owes ?? 0, 0) + (amount ?? 0);
-  if (amount !== null && (owes ?? 0) + amount > limit) {
-    const key = (owes ?? 0) > 0 ? 'pay.kasbon.overLimitWith' : 'pay.kasbon.overLimit';
-    return {
-      over: true,
-      text: tpay(key, { limit: formatMoney(limit), total: formatMoney(total) }),
-    };
-  }
-  return {
-    over: false,
-    text:
-      (owes ?? 0) > 0
-        ? tpay('pay.kasbon.limitWith', { limit: formatMoney(limit), owes: formatMoney(owes!) })
-        : tpay('pay.kasbon.limit', { limit: formatMoney(limit) }),
-  };
-}
-
-/**
  * Whether the month still has a payout to make. Nothing earned, held back or paid back leaves none:
  * someone who left, once their last pay is settled.
  */

@@ -2,6 +2,7 @@
 // ask and who decides, what is asked, and what approving runs are the module's own. The made-up
 // store says only what a request comes to there (repair/demo-approval-kinds.ts). Judged in the order
 // commands.ts and rules.ts judge it; `test/demo-approvals-twin.test.ts` holds it to the real module.
+import type { RoomOf } from './copy.js';
 import { DomainError } from '@bolusi/core';
 
 import { judgeCommand, judgeInput, type DemoCommands } from '../shared/demo-judge.js';
@@ -40,7 +41,7 @@ export interface DemoActor {
   readonly userId: string;
   readonly name: string;
   readonly can: (permissionId: string) => boolean;
-  readonly limitOf: (permissionId: string) => number | null;
+  readonly roomOf: RoomOf;
 }
 
 interface DemoRequest {
@@ -205,6 +206,7 @@ export function demoApprovals(options: {
       held: block === null || block === 'closed' ? null : block.refusal.refusal,
       counted: canDecide ? countedOf(kind, input, amount) : amount,
       limitedBy: decisionLimit(kind),
+      countsInDay: kind.countsInNoDay !== true,
     };
   };
   const find = (input: Input): DemoRequest => {
@@ -284,8 +286,9 @@ export function demoApprovals(options: {
       requireDecider(me, request);
       const block = blockOn(request);
       if (block !== null && block !== 'closed') throw block.refusal;
-      const limit = me.limitOf(decisionLimit(kind));
-      if (limit !== null && countedOf(kind, request.input, request.amount) > limit) {
+      const room = me.roomOf(decisionLimit(kind), targetOf(kind, request.input).entityId);
+      const reach = kind.countsInNoDay === true ? room?.perRecord : room?.amount;
+      if (reach !== undefined && countedOf(kind, request.input, request.amount) > reach) {
         throw refuse('overLimit', { code: 'PERMISSION_DENIED' });
       }
       // The answer comes before what it does, as the approver's device signs them. The decision's

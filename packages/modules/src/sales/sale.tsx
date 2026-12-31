@@ -578,7 +578,11 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const refunds = money.hasPermission(MONEY_PERMISSION.refund);
   const swapBlocked =
     swapRest > 0 &&
-    asksApproval(refunds, refunds ? money.limitOf(MONEY_PERMISSION.refund) : null, swapRest);
+    asksApproval(
+      refunds,
+      money.roomOf(MONEY_PERMISSION.refund, exchange!.saleId)?.amount ?? null,
+      swapRest,
+    );
   // "Titipan": what the customer left with this store pays like any method, up to what is left.
   const deposit: PaymentDeposit | null =
     customer !== null && termsNow !== null && termsNow.deposit > 0

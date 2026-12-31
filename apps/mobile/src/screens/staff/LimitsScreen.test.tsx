@@ -8,7 +8,7 @@ import {
   type StaffMember,
   type StaffRole,
 } from '@bolusi/core';
-import { t } from '@bolusi/i18n';
+import { formatMoney, t } from '@bolusi/i18n';
 import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import { registerMoneyCatalog, tm } from '@bolusi/modules/money/screens';
@@ -29,7 +29,7 @@ const MANAGER: StaffRole = {
   custom: false,
   permissionIds: [],
   ownerRole: false,
-  limits: { priceDrop: 50_000, refund: 0, credit: 100_000, stockLoss: 0, advance: 0 },
+  limits: { perRecord: 50_000, perDay: 200_000 },
 };
 const ROLES: StaffRole[] = [
   {
@@ -85,7 +85,7 @@ function setup(
         ...directory,
         roles: directory.roles.map((role) =>
           role.id === roleId && role.limits !== null
-            ? { ...role, limits: { ...role.limits, ...theirs, ...limits } }
+            ? { ...role, limits: { ...limits, ...theirs } }
             : role,
         ),
       };
@@ -109,35 +109,54 @@ describe('a limited role', () => {
     await flush();
     press('limits-role-manager');
     expect(screen.query('limits-form-manager')).not.toBeNull();
-    type('limits-refund.field', 'Rp 25.000');
+    type('limits-perRecord.field', 'Rp 25.000');
     press('limits-save');
     await flush();
-    expect(props.onSave).toHaveBeenCalledWith('r-manager', { refund: 25_000 });
+    expect(props.onSave).toHaveBeenCalledWith('r-manager', {
+      perRecord: 25_000,
+      perDay: 200_000,
+    });
     expect(textsIn(screen.get('limits-notice')).join(' ')).toContain(
       t('auth.limits.saved', { role: t('role.manager.name') }),
     );
   });
 
-  test('what another owner set meanwhile shows after a save, and the next save leaves it', async () => {
-    const { screen, props, press, type } = setup({}, ROLES, { priceDrop: 70_000 });
+  test('what another owner set meanwhile shows after a save, and the next save keeps it', async () => {
+    const { screen, props, press, type } = setup({}, ROLES, { perDay: 300_000 });
     await flush();
     press('limits-role-manager');
-    type('limits-refund.field', '25000');
+    type('limits-perRecord.field', '25000');
     press('limits-save');
     await flush();
     press('limits-role-manager');
-    expect(String(screen.get('limits-priceDrop.field').props['value'])).toContain('70.000');
-    type('limits-credit.field', '1000');
+    expect(String(screen.get('limits-perDay.field').props['value'])).toContain('300.000');
+    type('limits-perRecord.field', '30000');
     press('limits-save');
     await flush();
-    expect(props.onSave).toHaveBeenLastCalledWith('r-manager', { credit: 1_000 });
+    expect(props.onSave).toHaveBeenLastCalledWith('r-manager', {
+      perRecord: 30_000,
+      perDay: 300_000,
+    });
+  });
+
+  test('a day below one servisan is said under its field, and sends nothing', async () => {
+    const { screen, props, press, type } = setup();
+    await flush();
+    press('limits-role-manager');
+    type('limits-perDay.field', '49999');
+    press('limits-save');
+    await flush();
+    expect(props.onSave).not.toHaveBeenCalled();
+    expect(textsIn(screen.get('limits-form-manager')).join(' ')).toContain(
+      t('auth.limits.dayBelowRecord', { amount: formatMoney(50_000) }),
+    );
   });
 
   test('an emptied field is not Rp 0: it says so and sends nothing', async () => {
     const { screen, props, press, type } = setup();
     await flush();
     press('limits-role-manager');
-    type('limits-credit.field', '');
+    type('limits-perDay.field', '');
     press('limits-save');
     await flush();
     expect(props.onSave).not.toHaveBeenCalled();
@@ -151,7 +170,7 @@ describe('a limited role', () => {
     const { screen, press, type } = setup({ onSave });
     await flush();
     press('limits-role-manager');
-    type('limits-priceDrop.field', '75000');
+    type('limits-perRecord.field', '75000');
     press('limits-save');
     await flush();
     expect(textsIn(screen.get('limits-failure')).join(' ')).toContain(
@@ -166,7 +185,7 @@ describe('a limited role', () => {
     const { screen, props, press, type } = setup();
     await flush();
     press('limits-role-manager');
-    type('limits-refund.field', '1');
+    type('limits-perRecord.field', '1');
     fire(screen.get('staff-screen.back'), 'onPress');
     expect(screen.query('limits-discard')).not.toBeNull();
     expect(props.onClose).not.toHaveBeenCalled();
@@ -221,8 +240,7 @@ test('several limited roles: a list first, each with its amounts', async () => {
   const list = textsIn(screen.get('limits-list')).join(' | ');
   expect(list).toContain(t('role.manager.name'));
   expect(list).toContain(
-    // Breaks only between amounts, never inside one.
-    'Diskon\u00a0Rp\u00a050.000 · Pengembalian\u00a0dana\u00a0Rp\u00a00 · Bayar\u00a0nanti\u00a0Rp\u00a0100.000',
+    'Per servisan atau penjualan Rp\u00a050.000\nPer orang per hari Rp\u00a0200.000',
   );
   press('limits-role-manager');
   expect(screen.query('limits-form-manager')).not.toBeNull();

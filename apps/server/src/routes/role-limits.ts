@@ -1,6 +1,6 @@
 // Role-limits sub-router (product-scope.md, "Managers, limits, approvals and roles"). A store owner
 // sets how far each limited role (a manager) may go at their store: price drops, refunds and
-// Bayar nanti, per servisan. Online only, like every directory change: devices get the new amounts
+// Bayar nanti, per servisan or sale and per person a day. Online only, like every directory change: devices get the new amounts
 // with their next bundle, and the server judges every synced op by the amounts here.
 import { Hono } from 'hono';
 
@@ -68,22 +68,12 @@ export function createRoleLimitsRouter(deps: ServerDeps) {
           });
         }
 
-        // Only the amounts named change: another owner may have just set the others.
-        const amounts = LIMIT_KINDS.flatMap((kind) => {
-          const amount = body[kind];
-          return amount === undefined ? [] : [{ kind, amount }];
-        });
-        if (amounts.length === 0) return;
+        const amounts = LIMIT_KINDS.map((kind) => ({ kind, amount: body[kind] }));
         const before = await db
           .selectFrom('roleLimits')
           .select(['kind', 'amount'])
           .where('roleId', '=', body.roleId)
           .where('storeId', '=', body.storeId)
-          .where(
-            'kind',
-            'in',
-            amounts.map(({ kind }) => kind),
-          )
           .execute();
         for (const { kind, amount } of amounts) {
           await db

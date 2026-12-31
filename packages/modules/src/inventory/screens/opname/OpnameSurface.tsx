@@ -367,14 +367,7 @@ export function OpnameSurface({
           <ApproveStep
             chrome={chrome}
             opname={view.opname}
-            onDone={(checked) =>
-              openOpname(
-                view.opname.id,
-                checked
-                  ? 'inventory.opname.done.approved'
-                  : 'inventory.opname.done.approvedUnchecked',
-              )
-            }
+            onDone={() => openOpname(view.opname.id, 'inventory.opname.done.approved')}
             onCancel={() => openOpname(view.opname.id)}
             onRegisterDiscardGuard={registerGuard}
           />

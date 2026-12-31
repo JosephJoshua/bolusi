@@ -114,7 +114,7 @@ export function createFetchBundleRefresh(config: BundleRefreshConfig): BundleRef
 
     const body = await withDeadline(BUNDLE_REQUEST_TIMEOUT_MS, async (signal) => {
       // The keys this app reads that an older one would refuse the bundle over (schemas auth.ts).
-      const url = `${config.baseUrl}/v1/devices/me/bundle?knows=booksOpenFrom,excused`;
+      const url = `${config.baseUrl}/v1/devices/me/bundle?knows=booksOpenFrom,excused,dayLimit`;
       const response = await doFetch(url, {
         method: 'GET',
         headers,

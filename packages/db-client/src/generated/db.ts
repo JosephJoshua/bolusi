@@ -454,6 +454,17 @@ export interface InventoryTransferTracking {
   updatedBy: string;
 }
 
+export interface LimitUses {
+  amount: number;
+  day: string;
+  heard: number;
+  kind: string;
+  opId: string;
+  recordId: string;
+  storeId: string;
+  userId: string;
+}
+
 export interface MediaItems {
   attachedToOperationId: string | null;
   byteSize: number;
@@ -2159,6 +2170,7 @@ export interface DB {
   inventoryTransferSettlementLines: InventoryTransferSettlementLines;
   inventoryTransferSettlements: InventoryTransferSettlements;
   inventoryTransferTracking: InventoryTransferTracking;
+  limitUses: LimitUses;
   mediaItems: MediaItems;
   metaKv: MetaKv;
   migrations: Migrations;

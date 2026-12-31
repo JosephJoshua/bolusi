@@ -9,6 +9,7 @@ import {
   DomainError,
   ledSpan,
   limitOfAllowance,
+  readLimitUses,
   refusalKeyOf,
   type LedSpan,
 } from '@bolusi/core';
@@ -582,7 +583,9 @@ describe('an ask for a step the servisan no longer allows', () => {
       limitOfAllowance(point.allowance(identity(userId), id));
     const waitingFor = async (userId: string) =>
       (await at.approvalsQuery('approvalRequests', { targetId: ticketId }, userId)).rows
-        .filter((row) => holdsStep(row, limitOf(userId)))
+        .filter((row) =>
+          holdsStep(row, (id, record) => at.runtime.commands.roomOf(identity(userId), id, record)),
+        )
         .map((row) => row.kind);
     const row = await ticket(at, ticketId);
     const offered = (userId: string, asks: readonly string[]) =>
@@ -636,8 +639,19 @@ describe('a request whose servisan changed since it was asked', () => {
     return { ticketId, requestId };
   }
 
+  test('a handover taken back takes nothing of the Manajer’s day, asked or not', async () => {
+    h = await openRepairHarness(9543, undefined, {
+      managerLimits: { perRecord: 1_000_000, perDay: 1_000_000 },
+    });
+    const { ticketId, requestId } = await undoAsked(h);
+    expect(await request(h, requestId, h.ownerId)).toMatchObject({ countsInDay: false });
+    await h.approvals('withdrawRequest', { requestId }, h.managerId);
+    await h.run('undoHandover', { ticketId, reason: 'Salah servisan' }, h.managerId);
+    expect(await readLimitUses(h.db)).toEqual([]);
+  });
+
   test('a handover to take back closes once its 24 hours are over', async () => {
-    h = await openRepairHarness(9542);
+    h = await openRepairHarness(9542, undefined, { managerLimits: { perRecord: 30_000 } });
     const { requestId } = await undoAsked(h);
     h.advance(23 * 3_600_000);
     expect((await request(h, requestId, h.ownerId)).status).toBe('waiting');
@@ -675,7 +689,7 @@ describe('an approved discount the customer still has to agree to', () => {
   });
 
   test('the counter records the customer’s yes to it, and to nothing else', async () => {
-    h = await openRepairHarness(9544);
+    h = await openRepairHarness(9544, undefined, { managerLimits: { perRecord: 30_000 } });
     const ticketId = await openTicket(h);
     const requestId = await ask(h, 'repair.discount', line(ticketId), h.cashierId);
     await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
@@ -1009,7 +1023,7 @@ describe('a cancelled servisan’s fee lowered beyond a manager’s limit (Ubah 
   });
 
   test('once charged, the owner reads the fee asked and their yes cuts the bill to it', async () => {
-    h = await openRepairHarness(9563);
+    h = await openRepairHarness(9563, undefined, { managerLimits: { perRecord: 30_000 } });
     const ticketId = await openTicket(h);
     await h.run('cancelTicket', { ticketId, reason: 'Batal', fee: 70_000 }, h.storeOwnerId);
     await h.run(
@@ -1131,7 +1145,7 @@ describe('Bayar nanti asked for by the counter', () => {
   });
 
   test('asked with a part paid now, it is for the rest alone', async () => {
-    h = await openRepairHarness(9536);
+    h = await openRepairHarness(9536, undefined, { managerLimits: { perRecord: 100_000 } });
     const ticketId = await repaired(h);
     const requestId = await ask(h, 'repair.payLater', { ticketId, paidNow: 670_000 }, h.cashierId);
     expect((await request(h, requestId, h.cashierId)).amount).toBe(80_000);
@@ -1265,7 +1279,7 @@ describe('a down payment fix asked for by the counter', () => {
   });
 
   test('through another method it counts in full, against the refund limit', async () => {
-    h = await openRepairHarness(9542);
+    h = await openRepairHarness(9542, undefined, { managerLimits: { perRecord: 30_000 } });
     const { accountId } = (await h.money(
       'saveAccount',
       { kind: 'qris', name: 'QRIS Toko' },
@@ -1318,7 +1332,7 @@ describe('a down payment fix asked for by the counter', () => {
   }
 
   test('raised through another method takes nothing off, and says the old and new DP', async () => {
-    h = await openRepairHarness(9544);
+    h = await openRepairHarness(9544, undefined, { managerLimits: { perRecord: 30_000 } });
     const { bank, ticketId, live } = await paidTwoWays(h);
     const requestId = await ask(
       h,
@@ -1487,7 +1501,7 @@ describe('cancelling a payment, asked from Kas', () => {
   });
 
   test('a manager’s limit counts what was already taken off, as the void’s rule does', async () => {
-    h = await openRepairHarness(9542);
+    h = await openRepairHarness(9542, undefined, { managerLimits: { perRecord: 30_000 } });
     const { document, first, second } = await paidTwice(h);
     await h.money('voidPayment', { entryId: first, reason: 'Salah metode' }, h.storeOwnerId);
     // Rp 20.000 alone fits the manager's Rp 30.000; with the Rp 15.000 cancelled before, it does not.
@@ -1505,7 +1519,7 @@ describe('cancelling a payment, asked from Kas', () => {
   });
 
   test('stays open while other money moves on the bill, and counts it when answered', async () => {
-    h = await openRepairHarness(9544);
+    h = await openRepairHarness(9544, undefined, { managerLimits: { perRecord: 30_000 } });
     const { document, first, second } = await paidTwice(h);
     const requestId = await ask(h, 'money.voidPayment', voidInput(second, document), h.cashierId);
     await h.money(
@@ -1580,7 +1594,7 @@ describe('a refund or a lower bill beyond a manager’s limit', () => {
   }
 
   test('the manager asks, and the owner’s yes gives it back as the owner’s', async () => {
-    h = await openRepairHarness(9551);
+    h = await openRepairHarness(9551, undefined, { managerLimits: { perRecord: 30_000 } });
     const document = await pickedUp(h);
     // Control: Rp 40.000 is past the manager's Rp 30.000.
     await expect(
@@ -1730,6 +1744,7 @@ describe('the ask a step stands on', () => {
       canDecide: false,
       counted: 50_000,
       limitedBy: 'money.refund',
+      countsInDay: true,
       ...patch,
     }) as ApprovalRow;
   const noLimit = () => null;
@@ -1741,7 +1756,11 @@ describe('the ask a step stands on', () => {
     expect(standingAsk([row({ canDecide: true })], 'sales.return', noLimit)).toBeNull();
     // A Manajer whose limit it is beyond is.
     expect(
-      standingAsk([row({ id: 'big', canDecide: true })], 'sales.return', () => 30_000)?.id,
+      standingAsk([row({ id: 'big', canDecide: true })], 'sales.return', () => ({
+        amount: 30_000,
+        byDay: false,
+        perRecord: 30_000,
+      }))?.id,
     ).toBe('big');
   });
 
@@ -1761,7 +1780,18 @@ describe('the ask a step stands on', () => {
     expect(answerableAsk([theirs], 'sales.return', noLimit)?.id).toBe('theirs');
     expect(answerableAsk([theirs], 'sales.cancel', noLimit)).toBeNull();
     // Beyond a Manajer's limit, or not theirs to decide: it holds the step instead (standingAsk).
-    expect(answerableAsk([theirs], 'sales.return', () => 30_000)).toBeNull();
+    expect(
+      answerableAsk([theirs], 'sales.return', () => ({
+        amount: 30_000,
+        byDay: false,
+        perRecord: 30_000,
+      })),
+    ).toBeNull();
+    // What counts in no day is held to the limit per record alone.
+    const full = () => ({ amount: 0, byDay: true, perRecord: 50_000 });
+    expect(answerableAsk([theirs], 'sales.return', full)).toBeNull();
+    const undo = row({ id: 'undo', canDecide: true, countsInDay: false });
+    expect(answerableAsk([undo], 'sales.return', full)?.id).toBe('undo');
     expect(answerableAsk([row({ canDecide: false })], 'sales.return', noLimit)).toBeNull();
     // One's own, or one already answered, is not.
     expect(
@@ -1813,7 +1843,7 @@ describe('a kasbon asked on top of one', () => {
     const { amount, notes } = describeRepairApproval(row);
     expect(amount).toBe(formatMoney(300_000));
     expect(notes[0]).toBe(`Total kasbon jika disetujui: ${formatMoney(1_100_000)}`);
-    // The limit is on all of it.
+    // Only an owner says yes to a kasbon.
     await refused(
       h.approvals('approveRequest', { requestId }, h.managerId),
       'approvals.refusal.overLimit',
@@ -1909,7 +1939,7 @@ describe('what an approval takes along', () => {
   });
 
   test('one already answered takes nothing along', async () => {
-    h = await openRepairHarness(9563);
+    h = await openRepairHarness(9563, undefined, { managerLimits: { perRecord: 30_000 } });
     const requestId = await downPayment(h, 130_000);
     const ops = await made(h, requestId);
     await h.approvals('rejectRequest', { requestId }, h.ownerId);

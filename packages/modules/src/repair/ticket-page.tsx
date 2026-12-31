@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 
 import type { ApprovalRow } from '../approvals/queries.js';
-import { approvalBeyondLimit } from '../approvals/copy.js';
+import { type RoomOf, approvalBeyondLimit } from '../approvals/copy.js';
 import { holdsStep } from '../approvals/standing.js';
 import { useActionRunner, useDoneNote, type EntitySyncStatuses } from '../screen-kit/index.js';
 
@@ -162,11 +162,8 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
  * The kinds asked about a servisan that still wait, the person's own asks and others' they cannot
  * answer: the page offers those steps again only to whoever may answer them.
  */
-export function waitingKinds(
-  approvals: readonly ApprovalRow[],
-  limitOf: (permissionId: string) => number | null,
-): readonly string[] {
-  return approvals.filter((row) => holdsStep(row, limitOf)).map((row) => row.kind);
+export function waitingKinds(approvals: readonly ApprovalRow[], roomOf: RoomOf): readonly string[] {
+  return approvals.filter((row) => holdsStep(row, roomOf)).map((row) => row.kind);
 }
 
 /**
@@ -184,14 +181,14 @@ export function ticketMainStep(
   approvals: readonly ApprovalRow[],
   next: TicketAction | null,
   money: ReturnType<typeof ticketMoneyActions>,
-  limitOf: (permissionId: string) => number | null,
+  roomOf: RoomOf,
 ): TicketMainStep | null {
   const request = approvals.find(
     (row) =>
       !row.mine &&
       row.status === 'waiting' &&
       row.canDecide &&
-      approvalBeyondLimit(row, limitOf) === null,
+      approvalBeyondLimit(row, roomOf) === null,
   );
   // One that cannot be approved yet (the phone is out) waits behind the step that frees it.
   if (request !== undefined && (request.held === null || next === null)) {

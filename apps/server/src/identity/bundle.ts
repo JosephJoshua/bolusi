@@ -9,7 +9,13 @@
 //   - VERIFIER MINIMIZATION (§5.1, security-guide §5.2): only this store's ACTIVE users carry a
 //     verifier; deactivated users appear with pinVerifier: null; a user moved
 //     to another store appears the same way, with no grants.
-import { canonicalizeJcs, isOwnerRoleOf, NO_LIMIT_AMOUNTS, type JsonValue } from '@bolusi/core';
+import {
+  canonicalizeJcs,
+  isOwnerRoleOf,
+  NO_LIMIT_AMOUNTS,
+  type JsonValue,
+  type LimitAmounts,
+} from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 
 import { sha256Hex } from '../crypto/index.js';
@@ -78,6 +84,16 @@ function whereaboutsFor(
   };
 }
 
+/**
+ * A limited role's amounts as a device reads them. One from before the day's limit wants an amount
+ * per kind, and holds each decision to the one per servisan; the server still counts the day.
+ */
+function limitsFor(amounts: LimitAmounts, knowsDayLimit: boolean): LimitAmounts {
+  if (knowsDayLimit) return amounts;
+  const { perRecord } = amounts;
+  return Object.assign({ priceDrop: perRecord, refund: perRecord, credit: perRecord }, amounts);
+}
+
 /** Everyone a store's devices list: who works there, and who moved to another store. */
 export async function storeUserIds(
   db: TenantDb,
@@ -107,7 +123,7 @@ export async function buildBundle(
   /** The person of a personal device no longer works here: it is told that, and of nobody else. */
   personLeft = false,
   /**
-   * What the asking app says it knows (`booksOpenFrom`; `excused` with `alsoAt`): an older app refuses
+   * What the asking app says it knows (`booksOpenFrom`; `excused` with `alsoAt`; `dayLimit`): an older app refuses
    * a whole bundle over a key it does not.
    */
   knows: ReadonlySet<string> = new Set(),
@@ -279,8 +295,11 @@ export async function buildBundle(
         isSystemDefault: r.isSystemDefault,
         permissionIds: (permsByRole.get(r.id) ?? []).slice().sort(),
         limits: r.limited
-          ? (limitsByStore(limitRows.filter((l) => l.roleId === r.id)).get(storeId) ??
-            NO_LIMIT_AMOUNTS)
+          ? limitsFor(
+              limitsByStore(limitRows.filter((l) => l.roleId === r.id)).get(storeId) ??
+                NO_LIMIT_AMOUNTS,
+              knows.has('dayLimit'),
+            )
           : null,
       }))
       .sort((a, b) => a.id.localeCompare(b.id)),

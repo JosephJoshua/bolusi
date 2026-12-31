@@ -319,7 +319,7 @@ test('an old app version that records the record first is refused', async () => 
   ]);
 });
 
-test('a Manajer’s kasbon limit is on what the person owes with it, so pieces are refused', async () => {
+test('a Manajer’s kasbon without an owner’s yes is refused, with its money', async () => {
   const world = makeWorld(7306, serverCryptoPort);
   const builder = new ChainBuilder(world, serverCryptoPort, NOW - 600_000);
   await seedWorld(db, world, { lastSeq: 1, lastHash: builder.genesis().hash, grants: 'none' });
@@ -332,18 +332,6 @@ test('a Manajer’s kasbon limit is on what the person owes with it, so pieces a
     permissionIds: ['pay.advances', 'pay.own', MONEY_PERMISSION.read, MONEY_PERMISSION.moveCash],
   });
   await db.updateTable('roles').set({ limited: true }).where('id', '=', roleId).execute();
-  await db
-    .insertInto('roleLimits')
-    .values({
-      tenantId: world.tenantId,
-      roleId,
-      storeId: world.storeId,
-      kind: 'advance',
-      amount: 1_000_000n,
-      updatedBy: world.userId,
-      updatedAt: 1n,
-    })
-    .execute();
   await seedUser(db, world.tenantId, STAFF);
   await grantRole(db, {
     tenantId: world.tenantId,
@@ -355,13 +343,9 @@ test('a Manajer’s kasbon limit is on what the person owes with it, so pieces a
   const results = await push(world, builder, [
     entry('money.kasbon_granted', 0x70, { amount: 600_000, account: 'cash' }),
     grant(0x70, 600_000),
-    entry('money.kasbon_granted', 0x71, { amount: 600_000, account: 'cash' }),
-    grant(0x71, 600_000),
   ]);
   expect(results).toEqual([
-    accepted,
-    accepted,
-    withIt('pay.refusal.overLimit'),
-    expect.objectContaining({ status: 'rejected', reason: 'pay.refusal.overLimit' }),
+    expect.objectContaining({ status: 'rejected', reason: 'money.refusal.overLimit' }),
+    expect.objectContaining({ status: 'rejected', reason: 'pay.refusal.kasbonNeedsOwner' }),
   ]);
 });

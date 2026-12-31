@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react';
 import { normalizeText } from '@bolusi/core';
 import type { MediaRef } from '@bolusi/schemas';
 import { damageText } from './shop-damage.js';
-import { STORE_UTC_OFFSET_MS, storeDayBounds } from '@bolusi/schemas';
+import { STORE_UTC_OFFSET_MS, storeDayBounds, storeDayStart as startOfDay } from '@bolusi/schemas';
 import {
   formatDay,
   formatDayInText,
@@ -34,7 +34,7 @@ import { describePayApproval, isOwnDayApproval, type KasbonAsked } from '../pay/
 import { departedOf, kasbonWith, salaryNow } from '../pay/forms.js';
 import { tpay } from '../pay/i18n.js';
 import { repairApprovalKinds } from './approval-kinds.js';
-import { approvalBeyondLimit, type ApprovalDescription } from '../approvals/copy.js';
+import { type ApprovalDescription, type RoomOf, approvalBeyondLimit } from '../approvals/copy.js';
 import {
   accountLabel,
   CASH_MOVE_LABEL,
@@ -92,6 +92,7 @@ import { PAY_APPROVAL_KIND, PAY_PERMISSION } from '../pay/constants.js';
 import type { ThrToPayRow } from '../pay/queries.js';
 import { monthText, thrFacts, thrNotice } from '../pay/statement-view.js';
 import { readArrivedLate, type ArrivedLate } from './arrived-late-flags.js';
+import { readDayLimitPassed, type DayLimitPassed } from './day-limit-flags.js';
 import { readQuotesSoldTwice, type QuoteSoldTwice } from './quote-sold-twice-flags.js';
 import { readFlaggedTransfers, type FlaggedTransfer } from '../inventory/transfers/flags.js';
 import { clockFarCopy, timeOffWhy } from '../pay/attendance-view.js';
@@ -194,9 +195,9 @@ const NO_SOURCE: LiveSource = { subscribe: () => () => undefined };
 /** Those this person may allow. One above their limit waits for an owner: they may only refuse it. */
 export const requestsToAnswer = (
   requests: readonly ApprovalRow[],
-  limitOf: RepairRuntime['approvals']['limitOf'],
+  roomOf: RoomOf,
 ): readonly ApprovalRow[] =>
-  requests.filter((row) => row.canDecide && approvalBeyondLimit(row, limitOf) === null);
+  requests.filter((row) => row.canDecide && approvalBeyondLimit(row, roomOf) === null);
 
 /**
  * How many approval requests wait for this person's answer, kept live: the count on Perlu dicek,
@@ -208,7 +209,7 @@ export function useRequestsWaiting(runtime: RepairRuntime | null): number {
     async () =>
       runtime === null
         ? 0
-        : requestsToAnswer(await readApprovals(runtime, Date.now()), runtime.approvals.limitOf)
+        : requestsToAnswer(await readApprovals(runtime, Date.now()), runtime.approvals.roomOf)
             .length,
     'requestsWaiting',
   );
@@ -453,6 +454,7 @@ export const FLAGGED_KINDS = [
   'paidTwice',
   'refundedTwice',
   'quoteSoldTwice',
+  'dayLimit',
   'cash',
   'countRedone',
   'cardAfterMatch',
@@ -833,6 +835,65 @@ function quoteSoldTwiceRow(twice: QuoteSoldTwice, readAt: number): FlaggedRow {
         [formatMoney(sale.total), sale.byName ?? someone, factDateTime(sale.soldAt)].join(' · '),
       ),
     })),
+  };
+}
+
+const DAY_LIMIT_USE_KEY: Readonly<Record<DayLimitPassed['uses'][number]['use'], RepairKey>> = {
+  priceDrop: 'repair.attention.dayLimit.priceDrop',
+  refund: 'repair.attention.dayLimit.refund',
+  credit: 'repair.attention.dayLimit.credit',
+  // An owner's alone, so nobody's day has any.
+  ownersOnly: 'repair.attention.dayLimit.priceDrop',
+};
+
+/**
+ * A discount, a refund or Bayar nanti past the day's limit of whoever gave it, on a device that had
+ * not heard of the others: the servisan or sale it was on, which it opens.
+ */
+function dayLimitRow(passed: DayLimitPassed, readAt: number): FlaggedRow {
+  const [conflictId, ...otherConflictIds] = passed.conflictIds;
+  const someone = passed.byName ?? tn('repair.attention.paidTwice.someone');
+  const amount = passed.uses.reduce((sum, use) => sum + use.amount, 0);
+  return {
+    conflictId,
+    otherConflictIds,
+    entityId: passed.entityId,
+    ...(passed.record?.kind === REPAIR_DOCUMENT_KIND
+      ? { ticketId: passed.record.id }
+      : { record: passed.record ?? undefined }),
+    label: [someone, passed.number].filter((part) => part !== null).join(' · '),
+    photo: null,
+    at: passed.arrivedAt,
+    stake: amount,
+    line: {
+      what: someone,
+      value: amount === 0 ? null : formatMoney(amount),
+      on:
+        unbrokenParts(
+          [passed.number === null ? null : keepCodeWhole(passed.number), passed.customerName]
+            .filter((part) => part !== null && part !== '')
+            .join(' · '),
+        ) || null,
+      note: tn('repair.attention.dayLimit.note'),
+      noteWarns: true,
+      meta: metaLine(null, passed.arrivedAt, readAt),
+      tone: 'text',
+    },
+    facts: [
+      ...passed.uses.map((one) => ({
+        label: tn(DAY_LIMIT_USE_KEY[one.use]),
+        value: formatMoney(one.amount),
+      })),
+      ...(passed.day === null
+        ? []
+        : [
+            {
+              label: tn('repair.attention.dayLimit.day'),
+              value: keepNumbersWhole(formatDay(startOfDay(passed.day))),
+            },
+          ]),
+      { label: tn('repair.attention.fact.arrivedAt'), value: factDateTime(passed.arrivedAt) },
+    ],
   };
 }
 
@@ -1926,7 +1987,6 @@ const PAY_OFFLINE_NOTE = {
   bonusNotOpen: 'repair.attention.payOffline.bonusChanged',
   thrPaid: 'repair.attention.payOffline.thrPaid',
   thrChangedNote: 'repair.attention.payOffline.thrChanged',
-  overLimit: 'repair.attention.payOffline.overLimit',
   notStaff: 'repair.attention.payOffline.left',
 } as const satisfies Record<PayoutStands | ExtraStands | AdvanceStands, RepairKey>;
 
@@ -2249,6 +2309,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     paidTwice,
     refundedTwice,
     quoteSoldTwice,
+    dayLimit,
     cash,
     countRedone,
     cardAfterMatch,
@@ -2291,6 +2352,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readPaidTwice(rt.money, rt.conflicts),
     readPaidTwice(rt.money, rt.conflicts, 'refundedTwice'),
     readQuotesSoldTwice(rt, rt.conflicts),
+    readDayLimitPassed(rt, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts),
     readCountsShrunk(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cardAfterMatch),
@@ -2361,6 +2423,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'quoteSoldTwice',
       rows: byTime((quoteSoldTwice ?? []).map((twice) => quoteSoldTwiceRow(twice, now))),
+    },
+    {
+      kind: 'dayLimit',
+      rows: byTime((dayLimit ?? []).map((passed) => dayLimitRow(passed, now))),
     },
     { kind: 'cash', rows: byTime((cash ?? []).map((change) => cashRow(change, now))) },
     {
@@ -2770,20 +2836,12 @@ async function readKasDifferences(
   return { drawers: waiting, amount, openings };
 }
 
-/** 1 when the store's open opname waits on this approver, else 0. */
+/** 1 when the store's open opname waits on an owner's approval, else 0. */
 async function readOpnameWaiting(
   inventory: NonNullable<RepairRuntime['inventory']>,
 ): Promise<number> {
   const opname = (await inventory.query('currentOpname', {})).rows[0];
-  if (opname === undefined || opname.stage !== 'submitted') return 0;
-  const limit = inventory.limitOf(INVENTORY_PERMISSION.approveOpname);
-  // A limit counts the loss; whoever may not read it is still told, and the rules judge it.
-  const loss =
-    limit !== null && inventory.hasPermission(INVENTORY_PERMISSION.manageOpname)
-      ? ((await inventory.query('opnameReview', { opnameId: opname.id })).rows[0]?.lossValue ??
-        null)
-      : null;
-  return waitsOnApprover(opname, { userId: inventory.userId, limit }, loss) ? 1 : 0;
+  return opname !== undefined && waitsOnApprover(opname) ? 1 : 0;
 }
 
 /**
@@ -3182,6 +3240,7 @@ export const ATTENTION_SECTIONS = [
   'paidTwice',
   'refundedTwice',
   'quoteSoldTwice',
+  'dayLimit',
   'cash',
   'countRedone',
   'cardAfterMatch',
@@ -3244,6 +3303,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   paidTwice: { title: 'repair.attention.paidTwice.title', id: 'paidTwice' },
   refundedTwice: { title: 'repair.attention.refundedTwice.title', id: 'refundedTwice' },
   quoteSoldTwice: { title: 'repair.attention.quoteSoldTwice.title', id: 'quoteSoldTwice' },
+  dayLimit: { title: 'repair.attention.dayLimit.title', id: 'dayLimit' },
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   countRedone: { title: 'repair.attention.countRedone.title', id: 'countRedone' },
   cardAfterMatch: { title: 'repair.attention.cardAfterMatch.title', id: 'cardAfterMatch' },

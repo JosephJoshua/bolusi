@@ -1286,7 +1286,8 @@ async function requireDiscountAllowed(
   amount: number,
   gross: number,
 ): Promise<void> {
-  if (await ctx.withinLimit(op.userId, SALES_PERMISSION.discount, amount)) return;
+  if (await ctx.withinLimit(op.userId, SALES_PERMISSION.discount, amount, { record: op.entityId }))
+    return;
   const permits = (await approvedPermitInputs(ctx.db as unknown as Kysely<never>, {
     tenantId: op.tenantId,
     storeId: op.storeId ?? '',
@@ -1455,7 +1456,8 @@ async function requireSwapWithinLimit(
     {},
   );
   const weighed = Math.max(swap.rest, off);
-  if (await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, weighed)) return;
+  if (await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, weighed, { record: from.id }))
+    return;
   throw refuse('returnOverLimit', {
     code: 'PERMISSION_DENIED',
     details: { permissionId: MONEY_PERMISSION.refund, issue: `above the limit for ${weighed}` },
@@ -1808,7 +1810,7 @@ export const saleCancelledRule: Rule = async (op, ctx) => {
     });
   }
   const left = await stillBilled(db, store, op.entityId);
-  if (!(await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, left))) {
+  if (!(await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, left, { record: op.entityId }))) {
     throw refuse('cancelOverLimit', {
       code: 'PERMISSION_DENIED',
       details: { permissionId: MONEY_PERMISSION.refund, issue: `above the limit for ${left}` },
@@ -1941,7 +1943,9 @@ async function requireReturnable(op: SignedOperation, ctx: Parameters<Rule>[1]):
 /** "Retur barang": pieces back for money, by an owner or a Manajer within their refund limit. */
 export const saleReturnedRule: Rule = async (op, ctx) => {
   const amount = await requireReturnable(op, ctx);
-  if (!(await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, amount))) {
+  // On the sale, as the charge taken off for it counts: one return is one use of the day.
+  const { saleId } = payloadOf<SaleReturnedPayload>(op);
+  if (!(await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, amount, { record: saleId }))) {
     throw refuse('returnOverLimit', {
       code: 'PERMISSION_DENIED',
       details: { permissionId: MONEY_PERMISSION.refund, issue: `above the limit for ${amount}` },

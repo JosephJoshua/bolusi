@@ -536,7 +536,7 @@ describe('Posisi kas: where the store’s money sits', () => {
   });
 
   test('whoever counts blind reads the accounts, never what a drawer holds or took', async () => {
-    h = await openRepairHarness(924, undefined, { managerLimits: { refund: 0 } });
+    h = await openRepairHarness(924, undefined, { managerLimits: { perRecord: 0, perDay: 0 } });
     const { accountId } = (await h.money(
       'saveAccount',
       { kind: 'transfer', name: 'BCA' },
@@ -554,7 +554,7 @@ describe('Posisi kas: where the store’s money sits', () => {
   });
 
   test('a settled difference reads without its amount to whoever counts blind', async () => {
-    h = await openRepairHarness(925, undefined, { managerLimits: { refund: 0 } });
+    h = await openRepairHarness(925, undefined, { managerLimits: { perRecord: 0, perDay: 0 } });
     await h.money('moveCash', { kind: 'float', amount: 90_000, reason: 'Modal' }, h.ownerId);
     await h.money('countCash', { counted: 80_000, note: 'Kurang' }, h.cashierId);
     const count = (await drawer(h, 'cash', h.ownerId))!.counts[0]!;
@@ -581,7 +581,7 @@ describe('Posisi kas: where the store’s money sits', () => {
   });
 
   test('a Manajer who counts blind is not told by a refusal what the drawer holds', async () => {
-    h = await openRepairHarness(926, undefined, { managerLimits: { refund: 0 } });
+    h = await openRepairHarness(926, undefined, { managerLimits: { perRecord: 0, perDay: 0 } });
     await h.money('moveCash', { kind: 'float', amount: 90_000, reason: 'Modal' }, h.ownerId);
     const take = { kind: 'withdrawal', amount: 100_000, reason: 'Setor' };
     await h.money('moveCash', take, h.managerId);

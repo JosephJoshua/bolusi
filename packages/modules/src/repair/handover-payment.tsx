@@ -4,6 +4,8 @@
 // owner's decision (a manager's within their limit), unless the debt fits what is left of the
 // customer's bon limit; anyone else asks for it, and an approval lets the counter use it at this
 // handover.
+import type { LimitRoom } from '@bolusi/core';
+import { limitLine, overLimitLine } from '../approvals/copy.js';
 import { formatMoney } from '@bolusi/i18n';
 import { useRef, useState } from 'react';
 
@@ -53,7 +55,7 @@ export interface HandoverPayment {
   /** The customer's bon terms, without this servisan; null when they have no bon limit. */
   readonly bon: CustomerTermsRow | null;
   /** This person's Bayar nanti limit, null when they have none. */
-  readonly limit: number | null;
+  readonly limit: LimitRoom | null;
   readonly togglePayLater: () => void;
   readonly unpaidReason: string;
   /** Whether the counter says why: bon within the limit needs no words. */
@@ -182,13 +184,13 @@ export function useHandoverPayment(
   customer: HandoverCustomer | null = null,
 ): HandoverPayment {
   const runtime = useRepairRuntime();
-  // Someone who cannot do it at all has no limit to show (`limitOf` reads it as 0).
+  // Someone who cannot do it at all has no limit to show (`roomOf` reads it as 0).
   const limit =
     between === null && runtime.hasPermission(MONEY_PERMISSION.extendCredit)
-      ? runtime.limitOf(MONEY_PERMISSION.extendCredit)
+      ? runtime.roomOf(MONEY_PERMISSION.extendCredit, ticketId)
       : null;
   const bon = useHandoverBon(ticketId, between === null ? customer : null);
-  const judged = usePayLaterAccess(ticketId, limit, bon, due);
+  const judged = usePayLaterAccess(ticketId, limit?.amount ?? null, bon, due);
   const accessFor = (amount: number): PayLaterAccess =>
     between === null ? judged.accessFor(amount) : { kind: 'own' };
   // Opened again after asking: what was asked for comes back, for whoever needs the answer.
@@ -327,13 +329,13 @@ export function payLaterLines(
         : tn('repair.storeJob.debt', { amount: formatMoney(rest), name: between }),
   };
   // A limited person sees their limit before they find it out from a refusal.
-  const limitLine =
+  const limitLines =
     limit === null
       ? []
       : [
           {
             id: 'limit',
-            text: tn('repair.handover.payLaterLimit', { amount: formatMoney(limit) }),
+            text: limitLine(limit, (amount) => tn('repair.handover.payLaterLimit', { amount })),
           },
         ];
   // What was asked for, or approved, holds only with its part paid now.
@@ -351,7 +353,7 @@ export function payLaterLines(
     case 'bon':
       return [];
     case 'own':
-      return [debt, ...limitLine];
+      return [debt, ...limitLines];
     case 'permitted':
       return [
         {
@@ -372,6 +374,7 @@ export function payLaterLines(
         : [{ id: 'waiting', text: tn('repair.handover.payLaterWaiting') }, ...holds];
     case 'ask': {
       const { rejected } = access;
+      const overDay = access.because === 'repair.approval.overLimit' && limit?.byDay === true;
       const name = rejected?.decidedByName ?? '';
       return [
         ...(rejected === null
@@ -392,13 +395,16 @@ export function payLaterLines(
           text:
             access.payNow > 0
               ? tn('repair.handover.payLaterAskAgain', { amount: formatMoney(access.payNow) })
-              : tn(
-                  access.because === 'repair.approval.needsApproval'
-                    ? 'repair.handover.askFirst'
-                    : access.because,
-                ),
+              : overDay
+                ? overLimitLine(limit, (amount) => tn('repair.handover.payLaterLimit', { amount }))
+                : tn(
+                    access.because === 'repair.approval.needsApproval'
+                      ? 'repair.handover.askFirst'
+                      : access.because,
+                  ),
         },
-        ...limitLine,
+        // The day's line says why and what is left at once.
+        ...(overDay && access.payNow === 0 ? [] : limitLines),
       ];
     }
     case 'none':

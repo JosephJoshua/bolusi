@@ -6,7 +6,7 @@ import { useState } from 'react';
 
 import { useActionRunner, useDoneNote } from '../screen-kit/index.js';
 
-import { approvalBeyondLimit, approvalWithdrawable } from './copy.js';
+import { approvalBeyondLimit, approvalWithdrawable, overLimitLine } from './copy.js';
 import { approvalKindKey, ta, type ApprovalsKey } from './i18n.js';
 import type { ApprovalRow } from './queries.js';
 import type { ApprovalsPort } from './runtime.js';
@@ -23,7 +23,7 @@ export function useApprovalDecision(
   const [note, setNote] = useState('');
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const decides = request.canDecide && request.status === 'waiting';
-  const beyond = decides ? approvalBeyondLimit(request, port.limitOf) : null;
+  const beyond = decides ? approvalBeyondLimit(request, port.roomOf) : null;
   const act = (command: ApprovalAction, notice: ApprovalsKey): void => {
     void runner
       .run(() =>
@@ -48,7 +48,7 @@ export function useApprovalDecision(
     /** Why this decider cannot approve it now, in words; null when they can. Rejecting always can. */
     held:
       beyond !== null
-        ? ta('approvals.step.beyondLimit', { amount: formatMoney(beyond) })
+        ? overLimitLine(beyond, (amount) => ta('approvals.step.beyondLimit', { amount }))
         : decides && request.held !== null
           ? translateFailure(request.held)
           : null,
@@ -165,7 +165,7 @@ export function useApprovalAnswers(port: ApprovalsPort, onDone: (notice: string)
     request.canDecide &&
     request.status === 'waiting' &&
     request.held === null &&
-    approvalBeyondLimit(request, port.limitOf) === null;
+    approvalBeyondLimit(request, port.roomOf) === null;
   const answer = (request: ApprovalRow, approve: boolean): void => {
     setAnswering(request.id);
     void runner

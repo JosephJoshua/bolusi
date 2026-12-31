@@ -500,10 +500,10 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
     press('nav.team', 'repair.lesson.hire.staff'),
     press('desktop.settings.nav.limits', 'repair.lesson.limits.open'),
     {
-      on: 'desktop.settings.limits.manager.priceDrop',
+      on: 'desktop.settings.limits.manager.perRecord',
       steps: [
         {
-          target: 'desktop.settings.limits.manager.priceDrop',
+          target: 'desktop.settings.limits.manager.perRecord',
           is: '100.000',
           say: 'repair.lesson.limits.amount',
         },

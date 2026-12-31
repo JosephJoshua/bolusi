@@ -14,6 +14,7 @@ test('its cash is still to count today, at any hour', async () => {
         actor: () => 'u-siti',
         holds: () => true,
         limitOf: () => null,
+        roomOf: () => null,
         rolesHeld: () => [],
         priceOf: () => null,
         depositorsWith: (customerId) => [customerId],

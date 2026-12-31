@@ -1,6 +1,7 @@
 // The tasks the Kas page opens on the counter PC, each a dialog over it: Tutup kas, cash out of or
 // into the drawer, an owner settling a counted difference, a customer paying a debt, money going
 // back to a customer, an owner lowering a bill and an owner cancelling a payment. The rules are the phone's (kas.ts and the commands); only the layout differs.
+import { limitLine } from '../../approvals/copy.js';
 import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { CostMonthsField } from './CostMonthsField.js';
 import { SpendWarningNote } from './SpendWarningNote.js';
@@ -1004,7 +1005,7 @@ export function VoidPaymentDialog({
       <p className="text-body text-text">{explain}</p>
       {ask.limit === null ? null : (
         <p className="text-small text-text-muted" data-testid={`${testId}.limit`}>
-          {tm('money.void.limit', { amount: formatMoney(ask.limit) })}
+          {limitLine(ask.limit, (amount) => tm('money.void.limit', { amount }))}
         </p>
       )}
       {ask.withEarlier === null ? null : (

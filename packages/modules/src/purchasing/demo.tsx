@@ -2049,6 +2049,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     hasPermission: (id: string) => actor().permissions.includes(id),
     colleagueHasPermission: () => false,
     limitOf: () => null,
+    roomOf: () => null,
     newId: () => newId('new'),
     subscribe: options.subscribe,
     storeName: () => Promise.resolve(options.storeName),

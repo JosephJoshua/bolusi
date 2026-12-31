@@ -354,6 +354,29 @@ test('the first open month of the books goes only to an app that says it knows i
   expect((await ask('?knows=booksOpenFrom'))['booksOpenFrom']).toMatch(/^\d{4}-\d{2}$/);
 });
 
+test('an app from before the day’s limit reads the one per servisan for each kind', async () => {
+  const { tenantId, s1 } = await twoStoreTenant();
+  const { token } = await seedDevice(h, { tenantId, storeId: s1 });
+  const limitsOf = async (query: string) => {
+    const res = await h.app.request(`http://srv.test/v1/devices/me/bundle${query}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const { bundle } = (await res.json()) as {
+      bundle: { rolesSnapshot: { limits: Record<string, number> | null }[] };
+    };
+    return bundle.rolesSnapshot.flatMap(({ limits }) => (limits === null ? [] : [limits]))[0];
+  };
+  const now = await limitsOf('?knows=dayLimit');
+  expect(Object.keys(now!).sort()).toEqual(['perDay', 'perRecord']);
+  const { perRecord } = now!;
+  expect(await limitsOf('')).toEqual({
+    ...now,
+    priceDrop: perRecord,
+    refund: perRecord,
+    credit: perRecord,
+  });
+});
+
 test('a store is told from when to when someone also worked at another one', async () => {
   const { tenantId, s1, s2 } = await twoStoreTenant();
   const owner = await h.idb.db

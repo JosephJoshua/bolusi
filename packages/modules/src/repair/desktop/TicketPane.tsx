@@ -339,8 +339,7 @@ export function TicketPane({
     reviewLink,
     uncollectedLimit: limitDays,
     holderLeft,
-    waitingAsks:
-      query.status === 'ready' ? waitingKinds(query.data.approvals, runtime.limitOf) : [],
+    waitingAsks: query.status === 'ready' ? waitingKinds(query.data.approvals, runtime.roomOf) : [],
   });
   const stale = openStepStale(
     // Choosing which price to put right is a price change, until one is chosen.
@@ -407,7 +406,7 @@ export function TicketPane({
           approvals,
           next,
           ticketMoneyActions(ticket, runtime.hasPermission),
-          runtime.limitOf,
+          runtime.roomOf,
         );
   const closedThere = ticket === undefined ? null : (forStoreFact(ticket)?.closed ?? null);
 

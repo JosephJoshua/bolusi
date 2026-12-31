@@ -12,6 +12,7 @@ import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, describe, expect, inject, test } from 'vitest';
 
 import { paidElsewhere } from '../../../src/identity/paid-elsewhere.js';
+import { recentLimitUses } from '../../../src/identity/limit-uses.js';
 import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
 import { recordDepartures } from '../../../src/identity/departures.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
@@ -400,8 +401,12 @@ test('work the server refused does not raise the commission a device may pay', a
   expect(results[1]).toBe('pay.refusal.commissionAboveOwed');
 });
 
-test('kasbon that passes a Manajer’s limit only with one given elsewhere stands; alone it is refused', async () => {
-  const s = await store(7506);
+/** The PC's person works as a Manajer with these amounts here, instead of as an owner. */
+async function worksAsManager(
+  s: Awaited<ReturnType<typeof store>>,
+  limits: Readonly<Record<'perRecord' | 'perDay', number>>,
+  permissionIds: readonly string[],
+): Promise<void> {
   const roleId = id(2);
   await db.deleteFrom('userRoles').where('userId', '=', s.pc.userId).execute();
   await grantRole(db, {
@@ -409,28 +414,205 @@ test('kasbon that passes a Manajer’s limit only with one given elsewhere stand
     userId: s.pc.userId,
     roleId,
     roleName: 'manager',
-    permissionIds: ['pay.advances', 'pay.own', MONEY_PERMISSION.read, MONEY_PERMISSION.moveCash],
+    permissionIds,
   });
   await db.updateTable('roles').set({ limited: true }).where('id', '=', roleId).execute();
   await db
     .insertInto('roleLimits')
-    .values({
-      tenantId: s.pc.tenantId,
-      roleId,
-      storeId: s.pc.storeId,
-      kind: 'advance',
-      amount: 1_000_000n,
-      updatedBy: s.pc.userId,
-      updatedAt: 1n,
-    })
+    .values(
+      Object.entries(limits).map(([kind, amount]) => ({
+        tenantId: s.pc.tenantId,
+        roleId,
+        storeId: s.pc.storeId,
+        kind,
+        amount: BigInt(amount),
+        updatedBy: s.pc.userId,
+        updatedAt: 1n,
+      })),
+    )
     .execute();
-  await s.pushPhone(10, kasbon(0x30, 600_000));
-  expect(await s.pushPc(30, kasbon(0x31, 600_000))).toEqual(ACCEPTED);
-  expect(await flags()).toEqual([{ key: standsKey('overLimit'), entityId: id(0x31) }]);
-  // Its own kasbon already takes the person past the limit, whatever the phone gave.
-  expect(await s.pushPc(40, kasbon(0x32, 600_000))).toContain('pay.refusal.overLimit');
-  expect(await standing('payAdvances')).toEqual([id(0x30), id(0x31)]);
-  expect(await flags()).toHaveLength(1);
+}
+
+test('a Manajer gives no kasbon by themselves, whatever their limit', async () => {
+  const s = await store(7506);
+  await worksAsManager(s, { perRecord: 1_000_000, perDay: 1_000_000 }, [
+    'pay.advances',
+    'pay.own',
+    MONEY_PERMISSION.read,
+    MONEY_PERMISSION.moveCash,
+  ]);
+  expect(await s.pushPc(30, kasbon(0x31, 1_000))).toContain('money.refusal.overLimit');
+  expect(await standing('payAdvances')).toEqual([]);
+});
+
+describe('what one person may take off in a day', () => {
+  const DAY = 24 * 60;
+  const ticket = (n: number): string => `01920000-0000-7000-8000-0000000${n}0000`;
+  const OVER = 'repair.refusal.overLimit';
+  /** Rp off servisan `n`, by the Manajer, whichever device they hold. */
+  const off = (s: Awaited<ReturnType<typeof store>>, n: number, amount: number): OpSpec => {
+    line += 1;
+    return {
+      type: 'repair.quote_changed',
+      entityType: 'repair_ticket',
+      entityId: ticket(n),
+      schemaVersion: 2,
+      userId: s.pc.userId,
+      payload: {
+        lineId: id(0x900 + line),
+        kind: 'discount',
+        description: 'Diskon',
+        amount: -amount,
+        reason: 'Langganan',
+        customerAgreed: true,
+        fromProposal: false,
+        waitsForCustomer: false,
+      },
+    };
+  };
+  let line = 0;
+
+  /** A Manajer who may take Rp 50.000 off a servisan and Rp 100.000 off in a day. */
+  async function managed(seed: number) {
+    const s = await store(seed);
+    for (const n of [1, 2, 3, 4, 5]) {
+      await seedRepairTicket(db, s.pc, ticket(n));
+      const ticketNumber = `SEED-100${n}`;
+      await db
+        .updateTable('repairTickets')
+        .set({ ticketNumber })
+        .where('id', '=', ticket(n))
+        .execute();
+      await db
+        .insertInto('repairQuoteLines')
+        .values({
+          id: id(0x800 + n),
+          tenantId: s.pc.tenantId,
+          storeId: s.pc.storeId,
+          ticketId: ticket(n),
+          kind: 'service',
+          description: 'Ganti layar',
+          amount: 650_000n,
+          status: 'applied',
+          createdBy: s.pc.userId,
+          createdAt: BigInt(T0),
+        })
+        .execute();
+    }
+    // Something for the PC to have heard, so its later pushes do not count as hearing more.
+    await s.pushPhone(0, [terms(1_000_000)]);
+    await s.pcHears(0);
+    await worksAsManager(s, { perRecord: 50_000, perDay: 100_000 }, [
+      'repair.read',
+      'repair.quote_change',
+      'repair.discount',
+    ]);
+    return s;
+  }
+
+  test('it is all servisan together, and the next store day starts again', async () => {
+    const s = await managed(7520);
+    expect(await s.pushPc(1, [off(s, 1, 50_000), off(s, 2, 30_000)])).toEqual(ACCEPTED);
+    expect(await s.pushPc(2, [off(s, 3, 20_001)])).toEqual([OVER]);
+    // More off servisan 2 counts by what it comes to: Rp 50.000 fills the day.
+    expect(await s.pushPc(3, [off(s, 2, 20_000), off(s, 3, 1)])).toEqual(['accepted', OVER]);
+    expect(await flags()).toEqual([]);
+    expect(await s.pushPc(DAY, [off(s, 3, 50_000)])).toEqual(['accepted']);
+  });
+
+  test('a refused discount uses nothing of the day', async () => {
+    const s = await managed(7521);
+    expect(await s.pushPc(1, [off(s, 1, 50_001)])).toEqual([OVER]);
+    expect(await s.pushPc(2, [off(s, 1, 50_000), off(s, 2, 50_000)])).toEqual(ACCEPTED);
+  });
+
+  test('a clock set back to yesterday uses today', async () => {
+    const s = await managed(7522);
+    await s.pushPc(DAY, [off(s, 1, 50_000), off(s, 2, 50_000)]);
+    const back = { ...off(s, 3, 50_000), timestamp: T0 };
+    expect(await s.pushPc(DAY + 1, [back])).toEqual([OVER]);
+  });
+
+  test('days before the device last pulled are not spent again unseen', async () => {
+    const s = await managed(7526);
+    // It pulled today with everything sent, then sends work stamped on two days before.
+    await db
+      .updateTable('devices')
+      .set({ lastPullAt: BigInt(T0 + 2 * DAY * MINUTE) })
+      .where('id', '=', s.pc.deviceId)
+      .execute();
+    const on = (n: number, day: number) => ({
+      ...off(s, n, 50_000),
+      timestamp: T0 + day * DAY * MINUTE + n * MINUTE,
+    });
+    const at = 2 * DAY + 10;
+    expect(await s.pushPc(at, [on(1, 0), on(2, 0), on(3, 1)])).toEqual([...ACCEPTED, 'accepted']);
+    // The money is gone, so they stand; what one real day may not come to is an owner's to check.
+    expect(await flags()).toEqual([
+      { key: 'platform.refusal.dayLimitPassed', entityId: ticket(3) },
+    ]);
+  });
+
+  test('a phone offline for days uses each day’s own', async () => {
+    const s = await managed(7527);
+    const on = (n: number, day: number) => ({
+      ...off(s, n, 50_000),
+      timestamp: T0 + day * DAY * MINUTE + n * MINUTE,
+    });
+    const at = 2 * DAY + 10;
+    expect(await s.pushPc(at, [on(1, 0), on(2, 0), on(3, 1), on(4, 1)])).toEqual([
+      ...ACCEPTED,
+      ...ACCEPTED,
+    ]);
+    expect(await flags()).toEqual([]);
+  });
+
+  test('two devices offline: what only passes the day together stands, and an owner is told', async () => {
+    const s = await managed(7523);
+    expect(await s.pushPhone(10, [off(s, 1, 50_000), off(s, 2, 50_000)])).toEqual(ACCEPTED);
+    // The PC has not heard of either.
+    const late = off(s, 3, 50_000);
+    expect(await s.pushPc(30, [late])).toEqual(['accepted']);
+    expect(await flags()).toEqual([
+      { key: 'platform.refusal.dayLimitPassed', entityId: ticket(3) },
+    ]);
+    // Its own two fill the day by themselves; a third is refused, whatever the phone gave.
+    expect(await s.pushPc(31, [off(s, 4, 50_000)])).toEqual(['accepted']);
+    expect(await s.pushPc(32, [off(s, 5, 1)])).toEqual([OVER]);
+  });
+
+  test('a device that heard of the others’ is refused', async () => {
+    const s = await managed(7524);
+    await s.pushPhone(10, [off(s, 1, 50_000), off(s, 2, 50_000)]);
+    await s.pcHears(20);
+    expect(await s.pushPc(30, [off(s, 3, 1)])).toEqual([OVER]);
+  });
+
+  test('every pull says what was used, today and yesterday, at this store', async () => {
+    const s = await managed(7525);
+    await s.pushPc(1, [off(s, 1, 50_000)]);
+    const uses = (minute: number) =>
+      forTenantOn(db)(s.pc.tenantId, (tenant) =>
+        recentLimitUses(tenant, s.pc.storeId, T0 + minute * MINUTE),
+      );
+    expect(await uses(2)).toEqual([
+      expect.objectContaining({
+        userId: s.pc.userId,
+        record: ticket(1),
+        use: 'priceDrop',
+        amount: 50_000,
+      }),
+    ]);
+    expect(await uses(DAY + 2)).toHaveLength(1);
+    expect(await uses(2 * DAY + 2)).toEqual([]);
+    // One an owner has yet to check keeps saying how much it was.
+    await s.pushPhone(3, [off(s, 2, 50_000)]);
+    await s.pushPc(4, [off(s, 3, 50_000)]);
+    expect(await flags()).toHaveLength(1);
+    expect(await uses(9 * DAY)).toEqual([
+      expect.objectContaining({ record: ticket(3), storeId: s.pc.storeId, amount: 50_000 }),
+    ]);
+  });
 });
 
 /** STAFF stops working at the store at `minute`, as the owner's phone has it. */

@@ -174,11 +174,9 @@ describe('sales walks', () => {
             counted: number;
           } | null
         )?.counted ?? undefined;
-      const limitFor = (userId: string) => (permission: string) => {
+      const roomFor = (userId: string) => (permission: string, record: string | null) => {
         const identity = { tenantId: h.tenantId, storeId: h.storeId, deviceId: h.deviceId, userId };
-        return limitOfAllowance(
-          h.runtime.commands.enforcementPoint.allowance(identity, permission),
-        );
+        return h.runtime.commands.roomOf(identity, permission, record);
       };
       const model: Model = {
         onHand: { ...START },
@@ -340,7 +338,7 @@ describe('sales walks', () => {
         const rows = await asksOn(h, saleId, userId);
         const cancel = prng() < 0.35;
         if (cancel) {
-          const request = standingAsk(rows, SALES_APPROVAL_KIND.cancel, limitFor(userId));
+          const request = standingAsk(rows, SALES_APPROVAL_KIND.cancel, roomFor(userId));
           const weighed =
             who.holds && who.limit !== null && sale.cancelled === null
               ? await countedFor(userId, SALES_APPROVAL_KIND.cancel, { saleId, reason: '-' })
@@ -350,7 +348,7 @@ describe('sales walks', () => {
             who,
             request,
             weighed,
-            answerableAsk(rows, SALES_APPROVAL_KIND.cancel, limitFor(userId)) !== null,
+            answerableAsk(rows, SALES_APPROVAL_KIND.cancel, roomFor(userId)) !== null,
           );
           const input = { saleId, reason: 'Batal beli' };
           const left = sale.lines.map((line) => ({
@@ -394,7 +392,7 @@ describe('sales walks', () => {
         if (lines.length === 0) return;
         const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
         const amount = returnAmount(sale, before, lines, 0, sale.returnedAmount);
-        const request = standingAsk(rows, SALES_APPROVAL_KIND.return, limitFor(userId));
+        const request = standingAsk(rows, SALES_APPROVAL_KIND.return, roomFor(userId));
         const weighed =
           who.holds && who.limit !== null
             ? ((await countedFor(userId, SALES_APPROVAL_KIND.return, {
@@ -408,7 +406,7 @@ describe('sales walks', () => {
           weighed,
           { ...who, late: false },
           request?.status === 'approved' ? null : request,
-          answerableAsk(rows, SALES_APPROVAL_KIND.return, limitFor(userId)) !== null,
+          answerableAsk(rows, SALES_APPROVAL_KIND.return, roomFor(userId)) !== null,
         );
         const input = { saleId, reason: 'Tidak cocok', lines };
         const fits =

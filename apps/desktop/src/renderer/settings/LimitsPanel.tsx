@@ -1,18 +1,20 @@
 // "Batas wewenang" on the PC: how much staff may do at this store before an owner has to approve it.
 // First what one person may spend on store costs in a day, then how far each limited role (a manager)
-// may go, per servisan (product-scope.md, "Managers, limits, approvals and roles"). The phone's
+// may go, per servisan and per day (product-scope.md, "Fewer approvals and limits"). The phone's
 // limits model decides which roles are offered; saving a role is a server call, so it needs the
 // internet and the page shows only what the server took. The store cost limit saves offline too.
 import { rebaseForm, useDoneNote, useOnChange } from '@bolusi/modules/screen-kit';
-import { staffAdminFailure, type LimitAmounts } from '@bolusi/core';
+import { staffAdminFailure } from '@bolusi/core';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import {
-  changedLimits,
   LIMIT_FIELDS,
   limitHintKey,
+  limitProblem,
   limitRoles,
   sameLimits,
+  savableLimits,
   type LimitRole,
+  type LimitsDraft,
 } from '@bolusi/device/models/staff/limits';
 import { roleName } from '@bolusi/device/models/staff/roles';
 import { t } from '@bolusi/i18n';
@@ -34,23 +36,11 @@ type Loaded =
   | { readonly kind: 'error'; readonly offline: boolean }
   | { readonly kind: 'ready'; readonly roles: readonly LimitRole[] };
 
-/** What is typed per role and kind; null while a field is empty. */
-type Draft = Readonly<Record<string, Readonly<Record<keyof LimitAmounts, number | null>>>>;
+/** What is typed per role. */
+type Draft = Readonly<Record<string, LimitsDraft>>;
 
 function draftOf(roles: readonly LimitRole[]): Draft {
   return Object.fromEntries(roles.map((role) => [role.id, role.limits]));
-}
-
-function complete(values: Draft[string] | undefined): LimitAmounts | null {
-  if (values === undefined) return null;
-  const { priceDrop, refund, credit, stockLoss, advance } = values;
-  return priceDrop === null ||
-    refund === null ||
-    credit === null ||
-    stockLoss === null ||
-    advance === null
-    ? null
-    : { priceDrop, refund, credit, stockLoss, advance };
 }
 
 export function LimitsPanel({
@@ -70,6 +60,8 @@ export function LimitsPanel({
   const [failure, setFailure] = useState<string | null>(null);
   const latest = useRef(controls);
   latest.current = controls;
+
+  const fields = useRef<HTMLDivElement>(null);
 
   /** The amounts the draft started from. */
   const base = useRef<Draft>({});
@@ -109,10 +101,7 @@ export function LimitsPanel({
   const costs = useCostLimitForm(useCostLimit());
 
   const roles = loaded.kind === 'ready' ? loaded.roles : [];
-  const changed = roles.filter((role) => {
-    const values = complete(draft[role.id]);
-    return values === null || !sameLimits(values, role.limits);
-  });
+  const changed = roles.filter((role) => !sameLimits(draft[role.id] ?? role.limits, role.limits));
   const dirty = changed.length > 0 || costs.dirty;
   const report = useRef(onDirtyChange);
   report.current = onDirtyChange;
@@ -123,9 +112,16 @@ export function LimitsPanel({
 
   const save = (): void => {
     if (!dirty || busy) return;
-    const pending = changed.map((role) => ({ role, limits: complete(draft[role.id]) }));
+    const pending = changed.map((role) => ({ role, limits: savableLimits(draft[role.id]!) }));
     if (pending.some((entry) => entry.limits === null)) {
       setAttempted(true);
+      // The first field to fix may be out of sight, so the cursor goes there.
+      requestAnimationFrame(() => {
+        const field = fields.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+        field?.focus();
+        // Clear of the bar with Simpan, which stands over the page's foot.
+        field?.scrollIntoView({ block: 'center' });
+      });
       return;
     }
     setBusy(true);
@@ -144,7 +140,7 @@ export function LimitsPanel({
       try {
         // One role at a time: each is its own server change, and a refusal stops the rest.
         for (const { role, limits } of pending) {
-          await latest.current.onSetLimits(role.id, changedLimits(limits!, role.limits));
+          await latest.current.onSetLimits(role.id, limits!);
         }
         await reload();
         setAttempted(false);
@@ -175,7 +171,7 @@ export function LimitsPanel({
       testId="desktop.settings.limits"
     >
       {failure === null ? null : <Banner tone="danger" message={failure} />}
-      <div className="flex flex-1 flex-col gap-4">
+      <div ref={fields} className="flex flex-1 flex-col gap-4">
         {setsCosts ? <CostLimitCard form={costs} testId="desktop.settings.limits.costs" /> : null}
         {loaded.kind === 'loading' ? (
           <Skeleton className="h-32" />
@@ -208,16 +204,20 @@ export function LimitsPanel({
         ) : (
           roles.map((role) => (
             <Card key={role.id} testId={`desktop.settings.limits.${role.key}`}>
-              <h3 className="pb-3 text-body font-semibold text-text">{roleName(role)}</h3>
+              <h3 className="text-body font-semibold text-text">{roleName(role)}</h3>
+              <p className="pb-3 text-small text-text-muted">{t('auth.limits.covers')}</p>
               <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4">
                 {LIMIT_FIELDS.map((field) => {
                   const { kind, label } = field;
-                  const value = draft[role.id]?.[kind] ?? null;
+                  const typed = draft[role.id] ?? role.limits;
+                  const value = typed[kind];
+                  const hint = limitHintKey(kind, value);
+                  const problem = attempted ? limitProblem(kind, typed) : null;
                   return (
                     <MoneyField
                       key={kind}
                       label={t(label)}
-                      hint={t(limitHintKey(field, value))}
+                      hint={hint === null ? undefined : t(hint)}
                       value={value}
                       onChange={(next) => {
                         setNotice(null);
@@ -227,7 +227,7 @@ export function LimitsPanel({
                           [role.id]: { ...(current[role.id] ?? role.limits), [kind]: next },
                         }));
                       }}
-                      error={attempted && value === null ? t('auth.limits.missing') : undefined}
+                      error={problem ?? undefined}
                       disabled={busy}
                       data-testid={`desktop.settings.limits.${role.key}.${kind}`}
                     />
