@@ -109,7 +109,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useRoomSizes } from '../chat/room-size.js';
-import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
+import { AnswerBlocks, AnswerFoot, FindingRecords, type SourceProps } from './AnswerView.js';
 import { AskedPhotos, AskedPhotoViewer, StagedPhotos, type PhotosOpen } from './QuestionPhotos.js';
 import {
   AskedFiles,
@@ -1391,41 +1391,29 @@ function Finding({
           {finding.store === null ? null : <Text style={styles.findingStore}>{finding.store}</Text>}
           <Text style={styles.answer}>{finding.text}</Text>
         </View>
-        <AnswerFoot
-          sources={sources}
-          label={t('auth.assistant.summary.week.records')}
-          records={records}
-          screenOpener={undefined}
-          figureFooter={() => null}
-          rating={
-            <View style={styles.verdicts}>
-              <ToggleChip
-                label={t('auth.assistant.summary.useful')}
-                selected={verdict === 'useful'}
-                onToggle={() =>
-                  verdicts.give(
-                    finding.key,
-                    finding.verdict,
-                    verdict === 'useful' ? null : 'useful',
-                  )
-                }
-                testID="assistant-finding-useful"
-              />
-              <ToggleChip
-                label={t('auth.assistant.summary.notIssue')}
-                selected={verdict === 'notIssue'}
-                onToggle={() =>
-                  verdicts.give(
-                    finding.key,
-                    finding.verdict,
-                    verdict === 'notIssue' ? null : 'notIssue',
-                  )
-                }
-                testID="assistant-finding-not-issue"
-              />
-            </View>
-          }
-        />
+        {sources.length === 0 ? null : <FindingRecords sources={sources} records={records} />}
+        <View style={styles.verdicts}>
+          <ToggleChip
+            label={t('auth.assistant.summary.useful')}
+            selected={verdict === 'useful'}
+            onToggle={() =>
+              verdicts.give(finding.key, finding.verdict, verdict === 'useful' ? null : 'useful')
+            }
+            testID="assistant-finding-useful"
+          />
+          <ToggleChip
+            label={t('auth.assistant.summary.notIssue')}
+            selected={verdict === 'notIssue'}
+            onToggle={() =>
+              verdicts.give(
+                finding.key,
+                finding.verdict,
+                verdict === 'notIssue' ? null : 'notIssue',
+              )
+            }
+            testID="assistant-finding-not-issue"
+          />
+        </View>
         {verdicts.failed(finding.key) ? (
           <Text style={styles.saveFailed} accessibilityLiveRegion="polite">
             {t('auth.assistant.summary.judgeFailed')}
@@ -1982,7 +1970,7 @@ const styles = StyleSheet.create({
   summaryLook: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   summaryLookIcon: { marginTop: (type.bodyBold.lineHeight - size.iconChip) / 2 },
   summaryLookText: { flex: 1, gap: 2 },
-  finding: { flex: 1, gap: space.sm, paddingBottom: space.xs },
+  finding: { flex: 1, gap: space.sm, paddingBottom: space.md },
   findingStore: { ...type.caption, color: color.textMuted, fontWeight: '700' },
   foundNote: { fontWeight: '400' },
   verdicts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },

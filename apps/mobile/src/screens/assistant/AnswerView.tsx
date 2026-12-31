@@ -19,6 +19,7 @@ import { screenTitle, type ScreenOpener } from '@bolusi/modules/repair';
 import type { ChartSpec } from '@bolusi/schemas';
 import {
   Button,
+  TextButton,
   Icon,
   Rows,
   Text,
@@ -116,11 +117,9 @@ function Words({
 export function AnswerFoot({
   sources,
   rating,
-  label = otherSourcesLabel(sources),
   ...props
 }: SourceProps & {
   readonly sources: readonly AnswerData[];
-  readonly label?: string;
   readonly rating: React.ReactNode;
 }): React.JSX.Element | null {
   const [open, setOpen] = useState(false);
@@ -136,7 +135,7 @@ export function AnswerFoot({
           style={({ pressed }) => [styles.othersToggle, pressed && styles.pressed]}
           testID="assistant-other-sources"
         >
-          <Text style={styles.othersLabel}>{label}</Text>
+          <Text style={styles.othersLabel}>{otherSourcesLabel(sources)}</Text>
           <Icon
             name={open ? 'collapse' : 'expand'}
             size={size.iconInline}
@@ -146,6 +145,38 @@ export function AnswerFoot({
       </View>
       {open
         ? sources.map((source) => <SourceCard key={source.ref} source={source} {...props} />)
+        : null}
+    </>
+  );
+}
+
+/** What a finding of the weekly check was found in, behind one press. */
+export function FindingRecords({
+  sources,
+  records,
+}: {
+  readonly sources: readonly AnswerData[];
+  readonly records: HeldRecords | undefined;
+}): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <TextButton
+        label={t(`auth.assistant.summary.week.${open ? 'hide' : 'records'}`)}
+        onPress={() => setOpen(!open)}
+        edge="start"
+        testID="assistant-finding-records"
+      />
+      {open
+        ? sources.map((source) => (
+            <SourceCard
+              key={source.ref}
+              source={source}
+              records={records}
+              figureFooter={() => null}
+              screenOpener={undefined}
+            />
+          ))
         : null}
     </>
   );

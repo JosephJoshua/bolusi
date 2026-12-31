@@ -1,6 +1,8 @@
 // The evening summary in words: what stood out first, each figure beside its usual day.
+import type { AskEntry, SummaryRes } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
+import { listTitle } from './answer.js';
 import { summaryView } from './summary.js';
 
 const STORE = '00000000-0000-4000-8000-000000000001';
@@ -111,4 +113,56 @@ test('a day before the business had records is blank; a quiet day of a working s
   expect(day(0, null)).toBe(true);
   expect(day(50_000, null)).toBe(false);
   expect(day(0, { median: 0, low: 0, high: 100_000 })).toBe(false);
+});
+
+test('the weekly check leads with its records called by what was done, and says when all is well', () => {
+  const week = (from: string, findings: NonNullable<SummaryRes['week']>['findings']) =>
+    summaryView({
+      day: '2027-01-03',
+      week: { from, to: '2027-01-03', findings },
+      stores: [{ id: STORE, name: 'Sentani', figures: [], checks: [] }],
+    });
+  const row = (value: AskEntry['value']): AskEntry => ({
+    id: '1',
+    storeId: STORE,
+    storeName: 'Sentani',
+    title: 'Servisan dibatalkan: ST-0012',
+    customerName: null,
+    at: 0,
+    value,
+    status: null,
+    facts: [],
+    lines: [],
+    figures: [],
+    record: null,
+  });
+  const source = (ref: string, value: AskEntry['value']) => ({
+    ref,
+    kind: 'changes' as const,
+    about: 'Servisan dibatalkan',
+    found: 31,
+    rows: [row(value)],
+  });
+  const view = week('2026-12-28', [
+    {
+      id: STORE,
+      storeId: STORE,
+      text: 'Cek pembatalan.',
+      sources: [source('S1', null), source('S2', { value: 9, unit: 'count' })],
+      verdict: null,
+    },
+  ]);
+  expect(view.blank).toBe(false);
+  expect(view.week?.heading).toBe('Pemeriksaan 28\u00a0Desember sampai 3\u00a0Januari');
+  expect(view.week?.card).toEqual({
+    text: '1 hal perlu dicek dari minggu lalu',
+    detail: 'Sentani',
+  });
+  expect(
+    view.week?.findings[0]?.sources.map((one) => (one.kind === 'list' ? listTitle(one.list) : '')),
+  ).toEqual(['Servisan dibatalkan (31)', 'Servisan dibatalkan']);
+
+  const quiet = week('2026-12-28', []);
+  expect(quiet.blank).toBe(false);
+  expect(quiet.week).toMatchObject({ findings: [], card: null });
 });

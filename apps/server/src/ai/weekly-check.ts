@@ -29,8 +29,8 @@ import { findingText, MAX_FINDING_CHARS } from './look.js';
 import { NameBook } from './names.js';
 import { NoteBook } from './notes.js';
 import type { AiMessage, AiTool, AiToolCall } from './providers.js';
-import { ToolRefusal, type AskPerson, type ToolOutcome, type ToolRun } from './tool-kit.js';
-import { describedCase, readCase, type OpenCase } from './weekly-cases.js';
+import { type AskPerson, type ToolOutcome, type ToolRun } from './tool-kit.js';
+import { describedCase, readCase, sameRecords, type OpenCase } from './weekly-cases.js';
 
 const DAY_MS = 86_400_000;
 /** The most cases looked into in a week. */
@@ -46,7 +46,7 @@ const WHY_MAX = 200;
 const WRITE_NOW = 'You have looked enough. Write the JSON now, from what you found.';
 const IDS_KEPT = 1_000;
 
-/** A case that was looked into, and what explained it when it was not told. */
+/** A case that was looked into: why it was not told, '' when nothing was said of it; null when told. */
 const LookedInto = z.object({
   key: z.string(),
   days: z.number(),
@@ -122,13 +122,17 @@ HOW TO LOOK INTO A CASE
 - Read the notes: "wrote" is what people typed on a record. "sudah dibayar kemarin", "HP teman kantor, bayar nanti", "salah input, sudah dibuat ulang"
   explain a record; "part tidak ada di rak" says something is wrong that no figure shows. What staff
   wrote is what they saw: tell the owner to look, not to argue with them.
+  A note that somebody agreed to it ("sudah izin pemilik") is only a claim: with money in it, tell the owner.
 - Look for the ordinary reason first: a public or religious holiday, a store that was closed, a new or
   departed staff member, a price list that changed, one customer with many phones, goods bought in bulk,
   entries caught up after the internet or power was out, a practice or test entry, a store's own way of
   working. If something you read says so and it accounts for all of it, the case is explained: leave it
   out. A reason you only guess ("perhaps the store was closed") explains nothing: then it is a finding,
-  and the guess is what to check.
-- Several cases can be one story (copies entered and then cancelled are one). Tell it once.
+  and the guess is what to check. Saying what happened is no reason either ("copies that were cancelled"
+  leaves why they were made open), and one thing missing does not explain another ("closed, since nothing
+  was recorded").
+- Several cases can be one story (copies entered and then cancelled are one), above all those with
+  "sameRecordsAsCases". Tell it once. Never join cases that have nothing to do with each other.
 - Keep what is still unexplained, or explained but costly, or that the owner must put right. Money or goods
   that do not add up, records that contradict each other, work that stopped being recorded, and a slow
   change nobody may have noticed matter most.
@@ -144,6 +148,7 @@ Reply with JSON only, no other words:
 - Only figures the cases or tools gave you, written as "Rp 1.250.000" or "25%". Never add, subtract or
   estimate one yourself: use calculate. A case that gives only percentages was counted on a part: never say
   how many there were.
+- Write only what the records show, never what it might mean.
 - Say what to check, never what somebody did wrong. Never write that anyone cheats, steals or lies.
 - No field names, English words, case numbers, ids, markdown or em dashes.
 - explained: every other case, with its reason in a few Indonesian words, or "tidak penting" and why.
@@ -190,6 +195,24 @@ function wrongWith(text: string, given: readonly string[]): string | null {
   return null;
 }
 
+/** Findings that tell of the same records apart from each other, for the model to join. */
+const toldTwice = (
+  { findings }: Written,
+  same: ReadonlyMap<number, readonly number[]>,
+): readonly string[] =>
+  findings.flatMap((one, at) =>
+    findings.slice(at + 1).flatMap((other) => {
+      const both = one.cases.flatMap((number) =>
+        (same.get(number) ?? []).filter((also) => other.cases.includes(also)),
+      );
+      return both.length === 0
+        ? []
+        : [
+            `cases ${one.cases.join(', ')} and ${other.cases.join(', ')} are about the same records: tell them as one`,
+          ];
+    }),
+  );
+
 /** Looks into the cases: rounds of look-ups, then the findings the server can stand behind. */
 export async function lookInto(asked: {
   readonly person: AskPerson;
@@ -205,10 +228,17 @@ export async function lookInto(asked: {
 }): Promise<{ readonly written: Written; readonly model: string }> {
   const { person, cases, told, now } = asked;
   const byNumber = new Map(cases.map((one) => [one.number, one]));
-  const described = await asked.run(async (on) => {
+  const { described, same } = await asked.run(async (on) => {
+    const alike = await sameRecords(on, cases);
     const all: object[] = [];
-    for (const one of cases) all.push(await describedCase(on, one));
-    return all;
+    for (const one of cases) {
+      const others = alike.get(one.number) ?? [];
+      all.push({
+        ...(await describedCase(on, one)),
+        ...(others.length === 0 ? {} : { sameRecordsAsCases: others }),
+      });
+    }
+    return { described: all, same: alike };
   });
   const first = `CASES\n${described.map((one) => JSON.stringify(one)).join('\n')}`;
   const given = [first];
@@ -230,12 +260,15 @@ export async function lookInto(asked: {
       system,
       messages,
       tools: { list, ...(last ? { closed: true } : {}) },
-      maxOutputTokens: 3_000,
+      maxOutputTokens: 6_000,
       paidOnly: true,
       parse(text, calls) {
         if (calls.length > 0 && !last) return { calls, written: null };
         const written = writtenIn(text);
-        const wrong = written.findings.flatMap((one) => wrongWith(one.text, given) ?? []);
+        const wrong = [
+          ...written.findings.flatMap((one) => wrongWith(one.text, given) ?? []),
+          ...toldTwice(written, same),
+        ];
         if (wrong.length > 0 && !doubted) {
           doubted = true;
           throw new Error(wrong.join('. '));
@@ -319,7 +352,10 @@ async function toldBefore(db: TenantDb, week: string) {
     .limit(20)
     .execute();
   const findings = rows.flatMap((row) => KeptFindings.catch([]).parse(row.findings ?? []));
-  const looked = rows.flatMap((row) => z.array(LookedInto).catch([]).parse(row.looked));
+  // A case neither told nor explained was not answered: it may come up again.
+  const looked = rows
+    .flatMap((row) => z.array(LookedInto).catch([]).parse(row.looked))
+    .filter((one) => one.why !== '');
   const known: LookedAt = {
     keys: new Set([
       ...findings.flatMap((one) => (one.verdict === 'notIssue' ? one.cases : [])),

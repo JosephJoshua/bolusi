@@ -147,6 +147,7 @@ dollar, prices in `models.ts`); a call on a free key costs Rp 0:
 | ----------------------------------- | ------------------- | ---------- |
 | Tanya AI question                   | about Rp 20         | Rp 12.000  |
 | Nightly look                        | Rp 3.000 a night    | Rp 90.000  |
+| Weekly check                        | Rp 500 a week       | Rp 2.000   |
 | Learning at night, 30 people asking | Rp 10 a person      | Rp 9.000   |
 | Biaya toko nota check               | Rp 50               | Rp 75.000  |
 | Nota, count sheet, price list pages | Rp 50 to 150 a page | Rp 15.000  |
@@ -941,6 +942,35 @@ atas Rp 500.000", "kalau stok LCD A15 tinggal 2").
   Six businesses' questions are asked side by side, and what waits never queues behind them.
 
 Code: `ai/reminders.ts`, `reminder-tools.ts`, `reminder-events.ts`, `reminder-run.ts`.
+
+## Weekly check
+
+Every Monday from 07:00 WIT the main owner hears what was unusual in the week before (agreed
+2026-12-31): at most five things to check, or that nothing needs checking. It is not a list of rules.
+The server learns what is usual from the operation log itself, so a new kind of change or a new field is
+covered the day it is first recorded.
+
+1. **What stands out** (`apps/server/src/unusual/`, no model). Every change is turned into plain facts: its
+   fields and values, who, when, how long after the last change of the same record, and what came before it.
+   Each fact is compared with the same store before, the other stores and people, and similar work:
+   how often it comes up, how high an amount is, how many there are in a week, a slow rise or fall over half
+   a year, and days with nothing at all. Medians and robust spreads keep one odd week from becoming the usual, a
+   small or noisy store needs more before it counts, and one story seen from several sides is one case. A business
+   needs eight weeks of records first. Phone numbers, PINs and patterns only count as filled in or left blank.
+2. **What explains it** (`ai/weekly-check.ts`). A model gets the strongest cases, at most 12, and looks into them
+   with Tanya AI's reading tools as the main owner: the records, their notes, chat, attendance. What has an
+   ordinary reason that something recorded says is dropped; a reason it only guesses is not. The server refuses a
+   finding with a figure no result holds, a customer's name, or a word that accuses.
+3. **What the owner gets.** The findings lead the summary of the Sunday the week ends on, with a line on Beranda's
+   card and one notification that never says what was found. Each finding opens the records it was found in and takes "Berguna" or
+   "Bukan masalah". What was told or explained is not brought up again for eight weeks unless new records are
+   behind it. Fewer servisan at a store already on "Servisan tanpa nota" is not told twice.
+
+Only the main owner sees it, since a finding may be about a store owner or a Manajer. It runs only with a
+paid key, so nothing staff or customers wrote goes to a free one, and customers are marks (`[[P1]]`) to the model. The result
+is kept in `ai_week_checks`. `apps/server/eval/weekly.eval.ts` runs it with a real model on a made-up week with four
+problems and two innocent reasons (Rp 310 to Rp 500 a run, 2026-12-31; both runs told all four); `unusual/find.test.ts` holds the noise a quiet
+year may make.
 
 ## Evening summary
 

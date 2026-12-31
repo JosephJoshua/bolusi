@@ -15,6 +15,7 @@ import { t } from '@bolusi/i18n';
 import { useHeldRecords, type HeldRecords } from '@bolusi/modules/screen-kit';
 import { screenTitle, screenTrail, type ScreenOpener } from '@bolusi/modules/repair';
 import type { ChartSpec } from '@bolusi/schemas';
+import { Button } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import {
   ArrowDown,
@@ -120,11 +121,9 @@ function Words({
 export function AnswerFoot({
   sources,
   rating,
-  label = otherSourcesLabel(sources),
   ...props
 }: SourceProps & {
   readonly sources: readonly AnswerData[];
-  readonly label?: string;
   readonly rating: React.ReactNode;
 }): React.JSX.Element | null {
   const [open, setOpen] = useState(false);
@@ -141,12 +140,51 @@ export function AnswerFoot({
           className="-mr-2 flex items-center gap-1.5 rounded-md px-2 py-1 text-small text-text-muted hover:bg-surface-alt hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
           data-testid={`${TEST_ID}.otherSources`}
         >
-          {label}
+          {otherSourcesLabel(sources)}
           <Glyph size={14} aria-hidden />
         </button>
       </div>
       {open
         ? sources.map((source) => <SourceCard key={source.ref} source={source} {...props} />)
+        : null}
+    </>
+  );
+}
+
+/** The person's word on a finding of the weekly check, and at the end of its line what it was found in. */
+export function FindingRecords({
+  sources,
+  records,
+  verdicts,
+}: {
+  readonly sources: readonly AnswerData[];
+  readonly records: HeldRecords | undefined;
+  readonly verdicts: React.ReactNode;
+}): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className="flex items-center justify-between gap-4">
+        {verdicts}
+        <Button
+          variant="text"
+          edge="end"
+          label={t(`auth.assistant.summary.week.${open ? 'hide' : 'records'}`)}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          data-testid={`${TEST_ID}.findingRecords`}
+        />
+      </div>
+      {open
+        ? sources.map((source) => (
+            <SourceCard
+              key={source.ref}
+              source={source}
+              records={records}
+              figureAction={() => null}
+              screenOpener={undefined}
+            />
+          ))
         : null}
     </>
   );

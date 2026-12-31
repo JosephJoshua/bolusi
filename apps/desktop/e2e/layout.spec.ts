@@ -2120,10 +2120,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // The weekly check first: each finding opens the records it was found in.
     const week = page.getByTestId('desktop.assistant.week');
     await expect(week.getByTestId('desktop.assistant.finding')).toHaveCount(3);
-    await week.getByTestId('desktop.assistant.otherSources').first().click();
+    await week.getByTestId('desktop.assistant.findingRecords').first().click();
     await expect(week.getByTestId('desktop.assistant.list')).toHaveCount(2);
     await check(`assistant-week-records-${size}`);
-    await week.getByTestId('desktop.assistant.otherSources').first().click();
+    await week.getByTestId('desktop.assistant.findingRecords').first().click();
     const findings = page.getByTestId('desktop.assistant.findings');
     await expect(findings.getByTestId('desktop.assistant.finding')).toHaveCount(2);
     await findings.getByTestId('desktop.assistant.findingUseful').first().click();

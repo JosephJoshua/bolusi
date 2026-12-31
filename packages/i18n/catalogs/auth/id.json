@@ -1147,6 +1147,7 @@
         "heading": "Pemeriksaan {from} sampai {to}",
         "nothing": "Tidak ada yang perlu dicek.",
         "records": "Lihat catatan",
+        "hide": "Tutup catatan",
         "card": "{count} hal perlu dicek dari minggu lalu",
         "all": "Beberapa toko"
       }

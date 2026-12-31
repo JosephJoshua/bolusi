@@ -22,6 +22,8 @@ const UUID = /[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}/gi;
 const EXAMPLES = 5;
 /** Days and people counted of one case. */
 const COUNTED_MAX = 10;
+const SOONER = '@days since the last change=far below similar';
+const LATER = '@days since the last change=far above similar';
 /** The sentences read of one record. */
 const WROTE_MAX = 4;
 const WROTE_CHARS = 200;
@@ -75,7 +77,7 @@ function countRows({ case: one, end, looked }: OpenCase, storeName: string): Ent
     storeId: whom.storeId ?? '',
     storeName,
     title: to - from <= DAY_MS ? dayName(from) : `${dayName(from)} sampai ${dayName(to - DAY_MS)}`,
-    facts: [translateOpType(type)],
+    facts: [],
     value: { value: count, unit: 'count' },
     ...(alert ? { status: { text: 'Tidak ada', alert: true } } : {}),
   });
@@ -155,6 +157,34 @@ export async function readCase(on: ToolRun, open: OpenCase, from = 0): Promise<T
   };
 }
 
+/** Which other cases are largely about the same records, by number: often one story seen twice. */
+export async function sameRecords(
+  on: ToolRun,
+  cases: readonly OpenCase[],
+): Promise<ReadonlyMap<number, readonly number[]>> {
+  const all = await changesById(on.db, [...new Set(cases.flatMap((one) => one.case.ids))]);
+  const recordOf = new Map(
+    all.map((row) => {
+      const document = (row.payload['document'] as { readonly id?: unknown } | undefined)?.id;
+      return [row.id, typeof document === 'string' ? document : row.entityId];
+    }),
+  );
+  const about = cases.map((one) => ({
+    number: one.number,
+    records: new Set(one.case.ids.flatMap((id) => recordOf.get(id) ?? [])),
+  }));
+  return new Map(
+    about.map((one) => [
+      one.number,
+      about.flatMap((other) => {
+        const shared = [...one.records].filter((id) => other.records.has(id)).length;
+        const least = Math.min(one.records.size, other.records.size);
+        return other !== one && shared > 0 && shared >= least / 2 ? [other.number] : [];
+      }),
+    ]),
+  );
+}
+
 /** A case as the model first reads it: what stands out, how far, and a few of its records. */
 export async function describedCase(on: ToolRun, open: OpenCase): Promise<object> {
   const { number, case: one, end, looked } = open;
@@ -170,7 +200,12 @@ export async function describedCase(on: ToolRun, open: OpenCase): Promise<object
     ]),
   ]);
   const said = (mark: string): string =>
-    on.names.hideTyped(mark.replace(UUID, (id) => people.get(id) ?? 'one certain record'));
+    on.names.hideTyped(
+      mark
+        .replace(SOONER, 'made much sooner after the last change of its record than usual')
+        .replace(LATER, 'made much later after the last change of its record than usual')
+        .replace(UUID, (id) => people.get(id) ?? 'one certain record'),
+    );
   return {
     case: number,
     change: translateOpType(one.type),

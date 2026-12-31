@@ -4,6 +4,7 @@ import type {
   AiFindingVerdict,
   AiSummaryCheck,
   AiSummaryMeasure,
+  AskSource,
   SummaryFigure,
   SummaryRes,
 } from '@bolusi/schemas';
@@ -118,6 +119,30 @@ const detailOf = (store: string, usual: string | null): string =>
 
 const withoutYear = (day: string): string => aiDayName(day).replace(/\u00a0\d{4}$/, '');
 
+/** The records of a finding, called by what was done: "Servisan dibatalkan (31)". */
+function weekSource(source: AskSource, today: string): AnswerData[] {
+  return answerSources([source], today).flatMap((one): AnswerData[] => {
+    if (one.kind === 'screen') return [];
+    if (one.kind === 'figure' || source.kind !== 'changes' || source.about === undefined) {
+      return [one];
+    }
+    // Rows that are counts, a week each, are not themselves counted.
+    const counts = source.rows.some((row) => row.value !== null);
+    const stores = [...new Set(source.rows.map((row) => row.storeName))];
+    return [
+      {
+        ...one,
+        list: {
+          ...one.list,
+          title: source.about,
+          count: counts ? null : one.list.count,
+          meta: stores.length === 1 ? stores[0]! : '',
+        },
+      },
+    ];
+  });
+}
+
 function weekView(week: NonNullable<SummaryRes['week']>, names: ReadonlyMap<string, string>) {
   const [from, to] = [withoutYear(week.from), withoutYear(week.to)];
   const findings = week.findings.map((finding) => ({
@@ -125,9 +150,7 @@ function weekView(week: NonNullable<SummaryRes['week']>, names: ReadonlyMap<stri
     text: finding.text,
     store: storeOf(finding, names),
     verdict: finding.verdict,
-    sources: answerSources(finding.sources, week.to).filter(
-      (source): source is AnswerData => source.kind !== 'screen',
-    ),
+    sources: finding.sources.flatMap((source) => weekSource(source, week.to)),
   }));
   const stores = [...new Set(findings.flatMap(({ store }) => store ?? []))];
   return {

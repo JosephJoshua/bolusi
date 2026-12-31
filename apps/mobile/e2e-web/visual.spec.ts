@@ -949,13 +949,13 @@ test("Tanya AI: today's summary opens as a conversation, what needs a look first
   // The weekly check first: each finding opens the records it was found in.
   const week = page.getByTestId('assistant-week');
   await expect(week.getByTestId('assistant-finding')).toHaveCount(3);
-  await week.getByTestId('assistant-other-sources').first().click();
+  await week.getByTestId('assistant-finding-records').first().click();
   await expect(week.getByTestId('assistant-list')).toHaveCount(2);
   await week.getByTestId('assistant-finding-useful').first().click();
   await week.getByTestId('assistant-finding-useful').first().scrollIntoViewIfNeeded();
   await check(page, 'screens', 'assistant-week-records');
-  await week.getByTestId('assistant-other-sources').first().click();
-  await week.getByTestId('assistant-other-sources').last().click();
+  await week.getByTestId('assistant-finding-records').first().click();
+  await week.getByTestId('assistant-finding-records').last().click();
   await week.getByTestId('assistant-list').last().scrollIntoViewIfNeeded();
   await check(page, 'screens', 'assistant-week-counts');
   // What the nightly AI look found, each with the owner's word on it.

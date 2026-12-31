@@ -1147,6 +1147,7 @@
         "heading": "Check of {from} to {to}",
         "nothing": "Nothing needs checking.",
         "records": "See the records",
+        "hide": "Hide the records",
         "card": "{count, plural, one {# thing} other {# things}} to check from last week",
         "all": "Several stores"
       }

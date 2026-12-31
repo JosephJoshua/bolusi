@@ -640,7 +640,7 @@ const DEMO_WEEK: NonNullable<SummaryRes['week']> = {
             customerName: null,
             at: null,
             value: { value, unit: 'count' as const },
-            facts: ['Servisan diterima'],
+            facts: [],
           })),
         },
       ],

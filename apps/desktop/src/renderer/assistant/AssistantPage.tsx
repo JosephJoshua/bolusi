@@ -112,7 +112,7 @@ import {
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { useWindowVoiceRecorder } from '../window-voice.js';
-import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
+import { AnswerBlocks, AnswerFoot, FindingRecords, type SourceProps } from './AnswerView.js';
 import { AskedFiles, Attach, StagedFiles, StagedNotes, takeIn } from './QuestionFiles.js';
 import { AskedPhotos, StagedPhotos } from './QuestionPhotos.js';
 import {
@@ -1631,6 +1631,31 @@ function Finding({
   readonly records?: SourceProps['records'];
 }): React.JSX.Element {
   const verdict = verdicts.verdictOf(finding.key, finding.verdict);
+  const chips = (
+    <span className="flex flex-wrap items-center gap-2">
+      <ToggleChip
+        label={t('auth.assistant.summary.useful')}
+        selected={verdict === 'useful'}
+        onToggle={() =>
+          verdicts.give(finding.key, finding.verdict, verdict === 'useful' ? null : 'useful')
+        }
+        testId={`${TEST_ID}.findingUseful`}
+      />
+      <ToggleChip
+        label={t('auth.assistant.summary.notIssue')}
+        selected={verdict === 'notIssue'}
+        onToggle={() =>
+          verdicts.give(finding.key, finding.verdict, verdict === 'notIssue' ? null : 'notIssue')
+        }
+        testId={`${TEST_ID}.findingNotIssue`}
+      />
+      {verdicts.failed(finding.key) ? (
+        <span className="text-small text-danger" role="status">
+          {t('auth.assistant.summary.judgeFailed')}
+        </span>
+      ) : null}
+    </span>
+  );
   return (
     <li className="flex gap-2" data-testid={`${TEST_ID}.finding`}>
       {/* The AI's mark in the icon column the counted looks use: these words are a model's. */}
@@ -1642,46 +1667,11 @@ function Finding({
           )}
           <span className="text-body text-text">{finding.text}</span>
         </span>
-        <AnswerFoot
-          sources={sources}
-          label={t('auth.assistant.summary.week.records')}
-          records={records}
-          screenOpener={undefined}
-          figureAction={() => null}
-          rating={
-            <span className="flex flex-wrap items-center gap-2">
-              <ToggleChip
-                label={t('auth.assistant.summary.useful')}
-                selected={verdict === 'useful'}
-                onToggle={() =>
-                  verdicts.give(
-                    finding.key,
-                    finding.verdict,
-                    verdict === 'useful' ? null : 'useful',
-                  )
-                }
-                testId={`${TEST_ID}.findingUseful`}
-              />
-              <ToggleChip
-                label={t('auth.assistant.summary.notIssue')}
-                selected={verdict === 'notIssue'}
-                onToggle={() =>
-                  verdicts.give(
-                    finding.key,
-                    finding.verdict,
-                    verdict === 'notIssue' ? null : 'notIssue',
-                  )
-                }
-                testId={`${TEST_ID}.findingNotIssue`}
-              />
-              {verdicts.failed(finding.key) ? (
-                <span className="text-small text-danger" role="status">
-                  {t('auth.assistant.summary.judgeFailed')}
-                </span>
-              ) : null}
-            </span>
-          }
-        />
+        {sources.length === 0 ? (
+          chips
+        ) : (
+          <FindingRecords sources={sources} records={records} verdicts={chips} />
+        )}
       </div>
     </li>
   );
