@@ -51,7 +51,7 @@ import {
   zSettledFrom,
   zAmount,
   zSlipTotal,
-  zMethodBank,
+  methodLinks,
   zPaymentAccountRef,
   zReason,
   zRoleId,
@@ -221,7 +221,7 @@ export const saveAccountInput = z
     roleIds: z.array(zRoleId).max(MAX_DRAWER_ROLES).default([]),
     /** Drawers only: the most one cash-out takes without a store owner; null for the default. */
     cashOutLimit: zCashOutLimit,
-    bank: zMethodBank,
+    ...methodLinks,
   })
   .strict();
 
@@ -263,6 +263,19 @@ export async function saveAccountHandler(
   return savedAccount(input, ctx);
 }
 
+/** The links a save names: one left out stays as it was. */
+function linksOf({
+  bank,
+  paidInto,
+  takesTransfers,
+}: Pick<z.output<typeof saveAccountInput>, keyof typeof methodLinks>) {
+  return {
+    ...(bank === undefined ? {} : { bank }),
+    ...(paidInto === undefined ? {} : { paidInto }),
+    ...(takesTransfers === undefined ? {} : { takesTransfers }),
+  };
+}
+
 function savedAccount(
   input: z.output<typeof saveAccountInput>,
   ctx: CommandContext,
@@ -281,7 +294,7 @@ function savedAccount(
           ...(input.kind === DRAWER_KIND
             ? { roleIds: [...new Set(input.roleIds)].sort(), cashOutLimit: input.cashOutLimit }
             : {}),
-          ...(input.bank === undefined ? {} : { bank: input.bank }),
+          ...linksOf(input),
         },
       }),
     ],
@@ -352,7 +365,7 @@ export function saveDrawerHandler(
 }
 
 export const saveCentralAccountInput = z
-  .object({ ...accountFields, storeIds: z.array(zUuid).max(500).default([]), bank: zMethodBank })
+  .object({ ...accountFields, storeIds: z.array(zUuid).max(500).default([]), ...methodLinks })
   .strict();
 
 export async function saveCentralAccountHandler(
@@ -372,7 +385,7 @@ export async function saveCentralAccountHandler(
           name: input.name,
           active: input.active,
           storeIds: [...new Set(input.storeIds)].sort(),
-          ...(input.bank === undefined ? {} : { bank: input.bank }),
+          ...linksOf(input),
         },
       }),
     ],

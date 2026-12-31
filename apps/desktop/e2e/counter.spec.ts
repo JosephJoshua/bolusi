@@ -1019,7 +1019,7 @@ test('a price is added to the total, more DP is taken, and a lower DP names the 
     await page.getByTestId(`${form}.submit`).click();
     await expect(page.getByTestId(form)).toBeHidden();
   };
-  await pay('record', '100000', 'QRIS BCA');
+  await pay('record', '100000', 'QRIS');
   await pay('add', '50000', 'Tunai');
   await page.getByTestId('repair.desk.ticket.downPayment.add').scrollIntoViewIfNeeded();
   await shoot(page, { path: join(shots, 'ticket.png') });

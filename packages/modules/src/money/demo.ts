@@ -1308,9 +1308,10 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   };
 
   return {
-    bankLedger: ({ bankId, qrisIds, from, before }) => {
+    bankLedger: ({ bankId, qrisIds, cardIds, from, before }) => {
       const bank = paymentAccountRef(bankId);
       const qris = qrisIds.map(paymentAccountRef);
+      const cards = cardIds.map(paymentAccountRef);
       const movesOf = (refs: readonly string[]) =>
         wholeBooks()
           .filter(
@@ -1328,9 +1329,10 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       return {
         started: accountStarted(bank),
         since: Math.min(...entries.map((e) => e.createdAt)),
-        balance: [bank, ...qris].reduce((sum, ref) => sum + accountHeld(ref, before), 0),
+        balance: [bank, ...qris, ...cards].reduce((sum, ref) => sum + accountHeld(ref, before), 0),
         bank: movesOf([bank]),
         qris: movesOf(qris),
+        cards: movesOf(cards),
       };
     },
     judgePayments: (payments, customerId, freed) =>
@@ -1519,13 +1521,15 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         }
         case 'paymentAccounts':
           return page(
-            accounts.filter(
-              (row) =>
-                (input['includeInactive'] === true || row.active) &&
-                (demoAccountVisible(options, row) ||
-                  (input['everyStore'] === true &&
-                    options.holds(MONEY_PERMISSION.manageCentralAccounts))),
-            ),
+            accounts
+              .filter(
+                (row) =>
+                  (input['includeInactive'] === true || row.active) &&
+                  (demoAccountVisible(options, row) ||
+                    (input['everyStore'] === true &&
+                      options.holds(MONEY_PERMISSION.manageCentralAccounts))),
+              )
+              .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
           );
         case 'payoutBook':
           return page([
@@ -1690,11 +1694,16 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                 name: row.name,
                 main: row.main,
                 balance: cashNow(row.ref),
+                active: row.active,
                 started: true,
                 ...moved((e) => cashEffect(e, row.ref)),
               })),
             ...accounts
-              .filter((row) => row.active && demoAccountVisible(options, row))
+              .filter(
+                (row) =>
+                  (row.active || options.holds(MONEY_PERMISSION.recordAccountMoney)) &&
+                  demoAccountVisible(options, row),
+              )
               .filter(
                 (row) =>
                   row.kind !== 'edc' ||
@@ -1707,10 +1716,10 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                 kind: row.kind,
                 name: row.name,
                 main: false,
-                balance:
-                  row.kind !== 'edc' && options.holds(MONEY_PERMISSION.recordAccountMoney)
-                    ? accountHeld(paymentAccountRef(row.id), to)
-                    : null,
+                balance: options.holds(MONEY_PERMISSION.recordAccountMoney)
+                  ? accountHeld(paymentAccountRef(row.id), to)
+                  : null,
+                active: row.active,
                 started: accountStarted(paymentAccountRef(row.id)),
                 ...moved((e) => accountEffect(e, `account:${row.id}`)),
               })),
@@ -2176,6 +2185,12 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             input['bank'] === undefined
               ? accounts[at]?.bank
               : (input['bank'] as BankAccount | null);
+          const paidInto =
+            input['paidInto'] === undefined
+              ? accounts[at]?.paidInto
+              : (input['paidInto'] as string | null);
+          const takesTransfers = (input['takesTransfers'] ?? accounts[at]?.takesTransfers) as
+            boolean | undefined;
           const saved: PaymentAccountRow = {
             id: accountId,
             kind: input['kind'] as PaymentAccountRow['kind'],
@@ -2184,6 +2199,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             central: name === 'saveCentralAccount',
             storeIds: (input['storeIds'] as string[] | undefined) ?? [],
             ...(bank === null || bank === undefined ? {} : { bank }),
+            ...(paidInto == null ? {} : { paidInto }),
+            ...(takesTransfers === false ? { takesTransfers } : {}),
           };
           if (at === -1) accounts.push(saved);
           else accounts[at] = saved;

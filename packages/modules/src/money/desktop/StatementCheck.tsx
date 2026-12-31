@@ -3,7 +3,7 @@
  * over the worklist it ticks off.
  */
 import { formatMoney } from '@bolusi/i18n';
-import { Banner, Button, ChoiceList, Spinner, Switch } from '@bolusi/ui-web';
+import { Banner, Button, ChoiceList, Spinner } from '@bolusi/ui-web';
 import { CircleAlert, CircleCheck, CircleDashed, TriangleAlert } from 'lucide-react';
 import { useRef, useState } from 'react';
 
@@ -19,21 +19,26 @@ import {
 } from '../statement-check.js';
 import type { StatementLine } from '../statement.js';
 
+import type { PaymentAccountRow } from '../queries.js';
+
 import { BankLineDialog } from './BankLineDialog.js';
 import { AmountLine, MoneyDialog } from './parts.js';
 import { MethodDialog } from './PaymentMethods.js';
 
 export function StatementCheckDialog({
   now,
+  bankId = null,
   onClose,
   onDone,
 }: {
   readonly now: () => number;
+  /** The bank account being checked, picked already; null where none is. */
+  readonly bankId?: string | null | undefined;
   readonly onClose: () => void;
   readonly onDone: (note: string) => void;
 }): React.JSX.Element {
-  const check = useStatementCheck(now, onDone);
-  const { result, runner, bank, banks, qris } = check;
+  const check = useStatementCheck(now, onDone, bankId);
+  const { result, runner, bank, banks } = check;
   const input = useRef<HTMLInputElement>(null);
   const testId = 'money.desk.statement';
   // The browser's file input, unless the platform brings its own picker (the preview app does).
@@ -43,6 +48,7 @@ export function StatementCheckDialog({
   const [listed, setListed] = useState(false);
   const none = check.ready && banks.length === 0;
   const [adding, setAdding] = useState(false);
+  const [linking, setLinking] = useState<PaymentAccountRow | null>(null);
   const [noting, setNoting] = useState<StatementLine | null>(null);
   const access = useMethodAccess();
   const mayAdd = none && (access.store || access.central);
@@ -54,6 +60,21 @@ export function StatementCheckDialog({
     const back = (): void => setAdding(false);
     return <MethodDialog firstKind="transfer" onDone={back} onClose={back} />;
   }
+  // Its bank account said, the file is read again with its money.
+  if (linking !== null) {
+    const back = (): void => setLinking(null);
+    return (
+      <MethodDialog
+        account={linking}
+        onDone={() => {
+          check.again();
+          back();
+        }}
+        onClose={back}
+      />
+    );
+  }
+  const unsaid = <Unsaid check={check} onPick={setLinking} testId={`${testId}.unsaid`} />;
   if (noting !== null && bank !== null) {
     return (
       <BankLineDialog
@@ -158,23 +179,13 @@ export function StatementCheckDialog({
                 {check.sharedNote}
               </p>
             )}
-          </div>
-          {qris.length === 0 || bank === null ? null : (
-            <div className="flex flex-col gap-2">
-              <p className="text-small font-semibold text-text-muted">
-                {tm('money.statement.qris')}
+            {check.includes === null ? null : (
+              <p className="text-small text-text-muted" data-testid={`${testId}.includes`}>
+                {tm('money.statement.includes', { names: check.includes })}
               </p>
-              {qris.map((row) => (
-                <Switch
-                  key={row.id}
-                  label={row.name}
-                  checked={row.on}
-                  onChange={(on) => check.setQris(row.id, on)}
-                  testId={`${testId}.qris.${row.id}`}
-                />
-              ))}
-            </div>
-          )}
+            )}
+            {unsaid}
+          </div>
         </div>
       ) : (
         <div className="flex flex-col gap-5">
@@ -195,23 +206,11 @@ export function StatementCheckDialog({
               </p>
             )}
             {check.leftOut === null ? null : (
-              <div className="mt-1 flex items-start justify-between gap-4">
-                <p
-                  className="flex min-w-0 items-start gap-2 text-small text-text-muted"
-                  data-testid={`${testId}.leftOut`}
-                >
-                  <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warning" />
-                  {check.leftOut}
-                </p>
-                <Button
-                  label={tm('money.statement.pickQris')}
-                  size="sm"
-                  onClick={check.again}
-                  disabled={runner.busy}
-                  data-testid={`${testId}.pickQris`}
-                />
-              </div>
+              <p className="mt-1 text-small text-text-muted" data-testid={`${testId}.leftOut`}>
+                {check.leftOut}
+              </p>
             )}
+            {unsaid}
             {check.balance?.agrees !== false ? null : (
               <p
                 className="mt-2 flex items-start gap-2 text-body font-semibold text-text"
@@ -269,6 +268,37 @@ export function StatementCheckDialog({
         </div>
       )}
     </MoneyDialog>
+  );
+}
+
+/** The QRIS and card machines nobody said an account of, and where to say it. */
+function Unsaid({
+  check: { unsaid, runner },
+  onPick,
+  testId,
+}: {
+  readonly check: Pick<ReturnType<typeof useStatementCheck>, 'unsaid' | 'runner'>;
+  readonly onPick: (method: PaymentAccountRow) => void;
+  readonly testId: string;
+}): React.JSX.Element | null {
+  if (unsaid === null) return null;
+  const { words, fix } = unsaid;
+  return (
+    <div className="mt-1 flex items-center justify-between gap-4">
+      <p className="flex min-w-0 items-start gap-2 text-small text-text-muted" data-testid={testId}>
+        <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warning" />
+        {words}
+      </p>
+      {fix === null ? null : (
+        <Button
+          label={tm('money.statement.pickAccount', { name: fix.name })}
+          size="sm"
+          onClick={() => onPick(fix)}
+          disabled={runner.busy}
+          data-testid={`${testId}.pick`}
+        />
+      )}
+    </div>
   );
 }
 

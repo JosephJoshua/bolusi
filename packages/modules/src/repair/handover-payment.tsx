@@ -418,9 +418,9 @@ export function payLaterHintKey(
     Object.keys(payment.entry.problems).length > 0 ||
     kind === 'none'
   ) {
-    return Object.values(payment.entry.problems).includes('pick')
-      ? 'repair.hint.handoverPick'
-      : 'repair.hint.handoverPayment';
+    const problems = Object.values(payment.entry.problems);
+    if (problems.includes('pick')) return 'repair.hint.handoverPick';
+    return problems.includes('which') ? 'repair.hint.handoverWhich' : 'repair.hint.handoverPayment';
   }
   if (kind === 'waiting') return 'repair.hint.payLaterWaiting';
   if (kind === 'ask') return 'repair.hint.payLaterAsk';

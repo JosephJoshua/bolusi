@@ -8,6 +8,8 @@ import { expect, shoot as check, test } from './qa';
 import { toServisan } from './shell';
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
+/** The demo store's one bank account, with its QRIS and card machine under it. */
+const BRI = 'money.methods.bank.01920000-0000-7000-8000-00000000a003';
 const shoot = (page: Page, name: string) => check(page, 'bank-fees', name);
 
 test('an owner sets the fee of a QRIS and of a card machine', async ({ page }) => {
@@ -17,7 +19,7 @@ test('an owner sets the fee of a QRIS and of a card machine', async ({ page }) =
   await tap(page, 'shell-open-settings');
   await tap(page, 'settings-section-money');
   await tap(page, 'settings-payment-methods');
-  const rows = page.getByTestId('money.methods.methods');
+  const rows = page.getByTestId(BRI);
   await rows.scrollIntoViewIfNeeded();
   await shoot(page, 'methods');
 
@@ -71,12 +73,12 @@ test('a new QRIS says its fee is not set yet', async ({ page }) => {
   await tap(page, 'shell-open-settings');
   await tap(page, 'settings-section-money');
   await tap(page, 'settings-payment-methods');
-  await tap(page, 'money.methods.add');
+  await tap(page, 'money.methods.add.01920000-0000-7000-8000-00000000a003');
   await tap(page, 'money.methodForm.kind.qris');
   await page.getByTestId('money.methodForm.name.field').fill('QRIS Mandiri');
   await shoot(page, 'new-method');
   await tap(page, 'money.methodForm.primary');
-  await expect(page.getByTestId('money.methods.methods')).toContainText('belum diatur');
+  await expect(page.getByTestId(BRI)).toContainText('belum diatur');
   await shoot(page, 'methods-unset');
 });
 
@@ -87,10 +89,9 @@ test('a transfer keeps the bank account customers pay into', async ({ page }) =>
   await tap(page, 'shell-open-settings');
   await tap(page, 'settings-section-money');
   await tap(page, 'settings-payment-methods');
-  const rows = page.getByTestId('money.methods.methods');
+  const rows = page.getByTestId('money.methods');
   await expect(rows).toContainText('BRI 003201009876543 a.n. Bolusi Cell');
-  await tap(page, 'money.methods.add');
-  await tap(page, 'money.methodForm.kind.transfer');
+  await tap(page, 'money.methods.addBank');
   await page.getByTestId('money.methodForm.name.field').fill('Transfer BCA');
   const bank = 'money.methodForm.bank';
   await page.getByTestId(`${bank}.bank.field`).fill('BCA');

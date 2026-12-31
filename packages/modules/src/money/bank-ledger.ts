@@ -1,5 +1,5 @@
-// A bank account by the books, to set beside its statement: what it should hold with the QRIS paid
-// into it, and what each record moved in or out of it. Read from the ledger lines of both books, so
+// A bank account by the books, to set beside its statement: what it should hold with the QRIS and
+// card machines paid into it, and what each record moved in or out of it. Read from the ledger lines of both books, so
 // nothing that touches the account can be left out.
 import type { ReadonlyProjectionDb } from '@bolusi/core';
 import { sql } from 'kysely';
@@ -95,14 +95,19 @@ async function firstRecord(db: Db, storeIds: readonly string[]): Promise<number 
 export async function bankLedger(
   db: Db,
   storeIds: readonly string[],
-  { bankId, qrisIds, from, before }: StatementAsk,
+  { bankId, qrisIds, cardIds, from, before }: StatementAsk,
 ): Promise<StatementLedger> {
   const bank = paymentAccountRef(bankId);
-  const refs = [bank, ...qrisIds.map(paymentAccountRef)];
+  const cards = cardIds.map(paymentAccountRef);
+  const refs = [bank, ...qrisIds.map(paymentAccountRef), ...cards];
   // The balance at the start stood before every line, whatever day it was recorded on.
   const starts = (await openings(db, storeIds)).filter(({ account }) => account === bank);
   const startIds = starts.map(({ id }) => id);
-  const moved = { bank: new Map<string, Move>(), qris: new Map<string, Move>() };
+  const moved = {
+    bank: new Map<string, Move>(),
+    qris: new Map<string, Move>(),
+    cards: new Map<string, Move>(),
+  };
   for (const book of BOOKS) {
     const rows = await db
       .selectFrom(book)
@@ -114,7 +119,8 @@ export async function bankLedger(
       .$if(startIds.length > 0, (query) => query.where('entryId', 'not in', startIds))
       .execute();
     for (const row of rows) {
-      const into = row.account === bank ? moved.bank : moved.qris;
+      const into =
+        row.account === bank ? moved.bank : cards.includes(row.account) ? moved.cards : moved.qris;
       const was = into.get(row.entryId);
       into.set(row.entryId, {
         at: Math.min(was?.at ?? Number(row.at), Number(row.at)),
@@ -133,6 +139,7 @@ export async function bankLedger(
     ),
     bank: movesOf(moved.bank),
     qris: movesOf(moved.qris),
+    cards: movesOf(moved.cards),
   };
 }
 

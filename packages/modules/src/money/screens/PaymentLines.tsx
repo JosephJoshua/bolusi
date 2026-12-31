@@ -33,7 +33,8 @@ import {
   newPaymentLine,
   NO_METHOD,
   pickedAccount,
-  paymentMethods,
+  methodChoices,
+  stillToPick,
   rupiah,
   DEPOSIT_METHOD,
   type PaymentDeposit,
@@ -75,11 +76,14 @@ export function PaymentLines({
   optional = false,
   testID = 'money.payment',
 }: PaymentLinesProps): React.JSX.Element {
-  const methods = paymentMethods(accounts, deposit, cash);
+  // Which methods there are does not depend on the line.
+  const { methods } = methodChoices(NO_METHOD, accounts, deposit, cash);
   const labelOf = (account: string) =>
-    methods.find((method) => method.account === account)?.label ?? tm('money.method.cash');
+    accounts.find((row) => `account:${row.id}` === account)?.name ??
+    methods.find((method) => method.account === account)?.label ??
+    tm('money.method.cash');
   // Another method is offered once every line has its own.
-  const anyUnpicked = lines.some((line) => pickedAccount(line.account, accounts) === NO_METHOD);
+  const anyUnpicked = lines.some((line) => stillToPick(line.account, accounts));
   const overDeposit = Object.values(entry.problems).includes('deposit');
   const set = (key: string, patch: Partial<PaymentLine>) =>
     onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
@@ -90,7 +94,8 @@ export function PaymentLines({
         const id = `${testID}.line${String(index)}`;
         const account = pickedAccount(line.account, accounts);
         // Nothing picked yet, or a method switched off since it was: no chip is on, and it asks.
-        const unpicked = account === NO_METHOD;
+        const unpicked = stillToPick(account, accounts);
+        const { chosen, which } = methodChoices(account, accounts, deposit, cash);
         const offered = unpicked || methodOffered(account, accounts, deposit);
         const fromDeposit = account === DEPOSIT_METHOD;
         const kind = lineKind(account, accounts);
@@ -98,25 +103,25 @@ export function PaymentLines({
         const amount = Number(line.amount === '' ? 0 : line.amount);
         const tendered = Number(line.tendered === '' ? 0 : line.tendered);
         const big = changeLooksWrong(tendered, amount);
+        const pick = (picked: string) =>
+          set(line.key, {
+            account: picked,
+            // From the deposit, never more than is left of it.
+            ...(picked === DEPOSIT_METHOD && deposit !== null
+              ? (rupiah(line.amount) ?? 0) > deposit.left
+                ? { amount: String(deposit.left) }
+                : {}
+              : {}),
+            tendered: '',
+            reference: '',
+          });
         return (
           <View key={line.key} style={[styles.line, index > 0 && styles.nextLine]} testID={id}>
             {methods.length > 1 || !offered ? (
               <SegmentedControl
                 options={methods.map((method) => ({ value: method.account, label: method.label }))}
-                value={account}
-                onChange={(picked) =>
-                  set(line.key, {
-                    account: picked,
-                    // From the deposit, never more than is left of it.
-                    ...(picked === DEPOSIT_METHOD && deposit !== null
-                      ? (rupiah(line.amount) ?? 0) > deposit.left
-                        ? { amount: String(deposit.left) }
-                        : {}
-                      : {}),
-                    tendered: '',
-                    reference: '',
-                  })
-                }
+                value={chosen}
+                onChange={pick}
                 testID={`${id}.method`}
               />
             ) : (
@@ -124,6 +129,17 @@ export function PaymentLines({
               <Text style={styles.only} testID={`${id}.method`}>
                 {methods[0]?.label}
               </Text>
+            )}
+            {which === null ? null : (
+              <View>
+                <Text style={styles.which}>{which.label}</Text>
+                <SegmentedControl
+                  options={which.options.map((one) => ({ value: one.account, label: one.label }))}
+                  value={which.chosen}
+                  onChange={pick}
+                  testID={`${id}.which`}
+                />
+              </View>
             )}
             {/* Until a method is picked there is nothing to fill in; the bottom bar asks for it. */}
             {unpicked ? null : (
@@ -267,6 +283,7 @@ export function PaymentLines({
 const styles = StyleSheet.create({
   lines: { gap: space.xl },
   line: { gap: space.md },
+  which: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   only: { ...type.bodyBold, color: color.text },
   // A split's later methods sit under a hairline, so each reads as its own payment.
   nextLine: {

@@ -224,7 +224,7 @@
     "items": "Barang",
     "addMore": "Tambah barang",
     "remove": "Hapus",
-    "each": "{price} per pcs",
+    "each": "{price} per pcs",
     "total": "Total",
     "payment": "Dibayar dengan",
     "noPrice": "Belum ada harga {category}. Minta pemilik mengisinya di Barang.",
@@ -259,7 +259,8 @@
     "discountAsk": "Diskon perlu disetujui pemilik atau Manajer.",
     "discountWaiting": "Menunggu persetujuan diskon.",
     "discountRejected": "Diskon ditolak. Ubah atau hapus diskon.",
-    "short": "Kurang {amount}. Tambah pembayaran lain."
+    "short": "Kurang {amount}. Tambah pembayaran lain.",
+    "which": "Pilih yang digunakan pelanggan."
   },
   "done": {
     "wrong": "Penjualan salah?",

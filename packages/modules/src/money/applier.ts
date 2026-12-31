@@ -55,6 +55,8 @@ export const moneyAccountsTable: ProjectionTableManifest = {
     role_ids_json: 'text',
     cash_out_limit: 'integer',
     bank_json: 'text',
+    paid_into: 'text',
+    takes_transfers: 'integer',
     created_at: 'integer',
     updated_by: 'text',
     updated_at: 'integer',
@@ -717,6 +719,8 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     roleIds?: readonly string[];
     cashOutLimit?: number | null;
     bank?: BankAccount | null;
+    paidInto?: string | null;
+    takesTransfers?: boolean;
   }>(op);
   const values = {
     kind: payload.kind,
@@ -735,6 +739,10 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
               ? null
               : canonicalJson({ ...payload.bank }),
         }),
+    ...(payload.paidInto === undefined ? {} : { paidInto: payload.paidInto }),
+    ...(payload.takesTransfers === undefined
+      ? {}
+      : { takesTransfers: payload.takesTransfers ? 1 : 0 }),
     updatedBy: op.userId,
     updatedAt: op.timestamp,
   };

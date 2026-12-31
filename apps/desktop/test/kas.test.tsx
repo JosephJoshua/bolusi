@@ -544,7 +544,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     const methods = within(byTestId('money.desk.receive.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS' }));
     fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
       target: { value: '100000' },
     });
@@ -660,12 +660,27 @@ describe('Kas on the PC', () => {
     await openKas('Andi Pratama');
     fireEvent.click(screen.getByRole('button', { name: 'Pengaturan' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Metode pembayaran' }));
-    fireEvent.click(
-      await screen.findByTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a003.open'),
-    );
+    // The account stays on while a code or machine still pays into it, so those go first.
+    const row = 'money.desk.methods.row.01920000-0000-7000-8000-00000000';
+    fireEvent.click(await screen.findByTestId(`${row}a003.open`));
     fireEvent.click(await screen.findByTestId('money.desk.methodForm.active'));
+    expect(
+      await screen.findByText(/^Rekening ini masih digunakan EDC Mandiri, QRIS BCA\./),
+    ).toBeTruthy();
+    fireEvent.click(byTestId('money.desk.methodForm.active'));
     fireEvent.click(byTestId('money.desk.methodForm.submit'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.methodForm')).toBeNull());
+    for (const id of ['a001', 'a002', 'a003']) {
+      fireEvent.click(await screen.findByTestId(`${row}${id}.open`));
+      fireEvent.click(await screen.findByTestId('money.desk.methodForm.active'));
+      fireEvent.click(byTestId('money.desk.methodForm.submit'));
+      await waitFor(() => expect(screen.queryByTestId('money.desk.methodForm')).toBeNull());
+      await waitFor(() =>
+        expect(
+          byTestId(id === 'a003' ? 'money.desk.methods.list' : `${row}${id}`).textContent,
+        ).toContain('Nonaktif'),
+      );
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Kas' }));
     const tab = await screen.findByTestId('money.desk.kas.tabs.checks');
     fireEvent.mouseDown(tab, { button: 0 });
@@ -734,7 +749,7 @@ describe('payment methods in PC Settings', () => {
     await openMethods('Andi Pratama');
     // The "add one so the counter can pick it" hint is for an empty list only.
     expect(screen.queryByText(/supaya kasir bisa memilihnya/)).toBeNull();
-    fireEvent.click(byTestId('money.desk.methods.add'));
+    fireEvent.click(byTestId('money.desk.methods.add.01920000-0000-7000-8000-00000000a003'));
     await screen.findByTestId('money.desk.methodForm');
     fireEvent.change(byTestId('money.desk.methodForm.name'), { target: { value: 'QRIS Pusat' } });
     fireEvent.click(byTestId('money.desk.methodForm.central'));
@@ -778,13 +793,16 @@ describe('payment methods in PC Settings', () => {
   it('refuses a name another method on offer already has', async () => {
     await openMethods('Yosua Wonda');
     const before = byTestId('money.desk.methods.list').querySelectorAll('li').length;
-    fireEvent.click(byTestId('money.desk.methods.add'));
+    fireEvent.click(byTestId('money.desk.methods.addBank'));
+    // The title and the example are of what is added.
+    const bank = await screen.findByTestId(formName);
+    expect(within(bank).getByRole('heading', { name: 'Tambah rekening bank' })).toBeTruthy();
+    expect(byTestId(`${formName}.name`)).toHaveProperty('placeholder', 'Contoh: BCA toko');
+    fireEvent.click(within(bank).getByRole('button', { name: 'Tutup' }));
+    await waitFor(() => expect(screen.queryByTestId(formName)).toBeNull());
+    fireEvent.click(byTestId('money.desk.methods.add.01920000-0000-7000-8000-00000000a003'));
     const form = await screen.findByTestId(formName);
-    // The title and the example are of the kind picked.
-    expect(within(form).getByRole('heading', { name: 'Tambah metode' })).toBeTruthy();
-    fireEvent.click(within(form).getByRole('radio', { name: 'Transfer bank' }));
-    expect(within(form).getByRole('heading', { name: 'Tambah rekening' })).toBeTruthy();
-    expect(byTestId(`${formName}.name`)).toHaveProperty('placeholder', 'Contoh: Transfer BCA');
+    expect(within(form).getByRole('heading', { name: 'Tambah QRIS atau EDC' })).toBeTruthy();
     fireEvent.click(within(form).getByRole('radio', { name: 'EDC' }));
     fireEvent.change(byTestId(`${formName}.name`), { target: { value: ' edc  mandiri' } });
     expect(await screen.findByText('Nama ini sudah digunakan metode lain.')).toBeTruthy();
@@ -803,7 +821,8 @@ describe('payment methods in PC Settings', () => {
     ).toBeNull();
     fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a001.open'));
     await screen.findByTestId('money.desk.methodForm');
-    expect(byTestId('money.desk.methodForm.kind').textContent).toBe('QRIS');
+    // Its kind is fixed once payments may have gone through it.
+    expect(screen.queryByTestId('money.desk.methodForm.kind')).toBeNull();
     fireEvent.click(byTestId('money.desk.methodForm.active'));
     fireEvent.click(byTestId('money.desk.methodForm.submit'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.methodForm')).toBeNull());

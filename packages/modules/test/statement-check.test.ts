@@ -10,6 +10,7 @@ import idMoney from '../src/money/i18n/id.json' with { type: 'json' };
 import { registerMoneyCatalog } from '../src/money/i18n.js';
 import { bankLedger } from '../src/money/bank-ledger.js';
 import { MONEY_PERMISSION } from '../src/money/constants.js';
+import { paidInto } from '../src/money/paid-into.js';
 import type { PaymentAccountRow } from '../src/money/queries.js';
 import type { MoneyRuntime } from '../src/money/runtime.js';
 import {
@@ -19,9 +20,9 @@ import {
   checkStatement,
   claimWindow,
   knownOf,
-  qrisOf,
   type StatementRow,
 } from '../src/money/statement-check.js';
+import type { StoreRecorded } from '../src/money/statement-elsewhere.js';
 import { bankDayOf, bankDayStart, type Statement } from '../src/money/statement.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -77,25 +78,31 @@ const float = () =>
 const ids = (rows: readonly StatementRow[]) => rows.map(({ entry }) => entry.id);
 
 describe('before the match', () => {
-  test('a QRIS is held against the account it is said to be paid into', () => {
-    const row = (id: string) => ({ id }) as PaymentAccountRow;
-    const [bca, bri, one, two] = ['bca', 'bri', 'one', 'two'].map(row) as [
-      PaymentAccountRow,
-      PaymentAccountRow,
-      PaymentAccountRow,
-      PaymentAccountRow,
-    ];
-    const at = (banks: PaymentAccountRow[], said: Record<string, string | null>) => {
-      const { through, unsaid } = qrisOf(bca, banks, [one, two], said);
-      return [through, unsaid].map((rows) => rows.map(({ id }) => id));
+  test('a file holds the money of the QRIS and card machines paid into its account', () => {
+    const row = (id: string, kind: string, into?: string) =>
+      ({
+        id,
+        kind,
+        active: true,
+        ...(into === undefined ? {} : { paidInto: into }),
+      }) as PaymentAccountRow;
+    const at = (bankId: string, rows: PaymentAccountRow[]) => {
+      const { qris, cards, unsaid } = paidInto({ id: bankId }, rows);
+      return [qris, cards, unsaid].map((list) => list.map(({ id }) => id));
     };
-    // The only account there is takes every QRIS, unless one is said not to.
-    expect(at([bca], {})).toEqual([['one', 'two'], []]);
-    expect(at([bca], { two: null })).toEqual([['one'], ['two']]);
+    const bca = row('bca', 'transfer');
+    const bri = row('bri', 'transfer');
+    // The only account there is takes every one of them.
+    expect(at('bca', [bca, row('one', 'qris'), row('m', 'edc')])).toEqual([['one'], ['m'], []]);
     // Of several, only what someone said; one paid into another account is not left out here.
-    expect(at([bca, bri], {})).toEqual([[], ['one', 'two']]);
-    expect(at([bca, bri], { one: 'bca', two: 'bri' })).toEqual([['one'], []]);
-    expect(at([bca, bri], { one: 'closed' })).toEqual([[], ['one', 'two']]);
+    expect(at('bca', [bca, bri, row('one', 'qris'), row('m', 'edc')])).toEqual([
+      [],
+      [],
+      ['one', 'm'],
+    ]);
+    expect(
+      at('bca', [bca, bri, row('one', 'qris', 'bca'), row('two', 'qris', 'bri'), row('m', 'edc')]),
+    ).toEqual([['one'], [], ['m']]);
   });
 
   test('without the server, only the one device of a store knows all of its own account', () => {
@@ -345,7 +352,7 @@ describe('a statement against the book', () => {
 describe('the balance beside the bank’s', () => {
   /** The file read with the books the server would send. */
   const checked = async (account: PaymentAccountRow, file: Statement, storeIds = [h.storeId]) => {
-    const ask = { bankId: account.id, qrisIds: [], ...claimWindow(file) };
+    const ask = { bankId: account.id, qrisIds: [], cardIds: [], ...claimWindow(file) };
     const ledger = await bankLedger(h.db, storeIds, ask);
     const result = await checkStatement(owner(), file, only(account), {
       own: null,
@@ -508,25 +515,42 @@ describe('the balance beside the bank’s', () => {
       ledger: {
         bank?: { id: string; at: number; amount: number }[];
         qris?: { id: string; at: number; amount: number }[];
+        cards?: { id: string; at: number; amount: number }[];
         start?: number;
       },
-      { openFrom = null as string | null, through = [] as PaymentAccountRow[] } = {},
+      {
+        openFrom = null as string | null,
+        through = [] as PaymentAccountRow[],
+        cards = [] as PaymentAccountRow[],
+        unsaid = [edc!].filter((row) => !cards.includes(row)) as PaymentAccountRow[],
+        others = [] as StoreRecorded[],
+      } = {},
     ) => {
-      const { bank: moves = [], qris: paid = [], start: held } = ledger;
-      const all = [...moves, ...paid].reduce((sum, { amount }) => sum + amount, held ?? 0);
+      const { bank: moves = [], qris: paid = [], cards: swiped = [], start: held } = ledger;
+      const all = [...moves, ...paid, ...swiped].reduce(
+        (sum, { amount }) => sum + amount,
+        held ?? 0,
+      );
       const result = await checkStatement(
         reader(openFrom),
         { lines, from: D - 5, to: D },
-        { account: bca!, qris: through, accounts: [bca!, qris!, edc!] },
+        {
+          account: bca!,
+          qris: through,
+          cards,
+          unsaid,
+          accounts: [bca!, qris!, edc!],
+        },
         {
           own: null,
-          others: [],
+          others,
           ledger: {
             started: held !== undefined,
             since: noon(D - 30),
             balance: all,
             bank: moves,
             qris: paid,
+            cards: swiped,
           },
         },
       );
@@ -593,6 +617,94 @@ describe('the balance beside the bank’s', () => {
       expect([moved.agrees, moved.unknown]).toEqual([true, []]);
     });
 
+    test('a card machine paid into the account counts in it: its payout is known, nothing is moved by hand', async () => {
+      const swiped = [
+        { id: 'c', at: noon(D - 1), amount: 148_000 },
+        { id: 'f', at: noon(D - 1), amount: -1_036 },
+      ];
+      const lines = [row(0, D, 'SETTLEMENT EDC', 146_964, 646_964)];
+      const paidOut = await books(lines, { cards: swiped, start: 500_000 }, { cards: [edc!] });
+      expect([paidOut.agrees, paidOut.unknown]).toEqual([true, []]);
+      // Its fee on a line of its own is in the books already.
+      const apart = await books(
+        [
+          row(0, D, 'SETTLEMENT EDC', 148_000, 648_000),
+          row(1, D, 'BIAYA MDR EDC', -1_036, 646_964),
+        ],
+        { cards: swiped, start: 500_000 },
+        { cards: [edc!] },
+      );
+      expect([apart.agrees, apart.unknown]).toEqual([true, []]);
+    });
+
+    test('cards wait for their own payout, not for the last one of QRIS', async () => {
+      const today = [{ id: 'c', at: noon(D - 1), amount: 200_000 }];
+      const scanned = [{ id: 'p', at: noon(D - 2), amount: 100_000 }];
+      const lines = [row(0, D, 'KR OTOMATIS QRIS', 100_000, 1_100_000)];
+      const view = await books(
+        lines,
+        { qris: scanned, cards: today, start: 1_000_000 },
+        { through: [qris!], cards: [edc!] },
+      );
+      expect([view.agrees, view.unknown]).toEqual([true, []]);
+      expect(view.rows.find(({ id }) => id === 'waiting')?.value).toContain('200.000');
+    });
+
+    test('a payout that names neither ends the waiting of QRIS and cards alike', async () => {
+      const view = await books(
+        [row(0, D, 'KR OTOMATIS MID 123', 300_000, 1_300_000)],
+        {
+          start: 1_000_000,
+          qris: [{ id: 'p', at: noon(D - 2), amount: 100_000 }],
+          cards: [{ id: 'c', at: noon(D - 2), amount: 200_000 }],
+        },
+        { through: [qris!], cards: [edc!] },
+      );
+      expect([view.agrees, view.unknown]).toEqual([true, []]);
+    });
+
+    test('a QRIS payout is not card money, though only a card machine is said to pay in here', async () => {
+      const view = await books(
+        [row(0, D, 'KR OTOMATIS QRIS', 100_000, 1_100_000)],
+        { start: 1_000_000, cards: [{ id: 'c', at: noon(D - 2), amount: 200_000 }] },
+        { cards: [edc!], unsaid: [qris!] },
+      );
+      expect(view.unknown.map(({ is }) => is)).toEqual(['payout']);
+      // The cards are still on their way.
+      expect(view.rows.find(({ id }) => id === 'waiting')?.value).toContain('200.000');
+    });
+
+    test('no starting balance is offered while a payout may be of a second machine nobody placed', async () => {
+      const lines = [row(0, D, 'SETTLEMENT EDC', 148_000, 648_000)];
+      const second = { ...edc!, id: 'edc2' };
+      const swiped = { cards: [{ id: 'c', at: noon(D - 1), amount: 48_000 }] };
+      expect((await books(lines, swiped, { cards: [edc!], unsaid: [second] })).start).toBeNull();
+      expect((await books(lines, swiped, { cards: [edc!], unsaid: [] })).start).toBe(600_000);
+    });
+
+    test('QRIS of another store paid into this account is known from what that store recorded', async () => {
+      const at = noon(D - 1);
+      const theirs = { id: 'q', at, amount: 100_000 };
+      const view = await books(
+        [row(0, D, 'KR OTOMATIS QRIS', 100_000, 1_100_000)],
+        { start: 1_000_000, qris: [theirs] },
+        {
+          unsaid: [],
+          others: [
+            {
+              id: 'b',
+              name: 'Sentani',
+              reportedUntil: null,
+              lateDevice: null,
+              bank: [],
+              qris: [{ accountId: 'elsewhere', claims: [theirs] }],
+            },
+          ],
+        },
+      );
+      expect([view.agrees, view.unknown]).toEqual([true, []]);
+    });
+
     test('a QRIS payout recorded by hand leaves nothing waiting', async () => {
       const lines = [row(0, D, 'KR OTOMATIS QRIS', 100_000, 1_100_000)];
       const view = await books(
@@ -650,6 +762,7 @@ describe('the balance beside the bank’s', () => {
     const ledger = await bankLedger(h.db, [h.storeId], {
       bankId: bri.id,
       qrisIds: [],
+      cardIds: [],
       ...claimWindow(file),
     });
     const manager = as(
