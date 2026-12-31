@@ -43,6 +43,7 @@ import { FEES_TONIGHT, outsidePaid, payOutsideAt, SHOP_TOOLS } from './shop-tool
 import { PART_BUY_TOOLS } from './part-buys.js';
 import { REMINDER_TOOLS } from './reminder-tools.js';
 import { WHATSAPP_TOOLS } from './whatsapp-tools.js';
+import { findOldRepairs } from '../old-repairs/store.js';
 import { runReport } from '../reports/reports.js';
 import { measureBreakdowns, measureFilters, measurePermission, runMeasure } from './catalog.js';
 import { draftedCost } from './cost-draft.js';
@@ -64,6 +65,7 @@ import {
   findRepairs,
   findSales,
   REPAIR_STATES,
+  searched,
   type FoundRepair,
 } from './records.js';
 import { workOut } from './sum.js';
@@ -147,6 +149,45 @@ function writtenRead(
     complaint: complaint.trim() === '' ? 'none written' : hide(complaint),
     ...(intakeNotes.trim() === '' ? {} : { intakeNotes: hide(intakeNotes) }),
     ...(outcomeNote.trim() === '' ? {} : { lastNote: hide(outcomeNote) }),
+  };
+}
+
+/** The most servisan from before Bolusi read at once: they come on top of the store's own. */
+const OLD_MAX = 5;
+const OLD_STATUS = {
+  open: 'never marked finished',
+  done: 'repaired',
+  cancelled: 'cancelled or could not be repaired',
+} as const;
+
+/** A servisan from before Bolusi as the model reads it; what staff typed only where it may be sent. */
+function oldRead(
+  row: Awaited<ReturnType<typeof findOldRepairs>>['rows'][number],
+  {
+    on,
+    money,
+    written,
+  }: { readonly on: ToolRun; readonly money: readonly string[]; readonly written: boolean },
+): object {
+  const hide = (text: string): string => on.names.hideTyped(text, [row.customerName]);
+  const reads = money.includes(row.storeId);
+  return {
+    number: row.number,
+    store: row.storeName,
+    customer: on.names.mark(row.customerName),
+    ...(on.paidKey ? { phone: hide(row.device), repair: hide(row.repair) } : {}),
+    status: row.enteredTwice
+      ? 'cancelled, entered twice by mistake'
+      : OLD_STATUS[row.status as keyof typeof OLD_STATUS],
+    technician: row.technician,
+    receivedFromCustomer: at(Number(row.enteredAt)),
+    handedOver: row.returnedAt === null ? null : at(Number(row.returnedAt)),
+    // The old system wiped the price of a cancelled one.
+    price: !reads ? 'not allowed' : row.status === 'cancelled' ? null : Number(row.price),
+    downPayment: reads ? Number(row.downPayment) : 'not allowed',
+    ...(written
+      ? { writtenByStaff: { condition: hide(row.condition), lastNote: hide(row.note) } }
+      : {}),
   };
 }
 
@@ -341,7 +382,7 @@ export const ASK_TOOLS = {
   }),
 
   find_repairs: tool({
-    description: `List servisan one by one: number, customer, phone, repair, status, technician, days, price, what is paid and left to pay (sisa bayar), why one could not be repaired, who outside has the phone and, with "written", the complaint (keluhan) and notes typed on it. Use it for one servisan ("S1A-0100", "punya Yakobus"), and for which ones are late, waiting, ready or unpaid. At most ${String(ASK_RECORDS_MAX)} are listed; "found" is how many there are.`,
+    description: `List servisan one by one: number, customer, phone, repair, status, technician, days, price, what is paid and left to pay (sisa bayar), why one could not be repaired, who outside has the phone and, with "written", the complaint (keluhan) and notes typed on it. Use it for one servisan ("S1A-0100", "punya Yakobus"), and for which ones are late, waiting, ready or unpaid. At most ${String(ASK_RECORDS_MAX)} are listed; "found" is how many there are. With words it also looks through the servisan the store kept in the system before Bolusi ("beforeBolusi"), for an old nota or a warranty.`,
     args: z.object({
       words: z
         .string()
@@ -388,15 +429,27 @@ export const ASK_TOOLS = {
         ...(args.technician === undefined ? {} : { technician: args.technician }),
         ...(during === undefined ? {} : { over: during }),
       });
+      // Old servisan are history: they are nobody's work now, so a state or a technician finds none.
+      const old =
+        args.words === undefined || args.state !== undefined || args.technician !== undefined
+          ? { rows: [], found: 0 }
+          : await findOldRepairs(on.db, {
+              storeIds: ids,
+              words: searched(args.words),
+              ...(during === undefined ? {} : { over: during }),
+              most: OLD_MAX,
+            });
       // Every customer is marked before what was written is read, so a note naming one says the mark.
-      for (const row of read) on.names.mark(row.customerName);
+      for (const row of [...read, ...old.rows]) on.names.mark(row.customerName);
       const rows = read.map((row) =>
         without(without(without(row, 'written'), 'outsideRepairs'), 'bill'),
       );
       // Typed by staff, or by a customer who booked: no provider that learns from it is sent it.
       const written = args.written === true && on.paidKey;
       return {
-        ...(written && count > 0 ? { private: true as const } : {}),
+        ...((written && count > 0) || (on.paidKey && old.found > 0)
+          ? { private: true as const }
+          : {}),
         result: listed(
           read.map((row) => ({
             number: row.ticketNumber,
@@ -454,9 +507,20 @@ export const ASK_TOOLS = {
               : args.written === true
                 ? 'The complaint and notes cannot be read here now: say they stand on the servisan itself.'
                 : 'The complaint and notes were not read: pass "written" true if they matter.',
-            ...(count === 0 && args.words !== undefined
+            ...(count === 0 && old.found === 0 && args.words !== undefined
               ? { hint: 'Try fewer or other words, or another store.' }
               : {}),
+            ...(old.found === 0
+              ? {}
+              : {
+                  beforeBolusi: listed(
+                    old.rows.map((row) => oldRead(row, { on, money, written })),
+                    old.found,
+                    {
+                      note: 'Kept in the system used before Bolusi: history only, with no page to open. Say it is an old nota. It has no warranty days, and what was left to pay is not known.',
+                    },
+                  ),
+                }),
           },
         ),
         source: { kind: 'repairs', rows, found: count },

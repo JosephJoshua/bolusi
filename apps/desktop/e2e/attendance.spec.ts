@@ -17,7 +17,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
-import { NOON_TODAY } from './noon.js';
+import { NOON_DEMO } from './noon.js';
 import { navButton, openPlace, toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
@@ -70,7 +70,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await toBoard(page);
     await page.evaluate(() => window.localStorage.clear());
-    await page.clock.install({ time: NOON_TODAY });
+    await page.clock.install({ time: NOON_DEMO });
     await page.reload();
     await toBoard(page);
     const size = `${String(width)}x${String(height)}`;

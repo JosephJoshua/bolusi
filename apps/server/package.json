@@ -29,6 +29,7 @@
     "typecheck": "tsc --noEmit",
     "ai:eval": "vitest run --config eval/vitest.config.ts",
     "crawl-phone-catalog": "tsx src/cli/crawl-phone-catalog.ts",
+    "import-old-repairs": "tsx src/cli/import-old-repairs.ts",
     "load-phone-catalog": "tsx src/cli/load-phone-catalog.ts",
     "backup-store": "tsx src/cli/backup-store.ts"
   },

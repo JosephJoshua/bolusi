@@ -17,6 +17,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
+import { NOON_DEMO } from './noon.js';
 import { pointerAway } from './pointer.js';
 import { shoot } from './shoot.js';
 import { toBoard } from './sidebar.js';
@@ -44,6 +45,9 @@ for (const [width, height] of [
     app = await electron.launch({ args: ['--no-sandbox', `${import.meta.dirname}/..`], env });
     const page: Page = await app.firstWindow();
     await page.setViewportSize({ width, height });
+    // Yesterday is in the month the day picker opens on.
+    await page.clock.install({ time: NOON_DEMO });
+    await page.reload();
     await toBoard(page);
     const check = async (name: string): Promise<void> => {
       await pointerAway(page);
