@@ -10,7 +10,11 @@ import type {
 } from '@bolusi/device/bootstrap/assistant';
 import { clsx } from 'clsx';
 import type { AnswerData } from '@bolusi/device/models/assistant/answer';
-import type { SummaryFindingView, SummaryView } from '@bolusi/device/models/assistant/summary';
+import type {
+  SummaryFindingView,
+  SummaryView,
+  SummaryWeek,
+} from '@bolusi/device/models/assistant/summary';
 import type { ChartsFailure, ReminderRefusal } from '@bolusi/device/bootstrap/ai-transport';
 import {
   receiptTurns,
@@ -85,6 +89,8 @@ import {
   VoiceBar as SharedVoiceBar,
 } from '@bolusi/ui-web';
 import {
+  ChevronDown,
+  ChevronUp,
   CircleAlert,
   CircleCheck,
   CornerDownRight,
@@ -1683,6 +1689,63 @@ function Finding({
   );
 }
 
+/** What the weekly check found: the most important ones, and the rest behind one press. */
+function WeekFindings({
+  week,
+  verdicts,
+  records,
+}: {
+  readonly week: SummaryWeek;
+  readonly verdicts: FindingVerdicts;
+  readonly records: SourceProps['records'];
+}): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {week.findings.length === 0 ? null : (
+        <ul className="flex flex-col gap-4">
+          {(open ? [...week.findings, ...week.more] : week.findings).map((finding) => (
+            <Finding
+              key={finding.key}
+              finding={finding}
+              title={finding.title}
+              sources={finding.sources}
+              records={records}
+              verdicts={verdicts}
+            />
+          ))}
+        </ul>
+      )}
+      {week.more.length === 0 ? null : (
+        <div className="flex">
+          <Button
+            variant="text"
+            edge="start"
+            label={
+              open
+                ? t('auth.assistant.list.less')
+                : t('auth.assistant.summary.week.more', { count: week.more.length })
+            }
+            icon={open ? ChevronUp : ChevronDown}
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            data-testid={`${TEST_ID}.weekMore`}
+          />
+        </div>
+      )}
+      {week.note === null ? null : (
+        <p
+          className={
+            week.findings.length === 0 ? 'text-body text-text' : 'text-small text-text-muted'
+          }
+        >
+          {week.note}
+        </p>
+      )}
+    </>
+  );
+}
+
 /**
  * The evening summary: what needs a look first, then each store's day side by side, every figure
  * beside the store's usual day so a number is read against what is normal there.
@@ -1711,22 +1774,7 @@ function SummaryCard({
               <span className="font-normal">{` · ${t('auth.assistant.summary.foundNote')}`}</span>
             )}
           </h3>
-          {summary.week.findings.length === 0 ? (
-            <p className="text-body text-text">{t('auth.assistant.summary.week.nothing')}</p>
-          ) : (
-            <ul className="flex flex-col gap-4">
-              {summary.week.findings.map((finding) => (
-                <Finding
-                  key={finding.key}
-                  finding={finding}
-                  title={finding.title}
-                  sources={finding.sources}
-                  records={records}
-                  verdicts={verdicts}
-                />
-              ))}
-            </ul>
-          )}
+          <WeekFindings week={summary.week} verdicts={verdicts} records={records} />
         </div>
       )}
       <div

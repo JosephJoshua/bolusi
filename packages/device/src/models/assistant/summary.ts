@@ -56,11 +56,19 @@ export interface WeekFindingView extends SummaryFindingView {
   readonly sources: readonly AnswerData[];
 }
 
+/** How many findings of the weekly check stand in view; the others open with a press. */
+export const WEEK_FINDINGS_SHOWN = 5;
+
 /** The weekly check: what stood out in the week, each thing with the records it was found in. */
 export interface SummaryWeek {
   /** "Pemeriksaan mingguan 21 sampai 27 Desember". */
   readonly heading: string;
+  /** The most important ones, always in view. */
   readonly findings: readonly WeekFindingView[];
+  /** The rest, behind one press. */
+  readonly more: readonly WeekFindingView[];
+  /** What is said without any finding, or of what could not be looked into; null for neither. */
+  readonly note: string | null;
   /** What Beranda's card says of it; null when nothing needs checking. */
   readonly card: {
     /** The first of them: "31 servisan dibatalkan, biasanya 7". */
@@ -161,7 +169,10 @@ function weekSource(source: AskSource, today: string): AnswerData[] {
   });
 }
 
-function weekView(week: NonNullable<SummaryRes['week']>, names: ReadonlyMap<string, string>) {
+function weekView(
+  week: NonNullable<SummaryRes['week']>,
+  names: ReadonlyMap<string, string>,
+): SummaryWeek {
   const [from, to] = [withoutYear(week.from), withoutYear(week.to)];
   const findings = week.findings.map((finding) => ({
     key: finding.id,
@@ -172,24 +183,30 @@ function weekView(week: NonNullable<SummaryRes['week']>, names: ReadonlyMap<stri
     sources: finding.sources.flatMap((source) => weekSource(source, week.to)),
   }));
   const [first, ...others] = findings;
+  const heading = t('auth.assistant.summary.week.heading', {
+    // "21 sampai 27 Desember", the month said once when both days are in it.
+    from: week.from.slice(0, 7) === week.to.slice(0, 7) ? from.replace(/\u00a0.*$/, '') : from,
+    to,
+  });
+  const unchecked =
+    week.unchecked === 0
+      ? null
+      : t('auth.assistant.summary.week.unchecked', { count: week.unchecked });
+  const last =
+    others.length === 0
+      ? t('auth.assistant.summary.week.last')
+      : t('auth.assistant.summary.week.lastMore', { count: others.length });
   return {
-    heading: t('auth.assistant.summary.week.heading', {
-      // "21 sampai 27 Desember", the month said once when both days are in it.
-      from: week.from.slice(0, 7) === week.to.slice(0, 7) ? from.replace(/\u00a0.*$/, '') : from,
-      to,
-    }),
-    findings,
+    heading,
+    findings: findings.slice(0, WEEK_FINDINGS_SHOWN),
+    more: findings.slice(WEEK_FINDINGS_SHOWN),
+    note: unchecked ?? (first === undefined ? t('auth.assistant.summary.week.nothing') : null),
     card:
-      first === undefined
-        ? null
-        : {
-            text: first.title,
-            detail: `${first.store}\u00a0· ${
-              others.length === 0
-                ? t('auth.assistant.summary.week.last')
-                : t('auth.assistant.summary.week.lastMore', { count: others.length })
-            }`,
-          },
+      first !== undefined
+        ? { text: first.title, detail: `${first.store}\u00a0· ${last}` }
+        : unchecked !== null
+          ? { text: unchecked, detail: heading }
+          : null,
   };
 }
 

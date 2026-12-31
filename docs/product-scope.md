@@ -2998,8 +2998,9 @@ everything proposed but the gift for a customer who reports: no gift code, price
 Joseph asked for Tanya AI to find by itself what reading old records by hand had shown (servisan entered twice, days with
 nothing recorded, a slow decline), and said not to "special case everything, so it actually detects outliers".
 
-- Every Monday morning the main owner gets at most five things to check, in the evening summary they already
-  have. Each opens the records behind it. If nothing stands out, it says so. Staff get no new screen.
+- Every Monday morning the main owner gets the things to check, in the evening summary they already have: the five
+  most important, and any others behind "Lihat 3 lainnya" so none is lost (Joseph, 2026-12-31). Each opens the records
+  behind it. If nothing stands out, it says so. Staff get no new screen.
 - What is usual is learned from the business's own records. The cases Joseph named are tests, never rules.
 - AI reads the notes on just the unusual cases and drops those with a good explanation. It says what to check and never
   that somebody cheated.

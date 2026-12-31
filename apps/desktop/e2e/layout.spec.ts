@@ -2090,11 +2090,22 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.assistant.summaryLook')).toHaveCount(4);
     // The weekly check first: each finding opens the records it was found in.
     const week = page.getByTestId('desktop.assistant.week');
-    await expect(week.getByTestId('desktop.assistant.finding')).toHaveCount(3);
+    await expect(week.getByTestId('desktop.assistant.finding')).toHaveCount(5);
     await week.getByTestId('desktop.assistant.findingRecords').first().click();
     await expect(week.getByTestId('desktop.assistant.list')).toHaveCount(2);
     await check(`assistant-week-records-${size}`);
     await week.getByTestId('desktop.assistant.findingRecords').first().click();
+    // The five most important stand in view; the others open with a press, and close again.
+    const more = week.getByTestId('desktop.assistant.weekMore');
+    await expect(more).toHaveText('Lihat 3 lainnya');
+    await more.evaluate((button) => button.scrollIntoView({ block: 'center' }));
+    await check(`assistant-week-more-${size}`);
+    await more.click();
+    await expect(week.getByTestId('desktop.assistant.finding')).toHaveCount(8);
+    await more.evaluate((button) => button.scrollIntoView({ block: 'center' }));
+    await check(`assistant-week-all-${size}`);
+    await more.click();
+    await expect(week.getByTestId('desktop.assistant.finding')).toHaveCount(5);
     const findings = page.getByTestId('desktop.assistant.findings');
     await expect(findings.getByTestId('desktop.assistant.finding')).toHaveCount(2);
     await findings.getByTestId('desktop.assistant.findingUseful').first().click();

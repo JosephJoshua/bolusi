@@ -143,19 +143,19 @@ Joseph agreed to these on 2026-12-16; a store takes in about 100 servisan a day.
 Estimated cost on paid keys for 10 stores (30.000 servisan a month, Rp 17.000 a
 dollar, prices in `models.ts`); a call on a free key costs Rp 0:
 
-| Feature                             | Each use            | A month    |
-| ----------------------------------- | ------------------- | ---------- |
-| Tanya AI question                   | about Rp 20         | Rp 12.000  |
-| Nightly look                        | Rp 3.000 a night    | Rp 90.000  |
-| Weekly check                        | Rp 600 a week       | Rp 3.000   |
-| Learning at night, 30 people asking | Rp 10 a person      | Rp 9.000   |
-| Biaya toko nota check               | Rp 50               | Rp 75.000  |
-| Nota, count sheet, price list pages | Rp 50 to 150 a page | Rp 15.000  |
-| Drafted messages                    | Rp 1 to 10          | Rp 30.000  |
-| Handover photo check                | Rp 6 a servisan     | Rp 180.000 |
-| Diagnosis hint                      | Rp 0 (counted)      | Rp 0       |
-| Status page explanation             | Rp 1 a servisan     | Rp 30.000  |
-| Chat photo description              | Rp 9 a photo        | Rp 81.000  |
+| Feature                             | Each use               | A month    |
+| ----------------------------------- | ---------------------- | ---------- |
+| Tanya AI question                   | about Rp 20            | Rp 12.000  |
+| Nightly look                        | Rp 3.000 a night       | Rp 90.000  |
+| Weekly check                        | Rp 600 to 1.800 a week | Rp 8.000   |
+| Learning at night, 30 people asking | Rp 10 a person         | Rp 9.000   |
+| Biaya toko nota check               | Rp 50                  | Rp 75.000  |
+| Nota, count sheet, price list pages | Rp 50 to 150 a page    | Rp 15.000  |
+| Drafted messages                    | Rp 1 to 10             | Rp 30.000  |
+| Handover photo check                | Rp 6 a servisan        | Rp 180.000 |
+| Diagnosis hint                      | Rp 0 (counted)         | Rp 0       |
+| Status page explanation             | Rp 1 a servisan        | Rp 30.000  |
+| Chat photo description              | Rp 9 a photo           | Rp 81.000  |
 
 About Rp 520.000 a month (30 chat photos a store a day), Rp 52.000 a store. The per-servisan features must stay at
 these sizes (small photos, the cheap text model), or the total passes the
@@ -946,7 +946,7 @@ Code: `ai/reminders.ts`, `reminder-tools.ts`, `reminder-events.ts`, `reminder-ru
 ## Weekly check
 
 Every Monday from 07:00 WIT the main owner hears what was unusual in the week before (agreed
-2026-12-31): at most five things to check, or that nothing needs checking. It is not a list of rules.
+2026-12-31): the things to check, or that nothing needs checking. It is not a list of rules.
 The server learns what is usual from the operation log itself, so a new kind of change or a new field is
 covered the day it is first recorded.
 
@@ -957,11 +957,13 @@ covered the day it is first recorded.
    a year, and days with nothing at all. Medians and robust spreads keep one odd week from becoming the usual, a
    small or noisy store needs more before it counts, and one story seen from several sides is one case. A business
    needs eight weeks of records first. Phone numbers, PINs and patterns only count as filled in or left blank.
-2. **What explains it** (`ai/weekly-check.ts`). A model gets the strongest cases, at most 12, and looks into them
+2. **What explains it** (`ai/weekly-check.ts`). A model gets the cases, the strongest 12 first and up to 36 in a week, and looks into them
    with Tanya AI's reading tools as the main owner: the records, their notes, chat, attendance. What has an
    ordinary reason that something recorded says is dropped; a reason it only guesses is not. The server refuses a
    finding with a figure no result holds, a customer's name, or a word that accuses.
-3. **What the owner gets.** The findings lead the summary of the Sunday the week ends on, with a line on Beranda's
+   The model must tell or explain every case. One that got neither, was past the 36, or was left when a later look
+   failed is counted for the owner ("Bolusi belum selesai memeriksa 2 hal tidak biasa") and may come up again.
+3. **What the owner gets.** Every finding, the five most important in view and the rest behind "Lihat 3 lainnya". They lead the summary of the Sunday the week ends on, with a line on Beranda's
    card and one notification that never says what was found. Each finding opens the records it was found in and takes "Berguna" or
    "Bukan masalah". What was told or explained is not brought up again for eight weeks unless new records are
    behind it. Fewer servisan at a store already on "Servisan tanpa nota" is not told twice.

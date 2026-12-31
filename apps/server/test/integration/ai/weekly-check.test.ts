@@ -3,7 +3,7 @@
 import type { ConversationRes, SummaryRes } from '@bolusi/schemas';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
-import { runDueWeekChecks, type WeeklyRunDeps } from '../../../src/ai/weekly.js';
+import { runDueWeekChecks, visibleWeek, type WeeklyRunDeps } from '../../../src/ai/weekly.js';
 import { ChatPacer } from '../../../src/push/chat-pace.js';
 import { InMemorySyncCoalescer, NO_LIVE_CONNECTIONS } from '../../../src/push/fanout.js';
 import { FakePushPort } from '../../../src/push/port.js';
@@ -246,7 +246,8 @@ test('a week is looked into once, and what is not a problem is not brought up ag
 
   // A week later the copies still stand out in the quarter, and stay told.
   h.clock.set(END + WEEK + 8 * HOUR);
-  model.script.push('{"findings":[]}');
+  // Asked once more of the cases it said nothing of.
+  model.script.push('{"findings":[]}', '{"findings":[]}');
   await runDueWeekChecks(deps());
   const again = model.calls.length === before ? [] : shownIn(before);
   expect(again.flatMap((one) => one.says ?? []).join()).not.toMatch(/@same|dobel/);
@@ -278,3 +279,85 @@ test('a business with no usual yet is told nothing, and reads nothing of another
   expect(row.doneAt).not.toBeNull();
   expect(row.findings).toBeNull();
 });
+
+/** Kinds of work that each went wrong in their own way last week: more than are looked into at once. */
+const KINDS = [
+  'repair.ticket_opened',
+  'repair.ticket_cancelled',
+  'repair.device_returned',
+  'repair.diagnosis_recorded',
+  'repair.quote_revised',
+  'repair.note_added',
+  'money.cash_counted',
+  'money.cash_moved',
+  'money.payment_received',
+  'money.payment_refunded',
+  'inventory.stock_adjusted',
+  'inventory.stock_received',
+  'inventory.item_archived',
+  'sales.sale_recorded',
+  'sales.sale_voided',
+  'purchasing.order_placed',
+];
+
+test('nothing that stood out is lost: past the first few it is looked into, told, or counted', async () => {
+  h.clock.set(END - 400 * 24 * HOUR);
+  const p = await provision(h, {
+    tenantName: 'Ramai',
+    storeNames: ['Manokwari'],
+    ownerName: 'Pak Yan',
+    ownerLogin: 'yan',
+  });
+  const storeId = p.storeIds[0]!;
+  const device = await seedDevice(h, { tenantId: p.tenantId, storeId });
+  const log = KINDS.flatMap((type, kind) =>
+    Array.from({ length: 300 }, (_, ago): MadeUpOp => {
+      const n = 80_000_000 + kind * 1_000 + ago;
+      return {
+        type,
+        at: END - ago * 24 * HOUR - (kind + 2) * HOUR,
+        storeId,
+        userId: p.ownerUserId,
+        entityId: idOf(n + 500_000),
+        payload: { how: ago < 7 ? 'ganjil' : 'biasa' },
+      };
+    }),
+  );
+  await writeLog(h, { tenantId: p.tenantId, deviceId: device.deviceId }, log, 80_000_000);
+  h.clock.set(END + 8 * HOUR);
+
+  const before = model.calls.length;
+  const telling = (from: number, to: number): string =>
+    JSON.stringify({
+      findings: Array.from({ length: to - from + 1 }, (_, n) => ({
+        cases: [from + n],
+        title: 'Catatan ganjil',
+        text: 'Cek catatannya.',
+      })),
+    });
+  // Seven told and five forgotten, so it is asked of those; then the second look fails.
+  model.script.push(telling(1, 7), telling(1, 7), 'maaf', 'maaf', 'maaf');
+  await runDueWeekChecks(deps([p.tenantId]));
+
+  expect(shownIn(before)).toHaveLength(12);
+  const second = shownIn(before + 1);
+  expect(second.length).toBeGreaterThan(0);
+  const seen = await h.idb.forTenant(p.tenantId, (db) =>
+    visibleWeek(db, SUNDAY, { tenantId: p.tenantId, userId: p.ownerUserId }),
+  );
+  expect(seen?.findings).toHaveLength(7);
+  expect(seen?.unchecked).toBe(5 + second.length);
+
+  // Every case looked into: the second look hears what the first told, and nothing is left over.
+  await h.idb.db.deleteFrom('aiWeekChecks').where('tenantId', '=', p.tenantId).execute();
+  model.script.length = 0;
+  const again = model.calls.length;
+  model.script.push(telling(1, 12), telling(13, 12 + second.length));
+  await runDueWeekChecks(deps([p.tenantId]));
+  expect(model.calls[again + 1]!.system).toContain('Catatan ganjil. Cek catatannya.');
+  const all = await h.idb.forTenant(p.tenantId, (db) =>
+    visibleWeek(db, SUNDAY, { tenantId: p.tenantId, userId: p.ownerUserId }),
+  );
+  expect(all?.findings).toHaveLength(12 + second.length);
+  expect(all?.unchecked).toBe(0);
+}, 60_000);

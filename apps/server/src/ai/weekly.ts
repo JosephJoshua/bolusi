@@ -3,6 +3,7 @@
 // ends on, to the main owner alone.
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
 import { addStoreDays, storeDayOf, type AiFindingVerdict, type WeekCheck } from '@bolusi/schemas';
+import { sql } from 'kysely';
 
 import type { AuthDirectory } from '../auth/directory.js';
 import { isTenantAdmin } from '../auth/permissions.js';
@@ -85,7 +86,7 @@ export async function runDueWeekChecks(deps: WeeklyRunDeps): Promise<void> {
       await sendWeekReady(deps.pushDelivery, {
         tenantId,
         day: week,
-        found: done.findings.length > 0,
+        found: done.findings.length > 0 || done.looked.some((one) => one.why === ''),
       });
     } catch (error) {
       console.error('weekly check failed', { tenantId, week, error });
@@ -124,6 +125,12 @@ export async function visibleWeek(
   const row = await db
     .selectFrom('aiWeekChecks')
     .select('findings')
+    // The cases nobody has an answer to; counted here, for each carries the changes behind it.
+    .select(
+      sql<number>`jsonb_array_length(jsonb_path_query_array(looked, '$[*] ? (@.why == "")'))`.as(
+        'unchecked',
+      ),
+    )
     .where('week', '=', day)
     .where('doneAt', 'is not', null)
     .executeTakeFirst();
@@ -133,6 +140,7 @@ export async function visibleWeek(
     from: addStoreDays(day, -6),
     to: day,
     findings: KeptFindings.parse(row.findings).map(asShown),
+    unchecked: row.unchecked,
   };
 }
 

@@ -1525,6 +1525,8 @@ const source = {
           week: {
             heading: 'Pemeriksaan mingguan {from} sampai {to}',
             nothing: 'Tidak ada yang perlu dicek.',
+            unchecked: 'Bolusi belum selesai memeriksa {count} hal tidak biasa.',
+            more: 'Lihat {count} lainnya',
             records: 'Lihat catatan',
             hide: 'Tutup catatan',
             all: 'Beberapa toko',
@@ -5211,6 +5213,9 @@ export const resources = {
             week: {
               heading: 'Weekly check, {from} to {to}',
               nothing: 'Nothing needs checking.',
+              unchecked:
+                'Bolusi has not finished checking {count, plural, one {# unusual thing} other {# unusual things}}.',
+              more: 'See {count} more',
               records: 'See the records',
               hide: 'Hide the records',
               all: 'Several stores',

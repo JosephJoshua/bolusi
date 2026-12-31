@@ -1146,6 +1146,8 @@
       "week": {
         "heading": "Weekly check, {from} to {to}",
         "nothing": "Nothing needs checking.",
+        "unchecked": "Bolusi has not finished checking {count, plural, one {# unusual thing} other {# unusual things}}.",
+        "more": "See {count} more",
         "records": "See the records",
         "hide": "Hide the records",
         "all": "Several stores",

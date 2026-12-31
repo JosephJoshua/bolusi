@@ -12,9 +12,11 @@ export async function writeLog(
   h: IdentityHarness,
   of: { readonly tenantId: string; readonly deviceId: string },
   ops: readonly MadeUpOp[],
+  /** Where their ids start, past those of a log written before. */
+  idsFrom = 0,
 ): Promise<void> {
   const rows = ops.map((op, at) => ({
-    id: `01930000-0000-7000-8000-${at.toString(16).padStart(12, '0')}`,
+    id: `01930000-0000-7000-8000-${(idsFrom + at).toString(16).padStart(12, '0')}`,
     ...of,
     storeId: op.storeId,
     userId: op.userId,
