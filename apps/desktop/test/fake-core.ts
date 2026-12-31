@@ -36,6 +36,7 @@ export class FakeCore {
     'heldWork.list': () => [],
     'audit.read': () => ({ entries: [], next: null, stores: [], people: [] }),
     'staff.beforeLeaving': () => ({ devices: [], holds: [] }),
+    'staff.missedRepairs': () => ({ fewer: [], items: [], stores: [] }),
     'staff.workplaces': () => null,
     'devices.list': () => ({ waiting: [], active: [], elsewhere: [], blocked: [] }),
     // The business's Gudangs, read where Belanja lists what the store owes them: none.
