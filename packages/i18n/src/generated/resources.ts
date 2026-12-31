@@ -754,7 +754,7 @@ const source = {
       limits: {
         loadFailed: 'Batas wewenang gagal dimuat.',
         offlineTitle: 'Tidak ada internet',
-        offlineHint: 'Muncul saat ada internet.',
+        offlineHint: 'Batas tiap jabatan muncul saat ada internet.',
         title: 'Batas wewenang',
         settingsSummary:
           'Biaya toko, diskon, pengembalian dana, bayar nanti, selisih stok, dan kasbon',
@@ -4434,7 +4434,7 @@ export const resources = {
         limits: {
           loadFailed: 'The limits could not be loaded.',
           offlineTitle: 'Not connected to the internet',
-          offlineHint: 'The limits show once this phone is online.',
+          offlineHint: 'Each role’s limits show once this phone is online.',
           title: 'Limits',
           settingsSummary: 'Store costs, discounts, refunds, pay later, stock loss and kasbon',
           formTitle: '{role} limits',

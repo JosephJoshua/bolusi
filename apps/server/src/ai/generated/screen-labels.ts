@@ -810,7 +810,7 @@ export const SCREEN_LABELS: Readonly<
     phone: [
       'auth.limits.saved #auth.limits.offlineTitle #auth.limits.offlineHint #core.status.supportDetails core.action.retry #auth.limits.empty #auth.limits.emptyBody #auth.limits.title #auth.limits.formTitle !auth.limits.save #auth.staff.discardTitle auth.staff.discardMessage !auth.staff.discard auth.staff.keepEditing auth.limits.intro =auth.limits.missing',
       '!money.costLimit.title money.costLimit.summary',
-      '#money.discard.title #money.discard.message #money.discard.confirm #money.discard.keep money.costLimit.saved #money.costLimit.title =money.costLimit.label money.costLimit.hint money.costLimit.required !money.methods.save',
+      '#money.discard.title #money.discard.message #money.discard.confirm #money.discard.keep money.costLimit.saved #money.costLimit.formTitle =money.costLimit.label money.costLimit.hint money.costLimit.required !money.methods.save',
     ],
     pc: [
       'money.costLimit.saved auth.limits.saved auth.staff.saved auth.pc.settings.staffOffline #auth.limits.title auth.limits.intro auth.limits.offlineTitle !core.action.retry #auth.limits.empty auth.limits.emptyBody =auth.limits.missing !auth.limits.save',

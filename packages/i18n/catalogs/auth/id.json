@@ -361,7 +361,7 @@
   "limits": {
     "loadFailed": "Batas wewenang gagal dimuat.",
     "offlineTitle": "Tidak ada internet",
-    "offlineHint": "Muncul saat ada internet.",
+    "offlineHint": "Batas tiap jabatan muncul saat ada internet.",
     "title": "Batas wewenang",
     "settingsSummary": "Biaya toko, diskon, pengembalian dana, bayar nanti, selisih stok, dan kasbon",
     "formTitle": "Batas {role}",

@@ -63,7 +63,7 @@ export function CostLimitSurface({
   return (
     <FlowScreen
       chrome={{ syncChip: null, avatar: null }}
-      title={tm('money.costLimit.title')}
+      title={tm('money.costLimit.formTitle')}
       dirty="asks"
       onBack={() => discard.requestLeave(onClose)}
       overlay={discard.overlay}

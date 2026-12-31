@@ -329,8 +329,8 @@
     "category": "Kategori",
     "hintCategory": "Pilih kategori.",
     "ask": "Minta persetujuan",
-    "askHint": "Biaya yang Anda catat hari ini {total}, lewat batas {amount}. Perlu persetujuan pemilik.",
-    "askBlocked": "Biaya yang Anda catat hari ini {total}, lewat batas {amount}. Minta pemilik mencatatnya.",
+    "askHint": "Dengan ini, total Anda hari ini {total}. Batasnya {amount}.",
+    "askBlocked": "Dengan ini, total Anda hari ini {total}. Batasnya {amount}. Minta pemilik mencatatnya.",
     "receipt": "Foto nota",
     "receiptHint": "Jika tidak ada nota, foto barang yang dibeli.",
     "hintReceipt": "Ambil foto nota dulu.",
@@ -654,10 +654,11 @@
   },
   "costLimit": {
     "title": "Biaya toko",
+    "formTitle": "Batas biaya toko",
     "summary": "{amount} per orang dalam sehari",
     "label": "Batas per orang dalam sehari",
     "counted": "Semua laci dan rekening bank dihitung bersama.",
-    "hint": "Semua laci dan rekening bank dihitung bersama. Lewat batas ini, perlu persetujuan pemilik.",
+    "hint": "Semua laci dan rekening bank dihitung bersama. Di atas batas ini, perlu persetujuan pemilik.",
     "required": "Isi batas biaya toko.",
     "saved": "Batas biaya toko disimpan."
   },

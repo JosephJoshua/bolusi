@@ -159,7 +159,8 @@ export function LimitsScreen({
     );
   }
 
-  const listState: ListState<LimitRole> =
+  const setsCosts = money !== null && managesPaymentMethods(money);
+  const listState: ListState<LimitRole | 'costs'> =
     loaded.kind === 'loading'
       ? { kind: 'loading' }
       : loaded.kind === 'error'
@@ -187,7 +188,19 @@ export function LimitsScreen({
               kind: 'empty',
               empty: { title: t('auth.limits.empty'), hint: t('auth.limits.emptyBody') },
             }
-          : { kind: 'ready', items: loaded.roles };
+          : { kind: 'ready', items: setsCosts ? ['costs', ...loaded.roles] : loaded.roles };
+
+  const costsRow = setsCosts ? (
+    <MoneyRuntimeProvider runtime={money}>
+      <CostLimitRow
+        onPress={() => {
+          setNotice(null);
+          setCostsOpen(true);
+        }}
+        testID="limits-costs"
+      />
+    </MoneyRuntimeProvider>
+  ) : null;
 
   return (
     <StaffShell
@@ -205,32 +218,27 @@ export function LimitsScreen({
       }
     >
       <View style={styles.list}>
-        {money === null || !managesPaymentMethods(money) ? null : (
-          <MoneyRuntimeProvider runtime={money}>
-            <CostLimitRow
-              onPress={() => {
-                setNotice(null);
-                setCostsOpen(true);
-              }}
-              testID="limits-costs"
-            />
-          </MoneyRuntimeProvider>
-        )}
+        {/* Saved offline too, so it stands over whatever the roles below are still waiting on. */}
+        {listState.kind === 'ready' ? null : costsRow}
         <List
           state={listState}
-          keyExtractor={(role) => role.id}
-          renderRow={(role) => (
-            <ListRow
-              primaryText={roleName(role)}
-              emphasis
-              secondaryText={limitsSummary(role.limits)}
-              onPress={() => {
-                setNotice(null);
-                setOpenId(role.id);
-              }}
-              testID={`limits-role-${role.key}`}
-            />
-          )}
+          keyExtractor={(row) => (row === 'costs' ? row : row.id)}
+          renderRow={(row) =>
+            row === 'costs' ? (
+              costsRow!
+            ) : (
+              <ListRow
+                primaryText={roleName(row)}
+                emphasis
+                secondaryText={limitsSummary(row.limits)}
+                onPress={() => {
+                  setNotice(null);
+                  setOpenId(row.id);
+                }}
+                testID={`limits-role-${row.key}`}
+              />
+            )
+          }
           testID="limits-list"
         />
       </View>

@@ -329,8 +329,8 @@
     "category": "Category",
     "hintCategory": "Choose a category.",
     "ask": "Ask for approval",
-    "askHint": "Costs you recorded today come to {total}, above the limit of {amount}. An owner must approve it.",
-    "askBlocked": "Costs you recorded today come to {total}, above the limit of {amount}. Ask a store owner to record it.",
+    "askHint": "With this, your total today is {total}. The limit is {amount}.",
+    "askBlocked": "With this, your total today is {total}. The limit is {amount}. Ask a store owner to record it.",
     "receipt": "Receipt photo",
     "receiptHint": "If there is no receipt, photograph what was bought.",
     "hintReceipt": "Take a photo of the receipt.",
@@ -654,6 +654,7 @@
   },
   "costLimit": {
     "title": "Store costs",
+    "formTitle": "Store cost limit",
     "summary": "{amount} per person per day",
     "label": "Limit per person per day",
     "counted": "All drawers and bank accounts count together.",
