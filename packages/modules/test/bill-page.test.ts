@@ -1,7 +1,7 @@
 // A supplier bill's page is described once (bills/bill-page.ts) and drawn by the phone and the PC,
 // so what it shows and offers in each state is checked here for both.
 import { formatMoney, initI18n } from '@bolusi/i18n';
-import { beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 
 import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
@@ -13,9 +13,12 @@ import type { PaymentRow } from '../src/purchasing/payments/queries.js';
 import type { RecordBlock, RecordPage } from '../src/screen-kit/record-page.js';
 
 beforeAll(() => {
+  vi.useFakeTimers({ now: TODAY, toFake: ['Date'] });
   initI18n({ locale: 'id' });
   registerPurchasingCatalog({ id: idCatalog, en: enCatalog });
 });
+
+afterAll(() => void vi.useRealTimers());
 
 const DAY = 86_400_000;
 const TODAY = Date.UTC(2026, 6, 20) - 9 * 3_600_000;
