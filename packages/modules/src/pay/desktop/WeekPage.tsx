@@ -16,7 +16,16 @@ import {
   Tooltip,
   type Crumb,
 } from '@bolusi/ui-web';
-import { CalendarClock, CalendarPlus, Check, TriangleAlert, Users } from 'lucide-react';
+import {
+  CalendarClock,
+  CalendarPlus,
+  Check,
+  CalendarOff,
+  ShoppingBag,
+  TriangleAlert,
+  Users,
+  Wrench,
+} from 'lucide-react';
 import { useState } from 'react';
 
 import { ActionError, QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
@@ -189,7 +198,14 @@ export function WeekPage({ now, trail }: WeekPageProps): React.JSX.Element {
                     scope="row"
                     className="sticky left-0 z-10 border-b border-border bg-surface-alt px-3 py-2 text-left text-body font-semibold text-text"
                   >
-                    {sideText(side)}
+                    <span className="flex items-center gap-2">
+                      {side === 'repair' ? (
+                        <Wrench size={16} aria-hidden className="shrink-0 text-text-muted" />
+                      ) : (
+                        <ShoppingBag size={16} aria-hidden className="shrink-0 text-text-muted" />
+                      )}
+                      {sideText(side)}
+                    </span>
                   </th>
                   {board.days.map((one) => (
                     <SideCell key={one.day} one={one} side={side} past={one.day < week.today} />
@@ -200,6 +216,7 @@ export function WeekPage({ now, trail }: WeekPageProps): React.JSX.Element {
                 <tr key={row.person.id} data-testid={`${testId}.row.${row.person.id}`}>
                   <PersonHead
                     row={row}
+                    own={week.isOwn(row)}
                     onOpen={
                       week.keeps(row)
                         ? () => setOpened({ kind: 'week', picked: week.scheduleOf(row) })
@@ -342,7 +359,7 @@ function SideCell({
   readonly side: DaySide;
   readonly past: boolean;
 }): React.JSX.Element {
-  const box = 'border-b border-l border-border px-2 py-2 align-top text-small';
+  const box = 'border-b border-l border-border px-2 py-2 align-middle text-small';
   if (one.closed) return <td className={classes(box, 'bg-surface-alt text-text-muted')}>–</td>;
   const none = uncovered(one, side);
   const gaps = gapTexts(one, side);
@@ -381,7 +398,7 @@ function SideCell({
             ? tpay('pay.week.nobody')
             : gaps.map((hours) => (
                 <span key={hours} className="block">
-                  {tpay('pay.week.gap', { hours })}
+                  <Hours text={tpay('pay.week.gap', { hours })} />
                 </span>
               ))}
         </span>
@@ -390,25 +407,50 @@ function SideCell({
   );
 }
 
+/** "08.00 – 15.00" in a narrow cell: the second time keeps its dash on the line it moves to. */
+function Hours({ text }: { readonly text: string }): React.JSX.Element {
+  const dash = text.indexOf('–');
+  // A dash alone is a day with nothing to say.
+  if (dash <= 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, dash)}
+      <span className="whitespace-nowrap">{text.slice(dash)}</span>
+    </>
+  );
+}
+
 function PersonHead({
   row,
+  own,
   onOpen,
 }: {
   readonly row: WeekRow;
+  /** The reader's own row, which someone else sets. */
+  readonly own: boolean;
   readonly onOpen: (() => void) | null;
 }): React.JSX.Element {
   const { id, name } = row.person;
-  const sides = sidesText(row.sides);
+  const sides = [own ? tpay('pay.week.you') : null, sidesText(row.sides)]
+    .filter((part) => part !== null)
+    .join(' · ');
   const body = (
     <>
       {/* In a narrow window the name needs its room more than the face does. */}
       <Avatar userId={id} name={name} size={28} className="max-[960px]:hidden" />
       <span className="flex min-w-0 flex-col">
         <OverflowText text={name} className="text-body font-semibold text-text" />
-        {sides === null ? null : (
+        {sides === '' ? null : (
           <span className="text-small font-normal text-text-muted">{sides}</span>
         )}
       </span>
+      {onOpen === null ? null : (
+        <CalendarClock
+          size={16}
+          aria-hidden
+          className="ml-auto shrink-0 text-text-muted max-[960px]:hidden"
+        />
+      )}
     </>
   );
   const box = 'flex h-full w-full items-center gap-2 px-3 py-2 text-left';
@@ -420,6 +462,7 @@ function PersonHead({
         <button
           type="button"
           onClick={onOpen}
+          aria-label={tpay('pay.schedule.titleWeek', { name })}
           className={classes(box, 'cursor-pointer hover:bg-surface-alt')}
           data-testid={`${testId}.person.${id}`}
         >
@@ -451,12 +494,7 @@ function PersonCell({
   const note = cellNote(cell);
   const changed = cellChanged(cell, now);
   const past = cell.day < today;
-  const tone =
-    cell.state === 'leave'
-      ? 'bg-warning-bg'
-      : cell.state === 'works' && !closed
-        ? 'bg-surface'
-        : 'bg-surface-alt';
+  const tone = cell.state === 'works' && !closed ? 'bg-surface' : 'bg-surface-alt';
   const body = (
     <span className="flex min-w-0 flex-col">
       <span
@@ -467,17 +505,24 @@ function PersonCell({
             : 'font-semibold text-text',
         )}
       >
-        {cellText(cell)}
+        {cell.state === 'leave' ? (
+          <CalendarOff size={14} aria-hidden className="mr-1 inline-block align-[-2px]" />
+        ) : null}
+        <Hours text={cellText(cell)} />
       </span>
       {note === null ? null : <span className="text-small text-text">{note}</span>}
       {changed === null ? null : (
-        <span className="text-small font-normal text-info">{changed}</span>
+        <span className="text-small font-normal text-text-muted">{changed}</span>
       )}
     </span>
   );
-  const box = 'flex h-full min-h-14 w-full items-center px-2 py-2 text-left';
+  const box =
+    'flex h-full min-h-12 w-full items-center rounded-sm px-2 py-1 text-left max-[960px]:px-1';
+  // A day that can be changed stands out as a button; one only read is plain.
   return (
-    <td className={classes('h-px border-b border-l border-border p-0', tone)}>
+    <td
+      className={classes('h-px border-b border-l border-border p-1', onOpen === null ? tone : '')}
+    >
       {onOpen === null ? (
         <span className={box} data-testid={id}>
           {body}
@@ -488,7 +533,11 @@ function PersonCell({
             type="button"
             aria-label={says}
             onClick={onOpen}
-            className={classes(box, 'cursor-pointer hover:bg-info-bg')}
+            className={classes(
+              box,
+              tone,
+              'cursor-pointer border border-border hover:border-primary hover:bg-info-bg',
+            )}
             data-testid={id}
           >
             {body}
@@ -542,7 +591,6 @@ function DayDialog({
         </p>
       )}
       <div role="group" aria-label={tpay('pay.week.status')}>
-        <p className="mb-1 question">{tpay('pay.week.status')}</p>
         <Segmented<'works' | 'off'>
           label={tpay('pay.week.status')}
           options={[
@@ -595,6 +643,8 @@ function DayDialog({
             variant="text"
             size="sm"
             edge="start"
+            // What was typed would be lost: it is saved or given up first.
+            disabled={form.dirty}
             onClick={onLeave}
             data-testid={`${id}.leave`}
           />
@@ -604,6 +654,7 @@ function DayDialog({
             variant="text"
             size="sm"
             edge="start"
+            disabled={form.dirty}
             onClick={onWeek}
             data-testid={`${id}.week`}
           />
@@ -640,22 +691,23 @@ function LeaveSeenDialog({
       title={person.name}
       closeLabel={t('core.action.close')}
       size="md"
+      aside={
+        <Button
+          label={tpay('pay.leave.remove')}
+          variant="dangerText"
+          edge="start"
+          busy={remover.runner.busy}
+          onClick={() => setConfirming(true)}
+          data-testid={`${id}.remove`}
+        />
+      }
       footer={
-        <>
-          <Button
-            label={tpay('pay.leave.remove')}
-            variant="danger"
-            busy={remover.runner.busy}
-            onClick={() => setConfirming(true)}
-            data-testid={`${id}.remove`}
-          />
-          <Button
-            label={tpay('pay.leave.edit')}
-            variant="secondary"
-            onClick={onChange}
-            data-testid={`${id}.change`}
-          />
-        </>
+        <Button
+          label={tpay('pay.leave.edit')}
+          variant="secondary"
+          onClick={onChange}
+          data-testid={`${id}.change`}
+        />
       }
       testId={id}
     >

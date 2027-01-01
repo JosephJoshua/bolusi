@@ -32,6 +32,7 @@ import {
   TextInput,
   touch,
   type,
+  useViewport,
 } from '@bolusi/ui';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -206,6 +207,7 @@ function WeekScreen({
   readonly onNotice: (notice: string) => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
+  const { textScale } = useViewport();
   const { board, setting, hours } = week;
   /** The day of the week on show; null for the one it opens on. */
   const [chosen, setChosen] = useState<number | null>(null);
@@ -367,7 +369,11 @@ function WeekScreen({
                     key={row.person.id}
                     emphasis
                     primaryText={row.person.name}
-                    secondaryText={[sidesText(row.sides), cellNote(cell)]
+                    secondaryText={[
+                      week.isOwn(row) ? tpay('pay.week.you') : null,
+                      sidesText(row.sides),
+                      cellNote(cell),
+                    ]
                       .filter((part) => part !== null)
                       .join(' · ')}
                     leading={
@@ -377,7 +383,10 @@ function WeekScreen({
                         size="row"
                       />
                     }
-                    trailing={<CellValue cell={cell} now={now()} />}
+                    // With large letters the hours stand under the name instead of squeezing it.
+                    {...(textScale > 1.15
+                      ? { below: <CellValue cell={cell} now={now()} under /> }
+                      : { trailing: <CellValue cell={cell} now={now()} /> })}
                     onPress={
                       week.changes(row, cell)
                         ? () => {
@@ -553,14 +562,16 @@ function SideChip({
 function CellValue({
   cell,
   now,
+  under = false,
 }: {
   readonly cell: WeekCell;
   readonly now: number;
+  readonly under?: boolean;
 }): React.JSX.Element {
   const changed = cellChanged(cell, now);
   const works = cell.state === 'works';
   return (
-    <View style={styles.value}>
+    <View style={under ? styles.valueUnder : styles.value}>
       <Text
         style={[
           styles.valueText,
@@ -616,7 +627,7 @@ function DayStep({
       primaryLabel={tpay('pay.schedule.save')}
       onPrimary={form.submit}
       primaryDisabled={form.problem !== null || !form.dirty}
-      primaryHint={form.problem ?? undefined}
+      primaryHint={form.badTime || form.badEnd ? undefined : (form.problem ?? undefined)}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
       onClearError={form.runner.clearError}
@@ -647,6 +658,7 @@ function DayStep({
                 label={tpay('pay.schedule.start')}
                 value={form.time}
                 onChangeText={form.setTime}
+                errorMessage={form.badTime ? tpay('pay.attendanceSet.badStart') : undefined}
                 placeholder={tpay('pay.attendanceSet.startPlaceholder')}
                 keyboardType="numbers-and-punctuation"
                 maxLength={5}
@@ -672,13 +684,13 @@ function DayStep({
           <ListRow
             primaryText={note === null ? tpay('pay.leave.add') : tpay('pay.week.changeLeave')}
             showChevron
-            onPress={onLeave}
+            onPress={() => discard.requestLeave(onLeave)}
             testID={`${testID}.leave`}
           />
           <ListRow
             primaryText={tpay('pay.week.wholeWeek')}
             showChevron
-            onPress={onWeek}
+            onPress={() => discard.requestLeave(onWeek)}
             testID={`${testID}.week`}
           />
         </Rows>
@@ -784,10 +796,16 @@ const styles = StyleSheet.create({
   links: { marginTop: space.xl },
   start: { marginTop: space.lg, alignItems: 'flex-start' },
   value: { alignItems: 'flex-end', maxWidth: 130 },
+  valueUnder: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    columnGap: space.sm,
+  },
   valueText: { ...type.body, fontWeight: '600', color: color.text, textAlign: 'right' },
   valueAway: { fontWeight: '400', color: color.textMuted },
-  valueLeave: { color: color.warning },
-  valueChanged: { ...type.caption, color: color.info, textAlign: 'right' },
+  valueLeave: { fontWeight: '600', color: color.text },
+  valueChanged: { ...type.caption, color: color.textMuted, textAlign: 'right' },
   sheetActions: {
     flexDirection: 'row',
     justifyContent: 'space-between',

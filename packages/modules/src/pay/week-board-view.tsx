@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 import { useActionRunner } from '../screen-kit/index.js';
 import type { LeaveRow } from './attendance-queries.js';
 import { parseStartTime, startTimeText } from './attendance.js';
-import { hoursText, leaveKindText } from './attendance-days.js';
+import { everExpected, hoursText, leaveKindText } from './attendance-days.js';
 import { expectedStaff } from './attendance-view.js';
 import { PAY_PERMISSION } from './constants.js';
 import { setsAttendance } from './access.js';
@@ -30,6 +30,7 @@ import {
   type WorkDay,
   type WorkWeek,
 } from './schedule.js';
+import { awayOn } from './work-days.js';
 import {
   mondayOf,
   sidesOf,
@@ -64,12 +65,12 @@ export function sidesText(sides: readonly DaySide[]): string | null {
   return sides.length === 1 ? sideText(sides[0]!) : tpay('pay.week.bothSides');
 }
 
-/** "08.00 – 16.00", breaking after the dash where there is no room; "Masuk, pulang 16.00". */
+/** "08.00 – 16.00", breaking before the dash where there is no room; "Masuk, pulang 16.00". */
 function shiftText(start: number | null, end: number | null): string {
   const from = start === null ? null : startTimeText(start);
   if (end === null) return from ?? tpay('pay.week.works');
   const to = startTimeText(end);
-  return from === null ? tpay('pay.week.worksUntil', { time: to }) : `${from}\u00a0– ${to}`;
+  return from === null ? tpay('pay.week.worksUntil', { time: to }) : `${from} –\u00a0${to}`;
 }
 
 /** "08.00", "Libur", "Sakit": what a day says of someone. */
@@ -131,19 +132,33 @@ export function useWeekBoard(now: () => number) {
     `pay.week.${key}`,
   );
   const staff = usePayQuery((rt) => expectedStaff(rt), `pay.week.staff.${String(tries)}`);
+  // Whoever left still stands in the weeks they worked.
+  const former = usePayQuery((rt) => rt.formerStaff(), 'pay.week.formerStaff');
+  const people = useMemo(
+    () =>
+      staff.status !== 'ready'
+        ? []
+        : everExpected(staff.data, former.status === 'ready' ? former.data : []).filter(
+            (person) =>
+              !Array.from({ length: 7 }, (_, index) => addStoreDays(monday, index)).every((day) =>
+                awayOn(person.away ?? [], day),
+              ),
+          ),
+    [staff, former, monday],
+  );
   const board = useMemo(
     () =>
       read.status === 'ready' && staff.status === 'ready'
         ? weekBoard(
             read.data,
             monday,
-            staff.data.map((person) => ({
+            people.map((person) => ({
               person,
               sides: sidesOf((permission) => runtime.colleagueHasPermission(person.id, permission)),
             })),
           )
         : null,
-    [read, staff, monday, runtime],
+    [read, staff, people, monday, runtime],
   );
   const keeps = runtime.hasPermission(PAY_PERMISSION.attendance) && runtime.visiting !== true;
   const schedules = read.status === 'ready' ? read.data.schedules : [];
@@ -151,6 +166,11 @@ export function useWeekBoard(now: () => number) {
     const week = weekNow(schedules, row.person.id);
     return { person: row.person, week, text: weekText(week), shifts: worksInShifts(schedules) };
   };
+  const sets = (row: WeekRow): boolean =>
+    keeps &&
+    row.person.id !== runtime.userId &&
+    staff.status === 'ready' &&
+    staff.data.some((person) => person.id === row.person.id);
   const at = (day: string): string => weekDayDate(day, now());
   return {
     /** What is not ready yet, the staff before the week; null once the board is. */
@@ -177,10 +197,11 @@ export function useWeekBoard(now: () => number) {
         ? staff.data.filter((person) => person.id !== runtime.userId)
         : [],
     /** Whether this reader sets someone's week: never their own. */
-    keeps: (row: WeekRow): boolean => keeps && row.person.id !== runtime.userId,
+    keeps: (row: WeekRow): boolean => sets(row),
+    isOwn: (row: WeekRow): boolean => row.person.id === runtime.userId,
     /** Whether they change that day of it: one not over yet, on which the store is open. */
     changes: (row: WeekRow, cell: WeekCell): boolean =>
-      keeps && row.person.id !== runtime.userId && cell.day >= today && cell.state !== 'none',
+      sets(row) && cell.day >= today && cell.state !== 'none',
     scheduleOf,
     dayOf: (row: WeekRow, cell: WeekCell): DayPicked => ({
       ...scheduleOf(row),
@@ -243,10 +264,9 @@ export function useDayForm(
   const [asksEnd, setAsksEnd] = useState(shifts);
   const [end, setEnd] = useState(firstEnd === null ? '' : startTimeText(firstEnd));
   const typed = parseStartTime(time);
-  // The store's own time stays the store's, and moves with it.
-  const picked: WorkDay = !works
-    ? 'off'
-    : workedDay(typed === storeStart ? null : typed, asksEnd ? parseStartTime(end) : null);
+  // Left as it was, the time stays theirs or the store's; typed as the store's, it moves with it.
+  const start = typed === ownStart(started) || typed !== storeStart ? typed : null;
+  const picked: WorkDay = !works ? 'off' : workedDay(start, asksEnd ? parseStartTime(end) : null);
   const nextWeek: WorkWeek = week.map((day, at) => (at === index ? picked : day));
   const badTime = works && time.trim() !== '' && typed === null;
   const badEnd = works && asksEnd && end.trim() !== '' && !endsAfter(typed ?? storeStart, end);

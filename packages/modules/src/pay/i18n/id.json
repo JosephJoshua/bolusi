@@ -670,7 +670,7 @@
     "modePerDay": "Per hari",
     "storeStart": "Jam masuk toko {time}.",
     "noStoreStart": "Jam masuk toko belum diatur.",
-    "perDayHint": "Hari yang kosong mengikuti jam toko.",
+    "perDayHint": "Jika tidak diisi, ikut jam toko.",
     "noOff": "Tanpa hari libur",
     "offOn": "Libur {days}",
     "startStore": "ikuti jam toko",
@@ -683,7 +683,9 @@
     "end": "Jam pulang",
     "addEnd": "Tambah jam pulang",
     "endAt": "pulang {time}",
-    "badEnd": "Jam pulang harus setelah jam masuk, misalnya 16.00."
+    "badEnd": "Jam pulang harus setelah jam masuk, misalnya 16.00.",
+    "titleWeek": "Jadwal mingguan {name}",
+    "dayOffWeekly": "Hari libur setiap minggu"
   },
   "week": {
     "title": "Jadwal",
@@ -722,7 +724,8 @@
     "press": "Tekan untuk mengubah",
     "changeLeave": "Ubah izin",
     "sideSays": "{side}: {text}",
-    "failed": "Jadwal tidak bisa dibuka."
+    "failed": "Jadwal tidak bisa dibuka.",
+    "you": "Anda"
   },
   "correction": {
     "open": "Lupa absen?",

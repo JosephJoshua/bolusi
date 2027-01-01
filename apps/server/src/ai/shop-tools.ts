@@ -19,7 +19,9 @@ import {
   WEEKDAYS,
   ownStart,
   weekNow,
+  changedDays,
   endOf,
+  type WorkDay,
 } from '@bolusi/modules/pay';
 import {
   currentHours,
@@ -153,6 +155,16 @@ const weekdays = (): string[] => WEEKDAYS.map((day) => t(`auth.overview.weekday.
 /** "08.30". */
 const clockSaid = (minutes: number): string =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}.${String(minutes % 60).padStart(2, '0')}`;
+
+/** "08.00 pulang 15.00": the hours someone's own day says; empty where it goes by the store's. */
+function dayHoursSaid(day: WorkDay): string {
+  const start = ownStart(day);
+  const end = endOf(day);
+  return [
+    ...(start === null ? [] : [clockSaid(start)]),
+    ...(end === null ? [] : [tpay('pay.schedule.endAt', { time: clockSaid(end) })]),
+  ].join(' ');
+}
 
 /** What someone outside did for a servisan, and what it cost. */
 function jobEntry(
@@ -616,7 +628,7 @@ export const SHOP_TOOLS = {
 
   staff_schedule: tool({
     description:
-      "Read the staff's weekly schedule (Jadwal karyawan): each person's days off (hari libur) and start time (jam masuk), and the store's start time. Who came on a day is attendance.",
+      "Read the staff's schedule (Jadwal): each person's weekly days off (hari libur), start time (jam masuk) and, in a store on shifts, end time (jam pulang), the dates from today on that differ from their week, and the store's start time. Who came on a day is attendance.",
     args: z.object({
       name: z.string().optional().describe("a staff member's name"),
       storeIds,
@@ -646,18 +658,8 @@ export const SHOP_TOOLS = {
           const week = weekNow(read.schedules, one.id);
           const off = names.filter((_, index) => week[index] === 'off');
           const own = names.flatMap((name, index) => {
-            const begins = ownStart(week[index]);
-            const ends = endOf(week[index]);
-            if (begins === null && ends === null) return [];
-            return [
-              [
-                name,
-                begins === null ? null : clockSaid(begins),
-                ends === null ? null : tpay('pay.schedule.endAt', { time: clockSaid(ends) }),
-              ]
-                .filter((part) => part !== null)
-                .join(' '),
-            ];
+            const said = dayHoursSaid(week[index] ?? null);
+            return said === '' ? [] : [`${name} ${said}`];
           });
           const ofStore =
             start === null ? tpay('pay.schedule.noStoreStart') : `ikut jam toko, ${ofDays}`;
@@ -677,6 +679,14 @@ export const SHOP_TOOLS = {
               own.length > 0 && own.length + off.length < names.length
                 ? `Hari lain: ${ofStore}`
                 : null,
+              ...changedDays(read.schedules, one.id, storeDayOf(on.now)).map(
+                ({ day, work }) =>
+                  `Khusus ${shortDay(dayStart(day), on.now)}: ${
+                    work === 'off'
+                      ? 'libur'
+                      : ['masuk', dayHoursSaid(work)].filter((part) => part !== '').join(' ')
+                  }`,
+              ),
             ),
           });
         }

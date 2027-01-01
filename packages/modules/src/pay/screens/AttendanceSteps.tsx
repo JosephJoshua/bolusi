@@ -250,6 +250,7 @@ export function EndField({
             label={tpay('pay.schedule.end')}
             value={form.end}
             onChangeText={form.setEnd}
+            errorMessage={asked ? tpay('pay.schedule.badEnd') : undefined}
             placeholder={tpay('pay.correction.timePlaceholder')}
             keyboardType="numbers-and-punctuation"
             maxLength={5}
@@ -286,7 +287,7 @@ export function ScheduleStep({
   readonly storeStarts: StoreStarts;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const form = useScheduleForm(picked, onDone);
+  const form = useScheduleForm(picked, storeStarts, onDone);
   const discard = useDiscardConfirm({
     dirty: form.dirty,
     copy: discardCopy(),
@@ -303,6 +304,7 @@ export function ScheduleStep({
       primaryLabel={tpay('pay.schedule.save')}
       onPrimary={form.submit}
       primaryDisabled={form.problem !== null || !form.dirty}
+      // The page is long: the line also leads to the field it is about.
       primaryHint={form.problem ?? undefined}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
@@ -310,7 +312,7 @@ export function ScheduleStep({
       testID={testID}
     >
       <AskedPart asked={form.asks === 'off'}>
-        <Text style={styles.label}>{tpay('pay.schedule.dayOff')}</Text>
+        <Text style={styles.label}>{tpay('pay.schedule.dayOffWeekly')}</Text>
         <CheckGrid<Weekday>
           options={WEEKDAYS.map((day) => ({ value: day, label: weekdayText(day) }))}
           selected={WEEKDAYS.filter(form.isOff)}
@@ -335,6 +337,7 @@ export function ScheduleStep({
                 labelHidden
                 value={form.time}
                 onChangeText={form.setTime}
+                errorMessage={form.timeError}
                 placeholder={tpay('pay.attendanceSet.startPlaceholder')}
                 keyboardType="numbers-and-punctuation"
                 maxLength={5}
@@ -351,22 +354,19 @@ export function ScheduleStep({
           </Text>
         )}
         {form.mode === 'perDay'
-          ? form.days.map(({ day, index, time, setTime, end, setEnd }) => (
+          ? form.days.map(({ day, index, time, setTime, timeError, end, setEnd, endError }) => (
               <View key={day} style={styles.day}>
                 <AskedPart asked={form.asks === day}>
-                  {form.asksEnd ? <Text style={styles.label}>{weekdayText(day)}</Text> : null}
+                  {form.asksEnd ? <Text style={styles.dayHead}>{weekdayText(day)}</Text> : null}
                   <View style={styles.dayRow}>
                     {form.asksEnd ? null : <Text style={styles.dayName}>{weekdayText(day)}</Text>}
                     <View style={styles.dayTime}>
                       <TextInput
-                        label={
-                          form.asksEnd
-                            ? tpay('pay.week.startOf', { day: weekdayText(day) })
-                            : weekdayText(day)
-                        }
-                        labelHidden
+                        label={form.asksEnd ? tpay('pay.correction.in') : weekdayText(day)}
+                        labelHidden={!form.asksEnd}
                         value={time}
                         onChangeText={setTime}
+                        errorMessage={timeError}
                         placeholder={startPlaceholder(storeStarts, index)}
                         keyboardType="numbers-and-punctuation"
                         maxLength={5}
@@ -376,11 +376,10 @@ export function ScheduleStep({
                     {form.asksEnd ? (
                       <View style={styles.dayTime}>
                         <TextInput
-                          label={tpay('pay.week.endOf', { day: weekdayText(day) })}
-                          labelHidden
+                          label={tpay('pay.correction.out')}
                           value={end}
                           onChangeText={setEnd}
-                          placeholder={tpay('pay.schedule.end')}
+                          errorMessage={endError}
                           keyboardType="numbers-and-punctuation"
                           maxLength={5}
                           testID={`${testID}.end.${day}`}
@@ -407,8 +406,9 @@ const styles = StyleSheet.create({
   field: { marginTop: space.md },
   rows: { marginHorizontal: -space.lg },
   day: { marginTop: space.md },
-  dayRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  dayName: { ...type.body, color: color.text, flex: 1 },
+  dayRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  dayName: { ...type.body, color: color.text, flex: 1, marginTop: space.md },
+  dayHead: { ...type.name, color: color.text, marginBottom: space.xs },
   dayTime: { flex: 1 },
   addEnd: { flexDirection: 'row' },
 });

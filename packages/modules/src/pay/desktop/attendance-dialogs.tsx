@@ -221,7 +221,7 @@ export function ScheduleDialog({
   readonly onDone: (notice: string) => void;
   readonly testId: string;
 }): React.JSX.Element {
-  const form = useScheduleForm(picked, onDone);
+  const form = useScheduleForm(picked, storeStarts, onDone);
   const dayOptions = useMemo(
     () => WEEKDAYS.map((day) => ({ value: day, label: weekdayText(day) })),
     [],
@@ -237,16 +237,16 @@ export function ScheduleDialog({
       submitLabel={tpay('pay.schedule.save')}
       onSubmit={form.submit}
       submitDisabled={form.problem !== null || !form.dirty}
-      hint={form.problem}
+      hint={form.hint}
       testId={testId}
     >
       <div>
-        <p className="mb-1 question">{tpay('pay.schedule.dayOff')}</p>
+        <p className="mb-1 question">{tpay('pay.schedule.dayOffWeekly')}</p>
         <ChipGrid<Weekday>
           options={dayOptions}
           isSelected={form.isOff}
           onToggle={form.toggleOff}
-          label={tpay('pay.schedule.dayOff')}
+          label={tpay('pay.schedule.dayOffWeekly')}
           testId={`${testId}.off`}
           testIdOf={(day) => `${testId}.off.${day}`}
         />
@@ -269,6 +269,7 @@ export function ScheduleDialog({
             labelHidden
             value={form.time}
             onChange={(event) => form.setTime(event.target.value)}
+            error={form.timeError}
             placeholder={tpay('pay.attendanceSet.startPlaceholder')}
             inputMode="numeric"
             maxLength={5}
@@ -283,7 +284,7 @@ export function ScheduleDialog({
         )}
         {form.mode !== 'perDay' ? null : form.asksEnd ? (
           // A shift for each day: the two times under one heading, the day before them.
-          <div className="grid grid-cols-[88px_1fr_1fr] items-center gap-x-3 gap-y-2">
+          <div className="grid grid-cols-[88px_1fr_1fr] items-start gap-x-3 gap-y-2">
             <span />
             <span className="question" aria-hidden>
               {tpay('pay.schedule.start')}
@@ -291,14 +292,15 @@ export function ScheduleDialog({
             <span className="question" aria-hidden>
               {tpay('pay.schedule.end')}
             </span>
-            {form.days.map(({ day, index, time, setTime, end, setEnd }) => (
+            {form.days.map(({ day, index, time, setTime, timeError, end, setEnd, endError }) => (
               <Fragment key={day}>
-                <span className="text-body text-text">{weekdayText(day)}</span>
+                <span className="pt-2 text-body text-text">{weekdayText(day)}</span>
                 <TextField
                   label={tpay('pay.week.startOf', { day: weekdayText(day) })}
                   labelHidden
                   value={time}
                   onChange={(event) => setTime(event.target.value)}
+                  error={timeError}
                   placeholder={startPlaceholder(storeStarts, index)}
                   inputMode="numeric"
                   maxLength={5}
@@ -310,6 +312,7 @@ export function ScheduleDialog({
                   labelHidden
                   value={end}
                   onChange={(event) => setEnd(event.target.value)}
+                  error={endError}
                   inputMode="numeric"
                   maxLength={5}
                   autoComplete="off"
@@ -320,12 +323,13 @@ export function ScheduleDialog({
           </div>
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-3">
-            {form.days.map(({ day, index, time, setTime }) => (
+            {form.days.map(({ day, index, time, setTime, timeError }) => (
               <TextField
                 key={day}
                 label={weekdayText(day)}
                 value={time}
                 onChange={(event) => setTime(event.target.value)}
+                error={timeError}
                 placeholder={startPlaceholder(storeStarts, index)}
                 inputMode="numeric"
                 maxLength={5}
@@ -336,7 +340,7 @@ export function ScheduleDialog({
           </div>
         )}
         {form.mode === 'perDay' && form.asksEnd ? null : (
-          <EndField form={form} testId={`${testId}.end`} />
+          <EndField form={form} error={form.endError} testId={`${testId}.end`} />
         )}
       </div>
     </TaskDialog>

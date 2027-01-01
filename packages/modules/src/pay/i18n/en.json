@@ -670,7 +670,7 @@
     "modePerDay": "Per day",
     "storeStart": "The store starts at {time}.",
     "noStoreStart": "The store has no start time yet.",
-    "perDayHint": "A day left empty follows the store.",
+    "perDayHint": "Left blank, a day follows the store.",
     "noOff": "No day off",
     "offOn": "Off {days}",
     "startStore": "store’s start time",
@@ -683,7 +683,9 @@
     "end": "End time",
     "addEnd": "Add end time",
     "endAt": "until {time}",
-    "badEnd": "The end time must be after the start time, such as 16.00."
+    "badEnd": "The end time must be after the start time, such as 16.00.",
+    "titleWeek": "Weekly schedule of {name}",
+    "dayOffWeekly": "Days off every week"
   },
   "week": {
     "title": "Schedule",
@@ -722,7 +724,8 @@
     "press": "Click to change",
     "changeLeave": "Change leave",
     "sideSays": "{side}: {text}",
-    "failed": "The schedule could not be opened."
+    "failed": "The schedule could not be opened.",
+    "you": "You"
   },
   "correction": {
     "open": "Forgot to clock?",

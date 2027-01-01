@@ -190,6 +190,25 @@ describe('the store’s week', () => {
     ]);
     // Whoever has no end stays until the store closes.
     expect(shifts({ start: 480, end: 720 }, 600)).toEqual([]);
+    // The store opens later than someone's end now: nobody works those hours.
+    expect(shifts({ start: null, end: 420 }, 'off')).toEqual([{ from: 480, to: 1320 }]);
+  });
+
+  test('a day before someone’s first week says neither its start nor its end', () => {
+    const { rows } = board({
+      schedules: [
+        {
+          userId: 'Budi',
+          from: noon(addStoreDays(MONDAY, 2)),
+          week: STORE_WEEK.map(() => ({ start: 600, end: 900 })),
+        },
+      ],
+    });
+    expect(rows[0]!.cells.slice(0, 3).map((one) => [one.startMinutes, one.endMinutes])).toEqual([
+      [480, null],
+      [480, null],
+      [600, 900],
+    ]);
   });
 });
 

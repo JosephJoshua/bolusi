@@ -103,6 +103,9 @@ for (const [width, height] of [
     await expect(T('day.submit')).toBeDisabled();
     await check(`day-${size}`);
     await T('day.status').getByText('Libur').click();
+    // What was changed is saved or given up before going on to leave or the whole week.
+    await expect(T('day.leave')).toBeDisabled();
+    await expect(T('day.week')).toBeDisabled();
     await T('day.submit').click();
     await saved('Budi Santoso');
     await expect(cell('u-budi', WED)).toContainText('Hanya 2 Des');
@@ -139,10 +142,20 @@ for (const [width, height] of [
     await expect(T('week.end')).toBeVisible();
     await check(`person-week-${size}`);
     await T('week.mode').getByText('Per hari').click();
+    await T('week.end.mon').fill('07.00');
+    await check(`person-week-bad-end-${size}`);
     await T('week.end.mon').fill('14.00');
     await check(`person-week-per-day-${size}`);
     await T('week.submit').click();
     await expect(cell('u-siti', MON)).toContainText('14.00');
+    // A look at the other ways to set the start keeps the time each day has.
+    await T('person.u-siti').click();
+    await T('week.mode').getByText('Jam toko', { exact: true }).click();
+    await T('week.mode').getByText('Per hari').click();
+    await expect(T('week.end.mon')).toHaveValue('14.00');
+    await expect(T('week.submit')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(T('week.submit')).toHaveCount(0);
 
     // Leave recorded from the day, then seen and taken away from it.
     await cell('u-siti', WED).click();

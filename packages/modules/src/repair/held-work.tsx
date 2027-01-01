@@ -42,7 +42,7 @@ const KIND_OF_MODULE: Readonly<Record<string, HeldKind>> = {
 };
 const KIND_ORDER: readonly HeldKind[] = ['repair', 'money', 'stock', 'attendance', 'other'];
 /** Pay records of when someone works, not of money: absen, its corrections, days off, hours. */
-const ATTENDANCE_TYPE = /^pay\.(attendance|clock|leave|schedule)_/;
+const ATTENDANCE_TYPE = /^pay\.(attendance|clock|leave|schedule|work_day)_/;
 
 export function heldKindOf(type: string): HeldKind {
   if (ATTENDANCE_TYPE.test(type)) return 'attendance';

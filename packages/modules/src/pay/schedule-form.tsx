@@ -13,6 +13,7 @@ import {
   ownStart,
   WEEKDAYS,
   workedDay,
+  type StoreStarts,
   type Weekday,
   type WorkDay,
   type WorkWeek,
@@ -76,6 +77,8 @@ export function endsAfter(start: number | null, text: string): boolean {
 
 export function useScheduleForm(
   { person, week: current, shifts }: Omit<PersonSchedule, 'text'>,
+  /** The store's own start on each weekday, which a day without one of their own goes by. */
+  storeStarts: StoreStarts,
   onDone: (notice: string) => void,
 ) {
   const runtime = usePayRuntime();
@@ -98,6 +101,12 @@ export function useScheduleForm(
   const [ends, setEnds] = useState<readonly string[]>(() =>
     current.map((day) => textOf(endOf(day))),
   );
+  /** Which of the whole week's times were typed since a time for each day was last shown. */
+  const [typedFor, setTypedFor] = useState({ time: false, end: false });
+  const shared = (each: readonly string[]): string => {
+    const worked = each.filter((_, index) => !off.has(WEEKDAYS[index]!));
+    return worked.every((one) => one === worked[0]) ? (worked[0] ?? '') : '';
+  };
   const typed = (index: number): string => (mode === 'own' ? time : (times[index] ?? ''));
   const typedEnd = (index: number): string =>
     !asksEnd ? '' : mode === 'perDay' ? (ends[index] ?? '') : end;
@@ -114,7 +123,9 @@ export function useScheduleForm(
     parseStartTime(typed(index)) === null;
   // When they go home may be left empty; one typed is after the start.
   const badEnd = (day: Weekday, index: number): boolean =>
-    !off.has(day) && typedEnd(index).trim() !== '' && !endsAfter(startOf(index), typedEnd(index));
+    !off.has(day) &&
+    typedEnd(index).trim() !== '' &&
+    !endsAfter(startOf(index) ?? storeStarts.days[index] ?? null, typedEnd(index));
   const problem =
     off.size === WEEKDAYS.length
       ? tpay('pay.schedule.noDay')
@@ -138,6 +149,13 @@ export function useScheduleForm(
             ? wrongEnd
             : 'end'
           : null;
+  // Said under the field it is about; a field still empty is only asked for.
+  const startError =
+    wrongStart !== undefined && typed(WEEKDAYS.indexOf(wrongStart)).trim() !== ''
+      ? tpay('pay.attendanceSet.badStart')
+      : undefined;
+  const endError =
+    wrongStart === undefined && wrongEnd !== undefined ? tpay('pay.schedule.badEnd') : undefined;
   const submit = (): void => {
     if (problem !== null) return;
     void runner
@@ -148,7 +166,7 @@ export function useScheduleForm(
   };
   return {
     runner,
-    title: tpay('pay.schedule.titleFor', { name: person.name }),
+    title: tpay('pay.schedule.titleWeek', { name: person.name }),
     isOff: (day: Weekday): boolean => off.has(day),
     toggleOff: (day: Weekday): void =>
       setOff((before) => {
@@ -158,18 +176,35 @@ export function useScheduleForm(
       }),
     mode,
     setMode: (next: StartMode): void => {
-      // The one time typed is where a time for each day starts from.
-      if (next === 'perDay' && mode === 'own') setTimes(WEEKDAYS.map(() => time));
-      if (next === 'perDay' && mode !== 'perDay') setEnds(WEEKDAYS.map(() => end));
+      // A time typed for the whole week is where a time for each day starts from; without one the
+      // days keep their own.
+      if (next === 'perDay' && mode !== 'perDay') {
+        const spread = (whole: string, retyped: boolean) => (each: readonly string[]) =>
+          each.map((one) => (retyped || one === '' ? whole : one));
+        if (mode === 'own') setTimes(spread(time, typedFor.time));
+        setEnds(spread(end, typedFor.end));
+        setTypedFor({ time: false, end: false });
+      }
+      // Back from a time for each day, one they all share stays.
+      if (mode === 'perDay' && next !== 'perDay') {
+        setTime(shared(times));
+        setEnd(shared(ends));
+      }
       setMode(next);
     },
     time,
-    setTime,
+    setTime: (text: string): void => {
+      setTypedFor((before) => ({ ...before, time: true }));
+      setTime(text);
+    },
     /** Whether the form asks when they go home: a store without shifts is not asked. */
     asksEnd,
     askEnd: (): void => setAsksEnd(true),
     end,
-    setEnd,
+    setEnd: (text: string): void => {
+      setTypedFor((before) => ({ ...before, end: true }));
+      setEnd(text);
+    },
     /** The worked days with a time each, in `perDay`. */
     days: WEEKDAYS.flatMap((day, index) =>
       off.has(day)
@@ -178,6 +213,8 @@ export function useScheduleForm(
             {
               day,
               index,
+              timeError: day === wrongStart ? startError : undefined,
+              endError: day === wrongEnd ? endError : undefined,
               time: times[index] ?? '',
               setTime: (text: string): void =>
                 setTimes((before) => before.map((one, at) => (at === index ? text : one))),
@@ -188,6 +225,10 @@ export function useScheduleForm(
           ],
     ),
     problem,
+    /** What is still wrong, unless a field says it. */
+    hint: off.size < WEEKDAYS.length && (startError ?? endError) !== undefined ? null : problem,
+    timeError: startError,
+    endError,
     asks,
     dirty: JSON.stringify(week) !== JSON.stringify(current) || mode !== initialMode,
     submit,

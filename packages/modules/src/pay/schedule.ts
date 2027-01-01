@@ -86,6 +86,10 @@ export interface DaySet {
 export type ScheduleSet = WeekSet | DaySet;
 
 const isWeek = (set: ScheduleSet): set is WeekSet => 'week' in set;
+/** What was set of people's weeks, without the days apart from them. */
+export const weeksOnly = (schedules: readonly ScheduleSet[]): readonly WeekSet[] =>
+  schedules.filter(isWeek);
+
 const weeksOf = (schedules: readonly ScheduleSet[], userId: string): readonly WeekSet[] =>
   schedules.filter(isWeek).filter((set) => set.userId === userId);
 
@@ -212,3 +216,22 @@ export const worksInShifts = (schedules: readonly ScheduleSet[]): boolean =>
   [...new Set(schedules.map((set) => set.userId))].some((userId) =>
     weekNow(schedules, userId).some((day) => endOf(day) !== null),
   ) || schedules.some((set) => !isWeek(set) && set.work !== 'usual' && endOf(set.work) !== null);
+
+/** The dates from `from` on that stand apart from someone's week, in order, and what each is. */
+export const changedDays = (
+  schedules: readonly ScheduleSet[],
+  userId: string,
+  from: string,
+): readonly { readonly day: string; readonly work: WorkDay }[] =>
+  [
+    ...new Set(
+      schedules.flatMap((set) =>
+        !isWeek(set) && set.userId === userId && set.day >= from ? [set.day] : [],
+      ),
+    ),
+  ]
+    .sort()
+    .flatMap((day) => {
+      const work = dayChange(schedules, userId, day);
+      return work === undefined ? [] : [{ day, work }];
+    });

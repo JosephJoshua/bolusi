@@ -95,11 +95,17 @@ function cellOf(
   const work = workOn(schedules, person.id, day);
   if (work === 'off') return { ...cell, state: 'off' };
   const start = startFor(starts, schedules, hours, person.id, at);
+  // Like the start, by what was set by then: a shift set later was nobody's before.
+  const then = workOn(
+    schedules.filter((set) => set.from <= at),
+    person.id,
+    day,
+  );
   return {
     ...cell,
     state: 'works',
     startMinutes: start?.startMinutes ?? null,
-    endMinutes: endOf(work),
+    endMinutes: endOf(then),
   };
 }
 
@@ -129,6 +135,8 @@ export function gapsOf(cells: readonly WeekCell[], open: OpenHours): readonly Da
   return works.reduce<readonly DayHours[]>(
     (left, { endMinutes, izin }, index) => {
       const shift = { from: starts[index] ?? day.from, to: endMinutes ?? open.close };
+      // The store's start moved past their end: not a shift anyone works.
+      if (shift.to <= shift.from) return left;
       return (izin === null ? [shift] : without([shift], izin)).reduce(without, left);
     },
     [day],
