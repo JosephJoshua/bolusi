@@ -11,7 +11,7 @@ import {
   type Crumb,
   useBoxWidth,
 } from '@bolusi/ui-web';
-import { Tags } from 'lucide-react';
+import { Plus, Tags } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { useSettledValue } from '../../screen-kit/index.js';
@@ -31,9 +31,11 @@ const testId = 'inventory.desk.priceCheck';
 export interface PriceCheckPageProps {
   /** Its place above it (Barang › Cek harga). */
   readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
+  /** Opens Barang to fill it, for whoever may add items; offered while it holds none. */
+  readonly onFillItems?: (() => void) | undefined;
 }
 
-export function PriceCheckPage({ place }: PriceCheckPageProps): React.JSX.Element {
+export function PriceCheckPage({ place, onFillItems }: PriceCheckPageProps): React.JSX.Element {
   const [text, setText] = useState('');
   const typed = text.trim();
   const settled = useSettledValue(typed);
@@ -111,6 +113,16 @@ export function PriceCheckPage({ place }: PriceCheckPageProps): React.JSX.Elemen
                   searchText === ''
                     ? ti('inventory.list.emptyTitle')
                     : ti('inventory.list.noMatches')
+                }
+                action={
+                  searchText === '' && onFillItems !== undefined ? (
+                    <Button
+                      label={ti('inventory.list.fill')}
+                      icon={Plus}
+                      onClick={onFillItems}
+                      data-testid={`${testId}.fillItems`}
+                    />
+                  ) : undefined
                 }
               />
             ) : (

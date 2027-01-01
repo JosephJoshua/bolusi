@@ -205,6 +205,7 @@
       "review": "No customer to ask for a review today.",
       "outside": "No phones are out for repair."
     },
+    "emptyHint": "Press New repair when a customer brings a phone.",
     "missing": "Not found at the check",
     "reminded": "Reminded {count}x",
     "late": "Late {days} days",
@@ -1488,6 +1489,7 @@
   },
   "setup": {
     "title": "Get the store ready",
+    "lead": "Do them one by one. Each leaves this list once done.",
     "staff": "Add staff",
     "staffSummary": "No staff yet",
     "limits": "Set the limits for {role}",
@@ -1605,7 +1607,8 @@
       "meta": "Who and when",
       "value": "Amount",
       "answer": "Answer",
-      "kind": "Kind"
+      "kind": "Kind",
+      "kindList": "List"
     },
     "searchHint": "Search ticket, customer or requester",
     "search": "Search name or number",

@@ -142,7 +142,7 @@ export function QuotesPage({
         id: 'pieces',
         header: tsales('sales.quotes.col.pieces'),
         enableSorting: false,
-        meta: { track: '96px', align: 'end', fold: 1 },
+        meta: { track: '96px', fold: 1 },
         cell: ({ row: { original } }) => (
           <span className="tabular text-body text-text-muted">
             {tsales('sales.history.pieces', { count: original.pieces })}

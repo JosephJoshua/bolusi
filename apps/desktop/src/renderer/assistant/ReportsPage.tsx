@@ -708,7 +708,7 @@ function ReportTable({
   // A narrow table keeps its figures near their names on a wide screen: a method and its amount
   // never sit a screen apart.
   return (
-    <div className={narrow ? 'max-w-3xl' : wide ? undefined : 'max-w-6xl'}>
+    <div className={narrow ? 'max-w-3xl' : wide ? undefined : 'max-w-7xl'}>
       <Section
         title={table.title}
         note={noteFirst ? table.note : undefined}

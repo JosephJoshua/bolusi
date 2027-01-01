@@ -255,6 +255,10 @@ export function Sidebar({
               />
             );
           }
+          // A place named after its first section ("Jual") is that section: its own row opens it and
+          // is marked while it is on show, so no name stands twice.
+          const home = !collapsed && first.label === entry.label;
+          const sections = home ? entry.items.slice(1) : entry.items;
           return (
             <div
               key={entry.key}
@@ -264,6 +268,8 @@ export function Sidebar({
             >
               {collapsed ? (
                 <hr className="mx-2 my-1 border-border" />
+              ) : home ? (
+                <SidebarItem item={{ ...first, icon: Icon, shortcut: placeKey(index) }} open />
               ) : (
                 <p
                   className="flex min-h-10 items-center gap-3 px-3 py-2 text-body font-semibold text-text"
@@ -283,7 +289,7 @@ export function Sidebar({
                     : 'ml-[21px] border-l border-border pl-2',
                 )}
               >
-                {entry.items.map((item) => (
+                {sections.map((item) => (
                   <SidebarItem key={item.key} item={item} collapsed={collapsed} nested />
                 ))}
               </div>
@@ -303,15 +309,18 @@ export function Sidebar({
 
 function SidebarItem({
   item,
-  collapsed,
+  collapsed = false,
   nested = false,
+  open = false,
   expanded,
   onKeyOpen,
 }: {
   readonly item: NavItem;
-  readonly collapsed: boolean;
+  readonly collapsed?: boolean;
   /** A section under its open place: no mark of its own when the sidebar is open. */
   readonly nested?: boolean;
+  /** The row of the place on show, over its sections. */
+  readonly open?: boolean;
   /** A place's folded row. */
   readonly expanded?: boolean | undefined;
   /** Runs before the item opens from the keyboard. */
@@ -350,7 +359,9 @@ function SidebarItem({
               : 'min-h-10 px-3 py-2',
           item.active
             ? 'bg-surface text-primary shadow-sm'
-            : 'text-text-muted hover:bg-black/5 hover:text-text',
+            : open
+              ? 'text-text hover:bg-black/5'
+              : 'text-text-muted hover:bg-black/5 hover:text-text',
         )}
       >
         {nested && !collapsed ? null : <item.icon size={18} aria-hidden className="shrink-0" />}

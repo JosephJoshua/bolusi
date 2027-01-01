@@ -536,6 +536,7 @@ export function AttentionPage({
                 // Nothing else waits: the list has the page, all of it in sight.
                 <>
                   <Section title={tn('repair.setup.title')} className="px-6 pb-4" testId={SETUP_ID}>
+                    <p className="text-body text-text-muted">{tn('repair.setup.lead')}</p>
                     <StoreSetupList
                       steps={setupSteps}
                       limitRoles={limitRoles}
@@ -1519,13 +1520,14 @@ function attentionColumns(
             meta: { track: 'minmax(150px, 1.5fr)', fold: 4 },
             cell: ({ row: { original: item } }) => (
               <span className="block min-w-0">
-                {item.section === 'list' ? null : (
-                  <OverflowText
-                    text={kindTitle(item)}
-                    lines={2}
-                    className="text-small text-text-muted"
-                  />
-                )}
+                <OverflowText
+                  // A list that is worked off on its own page has no kind of record.
+                  text={
+                    item.section === 'list' ? tn('repair.attention.col.kindList') : kindTitle(item)
+                  }
+                  lines={2}
+                  className="text-small text-text-muted"
+                />
               </span>
             ),
           } satisfies ColumnDef<RankedRow, unknown>,

@@ -506,6 +506,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('sales.desk.history.sale.close').click();
     // Today's sale by its number from yesterday: the search looks through every day.
     // The number column (J-<device code>-<counter>) runs into the items column's first word.
+    // It is back once the pane has given its room back.
+    await expect(sold).toContainText(/J-[A-Z0-9]+-\d+/);
     const number =
       /J-[A-Z0-9]+-\d+(?=[A-Z][a-z])/.exec((await sold.textContent()) ?? '')?.[0] ?? '';
     expect(number).not.toBe('');

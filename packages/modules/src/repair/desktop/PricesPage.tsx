@@ -743,6 +743,13 @@ function PriceSheetPage({
         trailLabel={t('core.nav.trail')}
         actions={
           <>
+            <Button
+              label={tn('repair.prices.adjust.action')}
+              icon={Percent}
+              disabled={saving || priced === 0}
+              onClick={() => setAdjusting(true)}
+              data-testid={`${testId}.adjust`}
+            />
             {margin === undefined && !readOffered && downloader === null ? null : (
               // Behind "Lainnya": filling the list from a photo of the shop's own, and the margin
               // check (the owner's minimum, under which a dearer part sends a price to Perlu
@@ -750,7 +757,6 @@ function PriceSheetPage({
               <Menu
                 trigger={
                   <Button
-                    size="sm"
                     icon={Ellipsis}
                     label={tn('repair.action.more')}
                     data-testid={`${testId}.more`}
@@ -804,13 +810,6 @@ function PriceSheetPage({
                 ]}
               />
             )}
-            <Button
-              label={tn('repair.prices.adjust.action')}
-              icon={Percent}
-              disabled={saving || priced === 0}
-              onClick={() => setAdjusting(true)}
-              data-testid={`${testId}.adjust`}
-            />
             {dirty ? (
               <Button
                 label={tn('repair.prices.sheet.discard')}

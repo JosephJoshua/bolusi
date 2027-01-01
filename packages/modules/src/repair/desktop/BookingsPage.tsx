@@ -176,7 +176,7 @@ export function BookingsPage({
       meta: { track: 'minmax(150px, 2fr)' },
       cell: ({ row: { original } }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="text-body text-text">{original.device}</span>
+          <span className="text-balance text-body text-text">{original.device}</span>
           <OverflowText text={original.work} className="text-small text-text-muted" />
         </span>
       ),
@@ -233,7 +233,7 @@ export function BookingsPage({
     <div className="relative flex min-h-0 flex-1" data-testid={testId}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <PageHeader
-          title={tn('repair.booking.title')}
+          title={tn('repair.booking.section')}
           trail={trail}
           trailLabel={t('core.nav.trail')}
           actions={

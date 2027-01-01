@@ -48,6 +48,47 @@ describe('AppShell', () => {
   });
 });
 
+describe('a place named after its first section', () => {
+  const section = (key: string, label: string, active: boolean): NavItem => ({
+    key,
+    label,
+    icon: Wrench,
+    active,
+    onSelect: vi.fn(),
+  });
+  const shown = (active: string) =>
+    render(
+      <TooltipProvider>
+        <Sidebar
+          label="Menu"
+          nav={[
+            {
+              key: 'repairPlace',
+              label: 'Servisan',
+              icon: Wrench,
+              items: [
+                section('repair', 'Servisan', active === 'repair'),
+                section('prices', 'Daftar harga', active === 'prices'),
+              ],
+            },
+          ]}
+        />
+      </TooltipProvider>,
+    );
+
+  test('says its name once, on the row that opens it', () => {
+    const r = shown('repair');
+    expect(r.getAllByText('Servisan')).toHaveLength(1);
+    expect(r.getByTestId('nav.repair').getAttribute('aria-current')).toBe('page');
+  });
+
+  test('keeps that row over its other sections, unmarked', () => {
+    const r = shown('prices');
+    expect(r.getByTestId('nav.repair').getAttribute('aria-current')).toBeNull();
+    expect(r.getByTestId('nav.prices').getAttribute('aria-current')).toBe('page');
+  });
+});
+
 describe('PageHeader', () => {
   test('names the way to the page, each level a link back to it', () => {
     const crumb = vi.fn();

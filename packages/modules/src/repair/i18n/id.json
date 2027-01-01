@@ -204,6 +204,7 @@
       "review": "Belum ada pelanggan untuk dimintai ulasan.",
       "outside": "Tidak ada HP yang diservis di luar."
     },
+    "emptyHint": "Tekan Servisan baru saat pelanggan membawa HP.",
     "missing": "Tidak ditemukan saat cek",
     "reminded": "Dikabari {count} kali",
     "late": "Terlambat {days} hari",
@@ -1488,6 +1489,7 @@
   },
   "setup": {
     "title": "Siapkan toko",
+    "lead": "Selesaikan satu per satu. Yang sudah selesai hilang dari daftar ini.",
     "staff": "Tambah karyawan",
     "staffSummary": "Belum ada karyawan",
     "limits": "Atur batas {role}",
@@ -1605,7 +1607,8 @@
       "meta": "Siapa dan kapan",
       "value": "Jumlah",
       "answer": "Jawaban",
-      "kind": "Jenis"
+      "kind": "Jenis",
+      "kindList": "Daftar"
     },
     "searchHint": "Cari servisan, pelanggan, atau peminta",
     "search": "Cari nama atau nomor",

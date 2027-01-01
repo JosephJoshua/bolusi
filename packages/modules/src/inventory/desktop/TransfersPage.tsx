@@ -220,16 +220,7 @@ export function TransfersPage({
           ? 'inventory.transfer.list.emptyOpen'
           : 'inventory.transfer.list.emptyAll',
       )}
-      action={
-        sends ? (
-          <Button
-            label={ti('inventory.transfer.list.new')}
-            variant="secondary"
-            icon={Send}
-            onClick={() => setSending(true)}
-          />
-        ) : undefined
-      }
+      hint={sends ? ti('inventory.transfer.list.emptyHint') : undefined}
     />
   );
   const filters = (

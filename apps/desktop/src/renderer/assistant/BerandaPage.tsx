@@ -437,7 +437,7 @@ function Unpriced({
           )}
         </div>
       ) : (
-        <p className="break-words text-small text-text">{note}</p>
+        <p className="text-balance break-words text-small text-text">{note}</p>
       )}
     </div>
   );

@@ -114,6 +114,8 @@ export interface SalePageProps {
   /** A sale to start for a customer picked on their page (`useSellTo`). */
   readonly sellTo?: SellTo | null | undefined;
   /** Opens the sale of a struk scanned here; absent where this person sees no sales. */
+  /** Opens Barang to fill it, for whoever may add items; offered while it holds none. */
+  readonly onFillItems?: (() => void) | undefined;
   readonly onOpenSale?: ((saleId: string, soldAt: number) => void) | undefined;
 }
 
@@ -134,6 +136,7 @@ export function SalePage({
   documentPrinter = null,
   onOpenPrinterSettings,
   sellTo = null,
+  onFillItems,
   onOpenSale,
 }: SalePageProps): React.JSX.Element {
   const sale = useSale(keeping);
@@ -363,6 +366,16 @@ export function SalePage({
                         ? ti('inventory.list.emptyTitle')
                         : t('core.status.noMatches')
                     }
+                    action={
+                      searchText === '' && onFillItems !== undefined ? (
+                        <Button
+                          label={ti('inventory.list.fill')}
+                          icon={Plus}
+                          onClick={onFillItems}
+                          data-testid={`${testId}.fillItems`}
+                        />
+                      ) : undefined
+                    }
                   />
                 )
               ) : (
@@ -377,7 +390,7 @@ export function SalePage({
                       <col />
                       {tight ? null : <col className="w-[72px]" />}
                       <col className={tight ? 'w-[104px]' : 'w-[128px]'} />
-                      <col className={tight ? 'w-[52px]' : 'w-[128px]'} />
+                      <col className={tight ? 'w-[60px]' : 'w-[128px]'} />
                     </colgroup>
                     <thead>
                       <tr className="border-b border-border text-small text-text-muted">
@@ -527,7 +540,7 @@ function ProductRow({
       <td className="py-2 pl-2 pr-4">
         <div className="break-words text-body font-semibold text-text">{product.name}</div>
         {product.fits === null && product.code === null ? null : (
-          <div className="break-words text-small text-text-muted">
+          <div className="text-balance break-words text-small text-text-muted">
             {[product.code, product.fits].filter((s) => s !== null && s !== '').join(' · ')}
           </div>
         )}
@@ -603,7 +616,7 @@ function ProductRow({
           formatMoney(price)
         )}
       </td>
-      <td className="px-2 py-1 text-right">
+      <td className="px-2 py-1.5 text-right">
         {lone ? (
           <Button
             icon={Plus}

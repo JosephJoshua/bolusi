@@ -416,15 +416,6 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
                 data-testid={`${testId}.leave`}
               />
             ) : null}
-            {attendance.canSet && setting !== null && start === null ? (
-              <Button
-                label={tpay('pay.attendance.setup')}
-                icon={CalendarClock}
-                variant="primary"
-                onClick={() => setSetOpen(true)}
-                data-testid={`${testId}.set`}
-              />
-            ) : null}
             {more.length === 0 ? null : (
               <Menu
                 trigger={
@@ -437,6 +428,15 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
                 items={more}
               />
             )}
+            {attendance.canSet && setting !== null && start === null ? (
+              <Button
+                label={tpay('pay.attendance.setup')}
+                icon={CalendarClock}
+                variant="primary"
+                onClick={() => setSetOpen(true)}
+                data-testid={`${testId}.set`}
+              />
+            ) : null}
           </>
         }
       />

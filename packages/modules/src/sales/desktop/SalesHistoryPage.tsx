@@ -406,6 +406,9 @@ export function SalesHistoryPage({
             <StatePanel
               icon={history.isToday ? Inbox : ReceiptText}
               title={searching ? tsales('sales.history.noMatches') : history.emptyTitle}
+              hint={
+                history.isToday && !searching ? tsales('sales.history.noneTodayHint') : undefined
+              }
               testId={`${testId}.empty`}
             />
           }

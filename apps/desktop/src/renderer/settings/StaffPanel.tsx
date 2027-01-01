@@ -175,7 +175,6 @@ export function StaffPanel({
   return (
     <SettingsPanel
       title={t('auth.staff.title')}
-      lead={t('auth.staff.settingsSummary')}
       actions={
         directory === null ? undefined : (
           <Button

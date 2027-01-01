@@ -110,7 +110,7 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   the table, which folds to number, customer and status, never over it.
 - The web app opens the same pages in any browser window from 720 px wide (half a laptop's screen).
   Under 1024 px columns fold, a pane covers its page (`SIDE_PANE`, `LIST_PANE`), and no name is
-  squeezed to part of a word. `apps/desktop/e2e/narrow.spec.ts` walks them.
+  squeezed to part of a word. `apps/desktop/e2e/browser-window.spec.ts` walks them.
 
 ## 4. Alignment and spacing
 
@@ -295,6 +295,12 @@ of the day (not of whoever sets the attendance rules), and stays in the person m
   header arrow and Android back do the same thing. On the PC, every page below a
   place has a trail in its `PageHeader` (`trail`: "Servisan › Terima HP") and a
   back arrow (`onBack`), which the mouse's back button and Alt+Left also press.
+- A page's header buttons stand in one order: its other actions, then "Lainnya", then the one filled
+  button last, all one height (`browser-window.spec.ts` checks it).
+- No name twice: a place whose first section has its name (Jual, Servisan) is opened by its own row in
+  the sidebar, and a page of Tim's settings carries its title only in the page header.
+- An empty page says what fills it in one line that names its main button. It carries a button of its
+  own only for a step the header does not offer.
 - A record open beside its list is not a new level; a full-page task is.
 - **Batalkan** takes back a small slip right after it: a status change or a
   technician change says what it did in a toast with "Batalkan" for 8 seconds

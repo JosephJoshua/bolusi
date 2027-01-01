@@ -1,6 +1,6 @@
-// The web app shows these pages in any browser window, such as half a laptop's screen: every place an
-// owner opens, and its first row, keeps the layout rules in windows narrower than the PC app's own
-// smallest. Screenshots go to e2e/artifacts/narrow/.
+// The web app shows these pages in any browser window: every place an owner opens, and its first row,
+// keeps the layout rules on a laptop (a MacBook's 1440 px) and in windows narrower than the PC app's
+// own smallest, such as half its screen. Screenshots go to e2e/artifacts/browser-window/.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -12,7 +12,7 @@ import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { shoot } from './shoot.js';
 
-const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'narrow');
+const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'browser-window');
 const INSTALLED = process.env['BOLUSI_E2E_EXECUTABLE'];
 
 /** The pages in the sidebar; a count beside one is not a page. */
@@ -23,9 +23,47 @@ const pagesShown = (page: Page): Promise<string[]> =>
     .locator('button[data-testid^="nav."]')
     .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('data-testid') ?? ''));
 
+/** What a page holds ends level with its header's buttons, or well short of them, never nearly level. */
+const edgeProblems = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const header = document.querySelector('main h1')?.closest('header') ?? null;
+    if (header === null) return [];
+    const edge =
+      header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight);
+    const near = new Set<string>();
+    for (const el of document.querySelectorAll<HTMLElement>('main div, main section, main table')) {
+      const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      // Cards and tables with their own frame, as wide as a page's content.
+      if (box.width < 400 || box.top > innerHeight || parseFloat(style.borderRightWidth) === 0)
+        continue;
+      const off = Math.round(edge - box.right);
+      if (off > 1 && off < 24)
+        near.add(`${el.dataset['testid'] ?? el.className}: ${String(off)} px`);
+    }
+    return [...near].map((name) => `ends nearly level with the header: ${name}`);
+  });
+
+/** A page's own buttons stand in one order, as tall as each other: its main (filled) one is last. */
+const headerProblems = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const title = document.querySelector('main h1');
+    const actions = [
+      ...(title?.closest('header')?.querySelectorAll<HTMLElement>(':scope > :last-child button') ??
+        []),
+    ].filter((button) => button.closest('nav, label') === null && button.offsetHeight > 0);
+    const filled = actions.findIndex((button) => button.className.includes('bg-primary '));
+    const heights = new Set(actions.map((button) => button.offsetHeight));
+    return [
+      ...(filled >= 0 && filled < actions.length - 1 ? ['the main button is not last'] : []),
+      ...(heights.size > 1 ? [`header buttons of ${[...heights].join(' and ')} px`] : []),
+    ];
+  });
+
 for (const [width, height] of [
   [756, 860],
   [900, 800],
+  [1440, 790],
 ] as const) {
   test(`every place keeps the layout rules in a window ${String(width)} px wide`, async () => {
     test.setTimeout(180_000);
@@ -63,6 +101,8 @@ for (const [width, height] of [
           },
           label,
         ).catch((error: unknown) => problems.push(String(error)));
+        problems.push(...(await edgeProblems(page)).map((problem) => `${label}: ${problem}`));
+        problems.push(...(await headerProblems(page)).map((problem) => `${label}: ${problem}`));
       };
 
       // The sidebar is down to icons here; opening a place brings its sections, so look again.

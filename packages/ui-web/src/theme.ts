@@ -65,11 +65,14 @@ export function applyTheme(root: HTMLElement = document.documentElement): void {
   window.addEventListener('focus', measure);
 }
 
-/** How wide this computer draws a scrollbar: 0 where it floats over the content (a Mac). */
+/**
+ * The room this computer keeps for a scrollbar, as `scroll-pane-*` keeps it: 0 where it floats over
+ * the content (a Mac).
+ */
 function scrollbarWidth(root: HTMLElement): number {
   const probe = root.ownerDocument.createElement('div');
   probe.style.cssText =
-    'position:absolute;visibility:hidden;width:100px;height:100px;overflow-y:scroll';
+    'position:absolute;visibility:hidden;width:100px;height:100px;overflow-y:scroll;scrollbar-gutter:stable';
   root.append(probe);
   const width = probe.offsetWidth - probe.clientWidth;
   probe.remove();

@@ -276,7 +276,11 @@ export function auditLayout(
         );
         if (lines.size > 1) report('value-split', name(el), match[0]);
       }
-      for (const match of (node.textContent ?? '').matchAll(/\p{L}{4,20}/gu)) {
+      // A web address is one long run of letters, so it may break anywhere.
+      const words = (node.textContent ?? '').replace(/\S*(?::\/\/|www\.)\S*/g, (address) =>
+        ' '.repeat(address.length),
+      );
+      for (const match of words.matchAll(/\p{L}{4,20}/gu)) {
         const range = document.createRange();
         range.setStart(node, match.index);
         range.setEnd(node, match.index + match[0].length);
@@ -1104,8 +1108,9 @@ export function auditLayout(
       if (shell.contains(el) || el.matches('[aria-pressed], [role=checkbox], [role=switch]'))
         continue;
       if (scrollerOf(el) !== scrollerOf(shell)) continue;
-      // A pane open over the page hides the field.
-      if (!onTop(shell, box)) continue;
+      // A pane open over the page hides the field; what holds the button as well does not.
+      const over = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      if (over !== null && !onTop(shell, box) && !over.contains(el)) continue;
       const other = el.getBoundingClientRect();
       const gap = Math.max(other.left - box.right, box.left - other.right);
       const off = Math.abs(other.height - box.height);

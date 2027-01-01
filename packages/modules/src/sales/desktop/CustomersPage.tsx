@@ -373,7 +373,8 @@ export function CustomersPage({
         id: 'owed',
         header: tsales('sales.customerList.col.owed'),
         enableSorting: true,
-        meta: { track: '136px', align: 'end' },
+        // Beside an open customer, the titipan asked for stands before what is owed.
+        meta: { track: '136px', align: 'end', ...(which === 'deposit' ? { fold: 1 } : {}) },
         cell: ({ row }) =>
           row.original.owed === 0 ? null : row.original.bonOwed > row.original.bonLimit ? (
             // Bon over the limit reads in the tooltip and to screen readers, not by colour alone.
@@ -404,7 +405,7 @@ export function CustomersPage({
         id: 'lastAt',
         header: tsales('sales.customerList.col.lastAt'),
         enableSorting: true,
-        meta: { track: '136px', align: 'end' },
+        meta: { track: '136px', align: 'end', fold: 5 },
         cell: ({ row }) => <span className="tabular">{formatDay(row.original.lastAt)}</span>,
       },
     ],
@@ -543,6 +544,11 @@ export function CustomersPage({
                         : everyone !== null && everyone.length > 0
                           ? tsales(CUSTOMERS_SHOWN_NONE[which])
                           : tsales('sales.customerList.empty')
+                    }
+                    hint={
+                      canAdd && everyone?.length === 0
+                        ? tsales('sales.customerList.emptyHint')
+                        : undefined
                     }
                   />
                 }

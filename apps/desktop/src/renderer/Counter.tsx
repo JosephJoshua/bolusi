@@ -1015,6 +1015,11 @@ function CounterPages({
     if (page.kind === 'parts') leave(() => setStockHome((n) => n + 1));
     else go({ kind: 'parts' });
   };
+  // An empty Jual or Cek harga leads whoever may add items to where they are added.
+  const fillItems =
+    showsParts && inventory?.hasPermission(INVENTORY_PERMISSION.manageItems) === true
+      ? openStock
+      : undefined;
   const sellItems = [
     ...(showsSale
       ? [
@@ -2382,6 +2387,7 @@ function CounterPages({
           <SalesRuntimeProvider runtime={sales}>
             <SalePage
               place={{ title: tsales('sales.sell.title'), trail: [] }}
+              onFillItems={fillItems}
               keeping={salesKeeping}
               receiptPrinter={saleReceipts}
               documentPrinter={documentPrinter}
@@ -2473,6 +2479,7 @@ function CounterPages({
           <SalesRuntimeProvider runtime={sales}>
             <PriceCheckPage
               place={{ title: ti('inventory.priceCheck.section'), trail: sellTrail }}
+              onFillItems={fillItems}
             />
           </SalesRuntimeProvider>
         </InventoryRuntimeProvider>
