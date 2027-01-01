@@ -227,7 +227,7 @@ async function shop(
           {
             item: 'screen',
             label: null,
-            warrantyDays: 30,
+            warrantyDays: 7,
             needsVideo: false,
             grade: { item: 'original', label: null },
           },
