@@ -1590,7 +1590,7 @@
       "made": "From {device}, before leaving this store.",
       "madeBeforeRoles": "From {device}, before their role changed.",
       "madeBeforeRights": "From {device}, before their role’s rights changed.",
-      "ask": "Accept these records? If declined, they stay out of the store's data.",
+      "ask": "Accept these records? If declined, they stay out of the store’s data.",
       "accept": "Accept",
       "decline": "Decline",
       "declineAsk": "Decline {name}’s records?",
