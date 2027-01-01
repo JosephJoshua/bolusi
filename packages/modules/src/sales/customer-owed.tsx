@@ -254,7 +254,7 @@ export function owedLine(debt: CustomerDebt, now: number): OwedLine {
  */
 export function customerBill(
   customer: { readonly name: string; readonly phone: string | null },
-  debts: readonly CustomerDebt[],
+  debts: readonly Pick<CustomerDebt, 'documentKind' | 'documentLabel' | 'balance' | 'dueOn'>[],
   storeName: string | null,
   /** Where they can transfer it to. */
   accounts: readonly BankAccount[],
@@ -318,7 +318,7 @@ export function bonOver(row: Pick<CustomerRow, 'bonOwed' | 'bonLimit'>): string 
 }
 
 /** What they owe in all. */
-export function owedTotal(rows: readonly NamedBalance[]): number {
+export function owedTotal(rows: readonly Pick<NamedBalance, 'balance'>[]): number {
   return rows.reduce((sum, row) => sum + row.balance, 0);
 }
 

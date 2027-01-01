@@ -76,6 +76,8 @@ import { quoteStatus, quoteStepRefusal } from './machine.js';
 import type { QuoteDetail, QuoteRow } from './quotes.js';
 import { underUmum } from './pricing.js';
 import { normalizePhone, sameCustomer } from '../repair/contact.js';
+import { billedDebt, billingRow, overspentDebt, type BillingRow } from './billing.js';
+import { billingOrder, promiseDayOk, type BillingEntry, type BillingKind } from './billing-due.js';
 import type { DemoClock } from '../shared/demo-clock.js';
 import type { ChargedPrice } from '../inventory/commands.js';
 import { phoneOf } from '../shared/same-customer.js';
@@ -220,7 +222,13 @@ export interface DemoSalesDeps {
   readonly billedOn?: ((saleId: string) => number) | undefined;
   /** A customer's servisan taken home and still owing in Kas, and since when. */
   readonly repairOwed?:
-    ((customerId: string) => readonly { id: string; owed: number; since: number }[]) | undefined;
+    | ((customerId: string) => readonly {
+        id: string;
+        number: string;
+        owed: number;
+        since: number;
+      }[])
+    | undefined;
   /** Customers' own bon limits from before the preview. */
   readonly bonLimits?: readonly (readonly [customerId: string, limit: number])[] | undefined;
   /** Money a regular left with the store before the preview ("Titipan"), taken in cash. */
@@ -282,6 +290,8 @@ export interface DemoSalesDeps {
 
 /** What the preview's regular left with the store ("Titipan"). */
 export const DEMO_DEPOSIT = 150_000;
+/** The preview's Manajer, who bills customers. */
+const DEMO_BILLER = { id: 'u-maria', name: 'Maria Kogoya' } as const;
 
 export interface DemoOpeningBon {
   readonly id: string;
@@ -685,6 +695,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   const bonNow = clock.now();
   const openedAt = bonNow - 12 * DAY_MS;
   const longAgo = bonNow - 40 * DAY_MS;
+  /** A bon of 30 days due tomorrow. */
+  const nearlyDue = bonNow - 29 * DAY_MS;
   const glass = deps.itemNamed?.('Tempered glass 9D') ?? {
     id: 'demo-tempered-9h',
     name: 'Tempered glass 9H',
@@ -699,7 +711,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         customerId: row.id,
         total: 350_000,
         soldAt:
-          n === 0 ? longAgo : Math.min(bonNow - 60_000, Math.max(openedAt, row.createdAt + DAY_MS)),
+          n === 0
+            ? longAgo
+            : n === 1
+              ? nearlyDue
+              : Math.min(bonNow - 60_000, Math.max(openedAt, row.createdAt + DAY_MS)),
       };
       sold.push({ ...bon, pieces: 10, items: [glass.name] });
       recorded.set(bon.id, {
@@ -1036,10 +1052,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   };
   const repairsOwed = (customerId: string): OpenBon[] =>
     recordsOf(keptOf(customerId)).flatMap((one) =>
-      (deps.repairOwed?.(one.id) ?? []).map(({ id, owed, since }) => {
+      (deps.repairOwed?.(one.id) ?? []).map(({ id, number, owed, since }) => {
         const terms = repairTermsThen(one.id, since);
         return {
           documentId: id,
+          documentKind: REPAIR_DOCUMENT_KIND,
+          documentLabel: number,
           bon: terms.limit > 0,
           soldAt: since,
           dueOn: bonDueAt(since, bonDaysOf(terms.categoryId)),
@@ -1055,12 +1073,24 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     bonDueAt(soldAt, bonDaysOf(recorded.get(id)!.categoryId));
   const openBon = (customerId: string): OpenBon[] =>
     [
-      ...sold.map((sale) => ({ ...sale, dueOn: saleDueOn(sale) })),
-      ...openingBons.map((bon) => ({ ...bon, soldAt: bon.recordedAt })),
+      ...sold.map((sale) => ({
+        ...sale,
+        kind: SALES_DOCUMENT_KIND,
+        label: sale.saleNumber,
+        dueOn: saleDueOn(sale),
+      })),
+      ...openingBons.map((bon) => ({
+        ...bon,
+        kind: OPENING_BON_DOCUMENT_KIND,
+        label: '',
+        soldAt: bon.recordedAt,
+      })),
     ]
       .filter((bon) => keptOf(bon.customerId) === keptOf(customerId))
-      .map(({ id, soldAt, dueOn }) => ({
+      .map(({ id, kind, label, soldAt, dueOn }): OpenBon => ({
         documentId: id,
+        documentKind: kind,
+        documentLabel: label,
         bon: true,
         soldAt,
         dueOn,
@@ -1077,6 +1107,52 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       deposit: deps.depositOf?.([customerId, ...recordsOf(customerId).map((one) => one.id)]) ?? 0,
       now,
     });
+
+  /** Bills sent and promises to pay, oldest first. */
+  const billings: (BillingEntry & { readonly customerId: string })[] = [];
+  /** Who sent them, as they are called in the preview. */
+  const billedBy = new Map<string, string>([[DEMO_BILLER.id, DEMO_BILLER.name]]);
+  // The Manajer billed the second reseller, who promised to pay by yesterday and did not. The
+  // longest-standing one, past the due date, was not billed yet.
+  for (const { customerId, soldAt } of sold.slice(1, 2)) {
+    const madeAt = Math.max(soldAt, bonNow - 3 * DAY_MS);
+    const entry = { customerId, madeBy: DEMO_BILLER.id, madeAt };
+    billings.push(
+      { ...entry, kind: 'sent', promisedOn: null },
+      { ...entry, kind: 'promised', promisedOn: bonNow - DAY_MS },
+    );
+  }
+  const keepBilling = (customerId: string, kind: BillingKind, promisedOn: number | null): void => {
+    const madeBy = actorId();
+    billedBy.set(madeBy, deps.sellerName?.() ?? madeBy);
+    billings.push({ customerId, kind, promisedOn, madeBy, madeAt: clock.tick() });
+  };
+  const billingAt = (customer: { id: string; name: string }, now: number): BillingRow | null => {
+    const mine = recordsOf(customer.id).map((one) => one.id);
+    const overspent = -(deps.depositOf?.(mine) ?? 0);
+    return billingRow(
+      { customerId: customer.id, name: customer.name, phone: phoneAt(customer.id) },
+      [
+        ...openBon(customer.id).map(billedDebt),
+        // Kas here does not say when it was spent; they last bought something at the latest then.
+        ...(overspent > 0
+          ? [
+              overspentDebt(
+                customer.id,
+                overspent,
+                Math.max(
+                  0,
+                  ...sold.filter((sale) => mine.includes(sale.customerId)).map((s) => s.soldAt),
+                ),
+              ),
+            ]
+          : []),
+      ],
+      billings.filter((entry) => mine.includes(entry.customerId)),
+      now,
+      (id) => billedBy.get(id) ?? null,
+    );
+  };
 
   /** On any of their records' number, the kept one first. */
   const phoneAt = (customerId: string): string | null =>
@@ -1524,6 +1600,20 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'billings') {
+        if (!deps.hasPermission(SALES_PERMISSION.bill)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        const one = input['customerId'] === undefined ? null : keptOf(String(input['customerId']));
+        return Promise.resolve({
+          rows: everyKept()
+            .filter((row) => one === null || row.id === one)
+            .flatMap((row) => billingAt(row, Number(input['now'])) ?? [])
+            .filter((row) => one !== null || row.due)
+            .sort((a, b) => billingOrder(a, b) || a.customerId.localeCompare(b.customerId)),
+          nextCursor: null,
+        });
+      }
       if (name === 'bonOverLimit') {
         return Promise.resolve({
           rows: everyKept().flatMap(({ id, name }) => {
@@ -1788,6 +1878,20 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         }
         keepLimits();
         categorySet.set(input['customerId'] as string, categoryId ?? deps.tenantId);
+        deps.notify();
+        return Promise.resolve(null);
+      }
+      if (name === 'recordBillSent' || name === 'recordPaymentPromise') {
+        if (!deps.hasPermission(SALES_PERMISSION.bill)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        const customerId = String(input['customerId']);
+        judgeBuyerTerms(book, customerId, false);
+        const promisedOn = (input['promisedOn'] as number | null | undefined) ?? null;
+        if (promisedOn !== null && !promiseDayOk(promisedOn, clock.now())) {
+          throw SALES_REFUSALS.refuse('wrongPromiseDay', { code: 'VALIDATION_FAILED' });
+        }
+        keepBilling(customerId, name === 'recordBillSent' ? 'sent' : 'promised', promisedOn);
         deps.notify();
         return Promise.resolve(null);
       }

@@ -19,6 +19,7 @@ import {
   REPAIR_TICKET_ENTITY,
 } from '@bolusi/modules/repair';
 import {
+  SALES_BILLING_ENTITY,
   SALES_CUSTOMER_ENTITY,
   SALES_PERMISSION,
   SALES_PRICES_ENTITY,
@@ -67,6 +68,7 @@ const OPENS: Readonly<Record<string, ChatCardRef['kind']>> = {
   [REPAIR_TICKET_ENTITY]: 'repair.ticket',
   [REPAIR_CUSTOMER_ENTITY]: 'repair.customer',
   [SALES_CUSTOMER_ENTITY]: 'repair.customer',
+  [SALES_BILLING_ENTITY]: 'repair.customer',
   [SALES_SALE_ENTITY]: 'sales.sale',
   [INVENTORY_ITEM_ENTITY]: 'inventory.item',
   [SALES_PRICES_ENTITY]: 'inventory.item',
