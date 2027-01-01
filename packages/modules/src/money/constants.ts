@@ -572,6 +572,9 @@ export function movesOut(kind: CashEntryKind): boolean {
   return kind !== 'float' && kind !== 'income' && kind !== FROM_BANK;
 }
 
+/** Which way the money of a cash move goes, as the phone's "Uang keluar" and "Uang masuk" open it. */
+export type MoveDirection = 'out' | 'in';
+
 /** The cash moves that name a category, each from its own list. */
 export const CATEGORY_KINDS = ['expense', 'income'] as const;
 export type CategoryKind = (typeof CATEGORY_KINDS)[number];

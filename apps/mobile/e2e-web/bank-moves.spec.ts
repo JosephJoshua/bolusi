@@ -17,7 +17,7 @@ test('an owner moves money out of a bank account', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner');
   await toServisan(page);
   await tap(page, 'shell-tabs.kas');
-  await tap(page, 'money.kas.move');
+  await tap(page, 'money.kas.moveIn');
   await tap(page, 'money.move.kind.from_bank');
   await fill(page, 'money.move.amount', '500000');
   await page.getByTestId('money.move.bankFrom').getByText('Transfer BRI').click();
@@ -36,7 +36,7 @@ test('an owner moves money out of a bank account', async ({ page }) => {
   await expect(page.getByText('Pindah dari rekening · Transfer BRI').first()).toBeVisible();
   await shoot(page, 'kas-after');
 
-  await tap(page, 'money.kas.move');
+  await tap(page, 'money.kas.moveIn');
   await tap(page, 'money.move.kind.from_bank');
   await fill(page, 'money.move.amount', '1000000');
   // QRIS and card money is in the bank account already: neither is a place to move it from.
@@ -61,7 +61,7 @@ test('an owner pays a year of rent from the bank: a cost of each month', async (
   await page.goto('/?screen=repair&state=owner');
   await toServisan(page);
   await tap(page, 'shell-tabs.kas');
-  await tap(page, 'money.kas.move');
+  await tap(page, 'money.kas.moveOut');
   await tap(page, 'money.move.kind.expense');
   await fill(page, 'money.move.amount', '1200000');
   await fill(page, 'money.move.reason', 'Sewa ruko');

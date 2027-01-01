@@ -20,6 +20,7 @@ import { useCoachTarget } from '../coach.js';
 import { usePressScale } from '../motion.js';
 import { useFreshAction } from '../fresh-action.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
+import { Icon, type IconName } from './Icon.js';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'destructive';
 
@@ -40,6 +41,8 @@ export interface ButtonProps {
    * drawn 36 dp tall with its hit area padded to the 48 dp floor. The bottom action stays `regular`.
    */
   readonly size?: 'regular' | 'compact' | undefined;
+  /** Before the label, where a picture tells it from the button beside it. */
+  readonly icon?: IconName | undefined;
   /**
    * Grow to the height of the row it sits in, so a pair whose other label wraps to two lines keeps
    * both buttons the same height.
@@ -75,6 +78,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
+    gap: space.xs,
   },
   secondaryOutline: {
     borderWidth: border.hairline,
@@ -107,6 +111,7 @@ export function Button({
   disabled = false,
   busy = false,
   size = 'regular',
+  icon,
   fill = false,
   accessibilityLabel,
   testID,
@@ -164,6 +169,15 @@ export function Button({
       >
         {/* Width-stable by construction (§3.1): the label keeps its place while busy, hidden, and the
             spinner sits over it, so a button never shrinks to the spinner under the thumb. */}
+        {icon === undefined ? null : (
+          <View style={busy ? styles.hidden : null}>
+            <Icon
+              name={icon}
+              size={sizes.iconInline}
+              color={disabled ? color.textDisabled : LABEL_COLOR[variant]}
+            />
+          </View>
+        )}
         <Text
           testID={testID === undefined ? undefined : `${testID}.label`}
           style={[

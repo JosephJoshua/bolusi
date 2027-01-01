@@ -493,7 +493,7 @@ const cost: Lesson = {
   missed: 'repair.practice.missedHint',
   screens: [
     { on: 'shell-tabs.kas', steps: [{ target: 'shell-tabs.kas', say: 'repair.lesson.cost.tab' }] },
-    { on: 'money.kas.move', steps: [{ target: 'money.kas.move', say: 'repair.lesson.cost.open' }] },
+    press('money.kas.moveOut', 'repair.lesson.cost.openOut'),
     {
       on: 'money.move.amount',
       steps: [
@@ -1385,7 +1385,7 @@ const deposit: Lesson = {
   missed: 'repair.practice.missedHint',
   screens: [
     press('shell-tabs.kas', 'repair.lesson.cost.tab'),
-    press('money.kas.move', 'repair.lesson.cost.open'),
+    press('money.kas.moveOut', 'repair.lesson.cost.openOut'),
     {
       on: 'money.move.amount',
       steps: [

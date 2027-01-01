@@ -52,6 +52,7 @@ import {
   MAX_REFERENCE,
   MONEY_PERMISSION,
   type CountShift,
+  type MoveDirection,
 } from '../constants.js';
 import { ta } from '../../approvals/i18n.js';
 import { drawerLabel } from '../drawers.js';
@@ -359,6 +360,11 @@ const AMOUNT_GAPS: readonly MoneyKey[] = [
   'money.move.aboveDrawerAccount',
 ];
 
+const MOVE_TITLE: Readonly<Record<MoveDirection, MoneyKey>> = {
+  out: 'money.kas.moveOut',
+  in: 'money.kas.moveIn',
+};
+
 /** Cash taken out of the drawer or put in, with a reason; a bank deposit names its account. */
 export function MoveCashStep({
   chrome,
@@ -367,12 +373,15 @@ export function MoveCashStep({
   testID = 'money.move',
   onRegisterDiscardGuard,
   prefill,
+  direction,
 }: StepProps & {
   readonly testID?: string | undefined;
+  /** Whether money leaves or comes in, picked on the board. */
+  readonly direction: MoveDirection;
   /** A store cost filled in by Tanya AI, to check and save. */
   readonly prefill?: CostPrefill | null | undefined;
 }): React.JSX.Element {
-  const move = useCashMove(onDone, prefill);
+  const move = useCashMove(onDone, prefill, true, direction);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
   const { reason, setReason, banks, depositAccount, missing, submit } = move;
   const { targets, to, categories, category, setCategory, ask, blocked } = move;
@@ -489,7 +498,7 @@ export function MoveCashStep({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tm('money.kas.move')}
+      title={tm(MOVE_TITLE[direction])}
       dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
@@ -511,13 +520,24 @@ export function MoveCashStep({
       {/* The fields below start a section of their own. */}
       <View style={styles.gap} />
       <Text style={styles.fieldLabel}>{tm('money.move.kind')}</Text>
-      <SegmentedControl
-        options={move.kindChoices}
-        value={kind}
-        onChange={setKind}
-        size="long"
-        testID={`${testID}.kind`}
-      />
+      {/* The only kind this person may record is a fact, not a choice. */}
+      {move.kindChoices.length === 1 ? (
+        <Text style={styles.fact} testID={`${testID}.kind`}>
+          {move.kindChoices[0]!.label}
+        </Text>
+      ) : (
+        <SegmentedControl
+          // Two words at most end a label at a large font: "Uang" / "masuk lain", never "lain" alone.
+          options={move.kindChoices.map(({ value, label }) => ({
+            value,
+            label: label.replace(/(\S+ \S+) (\S+)$/, '$1\u00A0$2'),
+          }))}
+          value={kind}
+          onChange={setKind}
+          size="long"
+          testID={`${testID}.kind`}
+        />
+      )}
       {move.receiptScans ? receiptBlock : null}
       {move.throughChoices.length === 0 ? null : (
         <View style={styles.gap}>

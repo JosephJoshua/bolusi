@@ -43,7 +43,7 @@ test('the counter records an approved cash-out, then asks for one above the limi
   await shoot(page, 'kas-approved');
 
   // A small store cost is saved with its receipt photo.
-  await tap(page, 'money.kas.move');
+  await tap(page, 'money.kas.moveOut');
   await tap(page, 'money.move.kind.expense');
   await fill(page, 'money.move.amount', '35000');
   await fill(page, 'money.move.reason', 'Lakban dan plastik');
@@ -86,7 +86,7 @@ test('the counter records an approved cash-out, then asks for one above the limi
   await expect(page.getByTestId('money.kas.moves')).toContainText('Servis AC toko');
 
   // The day's limit is used up by now, and this one is above it alone.
-  await tap(page, 'money.kas.move');
+  await tap(page, 'money.kas.moveOut');
   await tap(page, 'money.move.kind.expense');
   await fill(page, 'money.move.amount', '800000');
   await fill(page, 'money.move.reason', 'Ganti kaca etalase');
@@ -137,7 +137,7 @@ test('the counter deposits into the bank above the limit without asking', async 
   await page.goto('/?screen=repair&state=counter');
   await toServisan(page);
   await tap(page, 'shell-tabs.kas');
-  await tap(page, 'money.kas.move');
+  await tap(page, 'money.kas.moveOut');
   await tap(page, 'money.move.kind.deposit');
   await fill(page, 'money.move.amount', '1500000');
   await fill(page, 'money.move.reason', 'Setor hasil minggu ini');
@@ -150,7 +150,7 @@ test('the counter hands the owner more than the limit without asking', async ({ 
   await page.goto('/?screen=repair&state=counter');
   await toServisan(page);
   await tap(page, 'shell-tabs.kas');
-  await tap(page, 'money.kas.move');
+  await tap(page, 'money.kas.moveOut');
   await page.getByTestId('money.move').getByText('Setor ke pemilik').first().click();
   await fill(page, 'money.move.amount', '1500000');
   await fill(page, 'money.move.reason', 'Hasil minggu ini');
@@ -184,7 +184,7 @@ test('an owner photographs a receipt first and the cost is filled from it', asyn
   await page.goto('/?screen=repair&state=owner');
   await toServisan(page);
   await tap(page, 'shell-tabs.kas');
-  await tap(page, 'money.kas.move');
+  await tap(page, 'money.kas.moveOut');
   await tap(page, 'money.move.kind.expense');
   await page.getByTestId('money.move.receipt').scrollIntoViewIfNeeded();
   await shoot(page, 'scan-empty');
@@ -210,7 +210,7 @@ test('an owner is told when taking money would leave too little, and may still t
   await page.goto('/?screen=repair&state=owner');
   await toServisan(page);
   await tap(page, 'shell-tabs.kas');
-  await tap(page, 'money.kas.move');
+  await tap(page, 'money.kas.moveOut');
   await page.getByTestId('money.move').getByText('Setor ke pemilik').first().click();
   await fill(page, 'money.move.amount', '3000000');
   await fill(page, 'money.move.reason', 'Setor');
