@@ -227,6 +227,7 @@ function catalogDocument(row: CatalogRow): SearchDocument {
     id: CATALOG_PREFIX + String(row.id),
     text: [row.brand, plusInWords(row.name)],
     codes: row.modelCodes === '' ? [] : row.modelCodes.split(','),
+    codesNameOthers: true,
     // Newer models first among equal matches: those are the ones that come in.
     rank: row.announcedYear ?? 0,
   };

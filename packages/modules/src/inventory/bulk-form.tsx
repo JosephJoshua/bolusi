@@ -67,17 +67,20 @@ export interface BulkEntry {
   readonly save: () => Promise<void>;
 }
 
-/** The catalog's answer for a typed phone: the same spelling, else the closest model. */
+/**
+ * The catalog's answer for a typed phone: the same spelling, else the closest model. A model typed
+ * with no maker is that phone only when one maker has it: "A5" may be Oppo's or Samsung's.
+ */
 export async function lookUpFit(
   search: (text: string, limit: number) => Promise<readonly { brand: string; model: string }[]>,
   typed: string,
 ): Promise<FitMatch> {
-  const found = await search(typed, 5).catch(() => []);
+  const found = await search(typed, 20).catch(() => []);
   const key = compactModel(typed);
-  const exact = found.find(
-    (option) =>
-      compactModel(option.brand, option.model) === key || compactModel(option.model) === key,
-  );
+  const sameModel = found.filter((option) => compactModel(option.model) === key);
+  const exact =
+    found.find((option) => compactModel(option.brand, option.model) === key) ??
+    (sameModel.length === 1 ? sameModel[0] : undefined);
   const pick = (o: { brand: string; model: string } | undefined) =>
     o === undefined ? null : { brand: o.brand, model: o.model };
   return { exact: pick(exact), near: exact === undefined ? pick(found[0]) : null };
