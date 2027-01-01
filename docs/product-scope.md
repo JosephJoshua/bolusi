@@ -3098,6 +3098,12 @@ the owner". QRIS, card and transfer money reaches the bank by itself; cash waits
   or a loss counts under everything else, not as money the owner got.
 - Each figure opens its records, except the start, the rest and what is left. Only whoever may see what a drawer should hold reads
   the cash table, and a drawer kept to other roles is left out of theirs, as on Beranda.
+- **"Bayar nanti per toko"** (Joseph: "a lot of customers pay by hutang"): each store's unpaid sales and
+  servisan, goods on bon included: owed as the days began, newly taken, paid back, and still owed. Taken unpaid
+  means still owed when the store day it left ended, so what is paid off the same day is a plain payment.
+  Bills lowered, cancelled or paid out of a Titipan are "Lainnya". Payments less what paid back older
+  debts, plus what was newly taken unpaid, is near what was sold, not equal: a DP is paid before its
+  servisan is handed over.
 - Laba rugi is not split: it counts what was earned, paid or not, and costs have no payment method.
 
 ## Open product choices

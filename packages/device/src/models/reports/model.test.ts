@@ -708,6 +708,14 @@ test('the demo reports agree with each other as the server’s do, and each figu
         0,
       ),
     ).toBe(figure('money', 'storeCash', 'cashLeft'));
+    // What is owed by store is what is owed by age, and its figures add up to it.
+    expect(figure('money', 'storeCredit', 'creditLeft')).toBe(figure('money', 'owed', 'unpaid'));
+    expect(
+      ['creditOpening', 'creditNew', 'creditPaid', 'creditOther'].reduce(
+        (sum, column) => sum + figure('money', 'storeCredit', column),
+        0,
+      ),
+    ).toBe(figure('money', 'storeCredit', 'creditLeft'));
     expect(figure('cashflow', 'cashflow', 'amount', 'flow.customers')).toBe(
       figure('stores', 'stores', 'payments'),
     );

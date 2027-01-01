@@ -69,6 +69,7 @@ export { customersInDebt, customersOwing };
 const monthsOf = (closes: readonly MonthClose[]) => closes.map((close) => close.month);
 import { stockReport } from './stock.js';
 import { keepsAllBooks, readsAllBooks, taxPayments, taxReport, taxSettings } from './tax.js';
+import { storeCreditTable } from './store-credit.js';
 import {
   DAY_MS,
   byStore,
@@ -209,7 +210,7 @@ export function ageOf(sinceMs: number, atMs: number): (typeof AGES)[number]['ter
   return (AGES.find((age) => days <= age.upTo) ?? AGES[AGES.length - 1]!).term;
 }
 
-/** Uang: how customers paid, where each store's cash is, what customers still owe, and what the stores owe suppliers, by age. */
+/** Uang: how customers paid, where each store's cash is, what was taken unpaid and is still owed, and what the stores owe suppliers, by age. */
 async function moneyReport(db: TenantDb, scope: ReportScope): Promise<ReportTable[]> {
   const moneySet = await scope.readable(MONEY_PERMISSION.read);
   const moneyIds = scope.storeIds.filter((id) => moneySet.has(id));
@@ -264,6 +265,7 @@ async function moneyReport(db: TenantDb, scope: ReportScope): Promise<ReportTabl
     const cash = await storeCashTable(db, scope);
     if (cash !== null) tables.push(cash);
 
+    tables.push(await storeCreditTable(db, scope, moneyIds));
     const owing = await customersInDebt(db, moneyIds, scope.now.beforeMs);
     const amounts = new Map<string, number>(AGES.map((age) => [age.term, 0]));
     const counts = new Map<string, number>(AGES.map((age) => [age.term, 0]));

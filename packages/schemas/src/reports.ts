@@ -131,6 +131,12 @@ export const REPORT_COLUMNS = [
   'cashLeft',
   /** Of `cashToOwner`, what no owner has said they received. */
   'cashUnconfirmed',
+  /** A store's Bayar nanti: owed before, newly taken, paid back (below zero), the rest, still owed. */
+  'creditOpening',
+  'creditNew',
+  'creditPaid',
+  'creditOther',
+  'creditLeft',
 ] as const;
 export type ReportColumnId = (typeof REPORT_COLUMNS)[number];
 
@@ -142,6 +148,8 @@ export const REPORT_TABLES = [
   'methodStores',
   /** Where each store's cash went, and what is still in its drawers. */
   'storeCash',
+  /** What each store's customers took unpaid, paid back and still owe. */
+  'storeCredit',
   'owed',
   'suppliers',
   'items',
@@ -424,6 +432,7 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
   methods: ['amount'],
   methodStores: ['payments', 'methodCash', 'methodQris', 'methodEdc', 'methodTransfer'],
   storeCash: ['cashIn', 'cashBanked', 'cashToOwner', 'cashUnconfirmed'],
+  storeCredit: ['creditLeft', 'creditNew', 'creditPaid'],
   items: ['sold', 'income'],
   categories: ['sold', 'income'],
   customers: ['income'],

@@ -272,6 +272,7 @@ const APART_TABLES: ReadonlySet<ReportTableId> = new Set(['staff', 'trial']);
 /** Tables whose leading figure needs its name: one count or share among several. */
 const LEAD_NAMED: ReadonlySet<ReportTableId> = new Set([
   'storeCash',
+  'storeCredit',
   'stockCard',
   'returnTypes',
   'returnParts',
@@ -287,6 +288,7 @@ function leadOf(table: ReportTableId, figures: readonly ReportColumnModel[]): nu
   // How many claims a reason had, not what their parts cost.
   if (table === 'returnReasons') return 0;
   if (table === 'storeCash') return ids.indexOf('cashLeft');
+  if (table === 'storeCredit') return ids.indexOf('creditLeft');
   if (table === 'stockCard' && ids.includes('closing')) return ids.indexOf('closing');
   return Math.max(
     0,
@@ -381,6 +383,18 @@ function explainedOf(table: ReportRes['tables'][number]): string | null {
         ? 'auth.reports.explain.stockCardStores'
         : 'auth.reports.explain.stockCard',
     );
+  }
+  if (table.id === 'storeCredit') {
+    const other = table.columns.findIndex((column) => column.id === 'creditOther') - 1;
+    return [
+      t('auth.reports.explain.storeCredit'),
+      // The phone leaves out figures of nothing, so they are not explained either.
+      table.rows.some((row) => row.values[other] !== 0)
+        ? t('auth.reports.explain.storeCreditOther')
+        : null,
+    ]
+      .filter((part) => part !== null)
+      .join(' ');
   }
   const key = EXPLAINED[table.id];
   return key === undefined ? null : t(key);

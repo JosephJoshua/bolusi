@@ -793,6 +793,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.reports.table.storeCash').scrollIntoViewIfNeeded();
     await expect(page.getByTestId('desktop.reports.table.storeCash')).toContainText('Sisa di laci');
     await check(`reports-store-cash-${size}`);
+    await page.getByTestId('desktop.reports.table.storeCredit').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('desktop.reports.table.storeCredit')).toContainText(
+      'Belum lunas',
+    );
+    await check(`reports-store-credit-${size}`);
     await check(`reports-money-${size}`);
     await page.getByTestId('desktop.reports.month').click();
     await page.getByRole('menuitem', { name: 'Oktober 2026' }).click();

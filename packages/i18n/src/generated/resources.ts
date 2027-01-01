@@ -2084,6 +2084,8 @@ const source = {
           methods:
             'Semua uang yang diterima dari pelanggan, termasuk DP, sebelum dikurangi pengembalian dana.',
           storeCash: 'Biaya dan lainnya termasuk pengembalian dana, kasbon, dan selisih kas.',
+          storeCredit: 'Tagihan yang lunas di hari yang sama tidak dihitung.',
+          storeCreditOther: 'Lainnya: tagihan dikurangi, dibatalkan, atau dibayar dari titipan.',
           cashflow: 'Uang dari pelanggan sudah dikurangi pengembalian dana.',
           months:
             'Dalam rupiah. Kolom terakhir menjumlahkan semua bulan. Bulan yang sudah ditutup tetap seperti saat ditutup.',
@@ -2183,6 +2185,11 @@ const source = {
           cashOther: 'Biaya dan lainnya',
           cashLeft: 'Sisa di laci',
           cashUnconfirmed: 'Belum dikonfirmasi',
+          creditOpening: 'Sisa awal',
+          creditNew: 'Tambahan baru',
+          creditPaid: 'Sudah dibayar',
+          creditOther: 'Lainnya',
+          creditLeft: 'Belum lunas',
         },
         table: {
           trial: 'Neraca saldo',
@@ -2190,6 +2197,7 @@ const source = {
           methods: 'Rincian',
           methodStores: 'Pembayaran masuk per toko',
           storeCash: 'Uang tunai di toko',
+          storeCredit: 'Bayar nanti per toko',
           owed: 'Bayar nanti belum lunas',
           suppliers: 'Utang ke supplier',
           items: 'Per barang',
@@ -5793,6 +5801,8 @@ export const resources = {
               'Income counts when a repair is handed over or goods are sold, including what is paid later.',
             methods: 'All money received from customers, DP included, before refunds.',
             storeCash: 'Costs and other include refunds, staff advances and count differences.',
+            storeCredit: 'Bills paid off the same day are not counted.',
+            storeCreditOther: 'Other: bills lowered, cancelled or paid from a deposit.',
             cashflow: 'Money from customers is after refunds.',
             months:
               'In rupiah. The last column adds up every month. A closed month stays as it was when closed.',
@@ -5893,6 +5903,11 @@ export const resources = {
             cashOther: 'Costs and other',
             cashLeft: 'Left in the drawers',
             cashUnconfirmed: 'Not confirmed',
+            creditOpening: 'At the start',
+            creditNew: 'Newly taken',
+            creditPaid: 'Paid back',
+            creditOther: 'Other',
+            creditLeft: 'Still owed',
           },
           table: {
             trial: 'Trial balance',
@@ -5900,6 +5915,7 @@ export const resources = {
             methods: 'Details',
             methodStores: 'Payments received by store',
             storeCash: 'Cash in the stores',
+            storeCredit: 'Pay later by store',
             owed: 'Unpaid pay-later',
             suppliers: 'Owed to suppliers',
             items: 'By item',

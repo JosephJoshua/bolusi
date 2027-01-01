@@ -49,12 +49,14 @@ import { groupBy } from '../group-by.js';
 import { cashflowRecords } from './cashflow-records.js';
 import { NO_CATEGORY, profitStores, seesPay } from './profit.js';
 import { sharedLines } from './ledger.js';
+import type { Owing } from './owing.js';
 import { AGES, INCOME_LINES, ageOf, customersInDebt } from './reports.js';
 import { chargedShares, discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { returnRecords } from './returns.js';
 import { lineTakenAt, payIn, takenAt, takenIn, type Stretch } from './months.js';
 import { NOT_PRICE_DROPS, saleCancelledFor, saleReturnedFor } from './staff.js';
+import { creditMoves, type CreditPaid } from './store-credit.js';
 import {
   METHODS,
   METHOD_COLUMN,
@@ -162,8 +164,13 @@ async function storesWith(scope: ReportScope, permission: string): Promise<strin
   return ids;
 }
 
-/** Money customers paid: a store's, a method's, or all. */
-async function payments(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+/** Money customers paid: a store's, a method's, or all; or only `paidBack`, lowering what is owed. */
+async function payments(
+  db: TenantDb,
+  scope: ReportScope,
+  open: Open,
+  paidBack?: readonly CreditPaid[],
+): Promise<Listed> {
   const ids = await storesWith(scope, MONEY_PERMISSION.read);
   let query = db
     .selectFrom('moneyEntries as e')
@@ -195,6 +202,12 @@ async function payments(db: TenantDb, scope: ReportScope, open: Open): Promise<L
       ? open.row
       : METHODS.find((one) => METHOD_COLUMN[one] === open.column);
   if (method !== undefined) query = query.where(PAID_BY, '=', method);
+  if (paidBack !== undefined) {
+    if (paidBack.length === 0) return { figures: [rupiah(open.column)], found: [] };
+    // Newest first already, as listed below.
+    const listed = paidBack.slice(0, LIMIT).map((one) => one.id);
+    query = query.where('e.id', 'in', listed);
+  }
   const rows = await query.orderBy('e.createdAt', 'desc').orderBy('e.id').limit(LIMIT).execute();
   return {
     figures: [rupiah(open.column)],
@@ -206,7 +219,7 @@ async function payments(db: TenantDb, scope: ReportScope, open: Open): Promise<L
       opens: documentOf(row),
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
-      values: [Number(row.amount)],
+      values: [Number(row.amount) * (paidBack === undefined ? 1 : -1)],
     })),
   };
 }
@@ -1398,46 +1411,92 @@ async function owed(db: TenantDb, scope: ReportScope, open: Open): Promise<Liste
   if (open.row !== '' && !AGES.some((age) => age.term === open.row)) {
     throw new ApiError('VALIDATION_FAILED');
   }
-  const owing = (await customersInDebt(db, ids, scope.now.beforeMs))
-    .filter((one) => open.row === '' || ageOf(one.firstAt, at) === open.row)
-    .sort((a, b) => a.firstAt - b.firstAt || (a.key < b.key ? -1 : 1))
-    .slice(0, LIMIT);
+  return owedOn(
+    db,
+    scope,
+    'unpaid',
+    (await customersInDebt(db, ids, scope.now.beforeMs))
+      .filter((one) => open.row === '' || ageOf(one.firstAt, at) === open.row)
+      .sort((a, b) => a.firstAt - b.firstAt || (a.key < b.key ? -1 : 1)),
+  );
+}
+
+/** The stores a Bayar nanti figure counts: the row's own, or all. */
+async function creditStores(scope: ReportScope, open: Open): Promise<string[]> {
+  const ids = await storesWith(scope, MONEY_PERMISSION.read);
+  return open.row === '' ? ids : ids.filter((id) => id === open.row);
+}
+
+const creditOf = async (db: TenantDb, scope: ReportScope, open: Open) =>
+  creditMoves(db, await creditStores(scope, open), scope.now);
+
+/** What a store's customers still owe, the oldest first. */
+async function creditLeft(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+  const owing = await customersInDebt(db, await creditStores(scope, open), scope.now.beforeMs);
+  return owedOn(
+    db,
+    scope,
+    'creditLeft',
+    owing.sort((a, b) => a.firstAt - b.firstAt || (a.key < b.key ? -1 : 1)),
+  );
+}
+
+/** What was newly taken unpaid in the days, the newest first, each with what was owed that day. */
+async function creditNew(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+  const { taken } = await creditOf(db, scope, open);
+  return owedOn(
+    db,
+    scope,
+    'creditNew',
+    taken.map((one) => ({ ...one, firstAt: one.since, owed: one.amount })),
+  );
+}
+
+/** Servisan and sales by their numbers, each with who owes what on it, in the order given. */
+async function owedOn(
+  db: TenantDb,
+  scope: ReportScope,
+  figure: 'unpaid' | 'creditLeft' | 'creditNew',
+  all: readonly Pick<Owing, 'storeId' | 'key' | 'firstAt' | 'owed'>[],
+): Promise<Listed> {
+  const owing = all.slice(0, LIMIT);
   const keys = owing.map((one) => one.key);
-  const names = new Map<string, string>();
-  const tickets = new Set<string>();
-  if (keys.length > 0) {
-    for (const ticket of await db
-      .selectFrom('repairTickets')
-      .select(['id', 'ticketNumber'])
-      .where('id', 'in', keys)
-      .execute()) {
-      names.set(ticket.id, ticket.ticketNumber);
-      tickets.add(ticket.id);
-    }
-    for (const sale of await db
-      .selectFrom('salesSales')
-      .select(['id', 'saleNumber'])
-      .where('id', 'in', keys)
-      .execute()) {
-      names.set(sale.id, sale.saleNumber);
-    }
-  }
+  const papers =
+    keys.length === 0
+      ? []
+      : (
+          await sql<{ id: string; kind: string; number: string; customer: string | null }>`
+            SELECT d.id, d.kind, d.number, k.name AS customer FROM (
+              SELECT id, customer_id, ${REPAIR_DOCUMENT_KIND} AS kind, ticket_number AS number
+                FROM repair_tickets
+              UNION ALL SELECT id, customer_id, ${SALES_DOCUMENT_KIND}, sale_number FROM sales_sales
+              UNION ALL SELECT id, customer_id, '', '' FROM sales_opening_bons
+            ) d LEFT JOIN repair_customers c ON c.id = d.customer_id
+              LEFT JOIN repair_customers k ON k.id = COALESCE(c.joined_into, c.id)
+            WHERE d.id IN (${sql.join(keys.map((key) => sql`${key}::uuid`))})`.execute(db)
+        ).rows;
+  const byId = new Map(papers.map((paper) => [paper.id, paper]));
   return {
-    figures: [rupiah('unpaid')],
-    found: owing.map((one) => ({
-      key: one.key,
-      at: one.firstAt,
-      label: names.get(one.key) ?? '',
-      ...(names.has(one.key) ? {} : { term: 'record.kas' as const }),
-      opens: tickets.has(one.key)
-        ? ticketOf(one.key, one.storeId)
-        : names.has(one.key)
-          ? saleOf(one.key, one.storeId)
-          : null,
-      store: scope.stores.get(one.storeId) ?? '',
-      person: null,
-      values: [one.owed],
-    })),
+    figures: [rupiah(figure)],
+    found: owing.map((one) => {
+      const paper = byId.get(one.key);
+      const number = paper?.number ?? '';
+      return {
+        key: one.key,
+        at: one.firstAt,
+        label: number,
+        ...(number === '' ? { term: 'record.kas' as const } : {}),
+        opens:
+          paper === undefined || paper.kind === ''
+            ? null
+            : { kind: paper.kind, id: one.key, storeId: one.storeId },
+        // Who owes it.
+        what: paper?.customer ?? null,
+        store: scope.stores.get(one.storeId) ?? '',
+        person: null,
+        values: [one.owed],
+      };
+    }),
   };
 }
 
@@ -1547,6 +1606,7 @@ const ROW_IS_STORE: ReadonlySet<Open['table']> = new Set([
   'stores',
   'methodStores',
   'storeCash',
+  'storeCredit',
   'stockLosses',
   'stockCard',
 ]);
@@ -1562,6 +1622,7 @@ const KEYED_BY_ID: ReadonlySet<Open['table']> = new Set([
   'stores',
   'methodStores',
   'storeCash',
+  'storeCredit',
   'items',
   'categories',
   'customers',
@@ -1604,6 +1665,12 @@ async function listOf(
     case 'methodEdc':
     case 'methodTransfer':
       return payments(db, scope, open);
+    case 'creditLeft':
+      return creditLeft(db, scope, open);
+    case 'creditNew':
+      return creditNew(db, scope, open);
+    case 'creditPaid':
+      return payments(db, scope, open, (await creditOf(db, scope, open)).paid);
     case 'cashIn':
     case 'cashBanked':
     case 'cashToOwner':

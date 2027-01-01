@@ -769,7 +769,7 @@ test('Uang splits payments by method, ages what customers and stores still owe',
     storeId: storeA,
   });
   expect(owner.status).toBe(200);
-  const [methods, , owed, suppliers] = owner.body.tables;
+  const [methods, , , owed, suppliers] = owner.body.tables;
   expect(methods!.rows.map((row) => [row.term, row.values, row.before])).toStrictEqual([
     ['method.cash', [600_000, 600], [100_000, 1000]],
     ['method.qris', [400_000, 400], [0, 0]],
@@ -821,7 +821,11 @@ test('Uang splits payments by method, ages what customers and stores still owe',
 
   // Supplier bills show buy prices: a Manajer gets no supplier table.
   const theirs = await report(manager, { report: 'money', from: '2026-11-01', to: '2026-11-30' });
-  expect(theirs.body.tables.map((table) => table.id)).toStrictEqual(['methods', 'owed']);
+  expect(theirs.body.tables.map((table) => table.id)).toStrictEqual([
+    'methods',
+    'storeCredit',
+    'owed',
+  ]);
 });
 
 test('Uang splits each store by payment method and says where its cash went', async () => {
@@ -982,6 +986,96 @@ test('Uang splits each store by payment method and says where its cash went', as
   );
 });
 
+test('Uang says what each store sold unpaid, was paid back and is still owed', async () => {
+  const { p, storeA, storeB, manager, line, report } = await setup();
+  const SALE = 'sales_sale';
+  const [old, part, sameDay, dp, other] = [1, 2, 3, 4, 5].map((i) => uuidv7(OCT15 + i)) as [
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  const charge = (storeId: string, sale: string, at: number, amount: number) =>
+    line(storeId, 'receivable', at, amount, 0, sale, undefined, SALE);
+  const paid = async (storeId: string, sale: string, at: number, amount: number) => {
+    const id = uuidv7(at);
+    await h.idb.db
+      .insertInto('moneyEntries')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId,
+        kind: 'payment_received',
+        amount: String(amount),
+        documentKind: SALE,
+        documentId: sale,
+        createdAt: String(at),
+        createdBy: p.ownerUserId,
+      })
+      .execute();
+    await line(storeId, 'receivable', at, 0, amount, sale, id, SALE);
+    return id;
+  };
+  await charge(storeA, old, OCT15, 500_000);
+  const back = await paid(storeA, old, NOV15, 200_000);
+  // Lowered by the owner: neither newly taken nor paid.
+  await line(storeA, 'receivable', NOV15 + DAY, 0, 30_000, old, undefined, SALE);
+  // A third paid at the counter, and some more days later.
+  await charge(storeA, part, NOV15, 300_000);
+  await paid(storeA, part, NOV15, 100_000);
+  const later = await paid(storeA, part, NOV15 + 5 * DAY, 50_000);
+  // Paid off the same store day, and money paid ahead: never owed.
+  await charge(storeA, sameDay, NOV15, 80_000);
+  await paid(storeA, sameDay, NOV15 + 3 * HOUR, 80_000);
+  await paid(storeA, dp, NOV15, 100_000);
+  await charge(storeB, other, NOV15, 70_000);
+
+  const november = { report: 'money', from: '2026-11-01', to: '2026-11-30' };
+  const credit = async (userId: string, body: Record<string, unknown> = november) => {
+    const { tables } = (await report(userId, body)).body;
+    const table = tables.find((one) => one.id === 'storeCredit')!;
+    expect(table.columns.slice(1).map((column) => column.id)).toStrictEqual([
+      'creditLeft',
+      'creditOpening',
+      'creditNew',
+      'creditPaid',
+      'creditOther',
+    ]);
+    return {
+      rows: Object.fromEntries(table.rows.map((row) => [row.key, row.values])),
+      total: table.total?.values ?? null,
+      owed: tables.find((one) => one.id === 'owed')!.total!.values[0],
+    };
+  };
+  const A = [420_000, 500_000, 200_000, -250_000, -30_000];
+  const B = [70_000, 0, 70_000, 0, 0];
+  const owner = await credit(p.ownerUserId);
+  expect(owner.rows).toStrictEqual({ [storeA]: A, [storeB]: B });
+  expect(owner.total).toStrictEqual(A.map((value, i) => value + B[i]!));
+  expect(owner.owed).toBe(490_000);
+  // A Manajer reads their own store alone.
+  expect((await credit(manager)).rows).toStrictEqual({ [storeA]: A });
+
+  const open = async (column: string, row: string, userId = p.ownerUserId) =>
+    (
+      await report(userId, { ...november, open: { table: 'storeCredit', column, row } })
+    ).body.tables[0]!.rows.map((one) => [one.key, one.values[1]]);
+  expect(await open('creditNew', storeA)).toStrictEqual([[part, 200_000]]);
+  expect(await open('creditPaid', storeA)).toStrictEqual([
+    [later, -50_000],
+    [back, -200_000],
+  ]);
+  expect(await open('creditLeft', storeA)).toStrictEqual([
+    [old, 270_000],
+    [part, 150_000],
+  ]);
+  expect(await open('creditLeft', '')).toHaveLength(3);
+  for (const column of ['creditLeft', 'creditNew', 'creditPaid']) {
+    expect(await open(column, storeB, manager)).toStrictEqual([]);
+  }
+});
+
 test('a servisan whose handover was taken back is no debt until it goes home again, then from that day', async () => {
   h.clock.set(Date.UTC(2026, 11, 9));
   const { p, storeA, line, report } = await setup();
@@ -1053,6 +1147,13 @@ test('a servisan whose handover was taken back is no debt until it goes home aga
     const repairs = await findRepairs(db, { ...where, moneyIds: [storeA] });
     return [(await findOwing(db, where)).totalRp, repairs.rows[0]?.owed];
   };
+  const credit = async (from: string, to: string) =>
+    (await report(p.ownerUserId, days(from, to))).body.tables.find(
+      (table) => table.id === 'storeCredit',
+    )!.rows[0]!.values;
+  // Left, as the days began, newly taken, paid back, the rest.
+  expect(await credit('2026-10-01', '2026-10-31')).toStrictEqual([300_000, 0, 300_000, 0, 0]);
+  expect(await credit('2026-11-01', '2026-11-30')).toStrictEqual([0, 300_000, 0, 0, -300_000]);
   // Owed at the end of October; back in the store in November.
   expect(await owed('2026-10-01', '2026-10-31')).toStrictEqual([['age.upTo30', 300_000, 1]]);
   expect(await owed('2026-11-01', '2026-11-30')).toStrictEqual([]);
@@ -1077,6 +1178,22 @@ test('a servisan whose handover was taken back is no debt until it goes home aga
     .where('id', '=', ticket)
     .execute();
   expect(await owed('2026-12-01', '2026-12-09')).toStrictEqual([['age.upTo30', 300_000, 1]]);
+  expect(await credit('2026-12-01', '2026-12-09')).toStrictEqual([300_000, 0, 300_000, 0, 0]);
+  // Each list says who owes it.
+  for (const [table, column] of [
+    ['owed', 'unpaid'],
+    ['storeCredit', 'creditNew'],
+  ]) {
+    const { rows } = (
+      await report(p.ownerUserId, {
+        ...days('2026-12-01', '2026-12-09'),
+        open: { table, column, row: '' },
+      })
+    ).body.tables[0]!;
+    expect(rows.map((row) => [row.label, row.detail, row.record?.id])).toStrictEqual([
+      ['K-0001', 'Yohana Wenda', ticket],
+    ]);
+  }
   expect(await owed('2026-11-01', '2026-11-30')).toStrictEqual([]);
   expect(await asked()).toStrictEqual([300_000, 300_000]);
 });

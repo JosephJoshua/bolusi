@@ -730,6 +730,50 @@ function cashTables({ stores, scale }: Counted): ReportTable[] {
   ];
 }
 
+/** What each store's customers newly took unpaid in 30 days, and by how much bills were lowered. */
+const CREDIT: Record<string, { taken: number; other: number }> = {
+  [STORES[0].id]: { taken: 2_650_000, other: -50_000 },
+  [STORES[1].id]: { taken: 1_450_000, other: 0 },
+};
+const OWING_CUSTOMERS = ['Yohana Kogoya', 'Markus Rumbiak', 'Ester Wambrauw', 'Petrus Mandacan'];
+
+/** Each store's Bayar nanti, from what Neraca held as the days began to what is still owed. */
+function creditTable({ stores, scale }: Counted): ReportTable {
+  const rows = stores.map((store) => {
+    const left = OWED[store.id]!.reduce((all, [owed]) => all + owed, 0);
+    const opening = left - k(300_000 * scale);
+    const taken = k(CREDIT[store.id]!.taken * scale);
+    const other = k(CREDIT[store.id]!.other * scale);
+    const values = [left, opening, taken, left - opening - taken - other, other];
+    return row(
+      store.id,
+      store.name,
+      values,
+      values.map(() => null),
+    );
+  });
+  const ids = ['creditLeft', 'creditOpening', 'creditNew', 'creditPaid', 'creditOther'] as const;
+  return {
+    id: 'storeCredit',
+    columns: [
+      { id: 'store', unit: 'text', compares: false },
+      ...ids.map((id) => ({ id, unit: 'rupiah' as const, compares: false })),
+    ],
+    rows,
+    total:
+      stores.length > 1
+        ? row(
+            '',
+            'Total',
+            ids.map((_, i) => rows.reduce((all, one) => all + (one.values[i] ?? 0), 0)),
+            ids.map(() => null),
+            'total',
+          )
+        : null,
+    snapshot: false,
+  };
+}
+
 function moneyTables(counted: Counted): ReportTable[] {
   const { stores, scale } = counted;
   const paid = (when: 'now' | 'before') =>
@@ -769,6 +813,7 @@ function moneyTables(counted: Counted): ReportTable[] {
       snapshot: false,
     },
     ...cashTables(counted),
+    creditTable(counted),
     {
       id: 'owed',
       columns: [
@@ -1897,6 +1942,7 @@ export function demoRecords(
       (open.table === 'stores' ||
         open.table === 'methodStores' ||
         open.table === 'storeCash' ||
+        open.table === 'storeCredit' ||
         open.table === 'stockLosses' ||
         open.table === 'stockCard') &&
       open.row !== ''
@@ -1907,6 +1953,8 @@ export function demoRecords(
       open.row !== '') ||
     open.table.startsWith('return') ||
     open.table === 'owed' ||
+    open.column === 'creditLeft' ||
+    open.column === 'creditNew' ||
     open.table === 'suppliers' ||
     open.table === 'stockLosses';
   const people = ['Maria Kaisiepo', 'Ferdinand Rumbiak', 'Yohanis Wenda'];
@@ -2017,9 +2065,29 @@ export function demoRecords(
       rows = split(
         valueOf('unpaid'),
         Array.from({ length: many }, (_, i) => 3 + (i % 2)),
-      ).map((value, i) => record(i, `K-${String(1102 + i * 17).padStart(5, '0')}`, [value], null));
+      ).map((value, i) =>
+        record(
+          i,
+          `K-${String(1102 + i * 17).padStart(5, '0')}`,
+          [value],
+          OWING_CUSTOMERS[i % OWING_CUSTOMERS.length]!,
+        ),
+      );
       break;
     }
+    case 'creditLeft':
+    case 'creditNew':
+    case 'creditPaid':
+      columns.push({ id: open.column, unit: 'rupiah', compares: false });
+      rows = split(cell, [4, 3, 3, 2]).map((value, i) =>
+        record(
+          i,
+          `K-${String(1102 + i * 17).padStart(5, '0')}`,
+          [value],
+          open.column === 'creditPaid' ? null : OWING_CUSTOMERS[i]!,
+        ),
+      );
+      break;
     case 'owed':
     case 'notDue':
     case 'late30':

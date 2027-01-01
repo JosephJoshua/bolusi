@@ -931,7 +931,8 @@ function Row({
                 title={t('auth.reports.openRecords')}
                 className={clsx(
                   '-my-0.5 block w-full py-0.5 text-right tabular-nums underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary',
-                  total ? 'font-semibold text-text' : 'text-text',
+                  'text-text',
+                  (total || table.columns[index]!.id === 'creditLeft') && 'font-semibold',
                 )}
                 data-testid={`${TEST_ID}.open.${table.id}.${row.key || 'total'}.${table.columns[index]!.id}`}
               >

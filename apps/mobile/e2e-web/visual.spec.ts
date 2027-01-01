@@ -1288,6 +1288,9 @@ test('Laporan: each store by payment method, and where its cash went', async ({ 
   await page.getByTestId('reports-table-storeCash').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('reports-table-storeCash')).toContainText('Sisa di laci');
   await check(page, 'screens', 'reports-store-cash');
+  await page.getByTestId('reports-table-storeCredit').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('reports-table-storeCredit')).toContainText('Belum lunas');
+  await check(page, 'screens', 'reports-store-credit');
   await page.getByTestId('reports-table-storeCash-total-cashToOwner').click();
   await expect(page.getByTestId('reports-records')).toBeVisible();
   await check(page, 'screens', 'reports-records-cash');

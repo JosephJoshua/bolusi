@@ -741,6 +741,7 @@ function ReportTable({
             (cell.value !== 0 && cell.value !== null) ||
             cell.change !== null),
       );
+    const lead = table.columns.find(({ id }) => id === 'cashLeft' || id === 'creditLeft');
     // A part of what went to the owner, not one more amount to add: it stands under that figure.
     const unconfirmed = row.cells[table.columns.findIndex(({ id }) => id === 'cashUnconfirmed')];
     const waits = unconfirmed?.value
@@ -752,7 +753,10 @@ function ReportTable({
         style={total ? styles.totalBlock : undefined}
         testID={`${testID}-${row.key || 'total'}`}
       >
-        <Text style={total ? styles.totalTitle : styles.blockTitle}>{row.label}</Text>
+        {/* Never smaller than the strong figure under it. */}
+        <Text style={total || lead !== undefined ? styles.totalTitle : styles.blockTitle}>
+          {row.label}
+        </Text>
         <Rows>
           {shownColumns.map(({ column, cell }) => (
             <AmountRow
@@ -761,7 +765,7 @@ function ReportTable({
               value={cell.text}
               valueDetail={column.id === 'cashToOwner' ? waits : cell.change}
               // What the owner asks first.
-              strong={column.id === 'cashLeft'}
+              strong={column === lead}
               onPress={
                 column.opens && row.opens ? () => onOpen({ table, column, row, total }) : undefined
               }

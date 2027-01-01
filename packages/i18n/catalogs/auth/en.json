@@ -1720,6 +1720,8 @@
       "profit": "Income counts when a repair is handed over or goods are sold, including what is paid later.",
       "methods": "All money received from customers, DP included, before refunds.",
       "storeCash": "Costs and other include refunds, staff advances and count differences.",
+      "storeCredit": "Bills paid off the same day are not counted.",
+      "storeCreditOther": "Other: bills lowered, cancelled or paid from a deposit.",
       "cashflow": "Money from customers is after refunds.",
       "months": "In rupiah. The last column adds up every month. A closed month stays as it was when closed.",
       "stockCard": "Damaged stock is not counted. Opening stock includes each item’s first count.",
@@ -1812,7 +1814,12 @@
       "cashToOwner": "To the owner",
       "cashOther": "Costs and other",
       "cashLeft": "Left in the drawers",
-      "cashUnconfirmed": "Not confirmed"
+      "cashUnconfirmed": "Not confirmed",
+      "creditOpening": "At the start",
+      "creditNew": "Newly taken",
+      "creditPaid": "Paid back",
+      "creditOther": "Other",
+      "creditLeft": "Still owed"
     },
     "table": {
       "trial": "Trial balance",
@@ -1820,6 +1827,7 @@
       "methods": "Details",
       "methodStores": "Payments received by store",
       "storeCash": "Cash in the stores",
+      "storeCredit": "Pay later by store",
       "owed": "Unpaid pay-later",
       "suppliers": "Owed to suppliers",
       "items": "By item",
