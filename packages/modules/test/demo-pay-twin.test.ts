@@ -164,6 +164,11 @@ const schedule = as('setSchedule', (w) => ({
   userId: w.worker,
   week: ['off', null, null, null, null, 600, null],
 }));
+const workDay = as('setWorkDay', (w) => ({
+  userId: w.worker,
+  day: storeDayOf(w.now()),
+  work: 'off',
+}));
 const addClock = as('correctClock', (w) => ({
   userId: w.worker,
   kind: 'out',
@@ -696,6 +701,11 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'their own schedule set by a manager': (w) =>
     schedule(w, { userId: w.userOf('manager') }, 'manager'),
   'a schedule of someone who does not work here': (w) => schedule(w, { userId: NOBODY }),
+  'a day swapped by the counter': (w) => workDay(w, {}, 'counter'),
+  'their own day swapped by a manager': (w) =>
+    workDay(w, { userId: w.userOf('manager') }, 'manager'),
+  'a day swapped for someone who does not work here': (w) => workDay(w, { userId: NOBODY }),
+  'a day swapped once it is over': (w) => workDay(w, { day: storeDayOf(w.now() - 86_400_000) }),
   'a clock added by the counter': (w) => addClock(w, {}, 'counter'),
   'their own clock added by a manager': (w) =>
     addClock(w, { userId: w.userOf('manager') }, 'manager'),

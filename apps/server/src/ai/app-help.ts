@@ -48,6 +48,8 @@ const ABOUT: Readonly<Record<AppScreen, string>> = {
   transfers: 'goods sent between stores and the Gudang, and requests for goods',
   opname: 'count the stock and put differences right',
   attendance: 'who came in and when, leave',
+  schedule:
+    'who works when in the whole store this week, days off, start times, shifts, whether repairs and sales are covered',
   payroll: 'salaries, commission, kasbon, paying the month',
   audit: 'who changed what and when',
   chat: 'conversations with colleagues: groups, tasks, announcements, voice, photos',
@@ -320,6 +322,7 @@ const modulesOf = (screen: AppScreen, app: App): ReadonlySet<string> =>
 const IN_OWN_MENU: ReadonlySet<AppScreen> = new Set([
   ...SETTINGS_SCREENS,
   'attendance',
+  'schedule',
   'payroll',
   'audit',
   'clock',

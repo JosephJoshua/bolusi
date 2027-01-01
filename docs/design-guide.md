@@ -280,7 +280,7 @@ who sees them; both apps draw from it:
   also holds Peralatan dan pinjaman).
 - **Barang**: Stok | Belanja | Kiriman | Stok opname. Belanja's views are
   Pesanan | Tagihan | Retur | Supplier.
-- **Tim**: Absensi, Gaji, Karyawan (PIN, Jabatan, Batas). On the phone it opens from the
+- **Tim**: Absensi, Jadwal, Gaji, Karyawan (PIN, Jabatan, Batas). On the phone it opens from the
   person menu.
 - **Pengaturan**, grouped Saya | Usaha | Perangkat ini. On the phone a business
   section of three or more settings is one row naming what it holds, which opens them on a page of

@@ -33,7 +33,7 @@ function daysOf(month: string): readonly string[] {
 }
 
 /** The day someone left or came back is one they worked. */
-const awayOn = (away: readonly StaffAway[], day: string): boolean =>
+export const awayOn = (away: readonly StaffAway[], day: string): boolean =>
   away.some(({ from, to }) => storeDayOf(from) < day && (to === null || storeDayOf(to) > day));
 
 export function workDaysOf(

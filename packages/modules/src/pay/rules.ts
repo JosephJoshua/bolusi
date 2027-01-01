@@ -172,6 +172,7 @@ export const PAY_REFUSALS = defineRefusals(
     // Nor adds a clock for themselves, or sets their own days off: they ask.
     'ownClock',
     'ownSchedule',
+    'dayOver',
     'clockTime',
     'clockNotFound',
     // The same clock twice, or going home before that day's clock in.
@@ -1381,6 +1382,18 @@ export const scheduleSetRule: Rule = async (op, ctx) => {
     });
   }
   await requireStaff(ctx, op.entityId);
+};
+
+/** One day set apart from someone's week, by the same people: a day that is over stays as it was. */
+export const workDaySetRule: Rule = async (op, ctx) => {
+  await scheduleSetRule(op, ctx);
+  const { day } = payloadOf<{ day: string }>(op);
+  if (day < storeDayOf(op.timestamp)) {
+    throw refuse('dayOver', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'day', issue: 'already over' },
+    });
+  }
 };
 
 /**

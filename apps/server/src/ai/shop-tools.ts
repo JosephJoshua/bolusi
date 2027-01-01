@@ -17,7 +17,9 @@ import {
   storeStarts,
   tpay,
   WEEKDAYS,
+  ownStart,
   weekNow,
+  endOf,
 } from '@bolusi/modules/pay';
 import {
   currentHours,
@@ -644,8 +646,18 @@ export const SHOP_TOOLS = {
           const week = weekNow(read.schedules, one.id);
           const off = names.filter((_, index) => week[index] === 'off');
           const own = names.flatMap((name, index) => {
-            const at = week[index];
-            return typeof at === 'number' ? [`${name} ${clockSaid(at)}`] : [];
+            const begins = ownStart(week[index]);
+            const ends = endOf(week[index]);
+            if (begins === null && ends === null) return [];
+            return [
+              [
+                name,
+                begins === null ? null : clockSaid(begins),
+                ends === null ? null : tpay('pay.schedule.endAt', { time: clockSaid(ends) }),
+              ]
+                .filter((part) => part !== null)
+                .join(' '),
+            ];
           });
           const ofStore =
             start === null ? tpay('pay.schedule.noStoreStart') : `ikut jam toko, ${ofDays}`;

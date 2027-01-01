@@ -1,13 +1,13 @@
 // Absensi's smaller dialogs on the PC (owner decision 2026-12-24): a forgotten clock, asked for by
 // whoever forgot it or added by whoever keeps Absensi, and each person's days off and start times.
 // The rules and copy are the phone's (../clock-correction.tsx, ../schedule-form.tsx).
-import { t } from '@bolusi/i18n';
-import { ChipGrid, Dialog, Segmented, StatePanel, TextField } from '@bolusi/ui-web';
-import { CalendarClock, ChevronRight } from 'lucide-react';
-import { useMemo, useState } from 'react';
+
+import { Button, ChipGrid, Segmented, TextField } from '@bolusi/ui-web';
+import { Plus } from 'lucide-react';
+import { Fragment, useMemo } from 'react';
 
 import { DayField } from '../../screen-kit/desktop/day-field.js';
-import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
+import { TaskDialog } from '../../screen-kit/desktop/index.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 
 import { ATTENDANCE_KINDS, type AttendanceKind } from '../attendance.js';
@@ -24,7 +24,6 @@ import {
   START_MODES,
   WEEKDAYS,
   useScheduleForm,
-  useSchedules,
   weekdayText,
   type PersonSchedule,
   type StartMode,
@@ -34,7 +33,7 @@ import {
 } from '../schedule-form.js';
 import type { StoreStarts } from '../schedule.js';
 
-function discardCopy() {
+export function discardCopy() {
   return {
     title: tpay('pay.discard.title'),
     message: tpay('pay.discard.message'),
@@ -154,87 +153,62 @@ export function CorrectionDialog({
   );
 }
 
-/** "Jadwal karyawan": everyone's days off and start, and one person's week opened from it. */
-export function SchedulesDialog({
-  people,
-  storeStarts,
-  onClose,
-  onDone,
-  testId = 'pay.desk.schedule',
-}: {
-  readonly people: readonly PayPerson[];
-  /** The store's start time, in minutes after midnight; null when none is set. */
-  readonly storeStarts: StoreStarts;
-  readonly onClose: () => void;
-  /** Gets what happened, in words. */
-  readonly onDone: (notice: string) => void;
-  readonly testId?: string;
-}): React.JSX.Element {
-  const { read, rows, retry } = useSchedules(people);
-  const [picked, setPicked] = useState<PersonSchedule | null>(null);
-  if (picked !== null) {
-    return (
-      <ScheduleDialog
-        picked={picked}
-        storeStarts={storeStarts}
-        onClose={() => setPicked(null)}
-        onDone={(notice) => {
-          onDone(notice);
-          setPicked(null);
-        }}
-        testId={`${testId}.form`}
-      />
-    );
-  }
-  return (
-    <Dialog
-      open
-      onRequestClose={onClose}
-      title={tpay('pay.schedule.title')}
-      closeLabel={t('core.action.close')}
-      size="md"
-      testId={testId}
-    >
-      <QueryPanel query={read} onRetry={retry}>
-        {() =>
-          rows.length === 0 ? (
-            <StatePanel icon={CalendarClock} title={tpay('pay.schedule.empty')} />
-          ) : (
-            <ul className="mb-4 flex flex-col divide-y divide-border rounded-sm border border-border">
-              {rows.map((row) => (
-                <li key={row.person.id}>
-                  <button
-                    type="button"
-                    onClick={() => setPicked(row)}
-                    className="flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left hover:bg-surface-alt"
-                    data-testid={`${testId}.person.${row.person.id}`}
-                  >
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="break-words text-body font-semibold text-text">
-                        {row.person.name}
-                      </span>
-                      <span className="break-words text-small text-text-muted">{row.text}</span>
-                    </span>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-text-muted" aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )
-        }
-      </QueryPanel>
-    </Dialog>
-  );
-}
-
 const MODE_LABEL = {
   store: 'pay.schedule.modeStore',
   own: 'pay.schedule.modeOwn',
   perDay: 'pay.schedule.modePerDay',
 } as const satisfies Record<StartMode, string>;
 
+/**
+ * When someone goes home. A store that does not work in shifts sees only the words that add it, so
+ * nobody is asked for a time the store does not keep.
+ */
+export function EndField({
+  form,
+  error,
+  beside = false,
+  testId,
+}: {
+  readonly form: {
+    readonly asksEnd: boolean;
+    readonly askEnd: () => void;
+    readonly end: string;
+    readonly setEnd: (text: string) => void;
+  };
+  readonly error?: string | undefined;
+  /** It stands beside the start's own field: the words that add it are level with its box. */
+  readonly beside?: boolean | undefined;
+  readonly testId: string;
+}): React.JSX.Element {
+  return form.asksEnd ? (
+    <TextField
+      label={tpay('pay.schedule.end')}
+      value={form.end}
+      onChange={(event) => form.setEnd(event.target.value)}
+      error={error}
+      placeholder={tpay('pay.correction.timePlaceholder')}
+      inputMode="numeric"
+      maxLength={5}
+      autoComplete="off"
+      className={beside ? 'w-40' : 'w-48'}
+      data-testid={testId}
+    />
+  ) : (
+    <Button
+      label={tpay('pay.schedule.addEnd')}
+      icon={Plus}
+      variant="text"
+      size="sm"
+      edge="start"
+      className={beside ? 'mt-8 self-start' : 'self-start'}
+      onClick={form.askEnd}
+      data-testid={`${testId}.add`}
+    />
+  );
+}
+
 /** One person's week: which days they are off, then when they start on the others. */
-function ScheduleDialog({
+export function ScheduleDialog({
   picked,
   storeStarts,
   onClose,
@@ -307,7 +281,44 @@ function ScheduleDialog({
             {form.mode === 'perDay' ? `${storeText} ${tpay('pay.schedule.perDayHint')}` : storeText}
           </p>
         )}
-        {form.mode === 'perDay' ? (
+        {form.mode !== 'perDay' ? null : form.asksEnd ? (
+          // A shift for each day: the two times under one heading, the day before them.
+          <div className="grid grid-cols-[88px_1fr_1fr] items-center gap-x-3 gap-y-2">
+            <span />
+            <span className="question" aria-hidden>
+              {tpay('pay.schedule.start')}
+            </span>
+            <span className="question" aria-hidden>
+              {tpay('pay.schedule.end')}
+            </span>
+            {form.days.map(({ day, index, time, setTime, end, setEnd }) => (
+              <Fragment key={day}>
+                <span className="text-body text-text">{weekdayText(day)}</span>
+                <TextField
+                  label={tpay('pay.week.startOf', { day: weekdayText(day) })}
+                  labelHidden
+                  value={time}
+                  onChange={(event) => setTime(event.target.value)}
+                  placeholder={startPlaceholder(storeStarts, index)}
+                  inputMode="numeric"
+                  maxLength={5}
+                  autoComplete="off"
+                  data-testid={`${testId}.time.${day}`}
+                />
+                <TextField
+                  label={tpay('pay.week.endOf', { day: weekdayText(day) })}
+                  labelHidden
+                  value={end}
+                  onChange={(event) => setEnd(event.target.value)}
+                  inputMode="numeric"
+                  maxLength={5}
+                  autoComplete="off"
+                  data-testid={`${testId}.end.${day}`}
+                />
+              </Fragment>
+            ))}
+          </div>
+        ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-3">
             {form.days.map(({ day, index, time, setTime }) => (
               <TextField
@@ -323,7 +334,10 @@ function ScheduleDialog({
               />
             ))}
           </div>
-        ) : null}
+        )}
+        {form.mode === 'perDay' && form.asksEnd ? null : (
+          <EndField form={form} testId={`${testId}.end`} />
+        )}
       </div>
     </TaskDialog>
   );

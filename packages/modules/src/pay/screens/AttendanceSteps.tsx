@@ -4,13 +4,9 @@
  */
 import {
   CheckGrid,
-  EmptyState,
-  ErrorState,
-  ListRow,
-  LoadingState,
-  Rows,
   SegmentedControl,
   Text,
+  TextButton,
   TextInput,
   color,
   space,
@@ -40,7 +36,6 @@ import {
   START_MODES,
   WEEKDAYS,
   useScheduleForm,
-  useSchedules,
   weekdayText,
   type PersonSchedule,
   type StartMode,
@@ -58,7 +53,7 @@ interface StepProps {
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
 }
 
-function discardCopy() {
+export function discardCopy() {
   return {
     title: tpay('pay.discard.title'),
     message: tpay('pay.discard.message'),
@@ -223,67 +218,58 @@ export function CorrectionStep({
   );
 }
 
-/** "Jadwal karyawan": everyone's days off and start, one row each. */
-export function SchedulesStep({
-  chrome,
-  people,
-  onCancel,
-  onPick,
-  testID = 'pay.schedule',
-}: {
-  readonly chrome: ScreenChrome;
-  readonly people: readonly PayPerson[];
-  readonly onCancel: () => void;
-  readonly onPick: (picked: PersonSchedule) => void;
-  readonly testID?: string | undefined;
-}): React.JSX.Element {
-  const { read, rows, retry } = useSchedules(people);
-  return (
-    <FlowScreen
-      chrome={chrome}
-      title={tpay('pay.schedule.title')}
-      dirty={false}
-      onBack={onCancel}
-      busy={false}
-      errorCode={null}
-      onClearError={() => undefined}
-      testID={testID}
-    >
-      {read.status === 'loading' ? (
-        <LoadingState variant="skeleton" />
-      ) : read.status !== 'ready' ? (
-        <ErrorState
-          title={tpay('pay.clock.failed')}
-          retryLabel={tpay('pay.clock.retry')}
-          onRetry={retry}
-          testID={`${testID}.error`}
-        />
-      ) : rows.length === 0 ? (
-        <EmptyState title={tpay('pay.schedule.empty')} testID={`${testID}.empty`} />
-      ) : (
-        <Rows style={styles.rows}>
-          {rows.map((row) => (
-            <ListRow
-              key={row.person.id}
-              primaryText={row.person.name}
-              secondaryText={row.text}
-              emphasis
-              showChevron
-              onPress={() => onPick(row)}
-              testID={`${testID}.person.${row.person.id}`}
-            />
-          ))}
-        </Rows>
-      )}
-    </FlowScreen>
-  );
-}
-
 const MODE_LABEL = {
   store: 'pay.schedule.modeStore',
   own: 'pay.schedule.modeOwn',
   perDay: 'pay.schedule.modePerDay',
 } as const satisfies Record<StartMode, string>;
+
+/**
+ * When someone goes home. A store that does not work in shifts sees only the words that add it, so
+ * nobody is asked for a time the store does not keep.
+ */
+export function EndField({
+  form,
+  asked,
+  testID,
+}: {
+  readonly form: {
+    readonly asksEnd: boolean;
+    readonly askEnd: () => void;
+    readonly end: string;
+    readonly setEnd: (text: string) => void;
+  };
+  readonly asked: boolean;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <View style={styles.field}>
+      {form.asksEnd ? (
+        <AskedPart asked={asked}>
+          <TextInput
+            label={tpay('pay.schedule.end')}
+            value={form.end}
+            onChangeText={form.setEnd}
+            placeholder={tpay('pay.correction.timePlaceholder')}
+            keyboardType="numbers-and-punctuation"
+            maxLength={5}
+            testID={testID}
+          />
+        </AskedPart>
+      ) : (
+        <View style={styles.addEnd}>
+          <TextButton
+            label={tpay('pay.schedule.addEnd')}
+            icon="add"
+            edge="start"
+            onPress={form.askEnd}
+            testID={`${testID}.add`}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
 
 /** One person's week: which days they are off, then when they start on the others. */
 export function ScheduleStep({
@@ -365,14 +351,19 @@ export function ScheduleStep({
           </Text>
         )}
         {form.mode === 'perDay'
-          ? form.days.map(({ day, index, time, setTime }) => (
+          ? form.days.map(({ day, index, time, setTime, end, setEnd }) => (
               <View key={day} style={styles.day}>
                 <AskedPart asked={form.asks === day}>
+                  {form.asksEnd ? <Text style={styles.label}>{weekdayText(day)}</Text> : null}
                   <View style={styles.dayRow}>
-                    <Text style={styles.dayName}>{weekdayText(day)}</Text>
+                    {form.asksEnd ? null : <Text style={styles.dayName}>{weekdayText(day)}</Text>}
                     <View style={styles.dayTime}>
                       <TextInput
-                        label={weekdayText(day)}
+                        label={
+                          form.asksEnd
+                            ? tpay('pay.week.startOf', { day: weekdayText(day) })
+                            : weekdayText(day)
+                        }
                         labelHidden
                         value={time}
                         onChangeText={setTime}
@@ -382,11 +373,28 @@ export function ScheduleStep({
                         testID={`${testID}.time.${day}`}
                       />
                     </View>
+                    {form.asksEnd ? (
+                      <View style={styles.dayTime}>
+                        <TextInput
+                          label={tpay('pay.week.endOf', { day: weekdayText(day) })}
+                          labelHidden
+                          value={end}
+                          onChangeText={setEnd}
+                          placeholder={tpay('pay.schedule.end')}
+                          keyboardType="numbers-and-punctuation"
+                          maxLength={5}
+                          testID={`${testID}.end.${day}`}
+                        />
+                      </View>
+                    ) : null}
                   </View>
                 </AskedPart>
               </View>
             ))
           : null}
+        {form.mode === 'perDay' && form.asksEnd ? null : (
+          <EndField form={form} asked={form.asks === 'end'} testID={`${testID}.end`} />
+        )}
       </View>
     </FlowScreen>
   );
@@ -401,5 +409,6 @@ const styles = StyleSheet.create({
   day: { marginTop: space.md },
   dayRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   dayName: { ...type.body, color: color.text, flex: 1 },
-  dayTime: { width: '50%' },
+  dayTime: { flex: 1 },
+  addEnd: { flexDirection: 'row' },
 });

@@ -1702,10 +1702,20 @@ Agreed with the owner on 2026-12-10.
   month, from each clock in to the clock out after it; a day without the clock out is named apart.
 - **A week of their own (2026-12-24, recommended options, the owner's answer pending):** whoever
   keeps Absensi sets each person's weekly days off and, where it differs, their start time, one for
-  the week or one per weekday ("Jadwal karyawan"); never their own. Someone without one works every
+  the week or one per weekday (in "Jadwal"); never their own. Someone without one works every
   day the store is open, from the store's start time. The grace stays the store's. A day off is
   never "Tidak masuk", and coming in on one is never late. A new week counts from when it is set:
   days already judged stay as they were.
+- **Jadwal, the whole store's week (Joseph, 2027-01-01):** its own page in Tim for whoever keeps
+  Absensi: a person on each row and a day in each column (on the phone, seven days and the chosen
+  day's people). A day pressed is changed from there, for that date alone (a swapped day off) or for
+  that weekday from now on, and leave is recorded from it. A date that is over stays as it was, and
+  nobody changes their own. Each day says how many people look after the repairs and how many the
+  sales, by what they may do here (no new roles), and marks one with nobody.
+- **Shifts differ per store (Joseph, 2027-01-01, "It differs per store"):** when someone goes home is
+  optional. A store that fills it in once is asked for it from then on, and Jadwal then also marks
+  the hours between opening and closing with nobody for the repairs or the sales. The others never
+  see it. Going home early is not judged or reported.
 - **Forgotten clocks (2026-12-24, recommended options, the owner's answer pending):** a day whose
   last clock was coming in reads "Belum absen pulang" once it is over, and that person's Absen asks
   for the time, up to a week back. They send the day, time and reason ("Lupa absen"), and an owner

@@ -45,7 +45,7 @@ export interface PlaceSections {
    * Tim: Absensi, Gaji, Karyawan (the people, their PINs, Jabatan and Batas wewenang), and Riwayat
    * perubahan (who changed what and when).
    */
-  readonly team: 'attendance' | 'pay' | 'staff' | 'audit';
+  readonly team: 'attendance' | 'schedule' | 'pay' | 'staff' | 'audit';
   /** Chat: the person's conversations with colleagues. */
   readonly chat: 'chat';
 }
@@ -174,7 +174,7 @@ export function placeMap({
     {
       key: 'team',
       sections: [
-        ...(pay !== undefined && opensAttendance(pay) ? (['attendance'] as const) : []),
+        ...(pay !== undefined && opensAttendance(pay) ? (['attendance', 'schedule'] as const) : []),
         ...(pay !== undefined && opensPay(pay) ? (['pay'] as const) : []),
         ...(managesStaff && !visiting ? (['staff'] as const) : []),
         // The log is read live from the server for the stores the owner holds, so a visit keeps it.

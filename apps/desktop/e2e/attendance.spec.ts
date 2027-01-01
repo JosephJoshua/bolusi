@@ -1,5 +1,5 @@
 // Days off and forgotten clocks on the PC: Siti asks for the clock out she forgot, the owner approves
-// it in Perlu dicek and finds it in Absensi, sets a week of her own, and adds and removes a clock.
+// it in Perlu dicek and finds it in Absensi, and adds and removes a clock. Jadwal has its own spec.
 // Each step is checked against the layout rules at the counter sizes. Screenshots go to
 // e2e/artifacts/attendance/.
 import { mkdtempSync } from 'node:fs';
@@ -168,24 +168,6 @@ for (const [width, height] of [
     await expect(page.getByTestId('pay.attendance.desk.hours.u-siti')).toContainText('hari');
     await check(`hours-${size}`);
     await page.getByTestId('pay.attendance.desk.hours.done').click();
-
-    // Each person's week: the list, then one with a day off and a start of their own.
-    await page.getByTestId('pay.attendance.desk.more').click();
-    await page.getByRole('menuitem', { name: 'Jadwal karyawan' }).click();
-    await expect(page.getByTestId('pay.desk.schedule.person.u-budi')).toContainText('Libur Minggu');
-    await check(`schedules-${size}`);
-    await page.getByTestId('pay.desk.schedule.person.u-siti').click();
-    await page.getByTestId('pay.desk.schedule.form.off.mon').click();
-    await page.getByTestId('pay.desk.schedule.form.mode').getByText('Per hari').click();
-    await check(`schedule-per-day-${size}`);
-    await page.getByTestId('pay.desk.schedule.form.mode').getByText('Jam sendiri').click();
-    await page.getByTestId('pay.desk.schedule.form.time').fill('10.00');
-    await check(`schedule-own-${size}`);
-    await page.getByTestId('pay.desk.schedule.form.submit').click();
-    await expect(page.getByTestId('pay.desk.schedule.person.u-siti')).toContainText(
-      'Libur Senin · masuk 10.00',
-    );
-    await page.keyboard.press('Escape');
 
     // A day at the business's other store is not missing here, and an izin may be some hours.
     await page.getByText('Masuk di Toko Sanggeng').first().scrollIntoViewIfNeeded();

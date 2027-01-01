@@ -2511,6 +2511,13 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: ASKER,
       payload: { week: ['off', null, null, null, null, 600, null] },
     },
+    // One day of it apart.
+    {
+      type: 'pay.work_day_set',
+      entityType: 'pay_schedule',
+      entityId: ASKER,
+      payload: { day: '2099-12-21', work: 540 },
+    },
     {
       type: 'pay.clock_corrected',
       entityType: 'pay_clock_correction',

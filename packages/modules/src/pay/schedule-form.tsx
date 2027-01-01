@@ -6,9 +6,17 @@ import { useActionRunner } from '../screen-kit/index.js';
 
 import { parseStartTime, startTimeText } from './attendance.js';
 import { tpay } from './i18n.js';
-import { usePayQuery, usePayRuntime, type PayPerson } from './runtime.js';
+import { usePayRuntime, type PayPerson } from './runtime.js';
 import { weekdayText } from './schedule-text.js';
-import { WEEKDAYS, weekNow, type Weekday, type WorkDay, type WorkWeek } from './schedule.js';
+import {
+  endOf,
+  ownStart,
+  WEEKDAYS,
+  workedDay,
+  type Weekday,
+  type WorkDay,
+  type WorkWeek,
+} from './schedule.js';
 
 export { WEEKDAYS, type Weekday };
 export { startPlaceholder, storeStartText, weekdayText } from './schedule-text.js';
@@ -19,24 +27,35 @@ export const START_MODES: readonly StartMode[] = ['store', 'own', 'perDay'];
 
 function startMode(week: WorkWeek): StartMode {
   const worked = week.filter((day) => day !== 'off');
-  if (worked.every((day) => day === null)) return 'store';
-  return worked.every((day) => day === worked[0]) ? 'own' : 'perDay';
+  const [first] = worked;
+  const alike = worked.every(
+    (day) => ownStart(day) === ownStart(first) && endOf(day) === endOf(first),
+  );
+  if (!alike) return 'perDay';
+  return ownStart(first) === null ? 'store' : 'own';
+}
+
+/** The one time they go home on every worked day; null without one. */
+function oneEnd(week: WorkWeek): number | null {
+  return startMode(week) === 'perDay' ? null : endOf(week.find((day) => day !== 'off'));
 }
 
 /** "Libur Minggu · masuk 10.00": a week in one line. */
 export function weekText(week: WorkWeek): string {
   const off = WEEKDAYS.filter((_, index) => week[index] === 'off').map(weekdayText);
   const mode = startMode(week);
-  const own = week.find((day) => typeof day === 'number');
+  const own = ownStart(week.find((day) => day !== 'off'));
+  const end = oneEnd(week);
   return [
     off.length === 0
       ? tpay('pay.schedule.noOff')
       : tpay('pay.schedule.offOn', { days: off.join(', ') }),
     mode === 'store'
       ? tpay('pay.schedule.startStore')
-      : mode === 'own' && typeof own === 'number'
+      : mode === 'own' && own !== null
         ? tpay('pay.schedule.startOwn', { time: startTimeText(own) })
         : tpay('pay.schedule.startPerDay'),
+    ...(end === null ? [] : [tpay('pay.schedule.endAt', { time: startTimeText(end) })]),
   ].join(' · ');
 }
 
@@ -45,64 +64,80 @@ export interface PersonSchedule {
   readonly person: PayPerson;
   readonly week: WorkWeek;
   readonly text: string;
+  /** Whether the store works in shifts, so the form asks when they go home. */
+  readonly shifts: boolean;
 }
 
-/** The week of everyone given, for whoever keeps Absensi. */
-export function useSchedules(people: readonly PayPerson[]) {
-  const [tries, setTries] = useState(0);
-  const read = usePayQuery(
-    async (rt) => (await rt.query('schedules', {})).rows,
-    `pay.schedules.${String(tries)}`,
-  );
-  const rows: readonly PersonSchedule[] =
-    read.status === 'ready'
-      ? people.map((person) => {
-          const week = weekNow(read.data, person.id);
-          return { person, week, text: weekText(week) };
-        })
-      : [];
-  return { read, rows, retry: () => setTries((n) => n + 1) };
+/** Whether a typed time to go home reads, and comes after their own start where there is one. */
+export function endsAfter(start: number | null, text: string): boolean {
+  const end = parseStartTime(text);
+  return end !== null && (start === null || end > start);
 }
 
 export function useScheduleForm(
-  { person, week: current }: Pick<PersonSchedule, 'person' | 'week'>,
+  { person, week: current, shifts }: Omit<PersonSchedule, 'text'>,
   onDone: (notice: string) => void,
 ) {
   const runtime = usePayRuntime();
   const runner = useActionRunner();
   const initialMode = startMode(current);
-  const textOf = (day: WorkDay | undefined): string =>
-    typeof day === 'number' ? startTimeText(day) : '';
-  const initialTime = initialMode === 'own' ? textOf(current.find((day) => day !== 'off')) : '';
+  const textOf = (minutes: number | null): string =>
+    minutes === null ? '' : startTimeText(minutes);
+  const initialTime =
+    initialMode === 'own' ? textOf(ownStart(current.find((day) => day !== 'off'))) : '';
   const [off, setOff] = useState<ReadonlySet<Weekday>>(
     () => new Set(WEEKDAYS.filter((_, index) => current[index] === 'off')),
   );
   const [mode, setMode] = useState<StartMode>(initialMode);
   const [time, setTime] = useState(initialTime);
-  const [times, setTimes] = useState<readonly string[]>(() => current.map(textOf));
+  const [times, setTimes] = useState<readonly string[]>(() =>
+    current.map((day) => textOf(ownStart(day))),
+  );
+  const [asksEnd, setAsksEnd] = useState(shifts);
+  const [end, setEnd] = useState(() => textOf(oneEnd(current)));
+  const [ends, setEnds] = useState<readonly string[]>(() =>
+    current.map((day) => textOf(endOf(day))),
+  );
   const typed = (index: number): string => (mode === 'own' ? time : (times[index] ?? ''));
+  const typedEnd = (index: number): string =>
+    !asksEnd ? '' : mode === 'perDay' ? (ends[index] ?? '') : end;
+  const startOf = (index: number): number | null =>
+    mode === 'store' ? null : parseStartTime(typed(index));
   /** The day as set: null where its time cannot be read, or is left to the store. */
   const dayOf = (day: Weekday, index: number): WorkDay =>
-    off.has(day) ? 'off' : mode === 'store' ? null : parseStartTime(typed(index));
+    off.has(day) ? 'off' : workedDay(startOf(index), parseStartTime(typedEnd(index)));
   const week = WEEKDAYS.map(dayOf);
   // One time of their own must be typed; a day of its own may be left to the store's.
   const unread = (day: Weekday, index: number): boolean =>
     !off.has(day) &&
     (mode === 'own' || (mode === 'perDay' && typed(index).trim() !== '')) &&
     parseStartTime(typed(index)) === null;
+  // When they go home may be left empty; one typed is after the start.
+  const badEnd = (day: Weekday, index: number): boolean =>
+    !off.has(day) && typedEnd(index).trim() !== '' && !endsAfter(startOf(index), typedEnd(index));
   const problem =
     off.size === WEEKDAYS.length
       ? tpay('pay.schedule.noDay')
       : WEEKDAYS.some(unread)
         ? tpay('pay.attendanceSet.badStart')
-        : null;
+        : WEEKDAYS.some(badEnd)
+          ? tpay('pay.schedule.badEnd')
+          : null;
   // The part that line is about: the days off, the one time, or the first day whose time is wrong.
-  const asks: 'off' | 'time' | Weekday | null =
+  const wrongStart = WEEKDAYS.find(unread);
+  const wrongEnd = WEEKDAYS.find(badEnd);
+  const asks: 'off' | 'time' | 'end' | Weekday | null =
     off.size === WEEKDAYS.length
       ? 'off'
-      : mode === 'own' && problem !== null
-        ? 'time'
-        : (WEEKDAYS.find(unread) ?? null);
+      : wrongStart !== undefined
+        ? mode === 'own'
+          ? 'time'
+          : wrongStart
+        : wrongEnd !== undefined
+          ? mode === 'perDay'
+            ? wrongEnd
+            : 'end'
+          : null;
   const submit = (): void => {
     if (problem !== null) return;
     void runner
@@ -125,10 +160,16 @@ export function useScheduleForm(
     setMode: (next: StartMode): void => {
       // The one time typed is where a time for each day starts from.
       if (next === 'perDay' && mode === 'own') setTimes(WEEKDAYS.map(() => time));
+      if (next === 'perDay' && mode !== 'perDay') setEnds(WEEKDAYS.map(() => end));
       setMode(next);
     },
     time,
     setTime,
+    /** Whether the form asks when they go home: a store without shifts is not asked. */
+    asksEnd,
+    askEnd: (): void => setAsksEnd(true),
+    end,
+    setEnd,
     /** The worked days with a time each, in `perDay`. */
     days: WEEKDAYS.flatMap((day, index) =>
       off.has(day)
@@ -140,6 +181,9 @@ export function useScheduleForm(
               time: times[index] ?? '',
               setTime: (text: string): void =>
                 setTimes((before) => before.map((one, at) => (at === index ? text : one))),
+              end: ends[index] ?? '',
+              setEnd: (text: string): void =>
+                setEnds((before) => before.map((one, at) => (at === index ? text : one))),
             },
           ],
     ),
