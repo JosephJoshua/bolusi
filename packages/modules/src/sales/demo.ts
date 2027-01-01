@@ -360,6 +360,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   readonly productPrices: (productId: string, own: boolean) => readonly ChargedPrice[];
   /** Whether Umum has a price for the item here. */
   readonly priced: (itemId: string) => boolean;
+  /** What this customer (null: a new one) pays for an item here; null without a Jual price. */
+  readonly jualFor: (itemId: string, customerId: string | null) => number | null;
 } {
   const clock = deps.clock ?? { now: Date.now, tick: Date.now };
   let categories: PriceCategoryRow[] = [
@@ -1097,6 +1099,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         percent:
           priceRules.get(key(deps.categoryOf?.(productId) ?? deps.tenantId, categoryId)) ?? null,
       })),
+    jualFor: (itemId, customerId) => {
+      const categoryId =
+        customerId === null ? deps.tenantId : termsAt(customerId, undefined).categoryId;
+      return pricesOf(itemId).find((price) => price.categoryId === categoryId)?.price ?? null;
+    },
     priced: (itemId) =>
       pricesOf(itemId).some((row) => row.categoryId === deps.tenantId && row.price !== null),
     customerOf: (documentId) =>

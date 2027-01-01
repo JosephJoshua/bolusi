@@ -330,6 +330,7 @@ export function PartSearchList({
   search,
   device,
   pickedId,
+  noteOf,
   onPick,
   onScanned,
   underPicked,
@@ -342,6 +343,8 @@ export function PartSearchList({
   >;
   readonly device?: { readonly brand: string; readonly model: string } | undefined;
   readonly pickedId: string | null;
+  /** Said under a part's name instead of the phones it fits. */
+  readonly noteOf?: ((row: ItemRow) => string) | undefined;
   readonly onPick: (row: ItemRow) => void;
   /** A scanned code; the list is searched for it, and it may pick its part. */
   readonly onScanned: (code: string) => Promise<void>;
@@ -359,7 +362,7 @@ export function PartSearchList({
       <View key={row.id}>
         <PartChoice
           row={row}
-          note={row.fits}
+          note={noteOf === undefined ? row.fits : noteOf(row)}
           selected={selected}
           onPress={() => onPick(row)}
           testID={`${testID}.choice.${row.id}`}

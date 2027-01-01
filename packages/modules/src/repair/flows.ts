@@ -86,6 +86,7 @@ import type {
   TicketSummaryRow,
 } from './queries.js';
 import { currentHours, NO_HOURS_SET, openDayFrom, openOn } from './store-hours.js';
+import { installMixed, installPartsProblem, installsPart } from './install-job.js';
 
 // ── board ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -2333,6 +2334,13 @@ const zLineDraft = z.strictObject({
   amount: z.number().int(),
   /** The repair and grade (`type|grade`) whose list price filled this line; absent when typed in. */
   listed: z.string().optional(),
+  /**
+   * The item of Barang a line of "Beli + pasang sparepart" sells, with its Jual price for this
+   * customer: null without one, absent until it is read.
+   */
+  part: z
+    .strictObject({ itemId: z.string(), price: z.number().int().nullable().optional() })
+    .optional(),
   /** It holds the price told to Tanya AI (`toldPrice`), which the list's price does not replace. */
   told: z.literal(true).optional(),
 });
@@ -2637,12 +2645,16 @@ export type IntakeProblem =
   | 'screenLock'
   | 'complaint'
   | 'grade'
+  | 'installMixed'
   | 'photos'
   | 'ownershipVideo'
   | 'quoteLines'
   | 'incompleteLine'
   | 'negativeTotal'
   | 'belowList'
+  | 'installPart'
+  | 'installPartPrice'
+  | 'installFee'
   | 'downPaymentAboveTotal'
   | 'downPaymentMethod'
   | 'downPaymentDeposit'
@@ -2660,12 +2672,16 @@ export const INTAKE_PROBLEM_KEY: Readonly<Record<IntakeProblem, RepairKey>> = {
   screenLock: 'repair.problem.screenLock',
   complaint: 'repair.problem.complaint',
   grade: 'repair.problem.grade',
+  installMixed: 'repair.problem.installMixed',
   photos: 'repair.problem.photos',
   ownershipVideo: 'repair.problem.ownershipVideo',
   quoteLines: 'repair.problem.quoteLines',
   incompleteLine: 'repair.problem.incompleteLine',
   negativeTotal: 'repair.problem.negativeTotal',
   belowList: 'repair.problem.belowList',
+  installPart: 'repair.problem.installPart',
+  installPartPrice: 'repair.problem.installPartPrice',
+  installFee: 'repair.problem.installFee',
   downPaymentAboveTotal: 'repair.problem.downPaymentAboveTotal',
   downPaymentMethod: 'repair.problem.downPaymentMethod',
   downPaymentDeposit: 'repair.problem.downPaymentDeposit',
@@ -2725,6 +2741,7 @@ export function stepProblems(
       if (draft.claimOf === null && gradesMissing(draft.repairTypes, draft.grades, options)) {
         problems.push('grade');
       }
+      if (draft.claimOf === null && installMixed(draft.repairTypes)) problems.push('installMixed');
       break;
     case 'photos':
       if (nextMissingPhoto(draft, options.photoAngles) !== null) problems.push('photos');
@@ -2732,16 +2749,20 @@ export function stepProblems(
         problems.push('ownershipVideo');
       }
       break;
-    case 'price':
+    case 'price': {
+      const install = installsPart(draft) ? installProblem(draft.lines) : null;
       // An amount with no description would be dropped on save, so it is named, not lost.
       if (draft.lines.some((line) => line.description.trim() === '' && line.amount !== 0)) {
         problems.push('incompleteLine');
       }
-      if (quotedLines(draft).length === 0) problems.push('quoteLines');
+      if (quotedLines(draft).length === 0) {
+        problems.push(installsPart(draft) ? 'installPart' : 'quoteLines');
+      }
       // Mirrors `openTicket`: discounts can bring the price to nothing, never below it.
       else if (intakeTotal(draft.lines) < 0) problems.push('negativeTotal');
       // Mirrors `openTicket`: a price comes down from the list only by a discount.
       else if (belowList(quoteAmounts(draft.lines), floor)) problems.push('belowList');
+      else if (install !== null) problems.push(install);
       // Mirrors `openTicket`: more than a known price up front is change, not a payment. With no
       // price yet (to be checked first), any deposit stands.
       else if (
@@ -2766,6 +2787,7 @@ export function stepProblems(
         problems.push('downPaymentReference');
       }
       break;
+    }
     case 'review':
       for (const earlier of INTAKE_STEPS.slice(0, -1)) {
         problems.push(
@@ -2775,6 +2797,32 @@ export function stepProblems(
       break;
   }
   return problems;
+}
+
+/** What an installation's lines still need: its sparepart, at the Jual price, and its fee. */
+function installProblem(lines: readonly QuoteLineDraft[]): IntakeProblem | null {
+  const sold = validLines(lines);
+  const problem = installPartsProblem(
+    sold.map((line) => ({
+      kind: line.kind,
+      amount: signedAmount(line.kind, line.amount),
+      itemId: line.part?.itemId ?? null,
+    })),
+    // A part sold twice, its second line not priced yet, is held to the price of its first.
+    new Map(
+      sold
+        .flatMap(({ part }): [string, number | null][] =>
+          part === undefined ? [] : [[part.itemId, part.price ?? null]],
+        )
+        .sort(([, a], [, b]) => Number(a !== null) - Number(b !== null)),
+    ),
+  );
+  if (problem === 'installPartNotPicked') return 'installPart';
+  if (problem === 'installPartUnpriced') return 'installPartPrice';
+  if (problem === 'installPartBelowPrice') return 'belowList';
+  const charged = sold.some((line) => line.kind === 'part' && line.amount > 0);
+  const fee = sold.some((line) => line.kind === 'labour' && line.amount > 0);
+  return charged && !fee ? 'installFee' : null;
 }
 
 function validLines(lines: readonly QuoteLineDraft[]): QuoteLineDraft[] {
@@ -3009,6 +3057,7 @@ export function toOpenTicketInput(
       kind: line.kind,
       description: line.description.trim(),
       amount: signedAmount(line.kind, line.amount),
+      ...(installsPart(draft) ? { itemId: line.part?.itemId ?? null } : {}),
     })),
     photos: options.photoAngles.map(({ id, label }) => ({
       slot: id,

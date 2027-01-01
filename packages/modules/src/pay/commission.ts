@@ -1,6 +1,8 @@
 // Commission on servisan (owner decision 2026-11-28, product-scope.md "Staff pay"): a percentage of
 // the profit, what the customer was charged less the cost of the parts, earned once the phone has
-// gone home paid in full. Commission on sales (2026-12-09) is optional per store, off by default,
+// gone home paid in full. On "Beli + pasang sparepart" it is a percentage of the installation fee
+// instead (owner decision 2027-01-01), the store's own for that work where one is set, and never of
+// more than the job's profit. Commission on sales (2026-12-09) is optional per store, off by default,
 // with the same rules: the profit on a sale, what it came to less what its goods cost, to whoever
 // rang it up, earned once it is paid in full. Worked out when read, from repair's, money's and stock's own records, so
 // a refund, a handover taken back or a part price typed later changes it after the fact, and every
@@ -51,6 +53,8 @@ export interface EarnedServisan {
    * yet.
    */
   readonly partCost: number | null;
+  /** "Beli + pasang sparepart": the fee its commission is counted on; null counts on the profit. */
+  readonly installFee: number | null;
   readonly percent: number;
   /** Null while `partCost` is unknown: it counts once the price is typed. */
   readonly commission: number | null;
@@ -77,6 +81,19 @@ export function servisanPercent(
 ): number | null {
   const percent = rateAt(store, at)?.percent ?? null;
   return percent === null ? null : (rateAt(own, at)?.percent ?? percent);
+}
+
+/**
+ * The percentage of the fee a "Beli + pasang sparepart" earned at `at` is counted at: the store's
+ * own for that work, else what the technician's ordinary servisan count at.
+ */
+export function installPercent(
+  install: readonly Rate[],
+  store: readonly Rate[],
+  own: readonly Rate[],
+  at: number,
+): number | null {
+  return rateAt(install, at)?.percent ?? servisanPercent(store, own, at);
 }
 
 /** The percentage a sale earned at `at` is counted at; null while commission on sales was off. */
@@ -110,14 +127,43 @@ export function earningOf(
   return percent === null ? null : { earnedAt, revenue: settled.revenue, percent };
 }
 
-/** An earning's commission; null while its cost is not known yet: it counts once it is. */
-export function commissionOf(earning: Earning, cost: number | null): number | null {
-  return cost === null ? null : commissionOn(earning.revenue - cost, earning.percent);
+/**
+ * An earning's commission; null while its cost is not known yet: it counts once it is. An
+ * installation counts its fee, up to the job's profit: a part written down as labour earns nothing.
+ */
+export function commissionOf(
+  earning: Earning,
+  cost: number | null,
+  installFee: number | null = null,
+): number | null {
+  if (cost === null) return null;
+  const profit = earning.revenue - cost;
+  return commissionOn(installFee === null ? profit : Math.min(installFee, profit), earning.percent);
 }
 
 /** Commission on a profit at a percentage: whole rupiah, rounded down; nothing on a loss. */
 export function commissionOn(profit: number, percent: number): number {
   return profit <= 0 ? 0 : Math.floor((profit * tenthsOf(percent)!) / 1000);
+}
+
+/** Every rate of one kind set at this store, oldest first. */
+async function ratesAt(
+  db: CommissionDb,
+  scope: PayScope,
+  table: 'payStoreRates' | 'payStoreSalesRates' | 'payStoreInstallRates',
+): Promise<Rate[]> {
+  const rows = await db
+    .selectFrom(table)
+    .select(['setAt', 'commissionTenths', 'id'])
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .orderBy('setAt')
+    .orderBy('id')
+    .execute();
+  return rows.map((row) => ({
+    at: Number(row.setAt),
+    percent: percentStored(row.commissionTenths),
+  }));
 }
 
 /**
@@ -129,20 +175,9 @@ export async function earnedServisan(
   scope: PayScope,
   options: { readonly until: number; readonly technicianId: string | null },
 ): Promise<EarnedServisan[]> {
-  const storeRates: Rate[] = (
-    await db
-      .selectFrom('payStoreRates')
-      .select(['setAt', 'commissionTenths', 'id'])
-      .where('tenantId', '=', scope.tenantId)
-      .where('storeId', '=', scope.storeId)
-      .orderBy('setAt')
-      .orderBy('id')
-      .execute()
-  ).map((row) => ({
-    at: Number(row.setAt),
-    percent: percentStored(row.commissionTenths),
-  }));
-  if (!storeRates.some((rate) => rate.percent !== null)) return [];
+  const storeRates = await ratesAt(db, scope, 'payStoreRates');
+  const installRates = await ratesAt(db, scope, 'payStoreInstallRates');
+  if (![...storeRates, ...installRates].some((rate) => rate.percent !== null)) return [];
 
   const repairs = await handedOverRepairs(
     db as unknown as ReadonlyProjectionDb<RepairDatabase>,
@@ -182,7 +217,10 @@ export async function earnedServisan(
     const own = ownRates.get(repair.technicianId) ?? [];
     const earning = earningOf(
       { doneAt: repair.returnedAt, settled: settled.get(repair.id) },
-      (at) => servisanPercent(storeRates, own, at),
+      (at) =>
+        repair.installFee === null
+          ? servisanPercent(storeRates, own, at)
+          : installPercent(installRates, storeRates, own, at),
       options.until,
     );
     return earning === null ? [] : [{ repair, earning }];
@@ -215,7 +253,8 @@ export async function earnedServisan(
         technicianId: repair.technicianId,
         ...earning,
         partCost,
-        commission: commissionOf(earning, partCost),
+        installFee: repair.installFee,
+        commission: commissionOf(earning, partCost, repair.installFee),
       };
     })
     .sort((a, b) => a.earnedAt - b.earnedAt || (a.ticketId < b.ticketId ? -1 : 1));
@@ -245,19 +284,7 @@ export async function earnedSales(
   scope: PayScope,
   options: { readonly until: number; readonly sellerId: string | null },
 ): Promise<EarnedSale[]> {
-  const rates: Rate[] = (
-    await db
-      .selectFrom('payStoreSalesRates')
-      .select(['setAt', 'commissionTenths', 'id'])
-      .where('tenantId', '=', scope.tenantId)
-      .where('storeId', '=', scope.storeId)
-      .orderBy('setAt')
-      .orderBy('id')
-      .execute()
-  ).map((row) => ({
-    at: Number(row.setAt),
-    percent: percentStored(row.commissionTenths),
-  }));
+  const rates = await ratesAt(db, scope, 'payStoreSalesRates');
   if (!rates.some((rate) => rate.percent !== null)) return [];
 
   let salesQuery = db

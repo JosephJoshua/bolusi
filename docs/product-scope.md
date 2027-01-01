@@ -1085,6 +1085,7 @@ with BPJS and PPh 21 comes later and builds on these records.
   a reversed handover or a part price typed later changes it after the fact. A
   servisan whose parts have no price yet waits until they do. The owner may add
   or deduct by hand with a reason (work that came back under warranty).
+  On "Beli + pasang sparepart" it is a percentage of the installation fee (2027-01-01, below).
 - **Kasbon:** an owner or Manajer gives it from a drawer they use or a bank
   account, with a reason and a monthly installment; never to themselves. It is
   one balance per person. The person may repay into Kas any time; only an
@@ -3064,6 +3065,25 @@ role, one per drawer, four kinds for AI. He agreed to:
   person it went to. (Built.)
 
 Bon limits of customers, the lowest profit, the safe cash and the WhatsApp limit stay where they are.
+
+## Buying a sparepart and having it fitted (2027-01-01)
+
+Otto's customers choose between an ordinary repair with a warranty, and buying the sparepart from the store
+plus a fee for fitting it (usually Rp 50.000) with no warranty. Joseph agreed, and the owner still gives the
+percentage:
+
+- **A jenis servisan of its own, "Beli + pasang sparepart"**, with no warranty. It is not on the list from
+  the start: the main owner adds it in Pilihan servisan with one tap, and a store that does not offer it hides
+  it. It stands alone on a servisan, as its warranty, price and commission differ from a repair's.
+  Once priced, a servisan becomes one or stops being one only by the counter or an owner, never by its own
+  technician, whose share would change with it.
+- **The sparepart is picked from Barang** and comes in at its Jual price for that customer. A lower price is a
+  discount, with the usual limits and approval; one without a Jual price is priced by hand. The fee is a line
+  of its own. Parts are still taken from stock by the technician as on any servisan. Finished with parts worth
+  more than was charged for them, it waits in Perlu dicek.
+- **The technician earns a percentage of the fee**, not of the profit. The store may set one for this work in
+  Atur komisi toko; without it the ordinary percentage counts, still on the fee. It is never counted on more
+  than the job's profit, so a part written down as labour earns nothing extra.
 
 ## Open product choices
 

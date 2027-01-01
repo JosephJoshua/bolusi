@@ -245,6 +245,7 @@ export interface PayBoard {
   readonly month: string;
   readonly storeCommission: number | null;
   readonly salesCommission: number | null;
+  readonly installCommission: number | null;
   /** The business's BPJS now (its rates for the main owner's form); null for kasbon readers. */
   readonly bpjs: BpjsSettingRow | null;
   /** Whether the business holds PPh 21 back now. */
@@ -408,6 +409,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
       month: due.month,
       storeCommission: board.storeCommission,
       salesCommission: board.salesCommission,
+      installCommission: board.installCommission,
       bpjs: (await rt.query('bpjsSetting', { at })).rows[0]!,
       taxOn: board.taxOn,
       rows: [...people, ...listed].map((person) => {
@@ -451,6 +453,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
     month: monthOf(at),
     storeCommission: null,
     salesCommission: null,
+    installCommission: null,
     bpjs: null,
     taxOn: false,
     rows: [...people, ...listed].map((person) => ({
@@ -1179,13 +1182,27 @@ export function useTermsForm(
   };
 }
 
-/** The store's commission rates now: on servisan, and on sales (off unless an owner turns it on). */
+/**
+ * The store's commission rates now: on servisan, on "Beli + pasang sparepart" (off counts it at the
+ * servisan rate) and on sales (off unless an owner turns it on).
+ */
 export interface StoreRates {
   readonly servisan: number | null;
+  readonly install: number | null;
   readonly sales: number | null;
 }
 
-/** One rate: off, or a percent of the profit. */
+export function storeRatesOf(
+  board: Pick<PayBoard, 'storeCommission' | 'installCommission' | 'salesCommission'>,
+): StoreRates {
+  return {
+    servisan: board.storeCommission,
+    install: board.installCommission,
+    sales: board.salesCommission,
+  };
+}
+
+/** One rate: off, or a percent. */
 function useRate(current: number | null) {
   const [on, setOn] = useState(current !== null);
   const [percentDigits, setPercentDigits] = useState(percentText(current));
@@ -1203,15 +1220,17 @@ function useRate(current: number | null) {
 }
 
 /**
- * The store's commission: on servisan to the technician, and on sales to the seller (2026-12-09),
- * each off or a percent of the profit. Only a rate that changed is sent.
+ * The store's commission: on servisan to the technician, its own percentage of the fee on "Beli +
+ * pasang sparepart" (2027-01-01), and on sales to the seller (2026-12-09), each off or a percent.
+ * Only a rate that changed is sent.
  */
 export function useStoreCommissionForm(current: StoreRates, onDone: () => void) {
   const runtime = usePayRuntime();
   const runner = useActionRunner();
   const servisan = useRate(current.servisan);
+  const install = useRate(current.install);
   const sales = useRate(current.sales);
-  const missing: MissingKey | null = servisan.missing ?? sales.missing;
+  const missing: MissingKey | null = servisan.missing ?? install.missing ?? sales.missing;
   const submit = (): void => {
     if (missing !== null) return;
     void runner
@@ -1219,6 +1238,11 @@ export function useStoreCommissionForm(current: StoreRates, onDone: () => void) 
         if (servisan.changed) {
           await runtime.run('setStoreCommission', {
             commissionPercent: percentWritten(servisan.value ?? null),
+          });
+        }
+        if (install.changed) {
+          await runtime.run('setStoreInstallCommission', {
+            commissionPercent: percentWritten(install.value ?? null),
           });
         }
         if (sales.changed) {
@@ -1235,9 +1259,10 @@ export function useStoreCommissionForm(current: StoreRates, onDone: () => void) 
   return {
     runner,
     servisan,
+    install,
     sales,
     missing,
-    dirty: servisan.changed || sales.changed,
+    dirty: servisan.changed || install.changed || sales.changed,
     submit,
   };
 }

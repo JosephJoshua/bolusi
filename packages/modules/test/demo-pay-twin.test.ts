@@ -190,6 +190,7 @@ const taxOpening = as('setTaxOpening', (w) => ({
   held: 0,
 }));
 const salesCommission = as('setStoreSalesCommission', () => ({ commissionPercent: 3 }));
+const installCommission = as('setStoreInstallCommission', () => ({ commissionPercent: 50 }));
 const tax = as('setTax', () => ({ on: true }));
 const personOf = async (w: World, userId: string) =>
   (await w.pay('owner').query('payPerson', { userId, at: w.now() })).rows[0];
@@ -580,6 +581,17 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await salesCommission(w);
     await salesCommission(w, { commissionPercent: null });
   },
+  'the installation commission set': (w) => installCommission(w),
+  'the installation commission set again, then off': async (w) => {
+    await installCommission(w);
+    await installCommission(w, { commissionPercent: 30 });
+    return installCommission(w, { commissionPercent: null });
+  },
+  'the installation commission set by a manager': (w) => installCommission(w, {}, 'manager'),
+  "the installation commission set by the store's owner": (w) =>
+    installCommission(w, {}, 'storeOwner'),
+  'the installation commission set past all of it': (w) =>
+    installCommission(w, { commissionPercent: 100 }),
   'the sales commission set by a manager': (w) => salesCommission(w, {}, 'manager'),
   "the sales commission set by the store's owner": (w) => salesCommission(w, {}, 'storeOwner'),
   'the sales commission set past all of it': (w) => salesCommission(w, { commissionPercent: 100 }),

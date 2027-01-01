@@ -979,6 +979,15 @@ export function auditLayout(
       row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
     const rowStart =
       row.getBoundingClientRect().left + parseFloat(getComputedStyle(row).paddingLeft);
+    // Buttons gathered at the end of a wider line (`ActionRow`) share the edge they end on: where the
+    // first of them starts is chance.
+    const line = row.parentElement;
+    const lineBox = line?.getBoundingClientRect();
+    const gatheredAtEnd =
+      line !== null &&
+      lineBox !== undefined &&
+      rowStart - lineBox.left - parseFloat(getComputedStyle(line).paddingLeft) > 16 &&
+      Math.abs(lineBox.right - parseFloat(getComputedStyle(line).paddingRight) - rowEnd) < 1;
     // The column: the nearest box around it with something else drawn above or under the button.
     let start = false;
     let end = false;
@@ -1010,6 +1019,7 @@ export function auditLayout(
     const hangsStart = Math.abs(rowStart - box.left - padStart) < 2;
     if (
       start &&
+      !gatheredAtEnd &&
       !hangsEnd &&
       !onStart &&
       !onEnd &&

@@ -55,6 +55,7 @@ import {
   kasbonOf,
   otherMonth,
   statementFor,
+  storeRatesOf,
   thrPayable,
   useOwnPay,
   usePayBoard,
@@ -93,7 +94,7 @@ import {
   showsServisan,
   repaymentLabel,
   monthDuesLine,
-  storeCommissionLine,
+  storeCommissionLines,
   rowFigures,
   takeHome,
   usePayAccountNames,
@@ -101,6 +102,7 @@ import {
   useStaffName,
   whenInText,
   whenText,
+  earnedOnText,
   kasbonFact,
   extraFrom,
   extraLabel,
@@ -225,7 +227,7 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
                     onSelect: () =>
                       setTask({
                         kind: 'storeCommission',
-                        current: { servisan: ready.storeCommission, sales: ready.salesCommission },
+                        current: storeRatesOf(ready),
                       }),
                   },
                   ...(can.bpjs && ready.bpjs !== null
@@ -277,7 +279,9 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
                 </h2>
                 <p className="flex flex-wrap items-center gap-x-4 text-body text-text-muted">
                   <span className="whitespace-nowrap" data-testid={`${testId}.rate`}>
-                    {storeCommissionLine(ready)}
+                    {storeCommissionLines(ready)
+                      .filter((line) => line !== null)
+                      .join(' · ')}
                   </span>
                   {monthDuesLine(ready) === null ? null : (
                     <span data-testid={`${testId}.dues`}>{monthDuesLine(ready)}</span>
@@ -1192,7 +1196,9 @@ function Summary({
               <div className="flex items-baseline justify-between gap-4">
                 <span className="flex min-w-0 flex-col">
                   <span className="text-body text-text-muted">{tpay('pay.person.rate')}</span>
-                  <span className="text-small text-text-muted">{rateText(statement, own)}</span>
+                  <span className="text-small text-text-muted">
+                    {rateText(statement, own, ' · ')}
+                  </span>
                 </span>
                 <span
                   className="tabular whitespace-nowrap text-body text-text"
@@ -1636,15 +1642,7 @@ function Servisan({
                 <span className="flex items-baseline justify-between gap-4 text-small text-text-muted">
                   {/* Whole pieces that wrap between each other, so no line ends on a separator. */}
                   <span className="flex min-w-0 flex-wrap gap-x-3">
-                    {[
-                      keepCodeWhole(row.ticketNumber),
-                      row.customer,
-                      row.partCost === null
-                        ? null
-                        : tpay('pay.person.profit', {
-                            amount: formatMoney(row.revenue - row.partCost),
-                          }),
-                    ]
+                    {[keepCodeWhole(row.ticketNumber), row.customer, earnedOnText(row)]
                       .filter((part) => part !== null)
                       .map((part) => (
                         <span key={part} className="whitespace-nowrap">

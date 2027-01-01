@@ -152,7 +152,7 @@ list, so the handover no longer asks for it; who removed what is in the
 history). Tunggu sparepart may name the part awaited from Barang: the servisan
 shows it while it waits, and its technician gets a `part` push when it comes into
 the store's stock (`repair/awaited-part.ts`). One op carries one flag, so a correction that also leaves the price
-below the list is flagged below the list. A **warranty claim** is a new servisan linking to a repaired one
+below the list is flagged below the list. So is a **Beli + pasang sparepart** finished with parts that cost more than its sparepart lines charge, by their Jual price, or repriced below them after that. A **warranty claim** is a new servisan linking to a repaired one
 that went home; it runs the same machine. Its reason (`claim-reason.ts`) is read from its history: the last
 Selesai or correction not taken back. **Belum masuk Rusak** flags a Selesai blamed on a part
 while the claim put nothing into Rusak. **Sering rusak** flags the part, or its supplier,

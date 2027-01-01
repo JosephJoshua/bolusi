@@ -432,8 +432,21 @@ export const ticketOpenedPayloadV4 = ticketOpenedPayloadV3
   .strict();
 
 /** `repair.ticket_opened` v5: each repair type names the part grade the customer agreed to. */
-export const ticketOpenedPayload = ticketOpenedPayloadV4
+export const ticketOpenedPayloadV5 = ticketOpenedPayloadV4
   .extend({ repairTypes: zRecordedRepairTypes })
+  .strict();
+
+/**
+ * `repair.ticket_opened` v6: a line names the item of Barang it sells, on "Beli + pasang sparepart";
+ * null for any other line.
+ */
+export const ticketOpenedPayload = ticketOpenedPayloadV5
+  .extend({
+    quoteLines: z
+      .array(zQuoteLineDraft.extend({ itemId: zUuid.nullable() }).strict())
+      .min(1)
+      .max(100),
+  })
   .strict();
 
 /** v1, before grades. */
@@ -1263,13 +1276,14 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     entityType: REPAIR_CUSTOMER_ENTITY,
   },
   [REPAIR_OP.ticketOpened]: {
-    schemaVersion: 5,
+    schemaVersion: 6,
     payload: ticketOpenedPayload,
     payloadByVersion: {
       1: ticketOpenedPayloadV1,
       2: ticketOpenedPayloadV2,
       3: ticketOpenedPayloadV3,
       4: ticketOpenedPayloadV4,
+      5: ticketOpenedPayloadV5,
     },
     // Before v4 the rule skips the ownership-video check.
     minPushVersion: 4,

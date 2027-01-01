@@ -42,6 +42,7 @@ export const PAY_TABLE = {
   terms: 'pay_terms',
   storeRates: 'pay_store_rates',
   storeSalesRates: 'pay_store_sales_rates',
+  storeInstallRates: 'pay_store_install_rates',
   bpjsSettings: 'pay_bpjs_settings',
   bpjsTerms: 'pay_bpjs_terms',
   taxSettings: 'pay_tax_settings',
@@ -68,6 +69,8 @@ export const PAY_OP = {
   storeCommissionSet: 'pay.store_commission_set',
   /** An owner turns commission on sales on at a store with a percentage, or off (null). */
   storeSalesCommissionSet: 'pay.store_sales_commission_set',
+  /** An owner sets a percentage of its own for "Beli + pasang sparepart", of the fee; null clears it. */
+  storeInstallCommissionSet: 'pay.store_install_commission_set',
   /** The main owner turns BPJS on for the business with its rates, or off. */
   bpjsSet: 'pay.bpjs_set',
   /** An owner sets which BPJS programmes someone is in, and the wage reported for them. */

@@ -407,6 +407,86 @@ test('a part that failed a third time is flagged on the part, once while its fla
   expect(await flags(INVENTORY_CONFLICT_KEY.oftenFaulty)).toEqual(once);
 });
 
+const TERMS = { label: null, warrantyDays: 0, needsVideo: false };
+
+test('an installation that took a dearer sparepart than it charged for is flagged once', async () => {
+  const s = await store(7412);
+  const lcd = id(0x80);
+  const stamp = { createdBy: s.pc.userId, updatedBy: s.pc.userId };
+  await db
+    .insertInto('inventoryItems')
+    .values({
+      id: lcd,
+      tenantId: s.pc.tenantId,
+      name: 'LCD',
+      nameAuto: 0,
+      archived: 0,
+      fieldValues: '{}',
+      createdAt: String(T0),
+      updatedAt: String(T0),
+      ...stamp,
+    })
+    .execute();
+  const [customer, intake] = opened(s.pc, 300_000);
+  await db
+    .insertInto('salesPriceHistory')
+    .values({
+      id: id(0x82),
+      tenantId: s.pc.tenantId,
+      itemId: lcd,
+      categoryId: s.pc.tenantId,
+      price: '300000',
+      setAt: String(T0 - 1_000),
+      setBy: s.pc.userId,
+    })
+    .execute();
+  await s.pushPc([
+    customer!,
+    {
+      type: 'repair.intake_options_changed',
+      entityType: 'repair_intake_options',
+      entityId: s.pc.tenantId,
+      storeId: null,
+      schemaVersion: 5,
+      payload: { list: 'repairTypes', items: [{ id: 'partInstall', ...TERMS }], before: [] },
+    },
+    {
+      ...intake!,
+      schemaVersion: 6,
+      payload: {
+        ...(intake!.payload as object),
+        repairTypes: [{ item: 'partInstall', ...TERMS, grade: null }],
+        quoteLines: [
+          { lineId: id(0x22), kind: 'part', description: 'LCD', amount: 300_000, itemId: lcd },
+          { lineId: id(0x23), kind: 'labour', description: 'Pasang', amount: 50_000, itemId: null },
+        ],
+      },
+    },
+  ]);
+  // Two taken where the customer was charged for one.
+  await db
+    .insertInto('inventoryMovements')
+    .values({
+      id: id(0x81),
+      tenantId: s.pc.tenantId,
+      storeId: s.pc.storeId,
+      itemId: lcd,
+      kind: 'taken',
+      qty: -2,
+      at: String(T0 + 1),
+      userId: s.ani.userId,
+      place: 'stock',
+      useKind: 'repair_ticket',
+      useId: TICKET,
+    })
+    .execute();
+  const done = await s.pushAni(worked(s.ani, null, true));
+  const once = [expect.objectContaining({ entityId: TICKET, opAId: done.at(-1)!.id })];
+  expect(await flags(REPAIR_CONFLICT_KEY.belowList)).toEqual(once);
+  await s.pushBudi(worked(s.budi, s.ani.userId, false));
+  expect(await flags(REPAIR_CONFLICT_KEY.belowList)).toEqual(once);
+});
+
 test('a third piece dead on the shelf flags the part when the supplier is to blame, not the store', async () => {
   const s = await store(7407);
   const cable = id(0x70);

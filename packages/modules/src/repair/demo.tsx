@@ -216,6 +216,7 @@ import {
   DEFAULT_INTAKE_OPTIONS,
   NOTHING_HIDDEN,
   handoverProblem,
+  isInstallJob,
   needsOwnershipVideo,
   recordRepairTypes,
   storeIntakeOptions,
@@ -259,7 +260,15 @@ import {
   type DemoActor,
 } from './demo-rules.js';
 import { belowList } from './listed-quote.js';
-import { claimProblem, missingPhotos, REPAIR_REFUSALS, requireProposal } from './rules.js';
+import {
+  claimProblem,
+  missingPhotos,
+  REPAIR_REFUSALS,
+  requireInstallAlone,
+  installSwitched,
+  installSwitchNotYours,
+  requireProposal,
+} from './rules.js';
 import type { DemoPayment } from '../money/demo-rules.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
 import type { DocumentSettlement } from '../money/settlements.js';
@@ -278,6 +287,7 @@ import {
   demoSearchDeviceModels,
 } from './phone-catalog-demo.js';
 import { demoSearchWords, demoSynonyms, setDemoSearchWords } from '../shared/demo-search-words.js';
+import { installPartsProblem } from './install-job.js';
 
 /** The phone harness's fixed clock, so its screenshots never change. */
 export const DEMO_NOW = Date.UTC(2026, 6, 21, 3, 0, 0);
@@ -2732,6 +2742,7 @@ export function demoRepairRuntime(
         kind: QuoteLineRow['kind'];
         description: string;
         amount: number;
+        itemId?: string | null;
       }[];
       judgeIntakePrice(judged(), lines);
       const repairTypes = recordedTypes(input['repairTypes'], input['grades'], []);
@@ -2770,6 +2781,21 @@ export function demoRepairRuntime(
         )
       ) {
         throw REPAIR_REFUSALS.refuse('belowList', { code: 'VALIDATION_FAILED' });
+      }
+      requireInstallAlone(repairTypes);
+      if (isInstallJob(repairTypes)) {
+        const sold = lines.map((l) => ({ ...l, itemId: l.itemId ?? null }));
+        const problem = installPartsProblem(
+          sold,
+          new Map(
+            sold.flatMap(({ itemId }) =>
+              itemId === null || inventory.demoItem(itemId) === null
+                ? []
+                : [[itemId, salesDemo?.jualFor(itemId, existing?.id ?? null) ?? null]],
+            ),
+          ),
+        );
+        if (problem !== null) throw REPAIR_REFUSALS.refuse(problem, { code: 'VALIDATION_FAILED' });
       }
       const technicianId = (input['technicianId'] ?? null) as string | null;
       if (technicianId !== null) requireTechnician(technicianId);
@@ -3297,6 +3323,9 @@ export function demoRepairRuntime(
               )[0]!,
       }));
       judgeChoices(judged(), t);
+      for (const { repairType } of choices) {
+        if (repairType !== null) requireInstallAlone(withPickedType(t.repairTypes, repairType));
+      }
       const choiceId = `choices-${t.id}-${String(t.events.length)}`;
       const at = clock.tick();
       return update(
@@ -3424,6 +3453,14 @@ export function demoRepairRuntime(
       demoStep('repairTypes', t);
       judgeNoChoice(t);
       const repairTypes = recordedTypes(input['repairTypes'], input['grades'], t.repairTypes);
+      requireInstallAlone(repairTypes);
+      if (
+        installSwitched(t, t.repairTypes, repairTypes) &&
+        !judged().holds(REPAIR_PERMISSION.warrantyException) &&
+        (actor.userId === t.technicianId || !judged().holds(REPAIR_PERMISSION.intake))
+      ) {
+        throw installSwitchNotYours();
+      }
       return update(t.id, 'repair.ticket_repair_types_changed', { repairTypes }, { repairTypes });
     },
     changeIntakeOptions: (input) => {
@@ -4774,6 +4811,14 @@ export function demoRepairRuntime(
                 device: `${t.deviceBrand} ${t.deviceModel}`.trim(),
                 customer: t.customerName,
                 technicianId: t.technicianId,
+                installFee: isInstallJob(t.repairTypes)
+                  ? t.quoteLines
+                      .filter(
+                        (l) =>
+                          l.kind === 'labour' && (l.status === 'intake' || l.status === 'applied'),
+                      )
+                      .reduce((sum, l) => sum + l.amount, 0)
+                  : null,
                 doneAt: t.returnedAt!,
                 settled: settlementOf(t.id),
                 cost: withOutsideCost(inventory.demoCostOfUse(t.id), t.outsideJobs),

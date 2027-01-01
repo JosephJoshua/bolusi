@@ -423,7 +423,11 @@ export const openTicketInput = z
      */
     claimOf: z.string().min(1).nullable().default(null),
     estimatedReadyAt: z.number().int().nullable().default(null),
-    quoteLines: z.array(zLineInput).min(1).max(100),
+    /** On "Beli + pasang sparepart", a sparepart line names the item of Barang it sells. */
+    quoteLines: z
+      .array(zLineInput.extend({ itemId: z.uuid().nullable().default(null) }).strict())
+      .min(1)
+      .max(100),
     /** One photo per angle the store asks for, labelled as the counter saw it. */
     photos: zIntakePhotosV2,
     /** The customer saying the phone is theirs, when a picked repair type asks for it. */

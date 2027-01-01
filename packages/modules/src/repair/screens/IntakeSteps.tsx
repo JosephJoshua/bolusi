@@ -18,6 +18,7 @@ import {
   Card,
   CoachedView,
   ChipRow,
+  Icon,
   ListRow,
   PatternLock,
   RevealWhen,
@@ -32,6 +33,7 @@ import {
   color,
   numeric,
   radius,
+  size,
   space,
   type,
   Text,
@@ -122,6 +124,8 @@ import type { ListedLine } from '../listed-quote.js';
 import { OwnershipVideoTile } from './video.js';
 import { GradePicker } from './GradePicker.js';
 import { LastPaidNote } from './LastPaidNote.js';
+import { installsPart, isFeeLine, withRepairTypeToggled } from '../install-job.js';
+import { askedPriceNote, lineKinds } from '../intake-prices.js';
 
 export interface StepProps {
   readonly draft: IntakeDraft;
@@ -801,7 +805,7 @@ export function ConditionStep({
   const { width, fontScale } = useWindowDimensions();
   const stackChecks = width - CHECK_ROW_CHROME < CHECK_ROW_TEXT * fontScale;
   const toggleRepairType = (item: string): void =>
-    update({ repairTypes: toggled(draft.repairTypes, item) });
+    update(withRepairTypeToggled(draft, item, tn('repair.price.installFee')));
   return (
     <View>
       <RefusedField problems={['complaint']}>
@@ -1035,8 +1039,13 @@ export function PhotosStep({
 }
 
 const EMPTY_LINE: QuoteLineDraft = { kind: 'part', description: '', amount: 0 };
+/** On an installation, whose sparepart is picked from Barang. */
+const EMPTY_WORK: QuoteLineDraft = { kind: 'labour', description: '', amount: 0 };
 
 /** "650.000" for 650000, empty for nothing typed yet: the amount reads as the customer hears it. */
+const unpricedPart = (line: QuoteLineDraft): boolean =>
+  line.part !== undefined && line.part.price === null && line.amount === 0;
+
 function amountText(amount: number): string {
   return amount === 0 ? '' : formatNumber(amount);
 }
@@ -1047,24 +1056,20 @@ function amountText(amount: number): string {
  * price again.
  */
 function ListedPrice({
-  line,
-  listed,
+  note,
   mayDiscount,
   onDiscount,
   onRestore,
   testID,
 }: {
-  readonly line: QuoteLineDraft;
-  readonly listed: ListedLine | undefined;
+  readonly note: ReturnType<typeof askedPriceNote>;
   readonly mayDiscount: boolean;
   readonly onDiscount: (listAmount: number) => void;
   readonly onRestore: (listAmount: number) => void;
   readonly testID: string;
 }): React.JSX.Element | null {
-  if (listed === undefined || line.amount === listed.amount) return null;
-  // Rp 0 is a price still to come (checked first), not a lower one.
-  const below = line.amount > 0 && line.amount < listed.amount;
-  const amount = formatMoney(listed.amount);
+  if (note === null) return null;
+  const { below } = note;
   return (
     <View style={styles.listed} testID={testID}>
       <InlineAction
@@ -1074,29 +1079,20 @@ function ListedPrice({
           !below ? null : mayDiscount ? (
             <TextButton
               label={tn('repair.price.toDiscountShort')}
-              onPress={() => onDiscount(listed.amount)}
+              onPress={() => onDiscount(note.amount)}
               testID={`${testID}.toDiscount`}
             />
           ) : (
             <TextButton
               label={tn('repair.price.restoreShort')}
-              accessibilityLabel={tn('repair.price.restore', { amount })}
-              onPress={() => onRestore(listed.amount)}
+              accessibilityLabel={tn('repair.price.restore', { amount: formatMoney(note.amount) })}
+              onPress={() => onRestore(note.amount)}
               testID={`${testID}.restore`}
             />
           )
         }
       >
-        <Text style={below ? styles.listedBelow : styles.listedNote}>
-          {tn(
-            !below
-              ? 'repair.price.listed'
-              : mayDiscount
-                ? 'repair.price.belowListed'
-                : 'repair.price.belowListedAsk',
-            { amount },
-          )}
-        </Text>
+        <Text style={below ? styles.listedBelow : styles.listedNote}>{note.text}</Text>
       </InlineAction>
     </View>
   );
@@ -1161,17 +1157,23 @@ export function PriceStep({
   options,
   lineError,
   emptyError,
+  partError,
+  feeError,
+  priceError,
   downPaymentError,
   deposit,
   accounts,
   referenceError,
   methodError,
   listed,
+  onPickPart,
   ready,
   lastPaid,
   now,
   testID,
 }: StepProps & {
+  /** Opens the spareparts to sell on an installation; absent where this person may not see them. */
+  readonly onPickPart?: (() => void) | undefined;
   readonly ready: ReadyChoices;
   /** The screen's clock: who is at work today, for the suggested technician. */
   readonly now: number;
@@ -1182,6 +1184,11 @@ export function PriceStep({
   readonly lineError: string | undefined;
   /** Said on the first line while nothing is priced at all. */
   readonly emptyError: string | undefined;
+  /** On an installation: no sparepart picked, or no fee for fitting it. */
+  readonly partError: string | undefined;
+  readonly feeError: string | undefined;
+  /** A sparepart without a Jual price that nobody priced. */
+  readonly priceError: string | undefined;
   readonly downPaymentError: string | undefined;
   /** The customer's deposit ("Titipan"), offered for the DP while something is left. */
   readonly deposit: PaymentDeposit | null;
@@ -1192,7 +1199,14 @@ export function PriceStep({
   readonly referenceError: string | undefined;
 }): React.JSX.Element {
   const kinds = usePriceKinds();
-  const lines = draft.lines.length === 0 ? [EMPTY_LINE] : draft.lines;
+  const installs = installsPart(draft);
+  // An installation starts from its sparepart, which the button picks.
+  const lines = draft.lines.length === 0 && !installs ? [EMPTY_LINE] : draft.lines;
+  const feeLine = lines.findIndex((line) => line.kind === 'labour');
+  // With no line to say it on, a missing fee is said beside the sparepart.
+  const noPart = partError ?? (feeLine < 0 ? feeError : undefined);
+  const named = (line: QuoteLineDraft): boolean =>
+    line.part !== undefined || (installs && isFeeLine(line, tn('repair.price.installFee')));
   const toldPrice = toldPriceLeft(draft);
   const descriptionError = (line: QuoteLineDraft, index: number): string | undefined =>
     line.description.trim() !== ''
@@ -1206,10 +1220,13 @@ export function PriceStep({
     update({ lines: lines.map((line, i) => (i === index ? { ...line, ...patch } : line)) });
   // Lines opened with "Ubah": the rest of the list's lines stay one row each.
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
-  const fromList = (line: QuoteLineDraft | undefined): boolean => line?.listed !== undefined;
+  const fromList = (line: QuoteLineDraft | undefined): boolean =>
+    line?.listed !== undefined || line?.part !== undefined;
   const compact = (line: QuoteLineDraft, index: number): boolean =>
     !opened.has(index) &&
     line.description.trim() !== '' &&
+    // A sparepart without a Jual price is priced by hand.
+    line.part?.price !== null &&
     (fromList(line) || (line.kind === 'discount' && fromList(lines[index - 1])));
   const remove = (index: number): void => {
     setOpened(new Set());
@@ -1217,8 +1234,7 @@ export function PriceStep({
   };
   const listedPrice = (line: QuoteLineDraft, index: number): React.JSX.Element => (
     <ListedPrice
-      line={line}
-      listed={line.listed === undefined ? undefined : listed.get(line.listed)}
+      note={askedPriceNote(line, listed, kinds.includes('discount'))}
       mayDiscount={kinds.includes('discount')}
       // Back at the list's price, the line folds to one row again, so the total comes into view.
       onRestore={(amount) => {
@@ -1252,53 +1268,74 @@ export function PriceStep({
             </CompactLine>
           ) : (
             <Card testID={`${testID}.line.${index}`}>
-              <SegmentedControl
-                options={kinds.map((value) => ({
-                  value,
-                  label: tn(PRICE_KIND_KEY[value]),
-                }))}
-                value={line.kind as PriceKind}
-                onChange={(kind) => setLine(index, { kind })}
-                testID={`${testID}.kind.${index}`}
-              />
+              {named(line) ? (
+                // Picked from Barang, or the fee: it keeps its name, only its price changes.
+                <NameLine name={line.description} testID={`${testID}.lineName.${index}`} />
+              ) : (
+                <SegmentedControl
+                  options={lineKinds(kinds, line, installs).map((value) => ({
+                    value,
+                    label: tn(PRICE_KIND_KEY[value]),
+                  }))}
+                  value={line.kind as PriceKind}
+                  onChange={(kind) => setLine(index, { kind })}
+                  testID={`${testID}.kind.${index}`}
+                />
+              )}
+              {named(line) ? null : (
+                <View style={repairStyles.gap}>
+                  <RefusedField
+                    problems={
+                      line.description.trim() !== ''
+                        ? []
+                        : line.amount !== 0
+                          ? ['incompleteLine']
+                          : index === 0
+                            ? ['quoteLines']
+                            : []
+                    }
+                  >
+                    <TextInput
+                      label={tn('repair.price.description')}
+                      value={line.description}
+                      onChangeText={(description) => setLine(index, { description })}
+                      errorMessage={descriptionError(line, index)}
+                      testID={`${testID}.description.${index}`}
+                    />
+                  </RefusedField>
+                </View>
+              )}
               <View style={repairStyles.gap}>
                 <RefusedField
                   problems={
-                    line.description.trim() !== ''
-                      ? []
-                      : line.amount !== 0
-                        ? ['incompleteLine']
-                        : index === 0
-                          ? ['quoteLines']
-                          : []
+                    index === feeLine
+                      ? ['installFee']
+                      : unpricedPart(line)
+                        ? ['installPartPrice']
+                        : []
                   }
                 >
                   <TextInput
-                    label={tn('repair.price.description')}
-                    value={line.description}
-                    onChangeText={(description) => setLine(index, { description })}
-                    errorMessage={descriptionError(line, index)}
-                    testID={`${testID}.description.${index}`}
+                    label={tn('repair.price.amount')}
+                    // A discount comes off the total, so it reads as one: "−Rp".
+                    prefix={`${line.kind === 'discount' ? '\u2212' : ''}${tn('repair.desk.currency')}`}
+                    value={amountText(line.amount)}
+                    onChangeText={(text) => {
+                      if (acceptsRupiahText(text))
+                        setLine(index, { amount: parseRupiah(text) ?? 0 });
+                    }}
+                    keyboardType="number-pad"
+                    selectTextOnFocus
+                    errorMessage={
+                      index === feeLine ? feeError : unpricedPart(line) ? priceError : undefined
+                    }
+                    testID={`${testID}.amount.${index}`}
                   />
                 </RefusedField>
-              </View>
-              <View style={repairStyles.gap}>
-                <TextInput
-                  label={tn('repair.price.amount')}
-                  // A discount comes off the total, so it reads as one: "−Rp".
-                  prefix={`${line.kind === 'discount' ? '\u2212' : ''}${tn('repair.desk.currency')}`}
-                  value={amountText(line.amount)}
-                  onChangeText={(text) => {
-                    if (acceptsRupiahText(text)) setLine(index, { amount: parseRupiah(text) ?? 0 });
-                  }}
-                  keyboardType="number-pad"
-                  selectTextOnFocus
-                  testID={`${testID}.amount.${index}`}
-                />
                 {listedPrice(line, index)}
               </View>
               {/* A list line may go even alone: the customer may want it checked first, at Rp 0. */}
-              {lines.length > 1 || line.listed !== undefined ? (
+              {lines.length > 1 || fromList(line) ? (
                 <View style={styles.remove}>
                   <TextButton
                     label={t('core.action.delete')}
@@ -1314,11 +1351,29 @@ export function PriceStep({
           )}
         </View>
       ))}
+      {installs && onPickPart !== undefined ? (
+        <View style={lines.length === 0 ? undefined : repairStyles.gap}>
+          <RefusedField problems={feeLine < 0 ? ['installPart', 'installFee'] : ['installPart']}>
+            <Button
+              label={tn('repair.work.pickPart')}
+              variant="secondary"
+              onPress={onPickPart}
+              testID={`${testID}.pickPart`}
+            />
+            {noPart === undefined ? null : (
+              <View style={styles.partProblem} testID={`${testID}.partProblem`}>
+                <Icon name="warning" size={size.iconChip} color={color.danger} />
+                <Text style={styles.patternProblem}>{noPart}</Text>
+              </View>
+            )}
+          </RefusedField>
+        </View>
+      ) : null}
       <View style={repairStyles.gap}>
         <TextButton
           label={tn('repair.price.addRow')}
           icon="add"
-          onPress={() => update({ lines: [...lines, EMPTY_LINE] })}
+          onPress={() => update({ lines: [...lines, installs ? EMPTY_WORK : EMPTY_LINE] })}
           testID={`${testID}.addRow`}
         />
       </View>
@@ -1529,6 +1584,9 @@ export function ReviewStep({
               label={tn('repair.condition.repairTypes')}
               value={repairTypes
                 .map((type) => pickedRepairTypeLabel(type, draft.grades, options.grades))
+                .map((name) =>
+                  installsPart(draft) ? tn('repair.warranty.lineNone', { name }) : name,
+                )
                 .join(', ')}
               testID={`${testID}.repairTypes`}
             />
@@ -1669,6 +1727,12 @@ const styles = StyleSheet.create({
   checkLabelBeside: { flex: 1 },
   suggestions: { marginTop: space.sm },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
+  partProblem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    marginTop: space.xs,
+  },
   patternProblem: { ...type.bodySm, color: color.danger },
   bookings: { gap: space.sm, marginTop: space.md },
   patternBlock: { marginTop: space.xl },

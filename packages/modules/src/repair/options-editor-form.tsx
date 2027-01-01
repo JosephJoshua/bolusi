@@ -9,9 +9,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useActionRunner } from '../screen-kit/index.js';
 
 import type { RepairAbilities } from './flows.js';
-import type { IntakeOptionList, IntakeOptionSettings } from './intake-options.js';
+import {
+  INSTALL_REPAIR_TYPE,
+  type IntakeOptionList,
+  type IntakeOptionSettings,
+} from './intake-options.js';
 import { builtInLabel, optionLabel } from './labels.js';
 import {
+  addInstallRow,
   changedHidden,
   changedItems,
   editorFor,
@@ -110,6 +115,11 @@ export function useOptionsEditor(
     manage,
     hide,
     save,
+    /** Adds "Beli + pasang sparepart" to the repair types; null once it is there. */
+    addInstall:
+      !manage || list !== 'repairTypes' || state.rows.some((row) => row.id === INSTALL_REPAIR_TYPE)
+        ? null
+        : (): void => setState((rows) => addInstallRow(rows, builtInName)),
     /** Back to the list as saved, typed changes gone. */
     discard: (): void => {
       setShowProblems(false);

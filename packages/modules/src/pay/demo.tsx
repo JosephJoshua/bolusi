@@ -51,6 +51,7 @@ import {
   balanceOf,
   commissionOf,
   earningOf,
+  installPercent,
   salesPercent,
   servisanPercent,
   type EarnedSale,
@@ -111,7 +112,10 @@ interface DemoPaidWork {
   readonly cost: number | null;
 }
 export type DemoServisanWork = DemoPaidWork &
-  Pick<EarnedServisan, 'ticketId' | 'ticketNumber' | 'device' | 'customer' | 'technicianId'>;
+  Pick<
+    EarnedServisan,
+    'ticketId' | 'ticketNumber' | 'device' | 'customer' | 'technicianId' | 'installFee'
+  >;
 export type DemoSaleWork = DemoPaidWork & Pick<EarnedSale, 'saleId' | 'saleNumber' | 'sellerId'>;
 
 export interface DemoPayOptions {
@@ -228,6 +232,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   const storeRates: Rate[] = [{ at: 0, percent: 10 }];
   /** Commission on sales: off, as every store starts, unless the preview wants it on. */
   const salesRates: Rate[] = options.paysOnSales === true ? [{ at: 0, percent: 5 }] : [];
+  /** The installation fee's own percentage: none set, as every store starts. */
+  const installRates: Rate[] = [];
   const storeRate = (): number | null => storeRates.at(-1)!.percent;
   const salesRate = (): number | null => salesRates.at(-1)?.percent ?? null;
   /** BPJS: off, as every business starts, with two people already in programmes for when it is on. */
@@ -594,6 +600,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       device,
       customer,
       technicianId: 'u-budi',
+      installFee: null,
       ...paidInFull(days, revenue, cost),
     }),
   );
@@ -631,11 +638,21 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       .flatMap(({ doneAt, settled, cost, ...row }) => {
         const earning = earningOf(
           { doneAt, settled },
-          (at) => servisanPercent(storeRates, own, at),
+          (at) =>
+            row.installFee === null
+              ? servisanPercent(storeRates, own, at)
+              : installPercent(installRates, storeRates, own, at),
           Infinity,
         );
         if (earning === null) return [];
-        return [{ ...row, ...earning, partCost: cost, commission: commissionOf(earning, cost) }];
+        return [
+          {
+            ...row,
+            ...earning,
+            partCost: cost,
+            commission: commissionOf(earning, cost, row.installFee),
+          },
+        ];
       })
       .sort(byEarned);
   };
@@ -736,6 +753,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         .filter((row) => row.earnedAt > since || row.commission === null)
         .reverse(),
       salesPercent: salesRate(),
+      installPercent: installRates.at(-1)?.percent ?? null,
       sales: sold(id)
         .filter((row) => row.earnedAt > since || row.commission === null)
         .reverse(),
@@ -966,6 +984,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       const board: PayPeople = {
         storeCommission: storeRate(),
         salesCommission: salesRate(),
+        installCommission: installRates.at(-1)?.percent ?? null,
         bpjsOn: bpjs.on,
         taxOn,
         month: monthOf(at),
@@ -1131,6 +1150,11 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     setStoreSalesCommission: (input) => {
       require(PAY_PERMISSION.manage);
       salesRates.push({ at: clock(), percent: percentIn(input) });
+      return done(null);
+    },
+    setStoreInstallCommission: (input) => {
+      require(PAY_PERMISSION.manage);
+      installRates.push({ at: clock(), percent: percentIn(input) });
       return done(null);
     },
     setBpjs: (input) => {

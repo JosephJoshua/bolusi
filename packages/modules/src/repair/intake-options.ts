@@ -106,6 +106,17 @@ export type RepairTypeId = (typeof REPAIR_TYPES)[number]['id'];
 export const MAX_WARRANTY_DAYS = 365;
 
 /**
+ * "Beli + pasang sparepart" (repair/install-job.ts), recognised by its id whatever it is renamed to.
+ * Few stores sell it, so it is not on the list until the owner adds it.
+ */
+export const INSTALL_REPAIR_TYPE = 'partInstall';
+
+/** Whether a servisan recorded with these repair types is an installation. */
+export function isInstallJob(types: readonly Pick<RecordedRepairType, 'item'>[]): boolean {
+  return types.some((type) => type.item === INSTALL_REPAIR_TYPE);
+}
+
+/**
  * Part grades offered by default: the part the customer pays for decides the price and the
  * warranty, and the nota says which one went in.
  */
@@ -141,7 +152,7 @@ export const BUILT_IN_OPTION_IDS: Readonly<Record<IntakeOptionList, readonly str
   photoAngles: INTAKE_PHOTO_SLOTS,
   brands: [],
   readyBy: [],
-  repairTypes: REPAIR_TYPES.map((type) => type.id),
+  repairTypes: [...REPAIR_TYPES.map((type) => type.id), INSTALL_REPAIR_TYPE],
   handoverChecks: HANDOVER_CHECKS,
   grades: PART_GRADES,
 };

@@ -47,11 +47,21 @@ import { dayStart } from '../screen-kit/days.js';
 import type { ThrDue, ThrHoliday } from './thr.js';
 import { usualSalary } from './work-days.js';
 
-/** "Komisi teknisi 10% dari untung", or that it is off. */
-export function storeCommissionLine(rates: {
-  readonly storeCommission: number | null;
-  readonly salesCommission: number | null;
-}): string {
+/** "Komisi teknisi 10% dari untung", or that it is off; then the store's own for installing, if any. */
+export function storeCommissionLines(
+  rates: Pick<PayBoard, 'storeCommission' | 'salesCommission' | 'installCommission'>,
+): readonly [string, string | null] {
+  return [
+    ordinaryCommissionLine(rates),
+    rates.installCommission === null
+      ? null
+      : tpay('pay.person.rateInstall', { percent: formatNumber(rates.installCommission) }),
+  ];
+}
+
+function ordinaryCommissionLine(
+  rates: Pick<PayBoard, 'storeCommission' | 'salesCommission'>,
+): string {
   if (rates.salesCommission === null) {
     return rates.storeCommission === null
       ? tpay('pay.board.commissionOff')
@@ -284,8 +294,31 @@ export function nameWhole(name: string): string {
   return name.replace(/ /g, '\u00A0');
 }
 
-/** The commission rate: off, the store's, or this person's own. */
-export function rateText(statement: PayStatement, own = false): string {
+/** What a servisan's commission counts on: its profit, or the fee of "Beli + pasang sparepart". */
+export function earnedOnText(
+  row: Pick<PayStatement['servisan'][number], 'installFee' | 'revenue' | 'partCost'>,
+): string | null {
+  if (row.installFee !== null) {
+    return tpay('pay.person.installFee', { amount: formatMoney(row.installFee) });
+  }
+  return row.partCost === null
+    ? null
+    : tpay('pay.person.profit', { amount: formatMoney(row.revenue - row.partCost) });
+}
+
+/** The commission rate: off, the store's, or this person's own, and the store's for installing. */
+export function rateText(statement: PayStatement, own = false, between = '\n'): string {
+  const install =
+    statement.installPercent === null
+      ? null
+      : tpay('pay.person.rateInstall', { percent: formatNumber(statement.installPercent) });
+  if (statement.percent === null && statement.salesPercent === null && install !== null) {
+    return install;
+  }
+  return [ordinaryRateText(statement, own), install].filter((part) => part !== null).join(between);
+}
+
+function ordinaryRateText(statement: PayStatement, own: boolean): string {
   if (statement.salesPercent !== null) {
     return statement.percent === null
       ? tpay('pay.person.rateSales', { percent: formatNumber(statement.salesPercent) })

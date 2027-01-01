@@ -186,6 +186,23 @@ export function setStoreSalesCommissionHandler(
   return { ops: [op], result: null };
 }
 
+/** The technician's own percentage of the fee on "Beli + pasang sparepart"; null clears it. */
+export function setStoreInstallCommissionHandler(
+  input: z.output<typeof setStoreCommissionInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  if (ctx.storeId === null) {
+    throw new DomainError('VALIDATION_FAILED', { field: 'storeId', issue: 'no store' });
+  }
+  const op = ctx.op({
+    type: PAY_OP.storeInstallCommissionSet,
+    entityType: PAY_STORE_ENTITY,
+    entityId: ctx.storeId,
+    payload: { commissionPercent: input.commissionPercent },
+  });
+  return { ops: [op], result: null };
+}
+
 // ── attendance ─────────────────────────────────────────────────────────────────────────────────
 
 export const clockInput = z.object({ kind: zAttendanceKind, photo: zMediaRef }).strict();

@@ -1299,7 +1299,9 @@ function ticketOpenedRows(op: ProjectionOperation): {
     case 3:
     case 4:
     // v5 repair types name their part grade; they are kept as recorded either way.
-    case 5: {
+    case 5:
+    // v6 lines may name the item they sell, which the rule judged and the ticket does not keep.
+    case 6: {
       const payload = payloadOf<TicketOpenedPayload>(op);
       return {
         payload,

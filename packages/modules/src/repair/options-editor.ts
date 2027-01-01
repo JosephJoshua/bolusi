@@ -4,6 +4,7 @@
 import { rebaseForm } from '../screen-kit/form-rebase.js';
 
 import {
+  INSTALL_REPAIR_TYPE,
   MAX_WARRANTY_DAYS,
   NON_EMPTY_LISTS,
   READY_UNKNOWN,
@@ -123,6 +124,20 @@ export function addRow(state: EditorState): { state: EditorState; key: string } 
       ],
     },
   };
+}
+
+/** "Beli + pasang sparepart" added at the end, with no warranty and no grades. */
+export function addInstallRow(state: EditorState, builtInName: BuiltInName): EditorState {
+  const row: EditorRow = {
+    key: INSTALL_REPAIR_TYPE,
+    id: INSTALL_REPAIR_TYPE,
+    text: builtInName({ id: INSTALL_REPAIR_TYPE, label: null }) ?? '',
+    hidden: false,
+    warranty: '0',
+    needsVideo: false,
+    grades: [],
+  };
+  return { ...state, rows: [...state.rows, row] };
 }
 
 export function updateRow(state: EditorState, key: string, patch: Partial<EditorRow>): EditorState {

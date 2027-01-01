@@ -975,6 +975,27 @@ export function StoreCommissionStep({
       ) : null}
       <View style={styles.apart}>
         <SwitchRow
+          label={tpay('pay.storeCommission.installOn')}
+          caption={tpay('pay.storeCommission.installHint')}
+          value={form.install.on}
+          onValueChange={form.install.setOn}
+          testID={`${testID}.installOn`}
+        />
+      </View>
+      {form.install.on ? (
+        <View style={styles.gap}>
+          <AskedPart asked={form.servisan.missing === null && form.install.missing !== null}>
+            <PercentField
+              label={tpay('pay.storeCommission.installPercent')}
+              digits={form.install.percentDigits}
+              onChange={form.install.setPercentDigits}
+              testID={`${testID}.installPercent`}
+            />
+          </AskedPart>
+        </View>
+      ) : null}
+      <View style={styles.apart}>
+        <SwitchRow
           label={tpay('pay.storeCommission.salesOn')}
           caption={tpay('pay.storeCommission.salesHint')}
           value={form.sales.on}
@@ -984,7 +1005,13 @@ export function StoreCommissionStep({
       </View>
       {form.sales.on ? (
         <View style={styles.gap}>
-          <AskedPart asked={form.servisan.missing === null && form.sales.missing !== null}>
+          <AskedPart
+            asked={
+              form.servisan.missing === null &&
+              form.install.missing === null &&
+              form.sales.missing !== null
+            }
+          >
             <PercentField
               label={tpay('pay.storeCommission.percent')}
               digits={form.sales.percentDigits}

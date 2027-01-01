@@ -144,7 +144,8 @@ export function sameLines(a: readonly QuoteLineDraft[], b: readonly QuoteLineDra
         line.description === b[i]!.description &&
         line.amount === b[i]!.amount &&
         line.listed === b[i]!.listed &&
-        line.told === b[i]!.told,
+        line.told === b[i]!.told &&
+        line.part?.itemId === b[i]!.part?.itemId,
     )
   );
 }

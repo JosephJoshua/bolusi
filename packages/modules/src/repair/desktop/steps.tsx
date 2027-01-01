@@ -77,7 +77,6 @@ import {
   capturedThumbnailRef,
   printableSlips,
   timesPrinted,
-  toggled,
   type DownPaymentMode,
   type PriceKind,
   type StaleStep,
@@ -154,6 +153,8 @@ import {
   usePhotoState,
   usePrinterProblem,
 } from './parts.js';
+import { toggledRepairType } from '../install-job.js';
+import { useJualNotes } from '../intake-prices.js';
 
 export interface StepDialogProps {
   readonly ticketId: string;
@@ -625,20 +626,25 @@ export function WaitForPartsDialog({
 export function AwaitedPartSearch({
   device,
   pickedId,
+  sellTo,
   onPick,
   testId = 'repair.desk.waitForParts.pick',
 }: {
+  /** Sold to this customer (null: a new one): each part says its Jual price. */
+  readonly sellTo?: string | null | undefined;
   readonly testId?: string;
   readonly device?: { readonly brand: string; readonly model: string } | undefined;
   readonly pickedId: string | null;
   readonly onPick: (row: ItemRow) => void;
 }): React.JSX.Element {
   const search = usePartSearch(device);
+  const noteOf = useJualNotes(search.query, sellTo);
   return (
     <PartSearchList
       search={search}
       device={device}
       pickedId={pickedId}
+      noteOf={noteOf}
       onPick={onPick}
       onCode={(code) =>
         void search.partFor(code).then((part) => {
@@ -722,7 +728,7 @@ export function RepairTypesDialog({
                 label: optionLabel('repairTypes', option),
               }))}
               isSelected={(id) => picked.includes(id)}
-              onToggle={(id) => setPicked((ids) => toggled(ids, id))}
+              onToggle={(id) => setPicked((ids) => toggledRepairType(ids, id))}
               testId="repair.desk.repairTypes.chips"
             />
             <GradePicker

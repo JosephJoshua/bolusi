@@ -18,6 +18,7 @@ import { removedAccessories } from './applier.js';
 
 import { claimReasonOf, type ClaimReason } from './claim-reason.js';
 import { APPROVALS_VIEW_MAX, DAY_MS, finishedRepair, workPhotos } from './flows.js';
+import { isInstallJob } from './intake-options.js';
 import { optionLabel, repairTypeLabel } from './labels.js';
 import { listFloor, listedLines } from './listed-quote.js';
 import {
@@ -44,6 +45,8 @@ export interface BelowListTicket {
   readonly repairs: string;
   /** What the list asks for them now; null when it no longer prices them. */
   readonly listed: number | null;
+  /** "Beli + pasang sparepart": what is low is its sparepart, against the Jual price. */
+  readonly install: boolean;
 }
 
 /**
@@ -122,6 +125,7 @@ export async function readBelowList(
         ticket,
         repairs: types.map((type) => repairTypeLabel(type)).join(', '),
         listed: lines.length === 0 ? null : listFloor(lines),
+        install: isInstallJob(types),
       };
     }),
   );

@@ -113,6 +113,8 @@ const STEPS: Steps<TwinStore> = {
     owner(w).run('setTerms', { userId: seller(w), salary: 1_500_000, commissionPercent: null }),
   'commission on': (w) => owner(w).run('setStoreCommission', { commissionPercent: 10 }),
   'commission on sales': (w) => owner(w).run('setStoreSalesCommission', { commissionPercent: 3 }),
+  'commission on installing': (w) =>
+    owner(w).run('setStoreInstallCommission', { commissionPercent: 50 }),
   'taken in': (w) =>
     servisan(w, 'counter', 'openTicket', {
       customer: { name: 'Uji Coba', phone: '0812-9900-1122' },
