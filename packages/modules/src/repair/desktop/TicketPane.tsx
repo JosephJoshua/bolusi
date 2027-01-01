@@ -409,6 +409,8 @@ export function TicketPane({
           ticketMoneyActions(ticket, runtime.hasPermission),
           runtime.roomOf,
         );
+  // An answer or money beside the next step fills the row: the message waits under "Lainnya".
+  const messageInMenu = main !== null && main.kind !== 'action' && next !== null;
   const closedThere = ticket === undefined ? null : (forStoreFact(ticket)?.closed ?? null);
 
   const label = (action: TicketAction): string =>
@@ -548,6 +550,17 @@ export function TicketPane({
     // late): those are never a button of their own that reads as the next step.
     const inventory = runtime.inventory;
     const more = [
+      ...(messageKind !== null && messageInMenu && row !== undefined
+        ? [
+            {
+              key: 'message',
+              label: tn(MESSAGE_ACTION_KEY[messageKind]),
+              icon: MessageCircle,
+              onSelect: () => sendMessage(messageKind, row),
+              testId: 'repair.desk.ticket.action.message',
+            },
+          ]
+        : []),
       ...layout.more
         // Without a number there was nobody to ring.
         .filter((action) => action !== 'logCall' || (row !== undefined && phonesOf(row).length > 0))
@@ -791,7 +804,7 @@ export function TicketPane({
                 data-testid={`repair.desk.ticket.action.${layout.alternative}`}
               />
             )}
-            {messageKind === null ? null : (
+            {messageKind === null || messageInMenu ? null : (
               <Button
                 label={tn(MESSAGE_ACTION_KEY[messageKind])}
                 icon={MessageCircle}

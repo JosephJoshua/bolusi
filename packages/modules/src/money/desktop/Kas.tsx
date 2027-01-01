@@ -262,10 +262,11 @@ export function KasPage({
               />
             ) : null}
             {counts && day.state !== null ? (
-              // Once today is closed the count is a recount, and nothing on the page leads.
+              // Once today is closed the count is a recount, and nothing on the page leads. A drawer not
+              // opened today is opened first, from its card.
               <Button
                 label={tm(shiftLabel(day.state, drawerTasks(day.state).lead))}
-                variant={day.state.kind === 'closed' ? 'secondary' : 'primary'}
+                variant={day.state.kind === 'open' ? 'primary' : 'secondary'}
                 shortcut="F3"
                 onClick={() => count(drawerTasks(day.state!).lead)}
                 data-testid="money.desk.kas.count"
@@ -605,8 +606,8 @@ function Today({
                         <Button
                           label={tm(shiftLabel(state, other))}
                           size="sm"
-                          // A drawer never opened today still can be: that is a step, not an aside.
-                          variant={state.kind === 'unopened' ? 'secondary' : 'text'}
+                          // A drawer not opened today is opened first: the step that leads the page.
+                          variant={state.kind === 'unopened' ? 'primary' : 'text'}
                           edge={state.kind === 'unopened' ? undefined : 'end'}
                           onClick={() => onCount(other)}
                           data-testid={`money.desk.kas.count.${other}`}

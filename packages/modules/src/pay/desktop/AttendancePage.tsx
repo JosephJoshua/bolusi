@@ -360,7 +360,10 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
   const { note: notice, say: setNotice } = useDoneNote();
   const testId = 'pay.attendance.desk';
   const recordsLeave = attendance.canRecordLeave && attendance.leavePeople.length > 0;
-  const columns = useMemo(() => attendanceColumns(), []);
+  // In a narrow window the notes stand under the name instead of in a column of their own.
+  const [hidden, setHidden] = useState<readonly string[]>([]);
+  const notesUnder = hidden.includes('notes');
+  const columns = useMemo(() => attendanceColumns(notesUnder), [notesUnder]);
   const starts = storeStarts(setting?.startMinutes ?? null, attendance.hours);
   const start = setting === null ? null : startLine(setting, starts);
   // What is needed now and then waits behind "Lainnya", beside the everyday "Catat cuti".
@@ -514,12 +517,14 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
           columns={columns}
           lockedColumns={['day', 'person']}
           getRowId={(row) => row.key}
+          onHiddenChange={setHidden}
           lead={
             <Tabs
               items={attendance.filters.map((value) => ({
                 value,
                 label: attendanceFilterLabel(value),
-                count: value === 'open' ? attendance.openCount : undefined,
+                count:
+                  value === 'open' && attendance.openCount > 0 ? attendance.openCount : undefined,
               }))}
               value={attendance.filter}
               onChange={attendance.setFilter}
@@ -649,7 +654,48 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
   );
 }
 
-function attendanceColumns(): Column[] {
+/** What a day needs said about it: away, on leave, not clocked out, a clock to check. */
+function DayNotes({ row }: { readonly row: AttendanceRow }): React.JSX.Element {
+  return (
+    <span className="flex flex-col gap-1">
+      {row.person.absent ? (
+        <span className="flex items-center gap-1 text-body font-semibold text-warning">
+          <UserX size={14} aria-hidden className="shrink-0" />
+          {tpay('pay.attendance.absent')}
+        </span>
+      ) : null}
+      {row.person.leave === null ? null : (
+        <span className="flex items-center gap-1 text-body text-text">
+          <CalendarOff size={14} aria-hidden className="shrink-0 text-text-muted" />
+          <OverflowText text={leaveText(row.person.leave)} className="text-body text-text" />
+        </span>
+      )}
+      {row.person.elsewhere === null ? null : (
+        <OverflowText
+          text={elsewhereText(row.person.elsewhere)}
+          className="text-body text-text-muted"
+        />
+      )}
+      {row.person.dayOff ? (
+        <span className="text-body text-text-muted">{tpay('pay.schedule.dayOff')}</span>
+      ) : null}
+      {row.person.unclosed ? (
+        <span className="flex items-center gap-1 text-body text-warning">
+          <Clock size={14} aria-hidden className="shrink-0" />
+          {tpay('pay.attendance.unclosed')}
+        </span>
+      ) : null}
+      {flagNotes(row.person).map((note) => (
+        <span key={note} className="flex items-center gap-1 text-body text-warning">
+          <MapPin size={14} aria-hidden className="shrink-0" />
+          {note}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function attendanceColumns(notesUnder: boolean): Column[] {
   return [
     {
       id: 'day',
@@ -668,7 +714,10 @@ function attendanceColumns(): Column[] {
       enableSorting: false,
       meta: { track: 'minmax(160px, 1fr)' },
       cell: ({ row: { original: row } }) => (
-        <OverflowText text={row.person.name} className="text-body font-semibold text-text" />
+        <span className="flex min-w-0 flex-col gap-1">
+          <OverflowText text={row.person.name} className="text-body font-semibold text-text" />
+          {notesUnder ? <DayNotes row={row} /> : null}
+        </span>
       ),
     },
     {
@@ -716,43 +765,7 @@ function attendanceColumns(): Column[] {
       header: tpay('pay.attendance.col.notes'),
       enableSorting: false,
       meta: { track: 'minmax(200px, 2fr)', fold: 1 },
-      cell: ({ row: { original: row } }) => (
-        <span className="flex flex-col gap-1">
-          {row.person.absent ? (
-            <span className="flex items-center gap-1 text-body font-semibold text-warning">
-              <UserX size={14} aria-hidden className="shrink-0" />
-              {tpay('pay.attendance.absent')}
-            </span>
-          ) : null}
-          {row.person.leave === null ? null : (
-            <span className="flex items-center gap-1 text-body text-text">
-              <CalendarOff size={14} aria-hidden className="shrink-0 text-text-muted" />
-              <OverflowText text={leaveText(row.person.leave)} className="text-body text-text" />
-            </span>
-          )}
-          {row.person.elsewhere === null ? null : (
-            <OverflowText
-              text={elsewhereText(row.person.elsewhere)}
-              className="text-body text-text-muted"
-            />
-          )}
-          {row.person.dayOff ? (
-            <span className="text-body text-text-muted">{tpay('pay.schedule.dayOff')}</span>
-          ) : null}
-          {row.person.unclosed ? (
-            <span className="flex items-center gap-1 text-body text-warning">
-              <Clock size={14} aria-hidden className="shrink-0" />
-              {tpay('pay.attendance.unclosed')}
-            </span>
-          ) : null}
-          {flagNotes(row.person).map((note) => (
-            <span key={note} className="flex items-center gap-1 text-body text-warning">
-              <MapPin size={14} aria-hidden className="shrink-0" />
-              {note}
-            </span>
-          ))}
-        </span>
-      ),
+      cell: ({ row: { original: row } }) => <DayNotes row={row} />,
     },
   ];
 }

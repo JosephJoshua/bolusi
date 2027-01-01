@@ -919,16 +919,14 @@ function CustomerPane({
                     data-testid={`${pane}.close`}
                   />
                 </div>
-                <p className="text-small text-text-muted">
+                <p className="mb-3 text-small text-text-muted">
                   {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
                 </p>
-                {/* What they owe is taken first; else selling to them is the likeliest. Small where
-                    there are three, so they stay on one line in the narrow pane. */}
+                {/* What they owe is taken first; else selling to them is the likeliest. */}
                 <PaneActions>
                   {owes ? (
                     <Button
                       variant="primary"
-                      size="sm"
                       label={tsales('sales.customerList.pay')}
                       onClick={() => {
                         say(null);
@@ -940,7 +938,6 @@ function CustomerPane({
                   {onSell === undefined ? null : (
                     <Button
                       variant={owes ? 'secondary' : 'primary'}
-                      size={owes ? 'sm' : 'md'}
                       label={tsales('sales.sell.title')}
                       aria-label={tsales('sales.customerList.sell')}
                       onClick={() => onSell(buyerOf(row))}
@@ -949,7 +946,6 @@ function CustomerPane({
                   )}
                   {onNewServisan === undefined ? null : (
                     <Button
-                      size={owes ? 'sm' : 'md'}
                       label={tn('repair.action.newIntake')}
                       onClick={() => onNewServisan(buyerOf(row))}
                       data-testid={`${pane}.newServisan`}

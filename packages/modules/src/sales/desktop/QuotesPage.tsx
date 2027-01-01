@@ -26,10 +26,9 @@ import {
   Clock,
   Ellipsis,
   FileDown,
+  Printer,
   FileText,
   Link,
-  Printer,
-  Send,
   ShoppingBag,
   ThumbsUp,
   Wallet,
@@ -326,16 +325,41 @@ function QuotePane({
   const quote = view.quote;
   const shortItems = quote === null ? null : quoteShortItems(quote);
   const pane = `${testId}.quote`;
-  const more: MenuItem[] = view.canCancel
-    ? [
-        {
-          key: 'cancel',
-          label: tsales('sales.quote.cancel'),
-          tone: 'danger' as const,
-          onSelect: () => setCancelling(true),
-        },
-      ]
-    : [];
+  const more: MenuItem[] = [
+    ...(view.canPrint && quote !== null && quote.status !== 'cancelled'
+      ? [
+          {
+            key: 'print',
+            label: tsales('sales.quote.print'),
+            icon: Printer,
+            disabled: view.printing,
+            onSelect: view.print,
+            testId: `${pane}.print`,
+          },
+        ]
+      : []),
+    ...(view.pdf === null || quote === null || quote.status === 'cancelled'
+      ? []
+      : [
+          {
+            key: 'pdf',
+            label: view.pdf.label,
+            icon: FileDown,
+            disabled: view.pdf.busy,
+            onSelect: view.pdf.make,
+          },
+        ]),
+    ...(view.canCancel
+      ? [
+          {
+            key: 'cancel',
+            label: tsales('sales.quote.cancel'),
+            tone: 'danger' as const,
+            onSelect: () => setCancelling(true),
+          },
+        ]
+      : []),
+  ];
   return (
     <aside className={SIDE_PANE} data-testid={pane}>
       <div className="flex items-start gap-2 px-4 pb-3 pt-[17px]">
@@ -420,7 +444,12 @@ function QuotePane({
                   </p>
                 )}
                 {quote.status === 'cancelled' ? null : (
-                  <QuoteButtons view={view} onOpenSettings={onOpenSettings} testId={pane}>
+                  <QuoteButtons
+                    view={view}
+                    onOpenSettings={onOpenSettings}
+                    testId={pane}
+                    papers={false}
+                  >
                     {onSell !== undefined && view.canSell ? (
                       <Button
                         label={tsales('sales.quote.sell')}
@@ -604,7 +633,10 @@ export function QuoteButtons({
   onOpenSettings,
   testId: id,
   children,
+  papers = true,
 }: {
+  /** False where "Cetak" and "Simpan PDF" stand in the record's own menu. */
+  readonly papers?: boolean | undefined;
   /** The filled step, which leads the row. */
   readonly children?: ReactNode;
   readonly view: QuoteView;
@@ -630,10 +662,9 @@ export function QuoteButtons({
     <>
       <PaneActions>
         {children}
-        {view.canPrint ? (
+        {view.canPrint && papers ? (
           <Button
             label={tsales('sales.quote.print')}
-            icon={Printer}
             variant="secondary"
             onClick={view.print}
             busy={view.printing}
@@ -643,14 +674,13 @@ export function QuoteButtons({
         ) : null}
         <Button
           label={tsales('sales.quote.send')}
-          icon={Send}
           variant="secondary"
           onClick={send}
           disabled={view.message === null}
           data-testid={`${id}.send`}
         />
       </PaneActions>
-      {view.pdf === null ? null : (
+      {view.pdf === null || !papers ? null : (
         <div className="flex">
           <Button
             edge="start"

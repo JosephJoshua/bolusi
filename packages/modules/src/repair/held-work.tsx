@@ -214,7 +214,11 @@ export function useHeldWork(port: HeldWorkPort | undefined): HeldWork {
 
   useEffect(() => {
     const current = portRef.current;
-    if (current === undefined) return;
+    if (current === undefined) {
+      // The right to decide was taken away while signed in: nothing waits for them any more.
+      setGroups([]);
+      return;
+    }
     let live = true;
     void current.list().then(
       (next) => {

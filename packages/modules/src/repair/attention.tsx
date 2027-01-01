@@ -216,20 +216,27 @@ export function useRequestsWaiting(runtime: RepairRuntime | null): number {
   return state.status === 'ready' ? state.data : 0;
 }
 
-/** Lines under "Menunggu Anda" on this device: each request, and each list that waits on a decision. */
+/** The requests this person may answer: their own never wait for them. */
+async function readToAnswer(rt: RepairRuntime, now: number): Promise<readonly ApprovalRow[]> {
+  return (await readApprovals(rt, now)).filter((row) => row.canDecide);
+}
+
+/** What this device holds for "Menunggu Anda": each request, and each list that waits on a decision. */
+export async function readWaitingHere(runtime: RepairRuntime): Promise<number> {
+  const { inventory } = runtime;
+  const broken = (await readSettled(inventory))?.some((row) => row.brokenQty > 0) === true;
+  const opnames =
+    inventory?.hasPermission(INVENTORY_PERMISSION.approveOpname) === true &&
+    (await readOpnameWaiting(inventory)) > 0;
+  const asked = (await readToAnswer(runtime, Date.now())).length;
+  return asked + Number(broken) + Number(opnames);
+}
+
+/** Lines under "Menunggu Anda" on this device, with the refused changes it shows. */
 export function useWaitingHere(runtime: RepairRuntime | null, refused: number): number {
   const state = useLiveQuery<LiveSource, number>(
     runtime ?? NO_SOURCE,
-    async () => {
-      if (runtime === null) return 0;
-      const { inventory } = runtime;
-      const broken = (await readSettled(inventory))?.some((row) => row.brokenQty > 0) === true;
-      const opnames =
-        inventory?.hasPermission(INVENTORY_PERMISSION.approveOpname) === true &&
-        (await readOpnameWaiting(inventory)) > 0;
-      const asked = (await readApprovals(runtime, Date.now())).length;
-      return asked + Number(broken) + Number(opnames);
-    },
+    async () => (runtime === null ? 0 : readWaitingHere(runtime)),
     'waitingHere',
   );
   return (state.status === 'ready' ? state.data : 0) + Number(refused > 0);
@@ -2618,7 +2625,7 @@ const ORDER_PAGES_MAX = 5;
  * a store's device that comes down only after the owner signs in, and nothing else waits for it.
  */
 export async function readAttention(rt: RepairRuntime, now: number): Promise<Attention> {
-  const waiting = (await readApprovals(rt, now)).filter((row) => row.canDecide);
+  const waiting = await readToAnswer(rt, now);
   // Every servisan a request is on, read a page of ids at a time.
   const ids = [...new Set(waiting.map((row) => row.targetId))];
   const tickets: TicketSummaryRow[] = [];

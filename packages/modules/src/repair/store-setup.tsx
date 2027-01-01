@@ -48,27 +48,27 @@ export const STORE_SETUP_KEY: Readonly<
 };
 
 /** The steps in the order an owner takes them; those from `limits` on can wait past the first day. */
-const STEP_ORDER: readonly StoreSetupStep[] = [
-  'slipHeader',
-  'items',
-  'paymentMethods',
-  'cash',
-  'oldDebts',
-  'staff',
-  'limits',
-  'resellerPrices',
-  'logo',
-  'terms',
-];
+const STEP_PLACE: Readonly<Record<StoreSetupStep, number>> = {
+  slipHeader: 0,
+  items: 1,
+  paymentMethods: 2,
+  cash: 3,
+  oldDebts: 4,
+  staff: 5,
+  limits: 6,
+  resellerPrices: 7,
+  logo: 8,
+  terms: 9,
+};
 
 /** Whether a store can work its first day without this step. */
 export function isLaterStep(step: StoreSetupStep): boolean {
-  return STEP_ORDER.indexOf(step) >= STEP_ORDER.indexOf('limits');
+  return STEP_PLACE[step] >= STEP_PLACE.limits;
 }
 
 /** The missing steps in the order an owner takes them. */
 export function inSetupOrder(steps: readonly StoreSetupStep[]): readonly StoreSetupStep[] {
-  return STEP_ORDER.filter((step) => steps.includes(step));
+  return [...steps].sort((a, b) => STEP_PLACE[a] - STEP_PLACE[b]);
 }
 
 /** A step's title; the limits step says which jabatan still have none. */

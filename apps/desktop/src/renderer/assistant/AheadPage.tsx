@@ -540,7 +540,8 @@ export function AheadCard({
           edge="start"
           label={t('auth.ahead.card.open')}
           onClick={onOpen}
-          className="self-start"
+          // Under the words, past the icon.
+          className="ml-[3.25rem] self-start"
           data-testid="desktop.beranda.ahead.open"
         />
       </div>

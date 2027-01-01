@@ -88,7 +88,7 @@ import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 const testId = 'repair.desk.bookings';
 const SORTABLE = ['time'] as const;
 /** The columns left beside an open booking. */
-const BRIEF = new Set(['time', 'customer', 'act']);
+const BRIEF = new Set(['time', 'customer']);
 
 export interface BookingsPageProps {
   readonly trail: readonly Crumb[];

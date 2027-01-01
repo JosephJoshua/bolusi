@@ -27,6 +27,9 @@ export function PeriodStepper({
   const arrow = (step: Step, icon: typeof ChevronLeft): React.JSX.Element => (
     <IconButton
       icon={icon}
+      size="sm"
+      // Outlined, so the arrows read as buttons and not as marks beside the day.
+      className="border border-border bg-surface"
       label={step.label}
       onClick={step.go ?? (() => undefined)}
       disabled={step.go === null}
@@ -34,7 +37,7 @@ export function PeriodStepper({
     />
   );
   return (
-    <div className="-ml-2 flex items-center gap-1">
+    <div className="flex items-center gap-1">
       {arrow(previous, ChevronLeft)}
       {children}
       {arrow(next, ChevronRight)}
