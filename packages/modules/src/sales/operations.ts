@@ -9,6 +9,8 @@ import { zMediaRef, zMsEpoch, zUuid, zUuidV7 } from '@bolusi/schemas';
 import { MONEY_PERMISSION } from '../money/constants.js';
 
 import {
+  billSentApplier,
+  paymentPromisedApplier,
   checkoutOpenedApplier,
   saleRecordedApplier,
   saleSettledApplier,
@@ -56,6 +58,7 @@ import {
   MAX_PRICES_PER_SAVE,
   MAX_RULE_PERCENT,
   MAX_SELL_PRICE,
+  SALES_BILLING_ENTITY,
   SALES_CUSTOMER_ENTITY,
   SALES_CUSTOMER_KTP_ENTITY,
   SALES_OP,
@@ -82,6 +85,8 @@ import {
   ORDER_DELIVERIES,
 } from './constants.js';
 import {
+  billSentRule,
+  paymentPromisedRule,
   checkoutOpenedRule,
   saleRecordedRule,
   saleSettledRule,
@@ -185,6 +190,12 @@ export const customerKtpRecordedPayload = z
 export type CustomerKtpRecordedPayload = z.infer<typeof customerKtpRecordedPayload>;
 
 export const customerKtpMarkedPayload = z.object({}).strict();
+
+export const billSentPayload = z.object({}).strict();
+
+/** Null takes the promise off. */
+export const paymentPromisedPayload = z.object({ promisedOn: zMsEpoch.nullable() }).strict();
+export type PaymentPromisedPayload = z.infer<typeof paymentPromisedPayload>;
 
 export const zSellPrice = z.number().int().min(1).max(MAX_SELL_PRICE);
 
@@ -631,6 +642,30 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: P.sell,
     read: P.read,
     entityType: SALES_CUSTOMER_ENTITY,
+  },
+  [SALES_OP.billSent]: {
+    schemaVersion: 1,
+    payload: billSentPayload,
+    reversal: 'None: a message sent cannot be taken back; the debt stays listed under Belum lunas.',
+    apply: billSentApplier,
+    rule: billSentRule,
+    permission: P.bill,
+    read: P.bill,
+    entityType: SALES_BILLING_ENTITY,
+    // An owner bills for each of their stores, a closed one's last debts included.
+    anyStore: true,
+  },
+  [SALES_OP.paymentPromised]: {
+    schemaVersion: 1,
+    payload: paymentPromisedPayload,
+    reversal: 'Superseded by the next sales.payment_promised; null takes the promise off.',
+    apply: paymentPromisedApplier,
+    rule: paymentPromisedRule,
+    permission: P.bill,
+    read: P.bill,
+    entityType: SALES_BILLING_ENTITY,
+    // An owner bills for each of their stores, a closed one's last debts included.
+    anyStore: true,
   },
   [SALES_OP.openingBonRecorded]: {
     schemaVersion: 1,

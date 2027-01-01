@@ -354,6 +354,13 @@ const STEPS: Steps<TwinStore> = {
       checklist: [],
       unpaidReason: 'Bayar Jumat',
     }),
+  'bill sent': (w, s) =>
+    w.sales('manager').run('recordBillSent', { customerId: s['reseller'].customerId }),
+  'promise noted': (w, s) =>
+    owner(w).run('recordPaymentPromise', {
+      customerId: s['buyer'].customerId,
+      promisedOn: today(w) + 5 * DAY,
+    }),
   'limit given again': (w, s) =>
     owner(w).run('setCustomerBonLimit', { customerId: s['buyer'].customerId, bonLimit: 90_000 }),
 };
@@ -380,6 +387,22 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
   bonOverLimit: { of, query: 'bonOverLimit' },
   bonOverdue: { of, query: 'bonOverdue', input: (w) => ({ now: soon(w) }) },
   openBalances: { of: 'money', query: 'openBalances' },
+  billings: { of, query: 'billings', input: (w) => ({ now: soon(w) }) },
+  'billings, six days later': {
+    of,
+    query: 'billings',
+    input: (w) => ({ now: soon(w) + 6 * DAY }),
+  },
+  'billings, a month later': {
+    of,
+    query: 'billings',
+    input: (w) => ({ now: soon(w) + 31 * DAY }),
+  },
+  'billings, one customer': {
+    of,
+    query: 'billings',
+    input: (w, s) => s['reseller'] && { now: soon(w), customerId: s['reseller'].customerId },
+  },
   'bonOverdue, a month later': {
     of,
     query: 'bonOverdue',

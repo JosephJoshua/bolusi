@@ -398,6 +398,9 @@ async function depositBalancesOf(
 export interface OpenBon {
   /** The sale, the servisan taken home unpaid, or the bon from before Bolusi. */
   readonly documentId: string;
+  readonly documentKind: string;
+  /** The sale's or servisan's number; empty for a bon from before Bolusi. */
+  readonly documentLabel: string;
   /** False for a servisan taken home by a customer without a bon limit then: an owner's one-off. */
   readonly bon: boolean;
   /** When it was sold, or a servisan last went home. */
@@ -415,7 +418,7 @@ export interface OpenBon {
  * document (not yet paid back from Kas), and what they owed from before Bolusi. Read from the ledger, so a
  * payment counts at once.
  */
-async function bonOpenOf(
+export async function bonOpenOf(
   qctx: Qctx,
   storeId: string,
   customerIds: readonly string[] | null,
@@ -426,6 +429,7 @@ async function bonOpenOf(
     .innerJoin('salesSales', 'salesSales.id', 'moneyLines.documentId')
     .select([
       'salesSales.id as saleId',
+      'salesSales.saleNumber as saleNumber',
       'salesSales.customerId as customerId',
       'salesSales.soldAt as soldAt',
       'salesSales.categoryId as categoryId',
@@ -438,6 +442,7 @@ async function bonOpenOf(
     .where('salesSales.customerId', 'is not', null)
     .groupBy([
       'salesSales.id',
+      'salesSales.saleNumber',
       'salesSales.customerId',
       'salesSales.soldAt',
       'salesSales.categoryId',
@@ -451,6 +456,8 @@ async function bonOpenOf(
     const list = open.get(row.customerId) ?? [];
     list.push({
       documentId: row.saleId,
+      documentKind: SALES_DOCUMENT_KIND,
+      documentLabel: row.saleNumber,
       bon: true,
       soldAt: Number(row.soldAt),
       owed,
@@ -487,6 +494,8 @@ async function bonOpenOf(
     const list = open.get(row.customerId) ?? [];
     list.push({
       documentId: row.bonId,
+      documentKind: OPENING_BON_DOCUMENT_KIND,
+      documentLabel: '',
       bon: true,
       soldAt: Number(row.recordedAt),
       owed,
@@ -498,6 +507,8 @@ async function bonOpenOf(
     const list = open.get(row.customerId) ?? [];
     list.push({
       documentId: row.ticketId,
+      documentKind: REPAIR_DOCUMENT_KIND,
+      documentLabel: row.ticketNumber,
       bon: row.bon,
       soldAt: row.since,
       owed: row.owed,
@@ -519,6 +530,7 @@ export async function repairsOwed(
 ): Promise<
   readonly {
     readonly ticketId: string;
+    readonly ticketNumber: string;
     readonly customerId: string;
     readonly since: number;
     readonly owed: number;
@@ -534,6 +546,7 @@ export async function repairsOwed(
     .innerJoin('repairTickets', 'repairTickets.id', 'moneyLines.documentId')
     .select([
       'repairTickets.id as ticketId',
+      'repairTickets.ticketNumber as ticketNumber',
       'repairTickets.customerId as customerId',
       // Since when it is owed, as Kas lists it (money/queries.ts, `balancesOf`).
       sql<
@@ -548,7 +561,7 @@ export async function repairsOwed(
     .where('moneyLines.documentKind', '=', REPAIR_DOCUMENT_KIND)
     .where('repairTickets.tenantId', '=', qctx.tenantId)
     .where('repairTickets.location', '!=', 'in_store')
-    .groupBy(['repairTickets.id', 'repairTickets.customerId']);
+    .groupBy(['repairTickets.id', 'repairTickets.ticketNumber', 'repairTickets.customerId']);
   if (customerIds !== null) {
     repairs = repairs.where('repairTickets.customerId', 'in', [...customerIds]);
   }
@@ -575,6 +588,7 @@ export async function repairsOwed(
     const terms = kept!.limit > 0 ? kept! : own!;
     return {
       ticketId: row.ticketId,
+      ticketNumber: row.ticketNumber,
       customerId: row.customerId,
       since,
       owed: Number(row.owed),

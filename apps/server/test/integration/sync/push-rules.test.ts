@@ -860,6 +860,60 @@ describe('Bayar nanti', () => {
   });
 });
 
+describe('billing a customer', () => {
+  const billings = (builder: ChainBuilder, customerId: string, promisedOn: number | null) =>
+    [
+      { type: 'sales.bill_sent', payload: {} },
+      { type: 'sales.payment_promised', payload: { promisedOn } },
+    ].map((op) => builder.append({ ...op, entityType: 'sales_billing', entityId: customerId }));
+  const customerOf = (ticketId: string) => `${ticketId.slice(0, -4)}cccc`;
+  const kept = () => db.selectFrom('salesBillings').select(['kind', 'promisedOn']).execute();
+
+  test('the counter may not send a bill or note a promise', async () => {
+    const { world, builder } = await setupWorld(3390, 'none');
+    await grantRole(db, {
+      tenantId: world.tenantId,
+      userId: world.userId,
+      roleId: testId(3391),
+      roleName: 'cashier',
+      permissionIds: ['sales.read', 'sales.sell', 'repair.intake', 'money.receive'],
+    });
+    const result = await push(world, billings(builder, customerOf(TICKET), null));
+    expect(result.results.map((one) => [one.status, 'code' in one ? one.code : null])).toEqual([
+      ['rejected', 'PERMISSION_DENIED'],
+      ['rejected', 'PERMISSION_DENIED'],
+    ]);
+    expect(await kept()).toEqual([]);
+  });
+
+  test('not for another store’s customer, nor a promise that hides the debt for months', async () => {
+    const { world, builder } = await setupWorld(3392);
+    const otherStore = testId(33921);
+    const otherTicket = '01920000-0000-7000-8000-0000001e0001';
+    await db
+      .insertInto('stores')
+      .values({ id: otherStore, tenantId: world.tenantId, name: 'other', createdAt: 1n })
+      .execute();
+    await seedRepairTicket(db, { ...world, storeId: otherStore }, otherTicket);
+    const day = 86_400_000;
+    const made = NOW;
+    const reasons = (result: Awaited<ReturnType<typeof push>>) =>
+      result.results.map((one) => ('reason' in one ? one.reason : one.status));
+    expect(reasons(await push(world, billings(builder, customerOf(otherTicket), null)))).toEqual([
+      'sales.refusal.customerNotFound',
+      'sales.refusal.customerNotFound',
+    ]);
+    expect(
+      reasons(await push(world, billings(builder, customerOf(TICKET), made + 90 * day))),
+    ).toEqual(['accepted', 'sales.refusal.wrongPromiseDay']);
+    const good = billings(builder, customerOf(TICKET), made + 10 * day);
+    expect(reasons(await push(world, good))).toEqual(['accepted', 'accepted']);
+    // Sent again after a lost answer, they count once.
+    await push(world, good);
+    expect((await kept()).map((row) => row.kind).sort()).toEqual(['promised', 'sent', 'sent']);
+  });
+});
+
 describe('a pushed op stamped in the future is refused', () => {
   test('beyond the margin: CLOCK_AHEAD with a device alarm, and the next op still syncs', async () => {
     const { world, builder } = await setupWorld(3310);
