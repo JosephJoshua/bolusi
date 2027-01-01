@@ -391,7 +391,7 @@ describe('the PC over the offline core', () => {
     // Perlu dicek counts them first, for the owner signed in.
     const refusedLink = await screen.findByTestId('repair.desk.attention.all.row.refused');
     expect(refusedLink.textContent?.replaceAll('\u00a0', ' ')).toBe(
-      'Menunggu Anda 1Perubahan Anda ditolak2 perubahan',
+      'Menunggu Anda 1DaftarPerubahan Anda ditolak2 perubahan',
     );
     await onBoard();
     fireEvent.click(await screen.findByText('Yohanis Wenda'));
