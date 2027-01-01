@@ -275,7 +275,7 @@ export function PartPane({
               data-testid="inventory.desk.part.labels"
             />
           ) : null}
-          {canCount && !row.archived ? (
+          {canCount && !row.archived && !row.service ? (
             <Button
               label={ti('inventory.action.count')}
               onClick={() => {
