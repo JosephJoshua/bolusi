@@ -479,6 +479,8 @@ export function auditLayout(
     ) {
       item = item.parentElement;
     }
+    // The steps of an open record keep one row of their own under its name, one step or three.
+    if (el.closest('[data-pane-actions]') !== null) continue;
     const parent = item.parentElement;
     if (parent === null) continue;
     const style = getComputedStyle(parent);

@@ -13,7 +13,6 @@ import {
   ConfirmDialog,
   Dialog,
   Menu,
-  IconButton,
   OverflowText,
   PageHeader,
   PhotoFace,
@@ -28,8 +27,6 @@ import {
   CalendarClock,
   CalendarOff,
   CalendarPlus,
-  ChevronLeft,
-  ChevronRight,
   CircleCheck,
   Ellipsis,
   Clock,
@@ -106,6 +103,7 @@ import { usePayRuntime } from '../runtime.js';
 import { monthText } from '../statement-view.js';
 import { ta } from '../../approvals/i18n.js';
 import { CorrectionDialog, SchedulesDialog } from './attendance-dialogs.js';
+import { PeriodStepper } from '../../screen-kit/desktop/period-stepper.js';
 
 // ── Absen ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -441,27 +439,25 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
         }
       />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pb-3">
-        <div className="flex items-center gap-1">
-          <IconButton
-            label={tpay('pay.attendance.earlier')}
-            icon={ChevronLeft}
-            onClick={attendance.earlier}
-            data-testid={`${testId}.earlier`}
-          />
+        <PeriodStepper
+          previous={{
+            label: tpay('pay.attendance.earlier'),
+            go: attendance.earlier,
+            testId: `${testId}.earlier`,
+          }}
+          next={{
+            label: tpay('pay.attendance.later'),
+            go: attendance.later,
+            testId: `${testId}.later`,
+          }}
+        >
           <span
-            className="min-w-36 text-center text-heading font-semibold text-text"
+            className="min-w-32 text-center text-body font-semibold text-text"
             data-testid={`${testId}.month`}
           >
             {monthText(attendance.month)}
           </span>
-          <IconButton
-            label={tpay('pay.attendance.later')}
-            icon={ChevronRight}
-            onClick={attendance.later ?? (() => undefined)}
-            disabled={attendance.later === null}
-            data-testid={`${testId}.later`}
-          />
-        </div>
+        </PeriodStepper>
         {setting === null ? null : (
           <span className="text-body text-text-muted" data-testid={`${testId}.start`}>
             {start ??

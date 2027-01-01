@@ -136,6 +136,7 @@ import {
 } from '../join-customers.js';
 import type { JoinedRecord } from '../../repair/queries.js';
 import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
+import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 
 const NO_FACETS: Readonly<Record<string, never>> = {};
 /** A pane row that opens what it names: the whole line is the target. */
@@ -748,48 +749,43 @@ function CustomerPane({
                     data-testid={`${pane}.close`}
                   />
                 </div>
-                {/* Selling to them, the likeliest next step unless they owe, which is taken first: at
-                    the end of the line that says how long they have been a customer, across the
-                    pane's whole width so it lines up with the pane's right edge. */}
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                  <p className="text-small text-text-muted">
-                    {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
-                  </p>
-                  {/* Several buttons are small, so they stay on one line in the narrow pane; a wider
-                      system font wraps them rather than widening the page. */}
-                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                    {owes ? (
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        label={tsales('sales.customerList.pay')}
-                        onClick={() => {
-                          say(null);
-                          setPaying(owedRows);
-                        }}
-                        data-testid={`${pane}.pay`}
-                      />
-                    ) : null}
-                    {onNewServisan === undefined ? null : (
-                      <Button
-                        size={owes ? 'sm' : 'md'}
-                        label={tn('repair.action.newIntake')}
-                        onClick={() => onNewServisan(buyerOf(row))}
-                        data-testid={`${pane}.newServisan`}
-                      />
-                    )}
-                    {onSell === undefined ? null : (
-                      <Button
-                        variant={owes ? 'secondary' : 'primary'}
-                        size={owes ? 'sm' : 'md'}
-                        label={tsales('sales.sell.title')}
-                        aria-label={tsales('sales.customerList.sell')}
-                        onClick={() => onSell(buyerOf(row))}
-                        data-testid={`${pane}.sell`}
-                      />
-                    )}
-                  </div>
-                </div>
+                <p className="text-small text-text-muted">
+                  {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
+                </p>
+                {/* What they owe is taken first; else selling to them is the likeliest. Small where
+                    there are three, so they stay on one line in the narrow pane. */}
+                <PaneActions>
+                  {owes ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      label={tsales('sales.customerList.pay')}
+                      onClick={() => {
+                        say(null);
+                        setPaying(owedRows);
+                      }}
+                      data-testid={`${pane}.pay`}
+                    />
+                  ) : null}
+                  {onSell === undefined ? null : (
+                    <Button
+                      variant={owes ? 'secondary' : 'primary'}
+                      size={owes ? 'sm' : 'md'}
+                      label={tsales('sales.sell.title')}
+                      aria-label={tsales('sales.customerList.sell')}
+                      onClick={() => onSell(buyerOf(row))}
+                      data-testid={`${pane}.sell`}
+                    />
+                  )}
+                  {onNewServisan === undefined ? null : (
+                    <Button
+                      size={owes ? 'sm' : 'md'}
+                      label={tn('repair.action.newIntake')}
+                      onClick={() => onNewServisan(buyerOf(row))}
+                      data-testid={`${pane}.newServisan`}
+                    />
+                  )}
+                </PaneActions>
               </header>
               <div className="min-h-0 flex-1 scroll-pane-6">
                 <div className="flex flex-col gap-8 pb-10 pt-4">

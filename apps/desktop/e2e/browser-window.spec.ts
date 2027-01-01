@@ -60,6 +60,21 @@ const headerProblems = (page: Page): Promise<string[]> =>
     ];
   });
 
+/** An open record's filled step leads the row under its name; a decision read first is at the foot. */
+const paneProblems = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('main button')]
+      .filter(
+        (button) =>
+          button.className.includes('bg-primary ') &&
+          button.offsetHeight > 0 &&
+          button.closest('header')?.querySelector('h1') == null &&
+          button.closest('footer') === null &&
+          button.closest('[data-pane-actions]')?.querySelector('button') !== button,
+      )
+      .map((button) => `"${button.innerText}" does not lead the steps of its pane`),
+  );
+
 for (const [width, height] of [
   [756, 860],
   [900, 800],
@@ -121,6 +136,9 @@ for (const [width, height] of [
         const box = await row.boundingBox();
         await row.click({ position: { x: 180, y: (box?.height ?? 40) - 12 } });
         await check(`${next}-open`);
+        problems.push(
+          ...(await paneProblems(page)).map((one) => `${next}-${String(width)}: ${one}`),
+        );
         await page.keyboard.press('Escape');
         // A dialog hides the sidebar until it has faded out.
         await expect(page.getByRole('dialog')).toHaveCount(0);

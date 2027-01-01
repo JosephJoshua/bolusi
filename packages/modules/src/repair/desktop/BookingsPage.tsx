@@ -83,6 +83,7 @@ import { tn } from '../i18n.js';
 import { useRepairRuntime } from '../runtime.js';
 import { ConditionFields, CustomerFields, DeviceFields } from './Intake.js';
 import { AwaitedPartSearch } from './steps.js';
+import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 
 const testId = 'repair.desk.bookings';
 const SORTABLE = ['time'] as const;
@@ -545,26 +546,28 @@ function BookingPane({
                   <BookingFlagChip flag={flag} />
                 </div>
               )}
-              {moves.lead === null ? null : (
-                <Button
-                  label={bookingMoveLabel(moves.lead.move, row)}
-                  icon={MOVE_ICON[moves.lead.move]}
-                  variant={moves.lead.next ? 'primary' : 'secondary'}
-                  disabled={view.runner.busy}
-                  onClick={() => perform(moves.lead!.move, row)}
-                  data-testid={`${pane}.${moves.lead.move}`}
-                />
-              )}
-              {moves.beside === null ? null : (
-                <Button
-                  label={bookingMoveLabel(moves.beside, row)}
-                  icon={MOVE_ICON[moves.beside]}
-                  variant="secondary"
-                  disabled={view.runner.busy}
-                  onClick={() => perform('propose', row)}
-                  data-testid={`${pane}.${moves.beside}`}
-                />
-              )}
+              <PaneActions>
+                {moves.lead === null ? null : (
+                  <Button
+                    label={bookingMoveLabel(moves.lead.move, row)}
+                    icon={MOVE_ICON[moves.lead.move]}
+                    variant={moves.lead.next ? 'primary' : 'secondary'}
+                    disabled={view.runner.busy}
+                    onClick={() => perform(moves.lead!.move, row)}
+                    data-testid={`${pane}.${moves.lead.move}`}
+                  />
+                )}
+                {moves.beside === null ? null : (
+                  <Button
+                    label={bookingMoveLabel(moves.beside, row)}
+                    icon={MOVE_ICON[moves.beside]}
+                    variant="secondary"
+                    disabled={view.runner.busy}
+                    onClick={() => perform('propose', row)}
+                    data-testid={`${pane}.${moves.beside}`}
+                  />
+                )}
+              </PaneActions>
               <FactGrid>
                 <Fact label={tn('repair.booking.device')} value={row.device} wide />
                 <Fact label={tn('repair.booking.problem')} value={row.problem} wide />

@@ -297,6 +297,9 @@ of the day (not of whoever sets the attendance rules), and stays in the person m
   back arrow (`onBack`), which the mouse's back button and Alt+Left also press.
 - A page's header buttons stand in one order: its other actions, then "Lainnya", then the one filled
   button last, all one height (`browser-window.spec.ts` checks it).
+- A record open beside its list has its steps in one row under its name (`PaneActions`), the filled one
+  first and each as wide as its words. Only what must be read before it is judged (a flagged record in
+  Perlu dicek) has its answers at the foot, as a dialog does.
 - No name twice: a place whose first section has its name (Jual, Servisan) is opened by its own row in
   the sidebar, and a page of Tim's settings carries its title only in the page header.
 - An empty page says what fills it in one line that names its main button. It carries a button of its

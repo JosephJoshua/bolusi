@@ -35,7 +35,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { ActionError, QueryPanel, RecordName } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
@@ -72,6 +72,7 @@ import type { PrinterKind } from '../paper-output.js';
 import { ITEM_RECORD_KIND } from '../../inventory/everywhere.js';
 import { CUSTOMER_RECORD_KIND } from '../../repair/everywhere.js';
 import { SALES_DOCUMENT_KIND } from '../constants.js';
+import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 
 const testId = 'sales.desk.quotes';
 const SORTABLE = ['written', 'total'] as const;
@@ -419,17 +420,18 @@ function QuotePane({
                     {shortItems}
                   </p>
                 )}
-                {onSell !== undefined && view.canSell ? (
-                  <Button
-                    label={tsales('sales.quote.sell')}
-                    icon={ShoppingBag}
-                    variant="primary"
-                    onClick={() => onSell(quote)}
-                    data-testid={`${pane}.sell`}
-                  />
-                ) : null}
                 {quote.status === 'cancelled' ? null : (
-                  <QuoteButtons view={view} onOpenSettings={onOpenSettings} testId={pane} />
+                  <QuoteButtons view={view} onOpenSettings={onOpenSettings} testId={pane}>
+                    {onSell !== undefined && view.canSell ? (
+                      <Button
+                        label={tsales('sales.quote.sell')}
+                        icon={ShoppingBag}
+                        variant="primary"
+                        onClick={() => onSell(quote)}
+                        data-testid={`${pane}.sell`}
+                      />
+                    ) : null}
+                  </QuoteButtons>
                 )}
                 {quoteBuyerLines(quote).length === 0 ? null : (
                   <ul
@@ -602,7 +604,10 @@ export function QuoteButtons({
   view,
   onOpenSettings,
   testId: id,
+  children,
 }: {
+  /** The filled step, which leads the row. */
+  readonly children?: ReactNode;
   readonly view: QuoteView;
   readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly testId: string;
@@ -624,7 +629,8 @@ export function QuoteButtons({
   const problem = view.problem ?? (sendFailed ? tsales('sales.receipt.sendFailed') : null);
   return (
     <>
-      <div className="flex flex-wrap gap-2">
+      <PaneActions>
+        {children}
         {view.canPrint ? (
           <Button
             label={tsales('sales.quote.print')}
@@ -633,7 +639,6 @@ export function QuoteButtons({
             onClick={view.print}
             busy={view.printing}
             disabled={view.quote === null}
-            className="flex-1"
             data-testid={`${id}.print`}
           />
         ) : null}
@@ -643,10 +648,9 @@ export function QuoteButtons({
           variant="secondary"
           onClick={send}
           disabled={view.message === null}
-          className="flex-1"
           data-testid={`${id}.send`}
         />
-      </div>
+      </PaneActions>
       {view.pdf === null ? null : (
         <div className="flex">
           <Button

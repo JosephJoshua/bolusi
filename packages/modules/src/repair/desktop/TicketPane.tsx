@@ -225,6 +225,7 @@ import {
 } from './steps.js';
 import { choicesOpen, choicesWith, waitingAmount, waitingDecisions } from '../price-choices.js';
 import { CUSTOMER_RECORD_KIND } from '../everywhere.js';
+import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 
 type Step =
   | { readonly kind: 'none' }
@@ -769,7 +770,7 @@ export function TicketPane({
         claimAction === null ? null : (
           // The next step leads. A narrow pane wraps the buttons rather than push the last one out
           // of sight.
-          <div className="flex flex-wrap items-center gap-2">
+          <PaneActions>
             {main === null || main.kind === 'action' ? null : renderMain(main)}
             {next === null ? null : (
               <Button
@@ -820,7 +821,7 @@ export function TicketPane({
                 data-testid="repair.desk.ticket.action.warrantyClaim"
               />
             )}
-          </div>
+          </PaneActions>
         )}
         {banner}
       </header>
