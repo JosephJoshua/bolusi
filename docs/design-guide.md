@@ -150,6 +150,8 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   of radio rows when the options do not fit beside each other, or for a filter
   over a page one button that opens them (`crowded="menu"`); it never wraps
   into ragged lines (layout check `uneven-choice`).
+- On the PC the views of a page's list (Semua, Belum lunas) are always underlined `Tabs`, first in
+  the table's bar. `Segmented` is for a choice inside a tab, or one that is not a list's view.
 - Height is the scarce thing on a phone. Every row must carry something:
   - One level of tabs. A place's sections are the tabs; a list's views and
     filters are one compact line under them (`SegmentedControl`

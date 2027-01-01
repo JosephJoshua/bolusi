@@ -16,10 +16,10 @@ import {
   type MenuItem,
   PageHeader,
   SearchField,
-  Segmented,
   SIDE_PANE,
   StatePanel,
   TextField,
+  Tabs,
 } from '@bolusi/ui-web';
 import {
   Ban,
@@ -204,10 +204,9 @@ export function QuotesPage({
           }
           lockedColumns={['customer', 'total']}
           lead={
-            <Segmented
+            <Tabs
               label={tsales('sales.quotes.title')}
-              size="sm"
-              options={QUOTE_FILTERS.map((value) => ({ value, label: quoteFilterLabel(value) }))}
+              items={QUOTE_FILTERS.map((value) => ({ value, label: quoteFilterLabel(value) }))}
               value={quotes.filter}
               onChange={(filter) => {
                 setSelected(null);

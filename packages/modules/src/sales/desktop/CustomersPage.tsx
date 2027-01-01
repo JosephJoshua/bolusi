@@ -30,6 +30,7 @@ import {
   listPaneGrid,
   type ColumnDef,
   type Crumb,
+  Tabs,
 } from '@bolusi/ui-web';
 import { CalendarClock, MessageCircle, Plus, SearchX, Undo2, Users, Wrench, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -216,10 +217,9 @@ export function CustomersPage({
   );
   const lead =
     choices.length > 1 ? (
-      <Segmented
+      <Tabs
         label={tsales('sales.customerList.shown')}
-        size="sm"
-        options={choices.map((value) => ({
+        items={choices.map((value) => ({
           value,
           label: tsales(CUSTOMERS_SHOWN_LABEL[value]),
         }))}

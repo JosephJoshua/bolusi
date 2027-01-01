@@ -22,6 +22,7 @@ import {
   TextField,
   type ColumnDef,
   type Crumb,
+  Tabs,
 } from '@bolusi/ui-web';
 import {
   CalendarClock,
@@ -63,7 +64,7 @@ import {
   dayNotes,
   distanceText,
   filterEmpty,
-  filterOptions,
+  attendanceFilterLabel,
   flagNotes,
   leaveRemoveText,
   lackingKind,
@@ -73,7 +74,6 @@ import {
   useAttendance,
   useAttendanceForm,
   useClock,
-  type AttendanceFilter,
   type AttendanceRow,
   type DayCheck,
 } from '../attendance-view.js';
@@ -515,12 +515,15 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
           lockedColumns={['day', 'person']}
           getRowId={(row) => row.key}
           lead={
-            <Segmented<AttendanceFilter>
-              options={filterOptions(attendance.filters, attendance.openCount)}
+            <Tabs
+              items={attendance.filters.map((value) => ({
+                value,
+                label: attendanceFilterLabel(value),
+                count: value === 'open' ? attendance.openCount : undefined,
+              }))}
               value={attendance.filter}
               onChange={attendance.setFilter}
               label={tpay('pay.attendance.title')}
-              size="sm"
               testId={`${testId}.filter`}
             />
           }
