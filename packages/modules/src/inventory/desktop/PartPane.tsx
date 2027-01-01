@@ -15,6 +15,7 @@ import {
   Section,
   StatePanel,
   Timeline,
+  type TimelineEntry,
 } from '@bolusi/ui-web';
 import { Archive, Handshake, SearchX, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
@@ -25,7 +26,7 @@ import { useArchiveItem, type RusakMove } from '../item-actions.js';
 import { ti } from '../i18n.js';
 import { itemFacts } from '../item-facts.js';
 import { movementLine, stockText } from '../labels.js';
-import { type ItemDetailRow } from '../queries.js';
+import type { ItemDetailRow, MovementRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import {
   ConsignmentDialog,
@@ -35,6 +36,7 @@ import {
   OpeningCostDialog,
   PartDialog,
   RusakDialog,
+  WorkDialog,
 } from './dialogs.js';
 import { reorderChip, reorderLines, useItemReorder } from '../reorder-view.js';
 import { SupplierWarrantyDialog, SupplierWarrantyRow } from './SupplierWarranty.js';
@@ -49,6 +51,7 @@ import { useSetsItemWarranty } from '../../purchasing/claims/item-warranty.js';
 import { useOptionalSalesRuntime } from '../../sales/runtime.js';
 import { useAverageCost } from '../average-cost.js';
 import { useLabelsHere } from '../label-form.js';
+import { takesForWork, workTakeOf, type WorkTask } from '../work-take.js';
 import { LabelDialog } from './LabelDialog.js';
 import { StockElsewhereSection } from './StockElsewhere.js';
 import { WaitedItemSection } from './WaitedItem.js';
@@ -82,6 +85,7 @@ type Task =
   | 'labels'
   | { readonly ask: StockAsk }
   | { readonly warranty: number | null }
+  | { readonly work: WorkTask }
   | RusakMove;
 
 export function PartPane({
@@ -284,6 +288,19 @@ export function PartPane({
                 />
               ) : null}
             </div>
+            {/* Taking for work: whoever counts has it as a quiet move under the two they use more. */}
+            {takesForWork(runtime, row) ? (
+              <div>
+                <Button
+                  label={ti('inventory.work.take')}
+                  variant={canCount ? 'text' : undefined}
+                  edge={canCount ? 'start' : undefined}
+                  onClick={() => openWork('take')}
+                  disabled={runner.busy}
+                  data-testid="inventory.desk.part.work"
+                />
+              </div>
+            ) : null}
           </div>
         )}
         {row.service || reorder === null ? null : (
@@ -491,7 +508,7 @@ export function PartPane({
                     [formatDayTime(movement.at), movement.userName].filter((part) => part !== null),
                   ),
                   ...(movement.note === null ? {} : { detail: movement.note }),
-                  onPress: recordPress(movementRecord(movement), movement.at, openRecord),
+                  ...movementPress(movement, row.movements),
                 }))}
                 testId="inventory.desk.part.timeline"
               />
@@ -522,6 +539,22 @@ export function PartPane({
         ) : null}
       </>
     );
+  }
+
+  function openWork(work: WorkTask): void {
+    say(null);
+    setTask({ work });
+  }
+
+  /** What a line of the history opens: its record, or putting back what was taken for work. */
+  function movementPress(
+    movement: MovementRow,
+    history: readonly MovementRow[],
+  ): Pick<TimelineEntry, 'onPress' | 'action'> {
+    const take = workTakeOf(movement, history, runtime);
+    if (take !== null)
+      return { onPress: () => openWork(take), action: ti('inventory.work.putBackShort') };
+    return { onPress: recordPress(movementRecord(movement), movement.at, openRecord) };
   }
 
   /** Damaged parts kept apart: set them aside, or (owners) bring them back. */
@@ -573,6 +606,20 @@ export function PartPane({
           onDone={() => {
             setTask('none');
             setDone(ti('inventory.opening.done'));
+          }}
+        />
+      );
+    }
+    if (typeof task === 'object' && 'work' in task) {
+      return (
+        <WorkDialog
+          part={row}
+          task={task.work}
+          onClose={() => setTask('none')}
+          onDone={(said) => {
+            setTask('none');
+            setReloadNonce((n) => n + 1);
+            setDone(said);
           }}
         />
       );

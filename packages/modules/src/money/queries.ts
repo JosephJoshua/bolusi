@@ -262,6 +262,9 @@ export interface MoneyEntryRow {
   readonly category: string | null;
   /** The months a store cost pays for, when several; null for every other record. */
   readonly months: CostMonths | null;
+  /** Repair supplies: the technician who took the cash, by name where known; else null. */
+  readonly takenBy: string | null;
+  readonly takenByName: string | null;
   /** A store cost's receipt photo; null for everything else, and for costs before it was asked. */
   readonly receipt: MediaRef | null;
   /** A cash count counted blind and again: the first figure checked; null for everything else. */
@@ -367,6 +370,8 @@ function entryRow(
       row['costFrom'] == null
         ? null
         : { from: row['costFrom'] as string, count: Number(row['costMonths']) },
+    takenBy: (row['takenBy'] as string | null) ?? null,
+    takenByName: names.get((row['takenBy'] as string | null) ?? '') ?? null,
     receipt: receiptOf(row['receiptJson']),
     firstCounted: num(row['firstCounted']),
     countShift: (row['countShift'] as CountShift | null) ?? null,
@@ -526,12 +531,13 @@ export async function entryRows(
     readonly createdBy: string;
     readonly checkedBy?: string | null;
     readonly voidedBy?: string | null;
+    readonly takenBy?: string | null;
   }[],
 ): Promise<MoneyEntryRow[]> {
   const names = await userNames(
     qctx.db,
     rows.flatMap((row) =>
-      [row.createdBy, row.checkedBy, row.voidedBy].filter((userId) => userId != null),
+      [row.createdBy, row.checkedBy, row.voidedBy, row.takenBy].filter((userId) => userId != null),
     ),
   );
   const drafted = await aiDraftedIds(

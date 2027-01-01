@@ -25,6 +25,8 @@ export interface TimelineEntry {
   readonly tone?: 'danger' | undefined;
   /** Opens what the event was for (its servisan, sale or Kiriman); a chevron marks it. */
   readonly onPress?: (() => void) | undefined;
+  /** Already-localized: what pressing it does, in words where the chevron stands ("Kembalikan"). */
+  readonly action?: string | undefined;
 }
 
 export interface TimelineProps {
@@ -75,6 +77,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
   },
   pressText: { flex: 1 },
+  action: { ...type.bodySm, fontWeight: '600', color: color.primary },
   pressed: { backgroundColor: color.surfaceAlt },
 });
 
@@ -143,7 +146,11 @@ export function Timeline({ entries, testID = 'ui.timeline' }: TimelineProps): Re
                       <Text style={styles.detail}>{entry.detail}</Text>
                     )}
                   </View>
-                  <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
+                  {entry.action === undefined ? (
+                    <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
+                  ) : (
+                    <Text style={styles.action}>{entry.action}</Text>
+                  )}
                 </Pressable>
               </View>
             )}

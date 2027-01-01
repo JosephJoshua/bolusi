@@ -15,6 +15,7 @@ import { REPAIR_PERMISSION, recordedOption } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
 
 import { costedMovements } from '../ai/profit.js';
+import { suppliesTable } from './supplies.js';
 import { permille, tableOf, type Counted, type Period, type ReportScope } from './tables.js';
 
 const NONE = 'none';
@@ -174,7 +175,7 @@ async function typesBy(
   return { counts, labels };
 }
 
-/** Servisan: per technician, then per repair type. */
+/** Servisan: per technician, per repair type, then the glue and tools each technician used. */
 export async function repairsReport(db: TenantDb, scope: ReportScope): Promise<ReportTable[]> {
   const repairSet = await scope.readable(REPAIR_PERMISSION.read);
   const moneySet = await scope.readable(MONEY_PERMISSION.read);
@@ -310,6 +311,7 @@ export async function repairsReport(db: TenantDb, scope: ReportScope): Promise<R
     new Map([...counts].map(([key, count]) => [key, permille(count, whole)] as const));
 
   const unpriced = [...now.values()].reduce((sum, work) => sum + work.unpriced, 0);
+  const supplies = await suppliesTable(db, ids.cost, scope);
   return [
     {
       ...tableOf({
@@ -340,5 +342,6 @@ export async function repairsReport(db: TenantDb, scope: ReportScope): Promise<R
         },
       ],
     }),
+    ...supplies,
   ];
 }

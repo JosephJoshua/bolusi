@@ -1,7 +1,7 @@
 // How stock movements read in a history: what happened, and the signed change.
 import { keepNumbersWhole } from '@bolusi/i18n';
 
-import { OPNAME_USE_KIND, placeQty, type RusakCause } from './constants.js';
+import { OPNAME_USE_KIND, placeQty, SHOP_WORK_USE_KIND, type RusakCause } from './constants.js';
 import { ti } from './i18n.js';
 import type { MovementRow } from './queries.js';
 
@@ -18,8 +18,10 @@ export function movementTitle(movement: MovementRow): string {
           ? ti('inventory.movement.countedSame', { count: movement.counted ?? 0 })
           : ti('inventory.movement.counted', { count: movement.counted ?? 0 });
     case 'taken':
+      if (movement.useKind === SHOP_WORK_USE_KIND) return ti('inventory.movement.workTaken');
       return ti('inventory.movement.taken', { use: movement.useLabel ?? '' });
     case 'put_back':
+      if (movement.useKind === SHOP_WORK_USE_KIND) return ti('inventory.movement.workPutBack');
       return movement.place === 'rusak'
         ? ti('inventory.movement.putBackRusak', { use: movement.useLabel ?? '' })
         : ti('inventory.movement.putBack', { use: movement.useLabel ?? '' });

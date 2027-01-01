@@ -114,6 +114,7 @@ export const moneyEntriesTable: ProjectionTableManifest = {
     count_shift: 'text',
     cost_from: 'text',
     cost_months: 'integer',
+    taken_by: 'text',
   },
   primaryKey: ['id'],
   entityType: MONEY_ENTRY_ENTITY,
@@ -259,6 +260,8 @@ interface EntryPayload {
   readonly outsideJob?: string | null;
   /** The months a store cost pays for, when several (cost-months.ts). */
   readonly months?: CostMonths | null;
+  /** The technician who took the cash for repair supplies. */
+  readonly takenBy?: string | null;
   readonly drawer?: string;
   readonly provider?: string;
   readonly category?: string | null;
@@ -414,6 +417,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       countShift: kind === 'cash_counted' ? (payload.shift ?? null) : null,
       costFrom: months?.from ?? null,
       costMonths: months?.count ?? null,
+      takenBy: kind === 'cash_moved' ? (payload.takenBy ?? null) : null,
     })
     .execute();
   const at = linesAt(op, payload);
@@ -432,6 +436,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
         kind === 'refund_paid' && account === SYSTEM_ACCOUNT.customerDeposits && document !== null
           ? await depositThatPaid(db, storeIdOf(op), document)
           : (payload.depositOf ?? null),
+      category: payload.category ?? null,
       shares: months === null ? null : costShares(amount, months, at),
     }),
     document,

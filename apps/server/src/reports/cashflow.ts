@@ -43,6 +43,7 @@ const FLOW_OF_ACCOUNT: Readonly<Record<string, Flow>> = {
   [SYSTEM_ACCOUNT.ownerCapital]: 'flow.ownerIn',
   [SYSTEM_ACCOUNT.ownerDraw]: 'flow.ownerOut',
   [SYSTEM_ACCOUNT.expense]: 'flow.costs',
+  [SYSTEM_ACCOUNT.repairSupplies]: 'flow.costs',
   [STAFF_DUES]: 'flow.costs',
   // Rent paid months ahead left the drawer or bank once.
   [SYSTEM_ACCOUNT.prepaidCosts]: 'flow.costs',

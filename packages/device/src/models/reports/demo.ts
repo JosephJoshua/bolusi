@@ -61,6 +61,7 @@ const LINES = [
   'sales',
   'otherIncome',
   'parts',
+  'supplies',
   'goods',
   'costs',
   'salaries',
@@ -100,6 +101,7 @@ const BOOKS: Record<string, { now: StoreBook; before: StoreBook; standing: Store
         sales: 11_700_000,
         otherIncome: 1_200_000,
         parts: -15_400_000,
+        supplies: -684_000,
         goods: -7_000_000,
         costs: -5_990_000,
         salaries: -9_400_000,
@@ -120,6 +122,7 @@ const BOOKS: Record<string, { now: StoreBook; before: StoreBook; standing: Store
         sales: 11_400_000,
         otherIncome: 1_200_000,
         parts: -14_800_000,
+        supplies: -540_000,
         goods: -6_800_000,
         costs: -3_420_000,
         salaries: -9_400_000,
@@ -151,6 +154,7 @@ const BOOKS: Record<string, { now: StoreBook; before: StoreBook; standing: Store
         sales: 7_200_000,
         otherIncome: 700_000,
         parts: -9_400_000,
+        supplies: -371_000,
         goods: -4_300_000,
         costs: -3_672_000,
         salaries: -5_800_000,
@@ -171,6 +175,7 @@ const BOOKS: Record<string, { now: StoreBook; before: StoreBook; standing: Store
         sales: 7_000_000,
         otherIncome: 700_000,
         parts: -9_100_000,
+        supplies: -295_000,
         goods: -4_200_000,
         costs: -2_100_000,
         salaries: -5_800_000,
@@ -197,6 +202,11 @@ const BOOKS: Record<string, { now: StoreBook; before: StoreBook; standing: Store
   },
 };
 
+/** The glue and tools of `lines.supplies` bought with cash; the rest came from stock. */
+function suppliesBoughtOf(book: StoreBook, scale: number): number {
+  return k(book.lines.supplies * 0.4 * scale);
+}
+
 /** The Arus kas lines a store's book moves money by, for `scale` of 30 days. */
 function flowsOf(book: StoreBook, scale: number): [ReportTerm, number][] {
   return [
@@ -204,7 +214,7 @@ function flowsOf(book: StoreBook, scale: number): [ReportTerm, number][] {
     ['flow.otherIncome', k(book.lines.otherIncome * scale)],
     ['flow.ownerIn', k(book.ownerIn * scale)],
     ['flow.ownerOut', k(book.ownerOut * scale)],
-    ['flow.costs', k(book.lines.costs * scale)],
+    ['flow.costs', k(book.lines.costs * scale) + suppliesBoughtOf(book, scale)],
     ['flow.salaries', k(book.lines.salaries * scale)],
     ['flow.advances', k(book.advancesPaid * scale)],
     ['flow.suppliers', k(book.suppliersPaid * scale)],
@@ -964,6 +974,8 @@ function repairTables({ stores, scale }: Counted): ReportTable[] {
         income: split(lineOf(store, 'revenue', scale, when), weights),
         cost: split(-lineOf(store, 'parts', scale, when), weights),
         cancelled: split(Math.round(book.cancelled * Math.max(scale, 1)), weights, Math.floor),
+        bought: split(-suppliesBoughtOf(book, scale), weights),
+        supplies: split(-lineOf(store, 'supplies', scale, when), weights),
       };
     };
     const now = parts('now');
@@ -976,6 +988,11 @@ function repairTables({ stores, scale }: Counted): ReportTable[] {
         [before.returned[i]!, before.income[i]!, before.cost[i]!],
       ] as const,
       cancelled: [now.cancelled[i]!, before.cancelled[i]!] as const,
+      supplies: [now, before].map(({ bought, supplies }) => [
+        supplies[i]!,
+        supplies[i]! - bought[i]!,
+        bought[i]!,
+      ]) as [number[], number[]],
     }));
   });
   const returned = people.reduce((all, one) => all + one.line[2][0], 0);
@@ -1014,6 +1031,30 @@ function repairTables({ stores, scale }: Counted): ReportTable[] {
         ),
       ),
       total: null,
+      snapshot: false,
+    },
+    {
+      id: 'repairSupplies',
+      columns: [
+        { id: 'technician', unit: 'text', compares: false },
+        { id: 'amount', unit: 'rupiah', compares: true },
+        { id: 'fromStock', unit: 'rupiah', compares: true },
+        { id: 'bought', unit: 'rupiah', compares: true },
+      ],
+      rows: [...people]
+        .sort((a, b) => b.supplies[0][0]! - a.supplies[0][0]!)
+        .map(({ line, supplies }) => row(line[0], line[1], ...supplies)),
+      total:
+        people.length > 1
+          ? row(
+              '',
+              'Total',
+              ...(([0, 1] as const).map((when) =>
+                [0, 1, 2].map((i) => people.reduce((all, one) => all + one.supplies[when][i]!, 0)),
+              ) as [number[], number[]]),
+              'total',
+            )
+          : null,
       snapshot: false,
     },
   ];
@@ -1581,7 +1622,12 @@ const AGAINST: Partial<Record<ReportTerm, { readonly kind: string; readonly subK
   'acct.draw': { kind: 'cash_moved', subKind: 'withdrawal' },
   'acct.capital': { kind: 'cash_moved', subKind: 'float' },
 };
-const FROM_STOCK: ReadonlySet<ReportTerm> = new Set(['line.parts', 'line.goods', 'line.stock']);
+const FROM_STOCK: ReadonlySet<ReportTerm> = new Set([
+  'line.parts',
+  'line.supplies',
+  'line.goods',
+  'line.stock',
+]);
 
 /** The jurnal behind the demo's Neraca saldo: each line's moves once a week, against cash or stock. */
 export function withDemoJournal(res: ReportRes): ReportRes {
@@ -1796,7 +1842,10 @@ export function demoRecords(
     );
   // Debts name no person; a person's own list does not repeat them.
   const onePerson =
-    ((open.table === 'staff' || open.table === 'technicians' || open.table === 'cashiers') &&
+    ((open.table === 'staff' ||
+      open.table === 'technicians' ||
+      open.table === 'repairSupplies' ||
+      open.table === 'cashiers') &&
       open.row !== '') ||
     open.table.startsWith('return') ||
     open.table === 'owed' ||
@@ -1987,6 +2036,21 @@ export function demoRecords(
       columns.push({ id: 'cashDifference', unit: 'rupiah', compares: false });
       rows = split(cell, Math.abs(cell) >= 20_000 ? [3, 2] : [1]).map((value, i) =>
         record(i, '', [value], null, 'record.cashCount'),
+      );
+      break;
+    case 'fromStock':
+      columns.push(
+        { id: 'used', unit: 'count', compares: false },
+        { id: open.column, unit: 'rupiah', compares: false },
+      );
+      rows = split(cell, [5, 3]).map((value, i) =>
+        record(i, ['Obeng set 24 in 1', 'Lem T-7000 15 ml'][i]!, [i + 1, value]),
+      );
+      break;
+    case 'bought':
+      columns.push({ id: open.column, unit: 'rupiah', compares: false });
+      rows = split(cell, [4, 3]).map((value, i) =>
+        record(i, ['Lem UV dan kuas', 'Pinset'][i]!, [value]),
       );
       break;
     case 'damaged':

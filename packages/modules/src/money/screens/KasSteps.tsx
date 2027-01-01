@@ -558,6 +558,28 @@ export function MoveCashStep({
           </AskedPart>
         </View>
       )}
+      {move.takers.length === 0 ? null : (
+        <View style={styles.gap}>
+          <AskedPart asked={missing === 'money.move.hintTakenBy'}>
+            <Text style={styles.fieldLabel}>{tm('money.move.takenBy')}</Text>
+            {/* The only technician is a fact, not a choice. */}
+            {move.takers.length === 1 ? (
+              <Text style={styles.fact} testID={`${testID}.takenBy`}>
+                {move.takers[0]!.name}
+              </Text>
+            ) : (
+              <SegmentedControl
+                options={move.takers.map((one) => ({ value: one.id, label: one.name }))}
+                value={move.takenBy ?? ''}
+                onChange={move.setTaker}
+                layout="scroll"
+                size="compact"
+                testID={`${testID}.takenBy`}
+              />
+            )}
+          </AskedPart>
+        </View>
+      )}
       {move.bank.sources.length === 0 ? null : (
         <View style={styles.gap}>
           <AskedPart asked={missing === 'money.move.hintBankFrom'}>

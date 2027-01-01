@@ -1726,7 +1726,8 @@
       "returnTypes": "Back without a claim: the same phone in again within 30 days for the same repair.",
       "returnParts": "Faulty: back on a warranty claim, against those used in this period. Supplier fault: put into Rusak without a claim, such as one that was broken when fitted.",
       "returnSuppliers": "A supplier counts only when it is certain. Parts from stock of several suppliers go under Supplier not certain.",
-      "returnTechnicians": "Counted for the technician of the first repair, not whoever did the claim."
+      "returnTechnicians": "Counted for the technician of the first repair, not whoever did the claim.",
+      "repairSupplies": "Taken by technicians from stock or bought with store money, at buy price."
     },
     "from": "from {before}",
     "new": "Was {before}",
@@ -1800,7 +1801,9 @@
       "faulty": "Faulty",
       "faultRate": "Fault rate",
       "dead": "Supplier fault",
-      "partsCost": "Parts cost"
+      "partsCost": "Parts cost",
+      "fromStock": "From stock",
+      "bought": "Bought"
     },
     "table": {
       "trial": "Trial balance",
@@ -1834,7 +1837,8 @@
       "returnTypes": "Returns by repair type",
       "returnParts": "Faulty parts",
       "returnSuppliers": "Faulty parts by supplier",
-      "returnTechnicians": "Returns by technician"
+      "returnTechnicians": "Returns by technician",
+      "repairSupplies": "Glue and repair tools"
     },
     "row": {
       "total": "Total",
@@ -1932,6 +1936,7 @@
         "otherIncome": "Other income",
         "shipped": "Shipping price margin",
         "parts": "Parts cost",
+        "supplies": "Glue and repair tools",
         "goods": "Cost of goods sold",
         "costs": "Store costs",
         "bankFees": "Bank fees",

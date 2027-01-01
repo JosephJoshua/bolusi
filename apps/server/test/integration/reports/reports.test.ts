@@ -1504,6 +1504,114 @@ test("Servisan counts each technician's work, income and parts at cost, and each
   expect(await costs()).toStrictEqual([100_000, null, null, 1]);
 });
 
+test('Servisan lists what each technician took and bought for work, as Laba rugi counts it', async () => {
+  const { p, storeA, manager, line, report } = await setup();
+  const owner = p.ownerUserId;
+  const glue = await stockedPart(p.tenantId, storeA, owner, 'Lem T-7000', 5_000);
+  const unpriced = await stockedPart(p.tenantId, storeA, owner, 'Obeng', null);
+  const technician = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Teknisi',
+    storeIds: [storeA],
+    roleKeys: ['technician'],
+  });
+  let n = 0;
+  const work = async (itemId: string, qty: number, by: string, takeId?: string, at = NOV15) => {
+    const id = uuidv7(at + (n += 1));
+    await h.idb.db
+      .insertInto('inventoryMovements')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        itemId,
+        kind: takeId === undefined ? 'taken' : 'put_back',
+        qty,
+        at: String(at + n),
+        userId: by,
+        useKind: 'shop_work',
+        useId: takeId ?? id,
+      })
+      .execute();
+    return id;
+  };
+  const bought = async (amount: number, takenBy: string | null, reason: string) => {
+    const id = uuidv7(NOV15 + (n += 1));
+    await h.idb.db
+      .insertInto('moneyEntries')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        kind: 'cash_moved',
+        subKind: 'expense',
+        category: 'repair-supplies',
+        amount: String(amount),
+        reason,
+        takenBy,
+        createdAt: String(NOV15),
+        createdBy: owner,
+      })
+      .execute();
+    await line(storeA, 'repair_supplies', NOV15, amount, 0, null, id);
+    await line(storeA, 'cash', NOV15, 0, amount, null, id);
+  };
+  // Three taken, one of them put back by the owner: two still count for the technician.
+  const take = await work(glue, -3, technician);
+  await work(glue, 1, owner, take);
+  await work(glue, -1, manager);
+  await bought(30_000, technician, 'Lem UV');
+  await bought(12_000, null, 'Dari mutasi bank');
+
+  const period = { from: '2026-11-01', to: '2026-11-30', storeId: storeA };
+  const supplies = async (by: string, open?: { column: string; row: string }) => {
+    const { body } = await report(by, {
+      report: 'repairs',
+      ...period,
+      ...(open && { open: { table: 'repairSupplies', ...open } }),
+    });
+    return open ? body.tables[0]! : body.tables.find((table) => table.id === 'repairSupplies');
+  };
+  const table = (await supplies(owner))!;
+  expect(table.columns.map((column) => column.id)).toStrictEqual([
+    'technician',
+    'amount',
+    'fromStock',
+    'bought',
+  ]);
+  expect(table.rows.map((row) => [row.key, row.values])).toStrictEqual([
+    [technician, [40_000, 10_000, 30_000]],
+    [manager, [5_000, 5_000, 0]],
+    ['none', [12_000, 0, 12_000]],
+  ]);
+  expect(table.total!.values).toStrictEqual([57_000, 15_000, 42_000]);
+
+  // Laba rugi takes off the same.
+  const profit = (await report(owner, { report: 'profit', ...period })).body.tables[0]!;
+  const row = profit.rows.find((one) => one.key === 'supplies')!;
+  expect(row.values[0]).toBe(-57_000);
+
+  // Each figure opens what it adds up, newest first.
+  const from = await supplies(owner, { column: 'fromStock', row: technician });
+  expect(from!.rows.map((one) => one.label)).toStrictEqual(['Lem T-7000', 'Lem T-7000']);
+  const cash = await supplies(owner, { column: 'bought', row: technician });
+  expect(cash!.rows.map((one) => one.label)).toStrictEqual(['Lem UV']);
+
+  // What things cost is not a Manajer's to read, by the table or by asking for its records.
+  expect(await supplies(manager)).toBeUndefined();
+  const asked = await report(manager, {
+    report: 'repairs',
+    ...period,
+    open: { table: 'repairSupplies', column: 'fromStock', row: '' },
+  });
+  expect(asked.status).toBe(403);
+
+  // A tool with no buy price leaves the sum unknown, never short.
+  await work(unpriced, -1, technician);
+  const after = (await supplies(owner))!.rows.find((one) => one.key === technician)!;
+  expect(after.values).toStrictEqual([null, null, 30_000]);
+});
+
 test('Kontrol staf counts what each person did that an owner checks; a Manajer sees their store', async () => {
   const { p, storeA, storeB, manager, line, report } = await setup();
   let n = 0;
@@ -2300,6 +2408,8 @@ test('a figure opens the records it counts, newest first, as the person may read
     }
   }
   expect(checked).toBeGreaterThan(10);
+  // Every figure asked at once is near what one device may ask in a minute: the next one starts.
+  h.clock.advance(60_000);
 
   // A row that is no record's id is refused, as is a figure with no records (a margin), and a
   // store not the person's.

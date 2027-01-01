@@ -103,6 +103,8 @@ export const cashOutRequestInput = z
     recurring: z.object({ id: zUuid, month: zMonth }).strict().nullable().default(null),
     /** The outside technician's repair the store cost pays. */
     outsideJob: zUuid.nullable().default(null),
+    /** The technician who takes the cash for repair supplies. */
+    takenBy: zUuid.nullable().default(null),
     /** The months the store cost pays for, when several. */
     months: zCostMonths.nullable().default(null),
   })

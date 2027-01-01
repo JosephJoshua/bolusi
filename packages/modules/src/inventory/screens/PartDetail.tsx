@@ -28,6 +28,7 @@ import {
   Text,
   TextButton,
   Timeline,
+  type TimelineEntry,
   type,
 } from '@bolusi/ui';
 import { useState } from 'react';
@@ -45,9 +46,11 @@ import { useArchiveItem, type RusakMove } from '../item-actions.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { itemFacts } from '../item-facts.js';
 import { movementLine, stockText } from '../labels.js';
-import { type ItemDetailRow, type ItemRow } from '../queries.js';
+import type { ItemDetailRow, ItemRow, MovementRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { ReorderSheet } from './ReorderSheet.js';
+import { takesForWork, workTakeOf, type WorkTask } from '../work-take.js';
+import { WorkSheet } from './WorkSheet.js';
 import { ItemPackSheet } from './ItemPackSheet.js';
 import { ConsignmentStep } from './ConsignmentStep.js';
 import { useItemConsignment, type ItemConsignment } from '../consignment-form.js';
@@ -134,6 +137,7 @@ export function PartDetail({
   const [editingWarranty, setEditingWarranty] = useState<{ readonly days: number | null } | null>(
     null,
   );
+  const [working, setWorking] = useState<WorkTask | null>(null);
   const [editingConsignment, setEditingConsignment] = useState(false);
   const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
   const archive = useArchiveItem((archived) =>
@@ -148,7 +152,8 @@ export function PartDetail({
   const part = query.status === 'ready' ? query.data : undefined;
   const archiveMessage = useArchiveMessage(part, confirmArchive);
   const sendRusak = useSendRusak();
-  const shownNotice = done ?? notice;
+  const { note: workDone, say: sayWork } = useDoneNote();
+  const shownNotice = workDone ?? (done === null && notice === null ? null : ti((done ?? notice)!));
   const consignment = useItemConsignment(
     part ?? { id: itemId, consignedBy: null, onHand: 0, rusak: 0, service: true },
     reloadNonce,
@@ -198,9 +203,10 @@ export function PartDetail({
         ) : shownNotice !== null ? (
           <Banner
             variant="info"
-            message={ti(shownNotice)}
+            message={shownNotice}
             onPress={() => {
               setDone(null);
+              sayWork(null);
               onClearNotice();
             }}
             testID={`${testID}.notice`}
@@ -216,6 +222,12 @@ export function PartDetail({
                   label={ti('inventory.action.count')}
                   onPress={() => onCount(part)}
                   testID={`${testID}.count`}
+                />
+              ) : takesForWork(runtime, part) ? (
+                <Button
+                  label={ti('inventory.work.take')}
+                  onPress={() => openWork('take')}
+                  testID={`${testID}.work`}
                 />
               ) : undefined
             }
@@ -267,6 +279,18 @@ export function PartDetail({
             onClose={() => setEditingWarranty(null)}
             testID={`${testID}.supplierWarrantySheet`}
           />
+        ) : working !== null && part !== undefined ? (
+          <WorkSheet
+            item={part}
+            task={working}
+            onDone={(said) => {
+              setWorking(null);
+              setReloadNonce((n) => n + 1);
+              sayWork(said);
+            }}
+            onClose={() => setWorking(null)}
+            testID={`${testID}.workSheet`}
+          />
         ) : editingPack && part !== undefined ? (
           <ItemPackSheet
             itemId={part.id}
@@ -293,6 +317,24 @@ export function PartDetail({
       </QueryView>
     </AppShell>
   );
+
+  function openWork(task: WorkTask): void {
+    onClearNotice();
+    setDone(null);
+    sayWork(null);
+    setWorking(task);
+  }
+
+  /** What a line of the history opens: its record, or putting back what was taken for work. */
+  function movementPress(
+    movement: MovementRow,
+    history: readonly MovementRow[],
+  ): Pick<TimelineEntry, 'onPress' | 'action'> {
+    const take = workTakeOf(movement, history, runtime);
+    if (take !== null)
+      return { onPress: () => openWork(take), action: ti('inventory.work.putBackShort') };
+    return { onPress: recordPress(movementRecord(movement), movement.at, openRecord) };
+  }
 
   /** Damaged parts kept apart: set them aside beside the stock, or (owners) bring them back beside Rusak. */
   function rusakAction(
@@ -447,6 +489,18 @@ export function PartDetail({
                       </NameLine>
                     </View>
                   )}
+                  {/* Whoever counts has Koreksi stok in the bar; taking for work waits here. */}
+                  {canCount && takesForWork(runtime, row) ? (
+                    <View style={styles.reorder}>
+                      <TextButton
+                        label={ti('inventory.work.take')}
+                        edge="start"
+                        onPress={() => openWork('take')}
+                        disabled={runner.busy}
+                        testID={`${testID}.work`}
+                      />
+                    </View>
+                  ) : null}
                 </Card>
               )}
 
@@ -571,7 +625,7 @@ export function PartDetail({
                         ),
                       ),
                       ...(movement.note === null ? {} : { detail: movement.note }),
-                      onPress: recordPress(movementRecord(movement), movement.at, openRecord),
+                      ...movementPress(movement, row.movements),
                     }))}
                     testID={`${testID}.timeline`}
                   />
