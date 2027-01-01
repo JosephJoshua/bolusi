@@ -69,6 +69,28 @@ test('words on the left that happen to end where the button does make no column'
   await audit(page);
 });
 
+test('buttons gathered at the end of a line may start under anything, one at its start may not', async ({
+  page,
+}) => {
+  const gathered = (justify: string) =>
+    rowUnder('<div><span id="above">hari</span></div>', `justify-content: ${justify}`).replace(
+      '<span>DP</span><button>Ubah</button>',
+      '<div><button style="text-align: left">Batal</button><button>Simpan</button></div>',
+    );
+  const lineUp = () =>
+    page.evaluate(() => {
+      const above = document.querySelector<HTMLElement>('#above')!;
+      const start = document.querySelector('button')!.getBoundingClientRect().left;
+      above.style.marginLeft = `${String(start - above.getBoundingClientRect().left)}px`;
+    });
+  await page.setContent(gathered('flex-end'));
+  await lineUp();
+  await audit(page);
+  await page.setContent(gathered('flex-start'));
+  await lineUp();
+  await expect(audit(page)).rejects.toThrow(/edge-missed/);
+});
+
 test('a button whose words end on the edge may start under anything', async ({ page }) => {
   await page.setContent(
     rowUnder('<div><span id="above">Stok 2</span></div>', '').replace(
