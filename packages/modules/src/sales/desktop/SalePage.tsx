@@ -24,6 +24,7 @@ import {
   TextArea,
   Tooltip,
   type Crumb,
+  useBoxWidth,
 } from '@bolusi/ui-web';
 import {
   CircleCheck,
@@ -122,6 +123,8 @@ function useDialogScope(open: boolean): void {
 }
 
 /** Header buttons show their words once the window leaves the search its room. */
+/** The narrowest list with room for a name beside its stock, price and a worded Tambah. */
+const TIGHT_PX = 440;
 const WORDS_FROM_1360 = 'max-[1359px]:[&>span]:hidden';
 
 export function SalePage({
@@ -251,6 +254,12 @@ export function SalePage({
           label: tsales('sales.held.openCount', { count: sale.held.length }),
         };
 
+  // Half a laptop's screen: the stock goes under the name and Tambah keeps its plus, so a name is
+  // never squeezed to a letter a line.
+  const listRef = useRef<HTMLDivElement>(null);
+  const width = useBoxWidth(listRef);
+  const tight = width > 0 && width < TIGHT_PX;
+
   return (
     <div ref={pageRef} className="flex min-h-0 flex-1" data-testid={testId}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -273,14 +282,16 @@ export function SalePage({
             testId={`${testId}.search`}
           />
           {sale.paketList.length > 0 ? (
-            // Named in words at every size: a gift alone does not say Paket.
+            // Named in words: a gift alone does not say Paket. Only half a laptop's screen drops them.
             <Button
               label={tsales('sales.paket.open')}
               icon={Gift}
               variant="secondary"
               size="field"
               onClick={() => setPickingPaket(true)}
-              className="ml-3 shrink-0"
+              className="ml-3 shrink-0 max-[899px]:[&>span]:hidden"
+              title={tsales('sales.paket.open')}
+              aria-label={tsales('sales.paket.open')}
               data-testid={`${testId}.paketsOpen`}
             />
           ) : null}
@@ -320,7 +331,7 @@ export function SalePage({
             />
           )}
         </PageHeader>
-        <div className="min-h-0 flex-1 scroll-pane-6 pb-6">
+        <div ref={listRef} className="min-h-0 flex-1 scroll-pane-6 pb-6">
           {sale.full ? (
             <div className="pb-3">
               <Banner tone="warning" message={tsales('sales.sell.full', { max: MAX_SALE_LINES })} />
@@ -359,25 +370,25 @@ export function SalePage({
                   <table
                     ref={tableRef}
                     onKeyDown={onResultsKey}
-                    // In a narrow window (a browser zoomed in) the list scrolls sideways rather than
-                    // squeezing the names to a letter a line.
-                    className="-mx-2 w-[calc(100%+1rem)] min-w-[420px] table-fixed border-collapse text-left"
+                    className="-mx-2 w-[calc(100%+1rem)] table-fixed border-collapse text-left"
                     data-testid={`${testId}.table`}
                   >
                     <colgroup>
                       <col />
-                      <col className="w-[72px]" />
-                      <col className="w-[128px]" />
-                      <col className="w-[128px]" />
+                      {tight ? null : <col className="w-[72px]" />}
+                      <col className={tight ? 'w-[104px]' : 'w-[128px]'} />
+                      <col className={tight ? 'w-[52px]' : 'w-[128px]'} />
                     </colgroup>
                     <thead>
                       <tr className="border-b border-border text-small text-text-muted">
                         <th className="py-2 pl-2 pr-4 font-medium">
                           {ti('inventory.desk.col.name')}
                         </th>
-                        <th className="px-3 py-2 text-right font-medium">
-                          {ti('inventory.desk.col.stock')}
-                        </th>
+                        {tight ? null : (
+                          <th className="px-3 py-2 text-right font-medium">
+                            {ti('inventory.desk.col.stock')}
+                          </th>
+                        )}
                         <th className="py-2 pl-3 text-right font-medium">
                           {sale.categoryName === ''
                             ? tsales('sales.sell.price')
@@ -392,6 +403,7 @@ export function SalePage({
                           key={product.key}
                           product={product}
                           sale={sale}
+                          tight={tight}
                           onAdd={addPicked}
                         />
                       ))}
@@ -491,10 +503,13 @@ export function SalePage({
 function ProductRow({
   product,
   sale,
+  tight,
   onAdd,
 }: {
   readonly product: CheckedProduct;
   readonly sale: Sale;
+  /** The list is too narrow for a stock column: the stock stands under the name. */
+  readonly tight: boolean;
   readonly onAdd: (pick: CartPick, event: React.MouseEvent) => void;
 }): React.JSX.Element {
   const row = `${testId}.row.${product.key}`;
@@ -516,6 +531,18 @@ function ProductRow({
             {[product.code, product.fits].filter((s) => s !== null && s !== '').join(' · ')}
           </div>
         )}
+        {tight && lone ? (
+          <div className="text-small text-text-muted">
+            {product.onHand === null ? (
+              pickStock(null)
+            ) : (
+              <>
+                {ti('inventory.desk.col.stock')}{' '}
+                <StockFigure onHand={product.onHand} className="" />
+              </>
+            )}
+          </div>
+        ) : null}
         {product.consigned ? <ConsignedMark testId={`${row}.consigned`} /> : null}
         {count > 0 ? (
           <div className="text-small font-semibold text-primary" data-testid={`${row}.inCart`}>
@@ -558,13 +585,15 @@ function ProductRow({
           </ul>
         )}
       </td>
-      <td className="px-3 py-2 text-right">
-        {!lone ? null : product.onHand === null ? (
-          <span className="text-body text-text-muted">{pickStock(null)}</span>
-        ) : (
-          <StockFigure onHand={product.onHand} />
-        )}
-      </td>
+      {tight ? null : (
+        <td className="px-3 py-2 text-right">
+          {!lone ? null : product.onHand === null ? (
+            <span className="text-body text-text-muted">{pickStock(null)}</span>
+          ) : (
+            <StockFigure onHand={product.onHand} />
+          )}
+        </td>
+      )}
       <td className="tabular py-2 pl-3 text-right text-body font-semibold text-text">
         {price === null ? (
           <span className="text-small font-normal text-text-muted">
@@ -579,6 +608,7 @@ function ProductRow({
           <Button
             icon={Plus}
             size="sm"
+            className={tight ? '[&>span]:hidden' : undefined}
             label={tsales('sales.sell.addShort')}
             aria-label={tsales('sales.sell.add', { name: product.name })}
             onClick={(event) => {

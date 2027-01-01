@@ -752,7 +752,8 @@ function ReportTable({
             ) : null}
             <div
               ref={box}
-              data-scroll-x={wide ? '' : undefined}
+              // A narrow window scrolls any table here to its last figures.
+              data-scroll-x=""
               className={clsx(
                 'rounded-sm border border-border bg-surface',
                 listed.total === 0 && 'hidden',

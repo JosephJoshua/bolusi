@@ -564,9 +564,10 @@ function StorePriceDialog({
 
 // Sized so the whole sheet fits beside the sidebar at 1024 px; the phones' cell wraps its text.
 const WIDTH: Readonly<Record<PriceColumn, number>> = {
-  type: 190,
-  models: 300,
-  grade: 150,
+  type: 170,
+  // The least it takes: it grows over the room left, so the price stays in sight in a narrow window.
+  models: 190,
+  grade: 140,
   amount: 120,
   store: 120,
 };

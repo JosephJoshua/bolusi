@@ -22,6 +22,7 @@ import {
   QrCode,
   SearchField,
   Segmented,
+  SIDE_PANE,
   StatePanel,
   Tabs,
 } from '@bolusi/ui-web';
@@ -172,7 +173,7 @@ export function BookingsPage({
       id: 'work',
       header: tn('repair.booking.col.work'),
       enableSorting: false,
-      meta: { track: 'minmax(200px, 2fr)' },
+      meta: { track: 'minmax(150px, 2fr)' },
       cell: ({ row: { original } }) => (
         <span className="flex min-w-0 flex-col">
           <span className="text-body text-text">{original.device}</span>
@@ -198,7 +199,7 @@ export function BookingsPage({
             id: 'act',
             header: '',
             enableSorting: false,
-            meta: { track: '136px', align: 'end' as const },
+            meta: { track: '136px', align: 'end' as const, fold: 1 },
             cell: ({ row: { original } }: { row: { original: ListedBooking } }) => {
               const step = owesMovedNews(original, movedTo(original.id))
                 ? 'tellMoved'
@@ -229,7 +230,7 @@ export function BookingsPage({
   ];
   const status = bookings.query.status;
   return (
-    <div className="flex min-h-0 flex-1" data-testid={testId}>
+    <div className="relative flex min-h-0 flex-1" data-testid={testId}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <PageHeader
           title={tn('repair.booking.title')}
@@ -467,10 +468,7 @@ function BookingPane({
   const cancelAsk = booking === null ? null : bookingCancelAsk(booking, now());
   const cancelLabel = cancelAsk?.confirm ?? '';
   return (
-    <aside
-      className="flex w-[360px] shrink-0 flex-col border-l border-border bg-surface xl:w-[400px]"
-      data-testid={pane}
-    >
+    <aside className={SIDE_PANE} data-testid={pane}>
       <div className="flex items-start gap-2 px-4 pb-3 pt-[17px]">
         <div className="min-w-0 flex-1">
           <h2 className="text-title font-semibold text-text" data-testid={`${pane}.when`}>

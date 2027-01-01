@@ -17,6 +17,7 @@ import {
   PageHeader,
   SearchField,
   Segmented,
+  SIDE_PANE,
   StatePanel,
   TextField,
 } from '@bolusi/ui-web';
@@ -141,7 +142,7 @@ export function QuotesPage({
         id: 'pieces',
         header: tsales('sales.quotes.col.pieces'),
         enableSorting: false,
-        meta: { track: '96px', align: 'end' },
+        meta: { track: '96px', align: 'end', fold: 1 },
         cell: ({ row: { original } }) => (
           <span className="tabular text-body text-text-muted">
             {tsales('sales.history.pieces', { count: original.pieces })}
@@ -177,7 +178,7 @@ export function QuotesPage({
   );
   const loaded = quotes.query.status === 'ready';
   return (
-    <div className="flex min-h-0 flex-1" data-testid={testId}>
+    <div className="relative flex min-h-0 flex-1" data-testid={testId}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <PageHeader title={place.title} trail={place.trail} trailLabel={t('core.nav.trail')}>
           <SearchField
@@ -336,10 +337,7 @@ function QuotePane({
       ]
     : [];
   return (
-    <aside
-      className="flex w-[360px] shrink-0 flex-col border-l border-border bg-surface xl:w-[400px]"
-      data-testid={pane}
-    >
+    <aside className={SIDE_PANE} data-testid={pane}>
       <div className="flex items-start gap-2 px-4 pb-3 pt-[17px]">
         <div className="min-w-0 flex-1">
           <h2 className="whitespace-nowrap text-title font-semibold text-text">

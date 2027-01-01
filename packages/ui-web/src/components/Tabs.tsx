@@ -226,7 +226,7 @@ export function Tabs<T extends string>({
             <button
               type="button"
               data-testid={testId === undefined ? undefined : `${testId}.more`}
-              className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap text-body font-semibold text-text-muted transition-colors hover:text-text"
+              className="ml-3 inline-flex h-10 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap text-body font-semibold text-text-muted transition-colors hover:text-text"
             >
               {more.label}
               <ChevronDown size={16} aria-hidden />

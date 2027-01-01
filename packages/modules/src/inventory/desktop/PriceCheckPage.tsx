@@ -2,7 +2,15 @@
 // shows its stock (every colour's, for a product with options) and a column per price category,
 // the category picked marked. Read only; nothing here changes stock or prices.
 import { formatMoney, t } from '@bolusi/i18n';
-import { Button, PageHeader, SearchField, Segmented, StatePanel, type Crumb } from '@bolusi/ui-web';
+import {
+  Button,
+  PageHeader,
+  SearchField,
+  Segmented,
+  StatePanel,
+  type Crumb,
+  useBoxWidth,
+} from '@bolusi/ui-web';
 import { Tags } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -12,6 +20,11 @@ import { ti } from '../i18n.js';
 import { stockText } from '../labels.js';
 import { usePriceCheck, type CheckedProduct } from '../price-check.js';
 import { ConsignedMark } from './ConsignedMark.js';
+
+/** The widths of the stock and price columns, and the least a name needs beside them. */
+const STOCK_PX = 240;
+const PRICE_PX = 132;
+const NAME_PX = 200;
 
 const testId = 'inventory.desk.priceCheck';
 
@@ -32,6 +45,12 @@ export function PriceCheckPage({ place }: PriceCheckPageProps): React.JSX.Elemen
   const check = usePriceCheck(searchText, pages, marked, retry);
   const shown = marked ?? check.categories[0]?.id ?? null;
   const searchRef = useRef<HTMLInputElement>(null);
+  // Where the prices leave a name no room, the marked category's stands alone: "Harga untuk" over
+  // the list picks another.
+  const listRef = useRef<HTMLDivElement>(null);
+  const width = useBoxWidth(listRef);
+  const room = width === 0 || width >= STOCK_PX + NAME_PX + PRICE_PX * check.categories.length;
+  const columns = room ? check.categories : check.categories.filter(({ id }) => id === shown);
 
   // A scanned code takes the place of what was looked up before, and the next one takes its place.
   const [scans, setScans] = useState(0);
@@ -64,7 +83,7 @@ export function PriceCheckPage({ place }: PriceCheckPageProps): React.JSX.Elemen
           testId={`${testId}.search`}
         />
       </PageHeader>
-      <div className="min-h-0 flex-1 scroll-pane-6 pb-6">
+      <div ref={listRef} className="min-h-0 flex-1 scroll-pane-6 pb-6">
         {check.categories.length > 1 && shown !== null ? (
           <div className="flex items-center gap-2 pb-3">
             <span className="text-small text-text-muted">
@@ -103,7 +122,7 @@ export function PriceCheckPage({ place }: PriceCheckPageProps): React.JSX.Elemen
                   <colgroup>
                     <col />
                     <col className="w-[240px]" />
-                    {check.categories.map((category) => (
+                    {columns.map((category) => (
                       <col key={category.id} className="w-[132px]" />
                     ))}
                   </colgroup>
@@ -113,7 +132,7 @@ export function PriceCheckPage({ place }: PriceCheckPageProps): React.JSX.Elemen
                       <th className="px-3 py-2 text-right font-medium">
                         {ti('inventory.desk.col.stock')}
                       </th>
-                      {check.categories.map((category) => (
+                      {columns.map((category) => (
                         <th
                           key={category.id}
                           className={`px-3 py-2 text-right font-medium ${
@@ -127,7 +146,12 @@ export function PriceCheckPage({ place }: PriceCheckPageProps): React.JSX.Elemen
                   </thead>
                   <tbody>
                     {products.map((product) => (
-                      <PriceRow key={product.key} product={product} marked={shown} />
+                      <PriceRow
+                        key={product.key}
+                        product={product}
+                        marked={shown}
+                        columns={columns.map(({ id }) => id)}
+                      />
                     ))}
                   </tbody>
                 </table>
@@ -153,9 +177,12 @@ export function PriceCheckPage({ place }: PriceCheckPageProps): React.JSX.Elemen
 function PriceRow({
   product,
   marked,
+  columns,
 }: {
   readonly product: CheckedProduct;
   readonly marked: string | null;
+  /** The categories with a column. */
+  readonly columns: readonly string[];
 }): React.JSX.Element {
   const row = `${testId}.row.${product.key}`;
   return (
@@ -204,24 +231,26 @@ function PriceRow({
           </ul>
         )}
       </td>
-      {(product.prices ?? []).map((price) => {
-        const on = price.categoryId === marked;
-        return (
-          <td
-            key={price.categoryId}
-            className={`tabular px-3 py-2 text-right text-body ${on ? 'bg-info-bg font-semibold text-text' : 'text-text'}`}
-            data-testid={on ? `${row}.price.marked` : undefined}
-          >
-            {price.price === null ? (
-              <span className="text-small font-normal text-text-muted">
-                {ti('inventory.priceCheck.noPrice')}
-              </span>
-            ) : (
-              formatMoney(price.price)
-            )}
-          </td>
-        );
-      })}
+      {(product.prices ?? [])
+        .filter((price) => columns.includes(price.categoryId))
+        .map((price) => {
+          const on = price.categoryId === marked;
+          return (
+            <td
+              key={price.categoryId}
+              className={`tabular px-3 py-2 text-right text-body ${on ? 'bg-info-bg font-semibold text-text' : 'text-text'}`}
+              data-testid={on ? `${row}.price.marked` : undefined}
+            >
+              {price.price === null ? (
+                <span className="text-small font-normal text-text-muted">
+                  {ti('inventory.priceCheck.noPrice')}
+                </span>
+              ) : (
+                formatMoney(price.price)
+              )}
+            </td>
+          );
+        })}
     </tr>
   );
 }

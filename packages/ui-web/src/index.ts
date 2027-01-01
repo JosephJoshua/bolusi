@@ -12,7 +12,8 @@ export { ActionRow, type ActionNote, type ActionRowProps } from './components/Ac
 export { Banner, type BannerTone } from './components/Banner.js';
 export { Toast, type ToastTone } from './components/Toast.js';
 export { BulkBar } from './components/BulkBar.js';
-export { LIST_PANE, listPaneGrid } from './components/list-pane.js';
+export { LIST_PANE, listPaneGrid, SIDE_PANE } from './components/list-pane.js';
+export { useBoxWidth } from './components/box-width.js';
 export { BrandMark } from './components/BrandMark.js';
 export {
   Button,

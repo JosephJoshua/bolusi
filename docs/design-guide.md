@@ -108,6 +108,9 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   sideways (the mouse wheel scrolls them, an edge with more fades, the picked
   tab is brought into sight), filters wrap to a second row, and an open servisan sits beside
   the table, which folds to number, customer and status, never over it.
+- The web app opens the same pages in any browser window from 720 px wide (half a laptop's screen).
+  Under 1024 px columns fold, a pane covers its page (`SIDE_PANE`, `LIST_PANE`), and no name is
+  squeezed to part of a word. `apps/desktop/e2e/narrow.spec.ts` walks them.
 
 ## 4. Alignment and spacing
 

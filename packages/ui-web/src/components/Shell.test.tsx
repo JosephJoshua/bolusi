@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { Package, ShoppingCart, Wrench } from 'lucide-react';
 
-import { PageHeader, Sidebar, type NavGroup, type NavItem } from './Shell.js';
+import { AppShell, PageHeader, Sidebar, type NavGroup, type NavItem } from './Shell.js';
 import { TooltipProvider } from './Tooltip.js';
 
 function header(onBack: () => void, crumb = vi.fn()) {
@@ -22,6 +22,31 @@ function header(onBack: () => void, crumb = vi.fn()) {
 }
 
 afterEach(cleanup);
+
+describe('AppShell', () => {
+  test('the second click of a double click never presses a button the first one brought up', () => {
+    const approve = vi.fn();
+    function Page(): React.JSX.Element {
+      const [open, setOpen] = useState(false);
+      return open ? (
+        <button onClick={approve}>Setujui</button>
+      ) : (
+        <div onClick={() => setOpen(true)}>Janji Maria</div>
+      );
+    }
+    const r = render(
+      <AppShell sidebar={null}>
+        <Page />
+      </AppShell>,
+    );
+    fireEvent.click(r.getByText('Janji Maria'), { detail: 1 });
+    fireEvent.click(r.getByText('Setujui'), { detail: 2 });
+    expect(approve).not.toHaveBeenCalled();
+    fireEvent.click(r.getByText('Setujui'), { detail: 1 });
+    fireEvent.click(r.getByText('Setujui'), { detail: 2 });
+    expect(approve).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe('PageHeader', () => {
   test('names the way to the page, each level a link back to it', () => {

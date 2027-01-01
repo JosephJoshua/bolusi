@@ -21,7 +21,9 @@ import {
   OverflowText,
   PageHeader,
   SearchField,
+  SIDE_PANE,
   StatePanel,
+  useBoxWidth,
 } from '@bolusi/ui-web';
 import {
   Ban,
@@ -146,6 +148,9 @@ export function SalesHistoryPage({
   // A receipt's barcode opens its sale, wherever on the page the cursor stands.
   const pageRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  // Too narrow for the day's arrows with their words: the day's total needs the room.
+  const pageWidth = useBoxWidth(pageRef);
+  const tight = pageWidth > 0 && pageWidth < 760;
   const openNumber = useSaleByNumber((saleId) => {
     setView(changeView(view, { text: '' }));
     setSelected(saleId);
@@ -186,7 +191,7 @@ export function SalesHistoryPage({
         id: 'number',
         header: tsales('sales.history.col.number'),
         enableSorting: false,
-        meta: { track: '124px' },
+        meta: { track: '124px', fold: 2 },
         cell: ({ row: { original } }) => (
           <span className="tabular text-body text-text">{original.saleNumber}</span>
         ),
@@ -273,7 +278,7 @@ export function SalesHistoryPage({
   );
 
   return (
-    <div ref={pageRef} className="flex min-h-0 flex-1" data-testid={testId}>
+    <div ref={pageRef} className="relative flex min-h-0 flex-1" data-testid={testId}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <PageHeader title={place.title} trail={place.trail} trailLabel={t('core.nav.trail')}>
           <SearchField
@@ -320,31 +325,51 @@ export function SalesHistoryPage({
             ) : (
               // Wraps rather than clips: with a sale open at 1024 the summary drops to its own line.
               <div className="flex min-w-0 flex-wrap items-center gap-1">
-                <Button
-                  edge="start"
-                  label={tsales('sales.history.previousDay')}
-                  icon={ChevronLeft}
-                  variant="text"
-                  size="sm"
-                  onClick={history.previous}
-                  data-testid={`${testId}.previous`}
-                />
+                {tight ? (
+                  <IconButton
+                    icon={ChevronLeft}
+                    label={tsales('sales.history.previousDay')}
+                    className="-ml-2"
+                    onClick={history.previous}
+                    data-testid={`${testId}.previous`}
+                  />
+                ) : (
+                  <Button
+                    edge="start"
+                    label={tsales('sales.history.previousDay')}
+                    icon={ChevronLeft}
+                    variant="text"
+                    size="sm"
+                    onClick={history.previous}
+                    data-testid={`${testId}.previous`}
+                  />
+                )}
                 <span
                   className="min-w-28 whitespace-nowrap text-center text-body font-semibold text-text"
                   data-testid={`${testId}.day`}
                 >
                   {history.dayLabel}
                 </span>
-                <Button
-                  label={tsales('sales.history.nextDay')}
-                  // The arrow after the word, pointing where it goes.
-                  trailing={<ChevronRight size={16} aria-hidden />}
-                  variant="text"
-                  size="sm"
-                  onClick={history.next ?? (() => undefined)}
-                  disabled={history.next === null}
-                  data-testid={`${testId}.next`}
-                />
+                {tight ? (
+                  <IconButton
+                    icon={ChevronRight}
+                    label={tsales('sales.history.nextDay')}
+                    onClick={history.next ?? (() => undefined)}
+                    disabled={history.next === null}
+                    data-testid={`${testId}.next`}
+                  />
+                ) : (
+                  <Button
+                    label={tsales('sales.history.nextDay')}
+                    // The arrow after the word, pointing where it goes.
+                    trailing={<ChevronRight size={16} aria-hidden />}
+                    variant="text"
+                    size="sm"
+                    onClick={history.next ?? (() => undefined)}
+                    disabled={history.next === null}
+                    data-testid={`${testId}.next`}
+                  />
+                )}
                 {/* With a sale open the table is narrow: the day's count and total wait for it to close. */}
                 {history.summary === null || selected !== null ? null : (
                   <span
@@ -533,10 +558,7 @@ function SalePane({
             : []),
         ];
   return (
-    <aside
-      className="flex w-[360px] shrink-0 flex-col border-l border-border bg-surface xl:w-[400px]"
-      data-testid={pane}
-    >
+    <aside className={SIDE_PANE} data-testid={pane}>
       <div className="flex items-start gap-2 px-4 pb-3 pt-[17px]">
         <div className="min-w-0 flex-1">
           <h2 className="text-heading font-semibold text-text">

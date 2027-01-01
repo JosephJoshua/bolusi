@@ -344,7 +344,7 @@ function auditColumns(manyStores: boolean, recordName: string | null): Column[] 
             id: 'store',
             header: t('auth.audit.col.store'),
             enableSorting: false,
-            meta: { track: 'minmax(140px, 0.7fr)' },
+            meta: { track: 'minmax(140px, 0.7fr)', fold: 1 },
             cell: ({ row: { original: entry } }) => (
               <OverflowText text={entry.storeName ?? '–'} className="text-body text-text" />
             ),
