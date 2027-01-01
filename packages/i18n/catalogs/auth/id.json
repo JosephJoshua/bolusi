@@ -1719,6 +1719,7 @@
     "explain": {
       "profit": "Pendapatan dihitung saat servisan diserahkan atau barang terjual, termasuk yang dibayar nanti.",
       "methods": "Semua uang yang diterima dari pelanggan, termasuk DP, sebelum dikurangi pengembalian dana.",
+      "storeCash": "Biaya dan lainnya termasuk pengembalian dana, kasbon, dan selisih kas.",
       "cashflow": "Uang dari pelanggan sudah dikurangi pengembalian dana.",
       "months": "Dalam rupiah. Kolom terakhir menjumlahkan semua bulan. Bulan yang sudah ditutup tetap seperti saat ditutup.",
       "stockCard": "Tidak termasuk stok rusak. Stok awal termasuk hitungan pertama setiap barang.",
@@ -1800,12 +1801,25 @@
       "faulty": "Rusak",
       "faultRate": "Persen rusak",
       "dead": "Cacat dari supplier",
-      "partsCost": "Modal sparepart"
+      "partsCost": "Modal sparepart",
+      "methodCash": "Tunai",
+      "methodQris": "QRIS",
+      "methodEdc": "EDC",
+      "methodTransfer": "Transfer",
+      "cashOpening": "Uang awal",
+      "cashIn": "Dari pelanggan",
+      "cashBanked": "Ke bank",
+      "cashToOwner": "Ke pemilik",
+      "cashOther": "Biaya dan lainnya",
+      "cashLeft": "Sisa di laci",
+      "cashUnconfirmed": "Belum dikonfirmasi"
     },
     "table": {
       "trial": "Neraca saldo",
       "stores": "Per toko",
       "methods": "Rincian",
+      "methodStores": "Pembayaran masuk per toko",
+      "storeCash": "Uang tunai di toko",
       "owed": "Bayar nanti belum lunas",
       "suppliers": "Utang ke supplier",
       "items": "Per barang",
@@ -1961,6 +1975,8 @@
       "record": {
         "payment": "Pembayaran",
         "cashCount": "Hitung kas",
+        "banked": "Setor ke bank",
+        "toOwner": "Setor ke pemilik",
         "kas": "Catatan Kas",
         "count": "Stok opname",
         "repriced": "Selisih harga beli",
@@ -2026,6 +2042,7 @@
     "recordsCut": "Hanya {count} catatan terbaru yang ditampilkan.",
     "recordsEmpty": "Tidak ada catatan.",
     "openRecords": "Lihat catatan",
+    "unconfirmed": "{amount} belum dikonfirmasi",
     "month": {
       "open": "Belum ditutup",
       "closed": "Ditutup {day} oleh {name}",

@@ -271,6 +271,7 @@ const APART_TABLES: ReadonlySet<ReportTableId> = new Set(['staff', 'trial']);
 
 /** Tables whose leading figure needs its name: one count or share among several. */
 const LEAD_NAMED: ReadonlySet<ReportTableId> = new Set([
+  'storeCash',
   'stockCard',
   'returnTypes',
   'returnParts',
@@ -285,6 +286,7 @@ function leadOf(table: ReportTableId, figures: readonly ReportColumnModel[]): nu
   if (table === 'tax' && ids.includes('pph')) return ids.indexOf('pph');
   // How many claims a reason had, not what their parts cost.
   if (table === 'returnReasons') return 0;
+  if (table === 'storeCash') return ids.indexOf('cashLeft');
   if (table === 'stockCard' && ids.includes('closing')) return ids.indexOf('closing');
   return Math.max(
     0,
@@ -362,6 +364,7 @@ export interface ReportHeadline {
 const EXPLAINED: Partial<Record<ReportTableId, TranslationKey>> = {
   profit: 'auth.reports.explain.profit',
   methods: 'auth.reports.explain.methods',
+  storeCash: 'auth.reports.explain.storeCash',
   cashflow: 'auth.reports.explain.cashflow',
   months: 'auth.reports.explain.months',
   returnTypes: 'auth.reports.explain.returnTypes',

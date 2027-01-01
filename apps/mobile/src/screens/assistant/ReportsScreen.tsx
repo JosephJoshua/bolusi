@@ -735,11 +735,17 @@ function ReportTable({
     const shownColumns = table.columns
       .map((column, index) => ({ column, cell: row.cells[index]! }))
       .filter(
-        ({ cell }, index) =>
-          (index === 0 && !table.apart) ||
-          (cell.value !== 0 && cell.value !== null) ||
-          cell.change !== null,
+        ({ column, cell }, index) =>
+          column.id !== 'cashUnconfirmed' &&
+          ((index === 0 && !table.apart) ||
+            (cell.value !== 0 && cell.value !== null) ||
+            cell.change !== null),
       );
+    // A part of what went to the owner, not one more amount to add: it stands under that figure.
+    const unconfirmed = row.cells[table.columns.findIndex(({ id }) => id === 'cashUnconfirmed')];
+    const waits = unconfirmed?.value
+      ? t('auth.reports.unconfirmed', { amount: unconfirmed.text })
+      : null;
     return (
       <View
         key={row.key || 'total'}
@@ -753,7 +759,9 @@ function ReportTable({
               key={column.id}
               label={column.header}
               value={cell.text}
-              valueDetail={cell.change}
+              valueDetail={column.id === 'cashToOwner' ? waits : cell.change}
+              // What the owner asks first.
+              strong={column.id === 'cashLeft'}
               onPress={
                 column.opens && row.opens ? () => onOpen({ table, column, row, total }) : undefined
               }

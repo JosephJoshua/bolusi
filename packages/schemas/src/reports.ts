@@ -117,6 +117,20 @@ export const REPORT_COLUMNS = [
   /** Pieces bad before they served: on the shelf, on the bench or brought back by a buyer. */
   'dead',
   'partsCost',
+  /** One store's payments by payment method. */
+  'methodCash',
+  'methodQris',
+  'methodEdc',
+  'methodTransfer',
+  /** A store's cash: held before, paid in, to the bank and the owner (below zero), the rest, left. */
+  'cashOpening',
+  'cashIn',
+  'cashBanked',
+  'cashToOwner',
+  'cashOther',
+  'cashLeft',
+  /** Of `cashToOwner`, what no owner has said they received. */
+  'cashUnconfirmed',
 ] as const;
 export type ReportColumnId = (typeof REPORT_COLUMNS)[number];
 
@@ -124,6 +138,10 @@ export type ReportColumnId = (typeof REPORT_COLUMNS)[number];
 export const REPORT_TABLES = [
   'stores',
   'methods',
+  /** Each store's payments, a method to a column. */
+  'methodStores',
+  /** Where each store's cash went, and what is still in its drawers. */
+  'storeCash',
   'owed',
   'suppliers',
   'items',
@@ -190,6 +208,8 @@ export const REPORT_TERMS = [
   'return.unsaid',
   'record.payment',
   'record.cashCount',
+  'record.banked',
+  'record.toOwner',
   'record.kas',
   /** What a drawer already held as the days began. */
   'record.before',
@@ -402,6 +422,8 @@ export type ReportUnit = (typeof REPORT_UNITS)[number];
 export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly ReportColumnId[]>>> = {
   stores: ['payments', 'income', 'profit', 'returned', 'cashDifference'],
   methods: ['amount'],
+  methodStores: ['payments', 'methodCash', 'methodQris', 'methodEdc', 'methodTransfer'],
+  storeCash: ['cashIn', 'cashBanked', 'cashToOwner', 'cashUnconfirmed'],
   items: ['sold', 'income'],
   categories: ['sold', 'income'],
   customers: ['income'],

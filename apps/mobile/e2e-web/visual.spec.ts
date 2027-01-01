@@ -1280,6 +1280,19 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await page.getByTestId('reports-records.close').click();
 });
 
+test('Laporan: each store by payment method, and where its cash went', async ({ page }) => {
+  await open(page, 'reports', 'money');
+  await page.getByTestId('reports-table-methodStores').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('reports-table-methodStores')).toContainText('QRIS');
+  await check(page, 'screens', 'reports-method-stores');
+  await page.getByTestId('reports-table-storeCash').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('reports-table-storeCash')).toContainText('Sisa di laci');
+  await check(page, 'screens', 'reports-store-cash');
+  await page.getByTestId('reports-table-storeCash-total-cashToOwner').click();
+  await expect(page.getByTestId('reports-records')).toBeVisible();
+  await check(page, 'screens', 'reports-records-cash');
+});
+
 test('Laporan: the sales and what each person did, down to the records behind a line', async ({
   page,
 }) => {

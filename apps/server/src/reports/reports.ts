@@ -30,7 +30,7 @@ import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
 
-import { MOVED_MONEY, measureRows, standingBills } from '../ai/catalog.js';
+import { measureRows, standingBills } from '../ai/catalog.js';
 import { storeProfits } from '../ai/profit.js';
 import { SEES_DRAWER } from '../auth/permissions.js';
 import { ApiError } from '../errors.js';
@@ -46,6 +46,7 @@ import { repairsReport } from './repairs.js';
 import { returnsReport } from './returns.js';
 import { salesReport } from './sales.js';
 import { staffReport } from './staff.js';
+import { METHODS, methodStoresTable, paymentsByMethod, storeCashTable } from './store-cash.js';
 import {
   ALL_STORES,
   FROZEN_REPORTS,
@@ -195,41 +196,6 @@ async function storesReport(db: TenantDb, scope: ReportScope): Promise<ReportTab
   ];
 }
 
-/** How customers paid: cash, QRIS, EDC or transfer. */
-const METHODS = ['cash', 'qris', 'edc', 'transfer'] as const;
-
-async function paymentsByMethod(
-  db: TenantDb,
-  storeIds: readonly string[],
-  period: Period,
-): Promise<Map<string, number>> {
-  const sums = new Map<string, number>(METHODS.map((method) => [method, 0]));
-  if (storeIds.length === 0) return sums;
-  const rows = await db
-    .selectFrom('moneyEntries as e')
-    .leftJoin('moneyAccounts as a', (join) =>
-      join.on(sql<boolean>`e.account = 'account:' || a.id::text`),
-    )
-    .select([
-      sql<string>`COALESCE(a.kind, 'drawer')`.as('kind'),
-      sql<string>`COALESCE(SUM(e.amount), 0)`.as('value'),
-    ])
-    .where('e.storeId', 'in', [...storeIds])
-    .where('e.kind', '=', 'payment_received')
-    .where(MOVED_MONEY)
-    .where('e.voidedAt', 'is', null)
-    .where('e.createdAt', '>=', String(period.fromMs))
-    .where('e.createdAt', '<', String(period.beforeMs))
-    .groupBy(sql`1`)
-    .execute();
-  for (const row of rows) {
-    // Money into a drawer, the main one or another, is cash.
-    const method = row.kind === 'drawer' ? 'cash' : row.kind;
-    sums.set(method, (sums.get(method) ?? 0) + Number(row.value));
-  }
-  return sums;
-}
-
 /** Days since a moment, at the end of a period: how old something owed is. */
 export const AGES = [
   { term: 'age.upTo30', upTo: 30 },
@@ -243,7 +209,7 @@ export function ageOf(sinceMs: number, atMs: number): (typeof AGES)[number]['ter
   return (AGES.find((age) => days <= age.upTo) ?? AGES[AGES.length - 1]!).term;
 }
 
-/** Uang: how customers paid, what customers still owe, and what the stores owe suppliers, by age. */
+/** Uang: how customers paid, where each store's cash is, what customers still owe, and what the stores owe suppliers, by age. */
 async function moneyReport(db: TenantDb, scope: ReportScope): Promise<ReportTable[]> {
   const moneySet = await scope.readable(MONEY_PERMISSION.read);
   const moneyIds = scope.storeIds.filter((id) => moneySet.has(id));
@@ -252,8 +218,15 @@ async function moneyReport(db: TenantDb, scope: ReportScope): Promise<ReportTabl
   const tables: ReportTable[] = [];
 
   if (moneyIds.length > 0) {
-    const now = await paymentsByMethod(db, moneyIds, scope.now);
-    const before = await paymentsByMethod(db, moneyIds, scope.before);
+    const paidNow = await paymentsByMethod(db, moneyIds, scope.now);
+    const paidBefore = await paymentsByMethod(db, moneyIds, scope.before);
+    const byMethod = (rows: typeof paidNow) => {
+      const sums = new Map<string, number>(METHODS.map((method) => [method, 0]));
+      for (const { method, value } of rows) sums.set(method, (sums.get(method) ?? 0) + value);
+      return sums;
+    };
+    const now = byMethod(paidNow);
+    const before = byMethod(paidBefore);
     const total = sumOf(now.values());
     const totalBefore = sumOf(before.values());
     const shares = (sums: Map<string, number>, whole: number | null) =>
@@ -283,6 +256,13 @@ async function moneyReport(db: TenantDb, scope: ReportScope): Promise<ReportTabl
         ],
       }),
     );
+
+    // One store's split is the table above.
+    if (moneyIds.length > 1) {
+      tables.push(methodStoresTable(scope, moneyIds, paidNow, paidBefore));
+    }
+    const cash = await storeCashTable(db, scope);
+    if (cash !== null) tables.push(cash);
 
     const owing = await customersInDebt(db, moneyIds, scope.now.beforeMs);
     const amounts = new Map<string, number>(AGES.map((age) => [age.term, 0]));

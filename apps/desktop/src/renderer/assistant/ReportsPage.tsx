@@ -54,7 +54,7 @@ import {
   useHandOver,
 } from '@bolusi/modules/screen-kit';
 import { DayField } from '@bolusi/modules/screen-kit/desktop/day-field';
-import { TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
+import { TAX_FORMS, storeDayOf, type ReportColumnId, type ReportId } from '@bolusi/schemas';
 import {
   Banner,
   Button,
@@ -843,12 +843,16 @@ function ReportTable({
 }
 
 /**
- * Two counts stand under the figure they go with, "3 kali" under the price drops and "2 retur" under
- * the cancelled sales: Cek karyawan has more figures than the smallest counter screen has room for
- * columns.
+ * Some figures stand under the one they go with: "3 kali" under the price drops, "2 retur" under the
+ * cancelled sales, cash not confirmed yet under what went to the owner. Their tables have more
+ * figures than the smallest counter screen has room for columns.
  */
+const UNDER: Partial<Record<ReportColumnId, ReportColumnId>> = {
+  salesReturned: 'salesCancelled',
+  cashUnconfirmed: 'cashToOwner',
+};
 const ownColumn = (column: ReportTableModel['columns'][number]): boolean =>
-  column.id !== 'discountCount' && column.id !== 'salesReturned';
+  column.id !== 'discountCount' && UNDER[column.id] === undefined;
 
 /**
  * A table of many figures sits closer, so all of them fit the smallest counter screen; its first and
@@ -858,7 +862,9 @@ function cellPad(table: ReportTableModel): string {
   // Twelve months scroll sideways anyway, so they keep room between them.
   if (table.id === 'months') return 'px-2 py-2 first:pl-3 last:pr-3';
   if (table.columns.length > 10) return 'px-1 py-2 first:pl-3 last:pr-3';
-  return table.columns.length > 7 ? 'px-1.5 py-2 first:pl-3 last:pr-3' : 'px-3 py-2';
+  return table.columns.length > 7 || table.id === 'storeCash'
+    ? 'px-1.5 py-2 first:pl-3 last:pr-3'
+    : 'px-3 py-2';
 }
 
 function Row({
@@ -875,8 +881,12 @@ function Row({
   readonly last: boolean;
 }): React.JSX.Element {
   const many = row.cells[table.columns.findIndex((column) => column.id === 'discountCount')];
-  const returned = table.columns.find((column) => column.id === 'salesReturned');
-  const returns = returned && row.cells[table.columns.indexOf(returned)];
+  /** The figure that stands under this column's own, with its count of records or its amount. */
+  const under = (id: ReportColumnId) => {
+    const at = table.columns.findIndex((column) => UNDER[column.id] === id);
+    const cell = row.cells[at];
+    return at < 0 || !cell?.value ? null : { column: table.columns[at]!, cell };
+  };
   return (
     <tr
       className={clsx(
@@ -929,8 +939,8 @@ function Row({
             ) : (
               <span
                 className={clsx(
-                  'block tabular-nums',
-                  total ? 'font-semibold text-text' : 'text-text',
+                  'block tabular-nums text-text',
+                  (total || table.columns[index]!.id === 'cashLeft') && 'font-semibold',
                   cell.value === null && 'text-text-muted',
                 )}
               >
@@ -949,22 +959,44 @@ function Row({
                 {t('auth.reports.times', { count: many.value })}
               </span>
             )}
-            {table.columns[index]!.id !== 'salesCancelled' ||
-            returned === undefined ||
-            !returns?.value ? null : (
-              <button
-                type="button"
-                onClick={() => onOpen({ table, column: returned, row, total })}
-                title={t('auth.reports.openRecords')}
-                className="block min-h-6 w-full text-right text-small text-text-muted tabular-nums underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary"
-                data-testid={`${TEST_ID}.open.${table.id}.${row.key || 'total'}.salesReturned`}
-              >
-                {t('auth.reports.returned', { count: returns.value })}
-              </button>
-            )}
+            <FigureUnder
+              under={under(table.columns[index]!.id)}
+              testId={`${TEST_ID}.open.${table.id}.${row.key || 'total'}`}
+              onOpen={(column) => onOpen({ table, column, row, total })}
+            />
           </td>
         ),
       )}
     </tr>
+  );
+}
+
+/** "2 retur", "Rp 1.500.000 belum dikonfirmasi": a figure under another, opening its own records. */
+function FigureUnder({
+  under,
+  testId,
+  onOpen,
+}: {
+  readonly under: {
+    readonly column: ReportTableModel['columns'][number];
+    readonly cell: ReportRowModel['cells'][number];
+  } | null;
+  readonly testId: string;
+  readonly onOpen: (column: ReportTableModel['columns'][number]) => void;
+}): React.JSX.Element | null {
+  if (under === null) return null;
+  const { column, cell } = under;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(column)}
+      title={t('auth.reports.openRecords')}
+      className="block min-h-6 w-full text-right text-small whitespace-normal text-text-muted tabular-nums underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary"
+      data-testid={`${testId}.${column.id}`}
+    >
+      {column.id === 'cashUnconfirmed'
+        ? t('auth.reports.unconfirmed', { amount: cell.text })
+        : t('auth.reports.returned', { count: cell.value ?? 0 })}
+    </button>
   );
 }

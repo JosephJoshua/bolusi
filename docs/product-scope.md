@@ -3085,6 +3085,21 @@ percentage:
   Atur komisi toko; without it the ordinary percentage counts, still on the fee. It is never counted on more
   than the job's profit, so a part written down as labour earns nothing extra.
 
+## Reports by payment method (2027-01-01)
+
+Joseph: reports must be separated by payment method, "because the cash isn't immediately transferred to
+the owner". QRIS, card and transfer money reaches the bank by itself; cash waits at the store.
+
+- **Laporan › Cara bayar** shows, besides all stores together, each store's payments by Tunai, QRIS,
+  Transfer and EDC, beside the period before.
+- **"Uang tunai di toko"** follows each store's cash over the days: still in the drawers, and what it adds
+  up from (at the start, from customers, to the bank, to the owner, everything else). Cash handed to the
+  owner that no owner has marked "Sudah terima" has its own figure. What never arrived and became a kasbon
+  or a loss counts under everything else, not as money the owner got.
+- Each figure opens its records, except the start, the rest and what is left. Only whoever may see what a drawer should hold reads
+  the cash table, and a drawer kept to other roles is left out of theirs, as on Beranda.
+- Laba rugi is not split: it counts what was earned, paid or not, and costs have no payment method.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts
