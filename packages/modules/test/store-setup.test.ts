@@ -7,7 +7,13 @@ import { describe, expect, it } from 'vitest';
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import { registerRepairCatalog } from '../src/repair/i18n.js';
-import { missingStaffSteps, rolesWithoutLimits, setupTitle } from '../src/repair/store-setup.js';
+import {
+  inSetupOrder,
+  isLaterStep,
+  missingStaffSteps,
+  rolesWithoutLimits,
+  setupTitle,
+} from '../src/repair/store-setup.js';
 
 const zero = { perRecord: 0, perDay: 0 };
 const role = (id: string, limits: StaffRole['limits']): StaffRole => ({
@@ -63,4 +69,10 @@ describe('the people a new store still lacks', () => {
     expect(setupTitle('limits', roles)).toBe('Atur batas Kasir senior');
     expect(setupTitle('limits', ['manager'])).toBe('Atur batas Manajer');
   });
+});
+
+it('the steps a first day needs come before those that can wait', () => {
+  const steps = inSetupOrder(['terms', 'limits', 'cash', 'items', 'slipHeader']);
+  expect(steps).toEqual(['slipHeader', 'items', 'cash', 'limits', 'terms']);
+  expect(steps.filter(isLaterStep)).toEqual(['limits', 'terms']);
 });

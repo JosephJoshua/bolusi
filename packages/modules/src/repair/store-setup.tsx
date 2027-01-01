@@ -1,7 +1,7 @@
 /**
  * "Siapkan toko": what a store still lacks before it can work a day on Bolusi, in the order an owner
- * does it: its people and how far a Manajer may go, its items and what a reseller pays, the cash and
- * debts it starts with, then its slips and payment methods (store-basics.tsx). Perlu dicek lists it
+ * does it: what the first day cannot go without (its address, items, payment methods, the cash and
+ * debts it starts with, its people), then what can wait (`isLaterStep`). Perlu dicek lists it
  * for an owner, each row opening the place that fills it. Read from this device's own records, so it
  * reads offline too. A row leaves once done; the whole list leaves two weeks after the store first
  * took money, when what is still open was left open on purpose.
@@ -46,6 +46,30 @@ export const STORE_SETUP_KEY: Readonly<
   oldDebts: { title: 'repair.setup.oldDebts', summary: 'repair.setup.oldDebtsSummary' },
   ...STORE_BASIC_KEY,
 };
+
+/** The steps in the order an owner takes them; those from `limits` on can wait past the first day. */
+const STEP_PLACE: Readonly<Record<StoreSetupStep, number>> = {
+  slipHeader: 0,
+  items: 1,
+  paymentMethods: 2,
+  cash: 3,
+  oldDebts: 4,
+  staff: 5,
+  limits: 6,
+  resellerPrices: 7,
+  logo: 8,
+  terms: 9,
+};
+
+/** Whether a store can work its first day without this step. */
+export function isLaterStep(step: StoreSetupStep): boolean {
+  return STEP_PLACE[step] >= STEP_PLACE.limits;
+}
+
+/** The missing steps in the order an owner takes them. */
+export function inSetupOrder(steps: readonly StoreSetupStep[]): readonly StoreSetupStep[] {
+  return [...steps].sort((a, b) => STEP_PLACE[a] - STEP_PLACE[b]);
+}
 
 /** A step's title; the limits step says which jabatan still have none. */
 export function setupTitle(step: StoreSetupStep, limitRoles: readonly string[] = []): string {
@@ -144,7 +168,7 @@ async function readStoreSetup(
     missing.push('oldDebts');
   }
   if (counter) missing.push(...(await readStoreBasics(rt)));
-  return { steps: missing, limitRoles };
+  return { steps: inSetupOrder(missing), limitRoles };
 }
 
 /** The setup list on Perlu dicek: what it reads, and opening the place that does a step. */

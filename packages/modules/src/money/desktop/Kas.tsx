@@ -8,7 +8,6 @@ import { formatDay, formatMoney, formatNumber, formatSignedMoney, t } from '@bol
 import {
   Banner,
   Button,
-  DayPicker,
   Card,
   ConfirmDialog,
   OverflowText,
@@ -22,14 +21,7 @@ import {
   type ColumnDef,
 } from '@bolusi/ui-web';
 import type { MediaRef } from '@bolusi/schemas';
-import {
-  ArrowDownUp,
-  CreditCard,
-  ChevronLeft,
-  ChevronRight,
-  Inbox,
-  ReceiptText,
-} from 'lucide-react';
+import { ArrowDownUp, CreditCard, Inbox, ReceiptText } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { ActionError, overlayOpen, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -61,7 +53,7 @@ import {
 } from '../cash-out.js';
 
 import { canPrintDay, useDayPrint } from '../day-summary.js';
-import { historyEmptyKey, shiftDay, useDayRecords, WHOLE_DAY } from '../day-records.js';
+import { historyEmptyKey, useDayRecords, WHOLE_DAY } from '../day-records.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
 import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
@@ -118,6 +110,7 @@ import { PaymentChecks } from './PaymentChecks.js';
 import { ReceiptViewer } from './ReceiptViewer.js';
 import { CardSettlementDialog } from './CardSettlement.js';
 import { paperDate } from '../../screen-kit/paper-dates.js';
+import { DayStepper } from '../../screen-kit/desktop/period-stepper.js';
 
 type KasTab = 'today' | 'history' | 'positions' | 'checks';
 
@@ -269,10 +262,11 @@ export function KasPage({
               />
             ) : null}
             {counts && day.state !== null ? (
-              // Once today is closed the count is a recount, and nothing on the page leads.
+              // Once today is closed the count is a recount, and nothing on the page leads. A drawer not
+              // opened today is opened first, from its card.
               <Button
                 label={tm(shiftLabel(day.state, drawerTasks(day.state).lead))}
-                variant={day.state.kind === 'closed' ? 'secondary' : 'primary'}
+                variant={day.state.kind === 'open' ? 'primary' : 'secondary'}
                 shortcut="F3"
                 onClick={() => count(drawerTasks(day.state!).lead)}
                 data-testid="money.desk.kas.count"
@@ -612,7 +606,9 @@ function Today({
                         <Button
                           label={tm(shiftLabel(state, other))}
                           size="sm"
-                          variant="text"
+                          // A drawer not opened today is opened first: the step that leads the page.
+                          variant={state.kind === 'unopened' ? 'primary' : 'text'}
+                          edge={state.kind === 'unopened' ? undefined : 'end'}
                           onClick={() => onCount(other)}
                           data-testid={`money.desk.kas.count.${other}`}
                         />
@@ -1153,47 +1149,17 @@ function History({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <div className="flex h-14 items-center gap-2 px-6">
-        <Button
-          edge="start"
-          label={tm('money.history.previousDay')}
-          icon={ChevronLeft}
-          variant="text"
-          size="sm"
-          onClick={() => goTo(shiftDay(day, -1))}
-          data-testid={`${testId}.previous`}
-        />
-        <DayPicker
-          label={day === today ? tm('money.history.today') : formatDay(day, today)}
-          value={day}
-          onChange={goTo}
-          max={today}
-          now={today}
-          say={(at) => formatDay(at, today)}
+        <DayStepper
+          day={day}
+          today={today}
+          onDay={goTo}
           labels={{
-            choose: t('core.datePicker.choose'),
-            previous: t('core.datePicker.previous'),
-            next: t('core.datePicker.next'),
+            previous: tm('money.history.previousDay'),
+            next: tm('money.history.nextDay'),
+            today: tm('money.history.today'),
           }}
-          className="min-w-40"
-          testId={`${testId}.day`}
+          testId={testId}
         />
-        <Button
-          label={tm('money.history.nextDay')}
-          trailing={<ChevronRight size={16} aria-hidden />}
-          variant="text"
-          size="sm"
-          onClick={() => goTo(shiftDay(day, 1))}
-          disabled={day >= today}
-          data-testid={`${testId}.next`}
-        />
-        {day === today ? null : (
-          <Button
-            label={tm('money.history.today')}
-            size="sm"
-            onClick={() => goTo(today)}
-            data-testid={`${testId}.today`}
-          />
-        )}
         <SearchField
           value={view.text}
           onChange={(text) => setView(changeView(view, { text }))}

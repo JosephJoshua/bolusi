@@ -300,7 +300,7 @@
       "body": "Hitung uang di laci dulu, sebelum terima uang tunai.",
       "skip": "Nanti saja"
     },
-    "skipped": "Kas tidak dibuka hari ini"
+    "skipped": "Kas belum dibuka hari ini"
   },
   "move": {
     "fromAccount": "Dari rekening",

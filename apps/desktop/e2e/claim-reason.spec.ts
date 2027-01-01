@@ -17,6 +17,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
+import { openAttentionKind } from './attention-kind.js';
 import { toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
@@ -135,7 +136,7 @@ for (const [width, height] of [
 
     // Nothing went into Rusak for it: Perlu dicek asks an owner.
     await page.getByTestId('nav.attention').click();
-    await page.getByRole('tab', { name: /Belum masuk Rusak/ }).click();
+    await openAttentionKind(page, /Belum masuk Rusak/);
     await check(`attention-${size}`);
     await page.getByText('LCD Oppo A16/A16s KW').first().click();
     await expect(page.getByTestId('repair.desk.attention.flagged.openTicket')).toBeVisible();

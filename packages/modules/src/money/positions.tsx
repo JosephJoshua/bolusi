@@ -8,7 +8,7 @@ import { useState } from 'react';
 import type { QueryState } from '../screen-kit/index.js';
 
 import { DRAWER_KIND, paymentAccountRef } from './constants.js';
-import { shiftDay } from './day-records.js';
+import { shiftDay } from '../screen-kit/days.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { dayStart } from './kas.js';
 import { bankGroups, banksOf, namesOf, paidInto } from './paid-into.js';

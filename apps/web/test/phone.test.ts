@@ -8,7 +8,8 @@ import { BackHandler } from 'react-native';
 import { onPhone } from '../src/app/on-phone.js';
 import { depthOf, installBrowserBack } from '../src/phone/back.js';
 
-const page = (innerWidth: number, innerHeight: number, touch: boolean) => ({
+const page = (innerWidth: number, innerHeight: number, touch: boolean, screen = [1512, 982]) => ({
+  screen: { width: screen[0]!, height: screen[1]! },
   innerWidth,
   innerHeight,
   matchMedia: (query: string) =>
@@ -24,9 +25,16 @@ describe('which window opens', () => {
     ['a PC', 1366, 680, false, false],
     ['a low window on a PC', 1366, 400, false, false],
     ['a window as narrow as a phone on a PC', 420, 900, false, true],
+    ['a small tablet held upright', 600, 960, true, true],
+    ["half a laptop's screen", 756, 860, false, false],
     ['a phone asked for the desktop site', 980, 1860, true, false],
   ])('%s', (_name, width, height, touch, phone) => {
     expect(onPhone(page(width, height, touch))).toBe(phone);
+  });
+
+  test('a tab loaded behind another one has no width yet, and goes by its screen', () => {
+    expect(onPhone(page(0, 0, false))).toBe(false);
+    expect(onPhone(page(0, 0, true, [390, 844]))).toBe(true);
   });
 });
 

@@ -141,6 +141,7 @@
     "clearSearch": "Clear search",
     "emptyTitle": "No items yet",
     "emptyHint": "Items you add will show here.",
+    "fill": "Add items",
     "noMatches": "No items found. Try other words.",
     "noBelowZero": "No stock below zero.",
     "noArchived": "No archived items yet.",
@@ -557,6 +558,7 @@
       "all": "All",
       "emptyOpen": "No open transfers.",
       "emptyAll": "No transfers between stores yet.",
+      "emptyHint": "Press Send to another store to send items.",
       "to": "To {store}",
       "from": "From {store}",
       "parts": "{count} items",
@@ -844,6 +846,7 @@
     "list": {
       "start": "Start stock take",
       "empty": "No stock takes in this store yet.",
+      "emptyHint": "Press Start stock take to check the records against the shelves.",
       "history": "History",
       "col": {
         "number": "Number",
