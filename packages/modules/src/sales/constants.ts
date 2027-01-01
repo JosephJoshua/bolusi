@@ -18,6 +18,11 @@ export const SALES_CUSTOMER_ENTITY = 'sales_customer' as const;
  * `sales.read_ktp`, so a store device never keeps an identity document it has sent.
  */
 export const SALES_CUSTOMER_KTP_ENTITY = 'sales_customer_ktp' as const;
+/**
+ * The bills sent to a customer and when they promised to pay. Id = customer id. Its own entity, read
+ * only with `sales.bill`.
+ */
+export const SALES_BILLING_ENTITY = 'sales_billing' as const;
 /** One item's sell prices on the business's list. Id = the item (inventory_items) id. */
 export const SALES_PRICES_ENTITY = 'sales_prices' as const;
 /** The sell prices one store charges apart from the business's list. Id = the store id. */
@@ -114,6 +119,7 @@ export const SALES_TABLE = {
   customerKtps: 'sales_customer_ktps',
   customerKtpMarks: 'sales_customer_ktp_marks',
   emptiedCarts: 'sales_emptied_carts',
+  billings: 'sales_billings',
 } as const;
 
 /** What the server flags in Perlu dicek about sales (sync/sales-conflicts.ts). */
@@ -230,6 +236,10 @@ export const SALES_OP = {
    * counts them, since goods rung up and wiped can be a sale kept off the books.
    */
   cartEmptied: 'sales.cart_emptied',
+  /** "Kirim tagihan": WhatsApp was opened with the customer's bill written. */
+  billSent: 'sales.bill_sent',
+  /** "Janji bayar": the day a customer said they will pay, or that promise taken off (null). */
+  paymentPromised: 'sales.payment_promised',
 } as const;
 
 export const SALES_PERMISSION = {
@@ -239,6 +249,11 @@ export const SALES_PERMISSION = {
   manageCategories: 'sales.manage_categories',
   /** "Ubah kategori pelanggan": put a customer in a category. Owners and Manajer. */
   setCustomerCategory: 'sales.set_customer_category',
+  /**
+   * "Tagih pelanggan": see who is to be billed, send the bill and note when a customer promises to
+   * pay. Owners and Manajer (owner decision 2027-01-01).
+   */
+  bill: 'sales.bill',
   /** "Ubah batas bon": one customer's own bon limit. Owners only (owner decision 2026-11-29). */
   setBonLimit: 'sales.set_bon_limit',
   /** "Atur harga jual": the business's sell prices. The main owner's. */

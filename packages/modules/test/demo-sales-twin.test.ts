@@ -625,6 +625,29 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
       customerId: await buyer(w),
       categoryId: NOBODY,
     }),
+  'a bill sent by the counter': async (w) =>
+    w.sales('counter').run('recordBillSent', { customerId: await buyer(w) }),
+  'a bill sent to a customer who is not there': (w) =>
+    w.sales('manager').run('recordBillSent', { customerId: NOBODY }),
+  'a bill sent': async (w) =>
+    w.sales('manager').run('recordBillSent', { customerId: await buyer(w) }),
+  'a promise to pay yesterday': async (w) =>
+    w.sales('manager').run('recordPaymentPromise', {
+      customerId: await buyer(w),
+      promisedOn: w.now() - DAY,
+    }),
+  'a promise to pay months from now': async (w) =>
+    w.sales('owner').run('recordPaymentPromise', {
+      customerId: await buyer(w),
+      promisedOn: w.now() + 90 * DAY,
+    }),
+  'a promise to pay, taken off again': async (w) => {
+    const customerId = await buyer(w);
+    const keep = (promisedOn: number | null) =>
+      w.sales('manager').run('recordPaymentPromise', { customerId, promisedOn });
+    await keep(w.now() + 5 * DAY);
+    return keep(null);
+  },
   'a quote': (w) => quote(w),
   'a quote for a customer who is not there': (w) => quote(w, { customerId: NOBODY }),
   'a quote already over': (w) => quote(w, { validUntil: w.now() - 3 * DAY }),

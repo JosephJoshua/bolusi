@@ -29,7 +29,9 @@
     "saleExchanged": "Goods exchanged",
     "customerKtpRecorded": "Customer KTP kept",
     "customerKtpMarked": "Customer KTP on file",
-    "cartEmptied": "Cart emptied"
+    "cartEmptied": "Cart emptied",
+    "billSent": "Bill sent",
+    "paymentPromised": "Promise to pay changed"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -94,6 +96,7 @@
     "downPaymentNotTheirs": "This down payment is not the quotation customer’s deposit.",
     "wrongNik": "This NIK is not right. Compare the 16 digits with the KTP.",
     "ktpNotKept": "This customer’s KTP is not kept yet. Take the KTP photo again.",
+    "wrongPromiseDay": "Pick a day from today up to 60 days ahead.",
     "qrRemoved": "Paying by a QR from Bolusi is gone. Update the app."
   },
   "category": {
@@ -382,6 +385,9 @@
     "depositShort": "Deposit {amount}",
     "showFollowUp": "To contact",
     "noneFollowUp": "No customers to contact today.",
+    "showToBill": "To bill",
+    "noneToBill": "No customers to bill today.",
+    "offline": "No internet. The message was not sent.",
     "pickedUp": "Handed over {date}",
     "settings": "Customer details"
   },
@@ -816,6 +822,33 @@
   },
   "everywhere": {
     "sales": "Sales"
+  },
+  "billing": {
+    "never": "Not billed yet",
+    "sent": "Billed {date}",
+    "sentBy": "Billed {date}, {name}",
+    "promiseBroken": "Promised {date}, not paid",
+    "promiseToday": "Promised to pay today",
+    "late": "{count, plural, one {# day} other {# days}} overdue",
+    "dueToday": "Due today",
+    "dueTomorrow": "Due tomorrow",
+    "dueIn": "Due in {count} days",
+    "unpaidFor": "Unpaid for {count, plural, one {# day} other {# days}}",
+    "last": "Last billed",
+    "lastBy": "{date}, {name}",
+    "lastNever": "Never",
+    "promise": "Promised to pay",
+    "promiseNone": "No date yet",
+    "promisePast": "Passed and still unpaid",
+    "promiseBy": "{date}, noted by {name}",
+    "promiseNoteFull": "Note the promise to pay",
+    "promiseNote": "Note",
+    "promiseDay": "When will {name} pay?",
+    "promiseSaved": "Promise to pay noted.",
+    "promiseRemove": "Remove the promise",
+    "promiseRemoveTitle": "Remove the promise to pay?",
+    "promiseRemoveHint": "{name} is billed by the due date again.",
+    "promiseRemoved": "Promise to pay removed."
   },
   "bill": {
     "greeting": "Hello {name}, here is your bill:",

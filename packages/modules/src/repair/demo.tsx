@@ -5106,7 +5106,7 @@ export function demoRepairRuntime(
               ),
             );
             if (since === null) return [];
-            return [{ id: t.id, owed: money.balance, since }];
+            return [{ id: t.id, number: t.ticketNumber, owed: money.balance, since }];
           }),
         openBon: (bon) => {
           ledger.recordCharge({
