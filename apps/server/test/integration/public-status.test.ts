@@ -201,7 +201,7 @@ async function pushServisan(
           {
             item: 'screen',
             label: null,
-            warrantyDays: 30,
+            warrantyDays: 7,
             needsVideo: false,
             grade: { item: 'original', label: null },
           },
@@ -299,7 +299,7 @@ test('a link code shows the customer their servisan, without a token', async () 
       },
     ],
     repairTypes: [
-      { item: 'screen', label: null, warrantyDays: 30, grade: { item: 'original', label: null } },
+      { item: 'screen', label: null, warrantyDays: 7, grade: { item: 'original', label: null } },
     ],
     returnedAt: null,
     updatedAt: expect.any(Number),
@@ -395,7 +395,7 @@ test('the page closes 30 days after the warranty from pickup ends', async () => 
     .where('statusCode', '=', code)
     .execute();
   // To the end of its last day, whatever hour the phone went home.
-  const warrantyEnds = storeDayBounds(pickedUp + 30 * 24 * 60 * 60 * 1000).end - 1;
+  const warrantyEnds = storeDayBounds(pickedUp + 7 * 24 * 60 * 60 * 1000).end - 1;
 
   const open = await app(warrantyEnds + STATUS_PAGE_GRACE_MS).request(`${BASE}/${code}`);
   const closed = await app(warrantyEnds + STATUS_PAGE_GRACE_MS + 1).request(`${BASE}/${code}`);

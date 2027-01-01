@@ -56,6 +56,7 @@ import {
   intakeListProblems,
   needsOwnershipVideo,
   DEFAULT_INTAKE_OPTIONS,
+  EARLIER_REPAIR_TYPES,
   gradeOf,
   hiddenAfterSave,
   listAfterSave,
@@ -1251,7 +1252,7 @@ async function pastPayloads<T>(db: Db, type: string, entityId: string): Promise<
 }
 
 /**
- * Every version one franchise intake list has had: the built-in one, each one the owner saved, and
+ * Every version one franchise intake list has had: the built-in ones, each one the owner saved, and
  * the one these records hold now.
  */
 async function listVersions(
@@ -1273,7 +1274,12 @@ async function listVersions(
     met = listAfterSave(list, payload, met);
     return [payload.items, met];
   });
-  return [DEFAULT_INTAKE_OPTIONS[list], ...versions, current];
+  return [
+    ...(list === 'repairTypes' ? [EARLIER_REPAIR_TYPES] : []),
+    DEFAULT_INTAKE_OPTIONS[list],
+    ...versions,
+    current,
+  ];
 }
 
 /** Every version of the franchise lists a repair type's terms are judged against. */

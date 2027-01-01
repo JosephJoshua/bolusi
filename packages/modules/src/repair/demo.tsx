@@ -1109,7 +1109,7 @@ function seedTickets(settled = false): TicketDetailRow[] {
         readyHoursAgo: 72 * 24,
         extraPhotos: [photoRow('before:m8'), photoRow('after:m9')],
       }),
-      // Went home with a new screen about ten days ago: still under warranty, so it can be claimed.
+      // Went home with a new screen three days ago: still under warranty, so it can be claimed.
       ticket({
         id: 't-8',
         number: 'K7Q-0005',
@@ -1124,6 +1124,8 @@ function seedTickets(settled = false): TicketDetailRow[] {
         lines: [line('part', 'LCD Redmi Note 12', 550_000), line('labour', 'Pasang LCD', 75_000)],
         repairTypes: ['screen'],
         hoursAgo: 300,
+        readyHoursAgo: 5 * 24,
+        returnedHoursAgo: 3 * 24,
         extraPhotos: [photoRow('before:m10'), photoRow('after:m11'), photoRow('handover')],
         location: 'returned',
         returnedBy: 'u-siti',

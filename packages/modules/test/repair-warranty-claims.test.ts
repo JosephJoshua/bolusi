@@ -67,7 +67,7 @@ async function ticket(h: RepairHarness, ticketId: string) {
   return (await h.query('getTicket', { ticketId }, h.cashierId)).rows[0];
 }
 
-/** A screen repair (30 days' warranty) that went home repaired. */
+/** A screen repair (7 days' warranty) that went home repaired. */
 async function pickedUp(h: RepairHarness, repairTypes: string[] = ['screen']): Promise<string> {
   const ownershipVideo = repairTypes.includes('unlock') ? h.video(9) : null;
   const { ticketId } = (await h.run(
@@ -134,7 +134,7 @@ describe('opening a claim', () => {
   test('the counter opens a free claim while the warranty runs; both servisan link to each other', async () => {
     const h = await harness(6201);
     const original = await pickedUp(h);
-    h.advance(29 * DAY);
+    h.advance(6 * DAY);
     const claimId = await claim(h, original, h.cashierId);
 
     const opened = await ticket(h, claimId);
@@ -150,7 +150,7 @@ describe('opening a claim', () => {
   test('once the warranty ended only an owner opens one', async () => {
     const h = await harness(6202);
     const original = await pickedUp(h);
-    h.advance(31 * DAY);
+    h.advance(8 * DAY);
     await expectRefusal(claim(h, original, h.cashierId), 'PERMISSION_DENIED', 'warrantyEnded');
     await claim(h, original, h.storeOwnerId);
   });
@@ -314,7 +314,7 @@ describe('whose phone, and when', () => {
     // was offline) still stands, and the server flags it for the owner (repair/arrived-late.ts).
     await judge();
     await judge(returnedAt + 2 * DAY);
-    await judge(returnedAt + 31 * DAY);
+    await judge(returnedAt + 8 * DAY);
   });
 
   test('cancelling a claim costs nothing unless the owner sets a fee', async () => {

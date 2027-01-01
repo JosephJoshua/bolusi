@@ -90,21 +90,47 @@ describe('repair types carry the owner’s terms, not the device’s', () => {
     expect(await verdict(unknown)).toBe('repair.refusal.repairTypeTerms');
   });
 
+  test('a warranty the built-in list gave in an earlier app stands, and no longer one', async () => {
+    const { h, sync, verdict, last } = await devices(7110);
+    await h.run('openTicket', intake(h, { repairTypes: ['screen'] }), h.cashierId);
+    const opened = await last(REPAIR_OP.ticketOpened);
+    await sync(opened);
+    const promised = (item: string, warrantyDays: number, grade: string | null) =>
+      verdict(
+        tampered(opened, {
+          repairTypes: [
+            {
+              item,
+              label: null,
+              warrantyDays,
+              needsVideo: false,
+              grade: grade === null ? null : { item: grade, label: null },
+            },
+          ],
+        }),
+      );
+    expect(await promised('screen', 30, 'original')).toBeNull();
+    expect(await promised('noPower', 14, null)).toBeNull();
+    expect(await promised('screen', 31, 'original')).toBe('repair.refusal.repairTypeTerms');
+    expect(await promised('noPower', 15, null)).toBe('repair.refusal.repairTypeTerms');
+    expect(await promised('software', 8, null)).toBe('repair.refusal.repairTypeTerms');
+  });
+
   test('a list changed while the intake was offline: terms some version gave stand', async () => {
     const { h, sync, verdict, last } = await devices(7102);
     await h.run('openTicket', intake(h, { repairTypes: ['screen'] }), h.cashierId);
     const opened = await last(REPAIR_OP.ticketOpened);
 
-    // The owner cut the screen warranty to 7 days, then removed unlocking, before the 30-day intake
+    // The owner cut the screen warranty to 3 days, then removed unlocking, before the 7-day intake
     // reached the server: the counter promised what the list said then, and the phone is in.
     await h.run(
       'changeIntakeOptions',
-      { list: 'repairTypes', items: repairTypesList(7) },
+      { list: 'repairTypes', items: repairTypesList(3) },
       h.ownerId,
     );
     await h.run(
       'changeIntakeOptions',
-      { list: 'repairTypes', items: repairTypesList(7).filter((type) => type.id !== 'unlock') },
+      { list: 'repairTypes', items: repairTypesList(3).filter((type) => type.id !== 'unlock') },
       h.ownerId,
     );
     await sync(opened);
@@ -139,13 +165,13 @@ describe('repair types carry the owner’s terms, not the device’s', () => {
     const raised = tampered(changed, {
       repairTypes: [
         { item: 'screen', label: null, warrantyDays: 365, needsVideo: false },
-        { item: 'battery', label: null, warrantyDays: 30, needsVideo: false },
+        { item: 'battery', label: null, warrantyDays: 7, needsVideo: false },
       ],
     });
     expect(await verdict(raised)).toBe('repair.refusal.repairTypeTerms');
     const newOne = tampered(changed, {
       repairTypes: [
-        { item: 'screen', label: null, warrantyDays: 30, needsVideo: false },
+        { item: 'screen', label: null, warrantyDays: 7, needsVideo: false },
         { item: 'battery', label: null, warrantyDays: 90, needsVideo: false },
       ],
     });
@@ -218,7 +244,7 @@ describe('the price list floor a tampered intake cannot slip under', () => {
     expect(await verdict(opened)).toBeNull();
     const noGrade = tampered(opened, {
       repairTypes: [
-        { item: 'screen', label: null, warrantyDays: 30, needsVideo: false, grade: null },
+        { item: 'screen', label: null, warrantyDays: 7, needsVideo: false, grade: null },
       ],
       quoteLines: repriced(opened, 300_000),
     });

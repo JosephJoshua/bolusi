@@ -557,7 +557,7 @@ const WATCHED: Readonly<Record<string, Read>> = {
   listFollowUps: {
     of,
     query: 'listFollowUps',
-    input: (w) => ({ now: soon(w) + 28 * 24 * HOUR }),
+    input: (w) => ({ now: soon(w) + 5 * 24 * HOUR }),
   },
   listBookings: { of, query: 'listBookings', input: (w) => ({ from: hourOn(w, 0) }) },
   getBooking: {

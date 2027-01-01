@@ -251,7 +251,7 @@ function journey(world: ChainWorld): OpSpec[] {
   const screen = {
     item: 'screen',
     label: null,
-    warrantyDays: 30,
+    warrantyDays: 7,
     needsVideo: false,
     grade: { item: 'original', label: null },
   };
@@ -1522,8 +1522,8 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: {
         list: 'repairTypes',
         items: [
-          { id: 'screen', label: null, warrantyDays: 30, needsVideo: false },
-          { id: 'battery', label: null, warrantyDays: 30, needsVideo: false },
+          { id: 'screen', label: null, warrantyDays: 7, needsVideo: false },
+          { id: 'battery', label: null, warrantyDays: 7, needsVideo: false },
           { id: 'buka-icloud', label: 'Buka iCloud', warrantyDays: 0, needsVideo: true },
         ],
       },
@@ -1757,7 +1757,7 @@ function journey(world: ChainWorld): OpSpec[] {
           {
             item: 'battery',
             label: null,
-            warrantyDays: 30,
+            warrantyDays: 7,
             needsVideo: false,
             grade: { item: 'kw', label: null },
           },

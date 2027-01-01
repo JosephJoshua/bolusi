@@ -32,7 +32,7 @@ async function harness(seed: number): Promise<RepairHarness> {
   return h;
 }
 
-/** A screen repair (30 days' warranty) taken home today; returns its ticket. */
+/** A screen repair (7 days' warranty) taken home today; returns its ticket. */
 async function wentHome(
   h: RepairHarness,
   n: number,
@@ -63,7 +63,7 @@ describe('follow-ups after pickup', () => {
     const ticketId = await wentHome(h, 1);
     expect(await kinds(h)).toEqual([]);
 
-    h.advance(26 * DAY);
+    h.advance(3 * DAY);
     expect(await kinds(h)).toEqual([]);
     h.advance(1 * DAY);
     const [row] = await due(h);
@@ -87,10 +87,10 @@ describe('follow-ups after pickup', () => {
     const h = await harness(7602);
     const ticketId = await wentHome(h, 1);
     // The warranty notice was sent in time, so only the check-in is left.
-    h.advance(27 * DAY);
+    h.advance(4 * DAY);
     await h.run('recordReminder', { ticketId, about: 'warranty' }, h.cashierId);
 
-    h.advance(62 * DAY);
+    h.advance(85 * DAY);
     expect(await kinds(h)).toEqual([]);
     h.advance(1 * DAY);
     expect(await kinds(h)).toEqual([`checkIn:${ticketId}`]);
@@ -104,11 +104,11 @@ describe('follow-ups after pickup', () => {
     const h = await harness(7603);
     const screen = await wentHome(h, 1);
     const none = await wentHome(h, 11, { repairTypes: [] });
-    h.advance(27 * DAY);
+    h.advance(4 * DAY);
     expect(await kinds(h)).toEqual([`warranty:${screen}`]);
     h.advance(4 * DAY);
     expect(await kinds(h)).toEqual([]);
-    h.advance(59 * DAY);
+    h.advance(82 * DAY);
     expect((await kinds(h)).sort()).toEqual([`checkIn:${none}`, `checkIn:${screen}`].sort());
   });
 
@@ -120,7 +120,7 @@ describe('follow-ups after pickup', () => {
       h.cashierId,
     )) as { ticketId: string };
     await wentHome(h, 1, { customer: { name: 'Tanpa Nomor', phone: null } });
-    h.advance(27 * DAY);
+    h.advance(4 * DAY);
     expect(await kinds(h)).toEqual([]);
     await expect(
       h.run('recordReminder', { ticketId: inStore, about: 'warranty' }, h.cashierId),
@@ -130,7 +130,7 @@ describe('follow-ups after pickup', () => {
   test('a phone that came back under its warranty is left to its claim', async () => {
     const h = await harness(7609);
     const ticketId = await wentHome(h, 1);
-    h.advance(27 * DAY);
+    h.advance(4 * DAY);
     const [row] = await due(h);
     expect(row?.ticketId).toBe(ticketId);
     await h.run(
@@ -202,7 +202,7 @@ describe('the message', () => {
 test('a customer recorded twice is written to under the record kept', async () => {
   const h = await harness(7631);
   await wentHome(h, 1);
-  h.advance(27 * DAY);
+  h.advance(4 * DAY);
   const [before] = await due(h);
   const { customerId: into } = (await h.run(
     'registerCustomer',

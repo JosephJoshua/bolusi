@@ -1266,7 +1266,7 @@ describe('repair settings on the PC', () => {
     await openSettings('options.repairTypes');
     const rows = await screen.findByTestId('repair.desk.options.repairTypes.rows');
     const [first] = within(rows).getAllByTestId(/\.warranty$/) as HTMLInputElement[];
-    expect(first!.value).toBe('30');
+    expect(first!.value).toBe('7');
     // Days only: anything else typed is dropped as it is typed.
     fireEvent.change(first!, { target: { value: '9x0' } });
     expect(first!.value).toBe('90');

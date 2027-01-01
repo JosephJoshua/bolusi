@@ -252,7 +252,7 @@ test('a servisan that names a repair type is not flagged at Selesai', async () =
       'repair.ticket_repair_types_changed',
       {
         repairTypes: [
-          { item: 'battery', label: null, warrantyDays: 30, needsVideo: false, grade: null },
+          { item: 'battery', label: null, warrantyDays: 7, needsVideo: false, grade: null },
         ],
       },
       2,
@@ -299,7 +299,7 @@ async function claimed(seed: number) {
       'repair.ticket_repair_types_changed',
       {
         repairTypes: [
-          { item: 'battery', label: null, warrantyDays: 30, needsVideo: false, grade: null },
+          { item: 'battery', label: null, warrantyDays: 7, needsVideo: false, grade: null },
         ],
       },
       2,
