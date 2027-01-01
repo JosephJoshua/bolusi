@@ -2919,6 +2919,7 @@
       "able": "Anda sudah bisa mencatat biaya.",
       "tab": "Tekan Kas.",
       "open": "Tekan Uang keluar/masuk.",
+      "openOut": "Tekan Uang keluar.",
       "amount": "Tulis jumlahnya: Rp 50.000",
       "reason": "Tulis keterangan: token listrik",
       "kind": "Pilih Biaya toko.",

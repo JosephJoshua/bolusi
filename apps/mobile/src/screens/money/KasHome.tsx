@@ -33,7 +33,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { useListFilterStep, usePlaceOpen, type PlaceOpen } from '@bolusi/modules/screen-kit';
-import type { CostPrefill, CountShift, KasOpenTarget } from '@bolusi/modules/money';
+import type { CostPrefill, CountShift, KasOpenTarget, MoveDirection } from '@bolusi/modules/money';
 import { storeDayBounds } from '@bolusi/schemas';
 
 import { ta } from '@bolusi/modules/approvals/screens';
@@ -51,6 +51,7 @@ type KasView =
     }
   | {
       readonly kind: 'move';
+      readonly direction: MoveDirection;
       readonly prefill?: CostPrefill | undefined;
       /** As for `count`: back to the servisan, Perlu dicek or Tanya AI that opened it. */
       readonly returns?: true;
@@ -156,6 +157,11 @@ export function KasHome({
     if (target.kind === 'history') {
       setHistoryDay(null);
     }
+    if (target.kind === 'move') {
+      // What another place fills in is always a cost.
+      setView({ ...target, direction: 'out', returns: true });
+      return;
+    }
     setView({ ...target, returns: true });
   });
   const returnRef = useRef(onReturn);
@@ -222,7 +228,7 @@ export function KasHome({
             chrome={{ syncChip, avatar }}
             now={now}
             onCount={(shift) => setView({ kind: 'count', shift })}
-            onMove={() => setView({ kind: 'move' })}
+            onMove={(direction) => setView({ kind: 'move', direction })}
             onSettle={(count, drawer) => setView({ kind: 'settle', count, drawer })}
             onReceive={(balance) => setView({ kind: 'receive', balance })}
             onRefund={(balance) => setView({ kind: 'refund', target: targetOf(balance) })}
@@ -277,6 +283,7 @@ export function KasHome({
         return (
           <MoveCashStep
             chrome={stepChrome}
+            direction={view.direction}
             prefill={view.prefill}
             onRegisterDiscardGuard={registerGuard}
             onDone={() => closeStep(view)}
