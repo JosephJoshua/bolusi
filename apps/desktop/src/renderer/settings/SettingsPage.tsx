@@ -66,6 +66,7 @@ import {
   SettingsPanel,
   Tooltip,
   type SectionNavGroup,
+  SettingsTitleShown,
 } from '@bolusi/ui-web';
 import { Compass } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -417,22 +418,26 @@ export function SettingsPage({
           />
         </div>
         <div className="min-w-0 flex-1 scroll-pane-6 pt-6" data-testid="desktop.settings.page">
-          <div key={`${current}.${locale}`} className="flex min-h-full w-full max-w-4xl flex-col">
-            <Page
-              page={current}
-              person={person}
-              access={access}
-              sales={sales}
-              onDirtyChange={setDirty}
-              // The setup guide sets up a counter PC: its printer, camera and start with Windows.
-              onOpenSetup={inBrowser ? undefined : onOpenSetup}
-              deviceWords={deviceWords}
-              onLinkNumber={
-                groups.some((group) => group.items.some((item) => item.value === 'whatsAppNumber'))
-                  ? () => setPage('whatsAppNumber')
-                  : undefined
-              }
-            />
+          <div key={`${current}.${locale}`} className="flex min-h-full w-full max-w-5xl flex-col">
+            <SettingsTitleShown.Provider value={scope === 'staff'}>
+              <Page
+                page={current}
+                person={person}
+                access={access}
+                sales={sales}
+                onDirtyChange={setDirty}
+                // The setup guide sets up a counter PC: its printer, camera and start with Windows.
+                onOpenSetup={inBrowser ? undefined : onOpenSetup}
+                deviceWords={deviceWords}
+                onLinkNumber={
+                  groups.some((group) =>
+                    group.items.some((item) => item.value === 'whatsAppNumber'),
+                  )
+                    ? () => setPage('whatsAppNumber')
+                    : undefined
+                }
+              />
+            </SettingsTitleShown.Provider>
           </div>
         </div>
       </div>

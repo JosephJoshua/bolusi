@@ -216,6 +216,32 @@ export function useRequestsWaiting(runtime: RepairRuntime | null): number {
   return state.status === 'ready' ? state.data : 0;
 }
 
+/** The requests this person may answer: their own never wait for them. */
+async function readToAnswer(rt: RepairRuntime, now: number): Promise<readonly ApprovalRow[]> {
+  return (await readApprovals(rt, now)).filter((row) => row.canDecide);
+}
+
+/** What this device holds for "Menunggu Anda": each request, and each list that waits on a decision. */
+export async function readWaitingHere(runtime: RepairRuntime): Promise<number> {
+  const { inventory } = runtime;
+  const broken = (await readSettled(inventory))?.some((row) => row.brokenQty > 0) === true;
+  const opnames =
+    inventory?.hasPermission(INVENTORY_PERMISSION.approveOpname) === true &&
+    (await readOpnameWaiting(inventory)) > 0;
+  const asked = (await readToAnswer(runtime, Date.now())).length;
+  return asked + Number(broken) + Number(opnames);
+}
+
+/** Lines under "Menunggu Anda" on this device, with the refused changes it shows. */
+export function useWaitingHere(runtime: RepairRuntime | null, refused: number): number {
+  const state = useLiveQuery<LiveSource, number>(
+    runtime ?? NO_SOURCE,
+    async () => (runtime === null ? 0 : readWaitingHere(runtime)),
+    'waitingHere',
+  );
+  return (state.status === 'ready' ? state.data : 0) + Number(refused > 0);
+}
+
 /** A request this person may answer, with the servisan it is on (null when it is not here yet). */
 export interface AttentionRequest {
   readonly request: ApprovalRow;
@@ -2599,7 +2625,7 @@ const ORDER_PAGES_MAX = 5;
  * a store's device that comes down only after the owner signs in, and nothing else waits for it.
  */
 export async function readAttention(rt: RepairRuntime, now: number): Promise<Attention> {
-  const waiting = (await readApprovals(rt, now)).filter((row) => row.canDecide);
+  const waiting = await readToAnswer(rt, now);
   // Every servisan a request is on, read a page of ids at a time.
   const ids = [...new Set(waiting.map((row) => row.targetId))];
   const tickets: TicketSummaryRow[] = [];
@@ -2681,10 +2707,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
 
   // Only "over" and broken pieces wait on the sender: what is still on its way waits on the
   // receiving store.
-  const settled =
-    inventory?.hasPermission(INVENTORY_PERMISSION.settleTransfer) === true
-      ? (await inventory.query('listTransfers', { direction: 'out', filter: 'open' })).rows
-      : null;
+  const settled = await readSettled(inventory);
   const transfersOver = settled?.filter((row) => row.stage === 'over').length ?? null;
   const transfersBroken = settled?.filter((row) => row.brokenQty > 0).length ?? null;
 
@@ -2838,6 +2861,12 @@ async function readKasDifferences(
 }
 
 /** 1 when the store's open opname waits on an owner's approval, else 0. */
+async function readSettled(inventory: RepairRuntime['inventory']) {
+  return inventory?.hasPermission(INVENTORY_PERMISSION.settleTransfer) === true
+    ? (await inventory.query('listTransfers', { direction: 'out', filter: 'open' })).rows
+    : null;
+}
+
 async function readOpnameWaiting(
   inventory: NonNullable<RepairRuntime['inventory']>,
 ): Promise<number> {

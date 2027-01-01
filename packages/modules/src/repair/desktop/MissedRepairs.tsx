@@ -465,22 +465,23 @@ export function MissedRepairsCard({
 }): React.JSX.Element {
   return (
     <Card testId="desktop.beranda.missed">
-      <div className="flex items-start gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h2 className="text-body font-semibold text-text">{tn('repair.missed.title')}</h2>
-          {lines.map((line) => (
-            <p key={line} className="break-words text-body text-text">
-              {line}
-            </p>
-          ))}
+      <div className="flex flex-col gap-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="min-w-0 text-body font-semibold text-text">{tn('repair.missed.title')}</h2>
+          <Button
+            variant="text"
+            edge="end"
+            size="sm"
+            label={tn('repair.missed.card.open')}
+            onClick={onOpen}
+            data-testid="desktop.beranda.missed.open"
+          />
         </div>
-        <Button
-          variant="text"
-          edge="end"
-          label={tn('repair.missed.card.open')}
-          onClick={onOpen}
-          data-testid="desktop.beranda.missed.open"
-        />
+        {lines.map((line) => (
+          <p key={line} className="break-words text-body text-text">
+            {line}
+          </p>
+        ))}
       </div>
     </Card>
   );

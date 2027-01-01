@@ -16,6 +16,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
+import { openAttentionKind } from './attention-kind.js';
 import { toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
@@ -105,7 +106,11 @@ for (const [width, height] of [
     await form.getByLabel('Kerugian toko (opsional)').fill('5000');
     await page.getByTestId('repair.desk.shopDamage.submit').click();
     await page.getByTestId('nav.attention').click();
-    await page.getByText('Kerusakan oleh toko').first().click();
+    await openAttentionKind(page, /Kerusakan oleh toko/);
+    await page
+      .locator('[data-testid^="repair.desk.attention."][data-testid*=".row."]')
+      .first()
+      .click();
     await expect(page.getByText(/Sebelumnya: Kabel layar putus/).first()).toBeVisible();
     await check(`damage-attention-${size}`);
 

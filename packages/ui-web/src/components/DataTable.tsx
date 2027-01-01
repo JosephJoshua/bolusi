@@ -25,6 +25,7 @@ import {
   type RefObject,
 } from 'react';
 
+import { useBoxWidth } from './box-width.js';
 import { FreshGlow } from './FreshGlow.js';
 import { useDataArriving, useDataStalled } from '@bolusi/ui/arrival';
 import { Skeleton, StatePanel } from './States.js';
@@ -99,7 +100,8 @@ const SPARE_SHARE = 1 / 4;
  * the room past that stays after the last column, so a row's facts sit together instead of spread
  * hundreds of pixels apart. Each grown track keeps its minimum, so a column sized by its content
  * (`auto`) can still take room back from them. A little left over is no reason to end the last column
- * short of the table's edge: only when much is left do the columns stop at their cap.
+ * short of the table's edge: only when much is left do the columns stop at their cap. Where even the
+ * minimums are too wide, the flexible tracks give up the difference, so no column leaves the table.
  */
 export function fitTracks(tracks: readonly string[], width: number): string {
   const flexible = tracks.map((track) => {
@@ -112,6 +114,18 @@ export function fitTracks(tracks: readonly string[], width: number): string {
     ROW_PADDING -
     COLUMN_GAP * Math.max(0, tracks.length - 1) -
     tracks.reduce((sum, track) => sum + trackMinimum(track), 0);
+  if (room < 0) {
+    const minimums = flexible.reduce((sum, track) => sum + (track?.min ?? 0), 0);
+    const share = minimums > 0 ? Math.max(0, 1 + room / minimums) : 0;
+    return tracks
+      .map((track, i) => {
+        const flex = flexible[i];
+        return flex === null || flex === undefined
+          ? track
+          : `minmax(0, ${String(Math.floor(flex.min * share))}px)`;
+      })
+      .join(' ');
+  }
   const frs = flexible.reduce((sum, track) => sum + (track?.fr ?? 0), 0);
   // Every column's cap is in proportion to its `fr`, so they all reach it together.
   const fills = room - frs * GROWTH_PER_FR <= width * SPARE_SHARE;
@@ -270,14 +284,7 @@ export function DataTable<T>({
 }: DataTableProps<T>): React.JSX.Element {
   const [ownSorting, setOwnSorting] = useState<SortingState>([]);
   const frameRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const frame = frameRef.current;
-    if (frame === null) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0));
-    observer.observe(frame);
-    return () => observer.disconnect();
-  }, []);
+  const width = useBoxWidth(frameRef);
   const boxed = checks !== undefined;
   const allColumns = useMemo(
     (): readonly ColumnDef<T, unknown>[] =>

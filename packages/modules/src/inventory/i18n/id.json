@@ -142,6 +142,7 @@
     "clearSearch": "Hapus pencarian",
     "emptyTitle": "Belum ada barang",
     "emptyHint": "Barang yang ditambahkan akan muncul di sini.",
+    "fill": "Isi daftar barang",
     "noMatches": "Barang tidak ditemukan. Coba kata lain.",
     "noBelowZero": "Tidak ada stok di bawah 0.",
     "noArchived": "Belum ada barang yang diarsipkan.",
@@ -571,6 +572,7 @@
       "all": "Semua",
       "emptyOpen": "Tidak ada kiriman yang berjalan.",
       "emptyAll": "Belum ada kiriman antar toko.",
+      "emptyHint": "Tekan Kirim ke toko lain untuk mengirim barang.",
       "to": "Ke {store}",
       "from": "Dari {store}",
       "parts": "{count} barang",
@@ -858,6 +860,7 @@
     "list": {
       "start": "Mulai stok opname",
       "empty": "Belum ada stok opname di toko ini.",
+      "emptyHint": "Tekan Mulai stok opname untuk mencocokkan catatan dengan barang di rak.",
       "history": "Riwayat",
       "col": {
         "number": "Nomor",

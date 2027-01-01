@@ -499,7 +499,7 @@ export function AttentionList({
             onConfirm={() => {
               const group = declining;
               setDeclining(null);
-              void held.decide(group, 'decline');
+              void held.decide(group, 'decline', settleNote.say);
             }}
             cancelLabel={t('core.action.back')}
             onCancel={() => setDeclining(null)}
@@ -532,7 +532,7 @@ export function AttentionList({
                     onPress={() => {
                       const group = heldOpen;
                       setHeldOpen(null);
-                      void held.decide(group, 'accept');
+                      void held.decide(group, 'accept', settleNote.say);
                     }}
                     disabled={held.busy}
                     testID={`${testID}.heldWork.accept`}

@@ -234,7 +234,7 @@ export function CountSheet({
           getKey={(entry) => (entry.kind === 'group' ? `g:${entry.key}` : entry.line.itemId)}
           estimateSize={(entry) => (entry.kind === 'group' ? GROUP_PX : LINE_PX)}
           handleRef={listRef}
-          className="px-6 pb-6"
+          className="scroll-pane-6 pb-6"
           stickyTop={(first) => {
             const entry = entries[first];
             // Over a part, its category's title and the box titles stay in sight; a title row

@@ -58,6 +58,7 @@ import { WaitedItemSection } from './WaitedItem.js';
 import { SendDialog } from './transfer-dialogs.js';
 import { useArchiveMessage, useSendRusak, type StockAsk } from '../elsewhere-view.js';
 import { sentNotice } from '../transfers/form.js';
+import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 
 export interface PartPaneProps {
   readonly itemId: string;
@@ -220,7 +221,7 @@ export function PartPane({
             <p className="text-small text-text-muted">{ti('inventory.detail.serviceNoStock')}</p>
           </div>
         ) : (
-          <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
             <div>
               <p className="text-small text-text-muted">{ti('inventory.detail.stockHere')}</p>
               <p
@@ -264,53 +265,53 @@ export function PartPane({
                 </div>
               ) : null}
             </div>
-            <div className="flex flex-wrap gap-2">
-              {labels !== null && !row.archived && !row.service ? (
-                <Button
-                  label={ti('inventory.label.action')}
-                  onClick={() => {
-                    say(null);
-                    setTask('labels');
-                  }}
-                  disabled={runner.busy}
-                  data-testid="inventory.desk.part.labels"
-                />
-              ) : null}
-              {!canCount && takesForWork(runtime, row) ? (
-                <Button
-                  label={ti('inventory.work.take')}
-                  onClick={() => openWork('take')}
-                  disabled={runner.busy}
-                  data-testid="inventory.desk.part.work"
-                />
-              ) : null}
-              {canCount && !row.archived ? (
-                <Button
-                  label={ti('inventory.action.count')}
-                  onClick={() => {
-                    say(null);
-                    setTask('count');
-                  }}
-                  disabled={runner.busy}
-                  data-testid="inventory.desk.part.count"
-                />
-              ) : null}
-            </div>
-            {/* Whoever counts has it as a quiet move under the two they use more. */}
-            {canCount && takesForWork(runtime, row) ? (
-              <div>
-                <Button
-                  label={ti('inventory.work.take')}
-                  variant="text"
-                  edge="start"
-                  onClick={() => openWork('take')}
-                  disabled={runner.busy}
-                  data-testid="inventory.desk.part.work"
-                />
-              </div>
-            ) : null}
           </div>
         )}
+        <PaneActions>
+          {labels !== null && !row.archived && !row.service ? (
+            <Button
+              label={ti('inventory.label.action')}
+              onClick={() => {
+                say(null);
+                setTask('labels');
+              }}
+              disabled={runner.busy}
+              data-testid="inventory.desk.part.labels"
+            />
+          ) : null}
+          {!canCount && takesForWork(runtime, row) ? (
+            <Button
+              label={ti('inventory.work.take')}
+              onClick={() => openWork('take')}
+              disabled={runner.busy}
+              data-testid="inventory.desk.part.work"
+            />
+          ) : null}
+          {canCount && !row.archived && !row.service ? (
+            <Button
+              label={ti('inventory.action.count')}
+              onClick={() => {
+                say(null);
+                setTask('count');
+              }}
+              disabled={runner.busy}
+              data-testid="inventory.desk.part.count"
+            />
+          ) : null}
+        </PaneActions>
+        {/* Whoever counts has it as a quiet move under the two they use more. */}
+        {canCount && takesForWork(runtime, row) ? (
+          <div>
+            <Button
+              label={ti('inventory.work.take')}
+              variant="text"
+              edge="start"
+              onClick={() => openWork('take')}
+              disabled={runner.busy}
+              data-testid="inventory.desk.part.work"
+            />
+          </div>
+        ) : null}
         {row.service || reorder === null ? null : (
           <div
             className="flex items-start justify-between gap-3"

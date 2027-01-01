@@ -4,7 +4,7 @@ import { formatDay, formatDayInText, formatMoney, joinFactsWhole } from '@bolusi
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { dayStart } from '../money/kas.js';
-import { shiftDay } from '../money/day-records.js';
+import { shiftDay } from '../screen-kit/days.js';
 import { useMoneyQuery } from '../money/runtime.js';
 import { useShopSynonyms, type QueryState } from '../screen-kit/index.js';
 import { listDownload, type ListDownload } from '../screen-kit/sheet.js';
@@ -37,6 +37,9 @@ export interface SalesDay {
   /** Null on today: there is no later day yet. */
   readonly next: (() => void) | null;
   readonly toToday: () => void;
+  /** Straight to a day, and the last one there is. */
+  readonly toDay: (day: number) => void;
+  readonly today: number;
   readonly query: QueryState<SalesOfDay>;
   /** What each sale still owes on bon, by sale id; empty for someone who may not read Kas. */
   readonly owed: ReadonlyMap<string, number>;
@@ -172,6 +175,8 @@ export function useSalesDay(
     previous: () => goTo(shiftDay(day, -1)),
     next: isToday ? null : () => goTo(shiftDay(day, 1)),
     toToday: () => onDay(null),
+    toDay: goTo,
+    today,
     query,
     owed: balances.status === 'ready' ? balances.data : new Map(),
     all,

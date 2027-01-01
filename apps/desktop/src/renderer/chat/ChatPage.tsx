@@ -557,7 +557,7 @@ export function ChatPage({
         {/* Zoomed in, a window has no height left for the list: the whole column scrolls. */}
         <aside
           onScroll={moreNearEnd}
-          className="flex min-h-0 w-76 shrink-0 flex-col border-r border-border max-[800px]:w-60 xl:w-90 [@media(max-height:440px)]:overflow-y-auto"
+          className="flex min-h-0 w-76 shrink-0 flex-col border-r border-border max-[800px]:w-64 xl:w-90 [@media(max-height:440px)]:overflow-y-auto"
         >
           <div className="flex shrink-0 flex-col gap-2 p-3 pb-2">
             <div className="flex items-center gap-2 pl-1">

@@ -26,6 +26,7 @@ import {
   attentionTime,
   describeAttentionRequest,
   readAttention,
+  readWaitingHere,
   requestsToAnswer,
 } from '../src/repair/attention.js';
 import { DEMO_NOW, demoRepairRuntime } from '../src/repair/demo.js';
@@ -98,6 +99,20 @@ describe('Perlu dicek', () => {
     expect(attention.requests.every((row) => row.ticket !== null)).toBe(true);
     expect(pages).toEqual([APPROVALS_VIEW_MAX, APPROVALS_VIEW_MAX, 5]);
   });
+});
+
+test('the sidebar counts the requests the page lists, never the person’s own', async () => {
+  const { rt } = runtime();
+  const asked = [
+    { id: 'theirs', targetId: 't-1', canDecide: true, requestedAt: 1 },
+    { id: 'own', targetId: 't-2', canDecide: false, requestedAt: 2 },
+  ];
+  const mine = {
+    ...rt,
+    approvals: { ...rt.approvals, query: async () => ({ rows: asked }) },
+  } as unknown as RepairRuntime;
+  expect(await readWaitingHere(mine)).toBe(1);
+  expect((await readAttention(mine, 0)).requests).toHaveLength(1);
 });
 
 describe('transfers to settle', () => {

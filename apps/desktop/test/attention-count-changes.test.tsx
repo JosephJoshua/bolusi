@@ -24,6 +24,7 @@ import { PAY_CONFLICT_KEY } from '@bolusi/modules/pay';
 import { setDataArriving, TooltipProvider } from '@bolusi/ui-web';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { pickAttentionKind } from './attention-kind.js';
 
 beforeEach(() => {
   initI18n({ locale: 'id' });
@@ -39,7 +40,7 @@ const STOCK = 'repair.desk.attention.loweredCounts';
 
 /** Opens the section's tab and returns its table. */
 async function openSection(title: RegExp, testId: string): Promise<HTMLElement> {
-  fireEvent.click(await screen.findByRole('tab', { name: title }));
+  await pickAttentionKind(title);
   return screen.findByTestId(testId);
 }
 
@@ -75,10 +76,10 @@ async function flagOn(runtime: Runtime, entityId: string): Promise<string> {
 it('shows an owner the cash record that came in late, opens it, and marks it checked', async () => {
   const runtime = demoRepairRuntime('owner', { now: Date.now() });
   renderAttention(runtime);
-  // Everything ranked leads, as on the phone; the late cash record is in it and has its own tab.
+  // Everything ranked leads, as on the phone; the late cash record is in it and among the kinds.
   const tabs = await screen.findAllByRole('tab');
   expect(tabs[0]!.textContent).toMatch(/^Semua\d+$/);
-  expect(tabs[1]!.textContent).toContain('Persetujuan');
+  expect(tabs[1]!.textContent).toMatch(/^Menunggu Anda\d+$/);
   const rows = within(screen.getByTestId(ALL)).getAllByTestId(
     /^repair\.desk\.attention\.all\.row\./,
   );
@@ -164,7 +165,7 @@ it('leaves the section out for someone who cannot check it', async () => {
       screen.queryByTestId(ALL) ?? screen.queryByTestId('repair.desk.attention.empty'),
     ).not.toBeNull(),
   );
-  expect(screen.queryByRole('tab', { name: /Catatan kas/ })).toBeNull();
+  expect(screen.queryAllByText(/Catatan kas/)).toHaveLength(0);
 });
 
 it('a new PC still bringing in the store data does not say nothing waits', async () => {
@@ -341,9 +342,9 @@ it('shows an owner the count that lowered stock, with who counted and why, until
   expect(said).toContain('Kurang 1');
   fireEvent.click(row);
   fireEvent.click(await screen.findByTestId('repair.desk.attention.flagged.check'));
-  await waitFor(() => expect(screen.queryByRole('tab', { name: /Stok berkurang/ })).toBeNull());
+  await waitFor(() => expect(screen.queryAllByText(/Stok berkurang/)).toHaveLength(0));
   // The cash record is its own: still waiting.
-  expect(screen.getByRole('tab', { name: /Catatan kas/ })).toBeTruthy();
+  expect(screen.getAllByText(/Catatan kas/)).not.toHaveLength(0);
   const [checked] = (
     await runtime.conflicts!.query('listConflicts', {
       status: 'acknowledged',
@@ -360,7 +361,7 @@ it('leaves the stock section out for someone who cannot check it', async () => {
       screen.queryByTestId(ALL) ?? screen.queryByTestId('repair.desk.attention.empty'),
     ).not.toBeNull(),
   );
-  expect(screen.queryByRole('tab', { name: /Stok berkurang/ })).toBeNull();
+  expect(screen.queryAllByText(/Stok berkurang/)).toHaveLength(0);
 });
 
 it('searches the section open and hides what does not match', async () => {
@@ -375,7 +376,7 @@ it('searches the section open and hides what does not match', async () => {
   fireEvent.change(search, { target: { value: 'zzqx' } });
   await waitFor(() => expect(screen.queryByTestId(row)).toBeNull());
   // The tab still counts what waits, whatever the search hides.
-  expect(screen.getByRole('tab', { name: /Catatan kas terlambat masuk/ })).toBeTruthy();
+  expect(screen.getAllByText(/Catatan kas terlambat masuk/)).not.toHaveLength(0);
 });
 
 it('opens the servisan a flagged record is on, from its pane', async () => {

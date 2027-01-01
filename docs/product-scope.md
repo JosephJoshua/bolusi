@@ -1887,8 +1887,9 @@ of each entry is the opening balance (equity).
 - An entry is cancelled with a reason while nothing has been paid or spent on it.
 
 An owner's Perlu dicek lists what a store still lacks before its first day ("Siapkan toko",
-2026-12-22): karyawan, a Manajer still at Rp 0, items, reseller prices, the first cash count, the
-debts above, then its slips and payment methods. A step leaves once done, "Utang dan bon lama" at
+2026-12-22): first what the first day needs, in order (address, items, payment methods, the first
+cash count, the debts above, karyawan), then what can wait (a Manajer still at Rp 0, reseller
+prices, logo, terms). While nothing else waits, the page is titled "Siapkan toko" on the PC. A step leaves once done, "Utang dan bon lama" at
 the first payment, and the whole list two weeks after that payment. A store that owed nothing and
 was owed nothing says so on "Catat utang dan bon lama" ("Tidak ada", 2026-12-26): whoever may enter
 the old debts answers, once for every device of the store, and the page says who and when. The

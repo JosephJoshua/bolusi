@@ -13,7 +13,6 @@ import {
   ConfirmDialog,
   Dialog,
   Menu,
-  IconButton,
   OverflowText,
   PageHeader,
   PhotoFace,
@@ -23,13 +22,12 @@ import {
   TextField,
   type ColumnDef,
   type Crumb,
+  Tabs,
 } from '@bolusi/ui-web';
 import {
   CalendarClock,
   CalendarOff,
   CalendarPlus,
-  ChevronLeft,
-  ChevronRight,
   CircleCheck,
   Ellipsis,
   Clock,
@@ -66,7 +64,7 @@ import {
   dayNotes,
   distanceText,
   filterEmpty,
-  filterOptions,
+  attendanceFilterLabel,
   flagNotes,
   leaveRemoveText,
   lackingKind,
@@ -76,7 +74,6 @@ import {
   useAttendance,
   useAttendanceForm,
   useClock,
-  type AttendanceFilter,
   type AttendanceRow,
   type DayCheck,
 } from '../attendance-view.js';
@@ -106,6 +103,7 @@ import { usePayRuntime } from '../runtime.js';
 import { monthText } from '../statement-view.js';
 import { ta } from '../../approvals/i18n.js';
 import { CorrectionDialog, SchedulesDialog } from './attendance-dialogs.js';
+import { PeriodStepper } from '../../screen-kit/desktop/period-stepper.js';
 
 // ── Absen ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -362,7 +360,10 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
   const { note: notice, say: setNotice } = useDoneNote();
   const testId = 'pay.attendance.desk';
   const recordsLeave = attendance.canRecordLeave && attendance.leavePeople.length > 0;
-  const columns = useMemo(() => attendanceColumns(), []);
+  // In a narrow window the notes stand under the name instead of in a column of their own.
+  const [hidden, setHidden] = useState<readonly string[]>([]);
+  const notesUnder = hidden.includes('notes');
+  const columns = useMemo(() => attendanceColumns(notesUnder), [notesUnder]);
   const starts = storeStarts(setting?.startMinutes ?? null, attendance.hours);
   const start = setting === null ? null : startLine(setting, starts);
   // What is needed now and then waits behind "Lainnya", beside the everyday "Catat cuti".
@@ -416,15 +417,6 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
                 data-testid={`${testId}.leave`}
               />
             ) : null}
-            {attendance.canSet && setting !== null && start === null ? (
-              <Button
-                label={tpay('pay.attendance.setup')}
-                icon={CalendarClock}
-                variant="primary"
-                onClick={() => setSetOpen(true)}
-                data-testid={`${testId}.set`}
-              />
-            ) : null}
             {more.length === 0 ? null : (
               <Menu
                 trigger={
@@ -437,31 +429,38 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
                 items={more}
               />
             )}
+            {attendance.canSet && setting !== null && start === null ? (
+              <Button
+                label={tpay('pay.attendance.setup')}
+                icon={CalendarClock}
+                variant="primary"
+                onClick={() => setSetOpen(true)}
+                data-testid={`${testId}.set`}
+              />
+            ) : null}
           </>
         }
       />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pb-3">
-        <div className="flex items-center gap-1">
-          <IconButton
-            label={tpay('pay.attendance.earlier')}
-            icon={ChevronLeft}
-            onClick={attendance.earlier}
-            data-testid={`${testId}.earlier`}
-          />
+        <PeriodStepper
+          previous={{
+            label: tpay('pay.attendance.earlier'),
+            go: attendance.earlier,
+            testId: `${testId}.earlier`,
+          }}
+          next={{
+            label: tpay('pay.attendance.later'),
+            go: attendance.later,
+            testId: `${testId}.later`,
+          }}
+        >
           <span
-            className="min-w-36 text-center text-heading font-semibold text-text"
+            className="min-w-32 text-center text-body font-semibold text-text"
             data-testid={`${testId}.month`}
           >
             {monthText(attendance.month)}
           </span>
-          <IconButton
-            label={tpay('pay.attendance.later')}
-            icon={ChevronRight}
-            onClick={attendance.later ?? (() => undefined)}
-            disabled={attendance.later === null}
-            data-testid={`${testId}.later`}
-          />
-        </div>
+        </PeriodStepper>
         {setting === null ? null : (
           <span className="text-body text-text-muted" data-testid={`${testId}.start`}>
             {start ??
@@ -518,13 +517,18 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
           columns={columns}
           lockedColumns={['day', 'person']}
           getRowId={(row) => row.key}
+          onHiddenChange={setHidden}
           lead={
-            <Segmented<AttendanceFilter>
-              options={filterOptions(attendance.filters, attendance.openCount)}
+            <Tabs
+              items={attendance.filters.map((value) => ({
+                value,
+                label: attendanceFilterLabel(value),
+                count:
+                  value === 'open' && attendance.openCount > 0 ? attendance.openCount : undefined,
+              }))}
               value={attendance.filter}
               onChange={attendance.setFilter}
               label={tpay('pay.attendance.title')}
-              size="sm"
               testId={`${testId}.filter`}
             />
           }
@@ -650,7 +654,48 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
   );
 }
 
-function attendanceColumns(): Column[] {
+/** What a day needs said about it: away, on leave, not clocked out, a clock to check. */
+function DayNotes({ row }: { readonly row: AttendanceRow }): React.JSX.Element {
+  return (
+    <span className="flex flex-col gap-1">
+      {row.person.absent ? (
+        <span className="flex items-center gap-1 text-body font-semibold text-warning">
+          <UserX size={14} aria-hidden className="shrink-0" />
+          {tpay('pay.attendance.absent')}
+        </span>
+      ) : null}
+      {row.person.leave === null ? null : (
+        <span className="flex items-center gap-1 text-body text-text">
+          <CalendarOff size={14} aria-hidden className="shrink-0 text-text-muted" />
+          <OverflowText text={leaveText(row.person.leave)} className="text-body text-text" />
+        </span>
+      )}
+      {row.person.elsewhere === null ? null : (
+        <OverflowText
+          text={elsewhereText(row.person.elsewhere)}
+          className="text-body text-text-muted"
+        />
+      )}
+      {row.person.dayOff ? (
+        <span className="text-body text-text-muted">{tpay('pay.schedule.dayOff')}</span>
+      ) : null}
+      {row.person.unclosed ? (
+        <span className="flex items-center gap-1 text-body text-warning">
+          <Clock size={14} aria-hidden className="shrink-0" />
+          {tpay('pay.attendance.unclosed')}
+        </span>
+      ) : null}
+      {flagNotes(row.person).map((note) => (
+        <span key={note} className="flex items-center gap-1 text-body text-warning">
+          <MapPin size={14} aria-hidden className="shrink-0" />
+          {note}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function attendanceColumns(notesUnder: boolean): Column[] {
   return [
     {
       id: 'day',
@@ -669,7 +714,10 @@ function attendanceColumns(): Column[] {
       enableSorting: false,
       meta: { track: 'minmax(160px, 1fr)' },
       cell: ({ row: { original: row } }) => (
-        <OverflowText text={row.person.name} className="text-body font-semibold text-text" />
+        <span className="flex min-w-0 flex-col gap-1">
+          <OverflowText text={row.person.name} className="text-body font-semibold text-text" />
+          {notesUnder ? <DayNotes row={row} /> : null}
+        </span>
       ),
     },
     {
@@ -717,43 +765,7 @@ function attendanceColumns(): Column[] {
       header: tpay('pay.attendance.col.notes'),
       enableSorting: false,
       meta: { track: 'minmax(200px, 2fr)', fold: 1 },
-      cell: ({ row: { original: row } }) => (
-        <span className="flex flex-col gap-1">
-          {row.person.absent ? (
-            <span className="flex items-center gap-1 text-body font-semibold text-warning">
-              <UserX size={14} aria-hidden className="shrink-0" />
-              {tpay('pay.attendance.absent')}
-            </span>
-          ) : null}
-          {row.person.leave === null ? null : (
-            <span className="flex items-center gap-1 text-body text-text">
-              <CalendarOff size={14} aria-hidden className="shrink-0 text-text-muted" />
-              <OverflowText text={leaveText(row.person.leave)} className="text-body text-text" />
-            </span>
-          )}
-          {row.person.elsewhere === null ? null : (
-            <OverflowText
-              text={elsewhereText(row.person.elsewhere)}
-              className="text-body text-text-muted"
-            />
-          )}
-          {row.person.dayOff ? (
-            <span className="text-body text-text-muted">{tpay('pay.schedule.dayOff')}</span>
-          ) : null}
-          {row.person.unclosed ? (
-            <span className="flex items-center gap-1 text-body text-warning">
-              <Clock size={14} aria-hidden className="shrink-0" />
-              {tpay('pay.attendance.unclosed')}
-            </span>
-          ) : null}
-          {flagNotes(row.person).map((note) => (
-            <span key={note} className="flex items-center gap-1 text-body text-warning">
-              <MapPin size={14} aria-hidden className="shrink-0" />
-              {note}
-            </span>
-          ))}
-        </span>
-      ),
+      cell: ({ row: { original: row } }) => <DayNotes row={row} />,
     },
   ];
 }

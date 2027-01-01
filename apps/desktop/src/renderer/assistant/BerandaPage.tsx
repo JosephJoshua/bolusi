@@ -42,6 +42,8 @@ import {
   Banner,
   Button,
   ConfirmDialog,
+  IconButton,
+  Menu,
   PageHeader,
   Segmented,
   Skeleton,
@@ -51,8 +53,10 @@ import {
   ChartColumn,
   CircleAlert,
   ClipboardCheck,
+  Ellipsis,
   MessageCircleQuestion,
   Sparkles,
+  Trash2,
   TriangleAlert,
   WifiOff,
 } from 'lucide-react';
@@ -161,6 +165,20 @@ export function BerandaPage({
     },
     changed: overview.refresh,
   });
+  // What stands out, the money about to run short first.
+  const alerts = [
+    ahead.headline === null || onOpenAhead === undefined ? null : (
+      <div key="ahead" className={ahead.headline.tone === 'short' ? 'order-first' : undefined}>
+        <AheadCard headline={ahead.headline} onOpen={onOpenAhead} />
+      </div>
+    ),
+    'summary' in summary.state && !summary.state.summary.blank ? (
+      <SummaryCard key="summary" latest={summary.state} onOpen={onOpenSummary} />
+    ) : null,
+    missed.lines.length === 0 || missedRepairs === undefined ? null : (
+      <MissedRepairsCard key="missed" lines={missed.lines} onOpen={missedRepairs.onOpen} />
+    ),
+  ].filter((card) => card !== null);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
       <PageHeader
@@ -205,175 +223,184 @@ export function BerandaPage({
           />
         </div>
       )}
-      <div ref={pane} className="min-h-0 flex-1 scroll-pane-6 pb-6">
-        <div className="flex flex-col gap-4">
-          {'summary' in summary.state && !summary.state.summary.blank ? (
-            <SummaryCard latest={summary.state} onOpen={onOpenSummary} />
-          ) : null}
-          {missed.lines.length === 0 || missedRepairs === undefined ? null : (
-            <MissedRepairsCard lines={missed.lines} onOpen={missedRepairs.onOpen} />
+      <div ref={pane} className="min-h-0 flex-1 scroll-pane-6 pb-6 @container">
+        {/* The figures lead; what stands out is beside them, or under them where there is no room. */}
+        <div
+          className={clsx(
+            'flex flex-col gap-4',
+            alerts.length > 0 &&
+              '@[56rem]:grid @[56rem]:grid-cols-[minmax(0,1fr)_18rem] @[56rem]:items-start',
           )}
-          {ahead.headline === null || onOpenAhead === undefined ? null : (
-            <AheadCard headline={ahead.headline} onOpen={onOpenAhead} />
-          )}
-          <div className="flex flex-wrap items-center gap-3">
-            <Segmented
-              options={OVERVIEW_PERIODS.map((period) => ({
-                value: period,
-                label: t(`auth.overview.period.${period}`),
-              }))}
-              value={overview.period}
-              onChange={overview.setPeriod}
-              label={t('auth.overview.periodLabel')}
-              size="sm"
-              testId={`${TEST_ID}.period`}
-            />
-            {stores.length > 1 ? (
+        >
+          <div className="flex min-w-0 flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-3">
               <Segmented
-                options={[
-                  { value: '', label: t('auth.overview.allStores') },
-                  ...stores.map((store) => ({ value: store.id, label: store.name })),
-                ]}
-                value={overview.storeId ?? ''}
-                onChange={(id) => overview.setStoreId(id === '' ? null : id)}
-                label={t('auth.overview.storeLabel')}
+                options={OVERVIEW_PERIODS.map((period) => ({
+                  value: period,
+                  label: t(`auth.overview.period.${period}`),
+                }))}
+                value={overview.period}
+                onChange={overview.setPeriod}
+                label={t('auth.overview.periodLabel')}
                 size="sm"
-                crowded="menu"
-                testId={`${TEST_ID}.store`}
+                testId={`${TEST_ID}.period`}
               />
-            ) : null}
-            {overview.state.kind !== 'loading' && overview.state.at !== null ? (
-              <div className="ml-auto flex flex-wrap justify-end gap-x-3 text-small text-text-muted">
-                {shown === null || shown.cards.length === 0 ? null : (
-                  <p className="font-semibold text-text" data-testid={`${TEST_ID}.days`}>
-                    {shown.period}
-                  </p>
-                )}
-                <p data-testid={`${TEST_ID}.updated`}>
-                  {t('auth.overview.updated', { time: formatTime(overview.state.at) })}
-                </p>
-                {shown?.behind.map((line) => (
-                  <p
-                    key={line}
-                    className="flex items-center gap-1 font-semibold text-warning"
-                    data-testid={`${TEST_ID}.behind`}
-                  >
-                    <TriangleAlert size={16} className="shrink-0" aria-hidden />
-                    {line}
-                  </p>
-                ))}
-              </div>
-            ) : null}
-          </div>
-          {shown === null ? (
-            overview.state.kind === 'loading' ? (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(26rem,1fr))] gap-4">
-                <Skeleton className="h-40" />
-                <Skeleton className="h-40" />
-                <Skeleton className="h-40" />
-              </div>
-            ) : (
-              // In the cards' place, so a saved chart's figure is not read as the period's.
-              <p
-                className="rounded-md border border-border px-4 py-8 text-center text-body text-text-muted"
-                data-testid={`${TEST_ID}.noFigures`}
-              >
-                {t(`auth.overview.none.${overview.period}`)}
-              </p>
-            )
-          ) : shown.cards.length === 0 ? (
-            <StatePanel
-              icon={ChartColumn}
-              title={t('auth.overview.empty')}
-              testId={`${TEST_ID}.cardsEmpty`}
-            />
-          ) : (
-            <div
-              className={clsx(
-                // Cards wrap and the last row's cards widen, so no card sits beside an empty hole.
-                'flex flex-wrap items-stretch gap-4 transition-opacity',
-                // The cards of the last switch stay, quieter, until the new ones arrive.
-                overview.state.kind === 'loading' && 'opacity-50',
-              )}
-              data-testid={`${TEST_ID}.cards`}
-            >
-              {shown.cards.map((card) => (
-                <FigureCard
-                  key={card.id}
-                  figure={card.figure}
-                  days={card.days}
-                  comparison={card.comparison}
-                  aside={card.aside}
-                  legend={card.legend}
-                  onOpen={opensOf(card)}
-                  asideAction={
-                    card.unpriced === null ? null : (
-                      <Unpriced
-                        unpriced={card.unpriced}
-                        onOpen={(partId) => onOpen('price', partId, null)}
-                      />
-                    )
-                  }
-                  testId={`${TEST_ID}.card.${card.id}`}
-                  className={clsx(
-                    'min-w-0',
-                    // Wide enough that a title and its action share one line, so the totals of
-                    // cards side by side stay level.
-                    card.figure.days === null ? 'flex-[1_1_26rem]' : 'basis-full',
-                  )}
-                  action={
-                    card.place === null || card.openLabel === null ? null : (
-                      <Button
-                        edge="end"
-                        variant="text"
-                        label={card.openLabel}
-                        onClick={() => {
-                          if (card.place !== null) onOpen(card.place, null, card.store);
-                        }}
-                        data-testid={`${TEST_ID}.card.${card.id}.open`}
-                      />
-                    )
-                  }
+              {stores.length > 1 ? (
+                <Segmented
+                  options={[
+                    { value: '', label: t('auth.overview.allStores') },
+                    ...stores.map((store) => ({ value: store.id, label: store.name })),
+                  ]}
+                  value={overview.storeId ?? ''}
+                  onChange={(id) => overview.setStoreId(id === '' ? null : id)}
+                  label={t('auth.overview.storeLabel')}
+                  size="sm"
+                  crowded="menu"
+                  testId={`${TEST_ID}.store`}
                 />
-              ))}
+              ) : null}
+              {overview.state.kind !== 'loading' && overview.state.at !== null ? (
+                <div className="flex flex-wrap gap-x-3 text-small text-text-muted">
+                  {shown === null || shown.cards.length === 0 ? null : (
+                    <p className="font-semibold text-text" data-testid={`${TEST_ID}.days`}>
+                      {shown.period}
+                    </p>
+                  )}
+                  <p data-testid={`${TEST_ID}.updated`}>
+                    {t('auth.overview.updated', { time: formatTime(overview.state.at) })}
+                  </p>
+                  {shown?.behind.map((line) => (
+                    <p
+                      key={line}
+                      className="flex items-center gap-1 font-semibold text-warning"
+                      data-testid={`${TEST_ID}.behind`}
+                    >
+                      <TriangleAlert size={16} className="shrink-0" aria-hidden />
+                      {line}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
             </div>
-          )}
-          {/* No heading over nothing: when the charts could not be read, the banner says why. */}
-          {assistant === undefined ||
-          (charts.state.kind !== 'loading' && !('charts' in charts.state)) ? null : (
-            <h2 className="mt-2 text-heading font-semibold text-text">
-              {t('auth.overview.savedCharts')}
-            </h2>
-          )}
-          {assistant === undefined ? null : charts.state.kind === 'loading' ? (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-4">
-              <Skeleton className="h-56" />
-              <Skeleton className="h-56" />
-            </div>
-          ) : 'charts' in charts.state ? (
-            charts.state.charts.length === 0 ? (
+            {shown === null ? (
+              overview.state.kind === 'loading' ? (
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(26rem,1fr))] gap-4">
+                  <Skeleton className="h-40" />
+                  <Skeleton className="h-40" />
+                  <Skeleton className="h-40" />
+                </div>
+              ) : (
+                // In the cards' place, so a saved chart's figure is not read as the period's.
+                <p
+                  className="rounded-md border border-border px-4 py-8 text-center text-body text-text-muted"
+                  data-testid={`${TEST_ID}.noFigures`}
+                >
+                  {t(`auth.overview.none.${overview.period}`)}
+                </p>
+              )
+            ) : shown.cards.length === 0 ? (
               <StatePanel
                 icon={ChartColumn}
-                title={t('auth.charts.empty')}
-                hint={t('auth.charts.emptyBody')}
-                action={
-                  <Button
-                    variant="primary"
-                    icon={MessageCircleQuestion}
-                    label={t('auth.charts.openAssistant')}
-                    onClick={onAsk}
-                  />
-                }
-                testId={`${TEST_ID}.empty`}
+                title={t('auth.overview.empty')}
+                testId={`${TEST_ID}.cardsEmpty`}
               />
             ) : (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] items-start gap-4">
-                {charts.state.charts.map((chart) => (
-                  <Chart key={chart.id} chart={chart} onRemove={() => setRemoving(chart)} />
+              <div
+                className={clsx(
+                  // Cards wrap and the last row's cards widen, so no card sits beside an empty hole.
+                  'flex flex-wrap items-stretch gap-4 transition-opacity',
+                  // The cards of the last switch stay, quieter, until the new ones arrive.
+                  overview.state.kind === 'loading' && 'opacity-50',
+                )}
+                data-testid={`${TEST_ID}.cards`}
+              >
+                {shown.cards.map((card) => (
+                  <FigureCard
+                    key={card.id}
+                    figure={card.figure}
+                    days={card.days}
+                    comparison={card.comparison}
+                    aside={card.aside}
+                    legend={card.legend}
+                    onOpen={opensOf(card)}
+                    asideAction={
+                      card.unpriced === null ? null : (
+                        <Unpriced
+                          unpriced={card.unpriced}
+                          onOpen={(partId) => onOpen('price', partId, null)}
+                        />
+                      )
+                    }
+                    testId={`${TEST_ID}.card.${card.id}`}
+                    className={clsx(
+                      'min-w-0',
+                      // Wide enough that a title and its action share one line, so the totals of
+                      // cards side by side stay level.
+                      card.figure.days === null ? 'flex-[1_1_26rem]' : 'basis-full',
+                    )}
+                    action={
+                      card.place === null || card.openLabel === null ? null : (
+                        <Button
+                          edge="end"
+                          variant="text"
+                          label={card.openLabel}
+                          onClick={() => {
+                            if (card.place !== null) onOpen(card.place, null, card.store);
+                          }}
+                          data-testid={`${TEST_ID}.card.${card.id}.open`}
+                        />
+                      )
+                    }
+                  />
                 ))}
               </div>
-            )
-          ) : null}
+            )}
+            {/* No heading over nothing: when the charts could not be read, the banner says why. */}
+            {assistant === undefined ||
+            (charts.state.kind !== 'loading' && !('charts' in charts.state)) ? null : (
+              <h2 className="mt-2 text-heading font-semibold text-text">
+                {t('auth.overview.savedCharts')}
+              </h2>
+            )}
+            {assistant === undefined ? null : charts.state.kind === 'loading' ? (
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-4">
+                <Skeleton className="h-56" />
+                <Skeleton className="h-56" />
+              </div>
+            ) : 'charts' in charts.state ? (
+              charts.state.charts.length === 0 ? (
+                <StatePanel
+                  icon={ChartColumn}
+                  title={t('auth.charts.empty')}
+                  hint={t('auth.charts.emptyBody')}
+                  action={
+                    <Button
+                      variant="primary"
+                      icon={MessageCircleQuestion}
+                      label={t('auth.charts.openAssistant')}
+                      onClick={onAsk}
+                    />
+                  }
+                  testId={`${TEST_ID}.empty`}
+                />
+              ) : (
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] items-start gap-4">
+                  {charts.state.charts.map((chart) => (
+                    <Chart key={chart.id} chart={chart} onRemove={() => setRemoving(chart)} />
+                  ))}
+                </div>
+              )
+            ) : null}
+          </div>
+          {alerts.length === 0 ? null : (
+            <aside
+              // In one column the money about to run short goes over the figures, the rest under them.
+              className="contents @[56rem]:flex @[56rem]:min-w-0 @[56rem]:flex-col @[56rem]:gap-4"
+              aria-label={t('auth.overview.standsOut')}
+            >
+              {alerts}
+            </aside>
+          )}
         </div>
       </div>
       {figures.records.figure === null ? null : (
@@ -437,15 +464,15 @@ function Unpriced({
           )}
         </div>
       ) : (
-        <p className="break-words text-small text-text">{note}</p>
+        <p className="text-balance break-words text-small text-text">{note}</p>
       )}
     </div>
   );
 }
 
 /**
- * A saved chart, counted now; under it, its period and "Hapus". One no longer readable says so under
- * its name.
+ * A saved chart, counted now, removed from the menu on its title. One no longer readable says so
+ * under its name.
  */
 function Chart({
   chart,
@@ -454,29 +481,41 @@ function Chart({
   readonly chart: SavedChart;
   readonly onRemove: () => void;
 }): React.JSX.Element {
-  const footer = (
-    <div className="mt-2 flex items-center gap-3 border-t border-border pt-2">
-      <p className="min-w-0 flex-1 text-small text-text-muted">{chart.period ?? ''}</p>
-      <Button
-        edge="end"
-        variant="dangerText"
-        label={t('auth.charts.remove')}
-        onClick={onRemove}
-        data-testid={`${TEST_ID}.remove`}
-      />
-    </div>
+  // Seldom done, so in a menu rather than on every card.
+  const more = (
+    <Menu
+      trigger={
+        <IconButton
+          icon={Ellipsis}
+          label={t('auth.charts.more', { title: chart.title })}
+          data-testid={`${TEST_ID}.chartMore`}
+        />
+      }
+      items={[
+        {
+          key: 'remove',
+          label: t('auth.charts.remove'),
+          icon: Trash2,
+          tone: 'danger',
+          onSelect: onRemove,
+          testId: `${TEST_ID}.remove`,
+        },
+      ]}
+    />
   );
   return chart.figure === null ? (
     <div
       className="flex flex-col gap-1 rounded-md border border-border bg-surface p-4"
       data-testid={`${TEST_ID}.chart`}
     >
-      <p className="text-body font-semibold text-text">{chart.title}</p>
+      <div className="flex items-start gap-2">
+        <p className="min-w-0 flex-1 text-body font-semibold text-text">{chart.title}</p>
+        <div className="-my-2 shrink-0">{more}</div>
+      </div>
       <p className="text-small text-text-muted">{t('auth.charts.gone')}</p>
-      {footer}
     </div>
   ) : (
-    <FigureCard figure={chart.figure} footer={footer} testId={`${TEST_ID}.chart`} />
+    <FigureCard figure={chart.figure} action={more} testId={`${TEST_ID}.chart`} />
   );
 }
 
@@ -496,18 +535,7 @@ function SummaryCard({
       className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4"
       data-testid={`${TEST_ID}.summary`}
     >
-      <div className="flex items-center gap-3">
-        <h2 className="text-body font-semibold text-text">{title}</h2>
-        <Button
-          variant="text"
-          edge="end"
-          icon={ClipboardCheck}
-          label={t('auth.assistant.summary.openCard')}
-          onClick={() => onOpen(day)}
-          className="ml-auto"
-          data-testid={`${TEST_ID}.summaryOpen`}
-        />
-      </div>
+      <h2 className="text-body font-semibold text-text">{title}</h2>
       {shown.length === 0 && week === null ? (
         <p className="text-body text-text-muted">{t('auth.assistant.summary.nothing')}</p>
       ) : (
@@ -537,6 +565,15 @@ function SummaryCard({
           ) : null}
         </ul>
       )}
+      <Button
+        variant="text"
+        edge="start"
+        icon={ClipboardCheck}
+        label={t('auth.assistant.summary.openCard')}
+        onClick={() => onOpen(day)}
+        className="self-start"
+        data-testid={`${TEST_ID}.summaryOpen`}
+      />
     </section>
   );
 }

@@ -21,19 +21,10 @@ import {
   OverflowText,
   PageHeader,
   SearchField,
+  SIDE_PANE,
   StatePanel,
 } from '@bolusi/ui-web';
-import {
-  Ban,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Ellipsis,
-  Inbox,
-  ReceiptText,
-  Undo2,
-  X,
-} from 'lucide-react';
+import { Ban, Clock, Ellipsis, Inbox, ReceiptText, Undo2, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 
 import { useMoneyRuntime } from '../../money/runtime.js';
@@ -87,6 +78,8 @@ import { ExchangeDialog } from './ExchangeDialog.js';
 import { ClaimDialog } from './ClaimDialog.js';
 import { useWarrantyClaim } from '../warranty-claim.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
+import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
+import { DayStepper } from '../../screen-kit/desktop/period-stepper.js';
 
 const testId = 'sales.desk.history';
 const SORTABLE = ['time', 'total'] as const;
@@ -186,7 +179,7 @@ export function SalesHistoryPage({
         id: 'number',
         header: tsales('sales.history.col.number'),
         enableSorting: false,
-        meta: { track: '124px' },
+        meta: { track: '124px', fold: 2 },
         cell: ({ row: { original } }) => (
           <span className="tabular text-body text-text">{original.saleNumber}</span>
         ),
@@ -273,7 +266,7 @@ export function SalesHistoryPage({
   );
 
   return (
-    <div ref={pageRef} className="flex min-h-0 flex-1" data-testid={testId}>
+    <div ref={pageRef} className="relative flex min-h-0 flex-1" data-testid={testId}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <PageHeader title={place.title} trail={place.trail} trailLabel={t('core.nav.trail')}>
           <SearchField
@@ -320,30 +313,16 @@ export function SalesHistoryPage({
             ) : (
               // Wraps rather than clips: with a sale open at 1024 the summary drops to its own line.
               <div className="flex min-w-0 flex-wrap items-center gap-1">
-                <Button
-                  edge="start"
-                  label={tsales('sales.history.previousDay')}
-                  icon={ChevronLeft}
-                  variant="text"
-                  size="sm"
-                  onClick={history.previous}
-                  data-testid={`${testId}.previous`}
-                />
-                <span
-                  className="min-w-28 whitespace-nowrap text-center text-body font-semibold text-text"
-                  data-testid={`${testId}.day`}
-                >
-                  {history.dayLabel}
-                </span>
-                <Button
-                  label={tsales('sales.history.nextDay')}
-                  // The arrow after the word, pointing where it goes.
-                  trailing={<ChevronRight size={16} aria-hidden />}
-                  variant="text"
-                  size="sm"
-                  onClick={history.next ?? (() => undefined)}
-                  disabled={history.next === null}
-                  data-testid={`${testId}.next`}
+                <DayStepper
+                  day={history.day}
+                  today={history.today}
+                  onDay={history.toDay}
+                  labels={{
+                    previous: tsales('sales.history.previousDay'),
+                    next: tsales('sales.history.nextDay'),
+                    today: tsales('sales.history.today'),
+                  }}
+                  testId={testId}
                 />
                 {/* With a sale open the table is narrow: the day's count and total wait for it to close. */}
                 {history.summary === null || selected !== null ? null : (
@@ -354,14 +333,6 @@ export function SalesHistoryPage({
                   >
                     {history.summary}
                   </span>
-                )}
-                {history.isToday ? null : (
-                  <Button
-                    label={tsales('sales.history.today')}
-                    size="sm"
-                    onClick={history.toToday}
-                    data-testid={`${testId}.today`}
-                  />
                 )}
               </div>
             )
@@ -381,6 +352,9 @@ export function SalesHistoryPage({
             <StatePanel
               icon={history.isToday ? Inbox : ReceiptText}
               title={searching ? tsales('sales.history.noMatches') : history.emptyTitle}
+              hint={
+                history.isToday && !searching ? tsales('sales.history.noneTodayHint') : undefined
+              }
               testId={`${testId}.empty`}
             />
           }
@@ -533,10 +507,7 @@ function SalePane({
             : []),
         ];
   return (
-    <aside
-      className="flex w-[360px] shrink-0 flex-col border-l border-border bg-surface xl:w-[400px]"
-      data-testid={pane}
-    >
+    <aside className={SIDE_PANE} data-testid={pane}>
       <div className="flex items-start gap-2 px-4 pb-3 pt-[17px]">
         <div className="min-w-0 flex-1">
           <h2 className="text-heading font-semibold text-text">
@@ -645,6 +616,31 @@ function SalePane({
           <PaymentCancelStatus asks={paymentCancels} testId={`${pane}.paymentCancel`} />
         </div>
       )}
+      {giveBack !== null && giveBack.cashTotal > 0 ? (
+        <div className="flex flex-col gap-2 px-4 pb-4">
+          <ActionError errorCode={cancel.runner.errorCode} onDismiss={cancel.runner.clearError} />
+          <PaneActions>
+            <Button
+              label={tsales('sales.cancel.giveBack', { amount: formatMoney(giveBack.cashTotal) })}
+              variant="primary"
+              busy={cancel.runner.busy}
+              onClick={cancel.giveCashBack}
+              data-testid={`${pane}.giveBack`}
+            />
+          </PaneActions>
+        </div>
+      ) : takesBon ? (
+        <div className="flex flex-col gap-2 px-4 pb-4">
+          <PaneActions>
+            <Button
+              label={tsales('sales.customerList.pay')}
+              variant="primary"
+              onClick={() => setOver('pay')}
+              data-testid={`${pane}.pay`}
+            />
+          </PaneActions>
+        </div>
+      ) : null}
       {sale === null ? null : (
         <div className="flex min-h-0 flex-1 flex-col gap-4 scroll-pane-4 pb-4">
           {cancel.cancelled === null ? null : (
@@ -952,29 +948,6 @@ function SalePane({
           )}
         </div>
       )}
-      {giveBack !== null && giveBack.cashTotal > 0 ? (
-        <div className="flex flex-col gap-2 border-t border-border p-4">
-          <ActionError errorCode={cancel.runner.errorCode} onDismiss={cancel.runner.clearError} />
-          <Button
-            label={tsales('sales.cancel.giveBack', { amount: formatMoney(giveBack.cashTotal) })}
-            variant="primary"
-            busy={cancel.runner.busy}
-            onClick={cancel.giveCashBack}
-            className="w-full"
-            data-testid={`${pane}.giveBack`}
-          />
-        </div>
-      ) : takesBon ? (
-        <div className="flex flex-col gap-2 border-t border-border p-4">
-          <Button
-            label={tsales('sales.customerList.pay')}
-            variant="primary"
-            onClick={() => setOver('pay')}
-            className="w-full"
-            data-testid={`${pane}.pay`}
-          />
-        </div>
-      ) : null}
       {over === 'pay' && sale !== null ? (
         <BonPayDialog
           customerId={receipt.customerId!}

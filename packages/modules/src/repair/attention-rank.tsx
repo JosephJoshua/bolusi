@@ -29,7 +29,7 @@ export const ATTENTION_BAND_TITLE: Readonly<Record<AttentionBand, RepairKey>> = 
   other: 'repair.attention.band.other',
 };
 
-const SECTION_BAND: Readonly<Record<AttentionSection, AttentionBand>> = {
+export const SECTION_BAND: Readonly<Record<AttentionSection, AttentionBand>> = {
   requests: 'waiting',
   wrongGrades: 'loss',
   bon: 'loss',
@@ -119,12 +119,31 @@ export interface AttentionListRow {
 
 export type RankedRow = AttentionItem | AttentionListRow;
 
+/** What only the server holds for this person to decide: a colleague's held records, a new browser. */
+export type ServerRow = ServerRowOf<'heldWork'> | ServerRowOf<'browser'>;
+
+interface ServerRowOf<Section extends string> {
+  readonly section: Section;
+  readonly id: string;
+  readonly stake: null;
+  readonly line: AttentionLine;
+}
+
+const SERVER_KIND = {
+  heldWork: 'repair.attention.heldWork.kindName',
+  browser: 'repair.attention.browserKind',
+} as const satisfies Record<ServerRow['section'], RepairKey>;
+
+const fromServer = (row: RankedRow | ServerRow): row is ServerRow =>
+  row.section === 'heldWork' || row.section === 'browser';
+
 export interface RankedBand {
   readonly band: AttentionBand;
   readonly rows: readonly RankedRow[];
 }
 
-export function bandOf(row: RankedRow): AttentionBand {
+export function bandOf(row: RankedRow | ServerRow): AttentionBand {
+  if (fromServer(row)) return 'waiting';
   return row.section === 'list' ? COUNT_BAND[row.id] : SECTION_BAND[row.section];
 }
 
@@ -132,18 +151,39 @@ export function bandOf(row: RankedRow): AttentionBand {
  * What names a row among all the others. A record can be flagged for more than one thing, and one
  * servisan can wait in several kinds, so its own id does not.
  */
-export function rankedRowId(row: RankedRow): string {
+export function rankedRowId(row: RankedRow | ServerRow): string {
   if ('flagged' in row) return row.flagged.conflictId;
   return row.section === 'list' ? row.id : `${row.section}.${row.id}`;
 }
 
-/** What kind of record a row is; a list says so itself. */
-export function kindTitle(row: RankedRow): string {
-  return row.section === 'list' ? '' : tn(ATTENTION_SECTION_COPY[row.section].title);
+/** What a list is about, where a row says its kind. */
+const LIST_KIND: Readonly<Record<AttentionCount, RepairKey>> = {
+  missing: 'repair.attention.listKind.repair',
+  outside: 'repair.attention.listKind.repair',
+  uncollected: 'repair.attention.listKind.repair',
+  belowZero: 'repair.attention.listKind.stock',
+  ordersOverdue: 'repair.attention.listKind.orders',
+  partlyReceived: 'repair.attention.listKind.orders',
+  transfersOver: 'repair.attention.listKind.transfers',
+  transfersBroken: 'repair.attention.listKind.transfers',
+  transfersLate: 'repair.attention.listKind.transfers',
+  opnameWaiting: 'repair.attention.listKind.opname',
+  opnameUnapplied: 'repair.attention.listKind.opname',
+  kasDifference: 'repair.attention.listKind.cash',
+  kasOpening: 'repair.attention.listKind.cash',
+  refused: 'repair.attention.listKind.refused',
+};
+
+/** What kind of record a row is. */
+export function kindTitle(row: RankedRow | ServerRow): string {
+  if (fromServer(row)) return tn(SERVER_KIND[row.section]);
+  return row.section === 'list'
+    ? tn(LIST_KIND[row.id])
+    : tn(ATTENTION_SECTION_COPY[row.section].title);
 }
 
 /** The servisan number a row is on, for search by code; none for a flagged record. */
-function rowTicketNumber(row: RankedRow): string {
+function rowTicketNumber(row: RankedRow | ServerRow): string {
   if (row.section === 'requests') return row.request.ticket?.ticketNumber ?? '';
   if (row.section === 'wrongGrades') return row.ticket.ticket.ticketNumber;
   if (row.section === 'outsidePay') return row.job.ticketNumber;
@@ -156,7 +196,7 @@ const AMOUNT = /Rp\s*\d[\d.]*/g;
 /** What a search of Perlu dicek reads of a row, the same on the phone and the PC. */
 export const RANKED_SEARCH = {
   id: rankedRowId,
-  document: (row: RankedRow) => {
+  document: (row: RankedRow | ServerRow) => {
     const { what, value, on, note, meta } = row.line;
     const said = [kindTitle(row), what, on ?? '', note ?? '', meta];
     return {

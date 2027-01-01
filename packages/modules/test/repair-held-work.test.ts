@@ -74,7 +74,7 @@ describe('held work', () => {
       changes: one.changes.map((change) => ({ ...change, subject: 'C8M-0003' })),
     };
     expect(heldSummary(same)).toBe('1 servisan');
-    expect(heldLine(same, NOW).value).toBe('3 catatan');
+    expect(heldLine(same, NOW).value).toBe('3 perubahan');
   });
 
   test('a new customer is not a servisan, and a Latihan mark is left out beside work', () => {
@@ -92,7 +92,7 @@ describe('held work', () => {
   test('the row names the person, the count, the device and when they left', () => {
     const line = heldLine(group(['repair.ticket_opened', 'repair.work_started']), NOW);
     expect(line.what).toBe('Selfina');
-    expect(line.value).toBe('2 catatan');
+    expect(line.value).toBe('2 perubahan');
     expect(line.on).toBe('HP Kasir');
     expect(line.note).toBe('2 servisan');
     expect(line.meta).toBe('Keluar dari toko ini hari ini 08.30');
