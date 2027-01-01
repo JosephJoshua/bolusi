@@ -337,6 +337,17 @@ function QuotePane({
   const shortItems = quote === null ? null : quoteShortItems(quote);
   const pane = `${testId}.quote`;
   const more: MoreItem[] = [
+    ...(view.downPayment === null
+      ? []
+      : [
+          {
+            key: 'downPayment',
+            label: tsales('sales.downPayment.take'),
+            icon: Wallet,
+            onSelect: () => setDownPayment(view.downPayment),
+            testId: `${pane}.downPaymentOpen`,
+          },
+        ]),
     ...(view.canPrint && quote !== null && quote.status !== 'cancelled'
       ? [
           {
@@ -460,14 +471,6 @@ function QuotePane({
                         data-testid={`${pane}.sell`}
                       />
                     ) : null}
-                    {view.downPayment === null ? null : (
-                      <Button
-                        label={tsales('sales.downPayment.take')}
-                        icon={Wallet}
-                        onClick={() => setDownPayment(view.downPayment)}
-                        data-testid={`${pane}.downPaymentOpen`}
-                      />
-                    )}
                   </QuoteButtons>
                 )}
                 {quoteBuyerLines(quote).length === 0 ? null : (

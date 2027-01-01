@@ -59,7 +59,7 @@ import {
   QueryPanel,
   TaskDialog,
   type DiscardCopy,
-  HistoryButton,
+  useHistoryItem,
 } from '../../screen-kit/desktop/index.js';
 import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
@@ -851,6 +851,7 @@ function CustomerPane({
   // The joined record asked to stand on its own again.
   const [parting, setParting] = useState<JoinedRecord | null>(null);
   const pane = `${testId}.pane`;
+  const historyItem = useHistoryItem(`${pane}.history`);
   const noted = useCustomerNote(customerId);
   const customerNote = noted.status === 'ready' ? noted.data : null;
   // Beside who they are once it says something; until then it waits with their other settings.
@@ -911,6 +912,17 @@ function CustomerPane({
                   <MoreMenu
                     size="sm"
                     items={[
+                      ...(onNewServisan !== undefined && owes
+                        ? [
+                            {
+                              key: 'newServisan',
+                              label: tn('repair.action.newIntake'),
+                              icon: Wrench,
+                              onSelect: () => onNewServisan(buyerOf(row)),
+                              testId: `${pane}.newServisan`,
+                            },
+                          ]
+                        : []),
                       ...(edit.canEdit
                         ? [
                             {
@@ -937,12 +949,9 @@ function CustomerPane({
                             },
                           ]
                         : []),
+                      ...historyItem({ id: row.id, name: row.name }),
                     ]}
                     testId={`${pane}.more`}
-                  />
-                  <HistoryButton
-                    record={{ id: row.id, name: row.name }}
-                    testId={`${pane}.history`}
                   />
                   <IconButton
                     icon={X}
@@ -979,7 +988,8 @@ function CustomerPane({
                       data-testid={`${pane}.sell`}
                     />
                   )}
-                  {onNewServisan === undefined ? null : (
+                  {/* With money to take it waits in "Lainnya", so the steps stay on one line. */}
+                  {onNewServisan === undefined || owes ? null : (
                     <Button
                       icon={Wrench}
                       label={tn('repair.action.newIntake')}

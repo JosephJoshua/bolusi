@@ -171,6 +171,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.quotes.quote')).toBeVisible();
     await page.getByTestId('desktop.backTo').click();
     await check(`customer-next-${size}`);
+    await page.getByTestId('sales.desk.customers.pane.more').click();
     await page.getByTestId('sales.desk.customers.pane.newServisan').click();
     await expect(page.getByTestId('repair.desk.intake')).toContainText('Yulianus Wenda');
     await check(`customer-servisan-${size}`);

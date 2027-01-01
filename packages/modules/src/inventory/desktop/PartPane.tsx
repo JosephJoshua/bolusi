@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
-import { ActionError, HistoryButton, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel, useHistoryItem } from '../../screen-kit/desktop/index.js';
 import { INVENTORY_PERMISSION, movementRecord } from '../constants.js';
 import { useArchiveItem, type RusakMove } from '../item-actions.js';
 import { ti } from '../i18n.js';
@@ -112,6 +112,7 @@ export function PartPane({
   const canRestore = runtime.hasPermission(INVENTORY_PERMISSION.restoreRusak);
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
   const labels = useLabelsHere();
+  const historyItem = useHistoryItem('inventory.desk.part.changes');
   // Sell prices where the app wires selling too, for people who may see them.
   const sales = useOptionalSalesRuntime();
   const setsWarranty = useSetsItemWarranty();
@@ -214,10 +215,6 @@ export function PartPane({
             items={moreMoves(row)}
             disabled={runner.busy}
             testId="inventory.desk.part.more"
-          />
-          <HistoryButton
-            record={{ id: row.id, name: row.name }}
-            testId="inventory.desk.part.changes"
           />
           <IconButton
             icon={X}
@@ -557,6 +554,7 @@ export function PartPane({
               testId: 'inventory.desk.part.sendRusak',
             },
           ]),
+      ...historyItem({ id: row.id, name: row.name }),
       ...(!canManage
         ? []
         : row.archived
