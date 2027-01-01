@@ -769,7 +769,7 @@ test('Uang splits payments by method, ages what customers and stores still owe',
     storeId: storeA,
   });
   expect(owner.status).toBe(200);
-  const [methods, owed, suppliers] = owner.body.tables;
+  const [methods, , , owed, suppliers] = owner.body.tables;
   expect(methods!.rows.map((row) => [row.term, row.values, row.before])).toStrictEqual([
     ['method.cash', [600_000, 600], [100_000, 1000]],
     ['method.qris', [400_000, 400], [0, 0]],
@@ -821,7 +821,259 @@ test('Uang splits payments by method, ages what customers and stores still owe',
 
   // Supplier bills show buy prices: a Manajer gets no supplier table.
   const theirs = await report(manager, { report: 'money', from: '2026-11-01', to: '2026-11-30' });
-  expect(theirs.body.tables.map((table) => table.id)).toStrictEqual(['methods', 'owed']);
+  expect(theirs.body.tables.map((table) => table.id)).toStrictEqual([
+    'methods',
+    'storeCredit',
+    'owed',
+  ]);
+});
+
+test('Uang splits each store by payment method and says where its cash went', async () => {
+  const { p, storeA, storeB, manager, line, payment, report } = await setup();
+  const scope = { tenantId: p.tenantId, updatedBy: p.ownerUserId, active: 1 };
+  const made = { createdAt: String(OCT15), updatedAt: String(OCT15) };
+  const [qris, bank, second] = [uuidv7(OCT15), uuidv7(OCT15 + 1), uuidv7(OCT15 + 2)];
+  const account = (id: string, kind: string, name: string, roleIdsJson = '[]') =>
+    h.idb.db
+      .insertInto('moneyAccounts')
+      .values({ ...scope, ...made, id, storeId: storeA, kind, name, roleIdsJson })
+      .execute();
+  await account(qris, 'qris', 'QRIS BRI');
+  await account(bank, 'transfer', 'BRI');
+  await account(second, 'drawer', 'Laci aksesoris');
+  const DRAWER = `account:${second}`;
+  const BANK = `account:${bank}`;
+  let n = 0;
+  /** Cash out of a drawer, with the lines Kas posts for it. */
+  const moved = async (
+    subKind: 'withdrawal' | 'deposit' | 'expense',
+    amount: number,
+    by: string,
+    more: Record<string, unknown> & { drawer?: string } = {},
+  ): Promise<string> => {
+    const at = NOV15 + (n += 1);
+    const id = uuidv7(at);
+    await h.idb.db
+      .insertInto('moneyEntries')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        kind: 'cash_moved',
+        subKind,
+        amount: String(amount),
+        account: subKind === 'deposit' ? BANK : null,
+        drawer: 'cash',
+        createdAt: String(at),
+        createdBy: by,
+        ...more,
+      })
+      .execute();
+    await line(storeA, more.drawer ?? 'cash', at, 0, amount, null, id);
+    return id;
+  };
+  const paid = async (storeId: string, at: number, amount: number, into: string | null = null) => {
+    await payment(storeId, at, amount, into);
+    await line(storeId, into ?? 'cash', at, amount);
+  };
+  await paid(storeA, OCT15, 50_000);
+  await paid(storeA, NOV15, 600_000);
+  await paid(storeA, NOV15, 200_000, DRAWER);
+  await paid(storeA, NOV15, 400_000, `account:${qris}`);
+  await paid(storeB, NOV15, 70_000);
+  await moved('deposit', 100_000, manager);
+  await moved('expense', 30_000, manager);
+  // Handed over: one still to confirm, one confirmed, one the owner took, one "Belum" since a loss.
+  const waiting = await moved('withdrawal', 150_000, manager);
+  await moved('withdrawal', 80_000, manager, { checkedOutcome: 'matched' });
+  await moved('withdrawal', 40_000, p.ownerUserId);
+  const lost = await moved('withdrawal', 20_000, manager, { checkedOutcome: 'missing' });
+  await h.idb.db
+    .insertInto('moneyEntries')
+    .values({
+      id: uuidv7(NOV15 + 50),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      kind: 'deposit_loss_recorded',
+      relatedEntryId: lost,
+      amount: '20000',
+      account: 'owner_draw',
+      createdAt: String(NOV15 + 50),
+      createdBy: p.ownerUserId,
+    })
+    .execute();
+  // Out of a bank account the owner took their own money: no cash of the store.
+  await moved('withdrawal', 999_000, p.ownerUserId, { drawer: BANK });
+
+  const november = { report: 'money', from: '2026-11-01', to: '2026-11-30' };
+  const tableIn = (body: ReportRes, id: string) => body.tables.find((table) => table.id === id);
+  const figures = (body: ReportRes, id: string) => {
+    const table = tableIn(body, id)!;
+    const ids = table.columns.slice(1).map((column) => column.id);
+    const named = (values: readonly (number | null)[]) =>
+      Object.fromEntries(ids.map((column, at) => [column, values[at]]));
+    return {
+      rows: Object.fromEntries(table.rows.map((row) => [row.key, named(row.values)])),
+      total: table.total === null ? null : named(table.total.values),
+    };
+  };
+  const owner = (await report(p.ownerUserId, november)).body;
+  const split = figures(owner, 'methodStores');
+  expect(split.rows[storeA]).toStrictEqual({
+    payments: 1_200_000,
+    methodCash: 800_000,
+    methodQris: 400_000,
+    methodEdc: 0,
+    methodTransfer: 0,
+  });
+  expect(split.rows[storeB]).toMatchObject({ payments: 70_000, methodCash: 70_000 });
+  expect(split.total).toMatchObject({ payments: 1_270_000, methodCash: 870_000 });
+  const cash = figures(owner, 'storeCash');
+  expect(cash.rows[storeA]).toStrictEqual({
+    cashLeft: 430_000,
+    cashUnconfirmed: 150_000,
+    cashOpening: 50_000,
+    cashIn: 800_000,
+    cashBanked: -100_000,
+    cashToOwner: -270_000,
+    // The cost, and what became a loss.
+    cashOther: -50_000,
+  });
+  expect(cash.total).toMatchObject({ cashLeft: 500_000, cashUnconfirmed: 150_000 });
+
+  // The figure opens the one handover no owner has answered.
+  const open = (table: string, column: string, row: string, userId = p.ownerUserId) =>
+    report(userId, { ...november, open: { table, column, row } });
+  const asked = (await open('storeCash', 'cashUnconfirmed', storeA)).body.tables[0]!;
+  expect(asked.rows.map((row) => [row.key, row.term, row.values[1]])).toStrictEqual([
+    [waiting, 'record.toOwner', 150_000],
+  ]);
+  const byQris = (await open('methodStores', 'methodQris', '')).body.tables[0]!;
+  expect(byQris.rows.map((row) => row.values[1])).toStrictEqual([400_000]);
+
+  // One store: its split is the table of methods.
+  const alone = (await report(p.ownerUserId, { ...november, storeId: storeA })).body;
+  expect(tableIn(alone, 'methodStores')).toBeUndefined();
+  expect(tableIn(alone, 'storeCash')!.total).toBeNull();
+
+  // A Manajer who sees a drawer's cash reads only their store, without a drawer kept to others.
+  await h.idb.db
+    .updateTable('moneyAccounts')
+    .set({ roleIdsJson: JSON.stringify([uuidv7(OCT15)]) })
+    .where('id', '=', second)
+    .execute();
+  // Counting blind, they are not told it at all.
+  expect(tableIn((await report(manager, november)).body, 'storeCash')).toBeUndefined();
+  expect((await open('storeCash', 'cashIn', '', manager)).status).toBe(403);
+  const role = await h.idb.db
+    .selectFrom('userRoles')
+    .select('roleId')
+    .where('userId', '=', manager)
+    .executeTakeFirstOrThrow();
+  await h.idb.db
+    .insertInto('rolePermissions')
+    .values({ tenantId: p.tenantId, roleId: role.roleId, permissionId: 'money.adjust_cash' })
+    .execute();
+  const theirs = (await report(manager, november)).body;
+  expect(figures(theirs, 'storeCash').rows).toStrictEqual({
+    [storeA]: { ...cash.rows[storeA], cashIn: 600_000, cashLeft: 230_000 },
+  });
+  const paidIn = (await open('storeCash', 'cashIn', '', manager)).body.tables[0]!;
+  expect(paidIn.rows.map((row) => row.values[1])).toStrictEqual([600_000]);
+  // Another store's cash opens nothing for them.
+  expect((await open('storeCash', 'cashIn', storeB, manager)).body.tables[0]!.rows).toStrictEqual(
+    [],
+  );
+});
+
+test('Uang says what each store sold unpaid, was paid back and is still owed', async () => {
+  const { p, storeA, storeB, manager, line, report } = await setup();
+  const SALE = 'sales_sale';
+  const [old, part, sameDay, dp, other] = [1, 2, 3, 4, 5].map((i) => uuidv7(OCT15 + i)) as [
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  const charge = (storeId: string, sale: string, at: number, amount: number) =>
+    line(storeId, 'receivable', at, amount, 0, sale, undefined, SALE);
+  const paid = async (storeId: string, sale: string, at: number, amount: number) => {
+    const id = uuidv7(at);
+    await h.idb.db
+      .insertInto('moneyEntries')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId,
+        kind: 'payment_received',
+        amount: String(amount),
+        documentKind: SALE,
+        documentId: sale,
+        createdAt: String(at),
+        createdBy: p.ownerUserId,
+      })
+      .execute();
+    await line(storeId, 'receivable', at, 0, amount, sale, id, SALE);
+    return id;
+  };
+  await charge(storeA, old, OCT15, 500_000);
+  const back = await paid(storeA, old, NOV15, 200_000);
+  // Lowered by the owner: neither newly taken nor paid.
+  await line(storeA, 'receivable', NOV15 + DAY, 0, 30_000, old, undefined, SALE);
+  // A third paid at the counter, and some more days later.
+  await charge(storeA, part, NOV15, 300_000);
+  await paid(storeA, part, NOV15, 100_000);
+  const later = await paid(storeA, part, NOV15 + 5 * DAY, 50_000);
+  // Paid off the same store day, and money paid ahead: never owed.
+  await charge(storeA, sameDay, NOV15, 80_000);
+  await paid(storeA, sameDay, NOV15 + 3 * HOUR, 80_000);
+  await paid(storeA, dp, NOV15, 100_000);
+  await charge(storeB, other, NOV15, 70_000);
+
+  const november = { report: 'money', from: '2026-11-01', to: '2026-11-30' };
+  const credit = async (userId: string, body: Record<string, unknown> = november) => {
+    const { tables } = (await report(userId, body)).body;
+    const table = tables.find((one) => one.id === 'storeCredit')!;
+    expect(table.columns.slice(1).map((column) => column.id)).toStrictEqual([
+      'creditLeft',
+      'creditOpening',
+      'creditNew',
+      'creditPaid',
+      'creditOther',
+    ]);
+    return {
+      rows: Object.fromEntries(table.rows.map((row) => [row.key, row.values])),
+      total: table.total?.values ?? null,
+      owed: tables.find((one) => one.id === 'owed')!.total!.values[0],
+    };
+  };
+  const A = [420_000, 500_000, 200_000, -250_000, -30_000];
+  const B = [70_000, 0, 70_000, 0, 0];
+  const owner = await credit(p.ownerUserId);
+  expect(owner.rows).toStrictEqual({ [storeA]: A, [storeB]: B });
+  expect(owner.total).toStrictEqual(A.map((value, i) => value + B[i]!));
+  expect(owner.owed).toBe(490_000);
+  // A Manajer reads their own store alone.
+  expect((await credit(manager)).rows).toStrictEqual({ [storeA]: A });
+
+  const open = async (column: string, row: string, userId = p.ownerUserId) =>
+    (
+      await report(userId, { ...november, open: { table: 'storeCredit', column, row } })
+    ).body.tables[0]!.rows.map((one) => [one.key, one.values[1]]);
+  expect(await open('creditNew', storeA)).toStrictEqual([[part, 200_000]]);
+  expect(await open('creditPaid', storeA)).toStrictEqual([
+    [later, -50_000],
+    [back, -200_000],
+  ]);
+  expect(await open('creditLeft', storeA)).toStrictEqual([
+    [old, 270_000],
+    [part, 150_000],
+  ]);
+  expect(await open('creditLeft', '')).toHaveLength(3);
+  for (const column of ['creditLeft', 'creditNew', 'creditPaid']) {
+    expect(await open(column, storeB, manager)).toStrictEqual([]);
+  }
 });
 
 test('a servisan whose handover was taken back is no debt until it goes home again, then from that day', async () => {
@@ -882,9 +1134,9 @@ test('a servisan whose handover was taken back is no debt until it goes home aga
   await event('repair.handover_reversed', NOV15);
   const days = (from: string, to: string) => ({ report: 'money', from, to, storeId: storeA });
   const owed = async (from: string, to: string) =>
-    (await report(p.ownerUserId, days(from, to))).body.tables[1]!.rows.flatMap((row) =>
-      row.values[0] === 0 ? [] : [[row.term, ...row.values]],
-    );
+    (await report(p.ownerUserId, days(from, to))).body.tables
+      .find((table) => table.id === 'owed')!
+      .rows.flatMap((row) => (row.values[0] === 0 ? [] : [[row.term, ...row.values]]));
   const asked = async () => {
     const db = h.idb.db as unknown as TenantDb;
     const where = {
@@ -895,6 +1147,13 @@ test('a servisan whose handover was taken back is no debt until it goes home aga
     const repairs = await findRepairs(db, { ...where, moneyIds: [storeA] });
     return [(await findOwing(db, where)).totalRp, repairs.rows[0]?.owed];
   };
+  const credit = async (from: string, to: string) =>
+    (await report(p.ownerUserId, days(from, to))).body.tables.find(
+      (table) => table.id === 'storeCredit',
+    )!.rows[0]!.values;
+  // Left, as the days began, newly taken, paid back, the rest.
+  expect(await credit('2026-10-01', '2026-10-31')).toStrictEqual([300_000, 0, 300_000, 0, 0]);
+  expect(await credit('2026-11-01', '2026-11-30')).toStrictEqual([0, 300_000, 0, 0, -300_000]);
   // Owed at the end of October; back in the store in November.
   expect(await owed('2026-10-01', '2026-10-31')).toStrictEqual([['age.upTo30', 300_000, 1]]);
   expect(await owed('2026-11-01', '2026-11-30')).toStrictEqual([]);
@@ -919,6 +1178,22 @@ test('a servisan whose handover was taken back is no debt until it goes home aga
     .where('id', '=', ticket)
     .execute();
   expect(await owed('2026-12-01', '2026-12-09')).toStrictEqual([['age.upTo30', 300_000, 1]]);
+  expect(await credit('2026-12-01', '2026-12-09')).toStrictEqual([300_000, 0, 300_000, 0, 0]);
+  // Each list says who owes it.
+  for (const [table, column] of [
+    ['owed', 'unpaid'],
+    ['storeCredit', 'creditNew'],
+  ]) {
+    const { rows } = (
+      await report(p.ownerUserId, {
+        ...days('2026-12-01', '2026-12-09'),
+        open: { table, column, row: '' },
+      })
+    ).body.tables[0]!;
+    expect(rows.map((row) => [row.label, row.detail, row.record?.id])).toStrictEqual([
+      ['K-0001', 'Yohana Wenda', ticket],
+    ]);
+  }
   expect(await owed('2026-11-01', '2026-11-30')).toStrictEqual([]);
   expect(await asked()).toStrictEqual([300_000, 300_000]);
 });
@@ -2275,6 +2550,8 @@ test('a figure opens the records it counts, newest first, as the person may read
       };
       const where = shown.get(table);
       for (const row of ['', named[table as keyof typeof named] ?? storeA]) {
+        // Asked at a person's pace, within what one device may ask a minute.
+        h.clock.advance(1000);
         const listed = await report(p.ownerUserId, {
           ...nov,
           report: where?.report ?? 'stores',
