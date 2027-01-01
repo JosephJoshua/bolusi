@@ -3086,6 +3086,22 @@ percentage:
   Atur komisi toko; without it the ordinary percentage counts, still on the fee. It is never counted on more
   than the job's profit, so a part written down as labour earns nothing extra.
 
+## Customers to bill (2027-01-01)
+
+Comparing with Omega POS showed that Bolusi knew who owed money but not whom to bill today. Joseph agreed:
+
+- **Pelanggan gets "Perlu ditagih"**, beside "Belum lunas", on phone and PC. It covers everything a customer
+  still owes the store: bon and the unpaid part of a servisan handed over. A customer joins when a debt is
+  past due or due within 3 days. A debt with no due date joins 7 days after it was made.
+- **Only owners and a Manajer see it, send bills and note promises.** The counter still prints a bill and
+  takes payments. It is a switch of its own for other roles ("Tagih pelanggan"), and needs no approval PIN.
+- **A person always presses "Kirim tagihan"**, which opens WhatsApp with the bill. The customer then leaves
+  the list for 7 days. Who sent the last bill, and when, stays on the customer's page.
+- **A promise to pay** is a day within 60 days, noted on the customer's page. The customer stays off the list
+  until the promised day. Whoever passed it still owing something to bill goes to the top. A promise covers
+  what was owed when it was made, not later debts, and changes neither the due date nor the bon limit.
+- It works offline, apart from WhatsApp itself. An owner also bills for their other stores, closed ones included.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

@@ -52,7 +52,9 @@ import {
   usePlaceOpen,
   type PlaceOpen,
   type PlaceStep,
+  type QueryState,
 } from '../../screen-kit/index.js';
+import { DayField } from '../../screen-kit/screens/day-field.js';
 import { ListSearchBar, useRowsShown } from '../../screen-kit/screens/list-tools.js';
 import { RecordRow } from '../../screen-kit/screens/record-row.js';
 import {
@@ -88,7 +90,7 @@ import {
   BON_MODE_LABEL,
   CUSTOMERS_SHOWN_NONE,
   customersShownOptions,
-  followUpsMatching,
+  workMatching,
   CUSTOMERS_SHOWN_LABEL,
   useCustomer,
   useCustomerSales,
@@ -100,6 +102,18 @@ import {
 } from '../customer-page.js';
 import { quoteRowDetail } from '../quote-list.js';
 import type { CustomerListRow, CustomerRow } from '../customers.js';
+import type { BillingRow } from '../billing.js';
+import {
+  billedLine,
+  useBillings,
+  useCustomerBilling,
+  usePromiseForm,
+  useSendBill,
+  promiseText,
+  lastBilledText,
+  billsCustomers,
+  type BillingsView,
+} from '../billing-view.js';
 import {
   bonOver,
   owedLine,
@@ -187,6 +201,7 @@ type Shown =
   | { readonly kind: 'bon'; readonly id: string }
   | { readonly kind: 'edit'; readonly id: string }
   | { readonly kind: 'note'; readonly id: string }
+  | { readonly kind: 'promise'; readonly id: string }
   /** `find`: what the search opens on, a number typed that another record already has. */
   | { readonly kind: 'join'; readonly id: string; readonly find?: string }
   | { readonly kind: 'ktp'; readonly id: string }
@@ -201,6 +216,7 @@ type Shown =
 const NO_CATEGORIES: readonly PriceCategoryRow[] = [];
 const NO_OWED: readonly CustomerDebt[] = [];
 const NO_FOLLOW_UPS: readonly FollowUpRow[] = [];
+const NO_BILLINGS: readonly BillingRow[] = [];
 
 export function CustomersSurface({
   chrome,
@@ -306,6 +322,7 @@ export function CustomersSurface({
           onBon={() => setShown({ kind: 'bon', id: shown.id })}
           onEdit={() => setShown({ kind: 'edit', id: shown.id })}
           onNote={() => setShown({ kind: 'note', id: shown.id })}
+          onPromise={() => setShown({ kind: 'promise', id: shown.id })}
           onJoin={() => setShown({ kind: 'join', id: shown.id })}
           onKtp={(kind) => setShown({ kind, id: shown.id })}
           onPay={() => setShown({ kind: 'pay', id: shown.id })}
@@ -411,6 +428,19 @@ export function CustomersSurface({
           testID={`${testID}.note`}
         />
       );
+    case 'promise':
+      return (
+        <PromiseStep
+          chrome={chrome}
+          customerId={shown.id}
+          now={now}
+          onDone={(said) => {
+            if (said !== null) say(said);
+            setShown({ kind: 'customer', id: shown.id });
+          }}
+          testID={`${testID}.promise`}
+        />
+      );
     case 'join':
       return (
         <JoinStep
@@ -476,7 +506,12 @@ function CustomerList({
     () => (everyone === null ? null : customersShown(everyone, which)),
     [everyone, which],
   );
-  const choices = customersShownOptions(everyone, which, dueRows.length);
+  const billings = useBillings(now);
+  const billRows = billings.query.status === 'ready' ? billings.query.data : NO_BILLINGS;
+  const choices = customersShownOptions(everyone, which, {
+    followUp: dueRows.length,
+    toBill: billRows.length,
+  });
   const shown = useMemo(
     () =>
       all === null
@@ -522,8 +557,12 @@ function CustomerList({
     [outside, setWhich, testID],
   );
   const due = useMemo(
-    () => followUpsMatching(dueRows, everyone, text, synonyms),
+    () => workMatching(dueRows, everyone, text, synonyms),
     [dueRows, everyone, text, synonyms],
+  );
+  const toBill = useMemo(
+    () => workMatching(billRows, everyone, text, synonyms),
+    [billRows, everyone, text, synonyms],
   );
 
   const listState = useMemo((): ListState<CustomerListRow> => {
@@ -632,6 +671,15 @@ function CustomerList({
           onOpenSyncStatus={place.onOpenSyncStatus}
           testID={`${testID}.followUps`}
         />
+      ) : which === 'toBill' ? (
+        <BillingList
+          view={billings}
+          matching={toBill}
+          searchAll={searchAll}
+          onOpen={open}
+          onOpenSyncStatus={place.onOpenSyncStatus}
+          testID={`${testID}.toBill`}
+        />
       ) : (
         <List
           state={listState}
@@ -646,29 +694,26 @@ function CustomerList({
   );
 }
 
-/**
- * The customers due a follow-up today, each with the message a tap away; `matching` the search over
- * the customers. Sending it takes the row off the list.
- */
-function FollowUpList({
-  view,
-  matching,
-  searchAll,
-  onOpen,
-  onOpenSyncStatus,
-  testID,
-}: {
-  readonly view: FollowUpsView;
-  readonly matching: readonly FollowUpRow[];
-  /** Said when only customers outside this list match; null when none do. */
-  readonly searchAll: Extract<ListState<FollowUpRow>, { kind: 'empty' }>['empty'] | null;
-  readonly onOpen: (customerId: string) => void;
-  readonly onOpenSyncStatus: () => void;
-  readonly testID: string;
-}): React.JSX.Element {
-  const [failed, setFailed] = useState(false);
-  const { query } = view;
-  const state = useMemo((): ListState<FollowUpRow> => {
+/** A worklist's rows, or why there are none; `searchAll` offers customers outside it. */
+function useWorkState<T>(
+  query: QueryState<readonly T[]>,
+  {
+    matching,
+    searchAll,
+    none,
+    onRetry,
+    onOpenSyncStatus,
+  }: {
+    readonly matching: readonly T[];
+    /** Said when only customers outside this list match; null when none do. */
+    readonly searchAll: SearchAll | null;
+    /** What an empty list says. */
+    readonly none: string;
+    readonly onRetry: () => void;
+    readonly onOpenSyncStatus: () => void;
+  },
+): ListState<T> {
+  return useMemo((): ListState<T> => {
     switch (query.status) {
       case 'loading':
         return { kind: 'loading' };
@@ -690,37 +735,82 @@ function FollowUpList({
             errorCode: query.code,
             detailsLabel: t('core.status.supportDetails'),
             retryLabel: t('core.action.retry'),
-            onRetry: view.retry,
+            onRetry,
           },
         };
-      case 'ready': {
+      case 'ready':
         if (matching.length > 0) return { kind: 'ready', items: matching };
         if (searchAll !== null) return { kind: 'empty', empty: searchAll };
         return {
           kind: 'empty',
-          empty: {
-            title:
-              query.data.length === 0
-                ? tsales('sales.customerList.noneFollowUp')
-                : t('core.status.noMatches'),
-          },
+          empty: { title: query.data.length === 0 ? none : t('core.status.noMatches') },
         };
-      }
     }
-  }, [query, matching, searchAll, onOpenSyncStatus, view.retry]);
+  }, [query, matching, searchAll, none, onOpenSyncStatus, onRetry]);
+}
+
+type SearchAll = Extract<ListState<never>, { kind: 'empty' }>['empty'];
+
+interface WorkListProps<View, Row> {
+  readonly view: View;
+  readonly matching: readonly Row[];
+  readonly searchAll: SearchAll | null;
+  readonly onOpen: (customerId: string) => void;
+  readonly onOpenSyncStatus: () => void;
+  readonly testID: string;
+}
+
+const whatsAppLink = Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl;
+
+/** What stopped a message: WhatsApp would not open, or recording it was refused. */
+function SendProblem({
+  failed,
+  errorCode,
+  testID,
+}: {
+  readonly failed: boolean;
+  readonly errorCode: string | null;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (!failed && errorCode === null) return null;
+  return (
+    <Text style={styles.billProblem} testID={testID}>
+      {failed ? tsales('sales.receipt.sendFailed') : translateErrorCode(errorCode!)}
+    </Text>
+  );
+}
+
+/**
+ * The customers due a follow-up today, each with the message a tap away; `matching` the search over
+ * the customers. Sending it takes the row off the list.
+ */
+function FollowUpList({
+  view,
+  matching,
+  searchAll,
+  onOpen,
+  onOpenSyncStatus,
+  testID,
+}: WorkListProps<FollowUpsView, FollowUpRow>): React.JSX.Element {
+  const [failed, setFailed] = useState(false);
+  const state = useWorkState(view.query, {
+    matching,
+    searchAll,
+    none: tsales('sales.customerList.noneFollowUp'),
+    onRetry: view.retry,
+    onOpenSyncStatus,
+  });
   const send = (row: FollowUpRow): void => {
     setFailed(false);
-    void view
-      .send(row, (url) => openLink(url), Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)
-      .then((opened) => setFailed(!opened));
+    void view.send(row, (url) => openLink(url), whatsAppLink).then((opened) => setFailed(!opened));
   };
   return (
     <>
-      {failed ? (
-        <Text style={styles.billProblem} testID={`${testID}.sendFailed`}>
-          {tsales('sales.receipt.sendFailed')}
-        </Text>
-      ) : null}
+      <SendProblem
+        failed={failed}
+        errorCode={view.runner.errorCode}
+        testID={`${testID}.sendFailed`}
+      />
       <List
         state={state}
         keyExtractor={(row) => `${row.ticketId}:${row.kind}`}
@@ -752,6 +842,74 @@ function FollowUpList({
             testID={`${testID}.row.${row.ticketId}.${row.kind}`}
           />
         )}
+        edgeToEdge
+        testID={testID}
+      />
+    </>
+  );
+}
+
+/** The customers to bill today, broken promises first, each with the bill a tap away. */
+function BillingList({
+  view,
+  matching,
+  searchAll,
+  onOpen,
+  onOpenSyncStatus,
+  testID,
+}: WorkListProps<BillingsView, BillingRow>): React.JSX.Element {
+  const [failed, setFailed] = useState(false);
+  const state = useWorkState(view.query, {
+    matching,
+    searchAll,
+    none: tsales('sales.customerList.noneToBill'),
+    onRetry: view.retry,
+    onOpenSyncStatus,
+  });
+  return (
+    <>
+      <SendProblem
+        failed={failed}
+        errorCode={view.runner.errorCode}
+        testID={`${testID}.sendFailed`}
+      />
+      <List
+        state={state}
+        keyExtractor={(row) => row.customerId}
+        renderRow={(row) => {
+          const reason = view.reason(row);
+          const bill = view.bill(row);
+          return (
+            <RecordRow
+              title={row.name}
+              trailing={<Amount value={row.owed} />}
+              spoken={tsales('sales.customerList.owedShort', { amount: formatMoney(row.owed) })}
+              chip={{ label: reason.label, icon: 'calendar', tone: reason.tone }}
+              details={row.phone === null ? tsales('sales.customerList.noPhone') : null}
+              meta={billedLine(row)}
+              action={
+                bill === null ? undefined : (
+                  <Button
+                    label={tsales('sales.customerList.sendBill')}
+                    onPress={() => {
+                      setFailed(false);
+                      void view
+                        .send(row.customerId, bill, (url) => openLink(url), whatsAppLink)
+                        .then((opened) => setFailed(!opened));
+                    }}
+                    variant="secondary"
+                    size="compact"
+                    disabled={view.runner.busy}
+                    testID={`${testID}.send.${row.customerId}`}
+                  />
+                )
+              }
+              selected={false}
+              onPress={() => onOpen(row.customerId)}
+              testID={`${testID}.row.${row.customerId}`}
+            />
+          );
+        }}
         edgeToEdge
         testID={testID}
       />
@@ -811,6 +969,7 @@ function CustomerPage({
   onBon,
   onEdit,
   onNote,
+  onPromise,
   onJoin,
   onKtp,
   onPay,
@@ -834,6 +993,7 @@ function CustomerPage({
   readonly onBon: () => void;
   readonly onEdit: () => void;
   readonly onNote: () => void;
+  readonly onPromise: () => void;
   readonly onJoin: () => void;
   readonly onKtp: (step: 'ktp' | 'ktpView') => void;
   readonly onPay: () => void;
@@ -962,6 +1122,7 @@ function CustomerPage({
               onBon={onBon}
               onEdit={canEdit ? onEdit : undefined}
               onNote={onNote}
+              onPromise={onPromise}
               onJoin={joining.canJoin ? onJoin : undefined}
               onSeparate={setParting}
               onKtp={onKtp}
@@ -996,6 +1157,7 @@ function CustomerBody({
   onBon,
   onEdit,
   onNote,
+  onPromise,
   onJoin,
   onSeparate,
   onKtp,
@@ -1023,6 +1185,7 @@ function CustomerBody({
   /** Absent for someone who may not fix their name or number. */
   readonly onEdit?: (() => void) | undefined;
   readonly onNote: () => void;
+  readonly onPromise: () => void;
   /** Absent for someone who may not join records of the same customer. */
   readonly onJoin?: (() => void) | undefined;
   readonly onSeparate: (record: JoinedRecord) => void;
@@ -1050,15 +1213,18 @@ function CustomerBody({
   // Money is left only by someone the store can reach.
   const canReach = reachable([row, ...row.joined]);
   const payTo = useBillAccounts();
-  const bill = useCustomerBill(row, owedRows, payTo);
+  const written = useCustomerBill(row, owedRows, payTo);
+  const bill = billsCustomers(hasPermission) ? written : null;
+  const billing = useCustomerBilling(row.id, clock);
+  const sending = useSendBill();
   const paper = useBillPrint(documentPrinter, row, owedRows, payTo, clock);
   const [billFailed, setBillFailed] = useState(false);
   const sendBill = (): void => {
     if (bill === null) return;
     setBillFailed(false);
-    openLink((Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)(bill.number, bill.text)).catch(
-      () => setBillFailed(true),
-    );
+    void sending
+      .send(row.id, bill, (url) => openLink(url), whatsAppLink)
+      .then((opened) => setBillFailed(!opened));
   };
   const now = clock();
   const takeDeposit = (
@@ -1187,11 +1353,11 @@ function CustomerBody({
               );
             })}
           </Rows>
-          {billFailed ? (
-            <Text style={styles.billProblem} testID={`${testID}.sendBillFailed`}>
-              {tsales('sales.receipt.sendFailed')}
-            </Text>
-          ) : null}
+          <SendProblem
+            failed={billFailed}
+            errorCode={sending.runner.errorCode}
+            testID={`${testID}.sendBillFailed`}
+          />
           {paper === null ? null : (
             <View style={styles.billActions}>
               <ButtonRow>
@@ -1200,6 +1366,7 @@ function CustomerBody({
                     label={tsales('sales.customerList.sendBill')}
                     variant="secondary"
                     size="compact"
+                    disabled={sending.runner.busy}
                     onPress={sendBill}
                     testID={`${testID}.sendBill`}
                   />
@@ -1213,6 +1380,40 @@ function CustomerBody({
                   testID={`${testID}.printBill`}
                 />
               </ButtonRow>
+            </View>
+          )}
+          {billing === null ? null : (
+            <View style={styles.billActions}>
+              <FactGrid>
+                <Fact
+                  label={tsales('sales.billing.promise')}
+                  value={promiseText(billing)}
+                  action={
+                    <TextButton
+                      label={
+                        billing.promisedOn === null
+                          ? tsales('sales.billing.promiseNote')
+                          : tsales('sales.customerList.change')
+                      }
+                      accessibilityLabel={tsales('sales.billing.promiseNoteFull')}
+                      onPress={onPromise}
+                      testID={`${testID}.promise.change`}
+                    />
+                  }
+                  wide
+                  testID={`${testID}.promise`}
+                >
+                  {billing.broken ? (
+                    <Text style={styles.late}>{tsales('sales.billing.promisePast')}</Text>
+                  ) : null}
+                </Fact>
+                <Fact
+                  label={tsales('sales.billing.last')}
+                  value={lastBilledText(billing)}
+                  wide
+                  testID={`${testID}.lastBilled`}
+                />
+              </FactGrid>
             </View>
           )}
         </Section>
@@ -1845,6 +2046,81 @@ function TermsStep({
   );
 }
 
+/** "Janji bayar": the day the customer said they will pay, or taking it off again. */
+function PromiseStep({
+  chrome,
+  customerId,
+  now,
+  onDone,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly customerId: string;
+  readonly now: () => number;
+  /** What to say once kept; null when left as it was. */
+  readonly onDone: (said: string | null) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const billing = useCustomerBilling(customerId, now);
+  const form = usePromiseForm(customerId, billing?.promisedOn ?? null, now, onDone);
+  const [removing, setRemoving] = useState(false);
+  const name = billing?.name ?? '';
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.billing.promise')}
+      dirty={form.changed}
+      onBack={() => onDone(null)}
+      primaryLabel={t('core.action.save')}
+      onPrimary={form.save}
+      primaryDisabled={!form.changed}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
+      overlay={
+        removing && form.remove !== null ? (
+          <ConfirmSheet
+            title={tsales('sales.billing.promiseRemoveTitle')}
+            message={tsales('sales.billing.promiseRemoveHint', { name })}
+            confirmLabel={tsales('sales.billing.promiseRemove')}
+            onConfirm={() => {
+              setRemoving(false);
+              form.remove?.();
+            }}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setRemoving(false)}
+            testID={`${testID}.remove.confirm`}
+          />
+        ) : undefined
+      }
+      testID={testID}
+    >
+      {billing === null ? null : (
+        <View style={styles.fields}>
+          <DayField
+            label={tsales('sales.billing.promiseDay', { name })}
+            value={form.day}
+            onChange={form.setDay}
+            now={form.now}
+            min={form.now}
+            max={form.max}
+            testID={`${testID}.day`}
+          />
+          {form.remove === null ? null : (
+            <TextButton
+              label={tsales('sales.billing.promiseRemove')}
+              tone="danger"
+              edge="start"
+              onPress={() => setRemoving(true)}
+              testID={`${testID}.remove`}
+            />
+          )}
+        </View>
+      )}
+    </FlowScreen>
+  );
+}
+
 const styles = StyleSheet.create({
   // For all that is owed, so clear of the last debt.
   billActions: { marginTop: space.md },
@@ -1866,5 +2142,6 @@ const styles = StyleSheet.create({
   note: { ...type.body, color: color.textMuted, marginBottom: space.md },
   warning: { ...type.caption, color: color.warning, marginTop: space.xs },
   linkActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, marginTop: space.xs },
+  late: { ...type.bodySm, fontWeight: '600', color: color.danger },
   billProblem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
 });

@@ -4,7 +4,7 @@ import { NO_SYNONYMS } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import { beforeAll, describe, expect, test } from 'vitest';
 
-import { customersFound, followUpsMatching, foundOutside } from '../src/sales/customer-page.js';
+import { customersFound, workMatching, foundOutside } from '../src/sales/customer-page.js';
 import { registerSalesCatalog } from '../src/sales/i18n.js';
 import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
@@ -81,7 +81,7 @@ describe('the customer list', () => {
 test('Perlu dihubungi keeps its order and finds a servisan under a joined record', () => {
   const due = ['joined2', 'title', 'name'].map((customerId) => ({ customerId }));
   const found = (text: string, customers: typeof rows | null = rows) =>
-    followUpsMatching(due, customers, text, NO_SYNONYMS).map((one) => one.customerId);
+    workMatching(due, customers, text, NO_SYNONYMS).map((one) => one.customerId);
   expect(found('')).toEqual(['joined2', 'title', 'name']);
   expect(found('mama ester')).toEqual(['joined2']);
   expect(found('+62811')).toEqual(['title']);
