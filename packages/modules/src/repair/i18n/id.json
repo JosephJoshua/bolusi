@@ -1489,7 +1489,9 @@
   },
   "setup": {
     "title": "Siapkan toko",
-    "lead": "Selesaikan satu per satu. Yang sudah selesai hilang dari daftar ini.",
+    "lead": "Yang sudah selesai hilang dari daftar ini.",
+    "first": "Mulai dari sini",
+    "later": "Bisa nanti",
     "staff": "Tambah karyawan",
     "staffSummary": "Belum ada karyawan",
     "limits": "Atur batas {role}",
@@ -1501,7 +1503,8 @@
     "cash": "Hitung uang di laci",
     "cashSummary": "Belum dihitung",
     "oldDebts": "Catat utang dan bon lama",
-    "oldDebtsSummary": "Belum dicatat"
+    "oldDebtsSummary": "Belum dicatat",
+    "more": "{count} langkah lagi"
   },
   "correct": {
     "title": "Ubah data servisan",
@@ -1559,7 +1562,6 @@
     "seeAll": "Lihat semua ({count})",
     "today": "Hari ini {time}",
     "yesterday": "Kemarin {time}",
-    "elsewhere": "Juga menunggu",
     "atStore": "Diselesaikan di perangkat toko",
     "uncollected": "HP belum diambil",
     "belowZero": "Stok di bawah 0",
@@ -1571,7 +1573,7 @@
     "refused": "Perubahan Anda ditolak",
     "heldWork": {
       "title": "Catatan menunggu keputusan Anda",
-      "count": "{count} catatan",
+      "count": "{count} perubahan",
       "unnamedDevice": "Perangkat tanpa nama",
       "part": "{name} × {qty}",
       "otherChanges": "Lainnya",
@@ -1588,7 +1590,7 @@
       "made": "Dari {device}, sebelum keluar dari toko ini.",
       "madeBeforeRoles": "Dari {device}, sebelum jabatannya diubah.",
       "madeBeforeRights": "Dari {device}, sebelum hak jabatannya diubah.",
-      "ask": "Terima catatan ini?",
+      "ask": "Terima catatan ini? Jika ditolak, tidak masuk ke data toko.",
       "accept": "Terima",
       "decline": "Tolak",
       "declineAsk": "Tolak catatan {name}?",
@@ -1597,7 +1599,9 @@
       "noneAccepted": "Tidak ada catatan {name} yang bisa diterima.",
       "declined": "Catatan {name} ditolak.",
       "stillRefused": "{count} catatan tetap ditolak karena melanggar aturan toko.",
-      "failed": "Gagal dikirim. Cek internet, lalu coba lagi."
+      "failed": "Gagal dikirim. Cek internet, lalu coba lagi.",
+      "kindName": "Catatan tertahan",
+      "openTitle": "Catatan tertahan dari {name}"
     },
     "empty": "Tidak ada yang perlu dicek.",
     "col": {
@@ -1607,8 +1611,7 @@
       "meta": "Siapa dan kapan",
       "value": "Jumlah",
       "answer": "Jawaban",
-      "kind": "Jenis",
-      "kindList": "Daftar"
+      "kind": "Jenis"
     },
     "searchHint": "Cari servisan, pelanggan, atau peminta",
     "search": "Cari nama atau nomor",
@@ -1926,7 +1929,7 @@
     "band": {
       "waiting": "Menunggu Anda",
       "loss": "Uang dan stok",
-      "other": "Lainnya"
+      "other": "Hal lain"
     },
     "all": "Semua",
     "worth": "nilai {amount}",
@@ -1983,6 +1986,18 @@
     "oddCounts": {
       "title": "Jumlah hitung jauh lebih banyak",
       "value": "Lebih {count}"
+    },
+    "browserKind": "Browser baru",
+    "waitingForYou": "{count} hal menunggu Anda",
+    "kinds": "Pilih jenis",
+    "listKind": {
+      "repair": "Servisan",
+      "stock": "Stok",
+      "orders": "Belanja",
+      "transfers": "Kiriman",
+      "opname": "Stok opname",
+      "cash": "Kas",
+      "refused": "Catatan Anda"
     }
   },
   "bulk": {

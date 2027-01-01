@@ -11,6 +11,8 @@ export interface MenuItem {
   readonly label: string;
   /** A second, muted line under the label. */
   readonly detail?: string | undefined;
+  /** How many are in it, at the end of its line. */
+  readonly count?: number | undefined;
   readonly icon?: LucideIcon | undefined;
   /** Keeps the icon's room without one, so the labels of a menu with one ticked item line up. */
   readonly inset?: boolean | undefined;
@@ -82,6 +84,11 @@ export function Menu({
           <span className="flex flex-col py-1.5">
             <span>{item.label}</span>
             <span className="text-small text-text-muted">{item.detail}</span>
+          </span>
+        )}
+        {item.count === undefined ? null : (
+          <span className="tabular ml-auto pl-4 text-small font-semibold text-text-muted">
+            {item.count}
           </span>
         )}
       </>

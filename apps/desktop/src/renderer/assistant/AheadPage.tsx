@@ -533,14 +533,14 @@ export function AheadCard({
 }): React.JSX.Element {
   return (
     <Card testId="desktop.beranda.ahead">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col gap-2">
         <Headline headline={{ ...headline, details: [headline.brief] }} />
         <Button
           variant="text"
-          edge="end"
+          edge="start"
           label={t('auth.ahead.card.open')}
           onClick={onOpen}
-          className="ml-auto"
+          className="self-start"
           data-testid="desktop.beranda.ahead.open"
         />
       </div>

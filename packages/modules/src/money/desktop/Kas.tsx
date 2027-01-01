@@ -612,7 +612,9 @@ function Today({
                         <Button
                           label={tm(shiftLabel(state, other))}
                           size="sm"
-                          variant="text"
+                          // A drawer never opened today still can be: that is a step, not an aside.
+                          variant={state.kind === 'unopened' ? 'secondary' : 'text'}
+                          edge={state.kind === 'unopened' ? undefined : 'end'}
                           onClick={() => onCount(other)}
                           data-testid={`money.desk.kas.count.${other}`}
                         />

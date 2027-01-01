@@ -1489,7 +1489,9 @@
   },
   "setup": {
     "title": "Get the store ready",
-    "lead": "Do them one by one. Each leaves this list once done.",
+    "lead": "Each leaves this list once done.",
+    "first": "Start here",
+    "later": "Can wait",
     "staff": "Add staff",
     "staffSummary": "No staff yet",
     "limits": "Set the limits for {role}",
@@ -1501,7 +1503,8 @@
     "cash": "Count the cash in the drawer",
     "cashSummary": "Not counted yet",
     "oldDebts": "Record old debts and bon",
-    "oldDebtsSummary": "Not recorded yet"
+    "oldDebtsSummary": "Not recorded yet",
+    "more": "{count} more steps"
   },
   "correct": {
     "title": "Edit repair details",
@@ -1559,7 +1562,6 @@
     "seeAll": "See all ({count})",
     "today": "Today {time}",
     "yesterday": "Yesterday {time}",
-    "elsewhere": "Also waiting",
     "atStore": "Settled on the store’s own devices",
     "uncollected": "Phones not collected",
     "belowZero": "Stock below zero",
@@ -1571,7 +1573,7 @@
     "refused": "Your changes refused",
     "heldWork": {
       "title": "Records waiting for your decision",
-      "count": "{count} records",
+      "count": "{count} changes",
       "unnamedDevice": "Unnamed device",
       "part": "{name} × {qty}",
       "otherChanges": "Other",
@@ -1588,7 +1590,7 @@
       "made": "From {device}, before leaving this store.",
       "madeBeforeRoles": "From {device}, before their role changed.",
       "madeBeforeRights": "From {device}, before their role’s rights changed.",
-      "ask": "Accept these records?",
+      "ask": "Accept these records? If declined, they stay out of the store's data.",
       "accept": "Accept",
       "decline": "Decline",
       "declineAsk": "Decline {name}’s records?",
@@ -1597,7 +1599,9 @@
       "noneAccepted": "None of {name}’s records could be accepted.",
       "declined": "{name}’s records declined.",
       "stillRefused": "{count} records are still refused because they break the store’s rules.",
-      "failed": "Could not be sent. Check the internet and try again."
+      "failed": "Could not be sent. Check the internet and try again.",
+      "kindName": "Held records",
+      "openTitle": "Held records from {name}"
     },
     "empty": "Nothing to check.",
     "col": {
@@ -1607,8 +1611,7 @@
       "meta": "Who and when",
       "value": "Amount",
       "answer": "Answer",
-      "kind": "Kind",
-      "kindList": "List"
+      "kind": "Kind"
     },
     "searchHint": "Search ticket, customer or requester",
     "search": "Search name or number",
@@ -1983,6 +1986,18 @@
     "oddCounts": {
       "title": "Count far above stock",
       "value": "{count} more"
+    },
+    "browserKind": "New browser",
+    "waitingForYou": "{count} waiting for you",
+    "kinds": "Pick a kind",
+    "listKind": {
+      "repair": "Repairs",
+      "stock": "Stock",
+      "orders": "Purchasing",
+      "transfers": "Transfers",
+      "opname": "Stock count",
+      "cash": "Cash",
+      "refused": "Your records"
     }
   },
   "bulk": {

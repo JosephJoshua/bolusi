@@ -122,6 +122,8 @@ for (const [width, height] of [
         await row.click({ position: { x: 180, y: (box?.height ?? 40) - 12 } });
         await check(`${next}-open`);
         await page.keyboard.press('Escape');
+        // A dialog hides the sidebar until it has faded out.
+        await expect(page.getByRole('dialog')).toHaveCount(0);
       }
       expect(seen.size).toBeGreaterThan(15);
       expect(problems.join('\n')).toBe('');

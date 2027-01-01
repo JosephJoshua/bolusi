@@ -1,36 +1,34 @@
-// "Catatan tertahan" on the counter PC: above Perlu dicek's table, one row per person and
-// device whose changes wait for the owner. A row opens its changes in a dialog with the one
-// question and its two answers; "Tolak" asks again, as it cannot be taken back.
+// "Catatan tertahan" on the counter PC: a row of Perlu dicek opens one person's changes from one
+// device in this dialog, with the one question and its two answers; "Tolak" asks again, as it
+// cannot be taken back. What an answer could not do is said over the list.
 import { t } from '@bolusi/i18n';
 import type { HeldWorkGroup } from '@bolusi/schemas';
 import { Banner, Button, ConfirmDialog, Dialog } from '@bolusi/ui-web';
 import { useState } from 'react';
 
-import { heldMade, heldSections, heldLine, type HeldWork } from '../held-work.js';
-import { unbrokenParts } from '../attention.js';
+import { heldMade, heldSections, type HeldWork } from '../held-work.js';
 import { tn } from '../i18n.js';
+import { useDoneNote } from '../../screen-kit/index.js';
 
 export function HeldWorkPanel({
   held,
+  open,
+  onOpen: setOpen,
   readAt,
   testId,
 }: {
   readonly held: HeldWork;
+  /** The changes being read; null when none are. */
+  readonly open: HeldWorkGroup | null;
+  readonly onOpen: (group: HeldWorkGroup | null) => void;
   readonly readAt: number;
   readonly testId: string;
-}): React.JSX.Element | null {
-  const [open, setOpen] = useState<HeldWorkGroup | null>(null);
+}): React.JSX.Element {
+  const done = useDoneNote();
   const [declining, setDeclining] = useState<HeldWorkGroup | null>(null);
-  if (held.groups.length === 0 && !held.failed && held.stillRefused === 0) return null;
   const id = `${testId}.heldWork`;
   return (
-    <section className="flex flex-col gap-2 px-6 pb-3" data-testid={id}>
-      <h2 className="flex items-center gap-2 text-body font-semibold text-text">
-        {tn('repair.attention.heldWork.title')}
-        <span className="tabular rounded-full bg-surface-alt px-2 text-small font-semibold text-text-muted">
-          {held.groups.length}
-        </span>
-      </h2>
+    <section className="px-6 pb-3 empty:hidden" data-testid={id}>
       {held.failed ? (
         <Banner
           tone="warning"
@@ -46,44 +44,10 @@ export function HeldWorkPanel({
           dismissLabel={t('core.action.close')}
         />
       ) : null}
-      {held.groups.length === 0 ? null : (
-        <ul className="divide-y divide-border rounded-md border border-border">
-          {held.groups.map((group) => {
-            const line = heldLine(group, readAt);
-            return (
-              <li key={`${group.deviceId}:${group.userId}:${group.storeId}`}>
-                <button
-                  type="button"
-                  disabled={held.busy}
-                  onClick={() => setOpen(group)}
-                  className="flex w-full items-baseline gap-4 px-4 py-2 text-left hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default"
-                  data-testid={`${id}.${group.userId}`}
-                >
-                  {/* One line a person, so a short window keeps its room for the table below. */}
-                  <span className="min-w-0 flex-1">
-                    <span className="text-body font-semibold text-text">{line.what}</span>
-                    <span className="text-small text-text-muted">
-                      {/* Wrapping between its parts, never inside one ("1 stok"). */}
-                      {[line.on, line.note]
-                        .filter((part) => part !== null)
-                        .map((part) => `\u00A0· ${unbrokenParts(part)}`)
-                        .join('')}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-small text-text-muted">{line.meta}</span>
-                  <span className="tabular shrink-0 text-body font-semibold text-text">
-                    {line.value}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
       <Dialog
         open={open !== null}
         onRequestClose={() => setOpen(null)}
-        title={open?.userName ?? ''}
+        title={tn('repair.attention.heldWork.openTitle', { name: open?.userName ?? '' })}
         description={open === null ? undefined : heldMade(open, readAt)}
         closeLabel={t('core.action.close')}
         note={{ text: tn('repair.attention.heldWork.ask'), tone: 'question' }}
@@ -107,7 +71,7 @@ export function HeldWorkPanel({
                 onClick={() => {
                   const group = open;
                   setOpen(null);
-                  void held.decide(group, 'accept');
+                  void held.decide(group, 'accept', done.say);
                 }}
                 data-testid={`${id}.accept`}
               />
@@ -157,7 +121,7 @@ export function HeldWorkPanel({
         onConfirm={() => {
           const group = declining;
           setDeclining(null);
-          if (group !== null) void held.decide(group, 'decline');
+          if (group !== null) void held.decide(group, 'decline', done.say);
         }}
         onCancel={() => setDeclining(null)}
         testId={`${id}.declineAsk`}

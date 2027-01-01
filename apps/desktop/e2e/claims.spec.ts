@@ -18,6 +18,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
+import { openAttentionKind } from './attention-kind.js';
 import { navButton, openPlace, toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
@@ -92,7 +93,7 @@ for (const [width, height] of [
 
     // Perlu dicek, where an owner opens: both reminders, each a kind of its own.
     await expect(page.getByTestId('repair.desk.attention')).toBeVisible();
-    await page.getByRole('tab', { name: /Klaim garansi supplier/ }).click();
+    await openAttentionKind(page, /Klaim garansi supplier/);
     await check(`attention-claim-soon-${size}`);
     // A row opens its supplier's parts on Retur, and "Kembali" returns to the list.
     await page.getByTestId('repair.desk.attention').getByRole('row').nth(1).click();
@@ -100,7 +101,7 @@ for (const [width, height] of [
     await check(`attention-claims-of-supplier-${size}`);
     await page.getByTestId('purchasing.desk.claimGroup.close').click();
     await page.getByTestId('desktop.backTo').click();
-    await page.getByRole('tab', { name: /Retur belum dijawab/ }).click();
+    await openAttentionKind(page, /Retur belum dijawab/);
     await check(`attention-unanswered-${size}`);
 
     // Moving stock to Rusak asks whose fault it was.

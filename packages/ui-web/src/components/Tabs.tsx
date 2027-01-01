@@ -22,6 +22,8 @@ export interface TabItem<T extends string> {
   /** What is in it, said under its name in the menu of views seldom opened. */
   readonly detail?: string | undefined;
   readonly count?: number | undefined;
+  /** In the menu of views, starts a new group. */
+  readonly separated?: boolean | undefined;
   /** The count waits on the person, as in the sidebar, rather than saying how many there are. */
   readonly waiting?: boolean | undefined;
 }
@@ -217,7 +219,7 @@ export function Tabs<T extends string>({
   );
   return (
     // The rule under the tabs is a shadow on the frame, so it stays put while the tabs scroll.
-    <div className="flex min-w-0 shadow-[inset_0_-1px_0_var(--b-border)]">
+    <div data-tabs-rule="" className="flex min-w-0 shadow-[inset_0_-1px_0_var(--b-border)]">
       {row}
       {more === undefined ? null : (
         <Menu
@@ -236,6 +238,8 @@ export function Tabs<T extends string>({
             key: item.value,
             label: item.label,
             detail: item.detail,
+            count: item.count,
+            separated: item.separated === true,
             onSelect: () => onChange(item.value),
             testId: testId === undefined ? undefined : `${testId}.${item.value}`,
           }))}

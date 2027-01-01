@@ -1490,9 +1490,9 @@ const source = {
           judgeFailed: 'Gagal disimpan. Coba lagi.',
           nothing: 'Tidak ada yang menonjol.',
           usual: 'biasanya sekitar {amount}',
-          cardTitle: 'Ringkasan {day}',
+          cardTitle: 'Yang menonjol, {day}',
           more: '{count} hal lain',
-          openCard: 'Buka ringkasan',
+          openCard: 'Lihat semuanya',
           look: {
             repair: {
               received: 'Hanya {value} servisan masuk',
@@ -1791,6 +1791,7 @@ const source = {
           today: 'Hari ini',
           days: '{days} hari terakhir',
         },
+        more: 'Tindakan untuk {title}',
       },
       overview: {
         card: {
@@ -1875,6 +1876,7 @@ const source = {
           week: 'Angka minggu ini belum ada',
           month: 'Angka bulan ini belum ada',
         },
+        standsOut: 'Yang menonjol',
       },
       ahead: {
         title: 'Perkiraan uang',
@@ -5175,9 +5177,9 @@ export const resources = {
             judgeFailed: 'Not saved. Try again.',
             nothing: 'Nothing stood out.',
             usual: 'usually about {amount}',
-            cardTitle: 'Summary for {day}',
+            cardTitle: 'What stands out, {day}',
             more: '{count} more',
-            openCard: 'Open summary',
+            openCard: 'See all',
             look: {
               repair: {
                 received: 'Only {value} repairs in',
@@ -5479,6 +5481,7 @@ export const resources = {
             today: 'Today',
             days: 'Last {days} days',
           },
+          more: 'Actions for {title}',
         },
         overview: {
           card: {
@@ -5563,6 +5566,7 @@ export const resources = {
             week: 'No figures for this week yet',
             month: 'No figures for this month yet',
           },
+          standsOut: 'What stands out',
         },
         ahead: {
           title: 'Cash forecast',

@@ -12,6 +12,7 @@ import { holdLastWord, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
+  Menu,
   Chip,
   ConfirmDialog,
   Fact,
@@ -23,7 +24,6 @@ import {
   PhotoFace,
   PhotoViewer,
   SearchField,
-  Section,
   StatePanel,
   Tabs,
   type ColumnDef,
@@ -36,7 +36,6 @@ import { ApprovalDialog } from '../../approvals/desktop/ApprovalViews.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
 import { useApprovalAnswers } from '../../approvals/decide.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
-import { windowFront } from '../../screen-kit/desktop/front.js';
 import { useKeptPane } from '../../screen-kit/desktop/kept-pane.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
@@ -70,6 +69,9 @@ import {
 } from '../attention.js';
 import {
   ATTENTION_BAND_TITLE,
+  ATTENTION_BANDS,
+  type AttentionBand,
+  SECTION_BAND,
   attentionLists,
   bandOf,
   rankedAttention,
@@ -78,14 +80,16 @@ import {
   RANKED_SEARCH,
   rankedRowId,
   type RankedRow,
+  type ServerRow,
 } from '../attention-rank.js';
 import type { RusakCause } from '../../inventory/constants.js';
 import { RusakCausePicker } from '../../inventory/desktop/RusakCausePicker.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
-import { useHeldWork, type HeldWorkPort } from '../held-work.js';
+import { heldLine, type HeldWork } from '../held-work.js';
+import type { HeldWorkGroup } from '@bolusi/schemas';
 import { setupTitle, useStoreSetup, type StoreSetup } from '../store-setup.js';
-import { StoreSetupList } from './StoreSetupList.js';
-import { useWaitingBrowsers, type WaitingBrowsersPort } from '../waiting-browsers.js';
+import { StoreSetupGuide } from './StoreSetupList.js';
+import { waitingBrowserLine, type WaitingBrowser } from '../waiting-browsers.js';
 import { tn } from '../i18n.js';
 import { answersInPlace } from '../approval-copy.js';
 import { moneyRuntimeOf, useRepairRuntime } from '../runtime.js';
@@ -115,6 +119,9 @@ import { SettleDepositDialog } from '../../money/desktop/PaymentChecks.js';
 import { HeldWorkPanel } from './HeldWorkPanel.js';
 import { MarginPane } from './MarginPane.js';
 import { TicketPane } from './TicketPane.js';
+
+/** Every line of the table: what this device holds, and what only the server does. */
+type DeskRow = RankedRow | ServerRow;
 
 const LOADING = { status: 'loading' } as const;
 
@@ -163,9 +170,10 @@ export interface AttentionPageProps {
    */
   readonly visiting?: boolean | undefined;
   /** Work of staff who have since left, for an owner who may take it in; online only. */
-  readonly heldWork?: HeldWorkPort | undefined;
+  readonly heldWork?: HeldWork | undefined;
   /** Browsers waiting for this owner's approval, opened on Perangkat; online only. */
-  readonly browsers?: WaitingBrowsersPort | undefined;
+  readonly browsers?:
+    { readonly waiting: readonly WaitingBrowser[]; readonly onOpen: () => void } | undefined;
   /** What the store still lacks before its first day, for an owner (store-setup.tsx). */
   readonly setup?: StoreSetup | undefined;
   /** A note from the app above the lists, such as the web app's offer of notifications; it
@@ -200,10 +208,6 @@ export function AttentionPage({
   servisan = true,
   visiting = false,
 }: AttentionPageProps): React.JSX.Element {
-  const held = useHeldWork(heldWork);
-  const waiting = useWaitingBrowsers(browsers, windowFront);
-  const heldShown =
-    held.groups.length > 0 || held.failed || held.stillRefused > 0 || waiting.length > 0;
   const [reloadNonce, setReloadNonce] = useState(0);
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
   const { query, prices } = useAttention(
@@ -219,22 +223,43 @@ export function AttentionPage({
   const [open, setOpen] = useState<AttentionItem | null>(null);
   // The one kind being read, or null for all of them ranked.
   // Still picked, and as far down, on the way back from what a row opened.
-  const [chosen, setChosen] = useLeftAs<AttentionSection | null>(
+  const [chosen, setChosen] = useLeftAs<AttentionSection | AttentionBand | null>(
     visiting ? 'attention.visit.kind' : 'attention.kind',
     null,
   );
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const tableRef = useRef<HTMLDivElement>(null);
   const loaded = query.status === 'ready' ? query.data : null;
+  const readAt = now();
+  // The held records being read.
+  const [reading, setReading] = useState<HeldWorkGroup | null>(null);
+  const onServer = useMemo(
+    (): readonly ServerRow[] => [
+      ...(heldWork?.groups ?? []).map((group) => ({
+        section: 'heldWork' as const,
+        id: heldId(group),
+        stake: null,
+        line: heldRowLine(group, readAt),
+      })),
+      ...(browsers?.waiting ?? []).map((browser) => ({
+        section: 'browser' as const,
+        id: browser.id,
+        stake: null,
+        line: { ...waitingBrowserLine(browser), note: browser.detail, meta: '' },
+      })),
+    ],
+    [heldWork?.groups, browsers?.waiting, readAt],
+  );
   // A new PC's first sync is still bringing the store's records: an empty worklist is not news yet.
   const arriving = useDataArriving();
   const stalled = useDataStalled();
   const { steps: setupSteps, limitRoles } = useStoreSetup(setup?.port, now);
   // A first sync still bringing the store's records would list them as missing.
   const setupShown = !arriving && setup !== undefined && setupSteps.length > 0;
+  const nothingElse = onServer.length === 0 && loaded !== null && attentionEmpty(loaded, refused);
+  const setupAlone = setupShown && nothingElse;
   const waitingForData =
-    arriving && loaded !== null && attentionEmpty(loaded, refused) && !heldShown;
-  const readAt = now();
+    arriving && loaded !== null && attentionEmpty(loaded, refused) && onServer.length === 0;
   const groups = useMemo(
     () => (loaded === null ? [] : rankedKinds(attentionGroups(loaded, readAt))),
     [loaded, readAt],
@@ -247,15 +272,25 @@ export function AttentionPage({
   const atStore = visiting ? lists.filter((list) => !VISIT_DECIDES.has(list.id)) : [];
   // Everything that waits in one ranked list, as on the phone.
   const ranked = useMemo(
-    () =>
-      rankedAttention(
+    (): readonly DeskRow[] => [
+      // People wait on these, as on a request: they lead the list.
+      ...onServer,
+      ...rankedAttention(
         groups,
         lists.filter((list) => !visiting || VISIT_DECIDES.has(list.id)),
       ).flatMap((band) => band.rows),
-    [groups, lists, visiting],
+    ],
+    [onServer, groups, lists, visiting],
   );
   // The kind picked, or all of them once it has emptied.
   const current = groups.find((group) => group.section === chosen) ?? null;
+  const held = ATTENTION_BANDS.filter((one) => ranked.some((row) => bandOf(row) === one));
+  // One group alone is all of the list.
+  const bands = held.length > 1 ? held : [];
+  const band = bands.find((one) => one === chosen) ?? null;
+  const kindsByBand = ATTENTION_BANDS.flatMap((one) =>
+    groups.filter((group) => SECTION_BAND[group.section] === one),
+  );
   // A price under the margin is read again once its part is named, so its pane shows the row as it
   // is now, and closes once the row has left the section.
   const shownOpen =
@@ -274,7 +309,10 @@ export function AttentionPage({
       : hiddenColumns;
   // A column no row in the section fills (no reasons on cash records) is left out, its room going
   // to the others.
-  const sectionItems: readonly RankedRow[] = current?.items ?? ranked;
+  const sectionItems: readonly DeskRow[] = useMemo(
+    () => current?.items ?? (band === null ? ranked : ranked.filter((row) => bandOf(row) === band)),
+    [current, band, ranked],
+  );
   const filled = useMemo(
     () => ({
       on: sectionItems.some((item) => item.line.on !== null),
@@ -292,12 +330,12 @@ export function AttentionPage({
     setOpen(null);
     reload();
   });
-  const answersHere = (item: RankedRow): boolean =>
+  const answersHere = (item: DeskRow): boolean =>
     item.section === 'requests' && inline.answerable(item.request.request);
   const answerCell =
     // Among other kinds the buttons would take their room from every row: a request opens there.
     current !== null && sectionItems.some(answersHere)
-      ? (item: RankedRow): ReactNode =>
+      ? (item: DeskRow): ReactNode =>
           !answersHere(item) || item.section !== 'requests' ? null : (
             <RowAnswer
               what={item.line.what}
@@ -332,8 +370,8 @@ export function AttentionPage({
     [sectionItems, view, synonyms],
   );
   // The groups of the ranked list, each named with its count on the first of its rows.
-  const leads = new Map<RankedRow, BandLead>();
-  if (current === null) {
+  const leads = new Map<DeskRow, BandLead>();
+  if (current === null && band === null) {
     shown.rows.forEach((row, n) => {
       const band = bandOf(row);
       const before = shown.rows[n - 1];
@@ -375,9 +413,13 @@ export function AttentionPage({
   const [askingAll, setAskingAll] = useState<readonly FlaggedRow[] | null>(null);
   // Each row opens where it is worked off.
   const [asked, setAsked] = useState(openId);
-  const select = (item: RankedRow): void => {
+  const select = (item: DeskRow): void => {
     setAsked(undefined);
-    if (item.section === 'list') onOpenList(item.id);
+    if (item.section === 'heldWork')
+      setReading(heldWork?.groups.find((group) => heldId(group) === item.id) ?? null);
+    // Approved on Perangkat, where its confirmation lives.
+    else if (item.section === 'browser') browsers?.onOpen();
+    else if (item.section === 'list') onOpenList(item.id);
     else if (item.section === 'requests' && (visiting || answersInPlace(item.request.request)))
       setDeciding(item.request);
     // A customer's bon is followed up on their page.
@@ -443,34 +485,15 @@ export function AttentionPage({
           data-testid={`${section}.checkTicked`}
         />
       </div>
-    ) : atStore.length === 0 && waiting.length === 0 ? null : (
+    ) : atStore.length === 0 ? null : (
       <nav
-        aria-label={tn('repair.attention.elsewhere')}
+        aria-label={tn('repair.attention.atStore')}
         // One line beside an open pane, scrolling sideways like the table's toolbar, so it never
         // stands taller than the pane's action bar.
         data-scroll-x="row"
         className={`flex items-center gap-6 overflow-x-auto whitespace-nowrap px-6 py-3 ${ranked.length === 0 ? '' : 'border-t border-border'} [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]`}
         data-testid={`${TEST_ID}.lists`}
       >
-        {waiting.length === 0 || ranked.length === 0 ? null : (
-          <span className="shrink-0 text-small font-semibold text-text-muted">
-            {tn('repair.attention.elsewhere')}
-          </span>
-        )}
-        {waiting.length === 0 || browsers === undefined ? null : (
-          // Approved on Perangkat, where its confirmation lives.
-          <button
-            type="button"
-            onClick={browsers.onOpen}
-            className="flex min-h-8 shrink-0 items-center gap-2 rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-            data-testid={`${TEST_ID}.browsers`}
-          >
-            {t('auth.devices.attentionSection')}
-            <span className="tabular rounded-full bg-surface-alt px-2 text-small font-semibold text-text-muted">
-              {waiting.length}
-            </span>
-          </button>
-        )}
         {atStore.length === 0 ? null : (
           // Worked on with hands at that store, on its own devices: said once, counted only.
           <span
@@ -497,7 +520,10 @@ export function AttentionPage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
-      <PageHeader title={tn('repair.attention.title')}>
+      <PageHeader
+        // A new store has nothing to check yet: the page is its setup.
+        title={tn(setupAlone ? 'repair.setup.title' : 'repair.attention.title')}
+      >
         {groups.length === 0 ? null : (
           <SearchField
             value={view.text}
@@ -517,9 +543,15 @@ export function AttentionPage({
         <div className={listPaneGrid(shownOpen !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
             {notice}
-            {current === null ? (
-              <HeldWorkPanel held={held} readAt={readAt} testId={TEST_ID} />
-            ) : null}
+            {heldWork === undefined ? null : (
+              <HeldWorkPanel
+                held={heldWork}
+                open={reading}
+                onOpen={setReading}
+                readAt={readAt}
+                testId={TEST_ID}
+              />
+            )}
             {waitingForData && stalled ? (
               <StatePanel
                 icon={CloudOff}
@@ -531,24 +563,21 @@ export function AttentionPage({
               <QueryPanel query={waitingForData ? LOADING : query} onRetry={reload}>
                 {() => null}
               </QueryPanel>
-            ) : attentionEmpty(query.data, refused) ? (
+            ) : nothingElse ? (
               setupShown ? (
                 // Nothing else waits: the list has the page, all of it in sight.
                 <>
-                  <Section title={tn('repair.setup.title')} className="px-6 pb-4" testId={SETUP_ID}>
-                    <p className="text-body text-text-muted">{tn('repair.setup.lead')}</p>
-                    <StoreSetupList
+                  <div className="min-h-0 scroll-pane-6 pb-6" data-testid={SETUP_ID}>
+                    <p className="pb-4 text-body text-text-muted">{tn('repair.setup.lead')}</p>
+                    <StoreSetupGuide
                       steps={setupSteps}
                       limitRoles={limitRoles}
                       onOpen={setup.onOpen}
-                      columns={2}
                       testId={SETUP_ID}
                     />
-                  </Section>
+                  </div>
                   {waitingNav()}
                 </>
-              ) : heldShown ? (
-                waitingNav()
               ) : prices !== null ? (
                 // Not empty news before the prices are looked at.
                 <QueryPanel query={prices} onRetry={reload}>
@@ -564,7 +593,7 @@ export function AttentionPage({
             ) : (
               <>
                 {setupShown ? (
-                  // One line over the work that waits, so the table keeps its height.
+                  // One line over the work that waits: the next step, and the rest in a menu.
                   <nav
                     aria-label={tn('repair.setup.title')}
                     data-scroll-x="row"
@@ -574,17 +603,33 @@ export function AttentionPage({
                     <span className="shrink-0 text-small font-semibold text-text-muted">
                       {tn('repair.setup.title')}
                     </span>
-                    {setupSteps.map((step) => (
-                      <button
-                        key={step}
-                        type="button"
-                        onClick={() => setup.onOpen(step)}
-                        className="flex min-h-8 shrink-0 items-center rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-                        data-testid={`${SETUP_ID}.${step}`}
-                      >
-                        {setupTitle(step, limitRoles)}
-                      </button>
-                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setup.onOpen(setupSteps[0]!)}
+                      className="flex min-h-8 shrink-0 items-center rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                      data-testid={`${SETUP_ID}.${setupSteps[0]!}`}
+                    >
+                      {setupTitle(setupSteps[0]!, limitRoles)}
+                    </button>
+                    {setupSteps.length === 1 ? null : (
+                      <Menu
+                        align="start"
+                        trigger={
+                          <Button
+                            label={tn('repair.setup.more', { count: setupSteps.length - 1 })}
+                            variant="text"
+                            size="sm"
+                            data-testid={`${SETUP_ID}.more`}
+                          />
+                        }
+                        items={setupSteps.slice(1).map((step) => ({
+                          key: step,
+                          label: setupTitle(step, limitRoles),
+                          onSelect: () => setup.onOpen(step),
+                          testId: `${SETUP_ID}.${step}`,
+                        }))}
+                      />
+                    )}
                   </nav>
                 ) : null}
                 {ranked.length === 0 ? null : (
@@ -609,7 +654,7 @@ export function AttentionPage({
                     </div>
                     <section className="flex min-h-0 flex-1 flex-col">
                       <TableFrame
-                        listKey={current?.section ?? 'all'}
+                        listKey={current?.section ?? band ?? 'all'}
                         view={view}
                         onViewChange={setView}
                         rows={shown.rows}
@@ -629,13 +674,38 @@ export function AttentionPage({
                                 label: tn('repair.attention.all'),
                                 count: ranked.length,
                               },
-                              ...groups.map((group) => ({
-                                value: group.section,
-                                label: tn(ATTENTION_SECTION_COPY[group.section].title),
-                                count: group.items.length,
+                              ...bands.map((value) => ({
+                                value,
+                                label: tn(ATTENTION_BAND_TITLE[value]),
+                                count: ranked.filter((row) => bandOf(row) === value).length,
                               })),
+                              ...(current === null
+                                ? []
+                                : [
+                                    {
+                                      value: current.section,
+                                      label: tn(ATTENTION_SECTION_COPY[current.section].title),
+                                      count: current.items.length,
+                                    },
+                                  ]),
                             ]}
-                            value={current?.section ?? 'all'}
+                            more={
+                              kindsByBand.length === 0
+                                ? undefined
+                                : {
+                                    label: tn('repair.attention.kinds'),
+                                    items: kindsByBand.map(({ section: value, items }, n) => ({
+                                      value,
+                                      label: tn(ATTENTION_SECTION_COPY[value].title),
+                                      count: items.length,
+                                      separated:
+                                        n > 0 &&
+                                        SECTION_BAND[value] !==
+                                          SECTION_BAND[kindsByBand[n - 1]!.section],
+                                    })),
+                                  }
+                            }
+                            value={current?.section ?? band ?? 'all'}
                             onChange={(next) => {
                               setChosen(next === 'all' ? null : next);
                               setOpen(null);
@@ -1416,13 +1486,17 @@ function WhatCell({
         }
       />
       {!withNote || !warns ? null : <WarningNote text={line.note!} className="text-small" />}
-      {!withOn || line.on === null ? null : (
-        <OverflowText text={line.on} className="text-small text-text-muted" />
-      )}
       {!withNote || line.note === null || warns ? null : line.noteChip !== undefined ? (
         <NoteChip label={line.note} tone={line.noteChip} />
       ) : (
         <OverflowText text={line.note} lines={3} className="text-small text-text" />
+      )}
+      {!withOn || line.on === null ? null : (
+        <OverflowText
+          text={unbrokenParts(line.on)}
+          lines={2}
+          className="text-small text-text-muted"
+        />
       )}
       {!withMeta || line.meta === '' ? null : <MetaLine meta={line.meta} />}
     </span>
@@ -1493,6 +1567,16 @@ function NoteChip({
   );
 }
 
+/** A held line in the table: why it waits has the wide column, what it is about goes under the name. */
+function heldRowLine(group: HeldWorkGroup, readAt: number): AttentionLine {
+  const line = heldLine(group, readAt);
+  return { ...line, note: line.meta, meta: line.note ?? '' };
+}
+
+/** One person's held records from one device at one store. */
+const heldId = (group: HeldWorkGroup): string =>
+  `${group.userId}.${group.deviceId}.${group.storeId}`;
+
 /**
  * The same columns in every section: what, what it is on, why, who and when, then the value. Beside
  * an open pane who and when goes first (the pane says it), then why, then what it is on; `hidden`
@@ -1506,11 +1590,11 @@ function attentionColumns(
     readonly meta: boolean;
     readonly wideValue: boolean;
   },
-  answer: ((item: RankedRow) => ReactNode) | null,
+  answer: ((item: DeskRow) => ReactNode) | null,
   /** All kinds together: each row says which kind it is. */
   saysKind: boolean,
-): ColumnDef<RankedRow, unknown>[] {
-  const columns: ColumnDef<RankedRow, unknown>[] = [
+): ColumnDef<DeskRow, unknown>[] {
+  const columns: ColumnDef<DeskRow, unknown>[] = [
     ...(saysKind
       ? [
           {
@@ -1521,16 +1605,13 @@ function attentionColumns(
             cell: ({ row: { original: item } }) => (
               <span className="block min-w-0">
                 <OverflowText
-                  // A list that is worked off on its own page has no kind of record.
-                  text={
-                    item.section === 'list' ? tn('repair.attention.col.kindList') : kindTitle(item)
-                  }
+                  text={kindTitle(item)}
                   lines={2}
                   className="text-small text-text-muted"
                 />
               </span>
             ),
-          } satisfies ColumnDef<RankedRow, unknown>,
+          } satisfies ColumnDef<DeskRow, unknown>,
         ]
       : []),
     {
@@ -1629,7 +1710,7 @@ function attentionColumns(
             enableHiding: false,
             meta: { track: '216px', align: 'end' },
             cell: ({ row: { original: item } }) => answer(item),
-          } satisfies ColumnDef<RankedRow, unknown>,
+          } satisfies ColumnDef<DeskRow, unknown>,
         ]),
   ];
   return columns.filter(

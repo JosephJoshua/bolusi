@@ -15,6 +15,7 @@ import {
 
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
+import { openAttentionKind } from './attention-kind.js';
 import { shoot } from './shoot.js';
 import { toBoard } from './sidebar.js';
 
@@ -72,7 +73,7 @@ for (const [width, height] of [
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     await page.getByTestId('nav.attention').click();
-    await page.getByRole('tab', { name: /Setoran ke pemilik/ }).click();
+    await openAttentionKind(page, /Setoran ke pemilik/);
     const row = page.getByRole('row').filter({ hasText: '320.000' });
     const pane = page.getByTestId('repair.desk.attention.handover.open');
     await row.click();
@@ -82,11 +83,11 @@ for (const [width, height] of [
     await expect(page.getByText(/sudah diterima\./)).toBeVisible();
     await page.getByRole('button', { name: 'Batalkan' }).click();
 
-    await page.getByRole('tab', { name: /Setoran ke pemilik/ }).click();
+    await openAttentionKind(page, /Setoran ke pemilik/);
     await row.click();
     await page.getByTestId('repair.desk.attention.handover.open.missing').click();
     await expect(page.getByText(/320\.000 belum diterima\./)).toBeVisible();
-    await page.getByRole('tab', { name: /Setoran belum diterima/ }).click();
+    await openAttentionKind(page, /Setoran belum diterima/);
     await row.click();
     await check(`missing-${size}`);
     await page.getByTestId('repair.desk.attention.handover.open.settle').click();

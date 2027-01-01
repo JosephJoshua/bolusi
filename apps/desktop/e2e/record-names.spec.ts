@@ -15,6 +15,7 @@ import {
 
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
+import { openAttentionKind } from './attention-kind.js';
 import { shoot } from './shoot.js';
 import { navButton, openPlace, toBoard } from './sidebar.js';
 
@@ -127,7 +128,7 @@ for (const [width, height] of [
     ] as const) {
       await openPlace(page, 'Beranda');
       await page.getByTestId('nav.attention').click();
-      await page.getByRole('tab', { name: kind }).click();
+      await openAttentionKind(page, kind);
       await page.locator(`[data-testid^="repair.desk.attention.${list}.row."]`).first().click();
       await expect(page.getByTestId('repair.desk.attention.flagged.openRecord')).toBeVisible();
       await check(`${shot}-${size}`);

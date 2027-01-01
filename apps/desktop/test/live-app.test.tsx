@@ -391,7 +391,7 @@ describe('the PC over the offline core', () => {
     // Perlu dicek counts them first, for the owner signed in.
     const refusedLink = await screen.findByTestId('repair.desk.attention.all.row.refused');
     expect(refusedLink.textContent?.replaceAll('\u00a0', ' ')).toBe(
-      'Menunggu Anda 1DaftarPerubahan Anda ditolak2 perubahan',
+      'Menunggu Anda 1Catatan AndaPerubahan Anda ditolak2 perubahan',
     );
     await onBoard();
     fireEvent.click(await screen.findByText('Yohanis Wenda'));
@@ -430,18 +430,18 @@ describe('the PC over the offline core', () => {
     };
     renderApp();
     await waitFor(() => expect(core.methods()).toContain('heldWork.list'));
-    expect(screen.queryByTestId('repair.desk.attention.heldWork')).toBeNull();
+    expect(screen.queryByTestId(/\.row\.heldWork\./)).toBeNull();
     waiting = [group];
     act(() => vi.advanceTimersByTime(60_000));
     vi.useRealTimers();
-    const row = await screen.findByTestId(`repair.desk.attention.heldWork.${group.userId}`);
+    const row = await screen.findByTestId(/^repair\.desk\.attention\.all\.row\.heldWork\./);
     expect(row.textContent).toContain('Selfina Ayomi');
     expect(row.textContent).toContain('1\u00A0servisan');
     fireEvent.click(row);
     const open = await screen.findByTestId('repair.desk.attention.heldWork.open');
     expect(open.textContent).toContain('Servisan diterima');
     fireEvent.click(within(open).getByRole('button', { name: 'Terima' }));
-    await waitFor(() => expect(screen.queryByTestId('repair.desk.attention.heldWork')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId(/\.row\.heldWork\./)).toBeNull());
     // The owner signed in answers for that person's changes from that device only.
     expect(
       core.calls.filter((call) => call.method === 'heldWork.decide').map((c) => c.args),
@@ -465,8 +465,8 @@ describe('the PC over the offline core', () => {
       blocked: [],
     });
     renderApp();
-    const link = await screen.findByTestId('repair.desk.attention.browsers');
-    expect(link.textContent).toBe('Browser baru1');
+    const link = await screen.findByTestId(/^repair\.desk\.attention\.all\.row\.browser\./);
+    expect(link.textContent).toContain('Chrome di Windows');
     expect(screen.queryByTestId('repair.desk.attention.empty')).toBeNull();
     fireEvent.click(link);
     expect(await screen.findByTestId('desktop.settings.devices')).toBeTruthy();
@@ -480,7 +480,7 @@ describe('the PC over the offline core', () => {
     renderApp();
     await screen.findByTestId('repair.desk.attention');
     expect(core.methods()).not.toContain('devices.list');
-    expect(screen.queryByTestId('repair.desk.attention.browsers')).toBeNull();
+    expect(screen.queryByTestId(/\.row\.browser\./)).toBeNull();
   });
 
   it('signs a person in with their PIN and offers the owner a new intake', async () => {

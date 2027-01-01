@@ -115,7 +115,10 @@ import {
   ticketCardHit,
   AnsweredRequests,
   type AnswerTap,
+  useHeldWork,
   useRequestsWaiting,
+  useWaitingBrowsers,
+  useWaitingHere,
   useWorkReached,
   whatsAppUrl,
 } from '@bolusi/modules/repair/desktop';
@@ -271,6 +274,7 @@ import { ChatPage } from './chat/ChatPage.js';
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { newGroups, unreadMessages, unreadTotal } from '@bolusi/device/models/chat/view';
 import { BrowserAlertsOffer } from './browser-push.js';
+import { windowFront } from '@bolusi/modules/screen-kit/desktop/front';
 import type { Reached } from '@bolusi/modules/reached';
 import { useWindowAlerts } from './window-alerts.js';
 import { useWindowVoiceRecorder } from './window-voice.js';
@@ -868,6 +872,16 @@ function CounterPages({
   const requestsAsked = useRequestsAsked(inventory ?? null);
   // Approvals waiting for this person, counted on Perlu dicek from every page.
   const requestsWaiting = useRequestsWaiting(repair);
+  // With what else waits for this person's decision, the count on Perlu dicek is its "Menunggu Anda".
+  const waitingHere = useWaitingHere(repair, visiting ? 0 : refused);
+  const heldWork = useHeldWork(settings.staff?.heldWork);
+  const waitingBrowsers = useWaitingBrowsers(
+    visiting || settings.devices === undefined
+      ? undefined
+      : { load: settings.devices.load, onOpen: () => go({ kind: 'settings', section: 'devices' }) },
+    windowFront,
+  );
+  const waitingForMe = waitingHere + heldWork.groups.length + waitingBrowsers.length;
   // Other modules' pages (a stock count sheet, a sale's invoice) print as the slips do: this PC's printer and paper.
   const saleReceipts = useMemo(() => receiptPrinter(repair), [repair]);
   const [openPart, setOpenPart] = useState<{ readonly itemId: string } | undefined>(undefined);
@@ -932,10 +946,10 @@ function CounterPages({
     icon: ClipboardList,
     active: page.kind === 'attention',
     onSelect: () => go({ kind: 'attention' }),
-    ...(requestsWaiting > 0
+    ...(waitingForMe > 0
       ? {
-          count: requestsWaiting,
-          countLabel: tn('repair.attention.requestsWaiting', { count: requestsWaiting }),
+          count: waitingForMe,
+          countLabel: tn('repair.attention.waitingForYou', { count: waitingForMe }),
         }
       : {}),
   };
@@ -2596,12 +2610,12 @@ function CounterPages({
             openPartPage === undefined ? undefined : (itemId) => jump(() => openPartPage(itemId))
           }
           visiting={visiting}
-          heldWork={settings.staff?.heldWork}
+          heldWork={settings.staff?.heldWork === undefined ? undefined : heldWork}
           browsers={
             visiting || settings.devices === undefined
               ? undefined
               : {
-                  load: settings.devices.load,
+                  waiting: waitingBrowsers,
                   onOpen: () => go({ kind: 'settings', section: 'devices' }),
                 }
           }

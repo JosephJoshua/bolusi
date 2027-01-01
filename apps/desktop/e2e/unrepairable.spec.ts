@@ -16,6 +16,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
+import { openAttentionKind } from './attention-kind.js';
 import { toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
@@ -113,7 +114,7 @@ for (const [width, height] of [
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     await page.getByTestId('nav.attention').click();
-    await page.getByRole('tab', { name: /Tidak bisa diperbaiki/ }).click();
+    await openAttentionKind(page, /Tidak bisa diperbaiki/);
     await check(`attention-${size}`);
     await page.getByText('Ruben Mandowen').first().click();
     await expect(page.getByTestId('repair.desk.attention.flagged.openTicket')).toBeVisible();

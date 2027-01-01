@@ -44,7 +44,7 @@ test('the owner reads a former cashier’s changes and takes them in', async ({ 
   await openHeld(page);
   const row = page.getByTestId('attention.heldWork.00000000-0000-4000-8000-0000000000a1');
   await expect(row).toContainText('Selfina Ayomi');
-  await expect(row).toContainText('5 catatan');
+  await expect(row).toContainText('5 perubahan');
   await shoot(page, 'attention-held');
 
   await row.click();
