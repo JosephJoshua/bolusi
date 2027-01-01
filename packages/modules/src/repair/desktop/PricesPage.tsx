@@ -40,7 +40,9 @@ import { useDoneNote, useListDownload, useSettledValue } from '../../screen-kit/
 import { ActionError, QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { changeView, pageWindow, tableView, useTableView } from '../../screen-kit/table-view.js';
+import { suggestModels } from '../../inventory/model-options.js';
 import { tn } from '../i18n.js';
+import { catalogModelSearch } from '../model-search.js';
 import { priceDownload } from '../sheets.js';
 import {
   priceAbilities,
@@ -595,6 +597,7 @@ function PriceSheetPage({
   readonly testId: string;
 }): React.JSX.Element {
   const runtime = useRepairRuntime();
+  const searchModels = useMemo(() => catalogModelSearch(runtime), [runtime]);
   const sheet = usePriceSheet({ types, grades, text, repairType, storeColumn });
   // The repairs done lately that the list has no price for, read again once the sheet is saved. A
   // gap put on the sheet is marked added while its new row is there, so a discard brings it back.
@@ -681,6 +684,7 @@ function PriceSheetPage({
       width: WIDTH.models,
       grow: true,
       multiple: true,
+      suggest: (typed: string) => suggestModels(searchModels, typed),
       hint: tn('repair.prices.sheet.modelsHint'),
     },
     {
