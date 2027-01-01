@@ -81,6 +81,23 @@ export interface SalesCustomerKtpMarksTable {
 }
 
 /**
+ * A bill sent to a customer, or the day they promised to pay. Keyed by the op; the entity is the
+ * customer. Kept as history: the latest of each kind stands.
+ */
+export interface SalesBillingsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  customerId: string;
+  /** `BillingKind`. */
+  kind: string;
+  /** A time on the promised day; null on a bill sent, and on a promise taken off. */
+  promisedOn: number | null;
+  madeBy: string;
+  madeAt: number;
+}
+
+/**
  * One category's bon limit as a list save set it, keyed by the op: what a customer in it could owe
  * from `setAt` on, so a sale on bon is judged by the limit in force when it was made.
  */
@@ -497,6 +514,7 @@ export interface SalesDatabase {
   salesCustomerKtps: SalesCustomerKtpsTable;
   salesCustomerKtpMarks: SalesCustomerKtpMarksTable;
   salesEmptiedCarts: SalesEmptiedCartsTable;
+  salesBillings: SalesBillingsTable;
   salesQuoteLines: SalesQuoteLinesTable;
   salesQuoteDownPayments: SalesQuoteDownPaymentsTable;
   /** Read only: a warranty is set per item category (inventory owns the list). */

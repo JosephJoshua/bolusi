@@ -138,6 +138,8 @@ export const ROLE_ABILITY_GROUPS = [
         permissionIds: [SALES_PERMISSION.setCustomerCategory, REPAIR_PERMISSION.editCustomer],
         requires: ['salesView'],
       },
+      // "Perlu ditagih": who owes and is to be billed, the bill, and promises to pay (Joseph 2027-01-01).
+      { id: 'salesBill', permissionIds: [SALES_PERMISSION.bill], requires: ['salesView'] },
     ],
   },
   {
@@ -242,6 +244,7 @@ export const PRESET_ROLE_ABILITIES = {
     'salesSell',
     'salesDiscount',
     'salesCustomerCategory',
+    'salesBill',
     'aiScan',
     'aiAsk',
     'overview',

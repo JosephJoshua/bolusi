@@ -10,6 +10,7 @@ import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } 
 import { canonicalJson } from '../shared/canonical-json.js';
 import {
   DEFAULT_BON_DAYS,
+  SALES_BILLING_ENTITY,
   SALES_CUSTOMER_ENTITY,
   SALES_CUSTOMER_KTP_ENTITY,
   SALES_SALE_ENTITY,
@@ -30,6 +31,7 @@ import {
   SALES_EMPTIED_CART_ENTITY,
 } from './constants.js';
 import type {
+  PaymentPromisedPayload,
   PriceCategoriesSetPayload,
   PricesSetPayload,
   PriceRulesSetPayload,
@@ -53,6 +55,7 @@ import type {
   CustomerKtpRecordedPayload,
   CartEmptiedPayload,
 } from './operations.js';
+import type { BillingKind } from './billing-due.js';
 import { orderWordKey } from './order-words.js';
 import type { SalesDatabase, SalesQuotesTable } from './schema.js';
 
@@ -122,6 +125,23 @@ export const salesCustomerKtpsTable: ProjectionTableManifest = {
   },
   primaryKey: ['id'],
   entityType: SALES_CUSTOMER_KTP_ENTITY,
+  entityIdColumn: 'customer_id',
+  projectionVersion: 1,
+};
+
+export const salesBillingsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    customer_id: 'text',
+    kind: 'text',
+    promised_on: 'integer',
+    made_by: 'text',
+    made_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_BILLING_ENTITY,
   entityIdColumn: 'customer_id',
   projectionVersion: 1,
 };
@@ -600,6 +620,30 @@ export const customerKtpMarkedApplier: Applier = async (db, op) => {
     })
     .execute();
 };
+
+const billing =
+  (kind: BillingKind, promisedOn: (op: ProjectionOperation) => number | null): Applier =>
+  async (db, op) => {
+    await db
+      .insertInto('salesBillings')
+      .values({
+        id: op.id,
+        tenantId: op.tenantId,
+        storeId: storeOf(op),
+        customerId: op.entityId,
+        kind,
+        promisedOn: promisedOn(op),
+        madeBy: op.userId,
+        madeAt: op.timestamp,
+      })
+      .execute();
+  };
+
+export const billSentApplier = billing('sent', () => null);
+export const paymentPromisedApplier = billing(
+  'promised',
+  (op) => payloadOf<PaymentPromisedPayload>(op).promisedOn,
+);
 
 /**
  * The item's prices on the business's list: each one listed is set, or cleared when null, from the

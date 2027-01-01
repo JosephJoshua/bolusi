@@ -567,6 +567,8 @@
       "salesDiscountHint": "Memberi diskon dengan alasan, sesuai batas toko",
       "salesCustomerCategory": "Ubah data pelanggan",
       "salesCustomerCategoryHint": "Kategori harga, nama, dan nomor HP pelanggan",
+      "salesBill": "Tagih pelanggan",
+      "salesBillHint": "Melihat siapa yang perlu ditagih, mengirim tagihan, dan mencatat janji bayar",
       "payKasbon": "Kasbon",
       "payKasbonHint": "Memberi kasbon dan menerima pembayarannya",
       "payView": "Lihat gaji",

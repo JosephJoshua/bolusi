@@ -567,6 +567,8 @@
       "salesDiscountHint": "Take an amount off a sale with a reason, up to the store limit",
       "salesCustomerCategory": "Change customer details",
       "salesCustomerCategoryHint": "A customer’s price category, name and phone number",
+      "salesBill": "Bill customers",
+      "salesBillHint": "See who to bill, send bills and note promises to pay",
       "payKasbon": "Kasbon",
       "payKasbonHint": "Give kasbon and take repayments",
       "payView": "See pay",

@@ -42,6 +42,7 @@ import {
   SALES_SALE_ENTITY,
   SALES_RETURN_ENTITY,
   MAX_PRICE_CATEGORIES,
+  SALES_BILLING_ENTITY,
   SALES_CUSTOMER_ENTITY,
   SALES_CUSTOMER_KTP_ENTITY,
   SALES_OP,
@@ -189,6 +190,50 @@ export function setCustomerCategoryHandler(
         entityType: SALES_CUSTOMER_ENTITY,
         entityId: input.customerId,
         payload: { categoryId: input.categoryId },
+      }),
+    ],
+    result: null,
+  };
+}
+
+export const recordBillSentInput = z.object({ customerId: zUuid }).strict();
+
+/** The bill was written in WhatsApp; whoever opened it is who sent it. */
+export function recordBillSentHandler(
+  input: z.output<typeof recordBillSentInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  requireStore(ctx, 'customerId');
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.billSent,
+        entityType: SALES_BILLING_ENTITY,
+        entityId: input.customerId,
+        payload: {},
+      }),
+    ],
+    result: null,
+  };
+}
+
+export const recordPaymentPromiseInput = z
+  .object({ customerId: zUuid, promisedOn: zMsEpoch.nullable() })
+  .strict();
+
+/** The day the customer said they will pay, or that promise taken off (null). */
+export function recordPaymentPromiseHandler(
+  input: z.output<typeof recordPaymentPromiseInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  requireStore(ctx, 'customerId');
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.paymentPromised,
+        entityType: SALES_BILLING_ENTITY,
+        entityId: input.customerId,
+        payload: { promisedOn: input.promisedOn },
       }),
     ],
     result: null,
