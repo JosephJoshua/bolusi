@@ -13,7 +13,8 @@
     "change": "Change",
     "help": "About this screen",
     "signInAgain": "Sign in again",
-    "view": "View"
+    "view": "View",
+    "more": "More"
   },
   "status": {
     "loadFailed": "This page could not be loaded.",

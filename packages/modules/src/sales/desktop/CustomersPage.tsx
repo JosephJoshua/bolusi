@@ -32,7 +32,20 @@ import {
   type Crumb,
   Tabs,
 } from '@bolusi/ui-web';
-import { CalendarClock, MessageCircle, Plus, SearchX, Undo2, Users, Wrench, X } from 'lucide-react';
+import {
+  Banknote,
+  CalendarClock,
+  Merge,
+  MessageCircle,
+  Pencil,
+  Plus,
+  SearchX,
+  ShoppingBag,
+  Undo2,
+  Users,
+  Wrench,
+  X,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { CopyablePhone } from '../../repair/desktop/parts.js';
@@ -149,6 +162,7 @@ import {
 } from '../join-customers.js';
 import type { JoinedRecord } from '../../repair/queries.js';
 import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
+import { MoreMenu } from '../../screen-kit/desktop/more-menu.js';
 import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 
 const NO_FACETS: Readonly<Record<string, never>> = {};
@@ -894,19 +908,38 @@ function CustomerPane({
                       <CopyablePhone phone={row.phone} testId={`${pane}.phone`} />
                     )}
                   </div>
-                  {edit.canEdit ? (
-                    <Button
-                      variant="text"
-                      label={tsales('sales.customerList.change')}
-                      aria-label={tsales('sales.customerList.edit')}
-                      onClick={() => {
-                        edit.start(row);
-                        say(null);
-                        setTask('edit');
-                      }}
-                      data-testid={`${pane}.edit`}
-                    />
-                  ) : null}
+                  <MoreMenu
+                    size="sm"
+                    items={[
+                      ...(edit.canEdit
+                        ? [
+                            {
+                              key: 'edit',
+                              label: tsales('sales.customerList.edit'),
+                              icon: Pencil,
+                              onSelect: () => {
+                                edit.start(row);
+                                say(null);
+                                setTask('edit');
+                              },
+                              testId: `${pane}.edit`,
+                            },
+                          ]
+                        : []),
+                      ...(joining.canJoin
+                        ? [
+                            {
+                              key: 'join',
+                              label: tsales('sales.join.action'),
+                              icon: Merge,
+                              onSelect: () => openJoin(''),
+                              testId: `${pane}.join`,
+                            },
+                          ]
+                        : []),
+                    ]}
+                    testId={`${pane}.more`}
+                  />
                   <HistoryButton
                     record={{ id: row.id, name: row.name }}
                     testId={`${pane}.history`}
@@ -927,6 +960,7 @@ function CustomerPane({
                   {owes ? (
                     <Button
                       variant="primary"
+                      icon={Banknote}
                       label={tsales('sales.customerList.pay')}
                       onClick={() => {
                         say(null);
@@ -938,6 +972,7 @@ function CustomerPane({
                   {onSell === undefined ? null : (
                     <Button
                       variant={owes ? 'secondary' : 'primary'}
+                      icon={ShoppingBag}
                       label={tsales('sales.sell.title')}
                       aria-label={tsales('sales.customerList.sell')}
                       onClick={() => onSell(buyerOf(row))}
@@ -946,6 +981,7 @@ function CustomerPane({
                   )}
                   {onNewServisan === undefined ? null : (
                     <Button
+                      icon={Wrench}
                       label={tn('repair.action.newIntake')}
                       onClick={() => onNewServisan(buyerOf(row))}
                       data-testid={`${pane}.newServisan`}
@@ -1408,18 +1444,6 @@ function CustomerPane({
                       />
                     </FactGrid>
                   </Section>
-                  {joining.canJoin ? (
-                    <Button
-                      variant="text"
-                      edge="start"
-                      className="self-start"
-                      label={tsales('sales.join.action')}
-                      onClick={() => {
-                        openJoin('');
-                      }}
-                      data-testid={`${pane}.join`}
-                    />
-                  ) : null}
                 </div>
               </div>
               {task === 'join' ? (

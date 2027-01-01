@@ -12,8 +12,6 @@ import {
   type Crumb,
   Dialog,
   IconButton,
-  Menu,
-  type MenuItem,
   PageHeader,
   SearchField,
   LIST_PANE,
@@ -25,11 +23,11 @@ import {
 import {
   Ban,
   Clock,
-  Ellipsis,
   FileDown,
   Printer,
   FileText,
   Link,
+  Send,
   ShoppingBag,
   ThumbsUp,
   Wallet,
@@ -72,6 +70,7 @@ import type { PrinterKind } from '../paper-output.js';
 import { ITEM_RECORD_KIND } from '../../inventory/everywhere.js';
 import { CUSTOMER_RECORD_KIND } from '../../repair/everywhere.js';
 import { SALES_DOCUMENT_KIND } from '../constants.js';
+import { MoreMenu, type MoreItem } from '../../screen-kit/desktop/more-menu.js';
 import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 
 const testId = 'sales.desk.quotes';
@@ -337,7 +336,7 @@ function QuotePane({
   const quote = view.quote;
   const shortItems = quote === null ? null : quoteShortItems(quote);
   const pane = `${testId}.quote`;
-  const more: MenuItem[] = [
+  const more: MoreItem[] = [
     ...(view.canPrint && quote !== null && quote.status !== 'cancelled'
       ? [
           {
@@ -366,6 +365,7 @@ function QuotePane({
           {
             key: 'cancel',
             label: tsales('sales.quote.cancel'),
+            icon: Ban,
             tone: 'danger' as const,
             onSelect: () => setCancelling(true),
           },
@@ -415,19 +415,7 @@ function QuotePane({
             </p>
           )}
         </div>
-        {more.length === 0 ? null : (
-          <Menu
-            trigger={
-              <Button
-                size="sm"
-                icon={Ellipsis}
-                label={tsales('sales.history.actions')}
-                data-testid={`${pane}.more`}
-              />
-            }
-            items={more}
-          />
-        )}
+        <MoreMenu size="sm" items={more} testId={`${pane}.more`} />
         <IconButton
           icon={X}
           label={t('core.action.close')}
@@ -472,6 +460,14 @@ function QuotePane({
                         data-testid={`${pane}.sell`}
                       />
                     ) : null}
+                    {view.downPayment === null ? null : (
+                      <Button
+                        label={tsales('sales.downPayment.take')}
+                        icon={Wallet}
+                        onClick={() => setDownPayment(view.downPayment)}
+                        data-testid={`${pane}.downPaymentOpen`}
+                      />
+                    )}
                   </QuoteButtons>
                 )}
                 {quoteBuyerLines(quote).length === 0 ? null : (
@@ -485,17 +481,6 @@ function QuotePane({
                   </ul>
                 )}
                 <QuoteLinesList quote={quote} testId={pane} />
-                {view.downPayment === null ? null : (
-                  <div className="flex">
-                    <Button
-                      label={tsales('sales.downPayment.take')}
-                      icon={Wallet}
-                      variant="secondary"
-                      onClick={() => setDownPayment(view.downPayment)}
-                      data-testid={`${pane}.downPaymentOpen`}
-                    />
-                  </div>
-                )}
                 {quote.note === null ? null : (
                   <div data-testid={`${pane}.note`}>
                     <div className="text-small font-semibold text-text-muted">
@@ -678,6 +663,7 @@ export function QuoteButtons({
         {view.canPrint && papers ? (
           <Button
             label={tsales('sales.quote.print')}
+            icon={Printer}
             variant="secondary"
             onClick={view.print}
             busy={view.printing}
@@ -687,6 +673,7 @@ export function QuoteButtons({
         ) : null}
         <Button
           label={tsales('sales.quote.send')}
+          icon={Send}
           variant="secondary"
           onClick={send}
           disabled={view.message === null}

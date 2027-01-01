@@ -131,7 +131,7 @@ const linesOf = (page: RecordPage<TransferMove>) => {
 };
 const offered = (page: RecordPage<TransferMove>) => ({
   primary: page.primary?.id ?? null,
-  more: page.more?.moves.map((move) => move.id) ?? [],
+  more: page.more.map((move) => move.id) ?? [],
   last: page.last.map((move) => move.id),
   quiet: linesOf(page).action?.id ?? null,
 });
@@ -180,7 +180,7 @@ test('partly arrived: the sender settles what is short, the receiver may void th
     last: [],
     quiet: null,
   });
-  expect(incoming.more?.moves[0]?.move).toEqual({ kind: 'voidArrival', arrival });
+  expect(incoming.more[0]?.move).toEqual({ kind: 'voidArrival', arrival });
   expect(incoming.blocks.at(-1)).toMatchObject({
     kind: 'history',
     beside: true,

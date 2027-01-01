@@ -207,6 +207,7 @@ for (const [width, height] of [
     await waited.scrollIntoViewIfNeeded();
     await check(`item-waited-${size}`);
     // Archiving it says so too.
+    await page.getByTestId('inventory.desk.part.more').click();
     await page.getByTestId('inventory.desk.part.archive').click();
     await expect(page.getByRole('dialog')).toContainText(
       'Ada 1 servisan atau janji yang menunggu barang ini.',

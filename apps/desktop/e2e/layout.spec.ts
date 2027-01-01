@@ -635,6 +635,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // What they still owe on bon sits under their limit.
     await expect(page.getByTestId('sales.desk.customers.pane.owes')).toHaveCount(0);
     await check(`pelanggan-owner-${size}`);
+    await page.getByTestId('sales.desk.customers.pane.more').click();
     await page.getByTestId('sales.desk.customers.pane.edit').click();
     await page.getByTestId('sales.desk.customers.edit.name').fill('Yakobus Mandowen Rumbiak');
     await check(`pelanggan-edit-${size}`);
@@ -1346,8 +1347,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await pointerAway(page);
     await expect(page.getByRole('tooltip')).toHaveCount(0);
     await check(`bill-paid-part-${size}`);
-    // Its end: the payments, who recorded it and the final move.
-    await page.getByTestId('purchasing.desk.bill.void').scrollIntoViewIfNeeded();
+    // Its end: the payments and who recorded it.
+    await page.getByTestId('purchasing.desk.bill.payments').scrollIntoViewIfNeeded();
     await check(`bill-paid-part-end-${size}`);
     await page.getByTestId('purchasing.desk.bill.pay').click();
     await expect(page.getByTestId('purchasing.desk.pay')).toBeVisible();
@@ -2406,6 +2407,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await openFoundItem(page, 'A14 KW', /A14 KW/);
     await expect(page.getByTestId('inventory.desk.part.rusak')).toBeVisible();
     await check(`part-rusak-${size}`);
+    await page.getByTestId('inventory.desk.part.more').click();
     await page.getByTestId('inventory.desk.part.toRusak').click();
     await expect(page.getByTestId('inventory.desk.toRusak')).toBeVisible();
     await check(`to-rusak-${size}`);
@@ -2476,7 +2478,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('inventory.desk.search').fill('');
 
     // A delivery recorded by mistake: the owner voids one still standing (each is offered), with why,
-    // from "Lainnya" beside close; cancelling stays the one red link at the end.
+    // from "Lainnya" beside close, where cancelling the order stands last.
     await openPlace(page, 'Barang');
     await navButton(page, 'Belanja').first().click();
     await page
@@ -2487,8 +2489,6 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .click();
     await expect(page.getByTestId('purchasing.desk.order.voidReceipt')).toHaveCount(0);
     await check(`order-partial-${size}`);
-    await page.getByTestId('purchasing.desk.order.cancel').scrollIntoViewIfNeeded();
-    await check(`void-receipt-offered-${size}`);
     // One "Batalkan penerimaan"; with a single delivery it opens that delivery's dialog.
     await page.getByTestId('purchasing.desk.order.more').click();
     await expect(page.getByRole('menuitem', { name: /^Batalkan penerimaan/ })).toHaveCount(1);

@@ -19,6 +19,7 @@ const source = {
         help: 'Keterangan',
         signInAgain: 'Masuk lagi',
         view: 'Lihat',
+        more: 'Lainnya',
       },
       status: {
         loadFailed: 'Halaman ini gagal dimuat.',
@@ -3677,6 +3678,7 @@ export const resources = {
           help: 'About this screen',
           signInAgain: 'Sign in again',
           view: 'View',
+          more: 'More',
         },
         status: {
           loadFailed: 'This page could not be loaded.',

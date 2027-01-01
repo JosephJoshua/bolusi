@@ -16,8 +16,6 @@ import {
   type ColumnDef,
   type Crumb,
   IconButton,
-  Menu,
-  type MenuItem,
   OverflowText,
   PageHeader,
   SearchField,
@@ -25,7 +23,19 @@ import {
   listPaneGrid,
   StatePanel,
 } from '@bolusi/ui-web';
-import { Ban, Clock, Ellipsis, Inbox, Printer, ReceiptText, Send, Undo2, X } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Ban,
+  Banknote,
+  Clock,
+  Inbox,
+  Printer,
+  ReceiptText,
+  Send,
+  ShieldCheck,
+  Undo2,
+  X,
+} from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 
 import { useMoneyRuntime } from '../../money/runtime.js';
@@ -79,6 +89,7 @@ import { ExchangeDialog } from './ExchangeDialog.js';
 import { ClaimDialog } from './ClaimDialog.js';
 import { useWarrantyClaim } from '../warranty-claim.js';
 import { PaperOutcome, paperIcon, useSendPaper } from './ReceiptButtons.js';
+import { MoreMenu, type MoreItem } from '../../screen-kit/desktop/more-menu.js';
 import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 import { DayStepper } from '../../screen-kit/desktop/period-stepper.js';
 
@@ -476,7 +487,7 @@ function SalePane({
   // with both there "Kirim" waits under "Lainnya" with the other papers.
   const nextStep =
     giveBack !== null && giveBack.cashTotal > 0 ? 'giveBack' : takesBon ? 'pay' : null;
-  const papers: MenuItem[] =
+  const papers: MoreItem[] =
     sale === null
       ? []
       : [
@@ -504,7 +515,7 @@ function SalePane({
   // Corrections to the finished sale wait under "Lainnya", each opening its own dialog, the cancel
   // last and in red. While a cancel or a return is asked, nothing else is taken back from the sale:
   // the answer comes first, so two approvals never pay out or move the same pieces twice.
-  const corrections: MenuItem[] =
+  const corrections: MoreItem[] =
     sale === null || asked
       ? []
       : [
@@ -513,6 +524,7 @@ function SalePane({
                 {
                   key: 'claim',
                   label: tsales('sales.claim.action'),
+                  icon: ShieldCheck,
                   onSelect: () => setOver('claim'),
                 },
               ]
@@ -522,6 +534,7 @@ function SalePane({
                 {
                   key: 'exchange',
                   label: tsales('sales.exchange.action'),
+                  icon: ArrowLeftRight,
                   onSelect: () => setOver('exchange'),
                 },
               ]
@@ -532,6 +545,7 @@ function SalePane({
                 {
                   key: 'return',
                   label: tsales('sales.return.action'),
+                  icon: Undo2,
                   onSelect: () => setOver('return'),
                 },
               ]),
@@ -540,17 +554,17 @@ function SalePane({
                 {
                   key: 'cancel',
                   label: tsales('sales.cancel.action'),
+                  icon: Ban,
                   tone: 'danger' as const,
-                  separated: claim.available || giveBackGoods.status !== 'unavailable',
                   onSelect: () => setOver('cancel'),
                 },
               ]
             : []),
         ];
-  const more: MenuItem[] = [
-    ...papers,
-    ...corrections.map((item, at) =>
-      at === 0 && papers.length > 0 ? { ...item, separated: true } : item,
+  const more: MoreItem[] = [
+    ...corrections,
+    ...papers.map((item, at) =>
+      at === 0 && corrections.length > 0 ? { ...item, separated: true } : item,
     ),
   ];
   return (
@@ -635,19 +649,7 @@ function SalePane({
             </p>
           )}
         </div>
-        {more.length === 0 ? null : (
-          <Menu
-            trigger={
-              <Button
-                size="sm"
-                icon={Ellipsis}
-                label={tsales('sales.history.actions')}
-                data-testid={`${pane}.more`}
-              />
-            }
-            items={more}
-          />
-        )}
+        <MoreMenu size="sm" items={more} testId={`${pane}.more`} />
         <IconButton
           icon={X}
           label={t('core.action.close')}
@@ -673,6 +675,7 @@ function SalePane({
             {nextStep === 'giveBack' && giveBack !== null ? (
               <Button
                 label={tsales('sales.cancel.giveBack', { amount: formatMoney(giveBack.cashTotal) })}
+                icon={Banknote}
                 variant="primary"
                 busy={cancel.runner.busy}
                 onClick={cancel.giveCashBack}
@@ -681,6 +684,7 @@ function SalePane({
             ) : nextStep === 'pay' ? (
               <Button
                 label={tsales('sales.customerList.pay')}
+                icon={Banknote}
                 variant="primary"
                 onClick={() => setOver('pay')}
                 data-testid={`${pane}.pay`}

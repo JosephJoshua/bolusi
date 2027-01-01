@@ -13,7 +13,8 @@
     "change": "Ganti",
     "help": "Keterangan",
     "signInAgain": "Masuk lagi",
-    "view": "Lihat"
+    "view": "Lihat",
+    "more": "Lainnya"
   },
   "status": {
     "loadFailed": "Halaman ini gagal dimuat.",

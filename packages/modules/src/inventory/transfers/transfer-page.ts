@@ -117,6 +117,7 @@ export function transferPage(
                   ? 'inventory.transfer.action.decide'
                   : settleLabel,
             ),
+            icon: primary === 'receive' ? 'receive' : 'check',
             move: { kind: primary },
           },
     secondary:
@@ -124,48 +125,46 @@ export function transferPage(
         ? {
             id: 'packingList',
             label: ti('inventory.transfer.paper.print'),
+            icon: 'print',
             move: { kind: 'packingList' },
           }
         : null,
     send: null,
-    more:
-      arrival === null && report === null && !receiveQuietly
-        ? null
-        : {
-            label: ti('inventory.transfer.action.more'),
-            moves: [
-              ...(receiveQuietly
-                ? [
-                    {
-                      id: 'receive',
-                      label: ti('inventory.transfer.action.receive'),
-                      move: { kind: 'receive' as const },
-                    },
-                  ]
-                : []),
-              ...(report === null
-                ? []
-                : [
-                    {
-                      id: 'withdrawDamage',
-                      label: ti('inventory.transfer.broken.withdraw'),
-                      danger: true,
-                      move: { kind: 'withdrawDamage' as const, damage: report },
-                    },
-                  ]),
-              // An owner's correction. A transfer with an arrival can no longer be cancelled.
-              ...(arrival === null
-                ? []
-                : [
-                    {
-                      id: 'voidArrival',
-                      label: ti('inventory.transfer.voidArrival.action'),
-                      danger: true,
-                      move: { kind: 'voidArrival' as const, arrival },
-                    },
-                  ]),
-            ],
-          },
+    more: [
+      ...(receiveQuietly
+        ? [
+            {
+              id: 'receive',
+              label: ti('inventory.transfer.action.receive'),
+              icon: 'receive' as const,
+              move: { kind: 'receive' as const },
+            },
+          ]
+        : []),
+      ...(report === null
+        ? []
+        : [
+            {
+              id: 'withdrawDamage',
+              label: ti('inventory.transfer.broken.withdraw'),
+              icon: 'undo' as const,
+              danger: true,
+              move: { kind: 'withdrawDamage' as const, damage: report },
+            },
+          ]),
+      // An owner's correction. A transfer with an arrival can no longer be cancelled.
+      ...(arrival === null
+        ? []
+        : [
+            {
+              id: 'voidArrival',
+              label: ti('inventory.transfer.voidArrival.action'),
+              icon: 'undo' as const,
+              danger: true,
+              move: { kind: 'voidArrival' as const, arrival },
+            },
+          ]),
+    ],
     blocks: [
       ...(travel.length === 0 && !tracks
         ? []
@@ -183,6 +182,7 @@ export function transferPage(
                       label: ti(
                         travel.length === 0 ? 'inventory.tracking.add' : 'inventory.tracking.edit',
                       ),
+                      icon: 'travel' as const,
                       move: { kind: 'track' as const },
                     },
                   }
@@ -201,6 +201,7 @@ export function transferPage(
               action: {
                 id: 'settleQuiet',
                 label: ti(settleLabel),
+                icon: 'check',
                 move: { kind: 'settle' },
               },
             }
@@ -232,6 +233,7 @@ export function transferPage(
           {
             id: 'cancel',
             label: ti('inventory.transfer.action.cancel'),
+            icon: 'cancel',
             danger: true,
             move: { kind: 'cancel' },
           },
@@ -301,6 +303,7 @@ function lineRow(
           action: {
             id: `shippingPrice.${line.itemId}.edit`,
             label: ti('inventory.shippingPrice.edit'),
+            icon: 'price',
             spoken: `${ti('inventory.shippingPrice.edit')} ${ti('inventory.shippingPrice.section')}: ${line.name}${
               price.price === null ? '' : `, ${formatMoney(price.price)}`
             }`,
