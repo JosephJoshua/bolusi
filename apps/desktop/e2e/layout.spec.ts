@@ -794,6 +794,17 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .click();
     await openReport(page, 'Cara bayar');
     await page.getByTestId('desktop.reports.table.suppliers').waitFor();
+    // Cara bayar: each store by payment method, and where its cash went.
+    await page.getByTestId('desktop.reports.table.methodStores').scrollIntoViewIfNeeded();
+    await check(`reports-method-stores-${size}`);
+    await page.getByTestId('desktop.reports.table.storeCash').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('desktop.reports.table.storeCash')).toContainText('Sisa di laci');
+    await check(`reports-store-cash-${size}`);
+    await page.getByTestId('desktop.reports.table.storeCredit').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('desktop.reports.table.storeCredit')).toContainText(
+      'Belum lunas',
+    );
+    await check(`reports-store-credit-${size}`);
     await check(`reports-money-${size}`);
     await page.getByTestId('desktop.reports.month').click();
     await page.getByRole('menuitem', { name: 'Oktober 2026' }).click();

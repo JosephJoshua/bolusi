@@ -43,6 +43,8 @@ async function asOwner(width: number, height: number): Promise<Page> {
       : { executablePath: INSTALLED, args, env },
   );
   const page = await app.firstWindow();
+  // Leaving a page with work open asks first, and the app may be gone before that is answered.
+  page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
   await page.setViewportSize({ width, height });
   await toBoard(page);
   await page.getByTestId('desktop.person').click();
