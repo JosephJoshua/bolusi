@@ -30,7 +30,8 @@ export function PaperPreview({
   const blocks = [...document.blocks, ...document.aside, ...document.closing];
   // At a large font a label beside its value has room for a few letters a line ("Pelangg/an"): each
   // label goes over its value instead, as the screens' own amount rows do.
-  const stacked = useViewport().textScale >= STACK_AMOUNT_SCALE;
+  const { textScale } = useViewport();
+  const stacked = textScale >= STACK_AMOUNT_SCALE;
   return (
     <View
       style={styles.sheet}
@@ -57,7 +58,7 @@ export function PaperPreview({
         </Text>
       ))}
       {blocks.map((block, i) => (
-        <PreviewBlock key={i} block={block} stacked={stacked} />
+        <PreviewBlock key={i} block={block} stacked={stacked} textScale={textScale} />
       ))}
     </View>
   );
@@ -66,8 +67,10 @@ export function PaperPreview({
 function PreviewBlock({
   block,
   stacked,
+  textScale,
 }: {
   readonly block: PrintBlock;
+  readonly textScale: number;
   readonly stacked: boolean;
 }): React.JSX.Element | null {
   switch (block.kind) {
@@ -78,7 +81,9 @@ function PreviewBlock({
         <View style={styles.block}>
           {block.fields.map((field, i) => (
             <View key={i} style={stacked ? null : styles.line}>
-              <Text style={[styles.small, stacked ? null : styles.label]}>{field.label}</Text>
+              <Text style={[styles.small, stacked ? null : { width: labelWidth(textScale) }]}>
+                {field.label}
+              </Text>
               {/* On screen only: a phone or IMEI never splits across lines (slips keep plain digits). */}
               <Text style={[styles.value, styles.grow]}>{keepNumbersWhole(field.value)}</Text>
             </View>
@@ -150,6 +155,10 @@ function PreviewBlock({
   }
 }
 
+/** A label's share of the line, wider as the text grows so its longest word stays whole. */
+const labelWidth = (textScale: number): `${number}%` =>
+  `${Math.round(35 * Math.min(Math.max(textScale, 1), 1.35))}%`;
+
 const styles = StyleSheet.create({
   // A sheet of paper on the page: white, hairline edge, its own margin.
   sheet: {
@@ -179,7 +188,6 @@ const styles = StyleSheet.create({
   lineStacked: { flexWrap: 'wrap', rowGap: 0 },
   labelStacked: { minWidth: '100%' },
   amountEnd: { marginLeft: 'auto' },
-  label: { width: '35%' },
   small: { ...type.caption, color: color.textMuted },
   value: { ...type.caption, color: color.text },
   strong: { ...type.caption, fontWeight: '600', color: color.text },

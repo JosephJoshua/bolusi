@@ -129,7 +129,7 @@ Mobile's `EXPO_PUBLIC_API_URL` must reach the server (typically
   (`apps/mobile/src/browser/host.ts`), which is null in the phone app. A native package a
   phone screen imports needs a stand-in in `apps/web/src/phone/shims` and
   `apps/web/phone-screens.ts`, or the web build fails. To see it on a PC, make the
-  window narrower than 600 px and reload.
+  window narrower than 720 px and reload.
 
 ```sh
 pnpm --filter @bolusi/web dev     # status page at localhost:5184, API calls proxied to BOLUSI_API_URL (default :3000)

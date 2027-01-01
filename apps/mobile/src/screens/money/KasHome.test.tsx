@@ -106,7 +106,7 @@ describe('the drawer', () => {
     const screen = await mount(h, h.cashierId);
     // Neither Kas nor the count shows the counter what should be in the drawer.
     expect(screen.query('money.kas.expected')).toBeNull();
-    expect(text(screen, 'money.kas.lastCount')).toBe('Kas tidak dibuka hari ini');
+    expect(text(screen, 'money.kas.lastCount')).toBe('Kas belum dibuka hari ini');
     // A drawer with no figure says why behind the header's help, never in a row of the page.
     await press(screen, 'money.kas.help');
     expect(text(screen, 'money.kas.helpText')).toBe('Hitung uang di laci kas saat tutup kas.');

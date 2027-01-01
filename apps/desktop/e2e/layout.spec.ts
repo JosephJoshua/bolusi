@@ -22,6 +22,7 @@ const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 import { expectCleanLayout, type LayoutRule } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
+import { openAttentionKind } from './attention-kind.js';
 import { LAYOUT_WALK_SIZES, layoutWalkTitle } from './screen-sizes.js';
 import { NOON_DEMO } from './noon.js';
 import { pointerAway } from './pointer.js';
@@ -506,6 +507,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('sales.desk.history.sale.close').click();
     // Today's sale by its number from yesterday: the search looks through every day.
     // The number column (J-<device code>-<counter>) runs into the items column's first word.
+    // It is back once the pane has given its room back.
+    await expect(sold).toContainText(/J-[A-Z0-9]+-\d+/);
     const number =
       /J-[A-Z0-9]+-\d+(?=[A-Z][a-z])/.exec((await sold.textContent()) ?? '')?.[0] ?? '';
     expect(number).not.toBe('');
@@ -869,7 +872,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // Everything ranked in one list, as on the phone; each kind is a tab over the same table.
     await page.getByTestId('repair.desk.attention.all').waitFor();
     await check(`perlu-dicek-${size}`);
-    await page.getByRole('tab', { name: /Catatan kas terlambat masuk/ }).click();
+    await openAttentionKind(page, /Catatan kas terlambat masuk/);
     await page.getByTestId('repair.desk.attention.countChanges').waitFor();
     await check(`perlu-dicek-cash-${size}`);
     // A flagged record opens beside the table, with marking it checked as the step there.
@@ -877,7 +880,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('repair.desk.attention.flagged').waitFor();
     await check(`perlu-dicek-cash-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
-    await page.getByRole('tab', { name: /Stok berkurang saat dihitung/ }).click();
+    await openAttentionKind(page, /Stok berkurang saat dihitung/);
     await page.getByTestId('repair.desk.attention.loweredCounts').waitFor();
     await check(`perlu-dicek-stock-${size}`);
     // Stock opened beside the table: the count against what it should have been.
@@ -886,7 +889,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-stock-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
     // Masuk rusak: each part put into Rusak, with what was wrong, for the owner to check.
-    await page.getByRole('tab', { name: /Barang rusak/ }).click();
+    await openAttentionKind(page, /Barang rusak/);
     await page.getByTestId('repair.desk.attention.intoRusaks').waitFor();
     // The chosen tab stays in sight, though its table is drawn anew.
     await expect(page.getByRole('tab', { name: /Barang rusak/ })).toBeInViewport({ ratio: 1 });
@@ -897,7 +900,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-rusak-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
     // A delivery the bill repriced: both prices, and its order a click away.
-    await page.getByRole('tab', { name: /Harga disesuaikan tagihan/ }).click();
+    await openAttentionKind(page, /Harga disesuaikan tagihan/);
     await page.getByTestId('repair.desk.attention.billRepriceds').waitFor();
     await check(`perlu-dicek-bill-repriced-${size}`);
     await page.locator('[data-testid^="repair.desk.attention.billRepriceds.row."]').first().click();
@@ -906,7 +909,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-bill-repriced-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
     // A handover whose photo the server's look found unlike intake's: both photos side by side.
-    await page.getByRole('tab', { name: /Foto serah terima berbeda/ }).click();
+    await openAttentionKind(page, /Foto serah terima berbeda/);
     await page.getByTestId('repair.desk.attention.handoverPhotos').waitFor();
     await check(`perlu-dicek-handover-photo-${size}`);
     await page
@@ -920,7 +923,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-handover-photo-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
     // A return made while the internet was down that reached the server after its days ran out.
-    await page.getByRole('tab', { name: /Masuk lewat batas waktu/ }).click();
+    await openAttentionKind(page, /Masuk lewat batas waktu/);
     await page.getByTestId('repair.desk.attention.arrivedLates').waitFor();
     await check(`perlu-dicek-arrived-late-${size}`);
     await page.locator('[data-testid^="repair.desk.attention.arrivedLates.row."]').first().click();
@@ -931,7 +934,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-arrived-late-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
     // Kasbon paid back after it was written off: how much more than owed, and what to do.
-    await page.getByRole('tab', { name: /Lebih bayar kasbon/ }).click();
+    await openAttentionKind(page, /Lebih bayar kasbon/);
     await page.getByTestId('repair.desk.attention.kasbonOverpaids').waitFor();
     await check(`perlu-dicek-kasbon-overpaid-${size}`);
     await page
@@ -945,7 +948,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-kasbon-overpaid-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
     // A month's pay that paid more commission than was owed: whose, which month, and the payer.
-    await page.getByRole('tab', { name: /Lebih bayar komisi/ }).click();
+    await openAttentionKind(page, /Lebih bayar komisi/);
     await page.getByTestId('repair.desk.attention.commissionOverpaids').waitFor();
     await check(`perlu-dicek-commission-overpaid-${size}`);
     await page
@@ -957,7 +960,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-commission-overpaid-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
     // Pay and kasbon recorded offline over what another device changed: whose, how much and why.
-    await page.getByRole('tab', { name: /Gaji dan kasbon perlu dicek/ }).click();
+    await openAttentionKind(page, /Gaji dan kasbon perlu dicek/);
     await page.getByTestId('repair.desk.attention.payOfflines').waitFor();
     await check(`perlu-dicek-pay-offline-${size}`);
     await page
@@ -974,19 +977,19 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-pay-offline-gaji-${size}`);
     await page.getByTestId('nav.attention').click();
     // Money recorded offline through an account turned off meanwhile.
-    await page.getByRole('tab', { name: /Metode atau laci kas nonaktif/ }).click();
+    await openAttentionKind(page, /Metode atau laci kas nonaktif/);
     await page.getByTestId('repair.desk.attention.accountCloseds').waitFor();
     await check(`perlu-dicek-account-closed-${size}`);
     // A DP given back before the counter heard of a new fee.
-    await page.getByRole('tab', { name: /Belum dipotong biaya/ }).click();
+    await openAttentionKind(page, /Belum dipotong biaya/);
     await page.getByTestId('repair.desk.attention.refundedUnheards').waitFor();
     await check(`perlu-dicek-refunded-unheard-${size}`);
     // A DP given back for a cancel the server refused.
-    await page.getByRole('tab', { name: /Uang kembali, belum selesai/ }).click();
+    await openAttentionKind(page, /Uang kembali, belum selesai/);
     await page.getByTestId('repair.desk.attention.refundedForRefuseds').waitFor();
     await check(`perlu-dicek-refunded-for-refused-${size}`);
     // A month of a monthly cost waits: "Catat" opens Kas's store-cost form filled in.
-    await page.getByRole('tab', { name: /Biaya rutin belum dicatat/ }).click();
+    await openAttentionKind(page, /Biaya rutin belum dicatat/);
     await page.getByTestId('repair.desk.attention.recurringCosts').waitFor();
     await check(`perlu-dicek-recurring-${size}`);
     await page
@@ -2293,7 +2296,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(3);
     await page.getByTestId('desktop.beranda.chart').first().scrollIntoViewIfNeeded();
     await check(`beranda-${size}`);
-    await page.getByTestId('desktop.beranda.remove').last().click();
+    await page.getByTestId('desktop.beranda.chartMore').last().click();
+    await page.getByTestId('desktop.beranda.remove').click();
     await expect(page.getByTestId('desktop.beranda.removeConfirm')).toBeVisible();
     await check(`beranda-remove-${size}`);
     await page.getByRole('button', { name: 'Hapus', exact: true }).last().click();
@@ -2569,7 +2573,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('nav.attention').click();
     await page.getByTestId('repair.desk.attention.all').waitFor();
     await check(`perlu-dicek-busy-${size}`);
-    await page.getByRole('tab', { name: /Catatan kas terlambat masuk/ }).click();
+    await openAttentionKind(page, /Catatan kas terlambat masuk/);
     const cash = page.getByTestId('repair.desk.attention.countChanges');
     await cash.waitFor();
     for (const n of [0, 1, 2]) {

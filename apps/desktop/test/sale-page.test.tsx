@@ -718,7 +718,7 @@ describe('Jual: a cart from a penawaran with a DP', () => {
     await screen.findByTestId(`${CART}.done`);
     fireEvent.click(navButton('Pesanan'));
     fireEvent.click(
-      within(await screen.findByTestId(`${QUOTE}.filter`)).getByRole('radio', { name: /^Terjual/ }),
+      within(await screen.findByTestId(`${QUOTE}.filter`)).getByRole('tab', { name: /^Terjual/ }),
     );
     await waitFor(() => expect(at(`${QUOTE}.table`).textContent).toContain('Benny Kambu'));
   }

@@ -12,6 +12,7 @@ import {
   type Page,
 } from '@playwright/test';
 
+import { openAttentionKind } from './attention-kind.js';
 import { navButton, openPlace, toBoard, openView } from './sidebar.js';
 import { shoot } from './shoot.js';
 
@@ -102,12 +103,12 @@ test('Perlu dicek lists a priced servisan with no repair type and a removed acce
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
   await page.getByTestId('nav.attention').click();
   await page.getByTestId('repair.desk.attention').waitFor();
-  await page.getByRole('tab', { name: /Harga tanpa jenis perbaikan/ }).click();
+  await openAttentionKind(page, /Harga tanpa jenis perbaikan/);
   await page.getByTestId('repair.desk.attention.noRepairTypes').waitFor();
   await shoot(page, {
     path: join(import.meta.dirname, 'artifacts', 'part', 'no-repair-type.png'),
   });
-  await page.getByRole('tab', { name: /Kelengkapan dihapus/ }).click();
+  await openAttentionKind(page, /Kelengkapan dihapus/);
   await page.getByTestId('repair.desk.attention.accessoryRemoveds').waitFor();
   await page
     .locator('[data-testid^="repair.desk.attention.accessoryRemoveds.row."]')
@@ -366,7 +367,7 @@ test('a part in another Kualitas shows on its servisan and in Perlu dicek until 
 
   await page.getByTestId('nav.attention').click();
   // Each section is a tab; requests lead, so the part's own tab is picked.
-  await page.getByRole('tab', { name: /Kualitas sparepart berbeda/ }).click();
+  await openAttentionKind(page, /Kualitas sparepart berbeda/);
   const table = page.getByTestId('repair.desk.attention.wrongGrades');
   await expect(table).toContainText('K7Q-0011');
   await table.getByText('K7Q-0011').click();
@@ -1131,10 +1132,9 @@ test('an owner checks a servisan whose first price came in below the list', asyn
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
   await page.getByTestId('nav.attention').click();
   // Its own tab in Perlu dicek; the row opens beside the table, with marking it checked there.
-  const tab = page.getByRole('tab', { name: /Harga di bawah daftar/ });
+  const tab = await openAttentionKind(page, /Harga di bawah daftar/);
   // The count is a badge beside the label, never "(1)" in it.
   await expect(tab).toHaveText('Harga di bawah daftar1');
-  await tab.click();
   const flagged = page.locator('[data-testid^="repair.desk.attention.belowLists.row."]');
   await expect(flagged).toContainText('K7Q-0010');
   await flagged.click();
@@ -1150,7 +1150,7 @@ test('an owner sees a bill that was paid on a servisan already cancelled', async
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
   await page.getByTestId('nav.attention').click();
-  await page.getByRole('tab', { name: /Dibayar setelah batal/ }).click();
+  await openAttentionKind(page, /Dibayar setelah batal/);
   const row = page.locator('[data-testid^="repair.desk.attention.paidAfterCancels.row."]');
   await expect(row).toContainText(/K7Q-\u2060?0007/);
   await row.click();
@@ -1167,9 +1167,8 @@ test('the owner answers a price whose part now costs too much for the margin', a
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
   await page.getByTestId('nav.attention').click();
   // Its own tab in Perlu dicek, drawn in the shared table like every section.
-  const tab = page.getByRole('tab', { name: /Persen untung di bawah batas/ });
+  const tab = await openAttentionKind(page, /Persen untung di bawah batas/);
   await expect(tab).toHaveText('Persen untung di bawah batas2');
-  await tab.click();
   const a14 = page.getByTestId('repair.desk.attention.margins.row.margins.p-3');
   await expect(a14).toContainText('Untung\u00a017%, batas\u00a030%');
   await expect(a14).toContainText('LCD Samsung A14 Original · beli Rp 430.000');
@@ -1242,8 +1241,7 @@ test('an owner checks a store cost against its nota', async () => {
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
   await page.getByTestId('nav.attention').click();
-  const tab = page.getByRole('tab', { name: /Biaya tidak sesuai nota/ });
-  await tab.click();
+  await openAttentionKind(page, /Biaya tidak sesuai nota/);
   const flagged = page.locator('[data-testid^="repair.desk.attention.notaMismatchs.row."]');
   await expect(flagged).toContainText('Total nota');
   await page.waitForTimeout(400);
@@ -1406,7 +1404,7 @@ test('an owner answers a request on its row under Persetujuan, without opening i
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
   await page.getByTestId('nav.attention').click();
-  await page.getByRole('tab', { name: /^Persetujuan/ }).click();
+  await openAttentionKind(page, /^Persetujuan/);
   await page.getByTestId('repair.desk.attention.requests').waitFor();
   const answers = page.locator(
     '[data-testid^="repair.desk.attention.answer."][data-testid$=".approve"]',

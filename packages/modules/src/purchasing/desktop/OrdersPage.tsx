@@ -403,16 +403,7 @@ export function OrdersPage({
     <StatePanel
       icon={ShoppingCart}
       title={tp('purchasing.list.emptyOpen')}
-      action={
-        buys ? (
-          <Button
-            label={tp('purchasing.list.new')}
-            variant="secondary"
-            icon={Plus}
-            onClick={() => setTask('new')}
-          />
-        ) : undefined
-      }
+      hint={buys ? tp('purchasing.list.emptyOpenHint') : undefined}
     />
   );
 

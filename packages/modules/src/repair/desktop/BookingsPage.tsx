@@ -22,6 +22,7 @@ import {
   QrCode,
   SearchField,
   Segmented,
+  SIDE_PANE,
   StatePanel,
   Tabs,
 } from '@bolusi/ui-web';
@@ -82,11 +83,12 @@ import { tn } from '../i18n.js';
 import { useRepairRuntime } from '../runtime.js';
 import { ConditionFields, CustomerFields, DeviceFields } from './Intake.js';
 import { AwaitedPartSearch } from './steps.js';
+import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 
 const testId = 'repair.desk.bookings';
 const SORTABLE = ['time'] as const;
 /** The columns left beside an open booking. */
-const BRIEF = new Set(['time', 'customer', 'act']);
+const BRIEF = new Set(['time', 'customer']);
 
 export interface BookingsPageProps {
   readonly trail: readonly Crumb[];
@@ -172,10 +174,10 @@ export function BookingsPage({
       id: 'work',
       header: tn('repair.booking.col.work'),
       enableSorting: false,
-      meta: { track: 'minmax(200px, 2fr)' },
+      meta: { track: 'minmax(150px, 2fr)' },
       cell: ({ row: { original } }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="text-body text-text">{original.device}</span>
+          <span className="text-balance text-body text-text">{original.device}</span>
           <OverflowText text={original.work} className="text-small text-text-muted" />
         </span>
       ),
@@ -198,7 +200,7 @@ export function BookingsPage({
             id: 'act',
             header: '',
             enableSorting: false,
-            meta: { track: '136px', align: 'end' as const },
+            meta: { track: '136px', align: 'end' as const, fold: 1 },
             cell: ({ row: { original } }: { row: { original: ListedBooking } }) => {
               const step = owesMovedNews(original, movedTo(original.id))
                 ? 'tellMoved'
@@ -229,10 +231,10 @@ export function BookingsPage({
   ];
   const status = bookings.query.status;
   return (
-    <div className="flex min-h-0 flex-1" data-testid={testId}>
+    <div className="relative flex min-h-0 flex-1" data-testid={testId}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <PageHeader
-          title={tn('repair.booking.title')}
+          title={tn('repair.booking.section')}
           trail={trail}
           trailLabel={t('core.nav.trail')}
           actions={
@@ -467,10 +469,7 @@ function BookingPane({
   const cancelAsk = booking === null ? null : bookingCancelAsk(booking, now());
   const cancelLabel = cancelAsk?.confirm ?? '';
   return (
-    <aside
-      className="flex w-[360px] shrink-0 flex-col border-l border-border bg-surface xl:w-[400px]"
-      data-testid={pane}
-    >
+    <aside className={SIDE_PANE} data-testid={pane}>
       <div className="flex items-start gap-2 px-4 pb-3 pt-[17px]">
         <div className="min-w-0 flex-1">
           <h2 className="text-title font-semibold text-text" data-testid={`${pane}.when`}>
@@ -547,26 +546,28 @@ function BookingPane({
                   <BookingFlagChip flag={flag} />
                 </div>
               )}
-              {moves.lead === null ? null : (
-                <Button
-                  label={bookingMoveLabel(moves.lead.move, row)}
-                  icon={MOVE_ICON[moves.lead.move]}
-                  variant={moves.lead.next ? 'primary' : 'secondary'}
-                  disabled={view.runner.busy}
-                  onClick={() => perform(moves.lead!.move, row)}
-                  data-testid={`${pane}.${moves.lead.move}`}
-                />
-              )}
-              {moves.beside === null ? null : (
-                <Button
-                  label={bookingMoveLabel(moves.beside, row)}
-                  icon={MOVE_ICON[moves.beside]}
-                  variant="secondary"
-                  disabled={view.runner.busy}
-                  onClick={() => perform('propose', row)}
-                  data-testid={`${pane}.${moves.beside}`}
-                />
-              )}
+              <PaneActions>
+                {moves.lead === null ? null : (
+                  <Button
+                    label={bookingMoveLabel(moves.lead.move, row)}
+                    icon={MOVE_ICON[moves.lead.move]}
+                    variant={moves.lead.next ? 'primary' : 'secondary'}
+                    disabled={view.runner.busy}
+                    onClick={() => perform(moves.lead!.move, row)}
+                    data-testid={`${pane}.${moves.lead.move}`}
+                  />
+                )}
+                {moves.beside === null ? null : (
+                  <Button
+                    label={bookingMoveLabel(moves.beside, row)}
+                    icon={MOVE_ICON[moves.beside]}
+                    variant="secondary"
+                    disabled={view.runner.busy}
+                    onClick={() => perform('propose', row)}
+                    data-testid={`${pane}.${moves.beside}`}
+                  />
+                )}
+              </PaneActions>
               <FactGrid>
                 <Fact label={tn('repair.booking.device')} value={row.device} wide />
                 <Fact label={tn('repair.booking.problem')} value={row.problem} wide />

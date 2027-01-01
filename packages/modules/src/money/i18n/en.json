@@ -301,7 +301,7 @@
       "body": "Count the cash in the drawer first, before taking cash.",
       "skip": "Later"
     },
-    "skipped": "Drawer was not opened today"
+    "skipped": "The drawer has not been opened today"
   },
   "move": {
     "fromAccount": "From account",

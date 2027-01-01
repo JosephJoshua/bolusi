@@ -16,6 +16,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
+import { openAttentionKind } from './attention-kind.js';
 import { toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
@@ -178,7 +179,7 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.takeBack.submit').click();
     await expect(job).toContainText('250.000');
     await page.getByTestId('nav.attention').click();
-    await page.getByRole('tab', { name: /[Ss]ervis di luar/ }).click();
+    await openAttentionKind(page, /[Ss]ervis di luar/);
     const row = page.locator('[data-testid^="repair.desk.attention.outsidePays.row."]').first();
     await expect(row).toContainText('Belum bayar Pak Budi');
     await check(`attention-${size}`);
