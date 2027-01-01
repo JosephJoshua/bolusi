@@ -276,6 +276,14 @@ export function PartPane({
                   data-testid="inventory.desk.part.labels"
                 />
               ) : null}
+              {!canCount && takesForWork(runtime, row) ? (
+                <Button
+                  label={ti('inventory.work.take')}
+                  onClick={() => openWork('take')}
+                  disabled={runner.busy}
+                  data-testid="inventory.desk.part.work"
+                />
+              ) : null}
               {canCount && !row.archived ? (
                 <Button
                   label={ti('inventory.action.count')}
@@ -288,13 +296,13 @@ export function PartPane({
                 />
               ) : null}
             </div>
-            {/* Taking for work: whoever counts has it as a quiet move under the two they use more. */}
-            {takesForWork(runtime, row) ? (
+            {/* Whoever counts has it as a quiet move under the two they use more. */}
+            {canCount && takesForWork(runtime, row) ? (
               <div>
                 <Button
                   label={ti('inventory.work.take')}
-                  variant={canCount ? 'text' : undefined}
-                  edge={canCount ? 'start' : undefined}
+                  variant="text"
+                  edge="start"
                   onClick={() => openWork('take')}
                   disabled={runner.busy}
                   data-testid="inventory.desk.part.work"
