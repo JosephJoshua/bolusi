@@ -90,6 +90,32 @@ describe('repair types carry the owner’s terms, not the device’s', () => {
     expect(await verdict(unknown)).toBe('repair.refusal.repairTypeTerms');
   });
 
+  test('a warranty the built-in list gave in an earlier app stands, and no longer one', async () => {
+    const { h, sync, verdict, last } = await devices(7110);
+    await h.run('openTicket', intake(h, { repairTypes: ['screen'] }), h.cashierId);
+    const opened = await last(REPAIR_OP.ticketOpened);
+    await sync(opened);
+    const promised = (item: string, warrantyDays: number, grade: string | null) =>
+      verdict(
+        tampered(opened, {
+          repairTypes: [
+            {
+              item,
+              label: null,
+              warrantyDays,
+              needsVideo: false,
+              grade: grade === null ? null : { item: grade, label: null },
+            },
+          ],
+        }),
+      );
+    expect(await promised('screen', 30, 'original')).toBeNull();
+    expect(await promised('noPower', 14, null)).toBeNull();
+    expect(await promised('screen', 31, 'original')).toBe('repair.refusal.repairTypeTerms');
+    expect(await promised('noPower', 15, null)).toBe('repair.refusal.repairTypeTerms');
+    expect(await promised('software', 8, null)).toBe('repair.refusal.repairTypeTerms');
+  });
+
   test('a list changed while the intake was offline: terms some version gave stand', async () => {
     const { h, sync, verdict, last } = await devices(7102);
     await h.run('openTicket', intake(h, { repairTypes: ['screen'] }), h.cashierId);
@@ -111,7 +137,7 @@ describe('repair types carry the owner’s terms, not the device’s', () => {
     expect(await verdict(opened)).toBeNull();
     // Terms no version gave are still refused: more days than ever, or an unlock without video.
     const longer = tampered(opened, {
-      repairTypes: [{ item: 'screen', label: null, warrantyDays: 8, needsVideo: false }],
+      repairTypes: [{ item: 'screen', label: null, warrantyDays: 31, needsVideo: false }],
     });
     expect(await verdict(longer)).toBe('repair.refusal.repairTypeTerms');
     const noVideo = tampered(opened, {

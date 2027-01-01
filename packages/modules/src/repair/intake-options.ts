@@ -155,6 +155,18 @@ export const NON_EMPTY_LISTS: ReadonlySet<IntakeOptionList> = new Set(['photoAng
 
 const builtIn = (id: string): IntakeOption => ({ id, label: null });
 
+const builtInRepairType = (
+  type: (typeof REPAIR_TYPES)[number],
+  warrantyDays: number,
+): IntakeOption => ({
+  ...type,
+  warrantyDays,
+  label: null,
+  ...(GRADED_REPAIR_TYPES.has(type.id)
+    ? { grades: PART_GRADES.map((id) => ({ id, warrantyDays })) }
+    : {}),
+});
+
 /** The lists before the owner first changes them: what intake offered when it was fixed in code. */
 export const DEFAULT_INTAKE_OPTIONS: IntakeOptionLists = {
   checks: INTAKE_CHECKS.map(builtIn),
@@ -162,16 +174,21 @@ export const DEFAULT_INTAKE_OPTIONS: IntakeOptionLists = {
   photoAngles: INTAKE_PHOTO_SLOTS.map(builtIn),
   brands: COMMON_BRANDS.map((name) => ({ id: name.toLowerCase(), label: name })),
   readyBy: ['0', '1', '3', READY_UNKNOWN].map(builtIn),
-  repairTypes: REPAIR_TYPES.map((type) => ({
-    ...type,
-    label: null,
-    ...(GRADED_REPAIR_TYPES.has(type.id)
-      ? { grades: PART_GRADES.map((id) => ({ id, warrantyDays: type.warrantyDays })) }
-      : {}),
-  })),
+  repairTypes: REPAIR_TYPES.map((type) => builtInRepairType(type, type.warrantyDays)),
   handoverChecks: HANDOVER_CHECKS.map(builtIn),
   grades: PART_GRADES.map(builtIn),
 };
+
+/**
+ * The built-in repair types as apps before 2027-01-01 offer them: parts replaced with a month's
+ * warranty, a fix without new parts with two weeks. What such an app promised a customer stands.
+ */
+export const EARLIER_REPAIR_TYPES: readonly IntakeOption[] = REPAIR_TYPES.map((type) =>
+  builtInRepairType(
+    type,
+    GRADED_REPAIR_TYPES.has(type.id) ? 30 : type.id === 'noPower' ? 14 : type.warrantyDays,
+  ),
+);
 
 export const NOTHING_HIDDEN: IntakeOptionSettings['hidden'] = {
   checks: [],
