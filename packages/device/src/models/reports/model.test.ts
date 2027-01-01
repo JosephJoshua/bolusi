@@ -128,7 +128,8 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
   const money = reportModel(
     demoReport('money', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30'),
   );
-  const [methods, owed] = money.tables;
+  const [methods] = money.tables;
+  const owed = money.tables.find((one) => one.id === 'owed');
   expect(methods!.rows.map((row) => row.label)).toStrictEqual(['Tunai', 'QRIS', 'Transfer', 'EDC']);
   // What is still owed stood at the end of the period, and is not compared.
   expect(owed!.asOf).toBe('Posisi 30 November 2026');
@@ -687,6 +688,35 @@ test('the demo reports agree with each other as the server’s do, and each figu
     expect(figure('staff', 'staff', 'cashDifference')).toBe(line('cash'));
     expect(figure('stores', 'stores', 'cashDifference')).toBe(line('cash'));
     expect(figure('money', 'methods', 'amount')).toBe(figure('stores', 'stores', 'payments'));
+    // Each method adds up over the stores, and the cash of them is what came into the drawers.
+    for (const [method, column] of [
+      ['cash', 'methodCash'],
+      ['qris', 'methodQris'],
+      ['edc', 'methodEdc'],
+      ['transfer', 'methodTransfer'],
+    ] as const) {
+      if (storeId !== null) break;
+      expect(figure('money', 'methodStores', column)).toBe(
+        figure('money', 'methods', 'amount', method),
+      );
+    }
+    expect(figure('money', 'storeCash', 'cashIn')).toBe(
+      figure('money', 'methods', 'amount', 'cash'),
+    );
+    expect(
+      ['cashOpening', 'cashIn', 'cashBanked', 'cashToOwner', 'cashOther'].reduce(
+        (sum, column) => sum + figure('money', 'storeCash', column),
+        0,
+      ),
+    ).toBe(figure('money', 'storeCash', 'cashLeft'));
+    // What is owed by store is what is owed by age, and its figures add up to it.
+    expect(figure('money', 'storeCredit', 'creditLeft')).toBe(figure('money', 'owed', 'unpaid'));
+    expect(
+      ['creditOpening', 'creditNew', 'creditPaid', 'creditOther'].reduce(
+        (sum, column) => sum + figure('money', 'storeCredit', column),
+        0,
+      ),
+    ).toBe(figure('money', 'storeCredit', 'creditLeft'));
     expect(figure('cashflow', 'cashflow', 'amount', 'flow.customers')).toBe(
       figure('stores', 'stores', 'payments'),
     );

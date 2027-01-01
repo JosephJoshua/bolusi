@@ -3102,6 +3102,27 @@ Comparing with Omega POS showed that Bolusi knew who owed money but not whom to 
   what was owed when it was made, not later debts, and changes neither the due date nor the bon limit.
 - It works offline, apart from WhatsApp itself. An owner also bills for their other stores, closed ones included.
 
+## Reports by payment method (2027-01-01)
+
+Joseph: reports must be separated by payment method, "because the cash isn't immediately transferred to
+the owner". QRIS, card and transfer money reaches the bank by itself; cash waits at the store.
+
+- **Laporan › Cara bayar** shows, besides all stores together, each store's payments by Tunai, QRIS,
+  Transfer and EDC, beside the period before.
+- **"Uang tunai di toko"** follows each store's cash over the days: still in the drawers, and what it adds
+  up from (at the start, from customers, to the bank, to the owner, everything else). Cash handed to the
+  owner that no owner has marked "Sudah terima" has its own figure. What never arrived and became a kasbon
+  or a loss counts under everything else, not as money the owner got.
+- Each figure opens its records, except the start, the rest and what is left. Only whoever may see what a drawer should hold reads
+  the cash table, and a drawer kept to other roles is left out of theirs, as on Beranda.
+- **"Bayar nanti per toko"** (Joseph: "a lot of customers pay by hutang"): each store's unpaid sales and
+  servisan, goods on bon included: owed as the days began, newly taken, paid back, and still owed. Taken unpaid
+  means still owed when the store day it left ended, so what is paid off the same day is a plain payment.
+  Bills lowered, cancelled or paid out of a Titipan are "Lainnya". Payments less what paid back older
+  debts, plus what was newly taken unpaid, is near what was sold, not equal: a DP is paid before its
+  servisan is handed over.
+- Laba rugi is not split: it counts what was earned, paid or not, and costs have no payment method.
+
 ## Supplies for repair work (2027-01-01)
 
 Technicians take glue and tools for their work, from the store's stock or by buying them with the drawer's
