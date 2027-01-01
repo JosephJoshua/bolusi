@@ -660,7 +660,6 @@
     "notChanged": "Belum ada yang diubah."
   },
   "schedule": {
-    "title": "Jadwal karyawan",
     "titleFor": "Jadwal {name}",
     "dayOff": "Hari libur",
     "offHint": "Tidak perlu absen di hari libur.",

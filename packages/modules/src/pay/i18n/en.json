@@ -20,7 +20,7 @@
     "leaveRecorded": "Leave recorded",
     "leaveVoided": "Leave removed",
     "scheduleSet": "Staff schedule set",
-    "workDaySet": "One day's schedule set",
+    "workDaySet": "One day’s schedule set",
     "clockCorrected": "Forgotten clock added",
     "clockCorrectionVoided": "Added clock removed",
     "thrTermsSet": "Employee THR details set",
@@ -660,7 +660,6 @@
     "notChanged": "Nothing changed yet."
   },
   "schedule": {
-    "title": "Staff schedule",
     "titleFor": "Schedule for {name}",
     "dayOff": "Day off",
     "offHint": "No need to clock in on a day off.",
@@ -713,7 +712,7 @@
     "appliesDay": "{date} only",
     "appliesEvery": "Every {weekday}",
     "wholeWeek": "Set the whole week",
-    "change": "Change {name}'s schedule, {date}: {text}",
+    "change": "Change {name}’s schedule, {date}: {text}",
     "off": "Off",
     "bothSides": "Repairs and sales",
     "worksUntil": "Until {time}",
