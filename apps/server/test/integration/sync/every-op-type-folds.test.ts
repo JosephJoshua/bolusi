@@ -1072,7 +1072,7 @@ function journey(world: ChainWorld): OpSpec[] {
     type: 'repair.ticket_opened',
     entityType: 'repair_ticket',
     entityId: ticketId,
-    schemaVersion: 5,
+    schemaVersion: 6,
     payload: {
       repairTypes,
       claimOf: null,
@@ -1085,7 +1085,7 @@ function journey(world: ChainWorld): OpSpec[] {
       checklist: [{ item: 'screen', label: null, state: 'issue', note: '' }],
       peripherals: [{ item: 'charger', label: null }],
       estimatedReadyAt: 1_726_200_000_000,
-      quoteLines: [{ lineId, kind: 'part', description: 'LCD', amount: 650_000 }],
+      quoteLines: [{ lineId, kind: 'part', description: 'LCD', amount: 650_000, itemId: null }],
       // Every angle the store asks for (the six defaults): the server checks them too.
       photos: ['front', 'back', 'left', 'right', 'top', 'bottom'].map((slot, i) => ({
         slot,
@@ -1290,7 +1290,9 @@ function journey(world: ChainWorld): OpSpec[] {
         ...toCheck,
         payload: {
           ...toCheck.payload,
-          quoteLines: [{ lineId: id(0x2e7), kind: 'labour', description: 'Cek dulu', amount: 0 }],
+          quoteLines: [
+            { lineId: id(0x2e7), kind: 'labour', description: 'Cek dulu', amount: 0, itemId: null },
+          ],
         },
       },
       // Another store's phone: taken in by the same command that opens its servisan.
@@ -2370,6 +2372,12 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'pay_store',
       entityId: world.storeId,
       payload: { commissionPercent: 10 },
+    },
+    {
+      type: 'pay.store_install_commission_set',
+      entityType: 'pay_store',
+      entityId: world.storeId,
+      payload: { commissionPercent: 50 },
     },
     {
       type: 'pay.terms_set',

@@ -41,6 +41,20 @@ export interface PayStoreSalesRatesTable {
   setAt: number;
 }
 
+/**
+ * The technician's percentage of the fee on "Beli + pasang sparepart" at a store (owner decision
+ * 2027-01-01).
+ */
+export interface PayStoreInstallRatesTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** Tenths of a percent, or null: the technician's ordinary percentage counts on the fee. */
+  commissionTenths: number | null;
+  setBy: string;
+  setAt: number;
+}
+
 /** One change to the business's BPJS setting. Keyed by the op; the entity is the tenant. */
 export interface PayBpjsSettingsTable {
   id: string;
@@ -337,6 +351,7 @@ export interface PayDatabase {
   payTerms: PayTermsTable;
   payStoreRates: PayStoreRatesTable;
   payStoreSalesRates: PayStoreSalesRatesTable;
+  payStoreInstallRates: PayStoreInstallRatesTable;
   payBpjsSettings: PayBpjsSettingsTable;
   payBpjsTerms: PayBpjsTermsTable;
   payTaxSettings: PayTaxSettingsTable;

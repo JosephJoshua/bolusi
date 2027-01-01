@@ -98,7 +98,6 @@ import {
   acceptsRupiahText,
   capturedThumbnailRef,
   parseRupiah,
-  toggled,
   type DownPaymentGap,
   type DownPaymentMode,
   type PriceKind,
@@ -120,6 +119,8 @@ import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { PartSearchList } from '../../inventory/screens/UsedParts.js';
 import { useAddNote, useChangeReadyBy, useLogCall } from '../ready-by-and-notes.js';
 import { usePartSearch } from '../../inventory/take-part.js';
+import { toggledRepairType } from '../install-job.js';
+import { useJualNotes } from '../intake-prices.js';
 
 export interface StepProps {
   readonly chrome: RepairChrome;
@@ -483,10 +484,13 @@ export function AwaitedPartPicker({
   chrome,
   device,
   pickedId,
+  sellTo,
   onPick,
   onCancel,
   testID,
 }: {
+  /** Sold to this customer (null: a new one): each part says its Jual price. */
+  readonly sellTo?: string | null | undefined;
   readonly chrome: RepairChrome;
   readonly device?: { readonly brand: string; readonly model: string } | undefined;
   readonly pickedId: string | null;
@@ -495,6 +499,7 @@ export function AwaitedPartPicker({
   readonly testID: string;
 }): React.JSX.Element {
   const search = usePartSearch(device);
+  const noteOf = useJualNotes(search.query, sellTo);
   return (
     <FlowScreen
       chrome={chrome}
@@ -510,6 +515,7 @@ export function AwaitedPartPicker({
         search={search}
         device={device}
         pickedId={pickedId}
+        noteOf={noteOf}
         onPick={onPick}
         onScanned={async (code) => {
           search.setText(code);
@@ -1758,7 +1764,7 @@ export function RepairTypesStep({
                   key={option.id}
                   label={optionLabel('repairTypes', option)}
                   selected={picked.includes(option.id)}
-                  onToggle={() => setPicked((ids) => toggled(ids, option.id))}
+                  onToggle={() => setPicked((ids) => toggledRepairType(ids, option.id))}
                   testID={`${testID}.type.${option.id}`}
                 />
               ))}

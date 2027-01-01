@@ -27,6 +27,7 @@ import {
   payoutVoidedApplier,
   repaymentVoidedApplier,
   storeCommissionSetApplier,
+  storeInstallCommissionSetApplier,
   storeSalesCommissionSetApplier,
   termsSetApplier,
   clockedApplier,
@@ -415,6 +416,17 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     payloadByVersion: { 1: storeCommissionSetPayloadV1 },
     reversal: 'Superseded by the next pay.store_sales_commission_set.',
     apply: storeSalesCommissionSetApplier,
+    // A store's rate is set at that store only, as for servisan.
+    rule: storeCommissionSetRule,
+    permission: P.manage,
+    read: P.read,
+    entityType: PAY_STORE_ENTITY,
+  },
+  [PAY_OP.storeInstallCommissionSet]: {
+    schemaVersion: 1,
+    payload: storeCommissionSetPayload,
+    reversal: 'Superseded by the next pay.store_install_commission_set.',
+    apply: storeInstallCommissionSetApplier,
     // A store's rate is set at that store only, as for servisan.
     rule: storeCommissionSetRule,
     permission: P.manage,

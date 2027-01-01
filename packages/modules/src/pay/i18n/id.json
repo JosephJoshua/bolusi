@@ -10,6 +10,7 @@
     "payoutVoided": "Pembayaran gaji dibatalkan",
     "commissionAdjusted": "Komisi dikoreksi",
     "storeSalesCommissionSet": "Komisi penjualan diatur",
+    "storeInstallCommissionSet": "Komisi pasang sparepart diatur",
     "bpjsSet": "BPJS diatur",
     "bpjsTermsSet": "Program BPJS karyawan diatur",
     "taxSet": "PPh 21 diatur",
@@ -158,10 +159,12 @@
     "waitingCost": "Menunggu modal barang",
     "rateSales": "Penjualan {percent}% dari untung",
     "rateBoth": "Servisan {servisan}%, penjualan {sales}% dari untung",
+    "rateInstall": "Pasang sparepart {percent}% dari ongkos",
     "servisanEmpty": "Belum ada servisan berkomisi sejak gaji terakhir.",
     "sales": "Komisi penjualan belum dibayar",
     "sold": "Terjual {amount}",
     "profit": "Untung {amount}",
+    "installFee": "Ongkos pasang {amount}",
     "waitingPrice": "Menunggu harga sparepart",
     "repaidSalary": "Dipotong dari gaji",
     "repaidBy": "Dibayar lewat {method}",
@@ -326,7 +329,10 @@
     "save": "Simpan",
     "done": "Komisi toko disimpan.",
     "salesOn": "Komisi penjual dari untung penjualan",
-    "salesHint": "Untung dari harga jual dikurangi modal barang, dihitung saat lunas."
+    "salesHint": "Untung dari harga jual dikurangi modal barang, dihitung saat lunas.",
+    "installOn": "Komisi khusus pasang sparepart",
+    "installHint": "Dihitung dari ongkos pasang. Jika tidak aktif, mengikuti persen komisi teknisi.",
+    "installPercent": "Persen dari ongkos pasang"
   },
   "adjust": {
     "title": "Koreksi komisi",

@@ -55,6 +55,7 @@ import { INTAKE_HINT_KEY, INTAKE_LIST_KEY, optionLabel } from '../labels.js';
 import { useOptionsEditor } from '../options-editor-form.js';
 import { FlowScreen, QueryView, repairStyles, type RepairChrome } from './parts.js';
 import { useIntakeOptionSettings, useRepairRuntime } from '../runtime.js';
+import { INSTALL_REPAIR_TYPE } from '../intake-options.js';
 
 const PROBLEM_KEY: Readonly<Record<RowProblem | ListProblem, RepairKey>> = {
   emptyLabel: 'repair.options.problem.emptyLabel',
@@ -296,6 +297,14 @@ function ListEditor({
               testID={`${testID}.addUnknown`}
             />
           ) : null}
+          {editor.addInstall === null ? null : (
+            <TextButton
+              label={tn('repair.options.addInstall')}
+              icon="add"
+              onPress={editor.addInstall}
+              testID={`${testID}.addInstall`}
+            />
+          )}
         </View>
       ) : null}
       {showProblems
@@ -361,6 +370,8 @@ function OptionRow({
   const editableName =
     manage && !(list === 'readyBy' && (row.id !== null || row.text === READY_UNKNOWN));
   const setShown = (shown: boolean): void => onChange({ hidden: !shown });
+  // Sold as it is: no warranty, and its quality is the sparepart's own.
+  const install = list === 'repairTypes' && row.id === INSTALL_REPAIR_TYPE;
 
   if (expanded) {
     return (
@@ -391,7 +402,7 @@ function OptionRow({
         )}
         {list === 'repairTypes' ? (
           <View style={styles.terms}>
-            {grades.length === 0 ? null : (
+            {grades.length === 0 || install ? null : (
               <View>
                 <Text style={styles.termsLabel}>{tn('repair.options.grades')}</Text>
                 <ChipRow testID={`${testID}.grades`}>
@@ -408,7 +419,9 @@ function OptionRow({
               </View>
             )}
             {/* A graded type's warranty is each grade's; one without grades has its own. */}
-            {gradesShown(row, grades).length === 0 ? (
+            {install ? (
+              <Text style={styles.termsLabel}>{tn('repair.options.noWarranty')}</Text>
+            ) : gradesShown(row, grades).length === 0 ? (
               <TextInput
                 label={tn('repair.options.warrantyDays')}
                 value={row.warranty}

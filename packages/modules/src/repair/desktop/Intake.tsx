@@ -38,6 +38,7 @@ import {
   TextArea,
   TextField,
   ChipGrid,
+  Dialog,
   Tooltip,
   controlClass,
   useSelectOnFocus,
@@ -121,6 +122,11 @@ import { ActionError, focusSoon } from '../../screen-kit/desktop/index.js';
 import { useReadyChoices, type ReadyChoices } from '../ready-choices.js';
 import { intakeTitle } from '../store-jobs-view.js';
 import { ModelPhoto, MoneyField, photoLabels, rupiahText, usePhotoState } from './parts.js';
+import { installsPart, isFeeLine, withPart, withRepairTypeToggled } from '../install-job.js';
+import { askedPriceNote, lineKinds } from '../intake-prices.js';
+import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
+import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
+import { AwaitedPartSearch } from './steps.js';
 
 /** The sections in page order; the phone's review step is the summary column here. */
 const SECTIONS = [
@@ -143,12 +149,16 @@ const PROBLEM_FIELD: Readonly<Record<IntakeProblem, string>> = {
   deviceImei: 'repair.desk.intake.imei',
   complaint: 'repair.desk.intake.complaint',
   grade: 'repair.desk.intake.grade',
+  installMixed: 'repair.desk.intake.repairTypes',
   photos: 'repair.desk.intake.photos',
   ownershipVideo: 'repair.desk.intake.video',
   quoteLines: 'repair.desk.intake.line.0.description',
   incompleteLine: 'repair.desk.intake.lines',
   negativeTotal: 'repair.desk.intake.lines',
   belowList: 'repair.desk.intake.lines',
+  installPart: 'repair.desk.intake.pickPart',
+  installFee: 'repair.desk.intake.lines',
+  installPartPrice: 'repair.desk.intake.lines',
   downPaymentAboveTotal: 'repair.desk.intake.downPayment',
   downPaymentMethod: 'repair.desk.intake.downPaymentMethod.methods',
   downPaymentDeposit: 'repair.desk.intake.downPayment',
@@ -220,6 +230,9 @@ export function IntakePage({
   const update = (patch: Partial<IntakeDraft>): void =>
     setDraft((current) => ({ ...current, ...patch }));
   // A claim filled in from its servisan is not yet anything the person typed.
+  const { inventory } = runtime;
+  const picksPart = inventory?.hasPermission(INVENTORY_PERMISSION.read) === true;
+  const [pickingPart, setPickingPart] = useState(false);
   const dirty = intakeDirty(draft) && (!prefilled || draft !== startedAs);
   // Null while loading: a restored draft's DP method waits for them rather than becoming cash.
   const loadedAccounts = usePaymentAccounts();
@@ -530,13 +543,26 @@ export function IntakePage({
                   now={now()}
                   kinds={priceKinds(runtime.hasPermission(REPAIR_PERMISSION.discount))}
                   lineError={problemText('incompleteLine')}
-                  totalError={problemText('negativeTotal') ?? problemText('belowList')}
+                  totalError={
+                    problemText('negativeTotal') ??
+                    (installsPart(draft) && problemText('belowList') !== undefined
+                      ? tn(
+                          runtime.hasPermission(REPAIR_PERMISSION.discount)
+                            ? 'repair.hint.belowList'
+                            : 'repair.hint.belowListRestore',
+                        )
+                      : problemText('belowList')) ??
+                    problemText('installPart') ??
+                    problemText('installFee') ??
+                    problemText('installPartPrice')
+                  }
                   emptyError={
                     problemText('quoteLines') === undefined
                       ? undefined
                       : tn('repair.problem.emptyLine')
                   }
                   listed={quote.listed}
+                  onPickPart={picksPart ? () => setPickingPart(true) : undefined}
                   ready={ready}
                   lastPaid={lastPaid}
                   // Wrong as soon as it is typed, not merely unfinished, so it shows straight away.
@@ -563,6 +589,28 @@ export function IntakePage({
           </div>
         </div>
       )}
+      {pickingPart && inventory !== undefined ? (
+        <InventoryRuntimeProvider runtime={inventory}>
+          <Dialog
+            open
+            onRequestClose={() => setPickingPart(false)}
+            title={tn('repair.work.pickPart')}
+            closeLabel={t('core.action.close')}
+            testId="repair.desk.intake.pickPart.dialog"
+          >
+            <AwaitedPartSearch
+              device={draft.device}
+              pickedId={null}
+              sellTo={draft.customer.kind === 'existing' ? draft.customer.customerId : null}
+              onPick={(part) => {
+                update({ lines: withPart(draft.lines, part, tn('repair.price.installFee')) });
+                setPickingPart(false);
+              }}
+              testId="repair.desk.intake.pickPart.search"
+            />
+          </Dialog>
+        </InventoryRuntimeProvider>
+      ) : null}
       <ConfirmDialog
         open={leaving}
         title={tn('repair.intake.discardTitle')}
@@ -1384,7 +1432,11 @@ export function ConditionFields({
                 key={line.repairType}
                 type="button"
                 aria-pressed={line.picked}
-                onClick={() => update({ repairTypes: toggled(draft.repairTypes, line.repairType) })}
+                onClick={() =>
+                  update(
+                    withRepairTypeToggled(draft, line.repairType, tn('repair.price.installFee')),
+                  )
+                }
                 data-testid={`repair.desk.intake.hint.${line.repairType}`}
                 className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-md border bg-surface px-3 py-1.5 text-left hover:border-primary focus-visible:outline-2 focus-visible:outline-primary ${
                   line.picked ? 'border-primary' : 'border-border'
@@ -1421,7 +1473,9 @@ export function ConditionFields({
               label: optionLabel('repairTypes', option),
             }))}
             isSelected={(id) => draft.repairTypes.includes(id)}
-            onToggle={(id) => update({ repairTypes: toggled(draft.repairTypes, id) })}
+            onToggle={(id) =>
+              update(withRepairTypeToggled(draft, id, tn('repair.price.installFee')))
+            }
             testId="repair.desk.intake.repairTypes"
           />
           <GradePicker
@@ -1618,63 +1672,52 @@ function AngleTile({
 // ── price ───────────────────────────────────────────────────────────────────────────────────
 
 const EMPTY_LINE: QuoteLineDraft = { kind: 'part', description: '', amount: 0 };
+/** On an installation, whose sparepart is picked from Barang. */
+const EMPTY_WORK: QuoteLineDraft = { kind: 'labour', description: '', amount: 0 };
 
 /**
  * Under a line the list filled and the counter changed, right under its amount: the list's price,
  * and the way back to it: a discount for those who may give one, else the list's price again.
  */
 function ListedPrice({
-  line,
-  listed,
+  note,
   mayDiscount,
   onDiscount,
   onRestore,
   testID,
 }: {
-  readonly line: QuoteLineDraft;
-  readonly listed: ListedLine | undefined;
+  readonly note: ReturnType<typeof askedPriceNote>;
   readonly mayDiscount: boolean;
   readonly onDiscount: (listAmount: number) => void;
   readonly onRestore: (listAmount: number) => void;
   readonly testID: string;
 }): React.JSX.Element | null {
-  if (listed === undefined || line.amount === listed.amount) return null;
-  // Rp 0 is a price still to come (checked first), not a lower one.
-  const below = line.amount > 0 && line.amount < listed.amount;
-  const amount = formatMoney(listed.amount);
+  if (note === null) return null;
+  const { below } = note;
   return (
     <div
       className="col-span-2 col-start-2 mt-1 flex flex-wrap items-center gap-x-3 text-small"
       data-testid={testID}
     >
-      <span className={below ? 'text-warning' : 'text-text-muted'}>
-        {tn(
-          !below
-            ? 'repair.price.listed'
-            : mayDiscount
-              ? 'repair.price.belowListed'
-              : 'repair.price.belowListedAsk',
-          { amount },
-        )}
-      </span>
+      <span className={below ? 'text-warning' : 'text-text-muted'}>{note.text}</span>
       {!below ? null : mayDiscount ? (
         <Button
           edge="start"
           label={tn('repair.price.toDiscount', {
-            amount: formatMoney(listed.amount - line.amount),
+            amount: formatMoney(note.short),
           })}
           variant="text"
           size="sm"
-          onClick={() => onDiscount(listed.amount)}
+          onClick={() => onDiscount(note.amount)}
           data-testid={`${testID}.toDiscount`}
         />
       ) : (
         <Button
           edge="start"
-          label={tn('repair.price.restore', { amount })}
+          label={tn('repair.price.restore', { amount: formatMoney(note.amount) })}
           variant="text"
           size="sm"
-          onClick={() => onRestore(listed.amount)}
+          onClick={() => onRestore(note.amount)}
           data-testid={`${testID}.restore`}
         />
       )}
@@ -1697,10 +1740,13 @@ function PriceFields({
   methodError,
   referenceError,
   listed,
+  onPickPart,
   ready,
   lastPaid,
   now,
 }: {
+  /** Opens the spareparts to sell on an installation; absent where this person may not see them. */
+  readonly onPickPart?: (() => void) | undefined;
   readonly ready: ReadyChoices;
   readonly draft: IntakeDraft;
   readonly update: (patch: Partial<IntakeDraft>) => void;
@@ -1724,11 +1770,15 @@ function PriceFields({
   readonly methodError: string | undefined;
   readonly referenceError: string | undefined;
 }): React.JSX.Element {
-  const lines = draft.lines.length === 0 ? [EMPTY_LINE] : draft.lines;
+  const installs = installsPart(draft);
+  // An installation starts from its sparepart, which the button picks.
+  const lines = draft.lines.length === 0 && !installs ? [EMPTY_LINE] : draft.lines;
   const setLine = (index: number, patch: Partial<QuoteLineDraft>): void =>
     update({ lines: lines.map((line, i) => (i === index ? { ...line, ...patch } : line)) });
   const toldPrice = toldPriceLeft(draft);
-  const addLine = (): void => update({ lines: [...lines, EMPTY_LINE] });
+  const named = (line: QuoteLineDraft): boolean =>
+    line.part !== undefined || (installs && isFeeLine(line, tn('repair.price.installFee')));
+  const addLine = (): void => update({ lines: [...lines, installs ? EMPTY_WORK : EMPTY_LINE] });
   const selectAmount = useSelectOnFocus({});
   // The kind's column fits its choices: Diskon, for whoever may give one, makes it a third wider.
   const columns =
@@ -1765,20 +1815,39 @@ function PriceFields({
           return (
             <div key={index} className="border-b border-border py-2">
               <div className={`grid ${columns} items-center gap-x-3`}>
-                <Segmented
-                  label={tn('repair.desk.priceKind')}
-                  options={kinds.map((value) => ({ value, label: tn(PRICE_KIND_KEY[value]) }))}
-                  value={line.kind as PriceKind}
-                  onChange={(kind) => setLine(index, { kind })}
-                />
-                <input
-                  aria-label={tn('repair.price.description')}
-                  aria-invalid={incomplete !== undefined || undefined}
-                  value={line.description}
-                  onChange={(event) => setLine(index, { description: event.target.value })}
-                  data-testid={`repair.desk.intake.line.${String(index)}.description`}
-                  className={`${controlClass(incomplete !== undefined)} h-10`}
-                />
+                {named(line) ? (
+                  <span className="text-body text-text">
+                    {tn(PRICE_KIND_KEY[line.kind as PriceKind])}
+                  </span>
+                ) : (
+                  <Segmented
+                    label={tn('repair.desk.priceKind')}
+                    options={lineKinds(kinds, line, installs).map((value) => ({
+                      value,
+                      label: tn(PRICE_KIND_KEY[value]),
+                    }))}
+                    value={line.kind as PriceKind}
+                    onChange={(kind) => setLine(index, { kind })}
+                  />
+                )}
+                {named(line) ? (
+                  // Picked from Barang, or the fee: it keeps its name, only its price changes.
+                  <span
+                    className="min-w-0 break-words text-body font-semibold text-text"
+                    data-testid={`repair.desk.intake.line.${String(index)}.name`}
+                  >
+                    {line.description}
+                  </span>
+                ) : (
+                  <input
+                    aria-label={tn('repair.price.description')}
+                    aria-invalid={incomplete !== undefined || undefined}
+                    value={line.description}
+                    onChange={(event) => setLine(index, { description: event.target.value })}
+                    data-testid={`repair.desk.intake.line.${String(index)}.description`}
+                    className={`${controlClass(incomplete !== undefined)} h-10`}
+                  />
+                )}
                 <div className="relative">
                   <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-body text-text-muted">
                     {tn('repair.desk.currency')}
@@ -1814,7 +1883,7 @@ function PriceFields({
                   />
                 </div>
                 {/* A list line may go even alone: the customer may want it checked first. */}
-                {lines.length > 1 || line.listed !== undefined ? (
+                {lines.length > 1 || line.listed !== undefined || line.part !== undefined ? (
                   <IconButton
                     icon={Trash2}
                     label={
@@ -1829,8 +1898,7 @@ function PriceFields({
                 )}
                 {/* Under the description and price, in the row's own columns. */}
                 <ListedPrice
-                  line={line}
-                  listed={line.listed === undefined ? undefined : listed.get(line.listed)}
+                  note={askedPriceNote(line, listed, kinds.includes('discount'))}
                   mayDiscount={kinds.includes('discount')}
                   onRestore={(amount) => setLine(index, { amount })}
                   onDiscount={(listAmount) =>
@@ -1855,15 +1923,26 @@ function PriceFields({
           );
         })}
         <div className="flex items-center justify-between gap-4 pt-3">
-          <Button
-            label={tn('repair.price.addRow')}
-            icon={Plus}
-            variant="text"
-            size="sm"
-            className="-ml-2"
-            onClick={addLine}
-            data-testid="repair.desk.intake.addLine"
-          />
+          <span className="flex items-center gap-2">
+            {installs && onPickPart !== undefined ? (
+              <Button
+                label={tn('repair.work.pickPart')}
+                icon={Plus}
+                size="sm"
+                onClick={onPickPart}
+                data-testid="repair.desk.intake.pickPart"
+              />
+            ) : null}
+            <Button
+              label={tn('repair.price.addRow')}
+              icon={Plus}
+              variant="text"
+              size="sm"
+              className={installs ? undefined : '-ml-2'}
+              onClick={addLine}
+              data-testid="repair.desk.intake.addLine"
+            />
+          </span>
           {/* Ends under the Harga column, not under the delete buttons. */}
           <p className="mr-12 flex items-baseline gap-4">
             <span className="text-body font-semibold text-text">{tn('repair.price.total')}</span>

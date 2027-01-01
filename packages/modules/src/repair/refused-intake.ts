@@ -1,6 +1,8 @@
 // "Isi lagi" on an intake the server refused: the intake form as it was saved, from the ops of that
 // one step. It keeps the servisan's id, so saving it again is what settles the refusal
 // (core `markRefusalsRedone`) and it can be opened only once.
+import type { z } from 'zod';
+
 import { storeDayOf, storeDaysSince } from '@bolusi/schemas';
 
 import { CASH_ACCOUNT, MONEY_OP, SYSTEM_ACCOUNT } from '../money/constants.js';
@@ -11,7 +13,7 @@ import type { CartDraft } from '../sales/cart-draft.js';
 import { REPAIR_OP } from './constants.js';
 import { claimIntakeDraft, emptyIntakeDraft, recordedLock, type IntakeDraft } from './flows.js';
 import { readyId } from './intake-options.js';
-import { ticketOpenedPayload } from './operations.js';
+import { ticketOpenedPayload, ticketOpenedPayloadV5 } from './operations.js';
 import type { TicketDetailRow } from './queries.js';
 
 /** What "Isi lagi" opens: Terima HP or Jual, filled in. */
@@ -43,9 +45,8 @@ export interface RefusedIntake {
 /** Null when it cannot be filled in again as it was. */
 export function refusedIntakeDraft(refused: RefusedIntake): IntakeDraft | null {
   const payloadOf = (type: string) => refused.step.find((op) => op.type === type)?.payload;
-  const parsed = ticketOpenedPayload.safeParse(payloadOf(REPAIR_OP.ticketOpened));
-  if (!parsed.success) return null;
-  const opened = parsed.data;
+  const opened = openedPayload(payloadOf(REPAIR_OP.ticketOpened));
+  if (opened === null) return null;
   // Without the servisan it claims on, it would be saved as an ordinary, paid one.
   if (opened.claimOf !== null && refused.claimed === null) return null;
   const registered = payloadOf(REPAIR_OP.customerRegistered);
@@ -93,10 +94,11 @@ export function refusedIntakeDraft(refused: RefusedIntake): IntakeDraft | null {
       opened.ownershipVideo !== null && refused.kept(opened.ownershipVideo.mediaId)
         ? opened.ownershipVideo
         : null,
-    lines: opened.quoteLines.map(({ kind, description, amount }) => ({
+    lines: opened.quoteLines.map(({ kind, description, amount, itemId }) => ({
       kind,
       description,
       amount: Math.abs(amount),
+      ...(itemId === null ? {} : { part: { itemId } }),
     })),
     // The list adds nothing to what was charged; the lines it filled are found again by their words.
     unlisted: opened.repairTypes.map(({ item, grade }) => `${item}|${grade?.item ?? ''}`),
@@ -111,6 +113,16 @@ export function refusedIntakeDraft(refused: RefusedIntake): IntakeDraft | null {
     ...sourceOf(refused),
     ...downPaymentOf(paid),
   };
+}
+
+/** As this app signs it, or as one before lines named the item they sell (v5). */
+function openedPayload(payload: unknown): z.infer<typeof ticketOpenedPayload> | null {
+  const now = ticketOpenedPayload.safeParse(payload);
+  if (now.success) return now.data;
+  const before = ticketOpenedPayloadV5.safeParse(payload);
+  if (!before.success) return null;
+  const quoteLines = before.data.quoteLines.map((line) => ({ ...line, itemId: null }));
+  return { ...before.data, quoteLines };
 }
 
 function daysLeft(now: number, readyAt: number): string {

@@ -83,11 +83,18 @@ import {
   PriceStep,
   ReviewStep,
 } from './IntakeSteps.js';
+import { withPart } from '../install-job.js';
+import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
+import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
+import { AwaitedPartPicker } from './TicketSteps.js';
 
 /** Problems said on their own field rather than in the step's list. */
 const FIELD_PROBLEMS: ReadonlySet<IntakeProblem> = new Set([
   'incompleteLine',
   'belowList',
+  'installPart',
+  'installFee',
+  'installPartPrice',
   'downPaymentAboveTotal',
   'downPaymentDeposit',
   'downPaymentMethod',
@@ -183,6 +190,10 @@ export function IntakeWizard({
   );
   // The line under the list says why; the button says what to do about it.
   const mayDiscount = usePriceKinds().includes('discount');
+  // The spareparts an installation sells, over the step while one is picked.
+  const { inventory } = runtime;
+  const picksPart = inventory?.hasPermission(INVENTORY_PERMISSION.read) === true;
+  const [pickingPart, setPickingPart] = useState(false);
   const dirty = intakeDirty(draft);
   const update = (patch: Partial<IntakeDraft>): void => setDraft((d) => ({ ...d, ...patch }));
   // The review shows the photos as a strip that opens full screen, like a saved ticket.
@@ -240,6 +251,10 @@ export function IntakeWizard({
 
   useEffect(() => {
     onRegisterStepBack?.(() => {
+      if (pickingPart) {
+        setPickingPart(false);
+        return true;
+      }
       if (photos.back()) return true;
       if (stepIndex === 0) return false;
       goTo(stepIndex - 1);
@@ -336,6 +351,27 @@ export function IntakeWizard({
   );
   const problemText = (problem: IntakeProblem): string | undefined =>
     showProblems && problems.includes(problem) ? tn(INTAKE_PROBLEM_KEY[problem]) : undefined;
+
+  if (pickingPart && inventory !== undefined) {
+    return (
+      <InventoryRuntimeProvider runtime={inventory}>
+        <AwaitedPartPicker
+          chrome={chrome}
+          device={draft.device}
+          pickedId={null}
+          sellTo={draft.customer.kind === 'existing' ? draft.customer.customerId : null}
+          onPick={(part) => {
+            update({ lines: withPart(draft.lines, part, tn('repair.price.installFee')) });
+            // What the new lines still need is said at the next "Lanjut".
+            setShowProblems(false);
+            setPickingPart(false);
+          }}
+          onCancel={() => setPickingPart(false)}
+          testID={`${testID}.pickPart`}
+        />
+      </InventoryRuntimeProvider>
+    );
+  }
 
   return (
     <RefusedStepProvider value={refusedFor}>
@@ -541,6 +577,7 @@ export function IntakeWizard({
             update={update}
             options={options}
             listed={quote.listed}
+            onPickPart={picksPart ? () => setPickingPart(true) : undefined}
             ready={ready}
             lastPaid={lastPaid}
             now={now()}
@@ -548,6 +585,9 @@ export function IntakeWizard({
             emptyError={
               problemText('quoteLines') === undefined ? undefined : tn('repair.problem.emptyLine')
             }
+            partError={problemText('installPart')}
+            feeError={problemText('installFee')}
+            priceError={problemText('installPartPrice')}
             accounts={accounts}
             deposit={deposit}
             methodError={problemText('downPaymentMethod')}

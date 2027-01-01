@@ -500,6 +500,11 @@
     "belowListed": "Di bawah daftar harga ({amount})",
     "belowListedAsk": "Di bawah daftar harga ({amount}). Diskon perlu persetujuan pemilik atau Manajer.",
     "restore": "Kembalikan ke {amount}",
+    "installFee": "Ongkos pasang",
+    "noJual": "Belum ada harga Jual",
+    "jual": "Harga Jual {amount}",
+    "belowJual": "Di bawah harga Jual ({amount})",
+    "belowJualAsk": "Di bawah harga Jual ({amount}). Diskon perlu persetujuan pemilik atau Manajer.",
     "restoreShort": "Kembalikan",
     "lastPaid": "Terakhir dibayar pelanggan ini",
     "lastPaidSame": "HP dan servis yang sama",
@@ -545,6 +550,10 @@
     "customerPhone": "Nomor HP salah. Cek lagi angkanya.",
     "deviceImei": "IMEI salah. Samakan dengan 15 angka di *#06#.",
     "grade": "Pilih kualitas sparepart dulu.",
+    "installMixed": "Beli + pasang sparepart tidak bisa digabung dengan jenis servisan lain.",
+    "installPartPrice": "Isi harga sparepart.",
+    "installPart": "Pilih sparepart dari Barang.",
+    "installFee": "Isi ongkos pasang.",
     "belowList": "Harga di bawah daftar harga.",
     "messagesAgreed": "Tanyakan ke pelanggan, lalu pilih Ya atau Tidak.",
     "downPaymentWrongShort": "{method} hanya {amount}. Pilih yang lain, atau ubah satu per satu."
@@ -735,6 +744,7 @@
       "grades": "Dipilih bersama pelanggan dan tercetak di nota."
     },
     "add": "Tambah",
+    "addInstall": "Beli + pasang sparepart",
     "addUnknown": "Tambah “Belum tahu”",
     "name": "Nama",
     "days": "Selesai dalam (hari)",
@@ -1116,6 +1126,11 @@
     "pricePartNotFound": "Sparepart ini tidak ada di daftar barang.",
     "priceRepairType": "Jenis servisan ini tidak ada di Pilihan servisan.",
     "priceGrade": "Kualitas sparepart ini tidak ada di Pilihan servisan.",
+    "installMixed": "Beli + pasang sparepart tidak bisa digabung dengan jenis servisan lain.",
+    "installPartUnpriced": "Isi harga sparepart, lalu simpan lagi.",
+    "installSwitchNotYours": "Servisan ini sudah ada harganya. Minta kasir atau pemilik mengganti jenis servisannya.",
+    "installPartNotPicked": "Pilih sparepart dari Barang, lalu simpan lagi.",
+    "installPartBelowPrice": "Harga sparepart di bawah harga Jual. Gunakan diskon untuk menurunkan harga.",
     "belowList": "Harga di bawah daftar. Gunakan diskon untuk menurunkan harga.",
     "released": "HP ini sudah dilepas.",
     "notUncollected": "HP ini belum melewati batas hari tidak diambil.",
@@ -1245,6 +1260,7 @@
     "software": "Software / instal ulang",
     "waterDamage": "Kena air",
     "unlock": "Buka kunci / akun",
+    "partInstall": "Beli + pasang sparepart",
     "withGrade": "{name} ({grade})"
   },
   "warranty": {
@@ -1719,6 +1735,7 @@
       "unread": "Nota tidak terbaca"
     },
     "belowList": {
+      "install": "sparepart di bawah harga Jual",
       "title": "Harga di bawah daftar",
       "listed": "daftar {amount}"
     },

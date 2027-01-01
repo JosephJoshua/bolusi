@@ -11,6 +11,7 @@ import type { ReadonlyProjectionDb } from '@bolusi/core';
 
 import { chunks } from '../shared/chunks.js';
 import { REPAIR_OP } from './constants.js';
+import { isInstallJob, type RecordedRepairType } from './intake-options.js';
 import type { RepairDatabase } from './schema.js';
 
 export interface HandedOverRepair {
@@ -23,6 +24,8 @@ export interface HandedOverRepair {
   readonly customer: string | null;
   /** When the phone first went home. */
   readonly returnedAt: number;
+  /** "Beli + pasang sparepart": what its labour lines come to; null for any other servisan. */
+  readonly installFee: number | null;
 }
 
 export async function handedOverRepairs(
@@ -42,6 +45,7 @@ export async function handedOverRepairs(
       't.returnedAt',
       't.deviceBrand',
       't.deviceModel',
+      't.repairTypesJson',
       'c.name as customer',
     ])
     .where('t.tenantId', '=', scope.tenantId)
@@ -52,6 +56,12 @@ export async function handedOverRepairs(
     .where('t.returnedAt', '<=', options.until)
     .execute();
   const finishedBy = await firstFinishers(db, scope, options.until);
+  const fees = await installFees(
+    db,
+    rows
+      .filter((row) => isInstallJob(JSON.parse(row.repairTypesJson) as RecordedRepairType[]))
+      .map((row) => row.id),
+  );
   return rows.flatMap((row) => {
     const technicianId = finishedBy.get(row.id) ?? row.technicianId;
     if (technicianId === null) return [];
@@ -64,9 +74,31 @@ export async function handedOverRepairs(
         device: `${row.deviceBrand} ${row.deviceModel}`.trim(),
         customer: row.customer,
         returnedAt: Number(row.returnedAt),
+        installFee: fees.get(row.id) ?? null,
       },
     ];
   });
+}
+
+/** What the standing labour lines of each of these installations come to, 0 where it has none. */
+async function installFees(
+  db: ReadonlyProjectionDb<RepairDatabase>,
+  ticketIds: readonly string[],
+): Promise<ReadonlyMap<string, number>> {
+  const fees = new Map(ticketIds.map((id) => [id, 0]));
+  for (const ids of chunks([...ticketIds])) {
+    const lines = await db
+      .selectFrom('repairQuoteLines')
+      .select(['ticketId', 'amount'])
+      .where('ticketId', 'in', ids)
+      .where('kind', '=', 'labour')
+      .where('status', 'in', ['intake', 'applied'])
+      .execute();
+    for (const line of lines) {
+      fees.set(line.ticketId, fees.get(line.ticketId)! + Number(line.amount));
+    }
+  }
+  return fees;
 }
 
 /**

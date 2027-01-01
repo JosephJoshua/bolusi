@@ -500,6 +500,11 @@
     "belowListed": "Below the price list ({amount})",
     "belowListedAsk": "Below the price list ({amount}). A discount needs an owner or Manajer.",
     "restore": "Back to {amount}",
+    "installFee": "Installation fee",
+    "noJual": "No selling price yet",
+    "jual": "Selling price {amount}",
+    "belowJual": "Below the selling price ({amount})",
+    "belowJualAsk": "Below the selling price ({amount}). A discount needs an owner or Manajer.",
     "restoreShort": "Put back",
     "lastPaid": "This customer last paid",
     "lastPaidSame": "Same phone and repair",
@@ -545,6 +550,10 @@
     "customerPhone": "This phone number doesn’t look right. Check the digits.",
     "deviceImei": "This IMEI isn’t right. Check it against the 15 digits *#06# shows.",
     "grade": "Pick the part grade first.",
+    "installMixed": "Buy + install part cannot be combined with other repairs.",
+    "installPartPrice": "Enter the price of the part.",
+    "installPart": "Choose the part from Items.",
+    "installFee": "Enter the installation fee.",
     "belowList": "The price is below the price list.",
     "messagesAgreed": "Ask the customer, then choose Yes or No.",
     "downPaymentWrongShort": "{method} is only {amount}. Pick another, or change them one at a time."
@@ -735,6 +744,7 @@
       "grades": "Agreed with the customer at intake and printed on the nota."
     },
     "add": "Add",
+    "addInstall": "Buy + install part",
     "addUnknown": "Add “Not sure yet”",
     "name": "Name",
     "days": "Ready in (days)",
@@ -1117,6 +1127,11 @@
     "pricePartNotFound": "This part is not in the item list.",
     "priceRepairType": "This repair type is not in the repair settings.",
     "priceGrade": "This part grade is not in the repair settings.",
+    "installMixed": "Buy + install part cannot be combined with other repairs.",
+    "installPartUnpriced": "Enter the price of the part, then save again.",
+    "installSwitchNotYours": "This repair already has a price. Ask the cashier or an owner to change its repair type.",
+    "installPartNotPicked": "Choose the part from Items, then save again.",
+    "installPartBelowPrice": "The part is below its selling price. A price comes down only with a discount.",
     "belowList": "The price is below the price list. A price comes down only with a discount.",
     "released": "This phone was already released.",
     "notUncollected": "This phone has not waited past the uncollected days yet.",
@@ -1245,6 +1260,7 @@
     "software": "Software or reinstall",
     "waterDamage": "Water damage",
     "unlock": "Unlock or account removal",
+    "partInstall": "Buy + install part",
     "withGrade": "{name} ({grade})"
   },
   "warranty": {
@@ -1719,6 +1735,7 @@
       "unread": "Receipt could not be read"
     },
     "belowList": {
+      "install": "part below its selling price",
       "title": "Priced below the list",
       "listed": "list {amount}"
     },

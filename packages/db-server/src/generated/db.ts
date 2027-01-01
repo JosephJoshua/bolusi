@@ -1451,6 +1451,15 @@ export interface PayStoreAttendance {
   tenantId: string;
 }
 
+export interface PayStoreInstallRates {
+  commissionTenths: number | null;
+  id: string;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface PayStoreRates {
   commissionTenths: number | null;
   id: string;
@@ -3052,6 +3061,7 @@ export interface DB {
   payRepayments: PayRepayments;
   paySchedules: PaySchedules;
   payStoreAttendance: PayStoreAttendance;
+  payStoreInstallRates: PayStoreInstallRates;
   payStoreRates: PayStoreRates;
   payStoreSalesRates: PayStoreSalesRates;
   payTaxOpenings: PayTaxOpenings;

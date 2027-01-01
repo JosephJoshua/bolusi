@@ -32,6 +32,7 @@ import { type PlaceHeader, type ScreenChrome } from '../../screen-kit/screens/vi
 
 import {
   otherMonth,
+  storeRatesOf,
   usePayBoard,
   type PayAbilities,
   type PayBoard,
@@ -44,7 +45,7 @@ import {
   monthText,
   payLine,
   payParts,
-  storeCommissionLine,
+  storeCommissionLines,
   takeHome,
   thrLine,
   thrUnset,
@@ -129,6 +130,7 @@ export function PayList({
   }, [board, place.onOpenSyncStatus]);
 
   const ready = board.status === 'ready' ? board.data : null;
+  const [ordinaryRate, installRate] = ready === null ? ['', null] : storeCommissionLines(ready);
   const unset = ready === null ? null : thrUnset(ready, can);
   const month = ready?.month ?? '';
   const openRef = useRef(onOpenPerson);
@@ -199,10 +201,7 @@ export function PayList({
                         label={t('core.action.edit')}
                         accessibilityLabel={tpay('pay.board.setCommission')}
                         onPress={() =>
-                          onSetCommission(
-                            { servisan: ready.storeCommission, sales: ready.salesCommission },
-                            can.bpjs ? ready.bpjs : null,
-                          )
+                          onSetCommission(storeRatesOf(ready), can.bpjs ? ready.bpjs : null)
                         }
                         testID={`${testID}.setCommission`}
                       />
@@ -210,8 +209,9 @@ export function PayList({
                   ) : null
                 }
               >
-                <Text style={styles.rateText}>{storeCommissionLine(ready)}</Text>
+                <Text style={styles.rateText}>{ordinaryRate}</Text>
               </InlineAction>
+              {installRate === null ? null : <Text style={styles.rateText}>{installRate}</Text>}
               <BpjsLine
                 board={ready}
                 onSet={can.bpjs && ready.bpjs !== null ? () => onSetBpjs(ready.bpjs!) : undefined}

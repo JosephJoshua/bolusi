@@ -2,7 +2,9 @@
 // rules.ts `firstPriceBelowList`, `changeBelowList`). An intake is held to the list and refused below
 // it; a first price set later on a Rp 0 servisan is not, since the counter may have agreed it before
 // the list had the phone, and neither is a priced servisan whose repairs or phone changed after it
-// was priced. So the server flags those for an owner in Perlu dicek instead.
+// was priced. So the server flags those for an owner in Perlu dicek instead, and an installation that
+// charges less for its parts than the Jual price of those taken for it (`installPartsUndercharged`),
+// once it is finished, or repriced or retyped after that.
 import {
   REPAIR_CONFLICT_KEY,
   REPAIR_OP,
@@ -12,6 +14,7 @@ import {
   claimPartMissing,
   changeBelowList,
   firstPriceBelowList,
+  installPartsUndercharged,
   partTakenAfterCancel,
   pricedWithoutRepairType,
   REPAIR_TICKET_ENTITY,
@@ -31,13 +34,23 @@ export const REPAIR_BELOW_LIST: InvariantCheck = {
     REPAIR_OP.quoteChanged,
     REPAIR_OP.ticketRepairTypesChanged,
     REPAIR_OP.ticketDetailsCorrected,
+    REPAIR_OP.markedRepaired,
   ],
   conflictKey: REPAIR_CONFLICT_KEY.belowList,
   severity: 'significant',
-  fires: (db, op) =>
-    op.type === REPAIR_OP.quoteChanged
-      ? firstPriceBelowList(db as unknown as RepairDb, op)
-      : changeBelowList(db as unknown as RepairDb, op),
+  fires: async (db, op) => {
+    const repairDb = db as unknown as RepairDb;
+    if (
+      (await installPartsUndercharged(repairDb, op)) &&
+      (await noneWaiting(db, REPAIR_CONFLICT_KEY.belowList, op.entityId))
+    ) {
+      return true;
+    }
+    if (op.type === REPAIR_OP.markedRepaired) return false;
+    return op.type === REPAIR_OP.quoteChanged
+      ? firstPriceBelowList(repairDb, op)
+      : changeBelowList(repairDb, op);
+  },
 };
 
 /** Whether no flag of `conflictKey` on this servisan still waits for an owner. */

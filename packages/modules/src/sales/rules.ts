@@ -36,7 +36,7 @@ import {
   type QuoteStatus,
   type SaleStep,
 } from './machine.js';
-import { INVENTORY_OP } from '../inventory/constants.js';
+
 import type { StockSourceTarget } from '../inventory/stock-source.js';
 import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import {
@@ -75,6 +75,7 @@ import { serviceItemIds } from '../inventory/service-items.js';
 import { customersSharingPhone } from './deposit-document.js';
 import { returnAmount, sameProduct, swapSaving, withinReturnDays, zSwapSaving } from './returns.js';
 import { returnDaysFrom, saleStandings, stillBilled } from './sale-ledger.js';
+import { soldFrom } from './known-terms.js';
 import { pricesSince, sellPrice } from './pricing.js';
 import { quoteTerms } from './quote-terms.js';
 
@@ -97,7 +98,7 @@ import type {
 } from './operations.js';
 import { orderCodeFor } from './order-link.js';
 import type { SalesDatabase } from './schema.js';
-import { categoriesSince, customerBonLimit, termRecords } from './bon-limit.js';
+import { categoriesSince, customerBonLimit } from './bon-limit.js';
 import { isNik } from './ktp.js';
 import { warrantyDaysAt } from './warranty-days.js';
 import { cashRoundingSince, roundingAllowed } from './cash-rounding.js';
@@ -533,51 +534,6 @@ export const ownStoreRule: Rule = (op) => {
 
 // ── sales ──────────────────────────────────────────────────────────────────────────────────────
 
-/** The changes that decide what a sale costs and who may owe on it. */
-const SALE_TERMS = [
-  SALES_OP.priceCategoriesSet,
-  SALES_OP.customerCategorySet,
-  SALES_OP.customerBonLimitSet,
-  SALES_OP.pricesSet,
-  SALES_OP.storePricesSet,
-  SALES_OP.priceRulesSet,
-  SALES_OP.cashRoundingSet,
-  SALES_OP.paketSet,
-  SALES_OP.quoteCancelled,
-  INVENTORY_OP.itemEdited,
-] as const;
-
-/** From when on the selling phone may have gone by older terms for this sale or quote. */
-async function soldFrom(
-  op: SignedOperation,
-  ctx: Parameters<Rule>[1],
-  sale: {
-    readonly customerId: string | null;
-    readonly quoteId?: string | null | undefined;
-    readonly lines: readonly { readonly itemId: string }[];
-    readonly pakets?: readonly { readonly paketId: string }[] | undefined;
-  },
-): Promise<number> {
-  const itemIds = sale.lines.map((line) => line.itemId);
-  // Priced by the item, its product (options share a price) or its category's rule.
-  const items = await ctx.db
-    .selectFrom('inventoryItems')
-    .select(['productId', 'categoryId'])
-    .where('tenantId', '=', op.tenantId)
-    .where('id', 'in', itemIds)
-    .execute();
-  const records = [
-    op.tenantId,
-    op.storeId,
-    ...(sale.customerId === null ? [] : await termRecords(ctx.db, op, ctx, sale.customerId)),
-    sale.quoteId,
-    ...itemIds,
-    ...items.flatMap((item) => [item.productId, item.categoryId]),
-    ...(sale.pakets ?? []).map((one) => one.paketId),
-  ];
-  return knownFrom(op, ctx, SALE_TERMS, [...new Set(records.filter((record) => record != null))]);
-}
-
 function requireCategoryIn(categories: readonly string[], categoryId: string): void {
   if (categories.includes(categoryId)) return;
   throw refuse('wrongCategory', {
@@ -665,7 +621,7 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     });
   }
 
-  const since = await soldFrom(op, ctx, payload);
+  const since = await soldFrom(ctx.db, op, ctx, payload);
   // The customer's category as it stood when the sale was made; anonymous buys at Umum.
   let categories: readonly string[] = [op.tenantId];
   if (payload.customerId !== null) {
@@ -891,7 +847,7 @@ function quoteDiscountHeld(quote: QuoteHeld | null, amount: number, gross: numbe
  */
 export const quoteWrittenRule: Rule = async (op, ctx) => {
   const payload = payloadOf<QuoteWrittenPayload>(op);
-  const since = await soldFrom(op, ctx, payload);
+  const since = await soldFrom(ctx.db, op, ctx, payload);
   await requireQuoteHead(op, ctx, payload, since);
   await requirePaketsHeld(ctx.db, op, payload.lines, payload.pakets, since);
   const net =

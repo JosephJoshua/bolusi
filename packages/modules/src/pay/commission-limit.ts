@@ -280,7 +280,9 @@ async function jobKinds(
       row.commission ?? 0,
     ]),
   );
-  const ratesOf = async (table: 'payStoreRates' | 'payStoreSalesRates'): Promise<RateSet[]> =>
+  const ratesOf = async (
+    table: 'payStoreRates' | 'payStoreSalesRates' | 'payStoreInstallRates',
+  ): Promise<RateSet[]> =>
     (
       await db
         .selectFrom(table)
@@ -297,6 +299,8 @@ async function jobKinds(
     .where('userId', '=', userId)
     .execute();
   const storeRates = await ratesOf('payStoreRates');
+  // A missed change may have made a servisan "Beli + pasang sparepart", so its rates count for all.
+  const installRates = await ratesOf('payStoreInstallRates');
   const sales = await db
     .selectFrom('salesSales')
     .select(['id', 'soldAt'])
@@ -316,8 +320,8 @@ async function jobKinds(
       })),
       // Their own rate counts only at a store that pays commission.
       rates: storeRates.some((rate) => rate.percent !== null)
-        ? [...storeRates, ...own.map(rateSet)]
-        : [],
+        ? [...storeRates, ...installRates, ...own.map(rateSet)]
+        : installRates,
     },
     {
       documentKind: SALES_DOCUMENT_KIND,

@@ -273,7 +273,7 @@ describe('a servisan’s repair types', () => {
 describe('older signed changes', () => {
   test('an intake signed before repair types opens a servisan with none', () => {
     const op = repairOperations[REPAIR_OP.ticketOpened]!;
-    expect(op.schemaVersion).toBe(5);
+    expect(op.schemaVersion).toBe(6);
     expect(op.payload).toBe(ticketOpenedPayload);
     expect(op.payloadByVersion?.[2]).toBe(ticketOpenedPayloadV2);
     expect(ticketOpenedPayloadV2.shape).not.toHaveProperty('repairTypes');

@@ -41,6 +41,7 @@ export {
   changeBelowList,
   claimPartMissing,
   firstPriceBelowList,
+  installPartsUndercharged,
   cancelFeeUnflagged,
   pricedWithoutRepairType,
 } from './rules.js';

@@ -10,6 +10,7 @@
     "payoutVoided": "Pay cancelled",
     "commissionAdjusted": "Commission corrected",
     "storeSalesCommissionSet": "Sales commission set",
+    "storeInstallCommissionSet": "Installation commission set",
     "bpjsSet": "BPJS set",
     "bpjsTermsSet": "Employee BPJS programmes set",
     "taxSet": "PPh 21 set",
@@ -158,10 +159,12 @@
     "waitingCost": "Waiting for the goods cost",
     "rateSales": "Sales {percent}% of profit",
     "rateBoth": "Repairs {servisan}%, sales {sales}% of profit",
+    "rateInstall": "Installing parts {percent}% of the fee",
     "servisanEmpty": "No repairs with commission since the last pay.",
     "sales": "Sales commission not yet paid",
     "sold": "Sold {amount}",
     "profit": "Profit {amount}",
+    "installFee": "Installation fee {amount}",
     "waitingPrice": "Waiting for a part price",
     "repaidSalary": "Taken off pay",
     "repaidBy": "Paid by {method}",
@@ -326,7 +329,10 @@
     "save": "Save",
     "done": "Store commission saved.",
     "salesOn": "Seller commission on sales profit",
-    "salesHint": "Profit is the selling price less what the goods cost. It goes to whoever sold, once the sale is paid in full."
+    "salesHint": "Profit is the selling price less what the goods cost. It goes to whoever sold, once the sale is paid in full.",
+    "installOn": "Own rate for installing parts",
+    "installHint": "Counted on the installation fee. While off, the technician commission percentage applies.",
+    "installPercent": "Percent of the installation fee"
   },
   "adjust": {
     "title": "Correct commission",

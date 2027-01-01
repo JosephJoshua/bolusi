@@ -140,6 +140,19 @@ export async function storeSalesCommission(qctx: Qctx): Promise<number | null> {
   return percentStored(row?.commissionTenths ?? null);
 }
 
+/** The store's percentage of the fee on "Beli + pasang sparepart" now, or null while none is set. */
+export async function storeInstallCommission(qctx: Qctx): Promise<number | null> {
+  const row = await qctx.db
+    .selectFrom('payStoreInstallRates')
+    .select(['commissionTenths'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .orderBy('setAt', 'desc')
+    .orderBy('id', 'desc')
+    .executeTakeFirst();
+  return percentStored(row?.commissionTenths ?? null);
+}
+
 /** The store's commission rate now, or null while it is off. */
 export async function storeCommission(qctx: Qctx): Promise<number | null> {
   const row = await qctx.db
@@ -343,6 +356,8 @@ export interface PayPeople {
   readonly storeCommission: number | null;
   /** The store's rate on sales now; null while commission on sales is off (the default). */
   readonly salesCommission: number | null;
+  /** The store's percentage of the fee on "Beli + pasang sparepart" now; null while none is set. */
+  readonly installCommission: number | null;
   /** Whether the business holds BPJS back from pay now. */
   readonly bpjsOn: boolean;
   /** Whether the business holds PPh 21 back from pay now. */
@@ -467,6 +482,7 @@ async function payPeopleHandler(
       {
         storeCommission: percent,
         salesCommission: salesPercent,
+        installCommission: await storeInstallCommission(qctx),
         bpjsOn,
         taxOn,
         month: running,
@@ -607,6 +623,8 @@ export interface PayStatement {
   readonly servisan: readonly EarnedServisan[];
   /** The store's rate on sales now; null while it is off. */
   readonly salesPercent: number | null;
+  /** The store's percentage of the fee on "Beli + pasang sparepart" now; null while none is set. */
+  readonly installPercent: number | null;
   /** Sales earned since their last payout, and every one still waiting for a price. */
   readonly sales: readonly EarnedSale[];
   readonly adjustments: readonly AdjustmentRow[];
@@ -859,6 +877,7 @@ async function payPersonHandler(
       .filter((row) => row.earnedAt > lastPaidAt || row.commission === null)
       .reverse(),
     salesPercent: await storeSalesCommission(qctx),
+    installPercent: await storeInstallCommission(qctx),
     sales: sold.filter((row) => row.earnedAt > lastPaidAt || row.commission === null).reverse(),
     adjustments,
     payouts,

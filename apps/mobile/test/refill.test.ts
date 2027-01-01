@@ -153,6 +153,40 @@ test('a refused intake comes back whole, and is saved as it was', async () => {
   expect(await readRefill(h.db as never, h.cashierId, row!.opId, noTicket, Date.now())).toBeNull();
 });
 
+test('an intake comes back with the sparepart it sells, or as an app before that signed it', async () => {
+  h = await openRepairScreenHarness(7103);
+  const before = (await h.ownOps()).length;
+  const { ticketId } = (await h.run('openTicket', intake(h), h.ownerId)) as { ticketId: string };
+  const ops = (await h.ownOps()).slice(before);
+  const itemId = '01920000-0000-7000-8000-0000000000bb';
+  type Line = Record<string, unknown>;
+  const filled = (change: (line: Line) => Line) =>
+    refusedIntakeDraft({
+      ticketId,
+      step: ops.map(({ type, entityId, payload }) => {
+        const signed = payload as Record<string, unknown>;
+        return {
+          type,
+          entityId,
+          payload:
+            type === REPAIR_OP.ticketOpened
+              ? { ...signed, quoteLines: (signed['quoteLines'] as Line[]).map(change) }
+              : signed,
+        };
+      }),
+      customer: null,
+      claimed: null,
+      kept: () => true,
+      now: Date.now(),
+    });
+  expect(filled((line) => ({ ...line, itemId }))?.lines[0]?.part).toEqual({ itemId });
+  const older = filled((line) =>
+    Object.fromEntries(Object.entries(line).filter(([key]) => key !== 'itemId')),
+  );
+  expect(older?.lines).toHaveLength(intake(h).quoteLines.length);
+  expect(older?.lines[0]?.part).toBeUndefined();
+});
+
 test('a claim whose servisan is not here is not filled in as an ordinary, paid one', async () => {
   h = await openRepairScreenHarness(7102);
   const { ticketId } = (await h.run('openTicket', intake(h), h.cashierId)) as { ticketId: string };

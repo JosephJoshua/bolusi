@@ -81,6 +81,7 @@ import {
 } from '../runtime.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { MoneyField } from './parts.js';
+import { INSTALL_REPAIR_TYPE } from '../intake-options.js';
 
 /** What every settings page takes from Settings. */
 export interface RepairSettingsProps {
@@ -272,7 +273,7 @@ function ListEditor({
           {list === 'repairTypes' ? (
             <>
               <span className="w-28 shrink-0">{tn('repair.options.warrantyDays')}</span>
-              <span className="w-24 shrink-0">{tn('repair.options.videoShort')}</span>
+              <span className="w-20 shrink-0">{tn('repair.options.videoShort')}</span>
             </>
           ) : null}
           {/* Each column as wide as its cells below, so a header sits over its own controls. */}
@@ -325,6 +326,18 @@ function ListEditor({
               data-testid={`${testId}.addUnknown`}
             />
           ) : null}
+          {editor.addInstall === null ? null : (
+            <Button
+              label={tn('repair.options.addInstall')}
+              icon={Plus}
+              variant="text"
+              onClick={() => {
+                setSaved(null);
+                editor.addInstall?.();
+              }}
+              data-testid={`${testId}.addInstall`}
+            />
+          )}
         </div>
       ) : null}
       {listProblems.map((problem) => (
@@ -472,6 +485,8 @@ function OptionRow({
       ? optionLabel('readyBy', { id: row.id ?? row.text.trim(), label: null })
       : row.text;
   const problemText = problem === undefined ? undefined : tn(PROBLEM_KEY[problem]);
+  // Sold as it is: no warranty, and its quality is the sparepart's own.
+  const install = list === 'repairTypes' && row.id === INSTALL_REPAIR_TYPE;
   return (
     <div
       className="flex flex-wrap items-start gap-x-3 border-b border-border px-3 py-2 last:border-b-0"
@@ -513,7 +528,7 @@ function OptionRow({
               <p className="flex min-h-10 items-center text-body text-text-muted">
                 {tn('repair.options.perGrade')}
               </p>
-            ) : manage ? (
+            ) : manage && !install ? (
               <TextField
                 label={`${tn('repair.options.warrantyDays')}: ${name}`}
                 className="[&>div:first-child]:sr-only"
@@ -531,7 +546,7 @@ function OptionRow({
               </p>
             )}
           </div>
-          <div className="flex h-10 w-24 shrink-0 items-center">
+          <div className="flex h-10 w-20 shrink-0 items-center">
             <SwitchOnly
               label={`${tn('repair.options.needsVideo')}: ${name}`}
               checked={row.needsVideo}
@@ -571,7 +586,7 @@ function OptionRow({
           />
         </div>
       ) : null}
-      {list === 'repairTypes' && grades.length > 0 ? (
+      {list === 'repairTypes' && grades.length > 0 && !install ? (
         // On a line of its own under the row, lined up with the name, so every grade fits beside
         // the others.
         <div className={handle === null ? 'basis-full' : 'basis-full pl-11'}>

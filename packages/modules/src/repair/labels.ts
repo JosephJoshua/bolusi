@@ -66,6 +66,7 @@ import {
   type Peripheral,
   type RecordedRepairType,
   type RepairTypeId,
+  type INSTALL_REPAIR_TYPE,
   warrantyEnds,
 } from './intake-options.js';
 import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
@@ -134,7 +135,7 @@ const GRADE_KEY: Readonly<Record<PartGradeId, RepairKey>> = {
   kw: 'repair.grade.kw',
 };
 
-const REPAIR_TYPE_KEY: Readonly<Record<RepairTypeId, RepairKey>> = {
+const REPAIR_TYPE_KEY: Readonly<Record<RepairTypeId | typeof INSTALL_REPAIR_TYPE, RepairKey>> = {
   screen: 'repair.repairType.screen',
   battery: 'repair.repairType.battery',
   chargingPort: 'repair.repairType.chargingPort',
@@ -145,6 +146,7 @@ const REPAIR_TYPE_KEY: Readonly<Record<RepairTypeId, RepairKey>> = {
   software: 'repair.repairType.software',
   waterDamage: 'repair.repairType.waterDamage',
   unlock: 'repair.repairType.unlock',
+  partInstall: 'repair.repairType.partInstall',
 };
 
 export const statusLabel = (status: TicketStatus): string => tn(STATUS_KEY[status]);

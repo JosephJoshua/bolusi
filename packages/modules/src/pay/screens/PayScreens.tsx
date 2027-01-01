@@ -72,6 +72,7 @@ import {
   refusedText,
   taxYearNote,
   taxYearSettled,
+  earnedOnText,
   rateText,
   showsExtras,
   showsServisan,
@@ -889,11 +890,7 @@ function ServisanSection({
                       parts={[
                         keepCodeWhole(row.ticketNumber),
                         row.customer,
-                        row.partCost === null
-                          ? null
-                          : tpay('pay.person.profit', {
-                              amount: formatMoney(row.revenue - row.partCost),
-                            }),
+                        earnedOnText(row),
                       ].filter((part) => part !== null)}
                     />
                     <Text style={styles.meta}>{dayText(row.earnedAt)}</Text>

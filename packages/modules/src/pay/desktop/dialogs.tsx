@@ -851,7 +851,24 @@ export function StoreCommissionDialog({
           testId={`${testId}.percent`}
         />
       ) : null}
-      {/* A setting of its own: a line apart from the servisan one above. */}
+      {/* Settings of their own: each a line apart from the one above. */}
+      <div className="border-t border-border pt-5">
+        <Switch
+          label={tpay('pay.storeCommission.installOn')}
+          caption={tpay('pay.storeCommission.installHint')}
+          checked={form.install.on}
+          onChange={form.install.setOn}
+          testId={`${testId}.installOn`}
+        />
+      </div>
+      {form.install.on ? (
+        <PercentField
+          label={tpay('pay.storeCommission.installPercent')}
+          digits={form.install.percentDigits}
+          onChange={form.install.setPercentDigits}
+          testId={`${testId}.installPercent`}
+        />
+      ) : null}
       <div className="border-t border-border pt-5">
         <Switch
           label={tpay('pay.storeCommission.salesOn')}

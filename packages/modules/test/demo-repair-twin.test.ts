@@ -480,7 +480,98 @@ const PRINT = {
 };
 const REMINDERS = { pickupDays: [3, 9], reviewDays: 4, reviewLink: 'https://uji.id/ulas' };
 
+/** "Beli + pasang sparepart" on the business's list, and an item of Barang to sell. */
+async function installs(w: World, price: number | null = 300_000): Promise<string> {
+  const owner = w.repair('owner');
+  const { lists } = (await owner.query('intakeOptionSettings', {})).rows[0];
+  await owner.run('changeIntakeOptions', {
+    list: 'repairTypes',
+    items: [
+      ...lists.repairTypes,
+      { id: 'partInstall', label: null, warrantyDays: 0, needsVideo: false },
+    ],
+  });
+  const { itemId } = await w.inventory('owner').run('addItem', { name: 'LCD Uji 58', fits: [] });
+  if (price !== null) {
+    await w
+      .sales('owner')
+      .run('setPrices', { itemId, prices: [{ categoryId: w.tenantId, price }] });
+  }
+  return itemId;
+}
+const install = (w: World, itemId: string | null, amount: number, over: Fields = {}) =>
+  open(w, {
+    customer: { customerId: w.customerId },
+    device: OTHER_PHONE,
+    repairTypes: ['partInstall'],
+    grades: {},
+    quoteLines: [
+      { kind: 'part', description: 'LCD Uji 58', amount, itemId },
+      { kind: 'labour', description: 'Ongkos pasang', amount: 50_000 },
+    ],
+    ...over,
+  });
+
 const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
+  // ── a sparepart sold and fitted ──
+  'a sparepart sold at its Jual price and fitted': async (w) =>
+    install(w, await installs(w), 300_000),
+  'a sparepart sold below its Jual price and fitted': async (w) =>
+    install(w, await installs(w), 299_999),
+  'a sparepart without a Jual price sold and fitted': async (w) =>
+    install(w, await installs(w, null), 1_000),
+  'a sparepart typed by hand, to be fitted': async (w) => (
+    await installs(w),
+    install(w, null, 300_000)
+  ),
+  'a sparepart that is not there, to be fitted': async (w) => (
+    await installs(w),
+    install(w, NOBODY, 300_000)
+  ),
+  'a fitting together with another repair': async (w) =>
+    install(w, await installs(w), 300_000, {
+      repairTypes: ['partInstall', 'screen'],
+      grades: { screen: 'original' },
+    }),
+  'a fitting added to another repair': async (w) => (
+    await installs(w),
+    w.repair('counter').run('setRepairTypes', {
+      ticketId: w.ticketId,
+      repairTypes: ['screen', 'partInstall'],
+      grades: { screen: 'original' },
+    })
+  ),
+  'a sparepart without any price, to be fitted': async (w) =>
+    install(w, await installs(w, null), 0),
+  'a fitting its technician turns into another repair': async (w) => {
+    const ticketId = await install(w, await installs(w), 300_000, {
+      technicianId: w.userOf('technician'),
+      waiting: true,
+    });
+    return w.repair('technician').run('setRepairTypes', {
+      ticketId: (ticketId as { ticketId: string }).ticketId,
+      repairTypes: ['chargingPort'],
+      grades: {},
+    });
+  },
+  'a fitting offered among the prices': async (w) => {
+    await installs(w);
+    const unpriced = (await open(w, {
+      device: OTHER_PHONE,
+      quoteLines: [{ ...LABOUR, amount: 0 }],
+    })) as { ticketId: string };
+    return w.repair('counter').run('offerPriceChoices', {
+      ticketId: unpriced.ticketId,
+      choices: [
+        {
+          description: 'Pasang',
+          amount: 300_000,
+          repairType: { item: 'partInstall', grade: 'original' },
+        },
+        { description: 'Bersihkan', amount: 200_000, repairType: null },
+      ],
+    });
+  },
   // ── taking a phone in ──
   'a phone taken in by a technician': (w) => open(w, {}, 'technician'),
   'a phone taken in with a photo missing': (w) =>

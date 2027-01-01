@@ -1296,7 +1296,7 @@ export function flaggedPhotoCopy(row: Pick<FlaggedRow, 'photoOf'>): {
 }
 
 function priceRow(
-  { conflictId, ticket, repairs, listed }: BelowListTicket,
+  { conflictId, ticket, repairs, listed, install }: BelowListTicket,
   readAt: number,
 ): FlaggedRow {
   return {
@@ -1314,8 +1314,9 @@ function priceRow(
       value: formatMoney(ticket.quoteTotal),
       on: ticketLine(ticket),
       // What the list asks is what the owner weighs the price against, so it reads in text colour.
-      note:
-        listed === null
+      note: install
+        ? tn('repair.attention.belowList.install')
+        : listed === null
           ? null
           : tn('repair.attention.belowList.listed', { amount: formatMoney(listed) }),
       meta: metaLine(null, ticket.updatedAt, readAt),

@@ -36,6 +36,7 @@ import {
   optionLabel,
   refundLabel,
   repairTypeLabel,
+  warrantyLine,
   statusLabel,
   warrantyTerms,
   outcomeText,
@@ -52,6 +53,7 @@ import { agreedRisks, dataEraseLabel, riskLabels } from './agreed-risks.js';
 import { defaultIntakeTerms, storeIntakeTerms } from './slip-terms.js';
 import { statusAddress, statusQrText } from './status-link.js';
 import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
+import { isInstallJob } from './intake-options.js';
 
 /** What a slip needs besides the ticket. */
 export interface SlipContext {
@@ -129,7 +131,10 @@ function customerFields(ticket: TicketDetailRow): PrintField[] {
   if (ticket.repairTypes.length > 0) {
     fields.push({
       label: tn('repair.condition.repairTypes'),
-      value: ticket.repairTypes.map(repairTypeLabel).join(', '),
+      // A customer who buys the part signs for it without a warranty.
+      value: isInstallJob(ticket.repairTypes)
+        ? warrantyLine(ticket.repairTypes[0]!, null)
+        : ticket.repairTypes.map(repairTypeLabel).join(', '),
     });
   }
   if (ticket.claimOf !== null) {

@@ -22,7 +22,7 @@ import {
 import type { MediaRef, SignedOperation } from '@bolusi/schemas';
 
 import { approvedInput, approvedPermit } from '../approvals/permits.js';
-import { INVENTORY_ITEM_ENTITY } from '../inventory/constants.js';
+import { INVENTORY_ITEM_ENTITY, PART_USE_KINDS } from '../inventory/constants.js';
 import type { InventoryDatabase } from '../inventory/schema.js';
 import {
   REPAIR_APPROVAL_KIND,
@@ -50,7 +50,10 @@ import {
   documentBalance,
   documentTotal,
 } from '../money/rules.js';
-import { customerBonLimit } from '../sales/bon-limit.js';
+import { customerBonLimit, customerCategoryAt } from '../sales/bon-limit.js';
+import { lowestPricesKnown } from '../sales/known-terms.js';
+import { loadPrices, sellPrice } from '../sales/pricing.js';
+import { SALES_PERMISSION } from '../sales/constants.js';
 import {
   handoverProblem,
   intakeListProblems,
@@ -59,6 +62,7 @@ import {
   EARLIER_REPAIR_TYPES,
   gradeOf,
   hiddenAfterSave,
+  isInstallJob,
   listAfterSave,
   recordedOption,
   storeIntakeOptions,
@@ -73,6 +77,7 @@ import { sameModelAnySpelling } from './device-models.js';
 import { removedAccessories } from './applier.js';
 import { claimPutIntoRusak, type ClaimReason } from './claim-reason.js';
 import { correctableLine, finishedRepair, uncollectedBefore } from './flows.js';
+import { installMixed, installPartsProblem } from './install-job.js';
 import { belowList, listedRow } from './listed-quote.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
 import {
@@ -135,7 +140,7 @@ import {
   type TicketStepFacts,
   type TicketStepName,
 } from './machine.js';
-import { choicesOpen } from './price-choices.js';
+import { choicesOpen, withPickedType } from './price-choices.js';
 import { pricesForModels, type PriceRow } from './price-rows.js';
 import type { RepairDatabase } from './schema.js';
 import { openTrip, sameOutsideJobs, type TripEvent } from './outside-jobs.js';
@@ -186,6 +191,11 @@ export const REPAIR_REFUSALS = defineRefusals(
     'notThisStore',
     'discountOwnerOnly',
     'belowList',
+    'installMixed',
+    'installPartNotPicked',
+    'installPartBelowPrice',
+    'installPartUnpriced',
+    'installSwitchNotYours',
     'customerAgreementMismatch',
     'downPaymentAboveTotal',
     'downPaymentRecorded',
@@ -1425,18 +1435,42 @@ export const ticketRepairTypesChangedRule: Rule = async (op, { db, holdsPermissi
   // The prices waiting are for the repairs as they stand.
   await requireNoChoiceWaiting(db, op, ticket, op.type);
   const { repairTypes } = payloadOf<{ repairTypes: RecordedRepairType[] }>(op);
+  requireInstallAlone(repairTypes);
   const row = await db
     .selectFrom('repairTickets')
     .select('repairTypesJson')
     .where('id', '=', ticket.id)
     .executeTakeFirstOrThrow();
+  const kept = JSON.parse(row.repairTypesJson) as RecordedRepairType[];
   const { lists } = await readIntakeOptionSettings(db, op.tenantId, storeOf(op));
-  requireRepairTypeTerms(
-    repairTypes,
-    await termVersions(db, op, lists),
-    JSON.parse(row.repairTypesJson) as RecordedRepairType[],
-  );
+  requireRepairTypeTerms(repairTypes, await termVersions(db, op, lists), kept);
+  if (!installSwitched(ticket, kept, repairTypes)) return;
+  // The owner's permission is asked only of who needs it: using it takes their PIN.
+  const counter =
+    op.userId !== ticket.technicianId &&
+    (await holdsPermission(op.userId, REPAIR_PERMISSION.intake));
+  if (counter || (await holdsPermission(op.userId, REPAIR_PERMISSION.warrantyException))) return;
+  throw installSwitchNotYours();
 };
+
+/**
+ * Whether a priced servisan becomes an installation, or stops being one. Only the counter or an owner
+ * may do that, and never its own technician: their share is counted another way on each.
+ */
+export function installSwitched(
+  ticket: { readonly quoteTotal: number },
+  from: readonly Pick<RecordedRepairType, 'item'>[],
+  to: readonly Pick<RecordedRepairType, 'item'>[],
+): boolean {
+  return isInstallJob(from) !== isInstallJob(to) && ticket.quoteTotal > 0;
+}
+
+export function installSwitchNotYours(): DomainError {
+  return refuse('installSwitchNotYours', {
+    code: 'PERMISSION_DENIED',
+    details: { permissionId: REPAIR_PERMISSION.intake },
+  });
+}
 
 /** The servisan a claim names, as far as the claim rule needs it. */
 export interface ClaimedServisan {
@@ -1577,6 +1611,111 @@ async function requireClaimable(
   });
 }
 
+/** An installation stands alone: its warranty, its part and its technician's share are its own. */
+export function requireInstallAlone(types: readonly Pick<RecordedRepairType, 'item'>[]): void {
+  if (!installMixed(types.map((type) => type.item))) return;
+  throw refuse('installMixed', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'repairTypes', issue: 'an installation is the only repair on its servisan' },
+  });
+}
+
+/**
+ * An installation's parts are items of Barang, each at least at the Jual price this customer buys at
+ * by what the phone knew. Who may not read Jual prices leaves their check to the server.
+ */
+async function requireInstallParts(
+  op: SignedOperation,
+  ctx: Parameters<Rule>[1],
+  payload: Payload<typeof ticketOpenedPayload>,
+): Promise<void> {
+  if (ctx.readHere?.(SALES_PERMISSION.read) === false) return;
+  const lines = payload.quoteLines.map((line) => ({
+    kind: line.kind,
+    amount: line.amount,
+    itemId: (line as { readonly itemId?: string | null }).itemId ?? null,
+  }));
+  const problem = installPartsProblem(
+    lines,
+    await lowestPricesKnown(ctx.db as never, op, ctx, payload.customerId, [
+      ...new Set(lines.flatMap((line) => line.itemId ?? [])),
+    ]),
+  );
+  if (problem === null) return;
+  throw refuse(problem, {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'quoteLines', issue: problem },
+  });
+}
+
+/**
+ * Whether a finished, priced installation charges less for its parts than the Jual price of those
+ * taken for it: a dearer one than the customer agreed to, or a price lowered without a discount; or
+ * charges nothing for a part at all, so its fee holds more than the fee. Not refused, since the phone
+ * is already done; the server flags it for an owner in Perlu dicek.
+ */
+export async function installPartsUndercharged(db: Db, op: SignedOperation): Promise<boolean> {
+  const ticket = await db
+    .selectFrom('repairTickets')
+    .select(['customerId', 'repairTypesJson', 'claimOfTicketId', 'createdAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeOf(op))
+    .executeTakeFirst();
+  if (
+    ticket === undefined ||
+    ticket.claimOfTicketId !== null ||
+    !isInstallJob(JSON.parse(ticket.repairTypesJson) as RecordedRepairType[])
+  ) {
+    return false;
+  }
+  const state = op.type === REPAIR_OP.markedRepaired ? undefined : await findTicket(db, op);
+  if (state !== undefined && !(await finishedOf(db, op, state))) return false;
+  const taken = await partsOnUse(db, op);
+  const scope = { tenantId: op.tenantId, storeId: storeOf(op) };
+  const pricesAt = async (at: number) => {
+    const categoryId = await customerCategoryAt(db as never, scope, ticket.customerId, at);
+    const prices = await loadPrices(db as never, scope, [...taken.keys()], at);
+    return (itemId: string) => sellPrice(prices, itemId, categoryId, op.tenantId);
+  };
+  const lines = await db
+    .selectFrom('repairQuoteLines')
+    .select(['kind', 'amount', 'loweredBy'])
+    .where('ticketId', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('status', 'in', ['intake', 'applied'])
+    .execute();
+  if (!lines.some((line) => Number(line.amount) > 0)) return false;
+  // What a correction took off passed the discount's permission and limit, as in `pricedAgainstList`.
+  const charged = lines
+    .filter((line) => line.kind === 'part')
+    .reduce((sum, line) => sum + Number(line.amount) + Number(line.loweredBy ?? 0), 0);
+  if (charged <= 0) return true;
+  // A price changed while the phone was here counts at whichever of the two was lower.
+  const then = await pricesAt(Number(ticket.createdAt));
+  const now = await pricesAt(op.timestamp);
+  const asked = [...taken].reduce((sum, [itemId, qty]) => {
+    const prices = [then(itemId), now(itemId)].filter((price) => price !== null);
+    return sum + (prices.length === 0 ? 0 : qty * Math.min(...prices));
+  }, 0);
+  return charged < asked;
+}
+
+/** How many of each item this servisan has taken and not put back. */
+async function partsOnUse(db: Db, op: SignedOperation): Promise<ReadonlyMap<string, number>> {
+  const rows = await (db as unknown as Kysely<InventoryDatabase>)
+    .selectFrom('inventoryMovements')
+    .select(['itemId', 'qty'])
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeOf(op))
+    .where('useKind', '=', PART_USE_KINDS[0])
+    .where('useId', '=', op.entityId)
+    .execute();
+  const taken = new Map<string, number>();
+  for (const row of rows) taken.set(row.itemId, (taken.get(row.itemId) ?? 0) - Number(row.qty));
+  return new Map([...taken].filter(([, qty]) => qty > 0));
+}
+
 /**
  * A new ticket: a fresh id, a customer of this store, a price that adds up, and a ticket number
  * this device minted (its own code, or an earlier registration's it carried changes over from) and
@@ -1647,6 +1786,10 @@ export const ticketOpenedRule: Rule = async (op, ctx) => {
       payload.quoteLines.map((line) => line.amount),
       await listFloorAt(db, op, payload.device, payload.repairTypes, op.timestamp),
     );
+  }
+  if (op.schemaVersion >= 3) {
+    requireInstallAlone(payload.repairTypes);
+    if (isInstallJob(payload.repairTypes)) await requireInstallParts(op, ctx, payload);
   }
   for (const line of payload.quoteLines) {
     if (await idTaken(db, 'repairQuoteLines', line.lineId)) {
@@ -2425,12 +2568,10 @@ export const priceChoicesOfferedRule: Rule = async (op, { db, holdsPermission })
     .select('repairTypesJson')
     .where('id', '=', ticket.id)
     .executeTakeFirstOrThrow();
+  const kept = JSON.parse(row.repairTypesJson) as RecordedRepairType[];
+  for (const type of types) requireInstallAlone(withPickedType(kept, type));
   const { lists } = await readIntakeOptionSettings(db, op.tenantId, storeOf(op));
-  requireRepairTypeTerms(
-    types,
-    await termVersions(db, op, lists),
-    JSON.parse(row.repairTypesJson) as RecordedRepairType[],
-  );
+  requireRepairTypeTerms(types, await termVersions(db, op, lists), kept);
 };
 
 /**
