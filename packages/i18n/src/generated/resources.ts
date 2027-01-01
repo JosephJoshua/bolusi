@@ -104,6 +104,8 @@ const source = {
         about: 'Tentang',
         thisDevice: 'Perangkat ini',
         storesAndDevices: 'Toko dan perangkat',
+        find: 'Cari pengaturan',
+        noneFound: 'Tidak ada pengaturan dengan nama itu.',
         printing: 'Printer dan kertas',
         other: 'Lainnya',
         appVersion: 'Versi aplikasi',
@@ -2014,6 +2016,7 @@ const source = {
       },
       reports: {
         title: 'Laporan',
+        moreReports: 'Laporan lainnya',
         unpriced: 'Modal dan untung belum lengkap: ada barang tanpa harga beli.',
         outsideUnpriced: 'Untung belum lengkap: biaya {count} servis di luar belum diisi.',
         tab: {
@@ -3759,6 +3762,8 @@ export const resources = {
           about: 'About',
           thisDevice: 'This device',
           storesAndDevices: 'Stores and devices',
+          find: 'Find a setting',
+          noneFound: 'No setting has that name.',
           printing: 'Printer and paper',
           other: 'Other',
           appVersion: 'App version',
@@ -5710,6 +5715,7 @@ export const resources = {
         },
         reports: {
           title: 'Reports',
+          moreReports: 'More reports',
           unpriced: 'Cost and profit are incomplete: some items have no buy price yet.',
           outsideUnpriced:
             'Profit is incomplete: {count, plural, one {# outside repair has} other {# outside repairs have}} no price yet.',

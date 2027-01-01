@@ -16,7 +16,8 @@ import {
   type MenuItem,
   PageHeader,
   SearchField,
-  SIDE_PANE,
+  LIST_PANE,
+  listPaneGrid,
   StatePanel,
   TextField,
   Tabs,
@@ -192,81 +193,92 @@ export function QuotesPage({
             testId={`${testId}.search`}
           />
         </PageHeader>
-        <TableFrame
-          view={view}
-          onViewChange={setView}
-          rows={shown.rows}
-          total={loaded ? shown.total : null}
-          loading={quotes.query.status === 'loading'}
-          columns={
-            selected === null ? columns : columns.filter((column) => BRIEF.has(column.id ?? ''))
-          }
-          lockedColumns={['customer', 'total']}
-          lead={
-            <Tabs
-              label={tsales('sales.quotes.title')}
-              items={QUOTE_FILTERS.map((value) => ({ value, label: quoteFilterLabel(value) }))}
-              value={quotes.filter}
-              onChange={(filter) => {
-                setSelected(null);
-                quotes.setFilter(filter);
-                setView(changeView(view, {}));
-              }}
-              testId={`${testId}.filter`}
-            />
-          }
-          getRowId={(row) => row.id}
-          // "Semua" hides nothing; only "Terjual" narrows the list past its waiting quotes.
-          filtered={quotes.filter === 'sold'}
-          download={null}
-          onResetFilters={() => {
-            quotes.setFilter('active');
-            setView(changeView(view, { text: '' }));
-          }}
-          selectedId={selected}
-          onSelect={(row) => setSelected(row.id)}
-          activateOnClick
-          onActivate={(row) => setSelected(row.id)}
-          empty={
-            <StatePanel
-              icon={FileText}
-              title={
-                quotes.counts.all === 0
-                  ? tsales('sales.quotes.none')
-                  : view.text.trim() === ''
-                    ? tsales(`sales.quotes.noneIn.${quotes.filter}`)
-                    : tsales('sales.quotes.noMatches')
-              }
-              hint={
-                quotes.counts.all === 0 && onSell !== undefined
-                  ? tsales('sales.quotes.noneHint')
-                  : undefined
-              }
-              testId={`${testId}.empty`}
-            />
-          }
-          problem={
-            quotes.query.status === 'unauthorized' || quotes.query.status === 'error' ? (
-              <QueryPanel query={quotes.query} onRetry={quotes.retry}>
-                {() => null}
-              </QueryPanel>
-            ) : undefined
-          }
-          label={place.title}
-          testId={`${testId}.table`}
-        />
+        <div className="flex min-h-0 flex-1 flex-col @container">
+          <div className={listPaneGrid(selected !== null)}>
+            <div className="flex min-h-0 min-w-0 flex-col">
+              <TableFrame
+                view={view}
+                onViewChange={setView}
+                rows={shown.rows}
+                total={loaded ? shown.total : null}
+                loading={quotes.query.status === 'loading'}
+                columns={
+                  selected === null
+                    ? columns
+                    : columns.filter((column) => BRIEF.has(column.id ?? ''))
+                }
+                lockedColumns={['customer', 'total']}
+                lead={
+                  <Tabs
+                    label={tsales('sales.quotes.title')}
+                    items={QUOTE_FILTERS.map((value) => ({
+                      value,
+                      label: quoteFilterLabel(value),
+                    }))}
+                    value={quotes.filter}
+                    onChange={(filter) => {
+                      setSelected(null);
+                      quotes.setFilter(filter);
+                      setView(changeView(view, {}));
+                    }}
+                    testId={`${testId}.filter`}
+                  />
+                }
+                getRowId={(row) => row.id}
+                // "Semua" hides nothing; only "Terjual" narrows the list past its waiting quotes.
+                filtered={quotes.filter === 'sold'}
+                download={null}
+                onResetFilters={() => {
+                  quotes.setFilter('active');
+                  setView(changeView(view, { text: '' }));
+                }}
+                selectedId={selected}
+                onSelect={(row) => setSelected(row.id)}
+                activateOnClick
+                onActivate={(row) => setSelected(row.id)}
+                empty={
+                  <StatePanel
+                    icon={FileText}
+                    title={
+                      quotes.counts.all === 0
+                        ? tsales('sales.quotes.none')
+                        : view.text.trim() === ''
+                          ? tsales(`sales.quotes.noneIn.${quotes.filter}`)
+                          : tsales('sales.quotes.noMatches')
+                    }
+                    hint={
+                      quotes.counts.all === 0 && onSell !== undefined
+                        ? tsales('sales.quotes.noneHint')
+                        : undefined
+                    }
+                    testId={`${testId}.empty`}
+                  />
+                }
+                problem={
+                  quotes.query.status === 'unauthorized' || quotes.query.status === 'error' ? (
+                    <QueryPanel query={quotes.query} onRetry={quotes.retry}>
+                      {() => null}
+                    </QueryPanel>
+                  ) : undefined
+                }
+                label={place.title}
+                testId={`${testId}.table`}
+              />
+            </div>
+            {selected === null ? null : (
+              <QuotePane
+                quoteId={selected}
+                now={now}
+                printer={receiptPrinter}
+                documents={documentPrinter}
+                onOpenSettings={onOpenPrinterSettings}
+                onSell={onSell}
+                onClose={() => setSelected(null)}
+              />
+            )}
+          </div>
+        </div>
       </div>
-      {selected === null ? null : (
-        <QuotePane
-          quoteId={selected}
-          now={now}
-          printer={receiptPrinter}
-          documents={documentPrinter}
-          onOpenSettings={onOpenPrinterSettings}
-          onSell={onSell}
-          onClose={() => setSelected(null)}
-        />
-      )}
     </div>
   );
 }
@@ -361,8 +373,8 @@ function QuotePane({
       : []),
   ];
   return (
-    <aside className={SIDE_PANE} data-testid={pane}>
-      <div className="flex items-start gap-2 px-4 pb-3 pt-[17px]">
+    <aside className={LIST_PANE} data-testid={pane}>
+      <div className="flex items-start gap-2 px-6 pb-3 pt-[17px]">
         <div className="min-w-0 flex-1">
           <h2 className="whitespace-nowrap text-title font-semibold text-text">
             {quote?.quoteNumber ?? tsales('sales.quotes.title')}
@@ -420,10 +432,11 @@ function QuotePane({
           icon={X}
           label={t('core.action.close')}
           onClick={onClose}
+          className="-mr-2"
           data-testid={`${pane}.close`}
         />
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 scroll-pane-4 pb-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 scroll-pane-6 pb-4">
         <QueryPanel query={view.query} onRetry={view.retry}>
           {() =>
             quote === null ? null : (

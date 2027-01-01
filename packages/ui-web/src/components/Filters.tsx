@@ -51,16 +51,16 @@ export function FilterPopover({
             type="button"
             data-testid={testId}
             className={clsx(
-              'inline-flex h-full cursor-pointer items-center gap-2 rounded-sm pl-3 font-semibold',
-              active ? 'pr-1 text-text' : 'pr-3 text-text-muted hover:text-text @min-[54rem]:pr-2',
+              'inline-flex h-full cursor-pointer items-center gap-1 rounded-sm pl-3 font-semibold',
+              active ? 'pr-1 text-text' : 'pr-2 text-text-muted hover:text-text',
             )}
           >
             <span>{label}</span>
             {active ? (
               <OverflowText text={summary} className="max-w-48 font-normal text-info" />
             ) : (
-              // A narrow toolbar (its nearest `@container`) drops the arrow, so every filter fits.
-              <ChevronDown size={14} aria-hidden className="hidden @min-[54rem]:block" />
+              // Always there: without it a filter reads as a button that does something.
+              <ChevronDown size={14} aria-hidden />
             )}
           </button>
         </RadixPopover.Trigger>
@@ -513,11 +513,11 @@ export function FilterToggle({
   readonly onChange: (pressed: boolean) => void;
   readonly icon?: React.ComponentType<{ size?: number; 'aria-hidden'?: boolean }> | undefined;
   /**
-   * In a narrow toolbar (its nearest `@container`), only the icon shows, with the label as its
-   * tooltip, so the label is never cut off. Needs an icon.
+   * In a narrow toolbar (its nearest `@container`), the short label stands beside the icon, or the
+   * icon alone without one, with the whole label as its tooltip. Needs an icon.
    */
   readonly collapse?: boolean | undefined;
-  /** With `collapse`: a word or two kept beside the icon while the toolbar has room for it; the narrowest shows the icon alone. */
+  /** With `collapse`: a word or two kept beside the icon; the row scrolls where they do not fit. */
   readonly shortLabel?: string | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
@@ -543,10 +543,7 @@ export function FilterToggle({
             {label}
           </span>
           {shortLabel === undefined ? null : (
-            <span
-              aria-hidden
-              className="hidden whitespace-nowrap @min-[44rem]:inline @min-[54rem]:hidden"
-            >
+            <span aria-hidden className="whitespace-nowrap @min-[54rem]:hidden">
               {shortLabel}
             </span>
           )}

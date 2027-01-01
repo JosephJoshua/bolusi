@@ -109,7 +109,7 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   tab is brought into sight), filters wrap to a second row, and an open servisan sits beside
   the table, which folds to number, customer and status, never over it.
 - The web app opens the same pages in any browser window from 720 px wide (half a laptop's screen).
-  Under 1024 px columns fold, a pane covers its page (`SIDE_PANE`, `LIST_PANE`), and no name is
+  Under 1024 px columns fold, a pane covers its page (`LIST_PANE`), and no name is
   squeezed to part of a word. `apps/desktop/e2e/browser-window.spec.ts` walks them.
 
 ## 4. Alignment and spacing
@@ -151,7 +151,8 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   over a page one button that opens them (`crowded="menu"`); it never wraps
   into ragged lines (layout check `uneven-choice`).
 - On the PC the views of a page's list (Semua, Belum lunas) are always underlined `Tabs`, first in
-  the table's bar. `Segmented` is for a choice inside a tab, or one that is not a list's view.
+  the table's bar. `Segmented` is for a choice inside a tab, or one that is not a list's view. With
+  a `more` menu, tabs that do not fit wait in it; no tab is cut in half.
 - Height is the scarce thing on a phone. Every row must carry something:
   - One level of tabs. A place's sections are the tabs; a list's views and
     filters are one compact line under them (`SegmentedControl`

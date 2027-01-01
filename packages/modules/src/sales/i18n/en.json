@@ -214,7 +214,6 @@
     "newItemNext": "Next",
     "stock": "Stock {stock}",
     "service": "Jasa",
-    "addShort": "Add",
     "price": "Price",
     "ordersWaiting": "{count, plural, one {# order waiting} other {# orders waiting}}"
   },

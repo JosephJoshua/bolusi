@@ -1017,7 +1017,7 @@ function RecurringPane({
       aria-label={copy.title}
       data-testid={testId}
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+      className="flex min-h-0 flex-1 flex-col focus:outline-none"
     >
       <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">
         <div className="min-w-0 flex-1">
@@ -1089,7 +1089,7 @@ function HandoverPane({
       aria-label={copy.title}
       data-testid={testId}
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+      className="flex min-h-0 flex-1 flex-col focus:outline-none"
     >
       <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">
         <div className="min-w-0 flex-1">
@@ -1195,7 +1195,7 @@ function FlaggedPane({
       aria-label={line.what}
       data-testid={testId}
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+      className="flex min-h-0 flex-1 flex-col focus:outline-none"
     >
       <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">
         <div className="min-w-0 flex-1">

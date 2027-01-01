@@ -99,6 +99,8 @@
     "about": "About",
     "thisDevice": "This device",
     "storesAndDevices": "Stores and devices",
+    "find": "Find a setting",
+    "noneFound": "No setting has that name.",
     "printing": "Printer and paper",
     "other": "Other",
     "appVersion": "App version",

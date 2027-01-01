@@ -28,6 +28,7 @@ import { NOON_DEMO } from './noon.js';
 import { pointerAway } from './pointer.js';
 import { navButton, openPlace, toBoard, openFoundItem, openView } from './sidebar.js';
 import { shoot } from './shoot.js';
+import { openReport } from './report-tab.js';
 
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'layout');
 const LADDER = Object.values(desktopType).map((style) => style.size);
@@ -424,10 +425,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('sales.desk.history.sale.total')).toContainText('Rp');
     await expect(page.getByTestId('sales.desk.history.sale.send')).toBeEnabled();
     // Sold to Yakobus: the sale also prints as an invoice on this PC's document printer.
-    await expect(page.getByTestId('sales.desk.history.sale.invoice')).toBeEnabled();
+    await page.getByTestId('sales.desk.history.sale.more').click();
+    await expect(page.getByTestId('sales.desk.history.sale.invoice')).toBeVisible();
     await check(`jual-history-sale-${size}`);
     // Retur barang: the counter picks a piece that came back damaged and asks for it.
-    await page.getByTestId('sales.desk.history.sale.more').click();
     await page.getByRole('menuitem', { name: 'Retur barang' }).click();
     await page
       .getByTestId(/^sales\.desk\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/)
@@ -496,11 +497,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // Asked: the dialog closes, and the sale says it is waiting in place of the cancel button;
     // nothing is returned from it meanwhile.
     await expect(page.getByTestId('sales.desk.history.sale.cancel')).toHaveCount(0);
-    await expect(page.getByTestId('sales.desk.history.sale.more')).toHaveCount(0);
     await expect(page.getByTestId('sales.desk.history.sale.cancelStatus')).toContainText(
       'Menunggu',
     );
-    await expect(page.getByTestId('sales.desk.history.sale.more')).toHaveCount(0);
+    await page.getByTestId('sales.desk.history.sale.more').click();
+    await expect(page.getByTestId('sales.desk.history.sale.invoice')).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Retur barang' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
     // The asker may take it back: a danger text button set apart under the banner's words.
     await expect(page.getByTestId('sales.desk.history.sale.cancelStatus.withdraw')).toBeVisible();
     await check(`jual-cancel-waiting-sale-${size}`, ['stranded-action']);
@@ -679,17 +682,17 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.reports.table.stores').waitFor();
     await expect(page.getByTestId('desktop.reports.table.stores.download')).toBeVisible();
     await check(`reports-stores-${size}`);
-    await page.getByRole('tab', { name: 'Penjualan' }).click();
+    await openReport(page, 'Penjualan');
     await page.getByTestId('desktop.reports.table.categories').waitFor();
     await check(`reports-sales-${size}`);
     // The same sales by who bought, who sold and at what hour, further down.
     await page.getByTestId('desktop.reports.table.hours').scrollIntoViewIfNeeded();
     await expect(page.getByTestId('desktop.reports.table.hours')).toContainText('08.00');
     await check(`reports-sales-hours-${size}`);
-    await page.getByRole('tab', { name: 'Servisan' }).click();
+    await openReport(page, 'Servisan');
     await page.getByTestId('desktop.reports.table.repairTypes').waitFor();
     await check(`reports-repairs-${size}`);
-    await page.getByRole('tab', { name: 'Klaim garansi' }).click();
+    await openReport(page, 'Klaim garansi');
     await page.getByTestId('desktop.reports.table.returnTypes').waitFor();
     await check(`reports-returns-${size}`);
     await page.getByTestId('desktop.reports.table.returnTechnicians').scrollIntoViewIfNeeded();
@@ -699,7 +702,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`reports-returns-records-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
-    await page.getByRole('tab', { name: 'Cek karyawan' }).click();
+    await openReport(page, 'Cek karyawan');
     await page.getByTestId('desktop.reports.table.staff').waitFor();
     await check(`reports-staff-${size}`);
     // A figure opens the records it counts.
@@ -714,7 +717,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
     // Laba rugi: each line beside the period before, the profit under them; a line opens its records.
-    await page.getByRole('tab', { name: 'Untung rugi' }).click();
+    await openReport(page, 'Untung rugi');
     await page.getByTestId('desktop.reports.table.profit').waitFor();
     await check(`reports-profit-${size}`);
     await page.getByTestId('desktop.reports.open.profit.parts.amount').click();
@@ -727,23 +730,23 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
     await page.getByTestId('desktop.reports.table.costs').scrollIntoViewIfNeeded();
     await check(`reports-costs-${size}`);
-    await page.getByRole('tab', { name: 'Untung per bulan' }).click();
+    await openReport(page, 'Untung per bulan');
     await page.getByTestId('desktop.reports.table.months').waitFor();
     await check(`reports-months-${size}`);
-    await page.getByRole('tab', { name: 'Harta & utang' }).click();
+    await openReport(page, 'Harta & utang');
     await page.getByTestId('desktop.reports.table.equity').waitFor();
     await check(`reports-balance-${size}`);
-    await page.getByRole('tab', { name: 'Uang masuk & keluar' }).click();
+    await openReport(page, 'Uang masuk & keluar');
     await page.getByTestId('desktop.reports.table.cashflow').waitFor();
     await check(`reports-cashflow-${size}`);
-    await page.getByRole('tab', { name: 'Untuk akuntan' }).click();
+    await openReport(page, 'Untuk akuntan');
     await page.getByTestId('desktop.reports.table.trial').waitFor();
     // Its jurnal and buku besar, one Excel file under the table.
     await expect(page.getByTestId('desktop.reports.journal.download')).toBeVisible();
     await check(`reports-accountant-${size}`);
     await page.getByTestId('desktop.reports.journal').scrollIntoViewIfNeeded();
     await check(`reports-journal-${size}`);
-    await page.getByRole('tab', { name: 'Stok' }).click();
+    await openReport(page, 'Stok');
     await page.getByTestId('desktop.reports.table.slowItems').waitFor();
     await check(`reports-stock-${size}`);
     // Kartu stok: one store's parts over any days picked, searched, and a figure's own records.
@@ -788,7 +791,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .getByTestId('desktop.reports.period')
       .getByText('Bulan ini', { exact: true })
       .click();
-    await page.getByRole('tab', { name: 'Cara bayar' }).click();
+    await openReport(page, 'Cara bayar');
     await page.getByTestId('desktop.reports.table.suppliers').waitFor();
     await check(`reports-money-${size}`);
     await page.getByTestId('desktop.reports.month').click();
@@ -796,7 +799,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.reports.range')).toContainText('Oktober');
     await check(`reports-month-${size}`);
     // Tutup bulan: October, the first open month, closes as shown, and opens again with a reason.
-    await page.getByRole('tab', { name: 'Untung rugi' }).click();
+    await openReport(page, 'Untung rugi');
     await expect(page.getByTestId('desktop.reports.monthBar')).toContainText('Belum ditutup');
     await expect(page.getByTestId('desktop.reports.table.profit')).toContainText(
       'Koreksi bulan lalu',
@@ -831,7 +834,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.ahead.form')).toBeHidden();
     await page.getByTestId('nav.reports').click();
     // Pajak: off until the owner turns it on, then each month's omzet and PPh final for the year.
-    await page.getByRole('tab', { name: 'Pajak' }).click();
+    await openReport(page, 'Pajak');
     await page.getByTestId('desktop.reports.tax').waitFor();
     await check(`reports-tax-off-${size}`);
     await page.getByTestId('desktop.reports.tax.on').click();
