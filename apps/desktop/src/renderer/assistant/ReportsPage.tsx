@@ -767,8 +767,9 @@ function ReportTable({
               <table
                 className={clsx(
                   'w-full border-collapse',
-                  // Ten figures beside a name fit a counter PC's small window only in the small size.
-                  table.columns.length > 9 ? 'text-small' : 'text-body',
+                  // Ten figures beside a name, or six of whole rupiah in millions, fit a counter PC's
+                  // small window only in the small size.
+                  table.columns.length > 9 || table.id === 'storeCash' ? 'text-small' : 'text-body',
                 )}
               >
                 <thead
@@ -899,7 +900,7 @@ function Row({
           cellPad(table),
           table.columns.length > 9
             ? 'min-w-20'
-            : table.columns.length > 7
+            : table.columns.length > 6
               ? 'min-w-28'
               : 'min-w-40',
           'text-left align-top',
@@ -971,7 +972,10 @@ function Row({
   );
 }
 
-/** "2 retur", "Rp 1.500.000 belum dikonfirmasi": a figure under another, opening its own records. */
+/**
+ * "2 retur", "Rp 1.500.000 belum dikonfirmasi": a figure under another, opening its own records. It
+ * wraps to the width its column has and never widens it.
+ */
 function FigureUnder({
   under,
   testId,
@@ -991,7 +995,7 @@ function FigureUnder({
       type="button"
       onClick={() => onOpen(column)}
       title={t('auth.reports.openRecords')}
-      className="block min-h-6 w-full text-right text-small whitespace-normal text-text-muted tabular-nums underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary"
+      className="block min-h-6 w-0 min-w-full text-right text-small whitespace-normal text-text-muted tabular-nums underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary"
       data-testid={`${testId}.${column.id}`}
     >
       {column.id === 'cashUnconfirmed'
