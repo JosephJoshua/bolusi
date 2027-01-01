@@ -246,10 +246,10 @@ test('a purchase opens its sale, and a sale in Riwayat opens its buyer', async (
   await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
   await back.click();
 
-  // The same sale from Riwayat, twelve days back, links to whoever bought it.
+  // The same sale from Riwayat, weeks back, links to whoever bought it.
   await page.getByTestId('sell.sections.history').filter({ visible: true }).first().click();
   const bonSale = page.getByTestId(/^sales\.history\.row\./).filter({ hasText: 'J-DEMO-B' });
-  for (let day = 0; day < 20 && (await bonSale.count()) === 0; day += 1) {
+  for (let day = 0; day < 35 && (await bonSale.count()) === 0; day += 1) {
     await page.getByTestId('sales.history.previous').filter({ visible: true }).first().click();
   }
   await bonSale.first().click();
@@ -264,7 +264,7 @@ test('a sale still owing on bon says when it falls due and takes its payment', a
   await openList(page, 'counter');
   await page.getByTestId('sell.sections.history').filter({ visible: true }).first().click();
   const bonSale = page.getByTestId(/^sales\.history\.row\./).filter({ hasText: 'J-DEMO-B' });
-  for (let day = 0; day < 20 && (await bonSale.count()) === 0; day += 1) {
+  for (let day = 0; day < 35 && (await bonSale.count()) === 0; day += 1) {
     await page.getByTestId('sales.history.previous').filter({ visible: true }).first().click();
   }
   await bonSale.first().click();
@@ -517,4 +517,52 @@ test('money the store owes a customer back is on their page and opens in Kas', a
   // Left without giving it back, it returns to the customer.
   await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
   await expect(line).toBeVisible();
+});
+
+test('a Manajer bills who owes, notes a promise and takes it off again', async ({ page }) => {
+  // The WhatsApp link, kept from leaving the app.
+  await page.addInitScript(() => {
+    window.open = () => window;
+  });
+  await openList(page, 'manager');
+  await tap(page, 'sales.customers.shown.toBill');
+  const rows = page.getByTestId(/^sales\.customers\.toBill\.row\./);
+  // Who broke a promise leads, then the oldest debt.
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('Janji kemarin, belum dibayar');
+  await expect(rows.nth(1)).toContainText('Lewat jatuh tempo 10 hari');
+  await shoot(page, 'to-bill');
+
+  await rows.nth(1).getByText('Kirim tagihan').click();
+  await expect(rows).toHaveCount(1);
+  await expect(page.getByText('Lewat jatuh tempo 10 hari')).toHaveCount(0);
+
+  await rows.nth(0).click();
+  await expect(page.getByTestId('sales.customers.page.promise').first()).toContainText('Kemarin');
+  await expect(page.getByTestId('sales.customers.page.lastBilled').first()).toContainText('Maria');
+  await page.getByTestId('sales.customers.page.promise').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'to-bill-page');
+  await tap(page, 'sales.customers.page.promise.change');
+  await shoot(page, 'promise');
+  await tap(page, 'sales.customers.promise.remove');
+  await shoot(page, 'promise-remove');
+  await page.getByTestId('sales.customers.promise.remove.confirm.confirm').first().click();
+  await expect(page.getByTestId('sales.customers.page.promise').first()).toContainText('Belum ada');
+  await shoot(page, 'promise-none');
+});
+
+test('the counter prints a bill but does not send one, and has no billing list', async ({
+  page,
+}) => {
+  await openList(page, 'counter');
+  await expect(page.getByTestId('sales.customers.shown.owing').first()).toBeVisible();
+  await expect(page.getByTestId('sales.customers.shown.toBill')).toHaveCount(0);
+  await tap(page, 'sales.customers.shown.owing');
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.customers.page.owed').first()).toBeVisible();
+  await expect(page.getByTestId('sales.customers.page.sendBill')).toHaveCount(0);
+  await expect(page.getByTestId('sales.customers.page.promise')).toHaveCount(0);
 });

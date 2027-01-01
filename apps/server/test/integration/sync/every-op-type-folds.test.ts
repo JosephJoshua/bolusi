@@ -1753,6 +1753,13 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: customer,
       payload: {},
     },
+    { type: 'sales.bill_sent', entityType: 'sales_billing', entityId: customer, payload: {} },
+    {
+      type: 'sales.payment_promised',
+      entityType: 'sales_billing',
+      entityId: customer,
+      payload: { promisedOn: null },
+    },
     opened(ticket, formatTicketNumber(world.deviceId, 1), id(0x200), [screen]),
     onTicket('repair.down_payment_received', { amount: 100_000 }),
     onTicket('repair.down_payment_corrected', { amount: 150_000, reason: 'Salah ketik' }),

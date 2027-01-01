@@ -498,6 +498,7 @@ export async function openRepairHarness(
                   S.read,
                   S.sell,
                   S.setCustomerCategory,
+                  S.bill,
                   P.editCustomer,
                   S.discount,
                   PLATFORM_PERMISSION.setLocale,

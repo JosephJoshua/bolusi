@@ -2391,6 +2391,17 @@ export interface Roles {
   tenantId: string;
 }
 
+export interface SalesBillings {
+  customerId: string;
+  id: string;
+  kind: string;
+  madeAt: Int8;
+  madeBy: string;
+  promisedOn: Int8 | null;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SalesCashRounding {
   id: string;
   setAt: Int8;
@@ -3141,6 +3152,7 @@ export interface DB {
   roleLimits: RoleLimits;
   rolePermissions: RolePermissions;
   roles: Roles;
+  salesBillings: SalesBillings;
   salesCashRounding: SalesCashRounding;
   salesCategoryBonLimits: SalesCategoryBonLimits;
   salesCheckouts: SalesCheckouts;

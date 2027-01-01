@@ -957,6 +957,9 @@ const source = {
           salesDiscountHint: 'Memberi diskon dengan alasan, sesuai batas toko',
           salesCustomerCategory: 'Ubah data pelanggan',
           salesCustomerCategoryHint: 'Kategori harga, nama, dan nomor HP pelanggan',
+          salesBill: 'Tagih pelanggan',
+          salesBillHint:
+            'Melihat siapa yang perlu ditagih, mengirim tagihan, dan mencatat janji bayar',
           payKasbon: 'Kasbon',
           payKasbonHint: 'Memberi kasbon dan menerima pembayarannya',
           payView: 'Lihat gaji',
@@ -4639,6 +4642,8 @@ export const resources = {
             salesDiscountHint: 'Take an amount off a sale with a reason, up to the store limit',
             salesCustomerCategory: 'Change customer details',
             salesCustomerCategoryHint: 'A customer’s price category, name and phone number',
+            salesBill: 'Bill customers',
+            salesBillHint: 'See who to bill, send bills and note promises to pay',
             payKasbon: 'Kasbon',
             payKasbonHint: 'Give kasbon and take repayments',
             payView: 'See pay',

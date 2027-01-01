@@ -71,7 +71,7 @@ test('a return shows on its sale, on its buyer and in the day it came back', asy
   const row = page
     .getByTestId(/^sales\.history\.row\./)
     .filter({ hasText: 'J-DEMO-B', hasNotText: 'terjual' });
-  for (let day = 0; day < 20 && (await row.count()) === 0; day += 1) {
+  for (let day = 0; day < 35 && (await row.count()) === 0; day += 1) {
     await page.getByTestId('sales.history.previous').filter({ visible: true }).first().click();
   }
   await expect(row).toContainText(/Rp\s350\.000/);

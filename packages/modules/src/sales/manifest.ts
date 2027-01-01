@@ -29,6 +29,7 @@ import {
   salesQuoteLinesTable,
   salesQuoteDownPaymentsTable,
   salesOrderLinksTable,
+  salesBillingsTable,
   salesCustomerKtpMarksTable,
   salesCustomerKtpsTable,
   salesEmptiedCartsTable,
@@ -42,6 +43,7 @@ import {
   customerSalesQuery,
   customersQuery,
 } from './customers.js';
+import { billingsQuery } from './billing.js';
 import {
   addSaleCustomerHandler,
   addSaleCustomerInput,
@@ -63,6 +65,10 @@ import {
   recordOpeningBonInput,
   voidOpeningBonHandler,
   voidOpeningBonInput,
+  recordBillSentHandler,
+  recordBillSentInput,
+  recordPaymentPromiseHandler,
+  recordPaymentPromiseInput,
   setCustomerCategoryHandler,
   setCustomerCategoryInput,
   setOrderLinkHandler,
@@ -151,6 +157,12 @@ export const SALES_PERMISSIONS = {
     decision: true,
     description: 'Can put a customer in a price category such as Reseller or Grosir.',
   },
+  [SALES_PERMISSION.bill]: {
+    scope: 'store',
+    // No decision: it changes no money and no price, so it works offline on a shared device too.
+    isDangerous: false,
+    description: 'Can see which customers to bill, send bills and note promises to pay.',
+  },
   [SALES_PERMISSION.setBonLimit]: {
     scope: 'store',
     isDangerous: true,
@@ -238,6 +250,7 @@ export const salesModuleManifest = {
       [SALES_TABLE.customerKtps]: salesCustomerKtpsTable,
       [SALES_TABLE.customerKtpMarks]: salesCustomerKtpMarksTable,
       [SALES_TABLE.emptiedCarts]: salesEmptiedCartsTable,
+      [SALES_TABLE.billings]: salesBillingsTable,
     },
   },
 
@@ -259,6 +272,16 @@ export const salesModuleManifest = {
       permission: P.setCustomerCategory,
       input: setCustomerCategoryInput,
       handler: setCustomerCategoryHandler,
+    },
+    recordBillSent: {
+      permission: P.bill,
+      input: recordBillSentInput,
+      handler: recordBillSentHandler,
+    },
+    recordPaymentPromise: {
+      permission: P.bill,
+      input: recordPaymentPromiseInput,
+      handler: recordPaymentPromiseHandler,
     },
     setOrderLink: {
       permission: P.setCustomerCategory,
@@ -406,6 +429,7 @@ export const salesModuleManifest = {
     customerKtp: customerKtpQuery,
     customerSales: customerSalesQuery,
     customerBons: customerBonsQuery,
+    billings: billingsQuery,
     warranties: warrantiesQuery,
     cashRounding: cashRoundingQuery,
     pakets: paketsQuery,

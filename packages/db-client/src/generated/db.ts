@@ -1738,6 +1738,17 @@ export interface RolesDirectory {
   scopeType: string;
 }
 
+export interface SalesBillings {
+  customerId: string;
+  id: string | null;
+  kind: string;
+  madeAt: number;
+  madeBy: string;
+  promisedOn: number | null;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SalesCashRounding {
   id: string | null;
   setAt: number;
@@ -2280,6 +2291,7 @@ export interface DB {
   repairTicketWaiting: RepairTicketWaiting;
   repairUnlistedPhones: RepairUnlistedPhones;
   rolesDirectory: RolesDirectory;
+  salesBillings: SalesBillings;
   salesCashRounding: SalesCashRounding;
   salesCategoryBonLimits: SalesCategoryBonLimits;
   salesCheckouts: SalesCheckouts;

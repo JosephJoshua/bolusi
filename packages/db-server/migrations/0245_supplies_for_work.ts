@@ -1,5 +1,5 @@
 // Who took the cash for repair supplies (product-scope.md, "Supplies for repair work"). Mirrors client
-// migration 163.
+// migration 164.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {
