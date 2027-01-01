@@ -49,12 +49,23 @@ import { groupBy } from '../group-by.js';
 import { cashflowRecords } from './cashflow-records.js';
 import { NO_CATEGORY, profitStores, seesPay } from './profit.js';
 import { sharedLines } from './ledger.js';
+import type { Owing } from './owing.js';
 import { AGES, INCOME_LINES, ageOf, customersInDebt } from './reports.js';
 import { chargedShares, discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { returnRecords } from './returns.js';
 import { lineTakenAt, payIn, takenAt, takenIn, type Stretch } from './months.js';
 import { NOT_PRICE_DROPS, saleCancelledFor, saleReturnedFor } from './staff.js';
+import { creditMoves, type CreditPaid } from './store-credit.js';
+import {
+  METHODS,
+  METHOD_COLUMN,
+  PAID_BY,
+  cashEntries,
+  cashRead,
+  cashSign,
+  type CashColumn,
+} from './store-cash.js';
 import { flowColumn, flowRange, itemNames } from './stock.js';
 import { monthWords } from '../words.js';
 import { DAY_MS, sumOf, type Period, type ReportScope } from './tables.js';
@@ -153,8 +164,13 @@ async function storesWith(scope: ReportScope, permission: string): Promise<strin
   return ids;
 }
 
-/** Money customers paid: a store's, a method's, or all. */
-async function payments(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+/** Money customers paid: a store's, a method's, or all; or only `paidBack`, lowering what is owed. */
+async function payments(
+  db: TenantDb,
+  scope: ReportScope,
+  open: Open,
+  paidBack?: readonly CreditPaid[],
+): Promise<Listed> {
   const ids = await storesWith(scope, MONEY_PERMISSION.read);
   let query = db
     .selectFrom('moneyEntries as e')
@@ -178,13 +194,23 @@ async function payments(db: TenantDb, scope: ReportScope, open: Open): Promise<L
     .where('e.voidedAt', 'is', null);
   query = inPeriod(query, 'e.created_at', scope.now);
   if (open.table === 'stores' && open.row !== '') query = query.where('e.storeId', '=', open.row);
-  if (open.table === 'methods' && open.row !== '') {
-    // Money into a drawer, the main one or another, is cash.
-    query = query.where(sql<string>`COALESCE(NULLIF(a.kind, 'drawer'), 'cash')`, '=', open.row);
+  if (open.table === 'methodStores' && open.row !== '') {
+    query = query.where('e.storeId', '=', open.row);
+  }
+  const method =
+    open.table === 'methods' && open.row !== ''
+      ? open.row
+      : METHODS.find((one) => METHOD_COLUMN[one] === open.column);
+  if (method !== undefined) query = query.where(PAID_BY, '=', method);
+  if (paidBack !== undefined) {
+    if (paidBack.length === 0) return { figures: [rupiah(open.column)], found: [] };
+    // Newest first already, as listed below.
+    const listed = paidBack.slice(0, LIMIT).map((one) => one.id);
+    query = query.where('e.id', 'in', listed);
   }
   const rows = await query.orderBy('e.createdAt', 'desc').orderBy('e.id').limit(LIMIT).execute();
   return {
-    figures: [rupiah(open.column === 'payments' ? 'payments' : 'amount')],
+    figures: [rupiah(open.column)],
     found: rows.map((row) => ({
       key: row.id,
       at: Number(row.at),
@@ -193,7 +219,58 @@ async function payments(db: TenantDb, scope: ReportScope, open: Open): Promise<L
       opens: documentOf(row),
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
-      values: [Number(row.amount)],
+      values: [Number(row.amount) * (paidBack === undefined ? 1 : -1)],
+    })),
+  };
+}
+
+/** A store's cash paid in, banked or handed to the owner (store-cash.ts). */
+async function cashMoves(
+  db: TenantDb,
+  scope: ReportScope,
+  open: Open,
+  column: CashColumn,
+): Promise<Listed> {
+  const read = await cashRead(db, scope);
+  if (read === null) throw new ApiError('PERMISSION_DENIED');
+  let query = db
+    .selectFrom('moneyEntries as e')
+    .leftJoin('users as u', 'u.id', 'e.createdBy')
+    .select([
+      'e.id',
+      'e.storeId',
+      'e.createdAt as at',
+      'e.amount',
+      'e.documentLabel',
+      'e.documentKind',
+      'e.documentId',
+      'e.reason',
+      personName.as('person'),
+    ])
+    .where(cashEntries(read, column));
+  query = inPeriod(query, 'e.created_at', scope.now);
+  if (open.row !== '') query = query.where('e.storeId', '=', open.row);
+  const rows = await query.orderBy('e.createdAt', 'desc').orderBy('e.id').limit(LIMIT).execute();
+  const term = (
+    {
+      cashIn: 'record.payment',
+      cashBanked: 'record.banked',
+      cashToOwner: 'record.toOwner',
+      cashUnconfirmed: 'record.toOwner',
+    } as const
+  )[column];
+  return {
+    figures: [rupiah(column)],
+    found: rows.map((row) => ({
+      key: row.id,
+      at: Number(row.at),
+      label: row.documentLabel ?? '',
+      ...(row.documentLabel === null ? { term } : {}),
+      opens: documentOf(row),
+      store: scope.stores.get(row.storeId) ?? '',
+      person: row.person,
+      what: row.reason,
+      values: [Number(row.amount) * cashSign(column)],
     })),
   };
 }
@@ -1334,46 +1411,92 @@ async function owed(db: TenantDb, scope: ReportScope, open: Open): Promise<Liste
   if (open.row !== '' && !AGES.some((age) => age.term === open.row)) {
     throw new ApiError('VALIDATION_FAILED');
   }
-  const owing = (await customersInDebt(db, ids, scope.now.beforeMs))
-    .filter((one) => open.row === '' || ageOf(one.firstAt, at) === open.row)
-    .sort((a, b) => a.firstAt - b.firstAt || (a.key < b.key ? -1 : 1))
-    .slice(0, LIMIT);
+  return owedOn(
+    db,
+    scope,
+    'unpaid',
+    (await customersInDebt(db, ids, scope.now.beforeMs))
+      .filter((one) => open.row === '' || ageOf(one.firstAt, at) === open.row)
+      .sort((a, b) => a.firstAt - b.firstAt || (a.key < b.key ? -1 : 1)),
+  );
+}
+
+/** The stores a Bayar nanti figure counts: the row's own, or all. */
+async function creditStores(scope: ReportScope, open: Open): Promise<string[]> {
+  const ids = await storesWith(scope, MONEY_PERMISSION.read);
+  return open.row === '' ? ids : ids.filter((id) => id === open.row);
+}
+
+const creditOf = async (db: TenantDb, scope: ReportScope, open: Open) =>
+  creditMoves(db, await creditStores(scope, open), scope.now);
+
+/** What a store's customers still owe, the oldest first. */
+async function creditLeft(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+  const owing = await customersInDebt(db, await creditStores(scope, open), scope.now.beforeMs);
+  return owedOn(
+    db,
+    scope,
+    'creditLeft',
+    owing.sort((a, b) => a.firstAt - b.firstAt || (a.key < b.key ? -1 : 1)),
+  );
+}
+
+/** What was newly taken unpaid in the days, the newest first, each with what was owed that day. */
+async function creditNew(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+  const { taken } = await creditOf(db, scope, open);
+  return owedOn(
+    db,
+    scope,
+    'creditNew',
+    taken.map((one) => ({ ...one, firstAt: one.since, owed: one.amount })),
+  );
+}
+
+/** Servisan and sales by their numbers, each with who owes what on it, in the order given. */
+async function owedOn(
+  db: TenantDb,
+  scope: ReportScope,
+  figure: 'unpaid' | 'creditLeft' | 'creditNew',
+  all: readonly Pick<Owing, 'storeId' | 'key' | 'firstAt' | 'owed'>[],
+): Promise<Listed> {
+  const owing = all.slice(0, LIMIT);
   const keys = owing.map((one) => one.key);
-  const names = new Map<string, string>();
-  const tickets = new Set<string>();
-  if (keys.length > 0) {
-    for (const ticket of await db
-      .selectFrom('repairTickets')
-      .select(['id', 'ticketNumber'])
-      .where('id', 'in', keys)
-      .execute()) {
-      names.set(ticket.id, ticket.ticketNumber);
-      tickets.add(ticket.id);
-    }
-    for (const sale of await db
-      .selectFrom('salesSales')
-      .select(['id', 'saleNumber'])
-      .where('id', 'in', keys)
-      .execute()) {
-      names.set(sale.id, sale.saleNumber);
-    }
-  }
+  const papers =
+    keys.length === 0
+      ? []
+      : (
+          await sql<{ id: string; kind: string; number: string; customer: string | null }>`
+            SELECT d.id, d.kind, d.number, k.name AS customer FROM (
+              SELECT id, customer_id, ${REPAIR_DOCUMENT_KIND} AS kind, ticket_number AS number
+                FROM repair_tickets
+              UNION ALL SELECT id, customer_id, ${SALES_DOCUMENT_KIND}, sale_number FROM sales_sales
+              UNION ALL SELECT id, customer_id, '', '' FROM sales_opening_bons
+            ) d LEFT JOIN repair_customers c ON c.id = d.customer_id
+              LEFT JOIN repair_customers k ON k.id = COALESCE(c.joined_into, c.id)
+            WHERE d.id IN (${sql.join(keys.map((key) => sql`${key}::uuid`))})`.execute(db)
+        ).rows;
+  const byId = new Map(papers.map((paper) => [paper.id, paper]));
   return {
-    figures: [rupiah('unpaid')],
-    found: owing.map((one) => ({
-      key: one.key,
-      at: one.firstAt,
-      label: names.get(one.key) ?? '',
-      ...(names.has(one.key) ? {} : { term: 'record.kas' as const }),
-      opens: tickets.has(one.key)
-        ? ticketOf(one.key, one.storeId)
-        : names.has(one.key)
-          ? saleOf(one.key, one.storeId)
-          : null,
-      store: scope.stores.get(one.storeId) ?? '',
-      person: null,
-      values: [one.owed],
-    })),
+    figures: [rupiah(figure)],
+    found: owing.map((one) => {
+      const paper = byId.get(one.key);
+      const number = paper?.number ?? '';
+      return {
+        key: one.key,
+        at: one.firstAt,
+        label: number,
+        ...(number === '' ? { term: 'record.kas' as const } : {}),
+        opens:
+          paper === undefined || paper.kind === ''
+            ? null
+            : { kind: paper.kind, id: one.key, storeId: one.storeId },
+        // Who owes it.
+        what: paper?.customer ?? null,
+        store: scope.stores.get(one.storeId) ?? '',
+        person: null,
+        values: [one.owed],
+      };
+    }),
   };
 }
 
@@ -1478,6 +1601,16 @@ async function returned(db: TenantDb, scope: ReportScope, open: Open): Promise<L
   };
 }
 
+/** Tables whose rows are the stores. */
+const ROW_IS_STORE: ReadonlySet<Open['table']> = new Set([
+  'stores',
+  'methodStores',
+  'storeCash',
+  'storeCredit',
+  'stockLosses',
+  'stockCard',
+]);
+
 /** The tables with a row for none: no category, no customer named, no technician. */
 const HAS_NONE: ReadonlySet<Open['table']> = new Set(['categories', 'customers', 'technicians']);
 
@@ -1487,6 +1620,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Rows keyed by a record's id: a store, a part, a person; some have a row for none. */
 const KEYED_BY_ID: ReadonlySet<Open['table']> = new Set([
   'stores',
+  'methodStores',
+  'storeCash',
+  'storeCredit',
   'items',
   'categories',
   'customers',
@@ -1524,6 +1660,22 @@ async function listOf(
         : open.table === 'cashflow'
           ? cashflowRecords(db, scope, open, books.comesTo ?? 0)
           : payments(db, scope, open);
+    case 'methodCash':
+    case 'methodQris':
+    case 'methodEdc':
+    case 'methodTransfer':
+      return payments(db, scope, open);
+    case 'creditLeft':
+      return creditLeft(db, scope, open);
+    case 'creditNew':
+      return creditNew(db, scope, open);
+    case 'creditPaid':
+      return payments(db, scope, open, (await creditOf(db, scope, open)).paid);
+    case 'cashIn':
+    case 'cashBanked':
+    case 'cashToOwner':
+    case 'cashUnconfirmed':
+      return cashMoves(db, scope, open, open.column);
     case 'profit':
       return storeProfit(db, scope, open, ['']);
     case 'returned':
@@ -1587,10 +1739,7 @@ export async function recordsOf(
   if (!drillable(open.table, open.column)) throw new ApiError('VALIDATION_FAILED');
   const listed = await listOf(db, scope, open, books);
   // What the figure's row already names (its store, its person) is not repeated on each record.
-  const oneStore =
-    scope.storeIds.length === 1 ||
-    ((open.table === 'stores' || open.table === 'stockLosses' || open.table === 'stockCard') &&
-      open.row !== '');
+  const oneStore = scope.storeIds.length === 1 || (ROW_IS_STORE.has(open.table) && open.row !== '');
   const onePerson =
     (open.table === 'staff' || open.table === 'technicians' || open.table === 'cashiers') &&
     open.row !== '';
