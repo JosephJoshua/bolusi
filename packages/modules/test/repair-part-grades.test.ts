@@ -107,7 +107,7 @@ describe('the owner’s list', () => {
       'kw',
     ]);
     const screen = DEFAULT_INTAKE_OPTIONS.repairTypes.find((type) => type.id === 'screen')!;
-    expect(screen.grades?.map((grade) => grade.warrantyDays)).toEqual([30, 30, 30]);
+    expect(screen.grades?.map((grade) => grade.warrantyDays)).toEqual([7, 7, 7]);
     const software = DEFAULT_INTAKE_OPTIONS.repairTypes.find((type) => type.id === 'software')!;
     expect(software.grades).toBeUndefined();
     expect(intakeListProblems('repairTypes', DEFAULT_INTAKE_OPTIONS.repairTypes)).toEqual([]);

@@ -922,7 +922,7 @@ test('the owner sets each repair type’s warranty and which ones need a video',
   const list = 'repair.options.list.repairTypes';
   // Each type says its terms without opening it.
   await expect(page.getByTestId(`${list}.row.screen`)).toContainText(
-    'Original, OEM, KW · Garansi 30 hari',
+    'Original, OEM, KW · Garansi 7 hari',
   );
   await expect(page.getByTestId(`${list}.row.software`)).toContainText('Garansi 7 hari');
   await expect(page.getByTestId(`${list}.row.unlock`)).toContainText('Perlu video');
@@ -938,12 +938,12 @@ test('the owner sets each repair type’s warranty and which ones need a video',
   // A part repair: each grade it is done with gets its own warranty.
   await tap(page, `${list}.row.battery`);
   await tap(page, `${list}.row.battery.grade.oem`);
-  await fill(page, `${list}.row.battery.gradeWarranty.kw`, '7');
+  await fill(page, `${list}.row.battery.gradeWarranty.kw`, '3');
   await expect(page.getByTestId(`${list}.row.battery.warranty`)).toHaveCount(0);
   await shoot(page, 'grades-type-open');
   await tap(page, `${list}.row.battery.done`);
   await expect(page.getByTestId(`${list}.row.battery`)).toContainText(
-    'Original 30 hari · KW 7 hari',
+    'Original 7 hari · KW 3 hari',
   );
   await tap(page, `${list}.primary`);
   await tap(page, 'repair.options.open.repairTypes');
@@ -951,7 +951,7 @@ test('the owner sets each repair type’s warranty and which ones need a video',
     'Garansi 90 hari · Perlu video',
   );
   await expect(page.getByTestId(`${list}.row.battery`)).toContainText(
-    'Original 30 hari · KW 7 hari',
+    'Original 7 hari · KW 3 hari',
   );
   await tap(page, `${list}.back`);
   // The grades themselves are one list for every store, renamed and added like any other.
@@ -984,7 +984,7 @@ test('intake picks the repair types and the ticket shows each warranty', async (
   await tap(page, 'repair.intake.condition.grade.screen.pick.original');
   await tap(page, 'repair.intake.condition.grade.battery.pick.kw');
   await expect(page.getByTestId('repair.intake.condition.grade.screen')).toContainText(
-    'Garansi 30 hari',
+    'Garansi 7 hari',
   );
   await page.getByTestId('repair.intake.condition.grade.battery').scrollIntoViewIfNeeded();
   await shoot(page, 'grades-intake');
@@ -1000,10 +1000,10 @@ test('intake picks the repair types and the ticket shows each warranty', async (
   await tap(page, 'repair.intake.primary');
   await skipSlip(page);
   await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText(
-    'Ganti layar (Original) · garansi 30 hari',
+    'Ganti layar (Original) · garansi 7 hari',
   );
   await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText(
-    'Ganti baterai (KW) · garansi 30 hari',
+    'Ganti baterai (KW) · garansi 7 hari',
   );
   await shoot(page, 'types-ticket');
 
@@ -1054,7 +1054,7 @@ test('once the phone goes home, the warranty shows its last day', async ({ page 
   await open(page, 'counter');
   await tap(page, 'repair.board.views.pickup');
   await tap(page, 'repair.board.row.t-4');
-  await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText(/·\sgaransi\s30\shari/);
+  await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText(/·\sgaransi\s7\shari/);
   await tap(page, 'repair.ticket.action.handover');
   await payCash(page);
   await tickHandoverChecks(page);

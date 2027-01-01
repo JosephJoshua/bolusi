@@ -596,8 +596,8 @@ test('a free repair: the counter asks an owner, with why, at handover', async ()
 test('the pane lists each repair type with its warranty, and the counter changes them', async () => {
   await page.getByText('Maria Kogoya').click();
   const types = page.getByTestId('repair.desk.ticket.repairTypes');
-  await expect(types).toContainText('Ganti konektor cas (Original) · garansi 30 hari');
-  await expect(types).toContainText('Ganti baterai (Original) · garansi 30 hari');
+  await expect(types).toContainText('Ganti konektor cas (Original) · garansi 7 hari');
+  await expect(types).toContainText('Ganti baterai (Original) · garansi 7 hari');
   await page.getByTestId('repair.desk.ticket.action.repairTypes').click();
   const chips = page.getByTestId('repair.desk.repairTypes.chips');
   await chips.getByText('Ganti baterai').click();
@@ -615,7 +615,7 @@ test('the pane lists each repair type with its warranty, and the counter changes
   await page.getByTestId('repair.desk.repairTypes.submit').click();
   await expect(page.getByTestId('repair.desk.repairTypes')).toBeHidden();
   await expect(types).not.toContainText('Ganti baterai');
-  await expect(types).toContainText('Ganti layar (KW) · garansi 30 hari');
+  await expect(types).toContainText('Ganti layar (KW) · garansi 7 hari');
 });
 
 test('the intake offers the store’s repair types next to the complaint', async () => {
@@ -628,7 +628,7 @@ test('the intake offers the store’s repair types next to the complaint', async
   // The grade the customer agreed to, with its warranty beside it.
   const grade = page.getByTestId('repair.desk.intake.grade.screen');
   await grade.getByRole('radio', { name: 'Original' }).click();
-  await expect(grade).toContainText('Garansi 30 hari');
+  await expect(grade).toContainText('Garansi 7 hari');
   await shoot(page, { path: 'e2e/artifacts/grades-intake.png' });
 });
 

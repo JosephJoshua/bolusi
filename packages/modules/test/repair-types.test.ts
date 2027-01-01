@@ -82,7 +82,7 @@ async function types(h: RepairHarness, ticketId: string): Promise<RecordedRepair
 const screen: RecordedRepairType = {
   item: 'screen',
   label: null,
-  warrantyDays: 30,
+  warrantyDays: 7,
   needsVideo: false,
 };
 /** The screen as intake records it: the customer agreed to the original part. */
@@ -172,7 +172,7 @@ describe('a servisan’s repair types', () => {
       {
         list: 'repairTypes',
         items: [
-          { id: 'screen', label: 'LCD', warrantyDays: 7, needsVideo: false },
+          { id: 'screen', label: 'LCD', warrantyDays: 3, needsVideo: false },
           { id: 'battery', label: null, warrantyDays: 60, needsVideo: false },
         ],
       },
@@ -302,13 +302,13 @@ describe('the warranty', () => {
 
   test('counts the type’s days from pickup; none for a type without one or a phone still in the store', () => {
     // To the end of that store day, the one the slip names.
-    expect(warrantyEnds(screen, pickedUp)).toBe(storeDayBounds(pickedUp + 30 * DAY).end - 1);
+    expect(warrantyEnds(screen, pickedUp)).toBe(storeDayBounds(pickedUp + 7 * DAY).end - 1);
     expect(warrantyEnds(screen, null)).toBeNull();
     expect(warrantyEnds({ warrantyDays: 0 }, pickedUp)).toBeNull();
   });
 
   test('reads as the counter tells the customer', () => {
-    expect(warrantyLine(screen, null)).toBe('Ganti layar · garansi 30 hari');
+    expect(warrantyLine(screen, null)).toBe('Ganti layar · garansi 7 hari');
     expect(warrantyLine(screen, pickedUp)).toMatch(
       /^Ganti layar · garansi sampai \d{2}\/\d{2}\/2026$/,
     );
@@ -317,15 +317,15 @@ describe('the warranty', () => {
     );
   });
 
-  test('on a screen the terms wrap whole, never "garansi" on one line and "30 hari" on the next', () => {
-    expect(warrantyLine(screen, null, true)).toBe('Ganti layar · garansi\u00A030\u00A0hari');
+  test('on a screen the terms wrap whole, never "garansi" on one line and "7 hari" on the next', () => {
+    expect(warrantyLine(screen, null, true)).toBe('Ganti layar · garansi\u00A07\u00A0hari');
     expect(
       warrantyLine({ ...screen, item: 'x', label: 'Kena air', warrantyDays: 0 }, null, true),
     ).toBe('Kena air · tanpa\u00A0garansi');
   });
 
   test('records the terms the type had, or refuses one that is not offered', () => {
-    const offered = [{ id: 'screen', label: null, warrantyDays: 30, needsVideo: false }];
+    const offered = [{ id: 'screen', label: null, warrantyDays: 7, needsVideo: false }];
     expect(recordRepairTypes(['screen'], offered)).toStrictEqual({
       types: [{ ...screen, grade: null }],
     });

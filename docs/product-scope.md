@@ -331,7 +331,8 @@ Agreed with the owner after reviewing what the repair release still lacks.
 
 - **Repair types ("Jenis servisan"):** an owner-edited list like the intake lists. Each
   type has its warranty days and whether it needs an ownership video (unlocking
-  types do). A servisan can have several. Keluhan stays the customer's words. No
+  types do). The built-in types start at 7 days, water damage and unlocking at none
+  (owner, 2027-01-01). A servisan can have several. Keluhan stays the customer's words. No
   automatic suggestion for now: a fuzzy match is not useful, and a smarter model can
   come later, trained on the counter's picks, as a suggestion only. The counter
   picks them at intake; the counter or a technician can change them until the phone

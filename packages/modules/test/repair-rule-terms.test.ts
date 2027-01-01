@@ -95,23 +95,23 @@ describe('repair types carry the owner’s terms, not the device’s', () => {
     await h.run('openTicket', intake(h, { repairTypes: ['screen'] }), h.cashierId);
     const opened = await last(REPAIR_OP.ticketOpened);
 
-    // The owner cut the screen warranty to 7 days, then removed unlocking, before the 30-day intake
+    // The owner cut the screen warranty to 3 days, then removed unlocking, before the 7-day intake
     // reached the server: the counter promised what the list said then, and the phone is in.
     await h.run(
       'changeIntakeOptions',
-      { list: 'repairTypes', items: repairTypesList(7) },
+      { list: 'repairTypes', items: repairTypesList(3) },
       h.ownerId,
     );
     await h.run(
       'changeIntakeOptions',
-      { list: 'repairTypes', items: repairTypesList(7).filter((type) => type.id !== 'unlock') },
+      { list: 'repairTypes', items: repairTypesList(3).filter((type) => type.id !== 'unlock') },
       h.ownerId,
     );
     await sync(opened);
     expect(await verdict(opened)).toBeNull();
     // Terms no version gave are still refused: more days than ever, or an unlock without video.
     const longer = tampered(opened, {
-      repairTypes: [{ item: 'screen', label: null, warrantyDays: 31, needsVideo: false }],
+      repairTypes: [{ item: 'screen', label: null, warrantyDays: 8, needsVideo: false }],
     });
     expect(await verdict(longer)).toBe('repair.refusal.repairTypeTerms');
     const noVideo = tampered(opened, {
@@ -139,13 +139,13 @@ describe('repair types carry the owner’s terms, not the device’s', () => {
     const raised = tampered(changed, {
       repairTypes: [
         { item: 'screen', label: null, warrantyDays: 365, needsVideo: false },
-        { item: 'battery', label: null, warrantyDays: 30, needsVideo: false },
+        { item: 'battery', label: null, warrantyDays: 7, needsVideo: false },
       ],
     });
     expect(await verdict(raised)).toBe('repair.refusal.repairTypeTerms');
     const newOne = tampered(changed, {
       repairTypes: [
-        { item: 'screen', label: null, warrantyDays: 30, needsVideo: false },
+        { item: 'screen', label: null, warrantyDays: 7, needsVideo: false },
         { item: 'battery', label: null, warrantyDays: 90, needsVideo: false },
       ],
     });
@@ -218,7 +218,7 @@ describe('the price list floor a tampered intake cannot slip under', () => {
     expect(await verdict(opened)).toBeNull();
     const noGrade = tampered(opened, {
       repairTypes: [
-        { item: 'screen', label: null, warrantyDays: 30, needsVideo: false, grade: null },
+        { item: 'screen', label: null, warrantyDays: 7, needsVideo: false, grade: null },
       ],
       quoteLines: repriced(opened, 300_000),
     });

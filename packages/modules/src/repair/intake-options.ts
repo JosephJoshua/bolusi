@@ -86,18 +86,18 @@ export const COMMON_BRANDS = [
 ] as const;
 
 /**
- * Repair types offered by default, with their usual warranty: parts replaced get a month, a fix
- * without new parts two weeks, software a week; water damage and unlocking carry none. Unlocking
- * is where a stolen phone turns up, so the customer says on video that it is theirs.
+ * Repair types offered by default, with the usual warranty of a week (owner, 2027-01-01); water damage
+ * and unlocking carry none. Unlocking is where a stolen phone turns up, so the customer says on video
+ * that it is theirs.
  */
 export const REPAIR_TYPES = [
-  { id: 'screen', warrantyDays: 30, needsVideo: false },
-  { id: 'battery', warrantyDays: 30, needsVideo: false },
-  { id: 'chargingPort', warrantyDays: 30, needsVideo: false },
-  { id: 'camera', warrantyDays: 30, needsVideo: false },
-  { id: 'audio', warrantyDays: 30, needsVideo: false },
-  { id: 'buttons', warrantyDays: 30, needsVideo: false },
-  { id: 'noPower', warrantyDays: 14, needsVideo: false },
+  { id: 'screen', warrantyDays: 7, needsVideo: false },
+  { id: 'battery', warrantyDays: 7, needsVideo: false },
+  { id: 'chargingPort', warrantyDays: 7, needsVideo: false },
+  { id: 'camera', warrantyDays: 7, needsVideo: false },
+  { id: 'audio', warrantyDays: 7, needsVideo: false },
+  { id: 'buttons', warrantyDays: 7, needsVideo: false },
+  { id: 'noPower', warrantyDays: 7, needsVideo: false },
   { id: 'software', warrantyDays: 7, needsVideo: false },
   { id: 'waterDamage', warrantyDays: 0, needsVideo: false },
   { id: 'unlock', warrantyDays: 0, needsVideo: true },
