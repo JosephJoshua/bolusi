@@ -51,13 +51,8 @@ import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
 import { useStoreDrawers } from '../drawers.js';
 import { tm } from '../i18n.js';
 import { canPrintDay, useDayPrint } from '../day-summary.js';
-import {
-  historyEmptyKey,
-  readDayRecords,
-  shiftDay,
-  useDayRecords,
-  WHOLE_DAY,
-} from '../day-records.js';
+import { historyEmptyKey, readDayRecords, useDayRecords, WHOLE_DAY } from '../day-records.js';
+import { shiftDay } from '../../screen-kit/days.js';
 import {
   dayStart,
   factsLine,

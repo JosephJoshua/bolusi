@@ -51,17 +51,28 @@ export function themeVariables(): Record<string, string> {
   return vars;
 }
 
-/** Install the theme on the document root once, before the first render. */
+/**
+ * Install the theme on the document root once, before the first render. The scrollbar is measured
+ * again as the window changes or comes back: zooming a browser changes its width, and a Mac draws
+ * one only while a mouse is plugged in.
+ */
 export function applyTheme(root: HTMLElement = document.documentElement): void {
   for (const [name, value] of Object.entries(themeVariables())) root.style.setProperty(name, value);
-  root.style.setProperty('--b-scrollbar', `${String(scrollbarWidth(root))}px`);
+  const measure = (): void =>
+    root.style.setProperty('--b-scrollbar', `${String(scrollbarWidth(root))}px`);
+  measure();
+  window.addEventListener('resize', measure);
+  window.addEventListener('focus', measure);
 }
 
-/** How wide this computer draws a scrollbar: 0 where it floats over the content (a Mac). */
+/**
+ * The room this computer keeps for a scrollbar, as `scroll-pane-*` keeps it: 0 where it floats over
+ * the content (a Mac).
+ */
 function scrollbarWidth(root: HTMLElement): number {
   const probe = root.ownerDocument.createElement('div');
   probe.style.cssText =
-    'position:absolute;visibility:hidden;width:100px;height:100px;overflow-y:scroll';
+    'position:absolute;visibility:hidden;width:100px;height:100px;overflow-y:scroll;scrollbar-gutter:stable';
   root.append(probe);
   const width = probe.offsetWidth - probe.clientWidth;
   probe.remove();

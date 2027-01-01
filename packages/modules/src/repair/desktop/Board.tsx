@@ -488,6 +488,7 @@ export function RepairBoardPage({
     <StatePanel
       icon={ClipboardList}
       title={tn(BOARD_EMPTY_KEY[view])}
+      hint={view === 'active' && can.intake ? tn('repair.board.emptyHint') : undefined}
       {...(pointsToPickup(view, searching, loaded?.pickup ?? null)
         ? {
             // Nothing being worked on, but customers are due: the way to them, not a dead end.

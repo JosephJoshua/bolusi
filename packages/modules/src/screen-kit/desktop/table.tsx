@@ -291,7 +291,10 @@ export function TableFrame<T, V extends TableView<unknown>>({
         >
           {/* Kept whole: the row scrolls rather than squeeze it under the filters after it. */}
           {lead === undefined ? null : (
-            <div className="flex shrink-0 items-center gap-4">{lead}</div>
+            // The table's own top line is the tabs' rule.
+            <div className="flex shrink-0 items-center gap-4 [&_[data-tabs-rule]]:shadow-none">
+              {lead}
+            </div>
           )}
           {filters}
           {/* A list narrowed only by its `lead` is put back by the lead's own "Semua". */}

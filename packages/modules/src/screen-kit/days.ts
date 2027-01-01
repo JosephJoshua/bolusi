@@ -28,6 +28,11 @@ export function dayOf(at: number): string {
   return storeDayOf(at);
 }
 
+/** The start of the store day `days` days from the one `at` falls in. */
+export function shiftDay(at: number, days: number): number {
+  return dayStart(dayOf(at), days);
+}
+
 export const DAY_PRESETS = ['today', 'last7', 'last30', 'thisMonth'] as const;
 export type DayPreset = (typeof DAY_PRESETS)[number];
 

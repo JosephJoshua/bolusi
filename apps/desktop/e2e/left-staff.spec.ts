@@ -19,8 +19,8 @@ import { openPlace, toBoard } from './sidebar.js';
 
 const DATA_DIR = mkdtempSync(join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = join(import.meta.dirname, 'artifacts', 'left-staff');
-const HELD_ROW = 'repair.desk.attention.heldWork.00000000-0000-4000-8000-0000000000a1';
-const ROLES_ROW = 'repair.desk.attention.heldWork.00000000-0000-4000-8000-0000000000a2';
+const HELD_ROW = /\.row\.heldWork\.00000000-0000-4000-8000-0000000000a1/;
+const ROLES_ROW = /\.row\.heldWork\.00000000-0000-4000-8000-0000000000a2/;
 
 let app: ElectronApplication;
 let page: Page;
@@ -86,7 +86,7 @@ test('the owner reads a former cashier’s changes and takes them in', async () 
   await page.getByTestId('nav.attention').click();
   const row = page.getByTestId(HELD_ROW);
   await expect(row).toContainText('Selfina Ayomi');
-  await expect(row).toContainText('5 catatan');
+  await expect(row).toContainText('5 perubahan');
   // Two changes on one servisan count it once.
   await expect(row).toContainText('1 servisan · 2 kas · 1 stok');
   await shoot(page, { path: join(ARTIFACTS, 'attention-held.png') });

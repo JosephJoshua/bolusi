@@ -30,6 +30,7 @@ import type {
 import { useRecordMove } from '../use-record-move.js';
 import { CHIP_ICON } from './chip-icon.js';
 import { ActionError, QueryPanel } from './index.js';
+import { PaneActions } from './pane-actions.js';
 
 export interface RecordPaneProps<Move> {
   /** What kind of record it is, read out until its number is here. */
@@ -219,53 +220,45 @@ function RecordView<Move>({
             />
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span data-testid={`${testId}.stage`}>
-              <Chip
-                label={page.chip.label}
-                icon={CHIP_ICON[page.chip.icon]}
-                tone={page.chip.tone}
-              />
+        <div className="flex flex-wrap items-center gap-2">
+          <span data-testid={`${testId}.stage`}>
+            <Chip label={page.chip.label} icon={CHIP_ICON[page.chip.icon]} tone={page.chip.tone} />
+          </span>
+          {page.when === null ? null : (
+            <span className="text-small text-text-muted" data-testid={`${testId}.when`}>
+              {page.when}
             </span>
-            {page.when === null ? null : (
-              <span className="text-small text-text-muted" data-testid={`${testId}.when`}>
-                {page.when}
-              </span>
-            )}
-          </div>
-          {primary === null && secondary === null && send === null ? null : (
-            <div className="flex flex-wrap gap-2">
-              {send === null ? null : (
-                <Button
-                  label={send.label}
-                  icon={Send}
-                  onClick={() => onMove(send.move)}
-                  disabled={busy}
-                  data-testid={`${testId}.${send.id}`}
-                />
-              )}
-              {secondary === null ? null : (
-                <Button
-                  label={secondary.label}
-                  onClick={() => onMove(secondary.move)}
-                  disabled={busy}
-                  data-testid={`${testId}.${secondary.id}`}
-                />
-              )}
-              {primary === null ? null : (
-                <Button
-                  label={primary.label}
-                  variant="primary"
-                  onClick={() => onMove(primary.move)}
-                  busy={busy}
-                  disabled={busy}
-                  data-testid={`${testId}.${primary.id}`}
-                />
-              )}
-            </div>
           )}
         </div>
+        <PaneActions>
+          {primary === null ? null : (
+            <Button
+              label={primary.label}
+              variant="primary"
+              onClick={() => onMove(primary.move)}
+              busy={busy}
+              disabled={busy}
+              data-testid={`${testId}.${primary.id}`}
+            />
+          )}
+          {secondary === null ? null : (
+            <Button
+              label={secondary.label}
+              onClick={() => onMove(secondary.move)}
+              disabled={busy}
+              data-testid={`${testId}.${secondary.id}`}
+            />
+          )}
+          {send === null ? null : (
+            <Button
+              label={send.label}
+              icon={Send}
+              onClick={() => onMove(send.move)}
+              disabled={busy}
+              data-testid={`${testId}.${send.id}`}
+            />
+          )}
+        </PaneActions>
       </header>
       <div className="min-h-0 flex-1 scroll-pane-6">
         <div className="flex flex-col gap-8 pb-10 pt-4">

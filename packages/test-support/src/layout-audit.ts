@@ -58,6 +58,8 @@
  *   the eye cannot tell what it explains. A note about a section sits right under its title
  *   (`Section` `note`); one about a row or a figure sits right under that row or figure.
  * - `title-offset`: what a title stands over starting a few pixels off the title's own left edge.
+ * - `word-broken`: a word broken over two lines because its column is narrower than the word.
+ * - `column-cut`: a table column that leaves its table at the right. It folds (`fold`) or shrinks.
  */
 
 export type LayoutRule =
@@ -88,7 +90,9 @@ export type LayoutRule =
   | 'number-cut'
   | 'amount-dropped'
   | 'note-adrift'
-  | 'title-offset';
+  | 'title-offset'
+  | 'word-broken'
+  | 'column-cut';
 
 export interface LayoutIssue {
   readonly rule: LayoutRule;
@@ -272,7 +276,31 @@ export function auditLayout(
         );
         if (lines.size > 1) report('value-split', name(el), match[0]);
       }
+      // A web address is one long run of letters, so it may break anywhere.
+      const words = (node.textContent ?? '').replace(/\S*(?::\/\/|www\.)\S*/g, (address) =>
+        ' '.repeat(address.length),
+      );
+      for (const match of words.matchAll(/\p{L}{4,20}/gu)) {
+        const range = document.createRange();
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        const boxes = [...range.getClientRects()].filter((box) => box.width > 0);
+        // A line lower by a whole line, not a letter drawn a hair off.
+        if (boxes.some((box) => box.top > boxes[0]!.top + size / 2)) {
+          report('word-broken', name(el), match[0]);
+          break;
+        }
+      }
     }
+  }
+
+  for (const cell of document.body.querySelectorAll('[role="columnheader"], [role="gridcell"]')) {
+    const table = cell.closest('[role="grid"]');
+    if (table === null || cell.closest('[data-scroll-x]') !== null || !shown(cell)) continue;
+    // An editable sheet scrolls sideways on its own.
+    if (table.querySelector('[data-scroll-x]') !== null) continue;
+    const past = cell.getBoundingClientRect().right - table.getBoundingClientRect().right;
+    if (past > 1) report('column-cut', name(cell), `${String(Math.round(past))}px past the table`);
   }
 
   // The part of a text box a person can see: cut by the element and every ancestor that clips
@@ -451,6 +479,8 @@ export function auditLayout(
     ) {
       item = item.parentElement;
     }
+    // The steps of an open record keep one row of their own under its name, one step or three.
+    if (el.closest('[data-pane-actions]') !== null) continue;
     const parent = item.parentElement;
     if (parent === null) continue;
     const style = getComputedStyle(parent);
@@ -1080,6 +1110,9 @@ export function auditLayout(
       if (shell.contains(el) || el.matches('[aria-pressed], [role=checkbox], [role=switch]'))
         continue;
       if (scrollerOf(el) !== scrollerOf(shell)) continue;
+      // A pane open over the page hides the field; what holds the button as well does not.
+      const over = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      if (over !== null && !onTop(shell, box) && !over.contains(el)) continue;
       const other = el.getBoundingClientRect();
       const gap = Math.max(other.left - box.right, box.left - other.right);
       const off = Math.abs(other.height - box.height);

@@ -16,25 +16,25 @@ import {
   type MenuItem,
   PageHeader,
   SearchField,
-  Segmented,
+  SIDE_PANE,
   StatePanel,
   TextField,
+  Tabs,
 } from '@bolusi/ui-web';
 import {
   Ban,
   Clock,
   Ellipsis,
   FileDown,
+  Printer,
   FileText,
   Link,
-  Printer,
-  Send,
   ShoppingBag,
   ThumbsUp,
   Wallet,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { ActionError, QueryPanel, RecordName } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
@@ -71,6 +71,7 @@ import type { PrinterKind } from '../paper-output.js';
 import { ITEM_RECORD_KIND } from '../../inventory/everywhere.js';
 import { CUSTOMER_RECORD_KIND } from '../../repair/everywhere.js';
 import { SALES_DOCUMENT_KIND } from '../constants.js';
+import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 
 const testId = 'sales.desk.quotes';
 const SORTABLE = ['written', 'total'] as const;
@@ -141,7 +142,7 @@ export function QuotesPage({
         id: 'pieces',
         header: tsales('sales.quotes.col.pieces'),
         enableSorting: false,
-        meta: { track: '96px', align: 'end' },
+        meta: { track: '96px', fold: 1 },
         cell: ({ row: { original } }) => (
           <span className="tabular text-body text-text-muted">
             {tsales('sales.history.pieces', { count: original.pieces })}
@@ -177,7 +178,7 @@ export function QuotesPage({
   );
   const loaded = quotes.query.status === 'ready';
   return (
-    <div className="flex min-h-0 flex-1" data-testid={testId}>
+    <div className="relative flex min-h-0 flex-1" data-testid={testId}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <PageHeader title={place.title} trail={place.trail} trailLabel={t('core.nav.trail')}>
           <SearchField
@@ -202,10 +203,9 @@ export function QuotesPage({
           }
           lockedColumns={['customer', 'total']}
           lead={
-            <Segmented
+            <Tabs
               label={tsales('sales.quotes.title')}
-              size="sm"
-              options={QUOTE_FILTERS.map((value) => ({ value, label: quoteFilterLabel(value) }))}
+              items={QUOTE_FILTERS.map((value) => ({ value, label: quoteFilterLabel(value) }))}
               value={quotes.filter}
               onChange={(filter) => {
                 setSelected(null);
@@ -325,21 +325,43 @@ function QuotePane({
   const quote = view.quote;
   const shortItems = quote === null ? null : quoteShortItems(quote);
   const pane = `${testId}.quote`;
-  const more: MenuItem[] = view.canCancel
-    ? [
-        {
-          key: 'cancel',
-          label: tsales('sales.quote.cancel'),
-          tone: 'danger' as const,
-          onSelect: () => setCancelling(true),
-        },
-      ]
-    : [];
+  const more: MenuItem[] = [
+    ...(view.canPrint && quote !== null && quote.status !== 'cancelled'
+      ? [
+          {
+            key: 'print',
+            label: tsales('sales.quote.print'),
+            icon: Printer,
+            disabled: view.printing,
+            onSelect: view.print,
+            testId: `${pane}.print`,
+          },
+        ]
+      : []),
+    ...(view.pdf === null || quote === null || quote.status === 'cancelled'
+      ? []
+      : [
+          {
+            key: 'pdf',
+            label: view.pdf.label,
+            icon: FileDown,
+            disabled: view.pdf.busy,
+            onSelect: view.pdf.make,
+          },
+        ]),
+    ...(view.canCancel
+      ? [
+          {
+            key: 'cancel',
+            label: tsales('sales.quote.cancel'),
+            tone: 'danger' as const,
+            onSelect: () => setCancelling(true),
+          },
+        ]
+      : []),
+  ];
   return (
-    <aside
-      className="flex w-[360px] shrink-0 flex-col border-l border-border bg-surface xl:w-[400px]"
-      data-testid={pane}
-    >
+    <aside className={SIDE_PANE} data-testid={pane}>
       <div className="flex items-start gap-2 px-4 pb-3 pt-[17px]">
         <div className="min-w-0 flex-1">
           <h2 className="whitespace-nowrap text-title font-semibold text-text">
@@ -421,17 +443,23 @@ function QuotePane({
                     {shortItems}
                   </p>
                 )}
-                {onSell !== undefined && view.canSell ? (
-                  <Button
-                    label={tsales('sales.quote.sell')}
-                    icon={ShoppingBag}
-                    variant="primary"
-                    onClick={() => onSell(quote)}
-                    data-testid={`${pane}.sell`}
-                  />
-                ) : null}
                 {quote.status === 'cancelled' ? null : (
-                  <QuoteButtons view={view} onOpenSettings={onOpenSettings} testId={pane} />
+                  <QuoteButtons
+                    view={view}
+                    onOpenSettings={onOpenSettings}
+                    testId={pane}
+                    papers={false}
+                  >
+                    {onSell !== undefined && view.canSell ? (
+                      <Button
+                        label={tsales('sales.quote.sell')}
+                        icon={ShoppingBag}
+                        variant="primary"
+                        onClick={() => onSell(quote)}
+                        data-testid={`${pane}.sell`}
+                      />
+                    ) : null}
+                  </QuoteButtons>
                 )}
                 {quoteBuyerLines(quote).length === 0 ? null : (
                   <ul
@@ -604,7 +632,13 @@ export function QuoteButtons({
   view,
   onOpenSettings,
   testId: id,
+  children,
+  papers = true,
 }: {
+  /** False where "Cetak" and "Simpan PDF" stand in the record's own menu. */
+  readonly papers?: boolean | undefined;
+  /** The filled step, which leads the row. */
+  readonly children?: ReactNode;
   readonly view: QuoteView;
   readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly testId: string;
@@ -626,30 +660,27 @@ export function QuoteButtons({
   const problem = view.problem ?? (sendFailed ? tsales('sales.receipt.sendFailed') : null);
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        {view.canPrint ? (
+      <PaneActions>
+        {children}
+        {view.canPrint && papers ? (
           <Button
             label={tsales('sales.quote.print')}
-            icon={Printer}
             variant="secondary"
             onClick={view.print}
             busy={view.printing}
             disabled={view.quote === null}
-            className="flex-1"
             data-testid={`${id}.print`}
           />
         ) : null}
         <Button
           label={tsales('sales.quote.send')}
-          icon={Send}
           variant="secondary"
           onClick={send}
           disabled={view.message === null}
-          className="flex-1"
           data-testid={`${id}.send`}
         />
-      </div>
-      {view.pdf === null ? null : (
+      </PaneActions>
+      {view.pdf === null || !papers ? null : (
         <div className="flex">
           <Button
             edge="start"

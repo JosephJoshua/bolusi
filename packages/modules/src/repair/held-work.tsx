@@ -13,7 +13,6 @@ import { CASH_MOVE_KINDS, movesOut, type CashMoveKind } from '../money/constants
 import { tm } from '../money/i18n.js';
 import { onPulled } from '../screen-kit/pulled.js';
 import { useTick } from '../screen-kit/tick.js';
-import { useDoneNote } from '../screen-kit/toast.js';
 import { attentionDateTime, attentionTime, daysBefore, type AttentionLine } from './attention.js';
 import { REPAIR_TICKET_ENTITY } from './constants.js';
 import { tn } from './i18n.js';
@@ -187,13 +186,18 @@ export interface HeldWork {
   readonly failed: boolean;
   /** Changes a rule still refused when taken in, from the last answer. */
   readonly stillRefused: number;
-  readonly decide: (group: HeldWorkGroup, decision: 'accept' | 'decline') => Promise<void>;
+  /** `say` tells what came of it, on the screen that asked. */
+  readonly decide: (
+    group: HeldWorkGroup,
+    decision: 'accept' | 'decline',
+    say: (words: string) => void,
+  ) => Promise<void>;
   readonly clear: () => void;
 }
 
 /**
  * The held work waiting for this owner, read from the server when Perlu dicek opens and every minute
- * while it stays open; without a connection or a port, nothing shows. Answering says so with a toast, or why it could not.
+ * while its screen stays open; without a connection or a port, nothing shows. An answer that failed is in `failed` and `stillRefused`.
  */
 export function useHeldWork(port: HeldWorkPort | undefined): HeldWork {
   // The port is rebuilt with its controls; the latest one is read at each call.
@@ -206,12 +210,15 @@ export function useHeldWork(port: HeldWorkPort | undefined): HeldWork {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [stillRefused, setStillRefused] = useState(0);
-  const done = useDoneNote();
   useEffect(() => onPulled(() => setNonce((n) => n + 1)), []);
 
   useEffect(() => {
     const current = portRef.current;
-    if (current === undefined) return;
+    if (current === undefined) {
+      // The right to decide was taken away while signed in: nothing waits for them any more.
+      setGroups([]);
+      return;
+    }
     let live = true;
     void current.list().then(
       (next) => {
@@ -227,7 +234,7 @@ export function useHeldWork(port: HeldWorkPort | undefined): HeldWork {
   }, [present, nonce, tick]);
 
   const decide = useCallback(
-    async (group: HeldWorkGroup, decision: 'accept' | 'decline') => {
+    async (group: HeldWorkGroup, decision: 'accept' | 'decline', say: (words: string) => void) => {
       const current = portRef.current;
       if (current === undefined) return;
       setBusy(true);
@@ -236,7 +243,7 @@ export function useHeldWork(port: HeldWorkPort | undefined): HeldWork {
       try {
         const answer = await current.decide(group, decision);
         setStillRefused(answer.refused.length);
-        done.say(
+        say(
           tn(
             decision === 'accept' && answer.accepted > 0
               ? 'repair.attention.heldWork.accepted'
@@ -253,7 +260,7 @@ export function useHeldWork(port: HeldWorkPort | undefined): HeldWork {
         setNonce((n) => n + 1);
       }
     },
-    [done],
+    [],
   );
   const clear = useCallback(() => {
     setFailed(false);

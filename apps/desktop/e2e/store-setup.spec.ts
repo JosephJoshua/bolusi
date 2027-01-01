@@ -82,14 +82,17 @@ for (const [width, height] of [
     await expect(setup).toBeVisible();
     await check(`list-${size}`);
 
-    await setup.getByTestId('repair.desk.attention.setup.oldDebts').click();
+    // The next step stands on the line, the rest are in its menu.
+    await setup.getByTestId('repair.desk.attention.setup.more').click();
+    await page.getByTestId('repair.desk.attention.setup.oldDebts').click();
     await expect(page.getByTestId('repair.desk.opening')).toBeInViewport();
     await page.getByTestId('nav.attention').click();
     await setup.getByTestId('repair.desk.attention.setup.items').click();
     await expect(page.getByTestId('inventory.desk.empty.olsera')).toBeVisible();
     await check(`items-${size}`);
     await page.getByTestId('nav.attention').click();
-    await setup.getByTestId('repair.desk.attention.setup.logo').click();
+    await setup.getByTestId('repair.desk.attention.setup.more').click();
+    await page.getByTestId('repair.desk.attention.setup.logo').click();
     await expect(page.getByTestId('desktop.settings')).toBeVisible();
   });
 }
