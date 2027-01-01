@@ -41,6 +41,8 @@ export interface RecordRowProps {
     Pick<ComponentProps<typeof Progress>, 'done' | 'total' | 'unit' | 'label'> | null | undefined;
   /** The line that finds it: its number and date. */
   readonly meta: string;
+  /** The one move on the record, at the end of its last line: a compact button. */
+  readonly action?: ReactNode;
   /** Open beside the list on a wide screen. */
   readonly selected: boolean;
   readonly onPress: () => void;
@@ -55,6 +57,7 @@ export function RecordRow({
   details = null,
   progress = null,
   meta,
+  action,
   selected,
   onPress,
   testID,
@@ -98,13 +101,14 @@ export function RecordRow({
         </View>
       )}
       {/* A short detail and the row's small print share a line; each wraps whole when they do not fit. */}
-      <View style={styles.under}>
+      <View style={[styles.under, action === undefined ? null : styles.underAction]}>
         <View style={styles.detailLine}>
           {details === null ? null : <Text style={styles.details}>{details}</Text>}
           {progress === null ? null : <Progress {...progress} testID={`${testID}.progress`} />}
           {progress === null ? <Text style={styles.meta}>{meta}</Text> : null}
         </View>
         {trailingNote === undefined ? null : <Text style={styles.meta}>{trailingNote}</Text>}
+        {action}
       </View>
       {progress === null ? null : <Text style={styles.meta}>{meta}</Text>}
     </CoachedPressable>
@@ -126,6 +130,8 @@ const styles = StyleSheet.create({
   chipLine: { flexDirection: 'row' },
   // The words and what follows them share a line while they fit, and stand under each other when not.
   under: { flexDirection: 'row', alignItems: 'flex-start', columnGap: space.md },
+  // A button needs more room from the chip above it than words do.
+  underAction: { alignItems: 'center', marginTop: space.xs },
   detailLine: {
     flex: 1,
     flexDirection: 'row',

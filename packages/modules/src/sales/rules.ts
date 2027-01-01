@@ -80,6 +80,7 @@ import { pricesSince, sellPrice } from './pricing.js';
 import { quoteTerms } from './quote-terms.js';
 
 import type {
+  PaymentPromisedPayload,
   PriceCategoriesSetPayload,
   PricesSetPayload,
   PriceRulesSetPayload,
@@ -96,6 +97,7 @@ import type {
   OrderLinkSetPayload,
   CustomerKtpRecordedPayload,
 } from './operations.js';
+import { promiseDayOk } from './billing-due.js';
 import { orderCodeFor } from './order-link.js';
 import type { SalesDatabase } from './schema.js';
 import { categoriesSince, customerBonLimit } from './bon-limit.js';
@@ -185,6 +187,7 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'downPaymentNotTheirs',
   'wrongNik',
   'ktpNotKept',
+  'wrongPromiseDay',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -311,6 +314,25 @@ export const customerBonLimitSetRule: Rule = async (op, { db }) => {
   const customer = await requireCustomer(db, op);
   const { bonLimit } = payloadOf<{ bonLimit: number | null }>(op);
   if (bonLimit !== null && bonLimit > 0) await requirePhone(db, op, customer, 'bonLimit');
+};
+
+export const billSentRule: Rule = async (op, { db }) => {
+  await requireCustomer(db, op);
+};
+
+/**
+ * A promise is for a day from today on, and not so far off that the debt is out of sight until
+ * nobody remembers it.
+ */
+export const paymentPromisedRule: Rule = async (op, { db }) => {
+  await requireCustomer(db, op);
+  const { promisedOn } = payloadOf<PaymentPromisedPayload>(op);
+  if (promisedOn !== null && !promiseDayOk(promisedOn, op.timestamp)) {
+    throw refuse('wrongPromiseDay', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'promisedOn', issue: 'before today or too far ahead' },
+    });
+  }
 };
 
 /** A KTP is kept for a customer of this store, with a number a KTP can carry. */

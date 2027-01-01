@@ -30,6 +30,7 @@ import {
   listPaneGrid,
   type ColumnDef,
   type Crumb,
+  Tabs,
 } from '@bolusi/ui-web';
 import { CalendarClock, MessageCircle, Plus, SearchX, Undo2, Users, Wrench, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -47,6 +48,7 @@ import {
   type DiscardCopy,
   HistoryButton,
 } from '../../screen-kit/desktop/index.js';
+import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { whatsAppUrl } from '../../shared/whatsapp.js';
 import { useOrderLinkForm, type OrderLinkForm } from '../order-link-form.js';
@@ -80,7 +82,7 @@ import {
   BON_MODE_LABEL,
   CUSTOMERS_SHOWN_NONE,
   customersShownOptions,
-  followUpsMatching,
+  workMatching,
   CUSTOMERS_SHOWN_LABEL,
   useCustomer,
   useCustomerSales,
@@ -94,6 +96,17 @@ import { QUOTE_RECORD_KIND } from '../everywhere.js';
 import { quoteRowDetail } from '../quote-list.js';
 import { useRecordPress } from '../../screen-kit/record-links.js';
 import type { CustomerListRow, CustomerRow } from '../customers.js';
+import type { BillingRow } from '../billing.js';
+import {
+  billsCustomers,
+  lastBilledDay,
+  lastBilledText,
+  promiseText,
+  useBillings,
+  useCustomerBilling,
+  usePromiseForm,
+  useSendBill,
+} from '../billing-view.js';
 import {
   bonOver,
   owedLine,
@@ -136,6 +149,7 @@ import {
 } from '../join-customers.js';
 import type { JoinedRecord } from '../../repair/queries.js';
 import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
+import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 
 const NO_FACETS: Readonly<Record<string, never>> = {};
 /** A pane row that opens what it names: the whole line is the target. */
@@ -144,7 +158,17 @@ const ROW_BUTTON =
 const NO_DEBTS: readonly CustomerDebt[] = [];
 const NO_CATEGORIES: readonly PriceCategoryRow[] = [];
 const NO_FOLLOW_UPS: readonly FollowUpRow[] = [];
+const NO_BILLINGS: readonly BillingRow[] = [];
 const testId = 'sales.desk.customers';
+/**
+ * WhatsApp on the PC opens in the browser, which needs internet: without it nothing opens, so that
+ * nothing is recorded as sent.
+ */
+const openedLink = (url: string): Promise<void> => {
+  if (!navigator.onLine) return Promise.reject(new Error('offline'));
+  openLink(url);
+  return Promise.resolve();
+};
 
 export interface CustomersPageProps {
   readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
@@ -204,21 +228,34 @@ export function CustomersPage({
     [everyone, which],
   );
   const followUps = useFollowUps(Date.now);
+  // The last message did not open for want of internet.
+  const [unsent, setUnsent] = useState(false);
   const dueRows = followUps.query.status === 'ready' ? followUps.query.data : NO_FOLLOW_UPS;
-  const choices = customersShownOptions(everyone, which, dueRows.length);
+  const billings = useBillings(Date.now);
+  const billRows = billings.query.status === 'ready' ? billings.query.data : NO_BILLINGS;
+  const choices = customersShownOptions(everyone, which, {
+    followUp: dueRows.length,
+    toBill: billRows.length,
+  });
   const [followUpView, setFollowUpView] = useTableView('sales.followUps', () =>
     tableView<Readonly<Record<string, never>>, string>(NO_FACETS),
   );
   const dueShown = useMemo(
-    () => followUpsMatching(dueRows, everyone, view.text, synonyms),
+    () => workMatching(dueRows, everyone, view.text, synonyms),
     [dueRows, everyone, view.text, synonyms],
+  );
+  const [billView, setBillView] = useTableView('sales.toBill', () =>
+    tableView<Readonly<Record<string, never>>, string>(NO_FACETS),
+  );
+  const billShown = useMemo(
+    () => workMatching(billRows, everyone, view.text, synonyms),
+    [billRows, everyone, view.text, synonyms],
   );
   const lead =
     choices.length > 1 ? (
-      <Segmented
+      <Tabs
         label={tsales('sales.customerList.shown')}
-        size="sm"
-        options={choices.map((value) => ({
+        items={choices.map((value) => ({
           value,
           label: tsales(CUSTOMERS_SHOWN_LABEL[value]),
         }))}
@@ -286,10 +323,7 @@ export function CustomersPage({
             disabled={followUps.runner.busy}
             onClick={(event) => {
               event.stopPropagation();
-              void followUps.send(row.original, (url) => {
-                openLink(url);
-                return Promise.resolve();
-              });
+              void followUps.send(row.original, openedLink).then((opened) => setUnsent(!opened));
             }}
             data-testid={`${testId}.followUps.send.${row.original.ticketId}.${row.original.kind}`}
           />
@@ -297,6 +331,88 @@ export function CustomersPage({
       },
     ],
     [followUps],
+  );
+  const billColumns = useMemo(
+    (): ColumnDef<BillingRow, unknown>[] => [
+      {
+        id: 'name',
+        header: tsales('sales.customerList.col.name'),
+        meta: { track: 'minmax(140px, 2fr)' },
+        cell: ({ row }) => (
+          <span className="flex min-w-0 flex-col">
+            <span className="break-words text-body font-semibold text-text">
+              {row.original.name}
+            </span>
+            {row.original.phone === null ? null : (
+              <span className="text-small text-text-muted">{formatPhone(row.original.phone)}</span>
+            )}
+          </span>
+        ),
+      },
+      {
+        id: 'reason',
+        header: tsales('sales.customerList.col.followUp'),
+        // Wide enough for the longest chip, "Lewat jatuh tempo 120 hari", on one line.
+        meta: { track: 'minmax(250px, 2fr)' },
+        cell: ({ row }) => {
+          const { label, tone } = billings.reason(row.original);
+          return <Chip label={label} icon={CalendarClock} tone={tone} />;
+        },
+      },
+      {
+        id: 'sent',
+        header: tsales('sales.billing.last'),
+        meta: { track: 'minmax(150px, 1fr)', fold: 1 },
+        cell: ({ row }) => (
+          <span className="flex min-w-0 flex-col">
+            <span className="text-body text-text">{lastBilledDay(row.original)}</span>
+            {row.original.sentByName === null ? null : (
+              <span className="break-words text-small text-text-muted">
+                {row.original.sentByName}
+              </span>
+            )}
+          </span>
+        ),
+      },
+      {
+        id: 'owed',
+        header: tsales('sales.customerList.col.owed'),
+        meta: { track: '136px', align: 'end', fold: 3 },
+        cell: ({ row }) => <span className="tabular">{formatMoney(row.original.owed)}</span>,
+      },
+      {
+        id: 'send',
+        header: '',
+        // Folds beside an open customer, whose page sends the bill too.
+        meta: { track: '160px', align: 'end', fold: 2 },
+        cell: ({ row }) => {
+          const bill = billings.bill(row.original);
+          if (row.original.phone === null) {
+            return (
+              <span className="text-small text-text-muted">
+                {tsales('sales.customerList.noPhone')}
+              </span>
+            );
+          }
+          return bill === null ? null : (
+            <Button
+              size="sm"
+              icon={MessageCircle}
+              label={tsales('sales.customerList.sendBill')}
+              disabled={billings.runner.busy}
+              onClick={(event) => {
+                event.stopPropagation();
+                void billings
+                  .send(row.original.customerId, bill, openedLink)
+                  .then((opened) => setUnsent(!opened));
+              }}
+              data-testid={`${testId}.toBill.send.${row.original.customerId}`}
+            />
+          );
+        },
+      },
+    ],
+    [billings],
   );
   const shown = useMemo(
     () => (all === null ? { rows: [], total: 0 } : viewRows(all, view, how, synonyms)),
@@ -373,7 +489,8 @@ export function CustomersPage({
         id: 'owed',
         header: tsales('sales.customerList.col.owed'),
         enableSorting: true,
-        meta: { track: '136px', align: 'end' },
+        // Beside an open customer, the titipan asked for stands before what is owed.
+        meta: { track: '136px', align: 'end', ...(which === 'deposit' ? { fold: 1 } : {}) },
         cell: ({ row }) =>
           row.original.owed === 0 ? null : row.original.bonOwed > row.original.bonLimit ? (
             // Bon over the limit reads in the tooltip and to screen readers, not by colour alone.
@@ -404,7 +521,7 @@ export function CustomersPage({
         id: 'lastAt',
         header: tsales('sales.customerList.col.lastAt'),
         enableSorting: true,
-        meta: { track: '136px', align: 'end' },
+        meta: { track: '136px', align: 'end', fold: 5 },
         cell: ({ row }) => <span className="tabular">{formatDay(row.original.lastAt)}</span>,
       },
     ],
@@ -497,6 +614,8 @@ export function CustomersPage({
                       title={tsales('sales.customers.loadFailed')}
                       action={<Button label={t('core.action.retry')} onClick={followUps.retry} />}
                     />
+                  ) : unsent ? (
+                    <Banner tone="danger" message={tsales('sales.customerList.offline')} />
                   ) : followUps.runner.errorCode !== null ? (
                     <Banner
                       tone="danger"
@@ -508,6 +627,54 @@ export function CustomersPage({
                 }
                 label={tsales('sales.customerList.showFollowUp')}
                 testId={`${testId}.followUps`}
+              />
+            ) : which === 'toBill' ? (
+              <TableFrame
+                view={{ ...billView, text: view.text }}
+                onViewChange={setBillView}
+                rows={billShown}
+                total={billings.query.status === 'ready' ? billShown.length : null}
+                loading={billings.query.status === 'loading'}
+                columns={billColumns}
+                lockedColumns={['name']}
+                getRowId={(row) => row.customerId}
+                lead={lead}
+                paged={false}
+                filtered
+                download={null}
+                onResetFilters={() => {
+                  setWhich('all');
+                  setView(changeView(view, { text: '' }));
+                }}
+                selectedId={selectedId}
+                onSelect={(row) => setSelectedId(row.customerId)}
+                empty={
+                  <StatePanel
+                    icon={Users}
+                    title={
+                      billRows.length > 0
+                        ? t('core.status.noMatches')
+                        : tsales('sales.customerList.noneToBill')
+                    }
+                  />
+                }
+                problem={
+                  billings.query.status === 'error' ? (
+                    <StatePanel
+                      icon={SearchX}
+                      title={tsales('sales.customers.loadFailed')}
+                      action={<Button label={t('core.action.retry')} onClick={billings.retry} />}
+                    />
+                  ) : unsent ? (
+                    <Banner tone="danger" message={tsales('sales.customerList.offline')} />
+                  ) : billings.runner.errorCode !== null ? (
+                    <Banner tone="danger" message={translateErrorCode(billings.runner.errorCode)} />
+                  ) : billShown.length === 0 ? (
+                    searchAll
+                  ) : undefined
+                }
+                label={tsales('sales.customerList.showToBill')}
+                testId={`${testId}.toBill`}
               />
             ) : (
               <TableFrame
@@ -543,6 +710,11 @@ export function CustomersPage({
                         : everyone !== null && everyone.length > 0
                           ? tsales(CUSTOMERS_SHOWN_NONE[which])
                           : tsales('sales.customerList.empty')
+                    }
+                    hint={
+                      canAdd && everyone?.length === 0
+                        ? tsales('sales.customerList.emptyHint')
+                        : undefined
                     }
                   />
                 }
@@ -624,7 +796,11 @@ function CustomerPane({
   const canTake = takesPayments(hasPermission);
   const found = query.status === 'ready' ? query.data : null;
   const payTo = useBillAccounts();
-  const bill = useCustomerBill(found, owedRows, payTo);
+  const written = useCustomerBill(found, owedRows, payTo);
+  const bill = billsCustomers(hasPermission) ? written : null;
+  const billing = useCustomerBilling(customerId, Date.now);
+  const sending = useSendBill();
+  const [unsent, setUnsent] = useState(false);
   const printer = useMemo(() => deskDocumentPrinter(repair), [repair]);
   const paper = useBillPrint(printer, found, owedRows, payTo, Date.now);
   const now = Date.now();
@@ -639,6 +815,7 @@ function CustomerPane({
     | 'bon'
     | 'edit'
     | 'note'
+    | 'promise'
     | 'join'
     | 'depositTake'
     | 'depositBack'
@@ -742,48 +919,39 @@ function CustomerPane({
                     data-testid={`${pane}.close`}
                   />
                 </div>
-                {/* Selling to them, the likeliest next step unless they owe, which is taken first: at
-                    the end of the line that says how long they have been a customer, across the
-                    pane's whole width so it lines up with the pane's right edge. */}
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                  <p className="text-small text-text-muted">
-                    {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
-                  </p>
-                  {/* Several buttons are small, so they stay on one line in the narrow pane; a wider
-                      system font wraps them rather than widening the page. */}
-                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                    {owes ? (
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        label={tsales('sales.customerList.pay')}
-                        onClick={() => {
-                          say(null);
-                          setPaying(owedRows);
-                        }}
-                        data-testid={`${pane}.pay`}
-                      />
-                    ) : null}
-                    {onNewServisan === undefined ? null : (
-                      <Button
-                        size={owes ? 'sm' : 'md'}
-                        label={tn('repair.action.newIntake')}
-                        onClick={() => onNewServisan(buyerOf(row))}
-                        data-testid={`${pane}.newServisan`}
-                      />
-                    )}
-                    {onSell === undefined ? null : (
-                      <Button
-                        variant={owes ? 'secondary' : 'primary'}
-                        size={owes ? 'sm' : 'md'}
-                        label={tsales('sales.sell.title')}
-                        aria-label={tsales('sales.customerList.sell')}
-                        onClick={() => onSell(buyerOf(row))}
-                        data-testid={`${pane}.sell`}
-                      />
-                    )}
-                  </div>
-                </div>
+                <p className="mb-3 text-small text-text-muted">
+                  {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
+                </p>
+                {/* What they owe is taken first; else selling to them is the likeliest. */}
+                <PaneActions>
+                  {owes ? (
+                    <Button
+                      variant="primary"
+                      label={tsales('sales.customerList.pay')}
+                      onClick={() => {
+                        say(null);
+                        setPaying(owedRows);
+                      }}
+                      data-testid={`${pane}.pay`}
+                    />
+                  ) : null}
+                  {onSell === undefined ? null : (
+                    <Button
+                      variant={owes ? 'secondary' : 'primary'}
+                      label={tsales('sales.sell.title')}
+                      aria-label={tsales('sales.customerList.sell')}
+                      onClick={() => onSell(buyerOf(row))}
+                      data-testid={`${pane}.sell`}
+                    />
+                  )}
+                  {onNewServisan === undefined ? null : (
+                    <Button
+                      label={tn('repair.action.newIntake')}
+                      onClick={() => onNewServisan(buyerOf(row))}
+                      data-testid={`${pane}.newServisan`}
+                    />
+                  )}
+                </PaneActions>
               </header>
               <div className="min-h-0 flex-1 scroll-pane-6">
                 <div className="flex flex-col gap-8 pb-10 pt-4">
@@ -798,6 +966,13 @@ function CustomerPane({
                   <ActionError
                     errorCode={joining.runner.errorCode}
                     onDismiss={joining.runner.clearError}
+                  />
+                  {unsent ? (
+                    <Banner tone="danger" message={tsales('sales.customerList.offline')} />
+                  ) : null}
+                  <ActionError
+                    errorCode={sending.runner.errorCode}
+                    onDismiss={sending.runner.clearError}
                   />
                   <ActionError
                     errorCode={link.runner.errorCode}
@@ -825,7 +1000,12 @@ function CustomerPane({
                                 label={tsales('sales.customerList.sendBill')}
                                 variant="text"
                                 edge="end"
-                                onClick={() => openLink(whatsAppUrl(bill.number, bill.text))}
+                                disabled={sending.runner.busy}
+                                onClick={() =>
+                                  void sending
+                                    .send(row.id, bill, openedLink)
+                                    .then((opened) => setUnsent(!opened))
+                                }
                                 data-testid={`${pane}.sendBill`}
                               />
                             )}
@@ -899,6 +1079,49 @@ function CustomerPane({
                           );
                         })}
                       </ul>
+                      {billing === null ? null : (
+                        <FactGrid>
+                          <Fact
+                            label={tsales('sales.billing.promise')}
+                            value={
+                              billing.broken ? (
+                                <>
+                                  {promiseText(billing)}
+                                  <span className="block text-small text-danger">
+                                    {tsales('sales.billing.promisePast')}
+                                  </span>
+                                </>
+                              ) : (
+                                promiseText(billing)
+                              )
+                            }
+                            action={
+                              <Button
+                                variant="text"
+                                label={
+                                  billing.promisedOn === null
+                                    ? tsales('sales.billing.promiseNote')
+                                    : tsales('sales.customerList.change')
+                                }
+                                aria-label={tsales('sales.billing.promiseNoteFull')}
+                                onClick={() => {
+                                  say(null);
+                                  setTask('promise');
+                                }}
+                                data-testid={`${pane}.promise.change`}
+                              />
+                            }
+                            wide
+                            testId={`${pane}.promise`}
+                          />
+                          <Fact
+                            label={tsales('sales.billing.last')}
+                            value={lastBilledText(billing)}
+                            wide
+                            testId={`${pane}.lastBilled`}
+                          />
+                        </FactGrid>
+                      )}
                     </Section>
                   )}
                   {owedBack.length === 0 ? null : (
@@ -1295,6 +1518,18 @@ function CustomerPane({
                   onDone={() => {
                     setTask('none');
                     say(tn('repair.customerNote.saved'));
+                  }}
+                />
+              ) : null}
+              {task === 'promise' ? (
+                <PromiseDialog
+                  customerId={row.id}
+                  name={row.name}
+                  was={billing?.promisedOn ?? null}
+                  onClose={() => setTask('none')}
+                  onDone={(said) => {
+                    setTask('none');
+                    say(said);
                   }}
                 />
               ) : null}
@@ -1710,6 +1945,74 @@ function CategoryDialog({
         testId={`${testId}.category.options`}
       />
     </TaskDialog>
+  );
+}
+
+/** "Janji bayar": the day the customer said they will pay, or taking it off again. */
+function PromiseDialog({
+  customerId,
+  name,
+  was,
+  onClose,
+  onDone,
+}: {
+  readonly customerId: string;
+  readonly name: string;
+  readonly was: number | null;
+  readonly onClose: () => void;
+  readonly onDone: (said: string) => void;
+}): React.JSX.Element {
+  const form = usePromiseForm(customerId, was, Date.now, onDone);
+  const [removing, setRemoving] = useState(false);
+  const id = `${testId}.promise`;
+  return (
+    <>
+      <TaskDialog
+        title={tsales('sales.billing.promise')}
+        runner={form.runner}
+        dirty={form.changed}
+        discard={discard()}
+        onClose={onClose}
+        submitLabel={t('core.action.save')}
+        submitDisabled={!form.changed}
+        onSubmit={form.save}
+        remove={
+          form.remove === null
+            ? undefined
+            : {
+                label: tsales('sales.billing.promiseRemove'),
+                onClick: () => setRemoving(true),
+                testId: `${id}.remove`,
+              }
+        }
+        testId={id}
+      >
+        <DayField
+          label={tsales('sales.billing.promiseDay', { name })}
+          value={form.day}
+          onChange={form.setDay}
+          now={form.now}
+          min={form.now}
+          max={form.max}
+          testId={`${id}.day`}
+        />
+      </TaskDialog>
+      <ConfirmDialog
+        open={removing}
+        title={tsales('sales.billing.promiseRemoveTitle')}
+        message={tsales('sales.billing.promiseRemoveHint', { name })}
+        confirmLabel={tsales('sales.billing.promiseRemove')}
+        cancelLabel={t('core.action.back')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={() => {
+          setRemoving(false);
+          form.remove?.();
+        }}
+        onCancel={() => setRemoving(false)}
+        testId={`${id}.remove.confirm`}
+      />
+    </>
   );
 }
 

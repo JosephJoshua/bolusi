@@ -567,6 +567,8 @@
       "salesDiscountHint": "Take an amount off a sale with a reason, up to the store limit",
       "salesCustomerCategory": "Change customer details",
       "salesCustomerCategoryHint": "A customer’s price category, name and phone number",
+      "salesBill": "Bill customers",
+      "salesBillHint": "See who to bill, send bills and note promises to pay",
       "payKasbon": "Kasbon",
       "payKasbonHint": "Give kasbon and take repayments",
       "payView": "See pay",
@@ -1106,9 +1108,9 @@
       "judgeFailed": "Not saved. Try again.",
       "nothing": "Nothing stood out.",
       "usual": "usually about {amount}",
-      "cardTitle": "Summary for {day}",
+      "cardTitle": "What stands out, {day}",
       "more": "{count} more",
-      "openCard": "Open summary",
+      "openCard": "See all",
       "look": {
         "repair": {
           "received": "Only {value} repairs in",
@@ -1415,7 +1417,8 @@
       "week": "This week",
       "today": "Today",
       "days": "Last {days} days"
-    }
+    },
+    "more": "Actions for {title}"
   },
   "overview": {
     "card": {
@@ -1507,7 +1510,8 @@
       "today": "No figures for today yet",
       "week": "No figures for this week yet",
       "month": "No figures for this month yet"
-    }
+    },
+    "standsOut": "What stands out"
   },
   "ahead": {
     "title": "Cash forecast",

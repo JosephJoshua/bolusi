@@ -717,6 +717,9 @@ const FILTER_EMPTY = {
   open: 'pay.attendance.emptyOpen',
 } as const;
 
+export const attendanceFilterLabel = (filter: AttendanceFilter): string =>
+  tpay(FILTER_LABEL[filter]);
+
 /** The month's filters as a segmented control lists them; "Belum dicek" counts what is left. */
 export function filterOptions(
   filters: readonly AttendanceFilter[],

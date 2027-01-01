@@ -91,14 +91,25 @@ export type CustomerColumn = 'name' | 'repairs' | 'purchases' | 'lastAt' | 'owed
  * Which customers the list shows: everyone, those still owing ("Belum lunas"), or those with a
  * deposit left ("Ada titipan").
  */
-/** `followUp`: the customers due a message after pickup (repair follow-ups.ts), not a narrowing. */
-export type CustomersShown = 'all' | 'owing' | 'deposit' | 'followUp';
-export const CUSTOMERS_SHOWN: readonly CustomersShown[] = ['all', 'followUp', 'owing', 'deposit'];
+/**
+ * `followUp`: the customers due a message after pickup (repair follow-ups.ts), and `toBill` those to
+ * bill today (billing-due.ts): worklists, not narrowings.
+ */
+export type CustomersShown = 'all' | 'owing' | 'deposit' | CustomerWork;
+export type CustomerWork = 'followUp' | 'toBill';
+export const CUSTOMERS_SHOWN: readonly CustomersShown[] = [
+  'all',
+  'toBill',
+  'followUp',
+  'owing',
+  'deposit',
+];
 export const CUSTOMERS_SHOWN_LABEL = {
   all: 'sales.customerList.showAll',
   owing: 'sales.customerList.showOwing',
   deposit: 'sales.customerList.showDeposit',
   followUp: 'sales.customerList.showFollowUp',
+  toBill: 'sales.customerList.showToBill',
 } as const satisfies Record<CustomersShown, SalesKey>;
 
 /** What an empty "Belum lunas" or "Ada titipan" list says. */
@@ -107,6 +118,7 @@ export const CUSTOMERS_SHOWN_NONE = {
   owing: 'sales.customerList.noneOwing',
   deposit: 'sales.customerList.noneDeposit',
   followUp: 'sales.customerList.noneFollowUp',
+  toBill: 'sales.customerList.noneToBill',
 } as const satisfies Record<CustomersShown, SalesKey>;
 
 type ShownRow = Pick<CustomerListRow, 'owed' | 'deposit'>;
@@ -116,6 +128,7 @@ const SHOWN_TEST: Readonly<Record<CustomersShown, (row: ShownRow) => boolean>> =
   owing: (row) => row.owed > 0,
   deposit: (row) => row.deposit > 0,
   followUp: () => false,
+  toBill: () => false,
 };
 
 export function customersShown<T extends ShownRow>(
@@ -127,19 +140,21 @@ export function customersShown<T extends ShownRow>(
 
 /**
  * The choices worth offering: "Semua" and each narrowing some customer fits (or the one picked),
- * and "Perlu dihubungi" while `followUps` are due. A single choice is no choice, so the screens draw
+ * and each worklist while it has work (`waiting`). A single choice is no choice, so the screens draw
  * none then.
  */
 export function customersShownOptions(
   rows: readonly ShownRow[] | null,
   picked: CustomersShown,
-  followUps = 0,
+  waiting: Readonly<Partial<Record<CustomerWork, number>>> = {},
 ): readonly CustomersShown[] {
   return CUSTOMERS_SHOWN.filter(
     (value) =>
       value === 'all' ||
       value === picked ||
-      (value === 'followUp' ? followUps > 0 : (rows ?? []).some(SHOWN_TEST[value])),
+      (value === 'followUp' || value === 'toBill'
+        ? (waiting[value] ?? 0) > 0
+        : (rows ?? []).some(SHOWN_TEST[value])),
   );
 }
 
@@ -180,10 +195,10 @@ export function customersFound<T extends SearchedCustomer>(
 }
 
 /**
- * The follow-ups of the customers a search finds, in their own order. Until the customers are read,
- * all of them.
+ * A worklist's rows of the customers a search finds, in their own order. Until the customers are
+ * read, all of them.
  */
-export function followUpsMatching<T extends { readonly customerId: string }>(
+export function workMatching<T extends { readonly customerId: string }>(
   rows: readonly T[],
   customers: readonly SearchedCustomer[] | null,
   text: string,

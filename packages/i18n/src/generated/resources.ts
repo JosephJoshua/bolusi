@@ -957,6 +957,9 @@ const source = {
           salesDiscountHint: 'Memberi diskon dengan alasan, sesuai batas toko',
           salesCustomerCategory: 'Ubah data pelanggan',
           salesCustomerCategoryHint: 'Kategori harga, nama, dan nomor HP pelanggan',
+          salesBill: 'Tagih pelanggan',
+          salesBillHint:
+            'Melihat siapa yang perlu ditagih, mengirim tagihan, dan mencatat janji bayar',
           payKasbon: 'Kasbon',
           payKasbonHint: 'Memberi kasbon dan menerima pembayarannya',
           payView: 'Lihat gaji',
@@ -1490,9 +1493,9 @@ const source = {
           judgeFailed: 'Gagal disimpan. Coba lagi.',
           nothing: 'Tidak ada yang menonjol.',
           usual: 'biasanya sekitar {amount}',
-          cardTitle: 'Ringkasan {day}',
+          cardTitle: 'Yang menonjol, {day}',
           more: '{count} hal lain',
-          openCard: 'Buka ringkasan',
+          openCard: 'Lihat semuanya',
           look: {
             repair: {
               received: 'Hanya {value} servisan masuk',
@@ -1791,6 +1794,7 @@ const source = {
           today: 'Hari ini',
           days: '{days} hari terakhir',
         },
+        more: 'Tindakan untuk {title}',
       },
       overview: {
         card: {
@@ -1875,6 +1879,7 @@ const source = {
           week: 'Angka minggu ini belum ada',
           month: 'Angka bulan ini belum ada',
         },
+        standsOut: 'Yang menonjol',
       },
       ahead: {
         title: 'Perkiraan uang',
@@ -4633,6 +4638,8 @@ export const resources = {
             salesDiscountHint: 'Take an amount off a sale with a reason, up to the store limit',
             salesCustomerCategory: 'Change customer details',
             salesCustomerCategoryHint: 'A customer’s price category, name and phone number',
+            salesBill: 'Bill customers',
+            salesBillHint: 'See who to bill, send bills and note promises to pay',
             payKasbon: 'Kasbon',
             payKasbonHint: 'Give kasbon and take repayments',
             payView: 'See pay',
@@ -5175,9 +5182,9 @@ export const resources = {
             judgeFailed: 'Not saved. Try again.',
             nothing: 'Nothing stood out.',
             usual: 'usually about {amount}',
-            cardTitle: 'Summary for {day}',
+            cardTitle: 'What stands out, {day}',
             more: '{count} more',
-            openCard: 'Open summary',
+            openCard: 'See all',
             look: {
               repair: {
                 received: 'Only {value} repairs in',
@@ -5479,6 +5486,7 @@ export const resources = {
             today: 'Today',
             days: 'Last {days} days',
           },
+          more: 'Actions for {title}',
         },
         overview: {
           card: {
@@ -5563,6 +5571,7 @@ export const resources = {
             week: 'No figures for this week yet',
             month: 'No figures for this month yet',
           },
+          standsOut: 'What stands out',
         },
         ahead: {
           title: 'Cash forecast',

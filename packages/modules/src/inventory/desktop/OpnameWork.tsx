@@ -125,7 +125,6 @@ export function OpnameWork({
       value={tab}
       onChange={setTab}
       label={opname.opnameNumber}
-      size="sm"
       testId={`${testId}.tabs`}
     />
   ) : null;
@@ -273,38 +272,11 @@ export function OpnameWork({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {viewSwitch}
-          {opname.stage === 'counting' && counts ? (
-            <Button
-              label={ti('inventory.opname.submit.action')}
-              variant="primary"
-              icon={CheckCheck}
-              onClick={() => setTask('submit')}
-              data-testid={`${testId}.submit`}
-            />
-          ) : null}
-          {opname.stage === 'submitted' && approves ? (
-            <Button
-              label={ti('inventory.opname.approve.action')}
-              variant={refused === null ? 'primary' : 'secondary'}
-              icon={ClipboardCheck}
-              onClick={() => setTask('approve')}
-              data-testid={`${testId}.approve`}
-            />
-          ) : null}
-          {!open && sheetPhotos.length > 0 ? (
-            <Button
-              label={ti('inventory.opname.detail.seeSheetPhotos')}
-              icon={FileImage}
-              onClick={() => setTask('photos')}
-              data-testid={`${testId}.sheetPhotos`}
-            />
-          ) : null}
           {open && runs ? (
             // Cancelling waits behind "Lainnya", away from the next step, and is confirmed.
             <Menu
               trigger={
                 <Button
-                  size="sm"
                   icon={Ellipsis}
                   label={ti('inventory.list.more')}
                   data-testid={`${testId}.more`}
@@ -330,6 +302,32 @@ export function OpnameWork({
                   onSelect: () => setTask('reject'),
                 },
               ]}
+            />
+          ) : null}
+          {opname.stage === 'counting' && counts ? (
+            <Button
+              label={ti('inventory.opname.submit.action')}
+              variant="primary"
+              icon={CheckCheck}
+              onClick={() => setTask('submit')}
+              data-testid={`${testId}.submit`}
+            />
+          ) : null}
+          {opname.stage === 'submitted' && approves ? (
+            <Button
+              label={ti('inventory.opname.approve.action')}
+              variant={refused === null ? 'primary' : 'secondary'}
+              icon={ClipboardCheck}
+              onClick={() => setTask('approve')}
+              data-testid={`${testId}.approve`}
+            />
+          ) : null}
+          {!open && sheetPhotos.length > 0 ? (
+            <Button
+              label={ti('inventory.opname.detail.seeSheetPhotos')}
+              icon={FileImage}
+              onClick={() => setTask('photos')}
+              data-testid={`${testId}.sheetPhotos`}
             />
           ) : null}
         </div>

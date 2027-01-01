@@ -12,3 +12,10 @@ export function listPaneGrid(paneOpen: boolean): string {
 
 /** The pane itself: over the list when there is no room beside it. */
 export const LIST_PANE = 'absolute inset-0 z-10 flex animate-pane-in flex-col @[960px]:static';
+
+/**
+ * A pane of a set width beside a whole page, header included (a sale, a quote, a booking). A window
+ * too narrow for both, such as half a laptop's screen, gives it the page; its parent is `relative`.
+ */
+export const SIDE_PANE =
+  'absolute inset-0 z-10 flex flex-col border-border bg-surface lg:static lg:w-[360px] lg:shrink-0 lg:border-l xl:w-[400px]';

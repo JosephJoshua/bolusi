@@ -7,7 +7,7 @@ import {
   PanelLeftOpen,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 
 import { IconButton } from './IconButton.js';
 import { Tooltip } from './Tooltip.js';
@@ -70,8 +70,21 @@ export function AppShell({
   readonly children: ReactNode;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
+  // A double click whose first click opened something must not press the button that came up under
+  // the pointer: in a narrow window an opened record covers the row with its own actions.
+  const first = useRef<Element | null>(null);
+  const onClickCapture = (event: MouseEvent<HTMLElement>): void => {
+    const target = event.target as Element;
+    const button = target.closest('button');
+    if (event.detail <= 1) first.current = button ?? target;
+    else if (button !== null && button !== first.current) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
   const shell = (
     <div
+      onClickCapture={onClickCapture}
       data-testid={testId}
       data-sidebar={collapsed ? 'collapsed' : 'expanded'}
       className={clsx(
@@ -242,6 +255,10 @@ export function Sidebar({
               />
             );
           }
+          // A place named after its first section ("Jual") is that section: its own row opens it and
+          // is marked while it is on show, so no name stands twice.
+          const home = !collapsed && first.label === entry.label;
+          const sections = home ? entry.items.slice(1) : entry.items;
           return (
             <div
               key={entry.key}
@@ -251,6 +268,8 @@ export function Sidebar({
             >
               {collapsed ? (
                 <hr className="mx-2 my-1 border-border" />
+              ) : home ? (
+                <SidebarItem item={{ ...first, icon: Icon, shortcut: placeKey(index) }} open />
               ) : (
                 <p
                   className="flex min-h-10 items-center gap-3 px-3 py-2 text-body font-semibold text-text"
@@ -270,7 +289,7 @@ export function Sidebar({
                     : 'ml-[21px] border-l border-border pl-2',
                 )}
               >
-                {entry.items.map((item) => (
+                {sections.map((item) => (
                   <SidebarItem key={item.key} item={item} collapsed={collapsed} nested />
                 ))}
               </div>
@@ -290,15 +309,18 @@ export function Sidebar({
 
 function SidebarItem({
   item,
-  collapsed,
+  collapsed = false,
   nested = false,
+  open = false,
   expanded,
   onKeyOpen,
 }: {
   readonly item: NavItem;
-  readonly collapsed: boolean;
+  readonly collapsed?: boolean;
   /** A section under its open place: no mark of its own when the sidebar is open. */
   readonly nested?: boolean;
+  /** The row of the place on show, over its sections. */
+  readonly open?: boolean;
   /** A place's folded row. */
   readonly expanded?: boolean | undefined;
   /** Runs before the item opens from the keyboard. */
@@ -337,7 +359,9 @@ function SidebarItem({
               : 'min-h-10 px-3 py-2',
           item.active
             ? 'bg-surface text-primary shadow-sm'
-            : 'text-text-muted hover:bg-black/5 hover:text-text',
+            : open
+              ? 'text-text hover:bg-black/5'
+              : 'text-text-muted hover:bg-black/5 hover:text-text',
         )}
       >
         {nested && !collapsed ? null : <item.icon size={18} aria-hidden className="shrink-0" />}
@@ -487,7 +511,9 @@ export function PageHeader({
         </h1>
       </div>
       {/* Never narrower than what it holds, or that would lie under the actions. */}
-      <div className="flex min-w-min flex-1 basis-48 items-center">{children}</div>
+      {children === undefined ? null : (
+        <div className="flex min-w-min flex-1 basis-60 items-center">{children}</div>
+      )}
       {actions === undefined ? null : (
         <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-3 text-button-end">
           {actions}
@@ -512,7 +538,7 @@ export function useBackGesture(onBack: (() => void) | undefined): void {
       }
     };
     // Button 3 is the mouse's back button; stop the browser's own history step as well.
-    const onMouse = (event: MouseEvent): void => {
+    const onMouse = (event: globalThis.MouseEvent): void => {
       if (event.button !== 3) return;
       event.preventDefault();
       if (event.type === 'mouseup' && !overDialog()) onBack();

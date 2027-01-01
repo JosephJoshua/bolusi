@@ -1887,8 +1887,9 @@ of each entry is the opening balance (equity).
 - An entry is cancelled with a reason while nothing has been paid or spent on it.
 
 An owner's Perlu dicek lists what a store still lacks before its first day ("Siapkan toko",
-2026-12-22): karyawan, a Manajer still at Rp 0, items, reseller prices, the first cash count, the
-debts above, then its slips and payment methods. A step leaves once done, "Utang dan bon lama" at
+2026-12-22): first what the first day needs, in order (address, items, payment methods, the first
+cash count, the debts above, karyawan), then what can wait (a Manajer still at Rp 0, reseller
+prices, logo, terms). While nothing else waits, the page is titled "Siapkan toko" on the PC. A step leaves once done, "Utang dan bon lama" at
 the first payment, and the whole list two weeks after that payment. A store that owed nothing and
 was owed nothing says so on "Catat utang dan bon lama" ("Tidak ada", 2026-12-26): whoever may enter
 the old debts answers, once for every device of the store, and the page says who and when. The
@@ -3084,6 +3085,22 @@ percentage:
 - **The technician earns a percentage of the fee**, not of the profit. The store may set one for this work in
   Atur komisi toko; without it the ordinary percentage counts, still on the fee. It is never counted on more
   than the job's profit, so a part written down as labour earns nothing extra.
+
+## Customers to bill (2027-01-01)
+
+Comparing with Omega POS showed that Bolusi knew who owed money but not whom to bill today. Joseph agreed:
+
+- **Pelanggan gets "Perlu ditagih"**, beside "Belum lunas", on phone and PC. It covers everything a customer
+  still owes the store: bon and the unpaid part of a servisan handed over. A customer joins when a debt is
+  past due or due within 3 days. A debt with no due date joins 7 days after it was made.
+- **Only owners and a Manajer see it, send bills and note promises.** The counter still prints a bill and
+  takes payments. It is a switch of its own for other roles ("Tagih pelanggan"), and needs no approval PIN.
+- **A person always presses "Kirim tagihan"**, which opens WhatsApp with the bill. The customer then leaves
+  the list for 7 days. Who sent the last bill, and when, stays on the customer's page.
+- **A promise to pay** is a day within 60 days, noted on the customer's page. The customer stays off the list
+  until the promised day. Whoever passed it still owing something to bill goes to the top. A promise covers
+  what was owed when it was made, not later debts, and changes neither the due date nor the bon limit.
+- It works offline, apart from WhatsApp itself. An owner also bills for their other stores, closed ones included.
 
 ## Open product choices
 

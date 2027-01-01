@@ -300,16 +300,7 @@ function PastOpnames({
         <StatePanel
           icon={ClipboardCheck}
           title={ti('inventory.opname.list.empty')}
-          action={
-            onStart === null ? undefined : (
-              <Button
-                label={ti('inventory.opname.list.start')}
-                variant="secondary"
-                icon={Play}
-                onClick={onStart}
-              />
-            )
-          }
+          hint={onStart === null ? undefined : ti('inventory.opname.list.emptyHint')}
         />
       }
       label={ti('inventory.opname.list.history')}

@@ -142,6 +142,7 @@
     "done": "Done",
     "new": "New order",
     "emptyOpen": "No open orders yet.",
+    "emptyOpenHint": "Press New order to order items from a supplier.",
     "emptyDone": "No finished orders yet.",
     "parts": "Items: {count}",
     "progress": "{received} of {ordered} received",

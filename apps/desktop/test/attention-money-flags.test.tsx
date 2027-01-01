@@ -21,6 +21,7 @@ import { storeMonth } from '@bolusi/schemas';
 import { TooltipProvider } from '@bolusi/ui-web';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { pickAttentionKind } from './attention-kind.js';
 
 beforeEach(() => {
   initI18n({ locale: 'id' });
@@ -75,7 +76,7 @@ async function openFlag(
       </RepairRuntimeProvider>
     </TooltipProvider>,
   );
-  fireEvent.click(await screen.findByRole('tab', { name: tab }));
+  await pickAttentionKind(tab);
   const [row] = await screen.findAllByTestId(/^repair\.desk\.attention\.\w+\.row\./);
   fireEvent.click(row!);
   await screen.findByTestId('repair.desk.attention.flagged');
@@ -189,7 +190,7 @@ it('a payment two devices both recorded shows the other one and opens Kas to can
     </TooltipProvider>,
   );
   await screen.findAllByRole('tab');
-  expect(screen.queryByRole('tab', { name: /Pembayaran mungkin tercatat dua kali/ })).toBeNull();
+  expect(screen.queryAllByText(/Pembayaran mungkin tercatat dua kali/)).toHaveLength(0);
 });
 
 it('money two devices both gave back shows the other one, with nothing to cancel', async () => {

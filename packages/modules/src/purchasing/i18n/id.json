@@ -142,6 +142,7 @@
     "done": "Selesai",
     "new": "Pesanan baru",
     "emptyOpen": "Belum ada pesanan yang berjalan.",
+    "emptyOpenHint": "Tekan Pesanan baru untuk memesan barang ke supplier.",
     "emptyDone": "Belum ada pesanan yang selesai.",
     "parts": "{count} barang",
     "progress": "{received} dari {ordered} diterima",

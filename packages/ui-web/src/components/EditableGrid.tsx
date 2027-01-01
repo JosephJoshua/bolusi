@@ -679,6 +679,8 @@ export function EditableGrid({
         }}
         onCopy={(event) => onCopy(event, false)}
         onCut={(event) => onCopy(event, true)}
+        // A sheet keeps its columns' widths, as in Excel, and scrolls to the ones out of sight.
+        data-scroll-x="sheet"
         className="group/sheet relative min-h-0 flex-1 overflow-auto border-y border-border bg-surface outline-none [scrollbar-gutter:stable]"
         data-testid={testId === undefined ? undefined : `${testId}.body`}
       >
@@ -768,7 +770,8 @@ export function EditableGrid({
                           tabIndex={-1}
                           aria-label={`${labels.deleteRow} ${String(item.index + 1)}`}
                           onClick={() => deleteRows(item.index, item.index)}
-                          className="flex size-6 cursor-pointer items-center justify-center rounded-xs text-text-muted opacity-0 hover:bg-black/5 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+                          // Over the end of a long row number, so the number never squeezes it.
+                          className="absolute right-1 flex size-6 cursor-pointer items-center justify-center rounded-xs bg-surface-alt text-text-muted opacity-0 hover:bg-border hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
                           data-testid={
                             testId === undefined
                               ? undefined

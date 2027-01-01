@@ -132,6 +132,7 @@ import {
 } from './dialogs.js';
 import { REPAIR_DOCUMENT_KIND } from '../../repair/money-document.js';
 import { SALES_DOCUMENT_KIND } from '../../sales/constants.js';
+import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 
 export interface GajiPageProps {
   readonly now: () => number;
@@ -827,7 +828,7 @@ function PersonPane({
           />
         </div>
         {payable || offersKasbon ? (
-          <div className="flex flex-wrap items-center gap-2">
+          <PaneActions>
             {payable ? (
               <Button
                 // The month is the payout's heading; on the button it wrapped the dock at a large font.
@@ -846,7 +847,7 @@ function PersonPane({
                 data-testid={`${testId}.kasbon`}
               />
             )}
-          </div>
+          </PaneActions>
         ) : null}
         {asked !== undefined || refused === null ? null : (
           <div data-testid={`${testId}.refused`}>

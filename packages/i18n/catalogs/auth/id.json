@@ -567,6 +567,8 @@
       "salesDiscountHint": "Memberi diskon dengan alasan, sesuai batas toko",
       "salesCustomerCategory": "Ubah data pelanggan",
       "salesCustomerCategoryHint": "Kategori harga, nama, dan nomor HP pelanggan",
+      "salesBill": "Tagih pelanggan",
+      "salesBillHint": "Melihat siapa yang perlu ditagih, mengirim tagihan, dan mencatat janji bayar",
       "payKasbon": "Kasbon",
       "payKasbonHint": "Memberi kasbon dan menerima pembayarannya",
       "payView": "Lihat gaji",
@@ -1106,9 +1108,9 @@
       "judgeFailed": "Gagal disimpan. Coba lagi.",
       "nothing": "Tidak ada yang menonjol.",
       "usual": "biasanya sekitar {amount}",
-      "cardTitle": "Ringkasan {day}",
+      "cardTitle": "Yang menonjol, {day}",
       "more": "{count} hal lain",
-      "openCard": "Buka ringkasan",
+      "openCard": "Lihat semuanya",
       "look": {
         "repair": {
           "received": "Hanya {value} servisan masuk",
@@ -1415,7 +1417,8 @@
       "week": "Minggu ini",
       "today": "Hari ini",
       "days": "{days} hari terakhir"
-    }
+    },
+    "more": "Tindakan untuk {title}"
   },
   "overview": {
     "card": {
@@ -1507,7 +1510,8 @@
       "today": "Angka hari ini belum ada",
       "week": "Angka minggu ini belum ada",
       "month": "Angka bulan ini belum ada"
-    }
+    },
+    "standsOut": "Yang menonjol"
   },
   "ahead": {
     "title": "Perkiraan uang",
