@@ -142,8 +142,8 @@ for (const [width, height] of [
     await page.getByTestId('nav.ahead').click();
     await page.getByTestId('desktop.ahead.step.owing.open').click();
     await expect(
-      page.getByTestId('sales.desk.customers.shown').getByRole('radio', { name: 'Belum lunas' }),
-    ).toBeChecked();
+      page.getByTestId('sales.desk.customers.shown').getByRole('tab', { name: 'Belum lunas' }),
+    ).toHaveAttribute('aria-selected', 'true');
     await check(`customers-owing-${size}`);
 
     // Part of its number finds an order from a link; its buyer's page lists it, and takes in a
