@@ -81,6 +81,7 @@ const STOCK_ACCOUNT_OF: Readonly<Record<StockAccount, ReportTerm>> = {
   // Not in Neraca saldo either, which shows what waits for a price as not explained.
   unpriced: 'acct.unexplained',
   parts: 'line.parts',
+  supplies: 'line.supplies',
   goods: 'line.goods',
   stock: 'line.stock',
   shipped: 'line.shipped',
@@ -123,6 +124,7 @@ const ORDER: readonly ReportTerm[] = [
   ...[...new Set(PROFIT_ACCOUNTS.values())].map((line) => `line.${line}` as const),
   'line.shipped',
   'line.parts',
+  'line.supplies',
   'line.goods',
   'line.stock',
   'line.depreciation',

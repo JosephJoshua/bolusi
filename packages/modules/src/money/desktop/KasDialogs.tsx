@@ -420,6 +420,25 @@ export function MoveCashDialog({
           />
         </div>
       )}
+      {move.takers.length === 0 ? null : (
+        <div className="flex flex-col gap-2">
+          <span className="question -mb-1">{tm('money.move.takenBy')}</span>
+          {/* The only technician is a fact, not a choice. */}
+          {move.takers.length === 1 ? (
+            <span className="text-body text-text" data-testid={`${testId}.takenBy`}>
+              {move.takers[0]!.name}
+            </span>
+          ) : (
+            <Segmented
+              label={tm('money.move.takenBy')}
+              options={move.takers.map((one) => ({ value: one.id, label: one.name }))}
+              value={move.takenBy}
+              onChange={move.setTaker}
+              testId={`${testId}.takenBy`}
+            />
+          )}
+        </div>
+      )}
       {move.bank.sources.length === 0 ? null : (
         <>
           <div className="flex flex-col gap-2" ref={intoView}>

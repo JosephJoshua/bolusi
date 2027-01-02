@@ -26,6 +26,7 @@ import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME } from '../operatio
 import type { ItemDetailRow, ItemFitRow, ItemRow, ReorderRow } from '../queries.js';
 import { useReorderForm } from '../reorder-view.js';
 import { useItemPackForm } from '../item-pack-form.js';
+import { useWorkForm, type WorkTask } from '../work-take.js';
 import { useConsignmentForm, type ItemConsignment } from '../consignment-form.js';
 import { ModelsPicker, QtyField, ValuePicker } from './fields.js';
 
@@ -512,6 +513,48 @@ export function RusakDialog({ part, move, onClose, onDone }: RusakDialogProps): 
         rows={2}
         data-testid={`${testId}.note`}
       />
+    </TaskDialog>
+  );
+}
+
+/** "Ambil untuk kerja", or putting back what was not used. */
+export function WorkDialog({
+  part,
+  task,
+  onClose,
+  onDone,
+}: {
+  readonly part: ItemRow;
+  readonly task: WorkTask;
+  readonly onClose: () => void;
+  readonly onDone: (said: string) => void;
+}): React.JSX.Element {
+  const form = useWorkForm(part, task, onDone);
+  const testId = 'inventory.desk.work';
+  return (
+    <TaskDialog
+      title={form.title}
+      description={part.name}
+      runner={form.runner}
+      dirty={false}
+      discard={discardCopy()}
+      onClose={onClose}
+      submitLabel={form.action}
+      onSubmit={form.save}
+      size="sm"
+      testId={testId}
+    >
+      <QtyField
+        label={ti('inventory.use.qty')}
+        value={form.qty}
+        onChange={form.setQty}
+        min={1}
+        max={form.max}
+        autoFocus
+        hint={form.caption}
+        testId={`${testId}.qty`}
+      />
+      <p className="text-small text-text-muted">{form.message}</p>
     </TaskDialog>
   );
 }

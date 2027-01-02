@@ -67,6 +67,7 @@ export const APP_SCREENS = [
   'transfers',
   'opname',
   'attendance',
+  'schedule',
   'payroll',
   'audit',
   'chat',

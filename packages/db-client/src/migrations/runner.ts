@@ -156,6 +156,8 @@ import { moneyCostLimitsMigration } from './160-money-cost-limits.js';
 import { limitUsesMigration } from './161-limit-uses.js';
 import { installCommissionMigration } from './162-install-commission.js';
 import { salesBillingsMigration } from './163-sales-billings.js';
+import { suppliesForWorkMigration } from './164-supplies-for-work.js';
+import { payWorkDaysMigration } from './165-pay-work-days.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -316,6 +318,8 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   limitUsesMigration,
   installCommissionMigration,
   salesBillingsMigration,
+  suppliesForWorkMigration,
+  payWorkDaysMigration,
 ];
 
 export interface RunMigrationsOptions {

@@ -64,6 +64,33 @@ describe('working days in a month', () => {
     });
   });
 
+  test('days set one by one after someone left do not change what the month pays', () => {
+    const away = [{ from: day('2026-03-10'), to: null }];
+    const each = (from: number, work: 'off' | 480) =>
+      Array.from({ length: 31 - from + 1 }, (_, index) => ({
+        userId: 'a',
+        from: day('2026-03-20'),
+        day: `2026-03-${String(from + index).padStart(2, '0')}`,
+        work,
+      }));
+    for (const work of ['off', 480] as const) {
+      const own = rules({ schedules: [sundaysOff, ...each(11, work)] });
+      expect(workDaysOf(own, 'a', '2026-03', away)).toEqual({ working: 26, worked: 8, left: true });
+    }
+    // A day swapped while they were there counts as it was worked.
+    const swapped = rules({
+      schedules: [
+        sundaysOff,
+        { userId: 'a', from: day('2026-03-02'), day: '2026-03-04', work: 'off' },
+      ],
+    });
+    expect(workDaysOf(swapped, 'a', '2026-03', away)).toEqual({
+      working: 25,
+      worked: 7,
+      left: true,
+    });
+  });
+
   test('the share is whole rupiah and never above the salary', () => {
     expect(dayShare(5_000_000, 20, 26)).toBe(3_846_154);
     expect(dayShare(5_000_000, 0, 26)).toBe(0);

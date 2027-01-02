@@ -716,6 +716,7 @@ export function moneyRuntimeOf(
     subscribe: repair.subscribe,
     capturePhoto: repair.capturePhoto,
     loadThumbnail: repair.loadThumbnail,
+    technicians: () => repair.technicians(),
     nameOf,
     customersOf: async (documents) =>
       new Map([...(await documentCustomers(repair, documents))].map(([id, one]) => [id, one.name])),

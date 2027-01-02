@@ -1702,10 +1702,20 @@ Agreed with the owner on 2026-12-10.
   month, from each clock in to the clock out after it; a day without the clock out is named apart.
 - **A week of their own (2026-12-24, recommended options, the owner's answer pending):** whoever
   keeps Absensi sets each person's weekly days off and, where it differs, their start time, one for
-  the week or one per weekday ("Jadwal karyawan"); never their own. Someone without one works every
+  the week or one per weekday (in "Jadwal"); never their own. Someone without one works every
   day the store is open, from the store's start time. The grace stays the store's. A day off is
   never "Tidak masuk", and coming in on one is never late. A new week counts from when it is set:
   days already judged stay as they were.
+- **Jadwal, the whole store's week (Joseph, 2027-01-01):** its own page in Tim for whoever keeps
+  Absensi: a person on each row and a day in each column (on the phone, seven days and the chosen
+  day's people). A day pressed is changed from there, for that date alone (a swapped day off) or for
+  that weekday from now on, and leave is recorded from it. A date that is over stays as it was, and
+  nobody changes their own. Each day says how many people look after the repairs and how many the
+  sales, by what they may do here (no new roles), and marks one with nobody.
+- **Shifts differ per store (Joseph, 2027-01-01, "It differs per store"):** when someone goes home is
+  optional. A store that fills it in once is asked for it from then on, and Jadwal then also marks
+  the hours between opening and closing with nobody for the repairs or the sales. The others never
+  see it. Going home early is not judged or reported.
 - **Forgotten clocks (2026-12-24, recommended options, the owner's answer pending):** a day whose
   last clock was coming in reads "Belum absen pulang" once it is over, and that person's Absen asks
   for the time, up to a week back. They send the day, time and reason ("Lupa absen"), and an owner
@@ -3126,6 +3136,23 @@ the owner". QRIS, card and transfer money reaches the bank by itself; cash waits
   debts, plus what was newly taken unpaid, is near what was sold, not equal: a DP is paid before its
   servisan is handed over.
 - Laba rugi is not split: it counts what was earned, paid or not, and costs have no payment method.
+
+## Supplies for repair work (2027-01-01)
+
+Technicians take glue and tools for their work, from the store's stock or by buying them with the drawer's
+cash. The repair side and the sales side count their costs apart. Joseph agreed:
+
+- **Anything in stock may be taken, without asking**: whoever may use parts presses "Ambil untuk kerja" on the
+  item. It leaves stock under their name, with no servisan. A tool is the same as glue: used up, a cost the
+  day it is taken, with nothing to return. What was not used goes back into stock, put back by whoever took it
+  or someone who may correct parts used.
+- **Cash stays with whoever runs the drawer.** They record it in Uang keluar as "Lem & alat servis" with the
+  technician's name and a photo of the receipt, inside the day's usual amount. Technicians get no right to the
+  drawer.
+- **The owner looks afterwards**: Laporan › Servisan lists what each technician took and bought, and every
+  figure opens its records. It is a line of its own in Laba rugi, "Lem dan alat servis", not Biaya toko and
+  not the sparepart of a servisan. Stock counts at its buy price.
+- It is a cost of the store, never taken from a technician's pay or commission.
 
 ## Open product choices
 

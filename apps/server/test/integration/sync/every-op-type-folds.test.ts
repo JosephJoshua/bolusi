@@ -261,6 +261,7 @@ function journey(world: ChainWorld): OpSpec[] {
   // A part drawn for the servisan while it is being worked on, and the unused one put back.
   const partsUsed = (): OpSpec[] => {
     const use = { kind: 'repair_ticket', id: ticket, label: formatTicketNumber(world.deviceId, 1) };
+    const forWork = { kind: 'shop_work', id: id(0x3a1), label: 'Lem dan alat servis' };
     const movement = (n: number, type: string, payload: Record<string, unknown>): OpSpec => ({
       type,
       entityType: 'inventory_movement',
@@ -344,10 +345,19 @@ function journey(world: ChainWorld): OpSpec[] {
         entityId: id(0x301),
         payload: { itemId: part, unitCost: 150_000 },
       },
-      movement(2, 'inventory.item_taken', { itemId: part, qty: 2, use }),
+      { ...movement(2, 'inventory.item_taken', { itemId: part, qty: 2, use }), schemaVersion: 1 },
       {
         ...movement(3, 'inventory.item_put_back', { itemId: part, qty: 1, use }),
         schemaVersion: 3,
+      },
+      // Glue taken for work, and put back unused: no servisan named, the take names itself.
+      {
+        ...movement(0xa1, 'inventory.item_taken', { itemId: part, qty: 1, use: forWork }),
+        schemaVersion: 2,
+      },
+      {
+        ...movement(0xa2, 'inventory.item_put_back', { itemId: part, qty: 1, use: forWork }),
+        schemaVersion: 4,
       },
       {
         type: 'inventory.minimum_set',
@@ -2301,6 +2311,25 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(0x40f),
       payload: { month: '2024-09', entryId: id(0x40d) },
     },
+    // Glue a technician bought with the drawer's cash, and the cash given back.
+    {
+      ...money('money.cash_moved', 0x4c0, {
+        kind: 'expense',
+        amount: 5_000,
+        reason: 'Lem UV',
+        account: null,
+        category: 'repair-supplies',
+        receipt: { ...photo(0x4c), sha256: 'b'.repeat(64) },
+        shippingOfReturn: null,
+        outsideJob: null,
+        on: null,
+        bankLine: null,
+        months: null,
+        takenBy: world.userId,
+      }),
+      schemaVersion: 8,
+    },
+    money('money.cash_move_voided', 0x4c0, { reason: 'Tidak jadi beli' }),
     // The return's shipping, paid from the drawer with the resi as its proof.
     {
       ...money('money.cash_moved', 0x4a0, {
@@ -2510,6 +2539,13 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'pay_schedule',
       entityId: ASKER,
       payload: { week: ['off', null, null, null, null, 600, null] },
+    },
+    // One day of it apart.
+    {
+      type: 'pay.work_day_set',
+      entityType: 'pay_schedule',
+      entityId: ASKER,
+      payload: { day: '2099-12-21', work: 540 },
     },
     {
       type: 'pay.clock_corrected',

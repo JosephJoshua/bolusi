@@ -412,6 +412,8 @@ export const SYSTEM_ACCOUNT = {
   ownerDraw: 'owner_draw',
   ownerCapital: 'owner_capital',
   expense: 'expense',
+  /** Supplies bought for repair work (categories.ts `REPAIR_SUPPLIES_CATEGORY`). */
+  repairSupplies: 'repair_supplies',
   /** Store costs paid for months still to come (cost-months.ts). */
   prepaidCosts: 'prepaid_costs',
   /** Kasbon out to staff, still owed back. */

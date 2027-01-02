@@ -9,6 +9,7 @@ import {
   FROM_BANK,
   type EntryKind,
 } from './constants.js';
+import { REPAIR_SUPPLIES_CATEGORY } from './categories.js';
 import type { costShares } from './cost-months.js';
 
 export interface Posting {
@@ -39,6 +40,8 @@ export interface PostingInput {
   readonly depositOf?: string | null;
   /** What a cost paid for several months costs with the payment, and in which later months. */
   readonly shares?: ReturnType<typeof costShares> | null;
+  /** A store cost's category: supplies for repair work are a repair cost, not Biaya toko. */
+  readonly category?: string | null;
 }
 
 /**
@@ -58,13 +61,17 @@ function depositSide(input: PostingInput): Pick<Posting, 'account' | 'document'>
 const dr = (account: string, amount: number): Posting => ({ account, debit: amount, credit: 0 });
 const cr = (account: string, amount: number): Posting => ({ account, debit: 0, credit: amount });
 
+const costAccount = (category: string | null | undefined): string =>
+  category === REPAIR_SUPPLIES_CATEGORY ? SYSTEM_ACCOUNT.repairSupplies : SYSTEM_ACCOUNT.expense;
+
 /** A cost for several months: paid once, and a cost of each month as it starts. */
 function costOverMonths(
   amount: number,
   drawer: string,
+  expense: string,
   { now, later }: ReturnType<typeof costShares>,
 ): Posting[] {
-  const { expense, prepaidCosts } = SYSTEM_ACCOUNT;
+  const { prepaidCosts } = SYSTEM_ACCOUNT;
   return [
     ...(now > 0 ? [dr(expense, now)] : []),
     ...(amount > now ? [dr(prepaidCosts, amount - now)] : []),
@@ -81,12 +88,13 @@ function cashMove(
   amount: number,
   account: string | null,
   drawer: string,
+  expense: string,
 ): Posting[] {
   switch (kind) {
     case 'withdrawal':
       return [dr(SYSTEM_ACCOUNT.ownerDraw, amount), cr(drawer, amount)];
     case 'expense':
-      return [dr(SYSTEM_ACCOUNT.expense, amount), cr(drawer, amount)];
+      return [dr(expense, amount), cr(drawer, amount)];
     case 'deposit':
     case 'transfer':
       return [dr(account ?? drawer, amount), cr(drawer, amount)];
@@ -116,8 +124,14 @@ export function postingsFor(input: PostingInput): Posting[] {
       return [dr(receivable, amount), { ...depositSide(input), debit: 0, credit: amount }];
     case 'cash_moved':
       return input.shares == null
-        ? cashMove(input.subKind as CashEntryKind, amount, account, drawer)
-        : costOverMonths(amount, drawer, input.shares);
+        ? cashMove(
+            input.subKind as CashEntryKind,
+            amount,
+            account,
+            drawer,
+            costAccount(input.category),
+          )
+        : costOverMonths(amount, drawer, costAccount(input.category), input.shares);
     case 'cash_counted':
     case 'card_settled':
       return [];

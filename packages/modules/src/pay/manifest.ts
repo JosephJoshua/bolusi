@@ -22,6 +22,7 @@ import {
   payStoreAttendanceTable,
   payLeavesTable,
   paySchedulesTable,
+  payWorkDaysTable,
   payClockCorrectionsTable,
 } from './applier.js';
 import {
@@ -91,6 +92,8 @@ import {
   voidLeaveInput,
   setScheduleHandler,
   setScheduleInput,
+  setWorkDayHandler,
+  setWorkDayInput,
   correctClockHandler,
   correctClockInput,
   voidClockCorrectionHandler,
@@ -200,6 +203,7 @@ export const payModuleManifest = {
       [PAY_TABLE.storeAttendance]: payStoreAttendanceTable,
       [PAY_TABLE.leaves]: payLeavesTable,
       [PAY_TABLE.schedules]: paySchedulesTable,
+      [PAY_TABLE.workDays]: payWorkDaysTable,
       [PAY_TABLE.clockCorrections]: payClockCorrectionsTable,
     },
   },
@@ -300,6 +304,11 @@ export const payModuleManifest = {
       permission: P.attendance,
       input: setScheduleInput,
       handler: setScheduleHandler,
+    },
+    setWorkDay: {
+      permission: P.attendance,
+      input: setWorkDayInput,
+      handler: setWorkDayHandler,
     },
     correctClock: {
       permission: P.attendance,

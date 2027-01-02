@@ -52,7 +52,13 @@ const SECTION_SCREEN: {
   repair: { board: 'board', bookings: 'bookings', prices: 'repairPrices' },
   kas: { kas: 'kas' },
   items: { stock: 'stock', orders: 'orders', transfers: 'transfers', opname: 'opname' },
-  team: { attendance: 'attendance', pay: 'payroll', staff: 'staff', audit: 'audit' },
+  team: {
+    attendance: 'attendance',
+    schedule: 'schedule',
+    pay: 'payroll',
+    staff: 'staff',
+    audit: 'audit',
+  },
   chat: { chat: 'chat' },
 };
 
@@ -200,6 +206,7 @@ const TITLE: Readonly<Record<AppScreen, (app: App) => string>> = {
   transfers: () => ti('inventory.transfer.section'),
   opname: () => ti('inventory.opname.section'),
   attendance: () => tpay('pay.attendance.title'),
+  schedule: () => tpay('pay.week.title'),
   payroll: () => tpay('pay.place.title'),
   audit: () => t('auth.audit.title'),
   chat: () => t('auth.chat.title'),
@@ -261,6 +268,7 @@ function placeOf(screen: AppScreen, app: App): readonly string[] {
     case 'suppliers':
       return [ti('inventory.list.title'), tp('purchasing.list.title')];
     case 'attendance':
+    case 'schedule':
     case 'payroll':
     case 'audit':
     case 'staff':

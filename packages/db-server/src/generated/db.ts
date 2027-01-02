@@ -1098,6 +1098,7 @@ export interface MoneyEntries {
   relatedEntryId: string | null;
   storeId: string;
   subKind: string | null;
+  takenBy: string | null;
   tenantId: string;
   tendered: Int8 | null;
   voidedAt: Int8 | null;
@@ -1530,6 +1531,17 @@ export interface PayThrTerms {
   storeId: string;
   tenantId: string;
   userId: string;
+}
+
+export interface PayWorkDays {
+  day: string;
+  id: string;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+  workJson: string;
 }
 
 export interface Permissions {
@@ -3080,6 +3092,7 @@ export interface DB {
   payTaxTerms: PayTaxTerms;
   payTerms: PayTerms;
   payThrTerms: PayThrTerms;
+  payWorkDays: PayWorkDays;
   permissions: Permissions;
   personSessions: PersonSessions;
   phoneCatalogBrands: PhoneCatalogBrands;

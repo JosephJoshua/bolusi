@@ -5,7 +5,7 @@ import { storeDayOf, type StaffAway } from '@bolusi/schemas';
 
 import { wasClosed, type StoreHoursRecord } from '../repair/store-hours.js';
 import { addMonths } from './payday.js';
-import { isDayOff, type ScheduleSet } from './schedule.js';
+import { isDayOff, weeksOnly, type ScheduleSet } from './schedule.js';
 
 /** One person's working days in a month. */
 export interface WorkDays {
@@ -33,7 +33,7 @@ function daysOf(month: string): readonly string[] {
 }
 
 /** The day someone left or came back is one they worked. */
-const awayOn = (away: readonly StaffAway[], day: string): boolean =>
+export const awayOn = (away: readonly StaffAway[], day: string): boolean =>
   away.some(({ from, to }) => storeDayOf(from) < day && (to === null || storeDayOf(to) > day));
 
 export function workDaysOf(
@@ -42,8 +42,12 @@ export function workDaysOf(
   month: string,
   away: readonly StaffAway[] = [],
 ): WorkDays {
+  // A day they were not with the store goes by their week alone: days set off one by one after
+  // someone left would otherwise make a part of the month read as the whole of it.
+  const weeks = weeksOnly(schedules);
   const working = daysOf(month).filter(
-    (day) => !wasClosed(hours, day) && !isDayOff(schedules, userId, day),
+    (day) =>
+      !wasClosed(hours, day) && !isDayOff(awayOn(away, day) ? weeks : schedules, userId, day),
   );
   const worked = working.filter((day) => !awayOn(away, day));
   return {

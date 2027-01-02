@@ -55,6 +55,7 @@ import {
   opensClock,
   opensOwnPay,
   tpay,
+  WeekPage,
 } from '@bolusi/modules/pay/desktop';
 import { AuditPage } from '@bolusi/modules/audit/desktop';
 import {
@@ -212,6 +213,7 @@ import {
   ArrowLeftRight,
   Banknote,
   CalendarClock,
+  CalendarDays,
   HandCoins,
   ChevronDown,
   ClipboardCheck,
@@ -392,6 +394,7 @@ type Page =
     }
   | { readonly kind: 'pay'; readonly userId?: string | undefined }
   | { readonly kind: 'attendance' }
+  | { readonly kind: 'schedule' }
   // Tim's Karyawan: the store's people, their PINs, jabatan and limits.
   | { readonly kind: 'team'; readonly page?: SettingsPageKey }
   // Tim's Riwayat perubahan: who changed what and when, read live from the server; opened from a
@@ -978,6 +981,7 @@ function CounterPages({
   const [clockOpen, setClockOpen] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
   const showsAttendance = shows(placesShown, 'team', 'attendance');
+  const showsSchedule = shows(placesShown, 'team', 'schedule');
   const sellTrail = [{ key: 'sell', label: tsales('sales.sell.title') }];
   // Settings asks before it is left with unsaved changes.
   const leaveGuard = useRef<LeaveGuard | null>(null);
@@ -1102,6 +1106,17 @@ function CounterPages({
             icon: UserCheck,
             active: page.kind === 'attendance',
             onSelect: () => go({ kind: 'attendance' }),
+          },
+        ]
+      : []),
+    ...(showsSchedule
+      ? [
+          {
+            key: 'schedule',
+            label: tpay('pay.week.title'),
+            icon: CalendarDays,
+            active: page.kind === 'schedule',
+            onSelect: () => go({ kind: 'schedule' }),
           },
         ]
       : []),
@@ -2112,6 +2127,7 @@ function CounterPages({
                           (page.kind === 'kas' && !showsKas) ||
                           (page.kind === 'pay' && !showsPay) ||
                           (page.kind === 'attendance' && !showsAttendance) ||
+                          (page.kind === 'schedule' && !showsSchedule) ||
                           (page.kind === 'team' && !showsStaff) ||
                           (page.kind === 'audit' && !showsAudit) ||
                           (page.kind === 'parts' && !showsParts) ||
@@ -2678,6 +2694,10 @@ function CounterPages({
       ) : page.kind === 'attendance' && showsAttendance && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
           <AttendancePage now={Date.now} trail={teamTrail} />
+        </PayRuntimeProvider>
+      ) : page.kind === 'schedule' && showsSchedule && pay !== null ? (
+        <PayRuntimeProvider runtime={pay}>
+          <WeekPage now={Date.now} trail={teamTrail} />
         </PayRuntimeProvider>
       ) : page.kind === 'audit' && showsAudit && settings?.staff !== undefined ? (
         <AuditPage

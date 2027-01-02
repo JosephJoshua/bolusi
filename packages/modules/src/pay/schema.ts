@@ -330,6 +330,20 @@ export interface PaySchedulesTable {
   setAt: number;
 }
 
+/** One store day set for a person apart from their week; the last one is in force. Keyed by its op. */
+export interface PayWorkDaysTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  userId: string;
+  /** The store day, `2026-12-24`. */
+  day: string;
+  /** "off", minutes after midnight, null for the store's start, or "usual" (schedule.ts). */
+  workJson: string;
+  setBy: string;
+  setAt: number;
+}
+
 /** One clock added for someone who forgot it. Keyed by its own id. */
 export interface PayClockCorrectionsTable {
   id: string;
@@ -368,5 +382,6 @@ export interface PayDatabase {
   payStoreAttendance: PayStoreAttendanceTable;
   payLeaves: PayLeavesTable;
   paySchedules: PaySchedulesTable;
+  payWorkDays: PayWorkDaysTable;
   payClockCorrections: PayClockCorrectionsTable;
 }
