@@ -216,6 +216,7 @@ import {
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
+  Contact,
   FileText,
   Package,
   Settings,
@@ -1086,7 +1087,7 @@ function CounterPages({
           {
             key: 'customers',
             label: tsales('sales.customerList.title'),
-            icon: Users,
+            icon: Contact,
             active: page.kind === 'customers',
             onSelect: () => go({ kind: 'customers' }),
           },

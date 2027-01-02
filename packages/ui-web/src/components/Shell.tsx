@@ -373,8 +373,12 @@ function SidebarItem({
             aria-label={item.countLabel}
             data-testid={`nav.${item.key}.count`}
             className={clsx(
-              'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-small font-semibold text-white',
-              collapsed && 'absolute -top-1 right-0',
+              'inline-flex shrink-0 items-center justify-center rounded-full bg-primary text-small font-semibold text-white',
+              // Over an icon it is smaller and stays in its own row, so it covers neither this icon
+              // nor the one above.
+              collapsed
+                ? 'absolute top-0 right-0.5 h-4 min-w-4 px-1 leading-none'
+                : 'h-5 min-w-5 px-1.5',
             )}
           >
             {item.count > 99 ? '99+' : String(item.count)}
@@ -463,7 +467,7 @@ export function PageHeader({
   return (
     // One line when it fits; in a narrow window (a browser zoomed in) the page's own controls and
     // its actions wrap under the title instead of covering it.
-    <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
+    <header className="page-header flex min-h-16 shrink-0 flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
       {/* As tall as the controls beside it, so the title keeps its height when they wrap under it. */}
       <div className="flex min-h-10 min-w-0 shrink-0 items-center gap-2">
         {onBack === undefined ? null : (
@@ -512,10 +516,15 @@ export function PageHeader({
       </div>
       {/* Never narrower than what it holds, or that would lie under the actions. */}
       {children === undefined ? null : (
-        <div className="flex min-w-min flex-1 basis-60 items-center">{children}</div>
+        <div data-page-tools="" className="flex min-w-min flex-1 basis-60 items-center">
+          {children}
+        </div>
       )}
       {actions === undefined ? null : (
-        <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-3 text-button-end">
+        <div
+          data-page-tools=""
+          className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-3 text-button-end"
+        >
           {actions}
         </div>
       )}

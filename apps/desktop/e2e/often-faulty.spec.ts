@@ -96,7 +96,8 @@ for (const [width, height] of [
     await navButton(page, 'Belanja').first().click();
     await page.keyboard.press('F2');
     const form = page.getByTestId('purchasing.desk.form');
-    await form.getByTestId('purchasing.desk.form.supplier.sup-3').click();
+    await form.getByTestId('purchasing.desk.form.supplier.open').click();
+    await page.getByTestId('purchasing.desk.form.supplier.sup-3').click();
     await expect(form.getByTestId('purchasing.desk.form.supplier.faulty')).toContainText(
       'Sparepartnya sering rusak: 7 dari 31 dalam 90 hari',
     );

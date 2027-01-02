@@ -370,6 +370,7 @@ const LESSONS: readonly {
       ['Tekan Barang.', 'nav.parts'],
       ['Tekan Belanja.', 'nav.purchasing'],
       ['Tekan Pesanan baru.', 'purchasing.desk.new'],
+      ['Pilih Sumber Jaya Sparepart.', 'purchasing.desk.form.supplier.open'],
       ['Pilih Sumber Jaya Sparepart.', 'purchasing.desk.form.supplier.sup-1'],
       ['Tulis nama barang: charger', 'purchasing.desk.form.part.search', 'charger'],
       ['Pilih Charger Robot.', 'purchasing.desk.form.part.choice.item-42'],
