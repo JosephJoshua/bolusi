@@ -70,6 +70,18 @@ test('Back closes what is open, then goes up a page', async () => {
   await on(page, 'shell-open-settings').click();
   await on(page, 'settings-print-paper').click();
   await expect(page.getByText('Simpan sebagai PDF')).toBeVisible();
+  // On paper the tab is the page alone, whenever the browser draws it.
+  await page.evaluate(() => {
+    window.print = () => undefined;
+  });
+  await page.getByRole('button', { name: 'Cetak halaman uji' }).click();
+  await expect(page.locator('body > [data-print-page]')).toHaveCount(1);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('body > [data-print-page] .copy')).toBeVisible();
+  await expect(page.locator('#root')).toBeHidden();
+  await shot(page, 'phone-print');
+  await page.emulateMedia({ media: null });
+  await expect(page.locator('#root')).toBeVisible();
   await page.goBack();
   await expect(on(page, 'settings-print-paper')).toBeVisible();
   // A folded section is a page of its own: Back returns to Settings, not out of it.
