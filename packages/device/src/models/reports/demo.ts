@@ -2044,13 +2044,14 @@ export function demoRecords(
       );
       break;
     case 'takenOffOrders':
-      columns.push({ id: 'pieces', unit: 'count', compares: false });
+      columns.push({ id: 'item', unit: 'count', compares: false });
       rows = Array.from({ length: counted(cell) }, (_, i) =>
         record(
           i,
           `J-${String(4410 - i * 7)}`,
           [1],
-          '1\u00a0×\u00a0Kabel data Type-C 1 meter Vivan',
+          'Dina Mambor · 1\u00a0×\u00a0Kabel data Type-C 1 meter Vivan',
+          'order.sentBy',
         ),
       );
       break;

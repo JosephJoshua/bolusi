@@ -779,7 +779,7 @@ async function takenOffOrders(db: TenantDb, scope: ReportScope, open: Open): Pro
   if (open.row !== '') query = query.where(rangUpBy, '=', open.row);
   const rows = await query.orderBy('s.soldAt', 'desc').orderBy('s.id').limit(LIMIT).execute();
   return {
-    figures: [count('pieces')],
+    figures: [count('item')],
     found: rows.map((row) => ({
       key: row.id,
       at: Number(row.soldAt),

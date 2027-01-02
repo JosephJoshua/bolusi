@@ -1875,7 +1875,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
   }, [tapped, shownStoreId]);
   // A tab taken away (a grant changed) or another person's pick falls back to where their day
   // starts: Mulai for whoever works the counter or the bench, Perlu dicek for whoever decides (inside Beranda where it shows), Beranda for other
-  // owners, else the first place where work waits (Servisan, or Barang at a Gudang).
+  // owners, else the first place where work waits (Servisan, Jual for who sells alone, or Barang at a Gudang).
   const startTab: HomeTab = homeTabs.includes('start')
     ? 'start'
     : attentionInBeranda
@@ -1883,7 +1883,9 @@ function AppScreens(props: AppProps): React.JSX.Element {
       : showsBeranda && props.repair !== undefined && landsOnBeranda(props.repair)
         ? 'beranda'
         : (homeTabs.find(
-            (one) => one === 'attention' || one === (showsRepair ? 'repair' : 'items'),
+            (one) =>
+              one === 'attention' ||
+              one === (showsRepair ? 'repair' : homeTabs.includes('sell') ? 'sell' : 'items'),
           ) ??
           homeTabs.find((one) => one !== 'beranda') ??
           homeTabs[0] ??

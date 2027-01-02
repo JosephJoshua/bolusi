@@ -59,7 +59,7 @@ export type CounterOrderClosed = (typeof COUNTER_ORDER_CLOSED)[number];
 
 export type CounterOrderStatus = 'waiting' | 'sold' | CounterOrderClosed | 'expired';
 
-/** A standing sale made from it counts first: one cancelled leaves the order as it was. */
+/** A sale made from it counts first, also one cancelled since: the order is not waiting again. */
 export function counterOrderStatus(
   order: {
     readonly sentAt: number;

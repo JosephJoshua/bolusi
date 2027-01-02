@@ -7,21 +7,22 @@ page says where to look and what the shop sees.
 
 ## How a state is decided
 
-| Record                             | State held as                                | Offered on screen by                          | Shared with the rule?                                   |
-| ---------------------------------- | -------------------------------------------- | --------------------------------------------- | ------------------------------------------------------- |
-| Servisan                           | `outcome` × `location` columns               | `ticketActions` (`repair/flows.ts`)           | Yes (`repair/machine.ts`)                               |
-| Price line                         | `status` column                              | `ticketActions` (`decidePrice`)               | No                                                      |
-| Approval request                   | `status` column, `closed` derived on read    | `approvals/queries.ts`                        | Yes (`requireWaiting`, `basis`)                         |
-| Supplier order                     | `status` + stage folded from deliveries      | `orderActions(orderStage)`                    | Yes                                                     |
-| Supplier bill / payment            | `status` / `voidedAt`; balances folded       | `payments/balances.ts`                        | Yes                                                     |
-| Supplier return                    | folded from settlements (`returns/state.ts`) | `ReturnState.lines[].open`                    | Yes                                                     |
-| Transfer                           | folded (`transfers/state.ts`)                | `transferActions`                             | Yes                                                     |
-| Stock opname                       | `stage` column                               | `opnameOpen`, `takesCountAt`, `view.ts`       | Yes                                                     |
-| Sale                               | `settledAt`, `cancelledAt`                   | `saleAllows(saleStage)` (`sales/machine.ts`)  | Yes                                                     |
-| Money entry                        | `voidedBy`, `checkedOutcome`                 | Kas screens (`voidable`)                      | Cash moves: `cashMoveLock`; payments: `paymentVoidLock` |
-| Kasbon, repayment, pay, THR, bonus | `voidedAt`; balance folded                   | `kasbonLines`, `payoutUndo`, opening kit      | Yes (`pay/machine.ts`)                                  |
-| Penawaran (quote)                  | `agreedAt`, `cancelledAt`; sold folded       | `quoteLive`, `quoteAllows` (`quote-list.tsx`) | Yes (`sales/machine.ts`, also the order page)           |
-| Op sync, sync loop                 | `packages/core/src/state-machines`           | sync status screen                            | Explicit tables with parity tests                       |
+| Record                             | State held as                                  | Offered on screen by                          | Shared with the rule?                                   |
+| ---------------------------------- | ---------------------------------------------- | --------------------------------------------- | ------------------------------------------------------- |
+| Servisan                           | `outcome` × `location` columns                 | `ticketActions` (`repair/flows.ts`)           | Yes (`repair/machine.ts`)                               |
+| Price line                         | `status` column                                | `ticketActions` (`decidePrice`)               | No                                                      |
+| Approval request                   | `status` column, `closed` derived on read      | `approvals/queries.ts`                        | Yes (`requireWaiting`, `basis`)                         |
+| Supplier order                     | `status` + stage folded from deliveries        | `orderActions(orderStage)`                    | Yes                                                     |
+| Supplier bill / payment            | `status` / `voidedAt`; balances folded         | `payments/balances.ts`                        | Yes                                                     |
+| Supplier return                    | folded from settlements (`returns/state.ts`)   | `ReturnState.lines[].open`                    | Yes                                                     |
+| Transfer                           | folded (`transfers/state.ts`)                  | `transferActions`                             | Yes                                                     |
+| Stock opname                       | `stage` column                                 | `opnameOpen`, `takesCountAt`, `view.ts`       | Yes                                                     |
+| Sale                               | `settledAt`, `cancelledAt`                     | `saleAllows(saleStage)` (`sales/machine.ts`)  | Yes                                                     |
+| Money entry                        | `voidedBy`, `checkedOutcome`                   | Kas screens (`voidable`)                      | Cash moves: `cashMoveLock`; payments: `paymentVoidLock` |
+| Kasbon, repayment, pay, THR, bonus | `voidedAt`; balance folded                     | `kasbonLines`, `payoutUndo`, opening kit      | Yes (`pay/machine.ts`)                                  |
+| Order for the cashier              | `takenBy`, `closeWhy`; sold and expired folded | `counterOrderStatus` (`sales/machine.ts`)     | Yes (`sales/machine.ts`)                                |
+| Penawaran (quote)                  | `agreedAt`, `cancelledAt`; sold folded         | `quoteLive`, `quoteAllows` (`quote-list.tsx`) | Yes (`sales/machine.ts`, also the order page)           |
+| Op sync, sync loop                 | `packages/core/src/state-machines`             | sync status screen                            | Explicit tables with parity tests                       |
 
 Where a fold is shared, a screen cannot offer what the server refuses. The
 servisan's steps are one typed table, `repair/machine.ts` (`stepRefusal`): the
@@ -275,6 +276,10 @@ step stay with whoever buys.
   (`MONEY_CONFLICT_KEY.refundedTwice`).
 - **A penawaran:** sold by the one sale naming it (`quoteHeld`). One sold on two devices offline
   keeps both sales, and the server flags the second (`SALES_CONFLICT_KEY.quoteSoldTwice`).
+- **An order for the cashier:** waiting, opened by one cashier (put back, it waits again), then sold by the
+  sale naming it, or closed: the customer left (`cancelled`), the cashier typed it in (`typed`), or its
+  sender took it back to change it (`changed`). Past its store day it is `expired`. One sold on two devices
+  offline keeps both sales, and the server flags the second.
 - **A loan's instalment:** none, or a day and an amount (`money.loan_due_set`, the latest stands).
   Which due dates are still to pay is read from the payments (`loan-due.ts`), never stored.
 - **A month's PPh final:** to pay, or paid by one standing `tax_paid` entry of the owners' book

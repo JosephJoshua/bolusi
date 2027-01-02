@@ -209,7 +209,8 @@ export function jobsOf(
   return startTasks({
     hasPermission,
     servisan: shows(map, 'repair'),
-    sells: shows(map, 'sell', 'sale'),
+    // Whoever takes the money, as Pesanan is: not who only sends a cart to the cashier.
+    sells: shows(map, 'sell', 'quotes'),
     receivesGoods: shows(map, 'items', 'orders') && receivesGoods(inventory, purchasing),
     countsDrawer: shows(map, 'kas') && money.hasPermission(MONEY_PERMISSION.countCash),
   });

@@ -29,11 +29,13 @@ export function sentState(
   order: Pick<CounterOrderRow, 'status' | 'taken' | 'sentAt'>,
   arrived: boolean,
   now: number,
+  /** Already waited for, whatever the clock says: a phone's may stand still or be set back. */
+  waited = false,
 ): SentState {
   if (order.status !== 'waiting') return order.status;
   if (order.taken !== null) return 'taken';
   if (arrived) return 'arrived';
-  return now - order.sentAt < ARRIVES_WITHIN_MS ? 'sending' : 'notArrived';
+  return !waited && now - order.sentAt < ARRIVES_WITHIN_MS ? 'sending' : 'notArrived';
 }
 
 export interface SentOrder extends CounterOrderRow {
@@ -70,7 +72,7 @@ export function sellCount(
   toPay: number,
 ): { readonly count: number; readonly countLabel?: string } {
   const said = [
-    ...(toPay > 0 ? [tsales('sales.counterOrder.waitingCount', { count: toPay })] : []),
+    ...(toPay > 0 ? [tsales('sales.counterOrder.toPay', { count: toPay })] : []),
     ...(ordersWaiting > 0 ? [tsales('sales.sell.ordersWaiting', { count: ordersWaiting })] : []),
   ];
   return {
@@ -86,7 +88,7 @@ export function useSentOrders(now: () => number): readonly SentOrder[] {
     runtime.hasPermission(SALES_PERMISSION.prepare) &&
     !runtime.hasPermission(SALES_PERMISSION.sell);
   // Read again once an order still on its way should have arrived.
-  const [late, setLate] = useState(0);
+  const [waitedFor, setWaitedFor] = useState('');
   const state = useLiveQuery<LiveSource, readonly SentOrder[]>(
     runtime,
     async () => {
@@ -98,18 +100,24 @@ export function useSentOrders(now: () => number): readonly SentOrder[] {
       const reached = await arrivedOf(runtime, own);
       const at = now();
       return own
-        .map((order) => ({ ...order, state: sentState(order, reached(order.id), at) }))
+        .map((order) => ({
+          ...order,
+          state: sentState(order, reached(order.id), at, waitedFor.includes(order.id)),
+        }))
         .reverse();
     },
-    `sentOrders:${sends ? 'on' : 'off'}:${String(late)}`,
+    `sentOrders:${sends ? 'on' : 'off'}:${waitedFor}`,
   );
   const orders = state.status === 'ready' ? state.data : NO_SENT;
-  const onTheWay = orders.some((order) => order.state === 'sending');
+  const onTheWay = orders
+    .filter((order) => order.state === 'sending')
+    .map((order) => order.id)
+    .join(' ');
   useEffect(() => {
-    if (!onTheWay) return undefined;
-    const timer = setTimeout(() => setLate((n) => n + 1), ARRIVES_WITHIN_MS);
+    if (onTheWay === '') return undefined;
+    const timer = setTimeout(() => setWaitedFor(onTheWay), ARRIVES_WITHIN_MS);
     return () => clearTimeout(timer);
-  }, [onTheWay, late]);
+  }, [onTheWay]);
   // The last ones read stay while they are read again, so the screen does not blink.
   const [shown, setShown] = useState(orders);
   const fresh = state.status === 'ready' ? orders : shown;

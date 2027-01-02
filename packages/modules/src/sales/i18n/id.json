@@ -1275,6 +1275,7 @@
     "letGo": "Lepaskan",
     "sentShort": "{count} terkirim",
     "waitingShort": "{count} menunggu",
-    "served": "Dilayani"
+    "served": "Dilayani",
+    "toPay": "{count} belanjaan menunggu bayar"
   }
 }

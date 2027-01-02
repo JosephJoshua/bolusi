@@ -3127,6 +3127,29 @@ the owner". QRIS, card and transfer money reaches the bank by itself; cash waits
   servisan is handed over.
 - Laba rugi is not split: it counts what was earned, paid or not, and costs have no payment method.
 
+## Orders sent to the cashier (2027-01-02)
+
+Joseph: several people serve customers, one cashier takes the money; staff "pre-enter" the sale so the
+cashier checks a list instead of typing. It is "a separate role of sorts", not for technicians, and the
+list is live.
+
+- **Role "Penjual"** (Sales staff), a preset every business gets: looks up goods and prices, fills a cart
+  at Jual and taps "Kirim ke kasir". No payments, discounts, drawer or servisan. The right is
+  `sales.prepare`; whoever may sell has it too.
+- **The cashier** sees orders arrive at Jual ("2 menunggu"), opens one, checks the goods, may change it
+  and takes the payment. They can still sell directly. An order moves no stock and no money: the sale made
+  from it does, with its prices checked then.
+- **Credit** goes to whoever sent the order, in reports and commission; the cashier is kept as who took the
+  money. For a sale the cashier types in, "Dilayani oleh" can name the salesperson (the cashier unless
+  changed). It shows only where the store has sales staff.
+- **One order, one cashier:** once opened, other devices show who has it. Paid twice offline, both sales
+  stand and the owner sees it in Perlu dicek.
+- **No internet:** the sender's phone says the order has not arrived and shows the list, and the cashier
+  types it in. No QR code.
+- **End of the store day:** unpaid orders leave the list and stay on record.
+- **The owner** sees in Laporan > Cek karyawan the orders nobody paid and those the cashier took something
+  off, each with both names.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

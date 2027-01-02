@@ -68,7 +68,14 @@ export function PaymentLines({
     tm('money.method.cash');
   // Another method is offered once every line has its own.
   const anyUnpicked = lines.some((line) => stillToPick(line.account, accounts));
-  const overDeposit = Object.values(entry.problems).includes('deposit');
+  // Too much from a deposit is said on its line, once.
+  const tooMuch = entry.overpaid > 0 && !Object.values(entry.problems).includes('deposit');
+  // Nothing left to pay: there is nothing to split.
+  const splits =
+    methods.length > 1 &&
+    lines.length < 10 &&
+    !anyUnpicked &&
+    (entry.paid > 0 || entry.remaining > 0);
   const set = (key: string, patch: Partial<PaymentLine>) =>
     onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
 
@@ -255,38 +262,38 @@ export function PaymentLines({
           </div>
         );
       })}
-      <div className="flex items-center justify-between gap-3">
-        {methods.length > 1 &&
-        lines.length < 10 &&
-        !anyUnpicked &&
-        // Nothing left to pay: there is nothing to split.
-        (entry.paid > 0 || entry.remaining > 0) ? (
-          <Button
-            edge="start"
-            label={tm('money.pay.addMethod')}
-            icon={Plus}
-            variant="text"
-            size="sm"
-            onClick={() => {
-              // The new line waits for its method too: nothing is guessed for the counter.
-              onChange([...lines, newPaymentLine(newKey(), entry.remaining)]);
-            }}
-            data-testid={`${testId}.add`}
-          />
-        ) : (
-          <span />
-        )}
-        {/* Too much from a deposit is said on its line, once. */}
-        {entry.overpaid > 0 && !overDeposit ? (
-          <p className="text-small text-danger" data-testid={`${testId}.overpaid`}>
-            {tm('money.pay.overpaid', { amount: formatMoney(entry.overpaid) })}
-          </p>
-        ) : entry.remaining > 0 ? (
-          <p className="text-small font-semibold text-warning" data-testid={`${testId}.remaining`}>
-            {tm('money.pay.remaining', { amount: formatMoney(entry.remaining) })}
-          </p>
-        ) : null}
-      </div>
+      {splits || tooMuch || entry.remaining > 0 ? (
+        <div className="flex items-center justify-between gap-3">
+          {splits ? (
+            <Button
+              edge="start"
+              label={tm('money.pay.addMethod')}
+              icon={Plus}
+              variant="text"
+              size="sm"
+              onClick={() => {
+                // The new line waits for its method too: nothing is guessed for the counter.
+                onChange([...lines, newPaymentLine(newKey(), entry.remaining)]);
+              }}
+              data-testid={`${testId}.add`}
+            />
+          ) : (
+            <span />
+          )}
+          {tooMuch ? (
+            <p className="text-small text-danger" data-testid={`${testId}.overpaid`}>
+              {tm('money.pay.overpaid', { amount: formatMoney(entry.overpaid) })}
+            </p>
+          ) : entry.remaining > 0 ? (
+            <p
+              className="text-small font-semibold text-warning"
+              data-testid={`${testId}.remaining`}
+            >
+              {tm('money.pay.remaining', { amount: formatMoney(entry.remaining) })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

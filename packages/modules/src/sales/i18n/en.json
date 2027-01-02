@@ -1275,6 +1275,7 @@
     "letGo": "Let go",
     "sentShort": "{count} sent",
     "waitingShort": "{count} waiting",
-    "served": "Served by"
+    "served": "Served by",
+    "toPay": "{count} waiting to pay"
   }
 }

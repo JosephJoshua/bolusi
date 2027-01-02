@@ -780,12 +780,14 @@ function CounterPages({
   const berandaPage: Page = shows(placesShown, 'beranda', 'summary')
     ? { kind: 'beranda' }
     : { kind: 'reports' };
-  // Where a person lands when no other place is theirs: Servisan, or Barang at a Gudang.
+  // Where a person lands when no other place is theirs: Servisan, Jual for who sells alone, or Barang at a Gudang.
   const firstPlace: Page = showsRepair
     ? { kind: 'board' }
-    : showsParts
-      ? { kind: 'parts' }
-      : { kind: 'settings' };
+    : shows(placesShown, 'sell', 'sale')
+      ? { kind: 'sell' }
+      : showsParts
+        ? { kind: 'parts' }
+        : { kind: 'settings' };
   const showsStart = shows(placesShown, 'start');
   // Whoever decides starts on Perlu dicek (Beranda's first section), as on the phone; other owners
   // on Beranda; whoever works the counter or the bench on Mulai; everyone else where work waits.

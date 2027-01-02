@@ -1028,13 +1028,14 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
             assistant={
               person.role === 'counter' ||
               person.role === 'technician' ||
+              person.role === 'sales' ||
               person.role === 'accountant' ||
               DEMO_AI_OFF
                 ? undefined
                 : demoAssistant
             }
             overview={
-              person.role === 'counter' || person.role === 'technician'
+              person.role === 'counter' || person.role === 'sales' || person.role === 'technician'
                 ? undefined
                 : person.role === 'accountant'
                   ? demoBooks

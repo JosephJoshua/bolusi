@@ -320,7 +320,7 @@ export function ServedByField({
   }
   const self = tsales('sales.counterOrder.servedBySelf');
   return (
-    <div className="flex items-center justify-between gap-3 pb-3">
+    <div className="flex flex-col gap-1 pb-3">
       <span className="text-small font-semibold text-text">
         {tsales('sales.counterOrder.servedBy')}
       </span>
@@ -333,6 +333,7 @@ export function ServedByField({
         onChange={(picked) => sale.setServedBy(picked === SELF ? null : picked)}
         placeholder={self}
         label={tsales('sales.counterOrder.servedBy')}
+        field
         searchPlaceholder={t('core.action.search')}
         clearLabel={t('core.action.clearSearch')}
         testId={`${testId}.servedBy`}
