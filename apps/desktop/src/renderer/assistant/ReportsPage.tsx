@@ -84,6 +84,20 @@ import { clsx } from 'clsx';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { RecordsDialog } from './RecordsDialog.js';
+import { splitViews } from '@bolusi/modules/shared/split-views';
+
+/** As many tabs as a laptop shows on one line. */
+const TABS_IN_SIGHT = 7;
+/** Read now and then, or by an accountant: in the menu after the tabs, so the daily ones are found. */
+const RARE_REPORTS: ReadonlySet<ReportId> = new Set([
+  'months',
+  'balance',
+  'accountant',
+  'returns',
+  'staff',
+  'tax',
+]);
+const NONE_RARE: ReadonlySet<ReportId> = new Set();
 
 const TEST_ID = 'desktop.reports';
 
@@ -159,6 +173,12 @@ export function ReportsPage({
   const openFigure = (figure: ReportFigure) => {
     if (report.state.kind === 'listed') records.open(offeredFigure(figure));
   };
+  // An accountant's few reports all stay in sight.
+  const tabs = splitViews(
+    reports.map((id) => ({ value: id, label: t(`auth.reports.report.${id}`) })),
+    reports.length > TABS_IN_SIGHT ? RARE_REPORTS : NONE_RARE,
+    report.report,
+  );
   const monthForm = useMonthForm(controls.month, report.reload);
   const taxForm = useTaxForm(controls.tax, shown?.tax?.settings ?? null, report.reload);
   const storeSwitch =
@@ -182,7 +202,12 @@ export function ReportsPage({
         <PageHeader title={t('auth.reports.title')} />
         <div className="px-6">
           <Tabs
-            items={reports.map((id) => ({ value: id, label: t(`auth.reports.report.${id}`) }))}
+            items={tabs.shown}
+            more={
+              tabs.more.length === 0
+                ? undefined
+                : { label: t('auth.reports.moreReports'), items: tabs.more }
+            }
             value={report.report}
             onChange={report.setReport}
             label={t('auth.reports.title')}
@@ -864,9 +889,10 @@ function cellPad(table: ReportTableModel): string {
   // Twelve months scroll sideways anyway, so they keep room between them.
   if (table.id === 'months') return 'px-2 py-2 first:pl-3 last:pr-3';
   if (table.columns.length > 10) return 'px-1 py-2 first:pl-3 last:pr-3';
-  return table.columns.length > 7 || table.id === 'storeCash'
-    ? 'px-1.5 py-2 first:pl-3 last:pr-3'
-    : 'px-3 py-2';
+  if (table.columns.length > 7 || table.id === 'storeCash') {
+    return 'px-1.5 py-2 first:pl-3 last:pr-3';
+  }
+  return table.columns.length > 5 ? 'px-2 py-2 first:pl-3 last:pr-3' : 'px-3 py-2';
 }
 
 function Row({
@@ -952,7 +978,13 @@ function Row({
             )}
             {/* Under the figure it is about, before the count beside it. */}
             {cell.change === null ? null : (
-              <span className="relative block text-small whitespace-normal text-text-muted tabular-nums">
+              <span
+                className={clsx(
+                  'relative block text-small text-text-muted tabular-nums',
+                  // "↓ dari 30,7%" stays on one line; a sum of rupiah may take two.
+                  (cell.changeShort?.length ?? 0) > 12 && 'whitespace-normal',
+                )}
+              >
                 <span aria-hidden>{cell.changeShort}</span>
                 <span className="sr-only">{cell.change}</span>
               </span>

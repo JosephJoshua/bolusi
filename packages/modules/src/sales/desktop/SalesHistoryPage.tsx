@@ -16,15 +16,26 @@ import {
   type ColumnDef,
   type Crumb,
   IconButton,
-  Menu,
-  type MenuItem,
   OverflowText,
   PageHeader,
   SearchField,
-  SIDE_PANE,
+  LIST_PANE,
+  listPaneGrid,
   StatePanel,
 } from '@bolusi/ui-web';
-import { Ban, Clock, Ellipsis, Inbox, ReceiptText, Undo2, X } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Ban,
+  Banknote,
+  Clock,
+  Inbox,
+  Printer,
+  ReceiptText,
+  Send,
+  ShieldCheck,
+  Undo2,
+  X,
+} from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 
 import { useMoneyRuntime } from '../../money/runtime.js';
@@ -77,7 +88,8 @@ import { ReturnSaleDialog } from './ReturnSaleDialog.js';
 import { ExchangeDialog } from './ExchangeDialog.js';
 import { ClaimDialog } from './ClaimDialog.js';
 import { useWarrantyClaim } from '../warranty-claim.js';
-import { ReceiptButtons } from './ReceiptButtons.js';
+import { PaperOutcome, paperIcon, useSendPaper } from './ReceiptButtons.js';
+import { MoreMenu, type MoreItem } from '../../screen-kit/desktop/more-menu.js';
 import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 import { DayStepper } from '../../screen-kit/desktop/period-stepper.js';
 
@@ -281,110 +293,120 @@ export function SalesHistoryPage({
             testId={`${testId}.search`}
           />
         </PageHeader>
-        {searching && search.more ? (
-          <p className="px-6 pb-2 text-small text-text-muted" data-testid={`${testId}.more`}>
-            {tsales('sales.history.foundMore', { count: search.rows.length })}
-          </p>
-        ) : !searching && loaded?.more === true ? (
-          <p className="px-6 pb-2 text-small text-text-muted" data-testid={`${testId}.more`}>
-            {tsales('sales.history.more')}
-          </p>
-        ) : null}
-        <TableFrame
-          view={view}
-          onViewChange={setView}
-          rows={shown.rows}
-          total={loaded === null ? null : shown.total}
-          loading={history.query.status === 'loading' || (search.busy && shown.total === 0)}
-          // With a sale open beside it, the pane names its number, customer and cashier.
-          columns={
-            selected === null ? columns : columns.filter((column) => BRIEF.has(column.id ?? ''))
-          }
-          lockedColumns={['items', 'total']}
-          lead={
-            searching ? (
-              // A search looks through every day, so the day's stepper gives way.
-              <span
-                className="whitespace-nowrap text-body font-semibold text-text"
-                data-testid={`${testId}.allDays`}
-              >
-                {tsales('sales.history.allDays')}
-              </span>
-            ) : (
-              // Wraps rather than clips: with a sale open at 1024 the summary drops to its own line.
-              <div className="flex min-w-0 flex-wrap items-center gap-1">
-                <DayStepper
-                  day={history.day}
-                  today={history.today}
-                  onDay={history.toDay}
-                  labels={{
-                    previous: tsales('sales.history.previousDay'),
-                    next: tsales('sales.history.nextDay'),
-                    today: tsales('sales.history.today'),
-                  }}
-                  testId={testId}
-                />
-                {/* With a sale open the table is narrow: the day's count and total wait for it to close. */}
-                {history.summary === null || selected !== null ? null : (
-                  <span
-                    // What came back stands on a line of its own, so the row never cuts it.
-                    className={`tabular ml-2 whitespace-pre text-text-muted ${history.summary.includes('\n') ? 'text-small' : 'text-body'}`}
-                    data-testid={`${testId}.summary`}
-                  >
-                    {history.summary}
-                  </span>
+        <div className="flex min-h-0 flex-1 flex-col @container">
+          <div className={listPaneGrid(selected !== null)}>
+            <div className="flex min-h-0 min-w-0 flex-col">
+              {searching && search.more ? (
+                <p className="px-6 pb-2 text-small text-text-muted" data-testid={`${testId}.more`}>
+                  {tsales('sales.history.foundMore', { count: search.rows.length })}
+                </p>
+              ) : !searching && loaded?.more === true ? (
+                <p className="px-6 pb-2 text-small text-text-muted" data-testid={`${testId}.more`}>
+                  {tsales('sales.history.more')}
+                </p>
+              ) : null}
+              <TableFrame
+                view={view}
+                onViewChange={setView}
+                rows={shown.rows}
+                total={loaded === null ? null : shown.total}
+                loading={history.query.status === 'loading' || (search.busy && shown.total === 0)}
+                // With a sale open beside it, the pane names its number, customer and cashier.
+                columns={
+                  selected === null
+                    ? columns
+                    : columns.filter((column) => BRIEF.has(column.id ?? ''))
+                }
+                lockedColumns={['items', 'total']}
+                lead={
+                  searching ? (
+                    // A search looks through every day, so the day's stepper gives way.
+                    <span
+                      className="whitespace-nowrap text-body font-semibold text-text"
+                      data-testid={`${testId}.allDays`}
+                    >
+                      {tsales('sales.history.allDays')}
+                    </span>
+                  ) : (
+                    // Wraps rather than clips: with a sale open at 1024 the summary drops to its own line.
+                    <div className="flex min-w-0 flex-wrap items-center gap-1">
+                      <DayStepper
+                        day={history.day}
+                        today={history.today}
+                        onDay={history.toDay}
+                        labels={{
+                          previous: tsales('sales.history.previousDay'),
+                          next: tsales('sales.history.nextDay'),
+                          today: tsales('sales.history.today'),
+                        }}
+                        testId={testId}
+                      />
+                      {/* With a sale open the table is narrow: the day's count and total wait for it to close. */}
+                      {history.summary === null || selected !== null ? null : (
+                        <span
+                          // What came back stands on a line of its own, so the row never cuts it.
+                          className={`tabular ml-2 whitespace-pre text-text-muted ${history.summary.includes('\n') ? 'text-small' : 'text-body'}`}
+                          data-testid={`${testId}.summary`}
+                        >
+                          {history.summary}
+                        </span>
+                      )}
+                    </div>
+                  )
+                }
+                getRowId={(row) => row.id}
+                filtered={false}
+                download={history.download(
+                  () => viewRows(search.rows, everyRow(listed), SALE_ROWS, synonyms).rows,
+                  searching,
                 )}
-              </div>
-            )
-          }
-          getRowId={(row) => row.id}
-          filtered={false}
-          download={history.download(
-            () => viewRows(search.rows, everyRow(listed), SALE_ROWS, synonyms).rows,
-            searching,
-          )}
-          onResetFilters={() => undefined}
-          selectedId={selected}
-          onSelect={(row) => setSelected(row.id)}
-          activateOnClick
-          onActivate={(row) => setSelected(row.id)}
-          empty={
-            <StatePanel
-              icon={history.isToday ? Inbox : ReceiptText}
-              title={searching ? tsales('sales.history.noMatches') : history.emptyTitle}
-              hint={
-                history.isToday && !searching ? tsales('sales.history.noneTodayHint') : undefined
-              }
-              testId={`${testId}.empty`}
-            />
-          }
-          problem={
-            history.query.status === 'unauthorized' || history.query.status === 'error' ? (
-              <QueryPanel query={history.query} onRetry={history.retry}>
-                {() => null}
-              </QueryPanel>
-            ) : undefined
-          }
-          label={tsales('sales.history.title')}
-          testId={`${testId}.table`}
-        />
+                onResetFilters={() => undefined}
+                selectedId={selected}
+                onSelect={(row) => setSelected(row.id)}
+                activateOnClick
+                onActivate={(row) => setSelected(row.id)}
+                empty={
+                  <StatePanel
+                    icon={history.isToday ? Inbox : ReceiptText}
+                    title={searching ? tsales('sales.history.noMatches') : history.emptyTitle}
+                    hint={
+                      history.isToday && !searching
+                        ? tsales('sales.history.noneTodayHint')
+                        : undefined
+                    }
+                    testId={`${testId}.empty`}
+                  />
+                }
+                problem={
+                  history.query.status === 'unauthorized' || history.query.status === 'error' ? (
+                    <QueryPanel query={history.query} onRetry={history.retry}>
+                      {() => null}
+                    </QueryPanel>
+                  ) : undefined
+                }
+                label={tsales('sales.history.title')}
+                testId={`${testId}.table`}
+              />
+            </div>
+            {selected === null ? null : (
+              <SalePane
+                // Each sale opens with nothing open over it and nothing typed: a cancel's dialog and
+                // reason, or pieces picked for a swap, never pass to the next one.
+                key={selected}
+                saleId={selected}
+                printer={receiptPrinter}
+                documents={documentPrinter}
+                now={now}
+                onOpenSettings={onOpenPrinterSettings}
+                onOpenCustomer={onOpenCustomer}
+                onExchange={onExchange}
+                onOpenSale={setSelected}
+                onClose={() => setSelected(null)}
+              />
+            )}
+          </div>
+        </div>
       </div>
-      {selected === null ? null : (
-        <SalePane
-          // Each sale opens with nothing open over it and nothing typed: a cancel's dialog and
-          // reason, or pieces picked for a swap, never pass to the next one.
-          key={selected}
-          saleId={selected}
-          printer={receiptPrinter}
-          documents={documentPrinter}
-          now={now}
-          onOpenSettings={onOpenPrinterSettings}
-          onOpenCustomer={onOpenCustomer}
-          onExchange={onExchange}
-          onOpenSale={setSelected}
-          onClose={() => setSelected(null)}
-        />
-      )}
     </div>
   );
 }
@@ -444,6 +466,7 @@ function SalePane({
   const asked = cancel.status === 'waiting' || giveBackGoods.status === 'waiting';
   const [over, setOver] = useState<'cancel' | 'return' | 'exchange' | 'claim' | 'pay' | null>(null);
   const sale = receipt.sale;
+  const { send, failed: sendFailed } = useSendPaper(receipt);
   // "Terima pembayaran" for what is still owed on its bon, the pane's main step while it is.
   const takesBon =
     takesPayments(useMoneyRuntime().hasPermission) &&
@@ -460,10 +483,39 @@ function SalePane({
   const giveBack = cancel.giveBack;
   const after = sale === null ? null : saleAfterReturns(giveBackGoods.done, cancel);
   const cancellable = cancel.status !== 'unavailable' && cancel.status !== 'cancelled';
+  // The step this sale still waits for leads its row; the receipt's own buttons come after it, and
+  // with both there "Kirim" waits under "Lainnya" with the other papers.
+  const nextStep =
+    giveBack !== null && giveBack.cashTotal > 0 ? 'giveBack' : takesBon ? 'pay' : null;
+  const papers: MoreItem[] =
+    sale === null
+      ? []
+      : [
+          ...(nextStep === null
+            ? []
+            : [
+                {
+                  key: 'send',
+                  label: tsales('sales.receipt.send'),
+                  icon: Send,
+                  disabled: receipt.message === null,
+                  onSelect: send,
+                  testId: `${pane}.send`,
+                },
+              ]),
+          ...receipt.pages.map((page) => ({
+            key: page.key,
+            label: page.label,
+            icon: paperIcon(page),
+            disabled: !page.ready || page.printing,
+            onSelect: page.print,
+            testId: `${pane}.${page.key}`,
+          })),
+        ];
   // Corrections to the finished sale wait under "Lainnya", each opening its own dialog, the cancel
   // last and in red. While a cancel or a return is asked, nothing else is taken back from the sale:
   // the answer comes first, so two approvals never pay out or move the same pieces twice.
-  const more: MenuItem[] =
+  const corrections: MoreItem[] =
     sale === null || asked
       ? []
       : [
@@ -472,6 +524,7 @@ function SalePane({
                 {
                   key: 'claim',
                   label: tsales('sales.claim.action'),
+                  icon: ShieldCheck,
                   onSelect: () => setOver('claim'),
                 },
               ]
@@ -481,6 +534,7 @@ function SalePane({
                 {
                   key: 'exchange',
                   label: tsales('sales.exchange.action'),
+                  icon: ArrowLeftRight,
                   onSelect: () => setOver('exchange'),
                 },
               ]
@@ -491,6 +545,7 @@ function SalePane({
                 {
                   key: 'return',
                   label: tsales('sales.return.action'),
+                  icon: Undo2,
                   onSelect: () => setOver('return'),
                 },
               ]),
@@ -499,16 +554,22 @@ function SalePane({
                 {
                   key: 'cancel',
                   label: tsales('sales.cancel.action'),
+                  icon: Ban,
                   tone: 'danger' as const,
-                  separated: claim.available || giveBackGoods.status !== 'unavailable',
                   onSelect: () => setOver('cancel'),
                 },
               ]
             : []),
         ];
+  const more: MoreItem[] = [
+    ...corrections,
+    ...papers.map((item, at) =>
+      at === 0 && corrections.length > 0 ? { ...item, separated: true } : item,
+    ),
+  ];
   return (
-    <aside className={SIDE_PANE} data-testid={pane}>
-      <div className="flex items-start gap-2 px-4 pb-3 pt-[17px]">
+    <aside className={LIST_PANE} data-testid={pane}>
+      <div className="flex items-start gap-2 px-6 pb-3 pt-[17px]">
         <div className="min-w-0 flex-1">
           <h2 className="text-heading font-semibold text-text">
             {sale === null ? (
@@ -588,61 +649,79 @@ function SalePane({
             </p>
           )}
         </div>
-        {more.length === 0 ? null : (
-          <Menu
-            trigger={
-              <Button
-                size="sm"
-                icon={Ellipsis}
-                label={tsales('sales.history.actions')}
-                data-testid={`${pane}.more`}
-              />
-            }
-            items={more}
-          />
-        )}
+        <MoreMenu size="sm" items={more} testId={`${pane}.more`} />
         <IconButton
           icon={X}
           label={t('core.action.close')}
           onClick={onClose}
+          className="-mr-2"
           data-testid={`${pane}.close`}
         />
       </div>
       {sale === null ? null : (
         // A waiting or turned-down ask stays in sight above the sale, however far it is scrolled.
-        <div className="flex flex-col gap-2 px-4 pb-3 empty:hidden">
+        <div className="flex flex-col gap-2 px-6 pb-3 empty:hidden">
           <CancelStatus cancel={cancel} testId={`${pane}.cancelStatus`} />
           <ReturnStatus sale={giveBackGoods} testId={`${pane}.returnStatus`} />
           <PaymentCancelStatus asks={paymentCancels} testId={`${pane}.paymentCancel`} />
         </div>
       )}
-      {giveBack !== null && giveBack.cashTotal > 0 ? (
-        <div className="flex flex-col gap-2 px-4 pb-4">
-          <ActionError errorCode={cancel.runner.errorCode} onDismiss={cancel.runner.clearError} />
-          <PaneActions>
-            <Button
-              label={tsales('sales.cancel.giveBack', { amount: formatMoney(giveBack.cashTotal) })}
-              variant="primary"
-              busy={cancel.runner.busy}
-              onClick={cancel.giveCashBack}
-              data-testid={`${pane}.giveBack`}
-            />
-          </PaneActions>
-        </div>
-      ) : takesBon ? (
-        <div className="flex flex-col gap-2 px-4 pb-4">
-          <PaneActions>
-            <Button
-              label={tsales('sales.customerList.pay')}
-              variant="primary"
-              onClick={() => setOver('pay')}
-              data-testid={`${pane}.pay`}
-            />
-          </PaneActions>
-        </div>
-      ) : null}
       {sale === null ? null : (
-        <div className="flex min-h-0 flex-1 flex-col gap-4 scroll-pane-4 pb-4">
+        <div className="flex flex-col gap-2 px-6 pb-4">
+          {nextStep !== 'giveBack' ? null : (
+            <ActionError errorCode={cancel.runner.errorCode} onDismiss={cancel.runner.clearError} />
+          )}
+          <PaneActions>
+            {nextStep === 'giveBack' && giveBack !== null ? (
+              <Button
+                label={tsales('sales.cancel.giveBack', { amount: formatMoney(giveBack.cashTotal) })}
+                icon={Banknote}
+                variant="primary"
+                busy={cancel.runner.busy}
+                onClick={cancel.giveCashBack}
+                data-testid={`${pane}.giveBack`}
+              />
+            ) : nextStep === 'pay' ? (
+              <Button
+                label={tsales('sales.customerList.pay')}
+                icon={Banknote}
+                variant="primary"
+                onClick={() => setOver('pay')}
+                data-testid={`${pane}.pay`}
+              />
+            ) : null}
+            {receipt.canPrint ? (
+              <Button
+                label={tsales(receipt.printed ? 'sales.receipt.printAgain' : 'sales.receipt.print')}
+                icon={Printer}
+                variant="secondary"
+                onClick={receipt.print}
+                busy={receipt.printing}
+                disabled={!receipt.ready}
+                data-testid={`${pane}.print`}
+              />
+            ) : null}
+            {nextStep !== null ? null : (
+              <Button
+                label={tsales('sales.receipt.send')}
+                icon={Send}
+                variant="secondary"
+                onClick={send}
+                disabled={receipt.message === null}
+                data-testid={`${pane}.send`}
+              />
+            )}
+          </PaneActions>
+          <PaperOutcome
+            receipt={receipt}
+            sendFailed={sendFailed}
+            onOpenSettings={onOpenSettings}
+            testId={pane}
+          />
+        </div>
+      )}
+      {sale === null ? null : (
+        <div className="flex min-h-0 flex-1 flex-col gap-4 scroll-pane-6 pb-4">
           {cancel.cancelled === null ? null : (
             <div
               className="flex flex-col gap-1 rounded-sm bg-danger-bg p-3 text-on-danger-bg"
@@ -879,7 +958,6 @@ function SalePane({
               )}
             </ul>
           </section>
-          <ReceiptButtons receipt={receipt} onOpenSettings={onOpenSettings} testId={pane} />
           {giveBackGoods.done.length === 0 ? null : (
             <section>
               <h3 className="pb-1 text-heading font-semibold text-text">

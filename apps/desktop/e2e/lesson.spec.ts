@@ -195,7 +195,7 @@ const LESSONS: readonly {
     steps: [
       ['Tekan Jual barang.', 'repair.desk.start.sell'],
       ['Tulis nama barang: kabel', 'sales.desk.sell.search', 'kabel'],
-      ['Tekan Tambah di Kabel data Vivan.', 'sales.desk.sell.row.item-demo-titip-kabel.add'],
+      ['Pilih Kabel data Vivan.', 'sales.desk.sell.row.item-demo-titip-kabel.add'],
       ['Pelanggan membayar tunai. Pilih Tunai.', 'sales.desk.sell.cart.pay.line0.methods.cash'],
       [
         'Pelanggan memberi Rp\u00a050.000. Tulis jumlahnya.',
