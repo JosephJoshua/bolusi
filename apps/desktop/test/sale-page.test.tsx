@@ -490,6 +490,41 @@ describe('Jual: a USB scanner', () => {
     expect(lines()[0]!.textContent).toContain('Redmi');
   });
 
+  it('a busy PC that reads one key late neither drops the code nor leaves part of it', async () => {
+    await openJual();
+    await add(CHARGER);
+    await payCash();
+    const tendered = (): HTMLElement => at(`${CART}.pay.line0.tendered`);
+    for (const stallAt of [1, 2, 3, 4]) {
+      tendered().focus();
+      scan(BATTERY, stallAt);
+      await waitFor(() => expect(lines()).toHaveLength(2));
+      const qty = `${lines().find((line) => line.textContent.includes('Redmi'))!.dataset['testid']!}.qty`;
+      await waitFor(() => expect(at(qty)).toHaveProperty('value', String(stallAt)));
+      await waitFor(() => expect(tendered()).toHaveProperty('value', ''));
+    }
+  });
+
+  it('an amount typed with two keys almost together stays typed', async () => {
+    await openJual();
+    await add(CHARGER);
+    await payCash();
+    const tendered = at(`${CART}.pay.line0.tendered`);
+    tendered.focus();
+    for (const [key, after] of [
+      ['1', 400],
+      ['2', 120],
+      ['0', 40],
+      ['0', 110],
+      ['0', 40],
+      ['0', 110],
+      ['0', 120],
+    ] as const) {
+      keyDown(tendered, key, after);
+    }
+    expect(keyDown(tendered, 'Enter', 120)).toBe(true);
+  });
+
   it('leaves typing at a person’s pace, and an open dialog, alone', async () => {
     await openJual();
     await add(CHARGER);

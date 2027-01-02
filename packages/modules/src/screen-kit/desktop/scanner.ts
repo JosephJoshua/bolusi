@@ -1,7 +1,10 @@
 // A USB barcode scanner is a keyboard: it types the code wherever the cursor stands and presses
 // Enter. On a page that sells by barcode that must never press a button or fill a quantity, so the
-// page listens for it: keys that follow each other faster than anyone types, ending in Enter, are a
-// scan. People's typing passes through untouched.
+// page listens for it: keys that mostly follow each other faster than anyone types, ending in Enter,
+// are a scan. People's typing passes through untouched.
+//
+// On Windows a key's time is when the browser read it, not when it was pressed. A PC busy for a
+// moment reads one key late and the waiting ones at once, so a slow key never decides by itself.
 import { useEffect, useRef, type RefObject } from 'react';
 
 import { overlayOpen, typingInField } from './index.js';
@@ -10,7 +13,7 @@ import { overlayOpen, typingInField } from './index.js';
 export const SCAN_GAP_MS = 50;
 /** Fewer keys than this in a row are a person's. */
 export const SCAN_MIN_KEYS = 4;
-/** A scan under way may stall this long on a busy PC; cut there, its tail would pass for a code. */
+/** A scan may stall this long on a busy PC; cut there, its tail would pass for another code. */
 export const SCAN_STALL_MS = 300;
 /** Longer than this between two keys in the search, and what stood there is not part of the scan. */
 export const SEARCH_PAUSE_MS = 1_000;
@@ -39,8 +42,14 @@ let pagesListening = 0;
 interface Burst {
   code: string;
   at: number;
+  /** How many of its keys came within SCAN_GAP_MS of the one before, and how many later. */
+  fast: number;
+  slow: number;
   readonly putBack: (() => void) | null;
 }
+
+/** Whether these keys are a scanner's: at most one in three came late. A person's nearly all do. */
+const isScan = ({ fast, slow }: Burst): boolean => fast > 0 && fast >= slow * 2;
 
 /** Hands each scanned code to `onScan`, wherever on the page the cursor stands; never with a dialog up. */
 export function useScanner(scanner: Scanner): void {
@@ -67,15 +76,21 @@ export function useScanner(scanner: Scanner): void {
       return {
         code: event.key,
         at: event.timeStamp,
+        fast: 0,
+        slow: 0,
         putBack: field && event.target !== search.current ? (mark?.() ?? null) : null,
       };
     };
     const onKey = (event: KeyboardEvent): void => {
       // A scanner holds Shift for a capital.
       if (event.key === 'Shift') return;
-      const gap = (burst?.code.length ?? 0) < SCAN_MIN_KEYS ? SCAN_GAP_MS : SCAN_STALL_MS;
-      const running = burst !== null && event.timeStamp - burst.at <= gap ? burst : null;
+      const gap = burst === null ? Infinity : event.timeStamp - burst.at;
+      const running = gap <= SCAN_STALL_MS ? burst : null;
       burst = null;
+      if (running !== null) {
+        if (gap <= SCAN_GAP_MS) running.fast += 1;
+        else running.slow += 1;
+      }
       const inSearch = event.target === latest.current.search.current;
       const before = event.timeStamp - searched.at <= SEARCH_PAUSE_MS ? searched.text : '';
       if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.repeat) {
@@ -86,7 +101,8 @@ export function useScanner(scanner: Scanner): void {
       if (event.key === 'Enter') {
         // Entered by a scanner or by hand, the next key begins another code.
         searched = { text: '', at: 0 };
-        if (running === null || running.code.length < SCAN_MIN_KEYS || overlayOpen()) return;
+        if (running === null || running.code.length < SCAN_MIN_KEYS) return;
+        if (!isScan(running) || overlayOpen()) return;
         // Not for the button or the field the cursor happens to be on.
         event.preventDefault();
         event.stopPropagation();
@@ -107,7 +123,9 @@ export function useScanner(scanner: Scanner): void {
         return;
       }
       // A space in a code would press the button the cursor is on.
-      if (event.key === ' ' && !typingInField(event.target)) event.preventDefault();
+      if (event.key === ' ' && isScan(running) && !typingInField(event.target)) {
+        event.preventDefault();
+      }
       running.code += event.key;
       running.at = event.timeStamp;
       burst = running;
