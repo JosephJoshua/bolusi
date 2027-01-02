@@ -157,6 +157,7 @@ import type { FollowUpRow } from '../../repair/follow-ups.js';
 import { useFollowUps } from '../../repair/follow-ups-view.js';
 import { tn } from '../../repair/i18n.js';
 
+import type { SendOutcome } from '../../shared/whatsapp.js';
 import { tsales } from '../i18n.js';
 import {
   joinAsk,
@@ -250,9 +251,9 @@ export function CustomersPage({
   // The last message did not open for want of internet.
   const [unsent, setUnsent] = useState(false);
   const { say } = useDoneNote<string>((text) => text);
-  const sent = (opened: boolean, note: string): void => {
-    setUnsent(!opened);
-    if (opened) say(note);
+  const sent = (outcome: SendOutcome, note: string): void => {
+    setUnsent(outcome === 'unopened');
+    if (outcome === 'sent') say(note);
   };
   const dueRows = followUps.query.status === 'ready' ? followUps.query.data : NO_FOLLOW_UPS;
   const billings = useBillings(Date.now);
@@ -356,9 +357,9 @@ export function CustomersPage({
               event.stopPropagation();
               void followUps
                 .send(row.original, openedLink)
-                .then((opened) =>
+                .then((outcome) =>
                   sent(
-                    opened,
+                    outcome,
                     tsales('sales.customerList.messageSent', { name: row.original.customerName }),
                   ),
                 );
@@ -442,9 +443,9 @@ export function CustomersPage({
                 event.stopPropagation();
                 void billings
                   .send(row.original.customerId, bill, openedLink)
-                  .then((opened) =>
+                  .then((outcome) =>
                     sent(
-                      opened,
+                      outcome,
                       tsales('sales.customerList.billSent', { name: row.original.name }),
                     ),
                   );
@@ -536,13 +537,13 @@ export function CustomersPage({
         meta: { track: '136px', align: 'end', ...(which === 'deposit' ? { fold: 1 } : {}) },
         cell: ({ row }) =>
           row.original.owed === 0 ? null : row.original.bonOwed > row.original.bonLimit ? (
-            // Bon over the limit reads in the tooltip and to screen readers, not by colour alone.
+            // Said in words too, not by colour alone.
             <span
-              className="tabular font-semibold text-warning"
+              className="flex flex-col items-end text-warning"
               title={bonOver(row.original) ?? ''}
             >
-              <span aria-hidden>{formatMoney(row.original.owed)}</span>
-              <span className="sr-only">{bonOver(row.original)}</span>
+              <span className="tabular font-semibold">{formatMoney(row.original.owed)}</span>
+              <span className="text-small">{tsales('sales.customerList.bonOverShort')}</span>
             </span>
           ) : (
             <span className="tabular">{formatMoney(row.original.owed)}</span>
@@ -993,7 +994,9 @@ function CustomerPane({
                   />
                 </div>
                 <p className="mb-3 text-small text-text-muted">
-                  {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
+                  {tsales('sales.customerList.customerSince', {
+                    date: formatDayInText(row.createdAt),
+                  })}
                 </p>
                 {/* What they owe is taken first; else selling to them is the likeliest. */}
                 <PaneActions>
@@ -1013,7 +1016,7 @@ function CustomerPane({
                     <Button
                       variant={owes ? 'secondary' : 'primary'}
                       icon={ShoppingBag}
-                      label={tsales('sales.sell.title')}
+                      label={tsales('sales.customerList.sellShort')}
                       aria-label={tsales('sales.customerList.sell')}
                       onClick={() => onSell(buyerOf(row))}
                       data-testid={`${pane}.sell`}
@@ -1079,9 +1082,9 @@ function CustomerPane({
                                 edge="end"
                                 disabled={sending.runner.busy}
                                 onClick={() =>
-                                  void sending.send(row.id, bill, openedLink).then((opened) => {
-                                    setUnsent(!opened);
-                                    if (opened) {
+                                  void sending.send(row.id, bill, openedLink).then((outcome) => {
+                                    setUnsent(outcome === 'unopened');
+                                    if (outcome === 'sent') {
                                       say(
                                         tsales('sales.customerList.billSent', {
                                           name: row.name,
@@ -1805,7 +1808,12 @@ function JoinDialog({
   const [chosen, setChosen] = useState<CustomerListRow | null | undefined>(undefined);
   // Come from a number typed that one other record has: that record is the one meant.
   const [only, ...more] = find !== '' && picker.found.status === 'ready' ? picker.found.data : [];
-  const picked = chosen !== undefined ? chosen : more.length === 0 ? (only ?? null) : null;
+  const picked =
+    chosen !== undefined
+      ? chosen
+      : picker.text === find && more.length === 0
+        ? (only ?? null)
+        : null;
   const ask = picked === null || picker.mine === null ? null : joinAsk(picker.mine, picked);
   // What joining means stands under the list: a pick brings it into sight in a small window.
   const facts = useRef<HTMLDivElement>(null);
@@ -1872,6 +1880,9 @@ function JoinDialog({
                   >
                     <p className="text-body font-semibold text-text">{ask.title}</p>
                     <p className="whitespace-pre-line text-small text-text">{ask.kept}</p>
+                    {ask.losesBon === null ? null : (
+                      <p className="text-small font-semibold text-warning">{ask.losesBon}</p>
+                    )}
                     <p className="whitespace-pre-line text-small text-text-muted">{ask.effect}</p>
                   </div>
                 )}

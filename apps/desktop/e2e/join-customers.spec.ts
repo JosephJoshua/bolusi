@@ -196,7 +196,7 @@ for (const [width, height] of [
     // The same person after all: the join opens on the one who has the number.
     await page.getByTestId(`sales.desk.customers.edit.sameNumber.act`).click();
     // Joining leaves the form, so what was typed there is asked about first.
-    await expect(page.getByText('Buka halaman gabung?')).toBeVisible();
+    await expect(page.getByText('Gabungkan tanpa menyimpan perubahan?')).toBeVisible();
     await check(`edit-join-ask-${size}`);
     await page.getByRole('button', { name: 'Tetap di sini' }).click();
     await expect(page.getByTestId(`sales.desk.customers.edit.name`)).toHaveValue('Yulianus Wenda');

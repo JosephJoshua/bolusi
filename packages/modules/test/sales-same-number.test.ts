@@ -95,13 +95,12 @@ describe('customers of one name and number at intake', () => {
 });
 
 describe('the bon limit when two records are joined', () => {
-  const effect = (mine: number, other: number): string =>
-    plain(
-      joinAsk(
-        customer('a', { name: 'Yohanis', bonLimit: mine }),
-        customer('b', { name: 'Markus', bonLimit: other }),
-      ).effect,
+  const ask = (mine: number, other: number) =>
+    joinAsk(
+      customer('a', { name: 'Yohanis', bonLimit: mine }),
+      customer('b', { name: 'Markus', bonLimit: other }),
     );
+  const effect = (mine: number, other: number): string => plain(ask(mine, other).effect);
 
   test('each fact stands on its own line, with the one limit that applies', () => {
     expect(effect(500_000, 2_000_000).split('\n')).toEqual([
@@ -112,9 +111,10 @@ describe('the bon limit when two records are joined', () => {
   });
 
   test('says when the limit is lost, and nothing when neither had one', () => {
-    expect(effect(0, 2_000_000).split('\n')).toContain(
+    expect(plain(ask(0, 2_000_000).losesBon ?? '')).toBe(
       'Setelah digabung, Yohanis tidak boleh bon.',
     );
+    expect(ask(0, 0).losesBon).toBeNull();
     expect(effect(0, 0)).not.toMatch(/boleh bon|batas bon/i);
   });
 });

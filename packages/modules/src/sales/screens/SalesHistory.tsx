@@ -587,10 +587,7 @@ function SaleDetail({
           <Text style={styles.leadTotal} testID={`${testID}.lead`}>
             {formatMoney(sale.total)}
           </Text>
-          {cancel.cancelled !== null ||
-          after !== null ||
-          sale.bon === 0 ||
-          receipt.bonLeft > 0 ? null : (
+          {cancel.cancelled !== null || after !== null || !receipt.settled ? null : (
             <Text style={styles.leadSettled} testID={`${testID}.settled`}>
               {tsales('sales.history.detail.settled')}
             </Text>
@@ -1102,7 +1099,9 @@ function PieceRows({
           {line.qty > 0 && !line.service ? (
             <SwitchRow
               label={tsales('sales.return.damaged')}
-              caption={tsales('sales.return.damagedHint')}
+              caption={tsales(
+                line.damaged ? 'sales.return.damagedHint' : 'sales.return.undamagedHint',
+              )}
               value={line.damaged}
               onValueChange={(damaged) => form.setDamaged(line.itemId, damaged)}
               testID={`${testID}.line.${line.itemId}.damaged`}

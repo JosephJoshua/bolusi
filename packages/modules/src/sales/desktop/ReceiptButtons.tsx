@@ -10,6 +10,7 @@ import { type ReactNode, useState } from 'react';
 import { whatsAppUrl } from '../../shared/whatsapp.js';
 import { tsales } from '../i18n.js';
 import type { PaperActions, PrinterKind } from '../paper-output.js';
+import { MoreMenu } from '../../screen-kit/desktop/more-menu.js';
 
 /** "Kirim" of a paper: WhatsApp on the customer's number, or its words copied. */
 export function useSendPaper(receipt: PaperActions): {
@@ -121,18 +122,24 @@ export function ReceiptButtons({
           disabled={receipt.message === null}
           data-testid={`${testId}.send`}
         />
-        {receipt.pages.map((page) => (
-          <Button
-            key={page.key}
-            label={page.label}
-            icon={paperIcon(page)}
-            onClick={page.print}
-            busy={page.printing}
-            disabled={!page.ready}
-            data-testid={`${testId}.${page.key}`}
-          />
-        ))}
       </PaperButtons>
+      {/* A faktur or surat jalan is rarely asked for: under "Lainnya", as on a past sale. */}
+      {receipt.pages.length === 0 ? null : (
+        <div className="flex justify-end">
+          <MoreMenu
+            size="sm"
+            items={receipt.pages.map((page) => ({
+              key: page.key,
+              label: page.label,
+              icon: paperIcon(page),
+              disabled: !page.ready || page.printing,
+              onSelect: page.print,
+              testId: `${testId}.${page.key}`,
+            }))}
+            testId={`${testId}.papers`}
+          />
+        </div>
+      )}
       <PaperOutcome
         receipt={receipt}
         sendFailed={failed}

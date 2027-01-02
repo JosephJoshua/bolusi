@@ -814,11 +814,11 @@ function FollowUpList({
     setFailed(false);
     void view
       .send(row, (url) => openLink(url), whatsAppLink)
-      .then((opened) =>
-        opened
-          ? say(tsales('sales.customerList.messageSent', { name: row.customerName }))
-          : setFailed(true),
-      );
+      .then((outcome) => {
+        if (outcome === 'sent')
+          say(tsales('sales.customerList.messageSent', { name: row.customerName }));
+        else if (outcome === 'unopened') setFailed(true);
+      });
   };
   return (
     <>
@@ -912,11 +912,11 @@ function BillingList({
                       setFailed(false);
                       void view
                         .send(row.customerId, bill, (url) => openLink(url), whatsAppLink)
-                        .then((opened) =>
-                          opened
-                            ? say(tsales('sales.customerList.billSent', { name: row.name }))
-                            : setFailed(true),
-                        );
+                        .then((outcome) => {
+                          if (outcome === 'sent')
+                            say(tsales('sales.customerList.billSent', { name: row.name }));
+                          else if (outcome === 'unopened') setFailed(true);
+                        });
                     }}
                     variant="secondary"
                     size="compact"
@@ -1246,11 +1246,10 @@ function CustomerBody({
     setBillFailed(false);
     void sending
       .send(row.id, bill, (url) => openLink(url), whatsAppLink)
-      .then((opened) =>
-        opened
-          ? say(tsales('sales.customerList.billSent', { name: row.name }))
-          : setBillFailed(true),
-      );
+      .then((outcome) => {
+        if (outcome === 'sent') say(tsales('sales.customerList.billSent', { name: row.name }));
+        else if (outcome === 'unopened') setBillFailed(true);
+      });
   };
   const now = clock();
   const owing = useMemo(() => owingIds(owedRows), [owedRows]);
@@ -1303,7 +1302,7 @@ function CustomerBody({
             </Text>
           ) : null}
           <Text style={styles.since}>
-            {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
+            {tsales('sales.customerList.customerSince', { date: formatDayInText(row.createdAt) })}
           </Text>
         </View>
         {note === null ? null : <FactGrid>{noteFact(note)}</FactGrid>}
@@ -1762,7 +1761,12 @@ function JoinStep({
   // Come from a number typed that one other record has: that record is the one meant.
   const [only, ...more] =
     find !== undefined && picker.found.status === 'ready' ? picker.found.data : [];
-  const other = chosen !== undefined ? chosen : more.length === 0 ? (only ?? null) : null;
+  const other =
+    chosen !== undefined
+      ? chosen
+      : picker.text === find && more.length === 0
+        ? (only ?? null)
+        : null;
   const ask = other === null || picker.mine === null ? null : joinAsk(picker.mine, other);
   return (
     <FlowScreen
@@ -1777,7 +1781,9 @@ function JoinStep({
         other === null || ask === null ? undefined : (
           <ConfirmSheet
             title={ask.title}
-            message={`${ask.people}\n\n${ask.effect}`}
+            message={[ask.people, ask.losesBon, ask.effect]
+              .filter((part) => part !== null)
+              .join('\n\n')}
             confirmLabel={tsales('sales.join.confirm')}
             tone="primary"
             onConfirm={() => {

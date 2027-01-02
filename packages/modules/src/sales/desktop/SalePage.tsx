@@ -68,6 +68,7 @@ import { BonPayDialog } from './BonPayDialog.js';
 import { useJustOpened, useSettledValue, useToastScope } from '../../screen-kit/index.js';
 import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 import { useUnclearHint } from '../../money/amount-text-field.js';
+import { SYSTEM_ACCOUNT } from '../../money/constants.js';
 import { stillToPick } from '../../money/payment-entry.js';
 import {
   ActionError,
@@ -86,6 +87,7 @@ import { tsales } from '../i18n.js';
 import {
   qtyInCart,
   checkoutLine,
+  dueNow,
   paymentShown,
   saleHint,
   totalIfApproved,
@@ -989,6 +991,15 @@ function CartPane({
   const paying = useRef<HTMLDivElement>(null);
   const methods = sale.payment.lines.map((line) => line.account).join(' ');
   const paid = sale.payment.lines.some((line) => !stillToPick(line.account, sale.accounts));
+  // A way of paying someone picked; cash alone, or a DP kept from a quote, was not.
+  const wayPicked =
+    paid &&
+    sale.accounts.length > 0 &&
+    sale.payment.lines.some(
+      (line) =>
+        line.account !== SYSTEM_ACCOUNT.customerDeposits &&
+        !stillToPick(line.account, sale.accounts),
+    );
   useEffect(() => {
     if (paid) paying.current?.scrollIntoView?.({ block: 'end' });
   }, [methods, paid]);
@@ -1142,7 +1153,7 @@ function CartPane({
         ) : (
           <>
             <div className="flex items-center justify-between overflow-x-clip pt-3">
-              <span className="text-small font-semibold text-text">
+              <span className="whitespace-nowrap text-small font-semibold text-text">
                 {tsales('sales.sell.cartSummary', { pieces: formatNumber(sale.pieces) })}
               </span>
               {/* One whose discount waits may be set aside for the next customer. */}
@@ -1196,14 +1207,45 @@ function CartPane({
                     className="border-b border-border py-2"
                     data-testid={`${pane}.line.${line.itemId}`}
                   >
-                    {/* The name on a line of its own, so it wraps at most once; the count, the
-                      price and the amount below it. */}
-                    <div
-                      className="break-words text-body font-semibold text-text"
-                      data-testid={`${pane}.line.${line.itemId}.name`}
-                    >
-                      {line.name}
+                    {/* An item line reads the same everywhere: its name and the cross, the unit it is
+                      counted in, how many, then its amount over the price of one. */}
+                    <div className="flex items-start gap-2">
+                      <div
+                        className="min-w-0 flex-1 break-words text-body font-semibold text-text"
+                        data-testid={`${pane}.line.${line.itemId}.name`}
+                      >
+                        {line.name}
+                      </div>
+                      {sale.locked ? null : (
+                        <IconButton
+                          icon={X}
+                          label={`${tsales('sales.checkout.remove')} ${line.name}`}
+                          onClick={() => sale.remove(line.itemId)}
+                          className="-my-1.5 -mr-2"
+                          data-testid={`${pane}.line.${line.itemId}.remove`}
+                        />
+                      )}
                     </div>
+                    {sale.locked || count.units.length === 0 ? null : (
+                      <div className="mt-1 flex flex-wrap items-center gap-3">
+                        <Segmented
+                          label={tsales('sales.checkout.qtyOf', { name: line.name })}
+                          options={count.units}
+                          value={count.unit}
+                          onChange={(unit) => sale.setUnit(line.itemId, unit)}
+                          size="sm"
+                          testId={`${pane}.line.${line.itemId}.unit`}
+                        />
+                        {count.total === null ? null : (
+                          <span
+                            className="tabular text-small text-text-muted"
+                            data-testid={`${pane}.line.${line.itemId}.pieces`}
+                          >
+                            {count.total}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <div className="mt-1 flex items-center gap-2">
                       {sale.locked ? (
                         <span
@@ -1244,35 +1286,7 @@ function CartPane({
                           </div>
                         )}
                       </div>
-                      {sale.locked ? null : (
-                        <IconButton
-                          icon={X}
-                          label={`${tsales('sales.checkout.remove')} ${line.name}`}
-                          onClick={() => sale.remove(line.itemId)}
-                          data-testid={`${pane}.line.${line.itemId}.remove`}
-                        />
-                      )}
                     </div>
-                    {sale.locked || count.units.length === 0 ? null : (
-                      <div className="mt-1 flex flex-wrap items-center gap-3">
-                        <Segmented
-                          label={tsales('sales.checkout.qtyOf', { name: line.name })}
-                          options={count.units}
-                          value={count.unit}
-                          onChange={(unit) => sale.setUnit(line.itemId, unit)}
-                          size="sm"
-                          testId={`${pane}.line.${line.itemId}.unit`}
-                        />
-                        {count.total === null ? null : (
-                          <span
-                            className="tabular text-small text-text-muted"
-                            data-testid={`${pane}.line.${line.itemId}.pieces`}
-                          >
-                            {count.total}
-                          </span>
-                        )}
-                      </div>
-                    )}
                     {lineHint === undefined ? null : (
                       <p
                         className="mt-1 text-small text-warning"
@@ -1356,7 +1370,7 @@ function CartPane({
                   {tsales('sales.exchange.dueNow')}
                 </span>
                 <span className="tabular text-body font-semibold text-text">
-                  {formatMoney(sale.exchange.due)}
+                  {formatMoney(dueNow(sale))}
                 </span>
               </div>
             )}
@@ -1461,7 +1475,7 @@ function CartPane({
         sale.exchange === null &&
         sale.lines.length > 0 &&
         // Once a method is picked they buy it now.
-        !paid &&
+        !wayPicked &&
         !sale.locked ? (
           <Button
             label={tsales('sales.quote.save')}
@@ -1713,7 +1727,7 @@ function CustomerDialog({
               variant="primary"
               type="submit"
               form={`${dialog}.new.form`}
-              disabled={form.holder === null && !form.ready}
+              disabled={form.holder === null ? !form.ready : form.holderFresh}
               busy={form.holder === null && form.runner.busy}
               data-testid={`${dialog}.new.save`}
             />

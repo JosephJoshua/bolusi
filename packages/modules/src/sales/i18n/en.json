@@ -241,7 +241,8 @@
     "save": "Save sale",
     "clear": "Empty cart",
     "qtyOf": "Quantity of {name}",
-    "lockedDiscountToast": "Wait for the discount answer."
+    "lockedDiscountToast": "Wait for the discount answer.",
+    "fromDeposit": "Paid from deposit {amount}"
   },
   "hint": {
     "bonEmpty": "Enter the bon amount.",
@@ -286,7 +287,7 @@
     "name": "Name",
     "phone": "Phone number",
     "phoneOptional": "Phone number (optional)",
-    "phoneHint": "Needed if the customer wants bon.",
+    "phoneHint": "Needed for bon or a special price.",
     "phoneInvalid": "Check this phone number, for example 0812 3456 7890.",
     "sameNumber": "{name} already has this number. Same person?",
     "numberOf": "This number belongs to {name}.",
@@ -398,7 +399,10 @@
     "noneToBill": "No customers to bill today.",
     "offline": "No internet. The message was not sent.",
     "pickedUp": "Handed over {date}",
-    "settings": "Customer details"
+    "settings": "Customer details",
+    "bonOverShort": "Over the bon limit",
+    "customerSince": "Customer since {date}",
+    "sellShort": "New sale"
   },
   "join": {
     "action": "Join the same customer",
@@ -413,12 +417,12 @@
     "joined": "{other} joined into {name}.",
     "alsoAs": "Also recorded as",
     "also": "also {names}",
-    "leaveTitle": "Open the join page?",
+    "leaveTitle": "Merge without saving your changes?",
     "leaveHint": "The name and number just typed are not saved.",
-    "leaveConfirm": "Open",
+    "leaveConfirm": "Continue to merge",
     "separate": "Separate",
     "separateTitle": "Separate {name}?",
-    "separateHint": "The repairs, purchases, bon and deposit of {name} return to the page of {name}. What was recorded after joining stays with {kept}.",
+    "separateHint": "{name}’s services, purchases, bon and deposit go back to {name}’s page. Transactions after the merge stay with {kept}.",
     "separated": "{name} separated.",
     "likely": "May be the same person",
     "askLimit": "The bon limit of {name} applies: {amount}.",
@@ -646,8 +650,11 @@
     "confirmBon": "Bon goes down by {amount}.",
     "confirm": "Return items",
     "keep": "Check again",
-    "titleWaiting": "Return awaiting approval",
-    "willGive": "To be given back"
+    "willGive": "To be given back",
+    "undamagedHint": "Goes back to sellable stock",
+    "toDeposit": "Goes to their deposit",
+    "actionDeposit": "Return to deposit",
+    "confirmTitleDeposit": "Return {count, plural, one {# item} other {# items}} to their deposit?"
   },
   "exchange": {
     "action": "Exchange goods",
@@ -823,8 +830,8 @@
     "denied": "Your role may not read messages with AI.",
     "empty": "No order for goods was read.",
     "lines": "Order",
-    "said": "Wrote: {said}, quantity {count}",
-    "saidColour": "Wrote: {said}, {colour}, quantity {count}",
+    "said": "Written: {count} x {said}",
+    "saidColour": "Written: {count} x {said}, {colour}",
     "learned": "Same as an earlier order",
     "notFound": "Item not found",
     "unsure": "Not sure which item",
@@ -834,11 +841,12 @@
     "pickFor": "Pick an item for “{said}”",
     "leaveOut": "Leave out",
     "apply": "Put {count} in cart",
-    "skipNote": "Lines that do not go into the cart: {count}",
+    "skipNote": "{count, plural, one {# item} other {# items}} not picked, left out",
     "unreadShotNote": "{count, plural, one {# screenshot} other {# screenshots}} not read yet, left out",
     "applyNone": "Put in cart",
     "start": "Paste the message or pick a screenshot.",
-    "qtyOf": "How many {said}"
+    "qtyOf": "How many {said}",
+    "skipNames": "Left out: {names}"
   },
   "everywhere": {
     "sales": "Sales"
@@ -850,7 +858,7 @@
     "promiseBroken": "Promised {date}, not paid",
     "promiseToday": "Promised to pay today",
     "late": "{count, plural, one {# day} other {# days}} overdue",
-    "lateOf": "{amount} overdue by {count, plural, one {# day} other {# days}}",
+    "lateOf": "{amount} overdue, up to {count, plural, one {# day} other {# days}}",
     "dueToday": "Due today",
     "dueTomorrow": "Due tomorrow",
     "dueIn": "Due in {count} days",
@@ -1019,7 +1027,7 @@
     "new": "New sale",
     "usual": "At the usual prices. Quote {number} is closed once the sale is saved.",
     "holdsUntil": "Quoted prices hold until {date}.",
-    "cartDelivery": "The customer wants delivery. Add shipping.",
+    "cartDelivery": "The customer wants delivery. Turn it into a sale first, then add the delivery fee.",
     "overQuoted": "The quoted price is for {count} {name}. The rest are at today’s price.",
     "lapsed": "The quote has run out. Prices are back to normal.",
     "withdrawn": "The quote was withdrawn. Prices are back to normal.",

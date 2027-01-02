@@ -154,12 +154,19 @@ export function returnTotals(
   ];
 }
 
+/** What goes back goes to their Titipan alone: no money is handed over. */
+function allToDeposit(backBy: readonly ReturnBackLine[]): boolean {
+  const going = backBy.filter((line) => line.amount > 0);
+  return going.length > 0 && going.every((line) => line.key === SYSTEM_ACCOUNT.customerDeposits);
+}
+
 /**
  * The return's button: what it does. The money it gives back stands next to it already (the
  * PC footer, the phone's total over the dock), so the label stays one line at a large font.
  */
 export function returnActionLabel(sale: Pick<SaleReturn, 'status' | 'backBy'>): string {
   if (sale.status !== 'own') return tsales('sales.return.ask');
+  if (allToDeposit(sale.backBy)) return tsales('sales.return.actionDeposit');
   return sale.backBy.some((line) => line.now && line.amount > 0)
     ? tsales('sales.return.actionGive')
     : tsales('sales.return.action');
@@ -175,8 +182,9 @@ export function returnConfirm(
   const later = backBy.filter((line) => !line.now);
   const refunds = backBy.reduce((sum, line) => sum + line.amount, 0);
   return {
-    title:
-      refunds > 0
+    title: allToDeposit(backBy)
+      ? tsales('sales.return.confirmTitleDeposit', { count: pieces })
+      : refunds > 0
         ? tsales('sales.return.confirmTitleMoney', { count: pieces, amount: formatMoney(refunds) })
         : tsales('sales.return.confirmTitle', { count: pieces }),
     message: [
@@ -195,7 +203,13 @@ export function returnConfirm(
         ? [tsales('sales.return.confirmBon', { amount: formatMoney(reducesBon) })]
         : []),
     ].join(' '),
-    confirmLabel: tsales(now.length > 0 ? 'sales.return.actionGive' : 'sales.return.confirm'),
+    confirmLabel: tsales(
+      allToDeposit(backBy)
+        ? 'sales.return.actionDeposit'
+        : now.length > 0
+          ? 'sales.return.actionGive'
+          : 'sales.return.confirm',
+    ),
   };
 }
 
@@ -517,6 +531,13 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
   return {
     status,
     ...fields,
+    totals: !allToDeposit(backBy)
+      ? fields.totals
+      : fields.totals.map((total) =>
+          total.key === 'amount' || total.key === 'refunds'
+            ? { ...total, label: tsales('sales.return.toDeposit') }
+            : total,
+        ),
     runner,
     note: status === 'rejected' ? (request?.note ?? null) : null,
     done: sale?.returns ?? [],

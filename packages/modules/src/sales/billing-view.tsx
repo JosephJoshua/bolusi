@@ -8,7 +8,7 @@ import { useCallback, useState } from 'react';
 import { dayClock, storeDay } from '../repair/reminders.js';
 import { useStoreDisplayName } from '../repair/runtime.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
-import { whatsAppUrl } from '../shared/whatsapp.js';
+import { type SendOutcome, whatsAppUrl } from '../shared/whatsapp.js';
 import type { BillingRow } from './billing.js';
 import { lastPromiseDay, promiseDayOk } from './billing-due.js';
 import { DAY_MS, SALES_PERMISSION } from './constants.js';
@@ -27,15 +27,14 @@ export function billsCustomers(hasPermission: (id: string) => boolean): boolean 
 export interface SendBill {
   readonly runner: ActionRunner;
   /**
-   * Open WhatsApp with `open`, then record the bill as sent. False when nothing could open it (no
-   * WhatsApp on a phone); nothing is recorded then.
+   * Open WhatsApp with `open`, then record the bill as sent. Nothing is recorded when it did not open.
    */
   readonly send: (
     customerId: string,
     bill: Bill,
     open: (url: string) => Promise<unknown>,
     link?: Link,
-  ) => Promise<boolean>;
+  ) => Promise<SendOutcome>;
 }
 
 export function useSendBill(): SendBill {
@@ -44,18 +43,19 @@ export function useSendBill(): SendBill {
   return {
     runner,
     send: async (customerId, bill, open, link = whatsAppUrl) => {
-      let opened = true;
+      let outcome: SendOutcome = 'unrecorded';
       // One at a time from the tap on, so a second tap while WhatsApp opens sends nothing twice.
       await runner.run(async () => {
         try {
           await open(link(bill.number, bill.text));
         } catch {
-          opened = false;
+          outcome = 'unopened';
           return;
         }
         await runtime.run('recordBillSent', { customerId });
+        outcome = 'sent';
       });
-      return opened;
+      return outcome;
     },
   };
 }

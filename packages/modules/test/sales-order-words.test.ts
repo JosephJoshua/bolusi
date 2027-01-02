@@ -284,32 +284,37 @@ describe('the lines of a read order, for the review', () => {
   test('lines left out are said over the button; a line past stock says so itself, Jasa never', () => {
     const plain = (text: string | null): string | null => text?.replace(/\u00a0/g, ' ') ?? null;
     expect(
-      orderNote({ lines: [line('glass', 2, 12), line('jasa', 9, null)], ready: 2, shots: null }),
+      orderNote({ lines: [line('glass', 2, 12), line('jasa', 9, null)], shots: null }),
     ).toBeNull();
     expect(
       plain(
         orderNote({
           lines: [line('glass', 2, 12), line('cable', 2, null, false)],
-          ready: 1,
           shots: null,
         }),
       ),
-    ).toBe('1 barang tidak ikut masuk ke keranjang.');
+    ).toBe('Tidak ikut masuk: 2 x cable.');
     expect(
       plain(
         orderNote({
           lines: [line('blue', 3, 2), line('minus', 1, -1), line('cable', 2, null, false)],
-          ready: 2,
           shots: null,
         }),
       ),
-    ).toBe('1 barang tidak ikut masuk ke keranjang.');
+    ).toBe('Tidak ikut masuk: 2 x cable.');
+  });
+
+  test('more than two lines left out are counted, not named', () => {
+    const left = ['tg', 'cable', 'case'].map((said) => line(said, 1, null, false));
+    expect(orderNote({ lines: left, shots: null })?.replace(/\u00a0/g, ' ')).toBe(
+      '3 barang belum dipilih, tidak ikut masuk.',
+    );
   });
 
   test('a line says what the buyer wrote, and what the store lacks for it', () => {
     const plain = (text: string | null): string | null => text?.replace(/\u00a0/g, ' ') ?? null;
     // The count changed by hand leaves the buyer's own as it was written.
-    expect(orderSaidText({ ...line('tg a14', 2, 12), qty: 5 })).toBe('Ditulis: tg a14, jumlah 2');
+    expect(orderSaidText({ ...line('tg a14', 2, 12), qty: 5 })).toBe('Ditulis: 2 x tg a14');
     expect(plain(orderShort(line('blue', 3, 2)))).toBe('Stok tinggal 2, kurang 1');
     expect(orderShort(line('minus', 1, -1))).toBe('Stok habis');
     expect(orderShort(line('glass', 2, 12))).toBeNull();
@@ -326,7 +331,6 @@ describe('the lines of a read order, for the review', () => {
     expect(
       orderNote({
         lines: [line('glass', 2, 12)],
-        ready: 1,
         shots: {
           pages: [page('m1', 'read'), page('m2', 'reading')],
           pick: () => undefined,

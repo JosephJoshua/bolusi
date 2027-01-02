@@ -585,10 +585,7 @@ function SalePane({
               data-testid={`${pane}.lead`}
             >
               {formatMoney(sale.total)}
-              {cancel.cancelled !== null ||
-              after !== null ||
-              sale.bon === 0 ||
-              receipt.bonLeft > 0 ? null : (
+              {cancel.cancelled !== null || after !== null || !receipt.settled ? null : (
                 <span
                   className="block text-small font-semibold text-success"
                   data-testid={`${pane}.settled`}

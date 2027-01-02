@@ -35,6 +35,7 @@ import {
   useToast,
   type ActionRunner,
   type QueryState,
+  useJustReplaced,
 } from '../screen-kit/index.js';
 
 import {
@@ -1340,6 +1341,10 @@ export function checkoutLine(sale: Sale): string | undefined {
   }
   const amount = formatMoney(now);
   if (now === 0 && bon !== null) return bon;
+  // Their Titipan pays all there is to pay: nothing is handed over.
+  if (sale.ready && now > 0 && sale.payment.fromDeposit >= now) {
+    return lines(tsales('sales.checkout.fromDeposit', { amount }), bon);
+  }
   return beside > 0
     ? lines(tsales('sales.checkout.dueNowLine', { amount }), bon)
     : tsales('sales.checkout.dueLine', { amount });
@@ -1545,6 +1550,8 @@ export interface NewCustomerForm {
   readonly phoneWrong: boolean;
   /** Another customer who has the number typed; it may still be saved. */
   readonly holder: { readonly id: string; readonly name: string } | null;
+  /** `holder` was found a moment ago, so a press meant for the save must not take them. */
+  readonly holderFresh: boolean;
   /** Takes `holder` instead of making a new customer. */
   readonly pickHolder: () => void;
   readonly ready: boolean;
@@ -1583,6 +1590,7 @@ export function useNewCustomer(
   // The same name and number is that customer again, whom saving picks.
   const another =
     holder !== null && !recordedAs(holder, { name, phone: normalizePhone(phone) }) ? holder : null;
+  const holderFresh = useJustReplaced(another?.id ?? 'save');
   const ready = name.trim() !== '' && !phoneWrong;
   const startFrom = (text: string): void => {
     const from = customerFrom(text);
@@ -1602,8 +1610,9 @@ export function useNewCustomer(
     setPhone,
     phoneWrong,
     holder: another,
+    holderFresh,
     pickHolder: () => {
-      if (another === null) return;
+      if (another === null || holderFresh) return;
       reset();
       onCustomer(another);
     },

@@ -166,7 +166,7 @@ test('a number another customer has is said, and two alike are told apart at int
   // The same person after all: the join opens on the one who has the number.
   // Joining leaves the form, so what was typed there is asked about first.
   await tap(page, 'sales.customers.edit.sameNumber.act');
-  await expect(page.getByText('Buka halaman gabung?')).toBeVisible();
+  await expect(page.getByText('Gabungkan tanpa menyimpan perubahan?')).toBeVisible();
   await shoot(page, 'edit-join-ask');
   await page.getByText('Tetap di sini', { exact: true }).click();
   await expect(page.getByTestId('sales.customers.edit.phone.field').first()).toHaveValue(phone);

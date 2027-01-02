@@ -1118,7 +1118,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(orderLines.nth(1)).toContainText('kabel lightning');
     await expect(orderLines.nth(2)).toContainText('kurang');
     await expect(page.getByTestId('sales.desk.sell.order.note')).toHaveText(
-      '2 barang tidak ikut masuk ke keranjang.',
+      /^Tidak\sikut\smasuk: .*kabel\slightning/,
     );
     await expect(page.getByTestId('sales.desk.sell.order.apply')).not.toContainText('lewati');
     await check(`jual-order-read-${size}`);
@@ -1134,7 +1134,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .first()
       .click();
     await expect(page.getByTestId('sales.desk.sell.order.note')).toHaveText(
-      '2 barang tidak ikut masuk ke keranjang.',
+      /^Tidak\sikut\smasuk: .*kabel\slightning/,
     );
     await page.getByTestId('sales.desk.sell.order.apply').click();
     await expect(page.getByTestId('sales.desk.sell.order')).toBeHidden();

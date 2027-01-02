@@ -365,10 +365,10 @@ export function attentionFirst(lines: readonly OrderFillLine[]): readonly OrderF
 
 /**
  * Said over the button, so a line left out or a screenshot not read yet is never applied unseen:
- * "1 barang tidak ikut masuk ke keranjang." A line past stock says so itself.
+ * "Tidak ikut masuk: 2 x tg a14.", or how many once there are more than two. A line past stock says so itself.
  */
-export function orderNote(fill: Pick<OrderFill, 'lines' | 'ready' | 'shots'>): string | null {
-  const skipped = fill.lines.length - fill.ready;
+export function orderNote(fill: Pick<OrderFill, 'lines' | 'shots'>): string | null {
+  const skipped = fill.lines.filter((line) => line.pick === null);
   const unread =
     fill.lines.length === 0
       ? 0
@@ -376,7 +376,13 @@ export function orderNote(fill: Pick<OrderFill, 'lines' | 'ready' | 'shots'>): s
           .length;
   const parts = [
     unread > 0 ? tsales('sales.order.unreadShotNote', { count: unread }) : null,
-    skipped > 0 ? tsales('sales.order.skipNote', { count: skipped }) : null,
+    skipped.length === 0
+      ? null
+      : skipped.length > 2
+        ? tsales('sales.order.skipNote', { count: skipped.length })
+        : tsales('sales.order.skipNames', {
+            names: skipped.map((line) => `${String(line.written)} x ${line.said}`).join(', '),
+          }),
   ].filter((part): part is string => part !== null);
   return parts.length === 0 ? null : `${joinFactsWhole(parts, 24)}.`;
 }

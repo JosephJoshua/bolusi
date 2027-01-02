@@ -152,11 +152,10 @@ export function joinOptionFacts(
 }
 
 /** The bon limit that holds once joined; nothing when neither had one. */
-function limitAsk(mine: CustomerListRow, other: CustomerListRow): string[] {
-  if (mine.bonLimit > 0) {
-    return [tsales('sales.join.askLimit', { name: mine.name, amount: formatMoney(mine.bonLimit) })];
-  }
-  return other.bonLimit > 0 ? [tsales('sales.join.askNoLimit', { name: mine.name })] : [];
+function limitAsk(mine: CustomerListRow): string[] {
+  return mine.bonLimit > 0
+    ? [tsales('sales.join.askLimit', { name: mine.name, amount: formatMoney(mine.bonLimit) })]
+    : [];
 }
 
 /**
@@ -171,6 +170,8 @@ export function joinAsk(
   readonly people: string;
   readonly kept: string;
   readonly effect: string;
+  /** They may have no bon once joined, which the other could: to be seen before it is done. */
+  readonly losesBon: string | null;
 } {
   const person = (row: CustomerListRow, label: 'moved' | 'kept'): string =>
     [
@@ -186,9 +187,13 @@ export function joinAsk(
     kept: person(mine, 'kept'),
     effect: [
       tsales('sales.join.askHint', { name: mine.name }),
-      ...limitAsk(mine, other),
+      ...limitAsk(mine),
       tsales('sales.join.askUndo'),
     ].join('\n'),
+    losesBon:
+      mine.bonLimit === 0 && other.bonLimit > 0
+        ? tsales('sales.join.askNoLimit', { name: mine.name })
+        : null,
   };
 }
 

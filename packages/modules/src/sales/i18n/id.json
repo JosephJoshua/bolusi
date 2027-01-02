@@ -241,7 +241,8 @@
     "save": "Simpan penjualan",
     "clear": "Kosongkan keranjang",
     "qtyOf": "Jumlah {name}",
-    "lockedDiscountToast": "Tunggu persetujuan diskon."
+    "lockedDiscountToast": "Tunggu persetujuan diskon.",
+    "fromDeposit": "Lunas dari titipan {amount}"
   },
   "hint": {
     "bonEmpty": "Isi jumlah bon.",
@@ -286,7 +287,7 @@
     "name": "Nama",
     "phone": "Nomor HP",
     "phoneOptional": "Nomor HP (opsional)",
-    "phoneHint": "Wajib jika pelanggan ingin bon.",
+    "phoneHint": "Wajib jika pelanggan ingin bon atau mendapat harga khusus.",
     "phoneInvalid": "Periksa nomor HP, contoh: 0812 3456 7890.",
     "save": "Simpan dan pilih",
     "saveNew": "Simpan sebagai pelanggan baru",
@@ -398,7 +399,10 @@
     "noneToBill": "Tidak ada yang perlu ditagih hari ini.",
     "offline": "Tidak ada internet. Pesan belum dikirim.",
     "pickedUp": "Diserahkan {date}",
-    "settings": "Data pelanggan"
+    "settings": "Data pelanggan",
+    "bonOverShort": "Lewat batas bon",
+    "customerSince": "Pelanggan sejak {date}",
+    "sellShort": "Penjualan baru"
   },
   "join": {
     "action": "Gabungkan pelanggan yang sama",
@@ -413,12 +417,12 @@
     "joined": "{other} digabungkan ke {name}.",
     "alsoAs": "Juga tercatat sebagai",
     "also": "juga {names}",
-    "leaveTitle": "Buka halaman gabung?",
+    "leaveTitle": "Gabungkan tanpa menyimpan perubahan?",
     "leaveHint": "Nama dan nomor yang baru diketik tidak disimpan.",
-    "leaveConfirm": "Buka",
+    "leaveConfirm": "Lanjut gabungkan",
     "separate": "Pisahkan",
     "separateTitle": "Pisahkan {name}?",
-    "separateHint": "Servisan, pembelian, bon, dan titipan {name} kembali ke halaman {name}. Catatan setelah digabung tetap di {kept}.",
+    "separateHint": "Servisan, pembelian, bon, dan titipan {name} kembali ke halaman {name}. Transaksi setelah digabung tetap di {kept}.",
     "separated": "{name} dipisahkan.",
     "likely": "Mungkin orang yang sama",
     "askUndo": "Bisa dipisahkan lagi.",
@@ -646,8 +650,11 @@
     "confirmBon": "Bon berkurang {amount}.",
     "confirm": "Retur barang",
     "keep": "Periksa lagi",
-    "titleWaiting": "Retur menunggu persetujuan",
-    "willGive": "Akan dikembalikan"
+    "willGive": "Akan dikembalikan",
+    "undamagedHint": "Kembali ke stok jual",
+    "toDeposit": "Masuk ke titipan",
+    "actionDeposit": "Retur ke titipan",
+    "confirmTitleDeposit": "Retur {count} barang ke titipan?"
   },
   "exchange": {
     "action": "Tukar barang",
@@ -823,8 +830,8 @@
     "denied": "Jabatan Anda tidak bisa membaca pesan dengan AI.",
     "empty": "Tidak ada pesanan barang yang terbaca.",
     "lines": "Pesanan",
-    "said": "Ditulis: {said}, jumlah {count}",
-    "saidColour": "Ditulis: {said}, {colour}, jumlah {count}",
+    "said": "Ditulis: {count} x {said}",
+    "saidColour": "Ditulis: {count} x {said}, {colour}",
     "learned": "Sama seperti pesanan sebelumnya",
     "notFound": "Barang tidak ditemukan",
     "unsure": "Barang belum pasti",
@@ -834,11 +841,12 @@
     "pickFor": "Pilih barang untuk “{said}”",
     "leaveOut": "Jangan dimasukkan",
     "apply": "Masukkan {count} barang",
-    "skipNote": "{count} barang tidak ikut masuk ke keranjang",
+    "skipNote": "{count} barang belum dipilih, tidak ikut masuk",
     "unreadShotNote": "{count} tangkapan layar belum terbaca, tidak dimasukkan",
     "applyNone": "Masukkan ke keranjang",
     "start": "Tempel pesan atau pilih tangkapan layar.",
-    "qtyOf": "Jumlah {said}"
+    "qtyOf": "Jumlah {said}",
+    "skipNames": "Tidak ikut masuk: {names}"
   },
   "everywhere": {
     "sales": "Penjualan"
@@ -850,7 +858,7 @@
     "promiseBroken": "Janji {date}, belum dibayar",
     "promiseToday": "Janji bayar hari ini",
     "late": "Lewat jatuh tempo {count} hari",
-    "lateOf": "{amount} lewat jatuh tempo {count} hari",
+    "lateOf": "{amount} lewat jatuh tempo, paling lama {count} hari",
     "dueToday": "Jatuh tempo hari ini",
     "dueTomorrow": "Jatuh tempo besok",
     "dueIn": "Jatuh tempo {count} hari lagi",
@@ -1019,7 +1027,7 @@
     "new": "Penjualan baru",
     "usual": "Menggunakan harga biasa. Penawaran {number} selesai setelah penjualan disimpan.",
     "holdsUntil": "Harga penawaran berlaku sampai {date}.",
-    "cartDelivery": "Pelanggan minta dikirim. Tambahkan ongkir.",
+    "cartDelivery": "Pelanggan minta dikirim. Jadikan penjualan dulu, lalu tambahkan ongkir.",
     "overQuoted": "Harga penawaran untuk {count} {name}. Sisanya menggunakan harga sekarang.",
     "lapsed": "Penawaran kedaluwarsa. Harga kembali normal.",
     "withdrawn": "Penawaran dibatalkan. Harga kembali normal.",

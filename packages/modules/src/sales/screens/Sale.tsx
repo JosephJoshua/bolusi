@@ -157,7 +157,7 @@ type SaleStep =
   | 'newPrice'
   /** "Terima pembayaran" for the customer's old bon, from the checkout. */
   | 'payBon'
-  /** "Baca KTP" for the customer taking a bon, from the checkout. */
+  /** "Foto KTP" for the customer taking a bon, from the checkout. */
   | 'ktp'
   /** "Simpan penawaran": how long the cart's prices hold, and a note for the buyer. */
   | 'quote'
@@ -1400,7 +1400,7 @@ function CheckoutStep({
   readonly sale: Sale;
   readonly onBack: () => void;
   readonly onPayBon: (() => void) | null;
-  /** "Baca KTP" for the customer taking a bon. */
+  /** "Foto KTP" for the customer taking a bon. */
   readonly onReadKtp: () => void;
   readonly onPickCustomer: () => void;
   /** "Simpan penawaran": the cart kept as a quote for its customer instead of sold. */
@@ -1429,7 +1429,7 @@ function CheckoutStep({
           ? null
           : {
               label: tsales('sales.exchange.dueNow'),
-              amount: swap.due,
+              amount: dueNow(sale),
               testID: `${testID}.exchangeDue`,
             };
   const discounts = offersDiscount(sale, discounting);

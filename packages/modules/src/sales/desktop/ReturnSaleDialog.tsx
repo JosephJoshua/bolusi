@@ -50,7 +50,7 @@ function ReturnSaleDialogFrame({
     <Dialog
       open
       onRequestClose={onClose}
-      title={tsales(waiting ? 'sales.return.titleWaiting' : 'sales.return.title')}
+      title={tsales('sales.return.title')}
       closeLabel={t('core.action.close')}
       size="md"
       banner={<ActionError errorCode={sale.runner.errorCode} onDismiss={sale.runner.clearError} />}
@@ -184,7 +184,9 @@ export function PieceRows({
           {line.qty === 0 || line.service ? null : (
             <Switch
               label={tsales('sales.return.damaged')}
-              caption={tsales('sales.return.damagedHint')}
+              caption={tsales(
+                line.damaged ? 'sales.return.damagedHint' : 'sales.return.undamagedHint',
+              )}
               checked={line.damaged}
               onChange={(damaged) => form.setDamaged(line.itemId, damaged)}
               testId={`${testId}.line.${line.itemId}.damaged`}
