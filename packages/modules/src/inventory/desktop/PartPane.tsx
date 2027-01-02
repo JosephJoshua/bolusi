@@ -210,12 +210,6 @@ export function PartPane({
           >
             {holdLastWord(row.name)}
           </h2>
-          <MoreMenu
-            size="sm"
-            items={moreMoves(row)}
-            disabled={runner.busy}
-            testId="inventory.desk.part.more"
-          />
           <IconButton
             icon={X}
             label={ti('inventory.desk.closePart')}
@@ -292,18 +286,11 @@ export function PartPane({
               data-testid="inventory.desk.part.count"
             />
           ) : null}
-          {labels !== null && !row.archived && !row.service ? (
-            <Button
-              label={ti('inventory.label.action')}
-              icon={Barcode}
-              onClick={() => {
-                say(null);
-                setTask('labels');
-              }}
-              disabled={runner.busy}
-              data-testid="inventory.desk.part.labels"
-            />
-          ) : null}
+          <MoreMenu
+            items={moreMoves(row)}
+            disabled={runner.busy}
+            testId="inventory.desk.part.more"
+          />
         </PaneActions>
         {row.service || reorder === null ? null : (
           <div
@@ -536,6 +523,17 @@ export function PartPane({
         ];
     const back = row.service ? null : sendRusak(row);
     return [
+      ...(labels !== null && !row.archived && !row.service
+        ? [
+            {
+              key: 'labels',
+              label: ti('inventory.label.action'),
+              icon: Barcode,
+              onSelect: open('labels'),
+              testId: 'inventory.desk.part.labels',
+            },
+          ]
+        : []),
       ...rusakMoves.map((move) => ({
         key: move,
         label: ti(`inventory.rusak.${move}.action`),

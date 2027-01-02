@@ -513,11 +513,11 @@ export function FilterToggle({
   readonly onChange: (pressed: boolean) => void;
   readonly icon?: React.ComponentType<{ size?: number; 'aria-hidden'?: boolean }> | undefined;
   /**
-   * In a narrow toolbar (its nearest `@container`), the short label stands beside the icon, or the
-   * icon alone without one, with the whole label as its tooltip. Needs an icon.
+   * In a narrow toolbar (its nearest `@container`), the short label stands beside the icon, and in
+   * the narrowest the icon stands alone, with the whole label as its tooltip. Needs an icon.
    */
   readonly collapse?: boolean | undefined;
-  /** With `collapse`: a word or two kept beside the icon; the row scrolls where they do not fit. */
+  /** With `collapse`: a word or two kept beside the icon while the toolbar has room for it. */
   readonly shortLabel?: string | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
@@ -543,7 +543,10 @@ export function FilterToggle({
             {label}
           </span>
           {shortLabel === undefined ? null : (
-            <span aria-hidden className="whitespace-nowrap @min-[54rem]:hidden">
+            <span
+              aria-hidden
+              className="hidden whitespace-nowrap @min-[36rem]:inline @min-[54rem]:hidden"
+            >
               {shortLabel}
             </span>
           )}
