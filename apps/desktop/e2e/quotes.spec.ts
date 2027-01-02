@@ -142,6 +142,7 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.sell.cart.new').click();
     await page.getByTestId('nav.quotes').first().click();
     await table.getByRole('row').nth(1).click();
+    await page.getByTestId('sales.desk.quotes.quote.more').click();
     await page.getByTestId('sales.desk.quotes.quote.downPaymentOpen').click();
     await page.getByTestId('sales.desk.deposit.pay').getByText('Tunai', { exact: true }).click();
     await page.getByTestId('sales.desk.deposit.pay').getByRole('textbox').first().fill('50000');
