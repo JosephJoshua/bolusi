@@ -31,6 +31,7 @@ import { REPAIR_DOCUMENT_KIND, REPAIR_PERMISSION, keptCustomerSql } from '@bolus
 import {
   SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
+  counterOrderLines,
   type CartEmptiedPayload,
 } from '@bolusi/modules/sales';
 import { sql, type SelectQueryBuilder } from 'kysely';
@@ -55,6 +56,7 @@ import { chargedShares, discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { returnRecords } from './returns.js';
 import { lineTakenAt, payIn, takenAt, takenIn, type Stretch } from './months.js';
+import { neverPaid, rangUpBy, takenOffSql } from './counter-orders.js';
 import { NOT_PRICE_DROPS, saleCancelledFor, saleReturnedFor } from './staff.js';
 import { creditMoves, type CreditPaid } from './store-credit.js';
 import {
@@ -457,7 +459,7 @@ async function salesBy(
 ): Promise<Listed> {
   const person =
     which === 'discounts'
-      ? sql<string>`s.sold_by`
+      ? rangUpBy
       : which === 'salesCancelled'
         ? saleCancelledFor
         : saleReturnedFor;
@@ -697,6 +699,15 @@ async function saleLines(db: TenantDb, scope: ReportScope, open: Open): Promise<
 /** How many of an emptied cart's items its record names; the rest are counted. */
 const CART_ITEMS_NAMED = 5;
 
+/** "2 × Charger, 1 × Softcase, +3": what a cart held. */
+function itemsNamed(lines: readonly { readonly qty: number; readonly name: string }[]): string {
+  const items = lines.map((line) => `${String(line.qty)}\u00a0×\u00a0${line.name}`);
+  const more = items.length - CART_ITEMS_NAMED;
+  return [...items.slice(0, CART_ITEMS_NAMED), ...(more > 0 ? [`+${String(more)}`] : [])].join(
+    ', ',
+  );
+}
+
 /** Carts emptied before they were paid: what each held and came to. */
 async function emptiedCarts(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
   const ids = await storesWith(scope, SALES_PERMISSION.read);
@@ -711,21 +722,79 @@ async function emptiedCarts(db: TenantDb, scope: ReportScope, open: Open): Promi
   return {
     figures: [rupiah('amount')],
     found: rows.map((row) => {
-      const items = (JSON.parse(row.lines) as CartEmptiedPayload['lines']).map(
-        (line) => `${String(line.qty)}\u00a0×\u00a0${line.name}`,
-      );
-      const more = items.length - CART_ITEMS_NAMED;
-      const named = items.slice(0, CART_ITEMS_NAMED);
       return {
         key: row.id,
         at: Number(row.emptiedAt),
-        label: [...named, ...(more > 0 ? [`+${String(more)}`] : [])].join(', '),
+        label: itemsNamed(JSON.parse(row.lines) as CartEmptiedPayload['lines']),
         store: scope.stores.get(row.storeId) ?? '',
         person: row.person,
         values: [row.total === null ? null : Number(row.total)],
       };
     }),
   };
+}
+
+/** Orders sent to the cashier that nobody paid: what each held and came to, and who had opened it. */
+async function unpaidOrders(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+  const ids = await storesWith(scope, SALES_PERMISSION.read);
+  let query = db
+    .selectFrom('salesCounterOrders as o')
+    .leftJoin('users as u', 'u.id', 'o.sentBy')
+    .leftJoin('users as k', 'k.id', 'o.takenBy')
+    .select(['o.id', 'o.storeId', 'o.sentAt', 'o.lines', 'o.total'])
+    .select(['u.name as person', 'k.name as cashier'])
+    .where('o.storeId', 'in', ids)
+    .where(neverPaid(scope.nowMs));
+  query = inPeriod(query, 'o.sentAt', scope.now);
+  if (open.row !== '') query = query.where('o.sentBy', '=', open.row);
+  const rows = await query.orderBy('o.sentAt', 'desc').orderBy('o.id').limit(LIMIT).execute();
+  return {
+    figures: [rupiah('amount')],
+    found: rows.map((row) => ({
+      key: row.id,
+      at: Number(row.sentAt),
+      label: itemsNamed(counterOrderLines(row.lines)),
+      store: scope.stores.get(row.storeId) ?? '',
+      person: namedTogether(row.person, row.cashier),
+      values: [Number(row.total)],
+    })),
+  };
+}
+
+/** Sales made from an order that hold less than it did: what the cashier took off, and whose it was. */
+async function takenOffOrders(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+  const ids = await storesWith(scope, SALES_PERMISSION.read);
+  let query = db
+    .selectFrom('salesSales as s')
+    .innerJoin('salesCounterOrders as o', 'o.id', 's.orderId')
+    .leftJoin('users as u', (join) => join.on(sql<boolean>`u.id = ${rangUpBy}`))
+    .leftJoin('users as k', 'k.id', 'o.sentBy')
+    .select(['s.id', 's.storeId', 's.saleNumber', 's.soldAt', takenOffSql.as('takenOff')])
+    .select(['u.name as person', 'k.name as sender'])
+    .where('s.storeId', 'in', ids)
+    .where('s.cancelledAt', 'is', null)
+    .where(takenOffSql, 'is not', null);
+  query = inPeriod(query, 's.soldAt', scope.now);
+  if (open.row !== '') query = query.where(rangUpBy, '=', open.row);
+  const rows = await query.orderBy('s.soldAt', 'desc').orderBy('s.id').limit(LIMIT).execute();
+  return {
+    figures: [count('pieces')],
+    found: rows.map((row) => ({
+      key: row.id,
+      at: Number(row.soldAt),
+      label: row.saleNumber,
+      opens: saleOf(row.id, row.storeId),
+      store: scope.stores.get(row.storeId) ?? '',
+      person: namedTogether(row.person, row.sender),
+      what: itemsNamed(row.takenOff ?? []),
+      values: [(row.takenOff ?? []).reduce((sum, { qty }) => sum + qty, 0)],
+    })),
+  };
+}
+
+/** Both people an order went through, or the one there is. */
+function namedTogether(one: string | null, other: string | null): string | null {
+  return [...new Set([one, other])].filter((name) => name !== null).join(', ') || null;
 }
 
 /** Pieces one person put into Rusak, or that their counts found missing. */
@@ -1694,6 +1763,10 @@ async function listOf(
       return kasBy(db, scope, open, 'voided');
     case 'emptiedCarts':
       return emptiedCarts(db, scope, open);
+    case 'unpaidOrders':
+      return unpaidOrders(db, scope, open);
+    case 'takenOffOrders':
+      return takenOffOrders(db, scope, open);
     case 'sold':
       return saleLines(db, scope, open);
     case 'income':

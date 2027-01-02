@@ -252,6 +252,8 @@ test('a row opens each list once, those with something first; records read when 
     'cashDifference',
     'voided',
     'emptiedCarts',
+    'unpaidOrders',
+    'takenOffOrders',
     'salesCancelled',
     'salesReturned',
     'countedShort',

@@ -1775,6 +1775,8 @@
       "discounts": "Discounts",
       "voided": "Voided cash entries",
       "emptiedCarts": "Carts emptied",
+      "unpaidOrders": "Unpaid orders",
+      "takenOffOrders": "Orders cut by the cashier",
       "discountCount": "Discounts given",
       "salesCancelled": "Sales cancelled",
       "salesReturned": "Sales returned",
