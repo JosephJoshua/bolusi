@@ -3067,6 +3067,10 @@ role, one per drawer, four kinds for AI. He agreed to:
 
 Bon limits of customers, the lowest profit, the safe cash and the WhatsApp limit stay where they are.
 
+Who records Uang keluar and Uang masuk (Joseph, 2027-01-01): a Manajer in the cash drawer only. Costs count
+toward the Biaya toko limit, and Uang masuk lain has none. Money through a bank account stays with owners.
+On the phone the two are buttons of their own at the top of Kas.
+
 ## Buying a sparepart and having it fitted (2027-01-01)
 
 Otto's customers choose between an ordinary repair with a warranty, and buying the sparepart from the store

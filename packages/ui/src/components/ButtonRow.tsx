@@ -9,7 +9,7 @@ import { Children, cloneElement, isValidElement, useState, type ReactNode } from
 import { StyleSheet, View } from 'react-native';
 
 import { textWidth } from '../text-width.js';
-import { border, space, type } from '../tokens.js';
+import { border, size as sizes, space, type } from '../tokens.js';
 import { useViewport } from '../viewport.js';
 import { STACK_AMOUNT_SCALE } from './Amount.js';
 
@@ -34,8 +34,11 @@ export function ButtonRow({ children, testID }: ButtonRowProps): React.JSX.Eleme
   const [row, setRow] = useState(width - 2 * space.lg);
   const cells = Children.toArray(children);
   const needs = cells.map((child) =>
-    isValidElement<{ label?: unknown }>(child) && typeof child.props.label === 'string'
-      ? textWidth(child.props.label, LABEL, textScale) + AROUND
+    isValidElement<{ label?: unknown; icon?: unknown }>(child) &&
+    typeof child.props.label === 'string'
+      ? textWidth(child.props.label, LABEL, textScale) +
+        AROUND +
+        (child.props.icon === undefined ? 0 : sizes.iconInline + space.xs)
       : 0,
   );
   const fits = needs.reduce((sum, need) => sum + need, (cells.length - 1) * space.sm) <= row;

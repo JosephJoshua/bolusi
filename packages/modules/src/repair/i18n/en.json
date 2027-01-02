@@ -2936,6 +2936,7 @@
       "able": "You can record a cost now.",
       "tab": "Press Cash.",
       "open": "Press Money out/in.",
+      "openOut": "Press Cash out.",
       "amount": "Type the amount: Rp 50.000",
       "reason": "Write what for: electricity token",
       "kind": "Pick Store cost.",

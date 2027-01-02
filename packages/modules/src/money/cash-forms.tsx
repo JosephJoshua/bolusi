@@ -43,6 +43,7 @@ import {
   paymentAccountRef,
   type CashEntryKind,
   type CountShift,
+  type MoveDirection,
   MAX_AMOUNT,
   MONEY_PERMISSION,
   goesThroughAccount,
@@ -334,6 +335,8 @@ export function useCashMove(
   prefill?: CostPrefill | null,
   /** False where the form itself turns into what was saved, so no toast repeats it. */
   tells = true,
+  /** Offers only what goes this way; every kind when absent. */
+  direction?: MoveDirection,
 ) {
   const runtime = useMoneyRuntime();
   const toasts = useToast();
@@ -346,7 +349,13 @@ export function useCashMove(
   const cash = useCashDrawer();
   const drawer = useDrawer(cash.ref);
   // Opened on what a store records most: a cost left on "Setor ke pemilik" would read as the owner's.
-  const [kind, setKind] = useState<CashEntryKind>('expense');
+  const [kind, setKind] = useState<CashEntryKind>(
+    direction !== 'in'
+      ? 'expense'
+      : runtime.hasPermission(MONEY_PERMISSION.recordIncome)
+        ? 'income'
+        : 'float',
+  );
   const [account, setAccount] = useState<string | null>(null);
   // Pindah kas, to another drawer this person uses: offered only where there is one.
   const targets = cash.drawers.filter((row) => row.ref !== cash.ref);
@@ -359,7 +368,7 @@ export function useCashMove(
         (option !== 'income' || runtime.hasPermission(MONEY_PERMISSION.recordIncome)),
     ),
     ...(bank.offered ? [FROM_BANK] : []),
-  ];
+  ].filter((option) => direction === undefined || movesOut(option) === (direction === 'out'));
   // A cost, other income or the owner's own money may go through a bank account instead of the
   // drawer, for those who may record one (`money.record_account_money`, owners). QRIS and card machines only take payments.
   const [through, setThrough] = useState<string | null>(null);

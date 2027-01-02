@@ -118,6 +118,9 @@ export const ICON_GLYPHS = Object.freeze({
   /** Tanya AI: a price in a file that is above, or below, what was paid last. */
   priceUp: 'arrow-up',
   priceDown: 'arrow-down',
+  /** Money leaving the drawer or coming into it (Kas). */
+  moneyOut: 'arrow-up',
+  moneyIn: 'arrow-down',
   /** Settings: how long until something is flagged (phones not collected). */
   clock: 'clock-outline',
   /** A report's period. */

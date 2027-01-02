@@ -248,7 +248,7 @@ describe('the drawer', () => {
     h = await openRepairScreenHarness(5403);
     await float(h, 100_000);
     const screen = await mount(h, h.cashierId);
-    await press(screen, 'money.kas.move');
+    await press(screen, 'money.kas.moveOut');
     await press(screen, 'money.move.kind.expense');
     type(screen, 'money.move.amount', '20000');
     await settle();
@@ -276,7 +276,7 @@ describe('the drawer', () => {
     h = await openRepairScreenHarness(5404);
     await float(h, 100_000);
     const screen = await mount(h, h.storeOwnerId);
-    await press(screen, 'money.kas.move');
+    await press(screen, 'money.kas.moveIn');
     await press(screen, 'money.move.kind.income');
     type(screen, 'money.move.amount', '15000');
     type(screen, 'money.move.reason', 'LCD bekas');
@@ -294,7 +294,7 @@ describe('the drawer', () => {
     h = await openRepairScreenHarness(5409);
     await float(h, 700_000);
     const screen = await mount(h, h.storeOwnerId);
-    await press(screen, 'money.kas.move');
+    await press(screen, 'money.kas.moveOut');
     await press(screen, 'money.move.kind.withdrawal');
     type(screen, 'money.move.amount', '900000');
     type(screen, 'money.move.reason', 'Setor ke pemilik');
@@ -313,7 +313,7 @@ describe('the drawer', () => {
     await float(h, 700_000);
     const screen = await mount(h, h.cashierId);
     expect(screen.query('money.kas.in')).toBeNull();
-    await press(screen, 'money.kas.move');
+    await press(screen, 'money.kas.moveOut');
     await press(screen, 'money.move.kind.withdrawal');
     type(screen, 'money.move.amount', '700001');
     type(screen, 'money.move.reason', 'Setor ke pemilik');
@@ -326,7 +326,7 @@ describe('the drawer', () => {
   test('a system font size change keeps the open form and what is typed in it', async () => {
     h = await openRepairScreenHarness(5410);
     const screen = await mount(h, h.cashierId);
-    await press(screen, 'money.kas.move');
+    await press(screen, 'money.kas.moveOut');
     await press(screen, 'money.move.kind.expense');
     type(screen, 'money.move.amount', '20000');
     type(screen, 'money.move.reason', 'Bensin');
@@ -355,7 +355,7 @@ describe('the drawer', () => {
     h = await openRepairScreenHarness(5404);
     await float(h, 100_000);
     const screen = await mount(h, h.cashierId);
-    await press(screen, 'money.kas.move');
+    await press(screen, 'money.kas.moveOut');
     await press(screen, 'money.move.kind.deposit');
     type(screen, 'money.move.amount', '20000');
     type(screen, 'money.move.reason', 'Setor BRI');
@@ -375,7 +375,7 @@ describe('the drawer', () => {
       h.storeOwnerId,
     )) as { accountId: string };
     const screen = await mount(h, h.cashierId);
-    await press(screen, 'money.kas.move');
+    await press(screen, 'money.kas.moveOut');
     await press(screen, 'money.move.kind.deposit');
     // One bank account: nothing to choose.
     expect(screen.query('money.move.accounts')).toBeNull();
