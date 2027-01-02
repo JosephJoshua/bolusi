@@ -170,7 +170,7 @@ export function WeekPage({ now, trail }: WeekPageProps): React.JSX.Element {
       ) : board.rows.length === 0 ? (
         <StatePanel icon={Users} title={tpay('pay.week.empty')} />
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
+        <div className="min-h-0 flex-1 overflow-auto border-t border-border pb-6">
           <table className="w-full min-w-[640px] table-fixed border-separate border-spacing-0">
             <colgroup>
               <col className="w-[23%]" />
@@ -182,7 +182,7 @@ export function WeekPage({ now, trail }: WeekPageProps): React.JSX.Element {
               <tr>
                 <th
                   scope="col"
-                  className="sticky left-0 top-0 z-20 border-b border-border bg-surface px-3 py-2 text-left text-small font-semibold text-text-muted"
+                  className="sticky left-0 top-0 z-20 border-b border-border bg-surface pr-3 pl-6 py-2 text-left text-small font-semibold text-text-muted"
                 >
                   {tpay('pay.week.person')}
                 </th>
@@ -196,7 +196,7 @@ export function WeekPage({ now, trail }: WeekPageProps): React.JSX.Element {
                 <tr key={side} data-testid={`${testId}.side.${side}`}>
                   <th
                     scope="row"
-                    className="sticky left-0 z-10 border-b border-border bg-surface-alt px-3 py-2 text-left text-body font-semibold text-text"
+                    className="sticky left-0 z-10 border-b border-border bg-surface-alt py-2 pr-3 pl-6 text-left text-body font-semibold text-text"
                   >
                     <span className="flex items-center gap-2">
                       {side === 'repair' ? (
@@ -453,7 +453,7 @@ function PersonHead({
       )}
     </>
   );
-  const box = 'flex h-full w-full items-center gap-2 px-3 py-2 text-left';
+  const box = 'flex h-full w-full items-center gap-2 py-2 pr-3 pl-6 text-left';
   return (
     <th scope="row" className="sticky left-0 z-10 h-px border-b border-border bg-surface p-0">
       {onOpen === null ? (
