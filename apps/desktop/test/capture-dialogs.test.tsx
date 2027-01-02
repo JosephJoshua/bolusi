@@ -489,6 +489,34 @@ describe('several photos in a row', () => {
     expect(handoff.asks[1]?.shots?.map(({ id }) => id)).toEqual(['belakang', 'kiri']);
   });
 
+  it('asks again for the rest when the pairing ends with its dialog back on screen', async () => {
+    const { handoff, dialogs, first } = await paired();
+    await arrive(handoff, 1, 'depan');
+    fireEvent.click(screen.getByTestId('desktop.handoff.goOn'));
+    await series(dialogs, [SHOTS[2]!]);
+    await act(async () => handoff.emit({ id: 'h1', type: 'expired' }));
+    fireEvent.click(await screen.findByTestId('desktop.handoff.retry'));
+    await waitFor(() => expect(handoff.asks).toHaveLength(2));
+    expect(handoff.asks[1]?.shots?.map(({ id }) => id)).toEqual(['belakang', 'kiri']);
+    act(() => handoff.emit({ id: 'h1', type: 'paired' }));
+    await arrive(handoff, 2, 'belakang', 2);
+    await arrive(handoff, 2, 'kiri', 3);
+    expect(first.kept).toEqual({ depan: 1, belakang: 2, kiri: 3 });
+  });
+
+  it('says so when the phone could not be asked after the person went on', async () => {
+    const { handoff, dialogs } = await paired();
+    await act(async () => dialogs.cancel());
+    let lose!: (error: Error) => void;
+    handoff.ask = () => new Promise((_, reject) => (lose = reject));
+    const second = await series(dialogs);
+    await waitFor(() => expect(lose).toBeDefined());
+    fireEvent.click(screen.getByTestId('desktop.handoff.goOn'));
+    await act(async () => lose(new Error('timeout')));
+    expect(second.kept).toEqual({ depan: 'failed', belakang: 'failed', kiri: 'failed' });
+    expect(handoff.unpaired).toEqual(['h1']);
+  });
+
   it('asks a new phone only for what is still missing', async () => {
     const { handoff } = await paired();
     await arrive(handoff, 1, 'belakang');
@@ -554,12 +582,19 @@ describe('several photos in a row', () => {
     await waitFor(() =>
       expect(screen.getByTestId('desktop.camera').textContent).toContain('Sisi belakang'),
     );
+    // Not while the next one is being read: that one would be kept in its place.
+    await shoot();
+    expect(screen.getByTestId('desktop.camera.retakeLast').hasAttribute('disabled')).toBe(true);
+    await waitFor(() => expect(all.kept).toEqual({ depan: 1, belakang: 2 }));
+    await waitFor(() =>
+      expect(screen.getByTestId('desktop.camera.retakeLast').hasAttribute('disabled')).toBe(false),
+    );
     fireEvent.click(screen.getByTestId('desktop.camera.retakeLast'));
     await waitFor(() =>
-      expect(screen.getByTestId('desktop.camera').textContent).toContain('Sisi depan'),
+      expect(screen.getByTestId('desktop.camera').textContent).toContain('Sisi belakang'),
     );
-    for (let at = 0; at < 3; at += 1) await shoot();
-    await waitFor(() => expect(all.kept).toEqual({ depan: 2, belakang: 3, kiri: 4 }));
+    for (let at = 0; at < 2; at += 1) await shoot();
+    await waitFor(() => expect(all.kept).toEqual({ depan: 1, belakang: 3, kiri: 4 }));
     expect(all.closed).toBe(true);
   });
 });

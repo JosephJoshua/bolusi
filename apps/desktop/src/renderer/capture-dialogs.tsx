@@ -203,8 +203,10 @@ export function createCaptureDialogs(
       left: () => series.left,
       onPhoto: (key, bytes) => took(series, key, { bytes, mime: 'image/jpeg', small: true }),
       onLost: () => {
+        if (owing !== series) return;
         // On screen, the dialog offers a new code for the rest.
-        if (owing === series) letGo(series, new Error('the phone is no longer connected'));
+        if (pending?.kind === 'photos' && pending.series === series) owing = null;
+        else letGo(series, new Error('the phone is no longer connected'));
       },
     });
   /**

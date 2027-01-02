@@ -4,7 +4,12 @@
 import type { HandoffEventsResponse, HandoffPageLabels } from '@bolusi/schemas';
 import { describe, expect, test } from 'vitest';
 
-import { HandoffRelay, HANDOFF_IDLE_MS, HANDOFF_POLL_MS } from '../../src/handoff/relay.js';
+import {
+  HandoffRelay,
+  HANDOFF_STALL_MS,
+  HANDOFF_IDLE_MS,
+  HANDOFF_POLL_MS,
+} from '../../src/handoff/relay.js';
 import type { HubScheduler } from '../../src/realtime/hub.js';
 import { enrollDevice, makeTestApp } from '../helpers/app.js';
 import { readError } from '../helpers/http.js';
@@ -582,6 +587,24 @@ describe('a video step', () => {
     expect((await send(page, seq, mp4(64))).status).toBe(503);
     finish();
     expect((await slow).status).toBe(204);
+  });
+
+  test('a photo whose line was lost halfway holds the next one off for a moment only', async () => {
+    const { time, pair, ask, open, phone, send } = harness();
+    const { id, page } = await pair();
+    await open(page);
+    const seq = await ask(id, 'photo', 'Foto HP', {
+      shots: [{ id: 'depan', title: 'Sisi depan' }],
+    });
+    void phone(`${page}/send?seq=${String(seq)}&shot=depan`, {
+      method: 'POST',
+      body: new ReadableStream<Uint8Array>({ start: (body) => body.enqueue(JPEG) }),
+      duplex: 'half',
+    } as RequestInit);
+    await settle();
+    expect((await send(page, seq, JPEG, { shot: 'depan' })).status).toBe(503);
+    time.advance(HANDOFF_STALL_MS);
+    expect((await send(page, seq, JPEG, { shot: 'depan' })).status).toBe(204);
   });
 
   test("another PC cannot fetch this PC's clip", async () => {

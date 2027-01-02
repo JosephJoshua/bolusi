@@ -168,6 +168,8 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
   const [series, setSeries] = useState<Series | null>(null);
   const seriesRef = useRef<Series | null>(null);
   const keeping = useRef<Promise<unknown>>(Promise.resolve());
+  /** Which capture is open: a shot that comes back after its own was closed belongs to no other. */
+  const turn = useRef(0);
   /** Pictures that are kept (or will not be), each let go of once it is no longer shown either. */
   const finished = useRef(new Set<string>());
   const platformRef = useRef(deps.platform);
@@ -246,6 +248,7 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
       }
       if (isOpen()) return open(); // Rejects: one capture at a time.
       const opened = open();
+      turn.current += 1;
       setTitle(request?.title ?? null);
       setFacing(request?.facing ?? 'back');
       setOfSelf(request?.facing === 'front');
@@ -338,10 +341,10 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
 
   /** A shot of a series: handed over while it is kept, and on to the next one missing. */
   const tookOne = useCallback(
-    (now: Series, uri: string, kept: Promise<CapturedMedia>): void => {
-      const { key } = now.shots[now.at]!;
+    (now: Series, key: string, uri: string, kept: Promise<CapturedMedia>): void => {
+      const here = now.shots.findIndex((shot) => shot.key === key);
       const stills = new Map(now.stills).set(key, uri);
-      const around = [...now.shots.slice(now.at + 1), ...now.shots.slice(0, now.at)];
+      const around = [...now.shots.slice(here + 1), ...now.shots.slice(0, here)];
       const next = around.find((shot) => !stills.has(shot.key));
       now.taken(key, kept, 'here');
       kept.catch((error: unknown) => {
@@ -369,18 +372,23 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
     const camera = cameraRef.current;
     if (media === null || identity === null || camera === null) return;
     setState({ kind: 'capturing' });
+    const mine = turn.current;
+    const asked = seriesRef.current;
+    /** The angle it is taken for, whatever is next by the time the picture is there. */
+    const key = asked?.shots[asked.at]?.key;
+    const closed = (): boolean => !isOpen() || turn.current !== mine;
     void camera
       .takePicture()
       .then((shot) => {
-        if (!isOpen()) {
+        if (closed()) {
           // Backed out as the picture was taken.
           platformRef.current?.discardStill?.(shot.uri);
           return;
         }
         const kept = keep(media, identity, shot);
         const now = seriesRef.current;
-        if (now !== null) {
-          tookOne(now, shot.uri, kept);
+        if (now !== null && key !== undefined) {
+          tookOne(now, key, shot.uri, kept);
           return;
         }
         // The picture as it was taken, at once; it is kept while the person looks at it.
@@ -393,7 +401,7 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
         });
       })
       .catch((error: unknown) => {
-        if (isOpen()) fail(error);
+        if (!closed()) fail(error);
       });
   }, [actingIdentity, isOpen, keep, tookOne, fail]);
 

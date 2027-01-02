@@ -272,7 +272,8 @@
       "videoDenied": "The camera or microphone isn’t allowed. Allow them for this site in the browser, then try again.",
       "videoUnsupported": "This browser can’t record video. Open the code in Chrome or Safari.",
       "retrying": "Not sent yet. The phone will try again by itself.",
-      "allTaken": "All photos are taken. Keep this page open until they are sent."
+      "allTaken": "All photos are taken. Keep this page open until they are sent.",
+      "tooLate": "The earlier photo is already on the computer. Take it again from there."
     },
     "newCode": "Use another phone",
     "photoOnPhone": "Take the photo on the phone",

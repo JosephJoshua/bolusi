@@ -36,9 +36,13 @@ export const HANDOFF_MAX_WAITING = 24 * 1024 * 1024;
  * The most photos one collect answers with, in characters (one always fits): a PC on a slow line
  * must get its answer before it gives up waiting, or it would ask for the same ones for ever.
  */
-export const HANDOFF_MAX_ANSWER = 1024 * 1024;
+export const HANDOFF_MAX_ANSWER = 400_000;
+/** A send still coming in after this may have lost its line: the phone's next one is read too. */
+export const HANDOFF_STALL_MS = 20_000;
 /** Sends remembered, to know one that is tried again after its answer was lost. */
 const REMEMBERED_SENDS = 200;
+/** The longest send id taken; the page's are 36 characters. */
+export const HANDOFF_SEND_ID_MAX = 64;
 
 type Ask = HandoffAsk & {
   readonly seq: number;
@@ -81,7 +85,7 @@ export interface HandoffSession {
   /** The ids of the last sends taken. */
   taken: readonly string[];
   /** A send is being read; a second one waits its turn (503) instead of filling memory. */
-  receiving: boolean;
+  receiving: symbol | null;
   readonly phoneWaiters: Set<() => void>;
   readonly pcWaiters: Set<() => void>;
 }
@@ -160,7 +164,7 @@ export class HandoffRelay {
       n: 0,
       clip: null,
       taken: [],
-      receiving: false,
+      receiving: null,
       phoneWaiters: new Set(),
       pcWaiters: new Set(),
     };
@@ -199,6 +203,22 @@ export class HandoffRelay {
   /** The open step `seq`, which the phone may send for. */
   asked(session: HandoffSession, seq: number): Ask | undefined {
     return session.asks.find((ask) => ask.seq === seq);
+  }
+
+  /** Holds other sends off while one for `ask` is read; call what it returns once it is. */
+  reading(session: HandoffSession, ask: Ask): () => void {
+    const mine = Symbol('send');
+    session.receiving = mine;
+    const release = (): void => {
+      if (session.receiving === mine) session.receiving = null;
+    };
+    // A clip is big and takes its time: two of them at once would fill memory.
+    if (ask.kind === 'video') return release;
+    const stalled = this.scheduler.setTimer(HANDOFF_STALL_MS, release);
+    return () => {
+      stalled.cancel();
+      release();
+    };
   }
 
   /** Whether this very send was taken before: its answer was lost, and the phone tried again. */

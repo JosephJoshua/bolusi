@@ -347,7 +347,22 @@ test('the same phone takes the work photos, and the customer signs on it turned 
   await pc.getByTestId('repair.desk.handover.checks').waitFor();
   for (const line of await pc.getByTestId('repair.desk.handover.checks').getByRole('button').all())
     await line.click();
-  await pc.getByTestId('repair.desk.handover.photo').click();
+  const handoverPhoto = pc.getByTestId('repair.desk.handover.photo');
+  await handoverPhoto.click();
+  // The phone's camera is open when the counter backs out and asks again: what it then gives was
+  // taken for the step before, and never lands on the new one.
+  const camera = phone.waitForEvent('filechooser');
+  await phone.locator('#take').click();
+  await pc.keyboard.press('Escape');
+  await expect(pc.getByTestId('desktop.handoff')).toBeHidden();
+  await expect(phone.locator('#waiting')).toBeVisible();
+  await handoverPhoto.click();
+  await expect(phone.locator('#photo')).toBeVisible();
+  await (await camera).setFiles({ name: 'old.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  await expect(phone.locator('#note')).toHaveText('Dibatalkan di komputer.', {
+    timeout: PHOTO_READY_MS,
+  });
+  await expect(pc.getByTestId('desktop.handoff.onPhone')).toBeVisible();
   await photoOnPhone();
   await pc.getByTestId('repair.desk.handover.signature').click();
   await expect(pc.getByTestId('desktop.handoff.onPhone')).toBeVisible();

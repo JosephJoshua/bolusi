@@ -113,19 +113,23 @@ export function useIntakePhotos({
   const saving = [...progress.values()].includes('saving');
   const go = useRef(resume);
   go.current = resume;
+  const missing = angles.filter(({ id }) => {
+    const state = progress.get(id);
+    return draft.photos[id] === undefined && (state === undefined || state === 'failed');
+  });
+  /** A new take was not kept while the photo it was to replace still is. */
+  const replacing = missing.length === 0 && [...progress.values()].includes('failed');
   useEffect(() => {
     if (!holding || saving) return;
     setHolding(false);
-    go.current();
-  }, [holding, saving]);
+    // Said on its tile: whether the old photo will do is for the person to decide.
+    if (!replacing) go.current();
+  }, [holding, saving, replacing]);
 
   return {
     progress,
     waiting: [...progress.values()].includes('waiting'),
-    missing: angles.filter(({ id }) => {
-      const state = progress.get(id);
-      return draft.photos[id] === undefined && (state === undefined || state === 'failed');
-    }),
+    missing,
     take,
     settled: () => {
       if (saving) setHolding(true);

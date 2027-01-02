@@ -114,8 +114,23 @@ function controlled() {
   let shots = 0;
   const keeping: { readonly uri: string; readonly end: (full?: boolean) => Promise<void> }[] = [];
   const discarded: string[] = [];
+  let waits: Promise<void> | undefined;
+  /** The next pictures come only once what this returns is called. */
+  const slow = (): (() => Promise<void>) => {
+    let give!: () => void;
+    waits = new Promise((ok) => (give = ok));
+    return async () => {
+      waits = undefined;
+      give();
+      await settled();
+    };
+  };
   const port: CameraCapturePort = {
-    takePicture: () => Promise.resolve({ uri: `shot-${(shots += 1)}`, width: 4, height: 3 }),
+    takePicture: async () => {
+      const shot = { uri: `shot-${(shots += 1)}`, width: 4, height: 3 };
+      await waits;
+      return shot;
+    },
   };
   function Camera({ publish }: { readonly publish: (camera: CameraCapturePort | null) => void }) {
     useEffect(() => {
@@ -158,7 +173,7 @@ function controlled() {
     act(() => live.host!.surface!.onShutter());
     await settled();
   };
-  return { live, keeping, discarded, shoot };
+  return { live, slow, keeping, discarded, shoot };
 }
 const settled = async (): Promise<void> => {
   for (let i = 0; i < 12; i += 1) await act(() => Promise.resolve());
@@ -230,4 +245,34 @@ test('one photo is shown as soon as it is taken, and "use" waits for it to be ke
   expect(result).toBe('shot-1');
   expect(live.host!.surface).toBeNull();
   expect(discarded).toEqual(['shot-1']);
+});
+
+test('a picture stays with the angle and the capture its shutter was pressed for', async () => {
+  const { live, slow, keeping, shoot } = controlled();
+  const from: string[] = [];
+  const taken = (key: string, photo: Promise<unknown>): void => {
+    from.push(key);
+    photo.catch(() => undefined);
+  };
+  const first = live.host!.capturePhotos(SHOTS, taken);
+  await settled();
+  await shoot();
+  // The first is refused while the second picture is still on its way: that one stays the second.
+  let give = slow();
+  await shoot();
+  await keeping[0]!.end(true);
+  await give();
+  expect(from).toEqual(['depan', 'belakang']);
+  expect(live.host!.surface?.title).toBe('Sisi kiri');
+
+  // Closed while a picture is on its way: the capture opened next does not get it.
+  give = slow();
+  await shoot();
+  act(() => live.host!.surface!.onBack());
+  await first;
+  void live.host!.capturePhoto({ title: 'Nota' });
+  await settled();
+  await give();
+  expect(from).toEqual(['depan', 'belakang']);
+  expect(live.host!.surface).toMatchObject({ title: 'Nota', state: { kind: 'ready' } });
 });

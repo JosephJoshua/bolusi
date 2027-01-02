@@ -366,12 +366,27 @@ describe('counter app over demo data', () => {
     await waitFor(() => expect(tile('left')).toContain('Gagal disimpan'));
     expect(screen.queryByTestId('repair.desk.ticket.customer')).toBeNull();
     expect(byTestId('repair.desk.intake.jump.photos')).toBeTruthy();
+    slow.photos.clear();
+
+    // Taken again over one that is kept, and not kept: it does not save with the old one by itself.
+    const retake = async (slot: string): Promise<void> => {
+      await act(async () => {
+        fireEvent.click(byTestId(`repair.desk.intake.photo.${slot}`));
+      });
+    };
+    await retake('left');
+    slow.photos.set('back', { from: 'here', until: new Promise((_, no) => (fail = no)) });
+    await retake('back');
+    await save();
+    await act(async () => fail(new Error('penuh')));
+    await waitFor(() => expect(tile('back')).toContain('Gagal disimpan'));
+    expect(screen.queryByTestId('repair.desk.ticket.customer')).toBeNull();
+    slow.photos.delete('back');
+    await retake('back');
 
     // Taken again, slowly: pressed once, it saves by itself as soon as the photo is kept.
     slow.photos.set('left', { from: 'here', until: new Promise((ok) => (keep = ok)) });
-    await act(async () => {
-      fireEvent.click(byTestId('repair.desk.intake.photo.left'));
-    });
+    await retake('left');
     await save();
     expect(screen.queryByTestId('repair.desk.ticket.customer')).toBeNull();
     await act(async () => keep());

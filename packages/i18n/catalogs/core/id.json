@@ -272,7 +272,8 @@
       "videoDenied": "Kamera atau mikrofon belum diizinkan. Izinkan di browser, lalu coba lagi.",
       "videoUnsupported": "Browser ini tidak bisa merekam video. Buka kode ini di Chrome atau Safari.",
       "retrying": "Belum terkirim. HP akan mencoba lagi sendiri.",
-      "allTaken": "Semua foto sudah diambil. Biarkan halaman ini terbuka sampai terkirim."
+      "allTaken": "Semua foto sudah diambil. Biarkan halaman ini terbuka sampai terkirim.",
+      "tooLate": "Foto sebelumnya sudah masuk ke komputer. Ulangi dari komputer."
     },
     "newCode": "Ganti HP",
     "photoOnPhone": "Ambil foto di HP",

@@ -99,6 +99,7 @@ export function pageLabels(): HandoffPageLabels {
     sent: t('core.handoff.page.sent'),
     retrying: t('core.handoff.page.retrying'),
     allTaken: t('core.handoff.page.allTaken'),
+    tooLate: t('core.handoff.page.tooLate'),
     waiting: t('core.handoff.page.waiting'),
     rotate: t('core.handoff.page.rotate'),
     rotateNow: t('core.handoff.page.rotateNow'),
@@ -122,7 +123,7 @@ export interface PhoneSeries {
   /** What the phone still owes, in the order asked. */
   readonly left: () => readonly PhotoShot[];
   readonly onPhoto: (key: string, bytes: Uint8Array<ArrayBuffer>) => void;
-  /** The pairing ended with photos still owed: they come only if a new code is scanned. */
+  /** The phone cannot be asked any more: what it owes comes only if a new code is scanned. */
   readonly onLost: () => void;
 }
 
@@ -277,6 +278,11 @@ export class PhoneLinkStore {
       // phone still come over the pairing there is.
       if (this.series !== null && this.series.seq !== null) this.under = link;
       this.set({ state: 'problem', problem: 'offline' });
+      if (step === this.series) {
+        // The server may have heard it all the same: the phone must not take photos nobody awaits.
+        void this.handoff.unpair(link.id);
+        this.series.of.onLost();
+      }
       return;
     }
     if (this.link.state !== 'ready' || this.link.id !== link.id) return;

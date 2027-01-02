@@ -177,20 +177,26 @@ export function CaptureScreen({
       {series !== undefined &&
       series.shots.length > 1 &&
       (state.kind === 'ready' || state.kind === 'capturing') ? (
-        <ShotStrip {...series} />
+        <ShotStrip {...series} locked={state.kind === 'capturing'} />
       ) : null}
     </AppShell>
   );
 }
 
 /** The photos of a series under the viewfinder: what is taken, and a tap to take one again. */
-function ShotStrip({ shots, at, onPick }: NonNullable<CaptureSurface['series']>): ReactNode {
+function ShotStrip({
+  shots,
+  at,
+  onPick,
+  locked,
+}: NonNullable<CaptureSurface['series']> & { readonly locked: boolean }): ReactNode {
   return (
     <ScrollView horizontal style={styles.strip} contentContainerStyle={styles.stripRow}>
       {shots.map((shot, index) => (
         <Pressable
           key={shot.key}
           onPress={() => onPick(index)}
+          disabled={locked}
           accessibilityRole="button"
           accessibilityLabel={shot.title}
           accessibilityState={{ selected: index === at }}

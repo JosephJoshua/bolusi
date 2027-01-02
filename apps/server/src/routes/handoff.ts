@@ -47,7 +47,7 @@ import type { ServerDeps } from '../deps.js';
 import type { AppEnv, DevicePrincipal } from '../env.js';
 import { ApiError } from '../errors.js';
 import { handoffGonePage, handoffPage } from '../handoff/page.js';
-import { sendLimit, type HandoffSession } from '../handoff/relay.js';
+import { HANDOFF_SEND_ID_MAX, sendLimit, type HandoffSession } from '../handoff/relay.js';
 import { zJson, zQuery } from '../middleware/validator-hook.js';
 import { serverWords } from '../words.js';
 
@@ -109,6 +109,12 @@ const PHONE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
 } as const;
+
+/** The id the page gave this send; one too long to be the page's is not remembered. */
+function sendIdOf(c: Context<AppEnv>): string | undefined {
+  const id = c.req.query('id');
+  return id !== undefined && id.length <= HANDOFF_SEND_ID_MAX ? id : undefined;
+}
 
 function bare(c: Context<AppEnv>, status: 204 | 400 | 409 | 410 | 413 | 415 | 503): Response {
   for (const [name, value] of Object.entries(PHONE_HEADERS)) c.header(name, value);
@@ -189,18 +195,18 @@ export function createHandoffPageRouter(deps: ServerDeps) {
         if (session === null) return bare(c, 410);
         const seq = Number(c.req.query('seq') ?? '0');
         // Taken already, but the answer was lost: say so again.
-        if (relay.wasTaken(session, c.req.query('id'))) return bare(c, 204);
+        if (relay.wasTaken(session, sendIdOf(c))) return bare(c, 204);
         const ask = relay.asked(session, seq);
         if (ask === undefined) return bare(c, 409);
-        if (session.receiving) return bare(c, 503);
-        session.receiving = true;
+        if (session.receiving !== null) return bare(c, 503);
+        const read = relay.reading(session, ask);
         try {
           return await bodyLimit({
             maxSize: sendLimit(ask),
             onError: (c) => bare(c, 413),
           })(c, next);
         } finally {
-          session.receiving = false;
+          read();
         }
       },
       async (c) => {
@@ -210,7 +216,7 @@ export function createHandoffPageRouter(deps: ServerDeps) {
         if (session.ended) return bare(c, 410);
         const refused = relay.receive(session, Number(c.req.query('seq') ?? '0'), body, {
           shot: c.req.query('shot'),
-          sendId: c.req.query('id'),
+          sendId: sendIdOf(c),
         });
         return bare(c, refused ?? 204);
       },

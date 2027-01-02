@@ -214,6 +214,8 @@ export function CameraDialog({
             <Button
               label={labels.retake}
               size="sm"
+              // The one being read now would take the place of the one asked for again.
+              disabled={saving}
               onClick={() => {
                 setShot(null);
                 series.onRetake?.();

@@ -11,6 +11,8 @@
 // limit and the same 720p as the PC's webcam, then plays back to send or record again.
 import { PHOTO_ENCODING, VIDEO_RECORDING, type HandoffPageLabels } from '@bolusi/schemas';
 
+import { HANDOFF_IDLE_MS } from './relay.js';
+
 const escapeHtml = (text: string): string =>
   text.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`);
 
@@ -80,6 +82,7 @@ const ENCODING = JSON.parse(document.getElementById('encoding').textContent);
 const BASE = location.pathname;
 const POLL_TIMEOUT = 40000;
 const SEND_TIMEOUT = 120000;
+const IDLE = Number(document.body.dataset.idle);
 const $ = (id) => document.getElementById(id);
 const note = $('note');
 const show = (text, ok) => { note.textContent = text; note.className = 'note ' + (ok ? 'ok' : 'bad'); note.hidden = false; };
@@ -217,8 +220,7 @@ async function send(button, body, type) {
 }
 
 // ── what waits to go out ──
-// Photos also wait in the browser's storage, so closing the page loses none. Only this pairing's
-// are kept there: another one's can no longer be sent.
+// Photos also wait in the browser's storage, so closing the page loses none.
 const goingOut = (seq) => outbox.some((item) => item.seq === seq) || preparing.includes(seq);
 const storage = new Promise((resolve) => {
   try {
@@ -244,13 +246,15 @@ const stored = async (use) => {
 async function restore() {
   const all = (await stored((store) => store.getAll())) || [];
   const mine = all.filter((item) => item.page === BASE).sort((a, b) => a.at - b.at).map((item) => ({ ...item, going: false }));
-  for (const item of all) if (item.page !== BASE) stored((store) => store.delete(item.id));
+  // Another pairing may still be open in another tab; past this long without a step it is not.
+  for (const item of all) if (item.page !== BASE && Date.now() - item.at > IDLE) stored((store) => store.delete(item.id));
   outbox = mine.concat(outbox);
   if (outbox.length) pump();
   if (ask === null && !ended) view('waiting');
 }
 const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 function queue(item) {
+  if (ended) return;
   // A newer take of the same photo goes instead of the one still waiting.
   const older = outbox.filter((one) => one.shot && one.shot === item.shot && one.seq === item.seq && !one.going);
   for (const one of older) drop(one);
@@ -271,8 +275,9 @@ async function pump() {
   pumping = true;
   let fails = 0;
   while (outbox.length && !ended) {
-    // The counter waits on a step of one photo or a signature; those of a series go around it.
-    const item = outbox.find((one) => !one.shot) || outbox[0];
+    // The counter waits on a step of one photo or a signature; those of a series go around it. A
+    // photo taken again goes before the others, as the last of those ends the step.
+    const item = outbox.find((one) => !one.shot) || outbox.find((one) => one.again) || outbox[0];
     item.going = true;
     let status = 0;
     try {
@@ -309,8 +314,9 @@ function landed(item, status) {
     if (ask === null) view('waiting');
     show(L.sent, true);
   } else if (!ok) {
-    show(status === 409 ? L.withdrawn : L.unreadable, false);
+    show(status !== 409 ? L.unreadable : item.again ? L.tooLate || L.withdrawn : L.withdrawn, false);
     if (shot && step) step.at = step.indexOf(shot);
+    if (ask === null) view('waiting');
   }
   if (!mine) return;
   if (item.shot === undefined && item.type !== 'image/jpeg') signReady();
@@ -412,19 +418,30 @@ async function encoded(bitmap) {
 }
 // Shrinking a big photo takes a while on a slow phone: one at a time, while the next is taken.
 let shrinking = Promise.resolve();
+// What the camera was opened for: the computer may have moved on by the time it gives a photo, and
+// the photo stays with the step and the side it was taken for.
+let opened = null;
+const opening = () => {
+  if (ask === null || ask.kind !== 'photo') return null;
+  const step = photoStep();
+  return { seq: ask.seq, step, shot: step[step.at] };
+};
+$('file').addEventListener('click', () => { opened = opening(); });
 $('file').addEventListener('change', () => {
   const input = $('file');
   const file = input.files && input.files[0];
   input.value = '';
-  if (!file || ask === null || ask.kind !== 'photo') return;
+  const taken = opened || opening();
+  opened = null;
+  if (!file || taken === null || ended) return;
   note.hidden = true;
-  const seq = ask.seq;
-  const step = photoStep();
-  const shot = step[step.at];
+  const { seq, step, shot } = taken;
+  const again = shot.again = shot.again || shot.state === 'sent';
   shot.state = 'busy';
   shot.pic = null;
   const take = shot.take = {};
-  const after = step.slice(step.at + 1).concat(step.slice(0, step.at + 1));
+  const here = step.indexOf(shot);
+  const after = step.slice(here + 1).concat(step.slice(0, here + 1));
   const next = after.find((one) => one.state === '');
   if (next) step.at = step.indexOf(next);
   preparing.push(seq);
@@ -437,7 +454,7 @@ $('file').addEventListener('change', () => {
       if (shot.take !== take) return;
       shot.pic = drawn(bitmap, step.length > 1 ? 320 : 1000);
       if (bitmap.close) bitmap.close();
-      queue({ seq, shot: shot.id, type: 'image/jpeg', body: jpeg });
+      queue({ seq, shot: shot.id, again, type: 'image/jpeg', body: jpeg });
     } catch {
       if (shot.take !== take) return;
       shot.state = '';
@@ -657,7 +674,7 @@ export function handoffPage(
 ${HEAD}
 <style nonce="${nonce}">${STYLE}</style>
 </head>
-<body data-w="${String(pad.width)}" data-h="${String(pad.height)}" data-strokes="${String(limits.strokes)}" data-points="${String(limits.points)}" data-video-bytes="${String(limits.videoBytes)}">
+<body data-w="${String(pad.width)}" data-h="${String(pad.height)}" data-strokes="${String(limits.strokes)}" data-points="${String(limits.points)}" data-video-bytes="${String(limits.videoBytes)}" data-idle="${String(HANDOFF_IDLE_MS)}">
 <main>
 <p class="note" id="note" role="status" hidden></p>
 <div id="waiting" class="center"><p class="muted" id="waiting-text">${text('waiting')}</p></div>
