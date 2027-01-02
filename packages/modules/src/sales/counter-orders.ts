@@ -15,7 +15,11 @@ import { canonicalJson } from '../shared/canonical-json.js';
 import { userNames } from '../shared/user-names.js';
 import { SALES_COUNTER_ORDER_ENTITY, SALES_PERMISSION } from './constants.js';
 import { counterOrderStatus, type CounterOrderClosed, type CounterOrderStatus } from './machine.js';
-import type { CounterOrderClosedPayload, CounterOrderSentPayload } from './operations.js';
+import type {
+  CounterOrderClosedPayload,
+  CounterOrderSentPayload,
+  CounterOrderTakenPayload,
+} from './operations.js';
 import type { SalesDatabase } from './schema.js';
 
 type Applier = ProjectionApplier<SalesDatabase>;
@@ -33,6 +37,7 @@ export const salesCounterOrdersTable: ProjectionTableManifest = {
     sent_at: 'integer',
     taken_by: 'text',
     taken_at: 'integer',
+    released_at: 'integer',
     closed_by: 'text',
     closed_at: 'integer',
     close_why: 'text',
@@ -59,6 +64,7 @@ export const counterOrderSentApplier: Applier = async (db, op) => {
       sentAt: op.timestamp,
       takenBy: null,
       takenAt: null,
+      releasedAt: null,
       closedBy: null,
       closedAt: null,
       closeWhy: null,
@@ -66,14 +72,22 @@ export const counterOrderSentApplier: Applier = async (db, op) => {
     .execute();
 };
 
-/** The cashier who opened it last is the one shown. */
+/**
+ * The cashier who opened it last is the one shown, until they put it back. Who that was stays on
+ * record, and nobody puts back what another has opened since.
+ */
 export const counterOrderTakenApplier: Applier = async (db, op) => {
-  await db
+  const { released } = op.payload as unknown as CounterOrderTakenPayload;
+  const order = db
     .updateTable('salesCounterOrders')
-    .set({ takenBy: op.userId, takenAt: op.timestamp })
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
-    .execute();
+    .where('closedAt', 'is', null);
+  await (
+    released
+      ? order.set({ releasedAt: op.timestamp }).where('takenBy', '=', op.userId)
+      : order.set({ takenBy: op.userId, takenAt: op.timestamp, releasedAt: null })
+  ).execute();
 };
 
 export const counterOrderClosedApplier: Applier = async (db, op) => {
@@ -126,7 +140,7 @@ export interface CounterOrderRow {
   readonly lines: readonly CounterOrderLine[];
   readonly total: number;
   readonly status: CounterOrderStatus;
-  /** Who opened it last, and when; null until a cashier does. */
+  /** Who has it open, and since when; null while no cashier does. */
   readonly taken: {
     readonly by: string;
     readonly byName: string | null;
@@ -207,7 +221,7 @@ async function counterOrdersHandler(
           now,
         ),
         taken:
-          order.takenBy === null
+          order.takenBy === null || order.releasedAt !== null
             ? null
             : {
                 by: order.takenBy,

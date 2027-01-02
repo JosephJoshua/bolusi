@@ -396,7 +396,9 @@ export const counterOrderSentPayload = z
   .strict();
 export type CounterOrderSentPayload = z.infer<typeof counterOrderSentPayload>;
 
-export const counterOrderTakenPayload = z.object({}).strict();
+/** `released`: put back by whoever opened it, for any cashier to take. */
+export const counterOrderTakenPayload = z.object({ released: z.boolean() }).strict();
+export type CounterOrderTakenPayload = z.infer<typeof counterOrderTakenPayload>;
 
 export const counterOrderClosedPayload = z.object({ why: z.enum(COUNTER_ORDER_CLOSED) }).strict();
 export type CounterOrderClosedPayload = z.infer<typeof counterOrderClosedPayload>;
@@ -1005,8 +1007,7 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
   [SALES_OP.counterOrderTaken]: {
     schemaVersion: 1,
     payload: counterOrderTakenPayload,
-    reversal:
-      'Not reversible: it says who opened the order, and the next to open it replaces them.',
+    reversal: 'Put back by another with `released`; the next to open it replaces whoever had it.',
     apply: counterOrderTakenApplier,
     rule: counterOrderTakenRule,
     permission: P.sell,

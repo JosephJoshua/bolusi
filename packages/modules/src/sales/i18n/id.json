@@ -1231,21 +1231,20 @@
   "counterOrder": {
     "send": "Kirim ke kasir",
     "review": "Periksa belanjaan",
-    "waiting": "Menunggu bayar",
-    "waitingCount": "Menunggu bayar ({count})",
+    "waiting": "Belum dibayar",
+    "waitingCount": "Belum dibayar ({count})",
     "sentTitle": "Terkirim ke kasir",
     "sentCount": "Terkirim ke kasir ({count})",
     "from": "Dari {name}, {time}",
-    "holds": "{pieces} barang: {names}",
     "takenBy": "Dibuka {name} {time}",
     "someone": "karyawan lain",
     "new": "Belanjaan baru",
-    "change": "Ubah belanjaan",
+    "change": "Ubah",
     "typed": "Sudah diketik kasir",
     "state": {
       "sending": "Mengirim ke kasir…",
       "notArrived": "Belum sampai ke kasir",
-      "notArrivedNext": "Tunjukkan layar ini agar kasir bisa mengetiknya.",
+      "notArrivedNext": "Tunjukkan layar ini ke kasir untuk diketik.",
       "arrived": "Sudah sampai ke kasir",
       "arrivedNext": "Pelanggan bisa membayar sekarang.",
       "taken": "Sedang dilayani {name}",
@@ -1253,7 +1252,8 @@
       "typed": "Diketik kasir",
       "changed": "Diubah",
       "cancelled": "Tidak jadi dibeli",
-      "expired": "Tidak dibayar"
+      "expired": "Tidak dibayar",
+      "lateNext": "Jika kasir sudah mengetiknya, tekan “Sudah diketik kasir”."
     },
     "cart": "Belanjaan dari {name}, {time}.",
     "cartSold": "Belanjaan ini sudah dibayar di {number}.",
@@ -1266,16 +1266,16 @@
     "dropConfirm": "Hapus",
     "discardMessage": "Isi keranjang akan dihapus.",
     "cantTake": "Selesaikan keranjang ini dulu.",
-    "onList": "Belanjaan ini sudah ada di daftar kasir.",
     "servedBy": "Dilayani oleh",
     "servedBySelf": "Saya sendiri",
     "takenOff": "Dikurangi kasir",
-    "none": "Tidak ada yang menunggu.",
+    "none": "Tidak ada yang belum dibayar.",
     "sentAt": "Dikirim {time}",
     "letGo": "Lepaskan",
     "sentShort": "{count} terkirim",
-    "waitingShort": "{count} menunggu",
+    "waitingShort": "{count} belum dibayar",
     "served": "Dilayani",
-    "toPay": "{count} belanjaan menunggu bayar"
+    "toPay": "{count} belanjaan belum dibayar",
+    "cashiersCart": "Keranjang ini milik kasir. Tahan dulu untuk mulai yang baru."
   }
 }

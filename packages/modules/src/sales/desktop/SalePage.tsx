@@ -1128,27 +1128,31 @@ function CartPane({
   }
   return (
     <aside className={frame} data-testid={pane}>
-      <button
-        type="button"
-        onClick={onPickCustomer}
-        className="flex items-center gap-3 border-b border-border px-4 py-3 text-left hover:bg-surface-alt"
-        data-testid={`${pane}.customer`}
-      >
-        <div className="min-w-0 flex-1">
-          <div className="text-small text-text-muted">{tsales('sales.sell.customer')}</div>
-          <div className="break-words text-body font-semibold text-text">
-            {sale.customer?.name ?? tsales('sales.sell.anyone')}
-          </div>
-          {sale.customer !== null && sale.hasCategories && sale.categoryName !== '' ? (
-            <div className="text-small font-semibold text-text-muted">
-              {tsales('sales.sell.buysAt', { category: sale.categoryName })}
+      {sale.picksCustomer ? (
+        <button
+          type="button"
+          onClick={onPickCustomer}
+          className="flex items-center gap-3 border-b border-border px-4 py-3 text-left hover:bg-surface-alt"
+          data-testid={`${pane}.customer`}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="text-small text-text-muted">{tsales('sales.sell.customer')}</div>
+            <div className="break-words text-body font-semibold text-text">
+              {sale.customer?.name ?? tsales('sales.sell.anyone')}
             </div>
-          ) : null}
-        </div>
-        <span className="text-body font-semibold text-primary">
-          {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
-        </span>
-      </button>
+            {sale.customer !== null && sale.hasCategories && sale.categoryName !== '' ? (
+              <div className="text-small font-semibold text-text-muted">
+                {tsales('sales.sell.buysAt', { category: sale.categoryName })}
+              </div>
+            ) : null}
+          </div>
+          <span className="text-body font-semibold text-primary">
+            {tsales(
+              sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer',
+            )}
+          </span>
+        </button>
+      ) : null}
       {/* "Tukar barang": whose goods this cart replaces and what they are worth. */}
       {sale.exchange === null ? null : (
         <div className="px-4 pt-3" data-testid={`${pane}.exchange`}>

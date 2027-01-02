@@ -28,14 +28,15 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import {
   orderBanner,
-  orderFrom,
   orderHolds,
   orderTaken,
+  orderTitle,
   sentCopy,
+  sentSteps,
   sentWhen,
   useOpenOrder,
-  useSalespeople,
   useSentOrderSteps,
+  useServedBy,
   type SentOrder,
 } from '../counter-order-flow.js';
 import type { CounterOrderRow } from '../counter-orders.js';
@@ -116,12 +117,14 @@ export function WaitingOrdersStep({
         <Rows>
           {orders.map((order) => {
             const taken = orderTaken(order);
+            const { title, from } = orderTitle(order);
             return (
               <AmountRow
                 key={order.id}
-                label={orderFrom(order)}
+                label={title}
+                named
                 value={order.total}
-                detail={orderHolds(order)}
+                detail={from === null ? orderHolds(order) : `${from}\n${orderHolds(order)}`}
                 detailWide
                 flag={taken === null ? null : { text: taken, tone: 'warning' }}
                 onPress={() => {
@@ -169,10 +172,11 @@ export function SentOrdersStep({
             <AmountRow
               key={order.id}
               label={sentWhen(order)}
+              named
               value={order.total}
-              detail={tone === 'warning' ? orderHolds(order) : `${title}\n${orderHolds(order)}`}
+              detail={orderHolds(order)}
               detailWide
-              flag={tone === 'warning' ? { text: title, tone: 'warning' } : null}
+              flag={{ text: title, tone: tone === 'warning' ? 'warning' : 'text' }}
               onPress={() => onOpen(order.id)}
               testID={`${testID}.${order.id}`}
             />
@@ -204,26 +208,36 @@ export function SentOrderStep({
 }): React.JSX.Element {
   const steps = useSentOrderSteps(sale);
   const order = orders.find((one) => one.id === orderId);
-  const waits = order !== undefined && ['sending', 'notArrived', 'arrived'].includes(order.state);
-  const lost = order?.state === 'notArrived';
+  const { typed, change } = sentSteps(order);
+  const markTyped = (): void => {
+    if (order !== undefined) steps.typed(order, onDone);
+  };
   const copy = order === undefined ? null : sentCopy(order);
   return (
     <FlowScreen
       chrome={chrome}
-      title={tsales('sales.counterOrder.sentTitle')}
+      // Not "sent": the screen below says how far it got.
+      title={tsales('sales.counterOrder.send')}
       dirty={false}
       onBack={onDone}
-      // While it is not there, telling Bolusi the cashier typed it is what keeps it from being sold twice.
-      primaryLabel={tsales(lost ? 'sales.counterOrder.typed' : 'sales.counterOrder.new')}
-      onPrimary={lost ? () => steps.typed(order, onDone) : onDone}
+      primaryLabel={tsales(
+        typed === 'primary' ? 'sales.counterOrder.typed' : 'sales.counterOrder.new',
+      )}
+      onPrimary={typed === 'primary' ? markTyped : onDone}
       secondary={
-        waits
+        typed === 'secondary'
           ? {
-              label: tsales('sales.counterOrder.change'),
-              onPress: () => steps.change(order, onChange),
-              testID: `${testID}.change`,
+              label: tsales('sales.counterOrder.typed'),
+              onPress: markTyped,
+              testID: `${testID}.typed`,
             }
-          : undefined
+          : change && order !== undefined
+            ? {
+                label: tsales('sales.counterOrder.change'),
+                onPress: () => steps.change(order, onChange),
+                testID: `${testID}.change`,
+              }
+            : undefined
       }
       busy={steps.runner.busy}
       errorCode={steps.runner.errorCode}
@@ -319,13 +333,9 @@ export function ServedByLine({
   readonly onPick: () => void;
   readonly testID: string;
 }): React.JSX.Element | null {
-  const people = useSalespeople();
-  if (people.length === 0 || sale.order !== null || !sale.pays || sale.exchange !== null) {
-    return null;
-  }
-  const name =
-    people.find((person) => person.id === sale.servedBy)?.name ??
-    tsales('sales.counterOrder.servedBySelf');
+  const served = useServedBy(sale);
+  if (served === null) return null;
+  const { name } = served;
   return (
     <Pressable
       onPress={onPick}
@@ -354,7 +364,7 @@ export function ServedBySheet({
   readonly onClose: () => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const people = useSalespeople();
+  const people = useServedBy(sale)?.people ?? [];
   const pick = (userId: string | null): void => {
     sale.setServedBy(userId);
     onClose();
@@ -418,7 +428,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'baseline',
     gap: space.sm,
-    marginTop: space.md,
+    borderTopWidth: border.hairline,
+    borderTopColor: color.border,
+    paddingTop: space.md,
   },
   totalLabel: { ...type.body, fontWeight: '600', color: color.text },
   totalAmount: { ...type.title, color: color.text, ...numeric },

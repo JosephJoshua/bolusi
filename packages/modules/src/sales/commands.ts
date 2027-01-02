@@ -86,6 +86,7 @@ import {
   zSaleDiscount,
   quoteCancelledPayload,
   counterOrderClosedPayload,
+  counterOrderTakenPayload,
   type SaleDiscount,
 } from './operations.js';
 import { counterOrderQuery } from './counter-orders.js';
@@ -934,11 +935,14 @@ export async function sendCounterOrderHandler(
   };
 }
 
-export const takeCounterOrderInput = z.object({ orderId: zUuid }).strict();
+export const takeCounterOrderInput = z
+  .object({ orderId: zUuid })
+  .extend(counterOrderTakenPayload.shape)
+  .strict();
 
-/** A cashier opened the order: every other device shows who. */
+/** A cashier opened the order, or put it back: every other device shows who has it. */
 export function takeCounterOrderHandler(
-  { orderId }: z.output<typeof takeCounterOrderInput>,
+  { orderId, released }: z.output<typeof takeCounterOrderInput>,
   ctx: CommandContext,
 ): CommandHandlerResult<{ orderId: string }> {
   return {
@@ -947,7 +951,7 @@ export function takeCounterOrderHandler(
         type: SALES_OP.counterOrderTaken,
         entityType: SALES_COUNTER_ORDER_ENTITY,
         entityId: orderId,
-        payload: {},
+        payload: { released },
       }),
     ],
     result: { orderId },

@@ -1,6 +1,6 @@
 // Client migration 165: "Kirim ke kasir", goods a salesperson sends to the cashier to be paid, the
 // order a sale was made from, and who rang up a sale that counts for someone else. Mirrors server
-// migration 0245.
+// migration 0246.
 import type { ClientMigration } from './types.js';
 
 export const salesCounterOrdersMigration: ClientMigration = {
@@ -19,6 +19,7 @@ export const salesCounterOrdersMigration: ClientMigration = {
   sent_at     INTEGER NOT NULL,
   taken_by    TEXT,
   taken_at    INTEGER,
+  released_at INTEGER,
   closed_by   TEXT,
   closed_at   INTEGER,
   close_why   TEXT

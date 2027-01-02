@@ -2440,6 +2440,7 @@ export interface SalesCounterOrders {
   customerId: string | null;
   id: string;
   lines: string;
+  releasedAt: Int8 | null;
   sentAt: Int8;
   sentBy: string;
   storeId: string;

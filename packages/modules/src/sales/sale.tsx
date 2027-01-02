@@ -305,6 +305,10 @@ export interface Sale {
   readonly pays: boolean;
   /** "Kirim ke kasir": the cart on the cashiers' list, then emptied. */
   readonly canSend: boolean;
+  /** A cart a cashier left here, seen by someone who only sends: set aside, it waits for them. */
+  readonly cashiersCart: boolean;
+  /** Whoever may read customers names the buyer; for anyone else the cashier does, when they pay. */
+  readonly picksCustomer: boolean;
   readonly sendToCashier: () => void;
   /** The order just sent, until it is closed or a new cart starts. */
   readonly sent: string | null;
@@ -975,6 +979,18 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     return true;
   };
 
+  const orderWaits =
+    orderId !== null &&
+    (orderBrief === null || (orderBrief.closed === null && orderBrief.saleNumber === null));
+  /** Only so the other devices show who has it: nothing here waits for it to be saved. */
+  const opened = (id: string, released: boolean): void => {
+    runtime.run('takeCounterOrder', { orderId: id, released }).catch(() => undefined);
+  };
+  /** The order in hand waits on the list again, for any cashier to take. */
+  const release = (): void => {
+    if (pays && orderId !== null && orderWaits) opened(orderId, true);
+  };
+
   // An order opened from the list, or the cart already filled from it. Its prices are the list's now.
   const fromOrder = (order: CounterOrderRow): boolean => {
     if (orderId === order.id) return true;
@@ -990,13 +1006,21 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     rung.current = { at: Date.now(), removed: [] };
     if (!pays) return true;
     setOrderId(order.id);
-    // Only so the other devices show who has it: the cart is filled whether or not that is saved.
-    runtime.run('takeCounterOrder', { orderId: order.id }).catch(() => undefined);
+    opened(order.id, false);
     return true;
   };
+  // A cashier's cart left open on a shared device: what it owes or promises is not an order's to carry.
+  const cashiersCart =
+    !pays &&
+    (orderId !== null ||
+      refusedId !== null ||
+      quoteId !== null ||
+      exchange !== null ||
+      discountDraft !== NO_DISCOUNT ||
+      bonDraft.on);
   const canSend =
     !pays &&
-    orderId === null &&
+    !cashiersCart &&
     runtime.hasPermission(SALES_PERMISSION.prepare) &&
     cart.length > 0 &&
     total !== null &&
@@ -1033,12 +1057,15 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     runner.clearError();
   };
 
+  const giveBackOrder = (): void => {
+    release();
+    startNew();
+  };
+
   const emptyCart = (): void => {
     if (runner.busy) return;
     // The customer does not buy an order after all: it goes off every cashier's list too.
-    const waits =
-      orderBrief === null || (orderBrief.closed === null && orderBrief.saleNumber === null);
-    if (orderId !== null && waits) {
+    if (pays && orderId !== null && orderWaits) {
       void runner
         .run(() => runtime.run('closeCounterOrder', { orderId, why: 'cancelled' }))
         .then((result) => {
@@ -1204,8 +1231,10 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
         setQuoteId(null);
         setUsualPrices(false);
       }
-      // Emptied by hand, the order waits on the list again.
+      // Emptied by hand, the order waits on the list again, and the next goods are another's.
+      release();
       setOrderId(null);
+      setServedBy(null);
     }
   };
 
@@ -1233,6 +1262,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       setQuoteId(quoteId);
       setUsualPrices(usualPrices);
       setOrderId(orderId);
+      if (pays && orderId !== null && orderWaits) opened(orderId, false);
+      setServedBy(servedBy);
       setPutBacks((n) => n + 1);
     };
   };
@@ -1326,7 +1357,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     startNew,
     emptyCart,
     held,
-    canHold,
+    // An order goes back on its list instead, where any cashier finds it.
+    canHold: canHold && !(pays && orderId !== null),
     hold,
     resume,
     quote: quoteShown
@@ -1361,12 +1393,14 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     closeQuoteSaved: () => setQuoteSaved(null),
     pays,
     canSend,
+    cashiersCart,
+    picksCustomer: pays || runtime.hasPermission(REPAIR_PERMISSION.read),
     sendToCashier,
     sent,
     closeSent: () => setSent(null),
     order: orderId === null ? null : { id: orderId, brief: orderBrief },
     fromOrder,
-    giveBackOrder: startNew,
+    giveBackOrder,
     servedBy,
     setServedBy,
   };
@@ -1506,13 +1540,13 @@ export function saleHintKey(
     | 'bon'
     | 'exchange'
     | 'pays'
-    | 'order'
+    | 'cashiersCart'
   >,
 ): SalesKey | null {
   if (sale.lines.length === 0) return 'sales.hint.empty';
   if (sale.unpriced.length > 0) return 'sales.hint.noPrice';
   if (sale.total === null) return 'sales.hint.loading';
-  if (!sale.pays) return sale.order === null ? null : 'sales.counterOrder.onList';
+  if (!sale.pays) return sale.cashiersCart ? 'sales.counterOrder.cashiersCart' : null;
   switch (sale.discount.status) {
     case 'incomplete':
       return 'sales.hint.discountIncomplete';
@@ -1594,7 +1628,7 @@ export function saleHint(
     | 'bon'
     | 'exchange'
     | 'pays'
-    | 'order'
+    | 'cashiersCart'
   >,
 ): string | null {
   const key = saleHintKey(sale);

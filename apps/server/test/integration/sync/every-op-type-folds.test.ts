@@ -3145,7 +3145,7 @@ function journey(world: ChainWorld): OpSpec[] {
       type: 'sales.counter_order_taken',
       entityType: 'sales_counter_order',
       entityId: id(0x9fa),
-      payload: {},
+      payload: { released: false },
     },
     {
       type: 'sales.counter_order_closed',

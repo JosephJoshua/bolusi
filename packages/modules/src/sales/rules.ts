@@ -756,7 +756,7 @@ async function requireOrder(db: Db, op: SignedOperation, orderId: string) {
 async function requireServer(
   op: SignedOperation,
   ctx: Parameters<Rule>[1],
-  { orderId, servedBy }: Pick<SaleRecordedPayload, 'orderId' | 'servedBy'>,
+  { orderId, servedBy, quoteId }: Pick<SaleRecordedPayload, 'orderId' | 'servedBy' | 'quoteId'>,
 ): Promise<void> {
   const wrong = () =>
     refuse('wrongServer', {
@@ -767,6 +767,8 @@ async function requireServer(
   if (orderId != null) {
     const order = await requireOrder(ctx.db, op, orderId);
     if ((servedBy ?? op.userId) !== order.sentBy) throw wrong();
+    // Each is sold once, and is told apart by it: a sale is made from one of them.
+    if (quoteId != null) throw wrong();
     const before = await otherSalesOf(ctx.db, { tenantId: op.tenantId, orderId }, op.entityId);
     if (before.length > 0) {
       const missed = await ctx.unheard?.(before.map((sale) => sale.id));
@@ -781,16 +783,8 @@ async function requireServer(
   }
   if (servedBy == null || servedBy === op.userId) return;
   if (await ctx.holdsPermission(servedBy, SALES_PERMISSION.prepare, { uses: false })) return;
-  // The goods and the money changed hands: a role changed since, or someone who left, does not lose
-  // the sale. An owner looks at it.
-  if (
-    ctx.stands !== undefined &&
-    ((await ctx.rolesOf(servedBy)).length > 0 ||
-      (await ctx.heldUntilLeaving?.(servedBy, SALES_PERMISSION.prepare)) === true)
-  ) {
-    ctx.stands(wrong().refusal);
-    return;
-  }
+  // Someone who served and has left since, which the cashier's device had not heard, still counts.
+  if ((await ctx.heldUntilLeaving?.(servedBy, SALES_PERMISSION.prepare)) === true) return;
   throw wrong();
 }
 

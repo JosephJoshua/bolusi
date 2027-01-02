@@ -5856,10 +5856,10 @@ test('Kontrol staf shows orders nobody paid by who sent them, and what the cashi
   });
   const order = async (
     sentAt: number,
-    more: { takenBy?: string; closeWhy?: string } = {},
+    more: { takenBy?: string; releasedAt?: string; closeWhy?: string; closedAt?: number } = {},
   ): Promise<string> => {
     const id = uuidv7(sentAt + (n += 1));
-    const { takenBy = null, closeWhy = null } = more;
+    const { takenBy = null, releasedAt = null, closeWhy = null } = more;
     await h.idb.db
       .insertInto('salesCounterOrders')
       .values({
@@ -5874,8 +5874,9 @@ test('Kontrol staf shows orders nobody paid by who sent them, and what the cashi
         sentAt: String(sentAt),
         takenBy,
         takenAt: takenBy === null ? null : String(sentAt + 1),
+        releasedAt,
         closedBy: closeWhy === null ? null : seller,
-        closedAt: closeWhy === null ? null : String(sentAt + 2),
+        closedAt: closeWhy === null ? null : String(more.closedAt ?? sentAt + 2),
         closeWhy,
       })
       .execute();
@@ -5931,6 +5932,18 @@ test('Kontrol staf shows orders nobody paid by who sent them, and what the cashi
   await order(NOV15 + 20, { closeWhy: 'changed' });
   await order(NOV15 + 30, { closeWhy: 'typed' });
   await order(NOV15 + 40, { takenBy: manager, closeWhy: 'typed' });
+  // Put back first, it was the sender's to change again.
+  await order(NOV15 + 45, {
+    takenBy: manager,
+    releasedAt: String(NOV15 + 46),
+    closeWhy: 'changed',
+  });
+  // Said the day after to have been typed in, or named by another day's sale: nobody paid that day.
+  await order(NOV15 - DAY + 1, { closeWhy: 'typed', closedAt: NOV15 });
+  await sale(await order(NOV15 - DAY + 2), [
+    [itemId, 2],
+    [other, 1],
+  ]);
   // Paid whole; less a piece and the cable; and one whose sale was cancelled, which was paid.
   await sale(await order(NOV15 + 50), [
     [itemId, 2],
@@ -5943,7 +5956,7 @@ test('Kontrol staf shows orders nobody paid by who sent them, and what the cashi
   const [staff] = (await report(p.ownerUserId, range)).body.tables;
   const at = (id: string) => staff!.columns.findIndex((column) => column.id === id) - 1;
   const of = (key: string) => staff!.rows.find((row) => row.key === key)!.values;
-  expect(of(seller)[at('unpaidOrders')]).toBe(3);
+  expect(of(seller)[at('unpaidOrders')]).toBe(5);
   expect(of(seller)[at('takenOffOrders')]).toBe(0);
   expect(of(manager)[at('unpaidOrders')]).toBe(0);
   expect(of(manager)[at('takenOffOrders')]).toBe(1);
@@ -5959,6 +5972,8 @@ test('Kontrol staf shows orders nobody paid by who sent them, and what the cashi
   expect(await behind('unpaidOrders', seller)).toStrictEqual([
     [held, 'M · Sorong Kota', [30_000]],
     [held, 'M · Sorong Kota', [30_000]],
+    [held, 'Sorong Kota', [30_000]],
+    [held, 'Sorong Kota', [30_000]],
     [held, 'Sorong Kota', [30_000]],
   ]);
   const [taken] = await behind('takenOffOrders', manager);

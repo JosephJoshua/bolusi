@@ -7,14 +7,15 @@ import { CircleCheck, Clock, ReceiptText, TriangleAlert } from 'lucide-react';
 import { ActionError } from '../../screen-kit/desktop/index.js';
 import {
   orderBanner,
-  orderFrom,
   orderHolds,
   orderTaken,
+  orderTitle,
   sentCopy,
+  sentSteps,
   sentWhen,
   useOpenOrder,
-  useSalespeople,
   useSentOrderSteps,
+  useServedBy,
   type SentOrder,
 } from '../counter-order-flow.js';
 import type { CounterOrderRow } from '../counter-orders.js';
@@ -47,7 +48,7 @@ export function CounterOrdersButton({
       variant="secondary"
       size="field"
       onClick={onOpen}
-      className="ml-3 shrink-0 max-[1599px]:[&>span]:hidden max-[1599px]:[&>svg]:hidden"
+      className="ml-3 shrink-0 max-[1599px]:[&>span]:hidden"
       trailing={
         <b className="tabular whitespace-nowrap font-semibold min-[1600px]:hidden">
           {tsales(own ? 'sales.counterOrder.sentShort' : 'sales.counterOrder.waitingShort', {
@@ -67,6 +68,7 @@ const ROW =
 
 function OrderRow({
   title,
+  from = null,
   detail,
   note,
   warns,
@@ -75,6 +77,7 @@ function OrderRow({
   testId,
 }: {
   readonly title: string;
+  readonly from?: string | null;
   readonly detail: string;
   readonly note: string | null;
   readonly warns: boolean;
@@ -87,6 +90,7 @@ function OrderRow({
       <button type="button" onClick={onPick} className={ROW} data-testid={testId}>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-body font-semibold text-text">{title}</span>
+          {from === null ? null : <span className="text-small text-text-muted">{from}</span>}
           <span className="break-words text-small text-text-muted">{detail}</span>
           {note === null ? null : (
             <span
@@ -138,7 +142,7 @@ export function CounterOrdersDialog({
           ? waiting.map((order) => (
               <OrderRow
                 key={order.id}
-                title={orderFrom(order)}
+                {...orderTitle(order)}
                 detail={orderHolds(order)}
                 note={orderTaken(order)}
                 warns
@@ -192,8 +196,10 @@ export function SentPane({
 }): React.JSX.Element {
   const steps = useSentOrderSteps(sale);
   const copy = order === undefined ? null : sentCopy(order);
-  const waits = order !== undefined && ['sending', 'notArrived', 'arrived'].includes(order.state);
-  const lost = order?.state === 'notArrived';
+  const { typed, change } = sentSteps(order);
+  const markTyped = (): void => {
+    if (order !== undefined) steps.typed(order, onDone);
+  };
   return (
     <aside className={frame} data-testid={testId}>
       <div className="min-h-0 flex-1 scroll-pane-4">
@@ -244,18 +250,28 @@ export function SentPane({
       </div>
       <div className="flex flex-col gap-2 border-t border-border p-4">
         <ActionError errorCode={steps.runner.errorCode} onDismiss={steps.runner.clearError} />
-        {/* While it is not there, telling Bolusi the cashier typed it is what keeps it from being
-            sold twice. */}
         <Button
-          label={tsales(lost ? 'sales.counterOrder.typed' : 'sales.counterOrder.new')}
+          label={tsales(
+            typed === 'primary' ? 'sales.counterOrder.typed' : 'sales.counterOrder.new',
+          )}
           variant="primary"
           size="lg"
-          onClick={lost ? () => steps.typed(order, onDone) : onDone}
+          onClick={typed === 'primary' ? markTyped : onDone}
           busy={steps.runner.busy}
           className="w-full"
           data-testid={`${testId}.primary`}
         />
-        {waits ? (
+        {typed === 'secondary' ? (
+          <Button
+            label={tsales('sales.counterOrder.typed')}
+            variant="secondary"
+            onClick={markTyped}
+            disabled={steps.runner.busy}
+            className="w-full"
+            data-testid={`${testId}.typed`}
+          />
+        ) : null}
+        {change && order !== undefined ? (
           <Button
             label={tsales('sales.counterOrder.change')}
             variant="secondary"
@@ -314,10 +330,9 @@ export function ServedByField({
   readonly sale: Sale;
   readonly testId: string;
 }): React.JSX.Element | null {
-  const people = useSalespeople();
-  if (people.length === 0 || sale.order !== null || !sale.pays || sale.exchange !== null) {
-    return null;
-  }
+  const served = useServedBy(sale);
+  if (served === null) return null;
+  const { people } = served;
   const self = tsales('sales.counterOrder.servedBySelf');
   return (
     <div className="flex flex-col gap-1 pb-3">

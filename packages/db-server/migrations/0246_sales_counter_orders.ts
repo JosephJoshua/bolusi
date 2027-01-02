@@ -39,6 +39,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       sent_at     bigint NOT NULL,
       taken_by    uuid,
       taken_at    bigint,
+      released_at bigint,
       closed_by   uuid,
       closed_at   bigint,
       close_why   text

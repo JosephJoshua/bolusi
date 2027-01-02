@@ -485,6 +485,8 @@ export interface SalesCounterOrdersTable {
   /** The cashier who opened it last; null until one does. */
   takenBy: string | null;
   takenAt: number | null;
+  /** Put back by whoever opened it; null while they have it. */
+  releasedAt: number | null;
   /** Who took it off the list unpaid, when and why (machine.ts); null while it was not. */
   closedBy: string | null;
   closedAt: number | null;

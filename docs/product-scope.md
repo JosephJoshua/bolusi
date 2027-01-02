@@ -3151,9 +3151,9 @@ cashier checks a list instead of typing. It is "a separate role of sorts", not f
 list is live.
 
 - **Role "Penjual"** (Sales staff), a preset every business gets: looks up goods and prices, fills a cart
-  at Jual and taps "Kirim ke kasir". No payments, discounts, drawer or servisan. The right is
-  `sales.prepare`; whoever may sell has it too.
-- **The cashier** sees orders arrive at Jual ("2 menunggu"), opens one, checks the goods, may change it
+  at Jual and taps "Kirim ke kasir". No payments, discounts, drawer or servisan, and no customer list:
+  the cashier picks the customer. The right is `sales.prepare`; whoever may sell has it too.
+- **The cashier** sees orders arrive at Jual ("2 belum dibayar"), opens one, checks the goods, may change it
   and takes the payment. They can still sell directly. An order moves no stock and no money: the sale made
   from it does, with its prices checked then.
 - **Credit** goes to whoever sent the order, in reports and commission; the cashier is kept as who took the

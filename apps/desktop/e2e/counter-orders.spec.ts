@@ -138,6 +138,19 @@ for (const [width, height] of [
     await check(`sales-sent-list-${size}`);
     await page.keyboard.press('Escape');
 
+    // ── With no internet it says so, and the cashier types it in ────────────────────────────────
+    await page.evaluate(() => window.localStorage.setItem('bolusi.demo.attention', '?orders=lost'));
+    await page.reload();
+    await toBoard(page);
+    await signIn('Dina Mambor');
+    await addCharger();
+    await page.getByTestId(`${cart}.save`).click();
+    await expect(page.getByTestId(`${cart}.sent.state`)).toContainText('Belum sampai ke kasir', {
+      timeout: 10_000,
+    });
+    await check(`sales-not-arrived-${size}`);
+    await page.getByTestId(`${cart}.sent.primary`).click();
+
     // ── The owner sees what was never paid, and what the cashier took off ───────────────────────
     await signIn('Andi Pratama');
     await page.getByTestId('nav.reports').click();

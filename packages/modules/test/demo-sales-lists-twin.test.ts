@@ -336,7 +336,8 @@ const STEPS: Steps<TwinStore> = {
       customerId: s['reseller'].customerId,
       lines: glasses(s, 3),
     }),
-  'order opened': (w, s) => counter(w).run('takeCounterOrder', { orderId: s['order'].orderId }),
+  'order opened': (w, s) =>
+    counter(w).run('takeCounterOrder', { orderId: s['order'].orderId, released: false }),
   'order paid': (w, s) =>
     counter(w).run('recordSale', {
       customerId: null,

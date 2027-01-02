@@ -2109,7 +2109,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const orderId = String(input['orderId']);
         const result =
           name === 'takeCounterOrder'
-            ? orders.take(orderId)
+            ? orders.take(orderId, input['released'] === true)
             : orders.close(orderId, input['why'] as CounterOrderClosed);
         deps.notify();
         return Promise.resolve(result);

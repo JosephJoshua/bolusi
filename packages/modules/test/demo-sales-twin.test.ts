@@ -1320,7 +1320,7 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     learn(w, [{ said: 'barang uji', itemId: w.glass }], null, 'technician'),
   'an order paid by the cashier': async (w) => {
     const { orderId } = await send(w);
-    await w.sales('counter').run('takeCounterOrder', { orderId });
+    await w.sales('counter').run('takeCounterOrder', { orderId, released: false });
     await sell(w, 2, { orderId });
     return ordersNow(w);
   },
@@ -1349,7 +1349,7 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'an order of goods with no price': (w) => send(w, { lines: [{ itemId: w.unpriced, qty: 1 }] }),
   'an order sent by a technician': (w) => send(w, {}, 'technician'),
   'an order opened by whoever sent it': async (w) =>
-    w.sales('sales').run('takeCounterOrder', await sentId(w)),
+    w.sales('sales').run('takeCounterOrder', { ...(await sentId(w)), released: false }),
   'an order called off by the cashier': async (w) => {
     await closeOrder(w, await sentId(w), 'counter');
     return ordersNow(w);

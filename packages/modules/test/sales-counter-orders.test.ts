@@ -150,7 +150,7 @@ describe('an order', () => {
           type,
           entityType: 'sales_counter_order',
           entityId: orderId,
-          payload: type.endsWith('closed') ? { why: 'cancelled' } : {},
+          payload: type.endsWith('closed') ? { why: 'cancelled' } : { released: false },
         } as unknown as SignedOperation;
         expect(await judged(op), type).toBe('sales.refusal.orderNotFound');
       }
@@ -171,24 +171,45 @@ describe('who a sale counts for', () => {
     expect(await judged(withPayload(op, { servedBy: null }))).toBe('sales.refusal.wrongServer');
   });
 
-  test('served by someone whose role changed since, the sale stands and an owner looks', async () => {
-    const { unsent, judged } = await shop(7412);
+  test('never counts for a colleague who does not sell, save one who left unheard', async () => {
+    const { h, unsent, judged } = await shop(7412);
     const op = await unsent(1, { servedBy: SALESPERSON_ID });
-    const no = (userId: string, permission: string) =>
-      Promise.resolve(!(userId === SALESPERSON_ID && permission === 'sales.prepare'));
-    const stood: unknown[] = [];
-    const server = {
-      holdsPermission: no,
-      stands: (refusal: unknown) => void stood.push(refusal),
+    expect(await judged(op)).toBeNull();
+    // A technician of the same store: their commission is not a cashier's to give.
+    const benchOnly = {
+      holdsPermission: (userId: string) => Promise.resolve(userId !== h.technicianId),
+      rolesOf: () => Promise.resolve(['technician']),
     };
-    // Nobody of this business.
-    expect(await judged(op, server)).toBe('sales.refusal.wrongServer');
-    expect(stood).toEqual([]);
-    expect(await judged(op, { ...server, rolesOf: () => Promise.resolve(['role-x']) })).toBeNull();
-    expect(stood).toHaveLength(1);
-    // The device that rings it up refuses, as it knows who may.
-    expect(await judged(op, { holdsPermission: no })).toBe('sales.refusal.wrongServer');
+    expect(await judged(withPayload(op, { servedBy: h.technicianId }), benchOnly)).toBe(
+      'sales.refusal.wrongServer',
+    );
+    const left = {
+      holdsPermission: (userId: string, permission: string) =>
+        Promise.resolve(!(userId === SALESPERSON_ID && permission === 'sales.prepare')),
+    };
+    expect(await judged(op, left)).toBe('sales.refusal.wrongServer');
+    expect(await judged(op, { ...left, heldUntilLeaving: () => Promise.resolve(true) })).toBeNull();
   });
+
+  test('a sale is made from an order or a quote, never both', async () => {
+    const { send, unsent, judged } = await shop(7413);
+    const op = await unsent(2, { orderId: await send() });
+    expect(await judged(withPayload(op, { quoteId: ids() }))).not.toBeNull();
+  });
+});
+
+test('an order put back waits for any cashier, and only whoever has it puts it back', async () => {
+  const { h, send, orders } = await shop(7431);
+  const orderId = await send();
+  const take = (userId: string, released: boolean) =>
+    h.sales('takeCounterOrder', { orderId, released }, userId);
+  await take(h.cashierId, false);
+  await take(h.managerId, true);
+  expect((await orders())[0]!.taken).toMatchObject({ by: h.cashierId });
+  await take(h.cashierId, true);
+  expect((await orders())[0]).toMatchObject({ status: 'waiting', taken: null });
+  await take(h.managerId, false);
+  expect((await orders())[0]!.taken).toMatchObject({ by: h.managerId });
 });
 
 test('an order sold on two devices offline stands twice, and names both cashiers', async () => {

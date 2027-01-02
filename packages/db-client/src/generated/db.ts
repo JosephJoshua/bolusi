@@ -1787,6 +1787,7 @@ export interface SalesCounterOrders {
   customerId: string | null;
   id: string | null;
   lines: string;
+  releasedAt: number | null;
   sentAt: number;
   sentBy: string;
   storeId: string;

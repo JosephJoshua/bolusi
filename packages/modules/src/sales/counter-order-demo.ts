@@ -112,10 +112,14 @@ export function demoCounterOrders(deps: {
       });
       return { orderId: id, total: order.total };
     },
-    take: (orderId: string): { orderId: string } => {
+    take: (orderId: string, released: boolean): { orderId: string } => {
       need(SALES_PERMISSION.sell);
-      const taken = { by: deps.userId(), byName: deps.userName(), at: deps.now() };
-      kept.set(orderId, { ...one(orderId), taken });
+      const order = one(orderId);
+      if (order.closed !== null) return { orderId };
+      if (!released) {
+        const taken = { by: deps.userId(), byName: deps.userName(), at: deps.now() };
+        kept.set(orderId, { ...order, taken });
+      } else if (order.taken?.by === deps.userId()) kept.set(orderId, { ...order, taken: null });
       return { orderId };
     },
     close: (orderId: string, why: CounterOrderClosed): { orderId: string } => {

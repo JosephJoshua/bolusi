@@ -253,7 +253,7 @@ test('the phone sends the order, the counter takes the money, and the sale count
         entityType: 'sales_counter_order',
         entityId: ORDER,
         timestamp: T0 + 15,
-        payload: {},
+        payload: { released: false },
       },
       ...sold(pc, 0x20, seller, ORDER),
     ]),
@@ -289,7 +289,7 @@ test('a salesperson never rings up a sale, opens an order as the cashier, or cha
         entityType: 'sales_counter_order',
         entityId: ORDER,
         timestamp: T0 + 31,
-        payload: {},
+        payload: { released: false },
       },
     ]),
   ).toMatchObject([{ status: 'rejected' }]);

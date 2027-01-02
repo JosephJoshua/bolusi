@@ -22,6 +22,8 @@ const addGlass = async (page: Page, times: number) => {
 test('a salesperson sends a cart to the cashier and sees it arrive', async ({ page }) => {
   await page.goto('/?screen=repair&state=sales');
   await expect(page.getByTestId('sales.sell.items').first()).toBeVisible();
+  // Customers are the cashier's to pick: this role may not read them.
+  await expect(page.getByTestId('sales.sell.customer')).toHaveCount(0);
   await shoot(page, 'sales-first');
   await addGlass(page, 2);
   await shoot(page, 'sales-cart');
@@ -73,7 +75,7 @@ test('the Kasir opens an order, takes a piece off and is paid', async ({ page })
   await toServisan(page);
   await shoot(page, 'kasir-badge');
   await tap(page, 'shell-tabs.sell');
-  await expect(page.getByTestId('sales.sell.waitingOpen').first()).toContainText('Menunggu bayar');
+  await expect(page.getByTestId('sales.sell.waitingOpen').first()).toContainText('Belum dibayar');
   await shoot(page, 'kasir-first');
   await tap(page, 'sales.sell.waitingOpen');
   await expect(page.getByTestId('sales.sell.waiting').first()).toContainText('Dina Mambor');
@@ -86,6 +88,15 @@ test('the Kasir opens an order, takes a piece off and is paid', async ({ page })
     'Dina Mambor',
   );
   await shoot(page, 'kasir-order');
+  // Put back, it waits as before, and opens again.
+  await tap(page, 'sales.sell.checkout.giveBack');
+  await expect(page.getByTestId('sales.sell.waitingOpen').first()).toContainText('(2)');
+  await tap(page, 'sales.sell.waitingOpen');
+  await expect(page.getByTestId('sales.sell.waiting').first()).not.toContainText('Dibuka');
+  await page
+    .getByTestId(/^sales\.sell\.waiting\.order/)
+    .last()
+    .click();
   await page.getByText('Tunai', { exact: true }).first().click();
   await page.getByText('Uang pas', { exact: true }).first().click();
   await shoot(page, 'kasir-order-cash');

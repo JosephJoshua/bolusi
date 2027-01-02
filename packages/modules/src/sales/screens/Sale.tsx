@@ -683,7 +683,9 @@ function SaleList({
       />
       <View style={styles.tools}>
         {orders}
-        <CustomerLine sale={sale} onPick={onPickCustomer} testID={`${testID}.customer`} />
+        {sale.picksCustomer ? (
+          <CustomerLine sale={sale} onPick={onPickCustomer} testID={`${testID}.customer`} />
+        ) : null}
         <ListSearchBar
           value={text}
           onChangeText={setText}
@@ -1635,7 +1637,9 @@ function CheckoutStep({
         </View>
       )}
       {/* Who buys, and so at which price: picked again here without going back to the list. */}
-      <CustomerLine sale={sale} onPick={onPickCustomer} testID={`${testID}.customer`} />
+      {sale.picksCustomer ? (
+        <CustomerLine sale={sale} onPick={onPickCustomer} testID={`${testID}.customer`} />
+      ) : null}
       <AskedPart section asked={missing === 'items'}>
         <Section
           title={tsales('sales.checkout.items')}

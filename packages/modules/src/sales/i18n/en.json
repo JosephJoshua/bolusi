@@ -1231,21 +1231,20 @@
   "counterOrder": {
     "send": "Send to cashier",
     "review": "Check the order",
-    "waiting": "Waiting to pay",
-    "waitingCount": "Waiting to pay ({count})",
+    "waiting": "To be paid",
+    "waitingCount": "To be paid ({count})",
     "sentTitle": "Sent to cashier",
     "sentCount": "Sent to cashier ({count})",
     "from": "From {name}, {time}",
-    "holds": "{pieces} items: {names}",
     "takenBy": "Opened by {name} {time}",
     "someone": "another staff member",
     "new": "New order",
-    "change": "Change the order",
+    "change": "Change",
     "typed": "Cashier has typed it in",
     "state": {
       "sending": "Sending to the cashier…",
       "notArrived": "Has not reached the cashier",
-      "notArrivedNext": "Show this screen so the cashier can type it in.",
+      "notArrivedNext": "Show this screen to the cashier to type in.",
       "arrived": "The cashier has it",
       "arrivedNext": "The customer can pay now.",
       "taken": "{name} is serving them",
@@ -1253,7 +1252,8 @@
       "typed": "Typed in by the cashier",
       "changed": "Changed",
       "cancelled": "Not bought after all",
-      "expired": "Not paid"
+      "expired": "Not paid",
+      "lateNext": "If the cashier already typed it in, press “Cashier has typed it in”."
     },
     "cart": "Order from {name}, {time}.",
     "cartSold": "This order is already paid in {number}.",
@@ -1266,16 +1266,16 @@
     "dropConfirm": "Remove",
     "discardMessage": "Everything in the cart will be removed.",
     "cantTake": "Finish this cart first.",
-    "onList": "This order is already on the cashier’s list.",
     "servedBy": "Served by",
     "servedBySelf": "Myself",
     "takenOff": "Taken off by the cashier",
-    "none": "Nobody is waiting.",
+    "none": "Nothing to be paid.",
     "sentAt": "Sent {time}",
     "letGo": "Let go",
     "sentShort": "{count} sent",
-    "waitingShort": "{count} waiting",
+    "waitingShort": "{count} to be paid",
     "served": "Served by",
-    "toPay": "{count} waiting to pay"
+    "toPay": "{count} waiting to pay",
+    "cashiersCart": "This cart is the cashier’s. Hold it first to start a new one."
   }
 }

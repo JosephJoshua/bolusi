@@ -2,11 +2,12 @@
 // what waits to be paid, and how far each order a salesperson sent today got. Screens only draw it.
 import { formatNumber, formatTime } from '@bolusi/i18n';
 import type { OperationSyncStatus } from '@bolusi/ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   useActionRunner,
   useLiveQuery,
+  useTick,
   useToast,
   type ActionRunner,
   type LiveSource,
@@ -17,6 +18,9 @@ import { tsales } from './i18n.js';
 import type { CounterOrderClosed } from './machine.js';
 import { useSalesRuntime, type Salesperson, type SalesRuntime } from './runtime.js';
 import type { Sale } from './sale.js';
+
+/** How often the lists look at the clock. */
+const CLOCK_MS = 60_000;
 
 /** How long an order is on its way before its sender is told that it has not arrived. */
 export const ARRIVES_WITHIN_MS = 5_000;
@@ -40,6 +44,8 @@ export function sentState(
 
 export interface SentOrder extends CounterOrderRow {
   readonly state: SentState;
+  /** Shown to its sender as not arrived before it got there: the cashier may have typed it in by then. */
+  readonly late: boolean;
 }
 
 const NO_SOURCE: LiveSource = { subscribe: () => () => undefined };
@@ -53,6 +59,8 @@ export function useWaitingOrders(
   now: () => number,
 ): readonly CounterOrderRow[] {
   const sells = runtime !== null && runtime.hasPermission(SALES_PERMISSION.sell);
+  // Looked at again by itself: today's list empties as the day ends.
+  const tick = useTick(CLOCK_MS);
   const state = useLiveQuery<LiveSource, readonly CounterOrderRow[]>(
     runtime ?? NO_SOURCE,
     async () =>
@@ -61,7 +69,7 @@ export function useWaitingOrders(
         : (await runtime.query('counterOrders', { now: now() })).rows.filter(
             (order) => order.status === 'waiting',
           ),
-    `waitingOrders:${sells ? 'on' : 'off'}`,
+    `waitingOrders:${sells ? 'on' : 'off'}:${String(tick)}`,
   );
   return state.status === 'ready' ? state.data : NO_ORDERS;
 }
@@ -89,6 +97,9 @@ export function useSentOrders(now: () => number): readonly SentOrder[] {
     !runtime.hasPermission(SALES_PERMISSION.sell);
   // Read again once an order still on its way should have arrived.
   const [waitedFor, setWaitedFor] = useState('');
+  const late = useRef(new Set<string>());
+  // Looked at again by itself: today's list empties as the day ends.
+  const tick = useTick(CLOCK_MS);
   const state = useLiveQuery<LiveSource, readonly SentOrder[]>(
     runtime,
     async () => {
@@ -100,13 +111,14 @@ export function useSentOrders(now: () => number): readonly SentOrder[] {
       const reached = await arrivedOf(runtime, own);
       const at = now();
       return own
-        .map((order) => ({
-          ...order,
-          state: sentState(order, reached(order.id), at, waitedFor.includes(order.id)),
-        }))
+        .map((order) => {
+          const state = sentState(order, reached(order.id), at, waitedFor.includes(order.id));
+          if (state === 'notArrived') late.current.add(order.id);
+          return { ...order, state, late: late.current.has(order.id) };
+        })
         .reverse();
     },
-    `sentOrders:${sends ? 'on' : 'off'}:${waitedFor}`,
+    `sentOrders:${sends ? 'on' : 'off'}:${waitedFor}:${String(tick)}`,
   );
   const orders = state.status === 'ready' ? state.data : NO_SENT;
   const onTheWay = orders
@@ -180,24 +192,74 @@ export function useOpenOrder(sale: Sale): (order: CounterOrderRow) => boolean {
   };
 }
 
+/** What can still be done about a sent order, main step first, as the phone and the PC offer it. */
+export function sentSteps(order: SentOrder | undefined): {
+  /** "Sudah diketik kasir": what keeps an order the cashier typed in from being paid twice. */
+  readonly typed: 'primary' | 'secondary' | null;
+  readonly change: boolean;
+} {
+  switch (order?.state) {
+    case 'notArrived':
+      return { typed: 'primary', change: true };
+    case 'arrived':
+      return order.late ? { typed: 'secondary', change: false } : { typed: null, change: true };
+    case 'sending':
+      return { typed: null, change: true };
+    default:
+      return { typed: null, change: false };
+  }
+}
+
 /** Who a sale rung up by hand may count for instead of the cashier; none where nobody only sends. */
-export function useSalespeople(): readonly Salesperson[] {
+function useSalespeople(): readonly Salesperson[] | null {
   const runtime = useSalesRuntime();
   const sells = runtime.hasPermission(SALES_PERMISSION.sell);
-  const state = useLiveQuery<LiveSource, readonly Salesperson[]>(
+  const state = useLiveQuery<LiveSource, readonly Salesperson[] | null>(
     runtime,
     async () => (sells ? ((await runtime.salespeople?.()) ?? NOBODY) : NOBODY),
     'salespeople',
   );
-  return state.status === 'ready' ? state.data : NOBODY;
+  return state.status === 'ready' ? state.data : null;
+}
+
+/** "Dilayani oleh": the choices for a sale rung up by hand; null where there is nobody to choose. */
+export function useServedBy(
+  sale: Sale,
+): { readonly people: readonly Salesperson[]; readonly name: string } | null {
+  const people = useSalespeople();
+  const { servedBy, setServedBy } = sale;
+  // Someone who no longer sells here, in a cart kept since, is not who served this customer.
+  const gone = people !== null && servedBy !== null && !people.some(({ id }) => id === servedBy);
+  useEffect(() => {
+    if (gone) setServedBy(null);
+  }, [gone, setServedBy]);
+  if (people === null || people.length === 0) return null;
+  if (sale.order !== null || !sale.pays || sale.exchange !== null) return null;
+  return {
+    people,
+    name:
+      people.find(({ id }) => id === servedBy)?.name ?? tsales('sales.counterOrder.servedBySelf'),
+  };
 }
 
 function someone(name: string | null): string {
   return name ?? tsales('sales.counterOrder.someone');
 }
 
-/** "Dari Dina, 14.05": the line that leads an order on the cashiers' list. */
-export function orderFrom(order: Pick<CounterOrderRow, 'sentByName' | 'sentAt'>): string {
+/** What leads an order on the cashiers' list: its customer where one is named, else who sent it. */
+export function orderTitle(order: Pick<CounterOrderRow, 'customer' | 'sentByName' | 'sentAt'>): {
+  readonly title: string;
+  /** Who sent it, when the customer leads. */
+  readonly from: string | null;
+} {
+  const from = orderFrom(order);
+  return order.customer === null
+    ? { title: from, from: null }
+    : { title: order.customer.name, from };
+}
+
+/** "Dari Dina, 14.05". */
+function orderFrom(order: Pick<CounterOrderRow, 'sentByName' | 'sentAt'>): string {
   return tsales('sales.counterOrder.from', {
     name: someone(order.sentByName),
     time: formatTime(order.sentAt),
@@ -209,14 +271,9 @@ export function sentWhen(order: Pick<CounterOrderRow, 'sentAt'>): string {
   return tsales('sales.counterOrder.sentAt', { time: formatTime(order.sentAt) });
 }
 
-/** What is in it: "Yosep · 3 barang: Tempered glass 9D, Charger 20W". */
-export function orderHolds(order: Pick<CounterOrderRow, 'customer' | 'lines'>): string {
-  const pieces = order.lines.reduce((sum, line) => sum + line.qty, 0);
-  const goods = tsales('sales.counterOrder.holds', {
-    pieces: formatNumber(pieces),
-    names: order.lines.map((line) => line.name).join(', '),
-  });
-  return order.customer === null ? goods : `${order.customer.name} · ${goods}`;
+/** What is in it: "1 × Tempered glass 9D, 2 × Charger 20W". */
+export function orderHolds(order: Pick<CounterOrderRow, 'lines'>): string {
+  return order.lines.map(({ qty, name }) => `${formatNumber(qty)}\u00a0×\u00a0${name}`).join(', ');
 }
 
 /** "Dibuka Siti 14.06", so two cashiers do not take the same customer; null until one has. */
@@ -259,7 +316,7 @@ export function sentCopy(order: SentOrder): {
       return say(
         'success',
         'sales.counterOrder.state.arrived',
-        'sales.counterOrder.state.arrivedNext',
+        order.late ? 'sales.counterOrder.state.lateNext' : 'sales.counterOrder.state.arrivedNext',
       );
     case 'taken':
       return {
