@@ -347,7 +347,7 @@ test('handover takes the rest of the bill, then the photo and the signature', as
   // Rp 115.000 less the Rp 100.000 DP: the rest is filled in once the counter picks the method.
   await expect(page.getByTestId('repair.handover.balance')).toHaveText('Rp 15.000');
   await payCash(page);
-  await expect(page.getByTestId('repair.handover.pay.line0.amount.field')).toHaveValue('15.000');
+  await expect(page.getByTestId('repair.handover.pay.line0.amount')).toHaveCount(0);
   await fill(page, 'repair.handover.pay.line0.tendered', '20000');
   await expect(page.getByTestId('repair.handover.pay.line0.change')).toHaveText('Rp 5.000');
   await expect(page.getByTestId('repair.handover.primary')).toBeDisabled();
@@ -474,6 +474,7 @@ test('a split payment needs every part, and an EDC payment its approval code', a
   await tap(page, 'repair.handover.photo.press');
   await tap(page, 'repair.handover.signature.press');
   await payCash(page);
+  await tap(page, 'repair.handover.pay.line0.amountChange');
   await fill(page, 'repair.handover.pay.line0.amount', '5000');
   await expect(page.getByTestId('repair.handover.pay.remaining')).toHaveText('Kurang Rp 10.000');
   // What was handed over beyond the amount goes to the rest first, so no change shows beside it.

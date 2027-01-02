@@ -421,6 +421,28 @@ export function followDue(
   return line.amount === amount ? lines : [{ ...line, amount }];
 }
 
+/**
+ * Whether a line's amount goes unsaid: cash that pays all of what is due. One box is left, the money
+ * the customer handed over, so it cannot be typed into the wrong one.
+ */
+export function amountUnsaid(
+  lines: readonly PaymentLine[],
+  entry: PaymentEntry,
+  accounts: readonly PaymentAccountRow[],
+): boolean {
+  const [line] = lines;
+  return (
+    lines.length === 1 &&
+    line !== undefined &&
+    !stillToPick(line.account, accounts) &&
+    lineKind(pickedAccount(line.account, accounts), accounts) === 'cash' &&
+    line.amountTyped !== true &&
+    (rupiah(line.amount) ?? 0) > 0 &&
+    entry.remaining === 0 &&
+    entry.overpaid === 0
+  );
+}
+
 /** What a method is, which picks its picture. */
 export type PaymentMethodKind = ReturnType<typeof lineKind>;
 

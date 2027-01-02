@@ -38,6 +38,30 @@ test('a Kasir picks QRIS, then which code the customer scanned', async ({ page }
   await shoot(page, 'counter-paid');
 });
 
+test('with a dozen codes the counter finds one by its bank, and only that one stays', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=counter&manybanks=long');
+  await toServisan(page);
+  await tap(page, 'repair.board.views.pickup');
+  await tap(page, 'repair.board.row.t-4');
+  await tap(page, 'repair.ticket.action.handover');
+  const line = 'repair.handover.pay.line0';
+  await page.getByTestId(`${line}.method`).getByText('QRIS', { exact: true }).click();
+  await shoot(page, 'long-which');
+  await page.getByTestId(`${line}.which.search.field`).fill('papua');
+  await page.getByTestId(`${line}.which`).getByText('QRIS Bank Papua').click();
+  await expect(page.getByTestId(`${line}.which.picked`)).toContainText('QRIS Bank Papua');
+  await expect(page.getByTestId(`${line}.which.search`)).toHaveCount(0);
+  await expect(page.getByTestId(`${line}.reference`)).toBeVisible();
+  await shoot(page, 'long-picked');
+  // Cash asks for one thing: what the customer hands over.
+  await tap(page, `${line}.method.cash`);
+  await expect(page.getByTestId(`${line}.amount`)).toHaveCount(0);
+  await expect(page.getByTestId(`${line}.tendered`)).toBeVisible();
+  await shoot(page, 'long-cash');
+});
+
 test('an owner puts a code under its bank account and reads one balance for each', async ({
   page,
 }) => {

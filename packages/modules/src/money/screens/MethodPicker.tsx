@@ -7,6 +7,8 @@ import { StyleSheet, View } from 'react-native';
 
 import type { MethodChoices, PaymentMethodKind } from '../payment-entry.js';
 
+import { AccountChoice } from './AccountChoice.js';
+
 const METHOD_ICON: Readonly<Record<PaymentMethodKind, IconName>> = {
   cash: 'money',
   qris: 'qr',
@@ -18,14 +20,18 @@ const METHOD_ICON: Readonly<Record<PaymentMethodKind, IconName>> = {
 export function MethodPicker({
   choices: { methods, chosen, which },
   onPick,
+  question,
   testID,
 }: {
   readonly choices: MethodChoices;
   readonly onPick: (account: string) => void;
+  /** What the pictures answer, where no title over them says it. */
+  readonly question?: string | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   return (
     <View style={styles.steps}>
+      {question === undefined ? null : <Text style={styles.question}>{question}</Text>}
       <SegmentedControl
         options={methods.map(({ account, kind, label }) => ({
           value: account,
@@ -37,15 +43,15 @@ export function MethodPicker({
         testID={`${testID}.method`}
       />
       {which === null ? null : (
-        <View>
-          <Text style={styles.label}>{which.label}</Text>
-          <SegmentedControl
-            options={which.options.map((one) => ({ value: one.account, label: one.label }))}
-            value={which.chosen}
-            onChange={onPick}
-            testID={`${testID}.which`}
-          />
-        </View>
+        <AccountChoice
+          // A list of its own for each way to pay, so a search never carries over.
+          key={chosen}
+          label={which.label}
+          options={which.options.map((one) => ({ id: one.account, title: one.label }))}
+          value={which.chosen}
+          onChange={onPick}
+          testID={`${testID}.which`}
+        />
       )}
     </View>
   );
@@ -53,5 +59,5 @@ export function MethodPicker({
 
 const styles = StyleSheet.create({
   steps: { gap: space.md },
-  label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
+  question: { ...type.bodyBold, color: color.text, marginBottom: -space.xs },
 });

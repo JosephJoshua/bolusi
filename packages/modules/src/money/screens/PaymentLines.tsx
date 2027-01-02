@@ -19,13 +19,16 @@ import {
   TextInput,
   type,
   CoachedView,
+  InlineAction,
 } from '@bolusi/ui';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { changeCheckCopy, type ChangeCheck } from '../change-check.js';
 import { referenceRequired } from '../constants.js';
 import { tm } from '../i18n.js';
 import {
+  amountUnsaid,
   cashShortcuts,
   changeLooksWrong,
   lineKind,
@@ -62,6 +65,8 @@ export interface PaymentLinesProps {
   readonly partial?: boolean | undefined;
   /** Nothing has to be paid here at all, so the last line can be taken back too. */
   readonly optional?: boolean | undefined;
+  /** No title stands over the payment: it says itself what the pictures answer. */
+  readonly asks?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -75,6 +80,7 @@ export function PaymentLines({
   cash = true,
   partial = false,
   optional = false,
+  asks = false,
   testID = 'money.payment',
 }: PaymentLinesProps): React.JSX.Element {
   // Which methods there are does not depend on the line.
@@ -83,6 +89,8 @@ export function PaymentLines({
     accounts.find((row) => `account:${row.id}` === account)?.name ??
     methods.find((method) => method.account === account)?.label ??
     tm('money.method.cash');
+  const [amountShown, setAmountShown] = useState(false);
+  const unsaid = !partial && !optional && !amountShown && amountUnsaid(lines, entry, accounts);
   // Another method is offered once every line has its own.
   const anyUnpicked = lines.some((line) => stillToPick(line.account, accounts));
   const overDeposit = Object.values(entry.problems).includes('deposit');
@@ -104,6 +112,25 @@ export function PaymentLines({
         const amount = Number(line.amount === '' ? 0 : line.amount);
         const tendered = Number(line.tendered === '' ? 0 : line.tendered);
         const big = changeLooksWrong(tendered, amount);
+        const depositNote =
+          fromDeposit && deposit !== null && problem !== 'deposit'
+            ? tm('money.pay.depositLeft', { amount: formatMoney(deposit.left) })
+            : null;
+        const canRemove = lines.length > 1 || optional;
+        const remove = (
+          <TextButton
+            label={tm('money.pay.remove')}
+            // Named by its method once there is one; never a method not picked yet.
+            accessibilityLabel={
+              unpicked
+                ? tm('money.pay.removeUnpicked')
+                : tm('money.pay.removeLabel', { method: labelOf(account) })
+            }
+            // Taking back a line not yet saved loses nothing: a plain action, not a red one.
+            onPress={() => onChange(lines.filter((other) => other.key !== line.key))}
+            testID={`${id}.remove`}
+          />
+        );
         const pick = (picked: string) =>
           set(line.key, {
             account: picked,
@@ -119,34 +146,53 @@ export function PaymentLines({
         return (
           <View key={line.key} style={[styles.line, index > 0 && styles.nextLine]} testID={id}>
             {methods.length > 1 || !offered ? (
-              <MethodPicker choices={choices} onPick={pick} testID={id} />
+              <MethodPicker
+                choices={choices}
+                onPick={pick}
+                question={
+                  index > 0 ? tm('money.pay.methodRest') : asks ? tm('money.pay.method') : undefined
+                }
+                testID={id}
+              />
             ) : (
               // The only way there is: named, as "Dibayar dengan" over it promises.
               <Text style={styles.only} testID={`${id}.method`}>
                 {methods[0]?.label}
               </Text>
             )}
+            {/* Said, not asked: one box is left, for the money the customer hands over. */}
+            {unsaid ? (
+              <InlineAction
+                action={
+                  <TextButton
+                    label={tm('money.pay.amountChange')}
+                    onPress={() => setAmountShown(true)}
+                    testID={`${id}.amountChange`}
+                  />
+                }
+              >
+                <Text style={styles.said}>
+                  {tm('money.pay.amount')} <Text style={styles.saidSum}>{formatMoney(amount)}</Text>
+                </Text>
+              </InlineAction>
+            ) : null}
             {/* Until a method is picked there is nothing to fill in; the bottom bar asks for it. */}
-            {unpicked ? null : (
+            {unpicked || unsaid ? null : (
               <AmountField
-                label={tm('money.pay.amount')}
+                label={tm(partial ? 'money.pay.amountPart' : 'money.pay.amount')}
                 digits={line.amount}
                 onChange={(amount) => set(line.key, { amount, amountTyped: true })}
+                errorMessage={
+                  problem === 'deposit' && deposit !== null
+                    ? tm('money.pay.problem.deposit', { amount: formatMoney(deposit.left) })
+                    : undefined
+                }
                 testID={`${id}.amount`}
               />
             )}
             {unpicked ? null : !offered ? (
               <Text style={styles.problem} testID={`${id}.methodGone`}>
                 {tm('money.pay.problem.method')}
-              </Text>
-            ) : fromDeposit && deposit !== null && problem === 'deposit' ? (
-              <Text
-                style={problem === 'deposit' ? styles.problem : styles.note}
-                testID={`${id}.depositLeft`}
-              >
-                {tm(problem === 'deposit' ? 'money.pay.problem.deposit' : 'money.pay.depositLeft', {
-                  amount: formatMoney(deposit.left),
-                })}
               </Text>
             ) : kind === 'deposit' ? null : kind === 'cash' ? (
               <View style={styles.field}>
@@ -212,22 +258,17 @@ export function PaymentLines({
                 />
               </View>
             )}
-            {lines.length > 1 || optional ? (
-              <View style={styles.lineAction}>
-                <TextButton
-                  label={tm('money.pay.remove')}
-                  // Named by its method once there is one; never a method not picked yet.
-                  accessibilityLabel={
-                    unpicked
-                      ? tm('money.pay.removeUnpicked')
-                      : tm('money.pay.removeLabel', { method: labelOf(account) })
-                  }
-                  // Taking back a line not yet saved loses nothing: a plain action, not a red one.
-                  onPress={() => onChange(lines.filter((other) => other.key !== line.key))}
-                  testID={`${id}.remove`}
-                />
-              </View>
-            ) : null}
+            {depositNote === null ? (
+              canRemove ? (
+                <View style={styles.lineAction}>{remove}</View>
+              ) : null
+            ) : (
+              <InlineAction action={canRemove ? remove : null}>
+                <Text style={styles.note} testID={`${id}.depositLeft`}>
+                  {depositNote}
+                </Text>
+              </InlineAction>
+            )}
           </View>
         );
       })}
@@ -268,6 +309,8 @@ export function PaymentLines({
 const styles = StyleSheet.create({
   lines: { gap: space.xl },
   line: { gap: space.md },
+  said: { ...type.bodySm, color: color.textMuted },
+  saidSum: { ...type.bodyBold, color: color.text },
   only: { ...type.bodyBold, color: color.text },
   // A split's later methods sit under a hairline, so each reads as its own payment.
   nextLine: {

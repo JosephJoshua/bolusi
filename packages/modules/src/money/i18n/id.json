@@ -160,6 +160,9 @@
     "exchangedSale": "Tukar barang"
   },
   "pay": {
+    "methodRest": "Sisanya dibayar dengan",
+    "amountChange": "Ubah jumlah",
+    "amountPart": "Jumlah yang dibayar",
     "depositLeft": "Saldo titipan {amount}",
     "amount": "Jumlah",
     "unclear": "Jumlah belum jelas. Tulis lengkap, contoh 50.000.",
@@ -196,6 +199,7 @@
       "transfer": "Transfer"
     },
     "which": {
+      "search": "Cari nama bank",
       "qris": "QRIS yang mana?",
       "edc": "Mesin kartu yang mana?",
       "transfer": "Ke rekening mana?"

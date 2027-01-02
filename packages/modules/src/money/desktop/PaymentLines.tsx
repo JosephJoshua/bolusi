@@ -4,13 +4,15 @@
  * (`MethodPicker`), then its amount beside what that method needs (cash handed over, an EDC's approval code).
  */
 import { formatMoney, t } from '@bolusi/i18n';
-import { Button, ConfirmDialog, Segmented, TextField } from '@bolusi/ui-web';
+import { Button, ConfirmDialog, TextField } from '@bolusi/ui-web';
 import { Plus } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 
 import { changeCheckCopy, type ChangeCheck } from '../change-check.js';
 import { referenceRequired } from '../constants.js';
 import { tm } from '../i18n.js';
 import {
+  amountUnsaid,
   cashShortcuts,
   changeLooksWrong,
   lineKind,
@@ -46,6 +48,8 @@ export interface PaymentLinesProps {
   readonly partial?: boolean | undefined;
   /** Nothing has to be paid here at all, so the last line can be taken back too. */
   readonly optional?: boolean | undefined;
+  /** At the end of the first question's line, such as the key that leads here. */
+  readonly aside?: ReactNode;
   readonly testId?: string | undefined;
 }
 
@@ -59,6 +63,7 @@ export function PaymentLines({
   cash = true,
   partial = false,
   optional = false,
+  aside,
   testId = 'money.desk.payment',
 }: PaymentLinesProps): React.JSX.Element {
   // Which methods there are does not depend on the line.
@@ -67,6 +72,8 @@ export function PaymentLines({
     accounts.find((row) => `account:${row.id}` === account)?.name ??
     methods.find((method) => method.account === account)?.label ??
     tm('money.method.cash');
+  const [amountShown, setAmountShown] = useState(false);
+  const unsaid = !partial && !optional && !amountShown && amountUnsaid(lines, entry, accounts);
   // Another method is offered once every line has its own.
   const anyUnpicked = lines.some((line) => stillToPick(line.account, accounts));
   const overDeposit = Object.values(entry.problems).includes('deposit');
@@ -113,23 +120,52 @@ export function PaymentLines({
           >
             {methods.length > 1 || !offered ? (
               <div className="mb-3">
-                <MethodPicker choices={choices} onPick={pick} testId={id} />
+                <MethodPicker
+                  choices={choices}
+                  onPick={pick}
+                  rest={index > 0}
+                  aside={index === 0 ? aside : undefined}
+                  testId={id}
+                />
               </div>
             ) : null}
             {/* Until a method is picked there is nothing to fill in; the footer asks for it. */}
             {unpicked ? null : (
-              <div className="grid grid-cols-2 gap-3">
-                <AmountField
-                  label={tm('money.pay.amount')}
-                  digits={line.amount}
-                  onChange={(amount) => set(line.key, { amount, amountTyped: true })}
-                  testId={`${id}.amount`}
-                />
+              <div
+                className={`grid grid-cols-2 gap-3 ${kind === 'cash' || kind === 'deposit' ? '' : 'items-end'}`}
+              >
+                {unsaid ? (
+                  // Said, not asked: one box is left, for the money the customer hands over.
+                  <div>
+                    <p className="text-small font-semibold text-text">{tm('money.pay.amount')}</p>
+                    <p className="tabular mt-1 text-body font-semibold text-text">
+                      {formatMoney(amount)}
+                    </p>
+                    <Button
+                      edge="start"
+                      label={tm('money.pay.amountChange')}
+                      variant="text"
+                      size="sm"
+                      onClick={() => {
+                        setAmountShown(true);
+                        focusSoon(`${id}.amount`);
+                      }}
+                      data-testid={`${id}.amountChange`}
+                    />
+                  </div>
+                ) : (
+                  <AmountField
+                    label={tm(partial ? 'money.pay.amountPart' : 'money.pay.amount')}
+                    digits={line.amount}
+                    onChange={(amount) => set(line.key, { amount, amountTyped: true })}
+                    testId={`${id}.amount`}
+                  />
+                )}
                 {!offered ? (
                   <p className="self-end text-small text-danger" data-testid={`${id}.methodGone`}>
                     {tm('money.pay.problem.method')}
                   </p>
-                ) : fromDeposit && deposit !== null && entry.problems[line.key] === 'deposit' ? (
+                ) : fromDeposit && deposit !== null ? (
                   <p
                     className={`self-end pb-2 text-small ${
                       entry.problems[line.key] === 'deposit' ? 'text-danger' : 'text-text-muted'
@@ -170,19 +206,22 @@ export function PaymentLines({
               </div>
             )}
             {kind === 'cash' && !unpicked && offered && amount > 0 ? (
-              // Under "Uang diterima", the right field, which they fill in.
-              <div className="mt-2 flex justify-end">
-                <Segmented
-                  label={tm('money.pay.tendered')}
-                  size="sm"
-                  options={cashShortcuts(amount).map((shortcut) => ({
-                    value: shortcut.tendered,
-                    label: shortcut.label,
-                  }))}
-                  value={line.tendered}
-                  onChange={(typed) => set(line.key, { tendered: typed })}
-                  testId={`${id}.handed`}
-                />
+              // Under "Uang diterima", which they fill in.
+              <div
+                role="group"
+                aria-label={tm('money.pay.tendered')}
+                className="mt-2 flex flex-wrap justify-end gap-2"
+                data-testid={`${id}.handed`}
+              >
+                {cashShortcuts(amount).map((shortcut) => (
+                  <Button
+                    key={shortcut.tendered}
+                    size="sm"
+                    label={shortcut.label}
+                    aria-pressed={line.tendered === shortcut.tendered}
+                    onClick={() => set(line.key, { tendered: shortcut.tendered })}
+                  />
+                ))}
               </div>
             ) : null}
             <div className="mt-2 flex items-center justify-between gap-3">

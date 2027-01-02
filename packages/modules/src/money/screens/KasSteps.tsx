@@ -5,6 +5,7 @@
  * owner lowering a bill.
  */
 import { DayField } from '../../screen-kit/screens/day-field.js';
+import { AccountChoice } from './AccountChoice.js';
 import { SpendWarningNote } from './SpendWarningNote.js';
 import { useReceiveDebt, type MoneyDone } from '../receive-debt.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
@@ -853,6 +854,7 @@ export function ReceiveDebtStep({
       <View style={styles.gap}>
         <AskedPart asked={receipt.hint !== null}>
           <PaymentLines
+            asks
             lines={receipt.lines}
             entry={entry}
             partial
@@ -976,12 +978,9 @@ export function RefundStep({
         <>
           <View style={styles.gap}>
             <AskedPart asked={form.problem === 'method'}>
-              <Text style={styles.fieldLabel}>{tm('money.refund.method')}</Text>
-              <SegmentedControl
-                options={form.methods.map((method) => ({
-                  value: method.account,
-                  label: method.label,
-                }))}
+              <AccountChoice
+                label={tm('money.refund.method')}
+                options={form.methods.map(({ account, label }) => ({ id: account, title: label }))}
                 value={form.account}
                 onChange={form.setAccount}
                 testID={`${testID}.method`}

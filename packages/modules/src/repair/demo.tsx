@@ -496,6 +496,28 @@ const MANY_BANKS_ACCOUNTS = [
   })),
 ];
 
+/** The same store with a QRIS code for nearly every bank, and two of one bank. */
+const LONG_BANKS_ACCOUNTS = [
+  ...MANY_BANKS_ACCOUNTS,
+  ...[
+    'QRIS BCA kasir 2',
+    'QRIS Bank Papua',
+    'QRIS BSI',
+    'QRIS BTN',
+    'QRIS CIMB Niaga',
+    'QRIS Danamon',
+    'QRIS Permata',
+    'QRIS SeaBank',
+  ].map((name, index) => ({
+    id: `01920000-0000-7000-8000-00000000a0${String(21 + index)}`,
+    kind: 'qris' as const,
+    name,
+    active: true,
+    central: false,
+    storeIds: [],
+  })),
+];
+
 export type DemoRepairRole = keyof typeof DEMO_REPAIR_ROLES;
 
 /** Someone of the made-up store, with what they may do there and up to how much. */
@@ -1423,9 +1445,13 @@ export function demoSharedBank(search: string): boolean {
   return new URLSearchParams(search).get('sharedbank') === '1';
 }
 
-/** Whether a preview URL's store has several bank accounts and QRIS codes (`?manybanks=1`). */
-export function demoManyBanks(search: string): boolean {
-  return new URLSearchParams(search).get('manybanks') === '1';
+/**
+ * Whether a preview URL's store has several bank accounts and QRIS codes (`?manybanks=1`), or a code
+ * for nearly every bank (`?manybanks=long`).
+ */
+export function demoManyBanks(search: string): boolean | 'long' {
+  const banks = new URLSearchParams(search).get('manybanks');
+  return banks === 'long' ? 'long' : banks === '1';
 }
 
 /** Whether a preview URL's store has a phone whose sales have not arrived (`?latedevice=1`). */
@@ -1637,7 +1663,7 @@ export interface DemoRepairOptions {
   /** The bank account takes another store's money too (`demoSharedBank`). */
   readonly sharedBank?: boolean | undefined;
   /** Several bank accounts, each with its QRIS code (`demoManyBanks`). */
-  readonly manyBanks?: boolean | undefined;
+  readonly manyBanks?: boolean | 'long' | undefined;
   /** A phone of the store took cash and has been silent since (`demoLateDevice`). */
   readonly lateDevice?: boolean | undefined;
   /** The store sends WhatsApp messages by itself, and two did not arrive. */
@@ -4297,7 +4323,12 @@ export function demoRepairRuntime(
     {
       now,
       clock,
-      accounts: manyBanks ? MANY_BANKS_ACCOUNTS : DEMO_ACCOUNTS,
+      accounts:
+        manyBanks === 'long'
+          ? LONG_BANKS_ACCOUNTS
+          : manyBanks
+            ? MANY_BANKS_ACCOUNTS
+            : DEMO_ACCOUNTS,
       actor: () => actor.userId,
       nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
       holds: (permission) => actor.permissions.includes(permission),

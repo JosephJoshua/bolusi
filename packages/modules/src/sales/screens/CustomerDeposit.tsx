@@ -118,6 +118,7 @@ function TakeStep({
       <View style={styles.gap}>
         <AskedPart asked={form.hint !== null}>
           <PaymentLines
+            asks
             lines={form.lines}
             entry={form.entry}
             accounts={form.accounts}

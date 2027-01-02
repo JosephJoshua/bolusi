@@ -65,7 +65,9 @@ competing hierarchy, not missing decoration.
   last, in red, the final moves. A servisan's groups and pictures are in `ticket-moves.ts` and
   `move-icons.ts`, for the phone and the PC alike; the same picture is on the move's button.
 - **Ways to pay are picture tiles** under "Dibayar dengan", the same everywhere money is taken
-  or given (`MethodPicker`, over `PictureChoice` and `OptionGrid`). On the PC, options to tick show
+  or given (`MethodPicker`, over `PictureChoice` and `OptionGrid`). Which QRIS code, machine or
+  bank account is a second question under them, by its full name, searched when there are many.
+  Cash that pays everything asks only "Uang diterima". On the PC, options to tick show
   a tick box (`ChipGrid`; `one` for a single answer), never a centred pill that reads as a button.
 - Status data leads with "Tandai sudah dicek" when changes were refused and with
   "Sinkronkan sekarang" only when work waits; otherwise sending is a quiet link (`syncLead`).
