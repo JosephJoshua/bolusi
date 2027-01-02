@@ -948,7 +948,6 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
   for (let shot = 0; shot < 6; shot += 1) {
     await expect(camera.getByTestId('desktop.camera.shoot')).toBeEnabled();
     await camera.getByTestId('desktop.camera.shoot').click();
-    await camera.getByTestId('desktop.camera.use').click();
   }
   await expect(camera).toBeHidden();
   await page.getByTestId('repair.desk.intake.save').click();

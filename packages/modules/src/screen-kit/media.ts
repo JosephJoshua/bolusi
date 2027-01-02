@@ -29,6 +29,36 @@ export interface CaptureRequest {
 /** Open the in-app camera (06 §2.1). */
 export type PhotoCapture = (request?: CaptureRequest) => Promise<CapturedMedia | null>;
 
+/** One photo of several asked for together: the screen's name for it and its localized title. */
+export interface PhotoShot {
+  readonly key: string;
+  readonly title: string;
+}
+
+/**
+ * Takes several photos in a row: the camera stays open and moves on to the next by itself. Each
+ * photo is handed to `taken` the moment it is taken, as the promise of it being kept (null when it
+ * was let go, a rejection when it could not be kept), so the person goes on meanwhile; a shot taken
+ * again is handed over again. `phone`: not taken yet, a paired phone is still at it. Resolves when
+ * the camera closes, with photos still on their way. `signal` lets go of those the phone still owes.
+ */
+export type PhotosCapture = (
+  shots: readonly PhotoShot[],
+  taken: (key: string, kept: Promise<CapturedMedia | null>, from: 'here' | 'phone') => void,
+  signal?: AbortSignal,
+) => Promise<void>;
+
+/** Several photos with a camera that opens for one at a time; backing out of one ends them. */
+export const onePhotoAtATime =
+  (capturePhoto: PhotoCapture): PhotosCapture =>
+  async (shots, taken) => {
+    for (const { key, title } of shots) {
+      const photo = await capturePhoto({ title });
+      if (photo === null) return;
+      taken(key, Promise.resolve(photo), 'here');
+    }
+  };
+
 /** What a code scan is for: which codes end it, and the line that says what to aim at. */
 export interface ScanRequest {
   /** A code this returns false for is passed over and the camera keeps looking. */

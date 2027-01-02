@@ -242,30 +242,60 @@ test('a PC without a webcam takes every intake photo on one paired phone, throug
   phone = await phoneOpening(app, url);
   await expect(pc.getByTestId('desktop.handoff.onPhone')).toBeVisible();
   jpeg = await jpegOn(phone);
-  // One scan, then each angle shows up on the phone by itself.
-  for (let n = 0; n < count; n += 1) {
+  // One scan, then every angle in a row: the phone moves on at once, whatever is still going out.
+  const takeNext = async (n: number): Promise<void> => {
     await expect(phone.locator('#photo-title')).toBeVisible();
     expect(await tiles.nth(n).textContent()).toContain(
       await phone.locator('#photo-title').textContent(),
     );
-    await phone.locator('#file').setInputFiles({
-      name: 'shot.jpg',
-      mimeType: 'image/jpeg',
-      buffer: jpeg,
-    });
-    // The page reads and shrinks the photo first, which takes seconds on a busy machine.
-    await expect(phone.locator('#preview')).toBeVisible({ timeout: PHOTO_READY_MS });
-    const title = await phone.locator('#photo-title').textContent();
-    await phone.locator('#photo-send').click();
-    await expect(tiles.nth(n).locator('img')).toBeVisible();
-    // The PC can show the photo before the phone hears its send went through: wait for the next angle.
-    if (n + 1 < count) await expect(phone.locator('#photo-title')).not.toHaveText(title!);
-  }
-  await expect(phone.locator('#waiting')).toBeVisible();
+    await phone
+      .locator('#file')
+      .setInputFiles({ name: 'shot.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  };
+  await takeNext(0);
+  await expect(tiles.nth(0).locator('img')).toBeVisible({ timeout: PHOTO_READY_MS });
+  await expect(pc.getByTestId('desktop.handoff.status')).toContainText(`1 dari ${String(count)}`);
+  await shoot(pc, { path: test.info().outputPath('photos-arriving.png') });
+  // The counter goes on with the form; the tiles say what the phone still owes.
+  await pc.getByTestId('desktop.handoff.goOn').click();
   await expect(pc.getByTestId('desktop.handoff')).toBeHidden();
-
+  await expect(tiles.nth(1)).toContainText('Menunggu foto');
   await pc.getByTestId('repair.desk.intake.line.0.description').fill('Port cas');
   await pc.getByTestId('repair.desk.intake.line.0.amount').fill('150000');
+
+  // The phone's line is down: it keeps what it takes, also when its page is closed and opened again.
+  await phone.route('**/send?**', (route) => route.abort());
+  for (let n = 1; n < count; n += 1) await takeNext(n);
+  await expect(phone.locator('#note')).toContainText('mencoba lagi sendiri', {
+    timeout: PHOTO_READY_MS,
+  });
+  await expect(phone.locator('.tile.busy')).toHaveCount(count - 1);
+  await shoot(phone, { path: test.info().outputPath('phone-photos-late.png') });
+  // Not saved without them, and it says so.
+  await pc.keyboard.press('Control+Enter');
+  await expect(pc.getByTestId('repair.desk.intake.photos')).toContainText('Tunggu sampai foto');
+  await shoot(pc, { path: test.info().outputPath('photos-awaited.png') });
+  await phone.waitForFunction(
+    (kept) =>
+      new Promise((resolve) => {
+        const opening = indexedDB.open('bolusi-handoff', 1);
+        opening.onsuccess = () => {
+          const all = opening.result.transaction('outbox').objectStore('outbox').count();
+          all.onsuccess = () => {
+            opening.result.close();
+            resolve(all.result === kept);
+          };
+        };
+      }),
+    count - 1,
+    { timeout: PHOTO_READY_MS },
+  );
+  await phone.unroute('**/send?**');
+  await phone.reload();
+  for (let n = 1; n < count; n += 1)
+    await expect(tiles.nth(n).locator('img')).toBeVisible({ timeout: PHOTO_READY_MS });
+  await expect(phone.locator('#waiting')).toBeVisible();
+
   await pc.keyboard.press('Control+Enter');
   await expect(pc.getByTestId('repair.desk.ticket.customer')).toHaveText('Ruth Wanggai');
   await skipPrint(pc);
@@ -281,9 +311,8 @@ async function photoOnPhone(): Promise<void> {
   await phone
     .locator('#file')
     .setInputFiles({ name: 'shot.jpg', mimeType: 'image/jpeg', buffer: jpeg });
-  await expect(phone.locator('#preview')).toBeVisible({ timeout: PHOTO_READY_MS });
-  await phone.locator('#photo-send').click();
-  await expect(pc.getByTestId('desktop.handoff')).toBeHidden();
+  // It goes by itself once the page has made it smaller.
+  await expect(pc.getByTestId('desktop.handoff')).toBeHidden({ timeout: PHOTO_READY_MS });
 }
 
 test('the same phone takes the work photos, and the customer signs on it turned on its side', async () => {
@@ -318,7 +347,22 @@ test('the same phone takes the work photos, and the customer signs on it turned 
   await pc.getByTestId('repair.desk.handover.checks').waitFor();
   for (const line of await pc.getByTestId('repair.desk.handover.checks').getByRole('button').all())
     await line.click();
-  await pc.getByTestId('repair.desk.handover.photo').click();
+  const handoverPhoto = pc.getByTestId('repair.desk.handover.photo');
+  await handoverPhoto.click();
+  // The phone's camera is open when the counter backs out and asks again: what it then gives was
+  // taken for the step before, and never lands on the new one.
+  const camera = phone.waitForEvent('filechooser');
+  await phone.locator('#take').click();
+  await pc.keyboard.press('Escape');
+  await expect(pc.getByTestId('desktop.handoff')).toBeHidden();
+  await expect(phone.locator('#waiting')).toBeVisible();
+  await handoverPhoto.click();
+  await expect(phone.locator('#photo')).toBeVisible();
+  await (await camera).setFiles({ name: 'old.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  await expect(phone.locator('#note')).toHaveText('Dibatalkan di komputer.', {
+    timeout: PHOTO_READY_MS,
+  });
+  await expect(pc.getByTestId('desktop.handoff.onPhone')).toBeVisible();
   await photoOnPhone();
   await pc.getByTestId('repair.desk.handover.signature').click();
   await expect(pc.getByTestId('desktop.handoff.onPhone')).toBeVisible();

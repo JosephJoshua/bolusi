@@ -27,10 +27,28 @@ import { uuidv7 } from '../uuidv7.js';
 export const HANDOFF_IDLE_MS = 30 * 60 * 1000;
 /** How long a wait for news (the phone's or the PC's) is held open before it is answered empty. */
 export const HANDOFF_POLL_MS = 20_000;
-/** What the PC has not collected yet; a step at a time, so a handful at most. */
-const MAX_PENDING_EVENTS = 8;
+/**
+ * What one pairing may hold for a PC that is not collecting, in characters. Past it the phone is
+ * told to try again later and keeps the photo itself, so nothing it sent is let go.
+ */
+export const HANDOFF_MAX_WAITING = 24 * 1024 * 1024;
+/**
+ * The most photos one collect answers with, in characters (one always fits): a PC on a slow line
+ * must get its answer before it gives up waiting, or it would ask for the same ones for ever.
+ */
+export const HANDOFF_MAX_ANSWER = 400_000;
+/** A send still coming in after this may have lost its line: the phone's next one is read too. */
+export const HANDOFF_STALL_MS = 20_000;
+/** Sends remembered, to know one that is tried again after its answer was lost. */
+const REMEMBERED_SENDS = 200;
+/** The longest send id taken; the page's are 36 characters. */
+export const HANDOFF_SEND_ID_MAX = 64;
 
-type Ask = HandoffAsk & { readonly seq: number };
+type Ask = HandoffAsk & {
+  readonly seq: number;
+  /** The shots that came, for a step with several. */
+  readonly done?: readonly string[];
+};
 
 /** A clip the phone sent, waiting for the PC to fetch it. */
 export interface HandoffClip {
@@ -54,21 +72,26 @@ export interface HandoffSession {
   phoneSecret: string | null;
   ended: boolean;
   seq: number;
-  /** What the phone should do now; changes bump `version`, which the phone waits on. */
-  ask: Ask | null;
+  /**
+   * What is asked of the phone, the last one first; changes bump `version`, which the phone waits
+   * on. Under a step there may only be ones with several photos, which go on after it.
+   */
+  asks: readonly Ask[];
   version: number;
   /** What the PC has not collected yet, numbered from `n`. */
   events: HandoffWireEvent[];
   n: number;
   clip: HandoffClip | null;
-  /** A send is being read; a second one waits its turn (409) instead of filling memory. */
-  receiving: boolean;
+  /** The ids of the last sends taken. */
+  taken: readonly string[];
+  /** A send is being read; a second one waits its turn (503) instead of filling memory. */
+  receiving: symbol | null;
   readonly phoneWaiters: Set<() => void>;
   readonly pcWaiters: Set<() => void>;
 }
 
 /** Why the phone's send was refused, as the page's HTTP status. */
-export type SendRefusal = 409 | 413 | 415 | 400;
+export type SendRefusal = 409 | 413 | 415 | 400 | 503;
 
 /** The strokes a phone sent, in the pad's space, or null when they are not that. */
 export function strokesOf(value: unknown): HandoffPoint[][] | null {
@@ -105,7 +128,7 @@ export const videoMimeOf = (bytes: Uint8Array): VideoMime | null =>
   VIDEO_MIMES.find((mime) => magicBytesMatch(bytes, mime)) ?? null;
 
 /** The most a send for this step may carry. */
-export function sendLimit(ask: Ask | null): number {
+export function sendLimit(ask: Ask | undefined): number {
   if (ask?.kind === 'video') return HANDOFF_LIMITS.videoBytes;
   return ask?.kind === 'signature' ? HANDOFF_LIMITS.signatureBytes : HANDOFF_LIMITS.photoBytes;
 }
@@ -135,12 +158,13 @@ export class HandoffRelay {
       phoneSecret: null,
       ended: false,
       seq: 0,
-      ask: null,
+      asks: [],
       version: 0,
       events: [],
       n: 0,
       clip: null,
-      receiving: false,
+      taken: [],
+      receiving: null,
       phoneWaiters: new Set(),
       pcWaiters: new Set(),
     };
@@ -169,8 +193,37 @@ export class HandoffRelay {
   ask(session: HandoffSession, ask: HandoffAsk): number {
     session.seq += 1;
     session.clip = null;
-    this.change(session, { ...ask, seq: session.seq });
+    this.change(session, [
+      { ...ask, seq: session.seq },
+      ...session.asks.filter(({ shots }) => shots !== undefined && ask.shots === undefined),
+    ]);
     return session.seq;
+  }
+
+  /** The open step `seq`, which the phone may send for. */
+  asked(session: HandoffSession, seq: number): Ask | undefined {
+    return session.asks.find((ask) => ask.seq === seq);
+  }
+
+  /** Holds other sends off while one for `ask` is read; call what it returns once it is. */
+  reading(session: HandoffSession, ask: Ask): () => void {
+    const mine = Symbol('send');
+    session.receiving = mine;
+    const release = (): void => {
+      if (session.receiving === mine) session.receiving = null;
+    };
+    // A clip is big and takes its time: two of them at once would fill memory.
+    if (ask.kind === 'video') return release;
+    const stalled = this.scheduler.setTimer(HANDOFF_STALL_MS, release);
+    return () => {
+      stalled.cancel();
+      release();
+    };
+  }
+
+  /** Whether this very send was taken before: its answer was lost, and the phone tried again. */
+  wasTaken(session: HandoffSession, sendId: string | undefined): boolean {
+    return sendId !== undefined && session.taken.includes(sendId);
   }
 
   /** The clip the phone sent for step `seq`, while it is still held. */
@@ -181,7 +234,7 @@ export class HandoffRelay {
   /** The PC backed out of this step; the phone goes back to waiting. */
   withdraw(session: HandoffSession, seq: number): void {
     if (session.clip?.seq === seq) session.clip = null;
-    if (session.ask?.seq === seq) this.change(session, null);
+    if (this.asked(session, seq) !== undefined) this.finish(session, seq);
   }
 
   /** Ends the pairing; its key stops working and everyone waiting hears it. */
@@ -247,26 +300,55 @@ export class HandoffRelay {
     if (session.events.length === 0 && !session.ended) {
       await this.wait(session.pcWaiters, signal);
     }
-    return session.ended ? [] : session.events;
+    if (session.ended) return [];
+    let size = 0;
+    const fits = session.events.findIndex((event, at) => {
+      size += waitingSize(event);
+      return at > 0 && size > HANDOFF_MAX_ANSWER;
+    });
+    return fits < 0 ? session.events : session.events.slice(0, fits);
   }
 
   /** What the phone sent for step `seq`: kept for the PC, or refused with the page's status. */
-  receive(session: HandoffSession, seq: number, body: Uint8Array): SendRefusal | null {
-    const ask = session.ask;
+  receive(
+    session: HandoffSession,
+    seq: number,
+    body: Uint8Array,
+    {
+      shot,
+      sendId,
+    }: { readonly shot?: string | undefined; readonly sendId?: string | undefined } = {},
+  ): SendRefusal | null {
+    if (this.wasTaken(session, sendId)) return null;
+    const refused = this.take(session, seq, body, shot);
+    if (refused === null && sendId !== undefined) {
+      session.taken = [...session.taken, sendId].slice(-REMEMBERED_SENDS);
+    }
+    return refused;
+  }
+
+  private take(
+    session: HandoffSession,
+    seq: number,
+    body: Uint8Array,
+    shot: string | undefined,
+  ): SendRefusal | null {
+    const ask = this.asked(session, seq);
     // Sent for a step the PC has since backed out of or replaced.
-    if (ask?.seq !== seq) return 409;
+    if (ask === undefined) return 409;
     if (body.length > sendLimit(ask)) return 413;
     if (ask.kind === 'video') {
       const mime = videoMimeOf(body);
       if (mime === null) return 415;
-      this.change(session, null);
+      this.finish(session, seq);
       this.emit(session, { type: 'video', seq, mime, sizeBytes: body.length });
       session.clip = { seq, n: session.n, mime, bytes: body };
       return null;
     }
     if (ask.kind === 'photo') {
       if (!isJpeg(body)) return 415;
-      this.change(session, null);
+      if (ask.shots !== undefined) return this.takeShot(session, ask, shot, body);
+      this.finish(session, seq);
       this.emit(session, { type: 'photo', seq, jpeg: Buffer.from(body).toString('base64') });
       return null;
     }
@@ -278,8 +360,30 @@ export class HandoffRelay {
     }
     const strokes = strokesOf(parsed);
     if (strokes === null) return 400;
-    this.change(session, null);
+    this.finish(session, seq);
     this.emit(session, { type: 'signature', seq, strokes });
+    return null;
+  }
+
+  /** One photo of a step that asked for several: the last one ends the step. */
+  private takeShot(
+    session: HandoffSession,
+    ask: Ask,
+    shot: string | undefined,
+    body: Uint8Array,
+  ): SendRefusal | null {
+    if (shot === undefined || !ask.shots?.some(({ id }) => id === shot)) return 409;
+    const waiting = session.events.reduce((size, event) => size + waitingSize(event), 0);
+    if (waiting + (body.length * 4) / 3 > HANDOFF_MAX_WAITING) return 503;
+    const done = [...new Set([...(ask.done ?? []), shot])];
+    if (done.length === ask.shots.length) this.finish(session, ask.seq);
+    else {
+      // The phone knows what it sent: no need to wake it.
+      session.asks = session.asks.map((one) => (one === ask ? { ...ask, done } : one));
+      this.touch(session);
+    }
+    const jpeg = Buffer.from(body).toString('base64');
+    this.emit(session, { type: 'photo', seq: ask.seq, shot, jpeg });
     return null;
   }
 
@@ -287,19 +391,24 @@ export class HandoffRelay {
     session: HandoffSession,
     event:
       | { type: 'paired' }
-      | { type: 'photo'; seq: number; jpeg: string }
+      | { type: 'photo'; seq: number; shot?: string; jpeg: string }
       | { type: 'signature'; seq: number; strokes: HandoffPoint[][] }
       | { type: 'video'; seq: number; mime: VideoMime; sizeBytes: number },
   ): void {
     session.n += 1;
     session.events.push({ ...event, n: session.n });
-    // A PC that stopped collecting must not grow this without bound.
-    if (session.events.length > MAX_PENDING_EVENTS) session.events.shift();
     wakeAll(session.pcWaiters);
   }
 
-  private change(session: HandoffSession, ask: Ask | null): void {
-    session.ask = ask;
+  private finish(session: HandoffSession, seq: number): void {
+    this.change(
+      session,
+      session.asks.filter((ask) => ask.seq !== seq),
+    );
+  }
+
+  private change(session: HandoffSession, asks: readonly Ask[]): void {
+    session.asks = asks;
     session.version += 1;
     this.touch(session);
     wakeAll(session.phoneWaiters);
@@ -328,6 +437,9 @@ export class HandoffRelay {
     });
   }
 }
+
+const waitingSize = (event: HandoffWireEvent): number =>
+  event.type === 'photo' ? event.jpeg.length : 0;
 
 function wakeAll(waiters: Set<() => void>): void {
   for (const wake of [...waiters]) wake();

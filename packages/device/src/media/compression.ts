@@ -3,7 +3,7 @@
 // THE NUMBERS ARE THE SPEC'S, NOT MINE. 1600 px / q0.7, then 1280 px / q0.5 iff the pass-1 output
 // exceeds 300 KiB. 06 §2.2 argues them (cracked-glass detail and serial numbers must stay legible;
 // 8–12 MB camera output is wildly beyond every use case on a 3G uplink), and this file restates the
-// values only because code has to hold them somewhere. Changing one is a change to 06 first.
+// values from `PHOTO_ENCODING` (@bolusi/schemas), which the phone handoff page uses too.
 //
 // ── WHY THE DECISION IS SPLIT FROM THE EFFECT ───────────────────────────────────────────────────
 // `resizeTargetFor` and `compressCapture` are platform-free and take the manipulator as a PORT, so
@@ -32,23 +32,25 @@
 // THE BINDING ITSELF IS IN `native.ts`, and it has to be. `expo-image-manipulator` imports
 // `expo-modules-core`, which reads the Metro global `__DEV__` AT MODULE SCOPE — so a single value
 // import from this file would drag `ReferenceError: __DEV__ is not defined` into every Node test
-// that touches compression, including the end-to-end one. Keeping this module import-free is what
+// that touches compression, including the end-to-end one. Keeping this module free of native imports is what
 // lets `client.test.ts` import `SIZE_BUDGET_BYTES` and assert §2.2 step 4's threshold against the
 // same constant the code branches on, instead of a copy.
+
+import { PHOTO_ENCODING } from '@bolusi/schemas';
 
 /** 06 §2.2 step 1: `takePictureAsync` quality. MUST be explicit — the SDK 57 default is `1`. */
 export const CAPTURE_QUALITY = 0.7;
 
 /** 06 §2.2 step 3 — pass 1: long edge <= 1600 px, JPEG `compress: 0.7`. */
-export const PASS_1_MAX_LONG_EDGE = 1600;
-export const PASS_1_COMPRESS = 0.7;
+export const PASS_1_MAX_LONG_EDGE = PHOTO_ENCODING.passes[0].maxLongEdge;
+export const PASS_1_COMPRESS = PHOTO_ENCODING.passes[0].qualityPercent / 100;
 
 /** 06 §2.2 step 4's threshold: 300 KiB, spelled in bytes exactly as the spec spells it. */
-export const SIZE_BUDGET_BYTES = 307_200;
+export const SIZE_BUDGET_BYTES = PHOTO_ENCODING.budgetBytes;
 
 /** 06 §2.2 step 4 — pass 2: long edge <= 1280 px, `compress: 0.5`, accepted unconditionally. */
-export const PASS_2_MAX_LONG_EDGE = 1280;
-export const PASS_2_COMPRESS = 0.5;
+export const PASS_2_MAX_LONG_EDGE = PHOTO_ENCODING.passes[1].maxLongEdge;
+export const PASS_2_COMPRESS = PHOTO_ENCODING.passes[1].qualityPercent / 100;
 
 export interface ImageDimensions {
   readonly width: number;

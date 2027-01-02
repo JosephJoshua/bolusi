@@ -20,6 +20,11 @@ import { onBoard, viewTab } from './desk.js';
 import { drawerPrinter } from './fake-printers.js';
 
 // jsdom has no webcam: a photo or signature asked for is taken at once. The dialogs have their own tests.
+/** Photos that take their time, or come from the phone, by angle. */
+const slow = vi.hoisted(() => ({
+  photos: new Map<string, { readonly from: 'here' | 'phone'; readonly until?: Promise<unknown> }>(),
+}));
+
 vi.mock('../src/renderer/capture-dialogs.js', async (importOriginal) => {
   const real = await importOriginal<typeof CaptureDialogs>();
   return {
@@ -32,6 +37,17 @@ vi.mock('../src/renderer/capture-dialogs.js', async (importOriginal) => {
           ...dialogs.capture,
           photo: (_request, store) =>
             store({ bytes: new Uint8Array([0xff, 0xd8]), mime: 'image/jpeg' }),
+          photos: async (shots, store, taken) => {
+            for (const { key } of shots) {
+              const photo = { bytes: new Uint8Array([0xff, 0xd8]), mime: 'image/jpeg' };
+              const { from, until } = slow.photos.get(key) ?? { from: 'here' as const };
+              taken(
+                key,
+                Promise.resolve(until).then(() => store(photo)),
+                from,
+              );
+            }
+          },
           signature: (_request, store) =>
             store({
               strokes: [
@@ -76,6 +92,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  slow.photos.clear();
   // Each test opens fresh demo data: QRs shown in one are not the next one's.
   delete (window as { bolusi?: unknown }).bolusi;
 });
@@ -298,6 +315,85 @@ describe('counter app over demo data', () => {
     // Nothing left to take: the button goes.
     expect(screen.queryByTestId('repair.desk.intake.photo.all')).toBeNull();
   });
+
+  it('saves only once every photo is kept, and says which the phone still owes', async () => {
+    let keep!: () => void;
+    let fail!: (error: Error) => void;
+    let arrive!: () => void;
+    slow.photos.set('front', { from: 'here', until: new Promise<void>((ok) => (keep = ok)) });
+    slow.photos.set('back', { from: 'phone', until: new Promise<void>((ok) => (arrive = ok)) });
+    slow.photos.set('left', { from: 'here', until: new Promise((_, no) => (fail = no)) });
+    renderApp();
+    await onBoard();
+    fireEvent.click(await screen.findByTestId('repair.desk.board.newIntake'));
+    await screen.findByTestId('repair.desk.intake.name');
+    for (const [field, value] of [
+      ['name', 'Zadrak Rumbewas'],
+      ['phone', '081344556677'],
+      ['brand', 'Samsung'],
+      ['model', 'Galaxy A54'],
+      ['complaint', 'Layar bergaris'],
+      ['line.0.description', 'LCD A54'],
+      ['line.0.amount', '1250000'],
+    ])
+      fireEvent.change(byTestId(`repair.desk.intake.${field!}`), { target: { value } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Tidak ada' }));
+    fireEvent.click(byTestId('repair.desk.intake.restOk'));
+    await act(async () => {
+      fireEvent.click(byTestId('repair.desk.intake.photo.all'));
+    });
+    const tile = (slot: string): string | null =>
+      byTestId(`repair.desk.intake.photo.${slot}`).textContent;
+    expect(tile('front')).toContain('Menyimpan');
+    expect(tile('back')).toContain('Menunggu foto');
+    const save = async (): Promise<void> => {
+      await act(async () => {
+        fireEvent.click(byTestId('repair.desk.intake.save'));
+      });
+    };
+
+    // The phone still owes one: said, and nothing is saved.
+    await save();
+    expect(byTestId('repair.desk.intake.photos').textContent).toContain('Tunggu sampai foto');
+    await act(async () => arrive());
+    await waitFor(() => expect(tile('back')).toContain(RETAKE));
+
+    // Two are still being kept here: the save waits, and goes back to the one that was not.
+    await save();
+    expect(byTestId('repair.desk.intake')).toBeTruthy();
+    await act(async () => fail(new Error('penuh')));
+    await act(async () => keep());
+    await waitFor(() => expect(tile('left')).toContain('Gagal disimpan'));
+    expect(screen.queryByTestId('repair.desk.ticket.customer')).toBeNull();
+    expect(byTestId('repair.desk.intake.jump.photos')).toBeTruthy();
+    slow.photos.clear();
+
+    // Taken again over one that is kept, and not kept: it does not save with the old one by itself.
+    const retake = async (slot: string): Promise<void> => {
+      await act(async () => {
+        fireEvent.click(byTestId(`repair.desk.intake.photo.${slot}`));
+      });
+    };
+    await retake('left');
+    slow.photos.set('back', { from: 'here', until: new Promise((_, no) => (fail = no)) });
+    await retake('back');
+    await save();
+    await act(async () => fail(new Error('penuh')));
+    await waitFor(() => expect(tile('back')).toContain('Gagal disimpan'));
+    expect(screen.queryByTestId('repair.desk.ticket.customer')).toBeNull();
+    slow.photos.delete('back');
+    await retake('back');
+
+    // Taken again, slowly: pressed once, it saves by itself as soon as the photo is kept.
+    slow.photos.set('left', { from: 'here', until: new Promise<void>((ok) => (keep = ok)) });
+    await retake('left');
+    await save();
+    expect(screen.queryByTestId('repair.desk.ticket.customer')).toBeNull();
+    await act(async () => keep());
+    await waitFor(() =>
+      expect(byTestId('repair.desk.ticket.customer').textContent).toBe('Zadrak Rumbewas'),
+    );
+  }, 20_000);
 
   it('closes only the dialog on Escape, keeping the servisan open', async () => {
     renderApp();

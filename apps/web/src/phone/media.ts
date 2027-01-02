@@ -9,7 +9,7 @@ import type { CaptureMedia } from '@mobile/src/media/CaptureHost.js';
 import type { SignatureMedia } from '@mobile/src/media/SignatureHost.js';
 import type { VideoMedia } from '@mobile/src/media/VideoHost.js';
 
-import { takeBytes } from './blobs.js';
+import { readBytes, takeBytes } from './blobs.js';
 
 /** The clip last shown. Its url stands until the next one, so it still plays after a lock. */
 let clipShown: string | null = null;
@@ -32,7 +32,7 @@ export function coreMedia(
       const outcome = await client.call<CoreCaptureOutcome>(
         'media.importImage',
         userId,
-        await compressPhoto(await takeBytes(shot.uri)),
+        await compressPhoto(await readBytes(shot.uri)),
       );
       if (outcome.kind === 'captured') return { kind: 'captured', ref: outcome.mediaRef };
       if (outcome.kind === 'refused_low_storage') return { kind: 'refused_low_storage' };

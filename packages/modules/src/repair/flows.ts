@@ -2647,6 +2647,8 @@ export type IntakeProblem =
   | 'grade'
   | 'installMixed'
   | 'photos'
+  /** Taken on the paired phone and not here yet (`withPhotoProgress`). */
+  | 'photosComing'
   | 'ownershipVideo'
   | 'quoteLines'
   | 'incompleteLine'
@@ -2674,6 +2676,7 @@ export const INTAKE_PROBLEM_KEY: Readonly<Record<IntakeProblem, RepairKey>> = {
   grade: 'repair.problem.grade',
   installMixed: 'repair.problem.installMixed',
   photos: 'repair.problem.photos',
+  photosComing: 'repair.problem.photosComing',
   ownershipVideo: 'repair.problem.ownershipVideo',
   quoteLines: 'repair.problem.quoteLines',
   incompleteLine: 'repair.problem.incompleteLine',

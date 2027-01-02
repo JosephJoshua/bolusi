@@ -14,13 +14,22 @@ export function dropBlob(uri: string): void {
   URL.revokeObjectURL(uri);
 }
 
-/** The bytes behind a uri, which is given up: each is used once. */
-export async function takeBytes(uri: string): Promise<{
+/** The bytes behind a uri that is still shown; whoever shows it lets go of it. */
+export async function readBytes(uri: string): Promise<{
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly mime: string;
 }> {
   const blob = kept.get(uri);
   if (blob === undefined) throw new Error('unknown picture or clip');
-  dropBlob(uri);
   return { bytes: new Uint8Array(await blob.arrayBuffer()), mime: blob.type };
+}
+
+/** The bytes behind a uri, which is given up: each is used once. */
+export async function takeBytes(uri: string): Promise<{
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly mime: string;
+}> {
+  const reading = readBytes(uri);
+  dropBlob(uri);
+  return reading;
 }

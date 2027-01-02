@@ -6,18 +6,22 @@
 // encoder differs, a canvas instead of the phone's image manipulator.
 import {
   compressCapture,
+  SIZE_BUDGET_BYTES,
   type CompressedImage,
+  type CompressionResult,
   type ImageCompressorPort,
   type ResizeTarget,
 } from '@bolusi/device/media/compression';
 import type { PadSize, SignatureStroke } from '@bolusi/device/media/signature-png';
-import type { CaptureRequest, ThumbnailLoader } from '@bolusi/modules/screen-kit';
+import type { CaptureRequest, PhotoShot, ThumbnailLoader } from '@bolusi/modules/screen-kit';
 import { ASK_PHOTO_MAX_BYTES, type AskPhoto, type MediaRef, type VideoMime } from '@bolusi/schemas';
 
 /** A picture as the webcam or a file gave it; the runtime compresses it before the core keeps it. */
 export interface PcPhoto {
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly mime: string;
+  /** The paired phone's page already made it as small as a photo is kept. */
+  readonly small?: true;
 }
 
 export interface PcSignature {
@@ -63,6 +67,17 @@ export interface PcCapture {
     request: CaptureRequest | undefined,
     store: (photo: PcPhoto) => Promise<T>,
   ): Promise<T | null>;
+  /**
+   * Several photos in a row, each stored while the next is taken. `taken` gets each one's storing,
+   * and, once the person goes on without the dialog, one for each the phone still owes. Resolves
+   * when the dialog closes; `signal` lets go of what the phone still owes.
+   */
+  photos<T>(
+    shots: readonly PhotoShot[],
+    store: (photo: PcPhoto) => Promise<T>,
+    taken: (key: string, kept: Promise<T | null>, from: 'here' | 'phone') => void,
+    signal?: AbortSignal,
+  ): Promise<void>;
   signature<T>(
     request: CaptureRequest | undefined,
     store: (signature: PcSignature) => Promise<T>,
@@ -89,11 +104,16 @@ function toBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
  * a blob in `blobs`, so nothing is fetched (the page's CSP allows no `blob:` fetches) and nothing
  * outlives the compression.
  */
-const canvasCompressor = (blobs: Map<string, Blob>): ImageCompressorPort => ({
+const canvasCompressor = (
+  blobs: Map<string, Blob>,
+  /** `source` decoded already, and closed by whoever decoded it: reading a big photo takes long. */
+  decoded?: ImageBitmap,
+): ImageCompressorPort => ({
   async compress(uri: string, target: ResizeTarget, quality: number): Promise<CompressedImage> {
     const picture = blobs.get(uri);
     if (picture === undefined) throw new Error('unknown picture');
-    const source = await createImageBitmap(picture);
+    const ready = uri === 'source' ? decoded : undefined;
+    const source = ready ?? (await createImageBitmap(picture));
     try {
       const scale =
         target === null
@@ -115,7 +135,7 @@ const canvasCompressor = (blobs: Map<string, Blob>): ImageCompressorPort => ({
       blobs.set(name, blob);
       return { uri: name, width: canvas.width, height: canvas.height, sizeBytes: blob.size };
     } finally {
-      source.close();
+      if (ready === undefined) source.close();
     }
   },
 });
@@ -128,16 +148,22 @@ export interface CompressedPhoto {
 
 /** Compress a picture (a webcam frame, a file) by the phone's rule, to the JPEG the core keeps. */
 export async function compressPhoto(photo: PcPhoto): Promise<CompressedPhoto> {
+  // A second encoding would only cost time and detail.
+  if (photo.small === true && photo.bytes.length <= SIZE_BUDGET_BYTES) {
+    return { bytes: photo.bytes, mime: 'image/jpeg' };
+  }
   const picture = new Blob([photo.bytes], { type: photo.mime });
   const blobs = new Map<string, Blob>([['source', picture]]);
-  const size = await createImageBitmap(picture);
-  const dimensions = { width: size.width, height: size.height };
-  size.close();
-  const result = await compressCapture(
-    { compressor: canvasCompressor(blobs) },
-    'source',
-    dimensions,
-  );
+  const source = await createImageBitmap(picture);
+  let result: CompressionResult;
+  try {
+    result = await compressCapture({ compressor: canvasCompressor(blobs, source) }, 'source', {
+      width: source.width,
+      height: source.height,
+    });
+  } finally {
+    source.close();
+  }
   const compressed = blobs.get(result.uri);
   if (compressed === undefined) throw new Error('the photo did not encode');
   return { bytes: new Uint8Array(await compressed.arrayBuffer()), mime: 'image/jpeg' };
@@ -164,9 +190,9 @@ export async function smallPicture(dataUri: string, maxBytes: number): Promise<s
   const comma = dataUri.indexOf(',');
   const bytes = Uint8Array.from(atob(dataUri.slice(comma + 1)), (char) => char.charCodeAt(0));
   const picture = new Blob([bytes], { type: dataUri.slice(5, dataUri.indexOf(';')) });
-  const size = await createImageBitmap(picture);
-  const { width, height } = size;
-  size.close();
+  const source = await createImageBitmap(picture);
+  const { width, height } = source;
+  source.close();
   const blobs = new Map([['source', picture]]);
   const compressor = canvasCompressor(blobs);
   for (const [edge, quality] of SMALLER) {

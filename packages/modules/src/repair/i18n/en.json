@@ -440,7 +440,10 @@
     "released": "Photo when released",
     "sentOut": "Photo when sent out",
     "damage": "Damage",
-    "damageN": "Damage photo {n}"
+    "damageN": "Damage photo {n}",
+    "saving": "Saving…",
+    "waiting": "Waiting for the photo…",
+    "failed": "Not saved. Take it again."
   },
   "price": {
     "amount": "Amount",
@@ -557,7 +560,8 @@
     "installFee": "Enter the installation fee.",
     "belowList": "The price is below the price list.",
     "messagesAgreed": "Ask the customer, then choose Yes or No.",
-    "downPaymentWrongShort": "{method} is only {amount}. Pick another, or change them one at a time."
+    "downPaymentWrongShort": "{method} is only {amount}. Pick another, or change them one at a time.",
+    "photosComing": "Wait until the photos from the phone arrive."
   },
   "ready": {
     "today": "Today",

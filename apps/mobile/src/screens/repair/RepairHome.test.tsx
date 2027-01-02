@@ -203,13 +203,11 @@ describe('counter intake', () => {
     await press(screen, 'repair.intake.primary');
 
     // All six photos are required: tapping a slot takes that one, and the primary action walks
-    // round the phone taking whichever shot is still missing until there are six.
+    // round the phone taking every shot still missing.
     await press(screen, 'repair.intake.photos.slot.back.press');
     expect(screen.query('repair.intake.photos.slot.back.done')).not.toBeNull();
-    for (let shot = 0; shot < INTAKE_PHOTO_SLOTS.length - 1; shot += 1) {
-      expect(screen.query('repair.intake.step.photos')).not.toBeNull();
-      await press(screen, 'repair.intake.primary');
-    }
+    await press(screen, 'repair.intake.primary');
+    expect(screen.query('repair.intake.step.photos')).not.toBeNull();
     for (const slot of INTAKE_PHOTO_SLOTS) {
       expect(screen.query(`repair.intake.photos.slot.${slot}.done`)).not.toBeNull();
     }

@@ -76,6 +76,7 @@ import { demoRefill } from './demo-refused.js';
 import { repairModule } from './manifest.js';
 export { demoRefused, demoRefusedRows } from './demo-refused.js';
 import type { SavedFile } from '../screen-kit/download.js';
+import { onePhotoAtATime } from '../screen-kit/media.js';
 import { demoApprovals, type DemoApprovalSeed } from '../approvals/demo.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import type { LabelPrinter } from '../inventory/runtime.js';
@@ -5181,6 +5182,7 @@ export function demoRepairRuntime(
     technicians: () =>
       Promise.resolve(TECHNICIANS.map((id) => ({ id, name: DEMO_NAMES.get(id) ?? id }))),
     capturePhoto: () => Promise.resolve({ mediaRef: demoTaken() }),
+    capturePhotos: onePhotoAtATime(() => Promise.resolve({ mediaRef: demoTaken() })),
     readPriceList: (mediaId: string) => {
       const page = priceListPages.get(mediaId) ?? demoPriceListPage(priceListPages.size);
       priceListPages.set(mediaId, page);

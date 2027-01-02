@@ -127,6 +127,13 @@ import { askedPriceNote, lineKinds } from '../intake-prices.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { AwaitedPartSearch } from './steps.js';
+import {
+  PHOTO_PROGRESS_KEY,
+  useIntakePhotos,
+  withPhotoProgress,
+  type IntakePhotos,
+  type PhotoProgress,
+} from '../intake-photos.js';
 
 /** The sections in page order; the phone's review step is the summary column here. */
 const SECTIONS = [
@@ -151,6 +158,7 @@ const PROBLEM_FIELD: Readonly<Record<IntakeProblem, string>> = {
   grade: 'repair.desk.intake.grade',
   installMixed: 'repair.desk.intake.repairTypes',
   photos: 'repair.desk.intake.photos',
+  photosComing: 'repair.desk.intake.photos',
   ownershipVideo: 'repair.desk.intake.video',
   quoteLines: 'repair.desk.intake.line.0.description',
   incompleteLine: 'repair.desk.intake.lines',
@@ -247,7 +255,14 @@ export function IntakePage({
   const knownPhone = useKnownPhone(draft);
   const lastPaid = useIntakeLastPaid(draft, options);
   const sendsMessages = useSendsMessages();
-  const problemsBy = useMemo(
+  const photos = useIntakePhotos({
+    draft,
+    angles: options.photoAngles,
+    setDraft,
+    media,
+    resume: () => saveRef.current(),
+  });
+  const asked = useMemo(
     () =>
       Object.fromEntries(
         SECTIONS.map((section) => [
@@ -257,6 +272,7 @@ export function IntakePage({
       ),
     [draft, options, accounts, quote.floor, deposit, sendsMessages],
   ) as Readonly<Record<Section, IntakeProblem[]>>;
+  const problemsBy = { ...asked, photos: withPhotoProgress(asked.photos, photos) };
   const problems = SECTIONS.flatMap((section) => problemsBy[section]);
   const problemText = (problem: IntakeProblem): string | undefined =>
     showProblems && problems.includes(problem) ? tn(INTAKE_PROBLEM_KEY[problem]) : undefined;
@@ -315,6 +331,7 @@ export function IntakePage({
     }
     // "150" for 150 ribu is asked about once, beside the button.
     if (!smallPrice.passes()) return;
+    if (!photos.settled()) return;
     same.before(() => openTicket(draft, options, accounts, deposit));
   };
   const saveRef = useRef(save);
@@ -332,18 +349,6 @@ export function IntakePage({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const takePhoto = (angle: IntakeOption): void => {
-    void media
-      .capture(() => runtime.capturePhoto({ title: optionLabel('photoAngles', angle) }))
-      .then((captured) => {
-        if (captured === undefined || captured === null) return;
-        setDraft((current) => ({
-          ...current,
-          photos: { ...current.photos, [angle.id]: captured.mediaRef },
-        }));
-      });
-  };
-
   const video = useOwnershipVideo();
   const needsVideo = intakeNeedsVideo(draft, options);
   const recordVideo =
@@ -360,21 +365,6 @@ export function IntakePage({
     video.play === undefined
       ? undefined
       : (ref: VideoMediaRef): void => void media.capture(() => video.play!(ref));
-
-  /** Every angle still missing, one after another; backing out of one stops there. */
-  const takeMissing = (): void => {
-    const missing = options.photoAngles.filter((angle) => draft.photos[angle.id] === undefined);
-    void media.capture(async () => {
-      for (const angle of missing) {
-        const captured = await runtime.capturePhoto({ title: optionLabel('photoAngles', angle) });
-        if (captured === null) return;
-        setDraft((current) => ({
-          ...current,
-          photos: { ...current.photos, [angle.id]: captured.mediaRef },
-        }));
-      }
-    });
-  };
 
   return (
     <div ref={pageRef} className="flex min-h-0 flex-1 flex-col" data-testid="repair.desk.intake">
@@ -497,9 +487,9 @@ export function IntakePage({
                 <PhotoFields
                   draft={draft}
                   angles={options.photoAngles}
-                  onTake={takePhoto}
-                  onTakeMissing={takeMissing}
+                  photos={photos}
                   showMissing={showProblems}
+                  coming={problemText('photosComing')}
                 />
                 {needsVideo ? (
                   <div
@@ -582,7 +572,7 @@ export function IntakePage({
               showProblems={showProblems}
               onJump={focusProblem}
               onSave={save}
-              busy={media.busy}
+              busy={media.busy || photos.holding}
               asks={smallPrice.message}
               error={<ActionError errorCode={runner.errorCode} onDismiss={runner.clearError} />}
             />
@@ -1600,28 +1590,27 @@ export function AccessoryChips({
 function PhotoFields({
   draft,
   angles,
-  onTake,
-  onTakeMissing,
+  photos,
   showMissing,
+  coming,
 }: {
   readonly draft: IntakeDraft;
   readonly angles: readonly IntakeOption[];
-  readonly onTake: (angle: IntakeOption) => void;
-  /** Takes every missing angle in a row. */
-  readonly onTakeMissing: () => void;
+  readonly photos: IntakePhotos;
   readonly showMissing: boolean;
+  /** Why the save waits for the phone; undefined when it does not. */
+  readonly coming: string | undefined;
 }): React.JSX.Element {
-  const missing = angles.filter((angle) => draft.photos[angle.id] === undefined).length;
   return (
     <div data-testid="repair.desk.intake.photos" tabIndex={-1} className="focus:outline-none">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="text-body text-text-muted">{tn('repair.photo.intakeHint')}</p>
-        {missing > 1 ? (
+        {photos.missing.length > 1 ? (
           <Button
             label={tn('repair.photo.takeAll')}
             icon={Camera}
             size="sm"
-            onClick={onTakeMissing}
+            onClick={() => photos.take(photos.missing)}
             data-testid="repair.desk.intake.photo.all"
           />
         ) : null}
@@ -1633,11 +1622,17 @@ function PhotoFields({
             label={optionLabel('photoAngles', angle)}
             photo={draft.photos[angle.id]}
             missing={showMissing}
-            onTake={() => onTake(angle)}
+            progress={photos.progress.get(angle.id)}
+            onTake={() => photos.take([angle])}
             testId={`repair.desk.intake.photo.${angle.id}`}
           />
         ))}
       </div>
+      {coming === undefined ? null : (
+        <p role="alert" className="mt-3 text-small text-danger">
+          {coming}
+        </p>
+      )}
     </div>
   );
 }
@@ -1646,12 +1641,14 @@ function AngleTile({
   label,
   photo,
   missing,
+  progress,
   onTake,
   testId,
 }: {
   readonly label: string;
   readonly photo: MediaRef | undefined;
   readonly missing: boolean;
+  readonly progress: PhotoProgress | undefined;
   readonly onTake: () => void;
   readonly testId: string;
 }): React.JSX.Element {
@@ -1663,7 +1660,12 @@ function AngleTile({
       state={photo === undefined ? null : state}
       labels={photoLabels()}
       onCapture={onTake}
-      invalid={missing && photo === undefined}
+      invalid={missing && photo === undefined && (progress === undefined || progress === 'failed')}
+      progress={
+        progress === undefined
+          ? undefined
+          : { failed: progress === 'failed', label: tn(PHOTO_PROGRESS_KEY[progress]) }
+      }
       testId={testId}
     />
   );

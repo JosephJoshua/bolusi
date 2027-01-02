@@ -9,7 +9,7 @@ import approvalsId from '@bolusi/modules/approvals/i18n/id.json';
 import approvalsEn from '@bolusi/modules/approvals/i18n/en.json';
 import { registerApprovalsCatalog } from '@bolusi/modules/approvals/screens';
 import { registerRepairCatalog, type RepairRuntime } from '@bolusi/modules/repair/screens';
-import { TYPING_PAUSE_MS } from '@bolusi/modules/screen-kit';
+import { onePhotoAtATime, TYPING_PAUSE_MS } from '@bolusi/modules/screen-kit';
 import { act } from 'react';
 
 import {
@@ -112,6 +112,7 @@ export function repairRuntimeFor(h: RepairHarness, userId: string): RepairRuntim
     identity: { tenantId: h.tenantId, storeId: h.storeId, deviceId: h.deviceId, userId },
     media: {
       capturePhoto: () => Promise.resolve({ mediaRef: h.photo((shot += 1)) }),
+      capturePhotos: onePhotoAtATime(() => Promise.resolve({ mediaRef: h.photo((shot += 1)) })),
       captureSignature: () =>
         Promise.resolve({ mediaRef: { ...h.photo((shot += 1)), mime: 'image/png' } }),
       loadThumbnail: () => Promise.resolve({ kind: 'unavailable' }),

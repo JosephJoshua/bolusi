@@ -161,7 +161,13 @@ export function createHandoffClient(config: HandoffClientConfig): HandoffClient 
         after = Math.max(after, event.n);
         if (event.type === 'paired') config.emit({ id, type: 'paired' });
         else if (event.type === 'photo') {
-          config.emit({ id, type: 'photo', seq: event.seq, bytes: base64ToBytes(event.jpeg) });
+          config.emit({
+            id,
+            type: 'photo',
+            seq: event.seq,
+            ...(event.shot === undefined ? {} : { shot: event.shot }),
+            bytes: base64ToBytes(event.jpeg),
+          });
         } else if (event.type === 'video') {
           const bytes = await fetchClip(id, event.seq, abort);
           if (abort.signal.aborted) return;

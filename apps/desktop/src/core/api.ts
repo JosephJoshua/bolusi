@@ -172,6 +172,8 @@ export type HandoffEvent =
       readonly id: string;
       readonly type: 'photo';
       readonly seq: number;
+      /** Which one, of a step that asked for several. */
+      readonly shot?: string;
       readonly bytes: Uint8Array;
     }
   | {

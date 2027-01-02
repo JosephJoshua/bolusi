@@ -70,6 +70,19 @@ export const zMediaRef = z.strictObject({
 export type MediaRef = z.infer<typeof zMediaRef>;
 
 /**
+ * How every photo is made smaller before it is kept or sent, on any device: the first pass, and the
+ * second where the first came out past `budgetBytes`, each from the original. Cracks and serial
+ * numbers must stay readable, and a shop's uplink is slow.
+ */
+export const PHOTO_ENCODING = {
+  passes: [
+    { maxLongEdge: 1600, qualityPercent: 70 },
+    { maxLongEdge: 1280, qualityPercent: 50 },
+  ],
+  budgetBytes: 307_200,
+} as const;
+
+/**
  * A video clip (v1: the ownership video a repair type can ask for, docs/product-scope.md "Warranty,
  * phones not collected and customer messages"). Its own ref rather than wider enums on `mediaRef`,
  * so a photo slot can never be signed with a clip in it. Phones record MP4; a counter PC's webcam

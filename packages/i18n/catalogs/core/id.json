@@ -260,7 +260,7 @@
     "failed": "HP gagal dihubungkan. Coba lagi.",
     "expired": "Sambungan ke HP sudah berakhir. Buat kode baru.",
     "page": {
-      "photoHint": "Ambil foto, lalu kirim ke komputer.",
+      "photoHint": "Foto langsung dikirim ke komputer.",
       "send": "Kirim ke komputer",
       "sending": "Mengirim…",
       "preparing": "Menyiapkan foto…",
@@ -273,13 +273,21 @@
       "rotateNow": "Putar layar",
       "withdrawn": "Dibatalkan di komputer.",
       "videoDenied": "Kamera atau mikrofon belum diizinkan. Izinkan di browser, lalu coba lagi.",
-      "videoUnsupported": "Browser ini tidak bisa merekam video. Buka kode ini di Chrome atau Safari."
+      "videoUnsupported": "Browser ini tidak bisa merekam video. Buka kode ini di Chrome atau Safari.",
+      "retrying": "Belum terkirim. HP akan mencoba lagi sendiri.",
+      "allTaken": "Semua foto sudah diambil",
+      "keepOpen": "Biarkan halaman ini terbuka sampai semua terkirim.",
+      "onPc": "Lanjutkan di komputer.",
+      "tooLate": "Foto sebelumnya sudah masuk ke komputer. Ulangi dari komputer."
     },
     "newCode": "Ganti HP",
     "photoOnPhone": "Ambil foto di HP",
     "signOnPhone": "Minta pelanggan tanda tangan di HP",
     "waitingSend": "Menunggu kiriman dari HP…",
-    "videoOnPhone": "Rekam video di HP"
+    "videoOnPhone": "Rekam video di HP",
+    "photos": "Ambil foto",
+    "arrived": "{done} dari {total} foto sudah masuk",
+    "goOn": "Lanjutkan mengisi"
   },
   "video": {
     "denied": "Kamera atau mikrofon belum diizinkan. Izinkan di Pengaturan Windows › Privasi, lalu coba lagi.",

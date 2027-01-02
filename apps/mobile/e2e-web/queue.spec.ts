@@ -72,7 +72,7 @@ test('intake asks whether the customer waits and suggests a technician', async (
   await tap(page, 'repair.intake.condition.repairType.noPower');
   await tap(page, 'repair.intake.condition.restOk');
   await tap(page, 'repair.intake.primary');
-  for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.primary');
 
   const waiting = page.getByTestId('repair.intake.price.waiting').first();

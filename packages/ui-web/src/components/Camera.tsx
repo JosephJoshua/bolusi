@@ -29,6 +29,20 @@ export interface CameraLabels {
   readonly saveFailed: string;
 }
 
+/** Several photos in a row: each shot goes at once, and the camera stays on for the next. */
+export interface CameraSeries {
+  /** Which one is being taken, counted from 1. */
+  readonly at: number;
+  readonly total: number;
+  /** Takes the last one again. */
+  readonly onRetake: (() => void) | undefined;
+  /** Names the last one's picture. */
+  readonly lastTitle: string;
+}
+
+/** A second press so soon after a shot is the same press, not the next photo. */
+const SHOT_PAUSE_MS = 400;
+
 type Shot = { readonly blob: Blob; readonly url: string };
 
 // Webcams give 720p or 1080p; the photo is taken at what the camera gives, within these.
@@ -54,11 +68,14 @@ export function CameraDialog({
   /** Shown under the camera's problem, such as "Pakai HP" to take it on a phone instead. */
   fallback,
   aside,
+  series,
   testId = 'camera',
 }: {
   readonly open: boolean;
   readonly title: string;
   readonly labels: CameraLabels;
+  /** Hands each shot to `onUse` without asking; what was taken last stays in the corner. */
+  readonly series?: CameraSeries | undefined;
   /** The kept photo, as a JPEG. Resolve when it is stored; a rejection leaves the shot to retry. */
   readonly onUse: (photo: Blob) => Promise<void>;
   readonly onClose: () => void;
@@ -88,8 +105,12 @@ export function CameraDialog({
 
   const take = (): void => {
     if (video.current === null) return;
+    if (series !== undefined) setSaving(true);
     void shoot(video.current).then((blob) => {
-      if (blob !== null) setShot({ blob, url: URL.createObjectURL(blob) });
+      if (series !== undefined) window.setTimeout(() => setSaving(false), SHOT_PAUSE_MS);
+      if (blob === null) return;
+      setShot({ blob, url: URL.createObjectURL(blob) });
+      if (series !== undefined) void onUse(blob);
     });
   };
   const retake = (): void => {
@@ -110,6 +131,8 @@ export function CameraDialog({
   const state = webcam.state;
   const shutter = useRef<HTMLButtonElement>(null);
   useFocusOnceReady(shutter, state.kind === 'live');
+  /** The shot waiting for a yes; in a series the camera is already on the next. */
+  const asked = series === undefined ? shot : null;
   const problem = state.kind === 'starting' || state.kind === 'live' ? null : state.kind;
 
   return (
@@ -122,7 +145,7 @@ export function CameraDialog({
       testId={testId}
       banner={saveFailed ? <Banner tone="danger" message={labels.saveFailed} /> : undefined}
       aside={
-        shot !== null || (!webcam.canSwitch && aside === undefined) ? undefined : (
+        asked !== null || (!webcam.canSwitch && aside === undefined) ? undefined : (
           <>
             {webcam.canSwitch ? (
               <IconButton
@@ -137,7 +160,7 @@ export function CameraDialog({
         )
       }
       footer={
-        problem !== null ? undefined : shot !== null ? (
+        problem !== null ? undefined : asked !== null ? (
           <>
             <Button
               label={labels.retake}
@@ -161,7 +184,7 @@ export function CameraDialog({
             icon={Camera}
             variant="primary"
             onClick={take}
-            disabled={state.kind !== 'live'}
+            disabled={state.kind !== 'live' || saving}
             autoFocus
             data-testid={`${testId}.shoot`}
           />
@@ -177,12 +200,34 @@ export function CameraDialog({
           aria-hidden
           className={clsx(
             'size-full object-contain',
-            state.kind === 'live' && shot === null ? 'block' : 'hidden',
+            state.kind === 'live' && asked === null ? 'block' : 'hidden',
           )}
         />
-        {shot !== null ? (
+        {series !== undefined && shot !== null && series.onRetake !== undefined ? (
+          <div className="absolute bottom-3 left-3 flex flex-col gap-2 rounded-sm bg-surface p-2">
+            <img src={shot.url} alt="" className="w-36 rounded-xs" data-testid={`${testId}.last`} />
+            <p className="w-36 text-small font-medium text-text">{series.lastTitle}</p>
+            <Button
+              label={labels.retake}
+              size="sm"
+              // The one being read now would take the place of the one asked for again.
+              disabled={saving}
+              onClick={() => {
+                setShot(null);
+                series.onRetake?.();
+              }}
+              data-testid={`${testId}.retakeLast`}
+            />
+          </div>
+        ) : null}
+        {series !== undefined && series.total > 1 ? (
+          <p className="absolute right-3 top-3 rounded-full bg-surface px-3 py-1 text-small font-semibold tabular-nums text-text">
+            {series.at} / {series.total}
+          </p>
+        ) : null}
+        {asked !== null ? (
           <img
-            src={shot.url}
+            src={asked.url}
             alt={title}
             className="size-full object-contain"
             data-testid={`${testId}.shot`}

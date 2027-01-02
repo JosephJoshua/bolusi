@@ -6,7 +6,7 @@
  */
 import type { ReactNode } from 'react';
 import { Text } from '../text.js';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { useCoachTarget } from '../coach.js';
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
@@ -23,6 +23,8 @@ export interface PhotoSlotProps {
   readonly emptyIcon?: 'camera' | 'signature' | 'video' | undefined;
   /** Absent ⇒ the slot is read-only (a ticket's recorded evidence). */
   readonly onPress?: (() => void) | undefined;
+  /** A take still being kept, or one that could not be, in words. */
+  readonly progress?: { readonly failed: boolean; readonly label: string } | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -46,6 +48,8 @@ const styles = StyleSheet.create({
     padding: space.xs,
   },
   label: { ...type.caption, color: color.text, marginTop: space.xs },
+  failed: { color: color.danger },
+  progress: { color: color.textMuted },
 });
 
 export function PhotoSlot({
@@ -54,18 +58,22 @@ export function PhotoSlot({
   actionLabel,
   emptyIcon = 'camera',
   onPress,
+  progress,
   testID = 'ui.photoSlot',
 }: PhotoSlotProps): React.JSX.Element {
   const filled = image !== null;
+  const busy = progress?.failed === false;
   const coached = useCoachTarget(testID, { filled, ready: onPress !== undefined });
   const body = (
     <>
       {filled ? (
         <View style={styles.image}>{image}</View>
+      ) : busy ? (
+        <ActivityIndicator color={color.primary} />
       ) : (
         <Icon name={emptyIcon} size={size.iconState} color={color.textMuted} />
       )}
-      {filled ? (
+      {filled && !busy ? (
         <View style={styles.done} testID={`${testID}.done`}>
           <Icon name="check" size={size.iconChip} color={color.onSuccessBg} />
         </View>
@@ -89,7 +97,7 @@ export function PhotoSlot({
         <Pressable
           testID={`${testID}.press`}
           accessibilityRole="button"
-          accessibilityLabel={`${label}. ${actionLabel}`}
+          accessibilityLabel={[label, progress?.label, actionLabel].filter(Boolean).join('. ')}
           onPress={onPress}
           style={tileStyle}
         >
@@ -97,6 +105,14 @@ export function PhotoSlot({
         </Pressable>
       )}
       <Text style={styles.label}>{label}</Text>
+      {progress === undefined ? null : (
+        <Text
+          style={[styles.label, progress.failed ? styles.failed : styles.progress]}
+          testID={`${testID}.progress`}
+        >
+          {progress.label}
+        </Text>
+      )}
     </View>
   );
 }

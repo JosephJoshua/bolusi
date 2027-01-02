@@ -148,6 +148,7 @@ import {
   useStaffChatActive,
   useTick,
   type PhotoCapture,
+  type PhotosCapture,
   type ScanCode,
   type SignatureCapture,
   type VideoCapture,
@@ -293,6 +294,7 @@ export interface RootProps {
     media: MediaClient | null,
     capture: {
       readonly capturePhoto: PhotoCapture;
+      readonly capturePhotos: PhotosCapture;
       readonly captureSignature: SignatureCapture;
       /** The ownership video recorder and player; absent without a camera. */
       readonly recordVideo: VideoCapture | undefined;
@@ -1339,6 +1341,7 @@ export function Root({
         repair:
           createRepair?.(app, enrollment.runtime, identity, media, {
             capturePhoto: capture.capturePhoto,
+            capturePhotos: capture.capturePhotos,
             captureSignature: signature.captureSignature,
             recordVideo: videoAvailable ? video.recordVideo : undefined,
             playVideo: videoAvailable ? video.playVideo : undefined,
@@ -1357,6 +1360,7 @@ export function Root({
     sessionUserId,
     media,
     capture.capturePhoto,
+    capture.capturePhotos,
     signature.captureSignature,
     videoAvailable,
     video.recordVideo,
@@ -1424,6 +1428,7 @@ export function Root({
             media,
             {
               capturePhoto: capture.capturePhoto,
+              capturePhotos: capture.capturePhotos,
               captureSignature: signature.captureSignature,
               recordVideo: videoAvailable ? video.recordVideo : undefined,
               playVideo: videoAvailable ? video.playVideo : undefined,
@@ -1448,6 +1453,7 @@ export function Root({
     visit,
     media,
     capture.capturePhoto,
+    capture.capturePhotos,
     signature.captureSignature,
     videoAvailable,
     video.recordVideo,

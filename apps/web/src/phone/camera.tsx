@@ -29,6 +29,45 @@ function stop(stream: MediaStream): void {
   for (const track of stream.getTracks()) track.stop();
 }
 
+/**
+ * The camera opened to ask for it, kept running for the viewfinder that follows: opening one takes
+ * a second or more. Nobody takes it: it is turned off.
+ */
+let spare: {
+  readonly stream: MediaStream;
+  readonly audio: boolean;
+  readonly timer: number;
+} | null = null;
+const SPARE_MS = 3_000;
+
+function takeSpare(): MediaStream | null {
+  const found = spare;
+  spare = null;
+  if (found === null) return null;
+  window.clearTimeout(found.timer);
+  return found.stream;
+}
+
+function keepSpare(stream: MediaStream, audio: boolean): void {
+  const old = takeSpare();
+  if (old !== null) stop(old);
+  const timer = window.setTimeout(() => {
+    const left = takeSpare();
+    if (left !== null) stop(left);
+  }, SPARE_MS);
+  spare = { stream, audio, timer };
+}
+
+/** The camera for a viewfinder: the one that was just opened to ask, where it is the same. */
+function cameraFor(facing: Facing, audio: boolean): Promise<MediaStream> {
+  const same = facing === 'back' && spare?.audio === audio;
+  const ready = takeSpare();
+  if (ready === null) return openCamera(facing, audio);
+  if (same) return Promise.resolve(ready);
+  stop(ready);
+  return openCamera(facing, audio);
+}
+
 /** Whether the person allows the camera, asked of them where the browser does not know yet. */
 async function allowed(audio: boolean): Promise<boolean> {
   const names = audio ? ['camera', 'microphone'] : ['camera'];
@@ -42,7 +81,7 @@ async function allowed(audio: boolean): Promise<boolean> {
   );
   if (known.every((state) => state === 'granted')) return true;
   try {
-    stop(await openCamera('back', audio));
+    keepSpare(await openCamera('back', audio), audio);
     return true;
   } catch (error) {
     // A camera that is missing or in use is not a refusal: the viewfinder says that.
@@ -72,7 +111,7 @@ function Viewfinder({
     let gone = (): void => undefined;
     void (async () => {
       try {
-        const stream = await openCamera(facing, audio);
+        const stream = await cameraFor(facing, audio);
         const picture = video.current;
         if (!live || picture === null) {
           stop(stream);
@@ -154,7 +193,8 @@ export const browserCamera: CapturePlatform = {
       }}
     />
   ),
-  renderStill: (uri) => <img src={uri} alt="" style={{ ...FILL, objectFit: 'contain' }} />,
+  renderStill: (uri, fit) => <img src={uri} alt="" style={{ ...FILL, objectFit: fit }} />,
+  discardStill: dropBlob,
 };
 
 function recorderOf(stream: MediaStream): VideoRecorderPort {

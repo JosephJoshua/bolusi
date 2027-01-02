@@ -18,6 +18,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -382,6 +383,222 @@ function track<T>(promise: Promise<T>): { value: T | 'pending' } {
   return box;
 }
 
+describe('several photos in a row', () => {
+  const SHOTS = ['depan', 'belakang', 'kiri'].map((key) => ({ key, title: `Sisi ${key}` }));
+  /** Asks for the shots and writes down what each came to. */
+  const series = async (
+    dialogs: CaptureDialogs,
+    shots = SHOTS,
+    signal?: AbortSignal,
+    store: (photo: { bytes: Uint8Array }) => Promise<unknown> = ({ bytes }) =>
+      Promise.resolve(bytes[0]),
+  ) => {
+    const kept: Record<string, unknown> = {};
+    const from: string[] = [];
+    const seen = { kept, from, closed: false };
+    await act(async () => {
+      void dialogs.capture
+        .photos(
+          shots,
+          store,
+          (key, promise, where) => {
+            from.push(`${key}:${where}`);
+            kept[key] = 'pending';
+            promise.then(
+              (value) => (kept[key] = value),
+              () => (kept[key] = 'failed'),
+            );
+          },
+          signal,
+        )
+        .then(() => (seen.closed = true));
+      await Promise.resolve();
+    });
+    return seen;
+  };
+  const arrive = (handoff: ReturnType<typeof fakeHandoff>, seq: number, shot: string, byte = 1) =>
+    act(async () => {
+      handoff.emit({ id: 'h1', type: 'photo', seq, shot, bytes: new Uint8Array([byte]) });
+      await Promise.resolve();
+    });
+  const paired = async () => {
+    cameras([]);
+    const handoff = fakeHandoff({ ok: true, id: 'h1', urls: [PHONE_PAGE] });
+    const dialogs = mount(handoff);
+    const first = await series(dialogs);
+    await waitFor(() => expect(handoff.asks).toHaveLength(1));
+    act(() => handoff.emit({ id: 'h1', type: 'paired' }));
+    await screen.findByTestId('desktop.handoff.onPhone');
+    return { handoff, dialogs, first };
+  };
+
+  it('asks the phone for all at once, and closes when the last one is in', async () => {
+    const { handoff, first } = await paired();
+    expect(handoff.asks[0]).toMatchObject({
+      kind: 'photo',
+      shots: SHOTS.map(({ key, title }) => ({ id: key, title })),
+    });
+    await arrive(handoff, 1, 'belakang', 2);
+    expect(first.kept).toEqual({ belakang: 2 });
+    expect(screen.getByTestId('desktop.handoff.status').textContent).toContain('1 dari 3');
+    await arrive(handoff, 1, 'depan', 1);
+    await arrive(handoff, 1, 'kiri', 3);
+    expect(first.kept).toEqual({ depan: 1, belakang: 2, kiri: 3 });
+    expect(first.closed).toBe(true);
+    expect(screen.queryByTestId('desktop.handoff')).toBeNull();
+  });
+
+  it('lets the person go on while the phone takes the rest, also around a signature', async () => {
+    const { handoff, dialogs, first } = await paired();
+    await arrive(handoff, 1, 'depan');
+    fireEvent.click(screen.getByTestId('desktop.handoff.goOn'));
+    await waitFor(() => expect(first.closed).toBe(true));
+    expect(handoff.withdrawn).toEqual([]);
+    expect(first.from).toEqual(['depan:here', 'belakang:phone', 'kiri:phone']);
+    expect(dialogs.waitingSince()).not.toBeNull();
+
+    // A signature asked meanwhile does not end them.
+    act(() => void dialogs.capture.signature({ title: 'Tanda tangan' }, asIs));
+    await waitFor(() => expect(handoff.asks).toHaveLength(2));
+    await arrive(handoff, 1, 'belakang', 2);
+    expect(first.kept).toEqual({ depan: 1, belakang: 2, kiri: 'pending' });
+    act(() => dialogs.capture.backOut());
+
+    // Asking for one still owed shows where it stands, and asks nothing again.
+    await series(dialogs, [SHOTS[2]!]);
+    expect(await screen.findByTestId('desktop.handoff.onPhone')).toBeTruthy();
+    expect(handoff.asks).toHaveLength(2);
+    await arrive(handoff, 1, 'kiri', 3);
+    expect(first.kept['kiri']).toBe(3);
+    expect(screen.queryByTestId('desktop.handoff')).toBeNull();
+    expect(dialogs.waitingSince()).toBeNull();
+  });
+
+  it('says which photos never came when the pairing ends, and asks them again on a new code', async () => {
+    const { handoff, dialogs, first } = await paired();
+    await arrive(handoff, 1, 'depan');
+    fireEvent.click(screen.getByTestId('desktop.handoff.goOn'));
+    await act(async () => {
+      handoff.emit({ id: 'h1', type: 'expired' });
+      await Promise.resolve();
+    });
+    expect(first.kept).toEqual({ depan: 1, belakang: 'failed', kiri: 'failed' });
+
+    await series(dialogs, SHOTS.slice(1));
+    await waitFor(() => expect(handoff.asks).toHaveLength(2));
+    expect(handoff.asks[1]?.shots?.map(({ id }) => id)).toEqual(['belakang', 'kiri']);
+  });
+
+  it('asks again for the rest when the pairing ends with its dialog back on screen', async () => {
+    const { handoff, dialogs, first } = await paired();
+    await arrive(handoff, 1, 'depan');
+    fireEvent.click(screen.getByTestId('desktop.handoff.goOn'));
+    await series(dialogs, [SHOTS[2]!]);
+    await act(async () => handoff.emit({ id: 'h1', type: 'expired' }));
+    fireEvent.click(await screen.findByTestId('desktop.handoff.retry'));
+    await waitFor(() => expect(handoff.asks).toHaveLength(2));
+    expect(handoff.asks[1]?.shots?.map(({ id }) => id)).toEqual(['belakang', 'kiri']);
+    act(() => handoff.emit({ id: 'h1', type: 'paired' }));
+    await arrive(handoff, 2, 'belakang', 2);
+    await arrive(handoff, 2, 'kiri', 3);
+    expect(first.kept).toEqual({ depan: 1, belakang: 2, kiri: 3 });
+  });
+
+  it('says so when the phone could not be asked after the person went on', async () => {
+    const { handoff, dialogs } = await paired();
+    await act(async () => dialogs.cancel());
+    let lose!: (error: Error) => void;
+    handoff.ask = () => new Promise((_, reject) => (lose = reject));
+    const second = await series(dialogs);
+    await waitFor(() => expect(lose).toBeDefined());
+    fireEvent.click(screen.getByTestId('desktop.handoff.goOn'));
+    await act(async () => lose(new Error('timeout')));
+    expect(second.kept).toEqual({ depan: 'failed', belakang: 'failed', kiri: 'failed' });
+    expect(handoff.unpaired).toEqual(['h1']);
+  });
+
+  it('asks a new phone only for what is still missing', async () => {
+    const { handoff } = await paired();
+    await arrive(handoff, 1, 'belakang');
+    fireEvent.click(screen.getByTestId('desktop.handoff.newCode'));
+    await waitFor(() => expect(handoff.asks).toHaveLength(2));
+    expect(handoff.asks[1]?.shots?.map(({ id }) => id)).toEqual(['depan', 'kiri']);
+  });
+
+  it('lets go of the phone when the page is left or the screen locks', async () => {
+    const leaving = new AbortController();
+    const { handoff, dialogs, first } = await paired();
+    fireEvent.click(screen.getByTestId('desktop.handoff.goOn'));
+    await waitFor(() => expect(first.closed).toBe(true));
+    await act(async () => dialogs.cancel());
+    expect(first.kept).toEqual({ depan: null, belakang: null, kiri: null });
+    expect(handoff.withdrawn).toEqual([1]);
+
+    const second = await series(dialogs, SHOTS, leaving.signal);
+    await waitFor(() => expect(handoff.asks).toHaveLength(2));
+    await act(async () => leaving.abort());
+    expect(second.closed).toBe(true);
+    expect(handoff.withdrawn).toEqual([1, 2]);
+    expect(screen.queryByTestId('desktop.handoff')).toBeNull();
+  });
+
+  it('a photo that cannot be stored fails alone, and the others go on', async () => {
+    cameras([]);
+    const handoff = fakeHandoff({ ok: true, id: 'h1', urls: [PHONE_PAGE] });
+    const dialogs = mount(handoff);
+    const all = await series(dialogs, SHOTS, undefined, ({ bytes }) =>
+      bytes[0] === 9 ? Promise.reject(new Error('penuh')) : Promise.resolve(bytes[0]),
+    );
+    await waitFor(() => expect(handoff.asks).toHaveLength(1));
+    await arrive(handoff, 1, 'depan', 9);
+    await arrive(handoff, 1, 'belakang', 2);
+    await arrive(handoff, 1, 'kiri', 3);
+    expect(all.kept).toEqual({ depan: 'failed', belakang: 2, kiri: 3 });
+  });
+
+  it('keeps the webcam on from one photo to the next, and takes the last one again', async () => {
+    liveCamera();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: () => undefined,
+    } as never);
+    vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(1280);
+    vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(960);
+    let byte = 0;
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => {
+      byte += 1;
+      const bytes = new Uint8Array([byte]);
+      done({ arrayBuffer: () => Promise.resolve(bytes.buffer) } as Blob);
+    });
+    const dialogs = mount();
+    const all = await series(dialogs);
+    const shoot = async (): Promise<void> => {
+      await waitFor(() =>
+        expect(screen.getByTestId('desktop.camera.shoot').hasAttribute('disabled')).toBe(false),
+      );
+      fireEvent.click(screen.getByTestId('desktop.camera.shoot'));
+    };
+    await shoot();
+    await waitFor(() => expect(all.kept).toEqual({ depan: 1 }));
+    await waitFor(() =>
+      expect(screen.getByTestId('desktop.camera').textContent).toContain('Sisi belakang'),
+    );
+    // Not while the next one is being read: that one would be kept in its place.
+    await shoot();
+    expect(screen.getByTestId('desktop.camera.retakeLast').hasAttribute('disabled')).toBe(true);
+    await waitFor(() => expect(all.kept).toEqual({ depan: 1, belakang: 2 }));
+    await waitFor(() =>
+      expect(screen.getByTestId('desktop.camera.retakeLast').hasAttribute('disabled')).toBe(false),
+    );
+    fireEvent.click(screen.getByTestId('desktop.camera.retakeLast'));
+    await waitFor(() =>
+      expect(screen.getByTestId('desktop.camera').textContent).toContain('Sisi belakang'),
+    );
+    for (let at = 0; at < 2; at += 1) await shoot();
+    await waitFor(() => expect(all.kept).toEqual({ depan: 1, belakang: 3, kiri: 4 }));
+    expect(all.closed).toBe(true);
+  });
+});
+
 describe('phone handoff', () => {
   it('goes straight to a phone when the PC has no webcam, and keeps it paired for the next photo', async () => {
     cameras([]);
@@ -410,7 +627,11 @@ describe('phone handoff', () => {
       handoff.emit({ id: 'h1', type: 'photo', seq: 1, bytes: new Uint8Array([0xff, 0xd8]) }),
     );
     await waitFor(() =>
-      expect(front.value).toEqual({ bytes: new Uint8Array([0xff, 0xd8]), mime: 'image/jpeg' }),
+      expect(front.value).toEqual({
+        bytes: new Uint8Array([0xff, 0xd8]),
+        mime: 'image/jpeg',
+        small: true,
+      }),
     );
     expect(screen.queryByTestId('desktop.handoff')).toBeNull();
 

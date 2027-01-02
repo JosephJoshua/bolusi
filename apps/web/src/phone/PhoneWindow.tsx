@@ -129,7 +129,7 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
   const signature = useSignatureHost({ media, identity });
   const video = useVideoHost({ media, platform: browserVideo, identity });
   const scan = useScanHost(scanner);
-  const { capturePhoto } = camera;
+  const { capturePhoto, capturePhotos } = camera;
   const { captureSignature } = signature;
   const { recordVideo, playVideo } = video;
   const { scanCode } = scan;
@@ -169,6 +169,7 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
       visiting: visiting !== null,
       capture: {
         capturePhoto,
+        capturePhotos,
         captureSignature,
         scanCode,
         ...(browserVideo === null ? {} : { recordVideo, playVideo }),
@@ -192,6 +193,7 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
     visiting,
     statusSite,
     capturePhoto,
+    capturePhotos,
     captureSignature,
     recordVideo,
     playVideo,

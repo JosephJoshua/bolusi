@@ -190,6 +190,12 @@ open the address gets a cookie for that pairing; any other browser with the same
 internet at that moment. The pairing lives in the server’s memory and ends on "Ganti HP",
 a server restart, or 30 minutes without a step.
 
+Intake photos are one step with several shots: the phone is ready for the next angle at once, and
+sends what it took one at a time behind it, trying again until the server has each one. What is not
+sent yet is kept in that browser's IndexedDB, so a dropped connection or a reloaded page loses
+nothing; every send carries its own id, so one tried twice arrives once. The intake form is filled
+in meanwhile, and saves once every photo is in.
+
 How every app updates itself, and the phone release paths, are in `app-updates.md`.
 
 Releasing: set the `BOLUSI_API_URL` repository variable to the production server's

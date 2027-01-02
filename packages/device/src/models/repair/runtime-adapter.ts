@@ -72,6 +72,7 @@ import { consoleDiagnostics } from '../../ports/diagnostics.js';
 export type RepairMediaSeams = Pick<
   RepairRuntime,
   | 'capturePhoto'
+  | 'capturePhotos'
   | 'captureSignature'
   | 'loadThumbnail'
   | 'sharePhoto'

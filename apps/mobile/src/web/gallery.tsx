@@ -51,7 +51,11 @@ import type { StoreVisits, VisitStore } from '@bolusi/modules/screen-kit';
 import { StyleSheet, View } from 'react-native';
 
 import { BrandIntro } from '../bootstrap/BrandIntro.js';
-import { CaptureScreen, type CaptureScreenState } from '../media/CaptureScreen.js';
+import {
+  CaptureScreen,
+  type CaptureScreenProps,
+  type CaptureScreenState,
+} from '../media/CaptureScreen.js';
 import { ScanScreen } from '../media/ScanScreen.js';
 import { SignaturePadScreen, type SignaturePadState } from '../media/SignaturePadScreen.js';
 import {
@@ -758,11 +762,28 @@ function pinScreen(
   );
 }
 
-function captureScreen(state: string, kind: CaptureScreenState, ofSelf = false): React.JSX.Element {
+/** Two of six taken, each shown as a labelled block. */
+const captureSeries = (): CaptureScreenProps['series'] => ({
+  shots: ['Depan', 'Belakang', 'Kiri', 'Kanan', 'Atas', 'Bawah'].map((title, index) => ({
+    key: String(index),
+    title,
+    still: index < 2 ? <View style={styles.cameraStill} /> : null,
+  })),
+  at: 2,
+  onPick: noop,
+});
+
+function captureScreen(
+  state: string,
+  kind: CaptureScreenState,
+  ofSelf = false,
+  series?: CaptureScreenProps['series'],
+): React.JSX.Element {
   return (
     <ApproxFrame screen="capture" state={state}>
       <CaptureScreen
-        title={ofSelf ? 'Foto absen masuk' : 'Foto kerusakan'}
+        title={ofSelf ? 'Foto absen masuk' : (series?.shots[series.at]?.title ?? 'Foto kerusakan')}
+        series={series}
         state={kind}
         // A camera cannot be faked meaningfully in a browser — a real photo here would be a lie
         // (task 116: "render a clearly-labelled placeholder — do not fake a photo").
@@ -1771,6 +1792,12 @@ export const ENTRIES: readonly HarnessEntry[] = [
   },
   {
     screen: 'capture',
+    state: 'series',
+    render: () =>
+      captureScreen('series', { kind: 'ready', band: 'normal' }, false, captureSeries()),
+  },
+  {
+    screen: 'capture',
     state: 'noFrontCamera',
     render: () =>
       captureScreen('noFrontCamera', { kind: 'failed', code: 'CAMERA_UNAVAILABLE' }, true),
@@ -1890,5 +1917,6 @@ const styles = StyleSheet.create({
     borderColor: color.border,
     borderStyle: 'dashed',
   },
+  cameraStill: { flex: 1, alignSelf: 'stretch', backgroundColor: color.textMuted },
   cameraPlaceholderText: { ...type.bodySm, color: color.textMuted, textAlign: 'center' },
 });

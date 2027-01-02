@@ -244,7 +244,6 @@ test('the drawer opens for a cash DP, at intake or later, and not for an intake 
     for (let shot = 0; shot < 6; shot += 1) {
       await expect(camera.getByTestId('desktop.camera.shoot')).toBeEnabled();
       await camera.getByTestId('desktop.camera.shoot').click();
-      await camera.getByTestId('desktop.camera.use').click();
     }
     await expect(camera).toBeHidden();
     expect(await jobs()).toEqual([]);

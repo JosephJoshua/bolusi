@@ -248,6 +248,7 @@ const MATRIX: readonly Row[] = [
   },
   { screen: 'capture', state: 'ready', testId: 'capture-web-placeholder' },
   { screen: 'capture', state: 'error', testId: 'capture-failed' },
+  { screen: 'capture', state: 'series', testId: 'capture-shot-5' },
   { screen: 'capture', state: 'ofSelf', testId: 'capture-switch-camera', text: 'Ganti kamera' },
   {
     screen: 'capture',

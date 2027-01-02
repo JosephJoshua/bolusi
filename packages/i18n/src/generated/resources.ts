@@ -255,7 +255,7 @@ const source = {
         failed: 'HP gagal dihubungkan. Coba lagi.',
         expired: 'Sambungan ke HP sudah berakhir. Buat kode baru.',
         page: {
-          photoHint: 'Ambil foto, lalu kirim ke komputer.',
+          photoHint: 'Foto langsung dikirim ke komputer.',
           send: 'Kirim ke komputer',
           sending: 'Mengirim…',
           preparing: 'Menyiapkan foto…',
@@ -270,12 +270,20 @@ const source = {
           videoDenied: 'Kamera atau mikrofon belum diizinkan. Izinkan di browser, lalu coba lagi.',
           videoUnsupported:
             'Browser ini tidak bisa merekam video. Buka kode ini di Chrome atau Safari.',
+          retrying: 'Belum terkirim. HP akan mencoba lagi sendiri.',
+          allTaken: 'Semua foto sudah diambil',
+          keepOpen: 'Biarkan halaman ini terbuka sampai semua terkirim.',
+          onPc: 'Lanjutkan di komputer.',
+          tooLate: 'Foto sebelumnya sudah masuk ke komputer. Ulangi dari komputer.',
         },
         newCode: 'Ganti HP',
         photoOnPhone: 'Ambil foto di HP',
         signOnPhone: 'Minta pelanggan tanda tangan di HP',
         waitingSend: 'Menunggu kiriman dari HP…',
         videoOnPhone: 'Rekam video di HP',
+        photos: 'Ambil foto',
+        arrived: '{done} dari {total} foto sudah masuk',
+        goOn: 'Lanjutkan mengisi',
       },
       video: {
         denied:
@@ -3953,7 +3961,7 @@ export const resources = {
           failed: 'Couldn’t connect a phone. Try again.',
           expired: 'The phone connection has ended. Make a new code.',
           page: {
-            photoHint: 'Take a photo, then send it to the computer.',
+            photoHint: 'The photo goes to the computer by itself.',
             send: 'Send to computer',
             sending: 'Sending…',
             preparing: 'Preparing the photo…',
@@ -3968,12 +3976,20 @@ export const resources = {
             videoDenied:
               'The camera or microphone isn’t allowed. Allow them for this site in the browser, then try again.',
             videoUnsupported: 'This browser can’t record video. Open the code in Chrome or Safari.',
+            retrying: 'Not sent yet. The phone will try again by itself.',
+            allTaken: 'All photos are taken',
+            keepOpen: 'Keep this page open until they are all sent.',
+            onPc: 'Carry on at the computer.',
+            tooLate: 'The earlier photo is already on the computer. Take it again from there.',
           },
           newCode: 'Use another phone',
           photoOnPhone: 'Take the photo on the phone',
           signOnPhone: 'Ask the customer to sign on the phone',
           waitingSend: 'Waiting for the phone to send…',
           videoOnPhone: 'Record the video on the phone',
+          photos: 'Take photos',
+          arrived: '{done} of {total} photos received',
+          goOn: 'Keep filling in',
         },
         video: {
           denied:

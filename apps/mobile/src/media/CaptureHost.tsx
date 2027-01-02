@@ -34,11 +34,16 @@ import { errorCodeOrUnexpected, type StorageBand } from '@bolusi/core';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import type { CaptureRequest, CapturedMedia, PhotoCapture } from '@bolusi/modules/screen-kit';
+import type {
+  CaptureRequest,
+  CapturedMedia,
+  PhotoCapture,
+  PhotoShot,
+  PhotosCapture,
+} from '@bolusi/modules/screen-kit';
 
-import type { CameraCapturePort, CaptureIdentity } from '@bolusi/device/media/capture';
+import type { CameraCapturePort, CameraShot, CaptureIdentity } from '@bolusi/device/media/capture';
 import type { CaptureScreenState } from './CaptureScreen.js';
-import type { RenderableMediaRef } from '@bolusi/device/media/remote-cache';
 import type { MediaRef } from '@bolusi/schemas';
 import { usePendingCapture } from './pending-capture.js';
 
@@ -64,8 +69,13 @@ export interface CapturePlatform {
     /** The camera asked for cannot open here (no front camera): the screen says so. */
     unavailable?: () => void,
   ): ReactNode;
-  /** The captured still, for the `review` state. `expo-image` on a device (design-system §7). */
-  renderStill(uri: string): ReactNode;
+  /**
+   * A captured still: whole for the `review` state, or filling a small square of the strip.
+   * `expo-image` on a device (design-system §7).
+   */
+  renderStill(uri: string, fit: 'contain' | 'cover'): ReactNode;
+  /** Lets go of a shot that is kept and no longer shown, where the platform holds it in memory. */
+  discardStill?(uri: string): void;
 }
 
 /** What the shell renders while a capture is in flight. `null` ⇒ no capture is running. */
@@ -81,7 +91,28 @@ export interface CaptureSurface {
   /** For a photo of oneself only: the other camera, when the front one is broken or missing. */
   readonly onSwitchCamera?: (() => void) | undefined;
   readonly onBack: () => void;
+  /** Several photos in a row: each shot, with its picture once taken, and the one being taken. */
+  readonly series?:
+    | {
+        readonly shots: readonly (PhotoShot & { readonly still: ReactNode | null })[];
+        readonly at: number;
+        /** Goes to that one, also to take it again. */
+        readonly onPick: (at: number) => void;
+      }
+    | undefined;
 }
+
+/** Photos being taken in a row; the camera stays open from one to the next. */
+interface Series {
+  readonly shots: readonly PhotoShot[];
+  readonly at: number;
+  /** The pictures taken so far, by the shot's key. */
+  readonly stills: ReadonlyMap<string, string>;
+  readonly taken: Parameters<PhotosCapture>[1];
+}
+
+/** The device is too full to keep the photo (06 §7). */
+class NoRoomError extends Error {}
 
 export interface CaptureHost {
   /**
@@ -91,6 +122,8 @@ export interface CaptureHost {
    * attach button silently report success).
    */
   readonly capturePhoto: PhotoCapture;
+  /** Several photos in a row, each kept in the background while the next is taken. */
+  readonly capturePhotos: PhotosCapture;
   readonly surface: CaptureSurface | null;
 }
 
@@ -103,7 +136,6 @@ export interface CaptureMedia {
   ): Promise<
     { readonly kind: 'captured'; readonly ref: MediaRef } | { readonly kind: 'refused_low_storage' }
   >;
-  loadForRender(ref: RenderableMediaRef): Promise<Rendered>;
 }
 
 /** A kept photo or clip as a uri to show, or why there is none. */
@@ -131,11 +163,28 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
   const [facing, setFacing] = useState<'back' | 'front'>('back');
   /** The shot asked for the front camera ("Absen"), so the other one is offered beside it. */
   const [ofSelf, setOfSelf] = useState(false);
-  /** The captured still awaiting the user's "Pakai foto ini". Cleared on retake / use / cancel. */
-  const [review, setReview] = useState<{
+  /** The shot under review, with the keeping "Gunakan foto ini" waits for. */
+  const reviewRef = useRef<{
     readonly uri: string;
-    readonly media: CapturedMedia;
+    readonly kept: Promise<CapturedMedia>;
   } | null>(null);
+  const [series, setSeries] = useState<Series | null>(null);
+  const seriesRef = useRef<Series | null>(null);
+  const keeping = useRef<Promise<unknown>>(Promise.resolve());
+  /** Which capture is open: a shot that comes back after its own was closed belongs to no other. */
+  const turn = useRef(0);
+  /** Pictures that are kept (or will not be), each let go of once it is no longer shown either. */
+  const finished = useRef(new Set<string>());
+  const platformRef = useRef(deps.platform);
+  platformRef.current = deps.platform;
+  const letGo = useCallback((): void => {
+    const stills = [...(seriesRef.current?.stills.values() ?? [])];
+    for (const uri of finished.current) {
+      if (reviewRef.current?.uri === uri || stills.includes(uri)) continue;
+      finished.current.delete(uri);
+      platformRef.current?.discardStill?.(uri);
+    }
+  }, []);
   const cameraRef = useRef<CameraCapturePort | null>(null);
   /** The preview reported that no camera opens; cleared when a capture opens again. */
   const noCameraRef = useRef(false);
@@ -152,7 +201,10 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
   const pending = usePendingCapture(deps.identity, () => {
     setState(null);
     setTitle(null);
-    setReview(null);
+    reviewRef.current = null;
+    seriesRef.current = null;
+    setSeries(null);
+    letGo();
   });
   const { open, settle, isOpen, identity: actingIdentity, stranded } = pending;
 
@@ -199,6 +251,7 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
       }
       if (isOpen()) return open(); // Rejects: one capture at a time.
       const opened = open();
+      turn.current += 1;
       setTitle(request?.title ?? null);
       setFacing(request?.facing ?? 'back');
       setOfSelf(request?.facing === 'front');
@@ -207,6 +260,23 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
       return opened;
     },
     [deps.media, deps.platform, enterReady, open, isOpen, actingIdentity],
+  );
+
+  const showSeries = useCallback((next: Series | null): void => {
+    seriesRef.current = next;
+    setSeries(next);
+  }, []);
+
+  const capturePhotos = useCallback<PhotosCapture>(
+    async (shots, taken) => {
+      if (shots.length === 0) return;
+      // One capture at a time: with one open already, this is refused as `capturePhoto` refuses it.
+      const busy = isOpen();
+      const closed = capturePhoto();
+      if (!busy && isOpen()) showSeries({ shots, at: 0, stills: new Map(), taken });
+      await closed;
+    },
+    [capturePhoto, isOpen, showSeries],
   );
 
   /**
@@ -239,42 +309,104 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
     );
   }, []);
 
+  /**
+   * Keeps a shot (compress, hash, seal, queue), one after another: two at once would only fight for
+   * a small phone's memory. The picture itself is let go of once it is kept and no longer shown.
+   */
+  const keep = useCallback(
+    (media: CaptureMedia, identity: CaptureIdentity, shot: CameraShot): Promise<CapturedMedia> => {
+      const kept = keeping.current.then(async () => {
+        const outcome = await media.capturePhoto(identity, {
+          takePicture: () => Promise.resolve(shot),
+        });
+        if (outcome.kind === 'refused_low_storage') throw new NoRoomError();
+        return { mediaRef: outcome.ref };
+      });
+      keeping.current = kept
+        .catch(() => undefined)
+        .then(() => {
+          finished.current.add(shot.uri);
+          letGo();
+        });
+      return kept;
+    },
+    [letGo],
+  );
+
+  /** What went wrong with the open capture, as its screen says it. */
+  const fail = useCallback((error: unknown): void => {
+    setState(
+      error instanceof NoRoomError
+        ? { kind: 'refused_low_storage' }
+        : { kind: 'failed', code: errorCodeOrUnexpected(error) },
+    );
+  }, []);
+
+  /** A shot of a series: handed over while it is kept, and on to the next one missing. */
+  const tookOne = useCallback(
+    (now: Series, key: string, uri: string, kept: Promise<CapturedMedia>): void => {
+      const here = now.shots.findIndex((shot) => shot.key === key);
+      const stills = new Map(now.stills).set(key, uri);
+      const around = [...now.shots.slice(here + 1), ...now.shots.slice(0, here)];
+      const next = around.find((shot) => !stills.has(shot.key));
+      now.taken(key, kept, 'here');
+      kept.catch((error: unknown) => {
+        const open = seriesRef.current;
+        // Closed already, or taken again since: the screen that asked says it.
+        if (open?.taken !== now.taken || open.stills.get(key) !== uri) return;
+        const left = new Map(open.stills);
+        left.delete(key);
+        showSeries({ ...open, stills: left, at: open.shots.findIndex((shot) => shot.key === key) });
+        fail(error);
+      });
+      if (next === undefined) {
+        settle(null);
+        return;
+      }
+      showSeries({ ...now, stills, at: now.shots.indexOf(next) });
+      setState({ kind: 'ready', band: mediaRef.current?.storageBand() ?? 'normal' });
+    },
+    [fail, settle, showSeries],
+  );
+
   const onShutter = useCallback((): void => {
     const media = mediaRef.current;
     const identity = actingIdentity();
     const camera = cameraRef.current;
     if (media === null || identity === null || camera === null) return;
     setState({ kind: 'capturing' });
-    void media
-      .capturePhoto(identity, camera)
-      .then((outcome) => {
-        if (!isOpen()) return; // Backed out mid-encode; the orphan row prunes at 24 h.
-        if (outcome.kind === 'refused_low_storage') {
-          setState({ kind: 'refused_low_storage' });
+    const mine = turn.current;
+    const asked = seriesRef.current;
+    /** The angle it is taken for, whatever is next by the time the picture is there. */
+    const key = asked?.shots[asked.at]?.key;
+    const closed = (): boolean => !isOpen() || turn.current !== mine;
+    void camera
+      .takePicture()
+      .then((shot) => {
+        if (closed()) {
+          // Backed out as the picture was taken.
+          platformRef.current?.discardStill?.(shot.uri);
           return;
         }
-        // The saved file is ENCRYPTED at rest (task 158), so the image view cannot read it: showing
-        // `outcome.localPath` gave an empty frame. Render it the way every thumbnail is rendered, as
-        // a decrypted copy checked against the hash the `mediaRef` commits to, so the review frame
-        // shows exactly the bytes that will be signed.
-        const ref = outcome.ref;
-        return media
-          .loadForRender({ mediaId: ref.mediaId, sha256: ref.sha256, mime: ref.mime })
-          .then((rendered) => {
-            if (!isOpen()) return;
-            if (rendered.kind !== 'local' && rendered.kind !== 'cached') {
-              setState({ kind: 'failed', code: 'STORAGE_ERROR' });
-              return;
-            }
-            setReview({ uri: rendered.uri, media: { mediaRef: ref } });
-            setState({ kind: 'review', previewUri: rendered.uri });
-          });
+        const kept = keep(media, identity, shot);
+        const now = seriesRef.current;
+        if (now !== null && key !== undefined) {
+          tookOne(now, key, shot.uri, kept);
+          return;
+        }
+        // The picture as it was taken, at once; it is kept while the person looks at it.
+        reviewRef.current = { uri: shot.uri, kept };
+        setState({ kind: 'review', previewUri: shot.uri });
+        kept.catch((error: unknown) => {
+          if (reviewRef.current?.kept !== kept || !isOpen()) return;
+          reviewRef.current = null;
+          fail(error);
+        });
       })
       .catch((error: unknown) => {
-        if (!isOpen()) return;
-        setState({ kind: 'failed', code: errorCodeOrUnexpected(error) });
+        if (!closed()) fail(error);
       });
-  }, [actingIdentity, isOpen]);
+  }, [actingIdentity, isOpen, keep, tookOne, fail]);
 
   const surface = useMemo<CaptureSurface | null>(() => {
     // `stranded` wins over `state`: a capture open in a foreign session renders NOTHING, so the
@@ -282,20 +414,32 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
     if (state === null || deps.platform === null || stranded) return null;
     const platform = deps.platform;
     return {
-      title,
+      title: series?.shots[series.at]?.title ?? title,
       state,
       preview:
         state.kind === 'review'
-          ? platform.renderStill(state.previewUri)
+          ? platform.renderStill(state.previewUri, 'contain')
           : platform.renderPreview(publishCamera, facing, cameraUnavailable),
       onShutter,
       onRetake: () => {
         // Back to the viewfinder. The discarded capture's row + file stay until the pruning pass's
         // 24 h orphan rule collects them (06 §4/§7) — `pruning.ts` is the one deletion path.
-        setReview(null);
+        reviewRef.current = null;
+        letGo();
         void enterReady();
       },
-      onUsePhoto: () => settle(review?.media ?? null),
+      onUsePhoto: () => {
+        const review = reviewRef.current;
+        if (review === null || state.kind !== 'review') return;
+        setState({ ...state, saving: true });
+        review.kept.then(
+          (media) => {
+            if (reviewRef.current === review) settle(media);
+          },
+          // Said as soon as it failed, also before this press.
+          () => undefined,
+        );
+      },
       onRetry: () => {
         noCameraRef.current = false;
         void enterReady();
@@ -310,6 +454,20 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
           }
         : undefined,
       onBack: () => settle(null),
+      series:
+        series === null
+          ? undefined
+          : {
+              at: series.at,
+              shots: series.shots.map((shot) => {
+                const uri = series.stills.get(shot.key);
+                return {
+                  ...shot,
+                  still: uri === undefined ? null : platform.renderStill(uri, 'cover'),
+                };
+              }),
+              onPick: (at) => showSeries({ ...series, at }),
+            },
     };
   }, [
     state,
@@ -323,8 +481,10 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
     onShutter,
     enterReady,
     settle,
-    review,
+    letGo,
+    series,
+    showSeries,
   ]);
 
-  return { capturePhoto, surface };
+  return { capturePhoto, capturePhotos, surface };
 }
