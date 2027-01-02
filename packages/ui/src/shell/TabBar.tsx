@@ -177,7 +177,9 @@ const styles = StyleSheet.create({
   },
   wordWidth: { flexShrink: 0 },
   railTabs: { gap: space.xs, paddingTop: space.md },
+  // No line over the first tab to keep a count off, and a sideways phone has no height to spare.
   railTab: {
+    paddingTop: space.xs,
     paddingHorizontal: space.xs,
     justifyContent: 'center',
   },
