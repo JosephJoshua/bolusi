@@ -731,7 +731,8 @@ export function auditLayout(
       el.matches('button, [role=button]') &&
       shown(el) &&
       el.closest(
-        '[data-qa-ignore], [role=tablist], [role=menu], [role=listbox], [role=radiogroup]',
+        // `data-joined`: the steps of one control, which fill its frame to the edge.
+        '[data-qa-ignore], [data-joined], [role=tablist], [role=menu], [role=listbox], [role=radiogroup]',
       ) === null &&
       drawnButton(el) &&
       // A button scrolled under a sticky header or out of view is not on screen to crowd anything.

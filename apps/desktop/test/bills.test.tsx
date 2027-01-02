@@ -114,12 +114,13 @@ describe('supplier bills on the PC', () => {
     expect(byTestId('purchasing.desk.billForm.submit')).toHaveProperty('disabled', true);
     expect(byTestId('purchasing.desk.billForm.hint').textContent).toBe('Pilih supplier dulu.');
     // Seven suppliers: a search above them finds one by name, typos and all.
-    await screen.findByRole('radio', { name: /Cahaya Cell/ });
+    fireEvent.click(byTestId('purchasing.desk.billForm.supplier.open'));
+    await screen.findByRole('option', { name: /Cahaya Cell/ });
     fireEvent.change(byTestId('purchasing.desk.billForm.supplier.search'), {
       target: { value: 'toko abdi' },
     });
-    await waitFor(() => expect(screen.queryByRole('radio', { name: /Cahaya Cell/ })).toBeNull());
-    fireEvent.click(screen.getByRole('radio', { name: /Toko Abadi/ }));
+    await waitFor(() => expect(screen.queryByRole('option', { name: /Cahaya Cell/ })).toBeNull());
+    fireEvent.click(screen.getByText('Toko Abadi'));
     const search = byTestId('purchasing.desk.billForm.part.search');
     fireEvent.change(search, { target: { value: '6941059648208' } });
     fireEvent.keyDown(search, { key: 'Enter' });
@@ -159,7 +160,8 @@ describe('supplier bills on the PC', () => {
     await openBills();
     fireEvent.keyDown(window, { key: 'F2' });
     await screen.findByTestId('purchasing.desk.billForm');
-    fireEvent.click(await screen.findByRole('radio', { name: /Sumber Jaya Sparepart/ }));
+    fireEvent.click(await screen.findByTestId('purchasing.desk.billForm.supplier.open'));
+    fireEvent.click(await screen.findByTestId('purchasing.desk.billForm.supplier.sup-1'));
     const search = byTestId('purchasing.desk.billForm.part.search');
     fireEvent.change(search, { target: { value: '6941059648208' } });
     fireEvent.keyDown(search, { key: 'Enter' });

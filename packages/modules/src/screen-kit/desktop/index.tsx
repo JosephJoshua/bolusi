@@ -10,7 +10,7 @@ import {
 import { PIN_REFUSED, useSignInAgain } from '@bolusi/ui/sign-in-again';
 import { Banner, Button, ConfirmDialog, Dialog, StatePanel } from '@bolusi/ui-web';
 import { CloudOff, FileQuestion, KeyRound, LoaderCircle, Lock, SearchX } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { ActionRunner } from '../action.js';
 import type { QueryState } from '../live.js';
@@ -145,6 +145,11 @@ interface TaskDialogProps {
   readonly destructive?: boolean | undefined;
   /** What is still missing, beside the buttons. */
   readonly hint?: string | null | undefined;
+  /**
+   * The question a held-back save asks ("Stok 3. Benar kirim 50? Tekan lagi untuk mengirim."). It
+   * stands out, and the press that raised it, doubled by a quick hand, does not answer it.
+   */
+  readonly ask?: string | null | undefined;
   /** What the task comes to, first on the buttons' line, such as the amount being received. */
   readonly summary?: ReactNode;
   /** A second way to finish, such as saving and starting the next one; it takes Kembali's place. */
@@ -176,6 +181,9 @@ interface TaskDialogProps {
   readonly testId: string;
 }
 
+/** How long a just-asked question takes no answer: the second half of a double click is none. */
+const ASK_HOLD_MS = 600;
+
 /** One task in a dialog: the refusal above the body, Cancel and the task's own button below. */
 export function TaskDialog(props: TaskDialogProps): React.JSX.Element {
   return (
@@ -197,6 +205,7 @@ function TaskFrame({
   submitDisabled = false,
   destructive = false,
   hint,
+  ask,
   summary,
   secondary,
   nothingToKeep = false,
@@ -212,6 +221,15 @@ function TaskFrame({
   // What still blocks the save: a field's own words before the form's.
   const why = useWhyUnread();
   const missing = why ?? (unread ? null : hint);
+  const question = why === null && !unread ? (ask ?? null) : null;
+  const askedAt = useRef(0);
+  useLayoutEffect(() => {
+    if (question !== null) askedAt.current = Date.now();
+  }, [question]);
+  const submit = (): void => {
+    if (question !== null && Date.now() - askedAt.current < ASK_HOLD_MS) return;
+    onSubmit();
+  };
   const blocked = submitDisabled || unread;
   const requestClose = (): void => (dirty || unread ? setAsking(true) : onClose());
   return (
@@ -230,7 +248,13 @@ function TaskFrame({
         size={size}
         unsaved={dirty}
         testId={testId}
-        note={missing == null ? undefined : { text: missing, testId: `${testId}.hint` }}
+        note={
+          question !== null
+            ? { text: question, tone: 'warning', testId: `${testId}.hint` }
+            : missing == null
+              ? undefined
+              : { text: missing, testId: `${testId}.hint` }
+        }
         aside={
           remove === undefined && (summary === undefined || summary === null) ? undefined : (
             <>
@@ -268,7 +292,7 @@ function TaskFrame({
             <Button
               label={submitLabel}
               variant={destructive ? 'danger' : 'primary'}
-              onClick={onSubmit}
+              onClick={submit}
               busy={runner.busy}
               disabled={blocked}
               data-testid={`${testId}.submit`}
@@ -281,7 +305,7 @@ function TaskFrame({
           onSubmit={(event) => {
             event.preventDefault();
             // A destructive task is never one Enter away: it takes the button.
-            if (!blocked && !runner.busy && !destructive) onSubmit();
+            if (!blocked && !runner.busy && !destructive) submit();
           }}
         >
           {children}

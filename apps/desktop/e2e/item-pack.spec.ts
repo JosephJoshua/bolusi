@@ -119,8 +119,9 @@ for (const [width, height] of [
 
     await page.getByTestId('purchasing.desk.views.bills').click();
     await page.getByTestId('purchasing.desk.newBill').click();
+    await page.getByTestId('purchasing.desk.billForm.supplier.open').click();
     await page.getByTestId('purchasing.desk.billForm.supplier.search').fill('toko abdi');
-    await page.getByRole('radio', { name: /Toko Abadi/ }).click();
+    await page.getByRole('option', { name: /Toko Abadi/ }).click();
     await fill('purchasing.desk.billForm.part.search', '9D');
     await page.locator('[data-testid^="purchasing.desk.billForm.part.choice."]').first().click();
     const line = page.locator(

@@ -169,6 +169,10 @@
       "types": "./dist/screen-kit/screens/front.d.ts",
       "default": "./dist/screen-kit/screens/front.js"
     },
+    "./screen-kit/desktop": {
+      "types": "./dist/screen-kit/desktop/index.d.ts",
+      "default": "./dist/screen-kit/desktop/index.js"
+    },
     "./screen-kit/desktop/front": {
       "types": "./dist/screen-kit/desktop/front.d.ts",
       "default": "./dist/screen-kit/desktop/front.js"

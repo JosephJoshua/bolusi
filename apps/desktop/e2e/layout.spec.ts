@@ -1388,12 +1388,14 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByRole('tooltip')).toHaveCount(0);
     await check(`bill-void-${size}`);
 
-    // A new bill: seven suppliers, so a search above them finds one, typos and all.
+    // A new bill: seven suppliers, so a field opens a search that finds one, typos and all.
     await page.getByTestId('purchasing.desk.newBill').click();
-    await expect(page.getByTestId('purchasing.desk.billForm.supplier.search')).toBeVisible();
+    await expect(page.getByTestId('purchasing.desk.billForm.supplier.open')).toBeVisible();
     await check(`bill-form-${size}`);
+    await page.getByTestId('purchasing.desk.billForm.supplier.open').click();
+    await check(`bill-form-suppliers-${size}`);
     await page.getByTestId('purchasing.desk.billForm.supplier.search').fill('toko abdi');
-    await page.getByRole('radio', { name: /Toko Abadi/ }).click();
+    await page.getByRole('option', { name: /Toko Abadi/ }).click();
     await check(`bill-form-search-${size}`);
     // The end of the form: the ongkir and the nota's discount side by side, the total under them.
     await page.getByTestId('purchasing.desk.billForm.discount').fill('5000');

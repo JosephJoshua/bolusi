@@ -260,6 +260,7 @@ function OrderLine({
           label={tsales(line.pick === null ? 'sales.order.pick' : 'sales.order.change')}
           aria-label={tsales('sales.order.pickFor', { said: line.said })}
           variant="secondary"
+          size="field"
           onClick={onChange}
           className="shrink-0"
           data-testid={`${testId}.change`}

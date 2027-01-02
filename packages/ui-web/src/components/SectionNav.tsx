@@ -76,7 +76,9 @@ export function SectionNav<T extends string>({
                       : 'text-text hover:bg-surface-alt',
                   )}
                 >
-                  <span className="min-w-0 flex-1 break-words leading-snug">{item.label}</span>
+                  <span className="min-w-0 flex-1 text-balance break-words leading-snug">
+                    {item.label}
+                  </span>
                   {item.badge === undefined ? null : (
                     <span className="shrink-0 whitespace-nowrap rounded-full bg-warning-bg px-2 text-small font-semibold text-warning">
                       {item.badge}
