@@ -3,7 +3,7 @@
 // list scrolls. The phone has no column picker: a row says what matters on its own.
 import { t } from '@bolusi/i18n';
 import {
-  ChoiceChips,
+  CheckGrid,
   Icon,
   SearchField,
   SegmentedControl,
@@ -339,21 +339,21 @@ export function FacetChips({
   readonly testID: string;
 }): React.JSX.Element | null {
   if (options.length === 0) return null;
-  const byLabel = new Map(options.map((option) => [option.label, option.value]));
-  const labelOf = new Map(options.map((option) => [option.value, option.label]));
   return (
-    <ChoiceChips
-      label={label}
-      options={options.map((option) => option.label)}
-      value={value.flatMap((picked) => {
-        const shown = labelOf.get(picked);
-        return shown === undefined ? [] : [shown];
-      })}
-      onChange={(labels) => onChange(labels.flatMap((shown) => byLabel.get(shown) ?? []))}
-      multiple
-      wrap
-      testID={testID}
-    />
+    <View testID={testID}>
+      <Text style={styles.label}>{label}</Text>
+      <CheckGrid
+        options={options}
+        selected={value}
+        onToggle={(option) =>
+          onChange(
+            value.includes(option) ? value.filter((kept) => kept !== option) : [...value, option],
+          )
+        }
+        size="long"
+        testID={`${testID}.options`}
+      />
+    </View>
   );
 }
 
@@ -376,9 +376,7 @@ export function SortChoice<S extends string>({
         options={options}
         value={value}
         onChange={onChange}
-        size="compact"
-        // One row of pills that scrolls sideways: a choice this small does not take a grid of rows.
-        layout="scroll"
+        size="long"
         testID={testID}
       />
     </View>

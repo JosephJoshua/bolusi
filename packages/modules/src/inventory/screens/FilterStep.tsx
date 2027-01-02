@@ -4,11 +4,11 @@
  * carry, most used first, so a filter never offers something that finds nothing. The phones a
  * part fits are left to search, which already matches them typo and all.
  */
-import { ChoiceChips, SegmentedControl, Text, TextButton, color, space, type } from '@bolusi/ui';
+import { InlineAction, SegmentedControl, Text, TextButton, color, space, type } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { SortChoice } from '../../screen-kit/screens/list-tools.js';
+import { FacetChips, SortChoice } from '../../screen-kit/screens/list-tools.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { ti } from '../i18n.js';
 import {
@@ -52,13 +52,13 @@ export function FilterStep({
     'listCategories',
   );
   const categoryOptions = [
+    { value: ALL, label: ti('inventory.list.allCategories') },
     ...(categories.status === 'ready' ? categories.data : []).map((category) => ({
-      id: category.id,
+      value: category.id,
       label: category.name,
     })),
-    { id: NO_CATEGORY, label: ti('inventory.list.noCategory') },
+    { value: NO_CATEGORY, label: ti('inventory.list.noCategory') },
   ];
-  const categoryLabel = categoryOptions.find((option) => option.id === draft.categoryId)?.label;
   const stocks = stockViews(runtime.hasPermission);
   // Only those who sort out stock below zero see its count.
   const counts = useInventoryQuery(
@@ -95,29 +95,37 @@ export function FilterStep({
           onChange={(sort) => setDraft((current) => ({ ...current, sort }))}
           testID={`${testID}.sort`}
         />
-        <ChoiceChips
-          label={ti('inventory.filterStep.category')}
-          labelAction={
-            onManageCategories === undefined ? undefined : (
-              <TextButton
-                label={ti('inventory.list.manageCategories')}
-                icon="settings"
-                edge="end"
-                onPress={onManageCategories}
-                testID={`${testID}.categories`}
-              />
-            )
-          }
-          options={categoryOptions.map((option) => option.label)}
-          value={categoryLabel === undefined ? [] : [categoryLabel]}
-          onChange={(picked) => {
-            const id = categoryOptions.find((option) => option.label === picked[0])?.id ?? null;
-            // Field values belong to a category's fields, so they go with it.
-            setDraft((current) => ({ ...current, categoryId: id, values: {} }));
-          }}
-          wrap
-          testID={`${testID}.category`}
-        />
+        <View>
+          <InlineAction
+            action={
+              onManageCategories === undefined ? null : (
+                <TextButton
+                  label={ti('inventory.list.manageCategories')}
+                  icon="settings"
+                  edge="end"
+                  onPress={onManageCategories}
+                  testID={`${testID}.categories`}
+                />
+              )
+            }
+          >
+            <Text style={styles.label}>{ti('inventory.filterStep.category')}</Text>
+          </InlineAction>
+          <SegmentedControl
+            options={categoryOptions}
+            value={draft.categoryId ?? ALL}
+            onChange={(id) =>
+              // Field values belong to a category's fields, so they go with it.
+              setDraft((current) => ({
+                ...current,
+                categoryId: id === ALL ? null : id,
+                values: {},
+              }))
+            }
+            size="long"
+            testID={`${testID}.category`}
+          />
+        </View>
         <View>
           <Text style={styles.label}>{ti('inventory.filterStep.stock')}</Text>
           <SegmentedControl
@@ -136,21 +144,21 @@ export function FilterStep({
           <Text style={styles.label}>{ti('inventory.filterStep.owner')}</Text>
           <SegmentedControl
             options={[
-              { value: ALL_OWNERS, label: ti('inventory.filter.allGoods') },
+              { value: ALL, label: ti('inventory.filter.allGoods') },
               ...GOODS_OWNERS.map((value) => ({ value, label: ti(GOODS_OWNER_KEY[value]) })),
             ]}
-            value={draft.owner ?? ALL_OWNERS}
+            value={draft.owner ?? ALL}
             onChange={(owner) =>
-              setDraft((current) => ({ ...current, owner: owner === ALL_OWNERS ? null : owner }))
+              setDraft((current) => ({ ...current, owner: owner === ALL ? null : owner }))
             }
             testID={`${testID}.owner`}
           />
         </View>
         {fields.map(({ field, values: inUse }) => (
-          <ChoiceChips
+          <FacetChips
             key={field.id}
             label={field.label}
-            options={inUse}
+            options={inUse.map(asOption)}
             value={draft.values[field.id] ?? []}
             onChange={(values) =>
               setDraft((current) => ({
@@ -158,19 +166,15 @@ export function FilterStep({
                 values: { ...current.values, [field.id]: values },
               }))
             }
-            multiple
-            wrap
             testID={`${testID}.field.${field.id}`}
           />
         ))}
         {tags.length === 0 ? null : (
-          <ChoiceChips
+          <FacetChips
             label={ti('inventory.filterStep.tags')}
-            options={tags}
+            options={tags.map(asOption)}
             value={draft.tags}
             onChange={(next) => setDraft((current) => ({ ...current, tags: next }))}
-            multiple
-            wrap
             testID={`${testID}.tags`}
           />
         )}
@@ -179,8 +183,10 @@ export function FilterStep({
   );
 }
 
-/** The "Pemilik" choice that narrows nothing. */
-const ALL_OWNERS = 'all' as const;
+/** The choice that narrows nothing. */
+const ALL = 'all' as const;
+
+const asOption = (value: string) => ({ value, label: value });
 
 const styles = StyleSheet.create({
   groups: { gap: space.lg },

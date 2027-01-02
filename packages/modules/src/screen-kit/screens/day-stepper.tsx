@@ -133,6 +133,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: space.sm,
+    // The arrows, not their press area, stand on the content's edges.
+    marginHorizontal: -(touch.min - size.iconInline) / 2,
   },
   day: { ...type.bodyBold, color: color.text, flex: 1, textAlign: 'center' },
   pick: {

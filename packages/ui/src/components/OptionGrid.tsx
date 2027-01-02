@@ -210,7 +210,6 @@ export function OptionGrid<V extends string>({
   testID,
 }: OptionGridProps<V>): React.JSX.Element {
   const compact = size === 'compact';
-  const labelStyle = size === 'regular' ? styles.label : styles.smallLabel;
   const slop = (touch.min - (compact ? sizes.control : sizes.option)) / 2;
   const [width, setWidth] = useState(0);
   // Each label's one-line width, read from its own cell while the cells sit at their natural size
@@ -276,6 +275,8 @@ export function OptionGrid<V extends string>({
         ? pickColumns(width, widestLabel, labelWords, TIGHT_EXTRA, options.length)
         : roomy;
   const pad = tight || shares !== null ? TIGHT_PAD : PAD;
+  // Long answers that need a row each have room for the full size after all.
+  const small = size === 'compact' || (size === 'long' && columns !== 1);
   // Whole pixels: a fractional basis can push the last cell of a full row onto the next line.
   const basis = columns > 0 ? Math.floor((width - (columns - 1) * GAP) / columns) : undefined;
   const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
@@ -363,7 +364,7 @@ export function OptionGrid<V extends string>({
                     }
               }
               style={[
-                labelStyle,
+                small ? styles.smallLabel : styles.label,
                 styles.cellLabel,
                 option.icon === undefined ? null : styles.pictureLabel,
                 role === 'checkbox' ? styles.checkLabel : null,

@@ -8,7 +8,7 @@ import { useState, type ReactNode } from 'react';
 import { Text } from '../text.js';
 import { StyleSheet, View } from 'react-native';
 
-import { color, size, space, touch, type } from '../tokens.js';
+import { color, space, type } from '../tokens.js';
 import { ActionChip } from './ActionChip.js';
 import { ChipRow } from './ChipRow.js';
 import { InlineAction } from './InlineAction.js';
@@ -31,11 +31,6 @@ export interface ChoiceChipsProps {
   /** Already-localized: the add field's label ("Pilihan baru"). */
   readonly addFieldLabel?: string | undefined;
   readonly maxLength?: number | undefined;
-  /**
-   * Lay the chips out in lines that wrap, every choice in view, instead of one sideways row. For a
-   * screen whose subject is these choices (a list's filter step), where a taller block costs nothing.
-   */
-  readonly wrap?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -46,14 +41,6 @@ const styles = StyleSheet.create({
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   labelBeside: { marginBottom: 0 },
   field: { marginTop: space.sm },
-  // Chips are 36 dp with their touch padded to 48: lines sit that padding apart, so no tap lands on
-  // the chip above or below.
-  wrapped: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: space.sm,
-    rowGap: touch.min - size.control,
-  },
 });
 
 export function ChoiceChips({
@@ -66,7 +53,6 @@ export function ChoiceChips({
   addLabel,
   addFieldLabel,
   maxLength,
-  wrap = false,
   testID = 'ui.choiceChips',
 }: ChoiceChipsProps): React.JSX.Element {
   const [adding, setAdding] = useState(false);
@@ -134,13 +120,7 @@ export function ChoiceChips({
           <Text style={[styles.label, styles.labelBeside]}>{label}</Text>
         </InlineAction>
       )}
-      {wrap ? (
-        <View style={styles.wrapped} testID={`${testID}.chips`}>
-          {chips}
-        </View>
-      ) : (
-        <ChipRow testID={`${testID}.chips`}>{chips}</ChipRow>
-      )}
+      <ChipRow testID={`${testID}.chips`}>{chips}</ChipRow>
       {adding ? (
         <View style={styles.field}>
           <TextInput

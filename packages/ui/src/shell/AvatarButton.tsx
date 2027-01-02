@@ -12,7 +12,7 @@ import { StyleSheet } from 'react-native';
 
 import { CoachedPressable } from '../coach.js';
 import { Avatar } from '../components/Avatar.js';
-import { radius, touch } from '../tokens.js';
+import { radius, size, space, touch } from '../tokens.js';
 
 export interface AvatarButtonProps {
   /** Stable user id — seeds the identity hue (§3.12). */
@@ -33,6 +33,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
+    // In the header the photo, not its press area, ends where the content under it does.
+    marginRight: space.lg - space.xs - (touch.min - size.avatar) / 2,
   },
 });
 

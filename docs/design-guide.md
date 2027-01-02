@@ -162,7 +162,7 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
 - On the phone a choice says what it is by its look, the same on every page: an **underlined word**
   is where the person is (a place's sections, `SectionTabs` through `PlaceHeader.sections`), a
   **filled pill** is a view of the list under it (`layout="scroll"`), a **tinted box** is an answer in
-  a form. Sections step their words down a size before one has to wait past the edge.
+  a form, a list's filter page included (several to pick have tick boxes). Sections step their words down a size before one has to wait past the edge.
 - A field to fill in is white inside a clear outline (`color.fieldBorder`), on the phone. Grey means
   fixed, or not usable now, for a field as for a button.
 - On the PC the views of a page's list (Semua, Belum lunas) are always underlined `Tabs`, first in
