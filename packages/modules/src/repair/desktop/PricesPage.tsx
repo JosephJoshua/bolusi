@@ -569,7 +569,7 @@ const WIDTH: Readonly<Record<PriceColumn, number>> = {
   type: 170,
   // The least it takes: it grows over the room left, so the price stays in sight in a narrow window.
   models: 190,
-  grade: 140,
+  grade: 160,
   amount: 120,
   store: 120,
 };
@@ -694,6 +694,7 @@ function PriceSheetPage({
       aliases: ['Kualitas', 'Grade', 'Kualitas sparepart'],
       width: WIDTH.grade,
       suggestions: grades.map((grade) => grade.label),
+      emptyChoice: tn('repair.prices.noGrade'),
       // Left empty, the price is for every grade: said in grey, so empty reads as a choice.
       placeholder: (row: { id: string; cells: Readonly<Record<string, string>> }) =>
         row.cells['type'] === '' ? undefined : tn('repair.prices.noGrade'),

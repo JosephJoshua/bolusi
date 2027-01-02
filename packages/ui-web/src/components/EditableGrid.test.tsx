@@ -133,6 +133,87 @@ describe('EditableGrid', () => {
     expect(latest[0]!.cells['q']).toBe('KW Super');
   });
 
+  it('shows every choice of a cell at a click, before anything is typed', () => {
+    let latest: readonly GridRow[] = [];
+    render(<Harness onRows={(rows) => (latest = rows)} />);
+    const click = (at: HTMLElement): void => {
+      fireEvent.mouseDown(at, { button: 0 });
+      fireEvent.click(at);
+    };
+    const offered = (): (string | null)[] =>
+      screen.queryAllByRole('option').map((option) => option.textContent);
+    click(cell(0, 'q'));
+    expect(offered()).toEqual(['Original', 'OEM', 'KW']);
+    fireEvent.mouseDown(screen.getByText('OEM'));
+    expect(latest[0]!.cells['q']).toBe('OEM');
+
+    // Opened again it still offers them all, the one it holds marked and kept by Enter.
+    click(cell(0, 'q'));
+    expect(offered()).toEqual(['Original', 'OEM', 'KW']);
+    expect(screen.getByRole('option', { selected: true }).textContent).toBe('OEM');
+    key('ArrowDown');
+    key('Enter');
+    expect(latest[0]!.cells['q']).toBe('KW');
+
+    // A list takes one after another.
+    click(cell(0, 'x'));
+    fireEvent.mouseDown(screen.getByText('+ backdoor'));
+    expect(offered()).toEqual(['+ frame']);
+    key('Enter');
+    expect(latest[0]!.cells['x']).toBe('+ backdoor');
+    click(cell(0, 'x'));
+    expect(offered()).toEqual(['+ frame']);
+    key('Escape');
+    expect(screen.queryByTestId('g.input')).toBeNull();
+    expect(latest[0]!.cells['x']).toBe('+ backdoor');
+  });
+
+  it('offers the empty choice first, and picking it empties the cell', () => {
+    let latest: readonly GridRow[] = [];
+    const columns = [
+      { id: 'q', label: 'Kualitas', width: 120, suggestions: ['OEM', 'KW'], emptyChoice: 'Semua' },
+    ];
+    render(<Harness columns={columns} onRows={(rows) => (latest = rows)} />);
+    body().focus();
+    key('k');
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['KW']);
+    key('Enter');
+    fireEvent.mouseDown(cell(0, 'q'), { button: 0 });
+    fireEvent.click(cell(0, 'q'));
+    fireEvent.mouseDown(screen.getByText('Semua'));
+    expect(latest[0]!.cells['q']).toBe('');
+  });
+
+  it('opens the choices on Tab, and passing by changes nothing', () => {
+    let latest: readonly GridRow[] = [];
+    render(<Harness onRows={(rows) => (latest = rows)} />);
+    body().focus();
+    key('k');
+    key('Tab');
+    expect(latest[0]!.cells).toEqual({ q: 'KW' });
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+    fireEvent.mouseMove(screen.getByText('+ frame'), { movementX: 4, movementY: 4 });
+    key('Tab');
+    expect(latest[0]!.cells).toEqual({ q: 'KW' });
+    expect(screen.queryByTestId('g.input')).toBeNull();
+    expect(cell(0, 'stock').getAttribute('aria-selected')).toBe('true');
+
+    // Delete, Ctrl+Z and a paste do to the cell what they do anywhere on the sheet.
+    key('Tab', { shiftKey: true });
+    key('Tab', { shiftKey: true });
+    expect((screen.getByTestId('g.input') as HTMLInputElement).value).toBe('KW');
+    fireEvent.paste(screen.getByTestId('g.input'), { clipboardData: { getData: () => 'OEM' } });
+    expect(latest[0]!.cells['q']).toBe('OEM');
+    fireEvent.mouseDown(cell(0, 'q'), { button: 0 });
+    fireEvent.click(cell(0, 'q'));
+    key('z', { ctrlKey: true });
+    expect(latest[0]!.cells['q']).toBe('KW');
+    fireEvent.click(cell(0, 'q'));
+    key('Delete');
+    key('Enter');
+    expect(latest[0]!.cells['q']).toBe('');
+  });
+
   it('offers what a column looks up, and never takes an answer to an earlier text', async () => {
     let latest: readonly GridRow[] = [];
     const answers = new Map<string, (found: readonly GridSuggestion[]) => void>();
