@@ -677,6 +677,7 @@ test('the demo reports agree with each other as the server’s do, and each figu
     expect(figure('sales', 'cashiers', 'cost')).toBe(-line('goods'));
     expect(figure('repairs', 'technicians', 'income')).toBe(line('revenue'));
     expect(figure('repairs', 'technicians', 'cost')).toBe(-line('parts'));
+    expect(figure('repairs', 'repairSupplies', 'amount')).toBe(-line('supplies'));
     expect(figure('repairs', 'technicians', 'returned')).toBe(
       figure('stores', 'stores', 'returned'),
     );

@@ -139,6 +139,7 @@
     "feeStart": "Choose a date in the last 31 days.",
     "onlyByServer": "Only the server can record this.",
     "outsideJobNotFound": "The outside repair being paid was not found. Open the ticket again.",
+    "takerNeeded": "Choose the technician who took the cash.",
     "lateDay": "Pick a date in the last 3 months.",
     "lateDrawer": "Drawer cash is recorded on the day it moves.",
     "monthClosed": "That month is closed in Reports, or was before Bolusi. Pick another date, or open the month again.",
@@ -329,6 +330,8 @@
     "hintTo": "Pick the drawer to move the cash to.",
     "category": "Category",
     "hintCategory": "Choose a category.",
+    "takenBy": "Technician who took the cash",
+    "hintTakenBy": "Choose the technician.",
     "ask": "Ask for approval",
     "askHint": "With this, your total today is {total}. The limit is {amount}.",
     "askBlocked": "With this, your total today is {total}. The limit is {amount}. Ask a store owner to record it.",
@@ -448,7 +451,8 @@
     "bill": "Bill",
     "party": "Linked to",
     "voidCardLabel": "Cancel the {amount} settlement at {time}",
-    "fromStatement": "From the bank file"
+    "fromStatement": "From the bank file",
+    "takenBy": "Cash taken by {name}"
   },
   "void": {
     "title": "Payment cancellation",
@@ -630,6 +634,7 @@
     "meals": "Food & drinks",
     "transport": "Fuel & transport",
     "supplies": "Stationery & cleaning",
+    "repairSupplies": "Glue & repair tools",
     "upkeep": "Shop upkeep",
     "fees": "Dues & local fees",
     "scrap": "Scrap sold",
@@ -924,6 +929,7 @@
     "otherIncome": "Other income",
     "shipped": "Shipping markup",
     "parts": "Parts cost",
+    "supplies": "Glue and repair tools",
     "goods": "Cost of goods sold",
     "costs": "Store costs",
     "bankFees": "Bank fees",

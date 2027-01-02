@@ -13,7 +13,13 @@ import {
 } from '@bolusi/i18n';
 import { storeDayBounds, type MediaRef } from '@bolusi/schemas';
 
-import { categoryList, isBuiltIn, STAFF_DUES_CATEGORY, type MoneyCategory } from './categories.js';
+import {
+  categoryList,
+  isBuiltIn,
+  REPAIR_SUPPLIES_CATEGORY,
+  STAFF_DUES_CATEGORY,
+  type MoneyCategory,
+} from './categories.js';
 import {
   CASH_ACCOUNT,
   FROM_BANK,
@@ -295,6 +301,7 @@ const BUILT_IN_CATEGORY_LABEL: Readonly<Record<string, MoneyKey>> = {
   meals: 'money.category.meals',
   transport: 'money.category.transport',
   supplies: 'money.category.supplies',
+  [REPAIR_SUPPLIES_CATEGORY]: 'money.category.repairSupplies',
   upkeep: 'money.category.upkeep',
   fees: 'money.category.fees',
   bank: 'money.category.bank',
@@ -978,6 +985,7 @@ export function historyLine(
             : tm('money.history.voided', { reason: entry.voidReason ?? '' }),
       // A count that came out exact says so among its facts; one that was off has its own line.
       entry.countDifference === 0 ? differenceText(0) : null,
+      entry.takenByName === null ? null : tm('money.history.takenBy', { name: entry.takenByName }),
       entry.createdByName,
       entry.recordedAt === null ? null : lateNote(entry.recordedAt),
       entry.kind === 'cash_moved' && entry.reference !== null
@@ -1297,6 +1305,8 @@ export function cashMoveCheck(move: {
   readonly to?: string | null | undefined;
   /** A cost's or other income's category: null for "Lainnya", undefined while none is picked. */
   readonly category?: string | null | undefined;
+  /** Repair supplies still to say which technician took the cash. */
+  readonly needsTaker?: boolean | undefined;
 }): CashMoveCheck {
   const banks = move.accounts.filter((row) => row.kind === 'transfer');
   const depositRef =
@@ -1341,7 +1351,9 @@ export function cashMoveCheck(move: {
               ? 'money.move.hintTo'
               : hasCategory(move.kind) && move.category === undefined
                 ? 'money.move.hintCategory'
-                : null;
+                : move.needsTaker === true
+                  ? 'money.move.hintTakenBy'
+                  : null;
   return { banks, depositAccount, missing };
 }
 

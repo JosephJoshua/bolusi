@@ -137,6 +137,9 @@ export const REPORT_COLUMNS = [
   'creditPaid',
   'creditOther',
   'creditLeft',
+  /** Glue and tools taken from stock for work, and those bought with the store's cash. */
+  'fromStock',
+  'bought',
 ] as const;
 export type ReportColumnId = (typeof REPORT_COLUMNS)[number];
 
@@ -159,6 +162,8 @@ export const REPORT_TABLES = [
   'hours',
   'technicians',
   'repairTypes',
+  /** Glue and tools each technician took from stock or bought. */
+  'repairSupplies',
   'returnReasons',
   'returnTypes',
   'returnParts',
@@ -263,6 +268,7 @@ export const REPORT_TERMS = [
   'line.otherIncome',
   'line.shipped',
   'line.parts',
+  'line.supplies',
   'line.goods',
   'line.costs',
   'line.bankFees',
@@ -440,6 +446,7 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
   hours: ['income'],
   technicians: ['returned', 'income', 'cancelled'],
   repairTypes: ['returned'],
+  repairSupplies: ['fromStock', 'bought'],
   returnReasons: ['claims'],
   returnTypes: ['blamed', 'claims', 'repeats'],
   returnParts: ['faulty'],

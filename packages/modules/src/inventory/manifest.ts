@@ -100,11 +100,15 @@ import {
   takeFromPhoneHandler,
   takeFromPhoneInput,
   takePartHandler,
+  takeForWorkHandler,
+  takeForWorkInput,
+  putBackFromWorkHandler,
+  putBackFromWorkInput,
   usePartInput,
 } from './commands.js';
 import { INVENTORY_MODULE_ID, INVENTORY_PERMISSION, INVENTORY_TABLE } from './constants.js';
 import { inventoryOperations } from './operations.js';
-import type { PartUseTargets } from './part-use.js';
+import type { OutsidePartUseTargets } from './part-use.js';
 import {
   countBelowZeroQuery,
   countItemsQuery,
@@ -328,7 +332,7 @@ export const INVENTORY_PERMISSIONS = {
 } as const;
 
 export function inventoryModuleManifest(
-  targets: PartUseTargets,
+  targets: OutsidePartUseTargets,
   sources: StockSourceTargets,
   sinks: StockSinkTargets,
   consignors: ConsignorTarget,
@@ -455,6 +459,16 @@ export function inventoryModuleManifest(
         permission: INVENTORY_PERMISSION.useParts,
         input: putBackPartInput,
         handler: putBackPartHandler,
+      },
+      takeForWork: {
+        permission: INVENTORY_PERMISSION.useParts,
+        input: takeForWorkInput,
+        handler: takeForWorkHandler,
+      },
+      putBackFromWork: {
+        permission: INVENTORY_PERMISSION.useParts,
+        input: putBackFromWorkInput,
+        handler: putBackFromWorkHandler,
       },
       takeFromPhone: {
         permission: INVENTORY_PERMISSION.receive,
@@ -662,7 +676,7 @@ export type InventoryModuleManifest = ReturnType<typeof inventoryModuleManifest>
 export type InventoryModule = ModuleDefinition<InventoryDatabase, InventoryModuleManifest>;
 
 export function defineInventoryModule(
-  targets: PartUseTargets,
+  targets: OutsidePartUseTargets,
   sources: StockSourceTargets,
   sinks: StockSinkTargets,
   consignors: ConsignorTarget,

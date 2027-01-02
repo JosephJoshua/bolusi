@@ -55,6 +55,7 @@ import { chargedShares, discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { returnRecords } from './returns.js';
 import { lineTakenAt, payIn, takenAt, takenIn, type Stretch } from './months.js';
+import { suppliesBought, suppliesFromStock } from './supplies.js';
 import { NOT_PRICE_DROPS, saleCancelledFor, saleReturnedFor } from './staff.js';
 import { creditMoves, type CreditPaid } from './store-credit.js';
 import {
@@ -1404,6 +1405,48 @@ async function repairIncome(db: TenantDb, scope: ReportScope, open: Open): Promi
   };
 }
 
+/** Glue and tools one technician, or everyone, took from stock or bought with the store's cash. */
+async function supplies(
+  db: TenantDb,
+  scope: ReportScope,
+  open: Open,
+  from: 'fromStock' | 'bought',
+): Promise<Listed> {
+  const costs = await storesWith(scope, INVENTORY_PERMISSION.readCost);
+  const kas = await readableIds(scope, MONEY_PERMISSION.read);
+  const tickets = await readableIds(scope, REPAIR_PERMISSION.read);
+  const ids = costs.filter((id) => kas.includes(id) && tickets.includes(id));
+  if (ids.length === 0) throw new ApiError('PERMISSION_DENIED');
+  const read = from === 'fromStock' ? suppliesFromStock : suppliesBought;
+  const shown = (await read(db, ids, scope.now))
+    .filter((one) => open.row === '' || (one.technicianId ?? NONE) === open.row)
+    .sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1))
+    .slice(0, LIMIT);
+  const names = await itemNames(db, [...new Set(shown.flatMap((one) => one.itemId ?? []))]);
+  const userIds = [...new Set(shown.flatMap((one) => one.technicianId ?? []))];
+  const people = new Map(
+    userIds.length === 0
+      ? []
+      : (
+          await db.selectFrom('users').select(['id', 'name']).where('id', 'in', userIds).execute()
+        ).map((row) => [row.id, row.name] as const),
+  );
+  return {
+    figures: from === 'fromStock' ? [count('used'), rupiah(from)] : [rupiah(from)],
+    found: shown.map((one) => ({
+      key: one.id,
+      at: one.at,
+      label: one.itemId === null ? (one.reason ?? '') : (names.get(one.itemId) ?? ''),
+      ...(one.itemId === null
+        ? {}
+        : { opens: { kind: ITEM_RECORD_KIND, id: one.itemId, storeId: one.storeId } }),
+      store: scope.stores.get(one.storeId) ?? '',
+      person: one.technicianId === null ? null : (people.get(one.technicianId) ?? null),
+      values: from === 'fromStock' ? [one.pieces, one.cost] : [one.cost],
+    })),
+  };
+}
+
 /** Servisan and sales still owed at the end of the days, of an age or all, the oldest first. */
 async function owed(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
   const ids = await storesWith(scope, MONEY_PERMISSION.read);
@@ -1612,7 +1655,12 @@ const ROW_IS_STORE: ReadonlySet<Open['table']> = new Set([
 ]);
 
 /** The tables with a row for none: no category, no customer named, no technician. */
-const HAS_NONE: ReadonlySet<Open['table']> = new Set(['categories', 'customers', 'technicians']);
+const HAS_NONE: ReadonlySet<Open['table']> = new Set([
+  'categories',
+  'customers',
+  'technicians',
+  'repairSupplies',
+]);
 
 const HOUR = /^([01]\d|2[0-3])$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -1628,6 +1676,7 @@ const KEYED_BY_ID: ReadonlySet<Open['table']> = new Set([
   'customers',
   'cashiers',
   'technicians',
+  'repairSupplies',
   'staff',
   'suppliers',
   'stockLosses',
@@ -1720,6 +1769,9 @@ async function listOf(
       return stockChanges(db, scope, open, open.column);
     case 'stockLoss':
       return stockLosses(db, scope, open);
+    case 'fromStock':
+    case 'bought':
+      return supplies(db, scope, open, open.column);
     default:
       throw new ApiError('VALIDATION_FAILED');
   }
@@ -1741,7 +1793,10 @@ export async function recordsOf(
   // What the figure's row already names (its store, its person) is not repeated on each record.
   const oneStore = scope.storeIds.length === 1 || (ROW_IS_STORE.has(open.table) && open.row !== '');
   const onePerson =
-    (open.table === 'staff' || open.table === 'technicians' || open.table === 'cashiers') &&
+    (open.table === 'staff' ||
+      open.table === 'technicians' ||
+      open.table === 'repairSupplies' ||
+      open.table === 'cashiers') &&
     open.row !== '';
   const oneThing = open.table === 'items' && open.row !== '';
   return recordsTable(listed, { oneStore, onePerson, oneThing, deviceStoreId });

@@ -1,9 +1,9 @@
-// Client migration 164: one day of a person set apart from their week (`pay`): a swapped day off, or
-// another start time. Mirrors server migration 0245.
+// Client migration 165: one day of a person set apart from their week (`pay`): a swapped day off, or
+// another start time. Mirrors server migration 0246.
 import type { ClientMigration } from './types.js';
 
 export const payWorkDaysMigration: ClientMigration = {
-  version: 164,
+  version: 165,
   name: 'pay_work_days',
   statements: [
     `CREATE TABLE pay_work_days (

@@ -93,6 +93,8 @@ export interface MoneyRuntime extends MoneyPort, LiveSource {
   readonly pickStatement?:
     | (() => Promise<{ readonly name: string; readonly bytes: Uint8Array | null } | null>)
     | undefined;
+  /** Who does repair work here, for the cash they take to buy supplies. */
+  technicians(): Promise<readonly MoneyRole[]>;
   /** A colleague's name for "counted by"; null for someone this device does not know. */
   nameOf(userId: string): string | null;
   /**

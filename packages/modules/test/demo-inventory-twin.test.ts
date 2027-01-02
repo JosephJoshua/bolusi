@@ -317,6 +317,16 @@ const use =
     u.inventory(role).run(name, { itemId: u.screen, qty, use: u.use, ...over });
 const take = use('takePart', 2);
 const putBack = use('putBackPart', 1);
+/** Glue or a tool taken for work, and the put-back of that take. */
+const forWork = async (w: World, over: Fields = {}, role: DemoRepairRole = 'technician') =>
+  (await w.inventory(role).run('takeForWork', { itemId: w.screen, qty: 2, ...over })).movementId;
+const unused = async (w: World, over: Fields = {}, role: DemoRepairRole = 'technician') =>
+  w.inventory(role).run('putBackFromWork', {
+    itemId: w.screen,
+    takeId: await forWork(w),
+    qty: 1,
+    ...over,
+  });
 const DAMAGED = { rusak: true, cause: 'store', note: 'Patah' };
 const onUse =
   (...steps: readonly ((u: Used) => Promise<unknown>)[]) =>
@@ -799,6 +809,22 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'days on the way from this store set': over(setArrivalDays, (w) => ({
     source: { kind: 'store', id: w.storeId },
   })),
+
+  // ── glue and tools for work ──
+  'taken for work': async (w) => {
+    await forWork(w);
+    return showing((one) => one.screen)(w);
+  },
+  'more taken for work than there is': (w) => forWork(w, { qty: 40 }),
+  'a part that is not there taken for work': (w) => forWork(w, { itemId: NOBODY }),
+  'taken for work, one put back': async (w) => {
+    await unused(w);
+    return showing((one) => one.screen)(w);
+  },
+  'taken for work, put back by an owner': (w) => unused(w, {}, 'owner'),
+  'taken for work, put back by the counter': (w) => unused(w, {}, 'counter'),
+  'more put back than taken for work': (w) => unused(w, { qty: 3 }),
+  'a take for work that is not there put back': (w) => unused(w, { takeId: NOBODY }),
 
   // ── parts on a servisan ──
   'parts taken for a servisan': onUse(take),

@@ -1,7 +1,7 @@
 // The phones a part fits, picked from the phone catalog the intake uses, on the phone and the PC:
 // type a few letters, pick the model. A phone the catalog does not know can still be added as typed.
 import { useLiveQuery, useSettledValue, type LiveSource } from '../screen-kit/index.js';
-import { compactModel, namesModelNumbers } from '../shared/model-key.js';
+import { compactModel, fitsPhone, namesModelNumbers } from '../shared/model-key.js';
 
 import { MAX_PART_FITS } from './constants.js';
 import type { PhoneModelOption } from './model-option.js';
@@ -9,12 +9,49 @@ import type { ItemFitRow } from './queries.js';
 import { useInventoryRuntime } from './runtime.js';
 
 const SUGGESTIONS = 5;
+/** Asked for a sheet's cell, whose menu scrolls. */
+const SHEET_LOOKUP = 20;
 
 export const fitKey = (fit: ItemFitRow): string => compactModel(fit.brand, fit.model);
 
 /** "Samsung Galaxy A14", or the model alone when it was typed without a brand. */
 export function fitLabel(fit: ItemFitRow): string {
   return `${fit.brand} ${fit.model}`.trim();
+}
+
+export interface ModelSuggestion {
+  readonly value: string;
+  readonly caption: string | undefined;
+  /** Not surely the phone typed: only near it, or one of several makers' ("a5"). */
+  readonly close: boolean;
+}
+
+/**
+ * The phones a sheet's cell offers for what is typed in it: that very phone first, then the
+ * closest. Written without a comma ("Y51 (2020 September)"), which ends a phone in a cell;
+ * the sheet reads that as the same phone.
+ */
+export async function suggestModels(
+  search: NonNullable<ModelCatalog['search']>,
+  typed: string,
+): Promise<readonly ModelSuggestion[]> {
+  // However staff wrote it: "a14" and "samsung a14" are the Galaxy A14, before the A14 5G.
+  const isTyped = (option: PhoneModelOption): boolean =>
+    fitsPhone({ brand: '', model: typed }, option);
+  const found = (await search(typed, SHEET_LOOKUP)).filter((option) =>
+    namesModelNumbers(option, typed),
+  );
+  const offer = (close: boolean) => (option: PhoneModelOption) => ({
+    value: fitLabel(option).replace(/[,;]/g, ''),
+    // The name already starts with the maker.
+    caption: option.caption.split(' · ').slice(1).join(' · ') || undefined,
+    close,
+  });
+  const same = found.filter(isTyped);
+  return [
+    ...same.map(offer(same.length > 1)),
+    ...found.filter((option) => !isTyped(option)).map(offer(true)),
+  ];
 }
 
 export interface ModelOptions {

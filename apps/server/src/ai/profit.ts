@@ -451,6 +451,8 @@ export async function storeProfits(
 
 /** One stock movement with what it cost the store at its moving average then. */
 export interface CostedMovement {
+  readonly id: string;
+  readonly at: number;
   readonly storeId: string;
   readonly itemId: string;
   readonly useId: string | null;
@@ -481,7 +483,7 @@ export async function costedMovements(
   if (storeIds.length === 0) return [];
   let query = db
     .selectFrom('inventoryMovements')
-    .select(['id', 'storeId', 'itemId', 'useId', 'kind', 'place', 'qty'])
+    .select(['id', 'storeId', 'itemId', 'useId', 'kind', 'place', 'qty', 'at'])
     .where('storeId', 'in', [...storeIds])
     .where('kind', 'in', [...kinds])
     .where('at', '>=', String(range.fromMs))
@@ -500,6 +502,8 @@ export async function costedMovements(
   const needed = new Map(storeIds.map((id) => [id, itemIds] as const));
   const folds = await foldsAs(db, tenant.tenantId, needed, storeIds.length > 1 ? storeIds : null);
   return moved.map((row) => ({
+    id: row.id,
+    at: Number(row.at),
     storeId: row.storeId,
     itemId: row.itemId,
     useId: row.useId,

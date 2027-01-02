@@ -3137,6 +3137,23 @@ the owner". QRIS, card and transfer money reaches the bank by itself; cash waits
   servisan is handed over.
 - Laba rugi is not split: it counts what was earned, paid or not, and costs have no payment method.
 
+## Supplies for repair work (2027-01-01)
+
+Technicians take glue and tools for their work, from the store's stock or by buying them with the drawer's
+cash. The repair side and the sales side count their costs apart. Joseph agreed:
+
+- **Anything in stock may be taken, without asking**: whoever may use parts presses "Ambil untuk kerja" on the
+  item. It leaves stock under their name, with no servisan. A tool is the same as glue: used up, a cost the
+  day it is taken, with nothing to return. What was not used goes back into stock, put back by whoever took it
+  or someone who may correct parts used.
+- **Cash stays with whoever runs the drawer.** They record it in Uang keluar as "Lem & alat servis" with the
+  technician's name and a photo of the receipt, inside the day's usual amount. Technicians get no right to the
+  drawer.
+- **The owner looks afterwards**: Laporan › Servisan lists what each technician took and bought, and every
+  figure opens its records. It is a line of its own in Laba rugi, "Lem dan alat servis", not Biaya toko and
+  not the sparepart of a servisan. Stock counts at its buy price.
+- It is a cost of the store, never taken from a technician's pay or commission.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

@@ -586,7 +586,8 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 161, name: 'limit_uses', applied_at: 1_700_000_000_000 },
       { version: 162, name: 'install_commission', applied_at: 1_700_000_000_000 },
       { version: 163, name: 'sales_billings', applied_at: 1_700_000_000_000 },
-      { version: 164, name: 'pay_work_days', applied_at: 1_700_000_000_000 },
+      { version: 164, name: 'supplies_for_work', applied_at: 1_700_000_000_000 },
+      { version: 165, name: 'pay_work_days', applied_at: 1_700_000_000_000 },
     ]);
   });
 });

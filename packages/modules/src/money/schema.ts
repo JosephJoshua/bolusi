@@ -87,6 +87,8 @@ export interface MoneyEntriesTable {
   /** The months a store cost pays for, when several: the first (`2027-01`) and how many. */
   costFrom: ColumnType<string | null, string | null | undefined, string | null>;
   costMonths: ColumnType<number | null, number | null | undefined, number | null>;
+  /** Repair supplies bought with the store's money: the technician who took the cash; else null. */
+  takenBy: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 /** The double-entry lines. Each entry's lines balance: total debit = total credit. */

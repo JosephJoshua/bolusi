@@ -139,6 +139,7 @@
     "feeStart": "Pilih tanggal dalam 31 hari terakhir.",
     "onlyByServer": "Hanya sistem yang bisa mencatat ini.",
     "outsideJobNotFound": "Servis luar yang akan dibayar tidak ditemukan. Buka ulang servisannya.",
+    "takerNeeded": "Pilih teknisi yang mengambil uangnya.",
     "lateDay": "Pilih tanggal dalam 3 bulan terakhir.",
     "lateDrawer": "Uang laci dicatat pada hari uangnya berpindah.",
     "monthClosed": "Bulan itu sudah ditutup di Laporan, atau belum menggunakan Bolusi. Pilih tanggal lain, atau buka lagi bulannya.",
@@ -329,6 +330,8 @@
     "hintTo": "Pilih laci tujuan.",
     "category": "Kategori",
     "hintCategory": "Pilih kategori.",
+    "takenBy": "Teknisi yang mengambil uang",
+    "hintTakenBy": "Pilih teknisinya.",
     "ask": "Minta persetujuan",
     "askHint": "Dengan ini, total Anda hari ini {total}. Batasnya {amount}.",
     "askBlocked": "Dengan ini, total Anda hari ini {total}. Batasnya {amount}. Minta pemilik mencatatnya.",
@@ -448,7 +451,8 @@
     "bill": "Tagihan",
     "party": "Terkait",
     "voidCardLabel": "Batalkan tutup EDC {amount} pukul {time}",
-    "fromStatement": "Dari file catatan bank"
+    "fromStatement": "Dari file catatan bank",
+    "takenBy": "Uang diambil oleh {name}"
   },
   "void": {
     "title": "Pembatalan pembayaran",
@@ -630,6 +634,7 @@
     "meals": "Makan & minum",
     "transport": "Bensin & transportasi",
     "supplies": "ATK & kebersihan",
+    "repairSupplies": "Lem & alat servis",
     "upkeep": "Perbaikan toko",
     "fees": "Iuran & retribusi",
     "scrap": "Jual barang bekas",
@@ -924,6 +929,7 @@
     "otherIncome": "Pendapatan lain",
     "shipped": "Selisih harga kirim",
     "parts": "Modal sparepart",
+    "supplies": "Lem dan alat servis",
     "goods": "Modal barang terjual",
     "costs": "Biaya toko",
     "bankFees": "Biaya bank",

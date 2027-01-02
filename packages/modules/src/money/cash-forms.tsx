@@ -51,6 +51,7 @@ import {
   movesOut,
 } from './constants.js';
 import { bankOf, banksOf, paysInto } from './paid-into.js';
+import { takesForRepairs } from './categories.js';
 import { cashOutAsk, cashOutRequest, hasDayLimit } from './cash-out.js';
 import { drawerState, drawerTasks } from './drawer-shift.js';
 import { drawerLabel, useCashDrawer, useStoreDrawers } from './drawers.js';
@@ -423,6 +424,20 @@ export function useCashMove(
       ? pickedNow
       : undefined;
   const months = kind === 'expense' ? costMonths.at(paidAt) : null;
+  // Supplies bought for repair work name the technician who took the cash. A store with nobody
+  // listed for repairs names whoever records it.
+  const forRepairs = takesForRepairs(kind, category);
+  const people = useMoneyQuery((rt) => rt.technicians(), 'technicians');
+  const takers = people.status === 'ready' ? people.data : [];
+  const [takerPicked, setTaker] = useState<string | null>(null);
+  const takenBy = !forRepairs
+    ? null
+    : people.status === 'ready' && takers.length === 0
+      ? runtime.userId
+      : pickedOrOnly(
+          takers.map((one) => ({ value: one.id })),
+          takerPicked,
+        );
   const check = cashMoveCheck({
     kind,
     account: kind === FROM_BANK ? bank.from : account,
@@ -434,6 +449,7 @@ export function useCashMove(
     blind: countsBlind(runtime),
     to: kind === FROM_BANK ? bank.to : (to?.ref ?? null),
     category,
+    needsTaker: forRepairs && takenBy === null,
   });
   // What this person already spent today, out of any drawer or bank account: the limit is for the day.
   const source = via ?? cash.current?.ref ?? CASH_ACCOUNT;
@@ -624,6 +640,7 @@ export function useCashMove(
               category: category ?? null,
               recurring: kind === 'expense' ? (prefill?.recurring ?? null) : null,
               outsideJob: kind === 'expense' ? (prefill?.outsideJob ?? null) : null,
+              takenBy,
               months,
               entryId: prefill?.entryId,
             }),
@@ -652,6 +669,7 @@ export function useCashMove(
             // A month of a monthly cost opened from Perlu dicek is done with the cost that pays it.
             recurring: kind === 'expense' ? (prefill?.recurring ?? null) : null,
             outsideJob: kind === 'expense' ? (prefill?.outsideJob ?? null) : null,
+            takenBy,
             months,
             entryId: prefill?.entryId,
             on,
@@ -670,6 +688,10 @@ export function useCashMove(
     categories,
     category,
     setCategory: (id: string | null) => setPicked((current) => ({ ...current, [kind]: id })),
+    /** Who took the cash for repair supplies; empty for anything else. */
+    takers: forRepairs ? takers : [],
+    takenBy,
+    setTaker,
     cash,
     drawer,
     /** The line naming the drawer ("Laci utama") where the store keeps several; else null. */
