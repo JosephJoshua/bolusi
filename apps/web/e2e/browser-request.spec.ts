@@ -139,7 +139,7 @@ test('the owner’s browser knows the Manajer’s PIN and name', async () => {
   await expect(ownerPage.getByTestId('desktop.staff.web')).toHaveCount(0);
   await ownerPage.keyboard.press('Escape');
   await expect(ownerPage.getByRole('dialog')).toHaveCount(0);
-  await ownerPage.getByRole('button', { name: 'PIN karyawan', exact: true }).click();
+  await ownerPage.getByRole('tab', { name: 'PIN karyawan', exact: true }).click();
   // This browser holds only the owner's own PIN; the others' come from the bundle's list.
   const row = ownerPage
     .getByTestId('desktop.settings.staffPins.list')

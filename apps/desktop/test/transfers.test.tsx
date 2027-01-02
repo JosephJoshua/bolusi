@@ -165,7 +165,8 @@ describe('Kiriman on the PC', () => {
     expect(byTestId('inventory.desk.transfer.stage').textContent).toBe('Dalam perjalanan');
     expect(screen.getByText('Barang dikirim.')).toBeTruthy();
     // Nothing has arrived yet, so the sender may still take it back.
-    expect(byTestId('inventory.desk.transfer.cancel')).toBeTruthy();
+    fireEvent.pointerDown(byTestId('inventory.desk.transfer.more'), { button: 0 });
+    expect(await screen.findByTestId('inventory.desk.transfer.cancel')).toBeTruthy();
   });
 
   it('asks once before sending more of a part than the stock here holds', async () => {

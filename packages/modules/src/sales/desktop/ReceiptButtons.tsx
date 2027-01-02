@@ -4,12 +4,81 @@
 // this PC's printer settings when that is the fix.
 import { openLink } from '../../screen-kit/desktop/open-link.js';
 import { Banner, Button } from '@bolusi/ui-web';
-import { FileDown, FileText, Printer, Send, Truck } from 'lucide-react';
+import { FileDown, FileText, type LucideIcon, Printer, Send, Truck } from 'lucide-react';
 import { useState } from 'react';
 
 import { whatsAppUrl } from '../../shared/whatsapp.js';
 import { tsales } from '../i18n.js';
 import type { PaperActions, PrinterKind } from '../paper-output.js';
+
+/** "Kirim" of a paper: WhatsApp on the customer's number, or its words copied. */
+export function useSendPaper(receipt: PaperActions): {
+  readonly send: () => void;
+  readonly failed: boolean;
+} {
+  const [failed, setFailed] = useState(false);
+  const send = (): void => {
+    const message = receipt.message;
+    if (message === null) return;
+    setFailed(false);
+    if (message.number !== null) {
+      openLink(whatsAppUrl(message.number, message.text));
+      return;
+    }
+    navigator.clipboard.writeText(message.text).then(
+      () => receipt.say(tsales('sales.receipt.copied')),
+      () => setFailed(true),
+    );
+  };
+  return { send, failed };
+}
+
+/** Why a paper did not go out, or what became of it. */
+export function PaperOutcome({
+  receipt,
+  sendFailed,
+  onOpenSettings,
+  testId,
+}: {
+  readonly receipt: PaperActions;
+  readonly sendFailed: boolean;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
+  readonly testId: string;
+}): React.JSX.Element | null {
+  const problem = receipt.problem ?? (sendFailed ? tsales('sales.receipt.sendFailed') : null);
+  if (problem === null) {
+    return receipt.note === null ? null : (
+      <p className="text-small text-text-muted" data-testid={`${testId}.note`}>
+        {receipt.note}
+      </p>
+    );
+  }
+  return (
+    <div data-testid={`${testId}.receiptProblem`}>
+      <Banner
+        tone="danger"
+        message={problem}
+        action={
+          receipt.problem !== null && onOpenSettings !== undefined ? (
+            <Button
+              edge="start"
+              label={tsales('sales.receipt.openSettings')}
+              size="sm"
+              variant="text"
+              onClick={() => onOpenSettings(receipt.problemPrinter)}
+              data-testid={`${testId}.openSettings`}
+            />
+          ) : undefined
+        }
+      />
+    </div>
+  );
+}
+
+/** The icon of one of a sale's page papers. */
+export function paperIcon(page: PaperActions['pages'][number]): LucideIcon {
+  return page.kind === 'pdf' ? FileDown : page.key === 'delivery' ? Truck : FileText;
+}
 
 export function ReceiptButtons({
   receipt,
@@ -20,21 +89,7 @@ export function ReceiptButtons({
   readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly testId: string;
 }): React.JSX.Element {
-  const [sendFailed, setSendFailed] = useState(false);
-  const send = (): void => {
-    const message = receipt.message;
-    if (message === null) return;
-    setSendFailed(false);
-    if (message.number !== null) {
-      openLink(whatsAppUrl(message.number, message.text));
-      return;
-    }
-    navigator.clipboard.writeText(message.text).then(
-      () => receipt.say(tsales('sales.receipt.copied')),
-      () => setSendFailed(true),
-    );
-  };
-  const problem = receipt.problem ?? (sendFailed ? tsales('sales.receipt.sendFailed') : null);
+  const { send, failed } = useSendPaper(receipt);
   return (
     <>
       <div className="flex flex-wrap gap-2">
@@ -60,30 +115,12 @@ export function ReceiptButtons({
           data-testid={`${testId}.send`}
         />
       </div>
-      {problem !== null ? (
-        <div data-testid={`${testId}.receiptProblem`}>
-          <Banner
-            tone="danger"
-            message={problem}
-            action={
-              receipt.problem !== null && onOpenSettings !== undefined ? (
-                <Button
-                  edge="start"
-                  label={tsales('sales.receipt.openSettings')}
-                  size="sm"
-                  variant="text"
-                  onClick={() => onOpenSettings(receipt.problemPrinter)}
-                  data-testid={`${testId}.openSettings`}
-                />
-              ) : undefined
-            }
-          />
-        </div>
-      ) : receipt.note !== null ? (
-        <p className="text-small text-text-muted" data-testid={`${testId}.note`}>
-          {receipt.note}
-        </p>
-      ) : null}
+      <PaperOutcome
+        receipt={receipt}
+        sendFailed={failed}
+        onOpenSettings={onOpenSettings}
+        testId={testId}
+      />
       {receipt.pages.length === 0 ? null : (
         <div className="flex flex-wrap gap-x-5 gap-y-1">
           {receipt.pages.map((page) => (
@@ -91,7 +128,7 @@ export function ReceiptButtons({
               key={page.key}
               edge="start"
               label={page.label}
-              icon={page.kind === 'pdf' ? FileDown : page.key === 'delivery' ? Truck : FileText}
+              icon={paperIcon(page)}
               variant="text"
               size="sm"
               onClick={page.print}

@@ -140,7 +140,7 @@ const ids = (page: RecordPage<OrderMove>) => ({
   primary: page.primary?.id ?? null,
   secondary: page.secondary?.id ?? null,
   send: page.send?.id ?? null,
-  more: page.more?.moves.map((move) => move.id) ?? [],
+  more: page.more.map((move) => move.id) ?? [],
   last: page.last.map((move) => move.id),
   blocks: page.blocks.map((block) => block.id),
 });
@@ -277,8 +277,8 @@ test('"Lainnya" holds one void for every delivery that stands, parts gone or not
     receipts: [receipt('r-2'), receipt('r-1'), receipt('r-0', { reversible: false })],
   });
   const page = pageOf(both);
-  expect(page.more?.moves).toHaveLength(1);
-  expect(page.more?.moves[0]?.move).toMatchObject({
+  expect(page.more).toHaveLength(1);
+  expect(page.more[0]?.move).toMatchObject({
     kind: 'voidReceipt',
     receipts: [{ id: 'r-2' }, { id: 'r-1' }, { id: 'r-0' }],
   });

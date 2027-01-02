@@ -163,6 +163,29 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Settings on the PC', () => {
+  it('finds a page by part of its name, its group or what stands on it', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    await openSettings();
+    const shown = (): string[] =>
+      within(byTestId('desktop.settings.nav'))
+        .getAllByRole('button')
+        .map((button) => button.textContent);
+    const all = shown().length;
+    const find = (typed: string): void => {
+      fireEvent.change(byTestId('desktop.settings.find'), { target: { value: typed } });
+    };
+    find('biaya batal');
+    expect(shown()).toEqual(['Biaya pembatalan']);
+    find('printer');
+    expect(shown()).toEqual(['Komputer ini']);
+    find('zzz');
+    expect(screen.queryByTestId('desktop.settings.nav')).toBeNull();
+    expect(byTestId('desktop.settings.none')).toBeTruthy();
+    find('');
+    expect(shown()).toHaveLength(all);
+  });
+
   it("gives an owner the store's people and repair settings, a cashier only their own", async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     renderApp();
@@ -1195,7 +1218,9 @@ describe('repair settings on the PC', () => {
     const total = byTestId('desktop.settings.searchWords.rows').querySelectorAll('li').length;
     expect(total).toBeGreaterThanOrEqual(2);
     expect(byTestId('desktop.settings.searchWords.count').textContent).toBe(`${total} kelompok`);
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'konektor' } });
+    fireEvent.change(byTestId('desktop.settings.searchWords.try'), {
+      target: { value: 'konektor' },
+    });
     expect(byTestId('desktop.settings.searchWords.count').textContent).toBe(
       `1 dari ${total} kelompok`,
     );

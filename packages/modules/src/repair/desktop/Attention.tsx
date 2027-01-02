@@ -17,6 +17,7 @@ import {
   ConfirmDialog,
   Fact,
   FactGrid,
+  IconButton,
   LIST_PANE,
   listPaneGrid,
   OverflowText,
@@ -29,7 +30,23 @@ import {
   type ColumnDef,
 } from '@bolusi/ui-web';
 import { useDataArriving, useDataStalled } from '@bolusi/ui/arrival';
-import { Check, ClipboardCheck, Clock, CloudOff, RefreshCw, TriangleAlert, X } from 'lucide-react';
+import {
+  Banknote,
+  ChartNoAxesColumn,
+  Check,
+  CheckCheck,
+  ClipboardCheck,
+  Clock,
+  CloudOff,
+  FileText,
+  RefreshCw,
+  ShoppingCart,
+  SkipForward,
+  TriangleAlert,
+  Wallet,
+  Wrench,
+  X,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { ApprovalDialog } from '../../approvals/desktop/ApprovalViews.js';
@@ -37,6 +54,7 @@ import { approvalKindKey, ta } from '../../approvals/i18n.js';
 import { useApprovalAnswers } from '../../approvals/decide.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { useKeptPane } from '../../screen-kit/desktop/kept-pane.js';
+import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
@@ -1017,21 +1035,43 @@ function RecurringPane({
       aria-label={copy.title}
       data-testid={testId}
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+      className="flex min-h-0 flex-1 flex-col focus:outline-none"
     >
-      <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">
-        <div className="min-w-0 flex-1">
-          <h2 className="break-words text-title font-bold text-text">{copy.title}</h2>
-          <p className="mt-1 text-body text-text-muted">{copy.month}</p>
+      <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h2 className="break-words text-title font-bold text-text">{copy.title}</h2>
+            <p className="mt-1 text-body text-text-muted">{copy.month}</p>
+          </div>
+          <IconButton
+            icon={X}
+            label={t('core.action.close')}
+            onClick={onClose}
+            className="-mr-2"
+            data-testid={`${testId}.close`}
+          />
         </div>
-        <Button
-          edge="end"
-          label={t('core.action.close')}
-          icon={X}
-          variant="text"
-          onClick={onClose}
-          data-testid={`${testId}.close`}
-        />
+        <PaneActions>
+          {onRecord === null ? null : (
+            <Button
+              label={tm('money.recurring.record')}
+              icon={Banknote}
+              variant="primary"
+              disabled={busy}
+              onClick={onRecord}
+              data-testid={`${testId}.record`}
+            />
+          )}
+          {onSkip === null ? null : (
+            <Button
+              label={tm('money.recurring.skip')}
+              icon={SkipForward}
+              disabled={busy}
+              onClick={onSkip}
+              data-testid={`${testId}.skip`}
+            />
+          )}
+        </PaneActions>
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-6 scroll-pane-6 py-4">
         <FactGrid>
@@ -1039,28 +1079,6 @@ function RecurringPane({
           <Fact label={tm('money.recurring.dueLabel')} value={copy.dueDate} />
         </FactGrid>
       </div>
-      {onRecord === null && onSkip === null ? null : (
-        <footer className="flex items-center justify-end gap-2 border-t border-border px-6 py-3">
-          {onSkip === null ? null : (
-            <Button
-              label={tm('money.recurring.skip')}
-              variant="text"
-              disabled={busy}
-              onClick={onSkip}
-              data-testid={`${testId}.skip`}
-            />
-          )}
-          {onRecord === null ? null : (
-            <Button
-              label={tm('money.recurring.record')}
-              variant="primary"
-              disabled={busy}
-              onClick={onRecord}
-              data-testid={`${testId}.record`}
-            />
-          )}
-        </footer>
-      )}
     </section>
   );
 }
@@ -1089,21 +1107,46 @@ function HandoverPane({
       aria-label={copy.title}
       data-testid={testId}
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+      className="flex min-h-0 flex-1 flex-col focus:outline-none"
     >
-      <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">
-        <div className="min-w-0 flex-1">
-          <h2 className="break-words text-title font-bold text-text">{copy.title}</h2>
-          <p className="mt-1 text-body text-text-muted">{copy.status}</p>
+      <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h2 className="break-words text-title font-bold text-text">{copy.title}</h2>
+            <p className="mt-1 text-body text-text-muted">{copy.status}</p>
+          </div>
+          <IconButton
+            icon={X}
+            label={t('core.action.close')}
+            onClick={onClose}
+            className="-mr-2"
+            data-testid={`${testId}.close`}
+          />
         </div>
-        <Button
-          edge="end"
-          label={t('core.action.close')}
-          icon={X}
-          variant="text"
-          onClick={onClose}
-          data-testid={`${testId}.close`}
-        />
+        <PaneActions>
+          {[...handoverAnswers(entry)]
+            .sort((a, b) => Number(b === 'matched') - Number(a === 'matched'))
+            .map((outcome) => (
+              <Button
+                key={outcome}
+                label={tm(HANDOVER_ANSWER_KEY[outcome])}
+                icon={outcome === 'matched' ? Check : X}
+                variant={outcome === 'matched' ? 'primary' : 'secondary'}
+                disabled={busy}
+                onClick={() => onAnswer(outcome)}
+                data-testid={`${testId}.${outcome}`}
+              />
+            ))}
+          {copy.settles ? (
+            <Button
+              label={tm('money.handover.settle')}
+              icon={CheckCheck}
+              disabled={busy}
+              onClick={onSettle}
+              data-testid={`${testId}.settle`}
+            />
+          ) : null}
+        </PaneActions>
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-6 scroll-pane-6 py-4">
         <FactGrid>
@@ -1112,27 +1155,6 @@ function HandoverPane({
           ))}
         </FactGrid>
       </div>
-      <footer className="flex items-center justify-end gap-2 border-t border-border px-6 py-3">
-        {copy.settles ? (
-          <Button
-            label={tm('money.handover.settle')}
-            variant="secondary"
-            disabled={busy}
-            onClick={onSettle}
-            data-testid={`${testId}.settle`}
-          />
-        ) : null}
-        {handoverAnswers(entry).map((outcome) => (
-          <Button
-            key={outcome}
-            label={tm(HANDOVER_ANSWER_KEY[outcome])}
-            variant={outcome === 'matched' ? 'primary' : 'secondary'}
-            disabled={busy}
-            onClick={() => onAnswer(outcome)}
-            data-testid={`${testId}.${outcome}`}
-          />
-        ))}
-      </footer>
     </section>
   );
 }
@@ -1184,6 +1206,7 @@ function FlaggedPane({
   const checkButton = (
     <Button
       label={tn('repair.attention.countChanges.check')}
+      icon={Check}
       variant={opensFirst ? 'secondary' : 'primary'}
       disabled={busy}
       onClick={onCheck}
@@ -1195,36 +1218,95 @@ function FlaggedPane({
       aria-label={line.what}
       data-testid={testId}
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+      className="flex min-h-0 flex-1 flex-col focus:outline-none"
     >
-      <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-title font-bold text-text">{why}</h2>
-          <p
-            className={
-              line.tone === 'struck'
-                ? 'mt-1 break-words text-body font-semibold text-text-muted line-through'
-                : 'mt-1 break-words text-body font-semibold text-text'
-            }
-          >
-            {line.what}
-          </p>
-          {line.value === null ? null : (
+      <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-title font-bold text-text">{why}</h2>
             <p
-              className={`tabular mt-1 text-title font-bold ${line.tone === 'struck' ? 'text-text-muted line-through' : 'text-text'}`}
+              className={
+                line.tone === 'struck'
+                  ? 'mt-1 break-words text-body font-semibold text-text-muted line-through'
+                  : 'mt-1 break-words text-body font-semibold text-text'
+              }
             >
-              {line.value}
+              {line.what}
             </p>
-          )}
+            {line.value === null ? null : (
+              <p
+                className={`tabular mt-1 text-title font-bold ${line.tone === 'struck' ? 'text-text-muted line-through' : 'text-text'}`}
+              >
+                {line.value}
+              </p>
+            )}
+          </div>
+          <IconButton
+            icon={X}
+            label={t('core.action.close')}
+            onClick={onClose}
+            className="-mr-2"
+            data-testid={`${testId}.close`}
+          />
         </div>
-        <Button
-          edge="end"
-          label={t('core.action.close')}
-          icon={X}
-          variant="text"
-          onClick={onClose}
-          data-testid={`${testId}.close`}
-        />
+        <PaneActions>
+          {opensFirst ? null : checkButton}
+          {onOpenTicket === null ? null : (
+            <Button
+              label={tn('repair.attention.openTicket')}
+              icon={Wrench}
+              variant={opensFirst ? 'primary' : 'secondary'}
+              onClick={onOpenTicket}
+              data-testid={`${testId}.openTicket`}
+            />
+          )}
+          {onOpenPay === null ? null : (
+            <Button
+              label={tn('repair.attention.openPay')}
+              icon={Wallet}
+              variant={opensFirst ? 'primary' : 'secondary'}
+              onClick={onOpenPay}
+              data-testid={`${testId}.openPay`}
+            />
+          )}
+          {onOpenEntry === null ? null : (
+            <Button
+              label={tn('repair.attention.openEntry')}
+              icon={Banknote}
+              variant={opensFirst ? 'primary' : 'secondary'}
+              onClick={onOpenEntry}
+              data-testid={`${testId}.openEntry`}
+            />
+          )}
+          {onOpenOrder === null ? null : (
+            <Button
+              label={tn('repair.attention.orderOver.open')}
+              icon={ShoppingCart}
+              variant="secondary"
+              onClick={onOpenOrder}
+              data-testid={`${testId}.openOrder`}
+            />
+          )}
+          {onOpenReport === null ? null : (
+            <Button
+              label={tn('repair.attention.oftenFaulty.open')}
+              icon={ChartNoAxesColumn}
+              variant={opensFirst ? 'primary' : 'secondary'}
+              onClick={onOpenReport}
+              data-testid={`${testId}.openReport`}
+            />
+          )}
+          {record === null ? null : (
+            <Button
+              label={record.label}
+              icon={FileText}
+              variant={opensFirst && !opensOther ? 'primary' : 'secondary'}
+              onClick={record.open}
+              data-testid={`${testId}.openRecord`}
+            />
+          )}
+          {opensFirst ? checkButton : null}
+        </PaneActions>
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-6 scroll-pane-6 py-4">
         {line.on === null && line.note === null ? null : (
@@ -1277,58 +1359,6 @@ function FlaggedPane({
           ))}
         </FactGrid>
       </div>
-      <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-6 py-3">
-        {opensFirst ? checkButton : null}
-        {onOpenTicket === null ? null : (
-          <Button
-            label={tn('repair.attention.openTicket')}
-            variant={opensFirst ? 'primary' : 'secondary'}
-            onClick={onOpenTicket}
-            data-testid={`${testId}.openTicket`}
-          />
-        )}
-        {onOpenPay === null ? null : (
-          <Button
-            label={tn('repair.attention.openPay')}
-            variant={opensFirst ? 'primary' : 'secondary'}
-            onClick={onOpenPay}
-            data-testid={`${testId}.openPay`}
-          />
-        )}
-        {onOpenEntry === null ? null : (
-          <Button
-            label={tn('repair.attention.openEntry')}
-            variant={opensFirst ? 'primary' : 'secondary'}
-            onClick={onOpenEntry}
-            data-testid={`${testId}.openEntry`}
-          />
-        )}
-        {onOpenOrder === null ? null : (
-          <Button
-            label={tn('repair.attention.orderOver.open')}
-            variant="secondary"
-            onClick={onOpenOrder}
-            data-testid={`${testId}.openOrder`}
-          />
-        )}
-        {onOpenReport === null ? null : (
-          <Button
-            label={tn('repair.attention.oftenFaulty.open')}
-            variant={opensFirst ? 'primary' : 'secondary'}
-            onClick={onOpenReport}
-            data-testid={`${testId}.openReport`}
-          />
-        )}
-        {record === null ? null : (
-          <Button
-            label={record.label}
-            variant={opensFirst && !opensOther ? 'primary' : 'secondary'}
-            onClick={record.open}
-            data-testid={`${testId}.openRecord`}
-          />
-        )}
-        {opensFirst ? null : checkButton}
-      </footer>
     </section>
   );
 }

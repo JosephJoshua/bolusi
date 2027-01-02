@@ -157,6 +157,19 @@ export function CountSheet({
 
   return (
     <div ref={frameRef} className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
+      <div className="px-6">
+        <Tabs<SheetFilter>
+          items={SHEET_FILTERS.map((value) => ({
+            value,
+            label: ti(`inventory.opname.sheet.filter.${value}`),
+            count: sheetFilterCount(lines, value),
+          }))}
+          value={filter}
+          onChange={onFilter}
+          label={ti('inventory.opname.tab.count')}
+          testId={`${testId}.filter`}
+        />
+      </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-3 @container">
         <SearchField
           ref={searchRef}
@@ -173,17 +186,6 @@ export function CountSheet({
           }}
           className="w-64"
           testId={`${testId}.search`}
-        />
-        <Tabs<SheetFilter>
-          items={SHEET_FILTERS.map((value) => ({
-            value,
-            label: ti(`inventory.opname.sheet.filter.${value}`),
-            count: sheetFilterCount(lines, value),
-          }))}
-          value={filter}
-          onChange={onFilter}
-          label={ti('inventory.opname.tab.count')}
-          testId={`${testId}.filter`}
         />
         <div className="ml-auto flex items-center gap-4">
           {/* Only where the row has room for it: never a line of its own. */}

@@ -214,7 +214,6 @@
     "newItemNext": "Next",
     "stock": "Stock {stock}",
     "service": "Jasa",
-    "addShort": "Add",
     "price": "Price",
     "ordersWaiting": "{count, plural, one {# order waiting} other {# orders waiting}}"
   },
@@ -538,7 +537,6 @@
     "summary": "{count} sales · {amount}",
     "afterReturns": "Total now",
     "afterReturnsOf": "After returns {amount}",
-    "actions": "More",
     "allDays": "All days",
     "allDaysFound": "All days · {count} sales",
     "foundMore": "Only the newest {count} sales are shown. Type more to narrow it down.",
