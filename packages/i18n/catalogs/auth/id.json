@@ -2043,6 +2043,10 @@
         "none": "Tidak ada kerusakan",
         "open": "Belum selesai",
         "unsaid": "Alasan belum diisi"
+      },
+      "order": {
+        "openedBy": "Dibuka kasir",
+        "sentBy": "Dikirim"
       }
     },
     "empty": "Belum ada data di laporan ini.",

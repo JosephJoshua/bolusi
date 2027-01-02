@@ -40,9 +40,13 @@ export interface DemoSalesBook {
   readonly countedSince: (saleId: string, at: number) => boolean;
 }
 
-const refuse = (
+export const refuse = (
   reason: Parameters<typeof SALES_REFUSALS.refuse>[0],
-  code: 'VALIDATION_FAILED' | 'PERMISSION_DENIED' | 'ENTITY_NOT_FOUND' = 'VALIDATION_FAILED',
+  code:
+    | 'VALIDATION_FAILED'
+    | 'PERMISSION_DENIED'
+    | 'ENTITY_NOT_FOUND'
+    | 'INVALID_TRANSITION' = 'VALIDATION_FAILED',
 ): RuleRefusal => SALES_REFUSALS.refuse(reason, { code });
 
 const within = (

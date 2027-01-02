@@ -331,6 +331,26 @@ const STEPS: Steps<TwinStore> = {
       lines: glasses(s, 1),
       payments: cash(PRICE),
     }),
+  order: (w, s) =>
+    w.sales('sales').run('sendCounterOrder', {
+      customerId: s['reseller'].customerId,
+      lines: glasses(s, 3),
+    }),
+  'order opened': (w, s) => counter(w).run('takeCounterOrder', { orderId: s['order'].orderId }),
+  'order paid': (w, s) =>
+    counter(w).run('recordSale', {
+      customerId: null,
+      lines: glasses(s, 2),
+      payments: cash(2 * PRICE),
+      orderId: s['order'].orderId,
+    }),
+  'order not bought': (w, s) =>
+    w.sales('sales').run('sendCounterOrder', { customerId: null, lines: glasses(s, 1) }),
+  'order called off': (w, s) =>
+    counter(w).run('closeCounterOrder', {
+      orderId: s['order not bought'].orderId,
+      why: 'cancelled',
+    }),
   'glass taken off': (w, s) =>
     w.inventory('owner').run('editItem', {
       itemId: s['glass'].itemId,
@@ -442,6 +462,24 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
   priceRules: { of, query: 'priceRules' },
   priceRuleCosts: { of, query: 'priceRuleCosts' },
   resellerPricesSet: { of, query: 'resellerPricesSet' },
+  counterOrders: { of, query: 'counterOrders', input: (w) => ({ now: soon(w) }), by: 'counter' },
+  'counterOrders, a day later': {
+    of,
+    query: 'counterOrders',
+    input: (w) => ({ now: soon(w) + DAY }),
+    by: 'counter',
+  },
+  ...Object.fromEntries(
+    ['order', 'order not bought'].map((step) => [
+      `counterOrder, the ${step}`,
+      {
+        of,
+        query: 'counterOrder',
+        input: (_: TwinStore, s: Said) => s[step] && { orderId: s[step].orderId },
+        by: 'counter',
+      } as const,
+    ]),
+  ),
   saleItems: { of, query: 'saleItems', input: (_, s) => ({ itemIds: items(s) }) },
   daySales: {
     of,
@@ -527,6 +565,7 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
       'wrong sale',
       'quote sold',
       'sale after',
+      'order paid',
     ].map((step) => [`sale, the ${step}`, aSale(step)]),
   ),
 };

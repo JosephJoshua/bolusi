@@ -5730,3 +5730,131 @@ test('an accountant reads every book of their stores, pay as one total and nothi
   );
   expect((await report(local, { report: 'tax', ...november })).body.tables).toEqual([]);
 });
+
+test('Kontrol staf shows orders nobody paid by who sent them, and what the cashier took off', async () => {
+  h.clock.set(NOV15 + 5 * HOUR);
+  const { p, storeA, manager, report } = await setup();
+  const seller = p.ownerUserId;
+  const [itemId, other] = [uuidv7(NOV15 + 901), uuidv7(NOV15 + 902)];
+  const categoryId = uuidv7(NOV15 + 903);
+  let n = 0;
+  const line = (id: string, name: string, qty: number) => ({
+    itemId: id,
+    name,
+    qty,
+    unitPrice: 10_000,
+  });
+  const order = async (
+    sentAt: number,
+    more: { takenBy?: string; closeWhy?: string } = {},
+  ): Promise<string> => {
+    const id = uuidv7(sentAt + (n += 1));
+    const { takenBy = null, closeWhy = null } = more;
+    await h.idb.db
+      .insertInto('salesCounterOrders')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        customerId: null,
+        categoryId,
+        lines: JSON.stringify([line(itemId, 'Kaca A15', 2), line(other, 'Kabel', 1)]),
+        total: '30000',
+        sentBy: seller,
+        sentAt: String(sentAt),
+        takenBy,
+        takenAt: takenBy === null ? null : String(sentAt + 1),
+        closedBy: closeWhy === null ? null : seller,
+        closedAt: closeWhy === null ? null : String(sentAt + 2),
+        closeWhy,
+      })
+      .execute();
+    return id;
+  };
+  const sale = async (
+    orderId: string,
+    lines: readonly (readonly [string, number])[],
+    more: { cancelledAt?: string; discount?: string } = {},
+  ) => {
+    const id = uuidv7(NOV15 + 500 + (n += 1));
+    await h.idb.db
+      .insertInto('salesSales')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        saleNumber: `J-${String(n)}`,
+        customerId: null,
+        categoryId,
+        total: '20000',
+        pieces: 2,
+        soldBy: seller,
+        cashierId: manager,
+        orderId,
+        soldAt: String(NOV15 + HOUR + n),
+        ...(more.cancelledAt === undefined ? {} : { cancelledBy: seller }),
+        ...more,
+      })
+      .execute();
+    for (const [position, [item, qty]] of lines.entries()) {
+      await h.idb.db
+        .insertInto('salesSaleLines')
+        .values({
+          saleId: id,
+          tenantId: p.tenantId,
+          storeId: storeA,
+          position,
+          itemId: item,
+          name: 'Kaca A15',
+          qty,
+          unitPrice: '10000',
+        })
+        .execute();
+    }
+  };
+  // Still waiting today; left at the end of its day; and called off once a cashier had opened it: nobody paid.
+  await order(NOV15);
+  await order(NOV15 - DAY);
+  await order(NOV15 + 10, { takenBy: manager, closeWhy: 'cancelled' });
+  // Taken back to change, or typed in by hand, before a cashier saw it: nothing to look at. After
+  // one had, it is.
+  await order(NOV15 + 20, { closeWhy: 'changed' });
+  await order(NOV15 + 30, { closeWhy: 'typed' });
+  await order(NOV15 + 40, { takenBy: manager, closeWhy: 'typed' });
+  // Paid whole; less a piece and the cable; and one whose sale was cancelled, which was paid.
+  await sale(await order(NOV15 + 50), [
+    [itemId, 2],
+    [other, 1],
+  ]);
+  await sale(await order(NOV15 + 60), [[itemId, 1]], { discount: '5000' });
+  await sale(await order(NOV15 + 70), [[itemId, 1]], { cancelledAt: String(NOV15 + 2 * HOUR) });
+
+  const range = { report: 'staff', from: '2026-11-01', to: '2026-11-30' } as const;
+  const [staff] = (await report(p.ownerUserId, range)).body.tables;
+  const at = (id: string) => staff!.columns.findIndex((column) => column.id === id) - 1;
+  const of = (key: string) => staff!.rows.find((row) => row.key === key)!.values;
+  expect(of(seller)[at('unpaidOrders')]).toBe(3);
+  expect(of(seller)[at('takenOffOrders')]).toBe(0);
+  expect(of(manager)[at('unpaidOrders')]).toBe(0);
+  expect(of(manager)[at('takenOffOrders')]).toBe(1);
+  // Whoever gave the discount answers for it, not the salesperson the sale counts for.
+  expect(of(manager)[at('discounts')]).toBe(5_000);
+  expect(of(seller)[at('discounts')]).toBe(0);
+
+  const behind = async (column: 'unpaidOrders' | 'takenOffOrders' | 'discounts', row: string) =>
+    (
+      await report(p.ownerUserId, { ...range, open: { table: 'staff', column, row } })
+    ).body.tables[0]!.rows.map((one) => [one.label, one.detail, one.values.slice(1)]);
+  const held = '2\u00a0×\u00a0Kaca A15, 1\u00a0×\u00a0Kabel';
+  expect(await behind('unpaidOrders', seller)).toStrictEqual([
+    [held, 'M · Sorong Kota', [30_000]],
+    [held, 'M · Sorong Kota', [30_000]],
+    [held, 'Sorong Kota', [30_000]],
+  ]);
+  const [taken] = await behind('takenOffOrders', manager);
+  expect(taken!.slice(1)).toStrictEqual([
+    'O · 1\u00a0×\u00a0Kabel, 1\u00a0×\u00a0Kaca A15 · Sorong Kota',
+    [2],
+  ]);
+  expect(await behind('discounts', manager)).toHaveLength(1);
+});

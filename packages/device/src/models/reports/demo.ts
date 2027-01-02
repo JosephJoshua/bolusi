@@ -2067,7 +2067,9 @@ export function demoRecords(
       ];
       rows = Array.from({ length: counted(cell) }, (_, i) => {
         const [items, total] = carts[i % carts.length]!;
-        return record(i, items, [total]);
+        return open.column === 'unpaidOrders'
+          ? record(i, items, [total], 'Maria Kaisiepo', 'order.openedBy')
+          : record(i, items, [total]);
       });
       break;
     }

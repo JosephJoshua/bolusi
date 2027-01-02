@@ -755,7 +755,8 @@ async function unpaidOrders(db: TenantDb, scope: ReportScope, open: Open): Promi
       at: Number(row.sentAt),
       label: itemsNamed(counterOrderLines(row.lines)),
       store: scope.stores.get(row.storeId) ?? '',
-      person: namedTogether(row.person, row.cashier),
+      person: row.person,
+      ...(row.cashier === null ? {} : { term: 'order.openedBy' as const, what: row.cashier }),
       values: [Number(row.total)],
     })),
   };
@@ -785,16 +786,14 @@ async function takenOffOrders(db: TenantDb, scope: ReportScope, open: Open): Pro
       label: row.saleNumber,
       opens: saleOf(row.id, row.storeId),
       store: scope.stores.get(row.storeId) ?? '',
-      person: namedTogether(row.person, row.sender),
-      what: itemsNamed(row.takenOff ?? []),
+      person: row.person,
+      ...(row.sender === null ? {} : { term: 'order.sentBy' as const }),
+      what: [row.sender, itemsNamed(row.takenOff ?? [])]
+        .filter((part) => part !== null)
+        .join(' · '),
       values: [(row.takenOff ?? []).reduce((sum, { qty }) => sum + qty, 0)],
     })),
   };
-}
-
-/** Both people an order went through, or the one there is. */
-function namedTogether(one: string | null, other: string | null): string | null {
-  return [...new Set([one, other])].filter((name) => name !== null).join(', ') || null;
 }
 
 /** Pieces one person put into Rusak, or that their counts found missing. */

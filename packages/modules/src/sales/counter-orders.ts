@@ -132,7 +132,7 @@ export interface CounterOrderRow {
     readonly byName: string | null;
     readonly at: number;
   } | null;
-  /** The sale made from it that stands. */
+  /** The sale made from it, also one cancelled since: it is off the list for good. */
   readonly sale: {
     readonly id: string;
     readonly saleNumber: string;
@@ -166,7 +166,6 @@ async function counterOrdersHandler(
     .selectFrom('salesSales')
     .select(['id', 'saleNumber', 'total', 'orderId'])
     .where('tenantId', '=', qctx.tenantId)
-    .where('cancelledAt', 'is', null)
     .where(
       'orderId',
       'in',

@@ -1,6 +1,7 @@
 // "Kirim ke kasir" in the made-up store: the orders sent, opened and closed, as the device keeps
 // them. Selling one is the sales demo's own (demo.ts), which tells this whose the sale is.
 import { DomainError } from '@bolusi/core';
+import { storeDayBounds } from '@bolusi/schemas';
 
 import { SALES_PERMISSION } from './constants.js';
 import {
@@ -9,6 +10,7 @@ import {
   type CounterOrderLine,
   type CounterOrderRow,
 } from './counter-orders.js';
+import { refuse } from './demo-rules.js';
 import { counterOrderStatus, type CounterOrderClosed } from './machine.js';
 import type { SaleRow } from './queries.js';
 
@@ -24,10 +26,13 @@ export function demoCounterOrders(deps: {
   readonly userId: () => string;
   readonly userName: () => string | null;
   readonly hasPermission: (permission: string) => boolean;
-  /** The standing sale made from an order. */
-  readonly saleOf: (
-    orderId: string,
-  ) => { readonly id: string; readonly saleNumber: string; readonly total: number } | null;
+  /** The last sale made from an order, and whether it stands. */
+  readonly saleOf: (orderId: string) => {
+    readonly id: string;
+    readonly saleNumber: string;
+    readonly total: number;
+    readonly stands: boolean;
+  } | null;
   /** Orders waiting as the preview starts, made on first read. */
   readonly seeds: () => readonly {
     readonly minutesAgo: number;
@@ -59,26 +64,27 @@ export function demoCounterOrders(deps: {
   };
   const one = (orderId: string): Kept => {
     const order = all().get(orderId);
-    if (order === undefined) throw new DomainError('ENTITY_NOT_FOUND');
+    if (order === undefined) throw refuse('orderNotFound', 'ENTITY_NOT_FOUND');
     return order;
   };
   const need = (permission: string): void => {
     if (!deps.hasPermission(permission)) throw new DomainError('PERMISSION_DENIED');
   };
   return {
-    rows: (): readonly CounterOrderRow[] => {
+    rows: (now: number): readonly CounterOrderRow[] => {
       need(SALES_PERMISSION.prepare);
       return [...all().values()]
+        .filter((order) => order.sentAt >= storeDayBounds(now).start)
         .sort((a, b) => a.sentAt - b.sentAt)
         .map(({ closed, ...order }) => {
           const sale = deps.saleOf(order.id);
           return {
             ...order,
-            sale,
-            status: counterOrderStatus(
-              { sentAt: order.sentAt, closed, sold: sale !== null },
-              deps.now(),
-            ),
+            sale:
+              sale === null
+                ? null
+                : { id: sale.id, saleNumber: sale.saleNumber, total: sale.total },
+            status: counterOrderStatus({ sentAt: order.sentAt, closed, sold: sale !== null }, now),
           };
         });
     },
@@ -86,7 +92,8 @@ export function demoCounterOrders(deps: {
       const order = all().get(orderId);
       if (order === undefined) return [];
       const { sentBy, sentByName, sentAt, closed } = order;
-      const saleNumber = deps.saleOf(orderId)?.saleNumber ?? null;
+      const sale = deps.saleOf(orderId);
+      const saleNumber = sale?.stands === true ? sale.saleNumber : null;
       return [{ sentBy, sentByName, sentAt, closed, saleNumber }];
     },
     send: (
@@ -112,12 +119,15 @@ export function demoCounterOrders(deps: {
       return { orderId };
     },
     close: (orderId: string, why: CounterOrderClosed): { orderId: string } => {
+      need(SALES_PERMISSION.prepare);
       const order = one(orderId);
-      if (order.closed !== null) throw new DomainError('INVALID_TRANSITION');
-      if (order.sentBy !== deps.userId()) {
-        if (why !== 'cancelled') throw new DomainError('PERMISSION_DENIED');
-        need(SALES_PERMISSION.sell);
+      if (
+        order.sentBy !== deps.userId() &&
+        (why !== 'cancelled' || !deps.hasPermission(SALES_PERMISSION.sell))
+      ) {
+        throw refuse('orderNotYours', 'PERMISSION_DENIED');
       }
+      if (order.closed !== null) throw refuse('orderClosed', 'INVALID_TRANSITION');
       kept.set(orderId, { ...order, closed: why });
       return { orderId };
     },
@@ -130,7 +140,7 @@ export function demoCounterOrders(deps: {
       const own = { soldBy: deps.userId(), sellerName: deps.userName(), cashierName: null };
       if (orderId !== null) {
         const order = one(orderId);
-        if (deps.saleOf(orderId) !== null) throw new DomainError('INVALID_TRANSITION');
+        if (deps.saleOf(orderId)?.stands === true) throw refuse('orderSold', 'INVALID_TRANSITION');
         return {
           ...(order.sentBy === own.soldBy
             ? own
@@ -146,7 +156,7 @@ export function demoCounterOrders(deps: {
         };
       }
       if (servedBy === null || servedBy === own.soldBy) return { ...own, order: null };
-      if (servedBy !== DEMO_SALESPERSON.id) throw new DomainError('VALIDATION_FAILED');
+      if (servedBy !== DEMO_SALESPERSON.id) throw refuse('wrongServer', 'VALIDATION_FAILED');
       return {
         soldBy: servedBy,
         sellerName: DEMO_SALESPERSON.name,

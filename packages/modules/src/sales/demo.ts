@@ -433,7 +433,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     hasPermission: deps.hasPermission,
     saleOf: (orderId) => {
       const sale = recorded.get(orderSales.get(orderId) ?? '');
-      return sale === undefined || sale.cancelled !== null ? null : sale;
+      return sale === undefined ? null : { ...sale, stands: sale.cancelled === null };
     },
     seeds: () => (deps.waitingOrders === true ? seedOrders() : []),
   });
@@ -1843,7 +1843,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         return Promise.resolve({ rows: rows.map(dayRow), nextCursor: null });
       }
       if (name === 'counterOrders') {
-        return Promise.resolve({ rows: orders.rows(), nextCursor: null });
+        return Promise.resolve({ rows: orders.rows(Number(input['now'])), nextCursor: null });
       }
       if (name === 'counterOrder') {
         return Promise.resolve({

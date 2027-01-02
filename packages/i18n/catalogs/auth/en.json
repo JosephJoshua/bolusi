@@ -2043,6 +2043,10 @@
         "none": "Nothing wrong",
         "open": "Not finished",
         "unsaid": "No reason given"
+      },
+      "order": {
+        "openedBy": "Opened by",
+        "sentBy": "Sent by"
       }
     },
     "empty": "There are no figures you can see in this report yet.",

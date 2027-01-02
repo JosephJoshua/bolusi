@@ -159,7 +159,7 @@ describe('Riwayat penjualan', () => {
       'Pelanggan',
       'Barang',
       'Jumlah',
-      'Kasir',
+      'Penjual',
       'Total',
       'Retur',
     ]);

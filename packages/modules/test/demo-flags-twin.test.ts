@@ -206,8 +206,8 @@ test('Perlu dicek opens for everyone who has it, with all they may check', async
   initI18n({ locale: 'id' });
   const now = Date.parse('2026-12-22T09:00:00+09:00');
   for (const volume of ['sample', 'store'] as const) {
-    // An accountant has Laporan alone.
-    for (const role of ROLES.filter((one) => one !== 'accountant')) {
+    // An accountant has Laporan alone, and a salesperson Jual and the price check.
+    for (const role of ROLES.filter((one) => one !== 'accountant' && one !== 'sales')) {
       const runtime = demoRepairRuntime(role, { now, volume, busyAttention: true });
       await expect(readAttention(runtime, now), `${role} ${volume}`).resolves.toBeDefined();
     }
