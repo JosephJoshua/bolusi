@@ -203,7 +203,7 @@ for (const [width, height] of [
     await page.getByTestId(`sales.desk.customers.edit.sameNumber.act`).click();
     await page
       .getByTestId('sales.desk.customers.edit.join.confirm')
-      .getByRole('button', { name: 'Buka', exact: true })
+      .getByRole('button', { name: 'Lanjut gabungkan', exact: true })
       .click();
     // The one who has the number is picked already, and what joining means says so.
     await expect(page.getByTestId('sales.desk.customers.join.summary')).toContainText(

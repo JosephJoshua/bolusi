@@ -173,7 +173,7 @@ test('a number another customer has is said, and two alike are told apart at int
   await tap(page, 'sales.customers.edit.sameNumber.act');
   await page
     .getByTestId('sales.customers.edit.join.confirm')
-    .getByText('Buka', { exact: true })
+    .getByText('Lanjut gabungkan', { exact: true })
     .click();
   // The one who has the number is picked already; not joined after all, the list is under it.
   const ask = page.getByTestId('sales.customers.join.confirm').first();
@@ -542,12 +542,12 @@ test('a Manajer bills who owes, notes a promise and takes it off again', async (
   // Who broke a promise leads, then the oldest debt.
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('Janji kemarin, belum dibayar');
-  await expect(rows.nth(1)).toContainText(/lewat\sjatuh\stempo\s10\shari/i);
+  await expect(rows.nth(1)).toContainText(/lewat\sjatuh\stempo,\spaling\slama\s10\shari/i);
   await shoot(page, 'to-bill');
 
   await rows.nth(1).getByText('Kirim tagihan').click();
   await expect(rows).toHaveCount(1);
-  await expect(page.getByText(/lewat\sjatuh\stempo\s10\shari/i)).toHaveCount(0);
+  await expect(page.getByText(/lewat\sjatuh\stempo,\spaling\slama\s10\shari/i)).toHaveCount(0);
   await expect(
     page
       .getByText(/^Tagihan .+ dicatat sudah dikirim\.$/)

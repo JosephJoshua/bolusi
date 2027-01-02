@@ -1928,6 +1928,7 @@ function NewDialog({
         : {
             submitLabel: tsales('sales.customers.openHolder', { name: form.holder.name }),
             onSubmit: form.pickHolder,
+            submitDisabled: form.holderFresh,
             secondary: {
               label: tsales('sales.customers.saveNewShort'),
               onClick: form.save,

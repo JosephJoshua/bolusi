@@ -85,7 +85,7 @@ for (const [width, height] of [
       await page.getByTestId('sales.desk.quotes.quote.facts').locator('span').first().innerText()
     ).trim();
     await expect(page.getByTestId('sales.desk.quotes.quote.shipping')).toHaveText(
-      'Pelanggan minta dikirim. Tambahkan ongkir.',
+      'Pelanggan minta dikirim. Jadikan penjualan dulu, lalu tambahkan ongkir.',
     );
     await check(`detail-${size}`);
 

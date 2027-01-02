@@ -1883,6 +1883,7 @@ function NewStep({
         : {
             primaryLabel: tsales('sales.customers.openHolder', { name: form.holder.name }),
             onPrimary: form.pickHolder,
+            primaryDisabled: form.holderFresh,
             secondary: {
               label: tsales('sales.customers.saveNew'),
               onPress: form.save,

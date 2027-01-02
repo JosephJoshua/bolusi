@@ -246,7 +246,7 @@ describe('link orders in Pesanan', () => {
   test('ongkir is asked for while a delivery order waits, never after it is sold', () => {
     const order = { delivery: 'delivery', agreedAt: null } as const;
     expect(quoteShipping({ ...order, status: 'open' })).toBe(
-      'Pelanggan minta dikirim. Tambahkan ongkir.',
+      'Pelanggan minta dikirim. Jadikan penjualan dulu, lalu tambahkan ongkir.',
     );
     expect(quoteBuyerLines({ ...order, status: 'open' })).toEqual([]);
     expect(quoteShipping({ ...order, status: 'sold' })).toBeNull();

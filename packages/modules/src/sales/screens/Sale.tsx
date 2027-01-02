@@ -1214,6 +1214,7 @@ function CustomerStep({
           : {
               primaryLabel: tsales('sales.customers.pickHolder', { name: form.holder.name }),
               onPrimary: form.pickHolder,
+              primaryDisabled: form.holderFresh,
               secondary: {
                 label: tsales('sales.customers.saveNew'),
                 onPress: form.save,
