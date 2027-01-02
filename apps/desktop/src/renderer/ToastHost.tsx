@@ -43,6 +43,7 @@ function ShownToasts({ collapsed }: { readonly collapsed: boolean }): React.JSX.
   if (shown.length === 0) return null;
   return (
     <div
+      data-toasts="shown"
       className={clsx(
         // Above dialogs (z-50): a step done in one says so over the scrim. A dialog reaches down to
         // the window's bottom but stays under the top bar, so the note then takes the bar's room.
