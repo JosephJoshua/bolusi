@@ -97,6 +97,7 @@ import {
   qtyInCart,
   checkoutLine,
   emptyingCopy,
+  offersHold,
   offersQuote,
   dueNow,
   paymentShown,
@@ -1223,16 +1224,18 @@ function CartPane({
               </span>
               {/* One whose discount waits may be set aside for the next customer. */}
               <span className="flex items-center gap-4">
-                <Button
-                  label={tsales('sales.held.hold')}
-                  icon={PauseCircle}
-                  variant="text"
-                  size="sm"
-                  edge={sale.locked ? 'end' : 'start'}
-                  onClick={sale.hold}
-                  disabled={!sale.canHold}
-                  data-testid={`${pane}.hold`}
-                />
+                {!offersHold(sale) ? null : (
+                  <Button
+                    label={tsales('sales.held.hold')}
+                    icon={PauseCircle}
+                    variant="text"
+                    size="sm"
+                    edge={sale.locked ? 'end' : 'start'}
+                    onClick={sale.hold}
+                    disabled={!sale.canHold}
+                    data-testid={`${pane}.hold`}
+                  />
+                )}
                 {sale.locked ? null : (
                   <Button
                     label={emptying.short}

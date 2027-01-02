@@ -22,7 +22,6 @@ import {
   touch,
   type,
 } from '@bolusi/ui';
-import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';

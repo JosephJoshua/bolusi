@@ -1357,8 +1357,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     startNew,
     emptyCart,
     held,
-    // An order goes back on its list instead, where any cashier finds it.
-    canHold: canHold && !(pays && orderId !== null),
+    canHold,
     hold,
     resume,
     quote: quoteShown
@@ -1670,6 +1669,14 @@ export function offersQuote(sale: Sale): boolean {
     sale.lines.length > 0 &&
     !sale.locked
   );
+}
+
+/**
+ * Whether "Tahan" stands by the cart. An order goes back on its list instead, where any cashier finds
+ * it, unless it waits for an answer about its discount.
+ */
+export function offersHold(sale: Sale): boolean {
+  return !sale.pays || sale.order === null || sale.locked;
 }
 
 /** What emptying the cart is called and asks: an order's goes off the cashiers' list with it. */

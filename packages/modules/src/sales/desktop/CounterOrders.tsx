@@ -48,7 +48,7 @@ export function CounterOrdersButton({
       variant="secondary"
       size="field"
       onClick={onOpen}
-      className="ml-3 shrink-0 max-[1599px]:[&>span]:hidden"
+      className="ml-3 shrink-0 max-[1599px]:[&>span]:hidden max-[1199px]:[&>svg]:hidden"
       trailing={
         <b className="tabular whitespace-nowrap font-semibold min-[1600px]:hidden">
           {tsales(own ? 'sales.counterOrder.sentShort' : 'sales.counterOrder.waitingShort', {

@@ -117,6 +117,7 @@ import { takesPayments, useCustomerBonOwed } from '../customer-owed.js';
 import type { SaleCustomerRow } from '../queries.js';
 import { useMoneyRuntime } from '../../money/runtime.js';
 import {
+  offersHold,
   qtyInCart,
   checkoutLine,
   emptyingCopy,
@@ -1553,7 +1554,7 @@ function CheckoutStep({
       primaryDisabled={next.disabled}
       // Set aside for the next customer, beside paying: the two ways a cart leaves the counter.
       secondary={
-        sale.canHold
+        sale.canHold && offersHold(sale)
           ? {
               label: tsales('sales.held.hold'),
               onPress: () => {
