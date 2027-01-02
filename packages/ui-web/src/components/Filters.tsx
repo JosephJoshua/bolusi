@@ -51,8 +51,9 @@ export function FilterPopover({
             type="button"
             data-testid={testId}
             className={clsx(
-              'inline-flex h-full cursor-pointer items-center gap-1 rounded-sm pl-3 font-semibold',
-              active ? 'pr-1 text-text' : 'pr-2 text-text-muted hover:text-text',
+              // Closer together in a narrow toolbar (its nearest `@container`), so every filter fits.
+              'inline-flex h-full cursor-pointer items-center gap-0.5 rounded-sm pl-2 font-semibold @min-[44rem]:gap-1 @min-[44rem]:pl-3',
+              active ? 'pr-1 text-text' : 'pr-1 text-text-muted hover:text-text @min-[44rem]:pr-2',
             )}
           >
             <span>{label}</span>
@@ -545,7 +546,7 @@ export function FilterToggle({
           {shortLabel === undefined ? null : (
             <span
               aria-hidden
-              className="hidden whitespace-nowrap @min-[36rem]:inline @min-[54rem]:hidden"
+              className="hidden whitespace-nowrap @min-[44rem]:inline @min-[54rem]:hidden"
             >
               {shortLabel}
             </span>
