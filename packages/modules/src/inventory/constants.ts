@@ -395,7 +395,15 @@ export function placeQty(
  * What parts can be taken for. Each kind is checked by the module that owns it (part-use.ts), so
  * the stock rules never read another module's records themselves.
  */
-export const PART_USE_KINDS = ['repair_ticket'] as const;
+export const PART_USE_KINDS = ['repair_ticket', 'shop_work'] as const;
+/**
+ * Glue, a screwdriver, anything from stock a technician used for work but for no one servisan: it
+ * leaves for good under their name and counts as Lem dan alat servis (docs/product-scope.md,
+ * "Supplies for repair work"). Each take is its own use, named by its own movement.
+ */
+export const SHOP_WORK_USE_KIND = 'shop_work' satisfies PartUseKind;
+/** What a take for work carries as its use's name, the same on every device. */
+export const SHOP_WORK_LABEL = 'Lem dan alat servis';
 export type PartUseKind = (typeof PART_USE_KINDS)[number];
 
 /**

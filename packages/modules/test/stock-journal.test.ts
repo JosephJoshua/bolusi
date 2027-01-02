@@ -41,7 +41,7 @@ function journalOf(movements: CostMovement[], lots: Lot[] = []) {
 function profitOf(movements: CostMovement[]) {
   const { entries, unpriced } = journalOf(movements);
   const within = (one: { at: number }) => one.at >= range.fromMs && one.at < range.beforeMs;
-  const line = (kind: StockEntry['kind'], account: 'parts' | 'goods' | 'stock') =>
+  const line = (kind: StockEntry['kind'], account: 'parts' | 'supplies' | 'goods' | 'stock') =>
     0 -
     heldIn(
       entries.filter((entry) => within(entry) && entry.kind === kind),
@@ -50,6 +50,8 @@ function profitOf(movements: CostMovement[]) {
     );
   return {
     used: line('used', 'parts'),
+    // Said only where there is any, so a test about parts need not name it.
+    ...(line('used', 'supplies') !== 0 && { forWork: line('used', 'supplies') }),
     sold: line('sold', 'goods'),
     counted: line('counted', 'stock'),
     repriced: line('repriced', 'stock'),
@@ -92,6 +94,22 @@ describe('stock in Laba rugi', () => {
       repriced: 0,
       unpriced: 0,
     });
+  });
+
+  test('glue taken for work costs its own line, less what went back, and no servisan’s parts', () => {
+    const work = { useKind: 'shop_work', useId: 'b' } as const;
+    const profit = profitOf([
+      movement('a', DEC1, {
+        kind: 'received',
+        qty: 10,
+        unitCost: 5_000,
+        useKind: 'purchase_receipt',
+        useId: 'r',
+      }),
+      movement('b', DEC1 + DAY, { kind: 'taken', qty: -3, ...work }),
+      movement('c', DEC1 + 2 * DAY, { kind: 'put_back', qty: 1, ...work }),
+    ]);
+    expect(profit).toMatchObject({ used: 0, forWork: -10_000 });
   });
 
   test('goods sold at the counter cost their average when sold, apart from parts used', () => {

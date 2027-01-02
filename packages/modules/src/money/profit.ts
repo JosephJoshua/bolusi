@@ -7,7 +7,7 @@ import { SYSTEM_ACCOUNT } from './constants.js';
 /**
  * The lines of a store's profit, in the order they are read: what came in (servisan charged, goods
  * sold at the counter, other money in, and what a Gudang earns on parts it sends at harga kirim),
- * then what it cost (parts used, goods sold, store costs, what banks kept of QRIS and card payments, pay, stock written off or found, cash
+ * then what it cost (parts used, supplies taken or bought for repair work, goods sold, store costs, what banks kept of QRIS and card payments, pay, stock written off or found, cash
  * short or over at a count, equipment worn down over its months of use, interest on loans, and PPh final paid).
  */
 export const PROFIT_LINES = [
@@ -16,6 +16,7 @@ export const PROFIT_LINES = [
   'otherIncome',
   'shipped',
   'parts',
+  'supplies',
   'goods',
   'costs',
   'bankFees',
@@ -45,6 +46,7 @@ const LINE_OF_ACCOUNT = {
   [SYSTEM_ACCOUNT.otherIncome]: 'otherIncome',
   // Store costs, and kasbon an owner wrote off.
   [SYSTEM_ACCOUNT.expense]: 'costs',
+  [SYSTEM_ACCOUNT.repairSupplies]: 'supplies',
   // Becomes a cost month by month (cost-months.ts).
   [SYSTEM_ACCOUNT.prepaidCosts]: null,
   // Pay and commission, with what was held back of them for kasbon, when paid.

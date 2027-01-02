@@ -64,7 +64,7 @@ import {
 } from './constants.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
 
-import { zCategoryId, zCategoryItems } from './categories.js';
+import { REPAIR_SUPPLIES_CATEGORY, zCategoryId, zCategoryItems } from './categories.js';
 import { zDocument, type MoneyDocument, type MoneyDocumentSources } from './documents.js';
 import type { MoneyPayoutSources, PayoutKind } from './payouts.js';
 import {
@@ -343,8 +343,13 @@ export const cashMovedPayloadV6 = z
   );
 
 /** v7: a store cost that pays for several months names them (cost-months.ts). */
-export const cashMovedPayload = z
-  .object({ ...cashMovedV6Fields, months: zCostMonths.nullable() })
+const cashMovedV7Fields = { ...cashMovedV6Fields, months: zCostMonths.nullable() };
+const onlyCostCoversMonths = {
+  message: 'only a store cost pays for several months',
+  path: ['months'],
+};
+export const cashMovedPayloadV7 = z
+  .object(cashMovedV7Fields)
   .strict()
   .refine(
     (payload) => payload.shippingOfReturn === null || payload.kind === 'expense',
@@ -354,10 +359,27 @@ export const cashMovedPayload = z
     (payload) => payload.outsideJob === null || payload.kind === 'expense',
     onlyCostPaysTechnician,
   )
-  .refine((payload) => payload.months === null || payload.kind === 'expense', {
-    message: 'only a store cost pays for several months',
-    path: ['months'],
-  });
+  .refine((payload) => payload.months === null || payload.kind === 'expense', onlyCostCoversMonths);
+
+/** v8: supplies bought for repair work name the technician who took the cash (`takenBy`). */
+export const cashMovedPayload = z
+  .object({ ...cashMovedV7Fields, takenBy: zUuid.nullable() })
+  .strict()
+  .refine(
+    (payload) => payload.shippingOfReturn === null || payload.kind === 'expense',
+    onlyCostPaysShipping,
+  )
+  .refine(
+    (payload) => payload.outsideJob === null || payload.kind === 'expense',
+    onlyCostPaysTechnician,
+  )
+  .refine((payload) => payload.months === null || payload.kind === 'expense', onlyCostCoversMonths)
+  .refine(
+    (payload) =>
+      payload.takenBy === null ||
+      (payload.kind === 'expense' && payload.category === REPAIR_SUPPLIES_CATEGORY),
+    { message: 'only repair supplies name who took the cash', path: ['takenBy'] },
+  );
 
 /**
  * The unit of a store cost that pays a return's shipping: the return it names, shared with
@@ -985,7 +1007,7 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashMoved]: {
       ...entry,
-      schemaVersion: 7,
+      schemaVersion: 8,
       payload: cashMovedPayload,
       payloadByVersion: {
         1: cashMovedPayloadV1,
@@ -994,6 +1016,7 @@ export function createMoneyOperations(
         4: cashMovedPayloadV4,
         5: cashMovedPayloadV5,
         6: cashMovedPayloadV6,
+        7: cashMovedPayloadV7,
       },
       // A cost that pays a return's shipping stands only beside the return's record of it.
       unit: { key: shippingReturnOf, role: 'part' },

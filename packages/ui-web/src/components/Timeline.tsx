@@ -13,6 +13,8 @@ export interface TimelineEntry {
   readonly tone?: 'danger' | undefined;
   /** Opens the record behind the event (the servisan or sale it came from). */
   readonly onPress?: (() => void) | undefined;
+  /** What pressing it does, in words where the chevron stands ("Kembalikan"). */
+  readonly action?: string | undefined;
 }
 
 /** What happened, newest first, as a line of dots. */
@@ -56,7 +58,13 @@ export function Timeline({
               <span className="min-w-0 flex-1">
                 <EntryText entry={entry} />
               </span>
-              <ChevronRight aria-hidden className="size-4 shrink-0 text-text-muted" />
+              {entry.action === undefined ? (
+                <ChevronRight aria-hidden className="size-4 shrink-0 text-text-muted" />
+              ) : (
+                <span className="shrink-0 text-body font-semibold text-primary">
+                  {entry.action}
+                </span>
+              )}
             </button>
           )}
         </li>

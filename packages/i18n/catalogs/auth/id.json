@@ -1734,7 +1734,8 @@
       "returnTypes": "Kembali tanpa klaim: HP yang sama masuk lagi dalam 30 hari untuk servis yang sama.",
       "returnParts": "Rusak dibanding yang terpakai. Cacat dari supplier: rusak tanpa klaim, misalnya sudah rusak saat dipasang.",
       "returnSuppliers": "Supplier hanya dihitung jika pasti. Jika stok berasal dari beberapa supplier, sparepart masuk ke Supplier tidak pasti.",
-      "returnTechnicians": "Dihitung ke teknisi awal, bukan teknisi klaim."
+      "returnTechnicians": "Dihitung ke teknisi awal, bukan teknisi klaim.",
+      "repairSupplies": "Diambil teknisi dari stok atau dibeli dengan uang toko, dihitung dengan harga beli."
     },
     "from": "dari {before}",
     "new": "Sebelumnya {before}",
@@ -1824,7 +1825,9 @@
       "creditNew": "Tambahan baru",
       "creditPaid": "Sudah dibayar",
       "creditOther": "Lainnya",
-      "creditLeft": "Belum lunas"
+      "creditLeft": "Belum lunas",
+      "fromStock": "Dari stok",
+      "bought": "Dibeli"
     },
     "table": {
       "trial": "Neraca saldo",
@@ -1861,7 +1864,8 @@
       "returnTypes": "Klaim per jenis servis",
       "returnParts": "Sparepart yang rusak",
       "returnSuppliers": "Sparepart rusak per supplier",
-      "returnTechnicians": "Klaim per teknisi"
+      "returnTechnicians": "Klaim per teknisi",
+      "repairSupplies": "Lem dan alat servis"
     },
     "row": {
       "total": "Total",
@@ -1959,6 +1963,7 @@
         "otherIncome": "Pendapatan lain",
         "shipped": "Selisih harga kirim",
         "parts": "Modal sparepart",
+        "supplies": "Lem dan alat servis",
         "goods": "Modal barang terjual",
         "costs": "Biaya toko",
         "bankFees": "Biaya bank",

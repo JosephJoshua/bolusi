@@ -34,7 +34,10 @@ import {
   type MovementKind,
   type RusakCause,
   type StockPlace,
+  SHOP_WORK_LABEL,
+  SHOP_WORK_USE_KIND,
 } from './constants.js';
+import { mayPutBackWork, shopWorkUse } from './shop-work.js';
 import { fitsPhone } from '../shared/model-key.js';
 import { fitsLine } from './applier.js';
 import { costFar, type OddCostRow } from './odd-cost.js';
@@ -1997,6 +2000,43 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           useKind: 'repair_ticket',
           useId: target.id,
           useLabel: target.label,
+        }),
+      };
+    },
+    takeForWork: (input) => {
+      require(I.useParts);
+      const item = findStocked(String(input['itemId']));
+      if (item.archived) throw INVENTORY_REFUSALS.refuse('itemArchived');
+      const id = newId('mv');
+      const { kind, label } = shopWorkUse(id);
+      return {
+        movementId: record(item.id, 'taken', -Number(input['qty']), {
+          id,
+          useKind: kind,
+          useId: id,
+          useLabel: label,
+        }),
+      };
+    },
+    putBackFromWork: (input) => {
+      const who = require(I.useParts);
+      const item = findStocked(String(input['itemId']));
+      const takeId = String(input['takeId']);
+      const take = movements.find((m) => m.id === takeId && m.useKind === SHOP_WORK_USE_KIND);
+      if (
+        take !== undefined &&
+        !mayPutBackWork(take, who.userId, (id) => who.permissions.includes(id))
+      ) {
+        throw INVENTORY_REFUSALS.refuse('takenByOther', { code: 'PERMISSION_DENIED' });
+      }
+      if (Number(input['qty']) > outOn(item.id, takeId)) {
+        throw INVENTORY_REFUSALS.refuse('moreThanTaken', { code: 'VALIDATION_FAILED' });
+      }
+      return {
+        movementId: record(item.id, 'put_back', Number(input['qty']), {
+          useKind: SHOP_WORK_USE_KIND,
+          useId: takeId,
+          useLabel: SHOP_WORK_LABEL,
         }),
       };
     },

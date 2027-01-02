@@ -2109,6 +2109,8 @@ const source = {
           returnSuppliers:
             'Supplier hanya dihitung jika pasti. Jika stok berasal dari beberapa supplier, sparepart masuk ke Supplier tidak pasti.',
           returnTechnicians: 'Dihitung ke teknisi awal, bukan teknisi klaim.',
+          repairSupplies:
+            'Diambil teknisi dari stok atau dibeli dengan uang toko, dihitung dengan harga beli.',
         },
         from: 'dari {before}',
         new: 'Sebelumnya {before}',
@@ -2199,6 +2201,8 @@ const source = {
           creditPaid: 'Sudah dibayar',
           creditOther: 'Lainnya',
           creditLeft: 'Belum lunas',
+          fromStock: 'Dari stok',
+          bought: 'Dibeli',
         },
         table: {
           trial: 'Neraca saldo',
@@ -2236,6 +2240,7 @@ const source = {
           returnParts: 'Sparepart yang rusak',
           returnSuppliers: 'Sparepart rusak per supplier',
           returnTechnicians: 'Klaim per teknisi',
+          repairSupplies: 'Lem dan alat servis',
         },
         row: {
           total: 'Total',
@@ -2328,6 +2333,7 @@ const source = {
             otherIncome: 'Pendapatan lain',
             shipped: 'Selisih harga kirim',
             parts: 'Modal sparepart',
+            supplies: 'Lem dan alat servis',
             goods: 'Modal barang terjual',
             costs: 'Biaya toko',
             bankFees: 'Biaya bank',
@@ -5835,6 +5841,8 @@ export const resources = {
               'A supplier counts only when it is certain. Parts from stock of several suppliers go under Supplier not certain.',
             returnTechnicians:
               'Counted for the technician of the first repair, not whoever did the claim.',
+            repairSupplies:
+              'Taken by technicians from stock or bought with store money, at buy price.',
           },
           from: 'from {before}',
           new: 'Was {before}',
@@ -5925,6 +5933,8 @@ export const resources = {
             creditPaid: 'Paid back',
             creditOther: 'Other',
             creditLeft: 'Still owed',
+            fromStock: 'From stock',
+            bought: 'Bought',
           },
           table: {
             trial: 'Trial balance',
@@ -5962,6 +5972,7 @@ export const resources = {
             returnParts: 'Faulty parts',
             returnSuppliers: 'Faulty parts by supplier',
             returnTechnicians: 'Returns by technician',
+            repairSupplies: 'Glue and repair tools',
           },
           row: {
             total: 'Total',
@@ -6054,6 +6065,7 @@ export const resources = {
               otherIncome: 'Other income',
               shipped: 'Shipping price margin',
               parts: 'Parts cost',
+              supplies: 'Glue and repair tools',
               goods: 'Cost of goods sold',
               costs: 'Store costs',
               bankFees: 'Bank fees',

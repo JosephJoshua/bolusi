@@ -36,8 +36,11 @@ import {
   type StockSourceKind,
   type VoidableSourceKind,
   RUSAK_CAUSES,
+  SHOP_WORK_USE_KIND,
   type RusakCause,
 } from './constants.js';
+import type { AnyPartUse } from './part-use.js';
+import { shopWorkUse } from './shop-work.js';
 
 import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME, zPartFit } from './operations.js';
 import { costOfPieces } from './cost.js';
@@ -777,7 +780,8 @@ export const usePartInput = z
     qty: z.number().int().min(1).max(MAX_MOVEMENT_QTY),
     use: z
       .object({
-        kind: z.enum(PART_USE_KINDS),
+        // A take for work names itself (takeForWork below).
+        kind: z.enum(PART_USE_KINDS).exclude([SHOP_WORK_USE_KIND]),
         id: z.string().min(1),
         /** How the use reads in lists (the servisan number); the rule checks it. */
         label: z.string().min(1).max(60),
@@ -807,7 +811,7 @@ export const putBackPartInput = usePartInput
 function useOp(
   ctx: CommandContext,
   type: string,
-  input: z.output<typeof usePartInput>,
+  input: { readonly itemId: string; readonly qty: number; readonly use: AnyPartUse },
   rusak: {
     readonly note: string | null;
     readonly photo: MediaRef | null;
@@ -862,6 +866,49 @@ export function putBackPartHandler(
     input,
     input.rusak ? { note: input.note, photo: input.photo, cause: input.cause } : null,
   );
+}
+
+// ── taken for work ─────────────────────────────────────────────────────────────────────────────
+
+const zTakenQty = z.number().int().min(1).max(MAX_MOVEMENT_QTY);
+
+export const takeForWorkInput = z.object({ itemId: z.string().min(1), qty: zTakenQty }).strict();
+
+/** Take anything in stock for work that belongs to no one servisan (shop-work.ts). */
+export function takeForWorkHandler(
+  input: z.output<typeof takeForWorkInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ movementId: string }> {
+  const movementId = ctx.newId();
+  return {
+    ops: [
+      ctx.op({
+        type: INVENTORY_OP.itemTaken,
+        entityType: INVENTORY_MOVEMENT_ENTITY,
+        entityId: movementId,
+        payload: { ...input, use: shopWorkUse(movementId) },
+      }),
+    ],
+    result: { movementId },
+  };
+}
+
+export const putBackFromWorkInput = z
+  .object({
+    itemId: z.string().min(1),
+    /** The take it came off. */
+    takeId: z.string().min(1),
+    qty: zTakenQty,
+  })
+  .strict();
+
+/** Put back what was not used after all, on the shelf. */
+export function putBackFromWorkHandler(
+  input: z.output<typeof putBackFromWorkInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ movementId: string }> {
+  const { itemId, qty, takeId } = input;
+  return useOp(ctx, INVENTORY_OP.itemPutBack, { itemId, qty, use: shopWorkUse(takeId) });
 }
 
 // ── parts out of a dead phone ───────────────────────────────────────────────────────────────────
