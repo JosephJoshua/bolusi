@@ -259,7 +259,12 @@ export function TabBar<K extends string>({
               <Icon name={tab.icon} size={24} color={chosen ? color.primary : color.textMuted} />
               {tab.count === undefined || tab.count <= 0 ? null : (
                 <View style={styles.count}>
-                  <CountBadge count={tab.count} unseen testID={`${testID}.${tab.key}.count`} />
+                  <CountBadge
+                    count={tab.count}
+                    unseen
+                    maxScale={maxScale}
+                    testID={`${testID}.${tab.key}.count`}
+                  />
                 </View>
               )}
             </View>

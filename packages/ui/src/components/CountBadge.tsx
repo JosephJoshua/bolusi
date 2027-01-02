@@ -18,6 +18,8 @@ export interface CountBadgeProps {
   readonly silent?: boolean | undefined;
   /** Inside a line of text. A phone stands it on the text's baseline, so it drops to centre on it. */
   readonly inline?: boolean | undefined;
+  /** As far as its digits grow with the system font: the scale its label stops at. */
+  readonly maxScale?: number | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -34,9 +36,11 @@ export function CountBadge({
   unseen = false,
   silent = false,
   inline = false,
+  maxScale,
   testID,
 }: CountBadgeProps): React.JSX.Element {
-  const { textScale } = useViewport();
+  const viewport = useViewport();
+  const textScale = Math.min(viewport.textScale, maxScale ?? Infinity);
   return (
     <View
       testID={testID}
@@ -66,6 +70,7 @@ export function CountBadge({
       ]}
     >
       <Text
+        maxFontSizeMultiplier={maxScale}
         style={[
           styles.text,
           numeric,
