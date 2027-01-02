@@ -122,10 +122,12 @@ for (const [width, height] of [
 
     await page.getByTestId('nav.quotes').first().click();
     const table = page.getByTestId('sales.desk.quotes.table');
+    // A new order from a customer's link stands above it.
+    const written = table.getByRole('row').nth(2);
     // The quote just written, and the demo reseller's order from their link.
     await expect(table.getByRole('row')).toHaveCount(3);
     await check(`list-${size}`);
-    await table.getByRole('row').nth(1).click();
+    await written.click();
     await expect(page.getByTestId('sales.desk.quotes.quote.facts')).toBeVisible();
     await check(`detail-${size}`);
     await page.getByTestId('sales.desk.quotes.quote.sell').click();
@@ -141,7 +143,7 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.sell.cart.quoteSave.primary').click();
     await page.getByTestId('sales.desk.sell.cart.new').click();
     await page.getByTestId('nav.quotes').first().click();
-    await table.getByRole('row').nth(1).click();
+    await written.click();
     await page.getByTestId('sales.desk.quotes.quote.more').click();
     await page.getByTestId('sales.desk.quotes.quote.downPaymentOpen').click();
     await page.getByTestId('sales.desk.deposit.pay').getByText('Tunai', { exact: true }).click();
@@ -157,15 +159,15 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.quotes.quote.downPaid')).toContainText('50.000');
     await check(`dp-detail-${size}`);
     await page.getByTestId('sales.desk.quotes.quote.close').click();
-    await expect(table.getByRole('row').nth(1)).toContainText('DP');
+    await expect(written).toContainText('DP');
     await check(`dp-list-${size}`);
-    await table.getByRole('row').nth(1).click();
+    await written.click();
     await page.getByTestId('sales.desk.quotes.quote.sell').click();
     await expect(page.getByTestId('sales.desk.sell.cart.pay')).toContainText('Titipan');
     await expect(page.getByTestId('sales.desk.sell.cart.hint')).toContainText('970.000');
     await check(`dp-sale-${size}`);
     await page.getByTestId('nav.quotes').first().click();
-    await table.getByRole('row').nth(1).click();
+    await written.click();
 
     // Withdrawn from its pane with a reason: the DP stays the customer's Titipan.
     await page.getByTestId('sales.desk.quotes.quote.more').click();

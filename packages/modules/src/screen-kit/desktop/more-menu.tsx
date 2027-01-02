@@ -25,8 +25,8 @@ export function MoreMenu({
   testId,
 }: {
   readonly items: readonly MoreItem[];
-  /** Small beside an open record's close button. */
-  readonly size?: 'sm';
+  /** Small beside an open record's close button, a field's height beside a search. */
+  readonly size?: 'sm' | 'field';
   readonly disabled?: boolean;
   readonly testId: string;
 }): React.JSX.Element | null {

@@ -164,7 +164,7 @@ describe('a payment of a sale waiting to be cancelled', () => {
     );
     press(`${asked}.withdraw`);
     const confirm = await screen.findByTestId(`${SALE}.paymentCancel.withdrawConfirm`);
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Tarik permintaan' }));
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Batalkan permintaan' }));
     await waitFor(() => expect(screen.queryByTestId(asked)).toBeNull());
   });
 });
@@ -837,7 +837,7 @@ describe('Jual: pieces of a Paket swapped for the same product', () => {
     await saveSwap();
     await swap(BLACK);
     await addBlue();
-    await waitFor(() => expect(total()).toBe('TotalRp0'));
+    await waitFor(() => expect(total()).toBe('BarangbaruRp0'));
     // No way of paying is asked for: it was all paid with the paket.
     expect(screen.queryByTestId(`${CART}.pay.line0.methods`)).toBeNull();
     await saveSwap();
@@ -855,7 +855,7 @@ describe('Jual: pieces of a Paket swapped for the same product', () => {
       await swap(BLACK);
       for (const put of goods) await put();
       await waitFor(() => expect(lines()).toHaveLength(3));
-      await waitFor(() => expect(total()).toBe('TotalRp1.130.000'));
+      await waitFor(() => expect(total()).toBe('BarangbaruRp1.130.000'));
       await waitFor(() => expect(text(`${CART}.due`)).toContain('750.000'));
       cleanup();
       window.localStorage.clear();

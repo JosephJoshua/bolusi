@@ -28,6 +28,8 @@ export function PickButton({
   muted = false,
   attention = false,
   quiet = false,
+  field = false,
+  noMatches,
   testId,
 }: {
   readonly options: readonly PickButtonOption[];
@@ -50,6 +52,10 @@ export function PickButton({
    * them reads as values, not as a form.
    */
   readonly quiet?: boolean | undefined;
+  /** An answer of a form: drawn as its other fields are, and its list as wide as it. */
+  readonly field?: boolean | undefined;
+  /** What the list says when the search finds nothing. */
+  readonly noMatches?: string | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   const portalHost = usePortalHost();
@@ -81,9 +87,17 @@ export function PickButton({
         <button
           type="button"
           aria-label={`${label}: ${picked?.label ?? placeholder}`}
-          data-testid={testId}
+          // A form's field says by its name whether it is answered.
+          data-testid={
+            testId !== undefined && field
+              ? `${testId}.${picked === undefined ? 'open' : 'picked'}`
+              : testId
+          }
           className={clsx(
-            'group flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-left text-body hover:bg-surface hover:shadow-[inset_0_0_0_1px_var(--b-border)] focus-visible:shadow-[inset_0_0_0_2px_var(--b-primary)] focus-visible:outline-none',
+            'group flex w-full cursor-pointer items-center gap-2 rounded-sm text-left text-body',
+            field
+              ? 'min-h-10 border border-border bg-surface px-3 py-2 transition-colors hover:bg-surface-alt focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25'
+              : 'min-h-9 px-2 py-1 hover:bg-surface hover:shadow-[inset_0_0_0_1px_var(--b-border)] focus-visible:shadow-[inset_0_0_0_2px_var(--b-primary)] focus-visible:outline-none',
             attention
               ? 'font-semibold text-warning'
               : picked === undefined || muted
@@ -110,7 +124,10 @@ export function PickButton({
           align="start"
           sideOffset={4}
           collisionPadding={16}
-          className="z-50 flex max-h-[min(420px,var(--radix-popover-content-available-height))] w-[min(420px,calc(100vw-32px))] flex-col gap-1 rounded-sm border border-border bg-surface p-2 shadow-lg data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out"
+          className={clsx(
+            'z-50 flex max-h-[min(420px,var(--radix-popover-content-available-height))] flex-col gap-1 rounded-sm border border-border bg-surface p-2 shadow-lg data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out',
+            field ? 'w-(--radix-popover-trigger-width)' : 'w-[min(420px,calc(100vw-32px))]',
+          )}
           data-testid={testId === undefined ? undefined : `${testId}.popover`}
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown') {
@@ -135,7 +152,16 @@ export function PickButton({
             label={label}
             clearLabel={clearLabel}
             autoFocus
+            testId={testId === undefined ? undefined : `${testId}.search`}
           />
+          {found.length === 0 && noMatches !== undefined ? (
+            <p
+              className="px-2 py-1.5 text-body text-text-muted"
+              data-testid={testId === undefined ? undefined : `${testId}.noMatches`}
+            >
+              {noMatches}
+            </p>
+          ) : null}
           <ul role="listbox" aria-label={label} className="min-h-0 overflow-y-auto">
             {found.map((one, index) => (
               <li key={one.value} role="option" aria-selected={one.value === value}>
@@ -143,7 +169,13 @@ export function PickButton({
                   type="button"
                   onClick={() => take(one)}
                   onMouseMove={() => setAt(index)}
-                  data-testid={testId === undefined ? undefined : `${testId}.option.${index}`}
+                  data-testid={
+                    testId === undefined
+                      ? undefined
+                      : field
+                        ? `${testId}.${one.value}`
+                        : `${testId}.option.${index}`
+                  }
                   className={clsx(
                     'flex w-full cursor-pointer items-start gap-2 rounded-xs px-2 py-1.5 text-left',
                     index === at ? 'bg-surface-alt' : null,

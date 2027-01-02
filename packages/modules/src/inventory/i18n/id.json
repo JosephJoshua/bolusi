@@ -1137,7 +1137,7 @@
     "causeSupplier": "Cacat dari supplier",
     "causeSupplierHint": "Bisa dikembalikan ke supplier",
     "causeStore": "Rusak di toko",
-    "causeStoreHint": "Tidak bisa diklaim",
+    "causeStoreHint": "Tidak bisa dikembalikan ke supplier",
     "causeHint": "Pilih penyebab rusak dulu.",
     "causeUnknown": "Penyebab belum diisi",
     "causeChange": "Ubah penyebab",

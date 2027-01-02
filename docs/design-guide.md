@@ -330,6 +330,8 @@ Every area's pages follow these, so a person who learned one page knows the next
   close button, or with the steps when the heading is a long name; red moves are last in it.
 - Every step has an icon and a verb that names what happens ("Tutup kas", never "Proses"). The same
   move has the same word and icon on every page (`ACTION_ICON` for records).
+- An item line being filled in (cart, order, bill) reads in one order: its name with the cross at the
+  end, the unit it is counted in ("Pcs", "Pak isi 10"), how many, the price, the amount.
 - A dialog asks in the order a person answers: what it is, how much, to or from whom, then the note
   and the photo. Each label sits on the edge of its control. What still blocks the save is one line
   in the footer.

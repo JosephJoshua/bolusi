@@ -58,6 +58,9 @@ import {
   quoteCancelWhat,
   quoteFlag,
   quoteMarks,
+  quoteCancelLabel,
+  quoteShipping,
+  quoteWrittenLine,
   quoteStatusLabel,
   useQuotes,
   useQuoteView,
@@ -71,6 +74,7 @@ import { ITEM_RECORD_KIND } from '../../inventory/everywhere.js';
 import { CUSTOMER_RECORD_KIND } from '../../repair/everywhere.js';
 import { SALES_DOCUMENT_KIND } from '../constants.js';
 import { MoreMenu, type MoreItem } from '../../screen-kit/desktop/more-menu.js';
+import { PaperButtons } from './ReceiptButtons.js';
 import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 
 const testId = 'sales.desk.quotes';
@@ -335,6 +339,7 @@ function QuotePane({
   const [downPayment, setDownPayment] = useState<DownPaymentFor | null>(null);
   const quote = view.quote;
   const shortItems = quote === null ? null : quoteShortItems(quote);
+  const shipping = quote === null ? null : quoteShipping(quote);
   const pane = `${testId}.quote`;
   const more: MoreItem[] = [
     ...(view.downPayment === null
@@ -375,7 +380,7 @@ function QuotePane({
       ? [
           {
             key: 'cancel',
-            label: tsales('sales.quote.cancel'),
+            label: quoteCancelLabel(quote),
             icon: Ban,
             tone: 'danger' as const,
             onSelect: () => setCancelling(true),
@@ -401,12 +406,7 @@ function QuotePane({
                 />
               </span>
               <br />
-              {quote.writtenByName === null
-                ? tsales('sales.quote.written', { date: formatDayInText(quote.writtenAt) })
-                : tsales('sales.quote.writtenBy', {
-                    name: quote.writtenByName,
-                    date: formatDayInText(quote.writtenAt),
-                  })}
+              {quoteWrittenLine(quote)}
               {quote.status === 'cancelled' ? null : (
                 <>
                   <br />
@@ -450,6 +450,14 @@ function QuotePane({
                     }
                   />
                 ) : null}
+                {shipping === null ? null : (
+                  <p
+                    className="text-body font-semibold text-warning"
+                    data-testid={`${pane}.shipping`}
+                  >
+                    {shipping}
+                  </p>
+                )}
                 {shortItems === null ? null : (
                   <p className="text-body font-semibold text-warning" data-testid={`${pane}.short`}>
                     {shortItems}
@@ -535,9 +543,9 @@ export function QuoteLinesList({
             <li key={index} className="flex items-start gap-3 py-2">
               <div className="min-w-0 flex-1">
                 <div className="text-body text-text">
-                  {/* Short here, it opens the item's page: what other stores hold, and Minta. */}
+                  {/* It opens the item's page: what other stores hold, and Minta. */}
                   <RecordName
-                    record={short === null ? null : { kind: ITEM_RECORD_KIND, id: line.itemId }}
+                    record={{ kind: ITEM_RECORD_KIND, id: line.itemId }}
                     name={line.name}
                   />
                 </div>
@@ -659,44 +667,46 @@ export function QuoteButtons({
     );
   };
   const problem = view.problem ?? (sendFailed ? tsales('sales.receipt.sendFailed') : null);
+  const sendButton = (
+    <Button
+      label={tsales('sales.quote.send')}
+      icon={Send}
+      onClick={send}
+      disabled={view.message === null}
+      data-testid={`${id}.send`}
+    />
+  );
   return (
     <>
-      <PaneActions>
-        {children}
-        {view.canPrint && papers ? (
-          <Button
-            label={tsales('sales.quote.print')}
-            icon={Printer}
-            variant="secondary"
-            onClick={view.print}
-            busy={view.printing}
-            disabled={view.quote === null}
-            data-testid={`${id}.print`}
-          />
-        ) : null}
-        <Button
-          label={tsales('sales.quote.send')}
-          icon={Send}
-          variant="secondary"
-          onClick={send}
-          disabled={view.message === null}
-          data-testid={`${id}.send`}
-        />
-      </PaneActions>
-      {view.pdf === null || !papers ? null : (
-        <div className="flex">
-          <Button
-            edge="start"
-            label={view.pdf.label}
-            icon={FileDown}
-            variant="text"
-            size="sm"
-            onClick={view.pdf.make}
-            busy={view.pdf.busy}
-            disabled={view.quote === null}
-            data-testid={`${id}.pdf`}
-          />
-        </div>
+      {papers ? (
+        <PaperButtons>
+          {view.canPrint ? (
+            <Button
+              label={tsales('sales.quote.print')}
+              icon={Printer}
+              onClick={view.print}
+              busy={view.printing}
+              disabled={view.quote === null}
+              data-testid={`${id}.print`}
+            />
+          ) : null}
+          {sendButton}
+          {view.pdf === null ? null : (
+            <Button
+              label={view.pdf.label}
+              icon={FileDown}
+              onClick={view.pdf.make}
+              busy={view.pdf.busy}
+              disabled={view.quote === null}
+              data-testid={`${id}.pdf`}
+            />
+          )}
+        </PaperButtons>
+      ) : (
+        <PaneActions>
+          {children}
+          {sendButton}
+        </PaneActions>
       )}
       {problem !== null ? (
         <div data-testid={`${id}.problem`}>
@@ -740,7 +750,7 @@ function QuoteCancelDialog({
     <Dialog
       open
       onRequestClose={onClose}
-      title={tsales('sales.quote.cancel')}
+      title={quoteCancelLabel(view.quote)}
       closeLabel={t('core.action.close')}
       size="sm"
       banner={<ActionError errorCode={view.runner.errorCode} onDismiss={view.runner.clearError} />}
@@ -754,7 +764,7 @@ function QuoteCancelDialog({
             data-testid={`${id}.close`}
           />
           <Button
-            label={tsales('sales.quote.cancel')}
+            label={quoteCancelLabel(view.quote)}
             variant="danger"
             disabled={view.cancelReason.trim() === ''}
             busy={view.runner.busy}

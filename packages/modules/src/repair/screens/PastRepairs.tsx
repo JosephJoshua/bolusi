@@ -17,6 +17,7 @@ export function PastRepairs({
   imei,
   onOpenTicket,
   title = tn('repair.pastRepairs.title'),
+  owing,
   testID,
 }: {
   readonly customerId: string;
@@ -25,6 +26,8 @@ export function PastRepairs({
   /** The phone in hand: other servisan of that very phone say so. */
   readonly imei?: string | null | undefined;
   readonly title?: string | undefined;
+  /** The servisan still owed on, which say so; any other amount is only what was charged. */
+  readonly owing?: ReadonlySet<string> | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element | null {
@@ -34,6 +37,7 @@ export function PastRepairs({
       lineOf={(row) => pastRepairLine(row, { imei: imei ?? null })}
       onOpenTicket={onOpenTicket}
       title={title}
+      owing={owing}
       testID={testID}
     />
   );
@@ -65,12 +69,14 @@ function RepairList({
   lineOf,
   onOpenTicket,
   title,
+  owing,
   testID,
 }: {
   readonly repairs: QueryState<readonly TicketSummaryRow[]>;
   readonly lineOf: (row: TicketSummaryRow) => PastRepairLine;
   readonly onOpenTicket: ((ticketId: string) => void) | undefined;
   readonly title: string;
+  readonly owing?: ReadonlySet<string> | undefined;
   readonly testID: string;
 }): React.JSX.Element | null {
   const [all, setAll] = useState(false);
@@ -89,7 +95,13 @@ function RepairList({
               named
               detail={line.detail}
               detailWide
+              flag={
+                owing?.has(line.id) === true
+                  ? { text: tn('repair.board.unpaid'), tone: 'warning' }
+                  : null
+              }
               value={line.amount}
+              tone="muted"
               onPress={onOpenTicket === undefined ? undefined : () => onOpenTicket(line.id)}
               testID={`${testID}.row.${line.id}`}
             />

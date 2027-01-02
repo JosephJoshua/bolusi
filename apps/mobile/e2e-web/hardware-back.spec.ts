@@ -161,12 +161,15 @@ test('taking back a sale asks once something is filled in, and what is dropped i
     .first()
     .click();
   const sale = 'sales.history.sale';
-  await tap(page, `${sale}.cancelOpen`);
+  await tap(page, `${sale}.more.open`);
+  await tap(page, `${sale}.more.cancel`);
   await back(page);
-  await tap(page, `${sale}.cancelOpen`);
+  await tap(page, `${sale}.more.open`);
+  await tap(page, `${sale}.more.cancel`);
   await field(page, `${sale}.cancel.reason`).fill('Salah barang');
   await asksThenLeaves(page, `${sale}.cancel`, 'cancel-sale');
-  await tap(page, `${sale}.cancelOpen`);
+  await tap(page, `${sale}.more.open`);
+  await tap(page, `${sale}.more.cancel`);
   await expect(field(page, `${sale}.cancel.reason`)).toHaveValue('');
   await back(page);
 

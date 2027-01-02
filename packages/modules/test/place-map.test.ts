@@ -100,7 +100,7 @@ describe('placeMap', () => {
   test('an owner at a store sees every place and section, Perlu dicek first in Beranda', () => {
     expect(mapOf('owner')).toEqual({
       beranda: ['attention', 'summary', 'ahead', 'reports'],
-      sell: ['sale', 'quotes', 'prices', 'history', 'customers'],
+      sell: ['sale', 'quotes', 'history', 'prices', 'customers'],
       repair: ['board', 'bookings', 'prices'],
       kas: ['kas'],
       items: ['stock', 'orders', 'transfers', 'opname'],
@@ -119,7 +119,7 @@ describe('placeMap', () => {
   test('a Kasir works the counter: Jual, Servisan, the drawer and Barang, nothing to decide', () => {
     expect(mapOf('cashier')).toEqual({
       start: ['receive', 'handover', 'sell', 'arrived', 'closeKas'],
-      sell: ['sale', 'quotes', 'prices', 'history', 'customers'],
+      sell: ['sale', 'quotes', 'history', 'prices', 'customers'],
       repair: ['board', 'bookings', 'prices'],
       kas: ['kas'],
       items: ['stock', 'orders', 'transfers'],
@@ -216,7 +216,7 @@ describe('placeMap', () => {
     expect(map.beranda).toBeUndefined();
     // Perlu dicek stands alone on a visit, where Beranda does not show.
     expect(map.attention).toEqual([]);
-    expect(map.sell).toEqual(['prices', 'history', 'customers']);
+    expect(map.sell).toEqual(['history', 'prices', 'customers']);
     expect(map.kas?.[0]).toBe('kas');
     // Colleagues' records are the home store's; the change log is read from the server either way.
     expect(map.team).toEqual(['attendance', 'pay', 'audit']);

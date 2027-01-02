@@ -12,10 +12,11 @@ import {
   t,
 } from '@bolusi/i18n';
 import {
-  bleedMargins,
   AmountRow,
   AppShell,
   Banner,
+  BottomActions,
+  Button,
   color,
   ConfirmSheet,
   EmptyState,
@@ -46,8 +47,10 @@ import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
+  MoreSheet,
   QueryView,
   Section,
+  type MoreMove,
   type PlaceHeader,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
@@ -313,9 +316,6 @@ export function SalesHistorySurface({
   );
 }
 
-/** The actions' rows reach the page's edges; their text lines up with the rest. */
-const ACTION_BLEED = { left: space.lg, right: space.lg };
-
 export type SaleStep = 'cancel' | 'return' | 'exchange' | 'claim' | 'pay';
 
 export interface OpenedSale {
@@ -379,6 +379,7 @@ function SaleDetail({
   const giveBackGoods = useSaleReturn(saleId, now());
   const exchange = useSaleExchange(saleId, now());
   const claim = useWarrantyClaim(saleId, now());
+  const [moreOpen, setMoreOpen] = useState(false);
   // A cancel or a return waiting for its answer: no other correction of this sale meanwhile.
   const asked = cancel.status === 'waiting' || giveBackGoods.status === 'waiting';
   const sale = receipt.sale;
@@ -453,6 +454,55 @@ function SaleDetail({
       : tsales(receipt.bonDueAt < now() ? 'sales.customerList.overdue' : 'sales.customerList.due', {
           date: formatDayInText(receipt.bonDueAt),
         });
+  const next = cashBack
+    ? {
+        label: tsales('sales.cancel.giveBack', { amount: formatMoney(giveBack.cashTotal) }),
+        onPress: cancel.giveCashBack,
+      }
+    : takesBon
+      ? { label: tsales('sales.customerList.pay'), onPress: () => onOver('pay') }
+      : null;
+  // What may be taken back from the sale, the likeliest first. While a cancel or a return is asked,
+  // nothing else is: the answer comes first, so two approvals never pay out or move the same pieces
+  // twice.
+  const corrections: readonly SaleMove[] =
+    sale === null || asked
+      ? []
+      : [
+          ...(giveBackGoods.status === 'unavailable'
+            ? []
+            : [
+                {
+                  key: 'return' as const,
+                  label: tsales('sales.return.action'),
+                  detail: tsales('sales.return.what'),
+                },
+              ]),
+          ...(exchange.available && onExchange !== undefined
+            ? [
+                {
+                  key: 'exchange' as const,
+                  label: tsales('sales.exchange.action'),
+                  detail: tsales('sales.exchange.what'),
+                },
+              ]
+            : []),
+          ...(claim.available
+            ? [
+                {
+                  key: 'claim' as const,
+                  label: tsales('sales.claim.action'),
+                  detail: tsales('sales.claim.what'),
+                },
+              ]
+            : []),
+          ...(cancel.status === 'unavailable' || cancel.status === 'cancelled'
+            ? []
+            : [{ key: 'cancel' as const, label: tsales('sales.cancel.action'), danger: true }]),
+        ].map((move) => ({ ...move, onPress: () => onOver(move.key) }));
+  // With nothing left to pay or give back, the likeliest correction stands in the bar itself.
+  const leading = next === null ? corrections[0] : undefined;
+  const others = leading === undefined ? corrections : corrections.slice(1);
   return (
     <FlowScreen
       chrome={chrome}
@@ -460,14 +510,41 @@ function SaleDetail({
       title={sale === null ? tsales('sales.history.title') : sale.saleNumber}
       dirty={false}
       onBack={onBack}
-      primaryLabel={
-        cashBack
-          ? tsales('sales.cancel.giveBack', { amount: formatMoney(giveBack.cashTotal) })
-          : takesBon
-            ? tsales('sales.customerList.pay')
-            : undefined
+      bottomAction={
+        next === null && leading === undefined ? undefined : (
+          <BottomActions
+            primary={
+              next !== null ? (
+                <Button
+                  label={next.label}
+                  onPress={next.onPress}
+                  busy={cancel.runner.busy}
+                  disabled={cancel.runner.busy}
+                  testID={`${testID}.primary`}
+                />
+              ) : leading === undefined ? undefined : (
+                <Button
+                  label={leading.label}
+                  variant="secondary"
+                  onPress={leading.onPress}
+                  testID={`${testID}.${leading.key}Open`}
+                />
+              )
+            }
+            more={
+              others.length === 0 ? undefined : (
+                <Button
+                  label={t('core.action.more')}
+                  variant="secondary"
+                  onPress={() => setMoreOpen(true)}
+                  disabled={cancel.runner.busy}
+                  testID={`${testID}.more.open`}
+                />
+              )
+            }
+          />
+        )
       }
-      onPrimary={cashBack ? cancel.giveCashBack : takesBon ? () => onOver('pay') : undefined}
       busy={cancel.runner.busy}
       errorCode={
         cancel.runner.errorCode ??
@@ -482,7 +559,14 @@ function SaleDetail({
         paymentCancels.withdraw.runner.clearError();
       }}
       overlay={
-        cancel.withdraw.confirming !== null ? (
+        moreOpen && others.length > 0 ? (
+          <MoreSheet
+            title={t('core.action.more')}
+            moves={others}
+            onClose={() => setMoreOpen(false)}
+            testID={`${testID}.more`}
+          />
+        ) : cancel.withdraw.confirming !== null ? (
           <WithdrawConfirm withdraw={cancel.withdraw} testID={`${testID}.cancelWithdrawConfirm`} />
         ) : paymentCancels.withdraw.confirming !== null ? (
           <WithdrawConfirm
@@ -503,6 +587,11 @@ function SaleDetail({
           <Text style={styles.leadTotal} testID={`${testID}.lead`}>
             {formatMoney(sale.total)}
           </Text>
+          {cancel.cancelled !== null || after !== null || !receipt.settled ? null : (
+            <Text style={styles.leadSettled} testID={`${testID}.settled`}>
+              {tsales('sales.history.detail.settled')}
+            </Text>
+          )}
           {cancel.cancelled !== null || receipt.bonLeft <= 0 ? null : (
             <Text style={styles.leadOwed} testID={`${testID}.unpaid`}>
               {[
@@ -744,49 +833,14 @@ function SaleDetail({
           <ReceiptActions receipt={receipt} testID={testID} />
           <SaleReturns returns={giveBackGoods.done} onOpenSale={onOpenSale} testID={testID} />
           <SaleClaims claims={claim.done} testID={testID} />
-          {/* Apart from the receipt and its money, as a transfer's cancel is. */}
-          <Rows style={[styles.saleActions, bleedMargins(ACTION_BLEED)]}>
-            {claim.available && !asked ? (
-              <ListRow
-                bleed={ACTION_BLEED}
-                primaryText={tsales('sales.claim.action')}
-                onPress={() => onOver('claim')}
-                testID={`${testID}.claimOpen`}
-              />
-            ) : null}
-            {/* While a cancel or a return is asked, nothing else is taken back from the sale: the
-                answer comes first, so two approvals never pay out or move the same pieces twice. */}
-            {exchange.available && !asked && onExchange !== undefined ? (
-              <ListRow
-                bleed={ACTION_BLEED}
-                primaryText={tsales('sales.exchange.action')}
-                onPress={() => onOver('exchange')}
-                testID={`${testID}.exchangeOpen`}
-              />
-            ) : null}
-            {giveBackGoods.status === 'unavailable' || asked ? null : (
-              <ListRow
-                bleed={ACTION_BLEED}
-                primaryText={tsales('sales.return.action')}
-                onPress={() => onOver('return')}
-                testID={`${testID}.returnOpen`}
-              />
-            )}
-            {cancel.status === 'unavailable' || cancel.status === 'cancelled' || asked ? null : (
-              <ListRow
-                bleed={ACTION_BLEED}
-                primaryText={tsales('sales.cancel.action')}
-                danger
-                onPress={() => onOver('cancel')}
-                testID={`${testID}.cancelOpen`}
-              />
-            )}
-          </Rows>
         </>
       )}
     </FlowScreen>
   );
 }
+
+/** A correction of the sale: its key is also the step it opens. */
+type SaleMove = MoreMove & { readonly key: Exclude<SaleStep, 'pay'> };
 
 /** "Terima pembayaran" for what one sale still owes on bon, through the screen's own Kas. */
 function SaleBonPayStep({
@@ -872,6 +926,11 @@ function CancelSaleStep({
       testID={testID}
     >
       <CancelStatus cancel={cancel} testID={`${testID}.status`} />
+      {cancel.what === null ? null : (
+        <Text style={styles.cancelWhat} testID={`${testID}.what`}>
+          {cancel.what}
+        </Text>
+      )}
       <Text style={styles.facts}>{cancel.hint}</Text>
       <BackByList lines={cancel.backBy} amounts testID={`${testID}.backBy`} />
       <View style={styles.reason}>
@@ -955,7 +1014,6 @@ function ReturnSaleStep({
           />
         </View>
       ) : null}
-      {waiting ? null : <Text style={styles.facts}>{tsales('sales.return.hint')}</Text>}
       <View style={styles.returnLines}>
         <AskedPart asked={!held && !sale.ready && !returnNeedsReason(sale)}>
           <Rows>
@@ -1041,6 +1099,9 @@ function PieceRows({
           {line.qty > 0 && !line.service ? (
             <SwitchRow
               label={tsales('sales.return.damaged')}
+              caption={tsales(
+                line.damaged ? 'sales.return.damagedHint' : 'sales.return.undamagedHint',
+              )}
               value={line.damaged}
               onValueChange={(damaged) => form.setDamaged(line.itemId, damaged)}
               testID={`${testID}.line.${line.itemId}.damaged`}
@@ -1493,11 +1554,12 @@ const styles = StyleSheet.create({
   customer: { marginTop: space.md },
   leadTotal: { ...type.title, color: color.text, ...numeric },
   leadOwed: { ...type.bodySm, color: color.warning, fontWeight: '600', marginBottom: space.xs },
+  leadSettled: { ...type.bodySm, color: color.success, fontWeight: '600', marginBottom: space.xs },
+  cancelWhat: { ...type.bodyBold, color: color.text, marginBottom: space.sm },
   warning: { color: color.warning, fontWeight: '600' },
   reason: { marginTop: space.md, marginBottom: space.sm },
   cause: { marginTop: space.sm, marginBottom: space.md },
   banner: { marginTop: space.sm, marginBottom: space.md },
-  saleActions: { marginTop: space['2xl'] },
   link: { alignItems: 'flex-start' },
   returnLines: { marginTop: space.md },
   askedLine: { ...type.body, color: color.text, paddingVertical: space.sm },

@@ -1622,7 +1622,7 @@ Agreed with the owner on 2026-12-09.
   never past what is left. The slip and the WhatsApp text show it, and Kas lists every use
   for the owner.
 - **KTP** (2026-12-22): on an unpaid bon, while taking a Titipan, and on the customer's
-  page, "Baca KTP" photographs the customer's KTP, fills in the NIK and name to check
+  page, "Foto KTP" photographs the customer's KTP, fills in the NIK and name to check
   against the card, and keeps all three on the customer as proof. It is optional and
   never blocks the bon or Titipan. Whoever may sell can keep one; only owners can open
   one, and everyone else sees that one is kept and when. A shop device drops the photo

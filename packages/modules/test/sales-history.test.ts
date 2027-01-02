@@ -76,14 +76,25 @@ describe('Riwayat penjualan', () => {
       '2 penjualan · Rp 910.000',
     );
     expect(of(sales, 380_000)).toBe(
-      '2 penjualan · Rp 910.000\nRetur Rp 380.000 · Setelah retur Rp 530.000',
+      '2 penjualan · Rp 910.000\nRetur Rp 380.000, total jadi Rp 530.000',
     );
     // A cancelled sale counts nowhere; a day may only take goods back.
     expect(of([{ ...sales[0]!, cancelled: true }], 380_000)).toBe('Retur Rp 380.000');
     expect(of([sales[0]!], 380_000)).toBe(
-      '1 penjualan · Rp 150.000\nRetur Rp 380.000 · Setelah retur −Rp 230.000',
+      '1 penjualan · Rp 150.000\nRetur Rp 380.000, total jadi −Rp 230.000',
     );
     expect(of([], 0)).toBeNull();
+    // Goods swapped that day are said as swapped, never as a return alone.
+    const back = (id: string, exchanged: boolean) => ({
+      ...sales[1]!,
+      id,
+      exchanged,
+      back: { at: 0, amount: 100_000 },
+    });
+    const said = (returns: DayReturnRow[]): string | undefined =>
+      daySummary({ rows: [], returns })?.replace(/[^\S\n]+/g, ' ');
+    expect(said([back('a', true)])).toBe('Ditukar Rp 100.000');
+    expect(said([back('a', true), back('b', false)])).toBe('Retur dan tukar Rp 200.000');
   });
 
   test('a day lists what came back of an earlier sale, and leaves its own sales as they are', () => {
@@ -176,7 +187,7 @@ describe('the sign a listed sale carries', () => {
   });
   test('a bon sale with a return says both', () => {
     const line = saleFlagLine({ ...sale, returned: 35_000 }, 115_000);
-    expect(line?.text.replace(/\s/g, ' ')).toBe('Retur Rp 35.000 · Bon Rp 115.000');
+    expect(line?.text.replace(/[^\S\n]/g, ' ')).toBe('Retur Rp 35.000\nBon Rp 115.000');
   });
 });
 

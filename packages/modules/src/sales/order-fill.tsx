@@ -20,7 +20,7 @@ import {
 
 import { MAX_SALE_QTY } from './constants.js';
 import { tsales } from './i18n.js';
-import { overStock } from './pick-stock.js';
+import { overStock, shortText } from './pick-stock.js';
 import { matchOrder, wordsToLearn, type FoundItem, type OrderFillLine } from './order-match.js';
 import type { LearnedWord } from './order-words.js';
 import { useSalesRuntime } from './runtime.js';
@@ -319,11 +319,22 @@ export function orderLineMissing(line: OrderFillLine): string {
   return tsales(line.found === 'unsure' ? 'sales.order.unsure' : 'sales.order.notFound');
 }
 
-/** The buyer's words under a line: what they wrote, with the colour. */
+/** The buyer's words under a line: what they wrote, with the colour and how many. */
 export function orderSaidText(line: OrderFillLine): string {
   return line.colour === null
-    ? tsales('sales.order.said', { said: line.said })
-    : tsales('sales.order.saidColour', { said: line.said, colour: line.colour });
+    ? tsales('sales.order.said', { said: line.said, count: line.written })
+    : tsales('sales.order.saidColour', {
+        said: line.said,
+        colour: line.colour,
+        count: line.written,
+      });
+}
+
+/** What this store lacks for a line ("Stok tinggal 2, kurang 1"); null while there is enough. */
+export function orderShort(line: OrderFillLine): string | null {
+  const onHand = line.pick?.onHand ?? null;
+  if (onHand === null || !overStock({ qty: line.qty, onHand })) return null;
+  return shortText(onHand, line.qty);
 }
 
 /**
@@ -353,15 +364,11 @@ export function attentionFirst(lines: readonly OrderFillLine[]): readonly OrderF
 }
 
 /**
- * Said over the button, so a line left out or filled past stock, or a screenshot not read yet, is
- * never applied unseen:
- * "1 baris dilewati · 2 barang melebihi stok, tetap dimasukkan."
+ * Said over the button, so a line left out or a screenshot not read yet is never applied unseen:
+ * "Tidak ikut masuk: 2 x tg a14.", or how many once there are more than two. A line past stock says so itself.
  */
-export function orderNote(fill: Pick<OrderFill, 'lines' | 'ready' | 'shots'>): string | null {
-  const skipped = fill.lines.length - fill.ready;
-  const over = fill.lines.filter(
-    (line) => line.pick !== null && overStock({ qty: line.qty, onHand: line.pick.onHand }),
-  ).length;
+export function orderNote(fill: Pick<OrderFill, 'lines' | 'shots'>): string | null {
+  const skipped = fill.lines.filter((line) => line.pick === null);
   const unread =
     fill.lines.length === 0
       ? 0
@@ -369,8 +376,15 @@ export function orderNote(fill: Pick<OrderFill, 'lines' | 'ready' | 'shots'>): s
           .length;
   const parts = [
     unread > 0 ? tsales('sales.order.unreadShotNote', { count: unread }) : null,
-    skipped > 0 ? tsales('sales.order.skipNote', { count: skipped }) : null,
-    over > 0 ? tsales('sales.order.overStockNote', { count: over }) : null,
+    skipped.length === 0
+      ? null
+      : skipped.length > 2
+        ? tsales('sales.order.skipNote', { count: skipped.length })
+        : tsales('sales.order.skipNames', {
+            names: skipped
+              .map((line) => `${String(line.written)}\u00a0x\u00a0${line.said}`)
+              .join(', '),
+          }),
   ].filter((part): part is string => part !== null);
   return parts.length === 0 ? null : `${joinFactsWhole(parts, 24)}.`;
 }

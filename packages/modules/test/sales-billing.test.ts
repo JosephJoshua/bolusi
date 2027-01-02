@@ -288,7 +288,7 @@ test('what a row says is counted in the store`s days', () => {
       name: 'Maju',
       phone: null,
       debts,
-      owed: 50_000,
+      owed: debts.reduce((sum, one) => sum + one.balance, 0),
       sentAt: last?.madeAt ?? null,
       sentByName: 'Rina',
       promisedOn: promise?.promisedOn ?? null,
@@ -302,6 +302,10 @@ test('what a row says is counted in the store`s days', () => {
   expect(says([], jan(19))).toBe('Jatuh tempo besok');
   expect(says([], jan(20, 23))).toBe('Jatuh tempo hari ini');
   expect(says([], jan(21, 0))).toBe('Lewat jatuh tempo 1 hari');
+  // Only part of what they owe is late: the chip says how much, so the total is not read as late.
+  expect(billingReason(row([bon, debt(jan(15), jan(30), 'b')], [], jan(21)), jan(21)).label).toBe(
+    'Rp\u00a050.000 lewat jatuh tempo, paling lama 1 hari',
+  );
   expect(says([promised(jan(18), jan(22))], jan(22, 20))).toBe('Janji bayar hari ini');
   expect(says([promised(jan(18), jan(22))], jan(23, 0))).toMatch(/^Janji .*, belum dibayar$/);
   expect(billingReason(row([debt(jan(1), null)], [], jan(9)), jan(9)).label).toBe(

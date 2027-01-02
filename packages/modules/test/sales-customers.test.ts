@@ -206,6 +206,13 @@ describe('Pelanggan', () => {
     expect(rows.find((row) => row.id === konter)).toMatchObject({ deposit: 300_000, owed: 0 });
     expect(rows.find((row) => row.name === 'Debora Yoku')).toMatchObject({ deposit: 0 });
     expect(customersShownOptions(rows, 'all')).toEqual(['all', 'deposit']);
+    expect(customersShownOptions(rows, 'owing', { toBill: 1, followUp: 1 })).toEqual([
+      'all',
+      'owing',
+      'toBill',
+      'followUp',
+      'deposit',
+    ]);
     expect(customersShown(rows, 'deposit').map((row) => row.id)).toEqual([konter]);
   });
 

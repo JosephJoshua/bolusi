@@ -2173,7 +2173,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       const read = salesFor(userId).readOrder;
       return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(order);
     },
-    // "Baca KTP": the picture the window shrank, read by the server's AI, as the person.
+    // "Foto KTP": the picture the window shrank, read by the server's AI, as the person.
     'sales.readKtp': (userId: string, picture: KtpImage) =>
       ktpReaderFor(repairFor(userId).userId)(picture),
     'sales.run': (userId: string, name: string, input: unknown, from?: unknown) =>

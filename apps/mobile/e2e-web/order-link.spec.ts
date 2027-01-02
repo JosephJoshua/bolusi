@@ -23,12 +23,12 @@ test('a link order waits in Pesanan and the reseller’s link is managed from Pe
   await expect(page.getByTestId('sell.sections.quotes.count').first()).toHaveText('1');
   await tap(page, 'sell.sections.quotes');
   const row = page.getByTestId(/^sales\.quotes\.row\.[^.]+$/).first();
-  await expect(row).toContainText('Dari link pelanggan');
+  await expect(row).toContainText('Pesanan baru');
   await shoot(page, 'list');
   const buyer = (await row.innerText()).split('\n')[0] ?? '';
   await row.click();
-  await expect(page.getByTestId('sales.quotes.quote.facts').first()).toContainText(
-    'Minta dikirim. Tambah ongkir saat menjual.',
+  await expect(page.getByTestId('sales.quotes.quote.shipping').first()).toHaveText(
+    'Pelanggan minta dikirim. Jadikan penjualan dulu, lalu tambahkan ongkir.',
   );
   await shoot(page, 'detail');
   await page.getByTestId('sales.quotes.quote.back').first().click();

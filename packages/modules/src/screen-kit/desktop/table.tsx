@@ -135,13 +135,21 @@ export function DayFacet({
   );
 }
 
+/** A list's own words for a search that finds nothing, with the one step that helps ("Tambah barang"). */
+export interface NotFoundCopy {
+  readonly title: string;
+  readonly action?: ReactNode;
+}
+
 /** What a list says when filters or a search leave nothing, with the way back. */
 export function NarrowedEmpty({
   filtered,
   onReset,
+  notFound,
 }: {
   readonly filtered: boolean;
   readonly onReset: () => void;
+  readonly notFound?: NotFoundCopy | undefined;
 }): React.JSX.Element {
   return filtered ? (
     <StatePanel
@@ -150,7 +158,11 @@ export function NarrowedEmpty({
       action={<Button label={t('core.table.filter.reset')} onClick={onReset} />}
     />
   ) : (
-    <StatePanel icon={SearchX} title={t('core.table.noMatches')} />
+    <StatePanel
+      icon={SearchX}
+      title={notFound?.title ?? t('core.table.noMatches')}
+      action={notFound?.action}
+    />
   );
 }
 
@@ -207,6 +219,8 @@ export interface TableFrameProps<T, V extends TableView<unknown>> {
   readonly checks?: TableChecks<T> | undefined;
   /** The list's own empty state, when nothing narrows it. */
   readonly empty: ReactNode;
+  /** What it says when a search, and no filter, leaves nothing; "Tidak ada yang cocok" without it. */
+  readonly notFound?: NotFoundCopy | undefined;
   /** Shown instead of any empty state: the read failed or is not allowed, or the list says more. */
   readonly problem?: ReactNode;
   readonly rowHeight?: number;
@@ -247,6 +261,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
   activateOnClick = false,
   checks,
   empty,
+  notFound,
   problem,
   rowHeight,
   rowAlign,
@@ -391,7 +406,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
         empty={
           problem ??
           (filtered || searching ? (
-            <NarrowedEmpty filtered={filtered} onReset={onResetFilters} />
+            <NarrowedEmpty filtered={filtered} onReset={onResetFilters} notFound={notFound} />
           ) : (
             empty
           ))

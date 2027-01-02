@@ -86,7 +86,10 @@ async function placeOrder(supplier: string, qty: string): Promise<void> {
   expect(byTestId('purchasing.desk.form.hint').textContent).toBe(
     'Pilih supplier dan barang\u00A0dulu.',
   );
-  fireEvent.click(await screen.findByRole('radio', { name: new RegExp(supplier) }));
+  fireEvent.click(await screen.findByTestId('purchasing.desk.form.supplier.open'));
+  fireEvent.click(
+    within(await screen.findByRole('listbox')).getByRole('button', { name: new RegExp(supplier) }),
+  );
   // A USB scanner types the barcode and presses Enter: that adds the part it names.
   const search = byTestId('purchasing.desk.form.part.search');
   fireEvent.change(search, { target: { value: '6941059648208' } });
@@ -179,7 +182,9 @@ describe('Belanja on the PC', () => {
     fireEvent.keyDown(window, { key: 'F2' });
     await screen.findByTestId('purchasing.desk.form');
     // Numbers read as the counter writes them, whatever was typed.
-    expect(await screen.findByRole('radio', { name: /0821-9988-1122/ })).toBeTruthy();
+    fireEvent.click(await screen.findByTestId('purchasing.desk.form.supplier.open'));
+    expect(await screen.findByRole('option', { name: /0821-9988-1122/ })).toBeTruthy();
+    fireEvent.keyDown(byTestId('purchasing.desk.form.supplier.search'), { key: 'Escape' });
     fireEvent.click(byTestId('purchasing.desk.form.addSupplier'));
     await screen.findByTestId('purchasing.desk.supplierForm');
     expect(byTestId('purchasing.desk.supplierForm.submit')).toHaveProperty('disabled', true);
@@ -188,15 +193,15 @@ describe('Belanja on the PC', () => {
     });
     fireEvent.click(byTestId('purchasing.desk.supplierForm.submit'));
     await waitFor(() => expect(screen.queryByTestId('purchasing.desk.supplierForm')).toBeNull());
-    // A long list settles the new supplier into one line, with "Ganti" to pick another.
+    // The field names the new supplier, and opens the list again to pick another.
     await waitFor(() =>
       expect(byTestId('purchasing.desk.form.supplier.picked').textContent).toContain(
         'CV Sinar Sorong',
       ),
     );
-    fireEvent.click(byTestId('purchasing.desk.form.supplier.change'));
-    const picked = await screen.findByRole('radio', { name: /CV Sinar Sorong/ });
-    expect(picked.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(byTestId('purchasing.desk.form.supplier.picked'));
+    const picked = await screen.findByRole('option', { name: /CV Sinar Sorong/ });
+    expect(picked.getAttribute('aria-selected')).toBe('true');
   });
 
   it('adds a part that is not on the list yet, from the order itself', async () => {
