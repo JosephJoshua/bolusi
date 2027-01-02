@@ -105,14 +105,16 @@ describe('the bon limit when two records are joined', () => {
 
   test('each fact stands on its own line, with the one limit that applies', () => {
     expect(effect(500_000, 2_000_000).split('\n')).toEqual([
-      'Semua catatan pindah ke Yohanis.',
+      'Servisan, pembelian, bon, dan titipan pindah ke Yohanis.',
       'Batas bon Yohanis yang berlaku: Rp 500.000.',
       'Bisa dipisahkan lagi.',
     ]);
   });
 
   test('says when the limit is lost, and nothing when neither had one', () => {
-    expect(effect(0, 2_000_000).split('\n')).toContain('Yohanis tidak boleh bon.');
-    expect(effect(0, 0)).not.toMatch(/bon/);
+    expect(effect(0, 2_000_000).split('\n')).toContain(
+      'Setelah digabung, Yohanis tidak boleh bon.',
+    );
+    expect(effect(0, 0)).not.toMatch(/boleh bon|batas bon/i);
   });
 });

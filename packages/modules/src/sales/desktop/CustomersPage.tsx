@@ -35,11 +35,15 @@ import {
 import {
   Banknote,
   CalendarClock,
+  Copy,
+  Link2Off,
   Merge,
   MessageCircle,
   Pencil,
   Plus,
+  RefreshCw,
   SearchX,
+  Send,
   ShoppingBag,
   Undo2,
   Users,
@@ -86,6 +90,7 @@ import {
   joinedFacts,
   buyerOf,
   customerSaleLine,
+  owingIds,
   customerSearch,
   foundOutside,
   useCustomerQuotes,
@@ -244,6 +249,11 @@ export function CustomersPage({
   const followUps = useFollowUps(Date.now);
   // The last message did not open for want of internet.
   const [unsent, setUnsent] = useState(false);
+  const { say } = useDoneNote<string>((text) => text);
+  const sent = (opened: boolean, note: string): void => {
+    setUnsent(!opened);
+    if (opened) say(note);
+  };
   const dueRows = followUps.query.status === 'ready' ? followUps.query.data : NO_FOLLOW_UPS;
   const billings = useBillings(Date.now);
   const billRows = billings.query.status === 'ready' ? billings.query.data : NO_BILLINGS;
@@ -272,6 +282,13 @@ export function CustomersPage({
         items={choices.map((value) => ({
           value,
           label: tsales(CUSTOMERS_SHOWN_LABEL[value]),
+          // The two worklists say how many wait, as a board's queues do.
+          count:
+            value === 'toBill'
+              ? billRows.length
+              : value === 'followUp'
+                ? dueRows.length
+                : undefined,
         }))}
         value={which}
         onChange={setWhich}
@@ -337,7 +354,14 @@ export function CustomersPage({
             disabled={followUps.runner.busy}
             onClick={(event) => {
               event.stopPropagation();
-              void followUps.send(row.original, openedLink).then((opened) => setUnsent(!opened));
+              void followUps
+                .send(row.original, openedLink)
+                .then((opened) =>
+                  sent(
+                    opened,
+                    tsales('sales.customerList.messageSent', { name: row.original.customerName }),
+                  ),
+                );
             }}
             data-testid={`${testId}.followUps.send.${row.original.ticketId}.${row.original.kind}`}
           />
@@ -366,8 +390,8 @@ export function CustomersPage({
       {
         id: 'reason',
         header: tsales('sales.customerList.col.followUp'),
-        // Wide enough for the longest chip, "Lewat jatuh tempo 120 hari", on one line.
-        meta: { track: 'minmax(250px, 2fr)' },
+        // Wide enough for "Rp 1.350.000 lewat jatuh tempo 120 hari" on one line.
+        meta: { track: 'minmax(310px, 2fr)' },
         cell: ({ row }) => {
           const { label, tone } = billings.reason(row.original);
           return <Chip label={label} icon={CalendarClock} tone={tone} />;
@@ -418,7 +442,12 @@ export function CustomersPage({
                 event.stopPropagation();
                 void billings
                   .send(row.original.customerId, bill, openedLink)
-                  .then((opened) => setUnsent(!opened));
+                  .then((opened) =>
+                    sent(
+                      opened,
+                      tsales('sales.customerList.billSent', { name: row.original.name }),
+                    ),
+                  );
               }}
               data-testid={`${testId}.toBill.send.${row.original.customerId}`}
             />
@@ -809,6 +838,8 @@ function CustomerPane({
   const { hasPermission } = repair;
   const canTake = takesPayments(hasPermission);
   const found = query.status === 'ready' ? query.data : null;
+  const canLeave = found !== null && reachable([found, ...found.joined]);
+  const owing = useMemo(() => owingIds(owedRows), [owedRows]);
   const payTo = useBillAccounts();
   const written = useCustomerBill(found, owedRows, payTo);
   const bill = billsCustomers(hasPermission) ? written : null;
@@ -1048,9 +1079,16 @@ function CustomerPane({
                                 edge="end"
                                 disabled={sending.runner.busy}
                                 onClick={() =>
-                                  void sending
-                                    .send(row.id, bill, openedLink)
-                                    .then((opened) => setUnsent(!opened))
+                                  void sending.send(row.id, bill, openedLink).then((opened) => {
+                                    setUnsent(!opened);
+                                    if (opened) {
+                                      say(
+                                        tsales('sales.customerList.billSent', {
+                                          name: row.name,
+                                        }),
+                                      );
+                                    }
+                                  })
                                 }
                                 data-testid={`${pane}.sendBill`}
                               />
@@ -1251,52 +1289,37 @@ function CustomerPane({
                     </Section>
                   )}
                   {/* Money is left only by someone the store can reach. */}
-                  {reachable([row, ...row.joined]) && (row.deposit > 0 || deposits.take) ? (
-                    <FactGrid>
-                      <Fact
-                        label={tsales('sales.deposit.label')}
-                        value={
-                          row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')
-                        }
-                        action={
-                          <span className="flex flex-wrap justify-end gap-x-5">
-                            {row.deposit > 0 && deposits.giveBack ? (
-                              <Button
-                                variant="text"
-                                edge="end"
-                                label={tsales('sales.deposit.giveBack')}
-                                onClick={() => {
-                                  say(null);
-                                  setTask('depositBack');
-                                }}
-                                data-testid={`${pane}.deposit.back`}
-                              />
-                            ) : null}
-                            {deposits.take ? (
-                              <Button
-                                edge="end"
-                                variant="text"
-                                label={tsales(
-                                  row.deposit > 0
-                                    ? 'sales.deposit.addShort'
-                                    : 'sales.deposit.takeShort',
-                                )}
-                                aria-label={tsales(
-                                  row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take',
-                                )}
-                                onClick={() => {
-                                  say(null);
-                                  setTask('depositTake');
-                                }}
-                                data-testid={`${pane}.deposit.take`}
-                              />
-                            ) : null}
-                          </span>
-                        }
-                        wide
-                        testId={`${pane}.deposit`}
-                      />
-                    </FactGrid>
+                  {canLeave && row.deposit > 0 ? (
+                    <Section title={tsales('sales.deposit.left')} testId={`${pane}.deposits`}>
+                      <p
+                        className="tabular text-heading font-bold text-text"
+                        data-testid={`${pane}.deposit`}
+                      >
+                        {formatMoney(row.deposit)}
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
+                        {deposits.take ? (
+                          <Button
+                            label={tsales('sales.deposit.take')}
+                            onClick={() => {
+                              say(null);
+                              setTask('depositTake');
+                            }}
+                            data-testid={`${pane}.deposit.take`}
+                          />
+                        ) : null}
+                        {deposits.giveBack ? (
+                          <Button
+                            label={tsales('sales.deposit.giveBack')}
+                            onClick={() => {
+                              say(null);
+                              setTask('depositBack');
+                            }}
+                            data-testid={`${pane}.deposit.back`}
+                          />
+                        ) : null}
+                      </div>
+                    </Section>
                   ) : null}
                   <ComingBookings
                     records={[row, ...row.joined]}
@@ -1307,6 +1330,7 @@ function CustomerPane({
                     customerId={row.id}
                     ticketId=""
                     title={tsales('sales.customerList.servisan')}
+                    owing={owing}
                     onOpenTicket={onOpenTicket}
                     testId={`${pane}.repairs`}
                   />
@@ -1322,9 +1346,14 @@ function CustomerPane({
                                   {line.label}
                                 </span>
                                 <span className="text-small text-text-muted">{line.detail}</span>
+                                {owing.has(line.id) ? (
+                                  <span className="text-small font-semibold text-warning">
+                                    {tsales('sales.customerList.owed')}
+                                  </span>
+                                ) : null}
                               </span>
                               <span className="flex flex-col items-end gap-1">
-                                <span className="tabular whitespace-nowrap text-body font-semibold text-text">
+                                <span className="tabular whitespace-nowrap text-body text-text-muted">
                                   {formatMoney(line.amount)}
                                 </span>
                                 {line.flag === null ? null : (
@@ -1427,6 +1456,25 @@ function CustomerPane({
                         wide
                         testId={`${pane}.bon`}
                       />
+                      {canLeave && row.deposit === 0 && deposits.take ? (
+                        <Fact
+                          label={tsales('sales.deposit.label')}
+                          value={tsales('sales.deposit.none')}
+                          action={
+                            <Button
+                              variant="text"
+                              label={tsales('sales.deposit.take')}
+                              onClick={() => {
+                                say(null);
+                                setTask('depositTake');
+                              }}
+                              data-testid={`${pane}.deposit.take`}
+                            />
+                          }
+                          wide
+                          testId={`${pane}.deposit`}
+                        />
+                      ) : null}
                       <KtpFact
                         row={row}
                         onRead={() => {
@@ -1542,7 +1590,11 @@ function CustomerPane({
                 />
               ) : null}
               {task === 'ktpView' ? (
-                <KtpViewDialog customer={row} onClose={() => setTask('none')} />
+                <KtpViewDialog
+                  customer={row}
+                  onReplace={() => setTask('ktp')}
+                  onClose={() => setTask('none')}
+                />
               ) : null}
               {task === 'note' ? (
                 <CustomerNoteDialog
@@ -1668,12 +1720,14 @@ function OrderLinkFact({
                 variant="text"
                 edge="start"
                 label={tsales('sales.orderLink.replace')}
+                icon={RefreshCw}
                 onClick={() => onAsk('replace')}
                 data-testid={`${id}.replace`}
               />
               <Button
                 variant="dangerText"
                 label={tsales('sales.orderLink.off')}
+                icon={Link2Off}
                 onClick={() => onAsk('off')}
                 data-testid={`${id}.off`}
               />
@@ -1698,6 +1752,7 @@ function OrderLinkFact({
                 variant="text"
                 edge="end"
                 label={tsales('sales.orderLink.copy')}
+                icon={Copy}
                 onClick={() => {
                   void navigator.clipboard.writeText(url).then(onCopied, () => undefined);
                 }}
@@ -1709,6 +1764,7 @@ function OrderLinkFact({
                 variant="text"
                 edge="end"
                 label={tsales('sales.orderLink.send')}
+                icon={Send}
                 onClick={() => openLink(whatsAppUrl(message.number!, message.text))}
                 data-testid={`${id}.send`}
               />
@@ -1851,17 +1907,28 @@ function NewDialog({
       dirty={form.dirty}
       discard={discard()}
       onClose={onClose}
-      submitLabel={tsales('sales.customerList.save')}
-      onSubmit={form.save}
-      submitDisabled={!form.ready}
+      // Whoever has the number is most likely this same person, so opening them leads.
+      {...(form.holder === null
+        ? {
+            submitLabel: tsales('sales.customerList.save'),
+            onSubmit: form.save,
+            submitDisabled: !form.ready,
+          }
+        : {
+            submitLabel: tsales('sales.customers.openHolder', { name: form.holder.name }),
+            onSubmit: form.pickHolder,
+            secondary: {
+              label: tsales('sales.customers.saveNew'),
+              onClick: form.save,
+              disabled: !form.ready,
+              testId: `${testId}.new.saveNew`,
+            },
+          })}
+      size="md"
       testId={`${testId}.new`}
     >
       <div className="flex flex-col gap-4">
-        <NewCustomerFields
-          form={form}
-          holderAction={(name) => tsales('sales.customers.openHolder', { name })}
-          testId={`${testId}.new`}
-        />
+        <NewCustomerFields form={form} testId={`${testId}.new`} />
       </div>
     </TaskDialog>
   );
@@ -1917,7 +1984,15 @@ function EditDialog({
             <SameNumber
               name={form.holders.map((one) => one.name).join(', ')}
               action={tsales('sales.join.confirm')}
-              onAct={onJoin === undefined ? undefined : () => setJoinAsked(true)}
+              onAct={
+                onJoin === undefined
+                  ? undefined
+                  : () => {
+                      // The number typed is on the other record already; only a new name is lost.
+                      if (form.name.trim() === row.name) onJoin(form.phone.trim());
+                      else setJoinAsked(true);
+                    }
+              }
               testId={`${testId}.edit.sameNumber`}
             />
           )}
@@ -1963,6 +2038,7 @@ function CategoryDialog({
       discard={discard()}
       onClose={onClose}
       submitLabel={tsales('sales.customerList.save')}
+      submitDisabled={picked === row.categoryId}
       onSubmit={() => form.setCategory(picked === umum ? null : picked, onDone)}
       testId={`${testId}.category`}
     >
@@ -2021,8 +2097,26 @@ function PromiseDialog({
         }
         testId={id}
       >
+        {form.before === null ? null : (
+          <p className="text-small font-semibold text-danger" data-testid={`${id}.before`}>
+            {form.before}
+          </p>
+        )}
+        <div className="flex flex-col gap-2">
+          <p className="text-body font-semibold text-text">
+            {tsales('sales.billing.promiseDay', { name })}
+          </p>
+          <Segmented
+            label={tsales('sales.billing.promiseDay', { name })}
+            options={form.quick.options}
+            value={form.quick.value}
+            onChange={form.quick.pick}
+            fill
+            testId={`${id}.quick`}
+          />
+        </div>
         <DayField
-          label={tsales('sales.billing.promiseDay', { name })}
+          label={tsales('sales.billing.promiseDate')}
           value={form.day}
           onChange={form.setDay}
           now={form.now}

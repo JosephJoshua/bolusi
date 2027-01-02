@@ -25,7 +25,7 @@ import { useSettledValue } from '../../screen-kit/index.js';
 import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { MAX_SALE_QTY } from '../constants.js';
-import { overStock, pickStock } from '../pick-stock.js';
+import { pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   orderApplyLabel,
@@ -33,6 +33,7 @@ import {
   orderNote,
   orderFillStatus,
   orderSaidText,
+  orderShort,
   useOrderItemSearch,
   type OrderFill,
   type OrderFillLine,
@@ -88,7 +89,7 @@ export function OrderFillStep({
       primaryHint={
         fill.lines.length === 0 && fill.text.trim() === '' ? tsales('sales.order.start') : undefined
       }
-      // Lines that go in past stock, said over the button so none goes in unseen.
+      // Lines that stay out, said over the button so none is dropped unseen.
       question={orderNote(fill) ?? undefined}
       busy={false}
       errorCode={null}
@@ -198,6 +199,7 @@ function OrderLineRow({
 }): React.JSX.Element {
   const name = line.pick?.name ?? orderLineMissing(line);
   const learned = line.found === 'learned' && !line.byHand;
+  const short = orderShort(line);
   return (
     <View style={styles.line} testID={testID}>
       <ValueText
@@ -229,9 +231,9 @@ function OrderLineRow({
       {line.pick === null ? null : (
         // Stock and how many on one row: the count sits by the number it is checked against.
         <View style={styles.qtyRow}>
-          {overStock({ qty: line.qty, onHand: line.pick.onHand }) ? (
+          {short !== null ? (
             <Text style={[styles.overStock, styles.stock]} testID={`${testID}.overStock`}>
-              {tsales('sales.order.overStock', { stock: pickStock(line.pick.onHand) })}
+              {short}
             </Text>
           ) : (
             <Text style={[styles.details, styles.stock]}>{pickStock(line.pick.onHand)}</Text>

@@ -40,6 +40,7 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   ).toBeVisible();
   await shoot(page, 'category');
   await page.getByText('Reseller', { exact: true }).filter({ visible: true }).first().click();
+  await tap(page, 'sales.customers.category.primary');
   await expect(page.getByTestId('sales.customers.page.category').first()).toContainText('Reseller');
 
   await tap(page, 'sales.customers.page.bon.change');
@@ -165,22 +166,26 @@ test('a number another customer has is said, and two alike are told apart at int
   // The same person after all: the join opens on the one who has the number.
   // Joining leaves the form, so what was typed there is asked about first.
   await tap(page, 'sales.customers.edit.sameNumber.act');
-  await expect(page.getByText('Gabungkan tanpa menyimpan?')).toBeVisible();
+  await expect(page.getByText('Buka halaman gabung?')).toBeVisible();
   await shoot(page, 'edit-join-ask');
   await page.getByText('Tetap di sini', { exact: true }).click();
   await expect(page.getByTestId('sales.customers.edit.phone.field').first()).toHaveValue(phone);
   await tap(page, 'sales.customers.edit.sameNumber.act');
   await page
     .getByTestId('sales.customers.edit.join.confirm')
-    .getByText('Lanjut', { exact: true })
+    .getByText('Buka', { exact: true })
     .click();
+  // The one who has the number is picked already; not joined after all, the list is under it.
+  const ask = page.getByTestId('sales.customers.join.confirm').first();
+  await expect(ask).toContainText('Digabungkan: Yulianus Wenda');
+  await shoot(page, 'edit-to-join');
+  await ask.getByText('Kembali', { exact: true }).click();
   await expect(
     page
       .getByTestId(/^sales\.customers\.join\.option\./)
       .filter({ visible: true })
       .first(),
   ).toContainText('Yulianus Wenda');
-  await shoot(page, 'edit-to-join');
   await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
   await tap(page, 'sales.customers.page.edit');
   await page.getByTestId('sales.customers.edit.name.field').first().fill('Yulianus Wenda');
@@ -322,8 +327,10 @@ test('selling to a customer holds a cart already filled for someone else', async
   await tap(page, 'sales.customers.page.primary');
   // Yohanis gets an empty cart; the other customer's waits in the held list.
   await expect(page.getByTestId('sales.sell.customer').first()).toContainText('Yohanis');
-  await expect(page.getByTestId('sales.sell.heldOpen').first()).toBeVisible();
-  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');
+  await expect(page.getByTestId('sales.sell.heldOpen').first()).toContainText(
+    '1 keranjang ditahan',
+  );
+  await expect(page.getByTestId('sales.sell.cart.pieces')).toHaveCount(0);
 });
 
 test('the counter sees whom to message about a warranty or a past repair', async ({ page }) => {
@@ -396,6 +403,11 @@ test('a new customer is added in Pelanggan, from what was searched for, and thei
   await expect(page.getByTestId('sales.customers.new.sameNumber').first()).toContainText(
     'Yulianus Wenda',
   );
+  // Their page is the answer offered first; a new record stays possible.
+  await expect(page.getByTestId('sales.customers.new.primary').first()).toContainText(
+    'Buka Yulianus Wenda',
+  );
+  await expect(page.getByTestId('sales.customers.new.saveNew').first()).toBeVisible();
   await shoot(page, 'new-same-number');
   await page.getByTestId('sales.customers.new.phone.field').first().fill('081234567890');
   await shoot(page, 'new');
@@ -530,12 +542,18 @@ test('a Manajer bills who owes, notes a promise and takes it off again', async (
   // Who broke a promise leads, then the oldest debt.
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('Janji kemarin, belum dibayar');
-  await expect(rows.nth(1)).toContainText('Lewat jatuh tempo 10 hari');
+  await expect(rows.nth(1)).toContainText(/lewat\sjatuh\stempo\s10\shari/i);
   await shoot(page, 'to-bill');
 
   await rows.nth(1).getByText('Kirim tagihan').click();
   await expect(rows).toHaveCount(1);
-  await expect(page.getByText('Lewat jatuh tempo 10 hari')).toHaveCount(0);
+  await expect(page.getByText(/lewat\sjatuh\stempo\s10\shari/i)).toHaveCount(0);
+  await expect(
+    page
+      .getByText(/^Tagihan .+ dicatat sudah dikirim\.$/)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
 
   await rows.nth(0).click();
   await expect(page.getByTestId('sales.customers.page.promise').first()).toContainText('Kemarin');
@@ -543,6 +561,10 @@ test('a Manajer bills who owes, notes a promise and takes it off again', async (
   await page.getByTestId('sales.customers.page.promise').first().scrollIntoViewIfNeeded();
   await shoot(page, 'to-bill-page');
   await tap(page, 'sales.customers.page.promise.change');
+  // The one not kept is said, and the usual days are a press away.
+  await expect(page.getByTestId('sales.customers.promise.before').first()).toContainText('kemarin');
+  await tap(page, 'sales.customers.promise.quick.threeDays');
+  await expect(page.getByTestId('sales.customers.promise.primary').first()).toBeEnabled();
   await shoot(page, 'promise');
   await tap(page, 'sales.customers.promise.remove');
   await shoot(page, 'promise-remove');

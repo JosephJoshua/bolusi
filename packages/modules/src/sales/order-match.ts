@@ -32,6 +32,8 @@ export interface OrderFillLine {
   /** The buyer's words, the colour after them when one was written. */
   readonly said: string;
   readonly colour: string | null;
+  /** How many the buyer wrote; `qty` is how many go in, which the person may change. */
+  readonly written: number;
   readonly qty: number;
   /** The item it goes in the cart as; null when none was plainly it or the person left it out. */
   readonly pick: CartPick | null;
@@ -78,7 +80,13 @@ export async function matchOrder(
 ): Promise<OrderFillLine[]> {
   return Promise.all(
     lines.map(async (line, index): Promise<OrderFillLine> => {
-      const base = { key: keyOf(index), said: line.said, colour: line.colour, qty: line.qty };
+      const base = {
+        key: keyOf(index),
+        said: line.said,
+        colour: line.colour,
+        written: line.qty,
+        qty: line.qty,
+      };
       const text = line.colour === null ? line.said : `${line.said} ${line.colour}`;
       const learned = sources.learned.get(orderWordKey(line.said));
       const kept = learned === undefined ? null : await sources.item(learned.itemId);

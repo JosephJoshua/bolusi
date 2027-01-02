@@ -112,7 +112,7 @@ for (const [width, height] of [
     await pickShown(page, 'Perlu ditagih');
     const rows = page.getByTestId('sales.desk.customers.toBill').getByRole('row');
     const broken = rows.filter({ hasText: 'Janji kemarin, belum dibayar' });
-    const late = rows.filter({ hasText: 'Lewat jatuh tempo 10 hari' });
+    const late = rows.filter({ hasText: /lewat jatuh tempo 10 hari/i });
     await expect(broken).toHaveCount(1);
     await check(page, `bills-${size}`);
 
@@ -127,6 +127,9 @@ for (const [width, height] of [
     await page.getByTestId(`${pane}.promise`).scrollIntoViewIfNeeded();
     await check(page, `bills-pane-${size}`);
     await page.getByTestId(`${pane}.promise.change`).click();
+    await expect(page.getByTestId('sales.desk.customers.promise.before')).toContainText('kemarin');
+    await page.getByTestId('sales.desk.customers.promise.quick.threeDays').click();
+    await expect(page.getByTestId('sales.desk.customers.promise.submit')).toBeEnabled();
     await check(page, `promise-${size}`);
     await page.getByTestId('sales.desk.customers.promise.remove').click();
     await check(page, `promise-remove-${size}`);

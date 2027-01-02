@@ -15,7 +15,7 @@ interface Screen {
   readonly close: () => void;
   /** It may hold typed work of its own, or asks by itself. */
   readonly asks: boolean;
-  /** Opened over a form that is there again after it (a picker, "Baca KTP" on a Titipan). */
+  /** Opened over a form that is there again after it (a picker, "Foto KTP" on a Titipan). */
   readonly over: boolean;
   /** Where the person was going when this closed on the way. */
   leaving: (() => void) | null;

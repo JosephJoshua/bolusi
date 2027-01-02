@@ -825,7 +825,7 @@ describe('the PC over the offline core', () => {
     const carts = (await screen.findByTestId('sales.desk.sell.heldOpen')).getAttribute(
       'aria-label',
     );
-    expect(carts).toMatch(/\(\d+\)$/);
+    expect(carts).toMatch(/^\d+ keranjang ditahan$/);
     await waitFor(() =>
       expect(JSON.stringify(core.state.session?.deviceDrafts?.['sales'])).toContain('held-'),
     );

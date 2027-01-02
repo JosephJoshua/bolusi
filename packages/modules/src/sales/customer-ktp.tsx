@@ -1,4 +1,4 @@
-// "Baca KTP", the same on the phone and the PC: a photo of a customer's KTP for a bon or a Titipan,
+// "Foto KTP", the same on the phone and the PC: a photo of a customer's KTP for a bon or a Titipan,
 // its NIK and name read off it and checked by the person, then kept on the customer. The counter
 // sees only that one is kept; owners open it again. Each app only draws it.
 import { useEffect, useRef, useState } from 'react';

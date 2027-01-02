@@ -585,6 +585,17 @@ function SalePane({
               data-testid={`${pane}.lead`}
             >
               {formatMoney(sale.total)}
+              {cancel.cancelled !== null ||
+              after !== null ||
+              sale.bon === 0 ||
+              receipt.bonLeft > 0 ? null : (
+                <span
+                  className="block text-small font-semibold text-success"
+                  data-testid={`${pane}.settled`}
+                >
+                  {tsales('sales.history.detail.settled')}
+                </span>
+              )}
               {cancel.cancelled !== null || receipt.bonLeft <= 0 ? null : (
                 <span
                   className="block text-small font-semibold text-warning"

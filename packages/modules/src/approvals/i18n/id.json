@@ -3,7 +3,7 @@
     "requestMade": "Persetujuan diminta",
     "requestApproved": "Permintaan disetujui",
     "requestRejected": "Permintaan ditolak",
-    "requestWithdrawn": "Permintaan ditarik"
+    "requestWithdrawn": "Permintaan dibatalkan peminta"
   },
   "refusal": {
     "unknownKind": "Permintaan ini tidak dikenal. Perbarui aplikasi.",
@@ -45,7 +45,7 @@
     "waiting": "Menunggu",
     "approved": "Disetujui",
     "rejected": "Ditolak",
-    "withdrawn": "Ditarik",
+    "withdrawn": "Dibatalkan",
     "closed": "Tidak berlaku"
   },
   "section": {
@@ -55,7 +55,7 @@
     "askedBy": "{name}: {reason}",
     "answeredBy": "{status} oleh {name}",
     "answeredNote": "{status} oleh {name}: {note}",
-    "withdrawn": "Ditarik oleh peminta"
+    "withdrawn": "Dibatalkan oleh peminta"
   },
   "limit": {
     "goneToday": "Batas Anda hari ini sudah habis. Perlu persetujuan pemilik.",
@@ -73,16 +73,19 @@
     "ask": "Minta persetujuan",
     "approve": "Setujui",
     "reject": "Tolak",
-    "withdraw": "Tarik permintaan",
+    "withdraw": "Batalkan permintaan",
     "decide": "Jawab",
     "open": "Lihat"
   },
   "withdraw": {
-    "title": "Tarik permintaan ini?",
-    "titlePayment": "Tarik permintaan pembatalan?",
-    "messagePayment": "Pembayaran {amount} tetap tercatat.",
-    "titleAmount": "Tarik permintaan {amount}?",
-    "titleKasbon": "Tarik permintaan kasbon {amount}?",
+    "title": "Batalkan permintaan ini?",
+    "titleReturn": "Batalkan permintaan retur?",
+    "titlePayment": "Batalkan permintaan ini?",
+    "messageReturn": "Barang tidak jadi diretur dan uang tidak dikembalikan.",
+    "messagePayment": "Pembayaran {amount} tidak jadi dibatalkan.",
+    "messageSaleCancel": "Penjualan tidak jadi dibatalkan.",
+    "titleAmount": "Batalkan permintaan {amount}?",
+    "titleKasbon": "Batalkan permintaan kasbon {amount}?",
     "message": "Permintaan ini akan dibatalkan.",
     "messageClock": "Permintaan ini akan dibatalkan.",
     "messageApproved": "Persetujuan pemilik akan hangus.",
@@ -94,9 +97,10 @@
     "asked": "Permintaan dikirim ke pemilik.",
     "approved": "Disetujui dan dicatat.",
     "rejected": "Permintaan ditolak.",
-    "withdrawn": "Permintaan ditarik.",
-    "withdrawnPayment": "Permintaan ditarik. Pembayaran {amount} tetap tercatat.",
-    "withdrawnAmount": "Permintaan {amount} ditarik.",
-    "withdrawnKasbon": "Permintaan kasbon {amount} ditarik."
+    "withdrawn": "Permintaan dibatalkan.",
+    "withdrawnReturn": "Permintaan retur dibatalkan.",
+    "withdrawnPayment": "Permintaan dibatalkan. Pembayaran {amount} tetap tercatat.",
+    "withdrawnAmount": "Permintaan {amount} dibatalkan.",
+    "withdrawnKasbon": "Permintaan kasbon {amount} dibatalkan."
   }
 }

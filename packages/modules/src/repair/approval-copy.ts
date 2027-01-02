@@ -18,7 +18,7 @@ import type { MoneyCategory } from '../money/categories.js';
 import { tm } from '../money/i18n.js';
 import { describePayApproval, isPayApproval } from '../pay/approval-copy.js';
 import { describeSalesApproval, isSalesApproval } from '../sales/approval-copy.js';
-import { bonTermsLine } from '../sales/bon-copy.js';
+import { bonStandingLine } from '../sales/bon-copy.js';
 import { REPAIR_APPROVAL_KIND } from './constants.js';
 import { downPaymentChangeLine } from './labels.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
@@ -127,14 +127,7 @@ export function describeRepairApproval(
       amount: formatMoney(row.amount),
       notes: [
         // What the customer already owes, so the owner sees what this one adds to.
-        ...(row.subject?.bon == null
-          ? []
-          : [
-              bonTermsLine({
-                ...row.subject.bon,
-                room: Math.max(0, row.subject.bon.limit - row.subject.bon.owed),
-              }),
-            ]),
+        ...(row.subject?.bon == null ? [] : [bonStandingLine(row.subject.bon)]),
         // The amount above is what is left after it, and all the approval allows.
         ...(Number(input['paidNow'] ?? 0) > 0
           ? [tn('repair.approval.payLaterPaid', { amount: formatMoney(Number(input['paidNow'])) })]

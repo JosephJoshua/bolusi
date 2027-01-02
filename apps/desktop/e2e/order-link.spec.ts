@@ -78,14 +78,14 @@ for (const [width, height] of [
     await page.getByTestId('nav.quotes').first().click();
     const table = page.getByTestId('sales.desk.quotes.table');
     const row = table.getByRole('row').nth(1);
-    await expect(row).toContainText('Dari link pelanggan');
+    await expect(row).toContainText('Pesanan baru');
     await check(`list-${size}`);
     await row.click();
     const buyer = (
       await page.getByTestId('sales.desk.quotes.quote.facts').locator('span').first().innerText()
     ).trim();
-    await expect(page.getByTestId('sales.desk.quotes.quote.buyer')).toContainText(
-      'Minta dikirim. Tambah ongkir saat menjual.',
+    await expect(page.getByTestId('sales.desk.quotes.quote.shipping')).toHaveText(
+      'Pelanggan minta dikirim. Tambahkan ongkir.',
     );
     await check(`detail-${size}`);
 

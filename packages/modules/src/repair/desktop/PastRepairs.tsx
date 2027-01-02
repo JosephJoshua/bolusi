@@ -16,6 +16,7 @@ export function PastRepairs({
   imei,
   onOpenTicket,
   title = tn('repair.pastRepairs.title'),
+  owing,
   testId,
 }: {
   readonly customerId: string;
@@ -24,6 +25,8 @@ export function PastRepairs({
   /** The phone in hand: other servisan of that very phone say so. */
   readonly imei?: string | null | undefined;
   readonly title?: string | undefined;
+  /** The servisan still owed on, which say so; any other amount is only what was charged. */
+  readonly owing?: ReadonlySet<string> | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly testId: string;
 }): React.JSX.Element | null {
@@ -33,6 +36,7 @@ export function PastRepairs({
       lineOf={(row) => pastRepairLine(row, { imei: imei ?? null })}
       onOpenTicket={onOpenTicket}
       title={title}
+      owing={owing}
       testId={testId}
     />
   );
@@ -64,12 +68,14 @@ function RepairList({
   lineOf,
   onOpenTicket,
   title,
+  owing,
   testId,
 }: {
   readonly repairs: QueryState<readonly TicketSummaryRow[]>;
   readonly lineOf: (row: TicketSummaryRow) => PastRepairLine;
   readonly onOpenTicket: ((ticketId: string) => void) | undefined;
   readonly title: string;
+  readonly owing?: ReadonlySet<string> | undefined;
   readonly testId: string;
 }): React.JSX.Element | null {
   const [all, setAll] = useState(false);
@@ -88,8 +94,13 @@ function RepairList({
                 <span className="whitespace-pre-line break-words text-small text-text-muted">
                   {line.detail}
                 </span>
+                {owing?.has(line.id) === true ? (
+                  <span className="text-small font-semibold text-warning">
+                    {tn('repair.board.unpaid')}
+                  </span>
+                ) : null}
               </span>
-              <span className="tabular whitespace-nowrap text-body font-semibold text-text">
+              <span className="tabular whitespace-nowrap text-body text-text-muted">
                 {formatMoney(line.amount)}
               </span>
             </>

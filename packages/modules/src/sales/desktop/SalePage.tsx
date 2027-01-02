@@ -59,7 +59,6 @@ import { QuoteButtons } from './QuotesPage.js';
 import { exchangeLine } from '../sale-exchange.js';
 import { QUOTE_DAY_CHOICES, quoteCartLine, quoteValidUntil, useQuoteView } from '../quote-list.js';
 import { ti } from '../../inventory/i18n.js';
-import { stockText } from '../../inventory/labels.js';
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
 import { ConsignedMark } from '../../inventory/desktop/ConsignedMark.js';
 import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
@@ -69,6 +68,7 @@ import { BonPayDialog } from './BonPayDialog.js';
 import { useJustOpened, useSettledValue, useToastScope } from '../../screen-kit/index.js';
 import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 import { useUnclearHint } from '../../money/amount-text-field.js';
+import { stillToPick } from '../../money/payment-entry.js';
 import {
   ActionError,
   QueryPanel,
@@ -76,11 +76,12 @@ import {
   typingInField,
   useScanner,
 } from '../../screen-kit/desktop/index.js';
+import { MoreMenu, type MoreItem } from '../../screen-kit/desktop/more-menu.js';
 import { lineCount } from '../cart-packs.js';
 import { MAX_QUOTE_NOTE, MAX_SALE_LINES } from '../constants.js';
 import { heldLines, heldWhen } from '../held.js';
 import { paketItemsText } from '../paket-settings.js';
-import { overStock, pickStock } from '../pick-stock.js';
+import { overStock, pickStock, shortText } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   qtyInCart,
@@ -126,8 +127,6 @@ function useDialogScope(open: boolean): void {
 
 /** The narrowest list with room for a name beside its stock and price. */
 const TIGHT_PX = 380;
-/** Header buttons show their words once the window leaves the search its room. */
-const WORDS_FROM_1360 = 'max-[1359px]:[&>span]:hidden';
 
 export function SalePage({
   place,
@@ -257,6 +256,30 @@ export function SalePage({
           label: tsales('sales.held.openCount', { count: sale.held.length }),
         };
 
+  const ways: readonly MoreItem[] = [
+    ...(sale.paketList.length === 0
+      ? []
+      : [
+          {
+            key: 'pakets',
+            label: tsales('sales.paket.open'),
+            icon: Gift,
+            onSelect: () => setPickingPaket(true),
+          },
+        ]),
+    ...(fill.available
+      ? [
+          {
+            key: 'order',
+            label: tsales('sales.order.open'),
+            icon: MessageSquareText,
+            onSelect: () => setReadingOrder(true),
+          },
+        ]
+      : []),
+  ];
+  const wayClass = ways.length > 1 ? 'ml-3 shrink-0 max-[1359px]:hidden' : 'ml-3 shrink-0';
+
   // Half a laptop's screen: the stock goes under the name, so a name is
   // never squeezed to a letter a line.
   const listRef = useRef<HTMLDivElement>(null);
@@ -284,32 +307,32 @@ export function SalePage({
             className="w-full min-w-[204px] max-w-[520px]"
             testId={`${testId}.search`}
           />
+          {ways.length > 1 ? (
+            // Too narrow for both in words: both behind one button, in words there.
+            <div className="ml-3 shrink-0 min-[1360px]:hidden">
+              <MoreMenu items={ways} size="field" testId={`${testId}.ways`} />
+            </div>
+          ) : null}
           {sale.paketList.length > 0 ? (
-            // Named in words: a gift alone does not say Paket. Only half a laptop's screen drops them.
+            // Named in words: a gift alone does not say Paket.
             <Button
               label={tsales('sales.paket.open')}
               icon={Gift}
               variant="secondary"
               size="field"
               onClick={() => setPickingPaket(true)}
-              className="ml-3 shrink-0 max-[899px]:[&>span]:hidden"
-              title={tsales('sales.paket.open')}
-              aria-label={tsales('sales.paket.open')}
+              className={wayClass}
               data-testid={`${testId}.paketsOpen`}
             />
           ) : null}
           {fill.available ? (
-            // Named in words like Paket; only a narrow window keeps the icon alone, with the words
-            // as its name and tooltip, so the search keeps its room.
             <Button
               label={tsales('sales.order.open')}
               icon={MessageSquareText}
               variant="secondary"
               size="field"
               onClick={() => setReadingOrder(true)}
-              className={`ml-3 shrink-0 ${WORDS_FROM_1360}`}
-              title={tsales('sales.order.open')}
-              aria-label={tsales('sales.order.open')}
+              className={wayClass}
               data-testid={`${testId}.orderOpen`}
             />
           ) : null}
@@ -460,6 +483,7 @@ export function SalePage({
           documents={documentPrinter}
           onOpenSettings={onOpenPrinterSettings}
           onPickCustomer={() => setPicking(true)}
+          onOpenHeld={() => setViewingHeld(true)}
           onNext={backToSearch}
         />
       </UnreadFields>
@@ -552,7 +576,7 @@ function ProductRow({
           <div className="break-words text-body font-semibold text-text">{product.name}</div>
         )}
         {product.fits === null && product.code === null ? null : (
-          <div className="text-balance break-words text-small text-text-muted">
+          <div className="break-words text-small text-text-muted">
             {[product.code, product.fits].filter((s) => s !== null && s !== '').join(' · ')}
           </div>
         )}
@@ -741,6 +765,7 @@ function DonePane({
         <Button
           label={tsales('sales.done.new')}
           variant="primary"
+          icon={Plus}
           onClick={() => {
             sale.startNew();
             onNext();
@@ -799,6 +824,7 @@ function QuoteSavedPane({
       <div className="border-t border-border p-4">
         <Button
           label={tsales('sales.quote.new')}
+          icon={Plus}
           variant="primary"
           onClick={() => {
             sale.closeQuoteSaved();
@@ -935,6 +961,7 @@ function CartPane({
   documents,
   onOpenSettings,
   onPickCustomer,
+  onOpenHeld,
   onNext,
 }: {
   readonly sale: Sale;
@@ -942,6 +969,7 @@ function CartPane({
   readonly documents: DocumentPrinter | null;
   readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly onPickCustomer: () => void;
+  readonly onOpenHeld: () => void;
   readonly onNext: () => void;
 }): React.JSX.Element {
   const pane = `${testId}.cart`;
@@ -957,6 +985,13 @@ function CartPane({
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
   const unread = useHasUnread();
   const unclear = useUnclearHint();
+  // A method picked brings up its amount and, for cash, what was handed over: all of it is in sight.
+  const paying = useRef<HTMLDivElement>(null);
+  const methods = sale.payment.lines.map((line) => line.account).join(' ');
+  const paid = sale.payment.lines.some((line) => !stillToPick(line.account, sale.accounts));
+  useEffect(() => {
+    if (paid) paying.current?.scrollIntoView?.({ block: 'end' });
+  }, [methods, paid]);
   const step = saleNextStep(sale);
   const next = { ...step, disabled: step.disabled || unread };
   // An empty cart says what to do in its own panel, so the footer does not say it again.
@@ -1091,6 +1126,18 @@ function CartPane({
           <StatePanel
             icon={ShoppingCart}
             title={tsales(sale.exchange === null ? 'sales.sell.cartEmpty' : 'sales.exchange.pick')}
+            hint={tsales('sales.sell.cartEmptyHint')}
+            action={
+              sale.exchange === null && sale.held.length > 0 ? (
+                <Button
+                  label={tsales('sales.held.carryOn')}
+                  icon={PauseCircle}
+                  variant="secondary"
+                  onClick={onOpenHeld}
+                  data-testid={`${pane}.heldOpen`}
+                />
+              ) : undefined
+            }
           />
         ) : (
           <>
@@ -1138,7 +1185,9 @@ function CartPane({
                         },
                       )
                     : line.onHand !== null && overStock(line)
-                      ? tsales('sales.checkout.overStock', { stock: stockText(line.onHand) })
+                      ? tsales('sales.checkout.overStock', {
+                          stock: shortText(line.onHand, line.qty),
+                        })
                       : undefined;
                 const count = lineCount(line);
                 return (
@@ -1254,7 +1303,11 @@ function CartPane({
                 data-testid={`${pane}.total`}
               >
                 <span className="text-body font-semibold text-text">
-                  {tsales('sales.checkout.total')}
+                  {tsales(
+                    sale.exchange === null || sale.exchange.blocked
+                      ? 'sales.checkout.total'
+                      : 'sales.exchange.newGoods',
+                  )}
                 </span>
                 <span className={`tabular font-semibold text-text text-body`}>
                   {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
@@ -1338,7 +1391,7 @@ function CartPane({
               />
             ) : null}
             {paymentShown(sale) ? (
-              <div className="pb-3">
+              <div ref={paying} className="pb-3">
                 <p className="mb-2 flex items-center justify-between text-small font-semibold text-text">
                   {tsales('sales.checkout.payment')}
                   <Kbd>{PAY_KEY}</Kbd>
@@ -1407,6 +1460,8 @@ function CartPane({
         (sale.quote === null || sale.quote.usual) &&
         sale.exchange === null &&
         sale.lines.length > 0 &&
+        // Once a method is picked they buy it now.
+        !paid &&
         !sale.locked ? (
           <Button
             label={tsales('sales.quote.save')}
@@ -1638,13 +1693,28 @@ function CustomerDialog({
               }}
               data-testid={`${dialog}.new.back`}
             />
+            {form.holder === null ? null : (
+              <Button
+                label={tsales('sales.customers.saveNew')}
+                variant="secondary"
+                onClick={form.save}
+                disabled={!form.ready}
+                busy={form.runner.busy}
+                data-testid={`${dialog}.new.saveNew`}
+              />
+            )}
+            {/* Whoever has the number is most likely this same person, so picking them leads. */}
             <Button
-              label={tsales('sales.customers.save')}
+              label={
+                form.holder === null
+                  ? tsales('sales.customers.save')
+                  : tsales('sales.customers.pickHolder', { name: form.holder.name })
+              }
               variant="primary"
               type="submit"
               form={`${dialog}.new.form`}
-              disabled={!form.ready}
-              busy={form.runner.busy}
+              disabled={form.holder === null && !form.ready}
+              busy={form.holder === null && form.runner.busy}
               data-testid={`${dialog}.new.save`}
             />
           </>
@@ -1657,16 +1727,13 @@ function CustomerDialog({
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            form.save();
+            if (form.holder === null) form.save();
+            else form.pickHolder();
           }}
           data-testid={`${dialog}.new`}
         >
           <ActionError errorCode={form.runner.errorCode} onDismiss={form.runner.clearError} />
-          <NewCustomerFields
-            form={form}
-            holderAction={(name) => tsales('sales.customers.pickHolder', { name })}
-            testId={`${dialog}.new`}
-          />
+          <NewCustomerFields form={form} testId={`${dialog}.new`} />
         </form>
       ) : (
         <>

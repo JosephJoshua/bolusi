@@ -172,18 +172,18 @@ export function joinAsk(
   readonly kept: string;
   readonly effect: string;
 } {
-  const person = (row: CustomerListRow): string =>
+  const person = (row: CustomerListRow, label: 'moved' | 'kept'): string =>
     [
-      row.name,
+      tsales(`sales.join.${label}`, { name: row.name }),
       joinFactsWhole([...(row.phone === null ? [] : [formatPhone(row.phone)]), ...moneyFacts(row)]),
     ]
       .filter(Boolean)
       .join('\n');
   return {
     title: tsales('sales.join.askTitle', { other: other.name, name: mine.name }),
-    people: `${person(other)}\n\n${person(mine)}`,
+    people: `${person(other, 'moved')}\n\n${person(mine, 'kept')}`,
     /** The one kept alone, where the other stands in a list above. */
-    kept: person(mine),
+    kept: person(mine, 'kept'),
     effect: [
       tsales('sales.join.askHint', { name: mine.name }),
       ...limitAsk(mine, other),

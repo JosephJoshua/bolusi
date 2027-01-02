@@ -1123,7 +1123,7 @@
     "causeSupplier": "Faulty from the supplier",
     "causeSupplierHint": "Can go back to the supplier",
     "causeStore": "Broke at the store",
-    "causeStoreHint": "Cannot be claimed",
+    "causeStoreHint": "Cannot go back to the supplier",
     "causeHint": "Choose why it broke first.",
     "causeUnknown": "No cause given",
     "causeChange": "Change cause",

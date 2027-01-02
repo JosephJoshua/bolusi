@@ -150,6 +150,10 @@ test('a customer is added from Pelanggan, and their page opens', async () => {
   await expect(page.getByTestId('sales.desk.customers.new.name')).toHaveValue('Yakobus Sroyer');
   await page.getByTestId('sales.desk.customers.new.phone').fill('081299887766');
   await expect(page.getByTestId('sales.desk.customers.new')).toContainText('Yulianus Wenda');
+  await expect(page.getByTestId('sales.desk.customers.new.submit')).toHaveText(
+    'Buka Yulianus Wenda',
+  );
+  await expect(page.getByTestId('sales.desk.customers.new.saveNew')).toBeVisible();
   await check(page, 'new-same-number');
   await page.getByTestId('sales.desk.customers.new.phone').fill('081234567890');
   await page.getByTestId('sales.desk.customers.new.submit').click();

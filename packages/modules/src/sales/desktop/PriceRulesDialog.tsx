@@ -3,7 +3,7 @@
  * category's goods, with what it comes to on one of them, over the same form as the phone
  * (price-rules.tsx).
  */
-import { TextField } from '@bolusi/ui-web';
+import { Button, TextField } from '@bolusi/ui-web';
 import { TriangleAlert } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
@@ -49,24 +49,32 @@ export function PriceRulesDialog({
       onClose={onClose}
       submitLabel={tsales('sales.rules.save')}
       onSubmit={() => form.save(onDone)}
-      submitDisabled={!form.dirty}
+      submitDisabled={!form.ready}
+      hint={form.hint}
       size="md"
       testId={testId}
     >
+      {form.fields.length > 1 ? (
+        // A tool over the list, not one of its rows.
+        <div className="flex items-center gap-3 rounded-md bg-surface-alt px-4 py-2">
+          <span className="min-w-0 flex-1 text-body font-semibold text-text">
+            {tsales('sales.rules.all')}
+          </span>
+          <PercentField
+            label={tsales('sales.rules.all')}
+            value={form.all}
+            onChange={form.setAll}
+            testId={`${testId}.all`}
+          />
+          <Button
+            label={tsales('sales.rules.apply')}
+            disabled={form.applyAll === null}
+            onClick={() => form.applyAll?.()}
+            data-testid={`${testId}.apply`}
+          />
+        </div>
+      ) : null}
       <ul>
-        {form.fields.length > 1 ? (
-          <li className="flex items-center gap-4 rounded-md bg-surface-alt px-4 py-2">
-            <span className="min-w-0 flex-1 text-body font-semibold text-text">
-              {tsales('sales.rules.all')}
-            </span>
-            <PercentField
-              label={tsales('sales.rules.all')}
-              value={form.all}
-              onChange={form.setAll}
-              testId={`${testId}.all`}
-            />
-          </li>
-        ) : null}
         {form.fields.map((field) => (
           <li
             key={field.itemCategoryId}

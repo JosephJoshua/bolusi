@@ -15,6 +15,7 @@ import {
 
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
+import { openSellWay } from './sell-way.js';
 import { shoot } from './shoot.js';
 import { navButton, toBoard } from './sidebar.js';
 
@@ -76,7 +77,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('desktop.beranda.card.payments')).toBeVisible();
 
     await navButton(page, 'Jual').first().click();
-    await page.getByTestId('sales.desk.sell.paketsOpen').click();
+    await openSellWay(page, 'Paket');
     await expect(page.getByTestId('sales.desk.sell.pakets.paket-hp-baru')).toBeVisible();
     await check(`pick-${size}`);
     await page.getByTestId('sales.desk.sell.pakets.paket-hp-baru').click();

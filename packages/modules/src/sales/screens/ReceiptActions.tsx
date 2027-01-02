@@ -33,6 +33,8 @@ export function ReceiptActions({
   readonly testID: string;
 }): React.JSX.Element {
   const [sendFailed, setSendFailed] = useState(false);
+  // The full pages are a few customers' wish: one line until they are asked for.
+  const [pagesOpen, setPagesOpen] = useState(false);
   const send = (): void => {
     const message = receipt.message;
     if (message === null) return;
@@ -64,7 +66,16 @@ export function ReceiptActions({
           testID={`${testID}.send`}
         />
       </View>
-      {receipt.pages.length === 0 ? null : (
+      {receipt.pages.length === 0 ? null : !pagesOpen && receipt.pages.length > 1 ? (
+        <View style={styles.pagesOpen}>
+          <TextButton
+            label={tsales('sales.receipt.pages')}
+            icon="document"
+            onPress={() => setPagesOpen(true)}
+            testID={`${testID}.pages`}
+          />
+        </View>
+      ) : (
         <View style={styles.pages}>
           {receipt.pages.map((page) => (
             <TextButton
@@ -95,6 +106,7 @@ export function ReceiptActions({
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.lg },
   pages: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, marginTop: space.sm },
+  pagesOpen: { alignItems: 'center', marginTop: space.sm },
   problem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
   note: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
 });

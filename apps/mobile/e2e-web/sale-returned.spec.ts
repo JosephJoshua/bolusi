@@ -26,7 +26,8 @@ test('a return shows on its sale, on its buyer and in the day it came back', asy
     .first();
   await purchase.click();
   const sale = 'sales.customers.sale';
-  await tap(page, `${sale}.returnOpen`);
+  await tap(page, `${sale}.more.open`);
+  await tap(page, `${sale}.more.return`);
   await page
     .getByTestId(/^sales\.customers\.sale\.return\.line\.[^.]+\.qty\.increase$/)
     .first()
@@ -65,7 +66,7 @@ test('a return shows on its sale, on its buyer and in the day it came back', asy
   if (await change.isVisible().catch(() => false)) await change.click();
   await tap(page, 'sales.sell.done.primary');
   await page.getByTestId('sell.sections.history').filter({ visible: true }).first().click();
-  await expect(page.getByTestId('sales.history.summary').first()).toContainText('Setelah retur');
+  await expect(page.getByTestId('sales.history.summary').first()).toContainText('total jadi');
   await shoot(page, 'day');
   // The day it was sold keeps its figure.
   const row = page

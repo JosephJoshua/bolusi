@@ -127,10 +127,7 @@ function ReturnSaleDialogFrame({
               ))}
           </ul>
         ) : (
-          <>
-            <p className="text-body text-text-muted">{tsales('sales.return.hint')}</p>
-            <PieceRows form={sale} testId={testId} />
-          </>
+          <PieceRows form={sale} testId={testId} />
         )}
         {waiting ? (
           // Asked, the reason is what was asked with: words, not a field.
@@ -168,37 +165,31 @@ export function PieceRows({
     <ul className="divide-y divide-border" data-testid={`${testId}.lines`}>
       {form.lines.map((line) => (
         <li key={line.itemId} className="flex flex-col gap-2 py-2">
-          <div className="flex items-start gap-4">
-            <div className="min-w-0 flex-1">
-              <QtyField
-                label={line.name}
-                value={line.qty}
-                onChange={(qty) => form.setQty(line.itemId, qty)}
-                min={0}
-                max={line.left}
-                hint={
-                  line.returnedBefore > 0
-                    ? `${tsales('sales.return.sold', { count: line.sold })} · ${tsales(
-                        'sales.return.returnedBefore',
-                        { count: line.returnedBefore },
-                      )}`
-                    : tsales('sales.return.sold', { count: line.sold })
-                }
-                testId={`${testId}.line.${line.itemId}.qty`}
-              />
-            </div>
-            <div className="w-32 shrink-0 pt-[34px]">
-              {line.service ? null : (
-                <Switch
-                  label={tsales('sales.return.damaged')}
-                  checked={line.damaged}
-                  onChange={(damaged) => form.setDamaged(line.itemId, damaged)}
-                  disabled={line.qty === 0}
-                  testId={`${testId}.line.${line.itemId}.damaged`}
-                />
-              )}
-            </div>
-          </div>
+          <QtyField
+            label={line.name}
+            value={line.qty}
+            onChange={(qty) => form.setQty(line.itemId, qty)}
+            min={0}
+            max={line.left}
+            hint={
+              line.returnedBefore > 0
+                ? `${tsales('sales.return.sold', { count: line.sold })} · ${tsales(
+                    'sales.return.returnedBefore',
+                    { count: line.returnedBefore },
+                  )}`
+                : tsales('sales.return.sold', { count: line.sold })
+            }
+            testId={`${testId}.line.${line.itemId}.qty`}
+          />
+          {line.qty === 0 || line.service ? null : (
+            <Switch
+              label={tsales('sales.return.damaged')}
+              caption={tsales('sales.return.damagedHint')}
+              checked={line.damaged}
+              onChange={(damaged) => form.setDamaged(line.itemId, damaged)}
+              testId={`${testId}.line.${line.itemId}.damaged`}
+            />
+          )}
           {line.damaged && line.qty > 0 ? (
             <RusakCausePicker
               value={line.cause}

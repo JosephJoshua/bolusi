@@ -81,6 +81,7 @@ import {
   joinedFacts,
   buyerOf,
   customerSaleLine,
+  owingIds,
   customerSearch,
   foundOutside,
   useCustomerQuotes,
@@ -402,6 +403,7 @@ export function CustomersSurface({
           chrome={chrome}
           customerId={shown.id}
           onBack={() => setShown({ kind: 'customer', id: shown.id })}
+          onReplace={() => setShown({ kind: 'ktp', id: shown.id })}
           testID={`${testID}.ktpView`}
         />
       );
@@ -655,6 +657,13 @@ function CustomerList({
             options={choices.map((value) => ({
               value,
               label: tsales(CUSTOMERS_SHOWN_LABEL[value]),
+              // The two worklists say how many wait, as a board's queues do.
+              count:
+                value === 'toBill'
+                  ? billRows.length
+                  : value === 'followUp'
+                    ? dueRows.length
+                    : undefined,
             }))}
             value={which}
             onChange={setWhich}
@@ -793,6 +802,7 @@ function FollowUpList({
   testID,
 }: WorkListProps<FollowUpsView, FollowUpRow>): React.JSX.Element {
   const [failed, setFailed] = useState(false);
+  const { say } = useDoneNote();
   const state = useWorkState(view.query, {
     matching,
     searchAll,
@@ -802,7 +812,13 @@ function FollowUpList({
   });
   const send = (row: FollowUpRow): void => {
     setFailed(false);
-    void view.send(row, (url) => openLink(url), whatsAppLink).then((opened) => setFailed(!opened));
+    void view
+      .send(row, (url) => openLink(url), whatsAppLink)
+      .then((opened) =>
+        opened
+          ? say(tsales('sales.customerList.messageSent', { name: row.customerName }))
+          : setFailed(true),
+      );
   };
   return (
     <>
@@ -859,6 +875,7 @@ function BillingList({
   testID,
 }: WorkListProps<BillingsView, BillingRow>): React.JSX.Element {
   const [failed, setFailed] = useState(false);
+  const { say } = useDoneNote();
   const state = useWorkState(view.query, {
     matching,
     searchAll,
@@ -895,7 +912,11 @@ function BillingList({
                       setFailed(false);
                       void view
                         .send(row.customerId, bill, (url) => openLink(url), whatsAppLink)
-                        .then((opened) => setFailed(!opened));
+                        .then((opened) =>
+                          opened
+                            ? say(tsales('sales.customerList.billSent', { name: row.name }))
+                            : setFailed(true),
+                        );
                     }}
                     variant="secondary"
                     size="compact"
@@ -1217,6 +1238,7 @@ function CustomerBody({
   const bill = billsCustomers(hasPermission) ? written : null;
   const billing = useCustomerBilling(row.id, clock);
   const sending = useSendBill();
+  const { say } = useDoneNote();
   const paper = useBillPrint(documentPrinter, row, owedRows, payTo, clock);
   const [billFailed, setBillFailed] = useState(false);
   const sendBill = (): void => {
@@ -1224,17 +1246,14 @@ function CustomerBody({
     setBillFailed(false);
     void sending
       .send(row.id, bill, (url) => openLink(url), whatsAppLink)
-      .then((opened) => setBillFailed(!opened));
+      .then((opened) =>
+        opened
+          ? say(tsales('sales.customerList.billSent', { name: row.name }))
+          : setBillFailed(true),
+      );
   };
   const now = clock();
-  const takeDeposit = (
-    <TextButton
-      label={tsales(row.deposit > 0 ? 'sales.deposit.addShort' : 'sales.deposit.takeShort')}
-      accessibilityLabel={tsales(row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take')}
-      onPress={onDepositTake}
-      testID={`${testID}.deposit.take`}
-    />
-  );
+  const owing = useMemo(() => owingIds(owedRows), [owedRows]);
   const noted = useCustomerNote(row.id);
   const note = noted.status === 'ready' ? noted.data : null;
   // Beside who they are once it says something; until then it waits with their other settings.
@@ -1304,15 +1323,6 @@ function CustomerBody({
         <Section
           title={tsales('sales.customerList.owed')}
           count={owedRows.length}
-          action={
-            bill === null || paper !== null ? undefined : (
-              <TextButton
-                label={tsales('sales.customerList.sendBill')}
-                onPress={sendBill}
-                testID={`${testID}.sendBill`}
-              />
-            )
-          }
           testID={`${testID}.owed`}
         >
           {bonOver(row) === null ? null : (
@@ -1358,7 +1368,7 @@ function CustomerBody({
             errorCode={sending.runner.errorCode}
             testID={`${testID}.sendBillFailed`}
           />
-          {paper === null ? null : (
+          {bill === null && paper === null ? null : (
             <View style={styles.billActions}>
               <ButtonRow>
                 {bill === null ? null : (
@@ -1371,14 +1381,16 @@ function CustomerBody({
                     testID={`${testID}.sendBill`}
                   />
                 )}
-                <Button
-                  label={tsales('sales.bill.paper.print')}
-                  variant="secondary"
-                  size="compact"
-                  busy={paper.printing}
-                  onPress={paper.print}
-                  testID={`${testID}.printBill`}
-                />
+                {paper === null ? null : (
+                  <Button
+                    label={tsales('sales.bill.paper.print')}
+                    variant="secondary"
+                    size="compact"
+                    busy={paper.printing}
+                    onPress={paper.print}
+                    testID={`${testID}.printBill`}
+                  />
+                )}
               </ButtonRow>
             </View>
           )}
@@ -1462,30 +1474,35 @@ function CustomerBody({
           </Rows>
         </Section>
       )}
-      {canReach && (row.deposit > 0 || deposits.take) ? (
-        <Section
-          title={tsales('sales.deposit.label')}
-          action={deposits.take ? takeDeposit : undefined}
-          testID={`${testID}.deposits`}
-        >
-          <InlineAction
-            action={
-              row.deposit > 0 && deposits.giveBack ? (
-                <TextButton
-                  label={tsales('sales.deposit.giveBack')}
-                  onPress={onDepositBack}
-                  testID={`${testID}.deposit.back`}
-                />
-              ) : null
-            }
-          >
-            <Text
-              style={row.deposit > 0 ? styles.depositHeld : styles.depositNone}
-              testID={`${testID}.deposit`}
-            >
-              {row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')}
-            </Text>
-          </InlineAction>
+      {canReach && row.deposit > 0 ? (
+        <Section title={tsales('sales.deposit.left')} testID={`${testID}.deposits`}>
+          <Text style={styles.depositHeld} testID={`${testID}.deposit`}>
+            {formatMoney(row.deposit)}
+          </Text>
+          {deposits.take || deposits.giveBack ? (
+            <View style={styles.billActions}>
+              <ButtonRow>
+                {deposits.take ? (
+                  <Button
+                    label={tsales('sales.deposit.take')}
+                    variant="secondary"
+                    size="compact"
+                    onPress={onDepositTake}
+                    testID={`${testID}.deposit.take`}
+                  />
+                ) : null}
+                {deposits.giveBack ? (
+                  <Button
+                    label={tsales('sales.deposit.giveBack')}
+                    variant="secondary"
+                    size="compact"
+                    onPress={onDepositBack}
+                    testID={`${testID}.deposit.back`}
+                  />
+                ) : null}
+              </ButtonRow>
+            </View>
+          ) : null}
         </Section>
       ) : null}
       <ComingBookings records={[row, ...row.joined]} now={clock} testID={`${testID}.bookings`} />
@@ -1493,6 +1510,7 @@ function CustomerBody({
         customerId={row.id}
         ticketId=""
         title={tsales('sales.customerList.servisan')}
+        owing={owing}
         onOpenTicket={onOpenTicket}
         testID={`${testID}.repairs`}
       />
@@ -1505,16 +1523,26 @@ function CustomerBody({
           <Rows>
             {sales.data.map((sale) => {
               const line = customerSaleLine(sale);
+              const unpaid = owing.has(line.id);
               return (
                 <AmountRow
                   key={line.id}
                   label={line.label}
                   named
-                  detail={line.detail}
+                  detail={
+                    unpaid && line.flag !== null
+                      ? joinFactsWhole([line.detail, line.flag.text])
+                      : line.detail
+                  }
                   detailWide
-                  flag={line.flag}
+                  flag={
+                    unpaid
+                      ? { text: tsales('sales.customerList.owed'), tone: 'warning' }
+                      : line.flag
+                  }
                   note={line.now}
                   value={line.amount}
+                  tone="muted"
                   onPress={() => onOpenSale(line.id)}
                   testID={`${testID}.sales.row.${line.id}`}
                 />
@@ -1559,6 +1587,21 @@ function CustomerBody({
             wide
             testID={`${testID}.bon`}
           />
+          {canReach && row.deposit === 0 && deposits.take ? (
+            <Fact
+              label={tsales('sales.deposit.label')}
+              value={tsales('sales.deposit.none')}
+              action={
+                <TextButton
+                  label={tsales('sales.deposit.take')}
+                  onPress={onDepositTake}
+                  testID={`${testID}.deposit.take`}
+                />
+              }
+              wide
+              testID={`${testID}.deposit`}
+            />
+          ) : null}
           <KtpFact
             row={row}
             onRead={() => onKtp('ktp')}
@@ -1715,7 +1758,11 @@ function JoinStep({
   const picker = useJoinPicker(row ?? { id: customerId, name: '', phone: null }, find);
   const joining = useJoinCustomers();
   const { say } = useDoneNote();
-  const [other, setOther] = useState<CustomerListRow | null>(null);
+  const [chosen, setOther] = useState<CustomerListRow | null | undefined>(undefined);
+  // Come from a number typed that one other record has: that record is the one meant.
+  const [only, ...more] =
+    find !== undefined && picker.found.status === 'ready' ? picker.found.data : [];
+  const other = chosen !== undefined ? chosen : more.length === 0 ? (only ?? null) : null;
   const ask = other === null || picker.mine === null ? null : joinAsk(picker.mine, other);
   return (
     <FlowScreen
@@ -1794,7 +1841,6 @@ function JoinStep({
   );
 }
 
-/** Fixing their name or number. */
 /** "Tambah pelanggan": the till's own form, opening the customer's page once saved. */
 function NewStep({
   chrome,
@@ -1821,23 +1867,34 @@ function NewStep({
       title={tsales('sales.customers.newTitle')}
       dirty={form.dirty}
       onBack={onBack}
-      primaryLabel={tsales('sales.customerList.save')}
-      onPrimary={form.save}
-      primaryDisabled={!form.ready}
+      // Whoever has the number is most likely this same person, so opening them leads.
+      {...(form.holder === null
+        ? {
+            primaryLabel: tsales('sales.customerList.save'),
+            onPrimary: form.save,
+            primaryDisabled: !form.ready,
+          }
+        : {
+            primaryLabel: tsales('sales.customers.openHolder', { name: form.holder.name }),
+            onPrimary: form.pickHolder,
+            secondary: {
+              label: tsales('sales.customers.saveNew'),
+              onPress: form.save,
+              disabled: !form.ready,
+              testID: `${testID}.saveNew`,
+            },
+          })}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
       onClearError={form.runner.clearError}
       testID={testID}
     >
-      <NewCustomerFields
-        form={form}
-        holderAction={(name) => tsales('sales.customers.openHolder', { name })}
-        testID={testID}
-      />
+      <NewCustomerFields form={form} testID={testID} />
     </FlowScreen>
   );
 }
 
+/** Fixing their name or number. */
 function EditStep({
   chrome,
   customerId,
@@ -1922,7 +1979,15 @@ function EditStep({
           <SameNumber
             name={form.holders.map((one) => one.name).join(', ')}
             action={tsales('sales.join.confirm')}
-            onAct={canJoin ? () => setJoinAsked(true) : undefined}
+            onAct={
+              !canJoin
+                ? undefined
+                : () => {
+                    // The number typed is on the other record already; only a new name is lost.
+                    if (form.name.trim() === (row?.name ?? '')) onJoin(form.phone.trim());
+                    else setJoinAsked(true);
+                  }
+            }
             testID={`${testID}.sameNumber`}
           />
         )}
@@ -1951,6 +2016,7 @@ function TermsStep({
   const form = useCustomerTermsForm(customerId);
   const { say } = useDoneNote();
   const row = customer.status === 'ready' ? customer.data : null;
+  const [picked, setPicked] = useState<string | null>(null);
   const started = useRef(false);
   useEffect(() => {
     if (row !== null && !started.current) {
@@ -1963,12 +2029,23 @@ function TermsStep({
     onDone();
   };
   if (kind === 'category') {
+    const chosen = categories.find((one) => one.id === (picked ?? row?.categoryId));
+    const changed = row !== null && chosen !== undefined && chosen.id !== row.categoryId;
     return (
       <FlowScreen
         chrome={chrome}
         title={tsales('sales.customerList.chooseCategory')}
-        dirty={false}
+        dirty={changed}
         onBack={onDone}
+        primaryLabel={tsales('sales.customerList.save')}
+        primaryDisabled={!changed}
+        onPrimary={() => {
+          if (chosen === undefined) return;
+          form.setCategory(
+            chosen.isUmum ? null : chosen.id,
+            done(tsales('sales.customerList.categorySaved')),
+          );
+        }}
         busy={form.runner.busy}
         errorCode={form.runner.errorCode}
         onClearError={form.runner.clearError}
@@ -1985,13 +2062,8 @@ function TermsStep({
               key={category.id}
               primaryText={categoryName(category)}
               secondaryText={categoryBonOption(category)}
-              selected={row?.categoryId === category.id}
-              onPress={() =>
-                form.setCategory(
-                  category.isUmum ? null : category.id,
-                  done(tsales('sales.customerList.categorySaved')),
-                )
-              }
+              selected={chosen?.id === category.id}
+              onPress={() => setPicked(category.id)}
               testID={`${testID}.option.${category.id}`}
             />
           ))}
@@ -2097,8 +2169,20 @@ function PromiseStep({
     >
       {billing === null ? null : (
         <View style={styles.fields}>
+          {form.before === null ? null : (
+            <Text style={styles.late} testID={`${testID}.before`}>
+              {form.before}
+            </Text>
+          )}
+          <Text style={styles.phone}>{tsales('sales.billing.promiseDay', { name })}</Text>
+          <SegmentedControl
+            options={form.quick.options}
+            value={form.quick.value}
+            onChange={form.quick.pick}
+            testID={`${testID}.quick`}
+          />
           <DayField
-            label={tsales('sales.billing.promiseDay', { name })}
+            label={tsales('sales.billing.promiseDate')}
             value={form.day}
             onChange={form.setDay}
             now={form.now}
@@ -2107,13 +2191,14 @@ function PromiseStep({
             testID={`${testID}.day`}
           />
           {form.remove === null ? null : (
-            <TextButton
-              label={tsales('sales.billing.promiseRemove')}
-              tone="danger"
-              edge="start"
-              onPress={() => setRemoving(true)}
-              testID={`${testID}.remove`}
-            />
+            <View style={styles.remove}>
+              <TextButton
+                label={tsales('sales.billing.promiseRemove')}
+                tone="danger"
+                onPress={() => setRemoving(true)}
+                testID={`${testID}.remove`}
+              />
+            </View>
           )}
         </View>
       )}
@@ -2127,9 +2212,9 @@ const styles = StyleSheet.create({
   // Choice rows reach through the gutter, so their text sits on the column's edge.
   bleed: { marginHorizontal: -space.lg },
   top: { gap: space.lg },
-  // Stands between sections, so it keeps their distance.
   depositHeld: { ...type.bodyBold, ...numeric, color: color.text },
-  depositNone: { ...type.bodySm, color: color.textMuted },
+  // Taking a promise off stands apart from noting one, at the page's end.
+  remove: { alignItems: 'center', marginTop: space.xl },
   shown: { marginTop: space.sm, marginBottom: space.sm },
   phone: { ...type.bodyBold, color: color.text },
   muted: { ...type.body, color: color.textMuted },

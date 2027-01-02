@@ -104,7 +104,7 @@ for (const [width, height] of [
     await dialog.getByRole('radio').first().click();
     // What joining does stands in view, whether the one kept may buy on bon among it.
     const summary = page.getByTestId('sales.desk.customers.join.summary');
-    await expect(summary).toContainText('Yohanis Wenda tidak boleh bon.');
+    await expect(summary).toContainText('Setelah digabung, Yohanis Wenda tidak boleh bon.');
     await expect(summary).toBeInViewport({ ratio: 1 });
     await check(`pick-${size}`);
     await dialog.getByRole('button', { name: 'Gabungkan', exact: true }).click();
@@ -196,14 +196,14 @@ for (const [width, height] of [
     // The same person after all: the join opens on the one who has the number.
     await page.getByTestId(`sales.desk.customers.edit.sameNumber.act`).click();
     // Joining leaves the form, so what was typed there is asked about first.
-    await expect(page.getByText('Gabungkan tanpa menyimpan?')).toBeVisible();
+    await expect(page.getByText('Buka halaman gabung?')).toBeVisible();
     await check(`edit-join-ask-${size}`);
     await page.getByRole('button', { name: 'Tetap di sini' }).click();
     await expect(page.getByTestId(`sales.desk.customers.edit.name`)).toHaveValue('Yulianus Wenda');
     await page.getByTestId(`sales.desk.customers.edit.sameNumber.act`).click();
     await page
       .getByTestId('sales.desk.customers.edit.join.confirm')
-      .getByRole('button', { name: 'Lanjut', exact: true })
+      .getByRole('button', { name: 'Buka', exact: true })
       .click();
     // The one who has the number is picked already, and what joining means says so.
     await expect(page.getByTestId('sales.desk.customers.join.summary')).toContainText(

@@ -1,14 +1,17 @@
 /**
- * "Baca KTP" on the phone (sales/customer-ktp.tsx): the line that says whether a customer's KTP is
+ * "Foto KTP" on the phone (sales/customer-ktp.tsx): the line that says whether a customer's KTP is
  * kept, with the way to keep one; the step that photographs and checks it; and an owner's view.
  */
+import { t } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import {
+  Button,
   color,
   Fact,
   FactGrid,
   InlineAction,
   PhotoSlot,
+  PhotoViewer,
   radius,
   space,
   Text,
@@ -18,7 +21,7 @@ import {
   type,
 } from '@bolusi/ui';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import {
   capturedThumbnailRef,
@@ -43,7 +46,7 @@ import { tsales } from '../i18n.js';
 import { formatNik } from '../ktp.js';
 import { useSalesRuntime } from '../runtime.js';
 
-/** On a bon and a Titipan: whether this customer's KTP is kept, and "Baca KTP" beside it. */
+/** On a bon and a Titipan: whether this customer's KTP is kept, and "Foto KTP" beside it. */
 export function KtpLine({
   customerId,
   onRead,
@@ -78,6 +81,19 @@ export function KtpLine({
 
 const noPhoto: ThumbnailLoader = () => Promise.resolve({ kind: 'unavailable' });
 
+/** The photo itself, filling what it stands in. */
+function KtpPhoto({
+  photo,
+  testID,
+}: {
+  readonly photo: MediaRef;
+  readonly testID: string;
+}): React.JSX.Element {
+  const load = useSalesRuntime().loadThumbnail ?? noPhoto;
+  const state = useThumbnailState(load, capturedThumbnailRef(photo));
+  return <ThumbnailView state={state} full testID={testID} />;
+}
+
 /** The whole KTP, as wide as the screen, large enough to read. */
 function KtpCard({
   photo,
@@ -89,14 +105,12 @@ function KtpCard({
   readonly small?: boolean | undefined;
   readonly testID: string;
 }): React.JSX.Element {
-  const load = useSalesRuntime().loadThumbnail ?? noPhoto;
-  const state = useThumbnailState(load, capturedThumbnailRef(photo));
   return (
     <View
       style={[styles.photo, small && styles.small]}
       accessibilityLabel={tsales('sales.ktp.photo')}
     >
-      <ThumbnailView state={state} full testID={testID} />
+      <KtpPhoto photo={photo} testID={testID} />
     </View>
   );
 }
@@ -123,6 +137,7 @@ export function KtpStep({
     },
     onCancel: onDone,
   });
+  const [zoomed, setZoomed] = useState(false);
   const discard = useDiscardConfirm({
     dirty: form.dirty,
     copy: {
@@ -140,7 +155,29 @@ export function KtpStep({
       dirty="asks"
       over
       onBack={() => discard.requestLeave(onDone)}
-      overlay={discard.overlay ?? undefined}
+      overlay={
+        zoomed && form.photo !== null ? (
+          <PhotoViewer
+            photos={[{ key: form.photo.mediaId, label: tsales('sales.ktp.photo') }]}
+            initialIndex={0}
+            renderImage={() =>
+              form.photo === null ? null : (
+                <KtpPhoto photo={form.photo} testID={`${testID}.photoFull`} />
+              )
+            }
+            onClose={() => setZoomed(false)}
+            labels={{
+              close: t('core.action.close'),
+              share: t('core.action.close'),
+              position: () => name ?? '',
+              shareFailed: '',
+            }}
+            testID={`${testID}.viewer`}
+          />
+        ) : (
+          (discard.overlay ?? undefined)
+        )
+      }
       primaryLabel={tsales('sales.ktp.save')}
       onPrimary={form.save}
       primaryDisabled={form.hint !== null || form.reading}
@@ -164,7 +201,15 @@ export function KtpStep({
           </TileGrid>
         ) : (
           <View style={styles.gap}>
-            <KtpCard photo={form.photo} small testID={`${testID}.photo`} />
+            {/* Opened whole: the digits are compared with what is typed under it. */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={tsales('sales.ktp.enlarge')}
+              onPress={() => setZoomed(true)}
+              testID={`${testID}.enlarge`}
+            >
+              <KtpCard photo={form.photo} small testID={`${testID}.photo`} />
+            </Pressable>
             <InlineAction
               // What the photo was read as is a sentence or two: the button goes under it.
               besideMax={0}
@@ -217,13 +262,17 @@ export function KtpViewStep({
   chrome,
   customerId,
   onBack,
+  onReplace,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly customerId: string;
   readonly onBack: () => void;
+  /** "Ganti KTP", for who may keep one. */
+  readonly onReplace: () => void;
   readonly testID: string;
 }): React.JSX.Element {
+  const access = useKtpAccess();
   const [retry, setRetry] = useState(0);
   const kept = useCustomerKtps(customerId, retry);
   const customer = useCustomer(customerId);
@@ -234,6 +283,17 @@ export function KtpViewStep({
       title={tsales('sales.ktp.title')}
       dirty={false}
       onBack={onBack}
+      bottomAction={
+        access.keep ? (
+          <Button
+            label={tsales('sales.ktp.replace')}
+            variant="secondary"
+            onPress={onReplace}
+            fill
+            testID={`${testID}.replace`}
+          />
+        ) : undefined
+      }
       busy={false}
       errorCode={null}
       onClearError={() => undefined}
@@ -288,25 +348,17 @@ export function KtpFact({
     <Fact
       label={tsales('sales.ktp.label')}
       value={ktpText(row)}
+      // Whoever may open a kept one replaces it there, beside what it says now.
       action={
-        access.keep ? (
+        access.see && row.ktpAt !== null ? (
+          <TextButton label={tsales('sales.ktp.see')} onPress={onSee} testID={`${testID}.see`} />
+        ) : access.keep ? (
           <TextButton label={ktpAction(row)} onPress={onRead} testID={`${testID}.read`} />
         ) : undefined
       }
       wide
       testID={testID}
-    >
-      {access.see && row.ktpAt !== null ? (
-        <View style={styles.see}>
-          <TextButton
-            label={tsales('sales.ktp.see')}
-            onPress={onSee}
-            edge="start"
-            testID={`${testID}.see`}
-          />
-        </View>
-      ) : null}
-    </Fact>
+    />
   );
 }
 
@@ -328,5 +380,4 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: color.surfaceAlt,
   },
-  see: { flexDirection: 'row', marginTop: space.xs },
 });

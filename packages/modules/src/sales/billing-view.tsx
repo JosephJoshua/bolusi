@@ -2,7 +2,7 @@
 // sending a bill, and the day a customer promised to pay. Opening WhatsApp is the bill sent, so the
 // tap is recorded once the app opened and the customer leaves the list. Each app only opens it its
 // own way.
-import { formatDay, formatDayInText } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatMoney } from '@bolusi/i18n';
 import { useCallback, useState } from 'react';
 
 import { dayClock, storeDay } from '../repair/reminders.js';
@@ -11,9 +11,9 @@ import { useActionRunner, type ActionRunner, type QueryState } from '../screen-k
 import { whatsAppUrl } from '../shared/whatsapp.js';
 import type { BillingRow } from './billing.js';
 import { lastPromiseDay, promiseDayOk } from './billing-due.js';
-import { SALES_PERMISSION } from './constants.js';
-import { customerBill, useBillAccounts } from './customer-owed.js';
-import { tsales } from './i18n.js';
+import { DAY_MS, SALES_PERMISSION } from './constants.js';
+import { customerBill, owedTotal, useBillAccounts } from './customer-owed.js';
+import { tsales, type SalesKey } from './i18n.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 
 type Bill = { readonly number: string; readonly text: string };
@@ -102,7 +102,10 @@ export interface BillingReason {
   readonly tone: 'danger' | 'warning' | 'neutral';
 }
 
-/** "Janji bayar 28 Des lewat", "Jatuh tempo besok": what the row is listed for. */
+/**
+ * "Janji bayar 28 Des lewat", "Jatuh tempo besok": what the row is listed for. When only part of
+ * what they owe is late, the amount that is, beside the total the row shows.
+ */
 export function billingReason(row: BillingRow, now: number): BillingReason {
   const { today, offsetMs } = dayClock(now);
   if (row.promisedOn !== null) {
@@ -124,7 +127,18 @@ export function billingReason(row: BillingRow, now: number): BillingReason {
     };
   }
   const left = storeDay(dueOn, offsetMs) - today;
-  if (left < 0) return { label: tsales('sales.billing.late', { count: -left }), tone: 'danger' };
+  if (left < 0) {
+    const late = owedTotal(
+      row.debts.filter((debt) => debt.dueOn !== null && storeDay(debt.dueOn, offsetMs) < today),
+    );
+    return {
+      label:
+        late < row.owed
+          ? tsales('sales.billing.lateOf', { amount: formatMoney(late), count: -left })
+          : tsales('sales.billing.late', { count: -left }),
+      tone: 'danger',
+    };
+  }
   if (left === 0) return { label: tsales('sales.billing.dueToday'), tone: 'warning' };
   if (left === 1) return { label: tsales('sales.billing.dueTomorrow'), tone: 'warning' };
   return { label: tsales('sales.billing.dueIn', { count: left }), tone: 'warning' };
@@ -173,11 +187,27 @@ export function useCustomerBilling(customerId: string, now: () => number): Billi
   return query.status === 'ready' ? query.data : null;
 }
 
+/** The days a customer most often names, by how many days off they are. */
+const QUICK_DAYS = [
+  { value: 'tomorrow', days: 1, label: 'sales.billing.promiseTomorrow' },
+  { value: 'threeDays', days: 3, label: 'sales.billing.promiseThreeDays' },
+  { value: 'nextWeek', days: 7, label: 'sales.billing.promiseNextWeek' },
+] as const satisfies readonly { value: string; days: number; label: SalesKey }[];
+export type QuickDay = (typeof QUICK_DAYS)[number]['value'];
+
 /** "Janji bayar": the day a customer said they will pay. */
 export interface PromiseForm {
   readonly runner: ActionRunner;
   readonly day: number | null;
   readonly setDay: (day: number) => void;
+  /** "Besok", "3 hari lagi", "Minggu depan": one press instead of the calendar. */
+  readonly quick: {
+    readonly options: readonly { readonly value: QuickDay; readonly label: string }[];
+    readonly value: QuickDay | null;
+    readonly pick: (value: QuickDay) => void;
+  };
+  /** The promise that went by unpaid, which a new one replaces; null when there is none. */
+  readonly before: string | null;
   readonly now: number;
   /** The last day that can be picked; today is the first. */
   readonly max: number;
@@ -208,10 +238,24 @@ export function usePromiseForm(
         if (result !== undefined) onDone(said);
       });
   };
+  const { today, offsetMs } = dayClock(at);
+  const ahead = day === null ? null : storeDay(day, offsetMs) - today;
   return {
     runner,
     day,
     setDay: setPicked,
+    quick: {
+      options: QUICK_DAYS.map(({ value, label }) => ({ value, label: tsales(label) })),
+      value: QUICK_DAYS.find((one) => one.days === ahead)?.value ?? null,
+      pick: (value) => {
+        const chosen = QUICK_DAYS.find((one) => one.value === value);
+        if (chosen !== undefined) setPicked(at + chosen.days * DAY_MS);
+      },
+    },
+    before:
+      was === null || promiseDayOk(was, at)
+        ? null
+        : tsales('sales.billing.promiseBefore', { date: formatDayInText(was) }),
     now: at,
     max: lastPromiseDay(at),
     changed,

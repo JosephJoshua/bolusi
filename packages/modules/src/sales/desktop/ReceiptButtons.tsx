@@ -5,7 +5,7 @@
 import { openLink } from '../../screen-kit/desktop/open-link.js';
 import { Banner, Button } from '@bolusi/ui-web';
 import { FileDown, FileText, type LucideIcon, Printer, Send, Truck } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { whatsAppUrl } from '../../shared/whatsapp.js';
 import { tsales } from '../i18n.js';
@@ -80,6 +80,15 @@ export function paperIcon(page: PaperActions['pages'][number]): LucideIcon {
   return page.kind === 'pdf' ? FileDown : page.key === 'delivery' ? Truck : FileText;
 }
 
+/** Everything to print or send of what was just saved: equal buttons, two to a row. */
+export function PaperButtons({ children }: { readonly children: ReactNode }): React.JSX.Element {
+  return (
+    <div className="grid grid-cols-2 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2">
+      {children}
+    </div>
+  );
+}
+
 export function ReceiptButtons({
   receipt,
   onOpenSettings,
@@ -92,7 +101,7 @@ export function ReceiptButtons({
   const { send, failed } = useSendPaper(receipt);
   return (
     <>
-      <div className="flex flex-wrap gap-2">
+      <PaperButtons>
         {receipt.canPrint ? (
           <Button
             label={tsales(receipt.printed ? 'sales.receipt.printAgain' : 'sales.receipt.print')}
@@ -101,7 +110,6 @@ export function ReceiptButtons({
             onClick={receipt.print}
             busy={receipt.printing}
             disabled={!receipt.ready}
-            className="flex-1"
             data-testid={`${testId}.print`}
           />
         ) : null}
@@ -111,34 +119,26 @@ export function ReceiptButtons({
           variant="secondary"
           onClick={send}
           disabled={receipt.message === null}
-          className="flex-1"
           data-testid={`${testId}.send`}
         />
-      </div>
+        {receipt.pages.map((page) => (
+          <Button
+            key={page.key}
+            label={page.label}
+            icon={paperIcon(page)}
+            onClick={page.print}
+            busy={page.printing}
+            disabled={!page.ready}
+            data-testid={`${testId}.${page.key}`}
+          />
+        ))}
+      </PaperButtons>
       <PaperOutcome
         receipt={receipt}
         sendFailed={failed}
         onOpenSettings={onOpenSettings}
         testId={testId}
       />
-      {receipt.pages.length === 0 ? null : (
-        <div className="flex flex-wrap gap-x-5 gap-y-1">
-          {receipt.pages.map((page) => (
-            <Button
-              key={page.key}
-              edge="start"
-              label={page.label}
-              icon={paperIcon(page)}
-              variant="text"
-              size="sm"
-              onClick={page.print}
-              busy={page.printing}
-              disabled={!page.ready}
-              data-testid={`${testId}.${page.key}`}
-            />
-          ))}
-        </div>
-      )}
     </>
   );
 }
