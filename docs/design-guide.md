@@ -316,6 +316,30 @@ of the day (not of whoever sets the attendance rules), and stays in the person m
   leaving, a cancel and anything the customer signed keep a confirm and a formal
   reversal instead.
 
+### Laptop and PC pages
+
+Every area's pages follow these, so a person who learned one page knows the next.
+
+- From the top: the page's name, its search, its buttons (`PageHeader`); then the list's views as
+  `Tabs`; then filters, with the download and column buttons at the far end (`TableFrame`); then the
+  rows. A page of figures or cards has one width and one right edge for everything in it.
+- A row opens its record by clicking anywhere on it. A button stands in a row only for a step taken
+  from the list many times a day, always in the last column, one width down the column.
+- The record's pane reads: its name or number, its state, its steps, then what it holds. The steps
+  are ordered by how the work goes, the next one filled. "Lainnya" (`MoreMenu`) stands beside the
+  close button, or with the steps when the heading is a long name; red moves are last in it.
+- Every step has an icon and a verb that names what happens ("Tutup kas", never "Proses"). The same
+  move has the same word and icon on every page (`ACTION_ICON` for records).
+- A dialog asks in the order a person answers: what it is, how much, to or from whom, then the note
+  and the photo. Each label sits on the edge of its control. What still blocks the save is one line
+  in the footer.
+- One answer of a few fills the dialog's width (`Segmented fill`); four or more short ones are equal
+  cells; only answers that need a line of explanation are a list of rows. A count is one joined
+  control (`QtyField`).
+- Amounts are right-aligned under each other, and level with the button that acts on them.
+- Check a page at 756, 900, 1024, 1366 and 1440 wide. In the narrow ones nothing scrolls sideways
+  except a table's filters.
+
 ## 5. No redundancy
 
 - No label that repeats the placeholder or the obvious ("Cari" above a search
