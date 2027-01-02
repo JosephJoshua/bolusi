@@ -128,7 +128,7 @@ test('an owner reads every place of another store, and does its work only on its
   // Jual: its sales and customers, no cart.
   await page.getByTestId('shell-tabs.sell').first().click();
   await expect(page.getByTestId('sell.sections.sale')).toHaveCount(0);
-  await expect(page.getByTestId('sell.sections.history').first()).toBeVisible();
+  await expect(page.getByTestId('sell.sections.history').filter({ visible: true })).toHaveCount(1);
   await expect(visiting(page)).toBeVisible();
   await shoot(page, 'phone-visiting-sales');
 
