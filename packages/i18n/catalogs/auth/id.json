@@ -1651,6 +1651,7 @@
   },
   "reports": {
     "title": "Laporan",
+    "moreReports": "Laporan lainnya",
     "unpriced": "Modal dan untung belum lengkap: ada barang tanpa harga beli.",
     "outsideUnpriced": "Untung belum lengkap: biaya {count} servis di luar belum diisi.",
     "tab": {

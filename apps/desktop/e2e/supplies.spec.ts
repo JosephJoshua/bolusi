@@ -75,7 +75,8 @@ for (const [width, height] of [
 
     await page.getByTestId('nav.parts').first().click();
     await openFoundItem(page, '9D', /Tempered glass 9D/);
-    await page.getByTestId('inventory.desk.part.work').scrollIntoViewIfNeeded();
+    await page.getByTestId('inventory.desk.part.more').click();
+    await expect(page.getByTestId('inventory.desk.part.work')).toBeVisible();
     await check(`item-${size}`);
     await page.getByTestId('inventory.desk.part.work').click();
     await expect(page.getByTestId('inventory.desk.work')).toBeVisible();

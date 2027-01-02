@@ -371,7 +371,7 @@ function AuditPane({
     <section
       aria-label={t('auth.audit.detail.title')}
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+      className="flex min-h-0 flex-1 flex-col focus:outline-none"
       data-testid={testId}
     >
       <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">

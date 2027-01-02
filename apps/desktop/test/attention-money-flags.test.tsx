@@ -267,11 +267,11 @@ it('cancelling a matched payment warns first, and Perlu dicek says who did it', 
   expect(pane).toContain('Tercatat dua kali');
   expect(pane).toContain('Cek lagi di catatan bank.');
   expect(pane).toMatch(/Dibatalkan olehAndi/);
-  // The way to the record leads: the last button of the footer, after the quieter one.
+  // The way to the record leads: the first button under the name, before the quieter one.
   const openEntry = screen.getByTestId('repair.desk.attention.flagged.openEntry');
   expect(
     openEntry.compareDocumentPosition(screen.getByTestId('repair.desk.attention.flagged.check')) &
-      Node.DOCUMENT_POSITION_PRECEDING,
+      Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   fireEvent.click(openEntry);
   expect(opened).toHaveLength(1);

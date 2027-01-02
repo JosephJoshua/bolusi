@@ -1651,6 +1651,7 @@
   },
   "reports": {
     "title": "Reports",
+    "moreReports": "More reports",
     "unpriced": "Cost and profit are incomplete: some items have no buy price yet.",
     "outsideUnpriced": "Profit is incomplete: {count, plural, one {# outside repair has} other {# outside repairs have}} no price yet.",
     "tab": {

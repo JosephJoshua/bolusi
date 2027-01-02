@@ -22,7 +22,8 @@ import {
   QrCode,
   SearchField,
   Segmented,
-  SIDE_PANE,
+  LIST_PANE,
+  listPaneGrid,
   StatePanel,
   Tabs,
 } from '@bolusi/ui-web';
@@ -240,15 +241,12 @@ export function BookingsPage({
           actions={
             canBook ? (
               <>
-                {/* With a booking open the list is narrow: only the move used all day stays. */}
-                {selected === null ? (
-                  <Button
-                    label={tn('repair.booking.link.title')}
-                    icon={Share2}
-                    onClick={() => setLinkOpen(true)}
-                    data-testid={`${testId}.openLink`}
-                  />
-                ) : null}
+                <Button
+                  label={tn('repair.booking.link.title')}
+                  icon={Share2}
+                  onClick={() => setLinkOpen(true)}
+                  data-testid={`${testId}.openLink`}
+                />
                 <Button
                   label={tn('repair.booking.new')}
                   icon={CalendarPlus}
@@ -268,92 +266,102 @@ export function BookingsPage({
             label={t('core.action.search')}
             clearLabel={t('core.table.clearSearch')}
             shortcut="/"
-            className={selected === null ? 'w-full max-w-[360px]' : 'w-full max-w-[200px]'}
+            className="w-full max-w-[360px]"
             testId={`${testId}.search`}
           />
         </PageHeader>
         <ActionError errorCode={bookings.runner.errorCode} onDismiss={bookings.runner.clearError} />
-        <TableFrame
-          view={sorted}
-          onViewChange={setView}
-          rows={shown.rows}
-          total={status === 'ready' ? shown.total : null}
-          loading={status === 'loading'}
-          columns={
-            selected === null ? columns : columns.filter((column) => BRIEF.has(column.id ?? ''))
-          }
-          lockedColumns={['time', 'customer', 'act']}
-          lead={
-            <Tabs
-              label={tn('repair.booking.title')}
-              items={bookings.filters.map((value) => ({
-                value,
-                label: bookingFilterLabel(value),
-                count: value === 'done' ? undefined : bookings.counts[value],
-              }))}
-              value={filter}
-              onChange={(next) => {
-                setSelected(null);
-                bookings.setFilter(next);
-                setView(changeView({ ...view, sort: null }, {}));
-              }}
-              testId={`${testId}.filter`}
-            />
-          }
-          getRowId={(row) => row.id}
-          filtered={false}
-          download={null}
-          onResetFilters={() => setView(changeView(view, { text: '' }))}
-          selectedId={selected}
-          onSelect={(row) => setSelected(row.id)}
-          activateOnClick
-          onActivate={(row) => setSelected(row.id)}
-          empty={
-            <StatePanel
-              icon={CalendarClock}
-              title={
-                status === 'ready' && bookings.query.data.length === 0 && filter === 'upcoming'
-                  ? tn('repair.booking.none')
-                  : view.text.trim() === ''
-                    ? tn(`repair.booking.noneIn.${filter}`)
-                    : tn('repair.booking.noMatches')
-              }
-              hint={
-                status === 'ready' &&
-                bookings.query.data.length === 0 &&
-                filter === 'upcoming' &&
-                canBook
-                  ? tn('repair.booking.noneHint')
-                  : undefined
-              }
-              testId={`${testId}.empty`}
-            />
-          }
-          problem={
-            bookings.query.status === 'unauthorized' || bookings.query.status === 'error' ? (
-              <QueryPanel query={bookings.query} onRetry={bookings.retry}>
-                {() => null}
-              </QueryPanel>
-            ) : undefined
-          }
-          label={tn('repair.booking.title')}
-          testId={`${testId}.table`}
-        />
+        <div className="flex min-h-0 flex-1 flex-col @container">
+          <div className={listPaneGrid(selected !== null)}>
+            <div className="flex min-h-0 min-w-0 flex-col">
+              <TableFrame
+                view={sorted}
+                onViewChange={setView}
+                rows={shown.rows}
+                total={status === 'ready' ? shown.total : null}
+                loading={status === 'loading'}
+                columns={
+                  selected === null
+                    ? columns
+                    : columns.filter((column) => BRIEF.has(column.id ?? ''))
+                }
+                lockedColumns={['time', 'customer', 'act']}
+                lead={
+                  <Tabs
+                    label={tn('repair.booking.title')}
+                    items={bookings.filters.map((value) => ({
+                      value,
+                      label: bookingFilterLabel(value),
+                      count: value === 'done' ? undefined : bookings.counts[value],
+                    }))}
+                    value={filter}
+                    onChange={(next) => {
+                      setSelected(null);
+                      bookings.setFilter(next);
+                      setView(changeView({ ...view, sort: null }, {}));
+                    }}
+                    testId={`${testId}.filter`}
+                  />
+                }
+                getRowId={(row) => row.id}
+                filtered={false}
+                download={null}
+                onResetFilters={() => setView(changeView(view, { text: '' }))}
+                selectedId={selected}
+                onSelect={(row) => setSelected(row.id)}
+                activateOnClick
+                onActivate={(row) => setSelected(row.id)}
+                empty={
+                  <StatePanel
+                    icon={CalendarClock}
+                    title={
+                      status === 'ready' &&
+                      bookings.query.data.length === 0 &&
+                      filter === 'upcoming'
+                        ? tn('repair.booking.none')
+                        : view.text.trim() === ''
+                          ? tn(`repair.booking.noneIn.${filter}`)
+                          : tn('repair.booking.noMatches')
+                    }
+                    hint={
+                      status === 'ready' &&
+                      bookings.query.data.length === 0 &&
+                      filter === 'upcoming' &&
+                      canBook
+                        ? tn('repair.booking.noneHint')
+                        : undefined
+                    }
+                    testId={`${testId}.empty`}
+                  />
+                }
+                problem={
+                  bookings.query.status === 'unauthorized' || bookings.query.status === 'error' ? (
+                    <QueryPanel query={bookings.query} onRetry={bookings.retry}>
+                      {() => null}
+                    </QueryPanel>
+                  ) : undefined
+                }
+                label={tn('repair.booking.title')}
+                testId={`${testId}.table`}
+              />
+            </div>
+            {selected === null ? null : (
+              <BookingPane
+                key={selected}
+                bookingId={selected}
+                movedTo={movedTo(selected)}
+                onMovedTold={() => setMoved(null)}
+                now={now}
+                onArrive={onArrive}
+                onOpenTicket={onOpenTicket}
+                onChange={(booking) => setForm({ booking })}
+                onPropose={setProposing}
+                onClose={() => setSelected(null)}
+              />
+            )}
+          </div>
+        </div>
       </div>
-      {selected === null ? null : (
-        <BookingPane
-          key={selected}
-          bookingId={selected}
-          movedTo={movedTo(selected)}
-          onMovedTold={() => setMoved(null)}
-          now={now}
-          onArrive={onArrive}
-          onOpenTicket={onOpenTicket}
-          onChange={(booking) => setForm({ booking })}
-          onPropose={setProposing}
-          onClose={() => setSelected(null)}
-        />
-      )}
       {linkOpen ? <BookingLinkDialog onClose={() => setLinkOpen(false)} /> : null}
       {proposing === null ? null : (
         <ProposeDialog
@@ -469,8 +477,8 @@ function BookingPane({
   const cancelAsk = booking === null ? null : bookingCancelAsk(booking, now());
   const cancelLabel = cancelAsk?.confirm ?? '';
   return (
-    <aside className={SIDE_PANE} data-testid={pane}>
-      <div className="flex items-start gap-2 px-4 pb-3 pt-[17px]">
+    <aside className={LIST_PANE} data-testid={pane}>
+      <div className="flex items-start gap-2 px-6 pb-3 pt-[17px]">
         <div className="min-w-0 flex-1">
           <h2 className="text-title font-semibold text-text" data-testid={`${pane}.when`}>
             {booking === null ? tn('repair.booking.title') : bookingTime(booking.at, now())}
@@ -533,10 +541,11 @@ function BookingPane({
           icon={X}
           label={t('core.action.close')}
           onClick={onClose}
+          className="-mr-2"
           data-testid={`${pane}.close`}
         />
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 scroll-pane-4 pb-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 scroll-pane-6 pb-4">
         <QueryPanel query={view.query} onRetry={view.retry}>
           {(row) => (
             <>

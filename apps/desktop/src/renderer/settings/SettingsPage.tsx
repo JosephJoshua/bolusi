@@ -61,12 +61,15 @@ import {
   Fact,
   FactGrid,
   PageHeader,
+  SearchField,
   Section,
   SectionNav,
   SettingsPanel,
   Tooltip,
   type SectionNavGroup,
+  SettingsActionsPlace,
   SettingsTitleShown,
+  Tabs,
 } from '@bolusi/ui-web';
 import { Compass } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -124,6 +127,34 @@ export type SettingsPageKey =
 
 /** Asks the page being left whether it may go; `proceed` runs once it may. */
 export type LeaveGuard = (proceed: () => void) => void;
+
+/** From this many pages on, the list of settings has a search above it. */
+const SEARCHED_PAGES = 12;
+
+/** What a page is also looked for by: what stands on it, where its name does not say so. */
+function alsoNamed(page: SettingsPageKey): string {
+  if (page === 'computer') return t('core.settings.printing');
+  if (page === 'account') return `${t('auth.pin.change.title')} ${t('auth.password.cardTitle')}`;
+  return '';
+}
+
+/** The pages whose name, or whose group's name, holds every word typed. */
+function findPages(
+  groups: readonly SectionNavGroup<SettingsPageKey>[],
+  typed: string,
+): readonly SectionNavGroup<SettingsPageKey>[] {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return groups;
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        const name = `${group.title ?? ''} ${item.label} ${alsoNamed(item.value)}`.toLowerCase();
+        return words.every((word) => name.includes(word));
+      }),
+    }))
+    .filter((group) => group.items.length > 0);
+}
 
 /** The pages of Tim's Karyawan section: the store's people, their PINs, jabatan and limits. */
 const STAFF_PAGES: ReadonlySet<SettingsPageKey> = new Set([
@@ -384,59 +415,116 @@ export function SettingsPage({
       ? (groups[0]?.items[0]?.value ?? 'staff')
       : 'account';
 
+  const open = (next: SettingsPageKey): void => {
+    if (next !== current) guard(() => setPage(next));
+  };
+  // Karyawan has few pages, so they are tabs like any other place's.
+  const staffTabs =
+    scope === 'staff'
+      ? groups.flatMap((group) =>
+          group.items.map(({ value, label, badge }) => ({
+            value,
+            label: badge === undefined ? label : `${label} · ${badge}`,
+          })),
+        )
+      : [];
+  const pagesCount = groups.reduce((count, group) => count + group.items.length, 0);
+  const [find, setFind] = useState('');
+  const found = findPages(groups, find);
+  const [actionsPlace, setActionsPlace] = useState<HTMLElement | null>(null);
+
   // Each section is a screen of its own: a note saved in Batas biaya AI goes when Toko opens.
   useToastScope(current);
 
   return (
     <>
       <PageHeader
-        title={
-          scope === 'staff'
-            ? // Tim's sections each name the page they open: Batas wewenang is not Karyawan.
-              (groups.flatMap((group) => group.items).find((item) => item.value === current)
-                ?.label ?? t('auth.staff.title'))
-            : t('core.settings.title')
-        }
+        title={scope === 'staff' ? t('auth.staff.title') : t('core.settings.title')}
         trail={trail}
         trailLabel={trail === undefined ? undefined : t('core.nav.trail')}
+        actions={
+          scope === 'staff' ? (
+            <div ref={setActionsPlace} className="flex items-center gap-2" />
+          ) : undefined
+        }
       />
+      {scope === 'staff' && staffTabs.length > 1 ? (
+        <div className="px-6">
+          <Tabs
+            items={staffTabs}
+            value={current}
+            onChange={open}
+            label={t('auth.staff.title')}
+            testId="desktop.settings.nav"
+          />
+        </div>
+      ) : null}
       <div
-        className="flex min-h-0 flex-1 border-t border-border"
+        className={
+          scope === 'staff' ? 'flex min-h-0 flex-1' : 'flex min-h-0 flex-1 border-t border-border'
+        }
         data-testid="desktop.settings"
         // The window's close guard asks before typed changes are lost.
         data-unsaved={dirty || undefined}
       >
-        <div className="w-56 shrink-0 overflow-y-auto border-r border-border px-3 py-4 xl:w-64">
-          <SectionNav
-            groups={groups}
-            value={current}
-            onChange={(next) => {
-              if (next !== current) guard(() => setPage(next));
-            }}
-            label={scope === 'staff' ? t('auth.staff.title') : t('core.settings.title')}
-            testId="desktop.settings.nav"
-          />
-        </div>
+        {scope === 'staff' ? null : (
+          <div className="w-56 shrink-0 overflow-y-auto border-r border-border px-3 pb-4 xl:w-64">
+            {/* A long list: a few letters of a setting leave only it and its like. */}
+            {pagesCount < SEARCHED_PAGES ? null : (
+              <div className="sticky top-0 z-10 bg-surface pt-4">
+                <SearchField
+                  value={find}
+                  onChange={setFind}
+                  placeholder={t('core.settings.find')}
+                  label={t('core.settings.find')}
+                  clearLabel={t('core.table.clearSearch')}
+                  className="w-full"
+                  testId="desktop.settings.find"
+                />
+              </div>
+            )}
+            <div className="pt-4">
+              {found.length === 0 ? (
+                <p className="px-3 text-body text-text-muted" data-testid="desktop.settings.none">
+                  {t('core.settings.noneFound')}
+                </p>
+              ) : (
+                <SectionNav
+                  groups={found}
+                  value={current}
+                  onChange={open}
+                  label={t('core.settings.title')}
+                  testId="desktop.settings.nav"
+                />
+              )}
+            </div>
+          </div>
+        )}
         <div className="min-w-0 flex-1 scroll-pane-6 pt-6" data-testid="desktop.settings.page">
-          <div key={`${current}.${locale}`} className="flex min-h-full w-full max-w-5xl flex-col">
+          <div
+            key={`${current}.${locale}`}
+            className={`flex min-h-full w-full ${current === 'staff' ? '' : 'max-w-5xl '}flex-col`}
+          >
             <SettingsTitleShown.Provider value={scope === 'staff'}>
-              <Page
-                page={current}
-                person={person}
-                access={access}
-                sales={sales}
-                onDirtyChange={setDirty}
-                // The setup guide sets up a counter PC: its printer, camera and start with Windows.
-                onOpenSetup={inBrowser ? undefined : onOpenSetup}
-                deviceWords={deviceWords}
-                onLinkNumber={
-                  groups.some((group) =>
-                    group.items.some((item) => item.value === 'whatsAppNumber'),
-                  )
-                    ? () => setPage('whatsAppNumber')
-                    : undefined
-                }
-              />
+              <SettingsActionsPlace.Provider value={actionsPlace}>
+                <Page
+                  page={current}
+                  person={person}
+                  access={access}
+                  sales={sales}
+                  onDirtyChange={setDirty}
+                  // The setup guide sets up a counter PC: its printer, camera and start with Windows.
+                  onOpenSetup={inBrowser ? undefined : onOpenSetup}
+                  deviceWords={deviceWords}
+                  onLinkNumber={
+                    groups.some((group) =>
+                      group.items.some((item) => item.value === 'whatsAppNumber'),
+                    )
+                      ? () => setPage('whatsAppNumber')
+                      : undefined
+                  }
+                />
+              </SettingsActionsPlace.Provider>
             </SettingsTitleShown.Provider>
           </div>
         </div>

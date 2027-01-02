@@ -28,6 +28,7 @@ import { NOON_DEMO } from './noon.js';
 import { pointerAway } from './pointer.js';
 import { navButton, openPlace, toBoard, openFoundItem, openView } from './sidebar.js';
 import { shoot } from './shoot.js';
+import { openReport } from './report-tab.js';
 
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'layout');
 const LADDER = Object.values(desktopType).map((style) => style.size);
@@ -424,10 +425,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('sales.desk.history.sale.total')).toContainText('Rp');
     await expect(page.getByTestId('sales.desk.history.sale.send')).toBeEnabled();
     // Sold to Yakobus: the sale also prints as an invoice on this PC's document printer.
-    await expect(page.getByTestId('sales.desk.history.sale.invoice')).toBeEnabled();
+    await page.getByTestId('sales.desk.history.sale.more').click();
+    await expect(page.getByTestId('sales.desk.history.sale.invoice')).toBeVisible();
     await check(`jual-history-sale-${size}`);
     // Retur barang: the counter picks a piece that came back damaged and asks for it.
-    await page.getByTestId('sales.desk.history.sale.more').click();
     await page.getByRole('menuitem', { name: 'Retur barang' }).click();
     await page
       .getByTestId(/^sales\.desk\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/)
@@ -496,11 +497,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // Asked: the dialog closes, and the sale says it is waiting in place of the cancel button;
     // nothing is returned from it meanwhile.
     await expect(page.getByTestId('sales.desk.history.sale.cancel')).toHaveCount(0);
-    await expect(page.getByTestId('sales.desk.history.sale.more')).toHaveCount(0);
     await expect(page.getByTestId('sales.desk.history.sale.cancelStatus')).toContainText(
       'Menunggu',
     );
-    await expect(page.getByTestId('sales.desk.history.sale.more')).toHaveCount(0);
+    await page.getByTestId('sales.desk.history.sale.more').click();
+    await expect(page.getByTestId('sales.desk.history.sale.invoice')).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Retur barang' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
     // The asker may take it back: a danger text button set apart under the banner's words.
     await expect(page.getByTestId('sales.desk.history.sale.cancelStatus.withdraw')).toBeVisible();
     await check(`jual-cancel-waiting-sale-${size}`, ['stranded-action']);
@@ -632,6 +635,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // What they still owe on bon sits under their limit.
     await expect(page.getByTestId('sales.desk.customers.pane.owes')).toHaveCount(0);
     await check(`pelanggan-owner-${size}`);
+    await page.getByTestId('sales.desk.customers.pane.more').click();
     await page.getByTestId('sales.desk.customers.pane.edit').click();
     await page.getByTestId('sales.desk.customers.edit.name').fill('Yakobus Mandowen Rumbiak');
     await check(`pelanggan-edit-${size}`);
@@ -679,17 +683,17 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.reports.table.stores').waitFor();
     await expect(page.getByTestId('desktop.reports.table.stores.download')).toBeVisible();
     await check(`reports-stores-${size}`);
-    await page.getByRole('tab', { name: 'Penjualan' }).click();
+    await openReport(page, 'Penjualan');
     await page.getByTestId('desktop.reports.table.categories').waitFor();
     await check(`reports-sales-${size}`);
     // The same sales by who bought, who sold and at what hour, further down.
     await page.getByTestId('desktop.reports.table.hours').scrollIntoViewIfNeeded();
     await expect(page.getByTestId('desktop.reports.table.hours')).toContainText('08.00');
     await check(`reports-sales-hours-${size}`);
-    await page.getByRole('tab', { name: 'Servisan' }).click();
+    await openReport(page, 'Servisan');
     await page.getByTestId('desktop.reports.table.repairTypes').waitFor();
     await check(`reports-repairs-${size}`);
-    await page.getByRole('tab', { name: 'Klaim garansi' }).click();
+    await openReport(page, 'Klaim garansi');
     await page.getByTestId('desktop.reports.table.returnTypes').waitFor();
     await check(`reports-returns-${size}`);
     await page.getByTestId('desktop.reports.table.returnTechnicians').scrollIntoViewIfNeeded();
@@ -699,7 +703,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`reports-returns-records-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
-    await page.getByRole('tab', { name: 'Cek karyawan' }).click();
+    await openReport(page, 'Cek karyawan');
     await page.getByTestId('desktop.reports.table.staff').waitFor();
     await check(`reports-staff-${size}`);
     // A figure opens the records it counts.
@@ -714,7 +718,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
     // Laba rugi: each line beside the period before, the profit under them; a line opens its records.
-    await page.getByRole('tab', { name: 'Untung rugi' }).click();
+    await openReport(page, 'Untung rugi');
     await page.getByTestId('desktop.reports.table.profit').waitFor();
     await check(`reports-profit-${size}`);
     await page.getByTestId('desktop.reports.open.profit.parts.amount').click();
@@ -727,23 +731,23 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
     await page.getByTestId('desktop.reports.table.costs').scrollIntoViewIfNeeded();
     await check(`reports-costs-${size}`);
-    await page.getByRole('tab', { name: 'Untung per bulan' }).click();
+    await openReport(page, 'Untung per bulan');
     await page.getByTestId('desktop.reports.table.months').waitFor();
     await check(`reports-months-${size}`);
-    await page.getByRole('tab', { name: 'Harta & utang' }).click();
+    await openReport(page, 'Harta & utang');
     await page.getByTestId('desktop.reports.table.equity').waitFor();
     await check(`reports-balance-${size}`);
-    await page.getByRole('tab', { name: 'Uang masuk & keluar' }).click();
+    await openReport(page, 'Uang masuk & keluar');
     await page.getByTestId('desktop.reports.table.cashflow').waitFor();
     await check(`reports-cashflow-${size}`);
-    await page.getByRole('tab', { name: 'Untuk akuntan' }).click();
+    await openReport(page, 'Untuk akuntan');
     await page.getByTestId('desktop.reports.table.trial').waitFor();
     // Its jurnal and buku besar, one Excel file under the table.
     await expect(page.getByTestId('desktop.reports.journal.download')).toBeVisible();
     await check(`reports-accountant-${size}`);
     await page.getByTestId('desktop.reports.journal').scrollIntoViewIfNeeded();
     await check(`reports-journal-${size}`);
-    await page.getByRole('tab', { name: 'Stok' }).click();
+    await openReport(page, 'Stok');
     await page.getByTestId('desktop.reports.table.slowItems').waitFor();
     await check(`reports-stock-${size}`);
     // Kartu stok: one store's parts over any days picked, searched, and a figure's own records.
@@ -788,7 +792,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .getByTestId('desktop.reports.period')
       .getByText('Bulan ini', { exact: true })
       .click();
-    await page.getByRole('tab', { name: 'Cara bayar' }).click();
+    await openReport(page, 'Cara bayar');
     await page.getByTestId('desktop.reports.table.suppliers').waitFor();
     // Cara bayar: each store by payment method, and where its cash went.
     await page.getByTestId('desktop.reports.table.methodStores').scrollIntoViewIfNeeded();
@@ -807,7 +811,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.reports.range')).toContainText('Oktober');
     await check(`reports-month-${size}`);
     // Tutup bulan: October, the first open month, closes as shown, and opens again with a reason.
-    await page.getByRole('tab', { name: 'Untung rugi' }).click();
+    await openReport(page, 'Untung rugi');
     await expect(page.getByTestId('desktop.reports.monthBar')).toContainText('Belum ditutup');
     await expect(page.getByTestId('desktop.reports.table.profit')).toContainText(
       'Koreksi bulan lalu',
@@ -842,7 +846,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.ahead.form')).toBeHidden();
     await page.getByTestId('nav.reports').click();
     // Pajak: off until the owner turns it on, then each month's omzet and PPh final for the year.
-    await page.getByRole('tab', { name: 'Pajak' }).click();
+    await openReport(page, 'Pajak');
     await page.getByTestId('desktop.reports.tax').waitFor();
     await check(`reports-tax-off-${size}`);
     await page.getByTestId('desktop.reports.tax.on').click();
@@ -1354,8 +1358,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await pointerAway(page);
     await expect(page.getByRole('tooltip')).toHaveCount(0);
     await check(`bill-paid-part-${size}`);
-    // Its end: the payments, who recorded it and the final move.
-    await page.getByTestId('purchasing.desk.bill.void').scrollIntoViewIfNeeded();
+    // Its end: the payments and who recorded it.
+    await page.getByTestId('purchasing.desk.bill.payments').scrollIntoViewIfNeeded();
     await check(`bill-paid-part-end-${size}`);
     await page.getByTestId('purchasing.desk.bill.pay').click();
     await expect(page.getByTestId('purchasing.desk.pay')).toBeVisible();
@@ -2414,6 +2418,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await openFoundItem(page, 'A14 KW', /A14 KW/);
     await expect(page.getByTestId('inventory.desk.part.rusak')).toBeVisible();
     await check(`part-rusak-${size}`);
+    await page.getByTestId('inventory.desk.part.more').click();
     await page.getByTestId('inventory.desk.part.toRusak').click();
     await expect(page.getByTestId('inventory.desk.toRusak')).toBeVisible();
     await check(`to-rusak-${size}`);
@@ -2484,7 +2489,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('inventory.desk.search').fill('');
 
     // A delivery recorded by mistake: the owner voids one still standing (each is offered), with why,
-    // from "Lainnya" beside close; cancelling stays the one red link at the end.
+    // from "Lainnya" beside close, where cancelling the order stands last.
     await openPlace(page, 'Barang');
     await navButton(page, 'Belanja').first().click();
     await page
@@ -2495,8 +2500,6 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .click();
     await expect(page.getByTestId('purchasing.desk.order.voidReceipt')).toHaveCount(0);
     await check(`order-partial-${size}`);
-    await page.getByTestId('purchasing.desk.order.cancel').scrollIntoViewIfNeeded();
-    await check(`void-receipt-offered-${size}`);
     // One "Batalkan penerimaan"; with a single delivery it opens that delivery's dialog.
     await page.getByTestId('purchasing.desk.order.more').click();
     await expect(page.getByRole('menuitem', { name: /^Batalkan penerimaan/ })).toHaveCount(1);

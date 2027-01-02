@@ -45,6 +45,7 @@ export function billPage(
   const edit = (label: string): RecordAction<BillMove> => ({
     id: 'edit',
     label,
+    icon: 'edit',
     move: { kind: 'edit' },
   });
   return {
@@ -63,11 +64,11 @@ export function billPage(
     warning: check === null ? null : { id: 'check', text: tp(check), action: null },
     primary:
       owing && pays
-        ? { id: 'pay', label: tp('purchasing.pay.action'), move: { kind: 'pay' } }
+        ? { id: 'pay', label: tp('purchasing.pay.action'), icon: 'pay', move: { kind: 'pay' } }
         : null,
     secondary: owing && editable ? edit(tp('purchasing.action.edit')) : null,
     send: null,
-    more: null,
+    more: [],
     blocks: [partsBlock(bill), ...paymentBlocks(bill, pays)],
     recorded:
       bill.createdByName === null
@@ -84,6 +85,7 @@ export function billPage(
           {
             id: 'void',
             label: tp('purchasing.bill.voidAction'),
+            icon: 'cancel',
             danger: true,
             move: { kind: 'void' },
           },
@@ -217,6 +219,7 @@ function paymentBlocks(bill: BillDetailRow, mayCancel: boolean): readonly Record
               ? {
                   id: `payment.${payment.id}.void`,
                   label: tp('purchasing.pay.void'),
+                  icon: 'undo' as const,
                   spoken: tp('purchasing.pay.voidLabel', {
                     amount: formatMoney(payment.amount),
                     date: formatDayInText(payment.createdAt),
