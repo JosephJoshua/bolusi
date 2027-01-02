@@ -40,7 +40,7 @@ test('an owner adds a cost category, then files a cost and other money in from K
   }
   await kasTab.click();
 
-  await tap(page, 'money.kas.move');
+  await tap(page, 'money.kas.moveOut');
   await tap(page, 'money.move.kind.expense');
   await expect(page.getByTestId('money.move.category')).toContainText('Sewa tempat');
   await fill(page, 'money.move.amount', '20000');
@@ -55,7 +55,7 @@ test('an owner adds a cost category, then files a cost and other money in from K
   await shoot(page, 'move-expense');
   await tap(page, 'money.move.primary');
 
-  await tap(page, 'money.kas.move');
+  await tap(page, 'money.kas.moveIn');
   await tap(page, 'money.move.kind.income');
   await fill(page, 'money.move.amount', '15000');
   await fill(page, 'money.move.reason', 'LCD bekas');
@@ -70,7 +70,7 @@ test('an owner adds a cost category, then files a cost and other money in from K
   await shoot(page, 'kas-moves');
 
   // The rent goes out of the bank, not the drawer: an owner picks the account it was paid from.
-  await tap(page, 'money.kas.move');
+  await tap(page, 'money.kas.moveOut');
   await tap(page, 'money.move.kind.expense');
   await page.getByTestId('money.move.through').getByText('Transfer BRI').first().click();
   await fill(page, 'money.move.amount', '1500000');
