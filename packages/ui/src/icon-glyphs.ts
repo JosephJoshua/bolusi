@@ -188,6 +188,8 @@ export const ICON_GLYPHS = Object.freeze({
   paket: 'gift-outline',
   /** Titip jual: a supplier's goods kept at the store. */
   consigned: 'handshake-outline',
+  /** A phone the shop no longer keeps for its customer. */
+  letGo: 'hand-extended-outline',
   /** Perlu dicek: what waits on an owner or Manajer. */
   attention: 'clipboard-alert-outline',
   /** Beranda: the owner's saved charts. */

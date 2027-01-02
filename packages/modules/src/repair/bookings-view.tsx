@@ -97,6 +97,11 @@ const FILTER_OF: Readonly<Record<BookingStatus, BookingFilter>> = {
   cancelled: 'done',
 };
 
+/** A customer who was offered another time is expected, not waiting for the store to answer. */
+function filterOf(row: Pick<ListedBooking, 'status' | 'next'>): BookingFilter {
+  return row.status === 'requested' && row.next === null ? 'upcoming' : FILTER_OF[row.status];
+}
+
 export function bookingFilterLabel(filter: BookingFilter): string {
   return tn(`repair.booking.filter.${filter}`);
 }
@@ -306,8 +311,8 @@ export interface Bookings {
   readonly filters: readonly BookingFilter[];
   readonly filter: BookingFilter;
   readonly setFilter: (filter: BookingFilter) => void;
-  /** Per tab; undefined where the list is not empty but nothing of it is the store's to do. */
-  readonly counts: Readonly<Record<BookingFilter, number | undefined>>;
+  /** The rows of each tab. */
+  readonly counts: Readonly<Record<BookingFilter, number>>;
   readonly search: string;
   readonly setSearch: (text: string) => void;
   /** The filter's rows: the next to come first, or the latest first once they are past. */
@@ -356,15 +361,14 @@ export function useBookings(now: () => number, openedId: string | null = null): 
     `bookings:${String(nonce)}:${String(tick)}`,
   );
   const all = useWithParts(query.status === 'ready' ? query.data : NONE, now);
-  const count = (one: BookingFilter): number =>
-    all.filter((row) => FILTER_OF[row.status] === one).length;
+  const count = (one: BookingFilter): number => all.filter((row) => filterOf(row) === one).length;
   // The list that held the booking when it was opened: answering or cancelling it moves the booking,
   // not the person looking at it.
   const openedIn = useRef<{ readonly id: string; readonly filter: BookingFilter } | null>(null);
   if (openedId === null) openedIn.current = null;
   const opened = all.find((row) => row.id === openedId);
   if (opened !== undefined && openedIn.current?.id !== opened.id) {
-    openedIn.current = { id: opened.id, filter: FILTER_OF[opened.status] };
+    openedIn.current = { id: opened.id, filter: filterOf(opened) };
   }
   // Customers waiting for an answer come first, until someone looks elsewhere.
   const filter =
@@ -375,7 +379,7 @@ export function useBookings(now: () => number, openedId: string | null = null): 
         ? 'requests'
         : 'upcoming');
   const inFilter = useMemo(() => {
-    const rows = all.filter((row) => FILTER_OF[row.status] === filter);
+    const rows = all.filter((row) => filterOf(row) === filter);
     return filter === 'upcoming' || filter === 'requests' ? rows : rows.reverse();
   }, [all, filter]);
   const found = new Set(
@@ -396,9 +400,7 @@ export function useBookings(now: () => number, openedId: string | null = null): 
     filter,
     setFilter,
     counts: {
-      // Those the store is to answer; the others wait on their customer.
-      requests:
-        all.filter((row) => row.status === 'requested' && row.next !== null).length || undefined,
+      requests: count('requests'),
       upcoming: count('upcoming'),
       missed: count('missed'),
       done: count('done'),

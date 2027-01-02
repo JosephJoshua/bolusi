@@ -1032,17 +1032,18 @@ export function DeviceFields({
             picker={picker}
             error={modelError}
           />
-          <TextField
-            label={tn('repair.device.brand')}
-            value={device.brand}
-            onChange={(event) => set({ brand: event.target.value })}
-            error={brandError}
-            autoComplete="off"
-            data-testid="repair.desk.intake.brand"
-          />
-          {/* Quick picks only while the brand is still open; a catalog model already gave it. */}
-          {matched !== null ? null : (
-            <div className="-mt-2 @lg:col-span-2">
+          {/* The brands to pick stand under the field they fill. */}
+          <div className="flex flex-col gap-2">
+            <TextField
+              label={tn('repair.device.brand')}
+              value={device.brand}
+              onChange={(event) => set({ brand: event.target.value })}
+              error={brandError}
+              autoComplete="off"
+              data-testid="repair.desk.intake.brand"
+            />
+            {/* Quick picks only while the brand is still open; a catalog model already gave it. */}
+            {matched !== null ? null : (
               <ChipGrid
                 label={tn('repair.options.list.brands')}
                 options={options.brands.map((option) => {
@@ -1054,8 +1055,8 @@ export function DeviceFields({
                 onToggle={(brand) => set({ brand: device.brand === brand ? '' : brand })}
                 skipTab
               />
-            </div>
-          )}
+            )}
+          </div>
         </div>
       ) : matched === null ? (
         <p
@@ -2121,7 +2122,9 @@ function Summary({
       className="@container sticky top-2 flex flex-col gap-4 self-start"
       data-testid="repair.desk.intake.summary"
     >
-      <div className="rounded-md border border-border bg-surface p-5">
+      {/* On a short screen the total and the save button come first, so the list of what is missing
+          never pushes them out of sight. */}
+      <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-5 [@media(max-height:40rem)]:flex-col-reverse">
         <dl className="flex flex-col gap-3">
           {rows.map((row) => {
             const missing = problemsBy[row.key];
@@ -2151,58 +2154,61 @@ function Summary({
             );
           })}
         </dl>
-        <div className="mt-4 border-t border-border pt-4">
-          <p className="text-small text-text-muted">{tn('repair.price.total')}</p>
-          <p className="tabular text-display font-bold text-text">{formatMoney(total)}</p>
-          {downPayment > 0 ? (
-            <dl
-              className="mt-1 flex flex-col gap-1 text-small"
-              data-testid="repair.desk.intake.balance"
-            >
-              <div className="flex justify-between gap-3 text-text-muted">
-                <dt>{tn('repair.price.downPayment')}</dt>
-                <dd className="tabular">{formatMoney(-downPayment)}</dd>
-              </div>
-              {balance === null ? null : (
-                <div className="flex justify-between gap-3 font-semibold text-text">
-                  <dt>{tn('repair.price.balance')}</dt>
-                  <dd className="tabular">{formatMoney(balance.amount)}</dd>
+        <hr className="border-border" />
+        <div>
+          <div>
+            <p className="text-small text-text-muted">{tn('repair.price.total')}</p>
+            <p className="tabular text-display font-bold text-text">{formatMoney(total)}</p>
+            {downPayment > 0 ? (
+              <dl
+                className="mt-1 flex flex-col gap-1 text-small"
+                data-testid="repair.desk.intake.balance"
+              >
+                <div className="flex justify-between gap-3 text-text-muted">
+                  <dt>{tn('repair.price.downPayment')}</dt>
+                  <dd className="tabular">{formatMoney(-downPayment)}</dd>
                 </div>
-              )}
-            </dl>
-          ) : null}
-          <p className="text-small text-text-muted">
-            {tn('repair.ticket.readyBy')}: {ready}
-          </p>
-          {flagged('price') ? (
-            <p className="mt-1">{jump('price', tn('repair.desk.incomplete'))}</p>
-          ) : null}
-        </div>
-        {/* The key goes under the button, not on it: on it, a narrow summary or a wider fallback
+                {balance === null ? null : (
+                  <div className="flex justify-between gap-3 font-semibold text-text">
+                    <dt>{tn('repair.price.balance')}</dt>
+                    <dd className="tabular">{formatMoney(balance.amount)}</dd>
+                  </div>
+                )}
+              </dl>
+            ) : null}
+            <p className="text-small text-text-muted">
+              {tn('repair.ticket.readyBy')}: {ready}
+            </p>
+            {flagged('price') ? (
+              <p className="mt-1">{jump('price', tn('repair.desk.incomplete'))}</p>
+            ) : null}
+          </div>
+          {/* The key goes under the button, not on it: on it, a narrow summary or a wider fallback
             font squeezed the label into it. */}
-        {asks === null ? null : (
-          <p
-            role="alert"
-            className="mt-5 text-body font-semibold text-text"
-            data-testid="repair.desk.intake.asks"
-          >
-            {asks}
+          {asks === null ? null : (
+            <p
+              role="alert"
+              className="mt-5 text-body font-semibold text-text"
+              data-testid="repair.desk.intake.asks"
+            >
+              {asks}
+            </p>
+          )}
+          <Tooltip label={tn('repair.action.openTicket')} shortcut={SAVE_KEYS}>
+            <Button
+              label={tn('repair.action.openTicket')}
+              variant="primary"
+              size="lg"
+              className="mt-5 w-full"
+              onClick={onSave}
+              busy={busy}
+              data-testid="repair.desk.intake.save"
+            />
+          </Tooltip>
+          <p className="mt-2 flex justify-center">
+            <Kbd>{SAVE_KEYS}</Kbd>
           </p>
-        )}
-        <Tooltip label={tn('repair.action.openTicket')} shortcut={SAVE_KEYS}>
-          <Button
-            label={tn('repair.action.openTicket')}
-            variant="primary"
-            size="lg"
-            className="mt-5 w-full"
-            onClick={onSave}
-            busy={busy}
-            data-testid="repair.desk.intake.save"
-          />
-        </Tooltip>
-        <p className="mt-2 flex justify-center">
-          <Kbd>{SAVE_KEYS}</Kbd>
-        </p>
+        </div>
       </div>
       {error}
     </aside>

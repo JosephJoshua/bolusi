@@ -1279,6 +1279,7 @@
     "lineNone": "{name} · no warranty"
   },
   "repairTypes": {
+    "ask": "What was repaired?",
     "none": "Not chosen yet",
     "change": "Change",
     "choose": "Choose",

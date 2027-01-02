@@ -59,7 +59,7 @@ export function PictureChoice<T extends string>({
       aria-label={label}
       data-testid={testId}
       // Wider, a few tiles would stretch far apart across a page.
-      className="grid w-full max-w-lg gap-2"
+      className="grid w-full max-w-xl gap-2"
       style={{ gridTemplateColumns: `repeat(${String(columns)}, minmax(0, 1fr))` }}
     >
       {options.map(({ value: one, icon: Glyph, label: name }) => (

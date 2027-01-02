@@ -1733,7 +1733,7 @@ export function RepairTypesStep({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tn('repair.repairTypes.title')}
+      title={tn(skip === null ? 'repair.repairTypes.title' : 'repair.repairTypes.ask')}
       dirty={changed}
       onBack={onCancel}
       primaryLabel={saveLabel}

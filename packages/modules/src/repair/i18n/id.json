@@ -1279,6 +1279,7 @@
     "lineNone": "{name} · tanpa garansi"
   },
   "repairTypes": {
+    "ask": "Apa yang diperbaiki?",
     "none": "Belum dipilih",
     "change": "Ubah",
     "choose": "Pilih",

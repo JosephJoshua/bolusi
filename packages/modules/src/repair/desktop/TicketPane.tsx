@@ -676,7 +676,7 @@ export function TicketPane({
         {/* The open servisan glows once when another device changes it. */}
         <FreshGlow id={row.id} />
         <div className="flex items-start gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-2">
             <span
               className={`tabular shrink-0 whitespace-nowrap text-body font-semibold text-text-muted${
                 justOpened ? ' animate-stamp' : ''
