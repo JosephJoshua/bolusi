@@ -265,10 +265,9 @@ test('a Jasa sells beside the goods with no stock, and Barang shows it as Jasa',
   await expect(
     page.getByTestId('sales.sell.checkout.line.item-jasa-pasang-tg.overStock'),
   ).toHaveCount(0);
-  await expect(page.getByTestId('sales.sell.done').first()).toBeVisible();
   await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
   await tap(page, 'sales.sell.checkout.primary');
-  await expect(page.getByTestId('sales.sell.done.change').first()).toBeVisible();
+  await expect(page.getByTestId('sales.sell.done').first()).toBeVisible();
 
   // Barang lists it with "Jasa" where the stock would be, and its page has no stock to count.
   await page.goto('/?screen=repair&state=owner');

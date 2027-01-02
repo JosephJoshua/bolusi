@@ -847,7 +847,7 @@ function CartSheet({
             label={tsales('sales.checkout.clear')}
             tone="danger"
             onPress={onClear}
-            edge={sale.held.length === 0 ? 'start' : 'end'}
+            edge="start"
             testID={`${testID}.clearCart`}
           />
         )}
@@ -2134,10 +2134,7 @@ const styles = StyleSheet.create({
   totalAmount: { ...type.heading, color: color.text, ...numeric },
   sheetMoves: {
     marginTop: space.md,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    columnGap: space.md,
+    alignItems: 'flex-start',
   },
   change: { alignItems: 'center', gap: space.xs, marginTop: space.md },
   changeLabel: { ...type.body, color: color.textMuted },

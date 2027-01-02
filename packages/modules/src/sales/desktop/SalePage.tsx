@@ -1695,7 +1695,7 @@ function CustomerDialog({
             />
             {form.holder === null ? null : (
               <Button
-                label={tsales('sales.customers.saveNew')}
+                label={tsales('sales.customers.saveNewShort')}
                 variant="secondary"
                 onClick={form.save}
                 disabled={!form.ready}

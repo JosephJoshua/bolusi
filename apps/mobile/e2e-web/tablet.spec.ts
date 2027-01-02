@@ -161,3 +161,48 @@ test('sideways, a nota page sits beside the lines read off it', async ({ page })
   await expect(page.getByTestId('purchasing.receive.nota.mark').first()).toBeVisible();
   await shoot(page, 'nota-sideways');
 });
+
+for (const [name, size] of [
+  ['upright', UPRIGHT],
+  ['sideways', SIDEWAYS],
+] as const) {
+  test(`${name}, a sale is made, then its customer and the bills to send are open`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await open(page, 'owner');
+    await tap(page, 'shell-tabs.sell');
+    const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
+    await rows.first().click();
+    await tap(page, 'sales.sell.customer');
+    await page.getByText('Agustina Rumbiak', { exact: true }).first().click();
+    await shoot(page, `sell-${name}`);
+    await tap(page, 'sales.sell.cart');
+    await shoot(page, `cart-sheet-${name}`);
+    await tap(page, 'sales.sell.cartSheet.pay');
+    await shoot(page, `checkout-${name}`);
+    await tap(page, 'sales.sell.checkout.bon.toggle');
+    await tap(page, 'sales.sell.checkout.primary');
+    await expect(page.getByTestId('sales.sell.done').first()).toBeVisible();
+    await shoot(page, `sold-${name}`);
+    await tap(page, 'sales.sell.done.primary');
+    await tap(page, 'sell.sections.history');
+    await page
+      .getByTestId(/^sales\.history\.row\.[^.]+$/)
+      .first()
+      .click();
+    await expect(page.getByTestId('sales.history.sale').first()).toBeVisible();
+    await shoot(page, `sale-${name}`);
+    await page.getByTestId('sales.history.sale.back').first().click();
+    // The list left behind keeps its own sections, out of sight.
+    await page.getByTestId('sell.sections.customers').filter({ visible: true }).click();
+    await tap(page, 'sales.customers.shown.toBill');
+    await shoot(page, `to-bill-${name}`);
+    await page
+      .getByTestId(/^sales\.customers\.toBill\.row\.[^.]+$/)
+      .first()
+      .click();
+    await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+    await shoot(page, `customer-${name}`);
+  });
+}

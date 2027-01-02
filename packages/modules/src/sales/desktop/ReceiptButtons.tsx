@@ -80,10 +80,10 @@ export function paperIcon(page: PaperActions['pages'][number]): LucideIcon {
   return page.kind === 'pdf' ? FileDown : page.key === 'delivery' ? Truck : FileText;
 }
 
-/** Everything to print or send of what was just saved: equal buttons, two to a row. */
+/** Everything to print or send of what was just saved: two buttons to a row, equal unless a name needs more. */
 export function PaperButtons({ children }: { readonly children: ReactNode }): React.JSX.Element {
   return (
-    <div className="grid grid-cols-2 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2">
+    <div className="grid grid-cols-[repeat(2,minmax(max-content,1fr))] gap-2 [&_svg]:shrink-0 [&>*:last-child:nth-child(odd)]:col-span-2">
       {children}
     </div>
   );

@@ -292,6 +292,7 @@
     "numberOf": "This number belongs to {name}.",
     "save": "Save and pick",
     "saveNew": "Save as a new customer",
+    "saveNewShort": "Save as new",
     "pickHolder": "Pick {name}",
     "openHolder": "Open {name}",
     "added": "Customer added."

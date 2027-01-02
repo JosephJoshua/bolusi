@@ -1918,7 +1918,7 @@ function NewDialog({
             submitLabel: tsales('sales.customers.openHolder', { name: form.holder.name }),
             onSubmit: form.pickHolder,
             secondary: {
-              label: tsales('sales.customers.saveNew'),
+              label: tsales('sales.customers.saveNewShort'),
               onClick: form.save,
               disabled: !form.ready,
               testId: `${testId}.new.saveNew`,

@@ -290,6 +290,7 @@
     "phoneInvalid": "Periksa nomor HP, contoh: 0812 3456 7890.",
     "save": "Simpan dan pilih",
     "saveNew": "Simpan sebagai pelanggan baru",
+    "saveNewShort": "Simpan baru",
     "sameNumber": "Nomor ini milik {name}. Orang yang sama?",
     "numberOf": "Nomor ini milik {name}.",
     "pickHolder": "Pilih {name}",

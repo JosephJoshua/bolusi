@@ -1150,6 +1150,8 @@ export function auditLayout(
         !other.contains(el) &&
         !el.contains(other) &&
         shown(other) &&
+        // What a sheet or a dialog dims behind it is not under its title.
+        onTop(other, other.getBoundingClientRect()) &&
         // The fade at the end of a row that scrolls is drawn over it, and takes no touch.
         getComputedStyle(other).pointerEvents !== 'none' &&
         scrollerOf(other) === scrollerOf(el) &&

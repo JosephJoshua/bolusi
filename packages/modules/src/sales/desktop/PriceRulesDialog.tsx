@@ -68,6 +68,7 @@ export function PriceRulesDialog({
           />
           <Button
             label={tsales('sales.rules.apply')}
+            size="field"
             disabled={form.applyAll === null}
             onClick={() => form.applyAll?.()}
             data-testid={`${testId}.apply`}
