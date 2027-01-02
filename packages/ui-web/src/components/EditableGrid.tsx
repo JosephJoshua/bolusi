@@ -1,12 +1,12 @@
 // A spreadsheet to fill in many records at one sitting, the way counter staff already know from
 // Excel: click or arrow to a cell and type, Enter or F2 to change what is there, Tab and Enter to
-// move on, Delete to clear, Ctrl+C / Ctrl+V to copy and paste blocks (straight from Excel or Google
+// move on, Delete to clear, a list of choices opening by itself in a cell that has them, Ctrl+C / Ctrl+V to copy and paste blocks (straight from Excel or Google
 // Sheets, a heading row mapping the columns by name), Ctrl+Z to undo. One empty row always waits at
 // the end. Only the rows on screen are rendered, so a thousand stay quick. What is wrong with a
 // cell is marked on it and said in the line under the grid when it is selected.
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { clsx } from 'clsx';
-import { AlertCircle, X } from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, X } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -49,8 +49,15 @@ export interface GridColumn extends PasteColumn {
   readonly pinned?: boolean | undefined;
   /** Shown muted in an empty cell, such as the name the row's other cells build. */
   readonly placeholder?: ((row: GridRow) => string | undefined) | undefined;
-  /** Values offered while typing, best first. */
+  /**
+   * The cell's choices, best first: all of them as soon as it is clicked or reached with Tab, fewer
+   * as one types. Another value can still be typed.
+   */
   readonly suggestions?: readonly string[] | undefined;
+  /** With `suggestions`: a first choice that empties the cell, where empty has a meaning ("Semua"). */
+  readonly emptyChoice?: string | undefined;
+  /** Instead of `suggestions`: looks up what to offer, such as a phone in the catalog, best first. */
+  readonly suggest?: ((typed: string) => Promise<readonly GridSuggestion[]>) | undefined;
   /** The cell holds a list separated by commas; suggestions complete its last item. */
   readonly multiple?: boolean | undefined;
   /** A number: typed with the number keyboard, and set right with its heading, so digits line up. */
@@ -58,6 +65,17 @@ export interface GridColumn extends PasteColumn {
   readonly maxLength?: number | undefined;
   /** Said on the heading's tooltip, such as how to write a list. */
   readonly hint?: string | undefined;
+}
+
+export interface GridSuggestion {
+  /** What the cell gets. In a list cell it holds no comma. */
+  readonly value: string;
+  /** Said in the list in place of the value. */
+  readonly label?: string | undefined;
+  /** Muted beside it, telling look-alikes apart: "Tablet · 2023". */
+  readonly caption?: string | undefined;
+  /** Only close to what is typed: taken when it is picked, never by Enter or Tab alone. */
+  readonly close?: boolean | undefined;
 }
 
 export interface CellProblem {
@@ -114,6 +132,9 @@ const ROW_HEIGHT = 40;
 const GUTTER = 56;
 const HISTORY = 100;
 const SUGGESTIONS = 6;
+/** The most the suggestions take: six and a half, so a longer list shows it goes on, and the gap. */
+const MENU_HEIGHT = 230;
+const NO_SUGGESTIONS: readonly GridSuggestion[] = [];
 const NO_PROBLEMS: ReadonlyMap<string, Readonly<Record<string, CellProblem>>> = new Map();
 const NO_ROW_PROBLEMS: ReadonlyMap<string, string> = new Map();
 
@@ -121,15 +142,19 @@ interface Editing {
   readonly row: number;
   readonly col: number;
   readonly value: string;
-  /** Started by typing over the cell: arrows then finish the edit and move, as in Excel. */
+  /** Started by typing or by reaching a choice: arrows then finish the edit and move, as in Excel. */
   readonly typed: boolean;
+  /** Nothing typed or picked since a cell with choices opened: all of them are on offer. */
+  readonly browsing: boolean;
 }
 
 /** Stays beside the row numbers while the rest scrolls under it. */
 const PIN = (column: GridColumn): CSSProperties | undefined =>
   column.pinned === true ? { left: GUTTER, zIndex: 9 } : undefined;
+/** The line at a pinned column's end: the next column's own has scrolled under it. */
+const PIN_EDGE = 'shadow-[1px_0_0_var(--b-border)]';
 const headClass = (column: GridColumn): string =>
-  clsx('flex min-w-0', column.pinned === true && 'sticky bg-surface-alt');
+  clsx('flex min-w-0', column.pinned === true && `sticky bg-surface-alt ${PIN_EDGE}`);
 
 const clampPos = (pos: CellPos, rows: number, cols: number): CellPos => ({
   row: Math.max(0, Math.min(rows - 1, pos.row)),
@@ -142,17 +167,31 @@ function lastItem(value: string): string {
   return (at < 0 ? value : value.slice(at + 1)).trim();
 }
 
-/** Values that start with (then contain) what is typed, the cell's own items left out. */
+/** What suggestions are matched to: the whole cell, or the last item of its list. */
+const typedItem = (value: string, multiple: boolean): string =>
+  multiple ? lastItem(value) : value.trim();
+
+const takenItems = (value: string, multiple: boolean): ReadonlySet<string> =>
+  new Set((multiple ? value.split(',') : [value]).map((item) => item.trim().toLowerCase()));
+
+/** Whether a cell of this column opens its choices without typing. */
+const hasChoices = (column: GridColumn | undefined): boolean =>
+  column !== undefined &&
+  column.readOnly !== true &&
+  column.suggest === undefined &&
+  (column.suggestions?.length ?? 0) > 0;
+
+/**
+ * Values that start with (then contain) what is typed, the cell's own items left out; every one
+ * while nothing is typed.
+ */
 export function matchSuggestions(
   options: readonly string[],
   value: string,
   multiple: boolean,
 ): string[] {
-  const typed = (multiple ? lastItem(value) : value.trim()).toLowerCase();
-  if (typed === '') return [];
-  const taken = new Set(
-    (multiple ? value.split(',') : [value]).map((item) => item.trim().toLowerCase()),
-  );
+  const typed = typedItem(value, multiple).toLowerCase();
+  const taken = takenItems(value, multiple);
   const seen = new Set<string>();
   const unique = options.filter((option) => {
     const key = option.toLowerCase();
@@ -160,6 +199,7 @@ export function matchSuggestions(
     seen.add(key);
     return true;
   });
+  if (typed === '') return unique;
   const starts = unique.filter((option) => option.toLowerCase().startsWith(typed));
   const contains = unique.filter(
     (option) => !option.toLowerCase().startsWith(typed) && option.toLowerCase().includes(typed),
@@ -192,6 +232,7 @@ export function EditableGrid({
   testId,
 }: EditableGridProps): React.JSX.Element {
   const gridId = useId();
+  const menuId = `${gridId}-menu`;
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [selection, setSelection] = useState<CellRange>(() => {
@@ -206,7 +247,13 @@ export function EditableGrid({
     return { anchor: at, focus: at };
   });
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [highlight, setHighlight] = useState(0);
+  // The suggestion the arrows or the mouse moved to; null until they do.
+  const [picking, setPicking] = useState<number | null>(null);
+  const [menuClosed, setMenuClosed] = useState(false);
+  const freshMenu = (): void => {
+    setPicking(null);
+    setMenuClosed(false);
+  };
   const [dragging, setDragging] = useState(false);
   const past = useRef<(readonly GridRow[])[]>([]);
   const future = useRef<(readonly GridRow[])[]>([]);
@@ -291,6 +338,21 @@ export function EditableGrid({
     setEditing(next);
   };
 
+  /** Open a cell with what it holds. A cell with choices shows them all; a list takes one more. */
+  const openCell = (row: number, col: number, byArrival: boolean): void => {
+    const column = columns[col];
+    const held = rows[row]?.cells[column?.id ?? ''] ?? '';
+    const browsing = hasChoices(column);
+    freshMenu();
+    edit({
+      row,
+      col,
+      value: browsing && column?.multiple === true && held !== '' ? `${held}, ` : held,
+      typed: byArrival,
+      browsing,
+    });
+  };
+
   const startEdit = (value?: string): void => {
     if (disabled) return;
     const column = columns[focus.col];
@@ -298,21 +360,30 @@ export function EditableGrid({
     if (column === undefined || row === undefined || column.readOnly === true) return;
     setSelection({ anchor: focus, focus });
     revealColumn(focus.col);
-    setHighlight(0);
-    edit({
-      row: focus.row,
-      col: focus.col,
-      value: value ?? row.cells[column.id] ?? '',
-      typed: value !== undefined,
-    });
+    if (value === undefined) {
+      openCell(focus.row, focus.col, false);
+      return;
+    }
+    freshMenu();
+    edit({ row: focus.row, col: focus.col, value, typed: true, browsing: false });
   };
 
-  /** Leave the cell: saving `value` (null keeps what it held), then moving by the step given. */
-  const endEdit = (value: string | null, step: { rows: number; cols: number } | null): void => {
+  /**
+   * Leave the cell: saving `value` (null keeps what it held), then moving by the step given, where
+   * `open` opens the choices of the cell it comes to.
+   */
+  const endEdit = (
+    value: string | null,
+    step: { rows: number; cols: number; open?: boolean } | null,
+  ): void => {
     const current = editingRef.current;
     if (current === null) return;
     edit(null);
-    if (value !== null) setCell(current.row, current.col, value);
+    if (value !== null) {
+      // A list keeps no comma after its last item.
+      const list = columns[current.col]?.multiple === true;
+      setCell(current.row, current.col, list ? value.replace(/[\s,]+$/, '') : value);
+    }
     scrollRef.current?.focus({ preventScroll: true });
     if (step === null) return;
     // Filling the spare row adds a new one under it, which a move down may land on.
@@ -335,6 +406,11 @@ export function EditableGrid({
     setSelection({ anchor: next, focus: next });
     virtualizer.scrollToIndex(Math.min(next.row, rowCount - 1), { align: 'auto' });
     revealColumn(next.col);
+    // At the sheet's last cell it has nowhere to go, and the next Tab leaves the sheet.
+    const moved = next.row !== current.row || next.col !== current.col;
+    if (step.open === true && moved && hasChoices(columns[next.col])) {
+      openCell(next.row, next.col, true);
+    }
   };
 
   const undo = (): void => {
@@ -404,7 +480,9 @@ export function EditableGrid({
         if (!back && at.row === rowCount - 1 && at.col === colCount - 1) return;
         event.preventDefault();
         const index = at.row * colCount + at.col + (back ? -1 : 1);
-        select({ row: Math.floor(index / colCount), col: index % colCount });
+        const to = { row: Math.floor(index / colCount), col: index % colCount };
+        select(to);
+        if (!disabled && hasChoices(columns[to.col])) openCell(to.row, to.col, true);
         return;
       }
       case 'Enter':
@@ -487,32 +565,116 @@ export function EditableGrid({
   }, [dragging]);
 
   const editingColumn = editing === null ? undefined : columns[editing.col];
-  const suggestions = useMemo(
-    () =>
-      editing === null || editingColumn?.suggestions === undefined
-        ? []
-        : matchSuggestions(
-            editingColumn.suggestions,
-            editing.value,
-            editingColumn.multiple === true,
-          ),
-    [editing, editingColumn],
-  );
+  const multiple = editingColumn?.multiple === true;
+  const typed = editing === null ? '' : typedItem(editing.value, multiple);
 
-  const menuOpen = suggestions.length > 0 && highlight >= 0;
+  // What a column's `suggest` answered, and for which text.
+  const suggest = editingColumn?.suggest;
+  const suggestRef = useRef(suggest);
+  suggestRef.current = suggest;
+  const asking = suggest === undefined || typed === '' ? null : typed;
+  const [answer, setAnswer] = useState<{
+    readonly column: string | undefined;
+    readonly typed: string;
+    readonly options: readonly GridSuggestion[];
+  } | null>(null);
+  useEffect(() => {
+    if (asking === null) {
+      setAnswer(null);
+      return;
+    }
+    let stale = false;
+    const answered = (options: readonly GridSuggestion[]): void => {
+      if (!stale) setAnswer({ column: editingColumn?.id, typed: asking, options });
+    };
+    suggestRef.current!(asking).then(answered, () => answered([]));
+    return () => {
+      stale = true;
+    };
+  }, [asking, editingColumn?.id]);
+
+  const offered = answer?.column === editingColumn?.id ? answer : null;
+  const suggestions = useMemo((): readonly GridSuggestion[] => {
+    if (editing === null) return NO_SUGGESTIONS;
+    if (suggest !== undefined) {
+      if (typed === '') return NO_SUGGESTIONS;
+      const taken = takenItems(editing.value, multiple);
+      return (offered?.options ?? NO_SUGGESTIONS).filter(
+        (option) => !taken.has(option.value.toLowerCase()),
+      );
+    }
+    // Just opened, what the cell holds is one of the choices, not a search among them.
+    const search = editing.browsing && !multiple ? '' : editing.value;
+    const found: readonly GridSuggestion[] = matchSuggestions(
+      editingColumn?.suggestions ?? [],
+      search,
+      multiple,
+    ).map((value) => ({ value }));
+    const empty = editingColumn?.emptyChoice;
+    return empty === undefined || search.trim() !== ''
+      ? found
+      : [{ value: '', label: empty }, ...found];
+  }, [editing, editingColumn, typed, multiple, suggest, offered]);
+
+  const menuOpen = suggestions.length > 0 && !menuClosed;
+  // While the answer to what was just typed is on its way, the last one still shows, but Enter
+  // and Tab keep the text as typed: they never take a suggestion for an earlier text.
+  const settled = suggest === undefined || offered?.typed === typed;
+  // Text that already is a whole value is kept too, with longer ones ("KW Super") still on offer.
+  const whole = (
+    suggest === undefined
+      ? (editingColumn?.suggestions ?? [])
+      : (offered?.options ?? NO_SUGGESTIONS).map((option) => option.value)
+  ).some((value) => value.toLowerCase() === typed.toLowerCase());
+  // Before anything is typed only the choice the cell holds is marked, so Tab and Enter pass by.
+  const held =
+    typed === '' || editing?.browsing === true
+      ? suggestions.findIndex((option) => option.value.toLowerCase() === typed.toLowerCase())
+      : -1;
+  const first =
+    typed === '' || editing?.browsing === true
+      ? held
+      : whole || suggestions[0]?.close === true
+        ? -1
+        : 0;
+  const highlight = !menuOpen || !settled ? -1 : (picking ?? first);
+
+  const [menuAt, setMenuAt] = useState<CSSProperties | null>(null);
+  // A list longer than the menu scrolls along with the arrows.
+  const menuRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (highlight !== -1)
+      menuRef.current?.children[highlight]?.scrollIntoView?.({ block: 'nearest' });
+  }, [highlight, menuAt]);
 
   const onEditKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (editing === null) return;
-    const multiple = editingColumn?.multiple === true;
-    const picked = menuOpen
-      ? takeSuggestion(editing.value, suggestions[highlight] ?? '', multiple)
-      : null;
+    const option = suggestions[highlight];
+    const picked =
+      option === undefined ? null : takeSuggestion(editing.value, option.value, multiple);
+    // A cell that opened by itself still takes the sheet's own undo and Delete.
+    if (editing.browsing && (event.ctrlKey || event.metaKey) && !event.altKey) {
+      const key = event.key.toLowerCase();
+      if (key === 'z' || key === 'y') {
+        event.preventDefault();
+        endEdit(null, null);
+        if (key === 'y' || event.shiftKey) redo();
+        else undo();
+        return;
+      }
+    }
     switch (event.key) {
+      case 'Delete':
+        if (!editing.browsing) return;
+        event.preventDefault();
+        freshMenu();
+        edit({ ...editing, value: '', browsing: false });
+        return;
       case 'Enter': {
         event.preventDefault();
         if (picked !== null && multiple) {
-          edit({ ...editing, value: `${picked}, ` });
-          setHighlight(0);
+          edit({ ...editing, value: `${picked}, `, browsing: false });
+          freshMenu();
           return;
         }
         endEdit(picked ?? editing.value, { rows: event.shiftKey ? -1 : 1, cols: 0 });
@@ -520,15 +682,16 @@ export function EditableGrid({
       }
       case 'Tab':
         event.preventDefault();
-        endEdit(picked !== null && !multiple ? picked : editing.value, {
+        endEdit(picked ?? editing.value, {
           rows: 0,
           cols: event.shiftKey ? -1 : 1,
+          open: true,
         });
         return;
       case 'Escape':
         event.preventDefault();
         event.stopPropagation();
-        if (menuOpen) setHighlight(-1);
+        if (menuOpen && !editing.browsing) setMenuClosed(true);
         else endEdit(null, null);
         return;
       case 'ArrowDown':
@@ -536,7 +699,8 @@ export function EditableGrid({
         event.preventDefault();
         const step = event.key === 'ArrowDown' ? 1 : -1;
         if (menuOpen) {
-          setHighlight((h) => (h + step + suggestions.length) % suggestions.length);
+          const from = highlight === -1 && step === -1 ? 0 : highlight;
+          setPicking((from + step + suggestions.length) % suggestions.length);
           return;
         }
         endEdit(editing.value, { rows: step, cols: 0 });
@@ -555,8 +719,8 @@ export function EditableGrid({
     }
   };
 
-  // Where the suggestions open: under the cell being edited, over everything else.
-  const [menuAt, setMenuAt] = useState<{ left: number; top: number; width: number } | null>(null);
+  // Where the suggestions open: under the cell being edited, or above it near the window's end,
+  // over everything else.
   useLayoutEffect(() => {
     const input = inputRef.current;
     if (editing === null || input === null || !menuOpen) {
@@ -564,7 +728,12 @@ export function EditableGrid({
       return;
     }
     const rect = input.getBoundingClientRect();
-    setMenuAt({ left: rect.left, top: rect.bottom + 2, width: Math.max(rect.width, 200) });
+    const above = window.innerHeight - rect.bottom < MENU_HEIGHT && rect.top > MENU_HEIGHT;
+    setMenuAt({
+      left: rect.left,
+      minWidth: Math.max(rect.width, 200),
+      ...(above ? { bottom: window.innerHeight - rect.top + 2 } : { top: rect.bottom + 2 }),
+    });
   }, [editing, menuOpen]);
 
   const activeProblem = problems.get(rows[focus.row]?.id ?? '')?.[columns[focus.col]?.id ?? ''];
@@ -598,7 +767,7 @@ export function EditableGrid({
         onCut={(event) => onCopy(event, true)}
         // A sheet keeps its columns' widths, as in Excel, and scrolls to the ones out of sight.
         data-scroll-x="sheet"
-        className="relative min-h-0 flex-1 overflow-auto border-y border-border bg-surface outline-none [scrollbar-gutter:stable] focus-visible:shadow-[inset_0_0_0_2px_var(--b-primary)]"
+        className="group/sheet relative min-h-0 flex-1 overflow-auto border-y border-border bg-surface outline-none [scrollbar-gutter:stable]"
         data-testid={testId === undefined ? undefined : `${testId}.body`}
       >
         <div style={{ width: innerWidth, minWidth: '100%' }}>
@@ -707,6 +876,7 @@ export function EditableGrid({
                     const problem = rowCells?.[column.id];
                     const isEditing =
                       editing !== null && editing.row === item.index && editing.col === col;
+                    const choices = hasChoices(column);
                     const placeholder = value === '' ? column.placeholder?.(row) : undefined;
                     return (
                       <div
@@ -741,10 +911,15 @@ export function EditableGrid({
                         onDoubleClick={() => {
                           if (!isEditing) startEdit();
                         }}
+                        onClick={(event) => {
+                          if (isEditing || disabled || event.shiftKey || !choices) return;
+                          openCell(item.index, col, true);
+                        }}
                         style={PIN(column)}
                         className={clsx(
-                          'flex min-w-0 items-center border-l border-border px-3 text-body',
+                          'group/cell flex min-w-0 items-center border-l border-border px-3 text-body',
                           column.pinned === true ? 'sticky' : 'relative',
+                          column.pinned === true && !isFocus && PIN_EDGE,
                           column.numeric === true && 'justify-end tabular',
                           column.readOnly === true ? 'bg-surface-alt text-text-muted' : 'text-text',
                           column.pinned === true &&
@@ -755,7 +930,10 @@ export function EditableGrid({
                           inBlock && !isFocus && 'bg-info-bg',
                           problem?.tone === 'danger' && 'bg-danger-bg',
                           isFocus && column.pinned !== true && 'z-[1]',
-                          isFocus && 'shadow-[inset_0_0_0_2px_var(--b-primary)]',
+                          // The selected cell is where the sheet's keyboard focus shows: blue
+                          // while it has it, thin and grey while the focus is elsewhere.
+                          isFocus &&
+                            'shadow-[inset_0_0_0_1px_var(--b-text-muted)] group-focus-within/sheet:shadow-[inset_0_0_0_2px_var(--b-primary)]',
                         )}
                       >
                         {isEditing ? (
@@ -763,26 +941,47 @@ export function EditableGrid({
                             ref={inputRef}
                             autoFocus
                             aria-label={`${column.label} ${labels.row(item.index + 1)}`}
+                            role={choices ? 'combobox' : undefined}
+                            aria-expanded={choices ? menuOpen : undefined}
+                            aria-controls={choices && menuOpen ? menuId : undefined}
+                            aria-activedescendant={
+                              highlight === -1 ? undefined : `${menuId}-${String(highlight)}`
+                            }
+                            // Typing takes the place of the choice held, or adds to a list.
+                            onFocus={(event) => {
+                              if (!editing.browsing) return;
+                              const end = event.target.value.length;
+                              event.target.setSelectionRange(multiple ? end : 0, end);
+                            }}
                             value={editing.value}
                             maxLength={column.maxLength}
+                            placeholder={choices ? placeholder : undefined}
                             inputMode={column.numeric === true ? 'numeric' : undefined}
                             onChange={(event) => {
-                              setHighlight(0);
-                              edit({ ...editing, value: event.target.value });
+                              freshMenu();
+                              edit({ ...editing, value: event.target.value, browsing: false });
                             }}
                             onKeyDown={onEditKeyDown}
+                            onCopy={(event) => {
+                              // A cell that only opened its choices copies what it holds.
+                              if (!editing.browsing) return;
+                              event.preventDefault();
+                              event.clipboardData.setData('text/plain', value);
+                            }}
                             onBlur={() => endEdit(editingRef.current?.value ?? null, null)}
                             onPaste={(event) => {
                               // A block from a sheet goes into the cells, not into this one box.
                               const text = event.clipboardData.getData('text/plain');
-                              if (!/[\t\n]/.test(text.replace(/\r?\n$/, ''))) return;
+                              const block = /[\t\n]/.test(text.replace(/\r?\n$/, ''));
+                              if (!block && !editing.browsing) return;
                               event.preventDefault();
                               endEdit(null, null);
                               paste(text);
                             }}
                             className={clsx(
-                              'absolute inset-0 h-full w-full bg-surface px-3 text-body text-text outline-none shadow-[inset_0_0_0_2px_var(--b-primary)]',
+                              'absolute inset-0 h-full w-full bg-surface px-3 text-body text-text outline-none placeholder:text-text-muted shadow-[inset_0_0_0_2px_var(--b-primary)]',
                               column.numeric === true && 'text-right tabular',
+                              choices && 'pr-8',
                             )}
                             data-testid={testId === undefined ? undefined : `${testId}.input`}
                           />
@@ -791,6 +990,17 @@ export function EditableGrid({
                         ) : (
                           <OverflowText text={value} />
                         )}
+                        {choices && !disabled ? (
+                          <ChevronDown
+                            size={16}
+                            aria-hidden
+                            className={clsx(
+                              'pointer-events-none -mr-1 ml-auto shrink-0 group-hover/cell:text-text-muted',
+                              isFocus ? 'text-text-muted' : 'text-text-disabled',
+                              isEditing && 'z-[1]',
+                            )}
+                          />
+                        ) : null}
                         {problem === undefined || isEditing ? null : (
                           <span
                             aria-hidden
@@ -812,38 +1022,49 @@ export function EditableGrid({
       </div>
       {menuAt === null || editing === null ? null : (
         <ul
+          ref={menuRef}
+          id={menuId}
           role="listbox"
           aria-label={editingColumn?.label}
-          className="fixed z-50 max-h-64 overflow-y-auto rounded-sm border border-border bg-surface py-1 shadow-lg"
-          style={{ left: menuAt.left, top: menuAt.top, minWidth: menuAt.width }}
+          className="fixed z-50 max-h-[227px] overflow-y-auto rounded-sm border border-border bg-surface py-1 shadow-lg"
+          style={menuAt}
           data-testid={testId === undefined ? undefined : `${testId}.suggestions`}
         >
           {suggestions.map((option, index) => (
             <li
-              key={option}
+              key={option.value}
+              id={`${menuId}-${String(index)}`}
               role="option"
               aria-selected={index === highlight}
               onMouseDown={(event) => {
                 event.preventDefault();
-                const value = takeSuggestion(
-                  editing.value,
-                  option,
-                  editingColumn?.multiple === true,
-                );
-                if (editingColumn?.multiple === true) {
-                  edit({ ...editing, value: `${value}, ` });
+                const value = takeSuggestion(editing.value, option.value, multiple);
+                if (multiple) {
+                  edit({ ...editing, value: `${value}, `, browsing: false });
+                  freshMenu();
                   inputRef.current?.focus();
                 } else {
                   endEdit(value, null);
                 }
               }}
-              onMouseEnter={() => setHighlight(index)}
+              // Only a mouse that moves: a menu opening under a resting one keeps its first pick. In
+              // one that opened by itself, passing over a choice is not picking it for Tab.
+              onMouseMove={(event) => {
+                if (typed === '' || editing.browsing) return;
+                if (event.movementX !== 0 || event.movementY !== 0) setPicking(index);
+              }}
               className={clsx(
-                'cursor-pointer px-3 py-1.5 text-body text-text',
-                index === highlight && 'bg-info-bg',
+                'flex cursor-pointer items-baseline justify-between gap-4 whitespace-nowrap px-3 py-1.5 text-body text-text',
+                index === highlight ? 'bg-info-bg' : 'hover:bg-surface-alt',
               )}
             >
-              {option}
+              {option.label ?? option.value}
+              {option.caption === undefined ? null : (
+                <span className="text-small text-text-muted">{option.caption}</span>
+              )}
+              {index === held ? (
+                <Check size={16} aria-hidden className="shrink-0 self-center text-primary" />
+              ) : null}
             </li>
           ))}
         </ul>

@@ -1,6 +1,6 @@
 // A record's page as the PC draws it in the pane beside its list (screen-kit/record-page.ts): the
-// header with whose it is, where it stands and its moves, then its facts, its lists with their
-// sums, who recorded it, and its final moves apart at the end.
+// header with whose it is, where it stands and its moves (the next step first, the rarer and the
+// final ones behind "Lainnya"), then its facts, its lists with their sums and who recorded it.
 import { formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   Banner,
@@ -9,13 +9,12 @@ import {
   Fact,
   FactGrid,
   IconButton,
-  Menu,
   RecordNumber,
   Section,
   StatePanel,
   Timeline,
 } from '@bolusi/ui-web';
-import { Ellipsis, SearchX, Send, X } from 'lucide-react';
+import { SearchX, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { ActionRunner } from '../action.js';
@@ -28,8 +27,10 @@ import type {
   RecordTotal,
 } from '../record-page.js';
 import { useRecordMove } from '../use-record-move.js';
+import { ACTION_ICON } from './action-icon.js';
 import { CHIP_ICON } from './chip-icon.js';
 import { ActionError, QueryPanel } from './index.js';
+import { MoreMenu } from './more-menu.js';
 import { PaneActions } from './pane-actions.js';
 
 export interface RecordPaneProps<Move> {
@@ -73,7 +74,7 @@ export function RecordPane<Move>({
       data-testid={testId}
       // Focusable so Enter on the list can move the keyboard here.
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+      className="flex min-h-0 flex-1 flex-col focus:outline-none"
     >
       <QueryPanel query={query} onRetry={onRetry}>
         {() =>
@@ -121,7 +122,7 @@ interface MoveButtonProps<Move> {
   readonly testId: string;
 }
 
-/** A move among the page's own words: a list's, a row's, or a final one. */
+/** A move among the page's own words: a list's or a row's. */
 function MoveLink<Move>({
   action,
   onMove,
@@ -135,6 +136,7 @@ function MoveLink<Move>({
   return (
     <Button
       label={action.label}
+      icon={ACTION_ICON[action.icon]}
       {...(action.spoken === undefined ? {} : { 'aria-label': action.spoken })}
       variant={action.danger === true ? 'dangerText' : 'text'}
       {...(edge ? { size: 'sm' as const, edge: 'end' as const, className: '-my-1' } : {})}
@@ -193,25 +195,20 @@ function RecordView<Move>({
           </div>
           {/* The rarer moves ("Lainnya") wait quietly beside close, as on a servisan. */}
           <div className="-mr-2 flex shrink-0 items-center gap-1">
-            {more === null ? null : (
-              <Menu
-                trigger={
-                  <Button
-                    size="sm"
-                    icon={Ellipsis}
-                    label={more.label}
-                    disabled={busy}
-                    data-testid={`${testId}.more`}
-                  />
-                }
-                items={more.moves.map((action) => ({
-                  key: action.id,
-                  label: action.label,
-                  ...(action.danger === true ? { tone: 'danger' as const } : {}),
-                  onSelect: () => onMove(action.move),
-                }))}
-              />
-            )}
+            <MoreMenu
+              size="sm"
+              disabled={busy}
+              // The final moves stand last here, in red.
+              items={[...more, ...page.last].map((action) => ({
+                key: action.id,
+                label: action.label,
+                icon: ACTION_ICON[action.icon],
+                ...(action.danger === true ? { tone: 'danger' as const } : {}),
+                onSelect: () => onMove(action.move),
+                testId: `${testId}.${action.id}`,
+              }))}
+              testId={`${testId}.more`}
+            />
             <IconButton
               icon={X}
               label={closeLabel}
@@ -234,6 +231,7 @@ function RecordView<Move>({
           {primary === null ? null : (
             <Button
               label={primary.label}
+              icon={ACTION_ICON[primary.icon]}
               variant="primary"
               onClick={() => onMove(primary.move)}
               busy={busy}
@@ -244,6 +242,7 @@ function RecordView<Move>({
           {secondary === null ? null : (
             <Button
               label={secondary.label}
+              icon={ACTION_ICON[secondary.icon]}
               onClick={() => onMove(secondary.move)}
               disabled={busy}
               data-testid={`${testId}.${secondary.id}`}
@@ -252,7 +251,7 @@ function RecordView<Move>({
           {send === null ? null : (
             <Button
               label={send.label}
-              icon={Send}
+              icon={ACTION_ICON[send.icon]}
               onClick={() => onMove(send.move)}
               disabled={busy}
               data-testid={`${testId}.${send.id}`}
@@ -274,6 +273,7 @@ function RecordView<Move>({
                     <div className="ml-auto">
                       <Button
                         label={warning.action.label}
+                        icon={ACTION_ICON[warning.action.icon]}
                         size="sm"
                         variant="secondary"
                         onClick={() => onMove(warning.action!.move)}
@@ -311,20 +311,6 @@ function RecordView<Move>({
           ))}
           {page.recorded === null ? null : (
             <p className="text-small text-text-muted">{page.recorded}</p>
-          )}
-          {page.last.length === 0 ? null : (
-            // Apart and centred at the end, as every pane's final moves.
-            <div className="flex flex-col items-center gap-1 pt-4">
-              {page.last.map((action) => (
-                <MoveLink
-                  key={action.id}
-                  action={action}
-                  onMove={onMove}
-                  busy={busy}
-                  testId={testId}
-                />
-              ))}
-            </div>
           )}
         </div>
       </div>

@@ -223,7 +223,6 @@
     "newItemNext": "Lanjut",
     "stock": "Stok {stock}",
     "service": "Jasa",
-    "addShort": "Tambah",
     "price": "Harga",
     "ordersWaiting": "{count} pesanan menunggu"
   },
@@ -547,7 +546,6 @@
     "summary": "{count} penjualan · {amount}",
     "afterReturns": "Total sekarang",
     "afterReturnsOf": "Setelah retur {amount}",
-    "actions": "Lainnya",
     "allDays": "Semua hari",
     "allDaysFound": "Semua hari · {count} penjualan",
     "foundMore": "{count} penjualan terbaru tampil. Ketik lebih spesifik.",

@@ -82,7 +82,7 @@ export function RecordScreen<Move>({
   const busy = runner?.busy === true;
   const primary = page?.primary ?? null;
   // "Lainnya" is never alone across the bar: with no next step its corrections end the page.
-  const more = primary === null ? null : (page?.more ?? null);
+  const more = primary === null ? [] : (page?.more ?? []);
   const warning = page?.warning ?? null;
   const settles = warning?.action ?? null;
   return (
@@ -136,9 +136,9 @@ export function RecordScreen<Move>({
               />
             }
             more={
-              more === null ? undefined : (
+              more.length === 0 ? undefined : (
                 <Button
-                  label={more.label}
+                  label={t('core.action.more')}
                   variant="secondary"
                   onPress={() => setMoreOpen(true)}
                   disabled={busy}
@@ -150,10 +150,10 @@ export function RecordScreen<Move>({
         )
       }
       overlay={
-        moreOpen && more !== null ? (
+        moreOpen && more.length > 0 ? (
           <MoreSheet
-            title={more.label}
-            moves={more.moves.map((action) => ({
+            title={t('core.action.more')}
+            moves={more.map((action) => ({
               key: action.id,
               label: action.label,
               danger: action.danger,
@@ -202,7 +202,7 @@ function RecordView<Move>({
 }: Drawing<Move> & { readonly page: RecordPage<Move> }): React.JSX.Element {
   const { onMove, busy, testID } = drawing;
   const send = page.send;
-  const last = [...(page.primary === null ? (page.more?.moves ?? []) : []), ...page.last];
+  const last = [...(page.primary === null ? page.more : []), ...page.last];
   // A lesser move sits beside the first list, which is what it changes.
   const first = page.blocks.find((block) => block.kind === 'rows');
   const draw = (block: RecordBlock<Move>): React.JSX.Element => (

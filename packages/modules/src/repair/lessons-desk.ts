@@ -99,7 +99,7 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
         {
           // In the cart it is answered, however it came there.
           target: [`sales.desk.sell.row.${ITEM}.add`, `${CART}.line.${ITEM}.qty`],
-          say: 'repair.lesson.sell.addRow',
+          say: 'repair.lesson.sell.add',
         },
         ...cash(`${CART}.pay`, '50.000', {
           pick: 'repair.lesson.sell.cash',

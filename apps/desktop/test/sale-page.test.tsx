@@ -490,6 +490,57 @@ describe('Jual: a USB scanner', () => {
     expect(lines()[0]!.textContent).toContain('Redmi');
   });
 
+  it('a busy PC that reads one key late neither drops the code nor leaves part of it', async () => {
+    await openJual();
+    await add(CHARGER);
+    await payCash();
+    const tendered = (): HTMLElement => at(`${CART}.pay.line0.tendered`);
+    for (const stallAt of [1, 2, 3, 4]) {
+      tendered().focus();
+      scan(BATTERY, stallAt);
+      await waitFor(() => expect(lines()).toHaveLength(2));
+      const qty = `${lines().find((line) => line.textContent.includes('Redmi'))!.dataset['testid']!}.qty`;
+      await waitFor(() => expect(at(qty)).toHaveProperty('value', String(stallAt)));
+      await waitFor(() => expect(tendered()).toHaveProperty('value', ''));
+    }
+  });
+
+  it('a count typed just before a click is no part of the code scanned after it', async () => {
+    await openJual();
+    await add(CHARGER);
+    await payCash();
+    const qty = at(`${lines()[0]!.dataset['testid']!}.qty`);
+    qty.focus();
+    keyDown(qty, '1', 400);
+    const tendered = at(`${CART}.pay.line0.tendered`);
+    fireEvent.pointerDown(tendered);
+    tendered.focus();
+    // The scan begins 40 ms after the count, as a quick PC reads them.
+    clock -= 968;
+    scan(BATTERY);
+    await waitFor(() => expect(lines()).toHaveLength(2));
+  });
+
+  it('an amount typed with two keys almost together stays typed', async () => {
+    await openJual();
+    await add(CHARGER);
+    await payCash();
+    const tendered = at(`${CART}.pay.line0.tendered`);
+    tendered.focus();
+    for (const [key, after] of [
+      ['1', 400],
+      ['2', 120],
+      ['0', 40],
+      ['0', 110],
+      ['0', 40],
+      ['0', 110],
+      ['0', 120],
+    ] as const) {
+      keyDown(tendered, key, after);
+    }
+    expect(keyDown(tendered, 'Enter', 120)).toBe(true);
+  });
+
   it('leaves typing at a person’s pace, and an open dialog, alone', async () => {
     await openJual();
     await add(CHARGER);
@@ -663,7 +714,8 @@ describe('Jual: a cart from a penawaran with a DP', () => {
     await screen.findByTestId(`${CART}.quoteSaved`);
     await openPlace('Jual');
     await openQuote();
-    press(`${QUOTE}.quote.downPaymentOpen`);
+    fireEvent.pointerDown(at(`${QUOTE}.quote.more`), { button: 0 });
+    fireEvent.click(await screen.findByTestId(`${QUOTE}.quote.downPaymentOpen`));
     fireEvent.click(
       within(await screen.findByTestId(`${DEPOSIT}.pay.line0.methods`)).getByRole('radio', {
         name: 'Tunai',

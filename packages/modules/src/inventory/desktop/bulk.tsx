@@ -20,6 +20,7 @@ import type { BulkColumn, BulkColumnKind } from '../bulk-entry.js';
 import { MAX_FIELD_VALUE } from '../categories.js';
 import { useBulkEntry, newBulkRow } from '../bulk-form.js';
 import { ti } from '../i18n.js';
+import { suggestModels, useInventoryCatalog } from '../model-options.js';
 import { useLeaveQuestion, type RegisterLeaveGuard } from './leave-guard.js';
 import { MAX_BARCODE, MAX_PART_CODE, MAX_PART_NAME } from '../operations.js';
 
@@ -50,6 +51,7 @@ export interface BulkAddPageProps {
 
 export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps): React.JSX.Element {
   const entry = useBulkEntry();
+  const searchModels = useInventoryCatalog().search;
   const { category, read, rows } = entry;
   const selectId = useId();
   const [pendingCategory, setPendingCategory] = useState<string | null | undefined>(undefined);
@@ -82,6 +84,9 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
       multiple: list,
       maxLength: MAX_LENGTH[column.kind] ?? (column.kind === 'field' ? MAX_FIELD_VALUE : undefined),
       ...(suggestions.length > 0 ? { suggestions } : {}),
+      ...(column.kind === 'fits' && searchModels !== undefined
+        ? { suggest: (typed: string) => suggestModels(searchModels, typed) }
+        : {}),
       hint:
         column.kind === 'name' && category !== null
           ? ti('inventory.bulk.hint.name', { format: category.nameFormat })

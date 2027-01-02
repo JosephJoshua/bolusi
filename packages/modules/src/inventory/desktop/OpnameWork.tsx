@@ -7,7 +7,6 @@ import {
   Camera,
   CheckCheck,
   ClipboardCheck,
-  Ellipsis,
   FileImage,
   FileText,
   Keyboard,
@@ -44,6 +43,7 @@ import {
 import { OpnameReview } from './OpnameReview.js';
 import { SheetPhotos } from './SheetPhotos.js';
 import { SheetScanDialog } from './SheetScanDialog.js';
+import { MoreMenu } from '../../screen-kit/desktop/more-menu.js';
 import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
 
 type Tab = 'count' | 'review';
@@ -274,14 +274,8 @@ export function OpnameWork({
           {viewSwitch}
           {open && runs ? (
             // Cancelling waits behind "Lainnya", away from the next step, and is confirmed.
-            <Menu
-              trigger={
-                <Button
-                  icon={Ellipsis}
-                  label={ti('inventory.list.more')}
-                  data-testid={`${testId}.more`}
-                />
-              }
+            <MoreMenu
+              testId={`${testId}.more`}
               items={[
                 ...(sheetPhotos.length === 0
                   ? []
@@ -295,7 +289,6 @@ export function OpnameWork({
                     ]),
                 {
                   key: 'reject',
-                  separated: sheetPhotos.length > 0,
                   label: ti('inventory.opname.reject.action'),
                   icon: Ban,
                   tone: 'danger',

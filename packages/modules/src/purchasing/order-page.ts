@@ -109,14 +109,20 @@ export function orderPage(
   const send = (id: string): RecordAction<OrderMove> => ({
     id,
     label: tp('purchasing.action.send'),
+    icon: 'send',
     move: { kind: 'send' },
   });
   const receive: RecordAction<OrderMove> | null = offers('receive')
-    ? { id: 'receive', label: tp('purchasing.action.receive'), move: { kind: 'receive' } }
+    ? {
+        id: 'receive',
+        label: tp('purchasing.action.receive'),
+        icon: 'receive',
+        move: { kind: 'receive' },
+      }
     : null;
   const sends = sendLeads && offers('send');
   const primary: RecordAction<OrderMove> | null = offers('place')
-    ? { id: 'place', label: tp('purchasing.action.place'), move: { kind: 'place' } }
+    ? { id: 'place', label: tp('purchasing.action.place'), icon: 'check', move: { kind: 'place' } }
     : sends
       ? send(oneButton ? 'sendPrimary' : 'send')
       : (receive ?? followUp(order, who, bills, costs));
@@ -154,6 +160,7 @@ export function orderPage(
                     ? 'purchasing.order.returnOver'
                     : 'purchasing.order.returnUnordered',
                 ),
+                icon: 'return',
                 move: { kind: 'returnOver' },
               }
             : null,
@@ -161,25 +168,23 @@ export function orderPage(
       : null,
     primary,
     secondary: offers('edit')
-      ? { id: 'edit', label: tp('purchasing.action.edit'), move: { kind: 'edit' } }
+      ? { id: 'edit', label: tp('purchasing.action.edit'), icon: 'edit', move: { kind: 'edit' } }
       : sends && !oneButton
         ? receive
         : null,
     send: offers('send') && primary?.move.kind !== 'send' ? send('send') : null,
     more:
       voidable.length === 0
-        ? null
-        : {
-            label: tp('purchasing.action.more'),
-            moves: [
-              {
-                id: 'voidReceipt',
-                label: tp('purchasing.receiptVoid.title'),
-                danger: true,
-                move: { kind: 'voidReceipt', receipts: voidable },
-              },
-            ],
-          },
+        ? []
+        : [
+            {
+              id: 'voidReceipt',
+              label: tp('purchasing.receiptVoid.title'),
+              icon: 'undo',
+              danger: true,
+              move: { kind: 'voidReceipt', receipts: voidable },
+            },
+          ],
     blocks: [
       linesBlock(order),
       ...(showsOrderBills(order, who) ? [billsBlock(bills)] : []),
@@ -202,6 +207,7 @@ export function orderPage(
           {
             id: 'cancel',
             label: orderCancelText(order).confirm,
+            icon: order.stage === 'draft' ? 'delete' : 'cancel',
             danger: true,
             move: { kind: 'cancel' },
           },
@@ -227,6 +233,7 @@ export function orderCancelText(order: Pick<OrderDetailRow, 'stage'>): {
 const NEW_BILL = (id: string): RecordAction<OrderMove> => ({
   id,
   label: tp('purchasing.bill.new'),
+  icon: 'bill',
   move: { kind: 'newBill' },
 });
 
@@ -252,6 +259,7 @@ function followUp(
       return {
         id: 'fillPrice',
         label: tp('purchasing.action.fillPrice'),
+        icon: 'price',
         move: { kind: 'price', line: unpriced },
       };
     }
@@ -435,6 +443,7 @@ function costRow(
         id: `cost.${line.movementId}.bill`,
         label: open,
         spoken: `${open}: ${line.name}`,
+        icon: 'bill',
         quiet: true,
         move: { kind: 'openBill', billId: bill.id },
       },
@@ -446,6 +455,7 @@ function costRow(
       id: `cost.${line.movementId}.${unitCost === null ? 'fill' : 'fix'}`,
       label,
       spoken: `${label}: ${line.name}`,
+      icon: 'price',
       quiet: unitCost !== null,
       move: { kind: 'price', line },
     },

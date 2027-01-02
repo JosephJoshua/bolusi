@@ -127,6 +127,7 @@ for (const [width, height] of [
     await navButton(page, 'Stok').first().click();
     await openFoundItem(page, 'Earphone Robot RE10', /Earphone Robot RE10/);
     await check(`rusak-part-${size}`);
+    await page.getByTestId('inventory.desk.part.more').click();
     await page.getByTestId('inventory.desk.part.sendRusak').click();
     const send = page.getByTestId('inventory.desk.send');
     await expect(send).toBeVisible();

@@ -166,6 +166,8 @@ for (const [width, height] of [
     // A code scanned while the cursor stands there is no money: the piece is added, nothing typed.
     await cash.focus();
     await scan('BN54');
+    // A code read wrong would wait here: the count typed just before the click is no part of it.
+    await expect(search).toHaveValue('');
     await expect(pieces).toHaveValue('2');
     await expect(cash).toHaveValue('');
     await expect(search).toBeFocused();

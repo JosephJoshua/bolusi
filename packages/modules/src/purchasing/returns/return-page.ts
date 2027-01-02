@@ -62,6 +62,7 @@ export function returnPage(
       shipping.photo !== null ||
       shipping.paid !== null);
   const sends = shipping !== null && sendsReturns(who);
+  const copied = copies && shipping !== null && whatsAppNumber(shipping.supplierPhone) === null;
   const history = historyRows(row, credits, who.hasPermission(INVENTORY_PERMISSION.voidReceipt));
   return {
     title: row.supplierName,
@@ -79,22 +80,24 @@ export function returnPage(
     ],
     warning: null,
     primary: settles
-      ? { id: 'settle', label: tp('purchasing.return.settleAction'), move: { kind: 'settle' } }
+      ? {
+          id: 'settle',
+          label: tp('purchasing.return.settleAction'),
+          icon: 'answer',
+          move: { kind: 'settle' },
+        }
       : null,
     secondary: null,
     send:
       sends && returnMessageOffered(row)
         ? {
             id: 'message',
-            label: tp(
-              copies && whatsAppNumber(shipping.supplierPhone) === null
-                ? 'purchasing.claim.copy'
-                : 'purchasing.claim.whatsapp',
-            ),
+            label: tp(copied ? 'purchasing.claim.copy' : 'purchasing.claim.whatsapp'),
+            icon: copied ? 'copy' : 'send',
             move: { kind: 'message', shipping },
           }
         : null,
-    more: null,
+    more: [],
     blocks: [
       // A cancelled return says how it travelled only when it did.
       ...(shipping === null || (row.cancelled && !travelled)
@@ -144,6 +147,7 @@ export function returnPage(
             {
               id: 'cancel',
               label: tp('purchasing.return.cancel'),
+              icon: 'cancel',
               danger: true,
               move: { kind: 'cancel', shippingPaid: shipping?.paid != null },
             },
@@ -161,6 +165,7 @@ function shippingBlock(shipping: ReturnShippingRow, editable: boolean): RecordBl
   const action: RecordAction<ReturnMove> = {
     id: 'shipping.edit',
     label: tp(title === undefined ? 'purchasing.shipping.add' : 'purchasing.shipping.edit'),
+    icon: 'travel',
     move: { kind: 'shipping', shipping },
   };
   return {
@@ -279,6 +284,7 @@ function settlementRow(
           action: {
             id: `undo.${settlement.id}`,
             label: tp('purchasing.return.undo'),
+            icon: 'undo',
             spoken: `${tp('purchasing.return.undo')}: ${tp(OUTCOME_LABEL[settlement.outcome])}, ${at}`,
             danger: true,
             move: { kind: 'undoAnswer', answer: settlement },
@@ -291,6 +297,7 @@ function settlementRow(
           action: {
             id: `voidCredit.${credit.id}`,
             label: tp('purchasing.return.voidCredit'),
+            icon: 'undo',
             spoken: `${tp('purchasing.return.voidCredit')}: ${formatMoney(credit.amount)}`,
             danger: true,
             move: { kind: 'voidCredit', credit },

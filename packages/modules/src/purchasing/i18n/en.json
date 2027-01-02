@@ -123,8 +123,7 @@
     "cancel": "Cancel order",
     "deleteDraft": "Delete draft",
     "fillPrice": "Add price",
-    "fixPrice": "Change price",
-    "more": "More"
+    "fixPrice": "Change price"
   },
   "arrivals": {
     "title": "Goods arrived",
