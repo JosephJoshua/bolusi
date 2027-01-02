@@ -373,8 +373,12 @@ function SidebarItem({
             aria-label={item.countLabel}
             data-testid={`nav.${item.key}.count`}
             className={clsx(
-              'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-small font-semibold text-white',
-              collapsed && 'absolute -top-1 right-0',
+              'inline-flex shrink-0 items-center justify-center rounded-full bg-primary text-small font-semibold text-white',
+              // Over an icon it is smaller and stays in its own row, so it covers neither this icon
+              // nor the one above.
+              collapsed
+                ? 'absolute top-0 right-0.5 h-4 min-w-4 px-1 leading-none'
+                : 'h-5 min-w-5 px-1.5',
             )}
           >
             {item.count > 99 ? '99+' : String(item.count)}

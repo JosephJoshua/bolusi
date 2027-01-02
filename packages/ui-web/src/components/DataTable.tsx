@@ -539,7 +539,8 @@ export function DataTable<T>({
             : undefined
         }
         onKeyDown={onKeyDown}
-        className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+        // A note over the list leaves room to scroll the last rows clear of it.
+        className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden [body:has([data-toasts=shown])_&]:pb-16 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
       >
         {!loading && arriving && stalled && modelRows.length === 0 ? (
           <StatePanel
