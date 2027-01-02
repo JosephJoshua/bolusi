@@ -225,6 +225,8 @@ import {
 } from './steps.js';
 import { choicesOpen, choicesWith, waitingAmount, waitingDecisions } from '../price-choices.js';
 import { CUSTOMER_RECORD_KIND } from '../everywhere.js';
+import { isFinalMove, ticketMoveSections, type TicketMove } from '../ticket-moves.js';
+import { TICKET_MOVE_ICON } from './move-icons.js';
 import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 
 type Step =
@@ -252,6 +254,19 @@ type Step =
   /** Kas's payment dialog, on what was owed when it was opened. */
   | { readonly kind: 'receive'; readonly balance: NamedBalance }
   | { readonly kind: 'takePart' };
+
+/** How many steps stand under the customer's name: as many as fit one line of the pane. */
+const PANE_STEPS = 2;
+
+/** One thing this person can do from here, as a button or a line of "Lainnya". */
+interface PaneMove {
+  readonly key: TicketMove;
+  readonly label: string;
+  /** What a screen reader says where the label alone is short. */
+  readonly name?: string | undefined;
+  readonly testId?: string | undefined;
+  readonly run: () => void;
+}
 
 export interface TicketPaneProps {
   readonly ticketId: string;
@@ -409,8 +424,6 @@ export function TicketPane({
           ticketMoneyActions(ticket, runtime.hasPermission),
           runtime.roomOf,
         );
-  // An answer or money beside the next step fills the row: the message waits under "Lainnya".
-  const messageInMenu = main !== null && main.kind !== 'action' && next !== null;
   const closedThere = ticket === undefined ? null : (forStoreFact(ticket)?.closed ?? null);
 
   const label = (action: TicketAction): string =>
@@ -546,35 +559,71 @@ export function TicketPane({
       flagsUncollected(can) && uncollectedLimit.status === 'ready'
         ? uncollectedDays(row, uncollectedLimit.data.days, now())
         : null;
-    // The rarer moves, then corrections to a servisan that went home (money back, a part taken
-    // late): those are never a button of their own that reads as the next step.
     const inventory = runtime.inventory;
-    const more = [
-      ...(messageKind !== null && messageInMenu && row !== undefined
-        ? [
+    // Just taken in, its customer may still have phones on the counter.
+    const nextPhone =
+      justOpened && can.intake && onStartClaim !== undefined ? nextPhoneIntakeDraft(row) : null;
+    const step = (action: TicketAction): PaneMove => ({
+      key: action,
+      label: label(action),
+      testId: `repair.desk.ticket.action.${action}`,
+      run: () => perform(action, row),
+    });
+    // Likeliest first: the first two stand under the name, the rest wait in "Lainnya".
+    const leading: readonly PaneMove[] = [
+      ...(main === null || main.kind === 'action' ? [] : [mainMove(main)]),
+      ...(next === null ? [] : [step(next)]),
+      ...(nextPhone === null
+        ? []
+        : [
             {
-              key: 'message',
-              label: tn(MESSAGE_ACTION_KEY[messageKind]),
-              icon: MessageCircle,
-              onSelect: () => sendMessage(messageKind, row),
-              testId: 'repair.desk.ticket.action.message',
+              key: 'nextPhone' as const,
+              label: tn('repair.action.nextPhone'),
+              name: tn('repair.action.nextPhoneFull'),
+              testId: 'repair.desk.ticket.action.nextPhone',
+              run: () => onStartClaim?.(nextPhone),
             },
-          ]
-        : []),
+          ]),
+      ...(layout.alternative === null ? [] : [step(layout.alternative)]),
+      ...(messageKind === null
+        ? []
+        : [
+            {
+              key: 'message' as const,
+              label: tn(MESSAGE_ACTION_KEY[messageKind]),
+              testId: 'repair.desk.ticket.action.message',
+              run: () => sendMessage(messageKind, row),
+            },
+          ]),
+      ...(claimAction === null
+        ? []
+        : [
+            {
+              key: 'warrantyClaim' as const,
+              label: tn('repair.warrantyClaim.action'),
+              testId: 'repair.desk.ticket.action.warrantyClaim',
+              run: () => onStartClaim?.(claimIntakeDraft(row, tn('repair.warrantyClaim.line'))),
+            },
+          ]),
+    ];
+    const bar = leading.slice(0, PANE_STEPS);
+    // The one filled button: where the other store closed its servisan on this phone, the warning on
+    // top leads instead of a step of the servisan's own.
+    const filled = main !== null && (main.kind !== 'action' || closedThere === null);
+    const more: readonly PaneMove[] = [
+      ...leading.slice(PANE_STEPS),
       ...layout.more
         // Without a number there was nobody to ring.
-        .filter((action) => action !== 'logCall' || (row !== undefined && phonesOf(row).length > 0))
-        .map((action) => ({
-          key: action,
-          label: label(action),
-          onSelect: () => perform(action, row),
-        })),
+        .filter((action) => action !== 'logCall' || phonesOf(row).length > 0)
+        .map(step),
+      // Corrections to a servisan that went home (money back, a part taken late) are never a button
+      // of their own that reads as the next step.
       ...(ticketMoneyActions(row, runtime.hasPermission).refund === 'correction'
         ? [
             {
-              key: 'refund',
+              key: 'refund' as const,
               label: tm('money.refund.title'),
-              onSelect: () => {
+              run: () => {
                 setDone(null);
                 setStep({ kind: 'refund' });
               },
@@ -587,9 +636,9 @@ export function TicketPane({
       canTakeParts(row, runtime.userId, inventory.hasPermission)
         ? [
             {
-              key: 'takePart',
+              key: 'takePart' as const,
               label: ti('inventory.use.takeTitle'),
-              onSelect: () => {
+              run: () => {
                 setDone(null);
                 setStep({ kind: 'takePart' });
               },
@@ -601,22 +650,27 @@ export function TicketPane({
         ? []
         : [
             {
-              key: 'history',
+              key: 'history' as const,
               label: t('auth.audit.title'),
-              onSelect: () => openHistory({ id: row.id, name: row.ticketNumber }),
+              run: () => openHistory({ id: row.id, name: row.ticketNumber }),
             },
           ]),
-      // Final moves last and in red, as in the phone's "Lainnya"; HP hilang only here.
-      ...finalActions(actions, 'menu').map((action) => ({
-        key: action,
-        label: label(action),
-        tone: 'danger' as const,
-        onSelect: () => perform(action, row),
-      })),
+      // HP hilang only here; the others also stand at the end of the page.
+      ...finalActions(actions, 'menu').map(step),
     ];
-    // Just taken in, its customer may still have phones on the counter.
-    const nextPhone =
-      justOpened && can.intake && onStartClaim !== undefined ? nextPhoneIntakeDraft(row) : null;
+    const moreItems = ticketMoveSections(more).flatMap(({ label: heading, items }, section) =>
+      items.map((move, index) => ({
+        key: move.key,
+        label: move.label,
+        icon: TICKET_MOVE_ICON[move.key],
+        tone: isFinalMove(move.key) ? ('danger' as const) : ('plain' as const),
+        separated: section > 0 && index === 0,
+        heading: index === 0 ? (heading ?? undefined) : undefined,
+        onSelect: move.run,
+        // The final ones are named so at the end of the page too.
+        testId: isFinalMove(move.key) ? undefined : move.testId,
+      })),
+    );
     return (
       <header className="relative isolate flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
         {/* The open servisan glows once when another device changes it. */}
@@ -696,7 +750,7 @@ export function TicketPane({
                 data-testid="repair.desk.ticket.action.print"
               />
             )}
-            {more.length === 0 ? null : (
+            {moreItems.length === 0 ? null : (
               <Menu
                 trigger={
                   <Button
@@ -707,7 +761,7 @@ export function TicketPane({
                     data-testid="repair.desk.ticket.more"
                   />
                 }
-                items={more}
+                items={moreItems}
               />
             )}
             <IconButton
@@ -776,64 +830,21 @@ export function TicketPane({
             ) : null}
           </div>
         ) : null}
-        {main === null &&
-        layout.alternative === null &&
-        messageKind === null &&
-        nextPhone === null &&
-        claimAction === null ? null : (
-          // The next step leads. A narrow pane wraps the buttons rather than push the last one out
-          // of sight.
+        {bar.length === 0 ? null : (
           <PaneActions>
-            {main === null || main.kind === 'action' ? null : renderMain(main)}
-            {next === null ? null : (
+            {bar.map((move, index) => (
               <Button
-                label={label(next)}
-                // One filled button: an answer leads, and where the other store closed its servisan
-                // on this phone the warning on top does.
-                variant={main?.kind === 'action' && closedThere === null ? 'primary' : 'secondary'}
-                onClick={() => perform(next, row)}
-                busy={runner.busy}
-                data-testid={`repair.desk.ticket.action.${next}`}
-              />
-            )}
-            {layout.alternative === null ? null : (
-              <Button
-                label={label(layout.alternative)}
-                onClick={() => perform(layout.alternative!, row)}
+                key={move.key}
+                label={move.label}
+                aria-label={move.name}
+                icon={TICKET_MOVE_ICON[move.key]}
+                variant={index === 0 && filled ? 'primary' : 'secondary'}
+                onClick={move.run}
+                busy={index === 0 && main?.kind === 'action' && runner.busy}
                 disabled={runner.busy}
-                data-testid={`repair.desk.ticket.action.${layout.alternative}`}
+                data-testid={move.testId}
               />
-            )}
-            {messageKind === null || messageInMenu ? null : (
-              <Button
-                label={tn(MESSAGE_ACTION_KEY[messageKind])}
-                icon={MessageCircle}
-                onClick={() => sendMessage(messageKind, row)}
-                disabled={runner.busy}
-                data-testid="repair.desk.ticket.action.message"
-              />
-            )}
-            {nextPhone === null ? null : (
-              <Button
-                label={tn('repair.action.nextPhone')}
-                aria-label={tn('repair.action.nextPhoneFull')}
-                icon={Plus}
-                onClick={() => onStartClaim?.(nextPhone)}
-                disabled={runner.busy}
-                data-testid="repair.desk.ticket.action.nextPhone"
-              />
-            )}
-            {claimAction === null ? null : (
-              <Button
-                label={tn('repair.warrantyClaim.action')}
-                icon={ShieldCheck}
-                onClick={() =>
-                  onStartClaim?.(claimIntakeDraft(row, tn('repair.warrantyClaim.line')))
-                }
-                disabled={runner.busy}
-                data-testid="repair.desk.ticket.action.warrantyClaim"
-              />
-            )}
+            ))}
           </PaneActions>
         )}
         {banner}
@@ -842,28 +853,37 @@ export function TicketPane({
   }
 
   /** The filled step that is not one of the servisan's own: an answer, or money changing hands. */
-  function renderMain(
-    step: Exclude<TicketMainStep, { readonly kind: 'action' }>,
-  ): React.JSX.Element {
-    const shown = {
-      answer: { label: tn('repair.approval.answer'), testId: 'action.answer' },
-      receive: { label: tm('money.kas.receive'), testId: 'receive' },
-      refund: { label: tm('money.refund.title'), testId: 'refund' },
-    }[step.kind];
-    return (
-      <Button
-        label={shown.label}
-        variant="primary"
-        onClick={() => {
-          setDone(null);
-          if (step.kind === 'answer') setStep({ kind: 'approval', requestId: step.request.id });
-          else if (step.kind === 'refund') setStep({ kind: 'refund' });
-          else if (debt !== null) setStep({ kind: 'receive', balance: debt.balance });
-        }}
-        disabled={runner.busy}
-        data-testid={`repair.desk.ticket.${shown.testId}`}
-      />
-    );
+  function mainMove(one: Exclude<TicketMainStep, { readonly kind: 'action' }>): PaneMove {
+    const open = (then: Step): (() => void) => {
+      return () => {
+        setDone(null);
+        setStep(then);
+      };
+    };
+    switch (one.kind) {
+      case 'answer':
+        return {
+          key: 'answer',
+          label: tn('repair.approval.answer'),
+          testId: 'repair.desk.ticket.action.answer',
+          run: open({ kind: 'approval', requestId: one.request.id }),
+        };
+      case 'refund':
+        return {
+          key: 'refund',
+          label: tm('money.refund.title'),
+          testId: 'repair.desk.ticket.refund',
+          run: open({ kind: 'refund' }),
+        };
+      case 'receive':
+        return {
+          key: 'receive',
+          label: tm('money.kas.receive'),
+          testId: 'repair.desk.ticket.receive',
+          run:
+            debt === null ? () => setDone(null) : open({ kind: 'receive', balance: debt.balance }),
+        };
+    }
   }
 
   function renderBody(row: TicketDetailRow): React.JSX.Element {
@@ -1242,6 +1262,7 @@ export function TicketPane({
               <Button
                 key={action}
                 label={label(action)}
+                icon={TICKET_MOVE_ICON[action]}
                 variant="dangerText"
                 onClick={() => perform(action, row)}
                 disabled={runner.busy}

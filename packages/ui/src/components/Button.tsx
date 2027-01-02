@@ -20,6 +20,7 @@ import { useCoachTarget } from '../coach.js';
 import { usePressScale } from '../motion.js';
 import { useFreshAction } from '../fresh-action.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
+import { Icon, type IconName } from './Icon.js';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'destructive';
 
@@ -27,6 +28,8 @@ export interface ButtonProps {
   /** Already-localized (§3 preamble: components never resolve labels). */
   readonly label: string;
   readonly onPress: () => void;
+  /** The picture of the action, before its words: the one its row in a menu carries. */
+  readonly icon?: IconName | undefined;
   readonly variant?: ButtonVariant | undefined;
   readonly disabled?: boolean | undefined;
   /**
@@ -89,7 +92,9 @@ const styles = StyleSheet.create({
   label: {
     ...type.bodyBold,
     textAlign: 'center',
+    flexShrink: 1,
   },
+  icon: { marginRight: space.sm },
   compactLabel: { ...type.bodySm, fontWeight: '600', textAlign: 'center' },
 });
 
@@ -103,6 +108,7 @@ const wrapStyles = StyleSheet.create({
 export function Button({
   label,
   onPress,
+  icon,
   variant = 'primary',
   disabled = false,
   busy = false,
@@ -164,6 +170,15 @@ export function Button({
       >
         {/* Width-stable by construction (§3.1): the label keeps its place while busy, hidden, and the
             spinner sits over it, so a button never shrinks to the spinner under the thumb. */}
+        {icon === undefined ? null : (
+          <View style={[styles.icon, busy && styles.hidden]}>
+            <Icon
+              name={icon}
+              size={compact ? sizes.iconChip : sizes.iconInline}
+              color={disabled ? color.textDisabled : LABEL_COLOR[variant]}
+            />
+          </View>
+        )}
         <Text
           testID={testID === undefined ? undefined : `${testID}.label`}
           style={[

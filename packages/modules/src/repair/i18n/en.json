@@ -88,6 +88,11 @@
     "otherPhoneSet": "Other number changed",
     "shopDamageSet": "Shop damage"
   },
+  "moves": {
+    "work": "Repair work",
+    "customer": "Customer",
+    "record": "Notes and details"
+  },
   "action": {
     "assign": "Assign technician",
     "cancel": "Cancel repair",

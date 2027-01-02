@@ -1580,7 +1580,9 @@ test('the counter asks a customer who took their phone home for a review', async
   await tap(page, 'repair.board.row.t-8');
   // A claim on its warranty keeps the bar, for a customer back at the counter; the ask is in "Lainnya".
   await tap(page, 'repair.ticket.more.open');
-  await expect(page.getByTestId('repair.ticket.action.message')).toHaveText('Minta ulasan');
+  await expect(page.getByTestId('repair.ticket.action.message')).toHaveAccessibleName(
+    'Minta ulasan',
+  );
   await shoot(page, 'review-ticket');
   const text = (await openedWhatsApp(page)).searchParams.get('text') ?? '';
   expect(text).toContain('https://g.page/r/contoh-ulasan');
@@ -1627,7 +1629,9 @@ test('the counter asks the customer about a price change on WhatsApp', async ({ 
   await open(page, 'counter');
   await tap(page, 'repair.board.row.t-2');
   await tap(page, 'repair.ticket.more.open');
-  await expect(page.getByTestId('repair.ticket.action.message')).toHaveText('Tanya pelanggan');
+  await expect(page.getByTestId('repair.ticket.action.message')).toHaveAccessibleName(
+    'Tanya pelanggan',
+  );
   await shoot(page, 'message-price-change');
   const text = (await openedWhatsApp(page)).searchParams.get('text') ?? '';
   expect(text).toContain('- Baterai: Rp');

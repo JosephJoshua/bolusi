@@ -1,12 +1,13 @@
-// Several on/off answers (the repairs asked for, the accessories left, a brand's quick picks) as
-// equal cells across the width: as many to a row as keep every label on one line, the rows evened
+// Several on/off answers (the repairs asked for, the accessories left) as equal cells across the
+// width, each with its tick box so it reads as something to tick and not as a button: as many to a row as keep every label on one line, the rows evened
 // out (`gridColumns`, as the phone's `OptionGrid`). Chips sized to their own text wrap into ragged
-// rows of uneven pills; these line up in columns however many there are.
+// rows of uneven pills; these line up in columns however many there are. Quick picks for the field
+// over them (`skipTab`, a brand) stay plain pills: they fill in a field and tick nothing.
 import { gridColumns } from '@bolusi/ui/grid';
 import { clsx } from 'clsx';
 import { useLayoutEffect, useRef, useState } from 'react';
 
-import { CHECK_SIZE, CHIP, ToggleChip } from './Chip.js';
+import { CHECK_SIZE, CHIP, TICK_ROOM, ToggleChip } from './Chip.js';
 
 export interface ChipGridOption<V extends string> {
   readonly value: V;
@@ -22,6 +23,7 @@ export function ChipGrid<V extends string>({
   onToggle,
   label,
   skipTab = false,
+  one = false,
   testId,
   testIdOf,
 }: {
@@ -32,6 +34,8 @@ export function ChipGrid<V extends string>({
   readonly label: string;
   /** A mouse shortcut for a field beside it: Tab passes the cells by. */
   readonly skipTab?: boolean;
+  /** At most one may be picked: the boxes are round, as every one-answer list on the PC. */
+  readonly one?: boolean;
   readonly testId?: string | undefined;
   readonly testIdOf?: ((value: V) => string) | undefined;
 }): React.JSX.Element {
@@ -91,7 +95,9 @@ export function ChipGrid<V extends string>({
               data-label={option.label}
               className={clsx(CHIP, 'gap-1 font-medium before:content-[attr(data-label)]')}
               // Room for the check a picked cell shows, so picking one never overflows its cell.
-              style={{ paddingLeft: `calc(0.75rem + ${String(CHECK_SIZE + 4)}px)` }}
+              style={{
+                paddingLeft: `calc(0.75rem + ${String(skipTab ? CHECK_SIZE + 4 : TICK_ROOM)}px)`,
+              }}
             />
           ))}
         </div>
@@ -119,6 +125,7 @@ export function ChipGrid<V extends string>({
             }}
             skipTab={skipTab || index !== at}
             fill={columns > 0}
+            ticks={skipTab ? undefined : one ? 'one' : 'several'}
             testId={testIdOf?.(option.value)}
           />
         ))}

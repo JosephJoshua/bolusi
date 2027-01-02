@@ -933,6 +933,7 @@ export function SendDeviceOutStep({
     >
       {form.places.length === 0 ? null : (
         <View style={styles.known}>
+          <Text style={styles.photoLabel}>{tn('repair.storeJob.who')}</Text>
           <SegmentedControl
             options={form.places}
             value={form.place}

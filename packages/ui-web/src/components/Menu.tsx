@@ -25,6 +25,8 @@ export interface MenuItem {
   readonly disabled?: boolean;
   /** Draws a separator above this item. */
   readonly separated?: boolean;
+  /** Names the group this item starts, above it. */
+  readonly heading?: string | undefined;
   readonly testId?: string | undefined;
 }
 
@@ -96,6 +98,11 @@ export function Menu({
     return (
       <div key={item.key}>
         {item.separated === true ? <RadixMenu.Separator className="my-1 h-px bg-border" /> : null}
+        {item.heading === undefined ? null : (
+          <RadixMenu.Label className="px-3 pb-0.5 pt-1.5 text-small text-text-muted">
+            {item.heading}
+          </RadixMenu.Label>
+        )}
         {item.items === undefined ? (
           <RadixMenu.Item
             disabled={item.disabled === true}

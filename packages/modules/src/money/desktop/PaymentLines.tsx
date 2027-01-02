@@ -1,7 +1,7 @@
 /**
  * PaymentLines — taking a payment at the counter PC: the phone's step (money/screens) in the
- * desktop's denser form, over the same `paymentEntry` arithmetic. Each method is a row of chips,
- * then its amount beside what that method needs (cash handed over, an EDC's approval code).
+ * desktop's denser form, over the same `paymentEntry` arithmetic. Each line is its method
+ * (`MethodPicker`), then its amount beside what that method needs (cash handed over, an EDC's approval code).
  */
 import { formatMoney, t } from '@bolusi/i18n';
 import { Button, ConfirmDialog, Segmented, TextField } from '@bolusi/ui-web';
@@ -29,6 +29,7 @@ import {
 import type { PaymentAccountRow } from '../queries.js';
 import { focusSoon } from '../../screen-kit/desktop/index.js';
 
+import { MethodPicker } from './MethodPicker.js';
 import { AmountField } from './parts.js';
 
 export interface PaymentLinesProps {
@@ -79,7 +80,7 @@ export function PaymentLines({
         const account = pickedAccount(line.account, accounts);
         // Nothing picked yet, or a method switched off since it was: no chip is on, and it asks.
         const unpicked = stillToPick(account, accounts);
-        const { chosen, which } = methodChoices(account, accounts, deposit, cash);
+        const choices = methodChoices(account, accounts, deposit, cash);
         const offered = unpicked || methodOffered(account, accounts, deposit);
         const fromDeposit = account === DEPOSIT_METHOD;
         const kind = lineKind(account, accounts);
@@ -112,33 +113,9 @@ export function PaymentLines({
           >
             {methods.length > 1 || !offered ? (
               <div className="mb-3">
-                <Segmented
-                  label={tm('money.pay.method')}
-                  options={methods.map((method) => ({
-                    value: method.account,
-                    label: method.label,
-                  }))}
-                  value={chosen}
-                  onChange={pick}
-                  testId={`${id}.methods`}
-                />
+                <MethodPicker choices={choices} onPick={pick} testId={id} />
               </div>
             ) : null}
-            {which === null ? null : (
-              <div className="mb-3 flex flex-col gap-1">
-                {/* The control carries the same words as its name. */}
-                <p aria-hidden className="question -mb-1">
-                  {which.label}
-                </p>
-                <Segmented
-                  label={which.label}
-                  options={which.options.map((one) => ({ value: one.account, label: one.label }))}
-                  value={which.chosen}
-                  onChange={pick}
-                  testId={`${id}.which`}
-                />
-              </div>
-            )}
             {/* Until a method is picked there is nothing to fill in; the footer asks for it. */}
             {unpicked ? null : (
               <div className="grid grid-cols-2 gap-3">

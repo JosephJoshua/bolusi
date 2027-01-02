@@ -574,7 +574,7 @@ export function WaitForPartsDialog({
         />
         {!canPickPart || inventory === undefined ? null : (
           <div className="mt-4 flex flex-col gap-2" data-testid="repair.desk.waitForParts.part">
-            <p className="text-small text-text-muted">{tn('repair.work.awaitedPartOptional')}</p>
+            <p className="question">{tn('repair.work.awaitedPartOptional')}</p>
             {part === null ? null : (
               <div className="flex items-center gap-3">
                 <p
@@ -692,7 +692,7 @@ export function RepairTypesDialog({
       runner={runner}
       stale={stale}
       onRequestClose={onClose}
-      size="sm"
+      size="md"
       testId="repair.desk.repairTypes"
       note={hint}
       footer={
@@ -1469,18 +1469,22 @@ export function SendDeviceOutDialog({
       >
         <div className="flex flex-col gap-4">
           {form.places.length === 0 ? null : (
-            <Segmented
-              label={tn('repair.storeJob.who')}
-              options={form.places}
-              value={form.place}
-              onChange={form.setPlace}
-              testId={`${testId}.place`}
-            />
+            <div>
+              <p className="mb-1 question">{tn('repair.storeJob.who')}</p>
+              <Segmented
+                label={tn('repair.storeJob.who')}
+                options={form.places}
+                value={form.place}
+                onChange={form.setPlace}
+                testId={`${testId}.place`}
+              />
+            </div>
           )}
           {form.place === 'store' ? (
             <div className="flex flex-col gap-2">
               <p className="text-small font-semibold text-text">{tn('repair.storeJob.which')}</p>
               <ChipGrid
+                one
                 label={tn('repair.storeJob.which')}
                 options={form.shops.map(({ id, name }) => ({ value: id, label: name }))}
                 isSelected={(id) => id === form.store}
@@ -1640,6 +1644,7 @@ function OutsidePriceField({
           <p className="text-small font-semibold text-text">{tn('repair.outside.cost.title')}</p>
         ) : null}
         <ChipGrid
+          one
           label={tn('repair.outside.cost.title')}
           options={form.choices}
           isSelected={(value) => value === form.choice}

@@ -1032,17 +1032,17 @@ export function DeviceFields({
             picker={picker}
             error={modelError}
           />
-          <div className="flex flex-col gap-2">
-            <TextField
-              label={tn('repair.device.brand')}
-              value={device.brand}
-              onChange={(event) => set({ brand: event.target.value })}
-              error={brandError}
-              autoComplete="off"
-              data-testid="repair.desk.intake.brand"
-            />
-            {/* Quick picks only while the brand is still open; a catalog model already gave it. */}
-            {matched !== null ? null : (
+          <TextField
+            label={tn('repair.device.brand')}
+            value={device.brand}
+            onChange={(event) => set({ brand: event.target.value })}
+            error={brandError}
+            autoComplete="off"
+            data-testid="repair.desk.intake.brand"
+          />
+          {/* Quick picks only while the brand is still open; a catalog model already gave it. */}
+          {matched !== null ? null : (
+            <div className="-mt-2 @lg:col-span-2">
               <ChipGrid
                 label={tn('repair.options.list.brands')}
                 options={options.brands.map((option) => {
@@ -1054,8 +1054,8 @@ export function DeviceFields({
                 onToggle={(brand) => set({ brand: device.brand === brand ? '' : brand })}
                 skipTab
               />
-            )}
-          </div>
+            </div>
+          )}
         </div>
       ) : matched === null ? (
         <p
@@ -1783,8 +1783,8 @@ function PriceFields({
   // The kind's column fits its choices: Diskon, for whoever may give one, makes it a third wider.
   const columns =
     kinds.length > 2
-      ? 'grid-cols-[13rem_minmax(0,1fr)_148px_36px]'
-      : 'grid-cols-[9.5rem_minmax(0,1fr)_148px_36px]';
+      ? 'grid-cols-[15rem_minmax(0,1fr)_148px_36px]'
+      : 'grid-cols-[10.5rem_minmax(0,1fr)_148px_36px]';
   return (
     <div className="flex flex-col gap-6">
       <div data-testid="repair.desk.intake.lines" tabIndex={-1} className="focus:outline-none">
@@ -1963,33 +1963,36 @@ function PriceFields({
           </p>
         )}
         {!asksDownPayment(draft) ? null : (
-          <div className="mt-4 mr-12 ml-auto w-60">
-            <MoneyField
-              label={tn('repair.price.downPaymentInput')}
-              value={draft.downPayment === '' ? null : intakeDownPayment(draft)}
-              onChange={(amount) => update({ downPayment: amount === null ? '' : String(amount) })}
-              error={downPaymentError}
-              data-testid="repair.desk.intake.downPayment"
-            />
+          <div className="mt-6 flex flex-wrap gap-x-3 gap-y-4">
+            <div className="w-60">
+              <MoneyField
+                label={tn('repair.price.downPaymentInput')}
+                value={draft.downPayment === '' ? null : intakeDownPayment(draft)}
+                onChange={(amount) =>
+                  update({ downPayment: amount === null ? '' : String(amount) })
+                }
+                error={downPaymentError}
+                data-testid="repair.desk.intake.downPayment"
+              />
+            </div>
+            {intakeDownPayment(draft) > 0 ? (
+              <div className="min-w-0 flex-1 basis-80">
+                <PaymentMethodField
+                  accounts={accounts}
+                  deposit={deposit}
+                  account={draft.downPaymentAccount}
+                  reference={draft.downPaymentReference}
+                  onChange={({ account, reference }) =>
+                    update({ downPaymentAccount: account, downPaymentReference: reference })
+                  }
+                  error={methodError}
+                  referenceError={referenceError}
+                  testId="repair.desk.intake.downPaymentMethod"
+                />
+              </div>
+            ) : null}
           </div>
         )}
-        {intakeDownPayment(draft) > 0 ? (
-          <div className="mt-3 mr-12">
-            <PaymentMethodField
-              accounts={accounts}
-              deposit={deposit}
-              account={draft.downPaymentAccount}
-              reference={draft.downPaymentReference}
-              onChange={({ account, reference }) =>
-                update({ downPaymentAccount: account, downPaymentReference: reference })
-              }
-              error={methodError}
-              referenceError={referenceError}
-              align="end"
-              testId="repair.desk.intake.downPaymentMethod"
-            />
-          </div>
-        ) : null}
       </div>
       <div>
         <p className="mb-1 question">{tn('repair.ticket.readyBy')}</p>

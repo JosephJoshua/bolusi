@@ -157,6 +157,20 @@ test('a muted line as far from its title as from the row under it is refused', a
   await auditTitled(page);
 });
 
+test('a question at the other side from its choice is refused, over its start it is not', async ({
+  page,
+}) => {
+  const asked = (align: string) =>
+    `<body style="margin: 24px; width: 300px; font: 16px/24px Arial; color: #18181b">
+      <p class="question" style="margin: 0; text-align: ${align}">Dibayar dengan</p>
+      <div><button style="font: inherit; padding: 12px">Tunai</button><button style="font: inherit; padding: 12px">QRIS</button></div>
+    </body>`;
+  await page.setContent(asked('right'));
+  await expect(audit(page)).rejects.toThrow(/question-adrift/);
+  await page.setContent(asked('left'));
+  await audit(page);
+});
+
 test('rows a few pixels in from their title are refused, one led by an icon is not', async ({
   page,
 }) => {

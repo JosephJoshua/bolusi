@@ -13,7 +13,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useCoachTarget } from '../coach.js';
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
 import { bleedPadding, type Bleed } from '../layout.js';
-import { Icon } from './Icon.js';
+import { Icon, type IconName } from './Icon.js';
 import { NameLine } from './NameLine.js';
 import { FreshGlow } from './FreshGlow.js';
 
@@ -24,6 +24,8 @@ export interface ListRowProps {
   readonly secondaryText?: string | undefined;
   /** Leading slot: icon or avatar, `size.avatarRow` (§3.4). */
   readonly leading?: ReactNode;
+  /** A menu row's picture, on the text edge the row would have without it. */
+  readonly icon?: IconName | undefined;
   /** Trailing slot: typically a SyncStatusChip (§3.5). */
   readonly trailing?: ReactNode;
   readonly onPress?: (() => void) | undefined;
@@ -93,6 +95,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignSelf: 'flex-start',
   },
+  icon: { marginRight: space.md, alignSelf: 'center' },
   texts: { flex: 1, justifyContent: 'center' },
   textsBesideLeading: { minHeight: size.avatarRow },
   // As tall as a chip whether or not this row has one, so a list of people keeps one row height.
@@ -128,6 +131,7 @@ export function ListRow({
   primaryText,
   secondaryText,
   leading,
+  icon,
   trailing,
   onPress,
   showChevron = false,
@@ -155,6 +159,16 @@ export function ListRow({
       {leading === undefined ? null : (
         <View testID={`${testID}.leading`} style={styles.leading}>
           {leading}
+        </View>
+      )}
+
+      {icon === undefined ? null : (
+        <View style={styles.icon}>
+          <Icon
+            name={icon}
+            size={size.iconInline}
+            color={danger ? color.danger : color.textMuted}
+          />
         </View>
       )}
 

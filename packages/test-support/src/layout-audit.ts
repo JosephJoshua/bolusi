@@ -58,6 +58,8 @@
  *   the eye cannot tell what it explains. A note about a section sits right under its title
  *   (`Section` `note`); one about a row or a figure sits right under that row or figure.
  * - `title-offset`: what a title stands over starting a few pixels off the title's own left edge.
+ * - `question-adrift`: a choice's question (PC: `question`) at one side of the form and its choice
+ *   at the other, so neither their left nor their right edges meet.
  * - `word-broken`: a word broken over two lines because its column is narrower than the word.
  * - `column-cut`: a table column that leaves its table at the right. It folds (`fold`) or shrinks.
  */
@@ -91,6 +93,7 @@ export type LayoutRule =
   | 'amount-dropped'
   | 'note-adrift'
   | 'title-offset'
+  | 'question-adrift'
   | 'word-broken'
   | 'column-cut';
 
@@ -1192,6 +1195,29 @@ export function auditLayout(
         'title-offset',
         `${name(el)} / ${name(line.other)}`,
         `the first line under it starts ${String(Math.round(off))}px off the title's edge`,
+      );
+  }
+
+  // Alignment: a question and the choice under it share an edge.
+  for (const el of document.body.querySelectorAll('.question')) {
+    const choice = el.nextElementSibling;
+    const words = inkOf(el);
+    if (choice === null || words === null || !shown(el) || !shown(choice)) continue;
+    const parts = [
+      ...choice.querySelectorAll('button, [role=button], input, textarea, select'),
+    ].filter(shown);
+    if (isPanel(choice) || choice.matches('button, input, textarea')) parts.push(choice);
+    if (parts.length === 0) continue;
+    const boxes = parts.map((part) => part.getBoundingClientRect());
+    const from = Math.min(...boxes.map((box) => box.left));
+    const to = Math.max(...boxes.map((box) => box.right));
+    // Beside its choice, a question stands apart from it on purpose.
+    if (Math.min(...boxes.map((box) => box.top)) < el.getBoundingClientRect().bottom - 4) continue;
+    if (Math.abs(words.left - from) > 8 && Math.abs(words.right - to) > 8)
+      report(
+        'question-adrift',
+        name(el),
+        `its choice starts ${String(Math.round(from - words.left))}px from where the question does`,
       );
   }
 

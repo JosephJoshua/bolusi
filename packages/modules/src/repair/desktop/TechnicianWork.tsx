@@ -4,6 +4,8 @@
 import { t } from '@bolusi/i18n';
 import { Avatar, Button, Dialog } from '@bolusi/ui-web';
 
+import { UserRound } from 'lucide-react';
+
 import { QueryPanel } from '../../screen-kit/desktop/index.js';
 import { tn } from '../i18n.js';
 import { technicianWorkFacts } from '../labels.js';
@@ -57,6 +59,7 @@ export function TechnicianWorkDialog({
                       <Button
                         label={tn('repair.team.showList')}
                         variant="text"
+                        edge="end"
                         onClick={() => {
                           onShowTechnician(person.id);
                           onClose();
@@ -72,7 +75,10 @@ export function TechnicianWorkDialog({
                   className="flex items-center gap-3 py-3 last:pb-0"
                   data-testid={`${testId}.unassigned`}
                 >
-                  <div className="min-w-0 flex-1 pl-[3.25rem]">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-alt text-text-muted">
+                    <UserRound size={20} aria-hidden />
+                  </span>
+                  <div className="min-w-0 flex-1">
                     <p className="text-body font-semibold text-text">
                       {tn('repair.team.unassigned')}
                     </p>
@@ -83,6 +89,7 @@ export function TechnicianWorkDialog({
                   <Button
                     label={tn('repair.team.showList')}
                     variant="text"
+                    edge="end"
                     onClick={() => {
                       onShowUnassigned();
                       onClose();

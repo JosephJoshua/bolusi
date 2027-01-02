@@ -105,6 +105,10 @@ export const ICON_GLYPHS = Object.freeze({
   pay: 'hand-coin-outline',
   /** Settings: the store's payment methods (QRIS, EDC, bank accounts). */
   paymentMethods: 'credit-card-outline',
+  /** A bank transfer, and the bank account it goes to. */
+  bank: 'bank-outline',
+  /** Titipan: the money a customer left at the store. */
+  savings: 'piggy-bank-outline',
   /** Settings: printed slips (header, terms, paper). */
   print: 'printer-outline',
   /** The paper a device prints on. */
@@ -299,6 +303,18 @@ export const ICON_GLYPHS = Object.freeze({
   unstar: 'star-off-outline',
   /** Chat: several messages ticked at once. */
   select: 'checkbox-multiple-marked-outline',
+  /** A servisan that waits for its sparepart. */
+  waiting: 'timer-sand',
+  /** A price, asked, confirmed or changed. */
+  price: 'tag-outline',
+  /** A claim on a servisan's warranty. */
+  warranty: 'shield-check-outline',
+  /** A note written down. */
+  note: 'note-edit-outline',
+  /** Takes back what was done last. */
+  undo: 'undo-variant',
+  /** A phone nobody can find. */
+  lost: 'map-marker-question-outline',
   /** What else can be done, beside the few steps shown. */
   more: 'dots-horizontal',
   /** A chat: marks a conversation as having something still to read. */

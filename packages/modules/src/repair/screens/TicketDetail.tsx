@@ -186,6 +186,8 @@ import {
   useStoreDisplayName,
   useUncollectedLimit,
 } from '../runtime.js';
+import { ticketMoveSections, type TicketMove } from '../ticket-moves.js';
+import { TICKET_MOVE_ICON } from './move-icons.js';
 import { PrintStep } from './PrintStep.js';
 import { CorrectDetailsStep } from './CorrectDetailsStep.js';
 import { tm } from '../../money/i18n.js';
@@ -309,6 +311,15 @@ export interface TicketDetailProps {
   /** Leaving the surface (header sync chip, lock) asks the open step first, like back does. */
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   readonly testID?: string | undefined;
+}
+
+/** A move as the bar and "Lainnya" offer it. */
+interface SheetMove {
+  readonly key: TicketMove;
+  readonly label: string;
+  readonly onPress: () => void;
+  /** Puts something right after the fact (money back, a part taken late): never leads the bar. */
+  readonly correction?: true;
 }
 
 export function TicketDetail({
@@ -1140,36 +1151,45 @@ export function TicketDetail({
             onClose={() => setMoreOpen(false)}
             testID={`${testID}.more`}
           >
-            {/* Rows reach the sheet's edges; their text lines up with the title. */}
-            <Rows style={bleedMargins(SHEET_BLEED)}>
-              {sheetActions(ticket).map((item) => (
-                <ListRow
-                  key={item.key}
-                  primaryText={item.label}
-                  onPress={() => {
-                    setMoreOpen(false);
-                    item.onPress();
-                  }}
-                  bleed={SHEET_BLEED}
-                  testID={`${testID}.action.${item.key}`}
-                />
-              ))}
-              {/* Cancelling and taking a handover back are looked for here too, last and in red;
-                they also stay at the end of the page, apart from the next step. */}
-              {finals.map((action) => (
-                <ListRow
-                  key={action}
-                  primaryText={tn(actionKey(action, ticket.technicianId))}
-                  onPress={() => {
-                    setMoreOpen(false);
-                    perform(action, ticket);
-                  }}
-                  danger
-                  bleed={SHEET_BLEED}
-                  testID={`${testID}.more.${action}`}
-                />
-              ))}
-            </Rows>
+            {/* In the groups and order of the PC's menu. Cancelling and taking a handover back are
+                looked for here too, last and in red; they also stay at the end of the page, apart
+                from the next step. */}
+            {ticketMoveSections<SheetMove>([
+              ...sheetActions(ticket),
+              ...finals.map((action) => ({
+                key: action,
+                label: tn(actionKey(action, ticket.technicianId)),
+                onPress: () => perform(action, ticket),
+              })),
+            ]).map((section, index) => (
+              <View key={section.group} style={index === 0 ? null : styles.moveGroup}>
+                {section.label === null ? null : (
+                  <Text style={styles.moveHeading} accessibilityRole="header">
+                    {section.label}
+                  </Text>
+                )}
+                {/* Rows reach the sheet's edges; their pictures line up with the title and the headings. */}
+                <Rows style={bleedMargins(SHEET_BLEED)}>
+                  {section.items.map((item) => {
+                    const final = section.group === 'final';
+                    return (
+                      <ListRow
+                        key={item.key}
+                        primaryText={item.label}
+                        icon={TICKET_MOVE_ICON[item.key]}
+                        onPress={() => {
+                          setMoreOpen(false);
+                          item.onPress();
+                        }}
+                        danger={final}
+                        bleed={SHEET_BLEED}
+                        testID={`${testID}.${final ? 'more' : 'action'}.${item.key}`}
+                      />
+                    );
+                  })}
+                </Rows>
+              </View>
+            ))}
           </Sheet>
         ) : (
           photos.overlay
@@ -1186,6 +1206,7 @@ export function TicketDetail({
                 // "Lainnya" alone across it.
                 <Button
                   label={leading.label}
+                  icon={TICKET_MOVE_ICON[leading.key]}
                   variant="secondary"
                   onPress={leading.onPress}
                   disabled={runner.busy}
@@ -1231,6 +1252,7 @@ export function TicketDetail({
         return (
           <Button
             label={tn('repair.approval.answer')}
+            icon={TICKET_MOVE_ICON.answer}
             onPress={() => setStep({ kind: 'approval', requestId: step.request.id })}
             disabled={runner.busy}
             testID={`${testID}.action.answer`}
@@ -1240,6 +1262,7 @@ export function TicketDetail({
         return (
           <Button
             label={label(step.action)}
+            icon={TICKET_MOVE_ICON[step.action]}
             // The other store closed its servisan on this phone: the warning on top comes first.
             variant={closedThere === null ? 'primary' : 'secondary'}
             onPress={() => perform(step.action, row)}
@@ -1252,6 +1275,7 @@ export function TicketDetail({
         return (
           <Button
             label={tm('money.kas.receive')}
+            icon={TICKET_MOVE_ICON.receive}
             onPress={() => {
               if (debt === null) return;
               setDone(null);
@@ -1265,6 +1289,7 @@ export function TicketDetail({
         return (
           <Button
             label={tm('money.refund.title')}
+            icon={TICKET_MOVE_ICON.refund}
             onPress={() => {
               setDone(null);
               setStep({ kind: 'refund' });
@@ -1277,19 +1302,15 @@ export function TicketDetail({
   }
 
   /** With no next step, the first other move takes the bar's place for one. */
-  function lead(
-    row: TicketDetailRow,
-  ): { key: string; label: string; onPress: () => void } | undefined {
+  function lead(row: TicketDetailRow): SheetMove | undefined {
     // A correction (money back, a part taken late) never stands alone where a next step would.
     return main !== null
       ? undefined
-      : [...secondaryActions(row), ...moreActions(row)].find((item) => !('correction' in item));
+      : [...secondaryActions(row), ...moreActions(row)].find((item) => item.correction !== true);
   }
 
   /** What "Lainnya" lists: every other move but the one already standing in the bar. */
-  function sheetActions(
-    row: TicketDetailRow,
-  ): readonly { key: string; label: string; onPress: () => void }[] {
+  function sheetActions(row: TicketDetailRow): readonly SheetMove[] {
     const first = lead(row);
     return [...secondaryActions(row), ...moreActions(row)].filter(
       (item) => item.key !== first?.key,
@@ -1301,9 +1322,7 @@ export function TicketDetail({
    * messaging the customer, a warranty claim): first in "Lainnya", beside the next step at the
    * bottom, so they cost no row of the page.
    */
-  function secondaryActions(
-    row: TicketDetailRow,
-  ): readonly { key: string; label: string; onPress: () => void }[] {
+  function secondaryActions(row: TicketDetailRow): readonly SheetMove[] {
     const alternative = layout.alternative;
     return [
       // An answer leads the bar: the next step waits first behind it.
@@ -1314,7 +1333,7 @@ export function TicketDetail({
         ? []
         : [
             {
-              key: 'warrantyClaim',
+              key: 'warrantyClaim' as const,
               label: tn('repair.warrantyClaim.action'),
               onPress: () => onStartClaim?.(claimIntakeDraft(row, tn('repair.warrantyClaim.line'))),
             },
@@ -1323,7 +1342,7 @@ export function TicketDetail({
         ? []
         : [
             {
-              key: 'message',
+              key: 'message' as const,
               label: tn(MESSAGE_ACTION_KEY[messageKind]),
               onPress: () => sendMessage(messageKind, row),
             },
@@ -1340,12 +1359,7 @@ export function TicketDetail({
     ];
   }
 
-  function moreActions(row: TicketDetailRow): readonly {
-    readonly key: string;
-    readonly label: string;
-    readonly onPress: () => void;
-    readonly correction?: true;
-  }[] {
+  function moreActions(row: TicketDetailRow): readonly SheetMove[] {
     const inventory = runtime.inventory;
     return [
       // A call is asked about once the number is tapped.
@@ -1360,7 +1374,7 @@ export function TicketDetail({
         ? []
         : [
             {
-              key: 'print',
+              key: 'print' as const,
               label: tn('repair.print.title'),
               onPress: () => setStep({ kind: 'print' }),
             },
@@ -1368,7 +1382,7 @@ export function TicketDetail({
       ...(ticketMoneyActions(row, runtime.hasPermission).refund === 'correction'
         ? [
             {
-              key: 'refund',
+              key: 'refund' as const,
               label: tm('money.refund.title'),
               onPress: () => setStep({ kind: 'refund' }),
               correction: true as const,
@@ -1381,7 +1395,7 @@ export function TicketDetail({
       canTakeParts(row, runtime.userId, inventory.hasPermission)
         ? [
             {
-              key: 'takePart',
+              key: 'takePart' as const,
               label: ti('inventory.use.takeTitle'),
               onPress: () => setStep({ kind: 'takePart' }),
               correction: true as const,
@@ -1393,7 +1407,7 @@ export function TicketDetail({
         ? []
         : [
             {
-              key: 'history',
+              key: 'history' as const,
               label: t('auth.audit.title'),
               onPress: () => openHistory({ id: row.id, name: row.ticketNumber }),
               correction: true as const,
@@ -1995,6 +2009,7 @@ export function TicketDetail({
               <TextButton
                 key={action}
                 label={tn(actionKey(action, row.technicianId))}
+                icon={TICKET_MOVE_ICON[action]}
                 tone="danger"
                 onPress={() => perform(action, row)}
                 disabled={runner.busy}
@@ -2401,6 +2416,8 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   // At the end of the chips' line, or of a line of its own at a large font, never at its start; as
   // tall as a chip, so it adds no height to the row.
+  moveGroup: { marginTop: space.lg },
+  moveHeading: { ...type.caption, fontWeight: '600', color: color.textMuted },
   cancel: { marginTop: space['2xl'], alignItems: 'center', gap: space.xs },
   line: { paddingVertical: space.sm },
   lineRow: { alignItems: 'flex-start' },

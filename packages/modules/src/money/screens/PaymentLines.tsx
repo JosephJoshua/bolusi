@@ -44,6 +44,7 @@ import {
 import type { PaymentAccountRow } from '../queries.js';
 
 import { AmountField } from './AmountField.js';
+import { MethodPicker } from './MethodPicker.js';
 
 export interface PaymentLinesProps {
   readonly lines: readonly PaymentLine[];
@@ -95,7 +96,7 @@ export function PaymentLines({
         const account = pickedAccount(line.account, accounts);
         // Nothing picked yet, or a method switched off since it was: no chip is on, and it asks.
         const unpicked = stillToPick(account, accounts);
-        const { chosen, which } = methodChoices(account, accounts, deposit, cash);
+        const choices = methodChoices(account, accounts, deposit, cash);
         const offered = unpicked || methodOffered(account, accounts, deposit);
         const fromDeposit = account === DEPOSIT_METHOD;
         const kind = lineKind(account, accounts);
@@ -118,28 +119,12 @@ export function PaymentLines({
         return (
           <View key={line.key} style={[styles.line, index > 0 && styles.nextLine]} testID={id}>
             {methods.length > 1 || !offered ? (
-              <SegmentedControl
-                options={methods.map((method) => ({ value: method.account, label: method.label }))}
-                value={chosen}
-                onChange={pick}
-                testID={`${id}.method`}
-              />
+              <MethodPicker choices={choices} onPick={pick} testID={id} />
             ) : (
               // The only way there is: named, as "Dibayar dengan" over it promises.
               <Text style={styles.only} testID={`${id}.method`}>
                 {methods[0]?.label}
               </Text>
-            )}
-            {which === null ? null : (
-              <View>
-                <Text style={styles.which}>{which.label}</Text>
-                <SegmentedControl
-                  options={which.options.map((one) => ({ value: one.account, label: one.label }))}
-                  value={which.chosen}
-                  onChange={pick}
-                  testID={`${id}.which`}
-                />
-              </View>
             )}
             {/* Until a method is picked there is nothing to fill in; the bottom bar asks for it. */}
             {unpicked ? null : (
@@ -283,7 +268,6 @@ export function PaymentLines({
 const styles = StyleSheet.create({
   lines: { gap: space.xl },
   line: { gap: space.md },
-  which: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   only: { ...type.bodyBold, color: color.text },
   // A split's later methods sit under a hairline, so each reads as its own payment.
   nextLine: {
