@@ -28,7 +28,7 @@ import { PAY_PERMISSION } from './constants.js';
 import { PAY_REFUSALS } from './rules.js';
 import { NO_HOURS_SET, type StoreHoursRecord } from '../repair/store-hours.js';
 import type { WorkRules } from './work-days.js';
-import { STORE_WEEK, type ScheduleSet, type WorkWeek } from './schedule.js';
+import { STORE_WEEK, type DayWork, type ScheduleSet, type WorkWeek } from './schedule.js';
 import { clockProblem, clocksNow, clocksWithin, openDays, shiftRange } from './shifts.js';
 
 /** The demo's clock out made far from the store, which its Perlu dicek flags. */
@@ -351,23 +351,37 @@ export function demoAttendance(options: {
     if (worksHere?.(userId) !== false) return;
     throw PAY_REFUSALS.refuse('notStaff', { code: 'VALIDATION_FAILED' });
   };
+  const requireSchedule = (userId: string): void => {
+    require(PAY_PERMISSION.attendance);
+    if (userId === actor().userId) {
+      throw PAY_REFUSALS.refuse('ownSchedule', { code: 'PERMISSION_DENIED' });
+    }
+    requireStaff(userId);
+  };
   const requireOtherClock = (userId: string): void => {
     if (userId !== actor().userId) return;
     throw PAY_REFUSALS.refuse('ownClock', { code: 'PERMISSION_DENIED' });
   };
   const commands: Record<string, (input: Record<string, unknown>) => unknown> = {
     setSchedule: (input) => {
-      require(PAY_PERMISSION.attendance);
       const userId = input['userId'] as string;
-      if (userId === actor().userId) {
-        throw PAY_REFUSALS.refuse('ownSchedule', { code: 'PERMISSION_DENIED' });
+      requireSchedule(userId);
+      const from = now + (ticks += 1) * MINUTE;
+      schedules.push({ userId, from, week: input['week'] as WorkWeek });
+      const usualOn = (input['usualOn'] ?? null) as string | null;
+      if (usualOn !== null) schedules.push({ userId, from, day: usualOn, work: 'usual' });
+      notify();
+      return null;
+    },
+    setWorkDay: (input) => {
+      const userId = input['userId'] as string;
+      const day = input['day'] as string;
+      requireSchedule(userId);
+      if (day < storeDayOf(now)) {
+        throw PAY_REFUSALS.refuse('dayOver', { code: 'VALIDATION_FAILED' });
       }
-      requireStaff(userId);
-      schedules.push({
-        userId,
-        from: now + (ticks += 1) * MINUTE,
-        week: input['week'] as WorkWeek,
-      });
+      const from = now + (ticks += 1) * MINUTE;
+      schedules.push({ userId, from, day, work: input['work'] as DayWork });
       notify();
       return null;
     },

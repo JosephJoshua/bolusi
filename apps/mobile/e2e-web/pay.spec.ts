@@ -925,7 +925,7 @@ test('someone asks for their own leave from Absen, and takes it back', async ({ 
   await expect(page.getByTestId('pay.clock.asks')).toHaveCount(0);
 });
 
-test('whoever keeps Absensi sets each person’s week, and adds a clock someone forgot', async ({
+test('whoever keeps Absensi reads the hours worked, and adds a clock someone forgot', async ({
   page,
 }) => {
   await page.goto('/?screen=repair&state=owner');
@@ -939,30 +939,6 @@ test('whoever keeps Absensi sets each person’s week, and adds a clock someone 
   await expect(page.getByTestId('pay.attendance.hours.u-siti')).toContainText('hari');
   await shoot(page, '36c-hours');
   await tap(page, 'pay.attendance.hours.close');
-  await tap(page, 'pay.attendance.more.open');
-  await tap(page, 'pay.attendance.more.schedules');
-  await expect(page.getByTestId('pay.schedule.person.u-maria')).toContainText('jam masuk berbeda');
-  await expect(page.getByTestId('pay.schedule.person.u-budi')).toContainText('Libur Minggu');
-  await shoot(page, '37-schedules');
-  await tap(page, 'pay.schedule.person.u-siti');
-  await page.getByTestId('pay.schedule.form.off').getByText('Senin').click();
-  await page.getByTestId('pay.schedule.form.mode').getByText('Jam sendiri').click();
-  await fill(page, 'pay.schedule.form.time', '10.00');
-  await shoot(page, '38-schedule-own');
-  await page.getByTestId('pay.schedule.form.mode').getByText('Per hari').click();
-  await shoot(page, '39-schedule-per-day');
-  await fill(page, 'pay.schedule.form.time.sat', '99');
-  await page.getByTestId('pay.schedule.form.off').scrollIntoViewIfNeeded();
-  await leadsTo(page, 'pay.schedule.form', 'pay.schedule.form.time.sat');
-  await shoot(page, '39a-schedule-day-asked');
-  await page.getByTestId('pay.schedule.form.mode').getByText('Jam sendiri').click();
-  await tap(page, 'pay.schedule.form.primary');
-  await expect(toast(page)).toContainText('Jadwal Siti');
-  await expect(page.getByTestId('pay.schedule.person.u-siti')).toContainText(
-    'Libur Senin · masuk 10.00',
-  );
-  await shoot(page, '40-schedules-set');
-  await page.getByTestId('pay.schedule').getByRole('button', { name: 'Kembali' }).first().click();
   // Siti went home without clocking out: the owner adds it from that day.
   await page.getByText('Belum absen pulang').first().click();
   await sheetUp(page, 'pay.attendance.open');

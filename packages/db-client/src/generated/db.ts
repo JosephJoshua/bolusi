@@ -978,6 +978,17 @@ export interface PayThrTerms {
   userId: string;
 }
 
+export interface PayWorkDays {
+  day: string;
+  id: string | null;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+  workJson: string;
+}
+
 export interface PendingPinVerifiers {
   actorUserId: string;
   algo: string;
@@ -2229,6 +2240,7 @@ export interface DB {
   payTaxTerms: PayTaxTerms;
   payTerms: PayTerms;
   payThrTerms: PayThrTerms;
+  payWorkDays: PayWorkDays;
   pendingPinVerifiers: PendingPinVerifiers;
   personPhotos: PersonPhotos;
   phoneModels: PhoneModels;

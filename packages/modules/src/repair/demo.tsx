@@ -4791,6 +4791,7 @@ export function demoRepairRuntime(
   // Older history stays out: Gaji's own seeds stand for what was earned before the store opened.
   const opened = HARNESS_NOW;
   pay = demoPayRuntime({
+    may: demoMay,
     storeHours: storeHours.record,
     practising: practising !== undefined,
     now: HARNESS_NOW,

@@ -764,6 +764,23 @@ export const paySchedulesTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const payWorkDaysTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    user_id: 'text',
+    day: 'text',
+    work_json: 'text',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_SCHEDULE_ENTITY,
+  entityIdColumn: 'user_id',
+  projectionVersion: 1,
+};
+
 export const payClockCorrectionsTable: ProjectionTableManifest = {
   columns: {
     id: 'text',
@@ -880,6 +897,23 @@ export const scheduleSetApplier: Applier = async (db, op) => {
       storeId: storeOf(op),
       userId: op.entityId,
       weekJson: canonicalJson(week),
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
+export const workDaySetApplier: Applier = async (db, op) => {
+  const { day, work } = payloadOf<{ day: string; work: unknown }>(op);
+  await db
+    .insertInto('payWorkDays')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      userId: op.entityId,
+      day,
+      workJson: canonicalJson(work),
       setBy: op.userId,
       setAt: op.timestamp,
     })

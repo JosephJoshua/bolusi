@@ -46,6 +46,7 @@ describe('held work', () => {
     expect(heldKindOf('money.payment_received')).toBe('money');
     expect(heldKindOf('pay.advance_granted')).toBe('money');
     expect(heldKindOf('pay.attendance_clocked')).toBe('attendance');
+    expect(heldKindOf('pay.work_day_set')).toBe('attendance');
     expect(heldKindOf('pay.clock_corrected')).toBe('attendance');
     expect(heldKindOf('sales.sale_recorded')).toBe('money');
     expect(heldKindOf('inventory.item_taken')).toBe('stock');

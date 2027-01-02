@@ -114,12 +114,11 @@ import {
 } from '../leave-form.js';
 import { tpay } from '../i18n.js';
 import { usePayRuntime, type PayPerson } from '../runtime.js';
-import type { PersonSchedule } from '../schedule-form.js';
-import { storeStarts, type StoreStarts } from '../schedule.js';
+import { storeStarts } from '../schedule.js';
 import type { StoreHoursRecord } from '../../repair/store-hours.js';
 import { monthText } from '../statement-view.js';
 import { ta } from '../../approvals/i18n.js';
-import { CorrectionStep, ScheduleStep, SchedulesStep } from './AttendanceSteps.js';
+import { CorrectionStep } from './AttendanceSteps.js';
 
 // ── Absen ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -377,13 +376,6 @@ type AttendanceView =
       readonly people: readonly PayPerson[];
     }
   | {
-      readonly kind: 'schedules';
-      readonly people: readonly PayPerson[];
-      readonly storeStarts: StoreStarts;
-      /** The person whose week is open; null on the list. */
-      readonly picked: PersonSchedule | null;
-    }
-  | {
       readonly kind: 'leave';
       readonly start: LeaveStartWith;
       readonly people: readonly { readonly id: string; readonly name: string }[];
@@ -445,36 +437,6 @@ export function AttendanceSurface({
         />
       );
     }
-    if (view.kind === 'schedules') {
-      const { picked } = view;
-      const toPeople = (): void => {
-        onRegisterBack?.(toList);
-        setView({ ...view, picked: null });
-      };
-      return picked === null ? (
-        <SchedulesStep
-          chrome={chrome}
-          people={view.people}
-          onCancel={toList}
-          onPick={(one) => {
-            onRegisterBack?.(toPeople);
-            setView({ ...view, picked: one });
-          }}
-        />
-      ) : (
-        <ScheduleStep
-          chrome={chrome}
-          picked={picked}
-          storeStarts={view.storeStarts}
-          onCancel={toPeople}
-          onDone={(notice) => {
-            setNotice(notice);
-            toPeople();
-          }}
-          onRegisterDiscardGuard={onRegisterDiscardGuard}
-        />
-      );
-    }
     if (view.kind === 'setting') {
       return (
         <AttendanceSettingStep
@@ -518,11 +480,6 @@ export function AttendanceSurface({
             onRegisterBack?.(toList);
             setView({ kind: 'correct', start, people });
           }}
-          onSchedules={(people, storeStarts) => {
-            setNotice(null);
-            onRegisterBack?.(toList);
-            setView({ kind: 'schedules', people, storeStarts, picked: null });
-          }}
           onNotice={setNotice}
         />
       </Shown>
@@ -540,7 +497,6 @@ function AttendanceList({
   onSet,
   onLeave,
   onCorrect,
-  onSchedules,
   onNotice,
   testID = 'pay.attendance',
 }: {
@@ -555,7 +511,6 @@ function AttendanceList({
     people: readonly { readonly id: string; readonly name: string }[],
   ) => void;
   readonly onCorrect: (start: CorrectionStart, people: readonly PayPerson[]) => void;
-  readonly onSchedules: (people: readonly PayPerson[], storeStarts: StoreStarts) => void;
   readonly onNotice: (notice: string) => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
@@ -594,11 +549,6 @@ function AttendanceList({
       : []),
     ...(keepsAny && setting !== null
       ? [
-          {
-            key: 'schedules',
-            label: tpay('pay.schedule.title'),
-            onPress: () => onSchedules(attendance.leavePeople, starts),
-          },
           {
             key: 'addClock',
             label: tpay('pay.correction.add'),
@@ -1210,7 +1160,7 @@ function ClockPhoto({
  * "Catat cuti atau izin": whose, which kind, from which day and for how many days, and why. The same
  * step changes a record, and asks for one's own leave.
  */
-function LeaveStep({
+export function LeaveStep({
   chrome,
   now,
   start,
@@ -1423,7 +1373,7 @@ function LeaveStep({
 
 // ── the owner's setting ────────────────────────────────────────────────────────────────────────
 
-function AttendanceSettingStep({
+export function AttendanceSettingStep({
   chrome,
   current,
   hours,

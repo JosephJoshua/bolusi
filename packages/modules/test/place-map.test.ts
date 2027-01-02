@@ -104,7 +104,7 @@ describe('placeMap', () => {
       repair: ['board', 'bookings', 'prices'],
       kas: ['kas'],
       items: ['stock', 'orders', 'transfers', 'opname'],
-      team: ['attendance', 'pay', 'staff', 'audit'],
+      team: ['attendance', 'schedule', 'pay', 'staff', 'audit'],
     });
     expect(Object.keys(mapOf('owner'))).toEqual([
       'beranda',
@@ -187,7 +187,7 @@ describe('placeMap', () => {
     expect(map.beranda).toEqual(['attention', 'summary', 'reports']);
     // Absensi and Gaji live in Tim; the drawer stays in Kas, where salary paid out posts.
     expect(map.kas).toEqual(['kas']);
-    expect(map.team).toEqual(['attendance', 'pay']);
+    expect(map.team).toEqual(['attendance', 'schedule', 'pay']);
   });
 
   test('someone who only buys is not sent to a Servisan they may not read', () => {
@@ -207,7 +207,7 @@ describe('placeMap', () => {
     expect(mapOf('owner', { storeKind: 'warehouse_only' })).toEqual({
       beranda: ['attention', 'summary', 'ahead', 'reports'],
       items: ['stock', 'orders', 'transfers', 'opname'],
-      team: ['attendance', 'pay', 'staff', 'audit'],
+      team: ['attendance', 'schedule', 'pay', 'staff', 'audit'],
     });
   });
 
@@ -219,7 +219,7 @@ describe('placeMap', () => {
     expect(map.sell).toEqual(['prices', 'history', 'customers']);
     expect(map.kas?.[0]).toBe('kas');
     // Colleagues' records are the home store's; the change log is read from the server either way.
-    expect(map.team).toEqual(['attendance', 'pay', 'audit']);
+    expect(map.team).toEqual(['attendance', 'schedule', 'pay', 'audit']);
   });
 
   test("Riwayat perubahan is the owners' alone, and only where the server can be asked", () => {

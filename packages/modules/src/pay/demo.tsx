@@ -139,6 +139,8 @@ export interface DemoPayOptions {
   /** People who left: listed in Gaji while something is still owed (pay leavers.ts). */
   readonly former?: readonly PayPerson[];
   readonly owners: readonly string[];
+  /** What a colleague may do outside Gaji: their demo role's. */
+  readonly may?: ((userId: string, permission: string) => boolean) | undefined;
   readonly subscribe: (listener: () => void) => () => void;
   readonly notify: () => void;
   /** Commission on sales is on already, so what sellers earned shows. */
@@ -1600,8 +1602,9 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     colleagueHasPermission: (id: string, permission: string) =>
       permission === PAY_PERMISSION.manage
         ? owners.includes(id)
-        : permission === PAY_PERMISSION.own &&
-          !(options.former ?? []).some((person) => person.id === id),
+        : permission === PAY_PERMISSION.own
+          ? !(options.former ?? []).some((person) => person.id === id)
+          : options.may?.(id, permission) === true,
     limitOf,
     roomOf: (permission: string) => {
       const amount = limitOf(permission);

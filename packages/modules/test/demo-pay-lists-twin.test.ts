@@ -271,7 +271,15 @@ const STEPS: Steps<TwinStore> = {
   schedule: (w) =>
     owner(w).run('setSchedule', {
       userId: worker(w),
-      week: ['off', null, null, null, null, 600, null],
+      week: ['off', null, null, { start: 540, end: 960 }, null, 600, null],
+    }),
+  'day swapped': (w) =>
+    owner(w).run('setWorkDay', { userId: worker(w), day: storeDayOf(w.now()), work: 'off' }),
+  'day swapped back': (w) =>
+    owner(w).run('setSchedule', {
+      userId: worker(w),
+      week: EVERY_DAY,
+      usualOn: storeDayOf(w.now()),
     }),
   'clock added': (w) =>
     owner(w).run('correctClock', {

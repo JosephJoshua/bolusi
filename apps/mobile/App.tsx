@@ -2623,6 +2623,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
         place('items');
         return;
       case 'attendance':
+      case 'schedule':
       case 'audit':
         team(screen);
         return;

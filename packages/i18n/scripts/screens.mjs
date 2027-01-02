@@ -159,6 +159,7 @@ const SCREEN_FILES = {
     [`${MODULES}/pay/screens/Attendance.tsx`],
     [`${MODULES}/pay/desktop/AttendancePage.tsx`],
   ],
+  schedule: [[`${MODULES}/pay/screens/Week.tsx`], [`${MODULES}/pay/desktop/WeekPage.tsx`]],
   payroll: [[`${MODULES}/pay/screens/PaySurface.tsx`], [`${MODULES}/pay/desktop/GajiPage.tsx`]],
   staff: [
     [`${PHONE}/staff/StaffScreen.tsx`, `${PHONE}/staff/StaffPages.tsx`],
