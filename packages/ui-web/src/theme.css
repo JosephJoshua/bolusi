@@ -207,6 +207,13 @@
   main:has(.list-pane) [data-page-tools] {
     display: none;
   }
+  /* The page's name is then the way the record was reached, as quiet as the crumbs before it. */
+  main:has(.list-pane) .page-header h1 {
+    color: var(--b-text-muted);
+    font-size: var(--text-heading);
+    line-height: var(--text-heading--line-height);
+    font-weight: 600;
+  }
 }
 @keyframes pane-in {
   from {
