@@ -625,19 +625,165 @@ const METHOD_WEIGHTS = [
   ['edc', 5, 7],
 ] as const;
 
-function moneyTables({ stores, scale }: Counted): ReportTable[] {
+const METHOD_COLUMNS = {
+  cash: 'methodCash',
+  qris: 'methodQris',
+  transfer: 'methodTransfer',
+  edc: 'methodEdc',
+} as const;
+/** What a store paid by method in a period, in `METHOD_WEIGHTS`' order. */
+const methodsOf = (store: DemoStore, scale: number, when: 'now' | 'before') =>
+  split(
+    k(BOOKS[store.id]![when].payments * scale),
+    METHOD_WEIGHTS.map((weights) => weights[when === 'now' ? 1 : 2]),
+  );
+/** Each store's cash of 30 days: banked, everything else, and what nobody confirmed; and what is left. */
+const CASH: Record<string, { banked: number; other: number; waits: number; left: number }> = {
+  [STORES[0].id]: { banked: -6_500_000, other: -10_900_000, waits: 1_500_000, left: 4_350_000 },
+  [STORES[1].id]: { banked: -4_000_000, other: -6_700_000, waits: 0, left: 2_180_000 },
+};
+
+/** Each store's payments by method, and where its cash went. */
+function cashTables({ stores, scale }: Counted): ReportTable[] {
+  const added = (rows: readonly ReportRow[], pick: 'values' | 'before') =>
+    rows[0]![pick].map((_, i) => rows.reduce((all, one) => all + (one[pick][i] ?? 0), 0));
+  const withTotal = (values: readonly number[]) => [
+    values.reduce((all, value) => all + value, 0),
+    ...values,
+  ];
+  const paid = stores.map((store) =>
+    row(
+      store.id,
+      store.name,
+      withTotal(methodsOf(store, scale, 'now')),
+      withTotal(methodsOf(store, scale, 'before')),
+    ),
+  );
+  const held = stores.map((store) => {
+    const { banked, other, waits, left } = CASH[store.id]!;
+    const moves = [
+      methodsOf(store, scale, 'now')[0]!,
+      k(banked * scale),
+      k(BOOKS[store.id]!.now.ownerOut * scale),
+      k(other * scale),
+    ];
+    const values = [
+      left,
+      left - moves.reduce((all, one) => all + one, 0),
+      ...moves.slice(0, 3),
+      k(waits * scale),
+      moves[3]!,
+    ];
+    return row(
+      store.id,
+      store.name,
+      values,
+      values.map(() => null),
+    );
+  });
+  const figures = (ids: readonly ReportColumnId[], compares: boolean): ReportTable['columns'] => [
+    { id: 'store', unit: 'text', compares: false },
+    ...ids.map((id) => ({ id, unit: 'rupiah' as const, compares })),
+  ];
+  const several = stores.length > 1;
+  return [
+    ...(several
+      ? [
+          {
+            id: 'methodStores' as const,
+            columns: figures(
+              ['payments', ...METHOD_WEIGHTS.map(([method]) => METHOD_COLUMNS[method])],
+              true,
+            ),
+            rows: paid,
+            total: row('', 'Total', added(paid, 'values'), added(paid, 'before'), 'total'),
+            snapshot: false,
+          },
+        ]
+      : []),
+    {
+      id: 'storeCash',
+      columns: figures(
+        [
+          'cashLeft',
+          'cashOpening',
+          'cashIn',
+          'cashBanked',
+          'cashToOwner',
+          'cashUnconfirmed',
+          'cashOther',
+        ],
+        false,
+      ),
+      rows: held,
+      total: several
+        ? row(
+            '',
+            'Total',
+            added(held, 'values'),
+            held[0]!.values.map(() => null),
+            'total',
+          )
+        : null,
+      snapshot: false,
+    },
+  ];
+}
+
+/** What each store's customers newly took unpaid in 30 days, and by how much bills were lowered. */
+const CREDIT: Record<string, { taken: number; other: number }> = {
+  [STORES[0].id]: { taken: 2_650_000, other: -50_000 },
+  [STORES[1].id]: { taken: 1_450_000, other: 0 },
+};
+const OWING_CUSTOMERS = ['Yohana Kogoya', 'Markus Rumbiak', 'Ester Wambrauw', 'Petrus Mandacan'];
+
+/** Each store's Bayar nanti, from what Neraca held as the days began to what is still owed. */
+function creditTable({ stores, scale }: Counted): ReportTable {
+  const rows = stores.map((store) => {
+    const left = OWED[store.id]!.reduce((all, [owed]) => all + owed, 0);
+    const opening = left - k(300_000 * scale);
+    const taken = k(CREDIT[store.id]!.taken * scale);
+    const other = k(CREDIT[store.id]!.other * scale);
+    const values = [left, opening, taken, left - opening - taken - other, other];
+    return row(
+      store.id,
+      store.name,
+      values,
+      values.map(() => null),
+    );
+  });
+  const ids = ['creditLeft', 'creditOpening', 'creditNew', 'creditPaid', 'creditOther'] as const;
+  return {
+    id: 'storeCredit',
+    columns: [
+      { id: 'store', unit: 'text', compares: false },
+      ...ids.map((id) => ({ id, unit: 'rupiah' as const, compares: false })),
+    ],
+    rows,
+    total:
+      stores.length > 1
+        ? row(
+            '',
+            'Total',
+            ids.map((_, i) => rows.reduce((all, one) => all + (one.values[i] ?? 0), 0)),
+            ids.map(() => null),
+            'total',
+          )
+        : null,
+    snapshot: false,
+  };
+}
+
+function moneyTables(counted: Counted): ReportTable[] {
+  const { stores, scale } = counted;
   const paid = (when: 'now' | 'before') =>
     sumOver(stores, (store) => k(BOOKS[store.id]![when].payments * scale));
   const total = paid('now');
   const totalBefore = paid('before');
-  const now = split(
-    total,
-    METHOD_WEIGHTS.map(([, weight]) => weight),
-  );
-  const before = split(
-    totalBefore,
-    METHOD_WEIGHTS.map(([, , weight]) => weight),
-  );
+  const byMethod = (when: 'now' | 'before') =>
+    METHOD_WEIGHTS.map((_, i) => sumOver(stores, (store) => methodsOf(store, scale, when)[i]!));
+  const now = byMethod('now');
+  const before = byMethod('before');
   const share = (part: number, whole: number) =>
     whole === 0 ? 0 : Math.round((part * 1000) / whole);
   const ages = ['age.upTo30', 'age.upTo60', 'age.upTo90', 'age.over90'] as const;
@@ -666,6 +812,8 @@ function moneyTables({ stores, scale }: Counted): ReportTable[] {
       total: row('', 'Total', [total, 1000], [totalBefore, 1000], 'total'),
       snapshot: false,
     },
+    ...cashTables(counted),
+    creditTable(counted),
     {
       id: 'owed',
       columns: [
@@ -1791,7 +1939,12 @@ export function demoRecords(
   const several =
     storeId === null &&
     !(
-      (open.table === 'stores' || open.table === 'stockLosses' || open.table === 'stockCard') &&
+      (open.table === 'stores' ||
+        open.table === 'methodStores' ||
+        open.table === 'storeCash' ||
+        open.table === 'storeCredit' ||
+        open.table === 'stockLosses' ||
+        open.table === 'stockCard') &&
       open.row !== ''
     );
   // Debts name no person; a person's own list does not repeat them.
@@ -1800,6 +1953,8 @@ export function demoRecords(
       open.row !== '') ||
     open.table.startsWith('return') ||
     open.table === 'owed' ||
+    open.column === 'creditLeft' ||
+    open.column === 'creditNew' ||
     open.table === 'suppliers' ||
     open.table === 'stockLosses';
   const people = ['Maria Kaisiepo', 'Ferdinand Rumbiak', 'Yohanis Wenda'];
@@ -1807,8 +1962,11 @@ export function demoRecords(
   const start = Date.parse(`${range.from}T08:00:00+09:00`);
   const at = (index: number) =>
     Math.max(start + index * 60_000, end - index * 5 * 3_600_000 - (index % 3) * 1_140_000);
+  // Only the first store has cash the owner has not confirmed.
+  const storeOf = (index: number) =>
+    STORES[open.column === 'cashUnconfirmed' ? 0 : index % 2]!.name;
   const where = (index: number, what: string | null) =>
-    [what, several ? STORES[index % 2]!.name : null, onePerson ? null : people[index % 3]!]
+    [what, several ? storeOf(index) : null, onePerson ? null : people[index % 3]!]
       .filter((part): part is string => part !== null)
       .join(' · ');
   const record = (
@@ -1907,9 +2065,29 @@ export function demoRecords(
       rows = split(
         valueOf('unpaid'),
         Array.from({ length: many }, (_, i) => 3 + (i % 2)),
-      ).map((value, i) => record(i, `K-${String(1102 + i * 17).padStart(5, '0')}`, [value], null));
+      ).map((value, i) =>
+        record(
+          i,
+          `K-${String(1102 + i * 17).padStart(5, '0')}`,
+          [value],
+          OWING_CUSTOMERS[i % OWING_CUSTOMERS.length]!,
+        ),
+      );
       break;
     }
+    case 'creditLeft':
+    case 'creditNew':
+    case 'creditPaid':
+      columns.push({ id: open.column, unit: 'rupiah', compares: false });
+      rows = split(cell, [4, 3, 3, 2]).map((value, i) =>
+        record(
+          i,
+          `K-${String(1102 + i * 17).padStart(5, '0')}`,
+          [value],
+          open.column === 'creditPaid' ? null : OWING_CUSTOMERS[i]!,
+        ),
+      );
+      break;
     case 'owed':
     case 'notDue':
     case 'late30':
@@ -2026,6 +2204,18 @@ export function demoRecords(
       );
       break;
     }
+    case 'cashIn':
+    case 'cashBanked':
+    case 'cashToOwner':
+    case 'cashUnconfirmed': {
+      columns.push({ id: open.column, unit: 'rupiah', compares: false });
+      const paidIn = open.column === 'cashIn';
+      const term = open.column === 'cashBanked' ? 'record.banked' : 'record.toOwner';
+      rows = split(cell, [45, 30, 25]).map((value, i) =>
+        paidIn ? record(i, ticket(i), [value]) : record(i, '', [value], null, term),
+      );
+      break;
+    }
     case 'stockLoss':
       columns.push({ id: 'stockLoss', unit: 'rupiah', compares: false });
       rows = split(cell, [4, 1, 2, 1]).map((value, i) =>
@@ -2081,7 +2271,10 @@ export function demoRecords(
       }
       columns.push({
         id:
-          open.column === 'discounts' || open.column === 'payments' || open.column === 'profit'
+          open.column === 'discounts' ||
+          open.column === 'profit' ||
+          open.table === 'methodStores' ||
+          open.column === 'payments'
             ? open.column
             : 'amount',
         unit: 'rupiah',
