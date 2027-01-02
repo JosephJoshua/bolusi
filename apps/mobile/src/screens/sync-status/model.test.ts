@@ -6,8 +6,7 @@
 //
 // Boundary ages are computed from the EXPORTED 03 §8 constants; there is no numeric age literal in
 // this file (this task's acceptance says so explicitly).
-import { formatDateTime } from '@bolusi/i18n';
-import { selectBanner } from '@bolusi/ui';
+import { formatShortDate, formatTime, formatRelative, t } from '@bolusi/i18n';
 import { describe, expect, test } from 'vitest';
 
 import {
@@ -18,10 +17,8 @@ import {
 } from '@bolusi/core';
 
 import {
-  bannerCauses,
   dataArriving,
   dataStalled,
-  FIRST_SYNC_BANNER_ID,
   firstSyncLines,
   firstSyncPercent,
   isOfflineButHealthy,
@@ -37,9 +34,11 @@ import {
   syncLead,
   syncProblems,
   SYNC_TITLE_KEY,
-  syncTitleKey,
+  photosWaiting,
+  problemWords,
+  soleProblem,
+  syncTitle,
   syncTitleState,
-  clockNotice,
   clockOff,
   reassuranceMessage,
   type MediaRow,
@@ -170,59 +169,26 @@ describe('staleness tiers, in both directions (03 §8)', () => {
   const syncedAt = (age: number): SyncState =>
     state({ lastSuccessfulSyncAt: NOW - age, lastServerTime: NOW, lastServerTimeReceivedAt: NOW });
 
-  test('never synced is `stale` — the loud banner (03 §8: "or never synced")', () => {
-    const given = input({ state: state({ lastSuccessfulSyncAt: null }) });
-    expect(staleness(given)).toBe('stale');
-    const banner = selectBanner(bannerCauses(given));
-    expect(banner?.variant).toBe('danger');
-    expect(banner?.cause).toEqual({ kind: 'staleness', level: 'stale' });
+  test('each tier starts at its threshold, and a sync heals it', () => {
+    const level = (age: number) => staleness(input({ state: syncedAt(age) }));
+    expect(level(STALENESS_WARNING_MS - 1)).toBe('fresh');
+    expect(level(STALENESS_WARNING_MS)).toBe('warning');
+    expect(level(STALENESS_STALE_MS)).toBe('stale');
+    expect(level(0)).toBe('fresh');
   });
 
-  test('fresh raises no banner — quiet is a feature (§3.6)', () => {
-    const given = input({ state: syncedAt(STALENESS_WARNING_MS - 1) });
-    expect(staleness(given)).toBe('fresh');
-    expect(selectBanner(bannerCauses(given))).toBeNull();
-  });
-
-  test('warning at the threshold raises the `warning` banner', () => {
-    const given = input({ state: syncedAt(STALENESS_WARNING_MS) });
-    expect(staleness(given)).toBe('warning');
-    expect(selectBanner(bannerCauses(given))?.variant).toBe('warning');
-  });
-
-  test('stale at the threshold raises the `danger` banner', () => {
-    const given = input({ state: syncedAt(STALENESS_STALE_MS) });
-    expect(staleness(given)).toBe('stale');
-    expect(selectBanner(bannerCauses(given))?.variant).toBe('danger');
-  });
-
-  test('the tier de-escalates too — a sync heals the banner (03 §8: levels move both ways)', () => {
-    expect(staleness(input({ state: syncedAt(STALENESS_STALE_MS) }))).toBe('stale');
-    expect(staleness(input({ state: syncedAt(STALENESS_WARNING_MS) }))).toBe('warning');
-    expect(staleness(input({ state: syncedAt(0) }))).toBe('fresh');
-    expect(selectBanner(bannerCauses(input({ state: syncedAt(0) })))).toBeNull();
-  });
-
-  test('a rejected op outranks staleness in the banner ladder (§3.6)', () => {
-    const given = input({
-      state: syncedAt(STALENESS_STALE_MS),
-      rejected: [rejectedRow('BAD_SIGNATURE')],
-    });
-    const banner = selectBanner(bannerCauses(given));
-    expect(banner?.cause).toEqual({ kind: 'rejectedOps' });
-    expect(banner?.suppressedCount).toBe(1);
-  });
-
-  test('revocation outranks everything (§3.6 rung 1)', () => {
-    const given = input({
-      state: state({
-        lastSuccessfulSyncAt: null,
-        syncDisabled: true,
-        syncDisabledReason: 'device_revoked',
-      }),
-      rejected: [rejectedRow('DEVICE_REVOKED')],
-    });
-    expect(selectBanner(bannerCauses(given))?.cause).toEqual({ kind: 'deviceRevoked' });
+  test('old data is said on the line about the last contact, and only while it is old', () => {
+    const line = (age: number, over: Partial<SyncStatusInput> = {}) =>
+      lastContactLine(input({ state: syncedAt(age), ...over }));
+    const relative = (age: number) => formatRelative(age);
+    expect(line(0)).toBe(t('sync.status.lastSynced', { relative: relative(0) }));
+    const twoDays = 2 * STALENESS_STALE_MS;
+    const old = t('sync.status.lastSyncedOld', { relative: relative(twoDays) });
+    expect(line(twoDays, { isOffline: true })).toBe(old);
+    // Nothing gets through: the page's answer says it, so the line does not say it again.
+    expect(line(twoDays, { loopState: 'backoff' })).toBe(
+      t('sync.status.lastSynced', { relative: relative(twoDays) }),
+    );
   });
 });
 
@@ -392,10 +358,9 @@ describe('the headline is honest about pending media (task 147, FR-1138)', () =>
   });
 
   test('CHIP + TITLE witnessed together — they AGREE nothing is wrong (task 144 item 3)', () => {
-    // The chip stays `synced`: its verdict (the op loop is caught up) is still true, and §8.1 gives it
-    // no sixth state. The title carries the one extra truth. Crucially they never DISAGREE about a
+    // The chip shows that something waits and the title says what. They never DISAGREE about a
     // problem: neither reads `attention` here, and where a problem exists they read it together.
-    expect(syncChipState(MEDIA_PENDING)).toBe('synced');
+    expect(syncChipState(MEDIA_PENDING)).toBe('pending');
     expect(syncTitleState(MEDIA_PENDING)).toBe('photosPending');
     const rejected = input({ rejected: [rejectedRow('BAD_SIGNATURE')] });
     expect(syncChipState(rejected)).toBe('attention');
@@ -424,7 +389,7 @@ describe('the headline is honest about pending media (task 147, FR-1138)', () =>
 
   test('offline WITH pending media stays `offline` — the offline title already covers it', () => {
     // Media cannot upload while offline; the calm offline title/answer is the honest state, not
-    // photos-pending. `syncTitleState` only diverges from the chip when the chip is `synced`.
+    // photos-pending.
     const off = input({ isOffline: true, pendingMediaCount: 3 });
     expect(syncChipState(off)).toBe('offline');
     expect(syncTitleState(off)).toBe('offline');
@@ -532,10 +497,37 @@ describe('a change from a newer app', () => {
   });
 });
 
+describe('photos that failed', () => {
+  const failed = (id: string) => ({
+    mediaId: id,
+    uploadStatus: 'failed' as const,
+    progressPercent: null,
+  });
+
+  test('alone, are the title, and are not counted as waiting', () => {
+    const given = input({ pendingMediaCount: 2, media: [failed('a'), failed('b')] });
+    expect(syncTitle(given, 'phone')).toBe('2 foto gagal dikirim');
+    expect(reassuranceMessage(given, 'phone')).toBe(t('sync.media.failedBodyPhone'));
+    expect(photosWaiting(given)).toBe(0);
+    expect(syncLead(given, true)).toBe('syncNow');
+    expect(syncChipState(given)).toBe('pending');
+  });
+
+  test('beside changes that wait, leave the title to those', () => {
+    const given = input({
+      pendingOperationCount: 1,
+      pendingMediaCount: 3,
+      media: [failed('a')],
+    });
+    expect(syncTitle(given, 'phone')).toBe(t('sync.status.titlePending'));
+    expect(photosWaiting(given)).toBe(2);
+  });
+});
+
 describe('a clock that is off', () => {
   const HOUR = 3_600_000;
-  /** A date and its time, never split over two lines. */
-  const clockText = (at: number): string => formatDateTime(at).replaceAll(' ', '\u00a0');
+  /** The time, never split over two lines. */
+  const clockText = (at: number): string => `jam\u00a0${formatTime(at)}`;
 
   test('is said while there is still internet, with about the right time', () => {
     const fast = input({
@@ -545,9 +537,13 @@ describe('a clock that is off', () => {
     expect(syncChipState(fast)).toBe('attention');
     expect(clockOff(fast)).toEqual({ fast: true, rightNow: NOW - 3 * HOUR + 60_000 });
     expect(reassuranceMessage(fast, 'phone')).toContain(clockText(NOW - 3 * HOUR + 60_000));
-    expect(syncTitleKey(fast)).toBe('sync.clock.title');
-    // The page's own answer says it, so no second line does.
-    expect(clockNotice(fast, 'phone')).toBeNull();
+    expect(syncTitle(fast, 'phone')).toBe(t('sync.clock.titlePhone'));
+  });
+
+  test('the day is said too where the device has that wrong', () => {
+    const behind = input({ now: NOW - 48 * HOUR });
+    const day = formatShortDate(NOW, NOW - 48 * HOUR);
+    expect(reassuranceMessage(behind, 'phone')).toContain(`${day},\u00a0${clockText(NOW)}`);
   });
 
   test('is said beside another problem, and a clock set right again is not', () => {
@@ -558,8 +554,8 @@ describe('a clock that is off', () => {
         lastSyncError: 'APP_UPDATE_REQUIRED',
       }),
     });
-    expect(clockNotice(both, 'computer')).toContain(clockText(NOW - 3 * HOUR));
-    expect(syncTitleKey(both)).toBe('sync.status.titleAttention');
+    expect(problemWords(both, 'clockWrong', 'computer').body).toContain(clockText(NOW - 3 * HOUR));
+    expect(syncTitle(both, 'computer')).toBe(t('sync.status.titleAttention'));
     expect(clockOff({ ...both, now: NOW - 3 * HOUR + 60_000 })).toBeNull();
     expect(clockOff(input({ now: NOW - 48 * HOUR }))).toEqual({ fast: false, rightNow: NOW });
   });
@@ -655,13 +651,17 @@ describe('a new device in its first sync', () => {
     expect(firstSyncPercent({ stage: 'installing', percent: 100 })).toBe(99);
   });
 
-  test('shows a calm setup banner instead of the never-synced danger banner', () => {
+  test('is named by what it is doing, and by what is missing once it stalls', () => {
     const neverSynced = state({ lastSuccessfulSyncAt: null });
-    expect(selectBanner(bannerCauses(input({ state: neverSynced })))?.variant).toBe('danger');
-
-    const banner = selectBanner(bannerCauses(input({ state: neverSynced, firstSync: progress })));
-    expect(banner?.cause).toStrictEqual({ kind: 'info', id: FIRST_SYNC_BANNER_ID });
-    expect(banner?.variant).toBe('info');
+    expect(syncTitle(input({ state: neverSynced, firstSync: progress }), 'phone')).toBe(
+      t('sync.firstSync.title'),
+    );
+    const stalled = input({
+      state: state({ lastSuccessfulSyncAt: null, lastSyncError: 'NETWORK' }),
+      loopState: 'backoff',
+    });
+    expect(syncTitle(stalled, 'phone')).toBe(t('sync.firstSync.stalled'));
+    expect(reassuranceMessage(stalled, 'phone')).toBe(t('sync.firstSync.stalledHint'));
   });
 
   test('a ready copy names the device that installs it, the PC as a computer', () => {
@@ -681,13 +681,47 @@ describe('a new device in its first sync', () => {
     expect(lastContactLine(input())).toMatch(/^Terakhir terhubung /);
   });
 
-  test('a real problem still outranks the setup banner', () => {
+  test('a real problem still outranks it', () => {
     const given = input({
       state: state({ lastSuccessfulSyncAt: null }),
       firstSync: progress,
       rejected: [rejectedRow('SCHEMA_INVALID')],
     });
-    expect(selectBanner(bannerCauses(given))?.cause.kind).toBe('rejectedOps');
+    expect(syncTitle(given, 'phone')).toBe(t('sync.rejected.pageTitle'));
+  });
+});
+
+describe('one problem is the page itself, several are listed under it', () => {
+  const cases = [
+    [{ state: state({ syncDisabled: true, syncDisabledReason: 'device_unrecognised' }) }],
+    [{ state: state({ pushHalted: true }) }],
+    [{ rejected: [rejectedRow('BAD_SIGNATURE')] }],
+    [{ quarantined: [{ opId: 'op-1', deviceId: 'device-2' }] }],
+    [{ state: state({ lastSyncError: 'APP_UPDATE_REQUIRED' }) }],
+  ] as const satisfies readonly (readonly [Partial<SyncStatusInput>])[];
+
+  test.each(cases)('the title and the line under it name it (%#)', (over) => {
+    for (const device of ['phone', 'computer'] as const) {
+      const given = input(over);
+      const words = problemWords(given, soleProblem(given)!, device);
+      expect(syncTitle(given, device)).toBe(words.title);
+      expect(reassuranceMessage(given, device)).toBe(words.body);
+    }
+  });
+
+  test('two at once point to the list', () => {
+    const given = input({
+      state: state({ pushHalted: true }),
+      rejected: [rejectedRow('BAD_SIGNATURE')],
+    });
+    expect(soleProblem(given)).toBeNull();
+    expect(syncTitle(given, 'phone')).toBe(t('sync.status.titleAttention'));
+    expect(reassuranceMessage(given, 'phone')).toBe(t('sync.status.attentionReassurance'));
+  });
+
+  test('a device whose sending stopped for good does not lead with sending', () => {
+    const given = input({ state: state({ pushHalted: true }), pendingOperationCount: 5 });
+    expect(syncLead(given, true)).toBe('none');
   });
 });
 

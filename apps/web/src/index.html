@@ -7,11 +7,46 @@
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#ffffff" />
     <!-- The design system is light only; this keeps browsers from darkening it half-way. -->
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="only light" />
     <title>Bolusi</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- What stands here on a slow line until the page's own code is in, and what to do when it
+           never comes: the second part shows by itself after 20 seconds. -->
+      <style>
+        .first {
+          margin: 24px auto;
+          max-width: 488px;
+          padding: 0 16px;
+          font:
+            16px/24px system-ui,
+            sans-serif;
+          color: #5b5b5b;
+        }
+        .first a {
+          color: #1d4ed8;
+          font-weight: 600;
+        }
+        .first .late {
+          animation: first-late 0s 20s both;
+        }
+        @keyframes first-late {
+          from {
+            visibility: hidden;
+          }
+          to {
+            visibility: visible;
+          }
+        }
+      </style>
+      <div class="first">
+        <p>Memuat…</p>
+        <p class="late">
+          Halaman belum terbuka. Periksa internet Anda, lalu <a href="">coba lagi</a>.
+        </p>
+      </div>
+    </div>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

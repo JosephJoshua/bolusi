@@ -32,6 +32,11 @@ export function FeeSection({
         label={tm('money.fee.title')}
         testId={`${testId}.choice`}
       />
+      {form.choice !== null ? null : (
+        <p className="text-small text-warning" data-testid={`${testId}.unset`}>
+          {tm('money.fee.unsetHint')}
+        </p>
+      )}
       {form.typed ? (
         <div className="grid grid-cols-2 gap-3">
           <TextField

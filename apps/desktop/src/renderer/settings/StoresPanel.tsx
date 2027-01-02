@@ -10,6 +10,8 @@ import {
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import {
   STORE_KINDS,
+  storeAddLabel,
+  storeCloseLabel,
   storeFailureText,
   storeKindHint,
   storeKindLabel,
@@ -70,7 +72,6 @@ export function StoresPanel({ controls }: { readonly controls: StaffControls }):
   return (
     <SettingsPanel
       title={t('auth.stores.title')}
-      lead={t('auth.stores.lead')}
       actions={
         business === null ? undefined : (
           <Button
@@ -123,7 +124,7 @@ export function StoresPanel({ controls }: { readonly controls: StaffControls }):
       ) : (
         <ul
           aria-label={t('auth.stores.title')}
-          className="rounded-md border border-border bg-surface"
+          className="overflow-hidden rounded-md border border-border bg-surface"
           data-testid="desktop.settings.stores.list"
         >
           {storesInOrder(business).map((store) => (
@@ -137,16 +138,18 @@ export function StoresPanel({ controls }: { readonly controls: StaffControls }):
                 className="flex w-full cursor-pointer items-center gap-4 px-4 py-3 text-left hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
                 data-testid={`desktop.settings.stores.open.${store.id}`}
               >
-                <span className="min-w-0 flex-1 break-words text-body font-semibold text-text">
-                  {store.name}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="break-words text-body font-semibold text-text">
+                    {store.name}
+                  </span>
+                  <span className="text-small text-text-muted">
+                    {storeKindLabel(storeKindOf(store))}
+                  </span>
                 </span>
                 {store.closed === true ? <Chip label={t('auth.stores.closed')} icon={Ban} /> : null}
                 {store.id === business.homeStoreId ? (
                   <Chip label={t('auth.stores.here')} icon={MapPin} />
                 ) : null}
-                <span className="w-48 shrink-0 text-right text-small text-text-muted">
-                  {storeKindLabel(storeKindOf(store))}
-                </span>
               </button>
             </li>
           ))}
@@ -251,7 +254,7 @@ function StoreDialog({
       aside={
         onCloseStore === undefined ? undefined : (
           <Button
-            label={t('auth.stores.closing.open')}
+            label={storeCloseLabel(kind)}
             variant="dangerText"
             edge="start"
             onClick={onCloseStore}
@@ -272,7 +275,7 @@ function StoreDialog({
         <>
           <Button label={t('core.action.back')} onClick={onClose} disabled={busy} />
           <Button
-            label={t(store === null ? 'auth.stores.create' : 'auth.stores.save')}
+            label={store === null ? storeAddLabel(kind) : t('auth.stores.save')}
             variant="primary"
             onClick={save}
             busy={busy}
@@ -322,6 +325,7 @@ function StoreDialog({
               label={t('auth.stores.kindTitle')}
               testId="desktop.stores.edit.kind"
             />
+            <p className="pt-2 text-small text-text-muted">{t('auth.stores.lead')}</p>
           </div>
         ) : (
           <div className="flex flex-col gap-1">

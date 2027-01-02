@@ -134,17 +134,24 @@ export function CloseStoreDialog({
       ) : steps.length > 0 ? (
         <div className="flex flex-col gap-3">
           <p className="text-body text-text">{t('auth.stores.closing.first')}</p>
-          <ul
+          <ol
             className="flex flex-col divide-y divide-border rounded-sm border border-border"
             data-testid="desktop.stores.close.steps"
           >
-            {steps.map((step) => (
-              <li key={step.key} className="flex flex-col px-3 py-2">
-                <span className="text-body font-semibold text-text">{step.title}</span>
-                <span className="text-small text-text-muted">{step.hint}</span>
+            {steps.map((step, at) => (
+              <li key={step.key} className="flex items-start gap-3 px-3 py-2">
+                {steps.length === 1 ? null : (
+                  <span className="tabular flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-alt text-small font-semibold text-text-muted">
+                    {at + 1}
+                  </span>
+                )}
+                <span className="flex min-w-0 flex-col">
+                  <span className="text-body font-semibold text-text">{step.title}</span>
+                  <span className="text-small text-text-muted">{step.hint}</span>
+                </span>
               </li>
             ))}
-          </ul>
+          </ol>
         </div>
       ) : remove ? (
         <p className="text-body text-text">{t('auth.stores.closing.removeBody')}</p>

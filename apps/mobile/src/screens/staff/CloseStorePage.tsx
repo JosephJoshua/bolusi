@@ -10,7 +10,18 @@ import {
 } from '@bolusi/device/models/staff/store-closing';
 import { t } from '@bolusi/i18n';
 import type { StoreClosingRes } from '@bolusi/schemas';
-import { Banner, Button, ListRow, LoadingState, Rows, Text, color, space, type } from '@bolusi/ui';
+import {
+  Banner,
+  Button,
+  ListRow,
+  LoadingState,
+  Rows,
+  Text,
+  color,
+  radius,
+  space,
+  type,
+} from '@bolusi/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -134,9 +145,16 @@ export function CloseStorePage({
         <View testID="stores-close-steps">
           <Text style={styles.lead}>{t('auth.stores.closing.first')}</Text>
           <Rows style={styles.rows}>
-            {steps.map((step) => (
+            {steps.map((step, at) => (
               <ListRow
                 key={step.key}
+                leading={
+                  steps.length === 1 ? undefined : (
+                    <View style={styles.number}>
+                      <Text style={styles.numberText}>{at + 1}</Text>
+                    </View>
+                  )
+                }
                 primaryText={step.title}
                 secondaryText={step.hint}
                 testID={`stores-close-${step.key}`}
@@ -223,6 +241,15 @@ export function ClosedStorePage({
 const styles = StyleSheet.create({
   lead: { ...type.body, color: color.text, paddingTop: space.md },
   rows: { marginHorizontal: -space.lg, marginTop: space.md },
+  number: {
+    width: space['2xl'],
+    height: space['2xl'],
+    borderRadius: radius.full,
+    backgroundColor: color.surfaceAlt,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  numberText: { ...type.bodySm, fontWeight: '600', color: color.textMuted },
   means: { paddingTop: space.md, gap: space.md },
   ready: { ...type.bodyBold, color: color.text },
   mean: { ...type.body, color: color.text },

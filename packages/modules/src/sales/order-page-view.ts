@@ -50,7 +50,7 @@ export interface OrderQuoteView {
   readonly pieces: string;
   /** "Harga berlaku sampai …" while it waits; null otherwise. */
   readonly validUntil: string | null;
-  /** How an order from the link goes to the reseller, and "Diambil" or "Dikirim" for it. */
+  /** How an order from the link goes to the reseller, and the words the reseller picked it by. */
   readonly delivery: { readonly kind: OrderDelivery; readonly label: string } | null;
   readonly note: string | null;
 }
@@ -87,24 +87,28 @@ export function orderQuoteView(quote: PublicOrderPage['quotes'][number]): OrderQ
         : {
             kind: quote.delivery,
             label: tsales(
-              quote.delivery === 'pickup'
-                ? 'sales.orderPage.pickedUp'
-                : 'sales.orderPage.sentToYou',
+              quote.delivery === 'pickup' ? 'sales.orderPage.pickup' : 'sales.orderPage.delivery',
             ),
           },
     note: quote.note,
   };
 }
 
-/** The store's penawaran waiting for "Setuju" first, then the rest, newest first as sent. */
+/**
+ * The store's penawaran waiting for "Setuju", the orders still going on, and those done or cancelled,
+ * each newest first as sent.
+ */
 export function orderQuotes(page: PublicOrderPage): {
   readonly needsYou: readonly OrderQuoteView[];
-  readonly others: readonly OrderQuoteView[];
+  readonly open: readonly OrderQuoteView[];
+  readonly finished: readonly OrderQuoteView[];
 } {
   const views = page.quotes.map(orderQuoteView);
+  const finished = (view: OrderQuoteView) => view.step === 'done' || view.step === 'cancelled';
   return {
     needsYou: views.filter((view) => view.step === 'needsYou'),
-    others: views.filter((view) => view.step !== 'needsYou'),
+    open: views.filter((view) => view.step !== 'needsYou' && !finished(view)),
+    finished: views.filter(finished),
   };
 }
 
@@ -220,5 +224,5 @@ export function storeChatUrl(page: PublicOrderPage): string | null {
   const number = storeWhatsAppNumber(page.store.phone);
   return number === null
     ? null
-    : whatsAppUrl(number, tsales('sales.orderPage.forCustomer', { name: page.customerName }));
+    : whatsAppUrl(number, tsales('sales.orderPage.chatMessage', { name: page.customerName }));
 }

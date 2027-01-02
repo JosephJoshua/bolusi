@@ -110,9 +110,11 @@ export const waitText = ({ whose }: WhatsAppNumber): string =>
   tn(whose === 'mine' ? 'repair.number.step.myWaitText' : 'repair.number.step.waitText');
 
 /** What is true of the number, each under its name. */
-export function numberFacts(
-  number: WhatsAppNumber,
-): readonly { readonly label: string; readonly value: string }[] {
+export function numberFacts(number: WhatsAppNumber): readonly {
+  readonly key: 'readers' | 'alsoFor' | 'sends';
+  readonly label: string;
+  readonly value: string;
+}[] {
   const { whose, personName, otherStores, step } = number;
   const readers = {
     store: tn('repair.number.readersStore'),
@@ -120,12 +122,24 @@ export function numberFacts(
     colleague: tn('repair.number.readersColleague', { name: personName ?? '' }),
   };
   return [
-    { label: tn('repair.number.readers'), value: readers[whose] },
+    { key: 'readers', label: tn('repair.number.readers'), value: readers[whose] },
     ...(otherStores.length === 0
       ? []
-      : [{ label: tn('repair.number.alsoFor'), value: otherStores.join(', ') }]),
+      : [
+          {
+            key: 'alsoFor' as const,
+            label: tn('repair.number.alsoFor'),
+            value: otherStores.join(', '),
+          },
+        ]),
     ...(step === 'linked'
-      ? [{ label: tn('repair.number.sends'), value: tn('repair.number.sendsText') }]
+      ? [
+          {
+            key: 'sends' as const,
+            label: tn('repair.number.sends'),
+            value: tn('repair.number.sendsText'),
+          },
+        ]
       : []),
   ];
 }
@@ -177,7 +191,13 @@ export function endingWords({ step, otherStores }: WhatsAppNumber): {
 export const webSteps = () =>
   (['open', 'menu', 'scan'] as const).map((key) => tn(`repair.number.webSteps.${key}`));
 
-/** Finding the number's key at Dualhook, once it was heard from. */
+/** Finding the number's key at Dualhook from a phone: Dualhook's page is on a PC, so the key is pasted in Bolusi there or typed here. */
+export const phoneKeySteps = () =>
+  (['openPc', 'menu', 'makeKey', 'bring'] as const).map((key) =>
+    tn(`repair.number.keyStep.${key}`),
+  );
+
+/** Finding the number's key at Dualhook on the PC, once it was heard from. */
 export const keySteps = () =>
   (['menu', 'make'] as const).map((key) => tn(`repair.number.keyStep.${key}`));
 

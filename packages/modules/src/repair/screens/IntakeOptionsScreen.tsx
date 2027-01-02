@@ -221,6 +221,7 @@ function ListEditor({
       help={tn(INTAKE_HINT_KEY[list])}
       primaryLabel={tn('repair.options.save')}
       onPrimary={save}
+      primaryDisabled={!dirty}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}

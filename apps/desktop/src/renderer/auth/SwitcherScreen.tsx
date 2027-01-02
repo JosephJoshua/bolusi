@@ -12,7 +12,8 @@ import {
 } from '@bolusi/device/models/switcher/model';
 import type { LockReason } from '@bolusi/device/session/shell-session';
 import { Avatar, Banner, Button, Chip, SearchField, Skeleton, StatePanel } from '@bolusi/ui-web';
-import { KeyRound, Lock, UserX } from 'lucide-react';
+import { clsx } from 'clsx';
+import { CircleCheck, KeyRound, Lock, RefreshCw, UserX } from 'lucide-react';
 import { useState } from 'react';
 
 import { AuthHeading, AuthLayout } from './AuthLayout.js';
@@ -25,6 +26,7 @@ export function SwitcherScreen({
   lock,
   current,
   onPick,
+  onRetry,
   onBack,
   onReenrol,
 }: {
@@ -37,6 +39,8 @@ export function SwitcherScreen({
   /** Who is signed in while they choose someone else; null at the lock or before anyone. */
   readonly current: { readonly id: string; readonly name: string } | null;
   readonly onPick: (user: SwitcherUser) => void;
+  /** Read the people list again after it failed. */
+  readonly onRetry: () => void;
   readonly onBack: () => void;
   /** Register this PC again, offered when nobody is left to sign in. */
   readonly onReenrol: () => void;
@@ -44,8 +48,11 @@ export function SwitcherScreen({
   const [query, setQuery] = useState('');
   const state = switcherState(users, usersError);
 
+  // One person (a browser of one's own): one card across a narrow page, not a lone tile in a grid.
+  const alone = state.kind === 'ready' && state.users.length === 1;
+
   return (
-    <AuthLayout storeName={storeName} width="wide" testId="switcher">
+    <AuthLayout storeName={storeName} width={alone ? 'narrow' : 'wide'} testId="switcher">
       <AuthHeading title={t('auth.switcher.title')} />
       {lock === null ? null : (
         <Banner tone="info" message={lockMessage(lock, 'auth.pc.idleLocked')} className="mb-6" />
@@ -61,15 +68,24 @@ export function SwitcherScreen({
           icon={UserX}
           tone="danger"
           title={t('auth.staff.loadFailed')}
+          action={
+            <Button
+              label={t('core.action.retry')}
+              icon={RefreshCw}
+              onClick={onRetry}
+              data-testid="switcher.retry"
+            />
+          }
           testId="switcher.error"
         />
       ) : state.kind === 'empty' ? (
         <StatePanel
           icon={UserX}
-          title={t('auth.pc.emptyUsers')}
+          title={t('auth.switcher.emptyTitle')}
+          hint={t('auth.switcher.emptyUsers')}
           action={
             <Button
-              label={t('auth.switcher.reenroll')}
+              label={t('auth.pc.unrecognised.action')}
               variant="secondary"
               onClick={onReenrol}
               data-testid="switcher.reenrol"
@@ -133,7 +149,13 @@ function People({
       {shown.length === 0 ? (
         <p className="py-6 text-center text-body text-text-muted">{t('auth.switcher.noMatches')}</p>
       ) : (
-        <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3" data-testid="switcher.people">
+        <ul
+          className={clsx(
+            'grid gap-3',
+            users.length > 1 && 'auto-rows-fr grid-cols-2 lg:grid-cols-3',
+          )}
+          data-testid="switcher.people"
+        >
           {shown.map((user) => (
             <li key={user.id}>
               <PersonCard
@@ -188,8 +210,8 @@ function PersonCard({
         ) : current ? (
           <Chip
             label={t('auth.switcher.current')}
-            icon={KeyRound}
-            tone="info"
+            icon={CircleCheck}
+            tone="success"
             className="self-start"
           />
         ) : null}

@@ -3,10 +3,12 @@
  * usually cost and the day they fall due. Each month from that day the cost waits in Perlu dicek
  * until it is recorded. The list and form state are shared with the PC (recurring-forms.tsx).
  */
+import { formatMoney } from '@bolusi/i18n';
 import {
   color,
   ConfirmSheet,
   ListRow,
+  numeric,
   Rows,
   SegmentedControl,
   space,
@@ -104,6 +106,7 @@ export function RecurringCostsSurface({
     <FlowScreen
       chrome={chrome}
       title={tm('money.recurring.title')}
+      help={tm('money.recurring.intro')}
       dirty={false}
       onBack={onClose}
       notice={notice}
@@ -116,7 +119,6 @@ export function RecurringCostsSurface({
       onClearError={() => undefined}
       testID={testID}
     >
-      <Text style={styles.intro}>{tm('money.recurring.intro')}</Text>
       {costs === null ? null : rows.length === 0 ? (
         <Text style={styles.emptyText} testID={`${testID}.empty`}>
           {tm('money.recurring.empty')}
@@ -135,7 +137,12 @@ export function RecurringCostsSurface({
                     : `${recurringLine(cost)} · ${tm('money.recurring.stoppedTag')}`
                 }
                 onPress={() => open(cost)}
-                showChevron
+                trailing={
+                  <Text style={cost.active ? styles.figure : styles.figureStopped}>
+                    {formatMoney(cost.amount)}
+                  </Text>
+                }
+                amountTrails
                 freshId={cost.id}
                 testID={`${testID}.row.${cost.id}`}
               />
@@ -309,8 +316,9 @@ function RecurringForm({
 }
 
 const styles = StyleSheet.create({
-  intro: { ...type.body, color: color.textMuted, marginBottom: space.md },
-  emptyText: { ...type.body, color: color.text },
+  figure: { ...type.bodySm, ...numeric, fontWeight: '600', color: color.text },
+  figureStopped: { ...type.bodySm, ...numeric, color: color.textMuted },
+  emptyText: { ...type.body, color: color.textMuted },
   list: { marginHorizontal: -space.lg },
   groups: { gap: space.lg },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },

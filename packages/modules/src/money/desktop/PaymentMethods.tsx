@@ -62,8 +62,9 @@ type Editing =
   | { readonly kind: 'edit'; readonly account: PaymentAccountRow }
   | { readonly kind: 'drawer'; readonly drawer?: DrawerRow | undefined };
 
+/** Four columns where the list is wide enough for them, else two: name and kind over where it is used. */
 const GRID =
-  'grid w-full grid-cols-[minmax(150px,4fr)_minmax(190px,5fr)_minmax(130px,4fr)_minmax(104px,auto)] items-center gap-x-4 px-4 py-3 text-left';
+  'grid w-full grid-cols-2 @2xl:grid-cols-[minmax(150px,4fr)_minmax(190px,5fr)_minmax(130px,4fr)_minmax(104px,auto)] items-start @2xl:items-center gap-x-4 px-4 py-3 text-left';
 
 export function PaymentMethodsSettings(): React.JSX.Element {
   const access = useMethodAccess();
@@ -118,10 +119,10 @@ export function PaymentMethodsSettings(): React.JSX.Element {
         </div>
         <QueryPanel query={drawers} onRetry={() => setNonce((n) => n + 1)}>
           {(rows) => (
-            <div className="rounded-md border border-border bg-surface">
+            <div className="rounded-md border border-border bg-surface @container">
               <div
                 aria-hidden
-                className="grid grid-cols-[minmax(150px,4fr)_minmax(190px,5fr)_minmax(130px,4fr)_minmax(104px,auto)] gap-x-4 border-b border-border px-4 py-2 text-small font-semibold text-text-muted"
+                className="hidden @2xl:grid @2xl:grid-cols-[minmax(150px,4fr)_minmax(190px,5fr)_minmax(130px,4fr)_minmax(104px,auto)] gap-x-4 border-b border-border px-4 py-2 text-small font-semibold text-text-muted"
               >
                 {/* Every drawer is cash: its name takes the kind's column, so the columns still
                     line up with the methods table under it. */}
@@ -176,33 +177,25 @@ export function PaymentMethodsSettings(): React.JSX.Element {
                   <section
                     key={into}
                     aria-label={heading.title}
-                    className="rounded-md border border-border bg-surface"
+                    className="overflow-hidden rounded-md border border-border bg-surface @container"
                     data-testid={`${testId}.bank.${into}`}
                   >
-                    <div
-                      className={`flex justify-between gap-4 px-4 py-3 ${heading.note === null ? 'items-center' : 'items-start'}`}
-                    >
-                      <div className="min-w-0">
-                        <h3 className="break-words text-body font-semibold text-text">
-                          {heading.title}
-                        </h3>
-                        {heading.note === null ? null : (
-                          <p className="break-words text-small text-text-muted">{heading.note}</p>
-                        )}
+                    {bank !== null && access.mayEdit(bank) ? (
+                      <button
+                        type="button"
+                        onClick={() => open({ kind: 'edit', account: bank })}
+                        className="w-full cursor-pointer px-4 py-3 text-left hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
+                        data-testid={`${testId}.row.${bank.id}.open`}
+                      >
+                        <BankName {...heading} />
+                      </button>
+                    ) : (
+                      <div className="px-4 py-3">
+                        <BankName {...heading} />
                       </div>
-                      {bank !== null && access.mayEdit(bank) ? (
-                        <Button
-                          edge="end"
-                          label={tm('money.methods.edit')}
-                          aria-label={tm('money.methods.editLabel', { name: bank.name })}
-                          variant="text"
-                          size="sm"
-                          onClick={() => open({ kind: 'edit', account: bank })}
-                          data-testid={`${testId}.row.${bank.id}.open`}
-                        />
-                      ) : null}
-                    </div>
-                    <ul aria-label={heading.title} className="border-t border-border">
+                    )}
+                    {/* One closed account with nothing paid into it is its heading alone. */}
+                    <ul aria-label={heading.title} className="border-t border-border empty:hidden">
                       {methodsInOrder(methods).map((account) => (
                         <MethodRow
                           key={account.id}
@@ -210,11 +203,7 @@ export function PaymentMethodsSettings(): React.JSX.Element {
                           kind={tm(KIND_KEY[account.kind])}
                           fee={methodFeeText(account, fees)}
                           active={account.active}
-                          usedAt={
-                            account.central
-                              ? methodStores(account, stores)
-                              : tm('money.methods.thisStore')
-                          }
+                          usedAt={account.central ? methodStores(account, stores) : ''}
                           onOpen={
                             access.mayEdit(account)
                               ? () => open({ kind: 'edit', account })
@@ -268,6 +257,24 @@ export function PaymentMethodsSettings(): React.JSX.Element {
         />
       )}
     </SettingsPanel>
+  );
+}
+
+/** A bank account over what is paid into it: its name, then its number and stores. */
+function BankName({
+  title,
+  note,
+}: {
+  readonly title: string;
+  readonly note: string | null;
+}): React.JSX.Element {
+  return (
+    <>
+      <span className="block break-words text-body font-semibold text-text">{title}</span>
+      {note === null ? null : (
+        <span className="block break-words text-small text-text-muted">{note}</span>
+      )}
+    </>
   );
 }
 
@@ -383,6 +390,34 @@ export function MethodDialog({
         autoComplete="off"
         data-testid={`${testId}.name`}
       />
+      {form.paidInto === null ? null : (
+        <div className="flex flex-col gap-2">
+          <span className="question -mb-1">{tm('money.methods.paidInto')}</span>
+          <Segmented
+            options={form.paidInto.options}
+            value={form.paidInto.value}
+            onChange={form.paidInto.set}
+            label={tm('money.methods.paidInto')}
+            testId={`${testId}.paidInto`}
+          />
+          {form.paidInto.moves === null ? null : (
+            <p className="text-small text-text-muted" data-testid={`${testId}.paidIntoMoves`}>
+              {form.paidInto.moves}
+            </p>
+          )}
+        </div>
+      )}
+      {form.transfers === null ? null : (
+        <Switch
+          label={tm('money.methods.transfers')}
+          caption={tm('money.methods.transfersCaption')}
+          checked={form.transfers.on}
+          onChange={form.transfers.set}
+          testId={`${testId}.transfers`}
+        />
+      )}
+      <BankSection form={form.bank} testId={`${testId}.bank`} />
+      <FeeSection form={form.fee} testId={`${testId}.fee`} />
       {form.choosesCentral ? (
         <Switch
           label={tm('money.methods.allStores')}
@@ -428,34 +463,6 @@ export function MethodDialog({
           )}
         </div>
       ) : null}
-      {form.paidInto === null ? null : (
-        <div className="flex flex-col gap-2">
-          <span className="question -mb-1">{tm('money.methods.paidInto')}</span>
-          <Segmented
-            options={form.paidInto.options}
-            value={form.paidInto.value}
-            onChange={form.paidInto.set}
-            label={tm('money.methods.paidInto')}
-            testId={`${testId}.paidInto`}
-          />
-          {form.paidInto.moves === null ? null : (
-            <p className="text-small text-text-muted" data-testid={`${testId}.paidIntoMoves`}>
-              {form.paidInto.moves}
-            </p>
-          )}
-        </div>
-      )}
-      {form.transfers === null ? null : (
-        <Switch
-          label={tm('money.methods.transfers')}
-          caption={tm('money.methods.transfersCaption')}
-          checked={form.transfers.on}
-          onChange={form.transfers.set}
-          testId={`${testId}.transfers`}
-        />
-      )}
-      <BankSection form={form.bank} testId={`${testId}.bank`} />
-      <FeeSection form={form.fee} testId={`${testId}.fee`} />
       {account === undefined ? null : (
         <Switch
           label={tm('money.methods.active')}

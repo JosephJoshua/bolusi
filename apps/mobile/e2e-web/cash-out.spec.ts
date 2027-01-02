@@ -161,7 +161,7 @@ test('the counter hands the owner more than the limit without asking', async ({ 
 test('the owner sets what one person may spend on costs in a day', async ({ page }) => {
   await page.goto('/?screen=limits&state=ready');
   const row = page.getByTestId('limits-costs');
-  await expect(row).toContainText(/Rp.500\.000 per orang/);
+  await expect(row).toContainText(/hariRp.500\.000/);
   await shoot(page, 'limits');
   await row.click();
   const limit = page.getByTestId('money.costLimit.amount.field');

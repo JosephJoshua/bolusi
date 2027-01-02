@@ -36,7 +36,10 @@ export interface PinEntryProps {
   readonly person?: PinEntryPerson | undefined;
   /** Already-localized: the one thing asked of the person right now. */
   readonly prompt: string;
-  /** Already-localized: what the PIN is for ("Untuk menyetujui: Servisan dibatalkan"), above the question. */
+  /**
+   * Already-localized: what the PIN approves ("Menyetujui: Diskon Rp 50.000"). It stands in the
+   * question's place, which is then only spoken with the dots: the screen's title names the PIN.
+   */
   readonly context?: string | undefined;
   /** Already-localized feedback under the dots, or nothing. */
   readonly message?: string | undefined;
@@ -79,7 +82,7 @@ export function PinEntry({
   const sideBySide =
     person !== undefined && viewport.widthClass !== 'compact' && viewport.width > viewport.height;
   // A short screen at a large font (a 360 x 640 phone, or 1.3x text): the big avatar and roomy keys
-  // would push 0 and backspace below the bottom edge, so the person is one line and the keys close up.
+  // would push 0 and backspace below the bottom edge, and the help link with them, so the person is one line and the keys close up.
   const tight = !sideBySide && viewport.height / viewport.textScale < TIGHT_HEIGHT;
   const who =
     person === undefined ? null : personSize === 'compact' || tight ? (
@@ -100,13 +103,8 @@ export function PinEntry({
       </View>
     );
   }
-  const question = (
-    <>
-      {context === undefined ? null : (
-        <Text style={styles.context} testID={`${testID}-context`}>
-          {context}
-        </Text>
-      )}
+  const question =
+    context === undefined ? (
       <Text
         style={person === undefined ? styles.promptAlone : styles.prompt}
         accessibilityRole="header"
@@ -114,8 +112,11 @@ export function PinEntry({
       >
         {prompt}
       </Text>
-    </>
-  );
+    ) : (
+      <Text style={styles.context} accessibilityRole="header" testID={`${testID}-context`}>
+        {context}
+      </Text>
+    );
   const pad = (
     <PinPad
       key={padKey}
@@ -166,8 +167,8 @@ export function PinPerson({
   );
 }
 
-/** Whose PIN this is, as one line, for a pad that sits under a screen title. */
-function PinPersonLine({
+/** Whose PIN this is, as one line, over a pad or a message that leads the page. */
+export function PinPersonLine({
   person,
   testID,
 }: {
@@ -185,7 +186,7 @@ function PinPersonLine({
 }
 
 /** Screen height (dp, divided by the font scale) under which the hero person and full keys do not fit. */
-const TIGHT_HEIGHT = 640;
+const TIGHT_HEIGHT = 736;
 
 const styles = StyleSheet.create({
   root: { alignItems: 'center', paddingTop: space.md },
@@ -204,11 +205,11 @@ const styles = StyleSheet.create({
   name: { ...type.title, color: color.text, marginTop: space.md, textAlign: 'center' },
   role: { ...type.bodySm, color: color.textMuted, textAlign: 'center' },
   prompt: { ...type.body, color: color.text, marginBottom: space.md, textAlign: 'center' },
-  // What the PIN approves is the fact to check before typing, so it reads louder than the prompt.
+  // What the PIN approves is the fact to check before typing, so it reads louder than a prompt.
   context: {
     ...type.bodyBold,
     color: color.text,
-    marginBottom: space.xs,
+    marginBottom: space.md,
     textAlign: 'center',
   },
   promptAlone: {

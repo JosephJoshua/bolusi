@@ -621,14 +621,14 @@ export function AttentionPage({
                     <span className="shrink-0 text-small font-semibold text-text-muted">
                       {tn('repair.setup.title')}
                     </span>
-                    <button
-                      type="button"
+                    <Button
+                      label={setupTitle(setupSteps[0]!, limitRoles)}
+                      variant="secondary"
+                      size="sm"
+                      className="shrink-0"
                       onClick={() => setup.onOpen(setupSteps[0]!)}
-                      className="flex min-h-8 shrink-0 items-center rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
                       data-testid={`${SETUP_ID}.${setupSteps[0]!}`}
-                    >
-                      {setupTitle(setupSteps[0]!, limitRoles)}
-                    </button>
+                    />
                     {setupSteps.length === 1 ? null : (
                       <Menu
                         align="start"

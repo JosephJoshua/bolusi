@@ -50,3 +50,13 @@ test('it turns the short way round', () => {
   expect(nearestTurn(170, -134)).toBe(226);
   expect(nearestTurn(-10, 46)).toBe(46);
 });
+
+test.each([
+  ['from below', 300],
+  ['from above, at the bottom', 716],
+])('the fingertip stops short of the words in a button, %s', (_, y) => {
+  const at = { x: 16, y, width: 196, height: 48 };
+  const { tip } = handStand({ at }, window);
+  // One line of words, in the middle of it.
+  expect(Math.abs(tip.y - (y + at.height / 2))).toBeGreaterThan(12);
+});

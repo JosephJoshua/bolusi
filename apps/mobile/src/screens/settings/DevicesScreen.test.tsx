@@ -173,7 +173,7 @@ describe('DevicesScreen', () => {
       waiting: [
         {
           id: 'r-rina',
-          name: 'Chrome di Windows · Rina',
+          name: 'Chrome di Windows',
           detail: 'Diminta oleh Rina · 5 menit lalu',
           userName: 'Rina',
         },

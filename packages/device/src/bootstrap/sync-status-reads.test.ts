@@ -113,6 +113,10 @@ test('a refused change shows the subject its module names, and none when the rec
   const byOp = new Map(reads.rejected.map((row) => [row.opId, row.subject]));
   expect(byOp.get(ops[0]!.id)).toBe('Servisan K7Q-0042');
   expect(byOp.get(ops[1]!.id)).toBeNull();
+  // Only a servisan that is here can be opened.
+  const opens = new Map(reads.rejected.map((row) => [row.opId, row.ticketId]));
+  expect(opens.get(ops[0]!.id)).toBe(NAMED);
+  expect(opens.get(ops[1]!.id)).toBeUndefined();
   // One read for every refused op of the type, not one per op.
   expect(asked).toHaveLength(1);
   expect(new Set(asked[0])).toEqual(new Set([NAMED, GONE]));

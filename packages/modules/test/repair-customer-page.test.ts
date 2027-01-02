@@ -76,15 +76,51 @@ describe('the customer page', () => {
   test('a phone handed over again reads the day it last went home', () => {
     const steps = [{ step: 'returned' as const, at: NOW }];
     expect(view({ status: 'returned', steps, returnedAt: NOW - 5 * 86_400_000 }).statusHint).toBe(
-      'Diambil 28/10/2026',
+      'Diambil hari ini',
     );
   });
 
   test('an estimate holds through its own day and then says it has passed', () => {
-    expect(view({ estimatedReadyAt: NOW - 3_600_000 }).statusHint).toMatch(
-      /^Estimasi selesai [^ ]+$/,
+    expect(view({ estimatedReadyAt: NOW - 3_600_000 }).statusHint).toBe(
+      'Estimasi selesai hari ini',
     );
     expect(view({ estimatedReadyAt: NOW - 86_400_000 }).statusHint).toContain('sudah lewat');
+  });
+
+  test('a phone to fetch after a cancel names what is still owed, as a repaired one does', () => {
+    const fee = (paid: number) => view({ status: 'cancelled', money: { total: 50_000, paid } });
+    expect(fee(0).statusHint?.replace(/\s/g, ' ')).toBe(
+      'HP bisa diambil di toko. Bawa nota dan Rp 50.000.',
+    );
+    expect(fee(50_000).statusHint).toBe('HP bisa diambil di toko. Bawa nota.');
+  });
+
+  test('a price not named yet is said so, never Rp 0, which only a claim costs', () => {
+    const none = { money: { total: 0, paid: 0 } };
+    expect(view(none).money?.rows[0]?.amount).toBe('Belum ditentukan');
+    expect(view({ ...none, warrantyClaim: true }).money?.rows[0]?.amount).toMatch(/^Rp\s0$/);
+    expect(view({ ...none, status: 'cancelled' }).money?.due).toBeNull();
+  });
+
+  test('a claim is called free only once it is repaired with no charge waiting', () => {
+    const claim = { warrantyClaim: true, money: { total: 0, paid: 0 } };
+    const total = (over: Partial<PublicRepairStatus>) =>
+      view({ ...claim, ...over }).money?.rows[0]?.amount;
+    expect(total({ status: 'repaired' })).toBe('Gratis (garansi)');
+    expect(total({ status: 'repaired', pendingPrices: [RISE] })).toMatch(/^Rp\s0$/);
+    expect(total({ status: 'repaired', warrantyClaim: false })).toMatch(/^Rp\s0$/);
+    expect(total({ status: 'repaired', money: { total: 50_000, paid: 0 } })).toMatch(/50\.000$/);
+  });
+
+  test('a repair this page has no name for never shows its code', () => {
+    const { warranty } = view({
+      repairTypes: [
+        { item: 'laser_bond', label: null, warrantyDays: 30 },
+        { item: 'screen', label: null, warrantyDays: 0, grade: { item: 'grade_x', label: null } },
+      ],
+    });
+    expect(warranty[0]).toMatch(/^Servis HP · garansi 30 hari/);
+    expect(JSON.stringify(warranty)).not.toMatch(/laser_bond|grade_x/);
   });
 
   test('a claim is named one', () => {

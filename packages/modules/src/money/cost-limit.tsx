@@ -17,9 +17,12 @@ export function useCostLimit(): number | null {
   return read.status === 'ready' ? read.data : null;
 }
 
-/** "Rp 500.000 per orang dalam sehari". */
-export function costLimitSummary(amount: number): string {
-  return tm('money.costLimit.summary', { amount: formatMoney(amount) });
+/** What the amount typed does: up to it a person goes ahead, past it an owner approves first. */
+export function costLimitMeaning(amount: number | null): string | undefined {
+  if (amount === null) return undefined;
+  return amount === 0
+    ? tm('money.costLimit.meaningNone')
+    : tm('money.costLimit.meaning', { amount: formatMoney(amount) });
 }
 
 export interface CostLimitForm {

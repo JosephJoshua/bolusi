@@ -4,14 +4,21 @@
 //
 // Written for the customer, not the counter: their phone is "HP-mu", the steps are what they wait
 // for ("Sedang diperbaiki", "Siap diambil"), and nothing names staff or internal states.
-import { formatMoney, formatSignedMoney } from '@bolusi/i18n';
+import {
+  formatDayInText,
+  formatDayTime,
+  formatDayTimeInText,
+  formatMoney,
+  formatShortDate,
+  formatSignedMoney,
+} from '@bolusi/i18n';
 import { storeDayOf, type PublicRepairStatus, type RepairStatusStep } from '@bolusi/schemas';
 
 import { storeWhatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
 import { tn, type RepairKey } from './i18n.js';
 import { UNREPAIRABLE_REASONS } from './constants.js';
-import { unrepairableReasonLabel, warrantyLine } from './labels.js';
-import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
+import { warrantyEnds } from './intake-options.js';
+import { optionLabel, repairTypeLabel, unrepairableReasonLabel } from './labels.js';
 
 // What the web page needs besides the view, so it loads this entry and not the whole module.
 export { registerRepairCatalog, tn } from './i18n.js';
@@ -107,7 +114,7 @@ export interface CustomerPageView {
    */
   readonly money: {
     readonly rows: readonly CustomerPageRow[];
-    /** The amount left to pay (or to get back), set apart under the rows; null until there is a price. */
+    /** The amount left to pay (or to get back), set apart under the rows; null while there is no price, or nothing was ever owed. */
     readonly due: CustomerPageRow | null;
   } | null;
   /** Each repair type with its warranty; the end date once the phone went home. */
@@ -118,7 +125,7 @@ export interface CustomerPageView {
   readonly whatsAppUrl: string | null;
   /** Call the store; null without a number. */
   readonly phoneUrl: string | null;
-  /** "Diperbarui 28/10/2026 14.05". */
+  /** "Diperbarui kemarin 14.05". */
   readonly updated: string;
 }
 
@@ -151,7 +158,7 @@ function statusHint(status: PublicRepairStatus, now: number): string | null {
             storeDayOf(status.estimatedReadyAt) < storeDayOf(now)
               ? 'repair.customerPage.hint.estimatePast'
               : 'repair.customerPage.hint.estimate',
-            { date: paperDate(status.estimatedReadyAt) },
+            { date: formatDayInText(status.estimatedReadyAt, now) },
           );
     case 'repaired': {
       if (awaitsPrice(status)) return tn('repair.customerPage.hint.priceFirst');
@@ -162,19 +169,20 @@ function statusHint(status: PublicRepairStatus, now: number): string | null {
         : tn('repair.customerPage.hint.ready');
     }
     case 'cancelled':
-    case 'unrepairable':
-      return tn(
-        status.contactFirst === true
-          ? 'repair.customerPage.hint.contactFirst'
-          : 'repair.customerPage.hint.cancelled',
-      );
+    case 'unrepairable': {
+      if (status.contactFirst === true) return tn('repair.customerPage.hint.contactFirst');
+      const due = status.money.total - status.money.paid;
+      return due > 0
+        ? tn('repair.customerPage.hint.cancelledDue', { amount: formatMoney(due) })
+        : tn('repair.customerPage.hint.cancelled');
+    }
     case 'returned': {
       // The day it last went home; the warranty counts from the first (`returnedAt`).
       const at = status.steps.filter(({ step }) => step === 'returned').at(-1)?.at;
       const last = at ?? status.returnedAt;
       return last === null
         ? null
-        : tn('repair.customerPage.hint.returned', { date: paperDate(last) });
+        : tn('repair.customerPage.hint.returned', { date: formatDayInText(last, now) });
     }
     case 'released':
       return tn('repair.customerPage.hint.released');
@@ -204,9 +212,35 @@ function hasWarranty(status: PublicRepairStatus): boolean {
   return status.status !== 'released' && status.status !== 'lost' && !endedCancelled(status);
 }
 
+/** "Ganti layar · garansi 30 hari", and its last day once the phone went home, dated as this page is. */
+function warrantyOf(
+  type: PublicRepairStatus['repairTypes'][number],
+  returnedAt: number | null,
+  now: number,
+): string {
+  // A page still open from before an update may be sent a built-in item it has no name for.
+  const named = (list: 'repairTypes' | 'grades', one: { item: string; label: string | null }) =>
+    optionLabel(list, { id: one.item, label: one.label }) !== one.item;
+  const grade = type.grade ?? null;
+  const name = named('repairTypes', type)
+    ? repairTypeLabel({ ...type, grade: grade !== null && named('grades', grade) ? grade : null })
+    : tn('repair.customerPage.unknownRepair');
+  if (type.warrantyDays === 0) return tn('repair.warranty.lineNone', { name });
+  const ends = warrantyEnds(type, returnedAt);
+  return tn('repair.warranty.line', {
+    name,
+    terms:
+      ends === null
+        ? tn('repair.warranty.days', { count: type.warrantyDays })
+        : tn('repair.warranty.until', { date: formatShortDate(ends, now) }),
+  });
+}
+
 function moneyOf(status: PublicRepairStatus): CustomerPageView['money'] {
   if (status.status === 'released' || status.status === 'lost') return null;
   const { total, paid } = status.money;
+  // Before the store named a price, what was paid ahead is only held.
+  const unpriced = total <= 0 && status.status !== 'returned' && endStep(status) === null;
   const rows: CustomerPageRow[] = [
     {
       label: tn(
@@ -216,22 +250,31 @@ function moneyOf(status: PublicRepairStatus): CustomerPageView['money'] {
             ? 'repair.customerPage.money.cancelFee'
             : 'repair.customerPage.money.total',
       ),
-      amount: formatMoney(total),
+      // "Rp 0" would read as a free repair, which only a warranty claim is, once it is repaired with
+      // no charge waiting.
+      amount:
+        unpriced && status.warrantyClaim !== true
+          ? tn('repair.customerPage.money.unpriced')
+          : total === 0 &&
+              status.warrantyClaim === true &&
+              endStep(status) === 'repaired' &&
+              status.pendingPrices.length === 0
+            ? tn('repair.customerPage.money.free')
+            : formatMoney(total),
     },
   ];
   if (paid !== 0)
     rows.push({ label: tn('repair.customerPage.money.paid'), amount: formatMoney(paid) });
-  // Before the store named a price, what was paid ahead is only held.
-  const unpriced = total <= 0 && status.status !== 'returned' && endStep(status) === null;
-  const due = unpriced
-    ? null
-    : paid > total
-      ? { label: tn('repair.customerPage.money.overpaid'), amount: formatMoney(paid - total) }
-      : {
-          label: tn('repair.customerPage.money.due'),
-          amount:
-            paid === total ? tn('repair.customerPage.money.settled') : formatMoney(total - paid),
-        };
+  const due =
+    unpriced || (total === 0 && paid === 0)
+      ? null
+      : paid > total
+        ? { label: tn('repair.customerPage.money.overpaid'), amount: formatMoney(paid - total) }
+        : {
+            label: tn('repair.customerPage.money.due'),
+            amount:
+              paid === total ? tn('repair.customerPage.money.settled') : formatMoney(total - paid),
+          };
   return { rows, due };
 }
 
@@ -269,7 +312,7 @@ export function customerPageView(
             ? 'repair.customerPage.step.finished'
             : STEP_KEY[step.step],
         ),
-        meta: paperDateTime(step.at),
+        meta: formatDayTime(step.at, now),
       }))
       .reverse(),
     pickOne: picks.map((line) => ({
@@ -306,9 +349,7 @@ export function customerPageView(
         ? null
         : moneyOf(status),
     warranty: hasWarranty(status)
-      ? status.repairTypes.map((type) =>
-          warrantyLine({ ...type, needsVideo: false }, status.returnedAt),
-        )
+      ? status.repairTypes.map((type) => warrantyOf(type, status.returnedAt, now))
       : [],
     warrantyNote:
       hasWarranty(status) &&
@@ -318,6 +359,8 @@ export function customerPageView(
         : null,
     whatsAppUrl: number === null ? null : whatsAppUrl(number, greeting),
     phoneUrl: number === null ? null : `tel:+${number}`,
-    updated: tn('repair.customerPage.updated', { date: paperDateTime(status.updatedAt) }),
+    updated: tn('repair.customerPage.updated', {
+      date: formatDayTimeInText(status.updatedAt, now),
+    }),
   };
 }

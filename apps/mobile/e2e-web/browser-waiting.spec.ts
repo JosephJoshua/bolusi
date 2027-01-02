@@ -16,7 +16,7 @@ test('Perlu dicek lists Rina’s browser waiting and opens Perangkat on it', asy
   await page.goto('/?screen=repair&state=owner&browsers=1');
   const section = page.getByTestId('attention.browsers');
   await expect(section).toContainText('Browser baru');
-  await expect(section).toContainText('Chrome di Windows · Rina');
+  await expect(section).toContainText('Chrome di Windows');
   await shoot(page, 'attention-browser');
 
   await page.getByTestId('attention.browsers.r-rina').click();
@@ -26,7 +26,7 @@ test('Perlu dicek lists Rina’s browser waiting and opens Perangkat on it', asy
   await shoot(page, 'devices-from-attention');
 
   // Approved there, back on Perlu dicek nothing waits any more.
-  await page.getByRole('button', { name: 'Setujui Chrome di Windows · Rina' }).click();
+  await page.getByRole('button', { name: 'Setujui Chrome di Windows' }).click();
   await sheetUp(page, 'devices-decide');
   await page.getByTestId('devices-decide.confirm').click();
   await expect(page.getByText('Menunggu persetujuan')).toHaveCount(0);

@@ -113,12 +113,14 @@ function demoLeft(storeId: string): StoreClosingRes {
   const ready = storeId === 'st-demo-manokwari';
   const fresh = /^st-demo-\d+$/.test(storeId);
   const busy = !ready && !fresh;
+  // A Gudang takes no servisan.
+  const repairs = busy && storeId !== 'st-demo-gudang';
   return {
     lastOpen: false,
     neverUsed: fresh,
     devices: busy ? 2 : 0,
-    servisan: busy ? 14 : 0,
-    bookings: busy ? 1 : 0,
+    servisan: repairs ? 14 : 0,
+    bookings: repairs ? 1 : 0,
     items: busy ? 126 : 0,
     transfers: busy ? 1 : 0,
     cash: busy ? 1_350_000 : 0,

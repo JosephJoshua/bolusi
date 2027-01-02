@@ -55,7 +55,7 @@ describe('the month’s spending against the limit', () => {
   test('where it went, most spent first; a group nothing was spent on is left out', () => {
     expect(view.groups.map(({ key, rows }) => [key, rows.map((row) => row.name)])).toEqual([
       ['stores', ['Toko Sentani', 'Toko Abepura', 'Bukan dari satu toko']],
-      ['features', ['Membaca nota dan kertas', 'Asisten']],
+      ['features', ['Membaca nota dan kertas', 'Menjawab di Tanya AI']],
     ]);
     expect(view.groups[0]!.rows[0]!.spentText).toBe('Rp\u00a0400.000');
   });
@@ -66,7 +66,9 @@ describe('the month’s spending against the limit', () => {
 });
 
 test('an emptied amount returns to the default, and the save says the amount it left', () => {
-  expect(aiLimitFieldHint()).toBe('Kosongkan untuk batas bawaan Rp\u00a0500.000.');
+  expect(aiLimitFieldHint()).toBe(
+    'Jika habis, AI berhenti sampai bulan depan. Jika dikosongkan, batasnya Rp\u00a0500.000.',
+  );
   expect(aiLimitSaved(null)).toBe('Batas biaya AI sekarang Rp\u00a0500.000 per bulan.');
   expect(aiLimitSaved(750_000)).toBe('Batas biaya AI sekarang Rp\u00a0750.000 per bulan.');
 });

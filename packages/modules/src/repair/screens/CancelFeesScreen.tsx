@@ -91,12 +91,13 @@ function FeesForm({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.fees.title')}
+      help={tn('repair.fees.help')}
       dirty="asks"
       onBack={() => (dirty ? setPendingLeave(() => onClose) : onClose())}
       primaryLabel={tn('repair.fees.save')}
       onPrimary={() => form.save(onClose)}
-      primaryDisabled={!form.complete}
-      primaryHint={tn('repair.fees.hint')}
+      primaryDisabled={!form.complete || !dirty}
+      primaryHint={form.complete ? undefined : tn('repair.fees.hint')}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}

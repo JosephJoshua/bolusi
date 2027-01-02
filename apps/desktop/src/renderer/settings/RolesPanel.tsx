@@ -42,13 +42,14 @@ import {
   ConfirmDialog,
   Dialog,
   SettingsPanel,
+  SettingsTitleShown,
   Skeleton,
   StatePanel,
   Switch,
   TextField,
 } from '@bolusi/ui-web';
 import { ArrowLeft, CircleAlert, Lock, Plus, WifiOff } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 type Loaded =
   | { readonly kind: 'loading' }
@@ -222,7 +223,8 @@ function RoleList({
     <div className="flex flex-col gap-3">
       <ul
         aria-label={t('auth.roles.title')}
-        className="rounded-md border border-border bg-surface"
+        // Clipped, so a row's grey follows the round corners; rows show focus by that grey, not a ring.
+        className="overflow-hidden rounded-md border border-border bg-surface"
         data-testid="desktop.settings.roles.list"
       >
         {editableRoles(directory).map((role) => (
@@ -355,7 +357,11 @@ function AddRoleDialog({
           <span className="text-small font-semibold text-text">{t('auth.roles.copyFrom')}</span>
           <span className="-mt-1 text-small text-text-muted">{t('auth.roles.copyFromHint')}</span>
           <ChoiceList
-            options={sources.map((role) => ({ value: role.id, label: roleName(role) }))}
+            options={sources.map((role) => ({
+              value: role.id,
+              label: roleName(role),
+              detail: roleHint(role),
+            }))}
             value={from}
             onChange={setFrom}
             label={t('auth.roles.copyFrom')}
@@ -429,6 +435,7 @@ function RoleEditor({
       await onSaved(t('auth.roles.saved', { role: draft.name.trim() || roleName(role) }));
     });
   };
+  const titleShown = useContext(SettingsTitleShown);
   const inUse = roleInUse(directory, role.id);
   const limitable = hasLimitableAbility(draft.on);
   const preset = presetDraftOf(role, draft);
@@ -448,6 +455,10 @@ function RoleEditor({
       }
       testId="desktop.settings.roles.editor"
     >
+      {/* Under Tim the page's header names Karyawan, so the role is named here. */}
+      {titleShown ? (
+        <h2 className="-mb-2 break-words text-title font-bold text-text">{roleName(role)}</h2>
+      ) : null}
       {failure === null ? null : (
         <Banner
           tone={failure === 'offline' ? 'warning' : 'danger'}

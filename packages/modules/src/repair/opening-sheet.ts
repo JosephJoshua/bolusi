@@ -1,4 +1,4 @@
-// "Mulai menggunakan Bolusi": reading the sheet of what was owed before the store started with Bolusi. One
+// "Utang dan bon lama": reading the sheet of what was owed before the store started with Bolusi. One
 // row per debt, its kind in a "Jenis" column: a supplier's unpaid nota, a customer's bon, a
 // customer's Titipan, or an employee's kasbon. An owner fills it by hand or a script writes it, as
 // .xlsx or .csv. Pure: the preview reads the file with it on any device, and the tests read samples.

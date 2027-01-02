@@ -81,7 +81,7 @@ export function createDemoDeviceControls({
       storeId: 's-1',
       userId: 'u-rina',
       userName: 'Rina',
-      deviceName: 'Chrome di Windows · Rina',
+      deviceName: 'Chrome di Windows',
       requestedAt: NOW - 6 * 60_000,
     },
   ];

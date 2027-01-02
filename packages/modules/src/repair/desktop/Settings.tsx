@@ -268,7 +268,7 @@ function ListEditor({
         >
           {reorderable ? <span className="w-8 shrink-0" /> : null}
           <span className="min-w-0 flex-1">
-            {tn(list === 'readyBy' ? 'repair.options.days' : 'repair.options.name')}
+            {tn(list === 'readyBy' ? 'repair.options.readyByName' : 'repair.options.name')}
           </span>
           {list === 'repairTypes' ? (
             <>
@@ -647,7 +647,11 @@ export function CancelFeesSettings({ onDirtyChange }: RepairSettingsProps): Reac
   const [reload, setReload] = useState(0);
   const fees = useCancelFees(reload);
   return (
-    <SettingsPanel title={tn('repair.fees.title')} testId="repair.desk.fees">
+    <SettingsPanel
+      title={tn('repair.fees.title')}
+      lead={tn('repair.fees.help')}
+      testId="repair.desk.fees"
+    >
       <QueryPanel query={fees} onRetry={() => setReload((n) => n + 1)}>
         {(saved) => <FeesForm saved={saved} onDirtyChange={onDirtyChange} />}
       </QueryPanel>
@@ -680,7 +684,7 @@ function FeesForm({
   return (
     <div className="flex flex-1 flex-col gap-4">
       <Card>
-        <div className="grid max-w-xl grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
           {field('beforeWork', 'repair.fees.beforeWork')}
           {field('afterWork', 'repair.fees.afterWork')}
           {field('unrepairable', 'repair.fees.unrepairable')}
@@ -723,7 +727,7 @@ export function UncollectedSettings({ onDirtyChange }: RepairSettingsProps): Rea
   return (
     <SettingsPanel
       title={tn('repair.uncollected.title')}
-      lead={tn('repair.uncollected.summary')}
+      lead={tn('repair.uncollected.lead')}
       testId="repair.desk.uncollected"
     >
       <QueryPanel query={both} onRetry={() => setReload((n) => n + 1)}>
@@ -763,6 +767,7 @@ function UncollectedForm({
           <div className="max-w-xs">
             <TextField
               label={tn('repair.late.days')}
+              suffix={tn('repair.options.daysUnit')}
               hint={tn('repair.late.intro')}
               value={form.lateText}
               onChange={(event) => form.setLateText(event.target.value)}
@@ -774,12 +779,17 @@ function UncollectedForm({
         </Section>
       </Card>
       <Card>
-        <Section title={tn('repair.reminders.pickupTitle')} testId={`${testId}.pickup`}>
+        <Section
+          title={tn('repair.reminders.pickupTitle')}
+          note={tn('repair.reminders.pickupNote')}
+          testId={`${testId}.pickup`}
+        >
           <div className="grid max-w-xl grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-4">
             {form.draft.pickupDays.map((text, index) => (
               <TextField
                 key={index}
                 label={tn('repair.reminders.pickupDay', { number: index + 1 })}
+                suffix={tn('repair.options.daysUnit')}
                 value={text}
                 onChange={(event) => form.setPickupDay(index, event.target.value)}
                 inputMode="numeric"
@@ -791,7 +801,7 @@ function UncollectedForm({
           <div className="max-w-xs">
             <TextField
               label={tn('repair.uncollected.days')}
-              hint={tn('repair.uncollected.intro')}
+              suffix={tn('repair.options.daysUnit')}
               value={form.daysText}
               onChange={(event) => form.setDaysText(event.target.value)}
               inputMode="numeric"
@@ -817,6 +827,7 @@ function UncollectedForm({
             <div className="max-w-xs">
               <TextField
                 label={tn('repair.reminders.reviewDays')}
+                suffix={tn('repair.options.daysUnit')}
                 value={form.draft.reviewDays}
                 onChange={(event) => form.setReviewDays(event.target.value)}
                 inputMode="numeric"
@@ -868,7 +879,7 @@ export function MessagesSettings({
   return (
     <SettingsPanel
       title={tn('repair.messages.title')}
-      lead={tn('repair.messages.summary')}
+      lead={tn('repair.messages.lead')}
       testId="repair.desk.messages"
     >
       <QueryPanel query={both} onRetry={() => setReload((n) => n + 1)}>
@@ -1073,7 +1084,6 @@ export function SkillsSettings({ onDirtyChange }: RepairSettingsProps): React.JS
                         label={tn('repair.skills.all')}
                         checked={row.repairTypes === null}
                         onChange={(on) => form.setTakesAll(row, on)}
-                        className="max-w-md"
                         testId={`${testId}.row.${row.id}.all`}
                       />
                       {row.repairTypes === null ? null : (

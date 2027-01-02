@@ -19,6 +19,10 @@ tags:
     id: 'settings-screen'
 - takeScreenshot:
     path: i18n-01-settings
+# Bahasa stands under "HP ini", below the fold.
+- scrollUntilVisible:
+    element:
+      id: 'settings-locale-en'
 - tapOn:
     id: 'settings-locale-en'
 - assertVisible:

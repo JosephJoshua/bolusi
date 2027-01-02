@@ -244,7 +244,7 @@ function PaketDialogFrame({
                     className="border-b border-border py-2"
                     data-testid={`${testId}.item.${item.itemId}`}
                   >
-                    <div className="flex items-start gap-2">
+                    <div className="flex items-end gap-2">
                       <div className="min-w-0 flex-1">
                         <QtyField
                           label={item.name}
@@ -255,12 +255,12 @@ function PaketDialogFrame({
                           testId={`${testId}.item.${item.itemId}.qty`}
                         />
                       </div>
-                      <div className="tabular w-36 shrink-0 pt-6 text-right text-body text-text-muted">
+                      <div className="tabular flex h-10 w-36 shrink-0 items-center justify-end text-right text-body text-text-muted">
                         {item.price === null
                           ? ''
                           : tsales('sales.checkout.each', { price: formatMoney(item.price) })}
                       </div>
-                      <div className="shrink-0 pt-5">
+                      <div className="flex h-10 shrink-0 items-center">
                         <IconButton
                           icon={X}
                           label={`${tsales('sales.pakets.remove')} ${item.name}`}

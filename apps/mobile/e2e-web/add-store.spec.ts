@@ -20,9 +20,9 @@ test('the main owner adds a pure Gudang and renames a store', async ({ page }) =
 
   await page.getByTestId('stores-add').click();
   await page.getByTestId('stores-save').click();
-  await expect(page.getByText('Isi nama toko.')).toBeVisible();
+  await expect(page.getByText('Isi namanya.')).toBeVisible();
   await page.getByTestId('stores-name.field').fill('toko manokwari');
-  await expect(page.getByText('Nama ini sudah digunakan toko lain.')).toBeVisible();
+  await expect(page.getByText('Nama ini sudah digunakan.')).toBeVisible();
   await page.getByTestId('stores-name.field').fill('Gudang Surabaya');
   await page.getByTestId('stores-kind-warehouse_only').click();
   await shoot(page, 'add');
@@ -41,7 +41,7 @@ test('the main owner adds a pure Gudang and renames a store', async ({ page }) =
   await shoot(page, 'rename');
   await page.getByTestId('stores-save').click();
   await expect(page.getByRole('alert')).toContainText(
-    'Nama toko diubah menjadi Toko Manokwari Sanggeng.',
+    'Nama diubah menjadi Toko Manokwari Sanggeng.',
   );
   await expect(page.getByTestId('stores-store-st-demo-manokwari')).toContainText(
     'Toko Manokwari Sanggeng',

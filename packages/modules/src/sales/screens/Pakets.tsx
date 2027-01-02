@@ -123,6 +123,8 @@ export function PaketsSurface({
       chrome={chrome}
       title={tsales('sales.pakets.title')}
       help={tsales('sales.pakets.hint')}
+      primaryLabel={tsales('sales.pakets.add')}
+      onPrimary={() => open(null)}
       dirty={false}
       onBack={onClose}
       notice={note}
@@ -140,28 +142,15 @@ export function PaketsSurface({
       >
         {() => (
           <>
-            <Section
-              first
-              title={tsales('sales.pakets.title')}
-              action={
-                <TextButton
-                  label={tsales('sales.pakets.add')}
-                  icon="add"
-                  onPress={() => open(null)}
-                  testID={`${testID}.add`}
-                />
-              }
-            >
-              {list.active.length === 0 ? (
-                <Text style={styles.empty} testID={`${testID}.empty`}>
-                  {tsales('sales.pakets.empty')}
-                </Text>
-              ) : (
-                <View style={styles.bleed}>
-                  <Rows>{list.active.map(rowOf)}</Rows>
-                </View>
-              )}
-            </Section>
+            {list.active.length === 0 ? (
+              <Text style={styles.empty} testID={`${testID}.empty`}>
+                {tsales('sales.pakets.empty')}
+              </Text>
+            ) : (
+              <View style={styles.bleed}>
+                <Rows>{list.active.map(rowOf)}</Rows>
+              </View>
+            )}
             {list.archived.length === 0 ? null : (
               <Section title={tsales('sales.pakets.archived')} testID={`${testID}.archivedList`}>
                 <View style={styles.bleed}>

@@ -47,8 +47,9 @@ const NARROW = 180;
 const ICON_ONLY = 64;
 /** Taller than this, a narrow control is a tile with its name at the bottom. */
 const TILE = 96;
-/** The finger lands this far inside a control's edge. */
+/** The finger lands this far inside a control's edge, short of the words in its middle. */
 const INSIDE = 14;
+const INSIDE_SHARE = 0.15;
 const PLAIN_GAP = 6;
 const EDGE = 4;
 const WORDY = 0.6;
@@ -96,7 +97,7 @@ export const covered = (box: HandRect, others: readonly HandRect[]): number =>
 function stand({ at, plain = false }: HandTarget, share: number, turn: number): HandStand {
   const above = Math.abs(turn) > 90;
   const tile = at.width < NARROW && at.height > TILE;
-  const inside = plain ? -PLAIN_GAP : Math.min(at.height * 0.32, INSIDE);
+  const inside = plain ? -PLAIN_GAP : Math.min(at.height * INSIDE_SHARE, INSIDE);
   const tip = {
     x: at.x + at.width * share,
     y: above ? at.y + inside : tile ? at.y + at.height * 0.2 : at.y + at.height - inside,

@@ -50,20 +50,16 @@ export function useRecurringCosts(): readonly RecurringCost[] | null {
 /** Kept on one line where the text wraps. */
 const unbroken = (text: string): string => text.replaceAll(' ', '\u00a0');
 
-/**
- * "Rp 2.000.000 · tiap tanggal 5", "Rp 36.000.000 · tiap 1 tahun, berikutnya 5 Januari 2027": what
- * a cost comes to and when it falls due.
- */
+/** When a cost falls due: "tiap tanggal 5", "tiap 1 tahun, berikutnya 5 Januari 2027". */
 export function recurringLine(cost: RecurringCost): string {
   if (cost.everyMonths !== 1) {
     const next = monthText(recurringNextMonth(cost, Date.now()));
     return tm('money.recurring.lineEvery', {
-      amount: formatMoney(cost.amount),
       every: unbroken(lengthText(cost.everyMonths)),
       date: unbroken(`${String(cost.dueDay)} ${next}`),
     });
   }
-  return tm('money.recurring.line', { amount: formatMoney(cost.amount), day: cost.dueDay });
+  return tm('money.recurring.line', { day: cost.dueDay });
 }
 
 /** A month still to pay as Perlu dicek names it: what, which month, how much, since when. */

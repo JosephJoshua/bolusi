@@ -628,8 +628,8 @@
     "claim": "Servisan ini menjadi tugas Anda.",
     "start": "Servisan mulai dikerjakan.",
     "repaired": "HP siap diambil.",
-    "printed": "Nota dicetak.",
-    "shared": "PDF nota terkirim.",
+    "printed": "Sudah dicetak.",
+    "shared": "PDF terkirim.",
     "downPayment": "DP disimpan.",
     "repairTypes": "Jenis servisan disimpan.",
     "corrected": "Data servisan disimpan.",
@@ -746,7 +746,7 @@
     },
     "add": "Tambah",
     "addInstall": "Beli + pasang sparepart",
-    "addUnknown": "Tambah “Belum tahu”",
+    "addUnknown": "Tambah “Belum pasti”",
     "name": "Nama",
     "days": "Selesai dalam (hari)",
     "moveUp": "Naikkan",
@@ -785,7 +785,8 @@
     "gradeTerms": "{grade} {count} hari",
     "gradeNoWarranty": "{grade} tanpa garansi",
     "perGrade": "Per kualitas",
-    "daysUnit": "hari"
+    "daysUnit": "hari",
+    "readyByName": "Pilihan"
   },
   "spec": {
     "battery": "Baterai",
@@ -824,12 +825,13 @@
   "fees": {
     "title": "Biaya pembatalan",
     "summary": "Saat dibatalkan atau tidak bisa diperbaiki",
-    "beforeWork": "Belum mulai dikerjakan",
-    "afterWork": "Sudah mulai dikerjakan",
+    "beforeWork": "Dibatalkan sebelum dikerjakan",
+    "afterWork": "Dibatalkan setelah dikerjakan",
     "save": "Simpan",
     "saved": "Biaya pembatalan disimpan.",
     "hint": "Isi semua biaya dulu.",
-    "unrepairable": "Tidak bisa diperbaiki (biaya cek)"
+    "unrepairable": "Tidak bisa diperbaiki (biaya cek)",
+    "help": "Dibayar pelanggan. Isi 0 jika gratis."
   },
   "slip": {
     "intakeTitle": "TANDA TERIMA SERVISAN",
@@ -919,8 +921,8 @@
     "handover": "Nota servisan",
     "reprint": "Sudah dicetak {count} kali.",
     "paper": "Kertas",
-    "paperHalf": "Continuous setengah halaman",
-    "paperFull": "Continuous satu halaman",
+    "paperHalf": "Kertas berlubang, setengah halaman",
+    "paperFull": "Kertas berlubang, satu halaman",
     "paperA4": "A4",
     "paperA5": "A5",
     "onPaper": "Kertas {paper}",
@@ -938,10 +940,12 @@
     "paperSize": "{width} × {height} mm",
     "paperWidth": "Lebar (mm)",
     "paperHeight": "Tinggi (mm)",
-    "paperContinuous": "Kertas continuous",
-    "paperContinuousHint": "Kertas berlubang tepi untuk dot-matrix.",
+    "paperContinuous": "Kertas berlubang",
+    "paperContinuousHint": "Berlubang di kedua tepi, untuk printer dot-matrix.",
     "paperRange": "Lebar {minWidth}–{maxWidth} mm, tinggi {minHeight}–{maxHeight} mm.",
-    "travel": "Surat jalan"
+    "travel": "Surat jalan",
+    "paperHalfIn": "berlubang, setengah halaman",
+    "paperFullIn": "berlubang, satu halaman"
   },
   "downPayment": {
     "recordTitle": "Catat DP",
@@ -970,7 +974,7 @@
   "printSettings": {
     "title": "Tampilan nota dan struk",
     "summary": "Nama toko, logo, ketentuan dan penutup struk",
-    "header": "Kepala nota dan struk",
+    "header": "Bagian atas nota dan struk",
     "name": "Nama toko",
     "nameHint": "Kosongkan agar tertulis “{name}”.",
     "address": "Alamat",
@@ -1184,11 +1188,11 @@
     "phoneSummary": "Ukuran kertas nota dan struk"
   },
   "uncollected": {
-    "title": "Batas waktu",
+    "title": "Terlambat dan pengingat",
     "summary": "Kapan servisan terlambat, pelanggan dikabari, dan dimintai ulasan",
-    "intro": "HP yang selesai atau dibatalkan tetapi belum diambil akan ditandai lewat batas hari ini.",
-    "days": "Tandai belum diambil setelah (hari)",
-    "hint": "Isi 1 sampai 365 hari."
+    "days": "Masuk daftar “Lama belum diambil” setelah",
+    "hint": "Isi 1 sampai 365 hari.",
+    "lead": "Kapan servisan terlambat, pelanggan dikabari, dan dimintai ulasan."
   },
   "message": {
     "notify": "Kabari pelanggan",
@@ -1239,16 +1243,17 @@
     "ruler": "Garis ini harus muat utuh dari kiri ke kanan.",
     "check": "Jika ada yang terpotong atau miring, atur posisi kertas lalu cetak kembali.",
     "print": "Cetak halaman uji",
-    "sent": "Halaman uji dikirim ke printer."
+    "sent": "Halaman uji dikirim. Jika kertas kosong atau terpotong, cek printer dan kertas yang dipilih di atas."
   },
   "printer": {
-    "title": "Printer dan kertas",
+    "title": "Printer nota",
     "hintBrowser": "Nota dicetak lewat jendela cetak browser. Untuk file PDF, pilih “Simpan sebagai PDF”.",
     "printer": "Printer",
     "refresh": "Cari lagi",
-    "none": "Belum ada printer di komputer ini. Pasang printer di Windows dulu.",
+    "none": "Belum ada printer. Sambungkan printer, lalu pasang di Windows.",
     "loadFailed": "Daftar printer gagal dibuka. Coba lagi.",
-    "gone": "{name} sudah tidak terpasang. Pilih printer lain."
+    "gone": "{name} sudah tidak terpasang. Pilih printer lain.",
+    "hint": "Untuk nota servisan, tagihan, dan dokumen lain."
   },
   "repairType": {
     "screen": "Ganti layar",
@@ -1355,17 +1360,18 @@
     "hint": {
       "contactFirst": "Mohon hubungi toko sebelum datang.",
       "estimate": "Estimasi selesai {date}",
-      "ready": "Mohon bawa nota saat mengambil HP.",
-      "cancelled": "HP Anda bisa diambil di toko.",
+      "ready": "Bawa nota saat mengambil HP.",
+      "cancelled": "HP bisa diambil di toko. Bawa nota.",
       "returned": "Diambil {date}",
       "released": "HP ini tidak diambil kembali. Hubungi toko jika ada pertanyaan.",
       "lost": "Mohon maaf, HP Anda tidak ditemukan. Hubungi toko untuk penyelesaiannya.",
       "readyDue": "Bawa nota dan {amount} saat mengambil HP.",
       "priceFirst": "HP bisa diambil setelah perubahan harga di bawah ini disepakati.",
-      "estimatePast": "Estimasi selesai {date} sudah lewat. Hubungi toko untuk kabar terbaru."
+      "estimatePast": "Estimasi selesai {date} sudah lewat. Hubungi toko untuk kabar terbaru.",
+      "cancelledDue": "HP bisa diambil di toko. Bawa nota dan {amount}."
     },
     "pending": {
-      "title": "Perlu persetujuan Anda",
+      "title": "Setuju dengan biaya tambahan ini?",
       "agree": "Setuju",
       "decline": "Tidak setuju",
       "confirmAgree": "Setujui biaya tambahan {amount}?",
@@ -1396,7 +1402,9 @@
       "due": "Sisa bayar",
       "overpaid": "Dikembalikan ke Anda",
       "settled": "Lunas",
-      "checkFee": "Biaya cek"
+      "checkFee": "Biaya cek",
+      "unpriced": "Belum ditentukan",
+      "free": "Gratis (garansi)"
     },
     "history": "Riwayat",
     "contact": {
@@ -1416,20 +1424,23 @@
       "hint": "Hubungi toko jika ada pertanyaan."
     },
     "error": {
-      "title": "Gagal dimuat",
-      "hint": "Tidak ada internet.",
-      "retry": "Coba lagi"
+      "title": "Halaman belum terbuka",
+      "hint": "Periksa internet Anda, lalu coba lagi.",
+      "retry": "Coba lagi",
+      "reload": "Status belum diperbarui. Periksa internet Anda, lalu coba lagi.",
+      "server": "Sedang ada gangguan. Coba lagi sebentar."
     },
     "lookup": {
       "title": "Cek servisan",
-      "hint": "Ketik alamat atau kode di bawah kode QR pada nota Anda.",
-      "label": "Kode cek status",
-      "placeholder": "Contoh: K7M2Q9XA4BRS",
+      "hint": "Kode ada di nota Anda, di dekat gambar QR.",
+      "label": "Kode di nota",
       "submit": "Cek",
-      "invalid": "Kode harus 12 huruf dan angka. Cek lagi."
+      "invalid": "Kode harus 12 huruf dan angka. Cek lagi.",
+      "example": "Contoh: K7M2Q9XA4BRS"
     },
     "explanation": "Penjelasan dari teknisi",
-    "claim": "Klaim garansi"
+    "claim": "Klaim garansi",
+    "unknownRepair": "Servis HP"
   },
   "video": {
     "title": "Video kepemilikan",
@@ -2200,18 +2211,19 @@
   "reminders": {
     "help": "Pelanggan muncul di Perlu dikabari saat jatuh tempo, dan di Minta ulasan setelah HP diambil jika link diisi.",
     "pickupTitle": "HP yang belum diambil",
-    "pickupDay": "Pengingat {number} (hari)",
+    "pickupDay": "Pengingat {number}",
     "reviewTitle": "Ulasan setelah HP diambil",
     "reviewLink": "Link ulasan",
     "reviewLinkPlaceholder": "https://",
     "reviewLinkHint": "Contoh: link Google Maps toko",
-    "reviewDays": "Minta ulasan setelah (hari)",
+    "reviewDays": "Minta ulasan setelah",
     "save": "Simpan",
     "saved": "Pengingat disimpan.",
     "badDay": "Isi 1 sampai 365 hari.",
     "badOrder": "Isi angka lebih besar dari pengingat sebelumnya.",
     "badReviewDays": "Isi 1 sampai 30 hari.",
-    "badLink": "Link harus diawali https://."
+    "badLink": "Link harus diawali https://.",
+    "pickupNote": "Kapan pelanggan dikabari lagi, dihitung sejak HP siap diambil."
   },
   "release": {
     "title": "Lepas HP",
@@ -2227,8 +2239,8 @@
   },
   "late": {
     "title": "Servisan terlambat",
-    "days": "Belum selesai setelah (hari)",
-    "intro": "Servisan yang menunggu sparepart tidak dihitung.",
+    "days": "Dianggap terlambat setelah",
+    "intro": "Dihitung sejak HP diterima. Waktu menunggu sparepart tidak dianggap terlambat.",
     "hint": "Isi 1 sampai 60 hari."
   },
   "lost": {
@@ -2269,9 +2281,9 @@
     "customers": "Pelanggan"
   },
   "opening": {
-    "title": "Mulai menggunakan Bolusi",
-    "help": "Catat utang, bon, titipan, dan kasbon lama agar saldo Kas, Belanja, dan Gaji sesuai. Saldo laci kas tidak berubah.",
-    "link": "Utang dan titipan sebelum Bolusi",
+    "title": "Utang dan bon lama",
+    "help": "Catat utang, bon, titipan, dan kasbon yang belum selesai sebelum toko menggunakan Bolusi. Uang di laci kas tidak berubah.",
+    "link": "Utang dan bon sebelum Bolusi",
     "section": {
       "supplier": "Utang ke supplier",
       "bon": "Bon pelanggan",
@@ -2309,7 +2321,7 @@
     "cancelReason": "Alasan",
     "cancelled": "Catatan dibatalkan.",
     "import": "Impor dari Excel",
-    "pickBody": "Pilih file .xlsx atau .csv sesuai contoh. Satu baris untuk satu catatan.",
+    "pickBody": "Unduh contoh, isi satu baris untuk satu catatan, lalu pilih file itu di sini.",
     "pick": "Pilih file",
     "example": "Unduh contoh",
     "exampleTitle": "Contoh sebelum Bolusi",
@@ -2367,8 +2379,10 @@
     "rows": "{count} baris",
     "newSuppliers": "{count} supplier baru",
     "newCustomers": "{count} pelanggan baru",
-    "noCash": "Saldo laci kas tidak berubah.",
-    "savedAs": "Dicatat untuk {name}, pemilik nomor ini di Bolusi."
+    "noCash": "Uang di laci kas tidak berubah.",
+    "savedAs": "Dicatat untuk {name}, pemilik nomor ini di Bolusi.",
+    "check": "Periksa dulu",
+    "fixHint": "Baris ini tidak dicatat. Perbaiki di file, lalu pilih file itu lagi. Yang sudah dicatat akan dilewati."
   },
   "queue": {
     "taken": "{number} jadi tugas Anda",
@@ -2655,11 +2669,11 @@
   },
   "bookingPage": {
     "title": "Buat janji servis",
-    "intro": "Buat janji servis dalam 4 langkah. Kami akan membalas lewat WhatsApp.",
+    "intro": "Buat janji servis HP di toko ini. Kami akan membalas lewat WhatsApp.",
     "progress": "Langkah {step} dari {total}",
     "next": "Lanjut",
     "back": "Kembali",
-    "send": "Kirim permintaan",
+    "send": "Kirim",
     "today": "Hari ini",
     "tomorrow": "Besok",
     "step": {
@@ -2705,7 +2719,7 @@
     "refused": {
       "timePassed": "Jam itu tidak tersedia lagi. Pilih jam lain.",
       "phoneInvalid": "Periksa lagi nomor WhatsApp Anda.",
-      "alreadySent": "Permintaan Anda sudah masuk. Tunggu balasan kami di WhatsApp.",
+      "alreadySent": "Permintaan Anda sudah masuk",
       "busy": "Permintaan sedang penuh. Silakan hubungi kami lewat WhatsApp."
     },
     "failed": "Permintaan gagal dikirim. Periksa internet, lalu coba lagi.",
@@ -2719,20 +2733,17 @@
     "chatMessage": "Halo, saya ingin bertanya tentang janji servis HP.",
     "notFoundTitle": "Link ini tidak aktif",
     "notFoundHint": "Minta link yang baru ke toko.",
-    "errorTitle": "Halaman belum terbuka",
-    "errorHint": "Tidak ada internet. Coba lagi.",
-    "retry": "Coba lagi",
     "closedTitle": "Toko sedang tutup",
-    "closedHint": "Toko ini belum menerima janji dalam 14 hari ke depan. Tanyakan lewat WhatsApp kapan toko buka."
+    "closedHint": "Toko tutup selama 14 hari ke depan. Tanyakan lewat WhatsApp kapan toko buka."
   },
   "reportPage": {
     "title": "Lapor servis tanpa nota",
-    "intro": "HP Anda diservis di sini tetapi tidak diberi nota? Beri tahu pemilik toko.",
+    "intro": "HP Anda diservis di sini tanpa nota? Beri tahu pemilik toko. Karyawan tidak bisa melihat laporan ini.",
     "send": "Kirim laporan",
     "step": {
       "repair": "HP apa yang diservis?",
-      "paid": "Kapan dan berapa bayarnya?",
-      "who": "Nomor WhatsApp Anda"
+      "paid": "Kapan diservis dan berapa biayanya?",
+      "who": "Ke nomor mana pemilik bisa membalas?"
     },
     "device": "Merek dan tipe HP",
     "deviceExample": "Contoh: Samsung A14",
@@ -2748,7 +2759,7 @@
     "paid": "Jumlah yang dibayar (opsional)",
     "paidHint": "Kosongkan jika tidak ingat.",
     "phone": "Nomor WhatsApp",
-    "phoneHint": "Hanya pemilik yang melihat laporan ini, bukan karyawan toko.",
+    "phoneHint": "Nomor ini hanya dilihat pemilik, bukan karyawan toko.",
     "photo": "Tambah foto HP (opsional)",
     "photoRemove": "Hapus foto",
     "photoAlt": "Foto HP Anda",
@@ -2764,7 +2775,7 @@
     "refused": {
       "phoneInvalid": "Periksa lagi nomor WhatsApp Anda.",
       "photoInvalid": "Foto tidak bisa dibaca. Coba foto lain.",
-      "alreadySent": "Laporan Anda sudah masuk.",
+      "alreadySent": "Laporan Anda sudah masuk",
       "busy": "Laporan belum bisa diterima sekarang. Coba lagi besok."
     },
     "failed": "Laporan gagal dikirim. Periksa internet, lalu coba lagi.",
@@ -3308,13 +3319,13 @@
       "refused": "WhatsApp menolak pesan"
     },
     "sends": "Kirim otomatis",
-    "sendsHint": "Hanya dikirim ke pelanggan yang menjawab Ya.",
+    "sendsHint": "Hanya ke pelanggan yang setuju dikabari saat HP diterima.",
     "limit": "Batas biaya per bulan",
-    "limitHint": "Jika habis, kabari pelanggan secara manual.",
+    "limitHint": "Jika habis, pesan berhenti. Kabari pelanggan sendiri.",
     "badLimit": "Isi {min} sampai {max}.",
     "what": "Yang dikirim",
     "price": "Harga berubah",
-    "priceWhen": "Langsung (jam 08.00–20.00)",
+    "priceWhen": "Langsung",
     "ready": "HP siap diambil",
     "readyWhen": "2 jam setelah siap, jika belum dikabari",
     "reminder": "Pengingat HP belum diambil",
@@ -3336,12 +3347,13 @@
       "usedUp": "Habis, pesan berhenti"
     },
     "problem": "Nomor pengirim tidak tersambung. Pesan tidak terkirim.",
-    "needsNumber": "Tidak wajib. Pemilik utama perlu menghubungkan WhatsApp dulu.",
+    "needsNumber": "Tidak wajib. Agar pesan terkirim otomatis, pemilik utama perlu menghubungkan nomor WhatsApp dulu.",
     "needsInternet": "Tidak ada internet.",
     "sent": "Terkirim",
-    "canLink": "Tidak wajib. Hubungkan nomor WhatsApp dulu.",
+    "canLink": "Tidak wajib. Agar pesan terkirim otomatis, hubungkan nomor WhatsApp dulu.",
     "link": "Hubungkan nomor",
-    "whatWould": "Yang dikirim jika aktif"
+    "whatWould": "Yang dikirim jika aktif",
+    "lead": "Kabar otomatis soal harga dan HP siap diambil."
   },
   "replies": {
     "title": "Balasan pelanggan",
@@ -3360,14 +3372,14 @@
   },
   "number": {
     "title": "Nomor WhatsApp",
-    "summary": "Chat pelanggan untuk Tanya AI dan pesan otomatis",
+    "summary": "Untuk pesan otomatis ke pelanggan dan Tanya AI",
     "begin": "Mulai hubungkan",
     "phone": "Nomor WhatsApp toko",
     "changes": "Yang berubah setelah terhubung",
     "change": {
       "phone": "HP",
-      "phoneText": "WhatsApp Business tetap jalan. Buka minimal seminggu sekali.",
-      "pc": "PC",
+      "phoneText": "WhatsApp Business tetap bisa digunakan. Buka minimal seminggu sekali agar tidak terputus.",
+      "pc": "Komputer",
       "pcText": "WhatsApp Windows tidak bisa digunakan lagi. Ganti ke WhatsApp Web.",
       "reads": "Chat pelanggan",
       "readsText": "Dibaca karyawan yang melayani pelanggan, lewat Tanya AI. Grup dan telepon tidak ikut.",
@@ -3376,25 +3388,26 @@
       "mySendsText": "Dikirim dari nomor Anda. Balasan pelanggan hanya terlihat oleh Anda.",
       "myReads": "Chat pribadi ikut tersimpan"
     },
-    "web": "Buka WhatsApp di PC lagi",
+    "web": "Buka WhatsApp di komputer lagi",
     "webSteps": {
-      "open": "Buka web.whatsapp.com di browser PC.",
+      "open": "Buka web.whatsapp.com di browser komputer.",
       "menu": "Di HP, buka WhatsApp Business, lalu Perangkat tertaut.",
-      "scan": "Ketuk Tautkan perangkat, lalu arahkan kamera ke kode di layar PC."
+      "scan": "Ketuk Tautkan perangkat, lalu arahkan kamera ke kode di layar komputer."
     },
     "steps": "Hubungkan lewat Dualhook",
     "step": {
-      "open": "Buka Dualhook di PC",
-      "openText": "Masuk ke dualhook.com, lalu pilih Connect WhatsApp.",
+      "open": "Buka dualhook.com di komputer",
+      "openText": "Daftar atau masuk, lalu pilih Connect WhatsApp.",
       "copy": "Salin dua teks ini ke Dualhook",
-      "scan": "Pilih nomor ini dan pindai kodenya",
-      "scanText": "Buka WhatsApp Business di HP toko, lalu setujui berbagi semua chat.",
+      "scan": "Pilih nomor ini dan pindai kode QR",
+      "scanText": "Pindai kode di layar komputer dengan WhatsApp Business di HP toko, lalu setujui berbagi semua chat.",
       "wait": "Tunggu chat masuk",
-      "send": "Kirim alamat dan kode ke PC",
-      "sendText": "Di PC, tempel keduanya di Dualhook.",
+      "send": "Kirim dua teks ke komputer",
+      "sendText": "Di Dualhook, tempel keduanya di kolom yang namanya sama.",
       "waitText": "Chat lama masuk sendiri setelah kode dipindai.",
-      "myScanText": "Buka WhatsApp Business di HP Anda. Pilih apakah chat lama ikut disimpan atau hanya chat baru.",
-      "myWaitText": "Jika chat lama tidak dibagikan, minta seseorang mengirim satu pesan ke nomor Anda."
+      "myScanText": "Pindai kode di layar komputer dengan WhatsApp Business di HP Anda. Pilih apakah chat lama ikut disimpan atau hanya chat baru.",
+      "myWaitText": "Jika chat lama tidak dibagikan, minta seseorang mengirim satu pesan ke nomor Anda.",
+      "copyText": "Tempel di kolom yang namanya sama."
     },
     "openDualhook": "Buka Dualhook",
     "address": "Webhook URL",
@@ -3416,7 +3429,7 @@
     "notLinked": "Belum terhubung",
     "linked": "Terhubung",
     "broken": "Terputus",
-    "brokenText": "Nomor ini tidak bisa mengirim pesan. Buka WhatsApp Business di HP, lalu periksa Dualhook.",
+    "brokenText": "Nomor ini tidak bisa mengirim pesan. Buka WhatsApp Business di HP. Jika masih terputus, periksa nomor ini di Dualhook.",
     "sends": "Pesan otomatis",
     "sendsText": "Diatur di WhatsApp otomatis",
     "replaceKey": "Ganti API key",
@@ -3446,15 +3459,18 @@
       "inUse": "Nomor ini sudah terhubung ke toko atau pemilik lain. Putuskan dulu di sana."
     },
     "next": "Lanjut",
-    "webText": "WhatsApp PC otomatis keluar. Gunakan WhatsApp Web, bukan aplikasi Windows.",
+    "webText": "WhatsApp di komputer keluar sendiri. Gunakan WhatsApp Web, bukan aplikasi Windows.",
     "showSetup": "Tampilkan teksnya",
-    "sendSetup": "Kirim ke PC",
+    "sendSetup": "Kirim ke komputer",
     "typed": "Nomor yang Anda tulis",
     "heard": "Nomor yang terhubung",
     "keyStep": {
       "open": "Buka Dualhook",
       "menu": "Pilih Connection, lalu Overview.",
-      "make": "Buat Outbound API key, lalu salin ke sini."
+      "make": "Buat Outbound API key, lalu salin ke sini.",
+      "openPc": "Di komputer, buka dualhook.com.",
+      "makeKey": "Buat Outbound API key.",
+      "bring": "Di komputer itu, tempel API key di Bolusi: Pengaturan, Nomor WhatsApp. Atau ketik di sini."
     },
     "lost": "Tidak ada internet. Proses lanjut sendiri saat tersambung.",
     "optional": "Tidak wajib. Karyawan tetap bisa mengabari pelanggan sendiri.",
@@ -3482,7 +3498,9 @@
     "readersStore": "Karyawan yang melayani pelanggan",
     "readersMine": "Hanya Anda",
     "readersColleague": "Hanya {name}",
-    "example": "Contoh: 0812‑3456‑7890"
+    "example": "Contoh: 0812‑3456‑7890",
+    "stepsNote": "Dualhook adalah layanan berbayar yang menghubungkan WhatsApp Anda ke Bolusi.",
+    "lead": "Untuk pesan otomatis ke pelanggan dan Tanya AI."
   },
   "unrepairable": {
     "title": "Tidak bisa diperbaiki",

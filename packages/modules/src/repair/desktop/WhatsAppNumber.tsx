@@ -4,6 +4,7 @@
 import { t } from '@bolusi/i18n';
 import type { WhatsAppNumber } from '@bolusi/schemas';
 import {
+  ActionRow,
   Banner,
   Button,
   Card,
@@ -61,13 +62,18 @@ import { FormFooter } from './Settings.js';
 
 const TEST_ID = 'repair.desk.number';
 
-export function WhatsAppNumberSettings(): React.JSX.Element {
+export function WhatsAppNumberSettings({
+  onOpenMessages,
+}: {
+  /** Opens "WhatsApp otomatis", which the linked number sends for. */
+  readonly onOpenMessages?: (() => void) | undefined;
+} = {}): React.JSX.Element {
   const control = useWhatsAppNumber(useRepairRuntime().whatsAppNumber);
   const { state } = control;
   return (
     <SettingsPanel
       title={tn('repair.number.title')}
-      lead={tn('repair.number.summary')}
+      lead={tn('repair.number.lead')}
       testId={TEST_ID}
     >
       {control.failure.page === null ? null : (
@@ -103,7 +109,7 @@ export function WhatsAppNumberSettings(): React.JSX.Element {
       ) : state.number.whose === 'colleague' ? (
         <Colleague control={control} number={state.number} />
       ) : state.number.step === 'linked' ? (
-        <Linked control={control} number={state.number} />
+        <Linked control={control} number={state.number} onOpenMessages={onOpenMessages} />
       ) : (
         <Linking control={control} number={state.number} />
       )}
@@ -224,12 +230,14 @@ function Begin({ control }: { readonly control: NumberControl }): React.JSX.Elem
             </Section>
           </Card>
           <FormFooter>
-            <Button
-              variant="primary"
-              label={tn('repair.number.next')}
-              onClick={() => setTyping(true)}
-              data-testid={`${TEST_ID}.next`}
-            />
+            <ActionRow>
+              <Button
+                variant="primary"
+                label={tn('repair.number.next')}
+                onClick={() => setTyping(true)}
+                data-testid={`${TEST_ID}.next`}
+              />
+            </ActionRow>
           </FormFooter>
         </>
       ) : null}
@@ -260,11 +268,34 @@ function Colleague({ control, number }: NumberProps): React.JSX.Element {
   );
 }
 
-function Facts({ number }: { readonly number: WhatsAppNumber }): React.JSX.Element {
+function Facts({
+  number,
+  onOpenMessages,
+}: {
+  readonly number: WhatsAppNumber;
+  readonly onOpenMessages?: (() => void) | undefined;
+}): React.JSX.Element {
   return (
     <FactGrid>
-      {numberFacts(number).map(({ label, value }) => (
-        <Fact key={label} label={label} value={value} />
+      {numberFacts(number).map(({ key, label, value }) => (
+        <Fact
+          key={key}
+          label={label}
+          value={
+            key !== 'sends' || onOpenMessages === undefined ? (
+              value
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenMessages}
+                className="cursor-pointer rounded-xs text-left text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                data-testid={`${TEST_ID}.messages`}
+              >
+                {value}
+              </button>
+            )
+          }
+        />
       ))}
     </FactGrid>
   );
@@ -395,6 +426,8 @@ function Linking({ control, number }: NumberProps): React.JSX.Element {
             {step === 'address' && !editing ? (
               <Button
                 label={tn('repair.number.edit')}
+                // Its text, not its hit box, on the card's edge: at the end, or under the number.
+                className="-mx-2"
                 variant="text"
                 size="sm"
                 onClick={() => {
@@ -441,7 +474,11 @@ function Linking({ control, number }: NumberProps): React.JSX.Element {
       </Card>
       {step === 'address' ? (
         <Card>
-          <Section title={tn('repair.number.steps')} testId={`${TEST_ID}.steps`}>
+          <Section
+            title={tn('repair.number.steps')}
+            note={tn('repair.number.stepsNote')}
+            testId={`${TEST_ID}.steps`}
+          >
             <Steps>
               <Step
                 at={1}
@@ -457,7 +494,11 @@ function Linking({ control, number }: NumberProps): React.JSX.Element {
                   data-testid={`${TEST_ID}.open`}
                 />
               </Step>
-              <Step at={2} title={tn('repair.number.step.copy')}>
+              <Step
+                at={2}
+                title={tn('repair.number.step.copy')}
+                text={tn('repair.number.step.copyText')}
+              >
                 {setup === null ? (
                   <Button
                     label={tn('repair.number.showSetup')}
@@ -569,8 +610,8 @@ function Copied({
   return (
     <div className="flex flex-col gap-1" data-testid={testId}>
       <p className="text-small text-text-muted">{label}</p>
-      <div className="flex flex-wrap items-start gap-3">
-        <code className="min-w-0 flex-1 basis-64 rounded-md bg-surface-alt px-3 py-2 font-mono text-small break-all text-text select-text">
+      <div className="flex items-start gap-3">
+        <code className="min-w-0 flex-1 rounded-md bg-surface-alt px-3 py-2 font-mono text-small break-all text-text select-text">
           {text}
         </code>
         <Button
@@ -648,7 +689,11 @@ function KeyForm({
   );
 }
 
-function Linked({ control, number }: NumberProps): React.JSX.Element {
+function Linked({
+  control,
+  number,
+  onOpenMessages,
+}: NumberProps & { readonly onOpenMessages: (() => void) | undefined }): React.JSX.Element {
   const [replacing, setReplacing] = useState(false);
   return (
     <div className="flex flex-col gap-6">
@@ -656,9 +701,22 @@ function Linked({ control, number }: NumberProps): React.JSX.Element {
         <div className="flex flex-col gap-4">
           <Heading number={number} />
           {number.healthy ? null : (
-            <Banner tone="danger" message={tn('repair.number.brokenText')} />
+            <Banner
+              tone="danger"
+              message={tn('repair.number.brokenText')}
+              action={
+                <Button
+                  label={tn('repair.number.openDualhook')}
+                  icon={ExternalLink}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => openLink(DUALHOOK_SITE)}
+                  data-testid={`${TEST_ID}.fix`}
+                />
+              }
+            />
           )}
-          <Facts number={number} />
+          <Facts number={number} onOpenMessages={onOpenMessages} />
           {replacing ? (
             <KeyForm
               control={control}
@@ -673,7 +731,8 @@ function Linked({ control, number }: NumberProps): React.JSX.Element {
             <div>
               <Button
                 label={tn('repair.number.replaceKey')}
-                variant="secondary"
+                edge="start"
+                variant="text"
                 size="sm"
                 onClick={() => setReplacing(true)}
                 data-testid={`${TEST_ID}.replaceKey`}

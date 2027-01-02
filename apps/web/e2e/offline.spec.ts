@@ -94,7 +94,7 @@ test('it installs as an app from Pengaturan, when the browser can', async () => 
   });
   expect(manifest).toEqual({ start: '/app/', icons: [true, true, true] });
   await page.getByTestId('nav.settings').click();
-  await page.getByRole('button', { name: 'Browser ini' }).click();
+  await page.getByTestId('desktop.settings.nav.computer').click();
   await expect(page.getByTestId('desktop.settings.computer')).toBeVisible();
   await page.evaluate(() => {
     const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {

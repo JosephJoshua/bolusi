@@ -985,7 +985,7 @@ test('an owner makes a paket of two items at one price in Pengaturan', async ({ 
   await tap(page, 'settings-pakets');
   await expect(page.getByTestId('sales.pakets.row.paket-hp-baru').first()).toBeVisible();
   await shoot(page, 'pakets-list');
-  await tap(page, 'sales.pakets.add');
+  await tap(page, 'sales.pakets.primary');
   await fill(page, 'sales.pakets.edit.name', 'Paket charger');
   for (const name of ['Charger', 'Konektor']) {
     await tap(page, 'sales.pakets.edit.addItem');

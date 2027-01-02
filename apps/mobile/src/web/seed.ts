@@ -209,6 +209,7 @@ const DEMO_REJECTED: readonly RejectedOpRow[] = [
     rejectionCode: 'RULE_VIOLATED',
     rejectionReason: 'repair.refusal.cancelled',
     subject: 'Servisan K7Q-0042',
+    ticketId: 'ticket-0042',
   },
   {
     opId: 'op_7c21',
@@ -261,6 +262,36 @@ export const SYNC_STATUS_STATES = {
   savedHere: () => demoSyncInput({ pendingOperationCount: 3, loopState: 'idle' }),
   photosPending: () => demoSyncInput({ pendingMediaCount: 3, pendingOperationCount: 0 }),
   offline: () => demoSyncInput({ isOffline: true, pendingOperationCount: 2 }),
+  // Two days without internet: calm still, and it says the data may be old.
+  offlineForDays: () =>
+    demoSyncInput({
+      isOffline: true,
+      pendingOperationCount: 41,
+      pendingMediaCount: 12,
+      state: demoSyncState({ lastSuccessfulSyncAt: HARNESS_NOW - 48 * 60 * MINUTE }),
+    }),
+  photosFailed: () =>
+    demoSyncInput({
+      pendingMediaCount: 2,
+      media: ['a', 'b'].map((mediaId) => ({
+        mediaId,
+        uploadStatus: 'failed' as const,
+        progressPercent: null,
+      })),
+    }),
+  // Each alone is the page's own headline.
+  halted: () =>
+    demoSyncInput({ pendingOperationCount: 5, state: demoSyncState({ pushHalted: true }) }),
+  quarantined: () => demoSyncInput({ quarantined: [{ opId: 'op-q', deviceId: 'device-2' }] }),
+  updateNeeded: () =>
+    demoSyncInput({ state: demoSyncState({ lastSyncError: 'APP_UPDATE_REQUIRED' }) }),
+  // Together they are listed under it.
+  severalProblems: () =>
+    demoSyncInput({
+      rejected: DEMO_REJECTED.slice(0, 1),
+      quarantined: [{ opId: 'op-q', deviceId: 'device-2' }],
+      state: demoSyncState({ lastSyncError: 'APP_UPDATE_REQUIRED' }),
+    }),
   // Wi-Fi without internet behind it, or a server that does not answer: nothing gets through.
   unreached: () => demoSyncInput({ loopState: 'backoff' }),
   // A new phone that has reached nothing yet, with work of its own waiting.

@@ -185,10 +185,10 @@ describe('the screen title and section headers are distinct, correct labels (§1
     expect(renderSettings(ENROLLED).query('settings-devices')).toBeNull();
   });
 
-  test('settings fall into Saya, Usaha and Perangkat ini; staff with nothing to set up see no Usaha', () => {
+  test('settings fall into Saya, Usaha and HP ini; staff with nothing to set up see no Usaha', () => {
     const staff = renderSettings(ENROLLED);
     expect(lineText(staff, 'settings-part-you')).toBe(t('core.settings.you'));
-    expect(lineText(staff, 'settings-part-device')).toBe(t('core.settings.thisDevice'));
+    expect(lineText(staff, 'settings-part-device')).toBe(t('core.settings.device'));
     expect(staff.query('settings-part-business')).toBeNull();
   });
 

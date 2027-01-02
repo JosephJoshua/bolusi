@@ -11,10 +11,12 @@ import {
   chosenStoreId,
   classifyFailure,
   confirmMissing,
+  credentialsError,
   failureKey,
   initialEnrollmentState,
   needsDiscardConfirm,
   type EnrollmentState,
+  PASSWORD_MIN,
   type LoginResult,
 } from '@bolusi/device/models/enrollment/model';
 import { Banner, Button, ChoiceList, ConfirmDialog, SecretField, TextField } from '@bolusi/ui-web';
@@ -161,7 +163,15 @@ export function EnrolScreen({
         }
       />
     ) : (
-      <Banner tone="danger" message={t(failureKey(state.failure) as never)} className="mb-4" />
+      <Banner
+        tone="danger"
+        message={
+          web && state.failure.kind === 'notPermitted'
+            ? t('auth.web.notPermitted')
+            : t(failureKey(state.failure) as never)
+        }
+        className="mb-4"
+      />
     );
   const leaveDialog = web ? (
     <SignOutDialog
@@ -211,7 +221,13 @@ export function EnrolScreen({
     return (
       <AuthLayout testId="enrol.confirm">
         <AuthHeading
-          title={t(state.requesting ? 'auth.web.requestTitle' : 'auth.enroll.nameTitle')}
+          title={t(
+            state.requesting
+              ? 'auth.web.requestTitle'
+              : stores.length === 1
+                ? 'auth.enroll.nameTitle'
+                : 'auth.enroll.storeTitle',
+          )}
           lead={
             state.requesting
               ? undefined
@@ -233,7 +249,8 @@ export function EnrolScreen({
             </div>
           ) : (
             <div className="flex flex-col gap-1">
-              <p className="question">{t('auth.enroll.storeTitle')}</p>
+              {/* The page's own title asks it, unless that says what the request is for. */}
+              {state.requesting ? <p className="question">{t('auth.enroll.storeTitle')}</p> : null}
               <ChoiceList
                 label={t('auth.enroll.storeTitle')}
                 options={stores.map((store) => ({ value: store.id, label: store.name }))}
@@ -290,6 +307,11 @@ export function EnrolScreen({
     );
   }
 
+  // Why the button waits, once a password is begun.
+  const tooShort =
+    credentialsError(state) === 'password' &&
+    state.password.length > 0 &&
+    state.password.length < PASSWORD_MIN;
   return (
     <AuthLayout testId="enrol.credentials">
       <AuthHeading
@@ -333,6 +355,11 @@ export function EnrolScreen({
           />
         </div>
         <div className="flex flex-col gap-2">
+          {tooShort ? (
+            <p className="text-small text-text-muted" data-testid="enrol.hint">
+              {t('auth.enroll.passwordTooShort', { min: PASSWORD_MIN })}
+            </p>
+          ) : null}
           <Button
             type="submit"
             label={t('auth.enroll.submit')}

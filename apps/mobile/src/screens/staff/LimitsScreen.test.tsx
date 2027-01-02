@@ -240,7 +240,7 @@ test('several limited roles: a list first, each with its amounts', async () => {
   const list = textsIn(screen.get('limits-list')).join(' | ');
   expect(list).toContain(t('role.manager.name'));
   expect(list).toContain(
-    'Per servisan atau penjualan Rp\u00a050.000\nPer orang per hari Rp\u00a0200.000',
+    'Per servisan atau penjualan | Rp\u00a050.000 | Per orang per hari | Rp\u00a0200.000',
   );
   press('limits-role-manager');
   expect(screen.query('limits-form-manager')).not.toBeNull();

@@ -51,7 +51,11 @@ export function syncChipAccessibilityLabels(
       input.relative === undefined || input.relative === ''
         ? t('sync.status.upToDate')
         : t('sync.status.lastSynced', { relative: input.relative }),
-    pending: t('sync.status.pending', { count: input.pendingCount }),
+    // With no change left to send, photos or the owner's answer are what it waits for.
+    pending:
+      input.pendingCount === 0
+        ? t('sync.status.waiting')
+        : t('sync.status.pending', { count: input.pendingCount }),
     syncing:
       input.firstSyncPercent === undefined || input.firstSyncPercent === null
         ? t('sync.status.syncing')

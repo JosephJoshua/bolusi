@@ -10,6 +10,8 @@ import {
 } from '@bolusi/core';
 import {
   STORE_KINDS,
+  storeAddLabel,
+  storeCloseLabel,
   storeFailureText,
   storeKindHint,
   storeKindLabel,
@@ -30,6 +32,7 @@ import {
   ListRow,
   Rows,
   Text,
+  TextButton,
   TextInput,
   color,
   space,
@@ -233,8 +236,6 @@ export function StoresScreen({
         <List
           state={listState}
           keyExtractor={(store) => store.id}
-          // How a new store comes into use, scrolling with the stores rather than taking their room.
-          header={<Text style={[styles.hint, styles.lead]}>{t('auth.stores.lead')}</Text>}
           renderRow={(store) => (
             <ListRow
               primaryText={store.name}
@@ -313,7 +314,7 @@ function StoreForm({
       }
       bottomAction={
         <Button
-          label={t(store === null ? 'auth.stores.create' : 'auth.stores.save')}
+          label={store === null ? storeAddLabel(kind) : t('auth.stores.save')}
           onPress={save}
           busy={busy}
           testID="stores-save"
@@ -354,6 +355,7 @@ function StoreForm({
                   />
                 ))}
               </Rows>
+              <Text style={styles.next}>{t('auth.stores.lead')}</Text>
             </>
           ) : (
             <>
@@ -363,16 +365,16 @@ function StoreForm({
           )}
         </View>
         {onCloseStore === undefined || store === null ? null : (
-          <Rows style={styles.rows}>
-            <ListRow
-              primaryText={t('auth.stores.closing.title', { store: store.name })}
-              secondaryText={t('auth.stores.closing.openHint')}
-              onPress={() => {
-                if (!busy) onCloseStore();
-              }}
+          <View style={styles.close}>
+            <TextButton
+              label={storeCloseLabel(kind)}
+              tone="danger"
+              disabled={busy}
+              onPress={onCloseStore}
               testID="stores-close"
             />
-          </Rows>
+            <Text style={styles.closeHint}>{t('auth.stores.closing.openHint')}</Text>
+          </View>
         )}
       </View>
     </StaffShell>
@@ -386,5 +388,7 @@ const styles = StyleSheet.create({
   value: { ...type.body, color: color.text, marginTop: space.xs },
   hint: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   rows: { marginHorizontal: -space.lg, marginTop: space.sm },
-  lead: { paddingHorizontal: space.lg, paddingBottom: space.sm },
+  close: { alignItems: 'center', gap: space.xs },
+  closeHint: { ...type.bodySm, color: color.textMuted, textAlign: 'center' },
+  next: { ...type.bodySm, color: color.textMuted, marginTop: space.lg },
 });

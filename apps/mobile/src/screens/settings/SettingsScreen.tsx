@@ -113,10 +113,10 @@ export interface SettingsScreenProps {
   readonly onOpenSetup?: (() => void) | undefined;
   /** The main owner's "Toko & Gudang": add a store or rename one. */
   readonly onOpenStores?: (() => void) | undefined;
+  /** "Jam buka toko", for whoever sets the store's hours. */
+  readonly onOpenStoreHours?: (() => void) | undefined;
   /** The main owner's "Kunci layar otomatis". */
   readonly onOpenIdleLock?: (() => void) | undefined;
-  /** The main owner's "Servisan tanpa nota". */
-  readonly onOpenMissedRepairs?: (() => void) | undefined;
   /** "Perangkat": the store's devices, and blocking a lost one; absent for anyone who may not block. */
   readonly onOpenDevices?: (() => void) | undefined;
   /**
@@ -151,7 +151,7 @@ export function SettingsScreen({
   onOpenSetup,
   onOpenStores,
   onOpenIdleLock,
-  onOpenMissedRepairs,
+  onOpenStoreHours,
   onOpenDevices,
   modules = [],
   syncChip,
@@ -180,24 +180,15 @@ export function SettingsScreen({
           title: t('core.settings.notifications'),
           rows: (
             <>
-              {/* Muting is the phone's own, so this opens the app's notification settings there; each
-                  row opens its own kind's. */}
-              <View style={styles.link}>
-                <TextButton
-                  label={t('core.settings.notificationsSummary')}
-                  onPress={() => onOpenNotificationSettings(null)}
-                  edge="start"
-                  testID="settings-notifications-open"
-                />
-              </View>
-              <Rows style={styles.rows} inset>
+              {/* Muting is the phone's own, so each row opens its kind in the phone's settings. */}
+              <Text style={styles.note}>{t('core.settings.notificationsLead')}</Text>
+              <Rows style={styles.rows}>
                 {(notificationCategories ?? MUTABLE_PUSH_CATEGORIES).map((category) => (
                   // A row that OPENS the OS notification settings, not a mute switch (api/04-push §5; D18 §1):
                   // Android forbids changing a channel's importance after creation and iOS has no channels,
                   // so muting is the user's, in the phone's own settings.
                   <Fragment key={category}>
                     <ListRow
-                      leading={<RowIcon name="notifications" />}
                       primaryText={t(NOTIFICATION_KEY[category])}
                       onPress={() => onOpenNotificationSettings(category)}
                       showChevron
@@ -206,7 +197,6 @@ export function SettingsScreen({
                     {category !== 'chat' || chatTone === undefined ? null : (
                       // The one choice made here and not in the phone's settings, under what it belongs to.
                       <ListRow
-                        leading={<RowIcon name="chat" />}
                         primaryText={t('core.settings.chatTone')}
                         secondaryText={t(TONE_KEY[chatTone.tone])}
                         onPress={() => setPicksTone(true)}
@@ -216,6 +206,12 @@ export function SettingsScreen({
                     )}
                   </Fragment>
                 ))}
+                <ListRow
+                  primaryText={t('core.settings.notificationsAll')}
+                  onPress={() => onOpenNotificationSettings(null)}
+                  showChevron
+                  testID="settings-notifications-open"
+                />
               </Rows>
             </>
           ),
@@ -253,7 +249,7 @@ export function SettingsScreen({
         <AvatarButton
           userId={currentUser.id}
           initials={initialsOf(currentUser.name)}
-          accessibilityLabel={t('auth.switcher.title')}
+          accessibilityLabel={t('core.account.switchUser')}
           onPress={onOpenSwitcher}
         />
       }
@@ -295,7 +291,7 @@ export function SettingsScreen({
           {/* Who these settings are for: the PIN rows below are this person's. */}
           <View style={styles.who} testID="settings-who">
             <Text style={styles.whoName}>{currentUser.name}</Text>
-            {/* The store is in "HP ini" below, so only the role here. */}
+            {/* The store is in "Tentang" below, so only the role here. */}
             {role === '' ? null : <Text style={styles.whoMeta}>{role}</Text>}
           </View>
 
@@ -303,6 +299,7 @@ export function SettingsScreen({
             <ListRow
               leading={<RowIcon name="pin" />}
               primaryText={t('auth.pin.change.title')}
+              secondaryText={t('auth.pin.change.summary')}
               onPress={onOpenChangePin}
               testID="settings-change-pin"
             />
@@ -319,6 +316,7 @@ export function SettingsScreen({
               <ListRow
                 leading={<RowIcon name="key" />}
                 primaryText={t('auth.password.cardTitle')}
+                secondaryText={t('auth.password.summary')}
                 onPress={onOpenChangePassword}
                 testID="settings-change-password"
               />
@@ -326,6 +324,101 @@ export function SettingsScreen({
           </Section>
 
           {moduleSections('you')}
+          {/* The business's setup, for whoever may change some of it: staff see only Saya and this phone. */}
+          {onOpenStores === undefined &&
+          onOpenDevices === undefined &&
+          onOpenStoreHours === undefined &&
+          business.length === 0 ? null : (
+            <>
+              <Part title={t('core.settings.business')} testID="settings-part-business" />
+              <Rows style={[styles.rows, styles.first]} inset>
+                {/* The business's stores and devices; its people are in Tim. */}
+                {onOpenStores === undefined ? null : (
+                  <ListRow
+                    leading={<RowIcon name="store" />}
+                    primaryText={t('auth.stores.title')}
+                    secondaryText={t('auth.stores.settingsSummary')}
+                    onPress={onOpenStores}
+                    testID="settings-stores"
+                  />
+                )}
+                {onOpenStoreHours === undefined ? null : (
+                  <ListRow
+                    leading={<RowIcon name="calendar" />}
+                    primaryText={tn('repair.storeHours.title')}
+                    secondaryText={tn('repair.storeHours.summary')}
+                    onPress={onOpenStoreHours}
+                    testID="settings-store-hours"
+                  />
+                )}
+                {onOpenDevices === undefined ? null : (
+                  <ListRow
+                    leading={<RowIcon name="devices" />}
+                    primaryText={t('auth.devices.title')}
+                    secondaryText={t('auth.devices.settingsSummary')}
+                    onPress={onOpenDevices}
+                    testID="settings-devices"
+                  />
+                )}
+                {onOpenIdleLock === undefined ? null : (
+                  <ListRow
+                    leading={<RowIcon name="clock" />}
+                    primaryText={t('auth.idleLock.title')}
+                    secondaryText={t('auth.idleLock.settingsSummary')}
+                    onPress={onOpenIdleLock}
+                    testID="settings-idle-lock"
+                  />
+                )}
+                {business.flatMap((module) =>
+                  module.rows.length < FOLDED_FROM
+                    ? module.rows.map(moduleRow)
+                    : [
+                        <ListRow
+                          key={module.testID}
+                          leading={<RowIcon name={module.icon} />}
+                          primaryText={module.section}
+                          secondaryText={namesOf(module.rows)}
+                          onPress={() => onSection(module.testID)}
+                          testID={module.testID}
+                        />,
+                      ],
+                )}
+              </Rows>
+            </>
+          )}
+
+          <Part
+            title={t(browser === null ? 'core.settings.device' : 'auth.web.thisBrowser')}
+            testID="settings-part-device"
+          />
+          {moduleSections('device')}
+          {browser !== null ? (
+            <BrowserNotifications browser={browser} />
+          ) : (
+            <Rows style={[styles.rows, styles.first]} inset>
+              <ListRow
+                leading={<RowIcon name="notifications" />}
+                primaryText={t('core.settings.notifications')}
+                secondaryText={t(
+                  chatTone === undefined
+                    ? 'core.settings.notificationsHint'
+                    : 'core.settings.notificationsToneHint',
+                )}
+                onPress={() => onSection(NOTIFICATIONS)}
+                testID={NOTIFICATIONS}
+              />
+              {onOpenSetup === undefined ? null : (
+                <ListRow
+                  leading={<RowIcon name="phoneDevice" />}
+                  primaryText={t('auth.setup.reopen')}
+                  secondaryText={t('auth.setup.reopenSummary')}
+                  onPress={onOpenSetup}
+                  testID="settings-setup"
+                />
+              )}
+            </Rows>
+          )}
+
           {/*
         The testID carries the locale `t()` is actually resolving in (read from the i18next instance,
         not the prop), so a device test can tell when the copy and the state disagree. It wraps a
@@ -348,107 +441,7 @@ export function SettingsScreen({
             </Section>
           </View>
 
-          {/* The business's setup, for whoever may change some of it: staff see only Saya and this phone. */}
-          {onOpenStores === undefined &&
-          onOpenDevices === undefined &&
-          business.length === 0 ? null : (
-            <>
-              <Part title={t('core.settings.business')} testID="settings-part-business" />
-              <Rows style={[styles.rows, styles.first]} inset>
-                {business.flatMap((module) =>
-                  module.rows.length < FOLDED_FROM
-                    ? module.rows.map(moduleRow)
-                    : [
-                        <ListRow
-                          key={module.testID}
-                          leading={<RowIcon name={module.icon} />}
-                          primaryText={module.section}
-                          secondaryText={namesOf(module.rows)}
-                          onPress={() => onSection(module.testID)}
-                          testID={module.testID}
-                        />,
-                      ],
-                )}
-                {/* The business's stores and devices; its people are in Tim. */}
-                {onOpenStores === undefined ? null : (
-                  <ListRow
-                    leading={<RowIcon name="store" />}
-                    primaryText={t('auth.stores.title')}
-                    secondaryText={t('auth.stores.settingsSummary')}
-                    onPress={onOpenStores}
-                    testID="settings-stores"
-                  />
-                )}
-                {onOpenDevices === undefined ? null : (
-                  <ListRow
-                    leading={<RowIcon name="phoneDevice" />}
-                    primaryText={t('auth.devices.title')}
-                    secondaryText={t('auth.devices.settingsSummary')}
-                    onPress={onOpenDevices}
-                    testID="settings-devices"
-                  />
-                )}
-                {onOpenIdleLock === undefined ? null : (
-                  <ListRow
-                    leading={<RowIcon name="clock" />}
-                    primaryText={t('auth.idleLock.title')}
-                    secondaryText={t('auth.idleLock.settingsSummary')}
-                    onPress={onOpenIdleLock}
-                    testID="settings-idle-lock"
-                  />
-                )}
-                {onOpenMissedRepairs === undefined ? null : (
-                  <ListRow
-                    leading={<RowIcon name="bill" />}
-                    primaryText={tn('repair.missed.title')}
-                    secondaryText={tn('repair.missed.summary')}
-                    onPress={onOpenMissedRepairs}
-                    testID="settings-missed-repairs"
-                  />
-                )}
-              </Rows>
-            </>
-          )}
-
-          <Part
-            title={t(browser === null ? 'core.settings.thisDevice' : 'auth.web.thisBrowser')}
-            testID="settings-part-device"
-          />
-          {moduleSections('device')}
-          {browser !== null ? (
-            <BrowserNotifications browser={browser} />
-          ) : (
-            <Rows style={[styles.rows, styles.first]} inset>
-              <ListRow
-                leading={<RowIcon name="notifications" />}
-                primaryText={t('core.settings.notifications')}
-                secondaryText={t(
-                  chatTone === undefined
-                    ? 'core.settings.notificationsHint'
-                    : 'core.settings.notificationsToneHint',
-                )}
-                onPress={() => onSection(NOTIFICATIONS)}
-                testID={NOTIFICATIONS}
-              />
-            </Rows>
-          )}
-
-          <Section
-            title={t(browser === null ? 'core.settings.device' : 'core.settings.about')}
-            rows={false}
-            above={
-              onOpenSetup === undefined || browser !== null ? null : (
-                <ListRow
-                  leading={<RowIcon name="phoneDevice" />}
-                  primaryText={t('auth.setup.reopen')}
-                  secondaryText={t('auth.setup.reopenSummary')}
-                  onPress={onOpenSetup}
-                  testID="settings-setup"
-                />
-              )
-            }
-            testID="settings-section-device"
-          >
+          <Section title={t('core.settings.about')} rows={false} testID="settings-section-device">
             <View style={styles.facts} testID="settings-device-info">
               <FactGrid>
                 <Fact
@@ -602,7 +595,7 @@ function BrowserNotifications({ browser }: { readonly browser: BrowserHost }): R
   );
 }
 
-/** A part of Settings (Saya, Usaha, Perangkat ini): a heading over its sections. */
+/** A part of Settings (Saya, Usaha, HP ini): a heading over its sections. */
 function Part({
   title,
   first = false,
@@ -629,15 +622,12 @@ function Section({
   title,
   children,
   rows = true,
-  above,
   testID,
 }: {
   readonly title: string;
   readonly children: ReactNode;
   /** False for content that is not a list of rows (the device facts). */
   readonly rows?: boolean;
-  /** Rows above content that is not rows (the setup guide over the device facts). */
-  readonly above?: ReactNode;
   readonly testID: string;
 }): React.JSX.Element {
   return (
@@ -645,11 +635,6 @@ function Section({
       <Text style={styles.sectionTitle} accessibilityRole="header" testID={testID}>
         {title}
       </Text>
-      {above === undefined || above === null ? null : (
-        <Rows style={styles.rows} inset>
-          {above}
-        </Rows>
-      )}
       {rows ? (
         <Rows style={styles.rows} inset>
           {children}
@@ -725,7 +710,6 @@ const styles = StyleSheet.create({
   section: { marginTop: space.xl },
   first: { marginTop: space.md },
   sectionTitle: { ...type.bodyBold, color: color.text, marginBottom: space.xs },
-  link: { alignItems: 'flex-start' },
   rows: { marginHorizontal: -space.lg },
   // Rows run edge to edge; what is not a ListRow keeps the gutter itself.
   inset: { paddingHorizontal: space.lg },

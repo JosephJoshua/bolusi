@@ -75,7 +75,7 @@ describe('locale round-trip (07-i18n §1)', () => {
 
   it('passes pre-formatted values through as strings (§3.2)', () => {
     initI18n({ locale: 'id' });
-    expect(t('auth.pin.wait', { duration: '2 menit' })).toBe('Coba lagi dalam 2 menit.');
+    expect(t('auth.pin.wait', { duration: '2 menit' })).toBe('PIN salah. Coba lagi dalam 2 menit.');
   });
 });
 

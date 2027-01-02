@@ -9,14 +9,14 @@ export type PageResult =
   | { readonly kind: 'found'; readonly page: PublicReportPage }
   | { readonly kind: 'notFound' }
   /** No connection, a server fault or an answer this page cannot read: worth trying again. */
-  | { readonly kind: 'failed' };
+  | { readonly kind: 'failed'; readonly server: boolean };
 
 export type SendResult =
   | { readonly kind: 'sent' }
   | { readonly kind: 'refused'; readonly reason: ReportRefusal }
   | { readonly kind: 'tooFast' }
   | { readonly kind: 'notFound' }
-  | { readonly kind: 'failed' };
+  | { readonly kind: 'failed'; readonly server: boolean };
 
 const REASONS: Readonly<Record<ReportRefusal, true>> = {
   phoneInvalid: true,
@@ -40,13 +40,13 @@ export async function fetchReportPage(
       cache: 'no-store',
     });
     if (res.status === 404) return { kind: 'notFound' };
-    if (!res.ok) return { kind: 'failed' };
+    if (!res.ok) return { kind: 'failed', server: true };
     const page = (await res.json()) as Partial<PublicReportPage> | null;
     return page?.store === undefined
-      ? { kind: 'failed' }
+      ? { kind: 'failed', server: true }
       : { kind: 'found', page: { store: page.store } };
   } catch {
-    return { kind: 'failed' };
+    return { kind: 'failed', server: false };
   }
 }
 
@@ -70,15 +70,15 @@ export async function sendReport(
     if (res.ok) return { kind: 'sent' };
     if (res.status === 404) return { kind: 'notFound' };
     if (res.status === 429) return { kind: 'tooFast' };
-    if (res.status !== 409) return { kind: 'failed' };
+    if (res.status !== 409) return { kind: 'failed', server: true };
     const answer = (await res.json()) as {
       error?: { details?: { reason?: string } };
     } | null;
     const reason = answer?.error?.details?.reason;
     return reason !== undefined && reason in REASONS
       ? { kind: 'refused', reason: reason as ReportRefusal }
-      : { kind: 'failed' };
+      : { kind: 'failed', server: true };
   } catch {
-    return { kind: 'failed' };
+    return { kind: 'failed', server: false };
   }
 }

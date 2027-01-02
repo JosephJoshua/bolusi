@@ -16,13 +16,14 @@ const scriptJson = (value: unknown): string => JSON.stringify(value).replace(/</
 
 const STYLE = `
 *{box-sizing:border-box}
+html{color-scheme:only light}
 html,body{margin:0;background:#f4f5f7;color:#16181d;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:560px;margin:0 auto;padding:20px 16px 32px;display:flex;flex-direction:column;gap:16px}
 h1{font-size:22px;line-height:1.25;margin:0}
 p{margin:0}
 .muted{color:#5b6170}
 .frame{background:#fff;border:1px solid #d9dce3;border-radius:10px;overflow:hidden}
-.frame img{display:block;width:100%;height:auto}
+.frame img{display:block;width:100%;height:auto;max-height:55vh;object-fit:contain}
 .frame video{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#16181d}
 .clock{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums;font-weight:600}
 .dot{width:10px;height:10px;border-radius:50%;background:#c81e1e}
@@ -38,10 +39,14 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 .note{padding:12px 14px;border-radius:10px;font-weight:600}
 .ok{background:#e7f6ec;color:#14632f}
 .bad{background:#fdecec;color:#9b1c1c}
-.center{min-height:50vh;display:flex;align-items:center;justify-content:center;text-align:center}
+.center{min-height:60vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;font-size:18px;text-wrap:balance}
+.center svg{width:64px;height:64px}
 [hidden]{display:none!important}
 body.sign main{max-width:none;height:100vh;height:100dvh;padding:10px 14px;gap:8px}
 body.sign h1{font-size:18px}
+/* What went wrong takes the title's line, so the pad keeps its whole height. */
+body.sign .note{padding:2px 12px}
+@media (orientation:landscape){body.sign .note:not([hidden])~#sign-view h1{display:none}}
 #sign{flex:1;min-height:0;display:flex;gap:12px}
 #sign .frame{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;border:0;background:none}
 #pad-box{width:min(100%,calc((100vh - 64px)*2));width:min(100%,calc((100dvh - 64px)*2));aspect-ratio:2/1;border:1px solid #d9dce3;border-radius:10px;overflow:hidden;background:#fff}
@@ -50,6 +55,7 @@ body.sign h1{font-size:18px}
 #rotate{flex:1;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center}
 #rotate svg{width:72px;height:72px}
 #rotate button{flex:0 0 auto;padding:0 24px}
+#rotate .lead{font-size:18px;font-weight:600}
 #sign-view{display:contents}
 @media (orientation:portrait){body.sign #sign{display:none}body.sign #rotate{display:flex}}
 `;
@@ -80,6 +86,8 @@ function end(text) {
   ended = true;
   view('waiting');
   $('waiting-text').textContent = text;
+  $('linked').toggleAttribute('hidden', true);
+  $('over').toggleAttribute('hidden', false);
   note.hidden = true;
 }
 
@@ -253,7 +261,9 @@ pad.addEventListener('pointerup', up);
 pad.addEventListener('pointercancel', up);
 $('clear').addEventListener('click', resetPad);
 $('sign-send').addEventListener('click', () => { if (strokes.length) send($('sign-send'), JSON.stringify({ strokes }), 'application/json'); });
-// Where the browser allows it (Android), turn the screen for the customer; elsewhere they turn the phone.
+// Where the browser allows it (Android), turn the screen for the customer; elsewhere they turn the
+// phone, and the button, which would do nothing, is not there.
+$('rotate-now').hidden = !(screen.orientation && screen.orientation.lock && document.documentElement.requestFullscreen);
 $('rotate-now').addEventListener('click', async () => {
   try {
     await document.documentElement.requestFullscreen();
@@ -373,9 +383,17 @@ poll();
 
 const PHONE_SIDEWAYS = `<svg viewBox="0 0 24 24" fill="none" stroke="#5b6170" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M18 11v2"/><path d="M8 3a6 6 0 0 1 8 0"/><path d="M15 2l1 1-1.2 1"/></svg>`;
 
+/** A phone with a tick: the computer has it. Crossed out once the pairing is over. */
+const phoneMark = (id: string, mark: string, colour: string, hidden: boolean): string =>
+  `<svg id="${id}"${hidden ? ' hidden' : ''} viewBox="0 0 24 24" fill="none" stroke="${colour}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/>${mark}</svg>`;
+const linkedMark = phoneMark('linked', '<path d="M9 12l2 2 4-4"/>', '#14632f', false);
+const overMark = (hidden: boolean): string =>
+  phoneMark('over', '<path d="M10 10l4 4M14 10l-4 4"/>', '#5b6170', hidden);
+
 const HEAD = `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="color-scheme" content="only light">
 <title>Bolusi</title>`;
 
 /** What the page's address shows once its code is over, taken by another phone, or wrong. */
@@ -387,7 +405,7 @@ ${HEAD}
 <style nonce="${nonce}">${STYLE}</style>
 </head>
 <body>
-<main><div class="center"><p>${escapeHtml(message)}</p></div></main>
+<main><div class="center">${overMark(false)}<p>${escapeHtml(message)}</p></div></main>
 </body>
 </html>`;
 }
@@ -408,7 +426,7 @@ ${HEAD}
 <body data-w="${String(pad.width)}" data-h="${String(pad.height)}" data-strokes="${String(limits.strokes)}" data-points="${String(limits.points)}" data-video-bytes="${String(limits.videoBytes)}">
 <main>
 <p class="note" id="note" role="status" hidden></p>
-<div id="waiting" class="center"><p class="muted" id="waiting-text">${text('waiting')}</p></div>
+<div id="waiting" class="center">${linkedMark}${overMark(true)}<p id="waiting-text">${text('waiting')}</p></div>
 <section id="photo" hidden>
 <header><h1 id="photo-title"></h1><p class="muted">${text('photoHint')}</p></header>
 <div class="frame" id="shot" hidden><img id="preview" alt=""></div>
@@ -438,7 +456,7 @@ ${HEAD}
 <button type="button" id="clear">${text('clear')}</button>
 </div>
 </div>
-<div id="rotate">${PHONE_SIDEWAYS}<p>${text('rotate')}</p><p class="muted">${text('signatureHint')}</p><button type="button" id="rotate-now">${text('rotateNow')}</button></div>
+<div id="rotate">${PHONE_SIDEWAYS}<p class="lead">${text('rotate')}</p><p class="muted">${text('signatureHint')}</p><button type="button" class="primary" id="rotate-now">${text('rotateNow')}</button></div>
 </section>
 </main>
 <script type="application/json" id="labels" nonce="${nonce}">${scriptJson(labels)}</script>

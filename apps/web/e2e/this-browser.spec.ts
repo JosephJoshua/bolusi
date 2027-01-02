@@ -29,7 +29,7 @@ test.afterAll(async () => {
 
 test('Pengaturan names this browser and offers office paper only, A4 first', async () => {
   await page.getByTestId('nav.settings').click();
-  await page.getByRole('button', { name: 'Browser ini' }).click();
+  await page.getByTestId('desktop.settings.nav.computer').click();
   const panel = page.getByTestId('desktop.settings.computer');
   await expect(panel.getByRole('heading', { name: 'Browser ini' })).toBeVisible();
   await expect(panel).toContainText('Simpan sebagai PDF');

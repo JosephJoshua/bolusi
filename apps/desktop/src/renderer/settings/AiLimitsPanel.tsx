@@ -99,7 +99,7 @@ export function AiLimitsPanel({
           testId={`${TEST_ID}.error`}
         />
       ) : (
-        <div className="flex max-w-2xl flex-col gap-6">
+        <div className="flex flex-col gap-6">
           <LimitCard view={loaded.view} onEdit={() => setEditing(true)} />
           {loaded.view.groups.map((group) => (
             <SpendGroup key={group.key} group={group} />
@@ -137,10 +137,8 @@ function LimitCard({
           <h3 className="text-body font-semibold text-text" data-testid={`${TEST_ID}.month`}>
             {view.month}
           </h3>
-          <p className="tabular break-words text-small text-text-muted">
-            <span className="text-title font-semibold text-text">{view.usedText}</span>{' '}
-            {view.ofText}
-          </p>
+          <p className="tabular text-title font-semibold text-text">{view.usedText}</p>
+          <p className="tabular break-words text-small text-text-muted">{view.ofText}</p>
           {view.levelText === null ? null : (
             <div>
               <Chip
@@ -160,7 +158,7 @@ function LimitCard({
         />
       </div>
       <Meter share={view.share} level={view.level} />
-      <p className="pt-2 text-small text-text-muted">{t('auth.aiLimits.hint')}</p>
+      <p className="pt-2 text-small text-text-muted">{view.scansText}</p>
     </Card>
   );
 }

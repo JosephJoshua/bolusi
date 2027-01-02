@@ -3,7 +3,6 @@
 // with a picture, days and hours to tap, and one big button that always says what comes next. It
 // only asks: the store answers on WhatsApp.
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json';
-import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
 import {
   BOOKING_PAGE_STEPS,
   EMPTY_BOOKING_PAGE,
@@ -25,30 +24,38 @@ import { BrandMark, Button, ButtonLink, TextArea, TextField } from '@bolusi/ui-w
 import {
   CalendarClock,
   CalendarX2,
-  CheckCircle2,
   CircleAlert,
   Link2Off,
   MapPin,
   MessageCircle,
   TabletSmartphone,
-  WifiOff,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { Column, Missing, Notice, newRequestKey } from '../page-parts.js';
+import {
+  Column,
+  Failed,
+  Loading,
+  Missing,
+  Notice,
+  SentMark,
+  StoreName,
+  newRequestKey,
+} from '../page-parts.js';
 import {
   Choice,
   Choices,
   Line,
-  Loading,
   ProblemChoices,
   Progress,
   QuestionNav,
+  showFirstProblem,
   useQuestions,
 } from '../questions.js';
 import { fetchBookingPage, sendBookingRequest, type PageResult } from './api.js';
 
-registerRepairCatalog({ id: idRepairCatalog, en: enRepairCatalog });
+// These pages are only read in Indonesian, so the English words are not sent over mobile data.
+registerRepairCatalog({ id: idRepairCatalog, en: idRepairCatalog });
 
 export function BookingPage({
   code,
@@ -89,6 +96,7 @@ export function BookingPage({
         return (
           <Missing
             icon={CalendarX2}
+            storeName={result.page.store.name}
             title={tn('repair.bookingPage.closedTitle')}
             hint={tn('repair.bookingPage.closedHint')}
             action={<ChatButton page={result.page} />}
@@ -114,23 +122,14 @@ export function BookingPage({
         />
       );
     case 'failed':
-      return (
-        <Missing
-          icon={WifiOff}
-          title={tn('repair.bookingPage.errorTitle')}
-          hint={tn('repair.bookingPage.errorHint')}
-          action={
-            <Button
-              variant="primary"
-              size="lg"
-              label={tn('repair.bookingPage.retry')}
-              busy={reloading}
-              onClick={() => void load()}
-            />
-          }
-        />
-      );
+      return <Failed server={result.server} busy={reloading} onRetry={() => void load()} />;
   }
+}
+
+/** What the store now has; `at` is null for one it had already, whose hour may be another. */
+interface SentRequest {
+  readonly at: number | null;
+  readonly phone: string;
 }
 
 /** What was sent last, until it is taken: sent again unchanged, it goes under the same key. */
@@ -163,7 +162,7 @@ function Asking({
   // The store takes no more requests now, so the customer is handed its chat instead.
   const [full, setFull] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState<{ readonly at: number; readonly phone: string } | null>(null);
+  const [sent, setSent] = useState<SentRequest | null>(null);
   const sending = useRef<Sending | null>(null);
   const {
     index: stepIndex,
@@ -206,6 +205,11 @@ function Asking({
         onGone();
         return;
       case 'refused': {
+        if (result.reason === 'alreadySent') {
+          setSent({ at: null, phone: request.phone });
+          window.scrollTo(0, 0);
+          return;
+        }
         const refusal = bookingPageRefusal(result.reason);
         if (refusal.step === 'when') update({ at: null });
         goBackTo(BOOKING_PAGE_STEPS.indexOf(refusal.step));
@@ -217,13 +221,16 @@ function Asking({
         setNotice(tn('repair.bookingPage.tooFast'));
         return;
       case 'failed':
-        setNotice(tn('repair.bookingPage.failed'));
+        setNotice(
+          tn(result.server ? 'repair.customerPage.error.server' : 'repair.bookingPage.failed'),
+        );
     }
   };
 
-  const onNext = (): void => {
+  const onNext = (form: HTMLFormElement): void => {
     if (Object.keys(bookingPageProblems(draft, step)).length > 0) {
       setChecked(true);
+      showFirstProblem(form);
       return;
     }
     setNotice(null);
@@ -249,6 +256,8 @@ function Asking({
     );
   }
   const fields = { draft, update, problems };
+  // Sending again helps nobody while the store takes no more: its chat is the step that leads.
+  const chatLeads = full && notice !== null && bookingStoreChatUrl(page.store) !== null;
   return (
     <Column>
       <StoreHeader page={page} intro={stepIndex === 0} />
@@ -256,18 +265,18 @@ function Asking({
       <form
         key={step}
         noValidate
-        className="flex flex-1 animate-rise-in flex-col gap-5"
+        className="flex flex-1 animate-rise-in flex-col gap-6"
         data-testid={`booking-step-${step}`}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!busy) onNext();
+          if (!busy) onNext(event.currentTarget);
         }}
       >
         <h1 className="text-display font-semibold text-text">
           {tn(`repair.bookingPage.step.${step}`)}
         </h1>
         {notice === null ? null : <Notice tone="warning" message={notice} />}
-        {full && notice !== null ? <ChatButton page={page} /> : null}
+        {chatLeads ? <ChatButton page={page} leads /> : null}
         {step === 'device' ? <DeviceQuestion {...fields} /> : null}
         {step === 'problem' ? <ProblemQuestion {...fields} /> : null}
         {step === 'when' ? <WhenQuestion {...fields} now={now()} hours={page.hours} /> : null}
@@ -276,6 +285,7 @@ function Asking({
           first={stepIndex === 0}
           sendLabel={last ? tn('repair.bookingPage.send') : null}
           busy={busy}
+          quiet={chatLeads}
           testId="booking"
         />
       </form>
@@ -292,7 +302,7 @@ function StoreHeader({
 }): React.JSX.Element {
   return (
     <header className="flex flex-col gap-1">
-      <p className="text-heading font-semibold text-text">{page.store.name}</p>
+      <StoreName name={page.store.name} />
       {intro ? <p className="text-body text-text-muted">{tn('repair.bookingPage.intro')}</p> : null}
     </header>
   );
@@ -310,7 +320,7 @@ function DeviceQuestion({ draft, update, problems }: QuestionProps): React.JSX.E
       <Choices
         label={tn('repair.bookingPage.brand')}
         error={problems.brand}
-        className="grid grid-cols-[repeat(auto-fill,minmax(min(6.5rem,calc(50%-0.25rem)),1fr))] gap-2"
+        className="grid grid-cols-[repeat(auto-fill,minmax(min(6.5em,calc(50%-0.25rem)),1fr))] gap-2 text-body"
       >
         {[...PAGE_BRANDS, 'other' as const].map((brand) => (
           <Choice
@@ -392,14 +402,15 @@ function WhenQuestion({
     <>
       <Choices
         label={tn('repair.bookingPage.day')}
-        className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 py-1 [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] after:w-4 after:shrink-0 after:content-['']"
+        scrolls
+        className="-mx-4 flex text-body snap-x scroll-px-4 gap-2 overflow-x-auto px-4 py-1 [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] after:w-4 after:shrink-0 after:content-[''] sm:mx-0 sm:grid sm:grid-cols-[repeat(auto-fill,minmax(5em,1fr))] sm:px-0 sm:[mask-image:none] sm:after:hidden"
       >
         {days.map((one) => (
           <Choice
             key={one.start}
             picked={one.start === day.start}
             onPick={() => update({ day: one.start, at: null })}
-            className="min-w-24 shrink-0 snap-start flex-col justify-center"
+            className="min-w-24 shrink-0 snap-start flex-col justify-center sm:min-w-0"
             testId={`booking-day-${one.date}`}
           >
             <span className="whitespace-nowrap">{one.name}</span>
@@ -410,7 +421,7 @@ function WhenQuestion({
       <Choices
         label={tn('repair.bookingPage.hour')}
         error={problems.at}
-        className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2"
+        className="grid grid-cols-[repeat(auto-fill,minmax(5em,1fr))] gap-2 text-body"
       >
         {day.hours.map((hour) => (
           <Choice
@@ -468,12 +479,20 @@ function WhoQuestion({ draft, update, problems }: QuestionProps): React.JSX.Elem
 }
 
 /** Opens WhatsApp with the store; nothing where it set no usable number. */
-function ChatButton({ page }: { readonly page: PublicBookingPage }): React.JSX.Element | null {
+function ChatButton({
+  page,
+  leads = false,
+}: {
+  readonly page: PublicBookingPage;
+  /** It is the step to take here. */
+  readonly leads?: boolean;
+}): React.JSX.Element | null {
   const chat = bookingStoreChatUrl(page.store);
   return chat === null ? null : (
     <ButtonLink
       href={chat}
       icon={MessageCircle}
+      variant={leads ? 'primary' : 'secondary'}
       size="lg"
       label={tn('repair.bookingPage.chat')}
       data-testid="booking-chat"
@@ -487,21 +506,22 @@ function Sent({
   onAgain,
 }: {
   readonly page: PublicBookingPage;
-  readonly sent: { readonly at: number; readonly phone: string };
+  readonly sent: SentRequest;
   readonly onAgain: () => void;
 }): React.JSX.Element {
   return (
     <Column>
+      <StoreName name={page.store.name} />
       <section
         role="status"
         data-testid="booking-sent"
-        className="flex animate-rise-in flex-col items-center gap-4 pt-10 text-center"
+        className="flex animate-rise-in flex-col items-center gap-4 pt-6 text-center"
       >
-        <span className="flex size-24 animate-pop-in items-center justify-center rounded-full bg-success-bg">
-          <CheckCircle2 size={56} aria-hidden className="text-success" />
-        </span>
+        <SentMark />
         <h1 className="text-display font-semibold text-text">
-          {tn('repair.bookingPage.sentTitle')}
+          {sent.at === null
+            ? tn('repair.bookingPage.refused.alreadySent')
+            : tn('repair.bookingPage.sentTitle')}
         </h1>
         <p className="text-heading font-semibold text-text">{tn('repair.bookingPage.sentWait')}</p>
         <p className="text-body text-text-muted">
@@ -509,14 +529,13 @@ function Sent({
         </p>
       </section>
       <ul className="flex flex-col gap-3 rounded-md bg-surface-alt p-4 text-body text-text">
-        <Line
-          icon={CalendarClock}
-          text={tn('repair.bookingPage.sentAsked', { time: bookingPageTime(sent.at) })}
-        />
-        <Line
-          icon={MapPin}
-          text={[page.store.name, page.store.address].filter((one) => one !== '').join(', ')}
-        />
+        {sent.at === null ? null : (
+          <Line
+            icon={CalendarClock}
+            text={tn('repair.bookingPage.sentAsked', { time: bookingPageTime(sent.at) })}
+          />
+        )}
+        <Line icon={MapPin} text={page.store.address || page.store.name} />
       </ul>
       <div className="flex flex-col gap-3">
         <ChatButton page={page} />

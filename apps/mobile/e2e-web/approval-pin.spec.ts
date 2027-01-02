@@ -60,7 +60,8 @@ test('a refused owner stays on screen with why, and another owner starts clean',
   await shoot(page, 'approval-pin', 'setup-owner-refused');
   await page.getByTestId('approval-setup-other-owner').click();
   await page.getByTestId('approval-setup-owner-u-andi').click();
-  await expect(message).not.toContainText('salah');
+  await expect(page.getByTestId('approval-setup-owner')).toContainText('Andi Pratama');
+  await expect(message).toHaveCount(0);
 });
 
 test('sideways on a tablet the prompt and the pad share one midline', async ({ page }) => {

@@ -114,7 +114,11 @@ export function ReceiptPrintSettings(): React.JSX.Element | null {
                 className="text-small text-text-muted"
                 data-testid={`${testId}.sent`}
               >
-                {tsales('sales.receipt.printed')}
+                {tsales('sales.receipt.sampleSent')}
+              </p>
+            ) : installed.length > 0 && (chosen === null || gone) ? (
+              <p className="text-small text-text-muted" data-testid={`${testId}.pickFirst`}>
+                {tn('repair.print.problem.noPrinter')}
               </p>
             ) : null}
           </div>

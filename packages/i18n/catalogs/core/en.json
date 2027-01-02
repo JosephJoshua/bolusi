@@ -80,7 +80,6 @@
     "language": "Language",
     "staffPinsSummary": "Unlock or make a new PIN",
     "staffPinsLocked": "{count, plural, one {# PIN locked} other {# PINs locked}}",
-    "notificationsSummary": "Set in the phone’s settings",
     "notificationsHint": "Choose what you are told",
     "notificationsToneHint": "Choose what you are told, and the message tone",
     "namesAndMore": "{names} and {count} more",
@@ -98,7 +97,6 @@
     "business": "Business",
     "you": "You",
     "about": "About",
-    "thisDevice": "This device",
     "storesAndDevices": "Stores and devices",
     "find": "Find a setting",
     "noneFound": "No setting has that name.",
@@ -124,7 +122,10 @@
       "silent": "No sound",
       "silentNote": "Still vibrates"
     },
-    "chatSound": "Sound for new messages in Chat"
+    "chatSound": "Sound for new messages in Chat",
+    "staffPinsLead": "Unlock or make a new PIN.",
+    "notificationsLead": "Pick one to set its sound or turn it off in the phone’s settings.",
+    "notificationsAll": "All notifications at once"
   },
   "language": {
     "id": "Bahasa Indonesia",
@@ -219,7 +220,7 @@
   },
   "update": {
     "ready": "New version ready",
-    "later": "Installs by itself when the app closes.",
+    "later": "It installs when Bolusi closes. Installing now reopens Bolusi.",
     "install": "Install now"
   },
   "camera": {

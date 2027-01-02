@@ -22,6 +22,7 @@ import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json';
 import { TooltipProvider } from '@bolusi/ui-web';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CoreView } from '../src/renderer/use-core.js';
@@ -47,7 +48,8 @@ vi.mock('../src/renderer/use-core.js', async () => {
 });
 
 const { App } = await import('../src/renderer/App.js');
-const { ApprovalPinSetupDialog } = await import('../src/renderer/approval-pin.js');
+const { ApprovalPinSetupDialog, useDecisionPrompt } =
+  await import('../src/renderer/approval-pin.js');
 
 const CASHIER_GRANTS = [
   REPAIR_PERMISSION.read,
@@ -170,7 +172,7 @@ describe('Settings on the PC', () => {
     const shown = (): string[] =>
       within(byTestId('desktop.settings.nav'))
         .getAllByRole('button')
-        .map((button) => button.textContent);
+        .map((button) => button.firstElementChild?.textContent ?? '');
     const all = shown().length;
     const find = (typed: string): void => {
       fireEvent.change(byTestId('desktop.settings.find'), { target: { value: typed } });
@@ -178,12 +180,29 @@ describe('Settings on the PC', () => {
     find('biaya batal');
     expect(shown()).toEqual(['Biaya pembatalan']);
     find('printer');
-    expect(shown()).toEqual(['Komputer ini']);
+    expect(shown()).toEqual(['Printer, kamera, bahasa']);
+    // By what a page is for, as the phone says it.
+    find('dicuri');
+    expect(shown()).toEqual(['Perangkat']);
+    // What matched stands under the name.
+    find('dicuri');
+    expect(byTestId('desktop.settings.nav.devices').textContent).toContain('dicuri');
+    // A colleague's page is Tim's.
+    find('wewenang');
+    expect(byTestId('desktop.settings.inTeam').textContent).toContain('Tim › Karyawan');
+    expect(byTestId('desktop.settings.inTeam.limits')).toBeTruthy();
+    find('pin karyawan');
+    expect(byTestId('desktop.settings.inTeam.staff')).toBeTruthy();
     find('zzz');
     expect(screen.queryByTestId('desktop.settings.nav')).toBeNull();
     expect(byTestId('desktop.settings.none')).toBeTruthy();
     find('');
     expect(shown()).toHaveLength(all);
+    find('pin karyawan');
+    core.answers['session.listPinTargets'] = () => TARGETS;
+    fireEvent.click(byTestId('desktop.settings.inTeam.staffPins'));
+    const tab = await screen.findByTestId('desktop.settings.nav.staffPins');
+    expect(tab.getAttribute('aria-selected')).toBe('true');
   });
 
   it("gives an owner the store's people and repair settings, a cashier only their own", async () => {
@@ -986,13 +1005,41 @@ describe('the approval PIN on the PC', () => {
     await screen.findByTestId('desktop.approvalAsk');
     await typePin('730264');
     await waitFor(() =>
-      expect(byTestId('desktop.approvalAsk.message').textContent).toBe('PIN salah. Coba lagi.'),
+      expect(byTestId('desktop.approvalAsk.message').textContent).toBe(
+        'PIN salah. Gunakan PIN persetujuan Anda.',
+      ),
     );
     await typePin('730265');
     await screen.findByTestId('toast');
     expect(opened).toEqual(['730264', '730265']);
     expect(tries).toBe(2);
     expect(screen.queryByTestId('desktop.approvalAsk')).toBeNull();
+  });
+
+  it('offline, its keys wait and say when to try again', () => {
+    const person = { userId: OWNER.id, name: OWNER.name };
+    const open = vi.fn(async () => 'opened' as const);
+    const port = { open, set: async () => undefined, isSet: () => Promise.reject(new Error()) };
+    function Asking({ offline }: { readonly offline: boolean }): React.JSX.Element | null {
+      const { ask, prompt } = useDecisionPrompt({
+        person,
+        port,
+        proofKinds: [],
+        owners: [],
+        offline,
+      });
+      useEffect(() => void ask(null), [ask]);
+      return prompt;
+    }
+    const { rerender } = render(<Asking offline />);
+    expect(byTestId('desktop.approvalAsk.message').textContent).toBe(
+      'Tidak ada internet. Masukkan PIN setelah terhubung.',
+    );
+    const key = (): HTMLButtonElement =>
+      byTestId('desktop.approvalAsk.pad.key.1') as HTMLButtonElement;
+    expect(key().disabled).toBe(true);
+    rerender(<Asking offline={false} />);
+    expect(key().disabled).toBe(false);
   });
 
   it('closed without the PIN, the change stays unsaved and says why', async () => {
@@ -1131,7 +1178,7 @@ describe('the approval PIN on the PC', () => {
     await typePin('418273');
     const wrong = 'PIN persetujuan pemilik ini salah atau belum diatur.';
     await screen.findByText(wrong);
-    expect(byTestId('desktop.approvalSetup.owner.prompt').textContent).toContain('Yosua');
+    expect(byTestId('desktop.approvalSetup').textContent).toContain('Yosua');
 
     fireEvent.click(byTestId('desktop.approvalSetup.otherOwner'));
     fireEvent.click(within(byTestId('desktop.approvalSetup.owners')).getByText('Andi'));

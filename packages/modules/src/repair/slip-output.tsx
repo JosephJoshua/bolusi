@@ -18,6 +18,7 @@ import {
 
 import type { SlipKind, SlipPage } from './constants.js';
 import { printableSlips } from './flows.js';
+import { tn } from './i18n.js';
 import { paperLabel, paperSettingsFor, readDevicePaper, type PaperChoice } from './paper.js';
 import { logoRef, slipDocument, slipSignature, storeHeader, testPageDocument } from './print.js';
 import type { PrintSettings, TicketDetailRow } from './queries.js';
@@ -188,7 +189,7 @@ export async function outputTestPage(
   const logo = await loadLogo(printing, sources, sheet);
   const doc = testPageDocument(
     storeHeader(sources, storeName, logo),
-    paperLabel(sheet),
+    tn('repair.print.onPaper', { paper: paperLabel(sheet) }),
     Date.now(),
   );
   return send(printing, doc, sheet, 'print');

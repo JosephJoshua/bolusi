@@ -23,7 +23,14 @@ import {
 } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import { CircleCheck, KeyRound, Lock } from 'lucide-react';
-import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 
 import type { CounterPerson } from '../Counter.js';
 import { ChangePasswordDialog } from './ChangePassword.js';
@@ -68,6 +75,7 @@ export function AccountPanel({
                 <p className="text-body font-semibold text-text">
                   {t('auth.pc.settings.pinTitle')}
                 </p>
+                <p className="text-small text-text-muted">{t('auth.pin.change.summary')}</p>
               </div>
             </div>
             <Button
@@ -88,6 +96,7 @@ export function AccountPanel({
               </span>
               <div className="flex min-w-0 flex-col">
                 <p className="text-body font-semibold text-text">{t('auth.password.cardTitle')}</p>
+                <p className="text-small text-text-muted">{t('auth.password.summary')}</p>
               </div>
             </div>
             <Button
@@ -154,6 +163,7 @@ function ChangePinDialog({
   const prompt = changePromptKey(phase);
   const feedback = changeFeedbackKey(phase, person.roleKeys);
   const padState = submitting ? 'busy' : changePadState(phase);
+  const sideBySide = usePinSideBySide();
   return (
     <Dialog
       open
@@ -161,7 +171,7 @@ function ChangePinDialog({
       onRequestClose={() => (submitting ? undefined : onClose())}
       title={t('auth.pin.change.title')}
       closeLabel={t('core.action.close')}
-      size="sm"
+      size={sideBySide && !done ? 'md' : 'sm'}
       testId="desktop.changePin"
       footer={
         done ? (
@@ -185,6 +195,7 @@ function ChangePinDialog({
         </div>
       ) : (
         <PinSteps
+          sideBySide={sideBySide}
           person={person}
           prompt={t(prompt ?? 'auth.pin.setup.repeat')}
           message={submitting ? t('auth.pin.saving') : feedback === null ? undefined : t(feedback)}
@@ -211,7 +222,22 @@ function padKey(phase: ChangePinPhase): string {
   return phase.kind;
 }
 
-/** Whose PIN it is, the question, the pad and the line under it: one PIN step in a dialog. */
+// The theme's `short:` window, where a dialog holding a whole pad would scroll to its keys.
+const SHORT = '(max-height: 760px) and (min-width: 640px)';
+const shortWindow = (): MediaQueryList | null =>
+  typeof window.matchMedia === 'function' ? window.matchMedia(SHORT) : null;
+function onShortChange(listener: () => void): () => void {
+  const query = shortWindow();
+  query?.addEventListener('change', listener);
+  return () => query?.removeEventListener('change', listener);
+}
+
+/** In a short window a PIN dialog is wider (`md`), with its pad beside the rest (`PinSteps`). */
+export function usePinSideBySide(): boolean {
+  return useSyncExternalStore(onShortChange, () => shortWindow()?.matches === true);
+}
+
+/** Whose PIN it is, the question, the pad and the line under its dots: one PIN step in a dialog. */
 export function PinSteps({
   person,
   prompt,
@@ -220,6 +246,9 @@ export function PinSteps({
   padState,
   padKey: key,
   onComplete,
+  context,
+  footer,
+  sideBySide = false,
   testId,
 }: {
   readonly person: { readonly userId: string; readonly name: string };
@@ -229,36 +258,57 @@ export function PinSteps({
   readonly padState: 'entry' | 'error' | 'locked' | 'busy';
   readonly padKey: string;
   readonly onComplete: (pin: string) => void;
+  /**
+   * What the PIN approves. It stands in the question's place, which is then only spoken with the
+   * dots: the dialog's title names the PIN.
+   */
+  readonly context?: ReactNode;
+  /** What else can be done, under the pad. */
+  readonly footer?: ReactNode;
+  /** The pad beside the rest (`usePinSideBySide`), in an `md` dialog. */
+  readonly sideBySide?: boolean | undefined;
   readonly testId: string;
 }): React.JSX.Element {
-  return (
-    <div className="flex flex-col items-center gap-4">
-      <div className="flex flex-col items-center gap-2 text-center">
-        <Avatar userId={person.userId} name={person.name} size={40} />
-        <p className="break-words text-body font-semibold text-text">{person.name}</p>
+  const words = (
+    <div className="flex flex-col items-center gap-3 text-center">
+      {context}
+      <div className="flex max-w-full items-center gap-2">
+        <Avatar userId={person.userId} name={person.name} size={32} />
+        <p className="min-w-0 break-words text-body font-semibold text-text">{person.name}</p>
       </div>
-      <p className="text-heading font-semibold text-text" data-testid={`${testId}.prompt`}>
-        {prompt}
-      </p>
-      {/* The line keeps its height, so the pad does not jump as messages come and go. */}
-      <p
-        role={danger ? 'alert' : undefined}
-        data-testid={`${testId}.message`}
-        className={clsx(
-          'min-h-[22px] text-center text-body',
-          danger ? 'text-danger' : 'text-text-muted',
-        )}
-      >
-        {message ?? ''}
-      </p>
+      {context === undefined ? (
+        <p className="text-heading font-semibold text-text" data-testid={`${testId}.prompt`}>
+          {prompt}
+        </p>
+      ) : null}
+      {sideBySide ? footer : null}
+    </div>
+  );
+  return (
+    <div className={sideBySide ? 'grid grid-cols-2 items-center gap-4' : 'flex flex-col gap-3'}>
+      {words}
       <PinPad
         key={key}
         state={padState}
         onComplete={onComplete}
         label={prompt}
         deleteLabel={t('core.action.delete')}
+        message={
+          // The line keeps its height, so the pad does not jump as messages come and go.
+          <p
+            role={danger ? 'alert' : undefined}
+            data-testid={`${testId}.message`}
+            className={clsx(
+              'flex min-h-[44px] items-center text-center text-body',
+              danger ? 'text-danger' : 'text-text-muted',
+            )}
+          >
+            {message ?? ''}
+          </p>
+        }
         testId={`${testId}.pad`}
       />
+      {sideBySide ? null : footer}
     </div>
   );
 }

@@ -54,7 +54,7 @@ export function SignOutSheet({
       }
     >
       <View style={styles.body}>
-        <Text style={styles.text}>{t('auth.web.signOutMessage')}</Text>
+        {/* What is lost leads, so the buttons never cover it on a short screen. */}
         {problem !== null ? (
           <Banner
             variant="danger"
@@ -70,6 +70,7 @@ export function SignOutSheet({
             testID="web-sign-out-unsent"
           />
         ) : null}
+        <Text style={styles.text}>{t('auth.web.signOutMessage')}</Text>
       </View>
     </Sheet>
   );

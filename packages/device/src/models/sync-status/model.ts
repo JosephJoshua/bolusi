@@ -51,9 +51,8 @@ import {
   type SyncLoopState,
   type SyncState,
 } from '@bolusi/core';
-import { formatDate, formatDateTime, formatRelative, t } from '@bolusi/i18n';
+import { formatDate, formatRelative, formatShortDate, formatTime, t } from '@bolusi/i18n';
 import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
-import type { BannerCause } from '@bolusi/ui';
 
 /** 03-state-machines §Operation.syncStatus. */
 export type OperationSyncStatus = 'local' | 'synced' | 'rejected';
@@ -76,6 +75,8 @@ export interface RejectedOpRow {
   readonly with?: readonly string[];
   /** An intake or a sale that "Isi lagi" can open filled in (`readRefill`). */
   readonly refill?: boolean | undefined;
+  /** The servisan it was about, where this device has it to open. */
+  readonly ticketId?: string | undefined;
 }
 
 /**
@@ -279,24 +280,70 @@ export function clockOff(input: SyncStatusInput): ClockOff | null {
   return { fast: true, rightNow: input.now - (lastServerTimeReceivedAt - lastServerTime) };
 }
 
-/** What to do about a clock that is off, or null while it is right or is already the page's answer. */
-export function clockNotice(input: SyncStatusInput, device: 'phone' | 'computer'): string | null {
-  return onlyClockWrong(input) ? null : clockAdvice(input, device);
-}
-
-/** Whether the clock is off and nothing else needs anyone. */
-function onlyClockWrong(input: SyncStatusInput): boolean {
-  const [first, ...others] = syncProblems(input);
-  return first?.kind === 'clockWrong' && others.length === 0;
-}
-
-function clockAdvice(input: SyncStatusInput, device: 'phone' | 'computer'): string | null {
-  const off = clockOff(input);
-  if (off === null) return null;
-  const values = { time: formatDateTime(off.rightNow).replaceAll(' ', '\u00a0') };
+/** What a clock that is off needs: about what time it is, and the setting that puts it right. */
+function clockAdvice(off: ClockOff, now: number, device: SyncDevice): string {
+  const time = t('sync.clock.time', { time: formatTime(off.rightNow) });
+  // The day is said only where the device has that wrong too.
+  const sameDay = formatDate(off.rightNow) === formatDate(now);
+  const values = {
+    time: (sameDay
+      ? time
+      : t('sync.clock.dayTime', { day: formatShortDate(off.rightNow, now), time })
+    ).replaceAll(' ', '\u00a0'),
+  };
   if (device === 'phone')
     return t(off.fast ? 'sync.clock.fastPhone' : 'sync.clock.slowPhone', values);
   return t(off.fast ? 'sync.clock.fastComputer' : 'sync.clock.slowComputer', values);
+}
+
+/** The device the words are for. */
+export type SyncDevice = 'phone' | 'computer';
+
+/** A problem in words: what is wrong, and what to do about it. */
+export interface ProblemWords {
+  readonly title: string;
+  readonly body: string;
+}
+
+/** The words of one problem, the same as the page's title or as a part of its list. */
+export function problemWords(
+  input: SyncStatusInput,
+  kind: SyncProblem['kind'],
+  device: SyncDevice,
+): ProblemWords {
+  const phone = device === 'phone';
+  switch (kind) {
+    case 'deviceRevoked':
+      return { title: t('auth.revoked.title'), body: t('auth.revoked.body') };
+    case 'deviceUnrecognised':
+      return phone
+        ? { title: t('auth.unrecognised.title'), body: t('auth.unrecognised.body') }
+        : { title: t('auth.pc.unrecognised.title'), body: t('auth.pc.unrecognised.body') };
+    case 'pushHalted':
+      return {
+        title: t('sync.halted.title'),
+        body: t(phone ? 'sync.halted.bodyPhone' : 'sync.halted.bodyComputer'),
+      };
+    case 'rejected':
+      return { title: t('sync.rejected.pageTitle'), body: t('sync.rejected.pageBody') };
+    case 'quarantined':
+      return { title: t('sync.quarantine.title'), body: t('sync.quarantine.body') };
+    case 'appUpdateNeeded':
+      return { title: t('sync.updateNeeded.title'), body: t('sync.updateNeeded.body') };
+    case 'clockWrong': {
+      const off = clockOff(input);
+      return {
+        title: t(phone ? 'sync.clock.titlePhone' : 'sync.clock.titleComputer'),
+        body: off === null ? '' : clockAdvice(off, input.now, device),
+      };
+    }
+  }
+}
+
+/** The one problem there is, which the page's title names itself; null with none, or several to list. */
+export function soleProblem(input: SyncStatusInput): SyncProblem['kind'] | null {
+  const [first, ...others] = syncProblems(input);
+  return first === undefined || others.length > 0 ? null : first.kind;
 }
 
 /**
@@ -376,36 +423,6 @@ export function staleness(input: SyncStatusInput): StalenessLevel {
   return stalenessLevel(input.state, { now: () => input.now });
 }
 
-/** The `info` banner id for a new device's first pull. */
-export const FIRST_SYNC_BANNER_ID = 'firstSync';
-
-/**
- * The §3.6 banner causes this screen contributes. Fed to `@bolusi/ui`'s `selectBanner`, which owns
- * the priority ladder — this function decides WHAT is true, never which one wins.
- *
- * NOTE FOR REVIEW — a real gap, not an omission: `BannerCause` (packages/ui) has no `quarantined`
- * member, so quarantined ops cannot raise a banner today. They ARE surfaced loud on this screen
- * (§8.4 / `sync.quarantine.*`), so nothing is silent, but the ambient escalation `api/01-sync §4`
- * implies is not reachable from a screen. `packages/ui` is CONTENDED this wave (CLAUDE.md §4), so
- * adding the cause is a coordinated design-system change, not an inline edit. Flagged for task 33.
- */
-export function bannerCauses(input: SyncStatusInput): readonly BannerCause[] {
-  const causes: BannerCause[] = [];
-  for (const problem of syncProblems(input)) {
-    if (problem.kind === 'deviceRevoked') causes.push({ kind: 'deviceRevoked' });
-    if (problem.kind === 'rejected') causes.push({ kind: 'rejectedOps' });
-  }
-  // A device in its first pull has never synced, so staleness would read "stale" in danger red.
-  // That is expected, not a problem: say how far setup has come instead.
-  if (input.firstSync !== null) {
-    causes.push({ kind: 'info', id: FIRST_SYNC_BANNER_ID });
-    return causes;
-  }
-  // Staleness always contributes its level; `fresh` raises nothing (selectBanner drops it).
-  causes.push({ kind: 'staleness', level: staleness(input) });
-  return causes;
-}
-
 /** design-system §8.1's five header chip states. */
 export type SyncChipState = 'synced' | 'pending' | 'syncing' | 'offline' | 'attention';
 
@@ -432,6 +449,8 @@ export function syncChipState(input: SyncStatusInput): SyncChipState {
   if (serverUnreached(input)) return 'offline';
   // Nor before the store's data has come in once: its first sync is about to run.
   if (dataArriving(input)) return 'syncing';
+  // Photos still to go up, or work the owner has yet to decide: the tick would say all is done.
+  if (input.pendingMediaCount > 0 || heldForOwner(input).length > 0) return 'pending';
   return 'synced';
 }
 
@@ -443,33 +462,46 @@ export function syncChipState(input: SyncStatusInput): SyncChipState {
 export type SyncTitleState = SyncChipState | 'photosPending' | 'heldForOwner' | 'unreached';
 
 /**
- * The state the HEADER TITLE names — the same verdict as the chip, except for the one distinction the
- * five-state chip is not built to draw (design-system §8.1).
- *
- * ── WHY THIS IS NOT SIMPLY `syncChipState` (task 147) ───────────────────────────────────────────
- * The chip is media-blind BY SPEC: §8.1 gives it five states and defines `pending` as the count of
- * `local` ops only. That is correct for a tiny ambient pill about the OP loop. But task 126 keyed the
- * screen's LARGEST text on the chip, propagating that blind spot into the headline — so a device with
- * photos still queued (`pendingMediaCount > 0`, ops sent) read "Semua Terkirim" / "All Sent" above a
- * counter saying "3 foto belum terkirim". "All sent" while three photos are pending is a falsehood in
- * the *reassuring* direction, in the one text on the one screen a shop owner opens to trust it.
- *
- * The fix is NOT to fold media into the chip. Media drains independently of ops (FR-1138), so "ops
- * sent, photos uploading" is a legitimate steady state, never `attention`; and folding it into
- * `pending` or `synced` (the two mirror-image errors) would make a normal state look like a problem
- * or keep hiding it. Instead the TITLE — and only the title — gains its own honest state for exactly
- * that case. The chip stays `synced`: its verdict (the op loop is caught up) is still true, it has no
- * sixth state to spend, and media is surfaced where §8.4 puts it (the counter and the media queue).
- * So the chip and title still AGREE that nothing is wrong; the title merely says the one more true
- * thing the chip has no room for.
+ * The state the HEADER TITLE names: the chip's verdict, and what it is that waits where the chip's
+ * clock alone cannot say so. Photos drain apart from the rest (FR-1138) and the owner decides in their
+ * own time, so neither is ever a problem, and neither is "all synced".
  */
 export function syncTitleState(input: SyncStatusInput): SyncTitleState {
   const chip = syncChipState(input);
   if (chip === 'offline' && !input.isOffline) return 'unreached';
-  if (chip === 'synced' && input.pendingMediaCount > 0) return 'photosPending';
-  // Synced, but held for the owner: the rest of the store does not see it yet, so not "all synced".
-  if (chip === 'synced' && heldForOwner(input).length > 0) return 'heldForOwner';
-  return chip;
+  if (chip !== 'pending' || input.pendingOperationCount > 0) return chip;
+  // Held for the owner, the rest of the store does not see it yet, so not "all synced".
+  return input.pendingMediaCount > 0 ? 'photosPending' : 'heldForOwner';
+}
+
+/**
+ * Photos whose sending failed. None on a device the server refuses: they go up once it is
+ * registered again, so that problem is the one thing said.
+ */
+export function photosFailed(input: SyncStatusInput): number {
+  const refused = syncProblems(input).some(
+    ({ kind }) => kind === 'deviceUnrecognised' || kind === 'deviceRevoked',
+  );
+  return refused ? 0 : input.media.filter((row) => row.uploadStatus === 'failed').length;
+}
+
+/** Photos still to go up, besides those that failed (06 §4: orphans never count). */
+export function photosWaiting(input: SyncStatusInput): number {
+  return Math.max(0, input.pendingMediaCount - photosFailed(input));
+}
+
+/** Photos that failed are all there is to say, so the page's title names them itself. */
+export function photosFailedLead(input: SyncStatusInput): boolean {
+  return syncTitleState(input) === 'photosPending' && photosFailed(input) > 0;
+}
+
+/** The words of photos that failed: how many, and what to do about it. */
+export function photosFailedWords(input: SyncStatusInput, device: SyncDevice): ProblemWords {
+  const count = photosFailed(input);
+  return {
+    title: t('sync.media.failedTitle', { count }),
+    body: t(device === 'phone' ? 'sync.media.failedBodyPhone' : 'sync.media.failedBodyComputer'),
+  };
 }
 
 /**
@@ -504,16 +536,19 @@ export const SYNC_TITLE_KEY = {
 } as const satisfies Record<SyncTitleState, string>;
 
 /**
- * The page's title: a clock that is off is named when it is all there is to put right, and "all
- * synced" speaks only of the reader's own work above a colleague's that was refused.
+ * The page's title: the one problem by its own name, a new device's first copy of the data by what
+ * it is doing, and "all synced" only of the reader's own work above a colleague's that was refused.
  */
-export function syncTitleKey(input: SyncStatusInput) {
+export function syncTitle(input: SyncStatusInput, device: SyncDevice): string {
+  const sole = soleProblem(input);
+  if (sole !== null) return problemWords(input, sole, device).title;
+  if (photosFailedLead(input)) return photosFailedWords(input, device).title;
   const state = syncTitleState(input);
+  if (state === 'syncing' && input.firstSync !== null) return t('sync.firstSync.title');
+  if (state === 'unreached' && dataStalled(input)) return t('sync.firstSync.stalled');
   if (state === 'synced' && input.colleagueRefusals.length > 0)
-    return 'sync.status.titleYoursSynced';
-  return state === 'attention' && onlyClockWrong(input)
-    ? 'sync.clock.title'
-    : SYNC_TITLE_KEY[state];
+    return t('sync.status.titleYoursSynced');
+  return t(SYNC_TITLE_KEY[state]);
 }
 
 /**
@@ -553,20 +588,23 @@ export function manualSync(input: SyncStatusInput): ManualSync {
  * - `markHandled`: refused changes wait to be checked, which only a person can do; the loop keeps
  *   sending by itself, so "Sinkronkan sekarang" steps back. Work held for the owner does not lead:
  *   the owner decides it, not the person holding the device.
+ * - `update`: a newer app holds the store's data back, and updating is the only way to get it.
  * - `syncNow`: work is waiting to go up and there is a connection (or sending is blocked, with its
  *   reason beside it).
- * - `none`: nothing waits, or the device is offline and the loop sends by itself once it is back.
+ * - `none`: nothing waits, sending has stopped for good, or the device is offline and the loop sends by itself once it is back.
  *   "Sinkronkan sekarang" stays as a quiet link, since pressing it is how someone checks the
  *   connection or pulls the newest data, but it does not lead.
  */
-export type SyncLead = 'reenroll' | 'markHandled' | 'syncNow' | 'none';
+export type SyncLead = 'reenroll' | 'markHandled' | 'update' | 'syncNow' | 'none';
 
 export function syncLead(input: SyncStatusInput, canMarkHandled: boolean): SyncLead {
   const manual = manualSync(input);
   if (manual.kind === 'reenroll') return 'reenroll';
   if (canMarkHandled && refusedOps(input).length > 0) return 'markHandled';
   if (manual.kind === 'disabled') return 'syncNow';
-  if (isOfflineButHealthy(input)) return 'none';
+  if (syncProblems(input).some(({ kind }) => kind === 'appUpdateNeeded')) return 'update';
+  // Sending is stopped for good, so pressing it again moves nothing.
+  if (isOfflineButHealthy(input) || input.state.pushHalted) return 'none';
   return input.pendingOperationCount > 0 || input.pendingMediaCount > 0 ? 'syncNow' : 'none';
 }
 
@@ -607,7 +645,7 @@ export function mediaQueue(input: SyncStatusInput): readonly MediaQueueRow[] {
  */
 export function firstSyncLines(
   progress: FirstSyncProgress,
-  device: 'phone' | 'computer',
+  device: SyncDevice,
 ): { readonly progress: string; readonly explain: string } {
   const phone = device === 'phone';
   return {
@@ -642,9 +680,11 @@ export function firstSyncLines(
 export function lastContactLine(input: SyncStatusInput): string | null {
   const updateNeeded = syncProblems(input).some((problem) => problem.kind === 'appUpdateNeeded');
   if (input.state.lastSuccessfulSyncAt === null && !updateNeeded) return null;
-  return t(updateNeeded ? 'sync.updateNeeded.lastArrived' : 'sync.status.lastSynced', {
-    relative: relativeLabel(input),
-  });
+  const relative = relativeLabel(input);
+  if (updateNeeded) return t('sync.updateNeeded.lastArrived', { relative });
+  // A device that does not get through says already, above this line, that its data may be old.
+  const old = staleness(input) !== 'fresh' && syncTitleState(input) !== 'unreached';
+  return t(old ? 'sync.status.lastSyncedOld' : 'sync.status.lastSynced', { relative });
 }
 
 /** `{relative}` arrives PRE-FORMATTED (07-i18n): the formatter is i18n's, never Intl here. */
@@ -663,7 +703,7 @@ export function relativeLabel(input: SyncStatusInput): string {
  * a `Reassurance` kind at all: offline is an input, never a problem (model.ts's thesis), so it has
  * its own one-sentence copy.
  */
-export function reassuranceMessage(input: SyncStatusInput, device: 'phone' | 'computer'): string {
+export function reassuranceMessage(input: SyncStatusInput, device: SyncDevice): string {
   if (isOfflineButHealthy(input)) {
     return t(device === 'phone' ? 'sync.status.offline' : 'sync.pc.offline');
   }
@@ -677,19 +717,22 @@ export function reassuranceMessage(input: SyncStatusInput, device: 'phone' | 'co
       return t(device === 'phone' ? REASSURANCE_KEY[answer.kind] : 'sync.pc.savedHere');
     case 'photosPending':
       // Ops sent, photos still draining (FR-1138) — honest and calm, never "all sent".
-      return t(REASSURANCE_KEY[answer.kind]);
+      return photosFailedLead(input)
+        ? photosFailedWords(input, device).body
+        : t(REASSURANCE_KEY[answer.kind]);
     case 'heldForOwner':
       return t(REASSURANCE_KEY[answer.kind]);
     case 'syncing':
       return t(REASSURANCE_KEY[answer.kind]);
     case 'unreached':
-      return t(REASSURANCE_KEY[answer.kind]);
-    case 'attention':
-      if (onlyClockWrong(input)) {
-        return clockAdvice(input, device) ?? t(REASSURANCE_KEY[answer.kind]);
-      }
-      // The count lives on the banner + the section header, not the reassurance (task 144 item 3).
-      return t(REASSURANCE_KEY[answer.kind]);
+      return t(dataStalled(input) ? 'sync.firstSync.stalledHint' : REASSURANCE_KEY[answer.kind]);
+    case 'attention': {
+      // One problem is the page's answer; several are listed under it.
+      const sole = soleProblem(input);
+      return sole === null
+        ? t(REASSURANCE_KEY[answer.kind])
+        : problemWords(input, sole, device).body;
+    }
   }
 }
 
@@ -711,7 +754,7 @@ export function refusedOpIds(shown: readonly RejectedOpRow[]): readonly string[]
   return shown.flatMap((row) => [row.opId, ...(row.with ?? [])]);
 }
 
-/** "Rina: 4 catatan ditolak", for whoever else is signed in on the device. */
+/** "Rina: 4 ditolak", for whoever else is signed in on the device. */
 export function colleagueRefusalLine({ name, count }: ColleagueRefusals): string {
   return t('sync.colleague.refused', { name: name ?? t('sync.colleague.unknown'), count });
 }

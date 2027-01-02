@@ -1,16 +1,34 @@
 // "Biaya toko" in Batas wewenang on the phone: its row in the list, and the one-field form it opens.
-import { ListRow, Text, color, space, type } from '@bolusi/ui';
-import { StyleSheet } from 'react-native';
+import { Amount, ListRow, Text, color, space, type } from '@bolusi/ui';
+import { StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen } from '../../screen-kit/screens/views.js';
 
 import { MAX_AMOUNT } from '../constants.js';
-import { costLimitSummary, useCostLimit, useCostLimitForm } from '../cost-limit.js';
+import { costLimitMeaning, useCostLimit, useCostLimitForm } from '../cost-limit.js';
 import { tm } from '../i18n.js';
 
 import { AmountField } from './KasSteps.js';
+
+/** A limit's amounts in its row of the list: what each is on the left, how much on the right. */
+export function LimitLines({
+  lines,
+}: {
+  readonly lines: readonly { readonly label: string; readonly amount: number }[];
+}): React.JSX.Element {
+  return (
+    <View style={styles.lines}>
+      {lines.map(({ label, amount }) => (
+        <View key={label} style={styles.line}>
+          <Text style={styles.lineLabel}>{label}</Text>
+          <Amount value={amount} size="strong" />
+        </View>
+      ))}
+    </View>
+  );
+}
 
 export function CostLimitRow({
   onPress,
@@ -24,7 +42,12 @@ export function CostLimitRow({
     <ListRow
       primaryText={tm('money.costLimit.title')}
       emphasis
-      secondaryText={saved === null ? undefined : costLimitSummary(saved)}
+      secondaryText={tm('money.costLimit.counted')}
+      below={
+        saved === null ? undefined : (
+          <LimitLines lines={[{ label: tm('money.costLimit.perDay'), amount: saved }]} />
+        )
+      }
       onPress={onPress}
       testID={testID}
     />
@@ -60,6 +83,7 @@ export function CostLimitSurface({
     if (changed) onSaved(tm('money.costLimit.saved'));
     else onClose();
   };
+  const meaning = costLimitMeaning(form.amount);
   return (
     <FlowScreen
       chrome={{ syncChip: null, avatar: null }}
@@ -74,6 +98,7 @@ export function CostLimitSurface({
       onClearError={form.runner.clearError}
       testID={testID}
     >
+      <Text style={styles.lead}>{tm('money.costLimit.counted')}</Text>
       <AmountField
         label={tm('money.costLimit.label')}
         digits={form.amount === null ? '' : String(form.amount)}
@@ -83,11 +108,22 @@ export function CostLimitSurface({
         errorMessage={form.error}
         testID={`${testID}.amount`}
       />
-      <Text style={styles.hint}>{tm('money.costLimit.hint')}</Text>
+      {meaning === undefined || form.error !== undefined ? null : (
+        <Text style={styles.hint}>{meaning}</Text>
+      )}
     </FlowScreen>
   );
 }
 
 const styles = StyleSheet.create({
+  lines: { flex: 1, gap: space.xs },
+  line: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: space.md,
+  },
+  lineLabel: { ...type.bodySm, color: color.text, flexShrink: 1 },
+  lead: { ...type.body, color: color.textMuted, marginBottom: space.lg },
   hint: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
 });

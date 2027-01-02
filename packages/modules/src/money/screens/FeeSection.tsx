@@ -32,6 +32,11 @@ export function FeeSection({
         onChange={form.setChoice}
         testID={`${testID}.choice`}
       />
+      {form.choice !== null ? null : (
+        <Text style={styles.unset} testID={`${testID}.unset`}>
+          {tm('money.fee.unsetHint')}
+        </Text>
+      )}
       {form.typed ? (
         <TextInput
           label={tm('money.fee.percent')}
@@ -77,5 +82,6 @@ const styles = StyleSheet.create({
   heading: { gap: space.xs },
   title: { ...type.bodyBold, color: color.text },
   text: { ...type.body, color: color.text },
+  unset: { ...type.bodySm, color: color.warning },
   muted: { ...type.bodySm, color: color.textMuted },
 });

@@ -214,7 +214,13 @@ export function PinScreen({
               data-testid="pin.replaceForgotten"
             />
           ) : null}
-          {switchUser}
+          {/* Whoever can help signs in here, so choosing another person is the way on. */}
+          <Button
+            label={t('core.account.switchUser')}
+            variant={lockedOut && mayReplace ? 'text' : 'secondary'}
+            onClick={onSwitchUser}
+            data-testid="pin.switch"
+          />
         </div>
       </AuthLayout>
     );
@@ -409,7 +415,7 @@ export function ForgottenPinScreen({
           <h1 className="text-center text-title font-bold text-text">
             {t('auth.pin.forgotten.title')}
           </h1>
-          <p className="text-body text-text">{t('auth.pin.forgotten.body')}</p>
+          <p className="-mt-2 text-center text-body text-text">{t('auth.pin.forgotten.body')}</p>
           <SecretField
             label={t('auth.approval.setup.passwordLabel')}
             showLabel={t('auth.pc.showPassword')}

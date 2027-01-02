@@ -131,8 +131,10 @@ test('work held for the owner is listed apart from what was refused', () => {
   const held = screen.getByTestId('desktop.sync.held');
   expect(held.textContent).toContain('Menunggu pemilik (2)');
   // The reason is said once above the list, not on every row.
-  expect(held.textContent).toContain('Pemilik memutuskannya di Perlu dicek.');
-  expect(held.textContent).not.toContain('Jangan dicatat ulang');
+  expect(held.textContent).toContain(
+    'Jabatan atau hak Anda berubah, jadi pemilik yang memutuskan.',
+  );
+  expect(held.textContent).not.toContain('Menunggu keputusan pemilik di Perlu dicek');
 });
 
 test('the refused changes listed can be marked checked, all of them at once', () => {
@@ -182,9 +184,7 @@ test('only what is waiting is counted, and the filled action follows it', () => 
   cleanup();
 
   panel({ pendingOperationCount: 2 });
-  expect(screen.getByTestId('desktop.sync.waiting.changes').textContent).toContain(
-    '2 belum disinkronkan',
-  );
+  expect(screen.getByTestId('desktop.sync.waiting.changes').textContent).toContain('2 menunggu');
   expect(screen.queryByTestId('desktop.sync.waiting.photos')).toBeNull();
 });
 
@@ -300,7 +300,7 @@ test("a colleague's refused work is one line, and nothing here can mark it check
   );
   expect(
     screen.getByTestId('desktop.sync.colleagueRefusals').textContent?.replaceAll('\u00a0', ' '),
-  ).toBe('Rina: 4 catatan ditolak');
+  ).toContain('Rina: 4 ditolak');
   expect(screen.getByTestId('desktop.sync.dialog').textContent).toContain(
     'Perubahan Anda sudah disinkronkan',
   );
@@ -348,4 +348,38 @@ test('an owner opens the refused work of someone who left and marks it checked',
   expect(marked).toHaveBeenCalledWith(['op-1', 'op-2']);
   // It closes, so a second click cannot clear what was not on screen.
   expect(screen.queryByTestId('desktop.sync.colleague.dialog')).toBeNull();
+});
+
+test('"Isi lagi" leads over the rest, and another refusal opens its servisan', () => {
+  const opened: string[] = [];
+  const row = (opId: string, ticketId?: string) => ({
+    opId,
+    type: 'repair.ticket_cancelled',
+    at: NOW,
+    rejectionCode: 'RULE_VIOLATED',
+    rejectionReason: null,
+    subject: null,
+    ticketId,
+  });
+  render(
+    <TooltipProvider>
+      <SyncStatusButton
+        input={{ ...input(), rejected: [row('op-1'), row('op-2', 'ticket-2'), row('op-3')] }}
+        open
+        onOpenChange={() => undefined}
+        onSyncNow={() => undefined}
+        onReenrol={() => undefined}
+        onMarkRejectedHandled={() => undefined}
+        refillOf={({ opId }) => (opId === 'op-1' ? () => Promise.resolve(true) : null)}
+        onOpenTicket={(ticketId) => opened.push(ticketId)}
+      />
+    </TooltipProvider>,
+  );
+  const filled = screen
+    .getAllByRole('button')
+    .filter((button) => button.className.includes('bg-primary'));
+  expect(filled.map((button) => button.textContent)).toEqual(['Isi lagi']);
+  expect(screen.queryByTestId('desktop.sync.ticket.op-3')).toBeNull();
+  fireEvent.click(screen.getByTestId('desktop.sync.ticket.op-2'));
+  expect(opened).toEqual(['ticket-2']);
 });

@@ -188,6 +188,10 @@ function CredentialsStep({ state, onChange }: EnrollmentScreenProps): React.JSX.
           value={state.password}
           onChangeText={(password) => onChange({ password })}
           secureTextEntry
+          revealLabels={{
+            show: t('auth.approval.setup.showPassword'),
+            hide: t('auth.approval.setup.hidePassword'),
+          }}
           autoCorrect={false}
           autoCapitalize="none"
           disabled={state.busy}
@@ -217,20 +221,26 @@ function ConfirmStep({ state, onChange }: EnrollmentScreenProps): React.JSX.Elem
           <Text style={styles.onlyStoreName}>{stores[0].name}</Text>
         </View>
       ) : (
-        // Edge to edge, like every list; the chosen store is checked (§6.3: never colour alone).
-        <Rows style={styles.stores} accessibilityRole="radiogroup">
-          {stores.map((store) => (
-            <ListRow
-              key={store.id}
-              primaryText={store.name}
-              selected={store.id === state.selectedStoreId}
-              // Inert while binding: a tap mid-request would rename the button and the done step
-              // to a store the phone was not bound to (§8.5's wrong-store error, by another route).
-              onPress={state.busy ? undefined : () => onChange({ selectedStoreId: store.id })}
-              testID={`enroll-store-${store.id}`}
-            />
-          ))}
-        </Rows>
+        <>
+          {/* The step's own title asks it, unless that says what the request is for. */}
+          {state.requesting ? (
+            <Text style={styles.sectionTitle}>{t('auth.enroll.storeTitle')}</Text>
+          ) : null}
+          {/* Edge to edge, like every list; the chosen store is checked (never colour alone). */}
+          <Rows style={styles.stores} accessibilityRole="radiogroup">
+            {stores.map((store) => (
+              <ListRow
+                key={store.id}
+                primaryText={store.name}
+                selected={store.id === state.selectedStoreId}
+                // Inert while binding: a tap mid-request would rename the button and the done step
+                // to a store the phone was not bound to (§8.5's wrong-store error, by another route).
+                onPress={state.busy ? undefined : () => onChange({ selectedStoreId: store.id })}
+                testID={`enroll-store-${store.id}`}
+              />
+            ))}
+          </Rows>
+        </>
       )}
       {/* The name first: the button waits on it, so it stays in view above a long staff list. */}
       <View style={styles.section}>
@@ -450,8 +460,16 @@ function EnrollBanner({
       <Banner
         variant="danger"
         message={t('auth.web.otherStore')}
-        actionLabel={t('auth.web.signOut')}
-        onAction={onLeave}
+        // Under the words, which keep the banner's whole width.
+        footer={
+          <Button
+            label={t('auth.web.signOut')}
+            variant="secondary"
+            size="compact"
+            onPress={onLeave}
+            testID="enroll-failure-otherStore.action"
+          />
+        }
         testID="enroll-failure-otherStore"
       />
     );
@@ -459,7 +477,11 @@ function EnrollBanner({
   return (
     <Banner
       variant="danger"
-      message={failureMessage(state.failure)}
+      message={
+        browser !== null && state.failure.kind === 'notPermitted'
+          ? t('auth.web.notPermitted')
+          : failureMessage(state.failure)
+      }
       testID={`enroll-failure-${state.failure.kind}`}
     />
   );

@@ -7,14 +7,15 @@
  */
 import { useDoneNote } from '../../screen-kit/index.js';
 import {
-  Button,
   Icon,
   ListRow,
   SegmentedControl,
   SwitchRow,
   TextInput,
+  border,
   color,
   size,
+  radius,
   space,
   type,
   Text,
@@ -241,6 +242,7 @@ export function PaymentMethodList({
                     <ListRow
                       key={drawer.ref}
                       primaryText={drawerLabel(drawer)}
+                      item
                       secondaryText={drawerSummary(drawer, roles)}
                       onPress={managesDrawers ? () => onDrawer(drawer) : undefined}
                       testID={`${testID}.drawer.${drawer.ref}`}
@@ -249,58 +251,63 @@ export function PaymentMethodList({
                 </Rows>
               </View>
             </Section>
-            {groupsOf(rows).map(({ bank, methods }) => {
-              const into = bank?.id ?? 'none';
-              return (
-                <Section
-                  key={into}
-                  {...bankHeading(bank, stores, openBanks(rows).length > 0)}
-                  action={
-                    bank !== null && access.mayEdit(bank) ? (
-                      <TextButton
-                        label={tm('money.methods.edit')}
-                        accessibilityLabel={tm('money.methods.editLabel', { name: bank.name })}
-                        onPress={() => onOpen({ account: bank })}
-                        testID={`${testID}.row.${bank.id}`}
-                      />
-                    ) : undefined
-                  }
-                  testID={`${testID}.bank.${into}`}
-                >
-                  <View style={styles.list}>
-                    <Rows>
-                      {methodsInOrder(methods).map((account) => (
+            <Section
+              title={tm('money.methods.listTitle')}
+              action={
+                <TextButton
+                  label={tm('money.methods.addAccount')}
+                  icon="add"
+                  onPress={() => onOpen({ firstKind: 'transfer' })}
+                  testID={`${testID}.addBank`}
+                />
+              }
+            >
+              <View style={styles.banks}>
+                {groupsOf(rows).map(({ bank, methods }) => {
+                  const into = bank?.id ?? 'none';
+                  const heading = bankHeading(bank, stores, openBanks(rows).length > 0);
+                  return (
+                    <View key={into} style={styles.bank} testID={`${testID}.bank.${into}`}>
+                      <Rows>
                         <ListRow
-                          key={account.id}
-                          primaryText={account.name}
-                          secondaryText={methodSummary(account, stores, fees)}
-                          onPress={access.mayEdit(account) ? () => onOpen({ account }) : undefined}
-                          testID={`${testID}.row.${account.id}`}
+                          primaryText={heading.title}
+                          item
+                          secondaryText={heading.note ?? undefined}
+                          {...(bank !== null && access.mayEdit(bank)
+                            ? {
+                                onPress: () => onOpen({ account: bank }),
+                                testID: `${testID}.row.${bank.id}`,
+                              }
+                            : {})}
                         />
-                      ))}
-                    </Rows>
-                  </View>
-                  {bank?.active === false ? null : (
-                    <View style={styles.add}>
-                      <TextButton
-                        label={tm('money.methods.add')}
-                        icon="add"
-                        onPress={() => onOpen({ into: bank?.id })}
-                        testID={`${testID}.add.${into}`}
-                      />
+                        {methodsInOrder(methods).map((account) => (
+                          <ListRow
+                            key={account.id}
+                            primaryText={account.name}
+                            item
+                            secondaryText={methodSummary(account, stores, fees)}
+                            onPress={
+                              access.mayEdit(account) ? () => onOpen({ account }) : undefined
+                            }
+                            testID={`${testID}.row.${account.id}`}
+                          />
+                        ))}
+                        {bank?.active === false ? null : (
+                          <View style={styles.add}>
+                            <TextButton
+                              label={tm('money.methods.add')}
+                              icon="add"
+                              onPress={() => onOpen({ into: bank?.id })}
+                              testID={`${testID}.add.${into}`}
+                            />
+                          </View>
+                        )}
+                      </Rows>
                     </View>
-                  )}
-                </Section>
-              );
-            })}
-            <View style={styles.addBank}>
-              <Button
-                label={tm('money.methods.addAccount')}
-                variant="secondary"
-                onPress={() => onOpen({ firstKind: 'transfer' })}
-                testID={`${testID}.addBank`}
-              />
-            </View>
+                  );
+                })}
+              </View>
+            </Section>
           </View>
         )}
       </QueryView>
@@ -388,6 +395,33 @@ export function PaymentMethodForm({
           errorMessage={form.nameError}
           testID={`${testID}.name`}
         />
+        {form.paidInto === null ? null : (
+          <View>
+            <Text style={styles.label}>{tm('money.methods.paidInto')}</Text>
+            <SegmentedControl
+              options={form.paidInto.options}
+              value={form.paidInto.value}
+              onChange={form.paidInto.set}
+              testID={`${testID}.paidInto`}
+            />
+            {form.paidInto.moves === null ? null : (
+              <Text style={styles.hint} testID={`${testID}.paidIntoMoves`}>
+                {form.paidInto.moves}
+              </Text>
+            )}
+          </View>
+        )}
+        {form.transfers === null ? null : (
+          <SwitchRow
+            label={tm('money.methods.transfers')}
+            caption={tm('money.methods.transfersCaption')}
+            value={form.transfers.on}
+            onValueChange={form.transfers.set}
+            testID={`${testID}.transfers`}
+          />
+        )}
+        <BankSection form={form.bank} testID={`${testID}.bank`} />
+        <FeeSection form={form.fee} testID={`${testID}.fee`} />
         {form.choosesCentral ? (
           <SwitchRow
             label={tm('money.methods.allStores')}
@@ -432,33 +466,6 @@ export function PaymentMethodForm({
             )}
           </View>
         ) : null}
-        {form.paidInto === null ? null : (
-          <View>
-            <Text style={styles.label}>{tm('money.methods.paidInto')}</Text>
-            <SegmentedControl
-              options={form.paidInto.options}
-              value={form.paidInto.value}
-              onChange={form.paidInto.set}
-              testID={`${testID}.paidInto`}
-            />
-            {form.paidInto.moves === null ? null : (
-              <Text style={styles.hint} testID={`${testID}.paidIntoMoves`}>
-                {form.paidInto.moves}
-              </Text>
-            )}
-          </View>
-        )}
-        {form.transfers === null ? null : (
-          <SwitchRow
-            label={tm('money.methods.transfers')}
-            caption={tm('money.methods.transfersCaption')}
-            value={form.transfers.on}
-            onValueChange={form.transfers.set}
-            testID={`${testID}.transfers`}
-          />
-        )}
-        <BankSection form={form.bank} testID={`${testID}.bank`} />
-        <FeeSection form={form.fee} testID={`${testID}.fee`} />
         {account === undefined ? null : (
           <SwitchRow
             label={tm('money.methods.active')}
@@ -582,9 +589,17 @@ export function DrawerForm({
 
 const styles = StyleSheet.create({
   list: { marginHorizontal: -space.lg },
+  banks: { gap: space.lg, marginTop: space.sm },
+  // A bank account and what is paid into it, apart from the next one.
+  bank: {
+    borderWidth: border.hairline,
+    borderColor: color.border,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    paddingVertical: space.sm,
+  },
   // The text, not the hit box, lines up with the rows above.
-  add: { alignItems: 'flex-start', marginLeft: -space.sm },
-  addBank: { marginTop: space['2xl'] },
+  add: { alignItems: 'flex-start', paddingLeft: space.sm, paddingVertical: space.xs },
   groups: { gap: space.lg },
   hint: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },

@@ -1,12 +1,9 @@
 // A customer page whose own code loads when its link is opened: grey blocks while it loads, and when
 // it cannot, or is slow, the reason with a button to try again rather than a white page.
-import { tn } from '@bolusi/modules/repair/customer-page';
-import { Button, Skeleton } from '@bolusi/ui-web';
-import { WifiOff } from 'lucide-react';
 import { useEffect, useState, type ComponentType } from 'react';
 
 import { ANSWER_LIMIT_MS } from './in-time.js';
-import { Column, Missing } from './page-parts.js';
+import { Failed, Loading } from './page-parts.js';
 
 export function PageCode({
   load,
@@ -40,27 +37,6 @@ export function PageCode({
   }, [load]);
 
   if (loaded !== null) return <loaded.Page code={code} />;
-  if (!late) {
-    return (
-      <Column>
-        <Skeleton className="h-7 w-52" />
-        <Skeleton className="h-40 w-full" />
-      </Column>
-    );
-  }
-  return (
-    <Missing
-      icon={WifiOff}
-      title={tn('repair.customerPage.error.title')}
-      hint={tn('repair.customerPage.error.hint')}
-      action={
-        <Button
-          variant="primary"
-          size="lg"
-          label={tn('repair.customerPage.error.retry')}
-          onClick={onRetry}
-        />
-      }
-    />
-  );
+  if (!late) return <Loading />;
+  return <Failed server={false} busy={false} onRetry={onRetry} />;
 }

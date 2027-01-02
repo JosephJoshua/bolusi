@@ -80,7 +80,6 @@
     "language": "Bahasa",
     "staffPinsSummary": "Buka kunci atau buat PIN baru",
     "staffPinsLocked": "{count} PIN terkunci",
-    "notificationsSummary": "Atur di pengaturan HP",
     "notificationsHint": "Pilih yang dikabarkan",
     "notificationsToneHint": "Pilih yang dikabarkan dan nada pesannya",
     "namesAndMore": "{names}, dan {count} lainnya",
@@ -98,7 +97,6 @@
     "business": "Usaha",
     "you": "Saya",
     "about": "Tentang",
-    "thisDevice": "Perangkat ini",
     "storesAndDevices": "Toko dan perangkat",
     "find": "Cari pengaturan",
     "noneFound": "Tidak ada pengaturan dengan nama itu.",
@@ -124,7 +122,10 @@
       "silent": "Tanpa suara",
       "silentNote": "Tetap bergetar"
     },
-    "chatSound": "Bunyi pesan baru di Chat"
+    "chatSound": "Bunyi pesan baru di Chat",
+    "staffPinsLead": "Buka kunci atau buat PIN baru.",
+    "notificationsLead": "Pilih satu untuk mengatur bunyinya atau mematikannya di pengaturan HP.",
+    "notificationsAll": "Semua notifikasi sekaligus"
   },
   "language": {
     "id": "Bahasa Indonesia",
@@ -162,7 +163,7 @@
     "CLOCK_AHEAD": "Jam perangkat terlalu cepat. Aktifkan jam otomatis, lalu coba lagi. Perkiraan jam yang benar ada di Status data.",
     "CLOCK_BEHIND": "Jam perangkat tertinggal. Aktifkan jam otomatis, lalu coba lagi. Perkiraan jam yang benar ada di Status data.",
     "NOT_ON_DEVICE": "Perlu internet untuk membuka ini.",
-    "PIN_REFUSED": "PIN ditolak server.",
+    "PIN_REFUSED": "PIN Anda tidak diterima.",
     "HOME_STORE_ONLY": "Hanya bisa dilakukan di perangkat toko ini.",
     "IDEMPOTENCY_CONFLICT": "Bentrok dengan permintaan sebelumnya. Coba lagi.",
     "RATE_LIMITED": "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi.",
@@ -219,7 +220,7 @@
   },
   "update": {
     "ready": "Versi baru siap",
-    "later": "Dipasang otomatis saat aplikasi ditutup.",
+    "later": "Dipasang saat Bolusi ditutup. Jika sekarang, Bolusi dibuka ulang.",
     "install": "Pasang sekarang"
   },
   "camera": {
@@ -348,7 +349,7 @@
     "pick": "Pilih toko",
     "here": "Perangkat ini",
     "visitHint": "Di toko lain Anda hanya bisa menyetujui dan memeriksa.",
-    "visiting": "Anda sedang melihat {store} dari perangkat ini.",
+    "visiting": "Anda sedang membuka {store}.",
     "closed": "Ditutup",
     "visitingClosed": "{store} sudah ditutup. Di sini hanya bon dan tagihan yang masih bisa dilunasi.",
     "back": "Ke toko saya",

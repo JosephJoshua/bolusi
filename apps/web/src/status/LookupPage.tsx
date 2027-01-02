@@ -18,7 +18,7 @@ export function LookupPage({
   }, []);
 
   return (
-    <main className="mx-auto flex min-h-full w-full max-w-[480px] flex-col gap-6 px-4 py-10">
+    <main className="mx-auto flex min-h-full w-full max-w-[520px] flex-col gap-6 px-4 py-10">
       <BrandMark variant="wordmark" size={24} />
       <div className="flex flex-col gap-1">
         <h1 className="text-title font-semibold text-text">
@@ -40,12 +40,12 @@ export function LookupPage({
       >
         <TextField
           label={tn('repair.customerPage.lookup.label')}
-          placeholder={tn('repair.customerPage.lookup.placeholder')}
+          hint={tn('repair.customerPage.lookup.example')}
           value={typed}
           autoCapitalize="characters"
           autoComplete="off"
           spellCheck={false}
-          inputClassName="h-11 font-semibold uppercase tracking-wider placeholder:font-normal placeholder:normal-case placeholder:tracking-normal"
+          inputClassName="h-12 font-semibold uppercase tracking-wider"
           error={invalid ? tn('repair.customerPage.lookup.invalid') : undefined}
           onChange={(event) => {
             setTyped(event.target.value);

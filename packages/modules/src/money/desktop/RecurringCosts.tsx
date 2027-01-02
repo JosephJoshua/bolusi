@@ -3,17 +3,9 @@
  * (money/screens/RecurringCosts), over the same form and save (`useRecurringForm`). Each month from
  * its due day a cost waits in Perlu dicek until it is recorded.
  */
-import { t } from '@bolusi/i18n';
-import {
-  Banner,
-  Button,
-  Chip,
-  ConfirmDialog,
-  Segmented,
-  SettingsPanel,
-  TextField,
-} from '@bolusi/ui-web';
-import { CalendarClock, CircleOff, Plus } from 'lucide-react';
+import { formatMoney, t } from '@bolusi/i18n';
+import { Banner, Button, ConfirmDialog, Segmented, SettingsPanel, TextField } from '@bolusi/ui-web';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 
 import { useDoneNote } from '../../screen-kit/index.js';
@@ -50,7 +42,7 @@ export function RecurringCostsSettings(): React.JSX.Element {
         <Button
           label={tm('money.recurring.add')}
           icon={Plus}
-          variant={rows.length === 0 ? 'primary' : 'secondary'}
+          variant="primary"
           onClick={() => open(null)}
           data-testid={`${testId}.add`}
         />
@@ -66,10 +58,7 @@ export function RecurringCostsSettings(): React.JSX.Element {
         />
       )}
       {costs === null ? null : rows.length === 0 ? (
-        <p
-          className="rounded-md border border-dashed border-border px-4 py-6 text-center text-body text-text-muted"
-          data-testid={`${testId}.empty`}
-        >
+        <p className="text-body text-text-muted" data-testid={`${testId}.empty`}>
           {tm('money.recurring.empty')}
         </p>
       ) : (
@@ -86,15 +75,8 @@ export function RecurringCostsSettings(): React.JSX.Element {
               <button
                 type="button"
                 onClick={() => open(cost)}
-                className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
+                className="flex w-full cursor-pointer items-start gap-4 px-4 py-3 text-left transition-colors hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
               >
-                <CalendarClock
-                  aria-hidden
-                  className={[
-                    'size-5 shrink-0',
-                    cost.active ? 'text-primary' : 'text-text-muted',
-                  ].join(' ')}
-                />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span
                     className={[
@@ -106,9 +88,21 @@ export function RecurringCostsSettings(): React.JSX.Element {
                   </span>
                   <span className="tabular text-small text-text-muted">{recurringLine(cost)}</span>
                 </span>
-                {cost.active ? null : (
-                  <Chip label={tm('money.recurring.stoppedTag')} icon={CircleOff} />
-                )}
+                <span className="flex shrink-0 flex-col text-right">
+                  <span
+                    className={[
+                      'tabular text-body font-semibold',
+                      cost.active ? 'text-text' : 'text-text-muted',
+                    ].join(' ')}
+                  >
+                    {formatMoney(cost.amount)}
+                  </span>
+                  {cost.active ? null : (
+                    <span className="text-small text-text-muted">
+                      {tm('money.recurring.stoppedTag')}
+                    </span>
+                  )}
+                </span>
               </button>
             </li>
           ))}

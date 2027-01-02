@@ -10,6 +10,7 @@ import {
   draftLimits,
   LIMIT_CHECK_ABOVE,
   limitHintKey,
+  limitMeaning,
   limitProblem,
   limitsText,
   sameLimits,
@@ -28,6 +29,14 @@ describe('limit amounts', () => {
     expect(savableLimits(read('', '0'))).toBeNull();
     expect(limitProblem('perRecord', read('', '0'))).toBe(t('auth.limits.missing'));
     expect(limitProblem('perDay', read('', '0'))).toBeNull();
+  });
+
+  test('the line under an amount says what happens past it', () => {
+    expect(limitMeaning('perRecord', null)).toBeNull();
+    expect(limitMeaning('perRecord', 50_000)).toContain(formatMoney(50_000));
+    expect(limitMeaning('perDay', 200_000)).toContain(formatMoney(200_000));
+    expect(limitMeaning('perRecord', 0)).toBe(limitMeaning('perDay', 0));
+    expect(limitMeaning('perRecord', 0)).not.toContain(formatMoney(0));
   });
 
   test('a day never covers less than one servisan', () => {

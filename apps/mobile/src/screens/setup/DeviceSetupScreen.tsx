@@ -1,8 +1,9 @@
 /**
  * The first run of a newly registered phone, for the owner who registered it: the camera and
  * notification permissions asked up front with their reason (not mid-intake with a customer
- * waiting), the paper slips print on with a test page, then what is ready. Nothing blocks: "Nanti
- * saja" ends it, and Settings opens it again.
+ * waiting), the paper slips print on with a test page, then what is ready and what is still not
+ * allowed. Nothing blocks: "Lanjut" goes on without a permission, back on the first step puts the
+ * setup off, and Settings opens it again.
  */
 import { t } from '@bolusi/i18n';
 import {
@@ -15,7 +16,6 @@ import {
   ListRow,
   OutcomeState,
   StepHeader,
-  TextButton,
   color,
   size,
   space,
@@ -83,9 +83,33 @@ export function DeviceSetupScreen({
     return () => onRegisterSurfaceNav?.(null);
   });
 
+  const cameraRow =
+    camera === undefined ? null : (
+      <PermissionRow
+        icon="camera"
+        title={t('auth.setup.camera')}
+        why={t('auth.setup.cameraWhy')}
+        state={cameraAnswer}
+        onOpenSystemSettings={onOpenSystemSettings}
+        testID={`${testID}.camera`}
+      />
+    );
+  const notificationsRow =
+    notifications === undefined ? null : (
+      <PermissionRow
+        icon="notifications"
+        title={t('auth.setup.notifications')}
+        why={t('auth.setup.notificationsWhy')}
+        state={notificationAnswer}
+        onOpenSystemSettings={onOpenSystemSettings}
+        testID={`${testID}.notifications`}
+      />
+    );
+
   if (step === 'done') {
-    const answerLabel = (answer: PermissionAnswer | null): string =>
-      t(answer === 'granted' ? 'auth.setup.allowed' : 'auth.setup.notAllowed');
+    const cameraMissing = isMissing(cameraAnswer.answer);
+    const notificationsMissing = isMissing(notificationAnswer.answer);
+    const missing = cameraMissing || notificationsMissing;
     return (
       <AppShell
         scrollable
@@ -100,33 +124,45 @@ export function DeviceSetupScreen({
         }
         testID={`${testID}.done`}
       >
-        <OutcomeState tone="success" icon="success" title={t('auth.setup.doneTitle')}>
-          <View style={styles.facts}>
-            <FactGrid>
-              {camera === undefined ? null : (
-                <Fact
-                  label={t('auth.setup.camera')}
-                  value={answerLabel(cameraAnswer.answer)}
-                  testID={`${testID}.done.camera`}
-                />
-              )}
-              {notifications === undefined ? null : (
-                <Fact
-                  label={t('auth.setup.notifications')}
-                  value={answerLabel(notificationAnswer.answer)}
-                  testID={`${testID}.done.notifications`}
-                />
-              )}
-              {paper?.label == null ? null : (
-                <Fact
-                  label={t('auth.setup.paperTitle')}
-                  value={paper.label}
-                  testID={`${testID}.done.paper`}
-                />
-              )}
-            </FactGrid>
-          </View>
+        <OutcomeState
+          tone={missing ? 'warning' : 'success'}
+          icon={missing ? 'warning' : 'success'}
+          title={t(missing ? 'auth.setup.missingTitle' : 'auth.setup.doneTitle')}
+        >
+          {missing ? null : (
+            <View style={styles.facts}>
+              <FactGrid>
+                {cameraAnswer.answer !== 'granted' ? null : (
+                  <Fact
+                    label={t('auth.setup.camera')}
+                    value={t('auth.setup.allowed')}
+                    testID={`${testID}.done.camera`}
+                  />
+                )}
+                {notificationAnswer.answer !== 'granted' ? null : (
+                  <Fact
+                    label={t('auth.setup.notifications')}
+                    value={t('auth.setup.allowed')}
+                    testID={`${testID}.done.notifications`}
+                  />
+                )}
+                {paper?.label == null ? null : (
+                  <Fact
+                    label={t('auth.setup.paperTitle')}
+                    value={paper.label}
+                    testID={`${testID}.done.paper`}
+                  />
+                )}
+              </FactGrid>
+            </View>
+          )}
         </OutcomeState>
+        {missing ? (
+          <Rows style={styles.missing}>
+            {cameraMissing ? cameraRow : null}
+            {notificationsMissing ? notificationsRow : null}
+          </Rows>
+        ) : null}
         {basics}
       </AppShell>
     );
@@ -158,42 +194,22 @@ export function DeviceSetupScreen({
           testID={`${testID}.header`}
         />
         {step === 'permissions' ? (
-          <Rows>
-            {camera === undefined ? null : (
-              <PermissionRow
-                icon="camera"
-                title={t('auth.setup.camera')}
-                why={t('auth.setup.cameraWhy')}
-                state={cameraAnswer}
-                onOpenSystemSettings={onOpenSystemSettings}
-                testID={`${testID}.camera`}
-              />
-            )}
-            {notifications === undefined ? null : (
-              <PermissionRow
-                icon="notifications"
-                title={t('auth.setup.notifications')}
-                why={t('auth.setup.notificationsWhy')}
-                state={notificationAnswer}
-                onOpenSystemSettings={onOpenSystemSettings}
-                testID={`${testID}.notifications`}
-              />
-            )}
+          // The rows bring their own gutter: their icons start on the title's edge.
+          <Rows style={styles.rows}>
+            {cameraRow}
+            {notificationsRow}
           </Rows>
         ) : (
           paper?.choice
         )}
-        <View style={styles.later}>
-          <TextButton
-            label={t('auth.setup.later')}
-            edge="start"
-            onPress={onDone}
-            testID={`${testID}.later`}
-          />
-        </View>
       </View>
     </AppShell>
   );
+}
+
+/** Known not to be given; not yet read says nothing. */
+function isMissing(answer: PermissionAnswer | null): boolean {
+  return answer === 'ask' || answer === 'blocked';
 }
 
 interface PermissionState {
@@ -289,6 +305,7 @@ function PermissionRow({
 
 const styles = StyleSheet.create({
   body: { gap: space.lg, paddingTop: space.lg },
-  later: { alignItems: 'flex-start' },
+  rows: { marginHorizontal: -space.lg },
+  missing: { marginHorizontal: -space.lg, marginTop: space.lg },
   facts: { alignSelf: 'stretch', marginTop: space.lg },
 });

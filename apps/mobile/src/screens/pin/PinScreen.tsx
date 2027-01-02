@@ -44,7 +44,7 @@ import {
   type LastAttempt,
 } from '@bolusi/device/models/pin/model';
 import { ForgottenPinScreen } from './ForgottenPinScreen.js';
-import { PinEntry, PinPerson } from './PinEntry.js';
+import { PinEntry, PinPersonLine } from './PinEntry.js';
 import type { PinAttemptRow } from '@bolusi/core';
 
 export interface PinScreenProps {
@@ -170,7 +170,7 @@ export function PinScreen({
       {blocked ? (
         <View testID={needsFirstPin ? 'pin-needs-first' : 'pin-locked-out'}>
           <View style={styles.lockedPerson}>
-            <PinPerson person={{ id: userId, name: userName, roleKeys }} testID="pin-person" />
+            <PinPersonLine person={{ id: userId, name: userName, roleKeys }} testID="pin-person" />
           </View>
           {needsFirstPin ? (
             <OutcomeState

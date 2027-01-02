@@ -11,7 +11,7 @@
  *      "is what I am looking at current" (everybody does). This is the honest escalation.
  *   3. WHAT IS WAITING — changes and photos not sent yet, and ONLY when there are some: a box of
  *      zeros said nothing the headline had not already said.
- *   4. PROBLEMS — rejected / quarantined, and ONLY when they exist. An empty problems list renders
+ *   4. PROBLEMS — and ONLY when they exist. An empty problems list renders
  *      nothing at all: no "0 rejected", no green all-clear badge. A section that is usually empty
  *      trains people to skim past it, and this is the one section that must never be skimmed.
  *
@@ -35,11 +35,9 @@ import {
 import {
   AppShell,
   AvatarButton,
-  Banner,
   Button,
   Fact,
   FactGrid,
-  FreshnessCell,
   Icon,
   ListRow,
   Sheet,
@@ -47,7 +45,6 @@ import {
   TextButton,
   color,
   radius,
-  selectBanner,
   size,
   space,
   type,
@@ -63,7 +60,6 @@ import type { UpdateCheckResult } from '../../bootstrap/app-updates.js';
 import { syncChipAccessibilityLabels } from './chip-a11y.js';
 import { useRefill } from '@bolusi/modules/screen-kit';
 import {
-  bannerCauses,
   colleagueRefusalLine,
   firstSyncLines,
   firstSyncPercent,
@@ -71,15 +67,18 @@ import {
   lastContactLine,
   manualSync,
   manualSyncErrorShown,
-  mediaQueue,
+  photosFailed,
+  photosFailedLead,
+  photosFailedWords,
+  photosWaiting,
+  problemWords,
   reassuranceMessage,
-  clockNotice,
   refusedOpIds,
   refusedOps,
   relativeLabel,
   showsRejectedSection,
-  staleness,
-  syncTitleKey,
+  soleProblem,
+  syncTitle,
   syncChipState,
   syncLead,
   syncProblems,
@@ -87,6 +86,7 @@ import {
   type ColleagueRefusals,
   type RefillOf,
   type RejectedOpRow,
+  type SyncProblem,
   type SyncStatusInput,
   type SyncTitleState,
 } from '@bolusi/device/models/sync-status/model';
@@ -104,6 +104,8 @@ export interface SyncStatusScreenProps {
   readonly onMarkRejectedHandled?: ((opIds: readonly string[]) => void) | undefined;
   /** "Isi lagi" on a refused intake or sale this person may still record, else null. */
   readonly refillOf?: RefillOf | undefined;
+  /** Opens the servisan a refused change was about; absent for someone without that place. */
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSwitcher: () => void;
   /** Open device setup to register this phone again (offered only when the server forgot it). */
   readonly onReenroll: () => void;
@@ -132,43 +134,41 @@ export function SyncStatusScreen({
   onRetryMedia,
   onMarkRejectedHandled,
   refillOf,
+  onOpenTicket,
   onOpenSwitcher,
   onReenroll,
   onCheckForUpdate,
   expandedRejectedOpId,
 }: SyncStatusScreenProps): React.JSX.Element {
-  const level = staleness(input);
-  // The refused-changes banner points here, so on this screen it would only repeat the headline
-  // and the section below it.
-  const banner = selectBanner(bannerCauses(input).filter((cause) => cause.kind !== 'rejectedOps'));
   const sync = manualSync(input);
-  const queue = mediaQueue(input);
   const problems = syncProblems(input);
   const manualError = manualSyncErrorShown(input);
-  const clock = clockNotice(input, 'phone');
   const updateNeeded = problems.some((problem) => problem.kind === 'appUpdateNeeded');
+  // The one problem there is stands in the headline; several are each a part of the page.
+  const sole = soleProblem(input);
+  const syncing = syncTitleState(input) === 'syncing';
   // The header chip is the five-state, media-blind verdict (design-system §8.1). The headline is that
   // verdict PLUS the `photosPending` distinction the chip cannot carry (task 147).
   const chip = syncChipState(input);
   const titleState = syncTitleState(input);
   const setupPercent = input.firstSync === null ? null : firstSyncPercent(input.firstSync);
   const lastContact = lastContactLine(input);
-  // A phone the server refuses cannot upload either, and "Kirim ulang foto" cannot fix that: the
-  // photos go up once it is enrolled again, so the device problem is the one thing said.
-  const deviceRefused = problems.some(
-    (problem) => problem.kind === 'deviceUnrecognised' || problem.kind === 'deviceRevoked',
-  );
-  const failedPhotos = deviceRefused ? [] : queue.filter((row) => row.uploadStatus === 'failed');
-  // The canonical count (06 §4: orphans never count), the same one the headline reads; failed photos
-  // are still waiting, and their own section below says why.
-  const waitingPhotos = input.pendingMediaCount;
+  const failedPhotos = photosFailed(input);
+  const failedLead = photosFailedLead(input);
+  const waitingPhotos = photosWaiting(input);
   const hasWaiting = input.pendingOperationCount > 0 || waitingPhotos > 0;
   const openRejected = input.rejected.find((row) => row.opId === expandedRejectedOpId) ?? null;
+  const openTicket =
+    openRejected?.ticketId === undefined || onOpenTicket === undefined
+      ? null
+      : () => onOpenTicket(openRejected.ticketId!);
   const [rejectedShown, setRejectedShown] = useState(REJECTED_SHOWN);
   // Collapsed again for each refused change opened.
   const [technicalFor, setTechnicalFor] = useState<string | null>(null);
   const technicalShown = openRejected !== null && technicalFor === openRejected.opId;
   const [updateCheck, setUpdateCheck] = useState<'idle' | 'checking' | 'none' | 'failed'>('idle');
+  /** The check is over and brought nothing. */
+  const checkedInVain = updateCheck === 'none' || updateCheck === 'failed';
   const checkForUpdate = (): void => {
     if (onCheckForUpdate === undefined) return;
     setUpdateCheck('checking');
@@ -181,12 +181,14 @@ export function SyncStatusScreen({
   const [checkingFor, setCheckingFor] = useState<string | null>(null);
   const checking = input.colleagueRefusals.find(({ userId }) => userId === checkingFor);
   const shownRefused = refused.slice(0, rejectedShown);
+  const refillable = shownRefused.find((row) => (refillOf?.(row) ?? null) !== null);
   const held = heldForOwner(input);
   const rejectedHidden = refused.length - rejectedShown;
   // One filled action (design guide §2): checking refused changes when there are some, sending when
   // work waits, and otherwise none. "Sinkronkan sekarang" then stays as a quiet link under the freshness
   // line, where pressing it to check the connection still makes sense.
-  const lead = syncLead(input, onMarkRejectedHandled !== undefined);
+  const wanted = syncLead(input, onMarkRejectedHandled !== undefined);
+  const lead = wanted === 'update' && onCheckForUpdate === undefined ? 'none' : wanted;
   // Only refusals are checked off here: held work leaves the list by itself once the owner decides,
   // synced if taken in, refused if turned down.
   const markHandled = (): void => onMarkRejectedHandled?.(refusedOpIds(shownRefused));
@@ -220,21 +222,8 @@ export function SyncStatusScreen({
           <AvatarButton
             userId={currentUser.id}
             initials={currentUser.initials}
-            accessibilityLabel={t('auth.switcher.title')}
+            accessibilityLabel={t('core.account.switchUser')}
             onPress={onOpenSwitcher}
-          />
-        )
-      }
-      banner={
-        banner === null ? undefined : (
-          <Banner
-            variant={banner.variant}
-            message={bannerMessage(input, banner.cause.kind)}
-            suppressedCount={banner.suppressedCount}
-            leadingGlyph={
-              banner.cause.kind === 'staleness' ? <FreshnessCell level={level} /> : undefined
-            }
-            testID="sync-banner"
           />
         )
       }
@@ -248,9 +237,13 @@ export function SyncStatusScreen({
         ) : lead === 'markHandled' ? (
           <Button
             label={t('sync.rejected.handled')}
+            // What can still be filled in again comes before saying it was checked.
+            variant={refillable === undefined ? 'primary' : 'secondary'}
             onPress={markHandled}
             testID="sync-rejected-handled"
           />
+        ) : lead === 'update' ? (
+          <UpdateCheck checking={updateCheck === 'checking'} onPress={checkForUpdate} />
         ) : lead === 'syncNow' ? (
           <View>
             {sync.kind === 'disabled' ? (
@@ -261,8 +254,12 @@ export function SyncStatusScreen({
               </Text>
             ) : null}
             <Button
-              label={t('sync.action.syncNow')}
-              onPress={onSyncNow}
+              label={t(failedLead ? 'sync.media.retry' : 'sync.action.syncNow')}
+              onPress={() => {
+                onSyncNow();
+                // Photos go up by themselves, apart from the rest: the one button sends both.
+                if (input.pendingMediaCount > 0) onRetryMedia();
+              }}
               busy={sync.kind === 'busy'}
               disabled={sync.kind === 'disabled'}
               testID="sync-now"
@@ -293,6 +290,15 @@ export function SyncStatusScreen({
             }
             closeLabel={t('core.action.close')}
             onClose={() => onOpenRejected(openRejected)}
+            footer={
+              openTicket === null ? undefined : (
+                <Button
+                  label={t('sync.rejected.openTicket')}
+                  onPress={openTicket}
+                  testID={`sync-rejected-ticket-${openRejected.opId}`}
+                />
+              )
+            }
             testID={`sync-rejected-detail-${openRejected.opId}`}
           >
             <Text style={styles.sheetBody}>
@@ -340,7 +346,7 @@ export function SyncStatusScreen({
         </View>
         <View style={styles.heroText}>
           <Text style={styles.headline} accessibilityRole="header" testID="sync-headline">
-            {t(syncTitleKey(input))}
+            {syncTitle(input, 'phone')}
           </Text>
           <Text style={styles.answer} testID="sync-reassurance-text">
             {reassuranceMessage(input, 'phone')}
@@ -350,13 +356,13 @@ export function SyncStatusScreen({
               {lastContact}
             </Text>
           )}
-          {lead === 'syncNow' || lead === 'reenroll' ? null : (
+          {lead === 'syncNow' || lead === 'reenroll' || sole === 'appUpdateNeeded' ? null : (
             <View style={styles.sectionAction}>
               <TextButton
                 label={t('sync.action.syncNow')}
                 icon="retry"
                 onPress={onSyncNow}
-                disabled={sync.kind !== 'ready'}
+                disabled={sync.kind !== 'ready' || syncing}
                 testID="sync-now"
               />
             </View>
@@ -367,8 +373,11 @@ export function SyncStatusScreen({
       {input.firstSync !== null && setupPercent !== null ? (
         // A new device's first pull. Calm on purpose: it is setup, not a fault, and work can go on.
         <View style={styles.box} testID="sync-first-sync">
-          <Text style={styles.boxTitle}>{t('sync.firstSync.title')}</Text>
-          <Text style={styles.meta} testID="sync-first-sync-progress">
+          <Text style={styles.boxTitle}>{`${String(setupPercent)}%`}</Text>
+          <View style={styles.track}>
+            <View style={[styles.filled, { width: `${setupPercent}%` }]} />
+          </View>
+          <Text style={styles.sectionText} testID="sync-first-sync-progress">
             {firstSyncLines(input.firstSync, 'phone').progress}
           </Text>
           <Text style={styles.meta}>{firstSyncLines(input.firstSync, 'phone').explain}</Text>
@@ -415,67 +424,47 @@ export function SyncStatusScreen({
       ) : null}
 
       {/* 4 — PROBLEMS, only when real. */}
-      {problems.some((problem) => problem.kind === 'deviceUnrecognised') ? (
-        <View style={styles.section} testID="sync-unrecognised">
-          <Text style={styles.sectionTitle}>{t('auth.unrecognised.title')}</Text>
-          <Text style={styles.sectionText}>{t('auth.unrecognised.body')}</Text>
-        </View>
-      ) : null}
-
-      {failedPhotos.length > 0 ? (
-        <View style={styles.section} testID="sync-media-section">
-          <Text style={styles.sectionTitle}>{t('sync.media.failedTitle')}</Text>
-          <Text style={styles.sectionText}>
-            {t('sync.media.failedBody', { count: failedPhotos.length })}
-          </Text>
-          <View style={styles.sectionAction}>
-            <TextButton
-              label={t('sync.media.retry')}
-              icon="retry"
-              onPress={onRetryMedia}
-              testID="sync-media-retry"
-            />
-          </View>
-        </View>
-      ) : null}
-
-      {clock === null ? null : (
-        <View style={styles.section}>
-          <Banner variant="warning" message={clock} testID="sync-clock" />
-        </View>
+      {problems.map(({ kind }) =>
+        kind === sole || kind === 'rejected' || kind === 'appUpdateNeeded' ? null : (
+          <ProblemPart key={kind} input={input} kind={kind} />
+        ),
       )}
 
-      {updateNeeded ? (
-        <View style={styles.section} testID="sync-update-needed">
-          <Text style={styles.sectionTitle}>{t('sync.updateNeeded.title')}</Text>
-          <Text style={styles.sectionText}>{t('sync.updateNeeded.body')}</Text>
-          {onCheckForUpdate === undefined ? null : (
+      {failedPhotos > 0 && !failedLead ? (
+        <View style={styles.section} testID="sync-media-section">
+          <Text style={styles.sectionTitle}>{photosFailedWords(input, 'phone').title}</Text>
+          <Text style={styles.sectionText}>{photosFailedWords(input, 'phone').body}</Text>
+          {lead === 'syncNow' ? null : (
             <View style={styles.sectionAction}>
               <TextButton
-                label={t(
-                  updateCheck === 'checking'
-                    ? 'sync.updateNeeded.checking'
-                    : 'sync.updateNeeded.check',
-                )}
+                label={t('sync.media.retry')}
                 icon="retry"
-                onPress={checkForUpdate}
-                disabled={updateCheck === 'checking'}
-                testID="sync-update-check"
+                onPress={onRetryMedia}
+                testID="sync-media-retry"
               />
             </View>
           )}
-          {updateCheck === 'none' || updateCheck === 'failed' ? (
+        </View>
+      ) : null}
+
+      {updateNeeded && (sole !== 'appUpdateNeeded' || checkedInVain) ? (
+        <View style={styles.section} testID="sync-update-needed">
+          {sole === 'appUpdateNeeded' ? null : (
+            <>
+              <Text style={styles.sectionTitle}>{t('sync.updateNeeded.title')}</Text>
+              <Text style={styles.sectionText}>{t('sync.updateNeeded.body')}</Text>
+            </>
+          )}
+          {onCheckForUpdate === undefined || lead === 'update' ? null : (
+            <View style={styles.check}>
+              <UpdateCheck checking={updateCheck === 'checking'} small onPress={checkForUpdate} />
+            </View>
+          )}
+          {checkedInVain ? (
             <Text style={styles.sectionText} testID="sync-update-result">
               {t(updateCheck === 'none' ? 'sync.updateNeeded.none' : 'sync.updateNeeded.failed')}
             </Text>
           ) : null}
-        </View>
-      ) : null}
-
-      {problems.some((problem) => problem.kind === 'quarantined') ? (
-        <View style={styles.section} testID="sync-quarantine">
-          <Text style={styles.sectionTitle}>{t('sync.quarantine.title')}</Text>
-          <Text style={styles.sectionText}>{t('sync.quarantine.body')}</Text>
         </View>
       ) : null}
 
@@ -490,6 +479,7 @@ export function SyncStatusScreen({
             held={false}
             onOpen={onOpenRejected}
             refillOf={refillOf}
+            leads={refillable?.opId}
             testID="sync-rejected"
           />
           {rejectedHidden > 0 ? (
@@ -518,26 +508,72 @@ export function SyncStatusScreen({
       {input.colleagueRefusals.length === 0 ? null : (
         // A colleague's refused work: who and how much. What it was only its maker reads, or an owner
         // once that person has left.
-        <Rows style={[styles.rows, styles.section]} testID="sync-colleague-refusals">
-          {input.colleagueRefusals.map((refusals) => (
-            <ListRow
-              key={refusals.userId}
-              leading={
-                <View style={[styles.rowIcon, styles.rowIconColleague]}>
-                  <Icon name="warning" size={size.iconInline} color={color.warning} />
-                </View>
-              }
-              primaryText={keepNumbersWhole(colleagueRefusalLine(refusals))}
-              onPress={
-                refusals.toCheck === null ? undefined : () => setCheckingFor(refusals.userId)
-              }
-              showChevron={refusals.toCheck !== null}
-              testID={`sync-colleague-refusals-${refusals.userId}`}
-            />
-          ))}
-        </Rows>
+        <View style={styles.section} testID="sync-colleague-refusals">
+          <Text style={styles.sectionTitle}>{t('sync.colleague.title')}</Text>
+          <Rows style={styles.rows}>
+            {input.colleagueRefusals.map((refusals) => (
+              <ListRow
+                key={refusals.userId}
+                leading={
+                  <View style={[styles.rowIcon, styles.rowIconColleague]}>
+                    <Icon name="warning" size={size.iconInline} color={color.warning} />
+                  </View>
+                }
+                primaryText={keepNumbersWhole(colleagueRefusalLine(refusals))}
+                // Why one opens and the next does not.
+                secondaryText={t(
+                  refusals.toCheck === null ? 'sync.colleague.tell' : 'sync.colleague.left',
+                )}
+                onPress={
+                  refusals.toCheck === null ? undefined : () => setCheckingFor(refusals.userId)
+                }
+                showChevron={refusals.toCheck !== null}
+                testID={`sync-colleague-refusals-${refusals.userId}`}
+              />
+            ))}
+          </Rows>
+        </View>
       )}
     </AppShell>
+  );
+}
+
+/** Looks for a newer app and restarts into it: the page's own step, or small beside its reason. */
+function UpdateCheck({
+  checking,
+  small = false,
+  onPress,
+}: {
+  readonly checking: boolean;
+  readonly small?: boolean;
+  readonly onPress: () => void;
+}): React.JSX.Element {
+  return (
+    <Button
+      label={t(checking ? 'sync.updateNeeded.checking' : 'sync.updateNeeded.check')}
+      variant={small ? 'secondary' : 'primary'}
+      size={small ? 'compact' : undefined}
+      onPress={onPress}
+      disabled={checking}
+      testID="sync-update-check"
+    />
+  );
+}
+
+/** One of several problems: what is wrong, and what to do about it. */
+function ProblemPart({
+  input,
+  kind,
+}: {
+  readonly input: SyncStatusInput;
+  readonly kind: SyncProblem['kind'];
+}): React.JSX.Element {
+  const { title, body } = problemWords(input, kind, 'phone');
+  return (
+    <View style={styles.section} testID={`sync-problem-${kind}`}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text style={styles.sectionText}>{body}</Text>
+    </View>
   );
 }
 
@@ -598,6 +634,7 @@ function OpRows({
   held,
   onOpen,
   refillOf,
+  leads,
   testID,
 }: {
   readonly rows: readonly RejectedOpRow[];
@@ -606,6 +643,8 @@ function OpRows({
   /** Opens a row's detail; without it the rows only tell. */
   readonly onOpen?: ((row: RejectedOpRow) => void) | undefined;
   readonly refillOf?: RefillOf | undefined;
+  /** The row whose "Isi lagi" is the page's next step. */
+  readonly leads?: string | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   return (
@@ -634,7 +673,11 @@ function OpRows({
             }
             primaryText={held ? opType : translateRejection(row.rejectionCode, row.rejectionReason)}
             secondaryText={held ? [...(subject === null ? [] : [subject]), time].join(' · ') : what}
-            below={refill === null ? undefined : <RefillAction row={row} refill={refill} />}
+            below={
+              refill === null ? undefined : (
+                <RefillAction row={row} refill={refill} lead={row.opId === leads} />
+              )
+            }
             onPress={onOpen === undefined ? undefined : () => onOpen(row)}
             testID={`${testID}-${row.opId}`}
           />
@@ -648,9 +691,11 @@ function OpRows({
 function RefillAction({
   row,
   refill,
+  lead,
 }: {
   readonly row: RejectedOpRow;
   readonly refill: () => Promise<boolean>;
+  readonly lead: boolean;
 }): React.JSX.Element {
   const { gone, busy, press } = useRefill(refill);
   return (
@@ -660,7 +705,7 @@ function RefillAction({
       ) : (
         <Button
           label={t('sync.rejected.refill')}
-          variant="secondary"
+          variant={lead ? 'primary' : 'secondary'}
           size="compact"
           busy={busy}
           onPress={press}
@@ -691,20 +736,6 @@ const TONE: Record<HeroTone, { readonly bg: string; readonly fg: string }> = {
   warning: { bg: color.warningBg, fg: color.warning },
 };
 
-/** The banner's already-localized message for the winning cause. */
-function bannerMessage(input: SyncStatusInput, cause: string): string {
-  if (cause === 'deviceRevoked') return t('auth.revoked.body');
-  if (cause === 'info' && input.firstSync !== null) {
-    return t('sync.firstSync.banner', { percent: firstSyncPercent(input.firstSync) });
-  }
-  if (cause === 'rejectedOps') {
-    return t('sync.rejected.banner', { count: refusedOps(input).length });
-  }
-  return staleness(input) === 'stale'
-    ? t('sync.banner.stale')
-    : t('sync.banner.warning', { relative: relativeLabel(input) });
-}
-
 const styles = StyleSheet.create({
   hero: { flexDirection: 'row', gap: space.md, paddingTop: space.sm },
   heroDisc: {
@@ -727,6 +758,15 @@ const styles = StyleSheet.create({
     marginTop: space.xl,
   },
   boxTitle: { ...type.bodyBold, color: color.text },
+  track: {
+    height: space.sm,
+    marginTop: space.sm,
+    borderRadius: radius.full,
+    overflow: 'hidden',
+    backgroundColor: color.border,
+  },
+  filled: { height: '100%', borderRadius: radius.full, backgroundColor: color.primary },
+  check: { alignItems: 'flex-start', marginTop: space.md },
   inlineError: { marginTop: space.lg },
   inlineErrorText: { ...type.bodySm, color: color.danger },
   section: { marginTop: space.xl },

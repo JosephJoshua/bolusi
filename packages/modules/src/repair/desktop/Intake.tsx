@@ -188,6 +188,8 @@ export interface IntakePageProps {
   /** Leaves the intake, kept as it is, for a servisan it names (the phone is in the store already). */
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onCancel: () => void;
+  /** In Latihan, whose strip has a "Keluar" of its own; the back arrow still leaves the form. */
+  readonly practising?: boolean | undefined;
 }
 
 /** Saves the intake from anywhere on the page; the same keys on every keyboard layout. */
@@ -202,6 +204,7 @@ export function IntakePage({
   onOpened,
   onOpenTicket,
   onCancel,
+  practising = false,
 }: IntakePageProps): React.JSX.Element {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
@@ -385,7 +388,7 @@ export function IntakePage({
         trail={[{ key: 'repair', label: tn('repair.board.title'), onSelect: requestLeave }]}
         trailLabel={t('core.nav.trail')}
         actions={
-          dirty ? (
+          dirty && !practising ? (
             <Button
               label={tn('repair.intake.discard')}
               variant="dangerText"

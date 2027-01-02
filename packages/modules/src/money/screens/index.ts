@@ -31,7 +31,7 @@ export { KasHistory, VoidPaymentStep } from './KasHistory.js';
 export { KasPositions, KasPositionsBody } from './KasPositions.js';
 export { CardSettlementStep } from './CardSettlement.js';
 export { PaymentChecksStep, type PaymentChecksStepProps } from './PaymentChecks.js';
-export { CostLimitRow, CostLimitSurface } from './CostLimit.js';
+export { CostLimitRow, CostLimitSurface, LimitLines } from './CostLimit.js';
 export { PaymentMethodForm, PaymentMethodList, PaymentMethodsSurface } from './PaymentMethods.js';
 export { MoneyCategoriesSurface } from './MoneyCategories.js';
 export { RecurringCostsSurface } from './RecurringCosts.js';

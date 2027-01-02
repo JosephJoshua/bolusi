@@ -41,12 +41,20 @@ const SMALL = 130;
 const WIDEST = 360;
 const NARROWEST = 212;
 const TAIL = 14;
+/** How much of the control a bubble slid along it stays beside, for its tail. */
+const HOLD = 3 * TAIL;
+/** A field's name over it, with the room round it. */
+const NAME = 24;
 /** In the bubble beside its words: its edges and padding, the helper, and a control's picture. */
 const AROUND = 88;
 const PICTURE = 48;
 const SAY_SIZE = desktopType.heading.size;
 /** What shows under the bubble of a hand on its button. */
 const HAND_HANGS = 56;
+/** About as wide as one typed letter. */
+const LETTER = 9;
+/** The start of a field that counts as read, however little is typed in it. */
+const TYPED = 120;
 /** An overlap too small to hide a word. */
 const SLIVER = 120;
 
@@ -83,9 +91,11 @@ export function bubbleBeside(
   hangs = 0,
 ): { readonly x: number; readonly y: number; readonly side: Side } {
   const taken = hand === null ? [at] : [at, hand];
+  const across = (x: number): number => clamp(x, EDGE, window.width - EDGE - bubble.width);
+  const down = (y: number): number => clamp(y, EDGE, window.height - EDGE - bubble.height);
   const middle = { x: at.x + at.width / 2, y: at.y + at.height / 2 };
-  const x = clamp(middle.x - bubble.width / 2, EDGE, window.width - EDGE - bubble.width);
-  const y = clamp(middle.y - bubble.height / 2, EDGE, window.height - EDGE - bubble.height);
+  const x = across(middle.x - bubble.width / 2);
+  const y = down(middle.y - bubble.height / 2);
   const right = { x: at.x + at.width + BUBBLE_GAP, y, side: 'right' } as const;
   const below = {
     x,
@@ -103,13 +113,27 @@ export function bubbleBeside(
     y,
     side: 'right',
   } as const;
-  const order =
+  const order: readonly { readonly x: number; readonly y: number; readonly side: Side }[] =
     at.width >= SMALL
       ? [right, past, below, left, above]
       : field
         ? [left, below, right, past, above]
         : [below, above, right, past, left];
-  const fitting = order
+  // Slid along the control where level with its middle hides more, as a field's own name over it.
+  const slid = order.flatMap((place) =>
+    place.side === 'above' || place.side === 'below'
+      ? [
+          { ...place, x: across(at.x + at.width - HOLD) },
+          { ...place, x: across(at.x + HOLD - bubble.width) },
+        ]
+      : [
+          { ...place, y: down(at.y + at.height - HOLD) },
+          { ...place, y: down(at.y + HOLD - bubble.height) },
+        ],
+  );
+  // Or over that name, where sliding hides something else.
+  const raised = field ? [{ ...above, y: above.y - NAME }] : [];
+  const fitting = [...order, ...slid, ...raised]
     .filter(
       (place) =>
         place.x >= EDGE &&
@@ -154,9 +178,18 @@ function standingRound(at: CoachRect): readonly HandBeside[] {
     add(text.parentElement, range.getBoundingClientRect(), true);
   }
   // An empty field has nothing to hide.
-  for (const control of document.querySelectorAll('input:not(:placeholder-shown), button')) {
-    if (control instanceof HTMLInputElement && control.value === '') continue;
-    add(control, control.getBoundingClientRect());
+  for (const control of document.querySelectorAll<
+    HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement
+  >('input:not(:placeholder-shown), textarea:not(:placeholder-shown), button')) {
+    if (!(control instanceof HTMLButtonElement) && control.value === '') continue;
+    const { x, y, width, height } = control.getBoundingClientRect();
+    // Of a field typed in from its start, only what stands there is read.
+    const whole =
+      control instanceof HTMLButtonElement || getComputedStyle(control).textAlign === 'right';
+    const read = whole
+      ? width
+      : Math.min(width, Math.max(TYPED, 2 * EDGE + LETTER * control.value.length));
+    add(control, new DOMRect(x, y, read, height));
   }
   return found;
 }

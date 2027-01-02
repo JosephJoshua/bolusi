@@ -1602,7 +1602,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('repair.desk.options.grades.rows')).toBeVisible();
     await check(`grades-${size}`);
     // When work is late, customers are reminded, and a phone counts as not collected.
-    await page.getByRole('button', { name: 'Batas waktu', exact: true }).first().click();
+    await page
+      .getByRole('button', { name: 'Terlambat dan pengingat', exact: true })
+      .first()
+      .click();
     await expect(page.getByTestId('repair.desk.uncollected.lateDays')).toBeVisible();
     await check(`time-limits-${size}`);
     // The owners' equipment, loans and bank balances sit in Kas under Posisi kas, not in Settings:

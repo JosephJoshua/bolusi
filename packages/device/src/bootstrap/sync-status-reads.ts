@@ -25,6 +25,7 @@ import {
   SIGN_IN_OP_TYPES,
 } from '@bolusi/core';
 import type { ClientDatabase, ClientDb } from '@bolusi/db-client';
+import { REPAIR_TICKET_ENTITY } from '@bolusi/modules/repair';
 import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
@@ -300,6 +301,10 @@ function listRejected(
       rejectionCode: first.rejectionCode ?? 'UNEXPECTED',
       rejectionReason: first.rejectionReason,
       subject: (typeof subject === 'object' ? subject.text : subject) ?? null,
+      // A servisan whose intake was refused is not here to open: it is named by that intake.
+      ...(row.entityType === REPAIR_TICKET_ENTITY && typeof subject === 'string'
+        ? { ticketId: row.entityId }
+        : {}),
     });
   }
   return rejected;
