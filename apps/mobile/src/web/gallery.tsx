@@ -763,7 +763,7 @@ function pinScreen(
 }
 
 /** Two of six taken, each shown as a labelled block. */
-const CAPTURE_SERIES: CaptureScreenProps['series'] = {
+const captureSeries = (): CaptureScreenProps['series'] => ({
   shots: ['Depan', 'Belakang', 'Kiri', 'Kanan', 'Atas', 'Bawah'].map((title, index) => ({
     key: String(index),
     title,
@@ -771,7 +771,7 @@ const CAPTURE_SERIES: CaptureScreenProps['series'] = {
   })),
   at: 2,
   onPick: noop,
-};
+});
 
 function captureScreen(
   state: string,
@@ -1793,7 +1793,8 @@ export const ENTRIES: readonly HarnessEntry[] = [
   {
     screen: 'capture',
     state: 'series',
-    render: () => captureScreen('series', { kind: 'ready', band: 'normal' }, false, CAPTURE_SERIES),
+    render: () =>
+      captureScreen('series', { kind: 'ready', band: 'normal' }, false, captureSeries()),
   },
   {
     screen: 'capture',

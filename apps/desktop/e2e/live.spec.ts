@@ -259,7 +259,7 @@ test('a PC without a webcam takes every intake photo on one paired phone, throug
   // The counter goes on with the form; the tiles say what the phone still owes.
   await pc.getByTestId('desktop.handoff.goOn').click();
   await expect(pc.getByTestId('desktop.handoff')).toBeHidden();
-  await expect(tiles.nth(1)).toContainText('Menunggu HP');
+  await expect(tiles.nth(1)).toContainText('Menunggu foto');
   await pc.getByTestId('repair.desk.intake.line.0.description').fill('Port cas');
   await pc.getByTestId('repair.desk.intake.line.0.amount').fill('150000');
 

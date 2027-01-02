@@ -69,8 +69,11 @@ export interface CapturePlatform {
     /** The camera asked for cannot open here (no front camera): the screen says so. */
     unavailable?: () => void,
   ): ReactNode;
-  /** The captured still, for the `review` state. `expo-image` on a device (design-system §7). */
-  renderStill(uri: string): ReactNode;
+  /**
+   * A captured still: whole for the `review` state, or filling a small square of the strip.
+   * `expo-image` on a device (design-system §7).
+   */
+  renderStill(uri: string, fit: 'contain' | 'cover'): ReactNode;
   /** Lets go of a shot that is kept and no longer shown, where the platform holds it in memory. */
   discardStill?(uri: string): void;
 }
@@ -415,7 +418,7 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
       state,
       preview:
         state.kind === 'review'
-          ? platform.renderStill(state.previewUri)
+          ? platform.renderStill(state.previewUri, 'contain')
           : platform.renderPreview(publishCamera, facing, cameraUnavailable),
       onShutter,
       onRetake: () => {
@@ -458,7 +461,10 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
               at: series.at,
               shots: series.shots.map((shot) => {
                 const uri = series.stills.get(shot.key);
-                return { ...shot, still: uri === undefined ? null : platform.renderStill(uri) };
+                return {
+                  ...shot,
+                  still: uri === undefined ? null : platform.renderStill(uri, 'cover'),
+                };
               }),
               onPick: (at) => showSeries({ ...series, at }),
             },

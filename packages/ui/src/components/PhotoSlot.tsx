@@ -49,6 +49,7 @@ const styles = StyleSheet.create({
   },
   label: { ...type.caption, color: color.text, marginTop: space.xs },
   failed: { color: color.danger },
+  progress: { color: color.textMuted },
 });
 
 export function PhotoSlot({
@@ -106,7 +107,7 @@ export function PhotoSlot({
       <Text style={styles.label}>{label}</Text>
       {progress === undefined ? null : (
         <Text
-          style={[styles.label, progress.failed ? styles.failed : null]}
+          style={[styles.label, progress.failed ? styles.failed : styles.progress]}
           testID={`${testID}.progress`}
         >
           {progress.label}

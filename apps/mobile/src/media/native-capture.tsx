@@ -130,7 +130,7 @@ export function createExpoCapturePlatform(): CapturePlatform {
     // to layout size). `contain` so the review frame shows the whole photo that was taken: a `cover`
     // crop would hide damage at the edge of the frame, on the one screen whose job is confirming the
     // damage is in frame.
-    renderStill: (uri) => <Image source={{ uri }} style={styles.fill} contentFit="contain" />,
+    renderStill: (uri, fit) => <Image source={{ uri }} style={styles.fill} contentFit={fit} />,
   };
 }
 

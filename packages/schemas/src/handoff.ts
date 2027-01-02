@@ -60,6 +60,8 @@ export const zHandoffPageLabels = z
     retrying: zLabel.optional(),
     /** Every photo of the step is taken; the last ones may still be going out. */
     allTaken: zLabel.optional(),
+    keepOpen: zLabel.optional(),
+    onPc: zLabel.optional(),
     tooLate: zLabel.optional(),
   })
   .strict();

@@ -3134,7 +3134,7 @@ Joseph: sending the intake photos "is too slow and for intake photos we have to 
 - **One press takes every angle still missing, one after another**, with no question between them: on the
   phone, with a PC's webcam, and on a store phone paired with a PC. Any angle can be taken again.
 - **Photos are kept and sent in the background.** The rest of the intake is filled in meanwhile. Each tile
-  says "Menyimpan…", "Menunggu HP" or that it failed, and the servisan is saved only once every photo is in.
+  says "Menyimpan…", "Menunggu foto…" or that it failed, and the servisan is saved only once every photo is in.
 - A photo taken on a paired phone survives a dropped connection and a reloaded page, and goes by itself
   once the internet is back. The phone says how many are sent, and what has not been.
 - Photos are at most 1600 pixels on the long side, and 300 KB where that stays clear.

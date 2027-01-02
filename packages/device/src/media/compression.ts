@@ -43,14 +43,14 @@ export const CAPTURE_QUALITY = 0.7;
 
 /** 06 §2.2 step 3 — pass 1: long edge <= 1600 px, JPEG `compress: 0.7`. */
 export const PASS_1_MAX_LONG_EDGE = PHOTO_ENCODING.passes[0].maxLongEdge;
-export const PASS_1_COMPRESS = PHOTO_ENCODING.passes[0].quality;
+export const PASS_1_COMPRESS = PHOTO_ENCODING.passes[0].qualityPercent / 100;
 
 /** 06 §2.2 step 4's threshold: 300 KiB, spelled in bytes exactly as the spec spells it. */
 export const SIZE_BUDGET_BYTES = PHOTO_ENCODING.budgetBytes;
 
 /** 06 §2.2 step 4 — pass 2: long edge <= 1280 px, `compress: 0.5`, accepted unconditionally. */
 export const PASS_2_MAX_LONG_EDGE = PHOTO_ENCODING.passes[1].maxLongEdge;
-export const PASS_2_COMPRESS = PHOTO_ENCODING.passes[1].quality;
+export const PASS_2_COMPRESS = PHOTO_ENCODING.passes[1].qualityPercent / 100;
 
 export interface ImageDimensions {
   readonly width: number;

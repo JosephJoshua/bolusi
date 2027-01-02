@@ -99,6 +99,8 @@ export function pageLabels(): HandoffPageLabels {
     sent: t('core.handoff.page.sent'),
     retrying: t('core.handoff.page.retrying'),
     allTaken: t('core.handoff.page.allTaken'),
+    keepOpen: t('core.handoff.page.keepOpen'),
+    onPc: t('core.handoff.page.onPc'),
     tooLate: t('core.handoff.page.tooLate'),
     waiting: t('core.handoff.page.waiting'),
     rotate: t('core.handoff.page.rotate'),

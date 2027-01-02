@@ -76,8 +76,8 @@ export type MediaRef = z.infer<typeof zMediaRef>;
  */
 export const PHOTO_ENCODING = {
   passes: [
-    { maxLongEdge: 1600, quality: 0.7 },
-    { maxLongEdge: 1280, quality: 0.5 },
+    { maxLongEdge: 1600, qualityPercent: 70 },
+    { maxLongEdge: 1280, qualityPercent: 50 },
   ],
   budgetBytes: 307_200,
 } as const;

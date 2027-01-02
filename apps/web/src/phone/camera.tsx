@@ -193,7 +193,7 @@ export const browserCamera: CapturePlatform = {
       }}
     />
   ),
-  renderStill: (uri) => <img src={uri} alt="" style={{ ...FILL, objectFit: 'contain' }} />,
+  renderStill: (uri, fit) => <img src={uri} alt="" style={{ ...FILL, objectFit: fit }} />,
   discardStill: dropBlob,
 };
 

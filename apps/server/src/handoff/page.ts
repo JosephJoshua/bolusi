@@ -23,6 +23,9 @@ const STYLE = `
 *{box-sizing:border-box}
 html,body{margin:0;background:#f4f5f7;color:#16181d;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:560px;margin:0 auto;padding:20px 16px 32px;display:flex;flex-direction:column;gap:16px}
+main:has(#photo:not([hidden])){min-height:100vh;min-height:100dvh}
+#photo{flex:1}
+#take{position:sticky;bottom:16px;flex:0 0 auto;order:1;margin-top:auto}
 h1{font-size:22px;line-height:1.25;margin:0}
 p{margin:0}
 .muted{color:#5b6170}
@@ -36,11 +39,12 @@ button.tile.now{border-color:#1d4ed8;box-shadow:0 0 0 1px #1d4ed8}
 .pic canvas{position:absolute;inset:0;object-fit:cover;touch-action:auto}
 .mark{position:absolute;right:4px;bottom:4px;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:#fff}
 .mark svg{width:18px;height:18px}
-.busy svg{animation:spin 1s linear infinite}
+section:not(.late) .busy svg{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.busy svg{animation:none}}
+@media (prefers-reduced-motion:reduce){section:not(.late) .busy svg{animation:none}}
 .sent .mark{background:#14632f;color:#fff}
 .busy .mark{color:#1d4ed8}
+.late .busy .mark{background:#fef3d6;color:#7a4b00}
 .frame video{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#16181d}
 .clock{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums;font-weight:600}
 .dot{width:10px;height:10px;border-radius:50%;background:#c81e1e}
@@ -55,8 +59,9 @@ button:disabled,label.button:has(input:disabled){opacity:.5}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 .note{padding:12px 14px;border-radius:10px;font-weight:600}
 .ok{background:#e7f6ec;color:#14632f}
+.ok::before{content:'\\2713\\00a0'}
 .bad{background:#fdecec;color:#9b1c1c}
-.late{background:#fef3d6;color:#7a4b00}
+.note.late{background:#fef3d6;color:#7a4b00}
 .center{min-height:50vh;display:flex;align-items:center;justify-content:center;text-align:center}
 [hidden]{display:none!important}
 body.sign main{max-width:none;height:100vh;height:100dvh;padding:10px 14px;gap:8px}
@@ -109,7 +114,7 @@ function view(name) {
   for (const id of ['waiting', 'photo', 'clip', 'sign-view']) $(id).hidden = id !== name;
   if (name !== 'clip') stopCamera();
   document.body.classList.toggle('sign', name === 'sign-view');
-  $('waiting-text').textContent = outbox.length && !ended ? L.sending : L.waiting;
+  $('waiting-text').textContent = outbox.length && !ended ? L.sending : finished.size ? L.onPc || L.waiting : L.waiting;
 }
 
 function end(text) {
@@ -268,7 +273,8 @@ function drop(item) {
   stored((store) => store.delete(item.id));
 }
 // Nothing is lost: it only goes out later than hoped.
-const late = () => { show(L.retrying || L.failed, false); note.className = 'note late'; };
+let stuck = false;
+const late = () => { show(L.retrying || L.failed, false); note.className = 'note late'; if (!stuck) { stuck = true; drawPhotos(); } };
 let pumping = false;
 async function pump() {
   if (pumping) return;
@@ -295,6 +301,7 @@ async function pump() {
       continue;
     }
     if (fails >= 2) note.hidden = true;
+    stuck = false;
     fails = 0;
     drop(item);
     landed(item, status);
@@ -343,6 +350,7 @@ function photoStep() {
 }
 const MARK = {
   busy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>',
+  late: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6v6l4 2"/></svg>',
   sent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>',
 };
 function drawPhotos() {
@@ -352,10 +360,12 @@ function drawPhotos() {
   const all = step.every((shot) => shot.state !== '');
   const series = step.length > 1;
   const count = step.filter((shot) => shot.state !== '').length;
-  $('photo-title').textContent = all && series ? L.sending : now.title;
-  $('photo-hint').textContent = !all ? $('photo-hint').dataset.hint : series ? L.allTaken || L.sending : now.pic ? L.sending : L.preparing || L.sending;
+  $('photo').classList.toggle('late', stuck);
+  $('photo-title').textContent = all && series ? L.allTaken || L.sending : now.title;
+  $('photo-hint').textContent = !all ? $('photo-hint').dataset.hint : series ? L.keepOpen || '' : now.pic ? L.sending : L.preparing || L.sending;
   $('photo-count').textContent = count + ' / ' + step.length;
-  $('photo-count').hidden = !series;
+  // The marks say from here on which have gone.
+  $('photo-count').hidden = !series || all;
   $('take').hidden = all;
   $('shot').hidden = series || !now.pic;
   if (!series && now.pic) $('shot').replaceChildren(now.pic);
@@ -373,7 +383,7 @@ function drawPhotos() {
     if (shot.state) {
       const mark = document.createElement('span');
       mark.className = 'mark';
-      mark.innerHTML = MARK[shot.state];
+      mark.innerHTML = MARK[stuck && shot.state === 'busy' ? 'late' : shot.state];
       pic.append(mark);
     }
     const name = document.createElement('span');
@@ -410,7 +420,7 @@ async function encoded(bitmap) {
   let jpeg = null;
   for (const pass of ENCODING.passes) {
     const canvas = drawn(bitmap, pass.maxLongEdge);
-    jpeg = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', pass.quality));
+    jpeg = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', pass.qualityPercent / 100));
     if (!jpeg) throw new Error('encode');
     if (jpeg.size <= ENCODING.budgetBytes) break;
   }

@@ -63,7 +63,7 @@ import {
   type BannerVariant,
 } from '@bolusi/ui';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { StorageBand } from '@bolusi/core';
 
@@ -191,7 +191,7 @@ function ShotStrip({
   locked,
 }: NonNullable<CaptureSurface['series']> & { readonly locked: boolean }): ReactNode {
   return (
-    <ScrollView horizontal style={styles.strip} contentContainerStyle={styles.stripRow}>
+    <View style={styles.strip}>
       {shots.map((shot, index) => (
         <Pressable
           key={shot.key}
@@ -206,7 +206,7 @@ function ShotStrip({
           {shot.still ?? <Text style={styles.shotNumber}>{index + 1}</Text>}
         </Pressable>
       ))}
-    </ScrollView>
+    </View>
   );
 }
 
@@ -403,11 +403,11 @@ const styles = StyleSheet.create({
     backgroundColor: color.surfaceAlt,
   },
   reviewActions: { gap: space.sm },
-  strip: { flexGrow: 0, marginTop: space.md },
-  stripRow: { gap: space.sm },
+  // Six in one row on a 360 dp phone; more wrap, so the one being taken is always in sight.
+  strip: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
   shot: {
-    width: 56,
-    height: 56,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: color.surfaceAlt,

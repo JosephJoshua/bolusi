@@ -205,12 +205,8 @@ export function CameraDialog({
         />
         {series !== undefined && shot !== null && series.onRetake !== undefined ? (
           <div className="absolute bottom-3 left-3 flex flex-col gap-2 rounded-sm bg-surface p-2">
-            <img
-              src={shot.url}
-              alt={series.lastTitle}
-              className="w-36 rounded-xs"
-              data-testid={`${testId}.last`}
-            />
+            <img src={shot.url} alt="" className="w-36 rounded-xs" data-testid={`${testId}.last`} />
+            <p className="w-36 text-small font-medium text-text">{series.lastTitle}</p>
             <Button
               label={labels.retake}
               size="sm"

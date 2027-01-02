@@ -320,8 +320,8 @@ describe('counter app over demo data', () => {
     let keep!: () => void;
     let fail!: (error: Error) => void;
     let arrive!: () => void;
-    slow.photos.set('front', { from: 'here', until: new Promise((ok) => (keep = ok)) });
-    slow.photos.set('back', { from: 'phone', until: new Promise((ok) => (arrive = ok)) });
+    slow.photos.set('front', { from: 'here', until: new Promise<void>((ok) => (keep = ok)) });
+    slow.photos.set('back', { from: 'phone', until: new Promise<void>((ok) => (arrive = ok)) });
     slow.photos.set('left', { from: 'here', until: new Promise((_, no) => (fail = no)) });
     renderApp();
     await onBoard();
@@ -345,7 +345,7 @@ describe('counter app over demo data', () => {
     const tile = (slot: string): string | null =>
       byTestId(`repair.desk.intake.photo.${slot}`).textContent;
     expect(tile('front')).toContain('Menyimpan');
-    expect(tile('back')).toContain('Menunggu HP');
+    expect(tile('back')).toContain('Menunggu foto');
     const save = async (): Promise<void> => {
       await act(async () => {
         fireEvent.click(byTestId('repair.desk.intake.save'));
@@ -385,7 +385,7 @@ describe('counter app over demo data', () => {
     await retake('back');
 
     // Taken again, slowly: pressed once, it saves by itself as soon as the photo is kept.
-    slow.photos.set('left', { from: 'here', until: new Promise((ok) => (keep = ok)) });
+    slow.photos.set('left', { from: 'here', until: new Promise<void>((ok) => (keep = ok)) });
     await retake('left');
     await save();
     expect(screen.queryByTestId('repair.desk.ticket.customer')).toBeNull();
