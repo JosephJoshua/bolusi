@@ -110,7 +110,7 @@ for (const [width, height] of [
     await expect(page.getByTestId(`${history}.sale.afterReturns`)).toContainText('Total sekarang');
     await check(`sale-${size}`);
     await page.getByTestId(`${history}.sale.close`).click();
-    await expect(page.getByTestId(`${history}.summary`)).toContainText('Setelah retur');
+    await expect(page.getByTestId(`${history}.summary`)).toContainText('total jadi');
     await check(`day-${size}`);
 
     // ── Their page counts it at what they kept ─────────────────────────────────────────────────

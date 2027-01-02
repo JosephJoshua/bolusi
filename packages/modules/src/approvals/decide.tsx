@@ -71,7 +71,7 @@ export interface WithdrawableRequest {
 
 /**
  * What taking a request back says, the same wherever it is taken back: the confirm names the
- * request by its amount ("Tarik permintaan Rp 800.000?") and says what withdrawing it means, and
+ * request by its amount ("Batalkan permintaan Rp 800.000?") and says what withdrawing it means, and
  * the toast after names it again.
  */
 export function withdrawCopy(
@@ -88,6 +88,23 @@ export function withdrawCopy(
       message: ta('approvals.withdraw.messagePayment', amount),
       confirm: ta('approvals.action.withdraw'),
       done: ta('approvals.done.withdrawnPayment', amount),
+    };
+  }
+  // What was asked for stays as it is: said in its own words, so the two cancels are never mixed up.
+  if (what === 'approvals.kind.salesReturn') {
+    return {
+      title: ta('approvals.withdraw.titleReturn'),
+      message: ta('approvals.withdraw.messageReturn'),
+      confirm: ta('approvals.action.withdraw'),
+      done: ta('approvals.done.withdrawnReturn'),
+    };
+  }
+  if (what === 'approvals.kind.salesCancel') {
+    return {
+      title: ta('approvals.withdraw.title'),
+      message: ta('approvals.withdraw.messageSaleCancel'),
+      confirm: ta('approvals.action.withdraw'),
+      done: ta('approvals.done.withdrawn'),
     };
   }
   const named = request.amount > 0;

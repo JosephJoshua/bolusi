@@ -17,6 +17,7 @@ import { expectCleanLayout, settleAnimations } from '@bolusi/test-support/layout
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { navButton, openPlace, toBoard } from './sidebar.js';
+import { openSellWay } from './sell-way.js';
 import { shoot } from './shoot.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
@@ -135,7 +136,7 @@ for (const [width, height] of [
 
     // ── A paket's piece swapped for another colour keeps the paket's saving ───────────────────
     await navButton(page, 'Jual').first().click();
-    await page.getByTestId('sales.desk.sell.paketsOpen').click();
+    await openSellWay(page, 'Paket');
     await page.getByTestId('sales.desk.sell.pakets.paket-hp-baru').click();
     await page.getByTestId(`${cart}.pay.line0.methods.cash`).click();
     await page.getByTestId(`${cart}.save`).click();

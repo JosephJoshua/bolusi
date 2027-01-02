@@ -165,6 +165,7 @@
     "roles": "Jabatan",
     "roleHint": {
       "cashier": "Menerima dan menyerahkan HP, menjual barang, dan memegang kas",
+      "sales": "Melayani pembeli dan mengirim belanjaannya ke kasir, tanpa memegang uang",
       "technician": "Mengerjakan servisan, termasuk foto sebelum dan sesudah",
       "manager": "Pekerjaan kasir dan teknisi, ditambah diskon dan pengembalian dana terbatas",
       "accountant": "Hanya membaca laporan, jurnal, dan pajak toko tempatnya bekerja",
@@ -561,6 +562,8 @@
       "stockOpnameHint": "Memulai stok opname, minta hitung ulang, atau batalkan",
       "salesView": "Lihat harga jual",
       "salesViewHint": "Harga jual, kategori harga, dan kategori tiap pelanggan",
+      "salesPrepare": "Kirim belanjaan ke kasir",
+      "salesPrepareHint": "Mengisi keranjang pembeli, lalu kasir yang menerima uangnya",
       "salesSell": "Jual barang",
       "salesSellHint": "Menjual barang sesuai kategori harga pelanggan",
       "salesDiscount": "Beri diskon penjualan",
@@ -1774,6 +1777,8 @@
       "discounts": "Potongan harga",
       "voided": "Kas batal",
       "emptiedCarts": "Keranjang dikosongkan",
+      "unpaidOrders": "Belanjaan tidak dibayar",
+      "takenOffOrders": "Belanjaan dikurangi kasir",
       "discountCount": "Jumlah potongan",
       "salesCancelled": "Penjualan batal",
       "salesReturned": "Retur penjualan",
@@ -2043,6 +2048,10 @@
         "none": "Tidak ada kerusakan",
         "open": "Belum selesai",
         "unsaid": "Alasan belum diisi"
+      },
+      "order": {
+        "openedBy": "Dibuka kasir",
+        "sentBy": "Dikirim"
       }
     },
     "empty": "Belum ada data di laporan ini.",

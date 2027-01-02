@@ -70,3 +70,6 @@ export function whatsAppLink(
   const number = whatsAppNumber(phone);
   return number === null ? null : link(number, text);
 }
+
+/** What came of writing to a customer: it did not open, it opened but was not recorded, or both went well. */
+export type SendOutcome = 'unopened' | 'unrecorded' | 'sent';

@@ -649,7 +649,7 @@ test('an owner sees a penawaran two devices sold offline, and marks it checked',
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  await readKind(page, 'quoteSoldTwice', 'Penawaran terjual dua kali');
+  await readKind(page, 'quoteSoldTwice', 'Terjual dua kali');
   const row = page.locator('[data-testid^="attention.quoteSoldTwice."]').first();
   await expect(row).toContainText('Juga terjual di');
   await shoot(page, 'phone-quote-sold-twice');
@@ -664,7 +664,7 @@ test('an owner sees a penawaran two devices sold offline, and marks it checked',
       .first(),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
-  await readKind(page, 'quoteSoldTwice', 'Penawaran terjual dua kali');
+  await readKind(page, 'quoteSoldTwice', 'Terjual dua kali');
   await row.click();
   await sheetUp(page, 'attention.quoteSoldTwices.open');
   await page.getByTestId('attention.quoteSoldTwices.check').click();

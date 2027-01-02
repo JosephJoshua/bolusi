@@ -30,3 +30,4 @@ export { ReceiptPrinterScreen, type ReceiptPrinterScreenProps } from './ReceiptP
 export { useOrdersWaiting } from '../quote-list.js';
 export { QUOTE_RECORD_KIND, saleCardHit, salesCardSources } from '../everywhere.js';
 export { SalesPricesCard } from './PricesDraftCard.js';
+export { sellCount, useWaitingOrders } from '../counter-order-flow.js';

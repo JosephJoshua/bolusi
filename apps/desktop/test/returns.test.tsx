@@ -133,7 +133,10 @@ describe('supplier returns on the PC', () => {
     fireEvent.keyDown(window, { key: 'F2' });
     await screen.findByTestId('purchasing.desk.returnForm');
     expect(byTestId('purchasing.desk.returnForm.submit')).toHaveProperty('disabled', true);
-    fireEvent.click(await screen.findByRole('radio', { name: /Cahaya Cell/ }));
+    fireEvent.click(await screen.findByTestId('purchasing.desk.returnForm.supplier.open'));
+    fireEvent.click(
+      within(await screen.findByRole('listbox')).getByRole('button', { name: /Cahaya Cell/ }),
+    );
     const search = byTestId('purchasing.desk.returnForm.part.search');
     fireEvent.change(search, { target: { value: 'LCD' } });
     // The part with a damaged piece set aside says so, and starts from Rusak.

@@ -1,4 +1,4 @@
-/** Another customer has the number just typed, with the way to them: picked for the sale, or joined. */
+/** Another customer has the number just typed, with the way to join the two where there is one. */
 import { Button, color, InlineAction, Text, type } from '@bolusi/ui';
 import { StyleSheet } from 'react-native';
 
@@ -11,15 +11,20 @@ export function SameNumber({
   testID,
 }: {
   readonly name: string;
-  readonly action: string;
-  /** Absent for someone who may only be told. */
-  readonly onAct: (() => void) | undefined;
+  /** What to do about it, when the screen's own buttons do not offer it. */
+  readonly action?: string | undefined;
+  readonly onAct?: (() => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
+  // Beside its own button whose number it is says enough; otherwise the screen's buttons answer the question.
+  const said = tsales(
+    action === undefined ? 'sales.customers.sameNumber' : 'sales.customers.numberOf',
+    { name },
+  );
   return (
     <InlineAction
       action={
-        onAct === undefined ? null : (
+        action === undefined || onAct === undefined ? null : (
           <Button
             label={action}
             variant="secondary"
@@ -31,7 +36,7 @@ export function SameNumber({
       }
       testID={testID}
     >
-      <Text style={styles.text}>{tsales('sales.customers.sameNumber', { name })}</Text>
+      <Text style={styles.text}>{said}</Text>
     </InlineAction>
   );
 }

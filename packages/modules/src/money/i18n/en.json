@@ -270,7 +270,7 @@
     "check": "Check count",
     "recount": "Count again",
     "recountHint": "It is off. Count once more if unsure, or save.",
-    "cartsLeft": "{count} carts are still open at Jual on this device. Finish or delete them before closing the drawer.",
+    "cartsLeft": "{count} carts on this device are not paid yet. Take payment or empty them first.",
     "openSell": "Open Jual",
     "save": "Save count",
     "reason": "Reason",

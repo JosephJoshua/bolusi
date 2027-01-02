@@ -1622,7 +1622,7 @@ Agreed with the owner on 2026-12-09.
   never past what is left. The slip and the WhatsApp text show it, and Kas lists every use
   for the owner.
 - **KTP** (2026-12-22): on an unpaid bon, while taking a Titipan, and on the customer's
-  page, "Baca KTP" photographs the customer's KTP, fills in the NIK and name to check
+  page, "Foto KTP" photographs the customer's KTP, fills in the NIK and name to check
   against the card, and keeps all three on the customer as proof. It is optional and
   never blocks the bon or Titipan. Whoever may sell can keep one; only owners can open
   one, and everyone else sees that one is kept and when. A shop device drops the photo
@@ -3143,6 +3143,29 @@ cash. The repair side and the sales side count their costs apart. Joseph agreed:
   figure opens its records. It is a line of its own in Laba rugi, "Lem dan alat servis", not Biaya toko and
   not the sparepart of a servisan. Stock counts at its buy price.
 - It is a cost of the store, never taken from a technician's pay or commission.
+
+## Orders sent to the cashier (2027-01-02)
+
+Joseph: several people serve customers, one cashier takes the money; staff "pre-enter" the sale so the
+cashier checks a list instead of typing. It is "a separate role of sorts", not for technicians, and the
+list is live.
+
+- **Role "Penjual"** (Sales staff), a preset every business gets: looks up goods and prices, fills a cart
+  at Jual and taps "Kirim ke kasir". No payments, discounts, drawer or servisan, and no customer list:
+  the cashier picks the customer. The right is `sales.prepare`; whoever may sell has it too.
+- **The cashier** sees orders arrive at Jual ("2 belum dibayar"), opens one, checks the goods, may change it
+  and takes the payment. They can still sell directly. An order moves no stock and no money: the sale made
+  from it does, with its prices checked then.
+- **Credit** goes to whoever sent the order, in reports and commission; the cashier is kept as who took the
+  money. For a sale the cashier types in, "Dilayani oleh" can name the salesperson (the cashier unless
+  changed). It shows only where the store has sales staff.
+- **One order, one cashier:** once opened, other devices show who has it. Paid twice offline, both sales
+  stand and the owner sees it in Perlu dicek.
+- **No internet:** the sender's phone says the order has not arrived and shows the list, and the cashier
+  types it in. No QR code.
+- **End of the store day:** unpaid orders leave the list and stay on record.
+- **The owner** sees in Laporan > Cek karyawan the orders nobody paid and those the cashier took something
+  off, each with both names.
 
 ## Open product choices
 

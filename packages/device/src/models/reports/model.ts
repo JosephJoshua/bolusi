@@ -536,9 +536,15 @@ function hourLabel(hour: string): string {
   return `${hour}.00\u2060–\u2060${next}.00`;
 }
 
-/** A claim's record keeps its number as its name: its term says why it came back. */
+/** An order's term is said of the name its detail opens with: "Dibuka kasir Maria". */
+const saysWho = (row: ReportRow): boolean => row.term?.startsWith('order.') === true;
+
+/**
+ * A record that keeps its own name: a claim's number, whose term says why it came back, or an
+ * order's goods, whose term says who else it went through.
+ */
 const saysWhy = (table: ReportTableId, row: ReportRow): boolean =>
-  table === 'records' && row.term?.startsWith('return.') === true;
+  table === 'records' && (row.term?.startsWith('return.') === true || saysWho(row));
 
 /** A row's name: a term the app words, a repair type built into the app, or the business's own. */
 function rowLabel(table: ReportTableId, row: ReportRow): string {
@@ -560,11 +566,12 @@ function rowLabel(table: ReportTableId, row: ReportRow): string {
   return row.label;
 }
 
-/** A record's line: why it came back, then where and who, or that Bolusi made it itself. */
+/** A record's line: why it came back or who else it went through, then where and who, or that Bolusi made it itself. */
 function recordDetail(row: ReportRow): string | null {
   const why =
     row.term !== undefined && saysWhy('records', row) ? t(`auth.reports.row.${row.term}`) : null;
   const by = row.automatic === true ? t('auth.reports.row.automatic') : null;
+  if (saysWho(row)) return `${why ?? ''} ${row.detail ?? ''}`;
   return [why, row.detail, by].filter(Boolean).join(' · ') || null;
 }
 

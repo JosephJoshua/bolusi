@@ -19,7 +19,7 @@ export function BonPanel({
   readonly sale: Sale;
   /** "Terima pembayaran" for the customer's old bon; null for someone who does not take payments. */
   readonly onPayBon: (() => void) | null;
-  /** "Baca KTP" for the customer who will owe. */
+  /** "Foto KTP" for the customer who will owe. */
   readonly onReadKtp: () => void;
   readonly testId: string;
 }): React.JSX.Element | null {

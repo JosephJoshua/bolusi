@@ -817,15 +817,17 @@ function twiceRow(
 }
 
 /**
- * A penawaran another device sold too: this sale, then the other's number, who made it and when. It
+ * A penawaran, or an order sent to the cashier, another device sold too: this sale, then the other's number, who made it and when. It
  * opens the sale, to cancel it if the customer bought once; with one of them cancelled already,
  * there is nothing left to warn of.
  */
 function quoteSoldTwiceRow(twice: QuoteSoldTwice, readAt: number): FlaggedRow {
   const someone = tn('repair.attention.paidTwice.someone');
   const other = twice.cancelled ? undefined : twice.others[0];
-  const quote = keepCodeWhole(twice.quoteNumber);
-  const what = tn('repair.attention.quoteSoldTwice.quote', { number: quote });
+  const what =
+    twice.quoteNumber === null
+      ? tn('repair.attention.quoteSoldTwice.order', { name: twice.sentByName ?? someone })
+      : tn('repair.attention.quoteSoldTwice.quote', { number: keepCodeWhole(twice.quoteNumber) });
   return {
     conflictId: twice.conflictId,
     entityId: twice.saleId,

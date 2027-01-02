@@ -27,6 +27,7 @@ import { LAYOUT_WALK_SIZES, layoutWalkTitle } from './screen-sizes.js';
 import { NOON_DEMO } from './noon.js';
 import { pointerAway } from './pointer.js';
 import { navButton, openPlace, toBoard, openFoundItem, openView } from './sidebar.js';
+import { openSellWay } from './sell-way.js';
 import { shoot } from './shoot.js';
 import { openReport } from './report-tab.js';
 
@@ -389,7 +390,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // The cart in hand was held in its place: two are held again.
     await expect(page.getByTestId('sales.desk.sell.heldOpen')).toHaveAttribute(
       'aria-label',
-      'Ditahan (2)',
+      '2 keranjang ditahan',
     );
     await page.getByTestId('sales.desk.sell.cart.clear').click();
     await page.getByTestId('sales.desk.sell.cart.clearConfirm.confirm').click();
@@ -469,7 +470,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('sales.desk.history.sale.returnStatus.withdraw').click();
     await expect(
       page.getByTestId('sales.desk.history.sale.returnStatus.withdrawConfirm'),
-    ).toContainText('Tarik permintaan');
+    ).toContainText('Batalkan permintaan');
     await page.getByTestId('sales.desk.history.sale.returnStatus.withdrawConfirm.confirm').click();
     await expect(page.getByTestId('sales.desk.history.sale.returnStatus')).toHaveCount(0);
     await expect(page.getByTestId('sales.desk.history.sale.more')).toBeVisible();
@@ -477,10 +478,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('sales.desk.history.sale.more').click();
     await page.getByRole('menuitem', { name: 'Klaim garansi' }).click();
     await expect(page.getByTestId('sales.desk.history.sale.claim')).toContainText(
-      /tulis\skerusakannya\./,
+      /Pilih\spenyebab/,
+    );
+    await page.getByTestId('sales.desk.history.sale.claim.cause.supplier').click();
+    await expect(page.getByTestId('sales.desk.history.sale.claim')).toContainText(
+      /Tulis\skerusakannya\./,
     );
     await page.getByTestId('sales.desk.history.sale.claim.reason').fill('Retak sendiri');
-    await page.getByTestId('sales.desk.history.sale.claim.cause.supplier').click();
     await check(`jual-claim-${size}`);
     await page.getByTestId('sales.desk.history.sale.claim.primary').click();
     await expect(page.getByTestId('sales.desk.history.sale.claims')).toContainText('Retak sendiri');
@@ -1089,7 +1093,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`positions-${size}`);
     // "Isi dari pesan": a buyer's WhatsApp order read into the cart, one line changed by hand.
     await navButton(page, 'Jual').first().click();
-    await page.getByTestId('sales.desk.sell.orderOpen').click();
+    await openSellWay(page, 'Isi dari pesan');
     await page
       .getByTestId('sales.desk.sell.order.text')
       .fill(
@@ -1112,9 +1116,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // The lines to look at lead: which glass is not said, nothing found, then more than stock.
     await expect(orderLines.first()).toContainText('Barang belum pasti');
     await expect(orderLines.nth(1)).toContainText('kabel lightning');
-    await expect(orderLines.nth(2)).toContainText('tidak cukup');
+    await expect(orderLines.nth(2)).toContainText('kurang');
     await expect(page.getByTestId('sales.desk.sell.order.note')).toHaveText(
-      '2 baris dilewati · 1 barang melebihi stok, tetap dimasukkan.',
+      /^Tidak\sikut\smasuk: .*kabel\slightning/,
     );
     await expect(page.getByTestId('sales.desk.sell.order.apply')).not.toContainText('lewati');
     await check(`jual-order-read-${size}`);
@@ -1129,7 +1133,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .filter({ hasText: 'Hitam' })
       .first()
       .click();
-    await expect(page.getByTestId('sales.desk.sell.order.note')).toHaveText('2 baris dilewati.');
+    await expect(page.getByTestId('sales.desk.sell.order.note')).toHaveText(
+      /^Tidak\sikut\smasuk: .*kabel\slightning/,
+    );
     await page.getByTestId('sales.desk.sell.order.apply').click();
     await expect(page.getByTestId('sales.desk.sell.order')).toBeHidden();
     await check(`jual-order-filled-${size}`);
@@ -1382,12 +1388,14 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByRole('tooltip')).toHaveCount(0);
     await check(`bill-void-${size}`);
 
-    // A new bill: seven suppliers, so a search above them finds one, typos and all.
+    // A new bill: seven suppliers, so a field opens a search that finds one, typos and all.
     await page.getByTestId('purchasing.desk.newBill').click();
-    await expect(page.getByTestId('purchasing.desk.billForm.supplier.search')).toBeVisible();
+    await expect(page.getByTestId('purchasing.desk.billForm.supplier.open')).toBeVisible();
     await check(`bill-form-${size}`);
+    await page.getByTestId('purchasing.desk.billForm.supplier.open').click();
+    await check(`bill-form-suppliers-${size}`);
     await page.getByTestId('purchasing.desk.billForm.supplier.search').fill('toko abdi');
-    await page.getByRole('radio', { name: /Toko Abadi/ }).click();
+    await page.getByRole('option', { name: /Toko Abadi/ }).click();
     await check(`bill-form-search-${size}`);
     // The end of the form: the ongkir and the nota's discount side by side, the total under them.
     await page.getByTestId('purchasing.desk.billForm.discount').fill('5000');
@@ -1701,6 +1709,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // Potongan dari harga Umum: a percent per item category, one filling them all.
     await page.getByTestId('sales.desk.categories.rules.c-reseller').click();
     await page.getByTestId('sales.desk.rules.all').fill('15');
+    await expect(page.getByTestId('sales.desk.rules.submit')).toBeDisabled();
+    await page.getByTestId('sales.desk.rules.apply').click();
     await expect(page.getByTestId('sales.desk.rules')).toContainText('di bawah modal');
     await check(`price-rules-${size}`);
     await page.getByTestId('sales.desk.rules.submit').click();
@@ -2775,14 +2785,14 @@ for (const [width, height] of [
     await check(`kas-cashout-approved-${size}`);
     await page.getByTestId(`money.desk.kas.cashOuts.${APPROVED_CASH_OUT}.withdraw`).click();
     const withdrawConfirm = page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm');
-    await expect(withdrawConfirm).toContainText(/Tarik permintaan Rp.750\.000\?/);
+    await expect(withdrawConfirm).toContainText(/Batalkan permintaan Rp.750\.000\?/);
     await expect(withdrawConfirm).toContainText(
       'Uang batal diambil dan persetujuan pemilik hangus.',
     );
     await check(`kas-cashout-withdraw-${size}`);
     await page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm.confirm').click();
     await expect(cashOuts).not.toContainText('Servis AC toko');
-    await expect(page.getByText(/^Permintaan Rp.750\.000 ditarik\.$/)).toBeVisible();
+    await expect(page.getByText(/^Permintaan Rp.750\.000 dibatalkan\.$/)).toBeVisible();
 
     // One still waiting for the owner can be taken back too.
     await expect(cashOuts).toContainText('Ganti kaca etalase');
@@ -2819,7 +2829,7 @@ for (const [width, height] of [
     await check(`gaji-kasbon-asked-${size}`, ['stranded-action']);
     await page.getByTestId('pay.desk.person.withdraw').click();
     await expect(page.getByTestId('pay.desk.person.withdrawConfirm')).toContainText(
-      /Tarik permintaan kasbon Rp.2\.000\.000\?/,
+      /Batalkan permintaan kasbon Rp.2\.000\.000\?/,
     );
     await check(`gaji-kasbon-withdraw-${size}`, ['stranded-action']);
     await page.getByTestId('pay.desk.person.withdrawConfirm.confirm').click();

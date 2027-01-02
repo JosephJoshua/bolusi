@@ -5,11 +5,12 @@
 import { openLink } from '../../screen-kit/desktop/open-link.js';
 import { Banner, Button } from '@bolusi/ui-web';
 import { FileDown, FileText, type LucideIcon, Printer, Send, Truck } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { whatsAppUrl } from '../../shared/whatsapp.js';
 import { tsales } from '../i18n.js';
 import type { PaperActions, PrinterKind } from '../paper-output.js';
+import { MoreMenu } from '../../screen-kit/desktop/more-menu.js';
 
 /** "Kirim" of a paper: WhatsApp on the customer's number, or its words copied. */
 export function useSendPaper(receipt: PaperActions): {
@@ -80,6 +81,15 @@ export function paperIcon(page: PaperActions['pages'][number]): LucideIcon {
   return page.kind === 'pdf' ? FileDown : page.key === 'delivery' ? Truck : FileText;
 }
 
+/** Everything to print or send of what was just saved: two buttons to a row, equal unless a name needs more. */
+export function PaperButtons({ children }: { readonly children: ReactNode }): React.JSX.Element {
+  return (
+    <div className="grid grid-cols-[repeat(2,minmax(max-content,1fr))] gap-2 [&_svg]:shrink-0 [&>*:last-child:nth-child(odd)]:col-span-2">
+      {children}
+    </div>
+  );
+}
+
 export function ReceiptButtons({
   receipt,
   onOpenSettings,
@@ -92,7 +102,7 @@ export function ReceiptButtons({
   const { send, failed } = useSendPaper(receipt);
   return (
     <>
-      <div className="flex flex-wrap gap-2">
+      <PaperButtons>
         {receipt.canPrint ? (
           <Button
             label={tsales(receipt.printed ? 'sales.receipt.printAgain' : 'sales.receipt.print')}
@@ -101,7 +111,6 @@ export function ReceiptButtons({
             onClick={receipt.print}
             busy={receipt.printing}
             disabled={!receipt.ready}
-            className="flex-1"
             data-testid={`${testId}.print`}
           />
         ) : null}
@@ -111,34 +120,32 @@ export function ReceiptButtons({
           variant="secondary"
           onClick={send}
           disabled={receipt.message === null}
-          className="flex-1"
           data-testid={`${testId}.send`}
         />
-      </div>
+      </PaperButtons>
+      {/* A faktur or surat jalan is rarely asked for: under "Lainnya", as on a past sale. */}
+      {receipt.pages.length === 0 ? null : (
+        <div className="flex">
+          <MoreMenu
+            size="sm"
+            items={receipt.pages.map((page) => ({
+              key: page.key,
+              label: page.label,
+              icon: paperIcon(page),
+              disabled: !page.ready || page.printing,
+              onSelect: page.print,
+              testId: `${testId}.${page.key}`,
+            }))}
+            testId={`${testId}.papers`}
+          />
+        </div>
+      )}
       <PaperOutcome
         receipt={receipt}
         sendFailed={failed}
         onOpenSettings={onOpenSettings}
         testId={testId}
       />
-      {receipt.pages.length === 0 ? null : (
-        <div className="flex flex-wrap gap-x-5 gap-y-1">
-          {receipt.pages.map((page) => (
-            <Button
-              key={page.key}
-              edge="start"
-              label={page.label}
-              icon={paperIcon(page)}
-              variant="text"
-              size="sm"
-              onClick={page.print}
-              busy={page.printing}
-              disabled={!page.ready}
-              data-testid={`${testId}.${page.key}`}
-            />
-          ))}
-        </div>
-      )}
     </>
   );
 }

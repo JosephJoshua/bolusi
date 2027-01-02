@@ -4,9 +4,11 @@
  * The form lives in price-rules.tsx, shared with the PC.
  */
 import {
+  Button,
   color,
   Icon,
   numeric,
+  radius,
   Rows,
   size,
   space,
@@ -64,24 +66,35 @@ export function PriceRulesStep({
       overlay={discard.overlay}
       primaryLabel={tsales('sales.rules.save')}
       onPrimary={() => form.save(onDone)}
-      primaryDisabled={!form.dirty}
+      primaryDisabled={!form.ready}
+      primaryHint={form.hint ?? undefined}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
       onClearError={form.runner.clearError}
       testID={testID}
     >
-      <Rows>
-        {form.fields.length > 1 ? (
-          <View style={styles.row}>
-            <Text style={[styles.text, styles.name]}>{tsales('sales.rules.all')}</Text>
+      {form.fields.length > 1 ? (
+        <View style={styles.all}>
+          <Text style={styles.name}>{tsales('sales.rules.all')}</Text>
+          <View style={styles.allRow}>
             <PercentField
               label={tsales('sales.rules.all')}
               value={form.all}
               onChange={form.setAll}
               testID={`${testID}.all`}
             />
+            <Button
+              label={tsales('sales.rules.apply')}
+              variant="secondary"
+              size="compact"
+              disabled={form.applyAll === null}
+              onPress={() => form.applyAll?.()}
+              testID={`${testID}.apply`}
+            />
           </View>
-        ) : null}
+        </View>
+      ) : null}
+      <Rows>
         {form.fields.map((field) => (
           <View key={field.itemCategoryId} style={styles.row}>
             <View style={styles.text}>
@@ -158,6 +171,15 @@ const FIELD_WIDTH = 88;
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
+  // A tool over the list, not one of its rows.
+  all: {
+    gap: space.sm,
+    padding: space.md,
+    marginBottom: space.md,
+    borderRadius: radius.md,
+    backgroundColor: color.surfaceAlt,
+  },
+  allRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   text: { flex: 1, minWidth: 0 },
   name: { ...type.bodySm, fontWeight: '600', color: color.text },
   note: { ...type.caption, color: color.textMuted },

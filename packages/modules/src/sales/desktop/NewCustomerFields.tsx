@@ -7,12 +7,10 @@ import { SameNumber } from './SameNumber.js';
 
 export function NewCustomerFields({
   form,
-  holderAction,
   testId,
 }: {
+  /** While `form.holder` is set the screen leads with `form.pickHolder`, `form.save` beside it. */
   readonly form: NewCustomerForm;
-  /** What taking the customer who already has the number does, by their name. */
-  readonly holderAction: (name: string) => string;
   readonly testId: string;
 }): React.JSX.Element {
   return (
@@ -26,7 +24,7 @@ export function NewCustomerFields({
         data-testid={`${testId}.name`}
       />
       <TextField
-        label={tsales('sales.customers.phone')}
+        label={tsales('sales.customers.phoneOptional')}
         hint={tsales('sales.customers.phoneHint')}
         error={form.phoneWrong ? tsales('sales.customers.phoneInvalid') : undefined}
         value={form.phone}
@@ -36,12 +34,7 @@ export function NewCustomerFields({
         data-testid={`${testId}.phone`}
       />
       {form.holder === null ? null : (
-        <SameNumber
-          name={form.holder.name}
-          action={holderAction(form.holder.name)}
-          onAct={form.pickHolder}
-          testId={`${testId}.sameNumber`}
-        />
+        <SameNumber name={form.holder.name} testId={`${testId}.sameNumber`} />
       )}
     </>
   );

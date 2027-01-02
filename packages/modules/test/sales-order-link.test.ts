@@ -13,7 +13,13 @@ import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 
 import { DAY_MS } from '../src/sales/constants.js';
 import { registerSalesCatalog } from '../src/sales/i18n.js';
-import { ordersWaiting, quoteBuyerLines, quoteMarks } from '../src/sales/quote-list.js';
+import {
+  ordersWaiting,
+  quoteBuyerLines,
+  quoteMarks,
+  quoteRowFlag,
+  quoteShipping,
+} from '../src/sales/quote-list.js';
 import { normalizeOrderCode, orderLink } from '../src/sales/order-link.js';
 import {
   cartOnPage,
@@ -230,9 +236,21 @@ describe('link orders in Pesanan', () => {
     ]);
     // Sold, the agreeing is history: the row says what it was sold as instead.
     expect(quoteMarks(row({ status: 'sold', agreedAt: 1 }))).toEqual([]);
-    expect(quoteBuyerLines({ origin: 'link', delivery: 'delivery', agreedAt: null })).toHaveLength(
-      2,
+    // Taken up or closed, an order is no longer new.
+    expect(quoteMarks(row({ origin: 'link', status: 'sold' }))).toEqual([]);
+    expect(quoteRowFlag(row({ origin: 'link' }))?.text).toBe('Pesanan baru');
+    expect(quoteRowFlag(row({ status: 'agreed', agreedAt: 1 }))?.text).toBe('Pelanggan setuju');
+    expect(quoteRowFlag(row({}))).toBeNull();
+  });
+
+  test('ongkir is asked for while a delivery order waits, never after it is sold', () => {
+    const order = { delivery: 'delivery', agreedAt: null } as const;
+    expect(quoteShipping({ ...order, status: 'open' })).toBe(
+      'Pelanggan minta dikirim. Jadikan penjualan dulu, lalu tambahkan ongkir.',
     );
+    expect(quoteBuyerLines({ ...order, status: 'open' })).toEqual([]);
+    expect(quoteShipping({ ...order, status: 'sold' })).toBeNull();
+    expect(quoteBuyerLines({ ...order, status: 'sold' })).toEqual(['Pelanggan minta dikirim']);
   });
 });
 

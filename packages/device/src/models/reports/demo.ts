@@ -1461,26 +1461,46 @@ const PEOPLE: Record<
   readonly (readonly [string, string, boolean, readonly number[], readonly number[]])[]
 > = {
   // Potongan harga, Catatan kas batal, Ke Rusak, Kurang saat dihitung, Ditolak, Keranjang
-  // dikosongkan, Jumlah potongan, Penjualan batal, Retur penjualan.
+  // dikosongkan, Jumlah potongan, Penjualan batal, Retur penjualan, Belanjaan tidak dibayar,
+  // Belanjaan dikurangi kasir.
   [STORES[0].id]: [
     [
       's1',
       'Maria Kaisiepo',
       true,
-      [150_000, 3, 0, 2, 1, 4, 3, 1, 2],
-      [100_000, 1, 0, 0, 0, 1, 2, 0, 1],
+      [150_000, 3, 0, 2, 1, 4, 3, 1, 2, 0, 2],
+      [100_000, 1, 0, 0, 0, 1, 2, 0, 1, 0, 0],
     ],
     [
       't2',
       'Ferdinand Rumbiak',
       false,
-      [250_000, 0, 3, 0, 0, 0, 2, 0, 0],
-      [300_000, 0, 1, 0, 2, 0, 2, 0, 0],
+      [250_000, 0, 3, 0, 0, 0, 2, 0, 0, 0, 0],
+      [300_000, 0, 1, 0, 2, 0, 2, 0, 0, 0, 0],
+    ],
+    [
+      'u-dina',
+      'Dina Mambor',
+      false,
+      [0, 0, 0, 0, 0, 1, 0, 0, 0, 3, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     ],
   ],
   [STORES[1].id]: [
-    ['t3', 'Agustina Mansawan', true, [0, 1, 0, 0, 0, 1, 0, 0, 1], [0, 0, 0, 0, 1, 2, 0, 1, 0]],
-    ['t1', 'Yohanis Wenda', false, [50_000, 0, 2, 0, 0, 0, 1, 0, 0], [0, 0, 1, 0, 0, 0, 0, 0, 0]],
+    [
+      't3',
+      'Agustina Mansawan',
+      true,
+      [0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0],
+      [0, 0, 0, 0, 1, 2, 0, 1, 0, 0, 0],
+    ],
+    [
+      't1',
+      'Yohanis Wenda',
+      false,
+      [50_000, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0],
+      [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+    ],
   ],
 };
 
@@ -1497,6 +1517,8 @@ function staffTables(counted: Counted): ReportTable[] {
         slips[6]!,
         slips[1]!,
         slips[5]!,
+        slips[9]!,
+        slips[10]!,
         slips[7]!,
         slips[8]!,
         cancelledOf(key, pick),
@@ -1517,6 +1539,8 @@ function staffTables(counted: Counted): ReportTable[] {
         { id: 'discountCount', unit: 'count', compares: true },
         { id: 'voided', unit: 'count', compares: true },
         { id: 'emptiedCarts', unit: 'count', compares: true },
+        { id: 'unpaidOrders', unit: 'count', compares: true },
+        { id: 'takenOffOrders', unit: 'count', compares: true },
         { id: 'salesCancelled', unit: 'count', compares: true },
         { id: 'salesReturned', unit: 'count', compares: true },
         { id: 'cancelled', unit: 'count', compares: true },
@@ -2068,6 +2092,19 @@ export function demoRecords(
         record(i, ticket(i), [], phones[i % phones.length]!, whyBack(open, i)),
       );
       break;
+    case 'takenOffOrders':
+      columns.push({ id: 'item', unit: 'count', compares: false });
+      rows = Array.from({ length: counted(cell) }, (_, i) =>
+        record(
+          i,
+          `J-${String(4410 - i * 7)}`,
+          [1],
+          'Dina Mambor · 1\u00a0×\u00a0Kabel data Type-C 1 meter Vivan',
+          'order.sentBy',
+        ),
+      );
+      break;
+    case 'unpaidOrders':
     case 'emptiedCarts': {
       columns.push({ id: 'amount', unit: 'rupiah', compares: false });
       const carts: readonly (readonly [string, number])[] = [
@@ -2080,7 +2117,9 @@ export function demoRecords(
       ];
       rows = Array.from({ length: counted(cell) }, (_, i) => {
         const [items, total] = carts[i % carts.length]!;
-        return record(i, items, [total]);
+        return open.column === 'unpaidOrders'
+          ? record(i, items, [total], 'Maria Kaisiepo', 'order.openedBy')
+          : record(i, items, [total]);
       });
       break;
     }

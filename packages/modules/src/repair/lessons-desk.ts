@@ -312,8 +312,9 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
     {
       on: FORM,
       steps: [
-        // Gone once one is picked.
+        // The open list's row, else the field that opens it, which is gone once one is picked.
         { target: `${FORM}.supplier.sup-1`, say: 'repair.lesson.order.pickSupplier' },
+        { target: `${FORM}.supplier.open`, say: 'repair.lesson.order.pickSupplier' },
         {
           target: `${FORM}.line.item-42.qty.increase`,
           atLeast: 5,

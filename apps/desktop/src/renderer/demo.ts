@@ -22,6 +22,7 @@ import {
   demoKonterBon,
   demoLateDevice,
   demoManyBanks,
+  demoOrders,
   demoRefused,
   demoRefusedRows,
   demoSharedBank,
@@ -74,6 +75,7 @@ export const DEMO_PEOPLE: readonly DemoPerson[] = [
   { role: 'technician', userId: 'u-budi', name: 'Budi Santoso', roleKey: 'technician' },
   { role: 'manager', userId: 'u-maria', name: 'Maria Kogoya', roleKey: 'manager' },
   { role: 'accountant', userId: 'u-rut', name: 'Rut Mandacan', roleKey: 'accountant' },
+  { role: 'sales', userId: 'u-dina', name: 'Dina Mambor', roleKey: 'sales' },
 ];
 
 // Captures live only in this window's memory: the demo has no media store. The real build hands
@@ -203,6 +205,7 @@ export function demoRuntimeFor(
     konterBon: demoKonterBon(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     sharedBank: demoSharedBank(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     manyBanks: demoManyBanks(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
+    orders: demoOrders(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     lateDevice: demoLateDevice(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     newStore: demoNewStore(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     newHere: demoNewHere(window.localStorage.getItem(DEMO_NEW_KEY) ?? window.location.search),

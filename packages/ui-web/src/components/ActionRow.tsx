@@ -21,7 +21,7 @@ const TONE: Readonly<Record<ActionNoteTone, string>> = {
   muted: 'text-small text-text-muted',
   question: 'text-body font-semibold text-text',
   success: 'text-small text-on-success-bg',
-  warning: 'text-small text-warning',
+  warning: 'text-body font-semibold text-warning',
   danger: 'text-small text-danger',
 };
 const ICON: Readonly<Partial<Record<ActionNoteTone, LucideIcon>>> = {
@@ -31,6 +31,7 @@ const ICON: Readonly<Partial<Record<ActionNoteTone, LucideIcon>>> = {
 };
 const ROLE: Readonly<Partial<Record<ActionNoteTone, 'status' | 'alert'>>> = {
   success: 'status',
+  warning: 'alert',
   danger: 'alert',
 };
 

@@ -35,6 +35,8 @@ import {
   QuotesPage,
   receiptPrinter,
   useOrdersWaiting,
+  useWaitingOrders,
+  sellCount,
   SalePage,
   SalesHistoryPage,
   SalesPricesCard,
@@ -216,6 +218,7 @@ import {
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
+  Contact,
   FileText,
   Package,
   Settings,
@@ -777,12 +780,14 @@ function CounterPages({
   const berandaPage: Page = shows(placesShown, 'beranda', 'summary')
     ? { kind: 'beranda' }
     : { kind: 'reports' };
-  // Where a person lands when no other place is theirs: Servisan, or Barang at a Gudang.
+  // Where a person lands when no other place is theirs: Servisan, Jual for who sells alone, or Barang at a Gudang.
   const firstPlace: Page = showsRepair
     ? { kind: 'board' }
-    : showsParts
-      ? { kind: 'parts' }
-      : { kind: 'settings' };
+    : shows(placesShown, 'sell', 'sale')
+      ? { kind: 'sell' }
+      : showsParts
+        ? { kind: 'parts' }
+        : { kind: 'settings' };
   const showsStart = shows(placesShown, 'start');
   // Whoever decides starts on Perlu dicek (Beranda's first section), as on the phone; other owners
   // on Beranda; whoever works the counter or the bench on Mulai; everyone else where work waits.
@@ -868,6 +873,8 @@ function CounterPages({
   const sales = useMemo(() => salesRuntimeOf(repair), [repair]);
   // Orders from customers' links and quotes they agreed to, waiting in Pesanan.
   const ordersWaiting = useOrdersWaiting(sales, Date.now);
+  // What salespeople sent the cashier, waiting to be paid.
+  const ordersToPay = useWaitingOrders(sales, Date.now).length;
   // Stock other stores asked this one for, counted on Kiriman.
   const requestsAsked = useRequestsAsked(inventory ?? null);
   // Approvals waiting for this person, counted on Perlu dicek from every page.
@@ -1043,6 +1050,7 @@ function CounterPages({
             icon: ShoppingBag,
             active: page.kind === 'sell',
             onSelect: () => go({ kind: 'sell' }),
+            ...(ordersToPay > 0 ? sellCount(0, ordersToPay) : {}),
           },
         ]
       : []),
@@ -1086,7 +1094,7 @@ function CounterPages({
           {
             key: 'customers',
             label: tsales('sales.customerList.title'),
-            icon: Users,
+            icon: Contact,
             active: page.kind === 'customers',
             onSelect: () => go({ kind: 'customers' }),
           },

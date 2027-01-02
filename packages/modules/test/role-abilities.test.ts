@@ -67,10 +67,14 @@ test('selling brings taking money and seeing stock: a sale records both', () => 
   expect([...sell].sort()).toStrictEqual([
     'moneyReceive',
     'moneyView',
+    'salesPrepare',
     'salesSell',
     'salesView',
     'stockView',
   ]);
+  // Sending a cart to the cashier goes with selling, never with taking money.
+  const prepare = toggleAbility(new Set(), 'salesPrepare', true);
+  expect([...prepare].sort()).toStrictEqual(['salesPrepare', 'salesView', 'stockView']);
   expect(toggleAbility(sell, 'moneyReceive', false).has('salesSell')).toBe(false);
   expect(toggleAbility(sell, 'stockView', false).has('salesSell')).toBe(false);
   expect(normalizeRolePermissions(['sales.read', 'sales.sell'])).toBeNull();

@@ -32,6 +32,7 @@ const ROLE_KEYS = [
   'technician',
   'manager',
   'accountant',
+  'sales',
 ];
 const DERIVED_CORE_AREAS = ['errors', 'rejection'];
 const PERMISSION_LEAVES = ['name', 'description'];

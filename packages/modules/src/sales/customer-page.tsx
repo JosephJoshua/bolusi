@@ -99,9 +99,9 @@ export type CustomersShown = 'all' | 'owing' | 'deposit' | CustomerWork;
 export type CustomerWork = 'followUp' | 'toBill';
 export const CUSTOMERS_SHOWN: readonly CustomersShown[] = [
   'all',
+  'owing',
   'toBill',
   'followUp',
-  'owing',
   'deposit',
 ];
 export const CUSTOMERS_SHOWN_LABEL = {
@@ -382,6 +382,11 @@ export function customerSaleLine(row: CustomerSaleRow): CustomerSaleLine {
         ? null
         : tsales('sales.history.nowOf', { amount: formatMoney(row.total - row.returned) }),
   };
+}
+
+/** The sales and servisan among what they owe, by id, so their lists say which are not paid yet. */
+export function owingIds(debts: readonly { readonly documentId: string }[]): ReadonlySet<string> {
+  return new Set(debts.map((debt) => debt.documentId));
 }
 
 /** The bon limit in words: none, their own, or their category's. */

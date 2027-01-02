@@ -14,7 +14,7 @@ import { MONEY_PERMISSION } from '../money/constants.js';
 import { opensKas } from '../money/kas.js';
 import { opensAttendance, opensPay } from '../pay/access.js';
 import { opensPurchasing, receivesGoods } from '../purchasing/constants.js';
-import { opensSale, opensSalesRecords } from '../sales/sale-access.js';
+import { opensSale, opensSalesRecords, takesSales } from '../sales/sale-access.js';
 import { opensAhead } from './ahead-access.js';
 import { REPAIR_PERMISSION } from './constants.js';
 import { opensAttention } from './flows.js';
@@ -98,6 +98,7 @@ export function placeMap({
     sales !== undefined &&
     inventory !== undefined &&
     opensSale(sales);
+  const takesMoney = sells && takesSales(sales);
   const readsSales =
     places.counter && sales !== undefined && inventory !== undefined && opensSalesRecords(sales);
   // Barang is for whoever reads the store's items; its other sections build on that.
@@ -115,7 +116,7 @@ export function placeMap({
         ? startTasks({
             hasPermission: (id) => runtime.hasPermission(id),
             servisan,
-            sells,
+            sells: takesMoney,
             receivesGoods: receivesGoods(items, purchasing),
             countsDrawer: places.counter && runtime.money.hasPermission(MONEY_PERMISSION.countCash),
           })
@@ -140,12 +141,14 @@ export function placeMap({
       key: 'sell',
       sections: [
         // Pesanan, the quotes written for named buyers, beside the counter that sells them.
-        ...(sells ? (['sale', 'quotes'] as const) : []),
+        ...(sells ? (['sale'] as const) : []),
+        ...(takesMoney ? (['quotes'] as const) : []),
+        ...(readsSales ? (['history'] as const) : []),
         // Cek harga answers a customer at the counter: a store's, beside selling.
         ...(places.counter && items !== undefined && opensPriceCheck(items, sales ?? null)
           ? (['prices'] as const)
           : []),
-        ...(readsSales ? (['history', 'customers'] as const) : []),
+        ...(readsSales ? (['customers'] as const) : []),
       ],
     },
     // Nobody who may not read the store's servisan is led to a board that turns them away.
@@ -206,7 +209,8 @@ export function jobsOf(
   return startTasks({
     hasPermission,
     servisan: shows(map, 'repair'),
-    sells: shows(map, 'sell', 'sale'),
+    // Whoever takes the money, as Pesanan is: not who only sends a cart to the cashier.
+    sells: shows(map, 'sell', 'quotes'),
     receivesGoods: shows(map, 'items', 'orders') && receivesGoods(inventory, purchasing),
     countsDrawer: shows(map, 'kas') && money.hasPermission(MONEY_PERMISSION.countCash),
   });

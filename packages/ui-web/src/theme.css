@@ -197,6 +197,24 @@
     transform: translateY(-4px) scale(0.98);
   }
 }
+/* While a record's pane covers its list (LIST_PANE, under 960 px), the page's search and buttons,
+   which are about the list, would stand over the record's own: they come back as it closes. The
+   header is measured inside its side padding, 48 px less than the page. */
+.page-header {
+  container: page-header / inline-size;
+}
+@container page-header (max-width: 911.98px) {
+  main:has(.list-pane) [data-page-tools] {
+    display: none;
+  }
+  /* The page's name is then the way the record was reached, as quiet as the crumbs before it. */
+  main:has(.list-pane) .page-header h1 {
+    color: var(--b-text-muted);
+    font-size: var(--text-heading);
+    line-height: var(--text-heading--line-height);
+    font-weight: 600;
+  }
+}
 @keyframes pane-in {
   from {
     opacity: 0;

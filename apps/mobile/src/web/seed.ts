@@ -106,6 +106,14 @@ export const DEMO_USERS: readonly SwitcherUser[] = [
     needsFirstPin: false,
     roleKeys: ['accountant'],
   },
+  {
+    id: 'u-dina',
+    name: 'Dina Mambor',
+    photoMediaId: null,
+    lastActiveAt: HARNESS_NOW - 20 * MINUTE,
+    needsFirstPin: false,
+    roleKeys: ['sales'],
+  },
 ];
 
 /** The Settings device block for an enrolled demo device (task 94's real shape, demo values). */

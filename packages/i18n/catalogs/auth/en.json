@@ -165,6 +165,7 @@
     "roles": "Role",
     "roleHint": {
       "cashier": "Take in and hand back devices, sell items and run the cash drawer",
+      "sales": "Serve customers and send what they buy to the cashier, without handling money",
       "technician": "Work on repairs, including before and after photos",
       "manager": "Cashier and technician work, plus limited discounts and refunds",
       "accountant": "Only reads the reports, journal and tax of the stores they work at",
@@ -561,6 +562,8 @@
       "stockOpnameHint": "Start a count of the whole store, ask for recounts, cancel",
       "salesView": "See sell prices",
       "salesViewHint": "Sell prices, price categories, and each customer’s category",
+      "salesPrepare": "Send orders to the cashier",
+      "salesPrepareHint": "Fill a customer’s cart, then the cashier takes the money",
       "salesSell": "Sell goods",
       "salesSellHint": "Sell at the counter at the customer’s category price",
       "salesDiscount": "Give sale discounts",
@@ -1774,6 +1777,8 @@
       "discounts": "Discounts",
       "voided": "Voided cash entries",
       "emptiedCarts": "Carts emptied",
+      "unpaidOrders": "Unpaid orders",
+      "takenOffOrders": "Orders cut by the cashier",
       "discountCount": "Discounts given",
       "salesCancelled": "Sales cancelled",
       "salesReturned": "Sales returned",
@@ -2043,6 +2048,10 @@
         "none": "Nothing wrong",
         "open": "Not finished",
         "unsaid": "No reason given"
+      },
+      "order": {
+        "openedBy": "Opened by",
+        "sentBy": "Sent by"
       }
     },
     "empty": "There are no figures you can see in this report yet.",

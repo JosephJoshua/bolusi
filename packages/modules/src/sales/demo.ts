@@ -21,6 +21,8 @@ import {
   SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
 } from './constants.js';
+import { demoCounterOrders } from './counter-order-demo.js';
+import type { CounterOrderClosed } from './machine.js';
 import type { CustomerKtpRow, CustomerListRow } from './customers.js';
 import { plainNumber } from '../shared/record-number.js';
 import { amountSaid, bestFits, receiptPart, saleWords, wordHits } from './find-words.js';
@@ -211,6 +213,8 @@ export interface DemoSalesDeps {
     | undefined;
   /** An item's name, as a sale line and a customer's purchases on Pelanggan keep it. */
   readonly itemName?: ((itemId: string) => string) | undefined;
+  /** Orders a salesperson sent wait for the cashier as the preview starts. */
+  readonly waitingOrders?: boolean | undefined;
   /** Who is signed in, as the sale names its seller. */
   readonly userId?: (() => string) | undefined;
   readonly sellerName?: (() => string) | undefined;
@@ -420,6 +424,60 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   }[] = [];
   // Sales rung up, as the `sale` query reads them.
   const recorded = new Map<string, RecordedSale>();
+  /** The sale last made from each order sent to the cashier. */
+  const orderSales = new Map<string, string>();
+  const orders = demoCounterOrders({
+    now: () => clock.now(),
+    userId: () => actorId(),
+    userName: () => deps.sellerName?.() ?? null,
+    hasPermission: deps.hasPermission,
+    saleOf: (orderId) => {
+      const sale = recorded.get(orderSales.get(orderId) ?? '');
+      return sale === undefined ? null : { ...sale, stands: sale.cancelled === null };
+    },
+    seeds: () => (deps.waitingOrders === true ? seedOrders() : []),
+  });
+  /** A named reseller's goods, then a walk-in's. */
+  const seedOrders = () => {
+    const reseller = everyone()
+      .filter((row) => categoryOf(row.id) === 'c-reseller')
+      .sort((a, b) => a.createdAt - b.createdAt)[0];
+    const line = (prefix: string, qty: number, buyer: string) => {
+      const item = deps.itemNamed?.(prefix) ?? null;
+      const price = (categoryId: string) =>
+        pricesOf(item?.id ?? '').find((one) => one.categoryId === categoryId)?.price;
+      return item === null
+        ? []
+        : [
+            {
+              itemId: item.id,
+              name: item.name,
+              qty,
+              unitPrice: price(buyer) ?? price(deps.tenantId) ?? 0,
+            },
+          ];
+    };
+    return [
+      {
+        minutesAgo: 6,
+        customer:
+          reseller === undefined
+            ? null
+            : {
+                id: reseller.id,
+                name: reseller.name,
+                phone: reseller.phone,
+                categoryId: 'c-reseller',
+              },
+        lines: [...line('Tempered glass 9D', 3, 'c-reseller'), ...line('Charger', 1, 'c-reseller')],
+      },
+      {
+        minutesAgo: 2,
+        customer: null,
+        lines: line('Tempered glass 9D', 1, deps.tenantId),
+      },
+    ];
+  };
   // Warranty days by item category: glass a week, chargers a month, cases none.
   let roundingStep: number = DEFAULT_CASH_ROUNDING;
   let openingAnswer: OpeningAnswerRow = { none: false, by: null, at: null };
@@ -738,6 +796,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         settled: true,
         settledAt: bon.soldAt,
         cancelled: null,
+        cashierName: null,
+        order: null,
         lines: [
           {
             itemId: glass.id,
@@ -1523,6 +1583,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
               saleId: id,
               saleNumber: sale.saleNumber,
               quoteNumber,
+              sentByName: null,
               customerName: sale.customerName,
               total: sale.total,
               soldAt: sale.soldAt,
@@ -1781,6 +1842,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           .slice(0, Number(input['limit']));
         return Promise.resolve({ rows: rows.map(dayRow), nextCursor: null });
       }
+      if (name === 'counterOrders') {
+        return Promise.resolve({ rows: orders.rows(Number(input['now'])), nextCursor: null });
+      }
+      if (name === 'counterOrder') {
+        return Promise.resolve({
+          rows: orders.brief(String(input['orderId'])),
+          nextCursor: null,
+        });
+      }
       if (name === 'saleItems') {
         return Promise.resolve({
           rows: (input['itemIds'] as readonly string[]).flatMap((id) => {
@@ -2012,6 +2082,38 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       };
       const totalOf = (): number =>
         grossOf() - paketsSaving(paketsOf()) - (discountOf()?.amount ?? 0);
+      if (name === 'sendCounterOrder') {
+        const customerId = input['customerId'] as string | null;
+        const customer = everyone().find((row) => row.id === customerId);
+        const sent = orders.send({
+          customer:
+            customer === undefined
+              ? null
+              : {
+                  id: customer.id,
+                  name: customer.name,
+                  phone: customer.phone,
+                  categoryId: buyerCategory(),
+                },
+          lines: (input['lines'] as readonly { itemId: string; qty: number }[]).map((line) => ({
+            ...line,
+            name: deps.itemName?.(line.itemId) ?? line.itemId,
+            unitPrice: unitPriceOf(line.itemId) ?? 0,
+          })),
+          total: totalOf(),
+        });
+        deps.notify();
+        return Promise.resolve(sent);
+      }
+      if (name === 'takeCounterOrder' || name === 'closeCounterOrder') {
+        const orderId = String(input['orderId']);
+        const result =
+          name === 'takeCounterOrder'
+            ? orders.take(orderId, input['released'] === true)
+            : orders.close(orderId, input['why'] as CounterOrderClosed);
+        deps.notify();
+        return Promise.resolve(result);
+      }
       if (name === 'writeQuote') {
         if (!deps.hasPermission(SALES_PERMISSION.sell)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
@@ -2303,6 +2405,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const rest = swapped === undefined ? 0 : swapped.total - totalOf();
         if (swapped !== undefined) judgeSwapRest(book, swapped.id, rest);
         if (swapped !== undefined && rest > 0) deps.judgeReduction?.({ ...swapped, total: rest });
+        const sellers = orders.sellers(
+          (input['orderId'] as string | null | undefined) ?? null,
+          (input['servedBy'] as string | null | undefined) ?? null,
+          lines,
+        );
         sales += 1;
         const soldAt = clock.tick();
         const sale = {
@@ -2331,8 +2438,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           pakets: paketsOf(),
           bon: Number(input['bon'] ?? 0),
           pieces: lines.reduce((sum, line) => sum + line.qty, 0),
-          soldBy: actorId(),
-          sellerName: deps.sellerName?.() ?? null,
+          ...sellers,
           soldAt,
           settled: true,
           settledAt: soldAt,
@@ -2356,6 +2462,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           claims: [],
           exchangedFrom: null,
         });
+        if (sellers.order !== null) orderSales.set(String(input['orderId']), sale.id);
         deps.sell?.(sale);
         const fromQuote =
           typeof input['quoteId'] === 'string' ? quotes.get(input['quoteId']) : undefined;

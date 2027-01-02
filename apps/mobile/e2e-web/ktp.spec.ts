@@ -1,5 +1,5 @@
 /**
- * "Baca KTP" on the phone: a customer's KTP photographed, read and checked, from their page, from a
+ * "Foto KTP" on the phone: a customer's KTP photographed, read and checked, from their page, from a
  * Titipan being taken and from a bon at the checkout; the counter sees only that it is kept, an
  * owner opens it. Screenshots go to `artifacts/ktp/`.
  */
@@ -37,6 +37,14 @@ test('an owner keeps a KTP from the customer page, checks it and opens it again'
   await expect(field(page, 'sales.customers.ktp.nik')).toHaveValue('9271 0112 0390 0001');
   await expect(field(page, 'sales.customers.ktp.name')).toHaveValue('YOHANIS CONTOH');
   await shoot(page, 'read');
+  await tap(page, 'sales.customers.ktp.enlarge');
+  await expect(page.getByTestId('sales.customers.ktp.viewer').first()).toBeVisible();
+  await shoot(page, 'read-enlarged');
+  await page
+    .getByTestId('sales.customers.ktp.viewer')
+    .getByRole('button', { name: 'Tutup' })
+    .first()
+    .click();
   // A number no KTP carries is said under it.
   await field(page, 'sales.customers.ktp.nik').fill('9271013203900001');
   await expect(page.getByTestId('sales.customers.ktp.primary').first()).toBeDisabled();
@@ -50,6 +58,7 @@ test('an owner keeps a KTP from the customer page, checks it and opens it again'
   await expect(page.getByTestId('sales.customers.ktpView').first()).toContainText(
     '9271 0112 0390 0001',
   );
+  await expect(page.getByTestId('sales.customers.ktpView.replace').first()).toBeVisible();
   await shoot(page, 'view');
 });
 
@@ -75,7 +84,7 @@ test('the counter keeps a KTP during a Titipan, whose amount is still there, and
   await expect(page.getByTestId('sales.customers.page.ktp.see')).toHaveCount(0);
 });
 
-test('a bon at the checkout offers "Baca KTP" and keeps the cart', async ({ page }) => {
+test('a bon at the checkout offers "Foto KTP" and keeps the cart', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
   await tap(page, 'shell-tabs.sell');

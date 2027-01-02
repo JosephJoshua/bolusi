@@ -46,6 +46,14 @@ const ROLES: readonly StaffRole[] = [
     limits: null,
   },
   {
+    id: 'r-sales',
+    key: 'sales',
+    custom: false,
+    permissionIds: permissionsFor(new Set(PRESET_ROLE_ABILITIES.sales)),
+    ownerRole: false,
+    limits: null,
+  },
+  {
     id: 'r-tech',
     key: 'technician',
     custom: false,
@@ -73,6 +81,7 @@ const ROLES: readonly StaffRole[] = [
 
 const KEY_BY_ID: Record<string, string> = {
   'r-cashier': 'cashier',
+  'r-sales': 'sales',
   'r-tech': 'technician',
   'r-manager': 'manager',
   'r-store': 'store_owner',

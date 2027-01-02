@@ -13,7 +13,8 @@
 //   category's price here: prices are never typed. A sale made offline before a price or the
 //   customer's category changed still stands, judged as it was when it was made. Its number is the
 //   device's own, used once. It is settled only once charged its total and paid in full.
-// - Stock leaves for a sale only as the sale lists it, by whoever sold it.
+// - Stock leaves for a sale only as the sale lists it, by whoever rang it up.
+// - An order sent to the cashier is sold once, and its sale counts for whoever sent it.
 // - A cart paid by QR is opened first, under the sale number it will carry: the QR takes no more
 //   than its total, no goods come off it below what was paid, and the sale rung up for it keeps
 //   that number. Once a payment its provider confirmed came in, it is rung up on the terms it was
@@ -50,7 +51,7 @@ import type { InventoryDatabase } from '../inventory/schema.js';
 import { salesMoneyDocument, swapsOf } from './money-document.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { approvedPermitInputs } from '../approvals/permits.js';
-import { otherSalesOfQuote } from './quote-sold-twice.js';
+import { otherSalesOf } from './sold-twice.js';
 import { requireDeviceNumber, requireNumberUnused } from '../shared/device-number.js';
 import { customerPhone } from '../shared/same-customer.js';
 import {
@@ -69,6 +70,7 @@ import {
   MAX_QUOTE_DAYS,
   DAY_MS,
   SALES_QUOTE_ENTITY,
+  SALES_COUNTER_ORDER_ENTITY,
 } from './constants.js';
 import { takenOffList } from '../inventory/rules.js';
 import { serviceItemIds } from '../inventory/service-items.js';
@@ -80,6 +82,8 @@ import { pricesSince, sellPrice } from './pricing.js';
 import { quoteTerms } from './quote-terms.js';
 
 import type {
+  CounterOrderClosedPayload,
+  CounterOrderSentPayload,
   PaymentPromisedPayload,
   PriceCategoriesSetPayload,
   PricesSetPayload,
@@ -188,6 +192,12 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'wrongNik',
   'ktpNotKept',
   'wrongPromiseDay',
+  'orderNotFound',
+  'orderSold',
+  'orderClosed',
+  'orderNotYours',
+  'orderSentTwice',
+  'wrongServer',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -643,6 +653,7 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     });
   }
 
+  await requireServer(op, ctx, payload);
   const since = await soldFrom(ctx.db, op, ctx, payload);
   // The customer's category as it stood when the sale was made; anonymous buys at Umum.
   let categories: readonly string[] = [op.tenantId];
@@ -718,6 +729,127 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     );
   }
   if (payload.bon > 0) await requireBonAllowed(op, ctx, payload.customerId, payload.bon);
+};
+
+/** An order of this store as its sale and its own steps weigh it. */
+async function requireOrder(db: Db, op: SignedOperation, orderId: string) {
+  const order = await db
+    .selectFrom('salesCounterOrders')
+    .select(['sentBy', 'closedAt'])
+    .where('id', '=', orderId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (order !== undefined) return order;
+  throw refuse('orderNotFound', {
+    code: 'ENTITY_NOT_FOUND',
+    details: { entityType: SALES_COUNTER_ORDER_ENTITY, entityId: orderId },
+  });
+}
+
+/**
+ * Who the sale counts for when the cashier did not serve: whoever sent the order it was made from,
+ * and no one else; or, rung up by hand, someone of this store who may send orders. An order is sold
+ * once: a second sale is refused unless its phone had not heard of the first, when the goods have
+ * gone all the same and the server flags it (sold-twice.ts). One taken off the list may still be sold.
+ */
+async function requireServer(
+  op: SignedOperation,
+  ctx: Parameters<Rule>[1],
+  { orderId, servedBy, quoteId }: Pick<SaleRecordedPayload, 'orderId' | 'servedBy' | 'quoteId'>,
+): Promise<void> {
+  const wrong = () =>
+    refuse('wrongServer', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'servedBy', issue: 'did not serve this customer' },
+    });
+  // An op from before orders carries neither.
+  if (orderId != null) {
+    const order = await requireOrder(ctx.db, op, orderId);
+    if ((servedBy ?? op.userId) !== order.sentBy) throw wrong();
+    // Each is sold once, and is told apart by it: a sale is made from one of them.
+    if (quoteId != null) throw wrong();
+    const before = await otherSalesOf(ctx.db, { tenantId: op.tenantId, orderId }, op.entityId);
+    if (before.length > 0) {
+      const missed = await ctx.unheard?.(before.map((sale) => sale.id));
+      if (before.some((sale) => missed?.has(sale.id) !== true)) {
+        throw refuse('orderSold', {
+          code: 'INVALID_TRANSITION',
+          details: { field: 'orderId', issue: `sold in ${before[0]!.saleNumber}` },
+        });
+      }
+    }
+    return;
+  }
+  if (servedBy == null || servedBy === op.userId) return;
+  if (await ctx.holdsPermission(servedBy, SALES_PERMISSION.prepare, { uses: false })) return;
+  // Someone who served and has left since, which the cashier's device had not heard, still counts.
+  if ((await ctx.heldUntilLeaving?.(servedBy, SALES_PERMISSION.prepare)) === true) return;
+  throw wrong();
+}
+
+/**
+ * "Kirim ke kasir": for a customer of this store or nobody named, each item at their category's
+ * price as a sale would be, and the total right. Nothing is off it but its pakets.
+ */
+export const counterOrderSentRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
+  const payload = payloadOf<CounterOrderSentPayload>(op);
+  const sent = await db
+    .selectFrom('salesCounterOrders')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (sent !== undefined) {
+    throw refuse('orderSentTwice', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'entityId', issue: 'already sent' },
+    });
+  }
+  const since = await soldFrom(db, op, ctx, payload);
+  let categories: readonly string[] = [op.tenantId];
+  if (payload.customerId !== null) {
+    await requireCustomer(db, op, payload.customerId);
+    categories = await categoriesSince(db, op, ctx, payload.customerId, since);
+  }
+  requireCategoryIn(categories, payload.categoryId);
+  await requireListedLines(ctx, op, payload.lines, payload.categoryId, since, null);
+  await requirePaketsHeld(db, op, payload.lines, payload.pakets, since);
+  requireQuoteTotal(
+    payload.total,
+    payload.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0) -
+      paketsSaving(payload.pakets),
+  );
+};
+
+export const counterOrderTakenRule: Rule = async (op, { db }) => {
+  await requireOrder(db, op, op.entityId);
+};
+
+/**
+ * Off the cashiers' list once: by whoever sent it, or a cashier when the customer does not buy.
+ * Only whoever sent it says the cashier typed it in off their phone, or takes it back to change it.
+ */
+export const counterOrderClosedRule: Rule = async (op, ctx) => {
+  const { why } = payloadOf<CounterOrderClosedPayload>(op);
+  const order = await requireOrder(ctx.db, op, op.entityId);
+  if (
+    order.sentBy !== op.userId &&
+    (why !== 'cancelled' ||
+      !(await ctx.holdsPermission(op.userId, SALES_PERMISSION.sell, { uses: false })))
+  ) {
+    throw refuse('orderNotYours', {
+      code: 'PERMISSION_DENIED',
+      details: { permissionId: SALES_PERMISSION.sell, issue: 'someone else sent it' },
+    });
+  }
+  if (order.closedAt !== null) {
+    throw refuse('orderClosed', {
+      code: 'INVALID_TRANSITION',
+      details: { field: 'entityId', issue: 'already off the list' },
+    });
+  }
 };
 
 /**
@@ -831,11 +963,7 @@ async function quoteHeld(
   // One sale per quote: a second would take its prices, and any discount, twice. A sale
   // stands over those its phone had not heard of, as its goods have gone, and is flagged
   // (quote-sold-twice.ts).
-  const before = await otherSalesOfQuote(db, {
-    tenantId: op.tenantId,
-    quoteId,
-    saleId: op.entityId,
-  });
+  const before = await otherSalesOf(db, { tenantId: op.tenantId, quoteId }, op.entityId);
   if (before.length > 0) {
     const missed = await unheard?.(before.map((sale) => sale.id));
     if (before.some((sale) => missed?.has(sale.id) !== true)) return null;
@@ -1290,7 +1418,8 @@ async function requireDiscountAllowed(
 interface SaleRow {
   readonly saleNumber: string;
   readonly total: number;
-  readonly soldBy: string;
+  /** Who rang it up: not always who it counts for. */
+  readonly cashier: string;
   readonly soldAt: number;
   readonly settledAt: number | null;
   readonly cancelledAt: number | null;
@@ -1300,7 +1429,16 @@ interface SaleRow {
 async function requireSale(db: Db, op: SignedOperation, saleId: string): Promise<SaleRow> {
   const sale = await db
     .selectFrom('salesSales')
-    .select(['saleNumber', 'total', 'soldBy', 'soldAt', 'settledAt', 'cancelledAt', 'bon'])
+    .select([
+      'saleNumber',
+      'total',
+      'soldBy',
+      'cashierId',
+      'soldAt',
+      'settledAt',
+      'cancelledAt',
+      'bon',
+    ])
     .where('id', '=', saleId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
@@ -1309,7 +1447,7 @@ async function requireSale(db: Db, op: SignedOperation, saleId: string): Promise
     return {
       saleNumber: sale.saleNumber,
       total: Number(sale.total),
-      soldBy: sale.soldBy,
+      cashier: sale.cashierId ?? sale.soldBy,
       soldAt: Number(sale.soldAt),
       settledAt: sale.settledAt === null ? null : Number(sale.settledAt),
       cancelledAt: sale.cancelledAt === null ? null : Number(sale.cancelledAt),
@@ -1989,7 +2127,7 @@ export const saleStockSink: StockSourceTarget = {
       .where('tenantId', '=', input.op.tenantId)
       .where('itemId', '=', input.itemId)
       .executeTakeFirst();
-    if (line === undefined || Number(line.qty) !== input.qty || sale.soldBy !== input.op.userId) {
+    if (line === undefined || Number(line.qty) !== input.qty || sale.cashier !== input.op.userId) {
       throw refuse('notOnSale', {
         code: 'VALIDATION_FAILED',
         details: { field: 'qty', entityId: input.itemId },

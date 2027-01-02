@@ -140,28 +140,24 @@ export function PaketsSurface({
       >
         {() => (
           <>
-            <Section
-              first
-              title={tsales('sales.pakets.title')}
-              action={
-                <TextButton
-                  label={tsales('sales.pakets.add')}
-                  icon="add"
-                  onPress={() => open(null)}
-                  testID={`${testID}.add`}
-                />
-              }
-            >
-              {list.active.length === 0 ? (
-                <Text style={styles.empty} testID={`${testID}.empty`}>
-                  {tsales('sales.pakets.empty')}
-                </Text>
-              ) : (
-                <View style={styles.bleed}>
-                  <Rows>{list.active.map(rowOf)}</Rows>
-                </View>
-              )}
-            </Section>
+            <View style={styles.add}>
+              <TextButton
+                label={tsales('sales.pakets.add')}
+                icon="add"
+                edge="start"
+                onPress={() => open(null)}
+                testID={`${testID}.add`}
+              />
+            </View>
+            {list.active.length === 0 ? (
+              <Text style={styles.empty} testID={`${testID}.empty`}>
+                {tsales('sales.pakets.empty')}
+              </Text>
+            ) : (
+              <View style={styles.bleed}>
+                <Rows>{list.active.map(rowOf)}</Rows>
+              </View>
+            )}
             {list.archived.length === 0 ? null : (
               <Section title={tsales('sales.pakets.archived')} testID={`${testID}.archivedList`}>
                 <View style={styles.bleed}>
@@ -403,6 +399,7 @@ function PaketStep({
 }
 
 const styles = StyleSheet.create({
+  add: { alignItems: 'flex-start', marginBottom: space.sm },
   bleed: { marginHorizontal: -space.lg },
   fields: { gap: space.lg },
   archiveRow: { marginTop: space.xl },

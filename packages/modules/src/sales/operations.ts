@@ -40,7 +40,13 @@ import {
   storePricesSetApplier,
   priceRulesSetApplier,
 } from './applier.js';
+import {
+  counterOrderClosedApplier,
+  counterOrderSentApplier,
+  counterOrderTakenApplier,
+} from './counter-orders.js';
 import { MAX_KTP_NAME } from './ktp.js';
+import { COUNTER_ORDER_CLOSED } from './machine.js';
 import { zKeptPieces, zSwapSaving } from './returns.js';
 import {
   MAX_DISCOUNT_REASON,
@@ -82,6 +88,7 @@ import {
   SALES_QUOTE_ENTITY,
   SALES_ORDER_LINK_ENTITY,
   SALES_EMPTIED_CART_ENTITY,
+  SALES_COUNTER_ORDER_ENTITY,
   ORDER_DELIVERIES,
 } from './constants.js';
 import {
@@ -120,6 +127,9 @@ import {
   orderLinkSetRule,
   customerKtpMarkedRule,
   customerKtpRecordedRule,
+  counterOrderSentRule,
+  counterOrderTakenRule,
+  counterOrderClosedRule,
 } from './rules.js';
 import type { SalesDatabase } from './schema.js';
 import { paketDeclaration, zSalePakets } from './paket.js';
@@ -326,6 +336,13 @@ export const saleRecordedPayload = z
      * quote holds. Null for a sale at the list.
      */
     quoteId: zUuid.nullable().default(null),
+    /** "Kirim ke kasir": the order it was made from. Null for a sale rung up at the counter. */
+    orderId: zUuid.nullable().default(null),
+    /**
+     * Who served the customer, when someone else rang the sale up: whoever sent the order, or a
+     * salesperson the cashier names. The sale counts for them. Null when the cashier served.
+     */
+    servedBy: zUuid.nullable().default(null),
   })
   .strict()
   .refine((payload) => payload.bon <= payload.total, {
@@ -364,6 +381,27 @@ export const quoteWrittenPayload = z
   })
   .strict();
 export type QuoteWrittenPayload = z.infer<typeof quoteWrittenPayload>;
+
+/** "Kirim ke kasir": what a customer wants, priced as a sale would be, with nothing off but pakets. */
+export const counterOrderSentPayload = z
+  .object({
+    /** The named customer, or null for one nobody named. */
+    customerId: zUuid.nullable(),
+    categoryId: zUuid,
+    lines: zPricedLines,
+    pakets: zSalePakets,
+    /** The lines less pakets, as the customer was told. The cashier's cart is priced again. */
+    total: z.number().int().min(1),
+  })
+  .strict();
+export type CounterOrderSentPayload = z.infer<typeof counterOrderSentPayload>;
+
+/** `released`: put back by whoever opened it, for any cashier to take. */
+export const counterOrderTakenPayload = z.object({ released: z.boolean() }).strict();
+export type CounterOrderTakenPayload = z.infer<typeof counterOrderTakenPayload>;
+
+export const counterOrderClosedPayload = z.object({ why: z.enum(COUNTER_ORDER_CLOSED) }).strict();
+export type CounterOrderClosedPayload = z.infer<typeof counterOrderClosedPayload>;
 
 /** "Batalkan penawaran", with why. */
 export const quoteCancelledPayload = z
@@ -953,6 +991,39 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: P.setCustomerCategory,
     read: P.read,
     entityType: SALES_ORDER_LINK_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.counterOrderSent]: {
+    schemaVersion: 1,
+    payload: counterOrderSentPayload,
+    reversal: 'Taken off the list by sales.counter_order_closed; sold by sales.sale_recorded.',
+    apply: counterOrderSentApplier,
+    rule: counterOrderSentRule,
+    permission: P.prepare,
+    read: P.read,
+    entityType: SALES_COUNTER_ORDER_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.counterOrderTaken]: {
+    schemaVersion: 1,
+    payload: counterOrderTakenPayload,
+    reversal: 'Put back by another with `released`; the next to open it replaces whoever had it.',
+    apply: counterOrderTakenApplier,
+    rule: counterOrderTakenRule,
+    permission: P.sell,
+    read: P.read,
+    entityType: SALES_COUNTER_ORDER_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.counterOrderClosed]: {
+    schemaVersion: 1,
+    payload: counterOrderClosedPayload,
+    reversal: 'Not reversible: the order is sent again, or its goods rung up at the counter.',
+    apply: counterOrderClosedApplier,
+    rule: counterOrderClosedRule,
+    permission: P.prepare,
+    read: P.read,
+    entityType: SALES_COUNTER_ORDER_ENTITY,
     places: SALE_PLACES,
   },
   [SALES_OP.cartEmptied]: {

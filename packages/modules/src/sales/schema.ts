@@ -201,6 +201,7 @@ export interface SalesSalesTable {
   discountReason: string | null;
   /** Pieces sold, across its lines. */
   pieces: number;
+  /** Who served the customer: the sale counts for them, in reports and commission. */
   soldBy: string;
   soldAt: number;
   /** Who recorded it paid in full, and when; null while it is not. */
@@ -212,6 +213,10 @@ export interface SalesSalesTable {
   cancelReason: string | null;
   /** The quote it was made from ("Penawaran"), whose prices it kept; null for most sales. */
   quoteId: string | null;
+  /** The order a salesperson sent the cashier that it was made from; null for most sales. */
+  orderId: string | null;
+  /** Who rang it up and took the money, when `soldBy` is someone else; null when they did. */
+  cashierId: string | null;
 }
 
 /** One item on a sale, at the price it sold for. An item is on a sale once. */
@@ -465,6 +470,29 @@ export interface SalesEmptiedCartsTable {
   emptiedAt: number;
 }
 
+/** An order a salesperson sent the cashier ("Kirim ke kasir"). Never edited once sent. */
+export interface SalesCounterOrdersTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  customerId: string | null;
+  categoryId: string;
+  /** JSON: `counterOrderSentPayload`'s lines. */
+  lines: string;
+  total: number;
+  sentBy: string;
+  sentAt: number;
+  /** The cashier who opened it last; null until one does. */
+  takenBy: string | null;
+  takenAt: number | null;
+  /** Put back by whoever opened it; null while they have it. */
+  releasedAt: number | null;
+  /** Who took it off the list unpaid, when and why (machine.ts); null while it was not. */
+  closedBy: string | null;
+  closedAt: number | null;
+  closeWhy: string | null;
+}
+
 /** One item on a quote, at the price it holds. */
 export interface SalesQuoteLinesTable {
   quoteId: string;
@@ -514,6 +542,7 @@ export interface SalesDatabase {
   salesCustomerKtps: SalesCustomerKtpsTable;
   salesCustomerKtpMarks: SalesCustomerKtpMarksTable;
   salesEmptiedCarts: SalesEmptiedCartsTable;
+  salesCounterOrders: SalesCounterOrdersTable;
   salesBillings: SalesBillingsTable;
   salesQuoteLines: SalesQuoteLinesTable;
   salesQuoteDownPayments: SalesQuoteDownPaymentsTable;

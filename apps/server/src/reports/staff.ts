@@ -4,6 +4,9 @@
 //   for who does not count the drawer blind.
 // - Potongan and how many: what this person took off customers' bills after they were charged
 //   (money), and the discounts on the sales they rang up (sales).
+// - Belanjaan tidak dibayar and Dikurangi kasir: orders this salesperson sent the cashier that nobody
+//   paid, and orders this cashier took something off before the customer paid (sales). Only where
+//   there are any.
 // - Kas batal: this person's Kas records that were voided (money).
 // - Keranjang dikosongkan: carts this person emptied before they were paid (sales).
 // - Penjualan batal and Retur: sales cancelled and goods brought back, under who asked for it when
@@ -21,6 +24,7 @@ import { SALES_APPROVAL_KIND, SALES_PERMISSION } from '@bolusi/modules/sales';
 import { sql } from 'kysely';
 
 import { SEES_DRAWER } from '../auth/permissions.js';
+import { neverPaid, rangUpBy, takenOffSql } from './counter-orders.js';
 import { tableOf, type Counted, type Period, type ReportScope } from './tables.js';
 import { shiftDifferences } from './drawer-shifts.js';
 
@@ -36,6 +40,8 @@ type Figure =
   | 'discountCount'
   | 'voided'
   | 'emptiedCarts'
+  | 'unpaidOrders'
+  | 'takenOffOrders'
   | 'salesCancelled'
   | 'salesReturned'
   | 'cancelled'
@@ -66,6 +72,7 @@ async function countedBy(
   db: TenantDb,
   ids: Record<'money' | 'drawer' | 'sales' | 'repair' | 'stock' | 'all', readonly string[]>,
   period: Period,
+  nowMs: number,
 ): Promise<Sums> {
   const out: Sums = new Map();
   const add = (userId: string | null, figure: Figure, value: number) => {
@@ -113,19 +120,23 @@ async function countedBy(
   }
   if (ids.sales.length > 0) {
     const discounted = await db
-      .selectFrom('salesSales')
-      .select(['soldBy', sql<string>`SUM(discount)`.as('value'), sql<string>`COUNT(*)`.as('count')])
+      .selectFrom('salesSales as s')
+      .select([
+        rangUpBy.as('userId'),
+        sql<string>`SUM(discount)`.as('value'),
+        sql<string>`COUNT(*)`.as('count'),
+      ])
       .where('storeId', 'in', [...ids.sales])
       .where('discount', '>', '0')
       // A cancelled sale gave nothing away; it counts as cancelled.
       .where('cancelledAt', 'is', null)
       .where('soldAt', '>=', from)
       .where('soldAt', '<', before)
-      .groupBy('soldBy')
+      .groupBy(sql`1`)
       .execute();
     for (const row of discounted) {
-      add(row.soldBy, 'discounts', Number(row.value));
-      add(row.soldBy, 'discountCount', Number(row.count));
+      add(row.userId, 'discounts', Number(row.value));
+      add(row.userId, 'discountCount', Number(row.count));
     }
     const salesCancelled = await db
       .selectFrom('salesSales as s')
@@ -155,6 +166,28 @@ async function countedBy(
       .groupBy('emptiedBy')
       .execute();
     for (const row of emptied) add(row.emptiedBy, 'emptiedCarts', Number(row.value));
+    const unpaid = await db
+      .selectFrom('salesCounterOrders as o')
+      .select(['o.sentBy', sql<string>`COUNT(*)`.as('value')])
+      .where('o.storeId', 'in', [...ids.sales])
+      .where('o.sentAt', '>=', from)
+      .where('o.sentAt', '<', before)
+      .where(neverPaid(nowMs))
+      .groupBy('o.sentBy')
+      .execute();
+    for (const row of unpaid) add(row.sentBy, 'unpaidOrders', Number(row.value));
+    const takenOff = await db
+      .selectFrom('salesSales as s')
+      .innerJoin('salesCounterOrders as o', 'o.id', 's.orderId')
+      .select([rangUpBy.as('userId'), sql<string>`COUNT(*)`.as('value')])
+      .where('s.storeId', 'in', [...ids.sales])
+      .where('s.cancelledAt', 'is', null)
+      .where('s.soldAt', '>=', from)
+      .where('s.soldAt', '<', before)
+      .where(takenOffSql, 'is not', null)
+      .groupBy(sql`1`)
+      .execute();
+    for (const row of takenOff) add(row.userId, 'takenOffOrders', Number(row.value));
   }
   if (ids.repair.length > 0) {
     const cancelled = await db
@@ -220,8 +253,8 @@ export async function staffReport(db: TenantDb, scope: ReportScope): Promise<Rep
     stock: await of(INVENTORY_PERMISSION.read),
     all: scope.storeIds,
   };
-  const now = await countedBy(db, ids, scope.now);
-  const before = await countedBy(db, ids, scope.before);
+  const now = await countedBy(db, ids, scope.now, scope.nowMs);
+  const before = await countedBy(db, ids, scope.before, scope.nowMs);
   const userIds = [...now.keys()];
   const names =
     userIds.length === 0
@@ -269,12 +302,19 @@ export async function staffReport(db: TenantDb, scope: ReportScope): Promise<Rep
             ),
           ),
         };
+  // A store where nobody only sends orders has no use for a column of zeros.
+  const sends = (figure: Figure) =>
+    [now, before].some((sums) => [...sums.values()].some((one) => one.has(figure)))
+      ? ids.sales
+      : [];
   const columns = [
     column('cashDifference', 'rupiah', 'cashDifference', ids.drawer),
     column('discounts', 'rupiah', 'discounts', [...ids.money, ...ids.sales]),
     column('discountCount', 'count', 'discountCount', [...ids.money, ...ids.sales]),
     column('voided', 'count', 'voided', ids.money),
     column('emptiedCarts', 'count', 'emptiedCarts', ids.sales),
+    column('unpaidOrders', 'count', 'unpaidOrders', sends('unpaidOrders')),
+    column('takenOffOrders', 'count', 'takenOffOrders', sends('takenOffOrders')),
     column('salesCancelled', 'count', 'salesCancelled', ids.sales),
     column('salesReturned', 'count', 'salesReturned', ids.sales),
     column('cancelled', 'count', 'cancelled', ids.repair),

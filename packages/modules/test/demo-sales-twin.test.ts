@@ -232,6 +232,36 @@ const setAside = (w: World, qty: number, itemId = w.glass) =>
   w.inventory('manager').run('moveToRusak', { itemId, qty, note: 'Retak', cause: 'store' });
 const restore = (w: World, qty: number, role: DemoRepairRole = 'owner') =>
   w.inventory(role).run('moveFromRusak', { itemId: w.glass, qty, note: 'Masih bagus' });
+const send = (w: World, input: object = {}, role: DemoRepairRole = 'sales') =>
+  w.sales(role).run('sendCounterOrder', {
+    customerId: null,
+    lines: [{ itemId: w.glass, qty: 2 }],
+    ...input,
+  });
+const sentId = async (w: World) => ({ orderId: (await send(w)).orderId as string });
+const closeOrder = (
+  w: World,
+  order: { readonly orderId: string },
+  role: DemoRepairRole,
+  why = 'cancelled',
+) => w.sales(role).run('closeCounterOrder', { ...order, why });
+/** The cashiers' list, as they read it. */
+const ordersNow = async (w: World) =>
+  new Told(
+    (await w.sales('counter').query('counterOrders', { now: w.now() })).rows.map((order) => [
+      order.sentByName,
+      order.customer?.name ?? null,
+      order.lines.map((line: { name: string; qty: number; unitPrice: number }) => [
+        line.name,
+        line.qty,
+        line.unitPrice,
+      ]),
+      order.total,
+      order.status,
+      order.taken?.byName ?? null,
+      order.sale?.total ?? null,
+    ]),
+  );
 const twice = async (go: () => Promise<unknown>) => {
   await go();
   return go();
@@ -1288,6 +1318,58 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   },
   'words learned by a technician': (w) =>
     learn(w, [{ said: 'barang uji', itemId: w.glass }], null, 'technician'),
+  'an order paid by the cashier': async (w) => {
+    const { orderId } = await send(w);
+    await w.sales('counter').run('takeCounterOrder', { orderId, released: false });
+    await sell(w, 2, { orderId });
+    return ordersNow(w);
+  },
+  'an order the cashier took a piece off': async (w) => {
+    const { orderId } = await send(w);
+    const { saleId } = await sell(w, 1, { orderId });
+    const [sale] = await rowsOf(w, 'sale', { saleId });
+    return new Told([sale.sellerName, sale.cashierName, sale.order.takenOff]);
+  },
+  'an order paid twice': async (w) => {
+    const { orderId } = await send(w);
+    await sell(w, 2, { orderId });
+    return sell(w, 2, { orderId });
+  },
+  'an order whose sale was cancelled': async (w) => {
+    const { orderId } = await send(w);
+    const { saleId } = await sell(w, 2, { orderId });
+    await cancel(w, saleId);
+    return ordersNow(w);
+  },
+  'an order that is not there': (w) => sell(w, 1, { orderId: NOBODY }),
+  'an order for a named buyer': async (w) => {
+    await send(w, { customerId: await buyer(w) });
+    return ordersNow(w);
+  },
+  'an order of goods with no price': (w) => send(w, { lines: [{ itemId: w.unpriced, qty: 1 }] }),
+  'an order sent by a technician': (w) => send(w, {}, 'technician'),
+  'an order opened by whoever sent it': async (w) =>
+    w.sales('sales').run('takeCounterOrder', { ...(await sentId(w)), released: false }),
+  'an order called off by the cashier': async (w) => {
+    await closeOrder(w, await sentId(w), 'counter');
+    return ordersNow(w);
+  },
+  'an order called off by a technician': async (w) => closeOrder(w, await sentId(w), 'technician'),
+  'an order called off twice': async (w) => {
+    const order = await sentId(w);
+    return twice(() => closeOrder(w, order, 'sales'));
+  },
+  'an order the cashier says was typed in': async (w) =>
+    closeOrder(w, await sentId(w), 'counter', 'typed'),
+  'an order typed in by hand, for whoever served': async (w) => {
+    await closeOrder(w, await sentId(w), 'sales', 'typed');
+    const { saleId } = await sell(w, 2, { servedBy: w.userOf('sales') });
+    const [sale] = await rowsOf(w, 'sale', { saleId });
+    return new Told([sale.sellerName, sale.cashierName, sale.order]);
+  },
+  'a sale said to be served by a technician': (w) =>
+    sell(w, 1, { servedBy: w.userOf('technician') }),
+  'a sale rung up by a salesperson': (w) => sell(w, 1, {}, 'sales'),
 };
 
 test.each(Object.entries(STEPS))('%s', async (name, step) => {

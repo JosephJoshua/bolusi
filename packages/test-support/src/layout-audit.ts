@@ -731,7 +731,8 @@ export function auditLayout(
       el.matches('button, [role=button]') &&
       shown(el) &&
       el.closest(
-        '[data-qa-ignore], [role=tablist], [role=menu], [role=listbox], [role=radiogroup]',
+        // `data-joined`: the steps of one control, which fill its frame to the edge.
+        '[data-qa-ignore], [data-joined], [role=tablist], [role=menu], [role=listbox], [role=radiogroup]',
       ) === null &&
       drawnButton(el) &&
       // A button scrolled under a sticky header or out of view is not on screen to crowd anything.
@@ -1150,6 +1151,8 @@ export function auditLayout(
         !other.contains(el) &&
         !el.contains(other) &&
         shown(other) &&
+        // What a sheet or a dialog dims behind it is not under its title.
+        onTop(other, other.getBoundingClientRect()) &&
         // The fade at the end of a row that scrolls is drawn over it, and takes no touch.
         getComputedStyle(other).pointerEvents !== 'none' &&
         scrollerOf(other) === scrollerOf(el) &&

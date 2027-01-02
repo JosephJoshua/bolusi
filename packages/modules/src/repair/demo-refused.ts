@@ -60,6 +60,8 @@ export function demoRefill(
       exchange: null,
       quoteId: null,
       usualPrices: false,
+      orderId: null,
+      servedBy: null,
       total: null,
       rungAt: null,
       removed: [],

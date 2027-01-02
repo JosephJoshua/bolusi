@@ -1,5 +1,5 @@
 // @vitest-environment node
-// "Baca KTP" on a shared counter PC, over a real server: the Kasir keeps a customer's KTP while the
+// "Foto KTP" on a shared counter PC, over a real server: the Kasir keeps a customer's KTP while the
 // connection is down; once it is sent, the PC holds neither the NIK nor the photo, and only the
 // owner opens them again, signed in and online.
 import { readdirSync, readFileSync } from 'node:fs';

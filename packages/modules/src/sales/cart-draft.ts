@@ -107,6 +107,10 @@ const zCart = z
     quoteId: z.string().min(1).max(64).nullable().default(null),
     /** "Gunakan harga biasa": it charges the list instead, and its sale still closes the quote. */
     usualPrices: z.boolean().default(false),
+    /** "Menunggu bayar": the order a salesperson sent that the cart was filled from. */
+    orderId: z.string().min(1).max(64).nullable().default(null),
+    /** Who served the customer, when it was not the cashier; an order's is whoever sent it. */
+    servedBy: z.string().min(1).max(64).nullable().default(null),
     exchange: zExchange.nullable().default(null),
     /** Its total when it was set aside, so the list tells carts apart; null while prices load. */
     total: z.number().int().nullable().default(null),

@@ -62,6 +62,7 @@ import {
   rowAmount,
   saleFlags,
   saleWhoLines,
+  servedLines,
   firstDayOf,
   useDayOfSale,
   useSalesDay,
@@ -585,6 +586,14 @@ function SalePane({
               data-testid={`${pane}.lead`}
             >
               {formatMoney(sale.total)}
+              {cancel.cancelled !== null || after !== null || !receipt.settled ? null : (
+                <span
+                  className="block text-small font-semibold text-success"
+                  data-testid={`${pane}.settled`}
+                >
+                  {tsales('sales.history.detail.settled')}
+                </span>
+              )}
               {cancel.cancelled !== null || receipt.bonLeft <= 0 ? null : (
                 <span
                   className="block text-small font-semibold text-warning"
@@ -608,7 +617,7 @@ function SalePane({
               {formatDayTime(sale.soldAt, now())}
               <br />
               {receipt.customerId === null || onOpenCustomer === undefined ? (
-                saleWhoLines(sale).map((line) => (
+                [...saleWhoLines(sale), ...servedLines(receipt.served)].map((line) => (
                   <span key={line} className="block">
                     {line}
                   </span>
@@ -616,12 +625,14 @@ function SalePane({
               ) : (
                 <>
                   {/* The buyer on a line of their own, so a narrow pane never leaves the name alone. */}
-                  {sale.sellerName === null ? null : (
-                    <>
-                      {`${tsales('sales.receipt.seller')}: ${sale.sellerName}`}
-                      <br />
-                    </>
-                  )}
+                  {[
+                    ...saleWhoLines({ ...sale, customerName: null }),
+                    ...servedLines(receipt.served),
+                  ].map((line) => (
+                    <span key={line} className="block">
+                      {line}
+                    </span>
+                  ))}
                   {`${tsales('sales.receipt.customer')}: `}
                   {/* The buyer's name opens their page in Pelanggan. */}
                   <button

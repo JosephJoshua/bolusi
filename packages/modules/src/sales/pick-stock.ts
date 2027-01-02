@@ -14,3 +14,10 @@ export function pickStock(onHand: number | null): string {
 export function overStock(line: { readonly qty: number; readonly onHand: number | null }): boolean {
   return line.onHand !== null && line.qty > Math.max(line.onHand, 0);
 }
+
+/** What the store lacks of what is wanted: "Stok tinggal 5, kurang 7", or "Stok habis". */
+export function shortText(onHand: number, wanted: number): string {
+  return onHand <= 0
+    ? tsales('sales.quote.shortNone')
+    : tsales('sales.quote.short', { stock: stockText(onHand), missing: wanted - onHand });
+}

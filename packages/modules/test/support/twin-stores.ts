@@ -22,7 +22,12 @@ import {
 } from '../../src/repair/demo.js';
 import { repairModule } from '../../src/repair/index.js';
 import { DEMO_STORE_ID } from '../../src/inventory/transfers/demo.js';
-import { ACCOUNTANT_ID, openRepairHarness, type RepairHarness } from './repair-harness.js';
+import {
+  ACCOUNTANT_ID,
+  openRepairHarness,
+  SALESPERSON_ID,
+  type RepairHarness,
+} from './repair-harness.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- each step reads its own command's answer */
 export interface TwinPort {
@@ -77,6 +82,7 @@ export async function realStore(
     counter: harness.cashierId,
     technician: harness.technicianId,
     accountant: ACCOUNTANT_ID,
+    sales: SALESPERSON_ID,
   };
   const as =
     (module: ModuleOperations): As =>

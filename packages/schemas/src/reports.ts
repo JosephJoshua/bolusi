@@ -73,6 +73,9 @@ export const REPORT_COLUMNS = [
   'countedShort',
   /** Carts emptied before they were paid. */
   'emptiedCarts',
+  /** Orders sent to the cashier that nobody paid, and those the cashier took something off. */
+  'unpaidOrders',
+  'takenOffOrders',
   /** How many discounts and price drops `discounts` adds up. */
   'discountCount',
   /** Sales cancelled, and goods brought back for money (a swap is neither). */
@@ -203,6 +206,9 @@ export const REPORT_TERMS = [
   'age.over90',
   'others',
   'otherCustomers',
+  /** Whoever else an order went through: the cashier who opened it, or whoever sent it. */
+  'order.openedBy',
+  'order.sentBy',
   /** Done by Bolusi itself, by nobody of the business. */
   'automatic',
   /** Sales with no customer named. */
@@ -458,6 +464,8 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
     'discountCount',
     'voided',
     'emptiedCarts',
+    'unpaidOrders',
+    'takenOffOrders',
     'salesCancelled',
     'salesReturned',
     'cancelled',

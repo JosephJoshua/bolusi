@@ -10,7 +10,7 @@ import { REPAIR_PERMISSION } from './constants.js';
 import { followUpReason, followUpUrl, type FollowUpRow } from './follow-ups.js';
 import { dayClock } from './reminders.js';
 import { useRepairQuery, useRepairRuntime, useStoreDisplayName } from './runtime.js';
-import { whatsAppUrl } from '../shared/whatsapp.js';
+import { type SendOutcome, whatsAppUrl } from '../shared/whatsapp.js';
 
 export interface FollowUpsView {
   /** Whether this person contacts customers (takes phones in); without it, no list at all. */
@@ -29,7 +29,7 @@ export interface FollowUpsView {
     row: FollowUpRow,
     open: (url: string) => Promise<unknown>,
     link?: (number: string, text: string) => string,
-  ) => Promise<boolean>;
+  ) => Promise<SendOutcome>;
 }
 
 const NONE: readonly FollowUpRow[] = [];
@@ -49,16 +49,18 @@ export function useFollowUps(now: () => number): FollowUpsView {
   );
   const send: FollowUpsView['send'] = async (row, open, link = whatsAppUrl) => {
     const url = followUpUrl(row, storeName, link);
-    if (url === null) return false;
+    if (url === null) return 'unopened';
     try {
       await open(url);
     } catch {
-      return false;
+      return 'unopened';
     }
-    await runner.run(() =>
-      runtime.run('recordReminder', { ticketId: row.ticketId, about: row.kind }),
-    );
-    return true;
+    let outcome: SendOutcome = 'unrecorded';
+    await runner.run(async () => {
+      await runtime.run('recordReminder', { ticketId: row.ticketId, about: row.kind });
+      outcome = 'sent';
+    });
+    return outcome;
   };
   return { shown, query, runner, retry, reason: (row) => followUpReason(row, now()), send };
 }

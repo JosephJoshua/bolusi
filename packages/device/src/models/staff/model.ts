@@ -348,6 +348,7 @@ export const FAILURE_KEY = {
 
 export const ROLE_HINT_KEY = {
   cashier: 'auth.staff.roleHint.cashier',
+  sales: 'auth.staff.roleHint.sales',
   technician: 'auth.staff.roleHint.technician',
   manager: 'auth.staff.roleHint.manager',
   accountant: 'auth.staff.roleHint.accountant',

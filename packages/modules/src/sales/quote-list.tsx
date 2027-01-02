@@ -16,7 +16,6 @@ import {
   type QueryState,
   type ReceiptPrinter,
 } from '../screen-kit/index.js';
-import { stockText } from '../inventory/labels.js';
 import { everyRow, tableView, viewRows, type RowsHow } from '../screen-kit/table-view.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { DAY_MS, MAX_DISCOUNT_REASON, SALES_PERMISSION } from './constants.js';
@@ -28,6 +27,7 @@ import { quoteDocument, quoteMessage, type QuotePaper } from './quote-document.j
 import { quoteAllows, quoteLive } from './machine.js';
 import type { QuoteDetail, QuoteRow, QuoteStatus } from './quotes.js';
 import { usePaperOutput } from './paper-output.js';
+import { shortText } from './pick-stock.js';
 import { useSalesQuery, useSalesRuntime, type SalesRuntime } from './runtime.js';
 
 /** The list's filter: what still waits for the buyer, what was sold, or everything. */
@@ -65,7 +65,7 @@ export interface Quotes {
   readonly counts: Readonly<Record<QuoteFilter, number>>;
   readonly search: string;
   readonly setSearch: (text: string) => void;
-  /** The filter's rows, newest first, or best match first while a search is typed. */
+  /** The filter's rows, what waits for the counter then newest first, or best match first while a search is typed. */
   readonly rows: readonly QuoteRow[];
   /** The filter's rows, unsearched: the PC table searches and sorts them itself. */
   readonly inFilter: readonly QuoteRow[];
@@ -82,7 +82,12 @@ export function useQuotes(now: () => number): Quotes {
     `quotes:${String(nonce)}`,
   );
   const all = query.status === 'ready' ? query.data : [];
-  const filtered = all.filter((row) => inFilter(row, filter));
+  const fits = all.filter((row) => inFilter(row, filter));
+  // What waits for the counter stands first among those still open.
+  const filtered =
+    filter === 'active'
+      ? [...fits.filter(waitsForStore), ...fits.filter((row) => !waitsForStore(row))]
+      : fits;
   return {
     query,
     filter,
@@ -105,9 +110,7 @@ export function useQuotes(now: () => number): Quotes {
  * quote the customer agreed to. The count on Jual.
  */
 export function ordersWaiting(rows: readonly QuoteRow[]): number {
-  return rows.filter(
-    (row) => (row.origin === 'link' && row.status === 'open') || row.status === 'agreed',
-  ).length;
+  return rows.filter(waitsForStore).length;
 }
 
 const NO_SOURCE: LiveSource = { subscribe: () => () => undefined };
@@ -144,13 +147,30 @@ export function quoteFlag(
   return null;
 }
 
-/** What sets a listed quote apart: ordered from the buyer's link, agreed by the buyer, its DP. */
+/** An order from a customer's link not taken up yet, or a quote they agreed to: the counter's move. */
+function waitsForStore(row: Pick<QuoteRow, 'origin' | 'status'>): boolean {
+  return (row.origin === 'link' && row.status === 'open') || row.status === 'agreed';
+}
+
+/** A phone row's one sign: a new order, the customer's yes, or what became of the quote. */
+export function quoteRowFlag(row: Pick<QuoteRow, 'origin' | 'status'>): {
+  readonly text: string;
+  readonly tone: 'text' | 'warning' | 'danger';
+} | null {
+  if (!waitsForStore(row)) return quoteFlag(row.status);
+  return {
+    text: tsales(row.status === 'agreed' ? 'sales.quote.agreedByCustomer' : 'sales.quote.fromLink'),
+    tone: 'text',
+  };
+}
+
+/** What sets a listed quote apart: a new order from the buyer's link, their agreeing, its DP. */
 export function quoteMarks(
   row: Pick<QuoteRow, 'origin' | 'agreedAt' | 'status' | 'downPaid'>,
 ): { readonly kind: 'link' | 'agreed' | 'downPaid'; readonly text: string }[] {
   const live = quoteLive(row.status);
   return [
-    ...(row.origin === 'link'
+    ...(row.origin === 'link' && row.status === 'open'
       ? [{ kind: 'link' as const, text: tsales('sales.quote.fromLink') }]
       : []),
     ...(live && row.agreedAt !== null
@@ -167,27 +187,46 @@ export function quoteMarks(
   ];
 }
 
-/** An opened quote's lines about the buyer's side: their link order, pickup or delivery, agreeing. */
+/** Who wrote an opened quote and when; an order from the buyer's link says so. */
+export function quoteWrittenLine(
+  quote: Pick<QuoteDetail, 'origin' | 'writtenByName' | 'writtenAt'>,
+): string {
+  const date = formatDayInText(quote.writtenAt);
+  if (quote.origin === 'link') return tsales('sales.quote.orderedByLink', { date });
+  return quote.writtenByName === null
+    ? tsales('sales.quote.written', { date })
+    : tsales('sales.quote.writtenBy', { name: quote.writtenByName, date });
+}
+
+/** An opened quote's lines about the buyer's side: their agreeing, and how the goods go to them. */
 export function quoteBuyerLines(
-  quote: Pick<QuoteDetail, 'origin' | 'delivery' | 'agreedAt'>,
+  quote: Pick<QuoteDetail, 'status' | 'delivery' | 'agreedAt'>,
 ): string[] {
   return [
-    ...(quote.origin === 'link' ? [tsales('sales.quote.orderedByLink')] : []),
-    ...(quote.delivery === 'pickup'
-      ? [tsales('sales.quote.orderPickup')]
-      : quote.delivery === 'delivery'
-        ? [tsales('sales.quote.orderDelivery')]
-        : []),
     ...(quote.agreedAt === null
       ? []
       : [tsales('sales.quote.agreedOn', { date: formatDayInText(quote.agreedAt) })]),
+    ...(quote.delivery === 'pickup'
+      ? [tsales('sales.quote.orderPickup')]
+      : quote.delivery === 'delivery' && quoteShipping(quote) === null
+        ? [tsales('sales.quote.orderDelivery')]
+        : []),
   ];
 }
 
-/** A row's second line: how many pieces, and until when its prices hold or what became of it. */
+/** The ongkir still to add when the buyer wants it delivered, in the warning colour; null otherwise. */
+export function quoteShipping(quote: Pick<QuoteDetail, 'status' | 'delivery'>): string | null {
+  return quote.delivery === 'delivery' && quoteLive(quote.status)
+    ? tsales('sales.quote.cartDelivery')
+    : null;
+}
+
+/** A row's second line: its DP, how many pieces, and until when its prices hold or its sale. */
 export function quoteRowDetail(row: QuoteRow): string {
   return [
-    ...quoteMarks(row).map((mark) => mark.text),
+    ...quoteMarks(row)
+      .filter((mark) => mark.kind === 'downPaid')
+      .map((mark) => mark.text),
     tsales('sales.history.pieces', { count: row.pieces }),
     row.status === 'sold' && row.saleNumber !== null
       ? tsales('sales.quote.soldAs', { number: keepCodeWhole(row.saleNumber) })
@@ -209,13 +248,7 @@ export function quoteShort(
     (sum, one) => sum + (one.itemId === line.itemId ? one.qty : 0),
     0,
   );
-  if (line.onHand >= wanted) return null;
-  return line.onHand <= 0
-    ? tsales('sales.quote.shortNone')
-    : tsales('sales.quote.short', {
-        stock: stockText(line.onHand),
-        missing: wanted - line.onHand,
-      });
+  return line.onHand >= wanted ? null : shortText(line.onHand, wanted);
 }
 
 /** "1 barang kurang stok" beside the step that sells it; null when the store has it all. */
@@ -226,10 +259,15 @@ export function quoteShortItems(quote: Pick<QuoteDetail, 'status' | 'lines'>): s
   return short.size === 0 ? null : tsales('sales.quote.shortItems', { count: short.size });
 }
 
-/** "Batalkan penawaran" says what it does: its prices end, and a DP on it becomes Titipan. */
-export function quoteCancelWhat(quote: Pick<QuoteDetail, 'downPaid'>): string {
+/** "Batalkan penawaran", or "Batalkan pesanan" for what the buyer ordered from their link. */
+export function quoteCancelLabel(quote: Pick<QuoteDetail, 'origin'> | null): string {
+  return tsales(quote?.origin === 'link' ? 'sales.quote.cancelOrder' : 'sales.quote.cancel');
+}
+
+/** What cancelling does: its prices end, and a DP on it becomes Titipan. */
+export function quoteCancelWhat(quote: Pick<QuoteDetail, 'origin' | 'downPaid'>): string {
   return [
-    tsales('sales.quote.cancelWhat'),
+    tsales(quote.origin === 'link' ? 'sales.quote.cancelOrderWhat' : 'sales.quote.cancelWhat'),
     ...(quote.downPaid === 0
       ? []
       : [tsales('sales.downPayment.cancelWhat', { amount: formatMoney(quote.downPaid) })]),
@@ -361,7 +399,14 @@ export function useQuoteView(
       );
       if (done === undefined) return false;
       setCancelReason('');
-      say(tsales('sales.quote.cancelledToast', { number: keepCodeWhole(quote.quoteNumber) }));
+      say(
+        tsales(
+          quote.origin === 'link'
+            ? 'sales.quote.cancelledOrderToast'
+            : 'sales.quote.cancelledToast',
+          { number: keepCodeWhole(quote.quoteNumber) },
+        ),
+      );
       return true;
     },
     runner,
@@ -395,10 +440,11 @@ export function quoteCartLine(quote: {
     };
   }
   if (quote.holds) {
-    return {
-      message: tsales('sales.quote.holdsUntil', { date: formatDayInText(detail.validUntil) }),
-      variant: 'info',
-    };
+    const until = tsales('sales.quote.holdsUntil', { date: formatDayInText(detail.validUntil) });
+    const shipping = quoteShipping(detail);
+    return shipping === null
+      ? { message: until, variant: 'info' }
+      : { message: `${shipping} ${until}`, variant: 'warning' };
   }
   const why =
     detail.cancelledAt !== null

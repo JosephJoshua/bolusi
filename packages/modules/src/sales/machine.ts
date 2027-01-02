@@ -5,6 +5,8 @@
 // A sale is recorded unpaid, then settled once its charge and payments stand (Bayar nanti counts as
 // paid for what is left on bon), and a settled one may be cancelled. Cancelled is final.
 
+import { storeDayBounds } from '@bolusi/schemas';
+
 /** Where a sale stands. */
 export type SaleStage = 'unpaid' | 'settled' | 'cancelled';
 
@@ -41,6 +43,34 @@ export function saleStepRefusal(
 /** Whether a sale in `stage` can take `step`. */
 export function saleAllows(stage: SaleStage, step: SaleStep): boolean {
   return saleStepRefusal(stage, step) === null;
+}
+
+// ── orders sent to the cashier ───────────────────────────────────────────────────────────────
+//
+// An order waits for the cashier until a sale is made from it, it is taken off the list, or its
+// store day ends. It is never edited: what the cashier changed is what its sale holds instead.
+
+/**
+ * Why an order left the list unpaid: not bought after all; typed in by the cashier by hand, off the
+ * sender's phone; or taken back by its sender to change it.
+ */
+export const COUNTER_ORDER_CLOSED = ['cancelled', 'typed', 'changed'] as const;
+export type CounterOrderClosed = (typeof COUNTER_ORDER_CLOSED)[number];
+
+export type CounterOrderStatus = 'waiting' | 'sold' | CounterOrderClosed | 'expired';
+
+/** A sale made from it counts first, also one cancelled since: the order is not waiting again. */
+export function counterOrderStatus(
+  order: {
+    readonly sentAt: number;
+    readonly closed: CounterOrderClosed | null;
+    readonly sold: boolean;
+  },
+  now: number,
+): CounterOrderStatus {
+  if (order.sold) return 'sold';
+  if (order.closed !== null) return order.closed;
+  return order.sentAt < storeDayBounds(now).start ? 'expired' : 'waiting';
 }
 
 // ── penawaran ────────────────────────────────────────────────────────────────────────────────

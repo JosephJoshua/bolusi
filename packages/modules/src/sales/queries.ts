@@ -56,7 +56,8 @@ import {
   type CashRoundingStep,
 } from './constants.js';
 import { bonDueAt } from './bon-due.js';
-import { otherSalesOfQuote } from './quote-sold-twice.js';
+import { counterOrderLines, takenOffOrder } from './counter-orders.js';
+import { otherSalesOf } from './sold-twice.js';
 import { bonTermsThen, categoryBonDays } from './bon-history.js';
 import {
   loadPrices,
@@ -1172,7 +1173,7 @@ async function saleItemsHandler(
 
 export const saleItemsQuery = {
   name: 'saleItems',
-  permission: SALES_PERMISSION.sell,
+  permission: SALES_PERMISSION.prepare,
   input: saleItemsInput,
   handler: saleItemsHandler,
 } as const;
@@ -1258,8 +1259,15 @@ export interface SaleRow {
   readonly bonDays: number;
   readonly pieces: number;
   readonly soldBy: string;
-  /** Null when this device does not know them. */
+  /** Who it counts for. Null when this device does not know them. */
   readonly sellerName: string | null;
+  /** Who rang it up for them; null when they did themselves, or this device does not know them. */
+  readonly cashierName: string | null;
+  /** "Kirim ke kasir": what the cashier took off the order it was made from; null for no order. */
+  readonly order: {
+    readonly sentAt: number;
+    readonly takenOff: readonly { readonly name: string; readonly qty: number }[];
+  } | null;
   readonly soldAt: number;
   readonly settled: boolean;
   /**
@@ -1333,6 +1341,15 @@ async function saleHandler(
     .where('tenantId', '=', qctx.tenantId)
     .orderBy('position')
     .execute();
+  const order =
+    sale.orderId === null
+      ? undefined
+      : await qctx.db
+          .selectFrom('salesCounterOrders')
+          .select(['lines', 'sentAt'])
+          .where('id', '=', sale.orderId)
+          .where('tenantId', '=', qctx.tenantId)
+          .executeTakeFirst();
   const pakets = await salePaketsWithItems(
     qctx.db,
     qctx.tenantId,
@@ -1431,6 +1448,7 @@ async function saleHandler(
   );
   const names = await userNames(qctx.db, [
     sale.soldBy,
+    ...(sale.cashierId === null ? [] : [sale.cashierId]),
     ...(sale.cancelledBy === null ? [] : [sale.cancelledBy]),
     ...returns.flatMap((one) =>
       one.askedBy === null ? [one.returnedBy] : [one.returnedBy, one.askedBy],
@@ -1456,6 +1474,17 @@ async function saleHandler(
         customerName: customer?.name ?? null,
         customerPhone: customer?.phone ?? null,
         sellerName: names.get(sale.soldBy) ?? null,
+        cashierName: sale.cashierId === null ? null : (names.get(sale.cashierId) ?? null),
+        order:
+          order === undefined
+            ? null
+            : {
+                sentAt: Number(order.sentAt),
+                takenOff: takenOffOrder(
+                  counterOrderLines(order.lines),
+                  lines.map((line) => ({ itemId: line.itemId, qty: Number(line.qty) })),
+                ).map(({ name, qty }) => ({ name, qty })),
+              },
         categoryId: sale.categoryId,
         total: Number(sale.total),
         discount: Number(sale.discount),
@@ -1995,7 +2024,7 @@ async function saleCustomersHandler(
 
 export const saleCustomersQuery = {
   name: 'saleCustomers',
-  permission: SALES_PERMISSION.sell,
+  permission: SALES_PERMISSION.prepare,
   input: saleCustomersInput,
   handler: saleCustomersHandler,
 } as const;
@@ -2236,19 +2265,22 @@ export const orderWordsQuery = {
   handler: orderWordsHandler,
 } as const;
 
-// ── quotesSoldTwice (sales of one penawaran on two devices offline) ─────────────────────────────
+// ── quotesSoldTwice (sales of one penawaran or order on two devices offline) ─────────────────────────────
 
 export interface QuoteSoldTwiceRow {
   /** The sale flagged. */
   readonly saleId: string;
   readonly saleNumber: string;
-  readonly quoteNumber: string;
+  /** The penawaran's number; null for an order sent to the cashier. */
+  readonly quoteNumber: string | null;
+  /** Who sent the order to the cashier; null for a penawaran. */
+  readonly sentByName: string | null;
   readonly customerName: string | null;
   readonly total: number;
   readonly soldAt: number;
   readonly byName: string | null;
   readonly cancelled: boolean;
-  /** The quote's other sales that still stand, oldest first. */
+  /** Its other sales that still stand, oldest first. */
   readonly others: readonly {
     readonly saleNumber: string;
     readonly total: number;
@@ -2259,6 +2291,11 @@ export interface QuoteSoldTwiceRow {
 
 export const quotesSoldTwiceInput = z.object({ saleIds: z.array(zUuid).max(500) }).strict();
 
+/** Who rang a sale up and took its money, whoever it counts for. */
+function cashierOf(sale: { readonly soldBy: string; readonly cashierId: string | null }): string {
+  return sale.cashierId ?? sale.soldBy;
+}
+
 async function quotesSoldTwiceHandler(
   { saleIds }: z.output<typeof quotesSoldTwiceInput>,
   qctx: Qctx,
@@ -2267,7 +2304,8 @@ async function quotesSoldTwiceHandler(
   const db = qctx.db as unknown as Kysely<SalesDatabase>;
   const sales = await db
     .selectFrom('salesSales as s')
-    .innerJoin('salesQuotes as q', 'q.id', 's.quoteId')
+    .leftJoin('salesQuotes as q', 'q.id', 's.quoteId')
+    .leftJoin('salesCounterOrders as o', 'o.id', 's.orderId')
     .leftJoin('repairCustomers as c', 'c.id', 's.customerId')
     .select([
       's.id',
@@ -2275,8 +2313,11 @@ async function quotesSoldTwiceHandler(
       's.total',
       's.soldAt',
       's.soldBy',
+      's.cashierId',
       's.cancelledAt',
       'q.id as quoteId',
+      'o.id as orderId',
+      'o.sentBy',
       'q.quoteNumber',
       'c.name as customerName',
     ])
@@ -2287,25 +2328,30 @@ async function quotesSoldTwiceHandler(
     .orderBy('s.id')
     .execute();
   const others = await Promise.all(
-    sales.map(({ id, quoteId }) =>
-      otherSalesOfQuote(db, { tenantId: qctx.tenantId, quoteId, saleId: id }),
-    ),
+    sales.map(({ id, quoteId, orderId }) => {
+      const { tenantId } = qctx;
+      if (orderId !== null) return otherSalesOf(db, { tenantId, orderId }, id);
+      return quoteId === null ? [] : otherSalesOf(db, { tenantId, quoteId }, id);
+    }),
   );
-  const names = await userNames(
-    qctx.db,
-    [...sales, ...others.flat()].map((sale) => sale.soldBy),
-  );
-  const said = (sale: { saleNumber: string; total: number; soldAt: number; soldBy: string }) => ({
+  const names = await userNames(qctx.db, [
+    ...[...sales, ...others.flat()].map(cashierOf),
+    ...sales.flatMap((sale) => sale.sentBy ?? []),
+  ]);
+  const said = (
+    sale: { saleNumber: string; total: number; soldAt: number } & Parameters<typeof cashierOf>[0],
+  ) => ({
     saleNumber: sale.saleNumber,
     total: Number(sale.total),
     soldAt: Number(sale.soldAt),
-    byName: names.get(sale.soldBy) ?? null,
+    byName: names.get(cashierOf(sale)) ?? null,
   });
   return {
     rows: sales.map((sale, n) => ({
       ...said(sale),
       saleId: sale.id,
-      quoteNumber: sale.quoteNumber,
+      quoteNumber: sale.orderId === null ? sale.quoteNumber : null,
+      sentByName: sale.sentBy === null ? null : (names.get(sale.sentBy) ?? null),
       customerName: sale.customerName,
       cancelled: sale.cancelledAt !== null,
       others: others[n]!.map(said),

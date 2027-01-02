@@ -662,6 +662,8 @@ describe('what the checkout says is left to do', () => {
     registerSalesCatalog({ id: idCatalog, en: enCatalog });
     const sale = (tendered: string, amount = 0) =>
       ({
+        pays: true,
+        order: null,
         lines: [{}],
         total: 70_000,
         unpriced: [],
@@ -685,6 +687,8 @@ describe('what the checkout says is left to do', () => {
   test('a payment that is not ready says what is missing, not that the amount is off', () => {
     const sale = (problem: string | null) =>
       ({
+        pays: true,
+        order: null,
         lines: [{}],
         total: 70_000,
         unpriced: [],
@@ -708,6 +712,8 @@ describe('what the checkout says is left to do', () => {
       exchange: { pays: number } | null = null,
     ) =>
       ({
+        pays: true,
+        order: null,
         lines: [{}],
         total: 70_000,
         unpriced: [],

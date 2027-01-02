@@ -44,6 +44,7 @@ import {
  */
 export const STAFF_ROLE_KEYS = [
   'cashier',
+  'sales',
   'technician',
   'manager',
   'accountant',

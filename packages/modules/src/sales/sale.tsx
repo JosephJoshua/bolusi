@@ -35,6 +35,7 @@ import {
   useToast,
   type ActionRunner,
   type QueryState,
+  useJustReplaced,
 } from '../screen-kit/index.js';
 
 import {
@@ -50,6 +51,7 @@ import { inUnit, withPieces, type LineUnit } from './cart-packs.js';
 import { categoryName } from './category-settings.js';
 import { useNumberHolder } from './number-holder.js';
 import { MAX_SALE_LINE_NAME, MAX_SALE_LINES, MAX_SALE_QTY, SALES_PERMISSION } from './constants.js';
+import type { CounterOrderBrief, CounterOrderRow } from './counter-orders.js';
 import { tsales, type SalesKey } from './i18n.js';
 import {
   type CustomerTermsRow,
@@ -121,7 +123,7 @@ export interface SaleDone {
   readonly total: number;
   /** Change handed back on the cash lines. */
   readonly change: number;
-  /** Some of it was paid in cash: only then is "no change" worth saying. */
+  /** The cash handed over was typed in: only then is "no change" known. */
   readonly cash: boolean;
   readonly customerName: string | null;
   /** Left owing on bon under the customer's name, 0 when none. */
@@ -299,6 +301,30 @@ export interface Sale {
   /** The quote just saved, until it is closed or a new cart starts. */
   readonly quoteSaved: QuoteSaved | null;
   readonly closeQuoteSaved: () => void;
+  /** Whoever is selling takes the payment too; a salesperson only sends the cart to the cashier. */
+  readonly pays: boolean;
+  /** "Kirim ke kasir": the cart on the cashiers' list, then emptied. */
+  readonly canSend: boolean;
+  /** A cart a cashier left here, seen by someone who only sends: set aside, it waits for them. */
+  readonly cashiersCart: boolean;
+  /** Whoever may read customers names the buyer; for anyone else the cashier does, when they pay. */
+  readonly picksCustomer: boolean;
+  readonly sendToCashier: () => void;
+  /** The order just sent, until it is closed or a new cart starts. */
+  readonly sent: string | null;
+  readonly closeSent: () => void;
+  /** The order the cart was filled from, read; null for a cart from none. */
+  readonly order: { readonly id: string; readonly brief: CounterOrderBrief | null } | null;
+  /**
+   * Fills the cart from an order, the cart in hand set aside first; false when there is no room to
+   * set it aside. A cashier's device tells the others who opened it.
+   */
+  readonly fromOrder: (order: CounterOrderRow) => boolean;
+  /** Lets go of the order and its cart: it waits on the list as before. */
+  readonly giveBackOrder: () => void;
+  /** Who the sale counts for: null for whoever rings it up. An order counts for its sender. */
+  readonly servedBy: string | null;
+  readonly setServedBy: (userId: string | null) => void;
 }
 
 /** A quote just saved from the cart: what its done step shows. */
@@ -373,6 +399,10 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   // When the cart in hand was started and what was taken off it; null while it has nothing in it.
   const rung = useRef<Rung | null>(rungOf(restored?.current ?? null));
   const [quoteSaved, setQuoteSaved] = useState<QuoteSaved | null>(null);
+  const pays = runtime.hasPermission(SALES_PERMISSION.sell);
+  const [sent, setSent] = useState<string | null>(null);
+  const [orderId, setOrderId] = useState<string | null>(restored?.current?.orderId ?? null);
+  const [servedBy, setServedBy] = useState<string | null>(restored?.current?.servedBy ?? null);
   const [held, setHeld] = useState<readonly CartDraft[]>(restored?.held ?? []);
   const [typedLines, setLines] = useState<readonly PaymentLine[] | null>(null);
   // The DP of a quote the cart let go of: still the customer's Titipan, so it still pays first.
@@ -480,6 +510,13 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     quoteId !== null && !usualPrices && (quote === null || quote.customerId === customer?.id);
   const lent = quoteNow ? lentByQuote(quote, cart) : null;
   const quoted: ReadonlyMap<string, number> = lent?.prices ?? new Map();
+
+  const orderRead = useSalesQuery(
+    async (rt) =>
+      orderId === null ? null : ((await rt.query('counterOrder', { orderId })).rows[0] ?? null),
+    `saleOrder:${orderId ?? ''}`,
+  );
+  const orderBrief = orderRead.status === 'ready' ? orderRead.data : null;
 
   const read = lastPrices.current;
   const lines: readonly PricedLine[] = cart.map((line) => {
@@ -671,6 +708,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     // The next customer's first item puts away the sale or the quote just saved.
     setDone(null);
     setQuoteSaved(null);
+    setSent(null);
     rung.current ??= { at: Date.now(), removed: [] };
     setCart(update);
     return true;
@@ -699,7 +737,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const recordEmptied = (last: readonly PricedLine[]): void => {
     const kept = rung.current;
     rung.current = null;
-    if (kept === null || last.length === 0) return;
+    // An order stays on record by itself, and a salesperson holds no money a wiped cart could hide.
+    if (kept === null || last.length === 0 || orderId !== null || !pays) return;
     runtime
       .run('recordEmptiedCart', {
         lines: heldLines(last.map(takenOff), kept.removed).map((line) => ({
@@ -731,6 +770,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setKeptDownPaid(null);
     setQuoteId(null);
     setUsualPrices(false);
+    setOrderId(null);
+    setServedBy(null);
     setExchange(null);
   };
 
@@ -751,6 +792,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             bon: bonDraft.on ? bonDraft : null,
             quoteId,
             usualPrices,
+            orderId,
+            servedBy,
             exchange,
             total,
             rungAt: rung.current?.at ?? null,
@@ -768,6 +811,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     bonDraft,
     quoteId,
     usualPrices,
+    orderId,
+    servedBy,
     exchange,
     total,
     held,
@@ -783,6 +828,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     bon: bonDraft.on ? bonDraft : null,
     quoteId,
     usualPrices,
+    orderId,
+    servedBy,
     exchange,
     total,
     rungAt: rung.current?.at ?? null,
@@ -802,6 +849,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setBonDraft(entry.bon ?? NO_BON);
     setQuoteId(entry.quoteId);
     setUsualPrices(entry.usualPrices);
+    setOrderId(entry.orderId);
+    setServedBy(entry.servedBy);
     setExchange(entry.exchange);
     keys.current = 0;
     setCartKey((n) => n + 1);
@@ -830,10 +879,13 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     take(entry);
     setDone(null);
     setQuoteSaved(null);
+    setSent(null);
     runner.clearError();
   };
   // "Penawaran": the cart priced for its named customer, kept as a quote instead of sold.
   const canQuote =
+    pays &&
+    orderId === null &&
     customer !== null &&
     cart.length > 0 &&
     !quoteShown &&
@@ -880,6 +932,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     clear();
     setDone(null);
     setQuoteSaved(null);
+    setSent(null);
     runner.clearError();
     return true;
   };
@@ -926,6 +979,70 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     return true;
   };
 
+  const orderWaits =
+    orderId !== null &&
+    (orderBrief === null || (orderBrief.closed === null && orderBrief.saleNumber === null));
+  /** Only so the other devices show who has it: nothing here waits for it to be saved. */
+  const opened = (id: string, released: boolean): void => {
+    runtime.run('takeCounterOrder', { orderId: id, released }).catch(() => undefined);
+  };
+  /** The order in hand waits on the list again, for any cashier to take. */
+  const release = (): void => {
+    if (pays && orderId !== null && orderWaits) opened(orderId, true);
+  };
+
+  // An order opened from the list, or the cart already filled from it. Its prices are the list's now.
+  const fromOrder = (order: CounterOrderRow): boolean => {
+    if (orderId === order.id) return true;
+    const waiting = held.find((cartHeld) => cartHeld.orderId === order.id);
+    if (waiting !== undefined) {
+      if (!canResume(waiting.key)) return false;
+      resume(waiting.key);
+      return true;
+    }
+    if (!setAside()) return false;
+    setCustomer(order.customer);
+    setCart(order.lines.map(({ itemId, name, qty }) => ({ itemId, name, qty, onHand: null })));
+    rung.current = { at: Date.now(), removed: [] };
+    if (!pays) return true;
+    setOrderId(order.id);
+    opened(order.id, false);
+    return true;
+  };
+  // A cashier's cart left open on a shared device: what it owes or promises is not an order's to carry.
+  const cashiersCart =
+    !pays &&
+    (orderId !== null ||
+      refusedId !== null ||
+      quoteId !== null ||
+      exchange !== null ||
+      discountDraft !== NO_DISCOUNT ||
+      bonDraft.on);
+  const canSend =
+    !pays &&
+    !cashiersCart &&
+    runtime.hasPermission(SALES_PERMISSION.prepare) &&
+    cart.length > 0 &&
+    total !== null &&
+    total > 0 &&
+    !runner.busy;
+  const sendToCashier = (): void => {
+    if (!canSend) return;
+    void runner
+      .run(() =>
+        runtime.run('sendCounterOrder', {
+          customerId: customer?.id ?? null,
+          lines: cart.map((line) => ({ itemId: line.itemId, qty: line.qty })),
+          pakets: paketsSent,
+        }),
+      )
+      .then((result) => {
+        if (result === undefined) return;
+        setSent(result.orderId);
+        clear();
+      });
+  };
+
   const detachQuote = (): void => {
     // Emptied later, the cart lets go of the quote itself, whose DP still pays first.
     if (customer !== null) setKeptDownPaid({ customerId: customer.id, left: quoteDownPaid });
@@ -936,11 +1053,26 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     clear();
     setDone(null);
     setQuoteSaved(null);
+    setSent(null);
     runner.clearError();
+  };
+
+  const giveBackOrder = (): void => {
+    release();
+    startNew();
   };
 
   const emptyCart = (): void => {
     if (runner.busy) return;
+    // The customer does not buy an order after all: it goes off every cashier's list too.
+    if (pays && orderId !== null && orderWaits) {
+      void runner
+        .run(() => runtime.run('closeCounterOrder', { orderId, why: 'cancelled' }))
+        .then((result) => {
+          if (result !== undefined) startNew();
+        });
+      return;
+    }
     recordEmptied(lines);
     startNew();
   };
@@ -950,6 +1082,9 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     const payments = paidUp ? [] : [...entry.payments];
     const change = paidUp ? 0 : entry.change;
     const byCash = payments.some((payment) => payment.account === cash.ref);
+    const counted = paymentLines.some(
+      (line) => line.account === cash.ref && rupiah(line.tendered) !== null,
+    );
     const save = (): void => {
       void runner
         .run(async () => {
@@ -964,6 +1099,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             pakets: paketsSent,
             quoteId: quoteSold ? quoteId : null,
             quoteLapsed: !quoteNow,
+            orderId,
+            servedBy: orderId === null ? servedBy : null,
           };
           if (exchange === null)
             return { ...(await runtime.run('recordSale', input)), cashBack: 0 };
@@ -998,7 +1135,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             soldAt: now(),
             total: result.total,
             change,
-            cash: byCash,
+            cash: byCash && counted,
             customerName: customer?.name ?? null,
             bon: bonNow.applied,
             exchange:
@@ -1094,6 +1231,10 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
         setQuoteId(null);
         setUsualPrices(false);
       }
+      // Emptied by hand, the order waits on the list again, and the next goods are another's.
+      release();
+      setOrderId(null);
+      setServedBy(null);
     }
   };
 
@@ -1120,6 +1261,9 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       setBonDraft(bonDraft);
       setQuoteId(quoteId);
       setUsualPrices(usualPrices);
+      setOrderId(orderId);
+      if (pays && orderId !== null && orderWaits) opened(orderId, false);
+      setServedBy(servedBy);
       setPutBacks((n) => n + 1);
     };
   };
@@ -1246,6 +1390,18 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     saveQuote,
     quoteSaved,
     closeQuoteSaved: () => setQuoteSaved(null),
+    pays,
+    canSend,
+    cashiersCart,
+    picksCustomer: pays || runtime.hasPermission(REPAIR_PERMISSION.read),
+    sendToCashier,
+    sent,
+    closeSent: () => setSent(null),
+    order: orderId === null ? null : { id: orderId, brief: orderBrief },
+    fromOrder,
+    giveBackOrder,
+    servedBy,
+    setServedBy,
   };
 }
 
@@ -1281,12 +1437,25 @@ export function qtyInCart(sale: Pick<Sale, 'lines'>, itemId: string): number {
 }
 
 /** Whether the payment lines show: something is due now, or an amount typed is still there to lower. */
-export function paymentShown(sale: Pick<Sale, 'total' | 'bon' | 'exchange' | 'payment'>): boolean {
-  if (sale.total === null) return false;
+export function paymentShown(
+  sale: Pick<Sale, 'total' | 'bon' | 'exchange' | 'payment' | 'pays'>,
+): boolean {
+  if (sale.total === null || !sale.pays) return false;
   return (
     sale.total > sale.bon.applied + (sale.exchange?.pays ?? 0) || sale.payment.lines.length > 0
   );
 }
+
+function amountsNow(sale: Sale): { readonly beside: number; readonly now: number } {
+  // What the customer does not hand over now: on bon, by goods brought back, or from their Titipan (unless that pays all of it).
+  const covered = sale.bon.applied + (sale.exchange?.pays ?? 0);
+  const rest = (sale.total ?? 0) + sale.rounding - covered;
+  const beside = covered + (sale.payment.fromDeposit < rest ? sale.payment.fromDeposit : 0);
+  return { beside, now: Math.max(0, (sale.total ?? 0) + sale.rounding - beside) };
+}
+
+/** What the customer hands over now. */
+export const dueNow = (sale: Sale): number => amountsNow(sale).now;
 
 /**
  * What stands over the save: what the customer pays now, what stays on bon and the change to give, so
@@ -1295,10 +1464,7 @@ export function paymentShown(sale: Pick<Sale, 'total' | 'bon' | 'exchange' | 'pa
  */
 export function checkoutLine(sale: Sale): string | undefined {
   const swap = sale.exchange;
-  // What the customer does not hand over now: on bon, by goods brought back, or from their Titipan (unless that pays all of it).
-  const covered = sale.bon.applied + (swap?.pays ?? 0);
-  const rest = (sale.total ?? 0) + sale.rounding - covered;
-  const beside = covered + (sale.payment.fromDeposit < rest ? sale.payment.fromDeposit : 0);
+  const { beside, now } = amountsNow(sale);
   const bon =
     sale.bon.applied === 0
       ? null
@@ -1324,12 +1490,15 @@ export function checkoutLine(sale: Sale): string | undefined {
   if (swap !== null && swap.left > 0) {
     return tsales('sales.exchange.giveBack', { amount: formatMoney(swap.left) });
   }
-  const now = Math.max(0, sale.total + sale.rounding - beside);
   if (swap !== null && now === 0 && sale.bon.applied === 0) {
     return tsales('sales.exchange.covered');
   }
   const amount = formatMoney(now);
   if (now === 0 && bon !== null) return bon;
+  // Their Titipan pays all there is to pay: nothing is handed over.
+  if (sale.ready && now > 0 && sale.payment.fromDeposit >= now) {
+    return lines(tsales('sales.checkout.fromDeposit', { amount }), bon);
+  }
   return beside > 0
     ? lines(tsales('sales.checkout.dueNowLine', { amount }), bon)
     : tsales('sales.checkout.dueLine', { amount });
@@ -1361,12 +1530,22 @@ function readyHintKey(sale: Pick<Sale, 'payment' | 'bon' | 'exchange'>): SalesKe
 export function saleHintKey(
   sale: Pick<
     Sale,
-    'lines' | 'total' | 'unpriced' | 'payment' | 'ready' | 'discount' | 'bon' | 'exchange'
+    | 'lines'
+    | 'total'
+    | 'unpriced'
+    | 'payment'
+    | 'ready'
+    | 'discount'
+    | 'bon'
+    | 'exchange'
+    | 'pays'
+    | 'cashiersCart'
   >,
 ): SalesKey | null {
   if (sale.lines.length === 0) return 'sales.hint.empty';
   if (sale.unpriced.length > 0) return 'sales.hint.noPrice';
   if (sale.total === null) return 'sales.hint.loading';
+  if (!sale.pays) return sale.cashiersCart ? 'sales.counterOrder.cashiersCart' : null;
   switch (sale.discount.status) {
     case 'incomplete':
       return 'sales.hint.discountIncomplete';
@@ -1439,7 +1618,16 @@ export function saleHintPart(sale: Parameters<typeof saleHintKey>[0]): SalePart 
 export function saleHint(
   sale: Pick<
     Sale,
-    'lines' | 'total' | 'unpriced' | 'payment' | 'ready' | 'discount' | 'bon' | 'exchange'
+    | 'lines'
+    | 'total'
+    | 'unpriced'
+    | 'payment'
+    | 'ready'
+    | 'discount'
+    | 'bon'
+    | 'exchange'
+    | 'pays'
+    | 'cashiersCart'
   >,
 ): string | null {
   const key = saleHintKey(sale);
@@ -1470,9 +1658,59 @@ export function saleHint(
   return tsales(key);
 }
 
-/** "Rp 1.110.000 jika disetujui": the total once a waiting discount is approved; else null. */
+/** "Simpan penawaran" beside the cart: for a named buyer, and never for an order or an exchange. */
+export function offersQuote(sale: Sale): boolean {
+  return (
+    sale.pays &&
+    sale.order === null &&
+    sale.customer !== null &&
+    (sale.quote === null || sale.quote.usual) &&
+    sale.exchange === null &&
+    sale.lines.length > 0 &&
+    !sale.locked
+  );
+}
+
+/**
+ * Whether "Tahan" stands by the cart. An order goes back on its list instead, where any cashier finds
+ * it, unless it waits for an answer about its discount.
+ */
+export function offersHold(sale: Sale): boolean {
+  return !sale.pays || sale.order === null || sale.locked;
+}
+
+/** What emptying the cart is called and asks: an order's goes off the cashiers' list with it. */
+export function emptyingCopy(sale: Sale): {
+  readonly label: string;
+  /** The same, where the cart it stands over already says what is emptied. */
+  readonly short: string;
+  readonly title: string;
+  readonly message: string;
+  readonly confirm: string;
+} {
+  if (sale.order !== null) {
+    return {
+      label: tsales('sales.counterOrder.drop'),
+      short: tsales('sales.counterOrder.drop'),
+      title: tsales('sales.counterOrder.dropTitle'),
+      message: tsales('sales.counterOrder.dropMessage'),
+      confirm: tsales('sales.counterOrder.dropConfirm'),
+    };
+  }
+  return {
+    label: tsales('sales.checkout.clear'),
+    short: tsales('sales.checkout.clearShort'),
+    title: tsales('sales.discard.saleTitle'),
+    message: tsales(sale.pays ? 'sales.discard.saleMessage' : 'sales.counterOrder.discardMessage'),
+    confirm: tsales('sales.discard.saleConfirm'),
+  };
+}
+
+/** "Rp 1.110.000 jika disetujui": the total once a discount asked for, or about to be, is approved; else null. */
 export function totalIfApproved(sale: Pick<Sale, 'total' | 'discount'>): string | null {
-  const pending = pendingDiscount(sale.discount);
+  const pending = sale.discount.needsAsk
+    ? (sale.discount.draft.amount ?? 0)
+    : pendingDiscount(sale.discount);
   if (pending === 0 || sale.total === null) return null;
   return tsales('sales.discount.ifApproved', { amount: formatMoney(sale.total - pending) });
 }
@@ -1533,6 +1771,8 @@ export interface NewCustomerForm {
   readonly phoneWrong: boolean;
   /** Another customer who has the number typed; it may still be saved. */
   readonly holder: { readonly id: string; readonly name: string } | null;
+  /** `holder` was found a moment ago, so a press meant for the save must not take them. */
+  readonly holderFresh: boolean;
   /** Takes `holder` instead of making a new customer. */
   readonly pickHolder: () => void;
   readonly ready: boolean;
@@ -1571,6 +1811,7 @@ export function useNewCustomer(
   // The same name and number is that customer again, whom saving picks.
   const another =
     holder !== null && !recordedAs(holder, { name, phone: normalizePhone(phone) }) ? holder : null;
+  const holderFresh = useJustReplaced(another?.id ?? 'save');
   const ready = name.trim() !== '' && !phoneWrong;
   const startFrom = (text: string): void => {
     const from = customerFrom(text);
@@ -1590,8 +1831,9 @@ export function useNewCustomer(
     setPhone,
     phoneWrong,
     holder: another,
+    holderFresh,
     pickHolder: () => {
-      if (another === null) return;
+      if (another === null || holderFresh) return;
       reset();
       onCustomer(another);
     },
@@ -1641,10 +1883,21 @@ export function saleNextStep(sale: Sale): {
   readonly run: () => void;
   readonly disabled: boolean;
 } {
+  if (!sale.pays) {
+    return {
+      label: tsales('sales.counterOrder.send'),
+      run: sale.sendToCashier,
+      disabled: !sale.canSend,
+    };
+  }
   if (sale.discount.needsAsk) {
     return { label: tsales('sales.discount.ask'), run: sale.discount.ask, disabled: false };
   }
-  return { label: tsales('sales.checkout.save'), run: sale.submit, disabled: !sale.ready };
+  return {
+    label: tsales(sale.exchange === null ? 'sales.checkout.save' : 'sales.exchange.save'),
+    run: sale.submit,
+    disabled: !sale.ready,
+  };
 }
 
 /**

@@ -13,7 +13,7 @@ import { registerSalesCatalog } from '../src/sales/i18n.js';
 import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 import { quoteShort, quoteShortItems } from '../src/sales/quote-list.js';
-import { quoteSellers, quoteSoldTwice } from '../src/sales/quote-sold-twice.js';
+import { soldTwice, soldTwiceCashiers } from '../src/sales/sold-twice.js';
 import { quoteMessage } from '../src/sales/quote-document.js';
 import {
   quoteLeft,
@@ -481,13 +481,13 @@ describe('Penawaran', () => {
       cancelled: false,
       others: [{ saleNumber: first.saleNumber, total: 850_000 }],
     });
-    expect(await quoteSoldTwice(h.db as never, second)).toBe(true);
+    expect(await soldTwice(h.db as never, second)).toBe(true);
     // A flag names two people at most.
     const third = { ...second, userId: ids() };
-    expect(await quoteSellers(h.db as never, third)).toEqual([third.userId, h.cashierId]);
+    expect(await soldTwiceCashiers(h.db as never, third)).toEqual([third.userId, h.cashierId]);
     await h.sales('cancelSale', { saleId: first.saleId, reason: 'Tercatat dua kali' }, h.ownerId);
     expect(await read()).toMatchObject({ cancelled: false, others: [] });
-    expect(await quoteSoldTwice(h.db as never, second)).toBe(false);
+    expect(await soldTwice(h.db as never, second)).toBe(false);
   });
 
   test('one id is a sale or a quote, never both, so an approved discount is given once', async () => {

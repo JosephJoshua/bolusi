@@ -59,6 +59,9 @@ const TECHNICIAN_ROLE = 'role-technician';
 const ACCOUNTANT_ROLE = 'role-accountant';
 /** The business's accountant, who only reads Laporan. */
 export const ACCOUNTANT_ID = '01920000-0000-7000-8000-0000000ffffe';
+const SALES_ROLE = 'role-sales';
+/** Serves customers and sends their goods to the cashier. */
+export const SALESPERSON_ID = '01920000-0000-7000-8000-0000000ffffd';
 const OWNER_ROLE = 'role-owner';
 const STORE_OWNER_ROLE = 'role-store-owner';
 const MANAGER_ROLE = 'role-manager';
@@ -361,6 +364,7 @@ export async function openRepairHarness(
       storeOwnerId!,
       MANAGER_ID,
       ACCOUNTANT_ID,
+      SALESPERSON_ID,
     ].map((id) => [id, { status: 'active' }]),
   );
   const evaluator = new PermissionEvaluator(
@@ -399,6 +403,7 @@ export async function openRepairHarness(
                 // The Kasir preset counts in deliveries and transfers (owner decision 2026-12-01).
                 I.receive,
                 S.read,
+                S.prepare,
                 S.sell,
                 // Every role clocks in (role-abilities ROLE_BASE_PERMISSIONS).
                 W.clock,
@@ -410,6 +415,7 @@ export async function openRepairHarness(
               role([P.read, P.work, I.read, I.useParts, W.clock, PLATFORM_PERMISSION.setLocale]),
             ],
             [ACCOUNTANT_ROLE, role([...permissionsFor(new Set(PRESET_ROLE_ABILITIES.accountant))])],
+            [SALES_ROLE, role([...permissionsFor(new Set(PRESET_ROLE_ABILITIES.sales))])],
             [
               OWNER_ROLE,
               role(
@@ -496,6 +502,7 @@ export async function openRepairHarness(
                   W.advances,
                   W.attendance,
                   S.read,
+                  S.prepare,
                   S.sell,
                   S.setCustomerCategory,
                   S.bill,
@@ -513,6 +520,7 @@ export async function openRepairHarness(
             [technicianId!, [{ roleId: TECHNICIAN_ROLE, storeId }]],
             [technician2Id!, [{ roleId: TECHNICIAN_ROLE, storeId }]],
             [ACCOUNTANT_ID, [{ roleId: ACCOUNTANT_ROLE, storeId }]],
+            [SALESPERSON_ID, [{ roleId: SALES_ROLE, storeId }]],
             [zeroUserId!, []],
             [ownerId!, [{ roleId: OWNER_ROLE, storeId: null }]],
             [storeOwnerId!, [{ roleId: STORE_OWNER_ROLE, storeId }]],

@@ -265,6 +265,8 @@ export function createCoreRepairRuntime(deps: {
     roomOf,
     newId,
     readOrder: (order) => call('sales.readOrder', order),
+    orderStatuses: (orderIds) => call('sales.orderStatuses', orderIds),
+    salespeople: () => call('sales.salespeople'),
   };
 
   const runtime: RepairRuntime = {

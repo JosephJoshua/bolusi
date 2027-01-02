@@ -1705,12 +1705,12 @@ describe('taking a request back', () => {
   test('the confirm names the request by its amount, and a kasbon as a kasbon', () => {
     const amount = formatMoney(800_000);
     const waiting = withdrawCopy('money.cashOut', { status: 'waiting', amount: 800_000 });
-    expect(waiting.title).toBe(`Tarik permintaan ${amount}?`);
+    expect(waiting.title).toBe(`Batalkan permintaan ${amount}?`);
     expect(waiting.message).toBe('Permintaan ini akan dibatalkan.');
-    expect(waiting.done).toBe(`Permintaan ${amount} ditarik.`);
+    expect(waiting.done).toBe(`Permintaan ${amount} dibatalkan.`);
     const kasbon = withdrawCopy('pay.advance', { status: 'waiting', amount: 2_000_000 });
-    expect(kasbon.title).toBe(`Tarik permintaan kasbon ${formatMoney(2_000_000)}?`);
-    expect(kasbon.done).toBe(`Permintaan kasbon ${formatMoney(2_000_000)} ditarik.`);
+    expect(kasbon.title).toBe(`Batalkan permintaan kasbon ${formatMoney(2_000_000)}?`);
+    expect(kasbon.done).toBe(`Permintaan kasbon ${formatMoney(2_000_000)} dibatalkan.`);
   });
 
   test('an approved one says what is undone with it; a request with no amount reads as before', () => {
@@ -1721,8 +1721,15 @@ describe('taking a request back', () => {
       'Kasbon batal diberikan dan persetujuan pemilik hangus.',
     );
     const none = withdrawCopy('repair.cancel', { status: 'waiting', amount: 0 });
-    expect(none.title).toBe('Tarik permintaan ini?');
-    expect(none.done).toBe('Permintaan ditarik.');
+    expect(none.title).toBe('Batalkan permintaan ini?');
+    expect(none.done).toBe('Permintaan dibatalkan.');
+    // A return and a cancelled sale say what stays instead of an amount.
+    const back = withdrawCopy('sales.return', { status: 'waiting', amount: 380_000 });
+    expect(back.title).toBe('Batalkan permintaan retur?');
+    expect(back.message).toBe('Barang tidak jadi diretur dan uang tidak dikembalikan.');
+    expect(withdrawCopy('sales.cancel', { status: 'waiting', amount: 380_000 }).message).toBe(
+      'Penjualan tidak jadi dibatalkan.',
+    );
   });
 });
 
