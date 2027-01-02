@@ -125,7 +125,7 @@ export function ReceiptButtons({
       </PaperButtons>
       {/* A faktur or surat jalan is rarely asked for: under "Lainnya", as on a past sale. */}
       {receipt.pages.length === 0 ? null : (
-        <div className="flex justify-end">
+        <div className="flex">
           <MoreMenu
             size="sm"
             items={receipt.pages.map((page) => ({

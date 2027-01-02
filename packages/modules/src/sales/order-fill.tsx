@@ -381,7 +381,9 @@ export function orderNote(fill: Pick<OrderFill, 'lines' | 'shots'>): string | nu
       : skipped.length > 2
         ? tsales('sales.order.skipNote', { count: skipped.length })
         : tsales('sales.order.skipNames', {
-            names: skipped.map((line) => `${String(line.written)} x ${line.said}`).join(', '),
+            names: skipped
+              .map((line) => `${String(line.written)}\u00a0x\u00a0${line.said}`)
+              .join(', '),
           }),
   ].filter((part): part is string => part !== null);
   return parts.length === 0 ? null : `${joinFactsWhole(parts, 24)}.`;

@@ -242,7 +242,8 @@
     "clear": "Kosongkan keranjang",
     "qtyOf": "Jumlah {name}",
     "lockedDiscountToast": "Tunggu persetujuan diskon.",
-    "fromDeposit": "Lunas dari titipan {amount}"
+    "fromDeposit": "Lunas dari titipan {amount}",
+    "clearShort": "Kosongkan"
   },
   "hint": {
     "bonEmpty": "Isi jumlah bon.",
@@ -402,7 +403,7 @@
     "settings": "Data pelanggan",
     "bonOverShort": "Lewat batas bon",
     "customerSince": "Pelanggan sejak {date}",
-    "sellShort": "Penjualan baru"
+    "sellShort": "Jual barang"
   },
   "join": {
     "action": "Gabungkan pelanggan yang sama",

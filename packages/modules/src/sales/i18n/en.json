@@ -242,7 +242,8 @@
     "clear": "Empty cart",
     "qtyOf": "Quantity of {name}",
     "lockedDiscountToast": "Wait for the discount answer.",
-    "fromDeposit": "Paid from deposit {amount}"
+    "fromDeposit": "Paid from deposit {amount}",
+    "clearShort": "Empty"
   },
   "hint": {
     "bonEmpty": "Enter the bon amount.",
@@ -402,7 +403,7 @@
     "settings": "Customer details",
     "bonOverShort": "Over the bon limit",
     "customerSince": "Customer since {date}",
-    "sellShort": "New sale"
+    "sellShort": "Sell items"
   },
   "join": {
     "action": "Join the same customer",

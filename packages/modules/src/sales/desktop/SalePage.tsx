@@ -1170,7 +1170,8 @@ function CartPane({
                 />
                 {sale.locked ? null : (
                   <Button
-                    label={tsales('sales.checkout.clear')}
+                    label={tsales('sales.checkout.clearShort')}
+                    aria-label={tsales('sales.checkout.clear')}
                     variant="dangerText"
                     size="sm"
                     edge="end"
