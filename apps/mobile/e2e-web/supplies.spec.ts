@@ -61,7 +61,7 @@ test('cash a technician took to buy glue says who took it', async ({ page }) => 
   await page.goto('/?screen=repair&state=counter');
   await toServisan(page);
   await tap(page, 'shell-tabs.kas');
-  await tap(page, 'money.kas.move');
+  await tap(page, 'money.kas.moveOut');
   await tap(page, 'money.move.kind.expense');
   await fill(page, 'money.move.amount', '35000');
   await fill(page, 'money.move.reason', 'Lem UV dan pinset');
