@@ -1109,7 +1109,12 @@ export function Root({
   });
 
   /** The signature pad (06 §2.3) for handover, stamped with the same session identity. */
-  const signature = useSignatureHost({ media, identity: notes?.identity ?? null });
+  const signature = useSignatureHost({
+    media,
+    identity: notes?.identity ?? null,
+    platform: capturePlatformFixed,
+    takePhoto: capture.capturePhoto,
+  });
 
   /** The approval PIN prompt over the screen whose decision needs it, and its Settings entry. */
   const approval = useApprovalPinHost({

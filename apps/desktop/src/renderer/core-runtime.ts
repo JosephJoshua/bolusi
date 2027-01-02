@@ -94,11 +94,18 @@ export function windowCapture(
     capturePhoto: (request) =>
       capture.photo(request, (photo) => keepPicture(client, userId, photo)),
     captureSignature: (request) =>
-      capture.signature(request, async (signature) =>
-        captured(
-          await client.call('media.captureSignature', userId, signature.strokes, signature.pad),
-        ),
-      ),
+      capture.signature(request, async (signed) => {
+        if (!('paper' in signed)) {
+          const { strokes, pad } = signed;
+          const kept = captured(await client.call('media.captureSignature', userId, strokes, pad));
+          return { ...kept, paper: null };
+        }
+        const paper = captured(await client.call('media.importImage', userId, signed.paper));
+        const kept = captured(
+          await client.call('media.keepPaperSignature', userId, signed.signature),
+        );
+        return { ...kept, paper: paper.mediaRef };
+      }),
     recordVideo: (request) =>
       capture.video(request, async (video) => {
         const outcome = await client.call<CoreVideoOutcome>('media.importVideo', userId, video);

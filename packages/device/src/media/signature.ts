@@ -25,7 +25,16 @@ import type { Kysely } from 'kysely';
 
 import type { CaptureIdentity } from './capture.js';
 import { finalizeMediaCapture } from './finalize.js';
-import { hasInk, renderSignaturePng, type PadSize, type SignatureStroke } from './signature-png.js';
+import {
+  encodeSignaturePng,
+  hasInk,
+  renderSignaturePng,
+  SIGNATURE_CANVAS_HEIGHT,
+  SIGNATURE_CANVAS_WIDTH,
+  type PadSize,
+  type SignatureBitmap,
+  type SignatureStroke,
+} from './signature-png.js';
 
 const SIGNATURE_EXTENSION = 'png';
 
@@ -64,14 +73,37 @@ export type SignatureOutcome =
   | { readonly kind: 'refused_low_storage'; readonly freeBytes: number }
   | { readonly kind: 'refused_empty' };
 
-/** 06 §2.3 — render, then §2.2 steps 2, 5–8 verbatim. */
+/** 06 §2.3 — render the strokes drawn on the pad, then §2.2 steps 2, 5–8 verbatim. */
 export async function captureSignature<DB>(
   deps: SignatureCaptureDeps<DB>,
   strokes: readonly SignatureStroke[],
   pad: PadSize,
 ): Promise<SignatureOutcome> {
   if (!hasInk(strokes)) return { kind: 'refused_empty' };
+  return keepPng(deps, () => renderSignaturePng(strokes, pad));
+}
 
+/** A signature taken out of a photo of signed paper (`signature-photo.ts`), kept like a drawn one. */
+export async function keepPaperSignature<DB>(
+  deps: SignatureCaptureDeps<DB>,
+  signature: SignatureBitmap,
+): Promise<SignatureOutcome> {
+  const { width, height, ink } = signature;
+  if (
+    width !== SIGNATURE_CANVAS_WIDTH ||
+    height !== SIGNATURE_CANVAS_HEIGHT ||
+    ink.length !== width * height
+  ) {
+    throw new Error('the signature is not the size of the pad');
+  }
+  if (!ink.includes(1)) return { kind: 'refused_empty' };
+  return keepPng(deps, () => encodeSignaturePng(signature));
+}
+
+async function keepPng<DB>(
+  deps: SignatureCaptureDeps<DB>,
+  render: () => Uint8Array,
+): Promise<SignatureOutcome> {
   // §7's band check, before any bytes are written — the same rule the camera obeys.
   const freeBytes = deps.freeSpaceBytes();
   if (isCaptureRefused(freeBytes)) return { kind: 'refused_low_storage', freeBytes };
@@ -81,7 +113,7 @@ export async function captureSignature<DB>(
   const location = deps.location.getBestFix();
 
   const mediaId = deps.newId();
-  const png = renderSignaturePng(strokes, pad);
+  const png = render();
 
   // The signature's only bespoke step: write the rendered PNG to cache. `png.length` is deliberately
   // NOT used for `sizeBytes` downstream — the row records what is on disk, not what we meant to write.

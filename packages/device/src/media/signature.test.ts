@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { openBetterSqlite3Driver } from '../../test/better-sqlite3-driver.js';
 import { FakeFs, sha256Hex } from './_harness.test.js';
-import { captureSignature, type SignatureCaptureDeps } from './signature.js';
+import { captureSignature, keepPaperSignature, type SignatureCaptureDeps } from './signature.js';
 import type { SignatureStroke } from './signature-png.js';
 import { nodeColumnAead } from '@bolusi/test-support';
 
@@ -142,5 +142,32 @@ describe('06 §2.3 — signature capture', () => {
     const trace: string[] = [];
     const { deps } = buildDeps(trace, { freeBytes: 60_000_000 });
     expect((await captureSignature(deps, [STROKE], PAD)).kind).toBe('captured');
+  });
+});
+
+describe('a signature taken from paper', () => {
+  const size = { width: 800, height: 400 };
+
+  test('is kept like a drawn one', async () => {
+    const { deps, fs } = buildDeps([]);
+    const ink = new Uint8Array(800 * 400);
+    ink.fill(1, 1000, 1200);
+    const outcome = await keepPaperSignature(deps, { ...size, ink });
+    expect(outcome).toMatchObject({ kind: 'captured', ref: { type: 'signature' } });
+    const stored = fs.read('/documents/media/sig-1.png');
+    expect([...stored.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  });
+
+  test('without ink, or not of the pad’s size, keeps nothing', async () => {
+    const trace: string[] = [];
+    const { deps } = buildDeps(trace);
+    const blank = new Uint8Array(800 * 400);
+    expect(await keepPaperSignature(deps, { ...size, ink: blank })).toEqual({
+      kind: 'refused_empty',
+    });
+    await expect(
+      keepPaperSignature(deps, { width: 10, height: 10, ink: new Uint8Array(100).fill(1) }),
+    ).rejects.toThrow();
+    expect(trace).toEqual([]);
   });
 });

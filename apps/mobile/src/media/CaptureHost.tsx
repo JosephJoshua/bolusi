@@ -37,6 +37,7 @@ import type { ReactNode } from 'react';
 import type { CaptureRequest, CapturedMedia, PhotoCapture } from '@bolusi/modules/screen-kit';
 
 import type { CameraCapturePort, CaptureIdentity } from '@bolusi/device/media/capture';
+import type { PaperPhoto } from '@bolusi/device/media/paper-signature';
 import type { CaptureScreenState } from './CaptureScreen.js';
 import type { RenderableMediaRef } from '@bolusi/device/media/remote-cache';
 import type { MediaRef } from '@bolusi/schemas';
@@ -66,6 +67,8 @@ export interface CapturePlatform {
   ): ReactNode;
   /** The captured still, for the `review` state. `expo-image` on a device (design-system §7). */
   renderStill(uri: string): ReactNode;
+  /** A kept photo with its pixels, to take a signature from. */
+  openStill(uri: string): Promise<PaperPhoto>;
 }
 
 /** What the shell renders while a capture is in flight. `null` ⇒ no capture is running. */
@@ -136,6 +139,8 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
     readonly uri: string;
     readonly media: CapturedMedia;
   } | null>(null);
+  /** Whoever asked shows the photo itself, so it goes back without the review. */
+  const unreviewed = useRef(false);
   const cameraRef = useRef<CameraCapturePort | null>(null);
   /** The preview reported that no camera opens; cleared when a capture opens again. */
   const noCameraRef = useRef(false);
@@ -202,6 +207,7 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
       setTitle(request?.title ?? null);
       setFacing(request?.facing ?? 'back');
       setOfSelf(request?.facing === 'front');
+      unreviewed.current = request?.unreviewed === true;
       noCameraRef.current = false;
       void enterReady();
       return opened;
@@ -258,6 +264,10 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
         // a decrypted copy checked against the hash the `mediaRef` commits to, so the review frame
         // shows exactly the bytes that will be signed.
         const ref = outcome.ref;
+        if (unreviewed.current) {
+          settle({ mediaRef: ref });
+          return;
+        }
         return media
           .loadForRender({ mediaId: ref.mediaId, sha256: ref.sha256, mime: ref.mime })
           .then((rendered) => {
@@ -274,7 +284,7 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
         if (!isOpen()) return;
         setState({ kind: 'failed', code: errorCodeOrUnexpected(error) });
       });
-  }, [actingIdentity, isOpen]);
+  }, [actingIdentity, isOpen, settle]);
 
   const surface = useMemo<CaptureSurface | null>(() => {
     // `stranded` wins over `state`: a capture open in a foreign session renders NOTHING, so the

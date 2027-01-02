@@ -55,6 +55,7 @@ function renderPad(
       onSave={(handlers['onSave'] as never) ?? vi.fn()}
       onRetry={(handlers['onRetry'] as never) ?? vi.fn()}
       onBack={(handlers['onBack'] as never) ?? vi.fn()}
+      onPaper={handlers['onPaper'] as never}
     />,
   );
 }
@@ -258,6 +259,14 @@ describe('the action bar', () => {
     fire(clear, 'onPress');
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onClear).toHaveBeenCalledTimes(1);
+  });
+
+  test('signing on paper is offered until somebody draws, and only with a camera', () => {
+    const onPaper = vi.fn();
+    fire(renderPad(READY, [], { onPaper }).get('signature-from-paper'), 'onPress');
+    expect(onPaper).toHaveBeenCalledTimes(1);
+    expect(renderPad(READY, [STROKE], { onPaper }).query('signature-from-paper')).toBeNull();
+    expect(renderPad(READY, []).query('signature-from-paper')).toBeNull();
   });
 
   test('SAVING marks the primary busy and unwires both — a double-tap cannot make two signatures', () => {

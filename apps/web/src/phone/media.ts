@@ -48,6 +48,15 @@ export function coreMedia(
       if (outcome.kind === 'captured') return { kind: 'captured', ref: outcome.mediaRef };
       return { kind: outcome.kind };
     },
+    async keepPaperSignature(_identity, signature) {
+      const outcome = await client.call<CoreCaptureOutcome>(
+        'media.keepPaperSignature',
+        userId,
+        signature,
+      );
+      if (outcome.kind === 'captured') return { kind: 'captured', ref: outcome.mediaRef };
+      return { kind: outcome.kind };
+    },
     async importVideo(_identity, recorded) {
       const { bytes } = await takeBytes(recorded.uri);
       const outcome = await client.call<CoreVideoOutcome>('media.importVideo', userId, {

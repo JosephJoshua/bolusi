@@ -22,6 +22,11 @@ export interface CaptureRequest {
   readonly facing?: 'back' | 'front' | undefined;
   /** Already-localized: what to do instead on a PC with no camera to take it with. */
   readonly otherwise?: string | undefined;
+  /**
+   * The photo comes back as soon as it is taken, with no "Gunakan foto ini" of its own: whoever
+   * asked shows it next, and lets the person take it again.
+   */
+  readonly unreviewed?: true | undefined;
   /** Picks a logo: small, and a see-through one stays so. Any other picture is kept legible. */
   readonly logo?: true | undefined;
 }
@@ -62,8 +67,14 @@ export interface ScanTextRead {
  */
 export type ScanCode = (request?: ScanRequest) => Promise<string | null>;
 
-/** Open the in-app signature pad (06 §2.3). */
-export type SignatureCapture = (request: CaptureRequest) => Promise<CapturedMedia | null>;
+/** A kept signature, with the photo it was taken from when it was written on paper. */
+export interface CapturedSignature extends CapturedMedia {
+  /** The photo of the signed paper, kept as proof; null when they signed on a screen. */
+  readonly paper: MediaRef | null;
+}
+
+/** Open the in-app signature pad (06 §2.3), which also takes one from a photo of signed paper. */
+export type SignatureCapture = (request: CaptureRequest) => Promise<CapturedSignature | null>;
 
 /** A recorded clip: its signed ref, like a photo's. */
 export interface CapturedVideo {

@@ -4,8 +4,11 @@
 // the person backs out. A PC without a webcam, or without a touch screen for signing, hands the
 // step to a paired store phone instead (`phone-handoff.tsx`), which answers the same way; one scan
 // covers every step after it. Without a webcam a photo may also come from a file, except one of the
-// person themselves (Absen), which must be taken now. Storing and signing what was taken is the
+// person themselves (Absen), which must be taken now. A customer may also sign on paper: the paper is
+// photographed by any of these ways, and the signature taken from it is checked here. Storing and signing what was taken is the
 // runtime's job.
+import { PaperSignature } from '@bolusi/device/media/paper-signature';
+import type { SignatureBitmap } from '@bolusi/device/media/signature-png';
 import { t } from '@bolusi/i18n';
 import {
   Button,
@@ -13,18 +16,23 @@ import {
   SignatureDialog,
   VideoPlayerDialog,
   VideoRecorderDialog,
-  type DrawnSignature,
   type RecordedClip,
   type VideoPlayerSource,
 } from '@bolusi/ui-web';
 import { VIDEO_MAX_SIZE_BYTES } from '@bolusi/schemas';
-import { FileImage, Smartphone } from 'lucide-react';
+import { Camera, FileImage, Smartphone } from 'lucide-react';
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 
+import { PaperDialog } from './paper-dialog.js';
+import { openPaperPicture } from './paper-picture.js';
 import {
+  base64Of,
+  compressPhoto,
   pickPhotoFile,
+  type CompressedPhoto,
   type PcCapture,
   type PcPhoto,
+  type PcSignature,
   type PcVideo,
   type PcVideoRequest,
   type PcVideoSource,
@@ -35,6 +43,12 @@ import {
   type HandoffBridge,
   type HandoffResult,
 } from './phone-handoff.js';
+
+/** A photo of signed paper, with the signature in it once the photo is open. */
+interface PaperStep {
+  readonly photo: CompressedPhoto | null;
+  readonly source: PaperSignature | 'failed' | null;
+}
 
 /** What a capture asks for, with the step that stores what was taken and ends it. */
 type Asked = (
@@ -48,7 +62,9 @@ type Asked = (
     }
   | {
       readonly kind: 'signature';
-      readonly store: (signature: DrawnSignature) => Promise<() => void>;
+      /** A signature on paper: null while it is photographed, then the photo it is taken from. */
+      readonly paper?: PaperStep | null | undefined;
+      readonly store: (signature: PcSignature) => Promise<() => void>;
     }
   | {
       readonly kind: 'video';
@@ -66,6 +82,8 @@ type Pending = Asked & {
   readonly chosePhone?: boolean;
 };
 
+type PendingSignature = Pending & { readonly kind: 'signature' };
+
 export interface CaptureDialogs {
   readonly capture: PcCapture;
   /** Mount once, inside the app, to show the dialogs. */
@@ -75,6 +93,23 @@ export interface CaptureDialogs {
   /** Backs out of whatever is open (the screen locked): nothing floats over the lock. */
   readonly cancel: () => void;
 }
+
+/** The step the person is at is a photo: one that was asked for, or one of signed paper. */
+const photographing = (current: Pending | null): boolean =>
+  current?.kind === 'photo' || (current?.kind === 'signature' && current.paper === null);
+const takenTitle = (current: Pending | null): string =>
+  current?.kind === 'signature' && photographing(current)
+    ? t('core.signature.paperTitle')
+    : (current?.title ?? '');
+
+/** The photo as it is kept, opened to take the signature from. */
+async function openPaper(taken: PcPhoto): Promise<PaperStep> {
+  const photo = await compressPhoto(taken);
+  const picture = await openPaperPicture(`data:${photo.mime};base64,${base64Of(photo.bytes)}`);
+  return { photo, source: new PaperSignature(picture) };
+}
+const checkingPaper = (current: Pending | null): PaperStep | null =>
+  current?.kind === 'signature' ? (current.paper ?? null) : null;
 
 /** Whether Windows lists a webcam; false when it cannot be asked. */
 export async function hasWebcam(): Promise<boolean> {
@@ -142,6 +177,12 @@ export function createCaptureDialogs(
     if (pending === current) settle(done);
   };
 
+  /** Closes the open dialog: one about signed paper goes back to signing on the pad. */
+  const closeStep = (): void => {
+    if (pending?.kind === 'signature' && pending.paper !== undefined) signatureStep(undefined);
+    else close();
+  };
+
   /** The clip being watched: one at a time, closed by the person. */
   let playing: {
     readonly title: string;
@@ -190,13 +231,15 @@ export function createCaptureDialogs(
             hint: current.request.hint,
             maxMs: current.request.maxMs,
           }
-        : { kind: current.kind, title: current.title };
+        : photographing(current)
+          ? { kind: 'photo' as const, title: takenTitle(current) }
+          : { kind: current.kind, title: current.title };
     void phone.take(ask).then((result: HandoffResult | null) => {
       if (pending !== current || result === null) return;
       if (result.kind === 'signature' && current.kind === 'signature')
         void keep(current, () => current.store(result.signature));
-      else if (result.kind === 'photo' && current.kind === 'photo')
-        void keep(current, () => current.store({ bytes: result.bytes, mime: 'image/jpeg' }));
+      else if (result.kind === 'photo')
+        void tookPhoto(current, { bytes: result.bytes, mime: 'image/jpeg' }).catch(() => undefined);
       else if (result.kind === 'video' && current.kind === 'video')
         void keep(current, () =>
           current.store({ bytes: result.bytes, mime: result.mime, durationMs: null }),
@@ -218,6 +261,41 @@ export function createCaptureDialogs(
     pending = { ...pending, via, chosePhone: via === 'phone' };
     emit();
     if (via === 'phone') onPhone(pending);
+  };
+
+  /** Opens the check of the photo of signed paper. */
+  const checkPaper = (current: PendingSignature, paper: PaperStep): PendingSignature => {
+    const next: PendingSignature = { ...current, paper, via: 'pc', chosePhone: false };
+    pending = next;
+    emit();
+    return next;
+  };
+  /** To photographing signed paper, or back to signing on the pad, by the way that suits it. */
+  const signatureStep = (paper: null | undefined): void => {
+    const current = pending;
+    if (current?.kind !== 'signature') return;
+    void startVia(paper === null ? 'photo' : 'signature').then((via) => {
+      if (pending !== current) return;
+      phone?.withdraw();
+      const next: Pending = { ...current, paper, via, chosePhone: false };
+      pending = next;
+      emit();
+      if (via === 'phone') onPhone(next);
+    });
+  };
+  /** A photo was taken: it ends a photo step, and opens the check of a signature on paper. */
+  const tookPhoto = async (current: Pending, photo: PcPhoto): Promise<void> => {
+    if (current.kind === 'photo') return keep(current, () => current.store(photo));
+    if (current.kind !== 'signature' || pending !== current) return;
+    const opening = checkPaper(current, { photo: null, source: null });
+    const opened = await openPaper(photo).catch(() => ({ photo: null, source: 'failed' as const }));
+    if (pending === opening) checkPaper(opening, opened);
+  };
+  const keepPaper = async (signature: SignatureBitmap): Promise<void> => {
+    const current = pending;
+    const photo = checkingPaper(current)?.photo ?? null;
+    if (current?.kind !== 'signature' || photo === null) return;
+    await keep(current, () => current.store({ paper: photo, signature }));
   };
 
   /** Straight to the phone when it is already paired, or when this PC cannot do the step. */
@@ -248,15 +326,15 @@ export function createCaptureDialogs(
   };
 
   const keepPhoto = async (blob: Blob): Promise<void> => {
+    if (pending === null) return;
     const current = pending;
-    if (current?.kind !== 'photo') return;
-    await keep(current, async () =>
-      current.store({ bytes: new Uint8Array(await blob.arrayBuffer()), mime: 'image/jpeg' }),
-    );
+    await tookPhoto(current, {
+      bytes: new Uint8Array(await blob.arrayBuffer()),
+      mime: 'image/jpeg',
+    });
   };
   const keepPicture = (photo: PcPhoto | null): void => {
-    const current = pending;
-    if (current?.kind === 'photo' && photo !== null) void keep(current, () => current.store(photo));
+    if (pending !== null && photo !== null) void tookPhoto(pending, photo).catch(() => undefined);
   };
   const keepVideo = async (clip: RecordedClip): Promise<void> => {
     const current = pending;
@@ -269,7 +347,7 @@ export function createCaptureDialogs(
       }),
     );
   };
-  const keepSignature = async (signature: DrawnSignature): Promise<void> => {
+  const keepSignature = async (signature: PcSignature): Promise<void> => {
     const current = pending;
     if (current?.kind !== 'signature') return;
     await keep(current, () => current.store(signature));
@@ -285,16 +363,27 @@ export function createCaptureDialogs(
         data-testid="desktop.usePhone"
       />
     );
-  const fromFile = (lead = false): React.JSX.Element | null =>
-    pending?.kind !== 'photo' || pending.live ? null : (
+  const fromFile = (lead = false, edge?: 'start'): React.JSX.Element | null =>
+    !photographing(pending) || (pending?.kind === 'photo' && pending.live) ? null : (
       <Button
         label={t('core.camera.fromFile')}
         icon={FileImage}
         variant={lead ? 'primary' : 'text'}
+        edge={edge}
         onClick={() => void pickPhotoFile().then(keepPicture, () => undefined)}
         data-testid="desktop.camera.file"
       />
     );
+  /** For a customer who signed on paper: beside the pad, and beside the code for the phone. */
+  const fromPaper = (): React.JSX.Element => (
+    <Button
+      label={t('core.signature.fromPaper')}
+      icon={Camera}
+      variant="text"
+      onClick={() => signatureStep(null)}
+      data-testid="desktop.signature.paper"
+    />
+  );
   // No webcam, or Windows refused it: a store phone, or a photo saved on this PC. A photo of whoever
   // clocks is never a saved one: without a phone either, it says what to do instead.
   const photoFallback = (current: Pending | null): React.JSX.Element => (
@@ -340,15 +429,16 @@ export function createCaptureDialogs(
       },
       [],
     );
+    const checking = checkingPaper(current);
     return (
       <>
         <PhoneHandoffDialog
           open={current?.via === 'phone'}
           link={link}
-          kind={current?.kind ?? 'photo'}
-          title={current?.title ?? ''}
+          kind={current === null || photographing(current) ? 'photo' : current.kind}
+          title={takenTitle(current)}
           backLabel={
-            current?.kind === 'signature'
+            current?.kind === 'signature' && !photographing(current)
               ? t('core.handoff.useScreen')
               : webcam
                 ? t('core.handoff.useWebcam')
@@ -356,16 +446,21 @@ export function createCaptureDialogs(
           }
           onBack={() => switchTo('pc')}
           instead={fromFile}
+          also={current?.kind === 'signature' && !photographing(current) ? fromPaper() : null}
           onNewCode={() => phone?.repair()}
-          onClose={close}
+          onClose={closeStep}
         />
         <CameraDialog
-          open={current?.via === 'pc' && current.kind === 'photo'}
+          open={current?.via === 'pc' && photographing(current)}
           fallback={photoFallback(current)}
-          aside={filesAlways ? (fromFile() ?? undefined) : undefined}
-          title={current?.title ?? ''}
+          aside={
+            filesAlways || current?.kind === 'signature'
+              ? (fromFile(false, 'start') ?? undefined)
+              : undefined
+          }
+          title={takenTitle(current)}
           onUse={keepPhoto}
-          onClose={close}
+          onClose={closeStep}
           testId="desktop.camera"
           labels={{
             close: t('core.action.close'),
@@ -427,8 +522,15 @@ export function createCaptureDialogs(
           }}
         />
         <SignatureDialog
-          open={current?.via === 'pc' && current.kind === 'signature'}
-          fallback={usePhone() ?? undefined}
+          open={
+            current?.via === 'pc' && current.kind === 'signature' && current.paper === undefined
+          }
+          fallback={
+            <>
+              {fromPaper()}
+              {usePhone()}
+            </>
+          }
           title={current?.title ?? ''}
           onUse={keepSignature}
           onClose={close}
@@ -440,6 +542,14 @@ export function createCaptureDialogs(
             use: t('core.signature.use'),
             saveFailed: t('core.signature.saveFailed'),
           }}
+        />
+        <PaperDialog
+          open={checking !== null}
+          title={current?.title ?? ''}
+          paper={checking?.source ?? null}
+          onRetake={() => signatureStep(null)}
+          onUse={keepPaper}
+          onClose={closeStep}
         />
       </>
     );

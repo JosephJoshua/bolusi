@@ -38,6 +38,7 @@ import { Platform, StyleSheet } from 'react-native';
 import { createExpoCameraCapture, type CameraCapturePort } from '@bolusi/device/media/capture';
 import type { CapturePlatform } from './CaptureHost.js';
 import type { ScanPlatform, TextReader } from './ScanHost.js';
+import { openExpoPaper } from './native-paper.js';
 import type { PermissionPort } from '../push/permission.js';
 
 /**
@@ -131,6 +132,7 @@ export function createExpoCapturePlatform(): CapturePlatform {
     // crop would hide damage at the edge of the frame, on the one screen whose job is confirming the
     // damage is in frame.
     renderStill: (uri) => <Image source={{ uri }} style={styles.fill} contentFit="contain" />,
+    openStill: openExpoPaper,
   };
 }
 

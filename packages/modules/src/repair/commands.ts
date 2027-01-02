@@ -1622,6 +1622,8 @@ export const returnDeviceInput = z
     ticketId: z.string().min(1),
     handoverPhoto: zMediaRef,
     signature: zMediaRef,
+    /** The photo of the paper they signed, when it was on paper. */
+    signaturePaper: zMediaRef.nullable().default(null),
     note: zText(2000).default(''),
     /** What the customer pays now, in one or more methods. */
     payments: z.array(zPaymentInput).max(10).default([]),
@@ -1710,6 +1712,7 @@ export async function returnDeviceHandler(
     ticketOp(ctx, ticket.id, REPAIR_OP.deviceReturned, {
       handoverPhoto: input.handoverPhoto,
       signature: input.signature,
+      signaturePaper: input.signaturePaper,
       note: input.note,
       unpaidReason: balance > 0 ? input.unpaidReason : null,
       checklist: input.checklist,
@@ -1755,6 +1758,8 @@ export const releaseDeviceInput = z
     photo: zMediaRef,
     /** The customer's, when they gave the phone to the shop: then it need not have waited. */
     signature: zMediaRef.nullable().default(null),
+    /** The photo of the paper they signed, when it was on paper. */
+    signaturePaper: zMediaRef.nullable().default(null),
   })
   .strict();
 
@@ -1773,6 +1778,7 @@ export async function releaseDeviceHandler(
         reason: input.reason,
         photo: input.photo,
         signature: input.signature,
+        signaturePaper: input.signaturePaper,
       }),
     ],
     result: { ticketId: ticket.id },

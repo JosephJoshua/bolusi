@@ -488,7 +488,8 @@ export const CHECK_IN_DAYS = 90;
  */
 export const HANDOVER_UNDO_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-export const HANDOVER_PHOTO_SLOTS = ['handover', 'signature'] as const;
+/** `signaturePaper` is the photo of the paper a signature was taken from. */
+export const HANDOVER_PHOTO_SLOTS = ['handover', 'signature', 'signaturePaper'] as const;
 
 /** The photo of a phone as it left for repair elsewhere: one per trip, keyed by its media id. */
 export const SENT_OUT_PHOTO_PREFIX = 'sentOut';
@@ -500,6 +501,8 @@ export function sentOutPhotoSlot(mediaId: string): string {
 export const RELEASE_PHOTO_SLOT = 'released';
 /** The customer's signature giving a phone up to the shop, on the same release. */
 export const RELEASE_SIGNATURE_SLOT = 'released_signature';
+/** The photo of the paper they signed, when it was on paper. */
+export const RELEASE_SIGNATURE_PAPER_SLOT = 'released_signature_paper';
 
 /** The largest rupiah amount one price line may carry, either way. */
 export const MAX_LINE_AMOUNT = 1_000_000_000_000;

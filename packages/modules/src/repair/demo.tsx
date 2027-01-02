@@ -119,6 +119,8 @@ import {
   DEFAULT_UNCOLLECTED_DAYS,
   REVIEW_WINDOW_DAYS,
   RELEASE_PHOTO_SLOT,
+  HANDOVER_PHOTO_SLOTS,
+  RELEASE_SIGNATURE_PAPER_SLOT,
   RELEASE_SIGNATURE_SLOT,
   sentOutPhotoSlot,
   IN_PROGRESS_OUTCOMES,
@@ -602,6 +604,12 @@ function photoRow(slot: string, ref: AnyMediaRef = demoMedia()): TicketPhotoRow 
     mediaMime: ref.mime,
     capturedAt: ref.capturedAt,
   };
+}
+
+/** The photo of signed paper, when the signature came from one. */
+function paperRow(slot: string, input: Readonly<Record<string, unknown>>): TicketPhotoRow[] {
+  const paper = (input['signaturePaper'] ?? null) as MediaRef | null;
+  return paper === null ? [] : [photoRow(slot, paper)];
 }
 
 const INTAKE_SLOTS = ['front', 'back', 'left', 'right', 'top', 'bottom'];
@@ -3642,6 +3650,7 @@ export function demoRepairRuntime(
             ...t.photos,
             photoRow('handover', input['handoverPhoto'] as MediaRef),
             photoRow('signature', input['signature'] as MediaRef),
+            ...paperRow('signaturePaper', input),
           ],
         },
         {
@@ -3667,7 +3676,9 @@ export function demoRepairRuntime(
           location: 'in_store',
           returnedBy: null,
           returnedByName: null,
-          photos: t.photos.filter((p) => p.slot !== 'handover' && p.slot !== 'signature'),
+          photos: t.photos.filter(
+            (p) => !(HANDOVER_PHOTO_SLOTS as readonly string[]).includes(p.slot),
+          ),
         },
         { reason: String(input['reason']) },
       );
@@ -3691,6 +3702,7 @@ export function demoRepairRuntime(
             ...t.photos,
             photoRow(RELEASE_PHOTO_SLOT, input['photo'] as MediaRef),
             ...(signature === null ? [] : [photoRow(RELEASE_SIGNATURE_SLOT, signature)]),
+            ...paperRow(RELEASE_SIGNATURE_PAPER_SLOT, input),
           ],
         },
         { reason: String(input['reason']), ...(signature === null ? {} : { givenUp: true }) },
@@ -5217,7 +5229,7 @@ export function demoRepairRuntime(
     // One phone waiting for pickup looks damaged in its handover photo, so the warning shows.
     checkHandoverPhoto: (ticketId: string) =>
       Promise.resolve(ticketId === 't-11' ? ('newDamage' as const) : ('fine' as const)),
-    captureSignature: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
+    captureSignature: () => Promise.resolve({ mediaRef: demoMedia('image/png'), paper: null }),
     pickPhoto: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
     recordVideo: () => Promise.resolve({ videoRef: demoVideo(), durationMs: 12_000 }),
     // The demo's camera reads a dual-SIM box's QR code.

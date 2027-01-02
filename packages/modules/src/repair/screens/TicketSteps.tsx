@@ -1223,7 +1223,7 @@ export function ReleaseDeviceStep({
     void runner
       .run(() => runtime.captureSignature({ title: tn('repair.handover.signature') }))
       .then((captured) => {
-        if (captured !== undefined && captured !== null) release.setSignature(captured.mediaRef);
+        if (captured !== undefined && captured !== null) release.setSignature(captured);
       });
   };
 
@@ -1283,7 +1283,7 @@ export function ReleaseDeviceStep({
                 image={
                   signature === null ? null : (
                     <PhotoThumb
-                      photo={capturedThumbnailRef(signature)}
+                      photo={capturedThumbnailRef(signature.mediaRef)}
                       testID={`${testID}.signatureThumb`}
                     />
                   )

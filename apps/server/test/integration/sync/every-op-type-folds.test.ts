@@ -2359,9 +2359,10 @@ function journey(world: ChainWorld): OpSpec[] {
         note: '',
         unpaidReason: null,
         collectedBy: 'Maria',
+        signaturePaper: photo(70),
         checklist: [{ item: 'charger', label: null, kind: 'accessory', done: true }],
       }),
-      schemaVersion: 4,
+      schemaVersion: 5,
     },
     onTicket('repair.review_asked', {}),
     onTicket('repair.warranty_reminded', {}),
@@ -3625,8 +3626,13 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'repair_ticket',
       entityId: cancelledTicket,
       timestamp: RELEASED_AT,
-      schemaVersion: 2,
-      payload: { reason: 'Tidak diambil', photo: photo(16), signature: null },
+      schemaVersion: 3,
+      payload: {
+        reason: 'Tidak diambil',
+        photo: photo(16),
+        signature: null,
+        signaturePaper: null,
+      },
     },
     // A battery listed for that phone out of it into stock, now that the phone is the shop's.
     {

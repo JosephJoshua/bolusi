@@ -29,7 +29,7 @@ import type { MediaRef } from '@bolusi/schemas';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { type DiscardGuard } from '../../screen-kit/index.js';
+import { type CapturedSignature, type DiscardGuard } from '../../screen-kit/index.js';
 
 import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines.js';
 import { tn } from '../i18n.js';
@@ -94,7 +94,11 @@ export function Handover({
   // Read once: a draft is this ticket's only when the shell kept it for this ticket.
   const [restored] = useState(() => (restoredDraft?.ticketId === ticketId ? restoredDraft : null));
   const [photo, setPhoto] = useState<MediaRef | null>(restored?.photo ?? null);
-  const [signature, setSignature] = useState<MediaRef | null>(restored?.signature ?? null);
+  const [signature, setSignature] = useState<CapturedSignature | null>(
+    restored === null || restored.signature === null
+      ? null
+      : { mediaRef: restored.signature, paper: restored.signaturePaper ?? null },
+  );
   const [note, setNote] = useState(restored?.note ?? '');
   const [collectedBy, setCollectedBy] = useState(restored?.collectedBy ?? null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -138,7 +142,8 @@ export function Handover({
     kind: 'handover',
     ticketId,
     photo,
-    signature,
+    signature: signature?.mediaRef ?? null,
+    ...(signature === null || signature.paper === null ? {} : { signaturePaper: signature.paper }),
     note,
     ...(collectedBy === null ? {} : { collectedBy }),
     ticked: [...checks.ticked],
@@ -171,17 +176,15 @@ export function Handover({
     };
     check(restored.photo, () => setPhoto(null));
     check(restored.signature, () => setSignature(null));
+    check(restored.signaturePaper ?? null, () => setSignature(null));
     return () => {
       live = false;
     };
   }, [restored, runtime]);
 
-  const capture = (
-    take: () => Promise<{ readonly mediaRef: MediaRef } | null>,
-    keep: (ref: MediaRef) => void,
-  ): void => {
+  const capture = <T,>(take: () => Promise<T | null>, keep: (captured: T) => void): void => {
     void runner.run(take).then((captured) => {
-      if (captured !== undefined && captured !== null) keep(captured.mediaRef);
+      if (captured !== undefined && captured !== null) keep(captured);
     });
   };
 
@@ -485,7 +488,7 @@ export function Handover({
                     onPress={() =>
                       capture(
                         () => runtime.capturePhoto({ title: tn('repair.handover.photo') }),
-                        setPhoto,
+                        ({ mediaRef }) => setPhoto(mediaRef),
                       )
                     }
                     testID={`${testID}.photo`}
@@ -499,7 +502,7 @@ export function Handover({
                     image={
                       signature === null ? null : (
                         <PhotoThumb
-                          photo={capturedThumbnailRef(signature)}
+                          photo={capturedThumbnailRef(signature.mediaRef)}
                           testID={`${testID}.signatureThumb`}
                         />
                       )

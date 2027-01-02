@@ -236,6 +236,15 @@
     "notSaved": "Foto gagal disimpan."
   },
   "signature": {
+    "fromPaper": "Foto dari kertas",
+    "paperTitle": "Foto tanda tangan di kertas",
+    "cropHint": "Geser kotak jika belum pas.",
+    "cut": "Terpotong. Besarkan kotak.",
+    "brighter": "Foto lagi di tempat terang.",
+    "result": "Hasil",
+    "turn": "Putar",
+    "noInk": "Tanda tangan tidak terlihat. Geser kotak atau foto ulang.",
+    "paperFailed": "Foto tidak bisa dibaca.",
     "hint": "Minta pelanggan tanda tangan di sini.",
     "clear": "Hapus",
     "use": "Simpan tanda tangan",

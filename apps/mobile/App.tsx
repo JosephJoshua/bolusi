@@ -228,6 +228,7 @@ import type { CaptureSurface } from './src/media/CaptureHost.js';
 import { createAskPhotoReader } from '@bolusi/device/media/ask-photo';
 import type { SignatureSurface } from './src/media/SignatureHost.js';
 import { SignaturePadScreen } from './src/media/SignaturePadScreen.js';
+import { SignaturePaperScreen } from './src/media/SignaturePaperScreen.js';
 import { phoneHandoff, type SentFilesPlatform } from './src/media/sent-files.js';
 import type { VideoSurface } from './src/media/VideoHost.js';
 import { VideoScreen } from './src/media/VideoScreen.js';
@@ -3164,6 +3165,13 @@ function AppScreens(props: AppProps): React.JSX.Element {
         onSwitchCamera={capture.onSwitchCamera}
         onBack={capture.onBack}
       />
+    ) : signing !== null && signing.paper !== null ? (
+      <SignaturePaperScreen
+        {...signing.paper}
+        title={signing.title}
+        syncChip={modalSyncChip}
+        avatar={<View testID="signature-no-avatar" />}
+      />
     ) : signing !== null ? (
       <SignaturePadScreen
         title={signing.title}
@@ -3179,6 +3187,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
         onRetry={signing.onRetry}
         onBack={signing.onBack}
         onPadLayout={signing.onPadLayout}
+        onPaper={signing.onPaper}
       />
     ) : scanning !== null ? (
       <ScanScreen

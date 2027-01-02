@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { ta } from '../approvals/i18n.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
-import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+import { useActionRunner, type ActionRunner, type CapturedSignature } from '../screen-kit/index.js';
 
 import { useClaimReasonPick } from './claim-reason-pick.js';
 import {
@@ -316,7 +316,7 @@ export function useReleaseDevice(ticketId: string, givenUp: boolean, onDone: () 
   const runner = useActionRunner();
   const [reason, setReason] = useState('');
   const [photo, setPhoto] = useState<MediaRef | null>(null);
-  const [signature, setSignature] = useState<MediaRef | null>(null);
+  const [signature, setSignature] = useState<CapturedSignature | null>(null);
   const why = givenUp ? tn('repair.release.givenReason') : reason;
   const asks =
     why.trim() === ''
@@ -331,7 +331,15 @@ export function useReleaseDevice(ticketId: string, givenUp: boolean, onDone: () 
   const submit = (): void => {
     if (!complete || photo === null) return;
     void runner
-      .run(() => runtime.run('releaseDevice', { ticketId, reason: why, photo, signature }))
+      .run(() =>
+        runtime.run('releaseDevice', {
+          ticketId,
+          reason: why,
+          photo,
+          signature: signature?.mediaRef ?? null,
+          signaturePaper: signature?.paper ?? null,
+        }),
+      )
       .then((result) => {
         if (result !== undefined) onDone();
       });

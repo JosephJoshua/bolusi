@@ -146,6 +146,7 @@ export function SignatureDialog({
             label={labels.clear}
             icon={Eraser}
             variant="text"
+            edge="start"
             onClick={reset}
             disabled={empty || saving}
             data-testid={`${testId}.clear`}

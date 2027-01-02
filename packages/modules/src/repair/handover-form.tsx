@@ -5,7 +5,7 @@ import type { MediaRef } from '@bolusi/schemas';
 
 import { useChangeCheck } from '../money/change-check.js';
 import { useOpenFirst } from '../money/open-first.js';
-import { useActionRunner } from '../screen-kit/index.js';
+import { useActionRunner, type CapturedSignature } from '../screen-kit/index.js';
 
 import { REPAIR_PERMISSION } from './constants.js';
 import { amountOwed, ticketBalance, type HandoverDraft } from './flows.js';
@@ -59,8 +59,8 @@ export function handoverHint(state: {
   readonly payment: Pick<HandoverPayment, 'settled' | 'access' | 'unpaid' | 'entry'>;
   readonly checksBlock: boolean;
   readonly collectedBy: string | null;
-  readonly photo: MediaRef | null;
-  readonly signature: MediaRef | null;
+  readonly photo: object | null;
+  readonly signature: object | null;
 }): RepairKey {
   const { ownerNeeded, free, payment, checksBlock, collectedBy, photo, signature } = state;
   if (ownerNeeded) return freeHandoverHintKey(free);
@@ -103,7 +103,7 @@ export function useHandoverForm(
   ticket: HandoverTicket | undefined,
   form: {
     readonly photo: MediaRef | null;
-    readonly signature: MediaRef | null;
+    readonly signature: CapturedSignature | null;
     readonly note: string;
     /** Who takes the phone when not its customer; null while nobody said so. */
     readonly collectedBy: string | null;
@@ -172,7 +172,8 @@ export function useHandoverForm(
           runtime.run('returnDevice', {
             ticketId,
             handoverPhoto: photo,
-            signature,
+            signature: signature.mediaRef,
+            signaturePaper: signature.paper,
             note,
             collectedBy,
             checklist: [...checks.lines],

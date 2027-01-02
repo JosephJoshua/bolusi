@@ -13,6 +13,7 @@ import type { ThumbnailRef } from '@bolusi/schemas';
 import {
   HANDOVER_PHOTO_SLOTS,
   RELEASE_PHOTO_SLOT,
+  RELEASE_SIGNATURE_PAPER_SLOT,
   RELEASE_SIGNATURE_SLOT,
   SENT_OUT_PHOTO_PREFIX,
   REPAIR_OP,
@@ -309,6 +310,18 @@ export interface TicketPhoto {
   readonly ref: ThumbnailRef;
 }
 
+const HANDOVER_PHOTO_LABEL: Record<(typeof HANDOVER_PHOTO_SLOTS)[number], RepairKey> = {
+  handover: 'repair.photo.handover',
+  signature: 'repair.handover.signature',
+  signaturePaper: 'repair.photo.signaturePaper',
+};
+
+const RELEASE_PHOTOS = [
+  [RELEASE_PHOTO_SLOT, 'repair.photo.released'],
+  [RELEASE_SIGNATURE_SLOT, 'repair.handover.signature'],
+  [RELEASE_SIGNATURE_PAPER_SLOT, 'repair.photo.signaturePaper'],
+] as const;
+
 /**
  * Every photo on the ticket in the order it was taken: at intake (the angles the ticket asked for,
  * named as they were then), before, after, as it left for repair elsewhere, at handover, and as an owner let it go (Lepas HP).
@@ -358,22 +371,20 @@ export function ticketPhotos(row: TicketDetailRow): TicketPhoto[] {
       : [
           {
             key: slot,
-            label: tn(slot === 'signature' ? 'repair.handover.signature' : 'repair.photo.handover'),
+            label: tn(HANDOVER_PHOTO_LABEL[slot]),
             group: tn('repair.photo.handover'),
             photo,
           },
         ];
   });
-  const released = [RELEASE_PHOTO_SLOT, RELEASE_SIGNATURE_SLOT].flatMap((slot) => {
+  const released = RELEASE_PHOTOS.flatMap(([slot, label]) => {
     const photo = photoInSlot(row, slot);
     return photo === null
       ? []
       : [
           {
             key: slot,
-            label: tn(
-              slot === RELEASE_PHOTO_SLOT ? 'repair.photo.released' : 'repair.handover.signature',
-            ),
+            label: tn(label),
             group: tn('repair.photo.released'),
             photo,
           },

@@ -58,6 +58,7 @@ import {
   type ActionRunner,
   type BulkOutcome,
   type BulkRow,
+  type CapturedSignature,
   useToast,
   useToastScope,
 } from '../../screen-kit/index.js';
@@ -1328,7 +1329,9 @@ export function ReleaseDeviceDialog({
   const givenUp = waited === null;
   const release = useReleaseDevice(ticketId, givenUp, onDone);
   const { runner, reason, setReason, photo, setPhoto, signature, complete, submit } = release;
-  const signatureState = usePhotoState(signature === null ? null : capturedThumbnailRef(signature));
+  const signatureState = usePhotoState(
+    signature === null ? null : capturedThumbnailRef(signature.mediaRef),
+  );
   const leave = useLeaveGuard(stale === null && release.dirty, onClose);
   const photoState = usePhotoState(photo === null ? null : capturedThumbnailRef(photo));
   const media = useCapture(runner);
@@ -1405,7 +1408,7 @@ export function ReleaseDeviceDialog({
                     )
                     .then((captured) => {
                       if (captured !== undefined && captured !== null) {
-                        release.setSignature(captured.mediaRef);
+                        release.setSignature(captured);
                       }
                     })
                 }
@@ -2945,7 +2948,7 @@ function HandoverStep({
   const runtime = useRepairRuntime();
   const unread = useHasUnread();
   const [photo, setPhoto] = useState<MediaRef | null>(null);
-  const [signature, setSignature] = useState<MediaRef | null>(null);
+  const [signature, setSignature] = useState<CapturedSignature | null>(null);
   const [note, setNote] = useState('');
   const [collectedBy, setCollectedBy] = useState<string | null>(null);
   const handover = useHandoverForm(
@@ -2969,15 +2972,14 @@ function HandoverStep({
   const split = balance.kind === 'refund' ? ticket.refunds : [];
   const leave = useLeaveGuard(stale === null && (handover.touched || unread), onClose);
   const photoState = usePhotoState(photo === null ? null : capturedThumbnailRef(photo));
-  const signatureState = usePhotoState(signature === null ? null : capturedThumbnailRef(signature));
+  const signatureState = usePhotoState(
+    signature === null ? null : capturedThumbnailRef(signature.mediaRef),
+  );
 
   const media = useCapture(runner);
-  const capture = (
-    take: () => Promise<{ readonly mediaRef: MediaRef } | null>,
-    keep: (ref: MediaRef) => void,
-  ): void => {
+  const capture = <T,>(take: () => Promise<T | null>, keep: (captured: T) => void): void => {
     void media.capture(take).then((captured) => {
-      if (captured !== undefined && captured !== null) keep(captured.mediaRef);
+      if (captured !== undefined && captured !== null) keep(captured);
     });
   };
   const complete = handover.ready && !unread;
@@ -3260,7 +3262,10 @@ function HandoverStep({
             state={photo === null ? null : photoState}
             labels={photoLabels()}
             onCapture={() =>
-              capture(() => runtime.capturePhoto({ title: tn('repair.handover.photo') }), setPhoto)
+              capture(
+                () => runtime.capturePhoto({ title: tn('repair.handover.photo') }),
+                ({ mediaRef }) => setPhoto(mediaRef),
+              )
             }
             testId="repair.desk.handover.photo"
           />

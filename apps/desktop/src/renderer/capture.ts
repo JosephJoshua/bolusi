@@ -10,7 +10,7 @@ import {
   type ImageCompressorPort,
   type ResizeTarget,
 } from '@bolusi/device/media/compression';
-import type { PadSize, SignatureStroke } from '@bolusi/device/media/signature-png';
+import type { PadSize, SignatureBitmap, SignatureStroke } from '@bolusi/device/media/signature-png';
 import type { CaptureRequest, ThumbnailLoader } from '@bolusi/modules/screen-kit';
 import { ASK_PHOTO_MAX_BYTES, type AskPhoto, type MediaRef, type VideoMime } from '@bolusi/schemas';
 
@@ -20,10 +20,10 @@ export interface PcPhoto {
   readonly mime: string;
 }
 
-export interface PcSignature {
-  readonly strokes: readonly SignatureStroke[];
-  readonly pad: PadSize;
-}
+/** A signature drawn on a pad, or taken from a photo of signed paper, which is kept with it. */
+export type PcSignature =
+  | { readonly strokes: readonly SignatureStroke[]; readonly pad: PadSize }
+  | { readonly paper: CompressedPhoto; readonly signature: SignatureBitmap };
 
 /** A clip as the webcam recorded it, kept as it is: the core encrypts and queues it. */
 export interface PcVideo {
