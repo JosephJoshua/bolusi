@@ -210,6 +210,16 @@ export function daySummary({ rows, returns }: Pick<SalesOfDay, 'rows' | 'returns
   const returned = returns.reduce((sum, row) => sum + row.back.amount, 0);
   const standing = rows.filter((row) => !row.cancelled);
   const sold = standing.reduce((sum, row) => sum + row.total, 0);
+  // Swapped goods never came back as money: the day says so beside its returns.
+  const swaps = returns.filter((row) => row.exchanged).length;
+  const back = tsales(
+    swaps === 0
+      ? 'sales.return.badge'
+      : swaps === returns.length
+        ? 'sales.exchange.badge'
+        : 'sales.history.returnsAndSwaps',
+    { amount: formatMoney(returned) },
+  );
   const lines = [
     ...(standing.length === 0
       ? []
@@ -222,13 +232,13 @@ export function daySummary({ rows, returns }: Pick<SalesOfDay, 'rows' | 'returns
     ...(returned === 0
       ? []
       : [
-          joinFactsWhole([
-            tsales('sales.return.badge', { amount: formatMoney(returned) }),
-            // With nothing sold, what came back says it all.
-            ...(standing.length === 0
-              ? []
-              : [tsales('sales.history.afterReturnsOf', { amount: signedMoney(sold - returned) })]),
-          ]),
+          // With nothing sold, what came back says it all.
+          standing.length === 0
+            ? back
+            : tsales('sales.history.returnsLeft', {
+                returned: back,
+                amount: signedMoney(sold - returned),
+              }),
         ]),
   ];
   return lines.length === 0 ? null : lines.join('\n');
@@ -288,7 +298,7 @@ export function saleFlags(row: DaySaleRow, owed: number): readonly SaleFlag[] {
   ];
 }
 
-/** The same on one line, for a phone's row. */
+/** The same for a phone's row, each on a line of its own. */
 export function saleFlagLine(
   row: DaySaleRow,
   owed: number,
@@ -297,7 +307,7 @@ export function saleFlagLine(
   const [first] = flags;
   return first === undefined
     ? null
-    : { text: joinFactsWhole(flags.map((flag) => flag.text)), tone: first.tone };
+    : { text: flags.map((flag) => flag.text).join('\n'), tone: first.tone };
 }
 
 /** A row's second line: when, who bought, and what. */
@@ -310,7 +320,7 @@ export function saleRowDetail(row: DaySaleRow, time: string): string {
 }
 
 /** What a sale was, short: its first item, and how many more. */
-export function saleItemsLine(row: DaySaleRow): string {
+export function saleItemsLine(row: Pick<DaySaleRow, 'itemNames'>): string {
   const [first = '', ...rest] = row.itemNames;
   return rest.length === 0
     ? first

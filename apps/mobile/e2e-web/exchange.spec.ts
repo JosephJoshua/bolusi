@@ -37,7 +37,8 @@ async function sellThenSwap(page: Page, state: 'counter' | 'owner', search: stri
     .first()
     .click();
   await shoot(page, `sale-${state}`);
-  await tap(page, 'sales.history.sale.exchangeOpen');
+  await tap(page, 'sales.history.sale.more.open');
+  await tap(page, 'sales.history.sale.more.exchange');
 }
 
 async function pickPiece(page: Page): Promise<void> {
@@ -100,7 +101,7 @@ test('a Kasir swaps a sold piece for a dearer one and takes only the difference'
   await expect(page.getByTestId('sales.history.sale.returns').first()).toContainText(
     'Salah tipe HP',
   );
-  await expect(page.getByTestId('sales.history.sale.exchangeOpen')).toHaveCount(0);
+  await expect(page.getByTestId('sales.history.sale.returnOpen')).toHaveCount(0);
   await page.getByTestId('sales.history.sale.returns').first().scrollIntoViewIfNeeded();
   await shoot(page, 'old-sale');
   await tap(page, 'sales.history.sale.exchangeTo');
@@ -154,6 +155,7 @@ async function sellPaketThenSwap(page: Page): Promise<void> {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
   await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sales.sell.ways');
   await tap(page, 'sales.sell.paketsOpen');
   await tap(page, 'sales.sell.pakets.paket-hp-baru');
   await tap(page, 'sales.sell.cart.pay');
@@ -167,7 +169,8 @@ async function sellPaketThenSwap(page: Page): Promise<void> {
     .getByTestId(/^sales\.history\.row\.[^.]+$/)
     .first()
     .click();
-  await tap(page, 'sales.history.sale.exchangeOpen');
+  await tap(page, 'sales.history.sale.more.open');
+  await tap(page, 'sales.history.sale.more.exchange');
 }
 
 test('a paket piece swapped for another colour keeps the paket’s saving', async ({ page }) => {

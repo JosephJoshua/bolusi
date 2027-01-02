@@ -13,7 +13,7 @@ import {
   type Page,
 } from '@playwright/test';
 
-import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
+import { expectCleanLayout, settleAnimations } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { openPlace, toBoard } from './sidebar.js';
@@ -66,7 +66,7 @@ async function pickShown(page: Page, list: string): Promise<void> {
 }
 
 async function check(page: Page, name: string): Promise<void> {
-  await page.waitForTimeout(250);
+  await page.evaluate(settleAnimations, 2000);
   await shoot(page, { path: path.join(ARTIFACTS, `${name}.png`) });
   await expectCleanLayout(
     page,
@@ -112,7 +112,7 @@ for (const [width, height] of [
     await pickShown(page, 'Perlu ditagih');
     const rows = page.getByTestId('sales.desk.customers.toBill').getByRole('row');
     const broken = rows.filter({ hasText: 'Janji kemarin, belum dibayar' });
-    const late = rows.filter({ hasText: 'Lewat jatuh tempo 10 hari' });
+    const late = rows.filter({ hasText: /lewat jatuh tempo 10 hari/i });
     await expect(broken).toHaveCount(1);
     await check(page, `bills-${size}`);
 
@@ -127,6 +127,9 @@ for (const [width, height] of [
     await page.getByTestId(`${pane}.promise`).scrollIntoViewIfNeeded();
     await check(page, `bills-pane-${size}`);
     await page.getByTestId(`${pane}.promise.change`).click();
+    await expect(page.getByTestId('sales.desk.customers.promise.before')).toContainText('kemarin');
+    await page.getByTestId('sales.desk.customers.promise.quick.threeDays').click();
+    await expect(page.getByTestId('sales.desk.customers.promise.submit')).toBeEnabled();
     await check(page, `promise-${size}`);
     await page.getByTestId('sales.desk.customers.promise.remove').click();
     await check(page, `promise-remove-${size}`);

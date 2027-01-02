@@ -57,7 +57,11 @@ test('an owner sets how far under Umum a category buys each item category', asyn
   await shoot(page, 'rules-empty');
 
   // One percent for every category, then one of them apart; none passes 90%.
+  // Typed, it fills nothing and holds the save until "Terapkan".
   await page.getByTestId('sales.rules.all.field').fill('15');
+  await expect(page.getByTestId('sales.rules.percent.cat-chg.field')).toHaveValue('');
+  await expect(page.getByTestId('sales.rules.primary')).toBeDisabled();
+  await tap(page, 'sales.rules.apply');
   await expect(page.getByTestId('sales.rules.percent.cat-chg.field')).toHaveValue('15');
   await page.getByTestId('sales.rules.percent.cat-chg.field').fill('95');
   await expect(page.getByTestId('sales.rules.percent.cat-chg.field')).toHaveValue('15');

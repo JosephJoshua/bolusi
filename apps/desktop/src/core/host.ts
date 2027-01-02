@@ -2176,7 +2176,7 @@ export function createCoreHost(deps: CoreHostDeps) {
     'sales.orderStatuses': (userId: string, orderIds: readonly string[]) =>
       salesFor(userId).orderStatuses?.(orderIds) ?? {},
     'sales.salespeople': (userId: string) => salesFor(userId).salespeople?.() ?? [],
-    // "Baca KTP": the picture the window shrank, read by the server's AI, as the person.
+    // "Foto KTP": the picture the window shrank, read by the server's AI, as the person.
     'sales.readKtp': (userId: string, picture: KtpImage) =>
       ktpReaderFor(repairFor(userId).userId)(picture),
     'sales.run': (userId: string, name: string, input: unknown, from?: unknown) =>

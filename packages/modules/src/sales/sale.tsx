@@ -35,6 +35,7 @@ import {
   useToast,
   type ActionRunner,
   type QueryState,
+  useJustReplaced,
 } from '../screen-kit/index.js';
 
 import {
@@ -122,7 +123,7 @@ export interface SaleDone {
   readonly total: number;
   /** Change handed back on the cash lines. */
   readonly change: number;
-  /** Some of it was paid in cash: only then is "no change" worth saying. */
+  /** The cash handed over was typed in: only then is "no change" known. */
   readonly cash: boolean;
   readonly customerName: string | null;
   /** Left owing on bon under the customer's name, 0 when none. */
@@ -1054,6 +1055,9 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     const payments = paidUp ? [] : [...entry.payments];
     const change = paidUp ? 0 : entry.change;
     const byCash = payments.some((payment) => payment.account === cash.ref);
+    const counted = paymentLines.some(
+      (line) => line.account === cash.ref && rupiah(line.tendered) !== null,
+    );
     const save = (): void => {
       void runner
         .run(async () => {
@@ -1104,7 +1108,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             soldAt: now(),
             total: result.total,
             change,
-            cash: byCash,
+            cash: byCash && counted,
             customerName: customer?.name ?? null,
             bon: bonNow.applied,
             exchange:
@@ -1409,6 +1413,17 @@ export function paymentShown(
   );
 }
 
+function amountsNow(sale: Sale): { readonly beside: number; readonly now: number } {
+  // What the customer does not hand over now: on bon, by goods brought back, or from their Titipan (unless that pays all of it).
+  const covered = sale.bon.applied + (sale.exchange?.pays ?? 0);
+  const rest = (sale.total ?? 0) + sale.rounding - covered;
+  const beside = covered + (sale.payment.fromDeposit < rest ? sale.payment.fromDeposit : 0);
+  return { beside, now: Math.max(0, (sale.total ?? 0) + sale.rounding - beside) };
+}
+
+/** What the customer hands over now. */
+export const dueNow = (sale: Sale): number => amountsNow(sale).now;
+
 /**
  * What stands over the save: what the customer pays now, what stays on bon and the change to give, so
  * it is read where the button is pressed, never scrolled away above it. A
@@ -1416,10 +1431,7 @@ export function paymentShown(
  */
 export function checkoutLine(sale: Sale): string | undefined {
   const swap = sale.exchange;
-  // What the customer does not hand over now: on bon, by goods brought back, or from their Titipan (unless that pays all of it).
-  const covered = sale.bon.applied + (swap?.pays ?? 0);
-  const rest = (sale.total ?? 0) + sale.rounding - covered;
-  const beside = covered + (sale.payment.fromDeposit < rest ? sale.payment.fromDeposit : 0);
+  const { beside, now } = amountsNow(sale);
   const bon =
     sale.bon.applied === 0
       ? null
@@ -1445,12 +1457,15 @@ export function checkoutLine(sale: Sale): string | undefined {
   if (swap !== null && swap.left > 0) {
     return tsales('sales.exchange.giveBack', { amount: formatMoney(swap.left) });
   }
-  const now = Math.max(0, sale.total + sale.rounding - beside);
   if (swap !== null && now === 0 && sale.bon.applied === 0) {
     return tsales('sales.exchange.covered');
   }
   const amount = formatMoney(now);
   if (now === 0 && bon !== null) return bon;
+  // Their Titipan pays all there is to pay: nothing is handed over.
+  if (sale.ready && now > 0 && sale.payment.fromDeposit >= now) {
+    return lines(tsales('sales.checkout.fromDeposit', { amount }), bon);
+  }
   return beside > 0
     ? lines(tsales('sales.checkout.dueNowLine', { amount }), bon)
     : tsales('sales.checkout.dueLine', { amount });
@@ -1626,6 +1641,8 @@ export function offersQuote(sale: Sale): boolean {
 /** What emptying the cart is called and asks: an order's goes off the cashiers' list with it. */
 export function emptyingCopy(sale: Sale): {
   readonly label: string;
+  /** The same, where the cart it stands over already says what is emptied. */
+  readonly short: string;
   readonly title: string;
   readonly message: string;
   readonly confirm: string;
@@ -1633,6 +1650,7 @@ export function emptyingCopy(sale: Sale): {
   if (sale.order !== null) {
     return {
       label: tsales('sales.counterOrder.drop'),
+      short: tsales('sales.counterOrder.drop'),
       title: tsales('sales.counterOrder.dropTitle'),
       message: tsales('sales.counterOrder.dropMessage'),
       confirm: tsales('sales.counterOrder.dropConfirm'),
@@ -1640,15 +1658,18 @@ export function emptyingCopy(sale: Sale): {
   }
   return {
     label: tsales('sales.checkout.clear'),
+    short: tsales('sales.checkout.clearShort'),
     title: tsales('sales.discard.saleTitle'),
     message: tsales(sale.pays ? 'sales.discard.saleMessage' : 'sales.counterOrder.discardMessage'),
     confirm: tsales('sales.discard.saleConfirm'),
   };
 }
 
-/** "Rp 1.110.000 jika disetujui": the total once a waiting discount is approved; else null. */
+/** "Rp 1.110.000 jika disetujui": the total once a discount asked for, or about to be, is approved; else null. */
 export function totalIfApproved(sale: Pick<Sale, 'total' | 'discount'>): string | null {
-  const pending = pendingDiscount(sale.discount);
+  const pending = sale.discount.needsAsk
+    ? (sale.discount.draft.amount ?? 0)
+    : pendingDiscount(sale.discount);
   if (pending === 0 || sale.total === null) return null;
   return tsales('sales.discount.ifApproved', { amount: formatMoney(sale.total - pending) });
 }
@@ -1709,6 +1730,8 @@ export interface NewCustomerForm {
   readonly phoneWrong: boolean;
   /** Another customer who has the number typed; it may still be saved. */
   readonly holder: { readonly id: string; readonly name: string } | null;
+  /** `holder` was found a moment ago, so a press meant for the save must not take them. */
+  readonly holderFresh: boolean;
   /** Takes `holder` instead of making a new customer. */
   readonly pickHolder: () => void;
   readonly ready: boolean;
@@ -1747,6 +1770,7 @@ export function useNewCustomer(
   // The same name and number is that customer again, whom saving picks.
   const another =
     holder !== null && !recordedAs(holder, { name, phone: normalizePhone(phone) }) ? holder : null;
+  const holderFresh = useJustReplaced(another?.id ?? 'save');
   const ready = name.trim() !== '' && !phoneWrong;
   const startFrom = (text: string): void => {
     const from = customerFrom(text);
@@ -1766,8 +1790,9 @@ export function useNewCustomer(
     setPhone,
     phoneWrong,
     holder: another,
+    holderFresh,
     pickHolder: () => {
-      if (another === null) return;
+      if (another === null || holderFresh) return;
       reset();
       onCustomer(another);
     },
@@ -1827,7 +1852,11 @@ export function saleNextStep(sale: Sale): {
   if (sale.discount.needsAsk) {
     return { label: tsales('sales.discount.ask'), run: sale.discount.ask, disabled: false };
   }
-  return { label: tsales('sales.checkout.save'), run: sale.submit, disabled: !sale.ready };
+  return {
+    label: tsales(sale.exchange === null ? 'sales.checkout.save' : 'sales.exchange.save'),
+    run: sale.submit,
+    disabled: !sale.ready,
+  };
 }
 
 /**

@@ -23,6 +23,7 @@ import {
   SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
 } from './constants.js';
+import { saleItemsLine } from './history.js';
 import { tsales } from './i18n.js';
 import type { SaleRow } from './queries.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
@@ -76,6 +77,8 @@ export interface SaleCancel {
   readonly giveCashBack: () => void;
   /** What the step says it does: at once for one's own, once approved for an ask. */
   readonly hint: string;
+  /** The sale it takes back, said first: its number, then what was sold. Null until read. */
+  readonly what: string | null;
   /** Taking back this person's waiting ask: its confirm, and what it says. */
   readonly withdraw: ReturnType<typeof useWithdrawRequest>;
   /** Takes back this person's waiting ask; undefined while none of theirs waits. */
@@ -247,6 +250,10 @@ export function useSaleCancel(saleId: string): SaleCancel {
   const back = useMoneyBack(saleId, `cancel:${String(sale?.returns.length ?? 0)}`);
   const withdraw = useWithdrawRequest(money.approvals, SALES_APPROVAL_KIND.cancel);
   return {
+    what:
+      sale === null
+        ? null
+        : `${sale.saleNumber}\n${saleItemsLine({ itemNames: sale.lines.map((line) => line.name) })}`,
     hint: [
       tsales(status === 'own' ? 'sales.cancel.hint' : 'sales.cancel.hintAsk'),
       ...(back.owed > 0 && cancelled === null

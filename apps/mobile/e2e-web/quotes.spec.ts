@@ -13,6 +13,13 @@ const fill = (page: Page, testID: string, text: string) =>
   page.getByTestId(`${testID}.field`).first().fill(text);
 const shoot = (page: Page, name: string) => check(page, 'quotes', name);
 
+/** Her quote in Pesanan, where a new order from a customer's link stands above it. */
+const agustinas = (page: Page) =>
+  page
+    .getByTestId(/^sales\.quotes\.row\.[^.]+$/)
+    .filter({ hasText: 'Agustina Rumbiak' })
+    .first();
+
 async function quoteForAgustina(page: Page): Promise<void> {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
@@ -52,7 +59,7 @@ test('the counter keeps a Reseller’s cart as a quote, then sells it from Pesan
   await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');
 
   await tap(page, 'sell.sections.quotes');
-  const row = page.getByTestId(/^sales\.quotes\.row\.[^.]+$/).first();
+  const row = agustinas(page);
   await expect(row).toContainText('Agustina Rumbiak');
   await shoot(page, 'list');
   await row.click();
@@ -80,7 +87,7 @@ test('the counter keeps a Reseller’s cart as a quote, then sells it from Pesan
   await tap(page, 'sell.sections.quotes');
   const waiting = page.getByTestId(/^sales\.quotes\.row\.[^.]+$/);
   await expect(waiting).toHaveCount(1);
-  await expect(waiting.first()).toContainText('Dari link pelanggan');
+  await expect(waiting.first()).toContainText('Pesanan baru');
   await tap(page, 'sales.quotes.filter.sold');
   await expect(page.getByTestId(/^sales\.quotes\.row\.[^.]+$/).first()).toContainText('J-');
   await shoot(page, 'list-sold');
@@ -89,10 +96,7 @@ test('the counter keeps a Reseller’s cart as a quote, then sells it from Pesan
 test('a quote sold at the usual prices is sold, not left waiting', async ({ page }) => {
   await quoteForAgustina(page);
   await tap(page, 'sell.sections.quotes');
-  await page
-    .getByTestId(/^sales\.quotes\.row\.[^.]+$/)
-    .first()
-    .click();
+  await agustinas(page).click();
   await tap(page, 'sales.quotes.quote.primary');
   await expect(page.getByTestId('sales.sell.checkout.quote').first()).toBeVisible();
   await page.getByRole('button', { name: 'Gunakan harga biasa' }).first().click();
@@ -113,12 +117,9 @@ test('a quote sold at the usual prices is sold, not left waiting', async ({ page
 test('a quote no longer wanted is withdrawn with a reason', async ({ page }) => {
   await quoteForAgustina(page);
   await tap(page, 'sell.sections.quotes');
-  await page
-    .getByTestId(/^sales\.quotes\.row\.[^.]+$/)
-    .first()
-    .click();
-  await page.getByTestId('sales.quotes.quote.cancelOpen').first().scrollIntoViewIfNeeded();
-  await tap(page, 'sales.quotes.quote.cancelOpen');
+  await agustinas(page).click();
+  await tap(page, 'sales.quotes.quote.more.open');
+  await tap(page, 'sales.quotes.quote.more.cancel');
   await fill(page, 'sales.quotes.quote.cancel.reason', 'Pelanggan tidak jadi pesan');
   await shoot(page, 'cancel');
   await tap(page, 'sales.quotes.quote.cancel.primary');
@@ -129,10 +130,10 @@ test('a quote no longer wanted is withdrawn with a reason', async ({ page }) => 
 test('a DP on a quote pays part of its sale', async ({ page }) => {
   await quoteForAgustina(page);
   await tap(page, 'sell.sections.quotes');
-  const row = page.getByTestId(/^sales\.quotes\.row\.[^.]+$/).first();
+  const row = agustinas(page);
   await row.click();
-  await page.getByTestId('sales.quotes.quote.downPaymentOpen').first().scrollIntoViewIfNeeded();
-  await tap(page, 'sales.quotes.quote.downPaymentOpen');
+  await tap(page, 'sales.quotes.quote.more.open');
+  await tap(page, 'sales.quotes.quote.more.downPayment');
   await tap(page, 'sales.quotes.quote.downPayment.pay.line0.method.cash');
   await fill(page, 'sales.quotes.quote.downPayment.pay.line0.amount', '50000');
   await shoot(page, 'dp');
@@ -165,17 +166,15 @@ test('a DP on a quote pays part of its sale', async ({ page }) => {
 test('a withdrawn quote says its DP stays Titipan', async ({ page }) => {
   await quoteForAgustina(page);
   await tap(page, 'sell.sections.quotes');
-  await page
-    .getByTestId(/^sales\.quotes\.row\.[^.]+$/)
-    .first()
-    .click();
-  await tap(page, 'sales.quotes.quote.downPaymentOpen');
+  await agustinas(page).click();
+  await tap(page, 'sales.quotes.quote.more.open');
+  await tap(page, 'sales.quotes.quote.more.downPayment');
   await tap(page, 'sales.quotes.quote.downPayment.pay.line0.method.cash');
   await fill(page, 'sales.quotes.quote.downPayment.pay.line0.amount', '50000');
   await tap(page, 'sales.quotes.quote.downPayment.primary');
   await tap(page, 'sales.quotes.quote.downPayment.proof.primary');
-  await page.getByTestId('sales.quotes.quote.cancelOpen').first().scrollIntoViewIfNeeded();
-  await tap(page, 'sales.quotes.quote.cancelOpen');
+  await tap(page, 'sales.quotes.quote.more.open');
+  await tap(page, 'sales.quotes.quote.more.cancel');
   await expect(page.getByTestId('sales.quotes.quote.cancel').first()).toContainText('titipan');
   await fill(page, 'sales.quotes.quote.cancel.reason', 'Pelanggan tidak jadi pesan');
   await shoot(page, 'dp-cancel');

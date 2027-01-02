@@ -79,10 +79,8 @@ for (const [width, height] of [
     await navButton(page, 'Belanja').first().click();
     await page.getByRole('tab', { name: 'Retur' }).click();
     await page.getByTestId('purchasing.desk.newReturn').click();
-    await page
-      .locator('[data-testid^="purchasing.desk.returnForm.supplier."][role="radio"]')
-      .first()
-      .click();
+    await page.getByTestId('purchasing.desk.returnForm.supplier.open').click();
+    await page.getByRole('listbox').getByRole('button').first().click();
     await page.getByTestId('purchasing.desk.returnForm.part.search').fill('Backdoor');
     await page.locator('[data-testid^="purchasing.desk.returnForm.part.choice."]').first().click();
     await page.getByTestId('purchasing.desk.returnForm.reason').fill('Layar bergaris');

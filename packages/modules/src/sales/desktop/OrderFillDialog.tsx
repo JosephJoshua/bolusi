@@ -10,7 +10,7 @@ import { QtyField } from '../../inventory/desktop/fields.js';
 import { useSettledValue } from '../../screen-kit/index.js';
 import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 import { MAX_SALE_QTY } from '../constants.js';
-import { overStock, pickStock } from '../pick-stock.js';
+import { pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   orderApplyLabel,
@@ -18,6 +18,7 @@ import {
   orderNote,
   orderFillStatus,
   orderSaidText,
+  orderShort,
   useOrderItemSearch,
   type OrderFill,
   type OrderFillLine,
@@ -207,6 +208,7 @@ function OrderLine({
   readonly testId: string;
 }): React.JSX.Element {
   const learned = line.found === 'learned' && !line.byHand;
+  const short = orderShort(line);
   return (
     <li className="flex flex-col gap-2 py-2" data-testid={testId}>
       <div className="flex items-end gap-4">
@@ -224,11 +226,11 @@ function OrderLine({
           <span className="text-small text-text-muted">
             {line.pick === null ? (
               orderSaidText(line)
-            ) : overStock({ qty: line.qty, onHand: line.pick.onHand }) ? (
+            ) : short !== null ? (
               <>
                 {`${orderSaidText(line)} · `}
                 <span className="text-warning" data-testid={`${testId}.overStock`}>
-                  {tsales('sales.order.overStock', { stock: pickStock(line.pick.onHand) })}
+                  {short}
                 </span>
               </>
             ) : (
@@ -258,6 +260,7 @@ function OrderLine({
           label={tsales(line.pick === null ? 'sales.order.pick' : 'sales.order.change')}
           aria-label={tsales('sales.order.pickFor', { said: line.said })}
           variant="secondary"
+          size="field"
           onClick={onChange}
           className="shrink-0"
           data-testid={`${testId}.change`}

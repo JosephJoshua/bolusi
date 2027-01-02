@@ -143,11 +143,12 @@ export function placeMap({
         // Pesanan, the quotes written for named buyers, beside the counter that sells them.
         ...(sells ? (['sale'] as const) : []),
         ...(takesMoney ? (['quotes'] as const) : []),
+        ...(readsSales ? (['history'] as const) : []),
         // Cek harga answers a customer at the counter: a store's, beside selling.
         ...(places.counter && items !== undefined && opensPriceCheck(items, sales ?? null)
           ? (['prices'] as const)
           : []),
-        ...(readsSales ? (['history', 'customers'] as const) : []),
+        ...(readsSales ? (['customers'] as const) : []),
       ],
     },
     // Nobody who may not read the store's servisan is led to a board that turns them away.

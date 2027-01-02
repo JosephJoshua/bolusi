@@ -152,7 +152,7 @@ export function PriceCategoriesSurface({
               action={
                 canAddCategory(rows) ? (
                   <TextButton
-                    label={tsales('sales.categories.add')}
+                    label={tsales('sales.categories.addTitle')}
                     onPress={() => open(null)}
                     testID={`${testID}.add`}
                   />

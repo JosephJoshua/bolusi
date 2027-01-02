@@ -1,5 +1,5 @@
 /**
- * "Baca KTP" on the PC (sales/customer-ktp.tsx): the line that says whether a customer's KTP is
+ * "Foto KTP" on the PC (sales/customer-ktp.tsx): the line that says whether a customer's KTP is
  * kept, with the way to keep one; the dialog that photographs and checks it; and an owner's view.
  */
 import { t } from '@bolusi/i18n';
@@ -31,7 +31,7 @@ import { useSalesRuntime } from '../runtime.js';
 
 const testId = 'sales.desk.ktp';
 
-/** On a bon and a Titipan: whether this customer's KTP is kept, and "Baca KTP" beside it. */
+/** On a bon and a Titipan: whether this customer's KTP is kept, and "Foto KTP" beside it. */
 export function KtpLine({
   customerId,
   onRead,
@@ -170,13 +170,17 @@ export function KtpDialog({
 /** An owner's view of the KTPs kept for a customer, the one in force first. */
 export function KtpViewDialog({
   customer,
+  onReplace,
   onClose,
 }: {
   readonly customer: { readonly id: string; readonly name: string };
+  /** "Ganti KTP", for who may keep one. */
+  readonly onReplace: () => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
   // A dialog of its own: opening it drops the toast the page showed.
   useToastScope(`task:${testId}.view`, { over: true });
+  const access = useKtpAccess();
   const [retry, setRetry] = useState(0);
   const kept = useCustomerKtps(customer.id, retry);
   return (
@@ -187,6 +191,16 @@ export function KtpViewDialog({
       onRequestClose={onClose}
       closeLabel={t('core.action.close')}
       size="lg"
+      footer={
+        access.keep ? (
+          <Button
+            label={tsales('sales.ktp.replace')}
+            icon={Camera}
+            onClick={onReplace}
+            data-testid={`${testId}.view.replace`}
+          />
+        ) : undefined
+      }
       testId={`${testId}.view`}
     >
       <QueryPanel query={kept} onRetry={() => setRetry((n) => n + 1)}>
@@ -245,26 +259,25 @@ export function KtpFact({
     <Fact
       label={tsales('sales.ktp.label')}
       value={ktpText(row)}
+      // Whoever may open a kept one replaces it there, beside what it says now.
       action={
-        <span className="flex flex-wrap justify-end gap-x-3">
-          {access.see && row.ktpAt !== null ? (
-            <Button
-              variant="text"
-              label={tsales('sales.ktp.see')}
-              onClick={onSee}
-              data-testid={`${id}.see`}
-            />
-          ) : null}
-          {access.keep ? (
-            <Button
-              edge="end"
-              variant="text"
-              label={ktpAction(row)}
-              onClick={onRead}
-              data-testid={`${id}.read`}
-            />
-          ) : null}
-        </span>
+        access.see && row.ktpAt !== null ? (
+          <Button
+            variant="text"
+            edge="end"
+            label={tsales('sales.ktp.see')}
+            onClick={onSee}
+            data-testid={`${id}.see`}
+          />
+        ) : access.keep ? (
+          <Button
+            variant="text"
+            edge="end"
+            label={ktpAction(row)}
+            onClick={onRead}
+            data-testid={`${id}.read`}
+          />
+        ) : undefined
       }
       wide
       testId={id}

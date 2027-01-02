@@ -214,6 +214,9 @@ export function ModelsPicker({
   );
 }
 
+/** A step inside the field's frame: as tall as it, square to the number beside it. */
+const STEP = 'h-auto rounded-none focus-visible:-outline-offset-2';
+
 /**
  * A whole number with a step either side; typing works too. What a typed text means is
  * `useCountText`'s: one that is no count up to `max` (a scanned barcode) holds the save back.
@@ -264,13 +267,19 @@ export function QtyField({
       warning={count.raised ?? undefined}
       labelHidden={labelHidden}
     >
-      <div className="flex items-center gap-2">
+      {/* One control: the number between its two steps. */}
+      <div
+        data-joined=""
+        className={`flex h-10 w-36 max-w-full items-stretch overflow-hidden rounded-sm border bg-surface transition-colors focus-within:ring-2 focus-within:ring-primary/25 ${
+          wrong === undefined ? 'border-border focus-within:border-primary' : 'border-danger'
+        }`}
+      >
         <IconButton
           icon={Minus}
-          size="field"
           label={ti('inventory.stepper.decrease')}
           onClick={() => count.onStep(-1)}
           disabled={value === null || value <= min}
+          className={STEP}
           data-testid={`${testId}.decrease`}
         />
         <input
@@ -281,15 +290,15 @@ export function QtyField({
           onChange={(event) => count.onChangeText(event.target.value)}
           onBlur={count.onBlur}
           {...select}
-          className={`${controlClass(wrong !== undefined)} tabular h-10 max-w-32 text-right`}
+          className="tabular min-w-0 flex-1 border-x border-border bg-transparent px-1 text-center text-body text-text focus:outline-none"
           data-testid={testId}
         />
         <IconButton
           icon={Plus}
-          size="field"
           label={ti('inventory.stepper.increase')}
           onClick={() => count.onStep(1)}
           disabled={value !== null && value >= max}
+          className={STEP}
           data-testid={`${testId}.increase`}
         />
       </div>

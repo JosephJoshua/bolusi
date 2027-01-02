@@ -37,6 +37,8 @@ export interface SaleReceipt extends PaperActions {
    * since.
    */
   readonly bonLeft: number;
+  /** Sold on bon and paid off since; false while its money is not read, or may not be. */
+  readonly settled: boolean;
   /** The row for `bonLeft` under its payments; null when its "Bon" row already says the same. */
   readonly leftLabel: string | null;
   /** When what is still owed falls due ("Jatuh tempo"); null when nothing is owed or unread. */
@@ -245,6 +247,7 @@ export function useSaleReceipt(
     refunds,
     bonDueAt: owing?.leftDueAt ?? null,
     bonLeft,
+    settled: paid !== null && sale !== null && sale.bon !== 0 && bonLeft <= 0,
     leftLabel:
       sale === null || bonLeft === 0 || bonLeft === sale.bon
         ? null

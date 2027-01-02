@@ -1,4 +1,4 @@
-// "Baca KTP" on the PC: kept from a customer's pane by an owner and opened again, from a Titipan being
+// "Foto KTP" on the PC: kept from a customer's pane by an owner and opened again, from a Titipan being
 // taken, and from a bon in Jual, whose cart stays. Each step is checked against the layout rules at
 // the counter sizes. Screenshots go to e2e/artifacts/ktp/.
 import { mkdtempSync } from 'node:fs';
@@ -132,6 +132,7 @@ for (const [width, height] of [
     await check(`pane-kept-${size}`);
     await page.getByTestId('sales.desk.customers.pane.ktp.see').click();
     await expect(page.getByTestId('sales.desk.ktp.view')).toContainText('9271 0112 0390 0001');
+    await expect(page.getByTestId('sales.desk.ktp.view.replace')).toBeVisible();
     await check(`view-${size}`);
     await page.keyboard.press('Escape');
 

@@ -310,8 +310,9 @@ export function useBillAccounts(): readonly BankAccount[] | null {
   return accounts.status === 'ready' ? accounts.data : NO_ACCOUNTS;
 }
 
-/** How far their bon is over its limit, in words; null when within it. */
+/** How far their bon is over its limit, or that they may have none, in words; null when within it. */
 export function bonOver(row: Pick<CustomerRow, 'bonOwed' | 'bonLimit'>): string | null {
+  if (row.bonOwed > 0 && row.bonLimit === 0) return tsales('sales.customerList.bonOverNone');
   return row.bonOwed > row.bonLimit
     ? tsales('sales.customerList.bonOver', { amount: formatMoney(row.bonOwed - row.bonLimit) })
     : null;

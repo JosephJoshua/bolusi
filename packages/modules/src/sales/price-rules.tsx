@@ -79,11 +79,15 @@ export interface PriceRulesForm {
   readonly runner: ActionRunner;
   readonly fields: readonly PriceRuleField[];
   readonly setText: (itemCategoryId: string, text: string) => void;
-  /** The percent every item category has; empty when they differ. */
+  /** The percent typed for every item category, else the one they all have; empty when they differ. */
   readonly all: string;
-  /** Puts one percent in every field; nothing is saved yet. */
   readonly setAll: (text: string) => void;
+  /** Puts that percent in every field, nothing saved yet; null while it would change none. */
+  readonly applyAll: (() => void) | null;
   readonly dirty: boolean;
+  /** A percent typed for all but not applied yet, which a save would leave out; else null. */
+  readonly hint: string | null;
+  readonly ready: boolean;
   /** Saves the item categories that changed; `onDone` gets the notice. */
   readonly save: (onDone: (notice: string) => void) => void;
 }
@@ -115,6 +119,7 @@ export function usePriceRulesForm(
   const runtime = useSalesRuntime();
   const runner = useActionRunner();
   const [typed, setTyped] = useState<ReadonlyMap<string, string>>(new Map());
+  const [typedAll, setTypedAll] = useState<string | null>(null);
   const savedOf = (row: PriceRuleLine): string => String(row.percents.get(category.id) ?? '');
   const textOf = (row: PriceRuleLine): string => typed.get(row.itemCategoryId) ?? savedOf(row);
 
@@ -143,24 +148,36 @@ export function usePriceRulesForm(
   });
   const changed = rows.filter((row) => textOf(row) !== savedOf(row));
   const first = fields[0]?.text ?? '';
+  const waiting = typedAll !== null && fields.some((field) => field.text !== typedAll);
 
   return {
     runner,
     fields,
     setText: (itemCategoryId, text) => {
       const digits = digitsOf(text);
-      if (digits !== null) setTyped((current) => new Map(current).set(itemCategoryId, digits));
+      if (digits === null) return;
+      setTyped((current) => new Map(current).set(itemCategoryId, digits));
+      setTypedAll(null);
     },
-    all: fields.every((field) => field.text === first) ? first : '',
+    all: typedAll ?? (fields.every((field) => field.text === first) ? first : ''),
     setAll: (text) => {
       const digits = digitsOf(text);
-      if (digits !== null) {
-        setTyped(new Map(rows.map((row) => [row.itemCategoryId, digits] as const)));
-      }
+      if (digits === null) return;
+      // Emptied again over fields that differ, there is nothing to apply; over one percent they all
+      // have, it takes that off.
+      setTypedAll(digits === '' && fields.some((field) => field.text !== first) ? null : digits);
     },
-    dirty: changed.length > 0,
+    applyAll: waiting
+      ? () => {
+          setTyped(new Map(rows.map((row) => [row.itemCategoryId, typedAll] as const)));
+          setTypedAll(null);
+        }
+      : null,
+    dirty: changed.length > 0 || waiting,
+    hint: waiting ? tsales('sales.rules.applyFirst') : null,
+    ready: changed.length > 0 && !waiting,
     save: (onDone) => {
-      if (changed.length === 0) return;
+      if (changed.length === 0 || waiting) return;
       const rules = changed.map((row) => ({
         itemCategoryId: row.itemCategoryId,
         rules: [

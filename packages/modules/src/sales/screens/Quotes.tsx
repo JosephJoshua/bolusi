@@ -8,13 +8,14 @@ import { formatDayInText, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
+  BottomActions,
+  Button,
   color,
   EmptyState,
   Rows,
   SegmentedControl,
   space,
   Text,
-  TextButton,
   TextInput,
   type,
   pullControl,
@@ -27,8 +28,10 @@ import type { DocumentPrinter, PlaceStep, ReceiptPrinter } from '../../screen-ki
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import {
   FlowScreen,
+  MoreSheet,
   QueryView,
   Section,
+  type MoreMove,
   type PlaceHeader,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
@@ -40,12 +43,15 @@ import {
   QUOTE_FILTERS,
   quoteFilterLabel,
   quoteBuyerLines,
+  quoteCancelLabel,
   quoteCancelWhat,
-  quoteFlag,
   quoteRowDetail,
+  quoteRowFlag,
+  quoteShipping,
   quoteShort,
   quoteShortItems,
   quoteStatusLabel,
+  quoteWrittenLine,
   useQuotes,
   useQuoteView,
   type QuoteView,
@@ -201,7 +207,7 @@ export function QuotesSurface({
                     named
                     detail={`${keepCodeWhole(row.quoteNumber)} · ${quoteRowDetail(row)}`}
                     detailWide
-                    flag={quoteFlag(row.status)}
+                    flag={quoteRowFlag(row)}
                     value={row.total}
                     tone={row.status === 'cancelled' ? 'struck' : undefined}
                     onPress={() => setOpened(row.id)}
@@ -250,6 +256,7 @@ function QuoteDetailStep({
   /** The sale it became, which its line opens. */
   const soldAs = quote?.status === 'sold' ? quote.saleId : null;
   const shortItems = quote === null ? null : quoteShortItems(quote);
+  const [moreOpen, setMoreOpen] = useState(false);
   // Kept while it is taken: once the DP covers all of it, no more may be, but its proof still shows.
   const [downPayment, setDownPayment] = useState<DownPaymentFor | null>(null);
   if (step === 'downPayment' && quote !== null && downPayment !== null) {
@@ -275,6 +282,34 @@ function QuoteDetailStep({
     );
   }
   const sells = onSell !== undefined && view.canSell && quote !== null;
+  const shipping = quote === null ? null : quoteShipping(quote);
+  const moves: readonly MoreMove[] = [
+    ...(view.downPayment === null
+      ? []
+      : [
+          {
+            key: 'downPayment',
+            label: tsales('sales.downPayment.take'),
+            onPress: () => {
+              setDownPayment(view.downPayment);
+              onStep('downPayment');
+            },
+          },
+        ]),
+    ...(view.canCancel
+      ? [
+          {
+            key: 'cancel',
+            label: quoteCancelLabel(quote),
+            danger: true,
+            onPress: () => onStep('cancel'),
+          },
+        ]
+      : []),
+  ];
+  // Where this person cannot sell it, the likeliest other move stands in the bar itself.
+  const leading = sells ? undefined : moves[0];
+  const others = leading === undefined ? moves : moves.slice(1);
   return (
     <FlowScreen
       chrome={chrome}
@@ -282,8 +317,48 @@ function QuoteDetailStep({
       title={quote === null ? tsales('sales.quotes.title') : quote.quoteNumber}
       dirty={false}
       onBack={onBack}
-      primaryLabel={sells ? tsales('sales.quote.sell') : undefined}
-      onPrimary={sells ? () => onSell(quote) : undefined}
+      bottomAction={
+        !sells && leading === undefined ? undefined : (
+          <BottomActions
+            primary={
+              sells ? (
+                <Button
+                  label={tsales('sales.quote.sell')}
+                  onPress={() => onSell(quote)}
+                  testID={`${testID}.primary`}
+                />
+              ) : leading === undefined ? undefined : (
+                <Button
+                  label={leading.label}
+                  variant="secondary"
+                  onPress={leading.onPress}
+                  testID={`${testID}.${leading.key}Open`}
+                />
+              )
+            }
+            more={
+              others.length === 0 ? undefined : (
+                <Button
+                  label={t('core.action.more')}
+                  variant="secondary"
+                  onPress={() => setMoreOpen(true)}
+                  testID={`${testID}.more.open`}
+                />
+              )
+            }
+          />
+        )
+      }
+      overlay={
+        moreOpen && others.length > 0 ? (
+          <MoreSheet
+            title={t('core.action.more')}
+            moves={others}
+            onClose={() => setMoreOpen(false)}
+            testID={`${testID}.more`}
+          />
+        ) : undefined
+      }
       busy={view.runner.busy}
       errorCode={view.runner.errorCode}
       onClearError={view.runner.clearError}
@@ -302,18 +377,18 @@ function QuoteDetailStep({
               />
               <Text style={styles.facts} testID={`${testID}.facts`}>
                 {[
-                  quote.writtenByName === null
-                    ? tsales('sales.quote.written', { date: formatDayInText(quote.writtenAt) })
-                    : tsales('sales.quote.writtenBy', {
-                        name: quote.writtenByName,
-                        date: formatDayInText(quote.writtenAt),
-                      }),
+                  quoteWrittenLine(quote),
                   ...(quote.status === 'cancelled' || soldAs !== null
                     ? []
                     : [quoteStateLine(quote)]),
                   ...quoteBuyerLines(quote),
                 ].join('\n')}
               </Text>
+              {shipping === null ? null : (
+                <Text style={styles.short} testID={`${testID}.shipping`}>
+                  {shipping}
+                </Text>
+              )}
               {shortItems === null ? null : (
                 <Text style={styles.short} testID={`${testID}.short`}>
                   {shortItems}
@@ -338,36 +413,12 @@ function QuoteDetailStep({
                 <QuoteActions view={view} testID={testID} />
               )}
               <QuoteLines quote={quote} testID={testID} />
-              {view.downPayment === null ? null : (
-                <View style={styles.downPayment}>
-                  <TextButton
-                    label={tsales('sales.downPayment.take')}
-                    icon="add"
-                    edge="start"
-                    onPress={() => {
-                      setDownPayment(view.downPayment);
-                      onStep('downPayment');
-                    }}
-                    testID={`${testID}.downPaymentOpen`}
-                  />
-                </View>
-              )}
               {quote.note === null ? null : (
                 <View style={styles.noteBox} testID={`${testID}.note`}>
                   <Text style={styles.noteLabel}>{tsales('sales.quote.noteLabel')}</Text>
                   <Text style={styles.note}>{quote.note}</Text>
                 </View>
               )}
-              {view.canCancel ? (
-                <View style={styles.quoteActions}>
-                  <TextButton
-                    label={tsales('sales.quote.cancel')}
-                    tone="danger"
-                    onPress={() => onStep('cancel')}
-                    testID={`${testID}.cancelOpen`}
-                  />
-                </View>
-              ) : null}
             </>
           )
         }
@@ -485,13 +536,13 @@ function QuoteCancelStep({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tsales('sales.quote.cancel')}
+      title={quoteCancelLabel(view.quote)}
       dirty={view.cancelReason !== ''}
       onBack={() => {
         view.setCancelReason('');
         onBack();
       }}
-      primaryLabel={tsales('sales.quote.cancel')}
+      primaryLabel={quoteCancelLabel(view.quote)}
       primaryVariant="destructive"
       onPrimary={() => {
         void view.cancel().then((done) => {
@@ -535,16 +586,8 @@ const styles = StyleSheet.create({
   noteBox: { marginTop: space.lg, gap: space.xs },
   noteLabel: { ...type.caption, color: color.textMuted, fontWeight: '600' },
   note: { ...type.body, color: color.text },
-  downPayment: { marginTop: space.md, alignItems: 'flex-start' },
   consequence: { ...type.body, color: color.text, marginTop: space.md },
   reason: { marginTop: space.md, marginBottom: space.sm },
-  quoteActions: {
-    marginTop: space['2xl'],
-    marginBottom: space.lg,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-  },
   short: { ...type.bodySm, fontWeight: '600', color: color.warning, marginTop: space.xs },
   cancelled: {
     marginTop: space.md,
