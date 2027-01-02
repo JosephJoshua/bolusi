@@ -92,8 +92,9 @@ for (const [width, height] of [
     await expect(note).toContainText('Minta ditelepon');
     await check(`noted-${size}`);
     const join = page.getByTestId(`${pane}.join`);
-    await join.scrollIntoViewIfNeeded();
-    await check(`pane-bottom-${size}`);
+    await page.getByTestId(`${pane}.more`).click();
+    await expect(join).toBeVisible();
+    await check(`pane-more-${size}`);
     await join.click();
 
     // A shared family name suggests nobody, so the other name is searched.
@@ -125,6 +126,7 @@ for (const [width, height] of [
     // Somebody with the same number is offered without searching.
     await search.fill('markus wenda');
     await listed.nth(1).click();
+    await page.getByTestId(`${pane}.more`).click();
     await join.click();
     await expect(page.getByRole('dialog').getByRole('radio')).toHaveCount(1);
     await expect(page.getByRole('dialog')).toContainText('Mungkin orang yang sama');
@@ -183,6 +185,7 @@ for (const [width, height] of [
 
     await search.fill('yohanis');
     await listed.nth(1).click();
+    await page.getByTestId(`${pane}.more`).click();
     await page.getByTestId(`${pane}.edit`).click();
     await page.getByTestId(`sales.desk.customers.edit.name`).fill('Yulianus Wenda');
     await page.getByTestId(`sales.desk.customers.edit.phone`).fill(phone);
@@ -208,6 +211,7 @@ for (const [width, height] of [
     );
     await check(`edit-to-join-${size}`);
     await page.keyboard.press('Escape');
+    await page.getByTestId(`${pane}.more`).click();
     await page.getByTestId(`${pane}.edit`).click();
     await page.getByTestId(`sales.desk.customers.edit.name`).fill('Yulianus Wenda');
     await page.getByTestId(`sales.desk.customers.edit.phone`).fill(phone);

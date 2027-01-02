@@ -107,7 +107,8 @@ for (const [width, height] of [
     // Moving stock to Rusak asks whose fault it was.
     await page.getByTestId('nav.parts').first().click();
     await page.getByTestId('inventory.desk.parts').getByRole('row').nth(1).click();
-    await page.getByTestId('inventory.desk.part.rusakActions').getByRole('button').first().click();
+    await page.getByTestId('inventory.desk.part.more').click();
+    await page.getByTestId('inventory.desk.part.toRusak').click();
     // The button waits, saying what is missing: first the cause, then the reason.
     const move = page.getByTestId('inventory.desk.toRusak').getByRole('button', {
       name: 'Pindahkan',

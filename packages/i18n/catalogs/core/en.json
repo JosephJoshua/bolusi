@@ -13,7 +13,8 @@
     "change": "Change",
     "help": "About this screen",
     "signInAgain": "Sign in again",
-    "view": "View"
+    "view": "View",
+    "more": "More"
   },
   "status": {
     "loadFailed": "This page could not be loaded.",
@@ -99,6 +100,8 @@
     "about": "About",
     "thisDevice": "This device",
     "storesAndDevices": "Stores and devices",
+    "find": "Find a setting",
+    "noneFound": "No setting has that name.",
     "printing": "Printer and paper",
     "other": "Other",
     "appVersion": "App version",

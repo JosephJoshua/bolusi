@@ -171,6 +171,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.quotes.quote')).toBeVisible();
     await page.getByTestId('desktop.backTo').click();
     await check(`customer-next-${size}`);
+    await page.getByTestId('sales.desk.customers.pane.more').click();
     await page.getByTestId('sales.desk.customers.pane.newServisan').click();
     await expect(page.getByTestId('repair.desk.intake')).toContainText('Yulianus Wenda');
     await check(`customer-servisan-${size}`);
@@ -207,6 +208,7 @@ for (const [width, height] of [
     await waited.scrollIntoViewIfNeeded();
     await check(`item-waited-${size}`);
     // Archiving it says so too.
+    await page.getByTestId('inventory.desk.part.more').click();
     await page.getByTestId('inventory.desk.part.archive').click();
     await expect(page.getByRole('dialog')).toContainText(
       'Ada 1 servisan atau janji yang menunggu barang ini.',

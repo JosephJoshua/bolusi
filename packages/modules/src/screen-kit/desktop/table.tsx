@@ -289,10 +289,11 @@ export function TableFrame<T, V extends TableView<unknown>>({
           data-scroll-x="row"
           className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]"
         >
-          {/* Kept whole: the row scrolls rather than squeeze it under the filters after it. */}
+          {/* Kept whole: the row scrolls rather than squeeze it under the filters after it. Tabs with
+              a menu after them give way instead, and those without room wait in it. */}
           {lead === undefined ? null : (
             // The table's own top line is the tabs' rule.
-            <div className="flex shrink-0 items-center gap-4 [&_[data-tabs-rule]]:shadow-none">
+            <div className="flex shrink-0 items-center gap-4 has-[[data-tabs-rule=fit]]:min-w-0 has-[[data-tabs-rule=fit]]:shrink [&_[data-tabs-rule]]:shadow-none">
               {lead}
             </div>
           )}

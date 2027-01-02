@@ -237,13 +237,22 @@ for (const [width, height] of [
           }),
         )
         .toEqual([]);
-      // The queues stay on one line: past the edge they scroll, and that edge fades.
+      // The queues stay on one line: those past the edge wait in the menu beside them, and every
+      // one in sight shows whole.
       const views = page.getByTestId('repair.desk.board.views');
       await expect.poll(async () => (await views.boundingBox())!.height).toBeLessThan(48);
-      const scrolls = await views.evaluate((tabs) => tabs.scrollWidth > tabs.clientWidth + 1);
-      await expect(page.getByTestId('repair.desk.board.views.fade.end')).toHaveCount(
-        scrolls ? 1 : 0,
-      );
+      await expect(page.getByTestId('repair.desk.board.views.more')).toBeInViewport({ ratio: 1 });
+      await expect
+        .poll(() =>
+          views.evaluate((row) => {
+            const edge = row.getBoundingClientRect().right + 1;
+            return [...row.querySelectorAll('[role="tab"]')]
+              .filter((tab) => getComputedStyle(tab).visibility !== 'hidden')
+              .filter((tab) => tab.getBoundingClientRect().right > edge)
+              .map((tab) => tab.textContent);
+          }),
+        )
+        .toEqual([]);
       await expect(page.getByTestId('repair.desk.board.views.active')).toBeInViewport({ ratio: 1 });
       // Every filter shows whole: none runs under the toolbar's faded edge.
       const filters = page.getByTestId('repair.desk.board.table.filters').locator('> div').first();

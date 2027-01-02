@@ -294,7 +294,7 @@ function RequestPane({
       }
       data-testid={testId}
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+      className="flex min-h-0 flex-1 flex-col focus:outline-none"
     >
       <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
         {(row) =>

@@ -181,6 +181,7 @@ describe('supplier bills on the PC', () => {
     await openBills();
     showBills('all');
     fireEvent.click(await billWith('Toko Abadi'));
+    fireEvent.pointerDown(await screen.findByTestId('purchasing.desk.bill.more'), { button: 0 });
     fireEvent.click(await screen.findByTestId('purchasing.desk.bill.void'));
     await screen.findByTestId('purchasing.desk.voidBill');
     expect(byTestId('purchasing.desk.voidBill.submit')).toHaveProperty('disabled', true);
