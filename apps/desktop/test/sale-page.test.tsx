@@ -505,6 +505,22 @@ describe('Jual: a USB scanner', () => {
     }
   });
 
+  it('a count typed just before a click is no part of the code scanned after it', async () => {
+    await openJual();
+    await add(CHARGER);
+    await payCash();
+    const qty = at(`${lines()[0]!.dataset['testid']!}.qty`);
+    qty.focus();
+    keyDown(qty, '1', 400);
+    const tendered = at(`${CART}.pay.line0.tendered`);
+    fireEvent.pointerDown(tendered);
+    tendered.focus();
+    // The scan begins 40 ms after the count, as a quick PC reads them.
+    clock -= 968;
+    scan(BATTERY);
+    await waitFor(() => expect(lines()).toHaveLength(2));
+  });
+
   it('an amount typed with two keys almost together stays typed', async () => {
     await openJual();
     await add(CHARGER);

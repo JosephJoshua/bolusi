@@ -130,7 +130,15 @@ export function useScanner(scanner: Scanner): void {
       running.at = event.timeStamp;
       burst = running;
     };
+    // A press of the mouse is a person's: what was typed before it is no part of a scan after it.
+    const onPress = (): void => {
+      burst = null;
+    };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onPress, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onPress, true);
+    };
   }, [fallback]);
 }
