@@ -22,6 +22,8 @@ export const HANDOFF_LIMITS = {
   strokes: 500,
   points: 20_000,
   labelChars: 300,
+  /** The most photos one step may ask for together. */
+  shots: 40,
 } as const;
 
 const zLabel = z.string().max(HANDOFF_LIMITS.labelChars);
@@ -54,6 +56,10 @@ export const zHandoffPageLabels = z
     videoTooLarge: zLabel,
     /** While a chosen photo is read and made smaller, which takes a few seconds on a slow phone. */
     preparing: zLabel.optional(),
+    /** What was taken has not gone through and the page tries again by itself. */
+    retrying: zLabel.optional(),
+    /** Every photo of the step is taken; the last ones may still be going out. */
+    allTaken: zLabel.optional(),
   })
   .strict();
 export type HandoffPageLabels = z.infer<typeof zHandoffPageLabels>;
@@ -66,6 +72,10 @@ export interface HandoffPairResponse {
   readonly path: string;
 }
 
+/** One photo of a step that asks for several; `id` comes back with the photo. */
+export const zHandoffShot = z.object({ id: z.string().min(1).max(64), title: zLabel }).strict();
+export type HandoffShot = z.infer<typeof zHandoffShot>;
+
 /** `POST /v1/handoff/:id/ask`: put one photo, signature or clip in front of the phone. */
 export const zHandoffAskBody = z
   .object({
@@ -75,8 +85,19 @@ export const zHandoffAskBody = z
     hint: zLabel.optional(),
     /** A clip's limit; the page stops recording there. */
     maxMs: z.number().int().positive().max(HANDOFF_LIMITS.videoMs).optional(),
+    /**
+     * A photo step for several photos, taken in any order and sent while the next is taken. It
+     * stays open until each has come, or the PC backs out; another step asked meanwhile comes first.
+     */
+    shots: z.array(zHandoffShot).min(1).max(HANDOFF_LIMITS.shots).optional(),
   })
   .strict()
+  .refine(
+    ({ kind, shots }) =>
+      shots === undefined ||
+      (kind === 'photo' && new Set(shots.map(({ id }) => id)).size === shots.length),
+    { message: 'only a photo step has shots, each with its own id', path: ['shots'] },
+  )
   .refine((ask) => ask.kind !== 'video' || ask.maxMs !== undefined, {
     message: 'a video step needs maxMs',
     path: ['maxMs'],
@@ -97,7 +118,14 @@ export interface HandoffPoint {
 /** What reaches the PC, in order; `n` lets it ask only for what it has not seen. */
 export type HandoffWireEvent =
   | { readonly n: number; readonly type: 'paired' }
-  | { readonly n: number; readonly type: 'photo'; readonly seq: number; readonly jpeg: string }
+  | {
+      readonly n: number;
+      readonly type: 'photo';
+      readonly seq: number;
+      /** Which of the step's shots it is, for a step that asked for several. */
+      readonly shot?: string;
+      readonly jpeg: string;
+    }
   | {
       readonly n: number;
       readonly type: 'signature';

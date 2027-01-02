@@ -56,7 +56,7 @@ const newId = createUuidV7Generator({
 /** What the window takes with its own devices; the core keeps and signs it. */
 export type RuntimeCapture = Pick<
   RepairRuntime,
-  'capturePhoto' | 'captureSignature' | 'recordVideo' | 'playVideo' | 'scanCode'
+  'capturePhoto' | 'capturePhotos' | 'captureSignature' | 'recordVideo' | 'playVideo' | 'scanCode'
 >;
 
 class CaptureRefused extends Error {
@@ -93,6 +93,8 @@ export function windowCapture(
   return {
     capturePhoto: (request) =>
       capture.photo(request, (photo) => keepPicture(client, userId, photo)),
+    capturePhotos: (shots, taken, signal) =>
+      capture.photos(shots, (photo) => keepPicture(client, userId, photo), taken, signal),
     captureSignature: (request) =>
       capture.signature(request, async (signature) =>
         captured(

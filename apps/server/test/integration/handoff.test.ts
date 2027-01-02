@@ -146,8 +146,19 @@ function harness(secureCookies = false) {
       body: res.status === 200 ? ((await res.json()) as never) : { v: -1, ask: null },
     };
   };
-  const send = (page: string, seq: number, body: Uint8Array<ArrayBuffer> | string) =>
-    phone(`${page}/send?seq=${String(seq)}`, { method: 'POST', body });
+  const send = (
+    page: string,
+    seq: number,
+    body: Uint8Array<ArrayBuffer> | string,
+    { shot, id }: { shot?: string; id?: string } = {},
+  ) => {
+    const query = new URLSearchParams({
+      seq: String(seq),
+      ...(shot === undefined ? {} : { shot }),
+      ...(id === undefined ? {} : { id }),
+    });
+    return phone(`${page}/send?${query.toString()}`, { method: 'POST', body });
+  };
   return { h, time, auth, call, pair, ask, events, gone, phone, open, next, send };
 }
 
@@ -332,6 +343,118 @@ describe('one pairing for every step', () => {
     ]);
   });
 
+  const SIDES = ['depan', 'belakang', 'kiri'].map((id) => ({ id, title: `Sisi ${id}` }));
+  /** A photo of `size` bytes, told apart by its last one. */
+  const photo = (size: number, mark = 0): Uint8Array<ArrayBuffer> => {
+    const bytes = new Uint8Array(size);
+    bytes.set(JPEG);
+    bytes[size - 1] = mark;
+    return bytes;
+  };
+
+  test('takes several photos for one step in any order, and ends it with the last', async () => {
+    const { pair, ask, open, next, send, events } = harness();
+    const { id, page } = await pair();
+    await open(page);
+    const seq = await ask(id, 'photo', 'Foto HP', { shots: SIDES });
+    expect((await next(page, -1)).body.ask).toMatchObject({ seq, shots: SIDES });
+    expect((await send(page, seq, JPEG, { shot: 'kiri' })).status).toBe(204);
+    expect((await send(page, seq, JPEG, { shot: 'depan' })).status).toBe(204);
+    // A reloaded page is told which ones came.
+    expect((await next(page, -1)).body.ask).toMatchObject({ seq, done: ['kiri', 'depan'] });
+    // Not one of the step's, or not saying which.
+    expect((await send(page, seq, JPEG, { shot: 'atas' })).status).toBe(409);
+    expect((await send(page, seq, JPEG)).status).toBe(409);
+    expect((await send(page, seq, JPEG, { shot: 'belakang' })).status).toBe(204);
+    expect((await next(page, -1)).body.ask).toBeNull();
+    expect((await events(id, 1)).events).toMatchObject(
+      ['kiri', 'depan', 'belakang'].map((shot) => ({ type: 'photo', seq, shot })),
+    );
+  });
+
+  test('a send tried again after its answer was lost is taken once', async () => {
+    const { pair, ask, open, send, events } = harness();
+    const { id, page } = await pair();
+    await open(page);
+    const many = await ask(id, 'photo', 'Foto HP', { shots: SIDES });
+    for (let tries = 0; tries < 2; tries += 1)
+      expect((await send(page, many, JPEG, { shot: 'depan', id: 'a1' })).status).toBe(204);
+    const one = await ask(id, 'photo', 'Nota');
+    // The step is over after the first, and the second still hears that it arrived.
+    for (let tries = 0; tries < 2; tries += 1)
+      expect((await send(page, one, JPEG, { id: 'b1' })).status).toBe(204);
+    expect((await events(id, 1)).events.map((event) => 'seq' in event && event.seq)).toEqual([
+      many,
+      one,
+    ]);
+  });
+
+  test('a step asked during a series comes first, and the series goes on after it', async () => {
+    const { pair, ask, call, open, next, send } = harness();
+    const { id, page } = await pair();
+    await open(page);
+    const many = await ask(id, 'photo', 'Foto HP', { shots: SIDES });
+    const sign = await ask(id, 'signature', 'Tanda tangan');
+    expect((await next(page, -1)).body.ask?.seq).toBe(sign);
+    // Photos still on their way go through meanwhile.
+    expect((await send(page, many, JPEG, { shot: 'depan' })).status).toBe(204);
+    const strokes = JSON.stringify({ strokes: [[{ x: 1, y: 2 }]] });
+    expect((await send(page, sign, strokes)).status).toBe(204);
+    expect((await next(page, -1)).body.ask).toMatchObject({ seq: many, done: ['depan'] });
+    await call(`/${id}/withdraw`, { method: 'POST', body: JSON.stringify({ seq: many }) });
+    expect((await next(page, -1)).body.ask).toBeNull();
+    expect((await send(page, many, JPEG, { shot: 'kiri' })).status).toBe(409);
+  });
+
+  test('a PC that is slow to collect gets every photo, a few at a time', async () => {
+    const { pair, ask, open, send, events } = harness();
+    const { id, page } = await pair();
+    await open(page);
+    const shots = Array.from({ length: 12 }, (_, at) => ({ id: String(at), title: `Foto ${at}` }));
+    const seq = await ask(id, 'photo', 'Foto HP', { shots });
+    for (const shot of shots)
+      expect((await send(page, seq, photo(300_000), { shot: shot.id })).status).toBe(204);
+    const got: (string | undefined)[] = [];
+    for (let after = 1, rounds = 0; got.length < 12 && rounds < 12; rounds += 1) {
+      const answer = (await events(id, after)).events;
+      expect(JSON.stringify(answer).length).toBeLessThan(1_300_000);
+      for (const event of answer) {
+        if (event.type === 'photo') got.push(event.shot);
+        after = event.n;
+      }
+    }
+    expect(got).toEqual(shots.map((shot) => shot.id));
+  });
+
+  test('tells the phone to keep its photos when the PC has collected none for long', async () => {
+    const { pair, ask, open, send, events } = harness();
+    const { id, page } = await pair();
+    await open(page);
+    const shots = Array.from({ length: 8 }, (_, at) => ({ id: String(at), title: `Foto ${at}` }));
+    const seq = await ask(id, 'photo', 'Foto HP', { shots });
+    const statuses: number[] = [];
+    for (const shot of shots)
+      statuses.push((await send(page, seq, photo(4_000_000), { shot: shot.id })).status);
+    expect(statuses).toEqual([204, 204, 204, 204, 503, 503, 503, 503]);
+    const first = (await events(id, 1)).events[0]!;
+    await events(id, first.n);
+    expect((await send(page, seq, photo(4_000_000), { shot: '4' })).status).toBe(204);
+  });
+
+  test('refuses a step with shots that are not photos, or named alike', async () => {
+    const { pair, call } = harness();
+    const { id } = await pair();
+    const shots = [SIDES[0], SIDES[0]];
+    for (const body of [
+      { kind: 'photo', title: 'Foto', shots },
+      { kind: 'signature', title: 'Foto', shots: SIDES },
+      { kind: 'photo', title: 'Foto', shots: [] },
+    ])
+      expect(
+        (await call(`/${id}/ask`, { method: 'POST', body: JSON.stringify(body) })).status,
+      ).toBe(422);
+  });
+
   test('refuses a send for a step the PC backed out of or replaced', async () => {
     const { pair, ask, call, open, next, send, events } = harness();
     const { id, page } = await pair();
@@ -455,7 +578,8 @@ describe('a video step', () => {
       duplex: 'half',
     } as RequestInit);
     await settle();
-    expect((await send(page, seq, mp4(64))).status).toBe(409);
+    // Try again in a moment: nothing says the phone's own copy may go.
+    expect((await send(page, seq, mp4(64))).status).toBe(503);
     finish();
     expect((await slow).status).toBe(204);
   });

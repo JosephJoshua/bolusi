@@ -2,6 +2,7 @@
 // counter shows a QR the phone scans with its camera; after that the phone stays paired, and every
 // photo, signature or clip the counter asks for appears on it by itself until the pairing ends. Both go
 // through the server (the offline core talks to it), so the PC and the phone need the internet.
+import type { PhotoShot } from '@bolusi/modules/screen-kit';
 import { t, type TranslationKey } from '@bolusi/i18n';
 import type { HandoffAsk, HandoffKind, HandoffPageLabels, VideoMime } from '@bolusi/schemas';
 import { Banner, Button, Dialog, QrCode, Spinner, type DrawnSignature } from '@bolusi/ui-web';
@@ -78,6 +79,8 @@ export type PhoneLink =
       readonly cut: boolean;
     };
 
+type ReadyLink = Extract<PhoneLink, { readonly state: 'ready' }>;
+
 export type HandoffResult =
   | { readonly kind: 'photo'; readonly bytes: Uint8Array<ArrayBuffer> }
   | { readonly kind: 'signature'; readonly signature: DrawnSignature }
@@ -94,6 +97,8 @@ export function pageLabels(): HandoffPageLabels {
     sending: t('core.handoff.page.sending'),
     preparing: t('core.handoff.page.preparing'),
     sent: t('core.handoff.page.sent'),
+    retrying: t('core.handoff.page.retrying'),
+    allTaken: t('core.handoff.page.allTaken'),
     waiting: t('core.handoff.page.waiting'),
     rotate: t('core.handoff.page.rotate'),
     rotateNow: t('core.handoff.page.rotateNow'),
@@ -112,10 +117,20 @@ export function pageLabels(): HandoffPageLabels {
   };
 }
 
+/** Photos asked of the phone together, which it sends as they are taken. */
+export interface PhoneSeries {
+  /** What the phone still owes, in the order asked. */
+  readonly left: () => readonly PhotoShot[];
+  readonly onPhoto: (key: string, bytes: Uint8Array<ArrayBuffer>) => void;
+  /** The pairing ended with photos still owed: they come only if a new code is scanned. */
+  readonly onLost: () => void;
+}
+
 /**
  * The pairing with a phone, kept for as long as the counter app is open: one QR for every photo
  * and signature after it. `take` asks the paired phone for one step and resolves with what it
- * sends, or null when the step is withdrawn.
+ * sends, or null when the step is withdrawn. `takeAll` asks for several photos, which keep coming in
+ * while the counter goes on, also around a `take`.
  */
 export class PhoneLinkStore {
   private link: PhoneLink = { state: 'none' };
@@ -124,6 +139,9 @@ export class PhoneLinkStore {
     seq: number | null;
     readonly resolve: (result: HandoffResult | null) => void;
   } | null = null;
+  /** The pairing photos still come over, while a step that could not be asked says so. */
+  private under: ReadyLink | null = null;
+  private series: { readonly of: PhoneSeries; seq: number | null } | null = null;
   private readonly listeners = new Set<() => void>();
   private stopEvents: (() => void) | null = null;
 
@@ -138,7 +156,8 @@ export class PhoneLinkStore {
   readonly snapshot = (): PhoneLink => this.link;
 
   get paired(): boolean {
-    return this.link.state === 'ready' && this.link.paired;
+    const link = this.under ?? this.link;
+    return link.state === 'ready' && link.paired;
   }
 
   /** Asks the phone for one photo, signature or clip, pairing first when there is no phone yet. */
@@ -148,6 +167,23 @@ export class PhoneLinkStore {
       this.step = { ask, seq: null, resolve };
       void this.ensureLink().then(() => this.askPhone());
     });
+  }
+
+  /** Asks the phone for several photos, until all have come or `withdrawAll`. */
+  takeAll(series: PhoneSeries): void {
+    this.withdrawAll();
+    this.series = { of: series, seq: null };
+    void this.ensureLink().then(() => this.askPhone());
+  }
+
+  /** The counter no longer waits for the photos the phone still owes. */
+  withdrawAll(): void {
+    const series = this.series;
+    this.series = null;
+    const link = this.under ?? this.link;
+    if (series !== null && series.seq !== null && 'id' in link) {
+      void this.handoff.withdraw(link.id, series.seq);
+    }
   }
 
   /** The counter backed out of the current step; the pairing stays for the next one. */
@@ -163,27 +199,38 @@ export class PhoneLinkStore {
 
   /** A fresh QR, for another phone or after a failure; the current step moves to it. */
   repair(): void {
-    if (this.link.state === 'ready') void this.handoff.unpair(this.link.id);
+    const old = this.under ?? this.link;
+    if ('id' in old) void this.handoff.unpair(old.id);
     this.set({ state: 'none' });
-    if (this.step !== null) this.step.seq = null;
+    this.unask();
     void this.ensureLink().then(() => this.askPhone());
   }
 
   /** Ends the pairing; the counter app is closing. */
   close(): void {
     this.withdraw();
-    if (this.link.state === 'ready') void this.handoff.unpair(this.link.id);
+    this.withdrawAll();
+    const link = this.under ?? this.link;
+    if ('id' in link) void this.handoff.unpair(link.id);
     this.set({ state: 'none' });
     this.stopEvents?.();
     this.stopEvents = null;
   }
 
+  /** What is open is no longer asked of any phone. */
+  private unask(): void {
+    if (this.step !== null) this.step.seq = null;
+    if (this.series !== null) this.series.seq = null;
+  }
+
   private set(link: PhoneLink): void {
+    if (link.state !== 'problem') this.under = null;
     this.link = link;
     for (const listener of this.listeners) listener();
   }
 
   private async ensureLink(): Promise<void> {
+    if (this.under !== null) this.set(this.under);
     if (this.link.state === 'ready' || this.link.state === 'opening') return;
     this.set({ state: 'opening' });
     try {
@@ -198,19 +245,42 @@ export class PhoneLinkStore {
     }
   }
 
-  private async askPhone(): Promise<void> {
-    const step = this.step;
+  /** Asks for what is not asked yet: a series first, so that a step asked with it comes over it. */
+  private askPhone(): Promise<void> {
+    return (this.asking = this.asking.then(async () => {
+      const { series } = this;
+      if (series !== null) {
+        const shots = series.of.left().map(({ key, title }) => ({ id: key, title }));
+        const ask = { kind: 'photo' as const, title: shots[0]?.title ?? '', shots };
+        if (shots.length > 0) await this.askFor(series, ask, () => this.series === series);
+      }
+      const { step } = this;
+      if (step !== null) await this.askFor(step, step.ask, () => this.step === step);
+    }));
+  }
+
+  private asking: Promise<void> = Promise.resolve();
+
+  private async askFor(
+    step: { seq: number | null },
+    ask: HandoffAsk,
+    open: () => boolean,
+  ): Promise<void> {
     const link = this.link;
-    if (step === null || step.seq !== null || link.state !== 'ready') return;
+    if (!open() || step.seq !== null || link.state !== 'ready') return;
     let seq: number | null;
     try {
-      seq = await this.handoff.ask(link.id, step.ask);
+      seq = await this.handoff.ask(link.id, ask);
     } catch {
-      // The server is out of reach: say so; "try again" pairs afresh.
-      if (this.step === step) this.set({ state: 'problem', problem: 'offline' });
+      if (!open()) return;
+      // The server is out of reach: say so; "try again" pairs afresh. Photos on their way from the
+      // phone still come over the pairing there is.
+      if (this.series !== null && this.series.seq !== null) this.under = link;
+      this.set({ state: 'problem', problem: 'offline' });
       return;
     }
-    if (this.step !== step) {
+    if (this.link.state !== 'ready' || this.link.id !== link.id) return;
+    if (!open()) {
       if (seq !== null) void this.handoff.withdraw(link.id, seq);
       return;
     }
@@ -223,8 +293,17 @@ export class PhoneLinkStore {
   }
 
   private onEvent(event: HandoffEvent): void {
-    const link = this.link;
+    const link = this.under ?? this.link;
     if (link.state !== 'ready' || event.id !== link.id) return;
+    if (this.under !== null) {
+      if (event.type === 'cut') {
+        this.under = { ...link, cut: true };
+        return;
+      }
+      // The line is back: so is the pairing, for the step that could not be asked too.
+      this.set(link);
+      void this.askPhone();
+    }
     if (event.type !== 'photo' && event.type !== 'signature' && event.type !== 'video') {
       if (event.type === 'cut' || event.type === 'back') {
         this.set({ ...link, cut: event.type === 'cut' });
@@ -235,8 +314,16 @@ export class PhoneLinkStore {
         return;
       }
       // Expired: a step still open waits on a new code.
-      this.set(this.step === null ? { state: 'none' } : { state: 'problem', problem: 'expired' });
-      if (this.step !== null) this.step.seq = null;
+      const waiting = this.step !== null || this.series !== null;
+      this.set(waiting ? { state: 'problem', problem: 'expired' } : { state: 'none' });
+      this.unask();
+      this.series?.of.onLost();
+      return;
+    }
+    if (event.type === 'photo' && event.shot !== undefined) {
+      if (this.series?.seq === event.seq) {
+        this.series.of.onPhoto(event.shot, new Uint8Array(event.bytes));
+      }
       return;
     }
     const step = this.step;
@@ -277,6 +364,7 @@ export function PhoneHandoffDialog({
   instead,
   onNewCode,
   onClose,
+  series,
 }: {
   readonly open: boolean;
   readonly link: PhoneLink;
@@ -289,6 +377,8 @@ export function PhoneHandoffDialog({
   readonly instead: (lead: boolean) => React.ReactNode;
   readonly onNewCode: () => void;
   readonly onClose: () => void;
+  /** Several photos at once: how many have come. Closing lets the phone carry on with the rest. */
+  readonly series?: { readonly done: number; readonly total: number } | undefined;
 }): React.JSX.Element {
   const url = link.state === 'ready' ? link.urls[0] : undefined;
   const paired = link.state === 'ready' && link.paired;
@@ -329,12 +419,23 @@ export function PhoneHandoffDialog({
             {other}
           </>
         ) : paired ? (
-          <Button
-            label={t('core.handoff.newCode')}
-            variant="text"
-            onClick={onNewCode}
-            data-testid="desktop.handoff.newCode"
-          />
+          <>
+            <Button
+              label={t('core.handoff.newCode')}
+              variant="text"
+              onClick={onNewCode}
+              data-testid="desktop.handoff.newCode"
+            />
+            {series === undefined ? null : (
+              <Button
+                label={t('core.handoff.goOn')}
+                variant="primary"
+                onClick={onClose}
+                autoFocus
+                data-testid="desktop.handoff.goOn"
+              />
+            )}
+          </>
         ) : null
       }
     >
@@ -356,7 +457,9 @@ export function PhoneHandoffDialog({
                 data-testid="desktop.handoff.status"
               >
                 <Spinner />
-                {t('core.handoff.waitingSend')}
+                {series === undefined || series.total === 1
+                  ? t('core.handoff.waitingSend')
+                  : t('core.handoff.arrived', { done: series.done, total: series.total })}
               </p>
             )}
           </div>

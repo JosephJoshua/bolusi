@@ -19,6 +19,7 @@ import { Skeleton } from './States.js';
 import { Tooltip } from './Tooltip.js';
 import { useDialogFocus } from './dialog-focus.js';
 import { usePortalHost } from './PortalHost.js';
+import { Spinner } from './Spinner.js';
 
 /** A photo's load state, the same four states the phone shows. */
 export type PhotoState =
@@ -131,6 +132,7 @@ export function CaptureTile({
   icon: Icon = Camera,
   whole = false,
   invalid = false,
+  progress,
   testId,
 }: {
   readonly label: string;
@@ -144,6 +146,8 @@ export function CaptureTile({
   readonly labels: PhotoLabels;
   readonly onCapture: () => void;
   readonly invalid?: boolean;
+  /** A take still being kept or waited for, or one that failed, in words. */
+  readonly progress?: { readonly failed: boolean; readonly label: string } | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   return (
@@ -152,7 +156,7 @@ export function CaptureTile({
       onClick={onCapture}
       data-testid={testId}
       data-filled={state !== null}
-      aria-label={`${actionLabel}: ${label}`}
+      aria-label={`${actionLabel}: ${label}${progress === undefined ? '' : `. ${progress.label}`}`}
       className={clsx(
         'group flex w-full cursor-pointer flex-col overflow-hidden rounded-sm border text-left transition-colors',
         state === null
@@ -166,8 +170,17 @@ export function CaptureTile({
       <span className="relative block aspect-[4/3] w-full overflow-hidden">
         {state === null ? (
           <span className="flex size-full flex-col items-center justify-center gap-1 text-primary">
-            <Icon size={22} aria-hidden />
-            <span className="text-small font-semibold">{actionLabel}</span>
+            {progress?.failed === false ? (
+              <>
+                <Spinner size={22} />
+                <span className="text-small font-semibold text-text-muted">{progress.label}</span>
+              </>
+            ) : (
+              <>
+                <Icon size={22} aria-hidden />
+                <span className="text-small font-semibold">{actionLabel}</span>
+              </>
+            )}
           </span>
         ) : (
           <>
@@ -181,6 +194,14 @@ export function CaptureTile({
       </span>
       <span className="border-t border-border px-2 py-1 text-small font-medium text-text">
         {label}
+        {progress !== undefined && (progress.failed || state !== null) ? (
+          <span
+            className={clsx('block', progress.failed ? 'text-danger' : 'text-text-muted')}
+            data-testid={testId === undefined ? undefined : `${testId}.progress`}
+          >
+            {progress.label}
+          </span>
+        ) : null}
       </span>
     </button>
   );

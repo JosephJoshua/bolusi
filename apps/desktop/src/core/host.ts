@@ -864,6 +864,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       identity,
       media: repairMediaSeamsFor(media, {
         capturePhoto: windowOnly,
+        capturePhotos: windowOnly,
         captureSignature: windowOnly,
         loadModelPhoto: async (photo) => {
           const path = await loadModelPhotoPath(photo);

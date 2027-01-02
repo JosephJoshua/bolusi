@@ -3163,6 +3163,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
         onRetry={capture.onRetry}
         onSwitchCamera={capture.onSwitchCamera}
         onBack={capture.onBack}
+        series={capture.series}
       />
     ) : signing !== null ? (
       <SignaturePadScreen

@@ -71,7 +71,12 @@ export function repairMediaSeamsFor(
   media: MediaClient | null,
   capture: Pick<
     RepairMediaSeams,
-    'capturePhoto' | 'captureSignature' | 'loadModelPhoto' | 'recordVideo' | 'playVideo'
+    | 'capturePhoto'
+    | 'capturePhotos'
+    | 'captureSignature'
+    | 'loadModelPhoto'
+    | 'recordVideo'
+    | 'playVideo'
   >,
   share?: SharePlatform,
   pick?: Pick<RepairMediaSeams, 'pickPhoto' | 'pickPhotos'>,

@@ -121,7 +121,6 @@ for (const [width, height] of [
     for (let shot = 0; shot < 6; shot += 1) {
       await expect(camera.getByTestId('desktop.camera.shoot')).toBeEnabled();
       await camera.getByTestId('desktop.camera.shoot').click();
-      await camera.getByTestId('desktop.camera.use').click();
     }
     await expect(camera).toBeHidden();
     // The name is on file: asked before a second customer is made.

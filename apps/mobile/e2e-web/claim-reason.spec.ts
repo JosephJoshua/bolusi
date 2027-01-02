@@ -32,7 +32,7 @@ async function claimInWork(page: Page): Promise<void> {
   await page.getByTestId('repair.intake.condition.complaint.field').fill('Layar berkedip lagi');
   await tap(page, 'repair.intake.condition.restOk');
   await tap(page, 'repair.intake.primary');
-  for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.primary');
   for (let step = 0; step < 3; step += 1) await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.print.back');
   await tap(page, 'repair.ticket.action.start');

@@ -1,5 +1,6 @@
 // The counter PC's webcam dialog, signature pad and video recorder and player, mounted once in the
-// app. `capture` answers the screens' photo, signature and video asks like the phone's camera, pad
+// app. Several photos in a row (`photos`) are stored while the next is taken; the ones a phone takes
+// keep coming in after the person goes back to the form. `capture` answers the screens' photo, signature and video asks like the phone's camera, pad
 // and recorder do: a JPEG from the webcam, the drawn strokes, or the recorded clip, and null when
 // the person backs out. A PC without a webcam, or without a touch screen for signing, hands the
 // step to a paired store phone instead (`phone-handoff.tsx`), which answers the same way; one scan
@@ -17,9 +18,10 @@ import {
   type RecordedClip,
   type VideoPlayerSource,
 } from '@bolusi/ui-web';
+import type { PhotoShot } from '@bolusi/modules/screen-kit';
 import { VIDEO_MAX_SIZE_BYTES } from '@bolusi/schemas';
 import { FileImage, Smartphone } from 'lucide-react';
-import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 
 import {
   pickPhotoFile,
@@ -35,6 +37,21 @@ import {
   type HandoffBridge,
   type HandoffResult,
 } from './phone-handoff.js';
+
+/** Several photos asked for together, and where each stands. */
+interface Series {
+  readonly total: number;
+  /** Not taken yet, in the order asked; the first is the one this PC's camera takes. */
+  left: readonly PhotoShot[];
+  last: PhotoShot | null;
+  readonly store: (photo: PcPhoto) => Promise<unknown>;
+  taken: (key: string, kept: Promise<unknown>, from: 'here' | 'phone') => void;
+  /** The phone still owes these, and the form was told so. */
+  readonly owed: Map<
+    string,
+    { readonly resolve: (kept: unknown) => void; readonly reject: (error: unknown) => void }
+  >;
+}
 
 /** What a capture asks for, with the step that stores what was taken and ends it. */
 type Asked = (
@@ -55,6 +72,7 @@ type Asked = (
       readonly request: PcVideoRequest;
       readonly store: (video: PcVideo) => Promise<() => void>;
     }
+  | { readonly kind: 'photos'; readonly series: Series }
 ) & { readonly title: string };
 
 type Pending = Asked & {
@@ -126,8 +144,69 @@ export function createCaptureDialogs(
     emit();
   };
   const close = (): void => {
-    if (pending !== null) settle(pending.backOut);
+    const current = pending;
+    if (current === null) return;
+    if (current.kind === 'photos') {
+      const { series } = current;
+      if (current.via === 'phone' && phone?.paired === true) goOnWithout(series);
+      else letGo(series);
+    }
+    settle(current.backOut);
   };
+
+  /** The photos a phone still takes while the person is back on the form. */
+  let owing: Series | null = null;
+  let owingSince: number | null = null;
+  /** Each photo is stored after the one before it, never two at once. */
+  let storing: Promise<unknown> = Promise.resolve();
+
+  const goOnWithout = (series: Series): void => {
+    owing = series;
+    owingSince = Date.now();
+    for (const { key } of series.left) {
+      if (series.owed.has(key)) continue;
+      const kept = new Promise((resolve, reject) => series.owed.set(key, { resolve, reject }));
+      series.taken(key, kept, 'phone');
+    }
+  };
+  /** Nobody waits for the rest of these any more. */
+  const letGo = (series: Series, error?: unknown): void => {
+    if (owing === series) owing = null;
+    phone?.withdrawAll();
+    for (const { resolve, reject } of series.owed.values()) {
+      if (error === undefined) resolve(null);
+      else reject(error);
+    }
+    series.owed.clear();
+  };
+  const took = (series: Series, key: string, photo: PcPhoto): void => {
+    const kept = storing.then(() => series.store(photo));
+    storing = kept.catch(() => undefined);
+    series.last = series.left.find((shot) => shot.key === key) ?? null;
+    series.left = series.left.filter((shot) => shot.key !== key);
+    const owed = series.owed.get(key);
+    series.owed.delete(key);
+    if (owed === undefined) series.taken(key, kept, 'here');
+    else kept.then(owed.resolve, owed.reject);
+    if (owing === series) owingSince = Date.now();
+    const shown = pending?.kind === 'photos' && pending.series === series ? pending : null;
+    if (series.left.length === 0) {
+      letGo(series);
+      if (shown !== null) settle(shown.backOut);
+    } else if (shown !== null) {
+      pending = { ...shown };
+      emit();
+    }
+  };
+  const seriesOnPhone = (series: Series): void =>
+    phone?.takeAll({
+      left: () => series.left,
+      onPhoto: (key, bytes) => took(series, key, { bytes, mime: 'image/jpeg', small: true }),
+      onLost: () => {
+        // On screen, the dialog offers a new code for the rest.
+        if (owing === series) letGo(series, new Error('the phone is no longer connected'));
+      },
+    });
   /**
    * Stores what `current` took, its dialog still open, then closes it: a page freed earlier would
    * take presses (the save, the signature after the photo) that the form is not ready for.
@@ -182,6 +261,10 @@ export function createCaptureDialogs(
   /** Hands the open capture to the phone; what it sends ends the capture. */
   const onPhone = (current: Pending): void => {
     if (phone === null) return;
+    if (current.kind === 'photos') {
+      seriesOnPhone(current.series);
+      return;
+    }
     const ask =
       current.kind === 'video'
         ? {
@@ -196,7 +279,9 @@ export function createCaptureDialogs(
       if (result.kind === 'signature' && current.kind === 'signature')
         void keep(current, () => current.store(result.signature));
       else if (result.kind === 'photo' && current.kind === 'photo')
-        void keep(current, () => current.store({ bytes: result.bytes, mime: 'image/jpeg' }));
+        void keep(current, () =>
+          current.store({ bytes: result.bytes, mime: 'image/jpeg', small: true }),
+        );
       else if (result.kind === 'video' && current.kind === 'video')
         void keep(current, () =>
           current.store({ bytes: result.bytes, mime: result.mime, durationMs: null }),
@@ -207,14 +292,18 @@ export function createCaptureDialogs(
   const start = (next: Pending): void => {
     // One capture at a time: a second ask while one is open cancels the first.
     close();
+    show(next);
+    if (next.via === 'phone') onPhone(next);
+  };
+  const show = (next: Pending): void => {
     pending = next;
     pendingSince = Date.now();
     emit();
-    if (next.via === 'phone') onPhone(next);
   };
   const switchTo = (via: Pending['via']): void => {
     if (pending === null || pending.via === via) return;
     phone?.withdraw();
+    if (pending.kind === 'photos') phone?.withdrawAll();
     pending = { ...pending, via, chosePhone: via === 'phone' };
     emit();
     if (via === 'phone') onPhone(pending);
@@ -247,8 +336,83 @@ export function createCaptureDialogs(
     return result;
   };
 
+  /** Takes the last photo of a series again, before the ones still to come. */
+  const retakeLast = (): void => {
+    if (pending?.kind !== 'photos' || pending.series.last === null) return;
+    const { series } = pending;
+    series.left = [series.last!, ...series.left];
+    series.last = null;
+    pending = { ...pending };
+    emit();
+  };
+
+  const takePhotos = async (
+    shots: readonly PhotoShot[],
+    store: Series['store'],
+    taken: Series['taken'],
+    signal: AbortSignal | undefined,
+  ): Promise<void> => {
+    const open = (series: Series, via: Pending['via'], ask: boolean): Promise<void> =>
+      new Promise((resolve) => {
+        const next: Pending = {
+          kind: 'photos',
+          series,
+          title: '',
+          via,
+          backOut: resolve,
+          fail: () => resolve(),
+        };
+        if (ask) start(next);
+        else show(next);
+      });
+    const waiting = owing;
+    if (waiting !== null && shots.some(({ key }) => waiting.owed.has(key))) {
+      // Asked of the phone already: back to where that stands.
+      close();
+      waiting.taken = taken;
+      return open(waiting, 'phone', false);
+    }
+    if (waiting !== null) {
+      // The phone is busy with others: these come between, one at a time.
+      for (const { key, title } of shots) {
+        const kept = await ask<unknown>((stored) => ({
+          kind: 'photo',
+          live: false,
+          otherwise: undefined,
+          title,
+          store: async (photo) => stored(await store(photo)),
+        }));
+        if (kept === null) return;
+        taken(key, Promise.resolve(kept), 'here');
+      }
+      return;
+    }
+    const series: Series = {
+      total: shots.length,
+      left: shots,
+      last: null,
+      store,
+      taken,
+      owed: new Map(),
+    };
+    signal?.addEventListener('abort', () => {
+      if (pending?.kind === 'photos' && pending.series === series) settle(pending.backOut);
+      if (owing === series || series.left.length > 0) letGo(series);
+    });
+    if (shots.length === 0) return;
+    const via = await startVia('photos');
+    if (signal?.aborted === true) return;
+    return open(series, via, true);
+  };
+
   const keepPhoto = async (blob: Blob): Promise<void> => {
     const current = pending;
+    if (current?.kind === 'photos') {
+      const [now] = current.series.left;
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      if (now !== undefined) took(current.series, now.key, { bytes, mime: 'image/jpeg' });
+      return;
+    }
     if (current?.kind !== 'photo') return;
     await keep(current, async () =>
       current.store({ bytes: new Uint8Array(await blob.arrayBuffer()), mime: 'image/jpeg' }),
@@ -256,6 +420,10 @@ export function createCaptureDialogs(
   };
   const keepPicture = (photo: PcPhoto | null): void => {
     const current = pending;
+    if (current?.kind === 'photos' && photo !== null) {
+      const [now] = current.series.left;
+      if (now !== undefined) took(current.series, now.key, photo);
+    }
     if (current?.kind === 'photo' && photo !== null) void keep(current, () => current.store(photo));
   };
   const keepVideo = async (clip: RecordedClip): Promise<void> => {
@@ -286,12 +454,21 @@ export function createCaptureDialogs(
       />
     );
   const fromFile = (lead = false): React.JSX.Element | null =>
-    pending?.kind !== 'photo' || pending.live ? null : (
+    (pending?.kind !== 'photo' || pending.live) && pending?.kind !== 'photos' ? null : (
       <Button
         label={t('core.camera.fromFile')}
         icon={FileImage}
         variant={lead ? 'primary' : 'text'}
-        onClick={() => void pickPhotoFile().then(keepPicture, () => undefined)}
+        onClick={() => {
+          // Each file is for the photo this PC's own dialog names.
+          if (
+            pending?.via === 'phone' &&
+            pending.kind === 'photos' &&
+            pending.series.left.length > 1
+          )
+            switchTo('pc');
+          else void pickPhotoFile().then(keepPicture, () => undefined);
+        }}
         data-testid="desktop.camera.file"
       />
     );
@@ -335,18 +512,27 @@ export function createCaptureDialogs(
     useEffect(
       () => () => {
         close();
+        if (owing !== null) letGo(owing);
         closePlayer();
         phone?.close();
       },
       [],
     );
+    // A dialog fading away keeps what it said.
+    const last = useRef(current);
+    if (current !== null) last.current = current;
+    const shown = last.current;
+    const series = shown?.kind === 'photos' ? shown.series : null;
+    const done = series === null ? 0 : series.total - series.left.length;
+    const title = series === null ? (shown?.title ?? '') : (series.left[0]?.title ?? '');
     return (
       <>
         <PhoneHandoffDialog
           open={current?.via === 'phone'}
           link={link}
-          kind={current?.kind ?? 'photo'}
-          title={current?.title ?? ''}
+          kind={shown === null || shown.kind === 'photos' ? 'photo' : shown.kind}
+          title={series !== null && series.total > 1 ? t('core.handoff.photos') : title}
+          series={series === null ? undefined : { done, total: series.total }}
           backLabel={
             current?.kind === 'signature'
               ? t('core.handoff.useScreen')
@@ -360,10 +546,20 @@ export function createCaptureDialogs(
           onClose={close}
         />
         <CameraDialog
-          open={current?.via === 'pc' && current.kind === 'photo'}
+          open={current?.via === 'pc' && (current.kind === 'photo' || current.kind === 'photos')}
           fallback={photoFallback(current)}
           aside={filesAlways ? (fromFile() ?? undefined) : undefined}
-          title={current?.title ?? ''}
+          title={title}
+          series={
+            series === null || series.total === 1
+              ? undefined
+              : {
+                  at: done + 1,
+                  total: series.total,
+                  lastTitle: series.last?.title ?? '',
+                  onRetake: series.last === null ? undefined : retakeLast,
+                }
+          }
           onUse={keepPhoto}
           onClose={close}
           testId="desktop.camera"
@@ -455,6 +651,8 @@ export function createCaptureDialogs(
           title: request?.title ?? '',
           store: async (photo) => stored(await store(photo)),
         })),
+      photos: (shots, store, taken, signal) =>
+        takePhotos(shots, store, taken as Series['taken'], signal),
       signature: (request, store) =>
         ask((stored) => ({
           kind: 'signature',
@@ -479,9 +677,10 @@ export function createCaptureDialogs(
       },
     },
     Host,
-    waitingSince: () => pendingSince,
+    waitingSince: () => pendingSince ?? (owing === null ? null : owingSince),
     cancel: () => {
       close();
+      if (owing !== null) letGo(owing);
       closePlayer();
     },
   };

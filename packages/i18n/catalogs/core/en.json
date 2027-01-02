@@ -257,7 +257,7 @@
     "failed": "Couldn’t connect a phone. Try again.",
     "expired": "The phone connection has ended. Make a new code.",
     "page": {
-      "photoHint": "Take a photo, then send it to the computer.",
+      "photoHint": "The photo goes to the computer by itself.",
       "send": "Send to computer",
       "sending": "Sending…",
       "preparing": "Preparing the photo…",
@@ -270,13 +270,18 @@
       "rotateNow": "Turn the screen",
       "withdrawn": "Cancelled on the computer.",
       "videoDenied": "The camera or microphone isn’t allowed. Allow them for this site in the browser, then try again.",
-      "videoUnsupported": "This browser can’t record video. Open the code in Chrome or Safari."
+      "videoUnsupported": "This browser can’t record video. Open the code in Chrome or Safari.",
+      "retrying": "Not sent yet. The phone will try again by itself.",
+      "allTaken": "All photos are taken. Keep this page open until they are sent."
     },
     "newCode": "Use another phone",
     "photoOnPhone": "Take the photo on the phone",
     "signOnPhone": "Ask the customer to sign on the phone",
     "waitingSend": "Waiting for the phone to send…",
-    "videoOnPhone": "Record the video on the phone"
+    "videoOnPhone": "Record the video on the phone",
+    "photos": "Take photos",
+    "arrived": "{done} of {total} photos received",
+    "goOn": "Keep filling in"
   },
   "video": {
     "denied": "The camera or microphone isn’t allowed. Allow them in Windows Settings › Privacy, then try again.",

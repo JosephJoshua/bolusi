@@ -798,11 +798,11 @@ describe('the in-app camera entry point (06 §2.1) and §7 storage bands', () =>
       fixture.userId,
     );
 
-    // And the review frame the user confirms from, showing a decrypted copy of the photo. The saved
-    // file itself is encrypted, so rendering its path showed an empty frame on Android.
+    // And the review frame the user confirms from, showing the picture as the camera gave it, at
+    // once. The saved file is encrypted, so rendering its path showed an empty frame on Android.
     await waitUntil(() => screen.query('capture-review') !== null);
     expect(screen.query('capture-review')).not.toBeNull();
-    expect(screen.get('capture-still').props.accessibilityLabel).toBe(RENDERED_SHOT_URI);
+    expect(screen.get('capture-still').props.accessibilityLabel).toBe('file:///cache/shot.jpg');
   });
 
   test('a parent re-render with a fresh camera seam does not rebuild the signed-in screens', async () => {

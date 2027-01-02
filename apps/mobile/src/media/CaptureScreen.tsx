@@ -55,17 +55,20 @@ import {
   Button,
   ErrorState,
   LoadingState,
+  Text,
   color,
   radius,
   space,
+  type,
   type BannerVariant,
 } from '@bolusi/ui';
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import type { StorageBand } from '@bolusi/core';
 
 import { CameraDenied } from './CameraDenied.js';
+import type { CaptureSurface } from './CaptureHost.js';
 
 /**
  * What the screen is doing. A closed union rather than four booleans: `permissionDenied &&
@@ -78,7 +81,12 @@ export type CaptureScreenState =
   | { readonly kind: 'warming_up' }
   | { readonly kind: 'ready'; readonly band: StorageBand }
   | { readonly kind: 'capturing' }
-  | { readonly kind: 'review'; readonly previewUri: string }
+  | {
+      readonly kind: 'review';
+      readonly previewUri: string;
+      /** "Gunakan foto ini" was pressed and the photo is still being kept. */
+      readonly saving?: boolean;
+    }
   | { readonly kind: 'refused_low_storage' }
   | { readonly kind: 'failed'; readonly code: string };
 
@@ -103,6 +111,7 @@ export interface CaptureScreenProps {
   /** Offered for a photo of oneself, whose front camera may be broken; absent otherwise. */
   readonly onSwitchCamera?: (() => void) | undefined;
   readonly onBack: () => void;
+  readonly series?: CaptureSurface['series'];
 }
 
 /**
@@ -140,6 +149,7 @@ export function CaptureScreen({
   onRetry,
   onSwitchCamera,
   onBack,
+  series,
 }: CaptureScreenProps): React.JSX.Element {
   const banner = state.kind === 'ready' ? storageBanner(state.band) : null;
 
@@ -164,7 +174,33 @@ export function CaptureScreen({
       testID="capture-screen"
     >
       {content(state, preview, { onRetry, onSwitchCamera, onBack })}
+      {series !== undefined &&
+      series.shots.length > 1 &&
+      (state.kind === 'ready' || state.kind === 'capturing') ? (
+        <ShotStrip {...series} />
+      ) : null}
     </AppShell>
+  );
+}
+
+/** The photos of a series under the viewfinder: what is taken, and a tap to take one again. */
+function ShotStrip({ shots, at, onPick }: NonNullable<CaptureSurface['series']>): ReactNode {
+  return (
+    <ScrollView horizontal style={styles.strip} contentContainerStyle={styles.stripRow}>
+      {shots.map((shot, index) => (
+        <Pressable
+          key={shot.key}
+          onPress={() => onPick(index)}
+          accessibilityRole="button"
+          accessibilityLabel={shot.title}
+          accessibilityState={{ selected: index === at }}
+          style={[styles.shot, index === at ? styles.shotNow : null]}
+          testID={`capture-shot-${shot.key}`}
+        >
+          {shot.still ?? <Text style={styles.shotNumber}>{index + 1}</Text>}
+        </Pressable>
+      ))}
+    </ScrollView>
   );
 }
 
@@ -196,12 +232,14 @@ function bottomAction(
         <Button
           label={t('media.action.retake')}
           variant="secondary"
+          disabled={state.saving === true}
           onPress={handlers.onRetake}
           testID="capture-retake"
         />
         <Button
           label={t('media.action.usePhoto')}
           onPress={handlers.onUsePhoto}
+          busy={state.saving === true}
           testID="capture-use"
         />
       </View>
@@ -359,4 +397,19 @@ const styles = StyleSheet.create({
     backgroundColor: color.surfaceAlt,
   },
   reviewActions: { gap: space.sm },
+  strip: { flexGrow: 0, marginTop: space.md },
+  stripRow: { gap: space.sm },
+  shot: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: color.surfaceAlt,
+    borderRadius: radius.sm,
+    borderWidth: 2,
+    borderColor: color.border,
+    overflow: 'hidden',
+  },
+  shotNow: { borderColor: color.primary },
+  shotNumber: { ...type.bodySm, fontWeight: '600', color: color.textMuted },
 });

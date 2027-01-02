@@ -147,8 +147,8 @@ test('the counter takes a repair in and lands on the new ticket', async ({ page 
   await expect(hintBox).toBeEmpty();
   await tap(page, 'repair.intake.condition.restOk');
   await tap(page, 'repair.intake.primary');
-  // The primary action walks round the phone, one missing shot per tap.
-  for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+  // The primary action walks round the phone, every missing shot in a row.
+  await tap(page, 'repair.intake.primary');
   await expect(page.getByTestId('repair.intake.primary')).toHaveText('Lanjut');
   await tap(page, 'repair.intake.primary');
   await fill(page, 'repair.intake.price.description.0', 'LCD A58');
@@ -901,7 +901,7 @@ test('intake offers the owner’s lists and the ticket keeps their names', async
   await shoot(page, 'options-intake-condition');
   await tap(page, 'repair.intake.condition.restOk');
   await tap(page, 'repair.intake.primary');
-  for (let shot = 0; shot < 7; shot += 1) await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.primary');
   await expect(page.getByTestId('repair.intake.primary')).toHaveText('Lanjut');
   await shoot(page, 'options-intake-photos');
   await tap(page, 'repair.intake.primary');
@@ -989,7 +989,7 @@ test('intake picks the repair types and the ticket shows each warranty', async (
   await page.getByTestId('repair.intake.condition.grade.battery').scrollIntoViewIfNeeded();
   await shoot(page, 'grades-intake');
   await tap(page, 'repair.intake.primary');
-  for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.primary');
   await fill(page, 'repair.intake.price.description.0', 'LCD + baterai');
   await fill(page, 'repair.intake.price.amount.0', '800000');
@@ -1029,7 +1029,7 @@ test('unlocking takes the ownership video after the intake photos', async ({ pag
   await tap(page, 'repair.intake.condition.repairType.unlock');
   await tap(page, 'repair.intake.condition.restOk');
   await tap(page, 'repair.intake.primary');
-  for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.primary');
   // The walk round the phone ends with the video, not the next step.
   await expect(page.getByTestId('repair.intake.primary')).toContainText('Rekam video kepemilikan');
   await page.getByTestId('repair.intake.photos.video').scrollIntoViewIfNeeded();
@@ -1103,7 +1103,7 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
   await expect(page.getByTestId('repair.intake.condition.repairTypes')).toHaveCount(0);
   await tap(page, 'repair.intake.condition.restOk');
   await tap(page, 'repair.intake.primary');
-  for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.primary');
   await expect(page.getByTestId('repair.intake.price.description.0.field')).toHaveValue(
     'Klaim garansi',
@@ -1285,7 +1285,7 @@ test('a down payment at intake shows what is left to pay, and opens with the tic
   await fill(page, 'repair.intake.condition.complaint', 'Mati total');
   await tap(page, 'repair.intake.condition.restOk');
   await tap(page, 'repair.intake.primary');
-  for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.primary');
   await fill(page, 'repair.intake.price.description.0', 'Cek dulu');
   // No price yet: the DP is held, with nothing due or going back.
@@ -1966,7 +1966,7 @@ test('the price step says what this customer paid the last time for the same rep
   await page.getByTestId('repair.intake.condition.grade.battery').getByText('Original').click();
   await tap(page, 'repair.intake.condition.restOk');
   await tap(page, 'repair.intake.primary');
-  for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.primary');
   // It is said, never filled in: the price stays the counter's to type.
   await expect(page.getByTestId('repair.intake.price.lastPaid')).toContainText('Rp 300.000');
@@ -1992,7 +1992,7 @@ test('a customer with several phones is written down once, each phone its own se
     await fill(page, 'repair.intake.condition.complaint', 'Layar retak');
     await tap(page, 'repair.intake.condition.restOk');
     await tap(page, 'repair.intake.primary');
-    for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+    await tap(page, 'repair.intake.primary');
     await tap(page, 'repair.intake.primary');
     await fill(page, 'repair.intake.price.description.0', 'LCD');
     await fill(page, 'repair.intake.price.amount.0', price);
@@ -2278,7 +2278,7 @@ test('the risks a customer agrees to are one line at the intake, and read on the
   await page.getByTestId('repair.intake.condition.risks.data').scrollIntoViewIfNeeded();
   await shoot(page, 'intake-risks');
   await tap(page, 'repair.intake.primary');
-  for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.primary');
   await fill(page, 'repair.intake.price.description.0', 'Cek dulu');
   await tap(page, 'repair.intake.primary');

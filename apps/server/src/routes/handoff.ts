@@ -10,10 +10,12 @@
 //
 //   GET    /h/:key                     the phone page
 //   GET    /h/:key/next?v=             the phone's current step, held open until it changes
-//   POST   /h/:key/send?seq=           a JPEG, signature strokes or a clip for that step
+//   POST   /h/:key/send?seq=&id=&shot= a JPEG, signature strokes or a clip for that step; `id` names
+//                                      this send, so one tried again is taken once, and `shot` says
+//                                      which photo it is for a step that asked for several
 //
 // The phone routes answer with bare statuses the page reads (410 the pairing is over, 409 the step
-// was withdrawn or replaced, 413/415/400 a send it cannot take). A wrong key gets the same 410 as
+// was withdrawn or replaced, 413/415/400 a send it cannot take, 503 try again in a moment). A wrong key gets the same 410 as
 // an ended one, so keys cannot be probed. The page itself, which a person looks at, says with its 410
 // to scan a new code.
 //
@@ -108,7 +110,7 @@ const PHONE_HEADERS = {
   'X-Frame-Options': 'DENY',
 } as const;
 
-function bare(c: Context<AppEnv>, status: 204 | 400 | 409 | 410 | 413 | 415): Response {
+function bare(c: Context<AppEnv>, status: 204 | 400 | 409 | 410 | 413 | 415 | 503): Response {
   for (const [name, value] of Object.entries(PHONE_HEADERS)) c.header(name, value);
   return c.body(null, status);
 }
@@ -176,7 +178,7 @@ export function createHandoffPageRouter(deps: ServerDeps) {
       await relay.waitForStep(session, seen, c.req.raw.signal);
       if (session.ended) return bare(c, 410);
       for (const [name, value] of Object.entries(PHONE_HEADERS)) c.header(name, value);
-      return c.json({ v: session.version, ask: session.ask });
+      return c.json({ v: session.version, ask: session.asks[0] ?? null });
     })
     .post(
       '/:key/send',
@@ -186,11 +188,15 @@ export function createHandoffPageRouter(deps: ServerDeps) {
         const session = phoneSessionOf(c);
         if (session === null) return bare(c, 410);
         const seq = Number(c.req.query('seq') ?? '0');
-        if (session.ask?.seq !== seq || session.receiving) return bare(c, 409);
+        // Taken already, but the answer was lost: say so again.
+        if (relay.wasTaken(session, c.req.query('id'))) return bare(c, 204);
+        const ask = relay.asked(session, seq);
+        if (ask === undefined) return bare(c, 409);
+        if (session.receiving) return bare(c, 503);
         session.receiving = true;
         try {
           return await bodyLimit({
-            maxSize: sendLimit(session.ask),
+            maxSize: sendLimit(ask),
             onError: (c) => bare(c, 413),
           })(c, next);
         } finally {
@@ -202,7 +208,10 @@ export function createHandoffPageRouter(deps: ServerDeps) {
         if (session === null) return bare(c, 410);
         const body = new Uint8Array(await c.req.arrayBuffer());
         if (session.ended) return bare(c, 410);
-        const refused = relay.receive(session, Number(c.req.query('seq') ?? '0'), body);
+        const refused = relay.receive(session, Number(c.req.query('seq') ?? '0'), body, {
+          shot: c.req.query('shot'),
+          sendId: c.req.query('id'),
+        });
         return bare(c, refused ?? 204);
       },
     );

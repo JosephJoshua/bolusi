@@ -63,7 +63,7 @@ test('a sparepart is sold and fitted, from the list to the signed price', async 
   await shoot(page, 'intake-type');
   await tap(page, 'repair.intake.condition.restOk');
   await tap(page, 'repair.intake.primary');
-  for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.primary');
   await expect(page.getByTestId('repair.intake.primary')).toHaveText('Lanjut');
   await tap(page, 'repair.intake.primary');
 

@@ -54,6 +54,7 @@ import { useImeiScan } from '../imei-scan.js';
 import { modelCaption, useModelPicker } from '../model-picker.js';
 import { PATTERN_MIN_DOTS, SCREEN_LOCK_KINDS } from '../screen-lock.js';
 
+import { PHOTO_PROGRESS_KEY, type PhotoProgress } from '../intake-photos.js';
 import { tn } from '../i18n.js';
 import {
   CHECK_STATE_KEY,
@@ -981,6 +982,7 @@ export function AccessoriesSection({
 export function PhotosStep({
   draft,
   angles,
+  progress,
   onTake,
   needsVideo,
   onRecordVideo,
@@ -989,6 +991,8 @@ export function PhotosStep({
 }: {
   readonly draft: IntakeDraft;
   readonly angles: readonly IntakeOption[];
+  /** What is still being kept, and what could not be. */
+  readonly progress: ReadonlyMap<string, PhotoProgress>;
   readonly onTake: (angle: IntakeOption) => void;
   /** A picked repair type asks for the ownership video, taken here with the photos. */
   readonly needsVideo: boolean;
@@ -1003,6 +1007,7 @@ export function PhotosStep({
           {angles.map((angle) => {
             const slot = angle.id;
             const photo = draft.photos[slot];
+            const state = progress.get(slot);
             return (
               <PhotoSlot
                 key={slot}
@@ -1015,6 +1020,11 @@ export function PhotosStep({
                       testID={`${testID}.thumb.${slot}`}
                     />
                   )
+                }
+                progress={
+                  state === undefined
+                    ? undefined
+                    : { failed: state === 'failed', label: tn(PHOTO_PROGRESS_KEY[state]) }
                 }
                 onPress={() => onTake(angle)}
                 testID={`${testID}.slot.${slot}`}

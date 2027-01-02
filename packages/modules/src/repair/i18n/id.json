@@ -440,7 +440,10 @@
     "released": "Foto saat dilepas",
     "sentOut": "Foto saat dikirim",
     "damage": "Foto kerusakan",
-    "damageN": "Foto kerusakan {n}"
+    "damageN": "Foto kerusakan {n}",
+    "saving": "Menyimpan…",
+    "waiting": "Menunggu HP…",
+    "failed": "Gagal disimpan. Foto ulang."
   },
   "price": {
     "amount": "Harga",
@@ -557,7 +560,8 @@
     "installFee": "Isi ongkos pasang.",
     "belowList": "Harga di bawah daftar harga.",
     "messagesAgreed": "Tanyakan ke pelanggan, lalu pilih Ya atau Tidak.",
-    "downPaymentWrongShort": "{method} hanya {amount}. Pilih yang lain, atau ubah satu per satu."
+    "downPaymentWrongShort": "{method} hanya {amount}. Pilih yang lain, atau ubah satu per satu.",
+    "photosComing": "Tunggu sampai foto dari HP masuk."
   },
   "ready": {
     "today": "Hari ini",

@@ -189,7 +189,7 @@ test('the counter takes in a phone another store sent, and lets it go to be paid
   await tap(page, 'repair.intake.condition.restOk');
   await shoot(page, '24-intake-condition');
   await tap(page, 'repair.intake.primary');
-  for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.primary');
   await page.getByTestId('repair.intake.price.description.0.field').fill('Bersihkan mesin');
   await page.getByTestId('repair.intake.price.amount.0.field').fill('250000');

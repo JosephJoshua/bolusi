@@ -30,11 +30,12 @@ import {
   type,
   useStepDirection,
 } from '@bolusi/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
   useActionRunner,
+  useCapture,
   type DiscardGuard,
   type StepBack,
   type VideoMediaRef,
@@ -49,17 +50,12 @@ import {
   claimWarrantyEnded,
   intakeDirty,
   intakeNeedsVideo,
-  nextMissingPhoto,
   stepProblems,
   type IntakeDraft,
   INTAKE_PROBLEM_KEY,
   type IntakeProblem,
 } from '../flows.js';
-import {
-  DEFAULT_INTAKE_OPTIONS,
-  storeIntakeOptions,
-  type IntakeOption,
-} from '../intake-options.js';
+import { DEFAULT_INTAKE_OPTIONS, storeIntakeOptions } from '../intake-options.js';
 import { FlowScreen, repairStyles, type RepairChrome } from './parts.js';
 import { usePhotoBrowser } from './photos.js';
 import { useOwnershipVideo } from '../ownership-video.js';
@@ -83,6 +79,7 @@ import {
   PriceStep,
   ReviewStep,
 } from './IntakeSteps.js';
+import { useIntakePhotos, withPhotoProgress } from '../intake-photos.js';
 import { withPart } from '../install-job.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
@@ -172,15 +169,17 @@ export function IntakeWizard({
   const knownPhone = useKnownPhone(draft);
   const lastPaid = useIntakeLastPaid(draft, options);
   const sendsMessages = useSendsMessages();
-  const problems = stepProblems(
+  const media = useCapture(runner);
+  const goOn = useRef<() => void>(() => undefined);
+  const taking = useIntakePhotos({
     draft,
-    step,
-    options,
-    accounts,
-    quote.floor,
-    deposit,
-    sendsMessages,
-  );
+    angles: options.photoAngles,
+    setDraft,
+    media,
+    resume: () => goOn.current(),
+  });
+  const asked = stepProblems(draft, step, options, accounts, quote.floor, deposit, sendsMessages);
+  const problems = step === 'photos' ? withPhotoProgress(asked, taking) : asked;
   const firstProblem = problems[0];
   const listedProblems = problems.filter(
     (problem) =>
@@ -263,14 +262,6 @@ export function IntakeWizard({
     return () => onRegisterStepBack?.(null);
   });
 
-  const takePhoto = (angle: IntakeOption): void => {
-    void runner
-      .run(() => runtime.capturePhoto({ title: optionLabel('photoAngles', angle) }))
-      .then((captured) => {
-        if (captured === undefined || captured === null) return;
-        setDraft((d) => ({ ...d, photos: { ...d.photos, [angle.id]: captured.mediaRef } }));
-      });
-  };
   const video = useOwnershipVideo();
   const needsVideo = intakeNeedsVideo(draft, options);
   const recordVideo =
@@ -278,7 +269,7 @@ export function IntakeWizard({
       ? undefined
       : (): void => {
           const record = video.record!;
-          void runner.run(record).then((captured) => {
+          void media.capture(record).then((captured) => {
             if (captured === undefined || captured === null) return;
             setDraft((d) => ({ ...d, ownershipVideo: captured.videoRef }));
           });
@@ -286,10 +277,10 @@ export function IntakeWizard({
   const playVideo =
     video.play === undefined
       ? undefined
-      : (ref: VideoMediaRef): void => void runner.run(() => video.play!(ref));
+      : (ref: VideoMediaRef): void => void media.capture(() => video.play!(ref));
   // On the photos step the primary action walks round the phone: it takes the next missing shot,
   // then the ownership video when a picked type asks for one.
-  const missingPhoto = step === 'photos' ? nextMissingPhoto(draft, options.photoAngles) : null;
+  const missingPhoto = step === 'photos' ? (taking.missing[0] ?? null) : null;
   const videoNext =
     step === 'photos' &&
     missingPhoto === null &&
@@ -304,7 +295,7 @@ export function IntakeWizard({
   const smallPrice = useSmallPriceCheck(draft.lines.map((line) => line.amount));
   const next = (): void => {
     if (missingPhoto !== null) {
-      takePhoto(missingPhoto);
+      taking.take(taking.missing);
       return;
     }
     if (videoNext) {
@@ -327,8 +318,16 @@ export function IntakeWizard({
       return;
     }
     if (loadedAccounts === null) return;
+    // The last photos may still be being kept; one that was not is taken again first.
+    if (!taking.settled()) return;
+    if (taking.missing.length > 0 || taking.waiting) {
+      goTo(INTAKE_STEPS.indexOf('photos'));
+      setShowProblems(true);
+      return;
+    }
     openTicket(draft, options, accounts, deposit);
   };
+  goOn.current = next;
 
   // Help for the step sits behind the header's info button, never as a line on the page.
   const stepHelp =
@@ -386,7 +385,9 @@ export function IntakeWizard({
         scrollKey={step}
         primaryLabel={
           missingPhoto !== null
-            ? tn('repair.photo.takeNext', { slot: optionLabel('photoAngles', missingPhoto) })
+            ? taking.missing.length > 1
+              ? tn('repair.photo.takeAll')
+              : tn('repair.photo.takeNext', { slot: optionLabel('photoAngles', missingPhoto) })
             : videoNext
               ? tn('repair.video.recordNext')
               : step === 'review'
@@ -398,7 +399,7 @@ export function IntakeWizard({
         primaryDisabled={problems.includes('belowList')}
         primaryHint={tn(mayDiscount ? 'repair.hint.belowList' : 'repair.hint.belowListRestore')}
         asks={step === 'price' ? smallPrice.message : null}
-        busy={runner.busy}
+        busy={media.busy || taking.holding}
         errorCode={runner.errorCode}
         onClearError={runner.clearError}
         overlay={
@@ -563,7 +564,8 @@ export function IntakeWizard({
           <PhotosStep
             draft={draft}
             angles={options.photoAngles}
-            onTake={takePhoto}
+            progress={taking.progress}
+            onTake={(angle) => taking.take([angle])}
             needsVideo={needsVideo}
             onRecordVideo={recordVideo}
             onPlayVideo={playVideo}

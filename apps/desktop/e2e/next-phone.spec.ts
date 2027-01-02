@@ -86,7 +86,6 @@ for (const [width, height] of [
       const camera = page.getByTestId('desktop.camera');
       for (let shot = 0; shot < 6; shot += 1) {
         await camera.getByTestId('desktop.camera.shoot').click();
-        await camera.getByTestId('desktop.camera.use').click();
       }
       await page.getByTestId(`${intake}.save`).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Kembali' }).click();

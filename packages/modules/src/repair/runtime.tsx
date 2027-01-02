@@ -61,6 +61,7 @@ import {
   type LiveSource,
   type LocationAccess,
   type PhotoCapture,
+  type PhotosCapture,
   type ScanCode,
   type QueryState,
   type SignatureCapture,
@@ -235,6 +236,8 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   /** Another store open for a visit, to read and to make its decisions. */
   readonly visiting?: boolean | undefined;
   readonly capturePhoto: PhotoCapture;
+  /** Several in a row, each kept while the next is taken. */
+  readonly capturePhotos: PhotosCapture;
   /**
    * Ask the server to hold a handover photo just taken against the servisan's intake photo
    * (docs/ai.md, "Handover photo check"). `notYet` while the photo has not uploaded; null when

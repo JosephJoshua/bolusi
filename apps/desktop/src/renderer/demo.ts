@@ -219,6 +219,16 @@ export function demoRuntimeFor(
         const jpeg = await compressPhoto(photo);
         return keepDemo(jpeg.bytes, jpeg.mime, 'image');
       }),
+    capturePhotos: (shots, taken, signal) =>
+      capture.photos(
+        shots,
+        async (photo) => {
+          const jpeg = await compressPhoto(photo);
+          return keepDemo(jpeg.bytes, jpeg.mime, 'image');
+        },
+        taken,
+        signal,
+      ),
     keepPhoto: async (picture) => {
       const bytes = new Uint8Array(await picture.arrayBuffer());
       const jpeg = await compressPhoto({ bytes, mime: picture.type });

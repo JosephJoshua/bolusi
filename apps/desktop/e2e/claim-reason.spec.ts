@@ -58,7 +58,8 @@ async function snap(shots: number): Promise<void> {
   for (let shot = 0; shot < shots; shot += 1) {
     await expect(camera.getByTestId('desktop.camera.shoot')).toBeEnabled();
     await camera.getByTestId('desktop.camera.shoot').click();
-    await camera.getByTestId('desktop.camera.use').click();
+    // Several in a row ask nothing between them.
+    if (shots === 1) await camera.getByTestId('desktop.camera.use').click();
   }
   await expect(camera).toBeHidden();
 }

@@ -650,7 +650,7 @@ function createRepair(
   media: MediaClient | null,
   capture: Pick<
     RepairMediaSeams,
-    'capturePhoto' | 'captureSignature' | 'recordVideo' | 'playVideo'
+    'capturePhoto' | 'capturePhotos' | 'captureSignature' | 'recordVideo' | 'playVideo'
   > & {
     readonly scanCode: (() => Promise<string | null>) | undefined;
   },
