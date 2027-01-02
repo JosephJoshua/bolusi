@@ -11,6 +11,9 @@
   "cashier": {
     "name": "Kasir"
   },
+  "sales": {
+    "name": "Staf penjualan"
+  },
   "technician": {
     "name": "Teknisi"
   },

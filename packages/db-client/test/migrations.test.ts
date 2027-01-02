@@ -150,6 +150,7 @@ const SPEC_TABLES = [
   'repair_unlisted_phones',
   'roles_directory',
   'sales_billings',
+  'sales_counter_orders',
   'sales_cash_rounding',
   'sales_category_bon_limits',
   'sales_checkouts',
@@ -304,6 +305,8 @@ const SPEC_INDEXES = [
   'idx_repair_tickets_number',
   'idx_repair_tickets_store_created',
   'idx_sales_billings_customer',
+  'idx_sales_counter_orders_sent',
+  'idx_sales_sales_order',
   'idx_sales_cash_rounding_store',
   'idx_sales_category_bon_limits',
   'idx_sales_checkouts_device_counter',
@@ -421,7 +424,7 @@ describe('runClientMigrations against a fresh database', () => {
       103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121,
       122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140,
       141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159,
-      160, 161, 162, 163,
+      160, 161, 162, 163, 164,
     ]);
 
     const rows = await driver.execute(`SELECT version, name, applied_at FROM migrations`);
@@ -584,6 +587,7 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 161, name: 'limit_uses', applied_at: 1_700_000_000_000 },
       { version: 162, name: 'install_commission', applied_at: 1_700_000_000_000 },
       { version: 163, name: 'sales_billings', applied_at: 1_700_000_000_000 },
+      { version: 164, name: 'sales_counter_orders', applied_at: 1_700_000_000_000 },
     ]);
   });
 });
@@ -601,7 +605,7 @@ describe('runner is idempotent', () => {
       103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121,
       122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140,
       141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159,
-      160, 161, 162, 163,
+      160, 161, 162, 163, 164,
     ]);
     expect(second.applied).toEqual([]);
 

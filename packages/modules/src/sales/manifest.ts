@@ -45,6 +45,11 @@ import {
 } from './customers.js';
 import { billingsQuery } from './billing.js';
 import {
+  counterOrderQuery,
+  counterOrdersQuery,
+  salesCounterOrdersTable,
+} from './counter-orders.js';
+import {
   addSaleCustomerHandler,
   addSaleCustomerInput,
   recordEmptiedCartHandler,
@@ -93,6 +98,12 @@ import {
   claimWarrantyInput,
   learnOrderWordsHandler,
   learnOrderWordsInput,
+  sendCounterOrderHandler,
+  sendCounterOrderInput,
+  takeCounterOrderHandler,
+  takeCounterOrderInput,
+  closeCounterOrderHandler,
+  closeCounterOrderInput,
   writeQuoteHandler,
   writeQuoteInput,
   cancelQuoteHandler,
@@ -187,6 +198,11 @@ export const SALES_PERMISSIONS = {
     isDangerous: false,
     description: "Can sell goods at the counter, at the customer's category prices.",
   },
+  [SALES_PERMISSION.prepare]: {
+    scope: 'store',
+    isDangerous: false,
+    description: 'Can enter what a customer wants and send it to the cashier to be paid.',
+  },
   [SALES_PERMISSION.discount]: {
     scope: 'store',
     isDangerous: true,
@@ -251,6 +267,7 @@ export const salesModuleManifest = {
       [SALES_TABLE.customerKtpMarks]: salesCustomerKtpMarksTable,
       [SALES_TABLE.emptiedCarts]: salesEmptiedCartsTable,
       [SALES_TABLE.billings]: salesBillingsTable,
+      [SALES_TABLE.counterOrders]: salesCounterOrdersTable,
     },
   },
 
@@ -384,6 +401,21 @@ export const salesModuleManifest = {
       input: learnOrderWordsInput,
       handler: learnOrderWordsHandler,
     },
+    sendCounterOrder: {
+      permission: P.prepare,
+      input: sendCounterOrderInput,
+      handler: sendCounterOrderHandler,
+    },
+    takeCounterOrder: {
+      permission: P.sell,
+      input: takeCounterOrderInput,
+      handler: takeCounterOrderHandler,
+    },
+    closeCounterOrder: {
+      permission: P.prepare,
+      input: closeCounterOrderInput,
+      handler: closeCounterOrderHandler,
+    },
     writeQuote: {
       permission: P.sell,
       input: writeQuoteInput,
@@ -406,6 +438,8 @@ export const salesModuleManifest = {
     bonOverLimit: bonOverLimitQuery,
     arrivedLate: arrivedLateQuery,
     quotesSoldTwice: quotesSoldTwiceQuery,
+    counterOrders: counterOrdersQuery,
+    counterOrder: counterOrderQuery,
     bonOverdue: bonOverdueQuery,
     customerTerms: customerTermsQuery,
     handoverBon: handoverBonQuery,

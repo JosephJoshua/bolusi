@@ -64,7 +64,14 @@ export const PERM = AUTH_PERMISSION;
 export const TENANT_ADMIN_PERMISSION = AUTH_PERMISSION.roleManage;
 
 export type RoleKey =
-  'main_owner' | 'store_owner' | 'staff' | 'cashier' | 'technician' | 'manager' | 'accountant';
+  | 'main_owner'
+  | 'store_owner'
+  | 'staff'
+  | 'cashier'
+  | 'sales'
+  | 'technician'
+  | 'manager'
+  | 'accountant';
 
 export interface DefaultRoleDef {
   readonly key: RoleKey;
@@ -87,6 +94,7 @@ const presetPermissions = (key: keyof typeof PRESET_ROLE_ABILITIES): readonly st
   permissionsFor(new Set(PRESET_ROLE_ABILITIES[key]));
 const STAFF_PERMS = presetPermissions('staff');
 const CASHIER_PERMS = presetPermissions('cashier');
+const SALES_PERMS = presetPermissions('sales');
 const TECHNICIAN_PERMS = presetPermissions('technician');
 const MANAGER_PERMS = presetPermissions('manager');
 const ACCOUNTANT_PERMS = presetPermissions('accountant');
@@ -97,6 +105,7 @@ export const DEFAULT_ROLES: readonly DefaultRoleDef[] = [
   { key: 'store_owner', scopeType: 'store', permissionIds: STORE_OWNER_PERMS },
   { key: 'staff', scopeType: 'store', permissionIds: STAFF_PERMS },
   { key: 'cashier', scopeType: 'store', permissionIds: CASHIER_PERMS },
+  { key: 'sales', scopeType: 'store', permissionIds: SALES_PERMS },
   { key: 'technician', scopeType: 'store', permissionIds: TECHNICIAN_PERMS },
   {
     key: 'manager',

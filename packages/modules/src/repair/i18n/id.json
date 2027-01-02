@@ -1689,8 +1689,9 @@
       "other": "Pengembalian lain"
     },
     "quoteSoldTwice": {
-      "title": "Penawaran terjual dua kali",
+      "title": "Terjual dua kali",
       "quote": "Penawaran {number}",
+      "order": "Belanjaan dari {name}",
       "note": "Juga terjual di {number}. Jika pelanggan hanya membeli sekali, batalkan salah satu.",
       "settled": "Salah satu penjualannya sudah dibatalkan.",
       "sale": "Penjualan {number}"

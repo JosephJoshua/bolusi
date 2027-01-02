@@ -1778,6 +1778,23 @@ export interface SalesCheckouts {
   total: number;
 }
 
+export interface SalesCounterOrders {
+  categoryId: string;
+  closedAt: number | null;
+  closedBy: string | null;
+  closeWhy: string | null;
+  customerId: string | null;
+  id: string | null;
+  lines: string;
+  sentAt: number;
+  sentBy: string;
+  storeId: string;
+  takenAt: number | null;
+  takenBy: string | null;
+  tenantId: string;
+  total: number;
+}
+
 export interface SalesCustomerBonLimits {
   bonLimit: number | null;
   customerId: string;
@@ -2018,11 +2035,13 @@ export interface SalesSales {
   cancelledAt: number | null;
   cancelledBy: string | null;
   cancelReason: string | null;
+  cashierId: string | null;
   categoryId: string;
   customerId: string | null;
   discount: Generated<number>;
   discountReason: string | null;
   id: string | null;
+  orderId: string | null;
   pieces: number;
   quoteId: string | null;
   rounding: Generated<number>;
@@ -2294,6 +2313,7 @@ export interface DB {
   salesCashRounding: SalesCashRounding;
   salesCategoryBonLimits: SalesCategoryBonLimits;
   salesCheckouts: SalesCheckouts;
+  salesCounterOrders: SalesCounterOrders;
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
   salesCustomerKtpMarks: SalesCustomerKtpMarks;

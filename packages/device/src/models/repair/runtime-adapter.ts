@@ -33,7 +33,7 @@ import {
   type OwnPayResult,
 } from '@bolusi/modules/pay';
 import { PURCHASING_TABLE } from '@bolusi/modules/purchasing';
-import { SALES_TABLE } from '@bolusi/modules/sales';
+import { SALES_COUNTER_ORDER_ENTITY, SALES_PERMISSION, SALES_TABLE } from '@bolusi/modules/sales';
 import { APPROVALS_TABLE } from '@bolusi/modules/approvals';
 import {
   createDrawerChoice,
@@ -263,13 +263,15 @@ export function lateDevicesHere(
 
 export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
   const port = bindModulePort(repairModule, deps.runtime, deps.identity);
-  const technicians = async () =>
+  const peopleWho = async (may: (userId: string) => boolean) =>
     (deps.visiting === true
       ? (await readVisitedPeople(deps.db)).filter((person) => person.status === 'active')
       : await listSwitcherUsers(deps.db)
     )
-      .filter((user) => port.colleagueHasPermission(user.id, REPAIR_PERMISSION.work))
+      .filter((user) => may(user.id))
       .map(({ id, name }) => ({ id, name }));
+  const technicians = () =>
+    peopleWho((userId) => port.colleagueHasPermission(userId, REPAIR_PERMISSION.work));
   return {
     ...port,
     // Nobody's servisan are also those of someone who no longer repairs there.
@@ -294,6 +296,14 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     sales: {
       ...bindModulePort(salesModule, deps.runtime, deps.identity),
       ...(deps.readOrder === undefined ? {} : { readOrder: deps.readOrder }),
+      orderStatuses: (ids) =>
+        readEntitySyncStatuses(deps.db, SALES_COUNTER_ORDER_ENTITY, ids, deps.identity.userId),
+      salespeople: () =>
+        peopleWho(
+          (userId) =>
+            port.colleagueHasPermission(userId, SALES_PERMISSION.prepare) &&
+            !port.colleagueHasPermission(userId, SALES_PERMISSION.sell),
+        ),
     },
     conflicts: bindModulePort(platformModule, deps.runtime, deps.identity),
     searchWords: {

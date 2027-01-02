@@ -58,6 +58,7 @@ import {
   saleRowDetail,
   returnedLine,
   saleWhoLines,
+  servedLines,
   firstDayOf,
   useDayOfSale,
   useSalesDay,
@@ -520,14 +521,20 @@ function SaleDetail({
           )}
           {receipt.customerId === null || onOpenCustomer === undefined ? (
             <Text style={styles.facts} testID={`${testID}.facts`}>
-              {[formatDayTime(sale.soldAt, now()), ...saleWhoLines(sale)].join('\n')}
+              {[
+                formatDayTime(sale.soldAt, now()),
+                ...saleWhoLines(sale),
+                ...servedLines(receipt.served),
+              ].join('\n')}
             </Text>
           ) : (
             <>
               <Text style={styles.facts} testID={`${testID}.facts`}>
-                {sale.sellerName === null
-                  ? formatDayTime(sale.soldAt, now())
-                  : `${formatDayTime(sale.soldAt, now())}\n${tsales('sales.receipt.seller')}: ${sale.sellerName}`}
+                {[
+                  formatDayTime(sale.soldAt, now()),
+                  ...saleWhoLines({ ...sale, customerName: null }),
+                  ...servedLines(receipt.served),
+                ].join('\n')}
               </Text>
               {/* The buyer on a line of their own, opening their page in Pelanggan. */}
               <View style={styles.customer}>

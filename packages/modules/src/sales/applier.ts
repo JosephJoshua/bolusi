@@ -258,6 +258,8 @@ export const salesSalesTable: ProjectionTableManifest = {
     sold_at: 'integer',
     settled_by: 'text',
     settled_at: 'integer',
+    order_id: 'text',
+    cashier_id: 'text',
   },
   primaryKey: ['id'],
   entityType: SALES_SALE_ENTITY,
@@ -839,12 +841,15 @@ export const saleRecordedApplier: Applier = async (db, op) => {
       rounding: payload.rounding ?? 0,
       discountReason: payload.discount?.reason ?? null,
       pieces: payload.lines.reduce((sum, line) => sum + line.qty, 0),
-      soldBy: op.userId,
+      // An op from before orders carries neither.
+      soldBy: payload.servedBy ?? op.userId,
       soldAt: op.timestamp,
       settledBy: null,
       settledAt: null,
       // An op from before quotes carries none.
       quoteId: payload.quoteId ?? null,
+      orderId: payload.orderId ?? null,
+      cashierId: payload.servedBy == null || payload.servedBy === op.userId ? null : op.userId,
     })
     .execute();
   await db

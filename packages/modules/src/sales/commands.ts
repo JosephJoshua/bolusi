@@ -64,6 +64,7 @@ import {
   MAX_QUOTE_NOTE,
   SALES_ORDER_LINK_ENTITY,
   SALES_EMPTIED_CART_ENTITY,
+  SALES_COUNTER_ORDER_ENTITY,
 } from './constants.js';
 import {
   customerKtpRecordedPayload,
@@ -84,8 +85,10 @@ import {
   saleRecordedRounding,
   zSaleDiscount,
   quoteCancelledPayload,
+  counterOrderClosedPayload,
   type SaleDiscount,
 } from './operations.js';
+import { counterOrderQuery } from './counter-orders.js';
 import { nextQuoteNumberQuery, quoteQuery } from './quotes.js';
 import {
   customerTermsQuery,
@@ -593,6 +596,10 @@ export const recordSaleInput = z
     /** "Penawaran": the quote the cart was made from, whose prices it charges while it holds. */
     quoteId: zUuid.nullable().default(null),
     quoteLapsed: zQuoteLapsed,
+    /** "Kirim ke kasir": the order the cart was filled from; the sale counts for whoever sent it. */
+    orderId: zUuid.nullable().default(null),
+    /** Rung up by hand for a salesperson who served: the sale counts for them. */
+    servedBy: zUuid.nullable().default(null),
   })
   .strict();
 
@@ -816,6 +823,7 @@ async function ringUp(
   const { saleNumber } = (await ctx.query(nextSaleNumberQuery, { deviceId: ctx.deviceId }))
     .rows[0]!;
   const saleId = exchange?.saleId ?? input.saleId ?? ctx.newId();
+  const servedBy = input.orderId === null ? input.servedBy : await orderSentBy(ctx, input.orderId);
   const sink = { kind: SALE_SINK_KIND, id: saleId, label: saleNumber };
   const document = { kind: SALES_DOCUMENT_KIND, id: saleId, label: saleNumber };
   const saleOp = (type: string, payload: Record<string, unknown>) =>
@@ -833,6 +841,8 @@ async function ringUp(
         rounding: input.rounding,
         pakets,
         quoteId,
+        orderId: input.orderId,
+        servedBy: servedBy === ctx.userId ? null : servedBy,
       }),
       // Jasa leaves no stock.
       ...lines
@@ -876,6 +886,94 @@ async function ringUp(
       saleOp(SALES_OP.saleSettled, {}),
     ],
     result: { saleId, saleNumber, total },
+  };
+}
+
+/** Who sent an order: whoever its sale counts for. */
+async function orderSentBy(ctx: CommandContext, orderId: string): Promise<string> {
+  const order = (await ctx.query(counterOrderQuery, { orderId })).rows[0];
+  if (order === undefined) throw orderNotFound(orderId);
+  return order.sentBy;
+}
+
+function orderNotFound(orderId: string): DomainError {
+  return new DomainError('ENTITY_NOT_FOUND', {
+    entityType: SALES_COUNTER_ORDER_ENTITY,
+    entityId: orderId,
+  });
+}
+
+export const sendCounterOrderInput = z
+  .object({ customerId: zUuid.nullable(), lines: zSaleLines, pakets: zCartPakets })
+  .strict();
+
+/** "Kirim ke kasir": the cart, priced for its customer, on the cashiers' list to be paid. */
+export async function sendCounterOrderHandler(
+  input: z.output<typeof sendCounterOrderInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ orderId: string; total: number }>> {
+  requireStore(ctx, 'lines');
+  const priced = await priceSale({ ...input, discount: null, quoteId: null }, ctx);
+  const orderId = ctx.newId();
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.counterOrderSent,
+        entityType: SALES_COUNTER_ORDER_ENTITY,
+        entityId: orderId,
+        payload: {
+          customerId: input.customerId,
+          categoryId: priced.categoryId,
+          lines: priced.lines,
+          pakets: priced.pakets,
+          total: priced.total,
+        },
+      }),
+    ],
+    result: { orderId, total: priced.total },
+  };
+}
+
+export const takeCounterOrderInput = z.object({ orderId: zUuid }).strict();
+
+/** A cashier opened the order: every other device shows who. */
+export function takeCounterOrderHandler(
+  { orderId }: z.output<typeof takeCounterOrderInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ orderId: string }> {
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.counterOrderTaken,
+        entityType: SALES_COUNTER_ORDER_ENTITY,
+        entityId: orderId,
+        payload: {},
+      }),
+    ],
+    result: { orderId },
+  };
+}
+
+export const closeCounterOrderInput = z
+  .object({ orderId: zUuid })
+  .extend(counterOrderClosedPayload.shape)
+  .strict();
+
+/** An order off the cashiers' list unpaid, with why. */
+export function closeCounterOrderHandler(
+  { orderId, why }: z.output<typeof closeCounterOrderInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ orderId: string }> {
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.counterOrderClosed,
+        entityType: SALES_COUNTER_ORDER_ENTITY,
+        entityId: orderId,
+        payload: { why },
+      }),
+    ],
+    result: { orderId },
   };
 }
 

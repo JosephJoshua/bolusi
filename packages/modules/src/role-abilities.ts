@@ -119,11 +119,17 @@ export const ROLE_ABILITY_GROUPS = [
     id: 'sales',
     abilities: [
       { id: 'salesView', permissionIds: [SALES_PERMISSION.read] },
+      // "Kirim ke kasir": what a customer wants, entered for the cashier (Joseph 2027-01-02).
+      {
+        id: 'salesPrepare',
+        permissionIds: [SALES_PERMISSION.prepare],
+        requires: ['salesView', 'stockView'],
+      },
       // A sale takes the money in and its goods out of stock.
       {
         id: 'salesSell',
         permissionIds: [SALES_PERMISSION.sell],
-        requires: ['salesView', 'moneyReceive', 'stockView'],
+        requires: ['salesPrepare', 'moneyReceive'],
       },
       // "Beri diskon": an amount off a sale with a reason, within the store's price drop limit.
       {
@@ -208,8 +214,12 @@ export const PRESET_ROLE_ABILITIES = {
     'moneyReceive',
     'moneyCash',
     'salesView',
+    'salesPrepare',
     'salesSell',
   ],
+  // Serves customers on the floor: looks up goods and prices and sends the cart to the cashier. No
+  // money, no discount and no servisan (Joseph 2027-01-02).
+  sales: ['stockView', 'salesView', 'salesPrepare'],
   technician: ['repairView', 'repairWork', 'stockView', 'stockUse'],
   // The counter's and the technician's work, plus the owners' daily decisions within limits.
   // Settling a drawer shortage (adjust cash, which has no limit) stays with the owners.
@@ -241,6 +251,7 @@ export const PRESET_ROLE_ABILITIES = {
     'payKasbon',
     'payAttendance',
     'salesView',
+    'salesPrepare',
     'salesSell',
     'salesDiscount',
     'salesCustomerCategory',

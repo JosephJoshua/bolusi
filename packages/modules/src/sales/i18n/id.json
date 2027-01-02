@@ -31,7 +31,10 @@
     "customerKtpMarked": "KTP pelanggan tersimpan",
     "cartEmptied": "Keranjang dikosongkan",
     "billSent": "Tagihan dikirim",
-    "paymentPromised": "Janji bayar diubah"
+    "paymentPromised": "Janji bayar diubah",
+    "counterOrderSent": "Belanjaan dikirim ke kasir",
+    "counterOrderTaken": "Belanjaan dibuka kasir",
+    "counterOrderClosed": "Belanjaan dihapus dari daftar kasir"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -97,7 +100,13 @@
     "wrongNik": "NIK tidak valid. Cek 16 angka di KTP.",
     "ktpNotKept": "Foto KTP belum tersimpan. Foto ulang KTP.",
     "wrongPromiseDay": "Pilih hari dari hari ini sampai 60 hari ke depan.",
-    "qrRemoved": "Pembayaran dengan QR dari Bolusi sudah tidak ada. Perbarui aplikasi."
+    "qrRemoved": "Pembayaran dengan QR dari Bolusi sudah tidak ada. Perbarui aplikasi.",
+    "orderNotFound": "Belanjaan ini tidak ditemukan.",
+    "orderSold": "Belanjaan ini sudah dibayar.",
+    "orderClosed": "Belanjaan ini sudah dihapus dari daftar kasir.",
+    "orderNotYours": "Belanjaan ini dikirim orang lain.",
+    "orderSentTwice": "Belanjaan ini sudah dikirim.",
+    "wrongServer": "Karyawan yang melayani tidak sesuai."
   },
   "category": {
     "umum": "Umum"
@@ -517,7 +526,7 @@
       "customer": "Pelanggan",
       "items": "Barang",
       "pieces": "Jumlah",
-      "seller": "Kasir",
+      "seller": "Penjual",
       "total": "Total",
       "returned": "Retur"
     },
@@ -1182,5 +1191,54 @@
     },
     "done": "PDF disimpan di folder Unduhan. Lampirkan di WhatsApp.",
     "failed": "PDF gagal dibuat. Coba lagi."
+  },
+  "counterOrder": {
+    "send": "Kirim ke kasir",
+    "review": "Periksa belanjaan",
+    "waiting": "Menunggu bayar",
+    "waitingCount": "Menunggu bayar ({count})",
+    "sentTitle": "Terkirim ke kasir",
+    "sentCount": "Terkirim ke kasir ({count})",
+    "from": "Dari {name}, {time}",
+    "holds": "{pieces} barang: {names}",
+    "takenBy": "Dibuka {name} {time}",
+    "someone": "karyawan lain",
+    "new": "Belanjaan baru",
+    "change": "Ubah belanjaan",
+    "typed": "Sudah diketik kasir",
+    "state": {
+      "sending": "Mengirim ke kasir…",
+      "notArrived": "Belum sampai ke kasir",
+      "notArrivedNext": "Tunjukkan layar ini agar kasir bisa mengetiknya.",
+      "arrived": "Sudah sampai ke kasir",
+      "arrivedNext": "Pelanggan bisa membayar sekarang.",
+      "taken": "Sedang dilayani {name}",
+      "sold": "Sudah dibayar",
+      "typed": "Diketik kasir",
+      "changed": "Diubah",
+      "cancelled": "Tidak jadi dibeli",
+      "expired": "Tidak dibayar"
+    },
+    "cart": "Belanjaan dari {name}, {time}.",
+    "cartSold": "Belanjaan ini sudah dibayar di {number}.",
+    "cartChanged": "{name} sedang mengubah belanjaan ini. Tunggu yang baru di daftar.",
+    "cartClosed": "Belanjaan ini sudah dihapus dari daftar kasir.",
+    "giveBack": "Kembalikan ke daftar",
+    "drop": "Tidak jadi beli",
+    "dropTitle": "Hapus belanjaan ini?",
+    "dropMessage": "Belanjaan ini hilang dari daftar kasir, tapi tetap tercatat di laporan.",
+    "dropConfirm": "Hapus",
+    "discardMessage": "Isi keranjang akan dihapus.",
+    "cantTake": "Selesaikan keranjang ini dulu.",
+    "onList": "Belanjaan ini sudah ada di daftar kasir.",
+    "servedBy": "Dilayani oleh",
+    "servedBySelf": "Saya sendiri",
+    "takenOff": "Dikurangi kasir",
+    "none": "Tidak ada yang menunggu.",
+    "sentAt": "Dikirim {time}",
+    "letGo": "Lepaskan",
+    "sentShort": "{count} terkirim",
+    "waitingShort": "{count} menunggu",
+    "served": "Dilayani"
   }
 }

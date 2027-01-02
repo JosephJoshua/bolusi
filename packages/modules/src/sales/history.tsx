@@ -1,6 +1,12 @@
 // Riwayat penjualan, shared by the phone and the PC: the store's sales one store day at a time,
 // newest first, searched by number, customer, item, seller or amount, and downloaded as a sheet.
-import { formatDay, formatDayInText, formatMoney, joinFactsWhole } from '@bolusi/i18n';
+import {
+  formatDay,
+  formatDayInText,
+  formatMoney,
+  formatNumber,
+  joinFactsWhole,
+} from '@bolusi/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { dayStart } from '../money/kas.js';
@@ -14,6 +20,7 @@ import { rowTime, type DayReturnRow, type DaySaleRow } from './queries.js';
 import { SALES_DOCUMENT_KIND } from './constants.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 import { salesSheet } from './sheets.js';
+import type { SaleReceipt } from './receipt-actions.js';
 import { paperDate } from '../screen-kit/paper-dates.js';
 
 export interface DaySales {
@@ -331,6 +338,21 @@ export function saleWhoLines(sale: {
     ...(sale.customerName === null
       ? []
       : [`${tsales('sales.receipt.customer')}: ${sale.customerName}`]),
+  ];
+}
+
+/** "Dilayani: Dina", and what the cashier took off the order they sent, under who took the money. */
+export function servedLines(served: SaleReceipt['served']): readonly string[] {
+  if (served === null) return [];
+  return [
+    ...(served.byName === null ? [] : [`${tsales('sales.counterOrder.served')}: ${served.byName}`]),
+    ...(served.takenOff.length === 0
+      ? []
+      : [
+          `${tsales('sales.counterOrder.takenOff')}: ${served.takenOff
+            .map(({ name, qty }) => `${formatNumber(qty)} ${name}`)
+            .join(', ')}`,
+        ]),
   ];
 }
 

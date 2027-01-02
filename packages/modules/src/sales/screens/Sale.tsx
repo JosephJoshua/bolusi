@@ -97,6 +97,17 @@ import { MAX_QUOTE_NOTE, MAX_SALE_LINES } from '../constants.js';
 import { useOrderFill } from '../order-fill.js';
 import { OrderFillStep } from './OrderFill.js';
 import { overStock, pickStock } from '../pick-stock.js';
+import { useSentOrders, useWaitingOrders } from '../counter-order-flow.js';
+import { useSalesRuntime } from '../runtime.js';
+import {
+  CounterOrdersLine,
+  OrderBanner,
+  SentOrdersStep,
+  SentOrderStep,
+  ServedByLine,
+  ServedBySheet,
+  WaitingOrdersStep,
+} from './CounterOrders.js';
 import { tsales } from '../i18n.js';
 import { heldLines, heldWhen } from '../held.js';
 import { paketItemsText } from '../paket-settings.js';
@@ -106,6 +117,8 @@ import { useMoneyRuntime } from '../../money/runtime.js';
 import {
   qtyInCart,
   checkoutLine,
+  emptyingCopy,
+  offersQuote,
   paymentShown,
   saleHint,
   saleHintPart,
@@ -159,7 +172,12 @@ type SaleStep =
   /** "Simpan penawaran": how long the cart's prices hold, and a note for the buyer. */
   | 'quote'
   /** The quote just saved: print it or send it. */
-  | 'quoteSaved';
+  | 'quoteSaved'
+  /** "Menunggu bayar": what salespeople sent the cashier. */
+  | 'waiting'
+  /** What this salesperson sent today, and one of them. */
+  | 'sentList'
+  | 'sent';
 
 export function SaleSurface({
   chrome,
@@ -194,8 +212,18 @@ export function SaleSurface({
   };
   // The customer pick goes back where it was opened: the list or the checkout.
   const [pickFrom, setPickFrom] = useState<SaleStep>('list');
+  const clock = now ?? Date.now;
+  const waiting = useWaitingOrders(useSalesRuntime(), clock);
+  const sent = useSentOrders(clock);
+  const [sentId, setSentId] = useState<string | null>(null);
   const shown: SaleStep =
-    sale.done !== null ? 'checkout' : sale.quoteSaved !== null ? 'quoteSaved' : view;
+    sale.done !== null
+      ? 'checkout'
+      : sale.quoteSaved !== null
+        ? 'quoteSaved'
+        : sale.sent !== null
+          ? 'sent'
+          : view;
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
   const toList = (): void => setView('list');
 
@@ -216,7 +244,11 @@ export function SaleSurface({
         else if (current.quoteSaved !== null) {
           current.closeQuoteSaved();
           setView('list');
-        } else if (guardRef.current !== null) guardRef.current(() => setView('list'));
+        } else if (current.sent !== null) {
+          current.closeSent();
+          setView('list');
+        } else if (shown === 'sent') setView('sentList');
+        else if (guardRef.current !== null) guardRef.current(() => setView('list'));
         else setView('list');
       },
       listBeside: false,
@@ -274,6 +306,52 @@ export function SaleSurface({
   }
   if (shown === 'held') {
     return <HeldStep chrome={chrome} sale={sale} onDone={toList} testID={`${testID}.held`} />;
+  }
+  if (shown === 'waiting') {
+    return (
+      <WaitingOrdersStep
+        chrome={chrome}
+        sale={sale}
+        orders={waiting}
+        onBack={toList}
+        onTaken={() => setView('checkout')}
+        testID={`${testID}.waiting`}
+      />
+    );
+  }
+  if (shown === 'sentList') {
+    return (
+      <SentOrdersStep
+        chrome={chrome}
+        orders={sent}
+        onBack={toList}
+        onOpen={(orderId) => {
+          setSentId(orderId);
+          setView('sent');
+        }}
+        testID={`${testID}.sentList`}
+      />
+    );
+  }
+  const sentNow = sale.sent ?? (shown === 'sent' ? sentId : null);
+  if (sentNow !== null) {
+    return (
+      <SentOrderStep
+        chrome={chrome}
+        sale={sale}
+        orderId={sentNow}
+        orders={sent}
+        onDone={() => {
+          sale.closeSent();
+          toList();
+        }}
+        onChange={() => {
+          sale.closeSent();
+          toList();
+        }}
+        testID={`${testID}.sent`}
+      />
+    );
   }
   if (shown === 'customer') {
     return (
@@ -386,6 +464,15 @@ export function SaleSurface({
         setPickFrom('list');
         setView('customer');
       }}
+      orders={
+        <CounterOrdersLine
+          waiting={waiting}
+          sent={sent}
+          onOpenWaiting={() => setView('waiting')}
+          onOpenSent={() => setView('sentList')}
+          testID={testID}
+        />
+      }
       onOpenHeld={() => setView('held')}
       onOpenPakets={() => setView('pakets')}
       onOpenOrder={fill.available ? () => setView('order') : null}
@@ -408,6 +495,7 @@ function SaleList({
   chrome,
   place,
   sale,
+  orders,
   onPickCustomer,
   onOpenHeld,
   onOpenPakets,
@@ -420,6 +508,8 @@ function SaleList({
   readonly chrome: ScreenChrome;
   readonly place: PlaceHeader;
   readonly sale: Sale;
+  /** Orders waiting for the cashier, or sent to one; nothing where there are none. */
+  readonly orders: React.ReactNode;
   readonly onPickCustomer: () => void;
   readonly onOpenHeld: () => void;
   /** "Paket": puts a paket's items in the cart. */
@@ -535,6 +625,7 @@ function SaleList({
         testID={testID}
       />
       <View style={styles.tools}>
+        {orders}
         <CustomerLine sale={sale} onPick={onPickCustomer} testID={`${testID}.customer`} />
         <ListSearchBar
           value={text}
@@ -739,6 +830,11 @@ function cartDue({ exchange, total, rounding }: Sale): string {
   return exchange.due === null ? '…' : formatMoney(exchange.due);
 }
 
+/** On to the payment, or for a salesperson to look the order over before it is sent. */
+function toPayLabel(sale: Sale): string {
+  return tsales(sale.pays ? 'sales.sell.toPay' : 'sales.sell.newItemNext');
+}
+
 /** What is in the cart, over the list: an item no longer searched for is still lowered here. */
 function CartSheet({
   sale,
@@ -766,7 +862,7 @@ function CartSheet({
               {cartDue(sale)}
             </Text>
           </View>
-          <Button label={tsales('sales.sell.toPay')} onPress={onPay} testID={`${testID}.pay`} />
+          <Button label={toPayLabel(sale)} onPress={onPay} testID={`${testID}.pay`} />
         </View>
       }
       testID={testID}
@@ -840,12 +936,7 @@ function CartBar({
           </Text>
         )}
       </Pressable>
-      <Button
-        label={tsales('sales.sell.toPay')}
-        onPress={onPay}
-        disabled={empty}
-        testID={`${testID}.pay`}
-      />
+      <Button label={toPayLabel(sale)} onPress={onPay} disabled={empty} testID={`${testID}.pay`} />
     </View>
   );
 }
@@ -1319,13 +1410,10 @@ function CheckoutStep({
   const [discounting, setDiscounting] = useState(false);
   const next = saleNextStep(sale);
   const missing = saleHintPart(sale);
-  const discounts = offersDiscount(sale, discounting);
-  const quotes =
-    sale.customer !== null &&
-    (sale.quote === null || sale.quote.usual) &&
-    sale.exchange === null &&
-    sale.lines.length > 0 &&
-    !sale.locked;
+  const discounts = sale.pays && offersDiscount(sale, discounting);
+  const quotes = offersQuote(sale);
+  const emptying = emptyingCopy(sale);
+  const [pickingServer, setPickingServer] = useState(false);
   const discountButton = (
     <Button
       label={tsales('sales.discount.open')}
@@ -1346,7 +1434,7 @@ function CheckoutStep({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tsales('sales.checkout.title')}
+      title={tsales(sale.pays ? 'sales.checkout.title' : 'sales.counterOrder.review')}
       dirty={false}
       onBack={onBack}
       primaryLabel={next.label}
@@ -1378,6 +1466,13 @@ function CheckoutStep({
       overlay={
         <>
           <ChangeCheckSheet check={sale.changeCheck} testID={testID} />
+          {pickingServer ? (
+            <ServedBySheet
+              sale={sale}
+              onClose={() => setPickingServer(false)}
+              testID={`${testID}.servedBy`}
+            />
+          ) : null}
           {dropping && sale.exchange !== null ? (
             <ConfirmSheet
               title={tsales('sales.exchange.detachTitle')}
@@ -1395,9 +1490,9 @@ function CheckoutStep({
           ) : null}
           {clearing ? (
             <ConfirmSheet
-              title={tsales('sales.discard.saleTitle')}
-              message={tsales('sales.discard.saleMessage')}
-              confirmLabel={tsales('sales.discard.saleConfirm')}
+              title={emptying.title}
+              message={emptying.message}
+              confirmLabel={emptying.confirm}
               tone="destructive"
               onConfirm={() => {
                 setClearing(false);
@@ -1416,6 +1511,14 @@ function CheckoutStep({
       <ExchangeBanner
         sale={sale}
         onDrop={sale.locked ? undefined : () => setDropping(true)}
+        testID={testID}
+      />
+      <OrderBanner
+        sale={sale}
+        onGiveBack={() => {
+          sale.giveBackOrder();
+          onBack();
+        }}
         testID={testID}
       />
       {/* A cart taken from a quote says whether its prices still hold, and lets go of it. */}
@@ -1631,7 +1734,7 @@ function CheckoutStep({
           {sale.lines.length > 0 && !sale.locked ? (
             <View style={styles.clear}>
               <TextButton
-                label={tsales('sales.checkout.clear')}
+                label={emptying.label}
                 tone="danger"
                 onPress={() => setClearing(true)}
                 edge="start"
@@ -1649,14 +1752,16 @@ function CheckoutStep({
           testID={`${testID}.discount`}
         />
       </AskedPart>
-      <AskedPart section asked={missing === 'bon'}>
-        <BonSection
-          sale={sale}
-          onPayBon={onPayBon}
-          onReadKtp={onReadKtp}
-          testID={`${testID}.bon`}
-        />
-      </AskedPart>
+      {sale.pays ? (
+        <AskedPart section asked={missing === 'bon'}>
+          <BonSection
+            sale={sale}
+            onPayBon={onPayBon}
+            onReadKtp={onReadKtp}
+            testID={`${testID}.bon`}
+          />
+        </AskedPart>
+      ) : null}
       {paymentShown(sale) ? (
         <AskedPart section asked={missing === 'payment'}>
           <Section title={tsales('sales.checkout.payment')} testID={`${testID}.payment`}>
@@ -1672,6 +1777,11 @@ function CheckoutStep({
           </Section>
         </AskedPart>
       ) : null}
+      <ServedByLine
+        sale={sale}
+        onPick={() => setPickingServer(true)}
+        testID={`${testID}.servedByOpen`}
+      />
     </FlowScreen>
   );
 }

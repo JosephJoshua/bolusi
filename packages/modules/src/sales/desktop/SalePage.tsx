@@ -80,11 +80,22 @@ import { lineCount } from '../cart-packs.js';
 import { MAX_QUOTE_NOTE, MAX_SALE_LINES } from '../constants.js';
 import { heldLines, heldWhen } from '../held.js';
 import { paketItemsText } from '../paket-settings.js';
+import { useSentOrders, useWaitingOrders, type SentOrder } from '../counter-order-flow.js';
+import { useSalesRuntime } from '../runtime.js';
+import {
+  CounterOrdersButton,
+  CounterOrdersDialog,
+  OrderBanner,
+  SentPane,
+  ServedByField,
+} from './CounterOrders.js';
 import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   qtyInCart,
   checkoutLine,
+  emptyingCopy,
+  offersQuote,
   paymentShown,
   saleHint,
   totalIfApproved,
@@ -148,6 +159,11 @@ export function SalePage({
   const [addingItem, setAddingItem] = useState<string | null>(null);
   const [pricing, setPricing] = useState<{ itemId: string; name: string } | null>(null);
   const [viewingHeld, setViewingHeld] = useState(false);
+  const waiting = useWaitingOrders(useSalesRuntime(), Date.now);
+  const sent = useSentOrders(Date.now);
+  const [viewingOrders, setViewingOrders] = useState(false);
+  const [sentId, setSentId] = useState<string | null>(null);
+  const sentNow = sale.sent ?? sentId;
   const [readingOrder, setReadingOrder] = useState(false);
   const [pickingPaket, setPickingPaket] = useState(false);
   const [text, setText] = useState('');
@@ -227,6 +243,7 @@ export function SalePage({
   useDialogScope(
     picking ||
       viewingHeld ||
+      viewingOrders ||
       readingOrder ||
       pickingPaket ||
       addingItem !== null ||
@@ -313,6 +330,12 @@ export function SalePage({
               data-testid={`${testId}.orderOpen`}
             />
           ) : null}
+          <CounterOrdersButton
+            waiting={waiting}
+            sent={sent}
+            onOpen={() => setViewingOrders(true)}
+            testId={testId}
+          />
           {otherCarts === null ? null : (
             // Below 1600 it says "1 ditahan" in place of the longer words and the icon: a bare
             // number beside a cart read as what is in the cart in hand.
@@ -461,9 +484,31 @@ export function SalePage({
           onOpenSettings={onOpenPrinterSettings}
           onPickCustomer={() => setPicking(true)}
           onNext={backToSearch}
+          sent={
+            sentNow === null
+              ? null
+              : {
+                  order: sent.find((order) => order.id === sentNow),
+                  close: () => {
+                    sale.closeSent();
+                    setSentId(null);
+                    backToSearch();
+                  },
+                }
+          }
         />
       </UnreadFields>
       {picking ? <CustomerDialog sale={sale} onClose={closing(setPicking)} /> : null}
+      {viewingOrders ? (
+        <CounterOrdersDialog
+          sale={sale}
+          waiting={waiting}
+          sent={sent}
+          onOpenSent={setSentId}
+          onClose={closing(setViewingOrders)}
+          testId={`${testId}.orders`}
+        />
+      ) : null}
       {viewingHeld ? <HeldDialog sale={sale} onClose={closing(setViewingHeld)} /> : null}
       {pickingPaket ? <PaketDialog sale={sale} onClose={closing(setPickingPaket)} /> : null}
       {addingItem === null ? null : (
@@ -932,6 +977,7 @@ function CartPane({
   onOpenSettings,
   onPickCustomer,
   onNext,
+  sent,
 }: {
   readonly sale: Sale;
   readonly printer: ReceiptPrinter | null;
@@ -939,6 +985,8 @@ function CartPane({
   readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly onPickCustomer: () => void;
   readonly onNext: () => void;
+  /** An order this salesperson sent, shown in the cart's place until it is closed. */
+  readonly sent: { readonly order: SentOrder | undefined; readonly close: () => void } | null;
 }): React.JSX.Element {
   const pane = `${testId}.cart`;
   const [clearing, setClearing] = useState(false);
@@ -951,6 +999,7 @@ function CartPane({
     clearing || dropping || quoting || payingOld || readingKtp || sale.changeCheck.asking !== null,
   );
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
+  const emptying = emptyingCopy(sale);
   const unread = useHasUnread();
   const unclear = useUnclearHint();
   const step = saleNextStep(sale);
@@ -999,6 +1048,17 @@ function CartPane({
         onNext={onNext}
         frame={frame}
         pane={pane}
+      />
+    );
+  }
+  if (sent !== null) {
+    return (
+      <SentPane
+        sale={sale}
+        order={sent.order}
+        onDone={sent.close}
+        frame={frame}
+        testId={`${pane}.sent`}
       />
     );
   }
@@ -1061,6 +1121,7 @@ function CartPane({
         </div>
       )}
       <div className="min-h-0 flex-1 scroll-pane-4">
+        <OrderBanner sale={sale} testId={pane} />
         {/* A cart taken from a quote says whether its prices still hold, and lets go of it. It scrolls
             with the goods, which a short window has little room for. */}
         {fromQuote === null ? null : (
@@ -1108,7 +1169,7 @@ function CartPane({
                 />
                 {sale.locked ? null : (
                   <Button
-                    label={tsales('sales.checkout.clear')}
+                    label={emptying.label}
                     variant="dangerText"
                     size="sm"
                     edge="end"
@@ -1232,13 +1293,15 @@ function CartPane({
                 );
               })}
             </ul>
-            <DiscountPanel
-              sale={sale}
-              opened={discounting}
-              onOpen={() => setDiscounting(true)}
-              onClose={() => setDiscounting(false)}
-              testId={`${pane}.discount`}
-            />
+            {sale.pays ? (
+              <DiscountPanel
+                sale={sale}
+                opened={discounting}
+                onOpen={() => setDiscounting(true)}
+                onClose={() => setDiscounting(false)}
+                testId={`${pane}.discount`}
+              />
+            ) : null}
             <DiscountRows sale={sale} testId={pane} />
             {totalBelow ? null : (
               <div
@@ -1311,12 +1374,14 @@ function CartPane({
                 {ifApproved}
               </p>
             )}
-            <BonPanel
-              sale={sale}
-              onPayBon={canTake && sale.customer !== null ? () => setPayingOld(true) : null}
-              onReadKtp={() => setReadingKtp(true)}
-              testId={`${pane}.bon`}
-            />
+            {sale.pays ? (
+              <BonPanel
+                sale={sale}
+                onPayBon={canTake && sale.customer !== null ? () => setPayingOld(true) : null}
+                onReadKtp={() => setReadingKtp(true)}
+                testId={`${pane}.bon`}
+              />
+            ) : null}
             {readingKtp && sale.customer !== null ? (
               <KtpDialog
                 customer={sale.customer}
@@ -1351,6 +1416,7 @@ function CartPane({
                 />
               </div>
             ) : null}
+            <ServedByField sale={sale} testId={pane} />
           </>
         )}
       </div>
@@ -1399,11 +1465,7 @@ function CartPane({
           />
         </Tooltip>
         {/* For a named buyer who asks the price first: a reseller, a konter ordering stock. */}
-        {sale.customer !== null &&
-        (sale.quote === null || sale.quote.usual) &&
-        sale.exchange === null &&
-        sale.lines.length > 0 &&
-        !sale.locked ? (
+        {offersQuote(sale) ? (
           <Button
             label={tsales('sales.quote.save')}
             icon={FileText}
@@ -1441,9 +1503,9 @@ function CartPane({
       />
       <ConfirmDialog
         open={clearing}
-        title={tsales('sales.discard.saleTitle')}
-        message={tsales('sales.discard.saleMessage')}
-        confirmLabel={tsales('sales.discard.saleConfirm')}
+        title={emptying.title}
+        message={emptying.message}
+        confirmLabel={emptying.confirm}
         cancelLabel={tsales('sales.discard.saleKeep')}
         closeLabel={t('core.action.close')}
         destructive

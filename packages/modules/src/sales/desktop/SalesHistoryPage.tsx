@@ -51,6 +51,7 @@ import {
   rowAmount,
   saleFlags,
   saleWhoLines,
+  servedLines,
   firstDayOf,
   useDayOfSale,
   useSalesDay,
@@ -547,7 +548,7 @@ function SalePane({
               {formatDayTime(sale.soldAt, now())}
               <br />
               {receipt.customerId === null || onOpenCustomer === undefined ? (
-                saleWhoLines(sale).map((line) => (
+                [...saleWhoLines(sale), ...servedLines(receipt.served)].map((line) => (
                   <span key={line} className="block">
                     {line}
                   </span>
@@ -555,12 +556,14 @@ function SalePane({
               ) : (
                 <>
                   {/* The buyer on a line of their own, so a narrow pane never leaves the name alone. */}
-                  {sale.sellerName === null ? null : (
-                    <>
-                      {`${tsales('sales.receipt.seller')}: ${sale.sellerName}`}
-                      <br />
-                    </>
-                  )}
+                  {[
+                    ...saleWhoLines({ ...sale, customerName: null }),
+                    ...servedLines(receipt.served),
+                  ].map((line) => (
+                    <span key={line} className="block">
+                      {line}
+                    </span>
+                  ))}
                   {`${tsales('sales.receipt.customer')}: `}
                   {/* The buyer's name opens their page in Pelanggan. */}
                   <button

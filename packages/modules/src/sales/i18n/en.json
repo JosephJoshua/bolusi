@@ -31,7 +31,10 @@
     "customerKtpMarked": "Customer KTP on file",
     "cartEmptied": "Cart emptied",
     "billSent": "Bill sent",
-    "paymentPromised": "Promise to pay changed"
+    "paymentPromised": "Promise to pay changed",
+    "counterOrderSent": "Order sent to the cashier",
+    "counterOrderTaken": "Order opened by the cashier",
+    "counterOrderClosed": "Order taken off the cashier’s list"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -97,7 +100,13 @@
     "wrongNik": "This NIK is not right. Compare the 16 digits with the KTP.",
     "ktpNotKept": "This customer’s KTP is not kept yet. Take the KTP photo again.",
     "wrongPromiseDay": "Pick a day from today up to 60 days ahead.",
-    "qrRemoved": "Paying by a QR from Bolusi is gone. Update the app."
+    "qrRemoved": "Paying by a QR from Bolusi is gone. Update the app.",
+    "orderNotFound": "This order was not found.",
+    "orderSold": "This order is already paid.",
+    "orderClosed": "This order is already off the cashier’s list.",
+    "orderNotYours": "Someone else sent this order.",
+    "orderSentTwice": "This order was already sent.",
+    "wrongServer": "The staff member who served does not match."
   },
   "category": {
     "umum": "Umum"
@@ -517,7 +526,7 @@
       "customer": "Customer",
       "items": "Items",
       "pieces": "Quantity",
-      "seller": "Cashier",
+      "seller": "Seller",
       "total": "Total",
       "returned": "Returned"
     },
@@ -1182,5 +1191,54 @@
     },
     "done": "PDF saved in the Downloads folder. Attach it in WhatsApp.",
     "failed": "The PDF could not be made. Try again."
+  },
+  "counterOrder": {
+    "send": "Send to cashier",
+    "review": "Check the order",
+    "waiting": "Waiting to pay",
+    "waitingCount": "Waiting to pay ({count})",
+    "sentTitle": "Sent to cashier",
+    "sentCount": "Sent to cashier ({count})",
+    "from": "From {name}, {time}",
+    "holds": "{pieces} items: {names}",
+    "takenBy": "Opened by {name} {time}",
+    "someone": "another staff member",
+    "new": "New order",
+    "change": "Change the order",
+    "typed": "Cashier has typed it in",
+    "state": {
+      "sending": "Sending to the cashier…",
+      "notArrived": "Has not reached the cashier",
+      "notArrivedNext": "Show this screen so the cashier can type it in.",
+      "arrived": "The cashier has it",
+      "arrivedNext": "The customer can pay now.",
+      "taken": "{name} is serving them",
+      "sold": "Paid",
+      "typed": "Typed in by the cashier",
+      "changed": "Changed",
+      "cancelled": "Not bought after all",
+      "expired": "Not paid"
+    },
+    "cart": "Order from {name}, {time}.",
+    "cartSold": "This order is already paid in {number}.",
+    "cartChanged": "{name} is changing this order. Wait for the new one on the list.",
+    "cartClosed": "This order is already off the cashier’s list.",
+    "giveBack": "Back to the list",
+    "drop": "Not buying",
+    "dropTitle": "Remove this order?",
+    "dropMessage": "It goes off the cashier’s list but stays in the reports.",
+    "dropConfirm": "Remove",
+    "discardMessage": "Everything in the cart will be removed.",
+    "cantTake": "Finish this cart first.",
+    "onList": "This order is already on the cashier’s list.",
+    "servedBy": "Served by",
+    "servedBySelf": "Myself",
+    "takenOff": "Taken off by the cashier",
+    "none": "Nobody is waiting.",
+    "sentAt": "Sent {time}",
+    "letGo": "Let go",
+    "sentShort": "{count} sent",
+    "waitingShort": "{count} waiting",
+    "served": "Served by"
   }
 }

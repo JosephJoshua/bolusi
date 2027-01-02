@@ -1689,8 +1689,9 @@
       "other": "Other refund"
     },
     "quoteSoldTwice": {
-      "title": "Quote sold twice",
+      "title": "Sold twice",
       "quote": "Quote {number}",
+      "order": "Order from {name}",
       "note": "Also sold in {number}. If the customer bought only once, cancel one of them.",
       "settled": "One of its sales is already cancelled.",
       "sale": "Sale {number}"

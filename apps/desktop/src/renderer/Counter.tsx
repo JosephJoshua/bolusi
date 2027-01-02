@@ -35,6 +35,8 @@ import {
   QuotesPage,
   receiptPrinter,
   useOrdersWaiting,
+  useWaitingOrders,
+  sellCount,
   SalePage,
   SalesHistoryPage,
   SalesPricesCard,
@@ -868,6 +870,8 @@ function CounterPages({
   const sales = useMemo(() => salesRuntimeOf(repair), [repair]);
   // Orders from customers' links and quotes they agreed to, waiting in Pesanan.
   const ordersWaiting = useOrdersWaiting(sales, Date.now);
+  // What salespeople sent the cashier, waiting to be paid.
+  const ordersToPay = useWaitingOrders(sales, Date.now).length;
   // Stock other stores asked this one for, counted on Kiriman.
   const requestsAsked = useRequestsAsked(inventory ?? null);
   // Approvals waiting for this person, counted on Perlu dicek from every page.
@@ -1043,6 +1047,7 @@ function CounterPages({
             icon: ShoppingBag,
             active: page.kind === 'sell',
             onSelect: () => go({ kind: 'sell' }),
+            ...(ordersToPay > 0 ? sellCount(0, ordersToPay) : {}),
           },
         ]
       : []),

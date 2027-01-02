@@ -71,6 +71,8 @@ import {
   managesCashRounding,
   managesPakets,
   useOrdersWaiting,
+  sellCount,
+  useWaitingOrders,
   parseSalesDraft,
   receiptPrinter,
   SALES_MODULE_ID,
@@ -1522,6 +1524,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
   const canManagePakets = salesRuntime !== null && managesPakets(salesRuntime);
   // Orders from customers' links and quotes they agreed to, waiting in Pesanan: the count on Jual.
   const ordersWaiting = useOrdersWaiting(salesRuntime, props.clock ?? systemClock.now);
+  // What salespeople sent the cashier, waiting to be paid: on Jual's count too.
+  const ordersToPay = useWaitingOrders(salesRuntime, props.clock ?? systemClock.now).length;
   // Customers who asked for a time, and today's still to come: the count on Servisan, and on Janji.
   const bookingsWaiting = bookingsCount(
     useBookingsWaiting(props.repair ?? null, props.clock ?? systemClock.now),
@@ -4413,6 +4417,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                     homeTabItem(key, showsDrawer, {
                                       unreadChats,
                                       ordersWaiting,
+                                      ordersToPay,
                                       requestsWaiting,
                                       bookingsWaiting,
                                       requestsAsked,
@@ -5161,12 +5166,14 @@ function homeTabItem(
   {
     unreadChats,
     ordersWaiting,
+    ordersToPay,
     requestsWaiting,
     bookingsWaiting,
     requestsAsked,
   }: {
     readonly unreadChats: number;
     readonly ordersWaiting: number;
+    readonly ordersToPay: number;
     readonly requestsWaiting: number;
     readonly bookingsWaiting: { readonly count: number; readonly label: string } | null;
     readonly requestsAsked: number;
@@ -5199,10 +5206,7 @@ function homeTabItem(
         key,
         label: tsales('sales.sell.title'),
         icon: 'sell',
-        count: ordersWaiting,
-        ...(ordersWaiting > 0
-          ? { countLabel: tsales('sales.sell.ordersWaiting', { count: ordersWaiting }) }
-          : {}),
+        ...sellCount(ordersWaiting, ordersToPay),
       };
     case 'repair':
       return {

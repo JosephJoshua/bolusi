@@ -5,9 +5,9 @@ import {
   SALES_CONFLICT_KEY,
   SALES_OP,
   claimArrivedLate,
-  quoteSellers,
-  quoteSoldTwice,
   returnArrivedLate,
+  soldTwice,
+  soldTwiceCashiers,
 } from '@bolusi/modules/sales';
 
 import type { InvariantCheck } from './conflict-detection.js';
@@ -33,7 +33,8 @@ export const SALES_CLAIM_ARRIVED_LATE: InvariantCheck = {
 };
 
 /**
- * `sales:quote_sold_twice`: two devices offline each sold one penawaran. Both sales stand, as the
+ * `sales:quote_sold_twice`: two devices offline each sold one penawaran, or one order sent to
+ * the cashier. Both sales stand, as the
  * goods have gone; the one that arrived second waits for an owner in Perlu dicek.
  */
 export const SALES_QUOTE_SOLD_TWICE: InvariantCheck = {
@@ -41,11 +42,11 @@ export const SALES_QUOTE_SOLD_TWICE: InvariantCheck = {
   appliesTo: [SALES_OP.saleRecorded],
   conflictKey: SALES_CONFLICT_KEY.quoteSoldTwice,
   severity: 'significant',
-  fires: (db, op) => quoteSoldTwice(db as unknown as Parameters<typeof quoteSoldTwice>[0], op),
-  // Neither seller checks their own sale.
+  fires: (db, op) => soldTwice(db as unknown as Parameters<typeof soldTwice>[0], op),
+  // Neither cashier checks their own sale.
   entity: async (db, op) => ({
     entityType: op.entityType,
     entityId: op.entityId,
-    authors: await quoteSellers(db as unknown as Parameters<typeof quoteSellers>[0], op),
+    authors: await soldTwiceCashiers(db as unknown as Parameters<typeof soldTwiceCashiers>[0], op),
   }),
 };

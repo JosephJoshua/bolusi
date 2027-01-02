@@ -43,6 +43,12 @@ export interface SaleReceipt extends PaperActions {
   readonly bonDueAt: number | null;
   /** Who bought, for their page; null for an anonymous sale or until it is read. */
   readonly customerId: string | null;
+  /** Someone else served the customer and the sale counts for them; null when the cashier did. */
+  readonly served: {
+    readonly byName: string | null;
+    /** What the cashier took off the order they sent. */
+    readonly takenOff: readonly { readonly name: string; readonly qty: number }[];
+  } | null;
 }
 
 export function useSaleReceipt(
@@ -131,7 +137,8 @@ export function useSaleReceipt(
       : {
           saleNumber: read.saleNumber,
           soldAt: read.soldAt,
-          sellerName: read.sellerName,
+          // The slip's "Kasir" took the money, whoever the sale counts for.
+          sellerName: read.cashierName ?? read.sellerName,
           customerName: read.customerName,
           lines: read.lines,
           total: read.total,
@@ -243,6 +250,10 @@ export function useSaleReceipt(
         ? null
         : tsales(sale.bon === 0 ? 'sales.receipt.unpaid' : 'sales.history.detail.bonLeft'),
     customerId: read?.customerId ?? null,
+    served:
+      read === null || read.cashierName === null
+        ? null
+        : { byName: read.sellerName, takenOff: read.order?.takenOff ?? [] },
     canPrint: paper.canPrint,
     ready: sale !== null,
     printing: paper.printing,

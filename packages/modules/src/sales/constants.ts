@@ -59,6 +59,8 @@ export const SALES_QUOTE_ENTITY = 'sales_quote' as const;
 export const SALES_ORDER_LINK_ENTITY = 'sales_order_link' as const;
 /** One cart emptied before it was paid. */
 export const SALES_EMPTIED_CART_ENTITY = 'sales_emptied_cart';
+/** Goods a salesperson sent to the cashier to be paid ("Kirim ke kasir"). Id = the order id. */
+export const SALES_COUNTER_ORDER_ENTITY = 'sales_counter_order' as const;
 
 /** The document kind money records name a sale by (money/documents.ts). */
 export const SALES_DOCUMENT_KIND = 'sales.sale' as const;
@@ -120,6 +122,7 @@ export const SALES_TABLE = {
   customerKtpMarks: 'sales_customer_ktp_marks',
   emptiedCarts: 'sales_emptied_carts',
   billings: 'sales_billings',
+  counterOrders: 'sales_counter_orders',
 } as const;
 
 /** What the server flags in Perlu dicek about sales (sync/sales-conflicts.ts). */
@@ -128,7 +131,10 @@ export const SALES_CONFLICT_KEY = {
   returnArrivedLate: 'sales_sale.return_arrived_late',
   /** A warranty claim made within the warranty that reached the server after it ended. */
   claimArrivedLate: 'sales_warranty_claim.arrived_late',
-  /** A sale of a penawaran another device had sold too, neither having heard of the other. */
+  /**
+   * A sale of a penawaran, or of an order sent to the cashier, that another device had sold too,
+   * neither having heard of the other.
+   */
   quoteSoldTwice: 'sales_sale.quote_sold_twice',
 } as const;
 
@@ -240,6 +246,12 @@ export const SALES_OP = {
   billSent: 'sales.bill_sent',
   /** "Janji bayar": the day a customer said they will pay, or that promise taken off (null). */
   paymentPromised: 'sales.payment_promised',
+  /** "Kirim ke kasir": what a customer wants, entered by a salesperson for the cashier to be paid. */
+  counterOrderSent: 'sales.counter_order_sent',
+  /** A cashier took a sent order into their cart. It tells the others; it locks nothing. */
+  counterOrderTaken: 'sales.counter_order_taken',
+  /** A sent order off the cashiers' list unpaid: not bought after all, or typed in by hand. */
+  counterOrderClosed: 'sales.counter_order_closed',
 } as const;
 
 export const SALES_PERMISSION = {
@@ -262,6 +274,8 @@ export const SALES_PERMISSION = {
   setStorePrices: 'sales.set_store_prices',
   /** "Jual barang": sell at the counter, at the customer's category prices. */
   sell: 'sales.sell',
+  /** "Kirim ke kasir": enter what a customer wants for the cashier to be paid (Joseph 2027-01-02). */
+  prepare: 'sales.prepare',
   /**
    * "Beri diskon": take an amount off a sale, with a reason, within the role's price drop limit.
    * Owners and Manajer; the counter asks one of them ("Minta persetujuan").

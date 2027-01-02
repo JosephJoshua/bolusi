@@ -45,6 +45,8 @@ export function refusedCart(refused: RefusedSale): CartDraft | null {
     exchange: null,
     quoteId: sale.quoteId,
     usualPrices: false,
+    orderId: sale.orderId,
+    servedBy: sale.orderId === null ? sale.servedBy : null,
     total: sale.total,
     rungAt: null,
     removed: [],

@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 
 import type { ModulePort } from '@bolusi/core';
+import type { OperationSyncStatus } from '@bolusi/ui';
 
 import {
   createRuntimeContext,
@@ -23,7 +24,23 @@ export type { OrderReader };
 export type SalesPort = ModulePort<SalesModule> & {
   /** Absent where the device cannot ask the server: no order is read. */
   readonly readOrder?: OrderReader | undefined;
+  /**
+   * How far orders sent to the cashier got, by id, as their sender sees them: `synced` once the
+   * server has one. Absent ⇒ every order counts as arrived.
+   */
+  readonly orderStatuses?:
+    | ((
+        orderIds: readonly string[],
+      ) => Promise<Readonly<Record<string, readonly OperationSyncStatus[]>>>)
+    | undefined;
+  /** Who works here and only sends orders: a sale the cashier rings up may count for one of them. */
+  readonly salespeople?: (() => Promise<readonly Salesperson[]>) | undefined;
 };
+
+export interface Salesperson {
+  readonly id: string;
+  readonly name: string;
+}
 
 export interface SalesRuntime extends SalesPort, LiveSource {
   /** A picture from the gallery (a chat screenshot). Absent ⇒ this build cannot pick one. */

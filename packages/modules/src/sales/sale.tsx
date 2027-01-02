@@ -50,6 +50,7 @@ import { inUnit, withPieces, type LineUnit } from './cart-packs.js';
 import { categoryName } from './category-settings.js';
 import { useNumberHolder } from './number-holder.js';
 import { MAX_SALE_LINE_NAME, MAX_SALE_LINES, MAX_SALE_QTY, SALES_PERMISSION } from './constants.js';
+import type { CounterOrderBrief, CounterOrderRow } from './counter-orders.js';
 import { tsales, type SalesKey } from './i18n.js';
 import {
   type CustomerTermsRow,
@@ -299,6 +300,26 @@ export interface Sale {
   /** The quote just saved, until it is closed or a new cart starts. */
   readonly quoteSaved: QuoteSaved | null;
   readonly closeQuoteSaved: () => void;
+  /** Whoever is selling takes the payment too; a salesperson only sends the cart to the cashier. */
+  readonly pays: boolean;
+  /** "Kirim ke kasir": the cart on the cashiers' list, then emptied. */
+  readonly canSend: boolean;
+  readonly sendToCashier: () => void;
+  /** The order just sent, until it is closed or a new cart starts. */
+  readonly sent: string | null;
+  readonly closeSent: () => void;
+  /** The order the cart was filled from, read; null for a cart from none. */
+  readonly order: { readonly id: string; readonly brief: CounterOrderBrief | null } | null;
+  /**
+   * Fills the cart from an order, the cart in hand set aside first; false when there is no room to
+   * set it aside. A cashier's device tells the others who opened it.
+   */
+  readonly fromOrder: (order: CounterOrderRow) => boolean;
+  /** Lets go of the order and its cart: it waits on the list as before. */
+  readonly giveBackOrder: () => void;
+  /** Who the sale counts for: null for whoever rings it up. An order counts for its sender. */
+  readonly servedBy: string | null;
+  readonly setServedBy: (userId: string | null) => void;
 }
 
 /** A quote just saved from the cart: what its done step shows. */
@@ -373,6 +394,10 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   // When the cart in hand was started and what was taken off it; null while it has nothing in it.
   const rung = useRef<Rung | null>(rungOf(restored?.current ?? null));
   const [quoteSaved, setQuoteSaved] = useState<QuoteSaved | null>(null);
+  const pays = runtime.hasPermission(SALES_PERMISSION.sell);
+  const [sent, setSent] = useState<string | null>(null);
+  const [orderId, setOrderId] = useState<string | null>(restored?.current?.orderId ?? null);
+  const [servedBy, setServedBy] = useState<string | null>(restored?.current?.servedBy ?? null);
   const [held, setHeld] = useState<readonly CartDraft[]>(restored?.held ?? []);
   const [typedLines, setLines] = useState<readonly PaymentLine[] | null>(null);
   // The DP of a quote the cart let go of: still the customer's Titipan, so it still pays first.
@@ -480,6 +505,13 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     quoteId !== null && !usualPrices && (quote === null || quote.customerId === customer?.id);
   const lent = quoteNow ? lentByQuote(quote, cart) : null;
   const quoted: ReadonlyMap<string, number> = lent?.prices ?? new Map();
+
+  const orderRead = useSalesQuery(
+    async (rt) =>
+      orderId === null ? null : ((await rt.query('counterOrder', { orderId })).rows[0] ?? null),
+    `saleOrder:${orderId ?? ''}`,
+  );
+  const orderBrief = orderRead.status === 'ready' ? orderRead.data : null;
 
   const read = lastPrices.current;
   const lines: readonly PricedLine[] = cart.map((line) => {
@@ -671,6 +703,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     // The next customer's first item puts away the sale or the quote just saved.
     setDone(null);
     setQuoteSaved(null);
+    setSent(null);
     rung.current ??= { at: Date.now(), removed: [] };
     setCart(update);
     return true;
@@ -699,7 +732,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const recordEmptied = (last: readonly PricedLine[]): void => {
     const kept = rung.current;
     rung.current = null;
-    if (kept === null || last.length === 0) return;
+    // An order stays on record by itself, and a salesperson holds no money a wiped cart could hide.
+    if (kept === null || last.length === 0 || orderId !== null || !pays) return;
     runtime
       .run('recordEmptiedCart', {
         lines: heldLines(last.map(takenOff), kept.removed).map((line) => ({
@@ -731,6 +765,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setKeptDownPaid(null);
     setQuoteId(null);
     setUsualPrices(false);
+    setOrderId(null);
+    setServedBy(null);
     setExchange(null);
   };
 
@@ -751,6 +787,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             bon: bonDraft.on ? bonDraft : null,
             quoteId,
             usualPrices,
+            orderId,
+            servedBy,
             exchange,
             total,
             rungAt: rung.current?.at ?? null,
@@ -768,6 +806,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     bonDraft,
     quoteId,
     usualPrices,
+    orderId,
+    servedBy,
     exchange,
     total,
     held,
@@ -783,6 +823,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     bon: bonDraft.on ? bonDraft : null,
     quoteId,
     usualPrices,
+    orderId,
+    servedBy,
     exchange,
     total,
     rungAt: rung.current?.at ?? null,
@@ -802,6 +844,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setBonDraft(entry.bon ?? NO_BON);
     setQuoteId(entry.quoteId);
     setUsualPrices(entry.usualPrices);
+    setOrderId(entry.orderId);
+    setServedBy(entry.servedBy);
     setExchange(entry.exchange);
     keys.current = 0;
     setCartKey((n) => n + 1);
@@ -830,10 +874,13 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     take(entry);
     setDone(null);
     setQuoteSaved(null);
+    setSent(null);
     runner.clearError();
   };
   // "Penawaran": the cart priced for its named customer, kept as a quote instead of sold.
   const canQuote =
+    pays &&
+    orderId === null &&
     customer !== null &&
     cart.length > 0 &&
     !quoteShown &&
@@ -880,6 +927,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     clear();
     setDone(null);
     setQuoteSaved(null);
+    setSent(null);
     runner.clearError();
     return true;
   };
@@ -926,6 +974,50 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     return true;
   };
 
+  // An order opened from the list, or the cart already filled from it. Its prices are the list's now.
+  const fromOrder = (order: CounterOrderRow): boolean => {
+    if (orderId === order.id) return true;
+    const waiting = held.find((cartHeld) => cartHeld.orderId === order.id);
+    if (waiting !== undefined) {
+      if (!canResume(waiting.key)) return false;
+      resume(waiting.key);
+      return true;
+    }
+    if (!setAside()) return false;
+    setCustomer(order.customer);
+    setCart(order.lines.map(({ itemId, name, qty }) => ({ itemId, name, qty, onHand: null })));
+    rung.current = { at: Date.now(), removed: [] };
+    if (!pays) return true;
+    setOrderId(order.id);
+    // Only so the other devices show who has it: the cart is filled whether or not that is saved.
+    runtime.run('takeCounterOrder', { orderId: order.id }).catch(() => undefined);
+    return true;
+  };
+  const canSend =
+    !pays &&
+    orderId === null &&
+    runtime.hasPermission(SALES_PERMISSION.prepare) &&
+    cart.length > 0 &&
+    total !== null &&
+    total > 0 &&
+    !runner.busy;
+  const sendToCashier = (): void => {
+    if (!canSend) return;
+    void runner
+      .run(() =>
+        runtime.run('sendCounterOrder', {
+          customerId: customer?.id ?? null,
+          lines: cart.map((line) => ({ itemId: line.itemId, qty: line.qty })),
+          pakets: paketsSent,
+        }),
+      )
+      .then((result) => {
+        if (result === undefined) return;
+        setSent(result.orderId);
+        clear();
+      });
+  };
+
   const detachQuote = (): void => {
     // Emptied later, the cart lets go of the quote itself, whose DP still pays first.
     if (customer !== null) setKeptDownPaid({ customerId: customer.id, left: quoteDownPaid });
@@ -936,11 +1028,23 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     clear();
     setDone(null);
     setQuoteSaved(null);
+    setSent(null);
     runner.clearError();
   };
 
   const emptyCart = (): void => {
     if (runner.busy) return;
+    // The customer does not buy an order after all: it goes off every cashier's list too.
+    const waits =
+      orderBrief === null || (orderBrief.closed === null && orderBrief.saleNumber === null);
+    if (orderId !== null && waits) {
+      void runner
+        .run(() => runtime.run('closeCounterOrder', { orderId, why: 'cancelled' }))
+        .then((result) => {
+          if (result !== undefined) startNew();
+        });
+      return;
+    }
     recordEmptied(lines);
     startNew();
   };
@@ -964,6 +1068,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             pakets: paketsSent,
             quoteId: quoteSold ? quoteId : null,
             quoteLapsed: !quoteNow,
+            orderId,
+            servedBy: orderId === null ? servedBy : null,
           };
           if (exchange === null)
             return { ...(await runtime.run('recordSale', input)), cashBack: 0 };
@@ -1094,6 +1200,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
         setQuoteId(null);
         setUsualPrices(false);
       }
+      // Emptied by hand, the order waits on the list again.
+      setOrderId(null);
     }
   };
 
@@ -1120,6 +1228,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       setBonDraft(bonDraft);
       setQuoteId(quoteId);
       setUsualPrices(usualPrices);
+      setOrderId(orderId);
       setPutBacks((n) => n + 1);
     };
   };
@@ -1246,6 +1355,16 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     saveQuote,
     quoteSaved,
     closeQuoteSaved: () => setQuoteSaved(null),
+    pays,
+    canSend,
+    sendToCashier,
+    sent,
+    closeSent: () => setSent(null),
+    order: orderId === null ? null : { id: orderId, brief: orderBrief },
+    fromOrder,
+    giveBackOrder: startNew,
+    servedBy,
+    setServedBy,
   };
 }
 
@@ -1281,8 +1400,10 @@ export function qtyInCart(sale: Pick<Sale, 'lines'>, itemId: string): number {
 }
 
 /** Whether the payment lines show: something is due now, or an amount typed is still there to lower. */
-export function paymentShown(sale: Pick<Sale, 'total' | 'bon' | 'exchange' | 'payment'>): boolean {
-  if (sale.total === null) return false;
+export function paymentShown(
+  sale: Pick<Sale, 'total' | 'bon' | 'exchange' | 'payment' | 'pays'>,
+): boolean {
+  if (sale.total === null || !sale.pays) return false;
   return (
     sale.total > sale.bon.applied + (sale.exchange?.pays ?? 0) || sale.payment.lines.length > 0
   );
@@ -1361,12 +1482,22 @@ function readyHintKey(sale: Pick<Sale, 'payment' | 'bon' | 'exchange'>): SalesKe
 export function saleHintKey(
   sale: Pick<
     Sale,
-    'lines' | 'total' | 'unpriced' | 'payment' | 'ready' | 'discount' | 'bon' | 'exchange'
+    | 'lines'
+    | 'total'
+    | 'unpriced'
+    | 'payment'
+    | 'ready'
+    | 'discount'
+    | 'bon'
+    | 'exchange'
+    | 'pays'
+    | 'order'
   >,
 ): SalesKey | null {
   if (sale.lines.length === 0) return 'sales.hint.empty';
   if (sale.unpriced.length > 0) return 'sales.hint.noPrice';
   if (sale.total === null) return 'sales.hint.loading';
+  if (!sale.pays) return sale.order === null ? null : 'sales.counterOrder.onList';
   switch (sale.discount.status) {
     case 'incomplete':
       return 'sales.hint.discountIncomplete';
@@ -1439,7 +1570,16 @@ export function saleHintPart(sale: Parameters<typeof saleHintKey>[0]): SalePart 
 export function saleHint(
   sale: Pick<
     Sale,
-    'lines' | 'total' | 'unpriced' | 'payment' | 'ready' | 'discount' | 'bon' | 'exchange'
+    | 'lines'
+    | 'total'
+    | 'unpriced'
+    | 'payment'
+    | 'ready'
+    | 'discount'
+    | 'bon'
+    | 'exchange'
+    | 'pays'
+    | 'order'
   >,
 ): string | null {
   const key = saleHintKey(sale);
@@ -1468,6 +1608,42 @@ export function saleHint(
     return bon > 0 ? tsales(key, { amount: formatMoney(bon) }) : tsales('sales.hint.cashNoBon');
   }
   return tsales(key);
+}
+
+/** "Simpan penawaran" beside the cart: for a named buyer, and never for an order or an exchange. */
+export function offersQuote(sale: Sale): boolean {
+  return (
+    sale.pays &&
+    sale.order === null &&
+    sale.customer !== null &&
+    (sale.quote === null || sale.quote.usual) &&
+    sale.exchange === null &&
+    sale.lines.length > 0 &&
+    !sale.locked
+  );
+}
+
+/** What emptying the cart is called and asks: an order's goes off the cashiers' list with it. */
+export function emptyingCopy(sale: Sale): {
+  readonly label: string;
+  readonly title: string;
+  readonly message: string;
+  readonly confirm: string;
+} {
+  if (sale.order !== null) {
+    return {
+      label: tsales('sales.counterOrder.drop'),
+      title: tsales('sales.counterOrder.dropTitle'),
+      message: tsales('sales.counterOrder.dropMessage'),
+      confirm: tsales('sales.counterOrder.dropConfirm'),
+    };
+  }
+  return {
+    label: tsales('sales.checkout.clear'),
+    title: tsales('sales.discard.saleTitle'),
+    message: tsales(sale.pays ? 'sales.discard.saleMessage' : 'sales.counterOrder.discardMessage'),
+    confirm: tsales('sales.discard.saleConfirm'),
+  };
 }
 
 /** "Rp 1.110.000 jika disetujui": the total once a waiting discount is approved; else null. */
@@ -1641,6 +1817,13 @@ export function saleNextStep(sale: Sale): {
   readonly run: () => void;
   readonly disabled: boolean;
 } {
+  if (!sale.pays) {
+    return {
+      label: tsales('sales.counterOrder.send'),
+      run: sale.sendToCashier,
+      disabled: !sale.canSend,
+    };
+  }
   if (sale.discount.needsAsk) {
     return { label: tsales('sales.discount.ask'), run: sale.discount.ask, disabled: false };
   }

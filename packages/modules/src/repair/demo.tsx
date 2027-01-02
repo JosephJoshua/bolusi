@@ -201,6 +201,7 @@ import {
   SALES_RETURN_ENTITY,
 } from '../sales/constants.js';
 import { customerDocument } from './search.js';
+import { DEMO_SALESPERSON } from '../sales/counter-order-demo.js';
 import {
   DEMO_LATE_RETURN_ID,
   DEMO_QUOTE_TWICE_SALE_ID,
@@ -353,6 +354,12 @@ export const DEMO_REPAIR_ROLES = {
     name: 'Siti Rahayu',
     // No cancel or discount: only owners lower what a customer pays (how counter staff kept cash).
     permissions: presetPermissions('cashier'),
+  },
+  /** Serves customers on the floor and sends their goods to the cashier. */
+  sales: {
+    userId: DEMO_SALESPERSON.id,
+    name: DEMO_SALESPERSON.name,
+    permissions: presetPermissions('sales'),
   },
   technician: {
     userId: 'u-budi',
@@ -556,6 +563,7 @@ export const DEMO_NAMES: ReadonlyMap<string, string> = new Map<string, string>([
   ['u-budi', 'Budi Santoso'],
   ['u-yosua', 'Yosua Wonda'],
   ['u-maria', 'Maria Kogoya'],
+  [DEMO_SALESPERSON.id, DEMO_SALESPERSON.name],
 ]);
 const TECHNICIANS = ['u-budi', 'u-yosua', 'u-andi'];
 
@@ -1428,6 +1436,15 @@ export function demoManyBanks(search: string): boolean {
   return new URLSearchParams(search).get('manybanks') === '1';
 }
 
+/**
+ * A preview URL's salesperson: `?orders=waiting` for orders already at the cashier, `?orders=lost`
+ * for a phone without internet, whose orders do not arrive.
+ */
+export function demoOrders(search: string): DemoRepairOptions['orders'] {
+  const orders = new URLSearchParams(search).get('orders');
+  return orders === 'waiting' || orders === 'lost' ? orders : undefined;
+}
+
 /** Whether a preview URL's store has a phone whose sales have not arrived (`?latedevice=1`). */
 export function demoLateDevice(search: string): boolean {
   return new URLSearchParams(search).get('latedevice') === '1';
@@ -1638,6 +1655,8 @@ export interface DemoRepairOptions {
   readonly sharedBank?: boolean | undefined;
   /** Several bank accounts, each with its QRIS code (`demoManyBanks`). */
   readonly manyBanks?: boolean | undefined;
+  /** The store has a salesperson, and where the orders they send stand (`demoOrders`). */
+  readonly orders?: 'waiting' | 'lost' | undefined;
   /** A phone of the store took cash and has been silent since (`demoLateDevice`). */
   readonly lateDevice?: boolean | undefined;
   /** The store sends WhatsApp messages by itself, and two did not arrive. */
@@ -1813,6 +1832,7 @@ export function demoRepairRuntime(
     konterBon = null,
     sharedBank = false,
     manyBanks = false,
+    orders,
     lateDevice = false,
     offers = () => true,
     practising,
@@ -5002,6 +5022,13 @@ export function demoRepairRuntime(
         await new Promise<void>((resolve) => setTimeout(resolve, 600));
         return { kind: 'read' as const, result: { reading: DEMO_ORDER } };
       },
+      orderStatuses: (ids: readonly string[]) =>
+        Promise.resolve(
+          Object.fromEntries(
+            ids.map((id) => [id, [orders === 'lost' ? ('pending' as const) : ('synced' as const)]]),
+          ),
+        ),
+      salespeople: () => Promise.resolve(orders === undefined ? [] : [DEMO_SALESPERSON]),
       ...(salesDemo = demoSalesPort({
         tenantId: DEMO_TENANT_ID,
         hasPermission: (id) => permitted.has(id),
@@ -5034,6 +5061,7 @@ export function demoRepairRuntime(
         categories: inventory.demoCategories,
         swap: inventory.swapDemoStock,
         sellerName: () => actor.name,
+        waitingOrders: orders === 'waiting',
         clock,
         judgeReduction: ({ id, saleNumber, total }) =>
           ledger.judgeReduction({ kind: SALES_DOCUMENT_KIND, id, label: saleNumber }, total),
