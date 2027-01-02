@@ -9,6 +9,7 @@ import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import {
   LIMIT_FIELDS,
   limitHintKey,
+  limitMeaning,
   limitProblem,
   limitRoles,
   sameLimits,
@@ -165,11 +166,7 @@ export function LimitsPanel({
   };
 
   return (
-    <SettingsPanel
-      title={t('auth.limits.title')}
-      lead={t('auth.limits.intro')}
-      testId="desktop.settings.limits"
-    >
+    <SettingsPanel title={t('auth.limits.title')} testId="desktop.settings.limits">
       {failure === null ? null : <Banner tone="danger" message={failure} />}
       <div ref={fields} className="flex flex-1 flex-col gap-4">
         {setsCosts ? <CostLimitCard form={costs} testId="desktop.settings.limits.costs" /> : null}
@@ -206,18 +203,19 @@ export function LimitsPanel({
             <Card key={role.id} testId={`desktop.settings.limits.${role.key}`}>
               <h3 className="text-body font-semibold text-text">{roleName(role)}</h3>
               <p className="pb-3 text-small text-text-muted">{t('auth.limits.covers')}</p>
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-4">
                 {LIMIT_FIELDS.map((field) => {
                   const { kind, label } = field;
                   const typed = draft[role.id] ?? role.limits;
                   const value = typed[kind];
-                  const hint = limitHintKey(kind, value);
+                  const check = limitHintKey(kind, value);
+                  const hint = check === null ? limitMeaning(kind, value) : t(check);
                   const problem = attempted ? limitProblem(kind, typed) : null;
                   return (
                     <MoneyField
                       key={kind}
                       label={t(label)}
-                      hint={hint === null ? undefined : t(hint)}
+                      hint={hint ?? undefined}
                       value={value}
                       onChange={(next) => {
                         setNotice(null);

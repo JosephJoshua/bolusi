@@ -16,12 +16,16 @@ import {
   lastContactLine,
   manualSync,
   manualSyncErrorShown,
-  mediaQueue,
+  photosFailed,
+  photosFailedLead,
+  photosFailedWords,
+  photosWaiting,
+  problemWords,
   reassuranceMessage,
-  clockNotice,
   refusedOpIds,
   refusedOps,
-  syncTitleKey,
+  soleProblem,
+  syncTitle,
   syncLead,
   syncProblems,
   syncTitleState,
@@ -47,7 +51,7 @@ import { useTick } from '@bolusi/modules/screen-kit';
 import { useMemo, useState } from 'react';
 
 import { BAR_CONTROL } from './TitleBar.js';
-import { UpdateNeeded, useUpdateWhenNeeded } from './updates.js';
+import { useUpdateStep, useUpdateWhenNeeded } from './updates.js';
 
 // Keyed by what the line says, so photos still waiting never show the all-sent tick.
 const ICON: Readonly<Record<SyncTitleState, LucideIcon>> = {
@@ -98,6 +102,7 @@ export function SyncStatusButton({
   onReenrol,
   onMarkRejectedHandled,
   refillOf,
+  onOpenTicket,
 }: {
   readonly input: SyncStatusInput;
   /** The panel; the app holds it, since a refused change on a servisan opens it too. */
@@ -110,12 +115,14 @@ export function SyncStatusButton({
   readonly onMarkRejectedHandled: (opIds: readonly string[]) => void;
   /** "Isi lagi" on a refused intake or sale this person may still record, else null. */
   readonly refillOf?: RefillOf | undefined;
+  /** Opens the servisan a refused change was about; absent for someone without that place. */
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
 }): React.JSX.Element {
   const input = useAgedInput(snapshot);
   useUpdateWhenNeeded(syncProblems(input).some((problem) => problem.kind === 'appUpdateNeeded'));
   const state = syncTitleState(input);
   const Icon = ICON[state];
-  const title = t(syncTitleKey(input));
+  const title = syncTitle(input, 'computer');
   return (
     <>
       {/* A narrow window keeps the icon, named by its tooltip; a wide one says it in words too. */}
@@ -143,6 +150,14 @@ export function SyncStatusButton({
         onSyncNow={onSyncNow}
         onMarkRejectedHandled={onMarkRejectedHandled}
         refillOf={closing(refillOf, () => setOpen(false))}
+        onOpenTicket={
+          onOpenTicket === undefined
+            ? undefined
+            : (ticketId) => {
+                setOpen(false);
+                onOpenTicket(ticketId);
+              }
+        }
         onReenrol={() => {
           setOpen(false);
           onReenrol();
@@ -174,6 +189,7 @@ function SyncStatusDialog({
   onReenrol,
   onMarkRejectedHandled,
   refillOf,
+  onOpenTicket,
 }: {
   readonly open: boolean;
   readonly input: SyncStatusInput;
@@ -183,18 +199,23 @@ function SyncStatusDialog({
   readonly onMarkRejectedHandled: (opIds: readonly string[]) => void;
   /** "Isi lagi" on a refused intake or sale this person may still record, else null. */
   readonly refillOf?: RefillOf | undefined;
+  /** Opens the servisan a refused change was about; absent for someone without that place. */
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
 }): React.JSX.Element {
   const [rejectedShown, setRejectedShown] = useState(REJECTED_SHOWN);
   const [checkingFor, setCheckingFor] = useState<string | null>(null);
   const checking = input.colleagueRefusals.find(({ userId }) => userId === checkingFor);
   const refused = refusedOps(input);
   const shownRefused = refused.slice(0, rejectedShown);
-  const canRefill = shownRefused.some((row) => (refillOf?.(row) ?? null) !== null);
+  const refillable = shownRefused.find((row) => (refillOf?.(row) ?? null) !== null);
+  const canRefill = refillable !== undefined;
   const held = heldForOwner(input);
   const manual = manualSync(input);
   const manualError = manualSyncErrorShown(input);
-  const waitingPhotos = mediaQueue(input).length;
-  const failedPhotos = input.media.filter((row) => row.uploadStatus === 'failed').length;
+  const waitingPhotos = photosWaiting(input);
+  const failedPhotos = photosFailed(input);
+  const failedLead = photosFailedLead(input);
+  const update = useUpdateStep();
   // One filled action (design guide §2): checking refused changes, else sending when work waits.
   // With nothing waiting, "Sinkronkan sekarang" is a quiet link: still how someone checks the line.
   const lead = syncLead(input, true);
@@ -212,16 +233,42 @@ function SyncStatusDialog({
         };
   // The notice to update carries its own button: sending again cannot bring the data in.
   const problems = syncProblems(input);
-  const clock = clockNotice(input, 'computer');
   const updateNeeded = problems.some((problem) => problem.kind === 'appUpdateNeeded');
-  const updateOnly = updateNeeded && problems.length === 1;
+  // The one problem there is stands in the title; several are each a part of the panel.
+  const sole = soleProblem(input);
+  const listed = problems.filter(
+    ({ kind }) => kind !== sole && kind !== 'rejected' && kind !== 'appUpdateNeeded',
+  );
+  // All synced, or only waiting to connect: the title and its line say everything.
+  const hasParts =
+    firstSync !== null ||
+    input.pendingOperationCount > 0 ||
+    waitingPhotos > 0 ||
+    manualError !== null ||
+    listed.length > 0 ||
+    (failedPhotos > 0 && !failedLead) ||
+    (updateNeeded && (lead !== 'update' || sole === null || update.status !== null)) ||
+    refused.length > 0 ||
+    held.length > 0 ||
+    input.colleagueRefusals.length > 0;
   const markHandled = (): void => onMarkRejectedHandled(refusedOpIds(shownRefused));
   return (
     <Dialog
       open={open}
       onRequestClose={onClose}
-      title={t(updateOnly ? 'sync.updateNeeded.title' : syncTitleKey(input))}
-      description={updateOnly ? undefined : reassuranceMessage(input, 'computer')}
+      title={syncTitle(input, 'computer')}
+      description={
+        <>
+          <span className="block">
+            {sole === 'appUpdateNeeded' ? update.message : reassuranceMessage(input, 'computer')}
+          </span>
+          {lastContact === null ? null : (
+            <span className="block" data-testid="desktop.sync.lastContact">
+              {lastContact}
+            </span>
+          )}
+        </>
+      }
       closeLabel={t('core.action.close')}
       size="md"
       testId="desktop.sync.dialog"
@@ -238,8 +285,7 @@ function SyncStatusDialog({
           <>
             <Button
               label={t('sync.action.syncNow')}
-              // Beside a quiet button it is drawn as one too, so neither leads.
-              variant={canRefill ? 'secondary' : 'text'}
+              variant="text"
               icon={RefreshCw}
               busy={sending}
               disabled={manual.kind === 'disabled'}
@@ -254,9 +300,11 @@ function SyncStatusDialog({
               data-testid="desktop.sync.rejected.handled"
             />
           </>
-        ) : updateNeeded ? undefined : (
+        ) : lead === 'update' ? (
+          update.button?.(true)
+        ) : (
           <Button
-            label={t('sync.action.syncNow')}
+            label={t(failedLead ? 'sync.media.retry' : 'sync.action.syncNow')}
             variant={lead === 'syncNow' ? 'primary' : 'secondary'}
             icon={RefreshCw}
             busy={sending}
@@ -267,139 +315,163 @@ function SyncStatusDialog({
         )
       }
     >
-      <div className="flex flex-col gap-6">
-        {/* Only what is waiting is counted: a zero says nothing the title has not. */}
-        {firstSync === null ? null : (
-          // A new PC's first sync, as a fact like the counts below: calm, since work can go on.
-          <div className="flex flex-col gap-2" data-testid="desktop.sync.firstSync">
-            <Fact
-              label={t('sync.firstSync.title')}
-              value={`${String(firstSync.percent)}%`}
-              wide
-              testId="desktop.sync.firstSync.percent"
-            />
-            <div
-              role="progressbar"
-              aria-label={t('sync.firstSync.title')}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={firstSync.percent}
-              className="h-1.5 overflow-hidden rounded-full bg-border"
-            >
-              <div
-                className="h-full bg-primary"
-                style={{ width: `${String(firstSync.percent)}%` }}
-              />
-            </div>
-            <p className="text-body text-text">{firstSync.progress}</p>
-            <p className="text-small text-text-muted">{firstSync.explain}</p>
-          </div>
-        )}
-        {input.pendingOperationCount === 0 && waitingPhotos === 0 ? null : (
-          <FactGrid>
-            {input.pendingOperationCount === 0 ? null : (
-              <Fact
-                label={t('sync.status.changesLabel')}
-                value={t('sync.status.waitingCount', { count: input.pendingOperationCount })}
-                testId="desktop.sync.waiting.changes"
-              />
+      {hasParts ? (
+        <>
+          <div className="flex flex-col gap-6">
+            {/* Only what is waiting is counted: a zero says nothing the title has not. */}
+            {firstSync === null ? null : (
+              // A new PC's first sync, as a fact like the counts below: calm, since work can go on.
+              <div className="flex flex-col gap-2" data-testid="desktop.sync.firstSync">
+                <Fact
+                  label={firstSync.progress}
+                  value={`${String(firstSync.percent)}%`}
+                  wide
+                  testId="desktop.sync.firstSync.percent"
+                />
+                <div
+                  role="progressbar"
+                  aria-label={t('sync.firstSync.title')}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={firstSync.percent}
+                  className="h-1.5 overflow-hidden rounded-full bg-border"
+                >
+                  <div
+                    className="h-full bg-primary"
+                    style={{ width: `${String(firstSync.percent)}%` }}
+                  />
+                </div>
+                <p className="text-small text-text-muted">{firstSync.explain}</p>
+              </div>
             )}
-            {waitingPhotos === 0 ? null : (
-              <Fact
-                label={t('sync.status.photosLabel')}
-                value={t('sync.status.waitingCount', { count: waitingPhotos })}
-                testId="desktop.sync.waiting.photos"
-              />
+            {input.pendingOperationCount === 0 && waitingPhotos === 0 ? null : (
+              <FactGrid>
+                {input.pendingOperationCount === 0 ? null : (
+                  <Fact
+                    label={t('sync.status.changesLabel')}
+                    value={t('sync.status.waitingCount', { count: input.pendingOperationCount })}
+                    testId="desktop.sync.waiting.changes"
+                  />
+                )}
+                {waitingPhotos === 0 ? null : (
+                  <Fact
+                    label={t('sync.status.photosLabel')}
+                    value={t('sync.status.waitingCount', { count: waitingPhotos })}
+                    testId="desktop.sync.waiting.photos"
+                  />
+                )}
+              </FactGrid>
             )}
-          </FactGrid>
-        )}
-        {lastContact === null ? null : (
-          <p className="text-small text-text-muted" data-testid="desktop.sync.lastContact">
-            {lastContact}
-          </p>
-        )}
-        {/* The answer to "Sinkronkan sekarang" when it did not get through; the loop keeps retrying. */}
-        {manualError === null ? null : (
-          <div data-testid="desktop.sync.manualError">
-            <Banner tone="warning" message={translateErrorCode(manualError)} />
-          </div>
-        )}
-        {problems.some((problem) => problem.kind === 'deviceUnrecognised') ? (
-          <Banner tone="warning" message={t('auth.pc.unrecognised.body')} />
-        ) : null}
-        {failedPhotos === 0 ? null : (
-          <Banner tone="warning" message={t('sync.pc.mediaFailed', { count: failedPhotos })} />
-        )}
-        {clock === null ? null : <Banner tone="warning" message={clock} />}
-        {updateNeeded ? <UpdateNeeded /> : null}
-        {input.quarantined.length === 0 ? null : (
-          <Banner tone="warning" message={t('sync.quarantine.body')} />
-        )}
-        {refused.length === 0 ? null : (
-          <section className="flex flex-col gap-2" data-testid="desktop.sync.rejected">
-            <h3 className="text-heading font-semibold text-text">
-              {t('sync.rejected.title', { count: refused.length })}
-            </h3>
-            <OpList rows={shownRefused} now={input.now} held={false} refillOf={refillOf} />
-            {refused.length > rejectedShown ? (
-              <Button
-                label={t('sync.rejected.more', {
-                  count: Math.min(refused.length - rejectedShown, REJECTED_SHOWN),
-                })}
-                variant="text"
-                className="self-start"
-                onClick={() => setRejectedShown((shown) => shown + REJECTED_SHOWN)}
-              />
-            ) : null}
-          </section>
-        )}
-        {held.length === 0 ? null : (
-          // Held for the owner, not refused: the owner may still take it in from Perlu dicek.
-          <section className="flex flex-col gap-2" data-testid="desktop.sync.held">
-            <h3 className="text-heading font-semibold text-text">
-              {t('sync.held.title', { count: held.length })}
-            </h3>
-            <p className="text-small text-text-muted">{t('sync.held.explain')}</p>
-            <OpList rows={held} now={input.now} held />
-          </section>
-        )}
-        {input.colleagueRefusals.length === 0 ? null : (
-          // Who and how much. What it was only its maker reads, or an owner once that person has left.
-          <div className="flex flex-col gap-2" data-testid="desktop.sync.colleagueRefusals">
-            {input.colleagueRefusals.map((refusals) => (
+            {/* The answer to "Sinkronkan sekarang" when it did not get through; the loop keeps retrying. */}
+            {manualError === null ? null : (
+              <div data-testid="desktop.sync.manualError">
+                <Banner tone="warning" message={translateErrorCode(manualError)} />
+              </div>
+            )}
+            {listed.map(({ kind }) => {
+              const { title, body } = problemWords(input, kind, 'computer');
+              return <Banner key={kind} tone="warning" message={`${title}. ${body}`} />;
+            })}
+            {failedPhotos === 0 || failedLead ? null : (
               <Banner
-                key={refusals.userId}
                 tone="warning"
-                message={colleagueRefusalLine(refusals)}
-                action={
-                  refusals.toCheck === null ? undefined : (
-                    <Button
-                      label={t('core.action.view')}
-                      aria-label={`${t('core.action.view')}, ${colleagueRefusalLine(refusals)}`}
-                      size="sm"
-                      onClick={() => setCheckingFor(refusals.userId)}
-                      data-testid="desktop.sync.colleague.open"
-                    />
-                  )
-                }
+                message={`${photosFailedWords(input, 'computer').title}. ${photosFailedWords(input, 'computer').body}`}
               />
-            ))}
+            )}
+            {updateNeeded ? (
+              <div className="flex flex-col gap-2 empty:hidden">
+                {sole === 'appUpdateNeeded' ? null : (
+                  <Banner
+                    tone="warning"
+                    message={update.message}
+                    action={lead === 'update' ? undefined : update.button?.(false)}
+                  />
+                )}
+                <p className="text-small text-text-muted empty:hidden" role="status">
+                  {update.status}
+                </p>
+              </div>
+            ) : null}
+            {refused.length === 0 ? null : (
+              <section className="flex flex-col gap-2" data-testid="desktop.sync.rejected">
+                <h3 className="text-heading font-semibold text-text">
+                  {t('sync.rejected.title', { count: refused.length })}
+                </h3>
+                <OpList
+                  rows={shownRefused}
+                  now={input.now}
+                  held={false}
+                  refillOf={refillOf}
+                  leads={refillable?.opId}
+                  onOpenTicket={onOpenTicket}
+                />
+                {refused.length > rejectedShown ? (
+                  <Button
+                    label={t('sync.rejected.more', {
+                      count: Math.min(refused.length - rejectedShown, REJECTED_SHOWN),
+                    })}
+                    variant="text"
+                    className="self-start"
+                    onClick={() => setRejectedShown((shown) => shown + REJECTED_SHOWN)}
+                  />
+                ) : null}
+              </section>
+            )}
+            {held.length === 0 ? null : (
+              // Held for the owner, not refused: the owner may still take it in from Perlu dicek.
+              <section className="flex flex-col gap-2" data-testid="desktop.sync.held">
+                <h3 className="text-heading font-semibold text-text">
+                  {t('sync.held.title', { count: held.length })}
+                </h3>
+                <p className="text-small text-text-muted">{t('sync.held.explain')}</p>
+                <OpList rows={held} now={input.now} held />
+              </section>
+            )}
+            {input.colleagueRefusals.length === 0 ? null : (
+              // Who and how much. What it was only its maker reads, or an owner once that person has left.
+              <section className="flex flex-col gap-2" data-testid="desktop.sync.colleagueRefusals">
+                <h3 className="text-heading font-semibold text-text">
+                  {t('sync.colleague.title')}
+                </h3>
+                {input.colleagueRefusals.map((refusals) => (
+                  <Banner
+                    key={refusals.userId}
+                    tone="warning"
+                    // Why one opens and the next does not.
+                    message={`${colleagueRefusalLine(refusals)}. ${t(
+                      refusals.toCheck === null ? 'sync.colleague.tell' : 'sync.colleague.left',
+                    )}`}
+                    action={
+                      refusals.toCheck === null ? undefined : (
+                        <Button
+                          label={t('core.action.view')}
+                          aria-label={`${t('core.action.view')}, ${colleagueRefusalLine(refusals)}`}
+                          size="sm"
+                          onClick={() => setCheckingFor(refusals.userId)}
+                          data-testid="desktop.sync.colleague.open"
+                        />
+                      )
+                    }
+                  />
+                ))}
+              </section>
+            )}
           </div>
-        )}
-      </div>
-      {checking?.toCheck == null ? null : (
-        <LeaverRefusalsDialog
-          refusals={checking}
-          rows={checking.toCheck}
-          now={input.now}
-          onClose={() => setCheckingFor(null)}
-          onMarkHandled={(opIds) => {
-            // Closed first, so a second click cannot clear the next ones unseen.
-            setCheckingFor(null);
-            onMarkRejectedHandled(opIds);
-          }}
-        />
-      )}
+          {checking?.toCheck == null ? null : (
+            <LeaverRefusalsDialog
+              refusals={checking}
+              rows={checking.toCheck}
+              now={input.now}
+              onClose={() => setCheckingFor(null)}
+              onMarkHandled={(opIds) => {
+                // Closed first, so a second click cannot clear the next ones unseen.
+                setCheckingFor(null);
+                onMarkRejectedHandled(opIds);
+              }}
+            />
+          )}
+        </>
+      ) : null}
     </Dialog>
   );
 }
@@ -464,11 +536,16 @@ function OpList({
   now,
   held,
   refillOf,
+  leads,
+  onOpenTicket,
 }: {
   readonly rows: readonly RejectedOpRow[];
   readonly now: number;
   readonly held: boolean;
   readonly refillOf?: RefillOf | undefined;
+  /** The row whose "Isi lagi" is the panel's next step. */
+  readonly leads?: string | undefined;
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
 }): React.JSX.Element {
   return (
     <ul className="flex flex-col divide-y divide-border rounded-sm border border-border">
@@ -477,6 +554,7 @@ function OpList({
         const time = formatRelative(now - row.at);
         const subject = row.subject === null ? null : keepNumbersWhole(row.subject);
         const refill = refillOf?.(row) ?? null;
+        const { ticketId } = row;
         return (
           <li key={row.opId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
             <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -491,7 +569,16 @@ function OpList({
                     : t('sync.rejected.opMetaSubject', { opType, subject, time })}
               </span>
             </div>
-            {refill === null ? null : <RefillAction row={row} refill={refill} />}
+            {refill !== null ? (
+              <RefillAction row={row} refill={refill} lead={row.opId === leads} />
+            ) : ticketId === undefined || onOpenTicket === undefined ? null : (
+              <Button
+                label={t('sync.rejected.openTicket')}
+                size="sm"
+                onClick={() => onOpenTicket(ticketId)}
+                data-testid={`desktop.sync.ticket.${row.opId}`}
+              />
+            )}
           </li>
         );
       })}
@@ -503,9 +590,11 @@ function OpList({
 function RefillAction({
   row,
   refill,
+  lead,
 }: {
   readonly row: RejectedOpRow;
   readonly refill: () => Promise<boolean>;
+  readonly lead: boolean;
 }): React.JSX.Element {
   const { gone, busy, press } = useRefill(refill);
   return gone ? (
@@ -514,6 +603,7 @@ function RefillAction({
     <Button
       label={t('sync.rejected.refill')}
       size="sm"
+      variant={lead ? 'primary' : 'secondary'}
       busy={busy}
       onClick={press}
       data-testid={`desktop.sync.refill.${row.opId}`}

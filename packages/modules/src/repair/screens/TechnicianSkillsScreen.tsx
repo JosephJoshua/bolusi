@@ -45,8 +45,8 @@ export function TechnicianSkillsScreen({
           onBack={() => (changed ? setPendingLeave(() => onClose) : onClose())}
           help={tn('repair.skills.help')}
           primaryLabel={form.rows.length === 0 ? undefined : tn('repair.skills.save')}
-          onPrimary={() => (changed ? form.save() : onClose())}
-          primaryDisabled={form.empty !== null}
+          onPrimary={() => form.save()}
+          primaryDisabled={!changed || form.empty !== null}
           primaryHint={
             form.empty === null ? undefined : tn('repair.skills.pickOne', { name: form.empty.name })
           }

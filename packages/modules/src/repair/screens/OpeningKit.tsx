@@ -1,5 +1,5 @@
 /**
- * "Mulai menggunakan Bolusi" on the phone: what the store owed and was owed before Bolusi, one list per
+ * "Utang dan bon lama" on the phone: what the store owed and was owed before Bolusi, one list per
  * kind, an entry cancelled in its own step, and the import of a sheet in steps (pick, check, enter).
  * The lists, the import and the cancel are shared with the PC (opening-kit.tsx).
  */
@@ -15,6 +15,7 @@ import {
   numeric,
   space,
   type,
+  useViewport,
 } from '@bolusi/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -36,6 +37,9 @@ import {
   type PlannedRow,
 } from '../opening-kit.js';
 
+/** From this font scale an entry's amount stands under its name. */
+const AMOUNT_BELOW_SCALE = 1.25;
+
 type View_ =
   | { readonly kind: 'list' }
   | { readonly kind: 'cancel'; readonly entry: OpeningEntry }
@@ -55,6 +59,7 @@ export function OpeningKitScreen({
   const state = useOpeningKit();
   const importer = useOpeningImport();
   const answer = useOpeningAnswer();
+  const amountBelow = useViewport().textScale >= AMOUNT_BELOW_SCALE;
   const [view, setView] = useState<View_>({ kind: 'list' });
   const { note: notice, say: setNotice } = useDoneNote();
   const toList = useCallback(() => {
@@ -101,11 +106,14 @@ export function OpeningKitScreen({
       />
     );
   }
+  const unstarted =
+    state.status === 'ready' && state.data.length === 0 && answer.answeredBy === null;
   return (
     <FlowScreen
       chrome={chrome}
       title={tn('repair.opening.title')}
-      help={tn('repair.opening.help')}
+      // While nothing is listed, what belongs here stands on the page itself.
+      help={unstarted ? undefined : tn('repair.opening.help')}
       dirty={false}
       onBack={onClose}
       notice={notice}
@@ -136,9 +144,9 @@ export function OpeningKitScreen({
     >
       {state.status !== 'ready' ? (
         <LoadingState testID={`${testID}.loading`} />
-      ) : state.data.length === 0 && answer.answeredBy === null ? (
-        <Text style={styles.empty} testID={`${testID}.none`}>
-          {tn('repair.opening.none')}
+      ) : unstarted ? (
+        <Text style={styles.body} testID={`${testID}.none`}>
+          {tn('repair.opening.help')}
         </Text>
       ) : (
         <>
@@ -179,11 +187,10 @@ export function OpeningKitScreen({
                         key={entry.id}
                         primaryText={entry.name}
                         {...(entry.facts === '' ? {} : { secondaryText: entry.facts })}
-                        trailing={
-                          <Text style={entry.state === 'owed' ? styles.figure : styles.figureDone}>
-                            {openingEntryFigure(entry)}
-                          </Text>
-                        }
+                        // At a large font a name beside its amount breaks at every word.
+                        {...(amountBelow
+                          ? { below: <EntryFigure entry={entry} /> }
+                          : { trailing: <EntryFigure entry={entry} /> })}
                         {...(entry.canCancel
                           ? {
                               onPress: () => {
@@ -203,6 +210,14 @@ export function OpeningKitScreen({
         </>
       )}
     </FlowScreen>
+  );
+}
+
+function EntryFigure({ entry }: { readonly entry: OpeningEntry }): React.JSX.Element {
+  return (
+    <Text style={entry.state === 'owed' ? styles.figure : styles.figureDone}>
+      {openingEntryFigure(entry)}
+    </Text>
   );
 }
 
@@ -350,7 +365,7 @@ function ImportSteps({
   return (
     <FlowScreen
       chrome={chrome}
-      title={importer.fileName ?? title}
+      title={tn('repair.opening.check')}
       dirty={false}
       onBack={onClose}
       primaryLabel={
@@ -368,8 +383,14 @@ function ImportSteps({
       onClearError={() => undefined}
       testID={testID}
     >
+      {importer.fileName === null ? null : <Text style={styles.file}>{importer.fileName}</Text>}
       {fix.length === 0 ? null : (
-        <Section first title={tn('repair.opening.group.fix')} count={fix.length}>
+        <Section
+          first
+          title={tn('repair.opening.group.fix')}
+          count={fix.length}
+          note={tn('repair.opening.fixHint')}
+        >
           <PlannedRows rows={fix} testID={`${testID}.fix`} />
         </Section>
       )}
@@ -441,11 +462,19 @@ function PlannedRows({
 
 const styles = StyleSheet.create({
   list: { marginHorizontal: -space.lg },
+  file: { ...type.bodySm, color: color.textMuted, paddingBottom: space.md },
   groups: { gap: space.lg },
   empty: { ...type.bodySm, color: color.textMuted },
   answered: { ...type.bodyBold, color: color.text },
   answeredBy: { ...type.caption, color: color.textMuted },
-  standing: { ...type.bodySm, ...numeric, fontWeight: '600', color: color.text },
+  // Ends on the rows' own edge: `Section` makes room there for a text button's hit area.
+  standing: {
+    ...type.bodySm,
+    ...numeric,
+    fontWeight: '600',
+    color: color.text,
+    marginRight: space.sm,
+  },
   figure: { ...type.bodySm, ...numeric, fontWeight: '600', color: color.text },
   figureDone: { ...type.bodySm, color: color.textMuted },
   label: { ...type.caption, color: color.textMuted },

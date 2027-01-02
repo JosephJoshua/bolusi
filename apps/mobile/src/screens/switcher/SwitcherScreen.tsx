@@ -121,7 +121,7 @@ export function SwitcherScreen({
         ? {
             kind: 'empty',
             empty: {
-              title: t('core.status.empty'),
+              title: t('auth.switcher.emptyTitle'),
               // D23 §3 removed the old create-CTA because nothing could service it; D27 restores a
               // control that CAN — it re-enrols this handset (task 168), which is the only in-app way
               // out of an empty roster. Still structural, not a flag: `EmptyState` renders the CTA
@@ -135,7 +135,7 @@ export function SwitcherScreen({
               hint: t(SWITCHER_EMPTY_HINT_KEY),
               ...(onReenroll === undefined
                 ? {}
-                : { createLabel: t('auth.switcher.reenroll'), onCreate: onReenroll }),
+                : { createLabel: t('auth.unrecognised.action'), onCreate: onReenroll }),
               testID: 'switcher-empty',
             },
           }

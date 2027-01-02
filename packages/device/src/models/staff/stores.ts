@@ -32,6 +32,15 @@ export function storeKindHint(kind: StoreKind): string {
   return t(KIND_HINT[kind]);
 }
 
+/** The button that adds a place of this kind, and the one that closes it: a Gudang is no "toko". */
+export function storeAddLabel(kind: StoreKind): string {
+  return t(kind === 'store' ? 'auth.stores.create' : 'auth.stores.createWarehouse');
+}
+
+export function storeCloseLabel(kind: StoreKind): string {
+  return t(kind === 'store' ? 'auth.stores.closing.open' : 'auth.stores.closing.openWarehouse');
+}
+
 /** What a store's line says beside its name: its kind, that it has closed, that this device is there. */
 export function storeLine(store: StoreName, homeStoreId: string | null): string {
   return [

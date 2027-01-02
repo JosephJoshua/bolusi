@@ -60,6 +60,7 @@ import {
 import { type CoreState, type SessionView, type SignOutOutcome } from '../core/api.js';
 import type { CoreClient } from './core-client.js';
 import { useBrowserAlerts, usePushOpened } from './browser-push.js';
+import type { DesktopBridge } from '../main/bridge.js';
 import { EnrolScreen } from './auth/EnrolScreen.js';
 import { RequestWaitingScreen } from './auth/RequestWaitingScreen.js';
 import { SignOutDialog } from './auth/SignOutDialog.js';
@@ -196,14 +197,17 @@ function Gate({ dialogs }: { readonly dialogs: CaptureDialogs }): React.JSX.Elem
 }
 
 function BootScreen({ failed }: { readonly failed: boolean }): React.JSX.Element {
+  // A browser opens its data again with the page; the PC app has to be closed and opened.
+  const web = (window as { bolusi?: Partial<DesktopBridge> }).bolusi?.browserInstall !== undefined;
   return (
     <AuthLayout testId={failed ? 'boot.failed' : 'boot'}>
       {failed ? (
         <StatePanel
           icon={CircleAlert}
           tone="danger"
-          title={t('auth.pc.openFailed')}
-          hint={t('auth.pc.openFailedHint')}
+          title={t(web ? 'auth.web.openFailed' : 'auth.pc.openFailed')}
+          hint={t(web ? 'auth.web.openFailedHint' : 'auth.pc.openFailedHint')}
+          action={web ? <ReloadButton testId="boot.failed.reload" /> : undefined}
         />
       ) : (
         <div className="flex flex-col items-center gap-4 py-6 text-center">
@@ -212,6 +216,18 @@ function BootScreen({ failed }: { readonly failed: boolean }): React.JSX.Element
         </div>
       )}
     </AuthLayout>
+  );
+}
+
+function ReloadButton({ testId }: { readonly testId: string }): React.JSX.Element {
+  return (
+    <Button
+      label={t('auth.pc.reload')}
+      variant="primary"
+      icon={RefreshCw}
+      onClick={() => window.location.reload()}
+      data-testid={testId}
+    />
   );
 }
 
@@ -237,15 +253,7 @@ function OtherTabScreen(): React.JSX.Element {
         icon={CircleAlert}
         title={t('auth.pc.otherTab')}
         hint={t('auth.pc.otherTabHint')}
-        action={
-          <Button
-            label={t('auth.pc.reload')}
-            variant="primary"
-            icon={RefreshCw}
-            onClick={() => window.location.reload()}
-            data-testid="boot.otherTab.reload"
-          />
-        }
+        action={<ReloadButton testId="boot.otherTab.reload" />}
       />
     </AuthLayout>
   );
@@ -425,6 +433,7 @@ function LiveApp({
             }
             current={current === undefined ? null : { id: current.id, name: current.name }}
             onPick={(user) => setPinFor(user.id)}
+            onRetry={() => client.call('session.refresh').catch(() => undefined)}
             onBack={() => setSwitching(false)}
             onReenrol={() => setReenrolling(true)}
           />
@@ -606,6 +615,7 @@ function LiveCounter({
   const approval = useApprovalPin(client, session, userId);
   const decision = useDecisionPrompt({
     person: { userId, name: user?.name ?? '' },
+    offline: state.sync?.isOffline === true,
     ...approval,
   });
   // Read at the ask, so the runtime is not rebuilt each time the prompt renders.
@@ -806,9 +816,10 @@ function LiveCounter({
             sync={
               syncInput === null
                 ? undefined
-                : (refillOf) => (
+                : (refillOf, openTicket) => (
                     <SyncStatusButton
                       refillOf={refillOf}
+                      onOpenTicket={openTicket}
                       input={syncInput}
                       open={syncOpen}
                       onOpenChange={setSyncOpen}
@@ -870,7 +881,13 @@ function demoNameOf(userId: string): string | null {
 
 /** The seeded demo (the dev server in a browser, and the demo build): four people, no core. */
 /** Status data in the made-up store, when its URL says work of it was refused. */
-function DemoSync({ refillOf }: { readonly refillOf: RefillOf }): React.JSX.Element | null {
+function DemoSync({
+  refillOf,
+  onOpenTicket,
+}: {
+  readonly refillOf: RefillOf;
+  readonly onOpenTicket: ((ticketId: string) => void) | undefined;
+}): React.JSX.Element | null {
   const [open, setOpen] = useState(false);
   return demoRefusedSync === null ? null : (
     <SyncStatusButton
@@ -881,6 +898,7 @@ function DemoSync({ refillOf }: { readonly refillOf: RefillOf }): React.JSX.Elem
       onReenrol={() => undefined}
       onMarkRejectedHandled={() => undefined}
       refillOf={refillOf}
+      onOpenTicket={onOpenTicket}
     />
   );
 }
@@ -954,11 +972,34 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
   );
   // The demo has no core to keep the language: it switches the window, until the next load.
   const [, setDemoLocale] = useState(getLocale);
+  const [deviceName, setDeviceName] = useState('Komputer Kasir');
   const settings = useMemo(
     (): SettingsAccess => ({
+      // The demo keeps no PIN either: 000000 is the wrong one.
+      changePin: (currentPin) =>
+        currentPin === '000000'
+          ? Promise.reject(Object.assign(new Error(), { code: 'NOT_AUTHENTICATED' }))
+          : Promise.resolve(),
       approvalPin: approval,
       // The demo keeps no password: the main owner's change is always taken.
       changePassword: person.role === 'owner' ? () => Promise.resolve() : undefined,
+      // The PC as it is registered: its facts on "Komputer ini".
+      device: {
+        deviceId: 'dev_7Q2K9Z4M',
+        deviceName,
+        storeName: DEMO_STORE.name,
+        storeKind: DEMO_STORE.kind,
+        tenantName: 'Maju Group',
+        platform: 'windows',
+        appVersion: '',
+      },
+      renameDevice:
+        person.role === 'owner' || person.role === 'storeOwner'
+          ? (name) => {
+              setDeviceName(name);
+              return Promise.resolve();
+            }
+          : undefined,
       staff: demoStaffFor(person),
       devices: demoDevicesFor(person),
       aiLimits: demoAiLimitsFor(person),
@@ -968,7 +1009,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
         return Promise.resolve();
       },
     }),
-    [person, approval],
+    [person, approval, deviceName],
   );
   const shownAs: CounterPerson = {
     userId: person.userId,
@@ -1014,7 +1055,11 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
               }),
             )}
             sync={
-              demoRefusedSync === null ? undefined : (refillOf) => <DemoSync refillOf={refillOf} />
+              demoRefusedSync === null
+                ? undefined
+                : (refillOf, openTicket) => (
+                    <DemoSync refillOf={refillOf} onOpenTicket={openTicket} />
+                  )
             }
             {...drafts}
             {...practice}

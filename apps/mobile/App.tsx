@@ -3463,6 +3463,21 @@ function AppScreens(props: AppProps): React.JSX.Element {
                               onRetryMedia={props.onRetryMedia}
                               onMarkRejectedHandled={props.onMarkRejectedHandled}
                               refillOf={refillWith(leaveSyncStatusThen)}
+                              onOpenTicket={
+                                visiting || !homeTabs.includes('repair')
+                                  ? undefined
+                                  : (ticketId) =>
+                                      leaveSyncStatusThen(() => {
+                                        setRejectedDetailFor(null);
+                                        askNonce.current += 1;
+                                        setRoute('home');
+                                        setRepairOpen({
+                                          nonce: askNonce.current,
+                                          target: { kind: 'ticket', ticketId },
+                                        });
+                                        selectTab('repair');
+                                      })
+                              }
                               onCheckForUpdate={props.onCheckForUpdate}
                               onOpenSwitcher={() =>
                                 browser === null
@@ -3596,10 +3611,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                   ? () => setRoute('idleLock')
                                   : undefined
                               }
-                              onOpenMissedRepairs={
-                                props.staff?.tenantAdmin === true && props.repair !== undefined
-                                  ? () => setRoute('missedRepairs')
-                                  : undefined
+                              onOpenStoreHours={
+                                repairSettings.storeHours ? () => setRoute('storeHours') : undefined
                               }
                               onOpenDevices={
                                 props.devices === undefined
@@ -3635,17 +3648,6 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                   icon: 'repair',
                                   testID: 'settings-section-repair',
                                   rows: [
-                                    ...(repairSettings.storeHours
-                                      ? [
-                                          {
-                                            icon: 'calendar' as const,
-                                            title: tn('repair.storeHours.title'),
-                                            summary: tn('repair.storeHours.summary'),
-                                            onOpen: () => setRoute('storeHours'),
-                                            testID: 'settings-store-hours',
-                                          },
-                                        ]
-                                      : []),
                                     ...(repairSettings.intakeOptions
                                       ? [
                                           {
@@ -3679,17 +3681,6 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                           },
                                         ]
                                       : []),
-                                    ...(repairSettings.messages
-                                      ? [
-                                          {
-                                            icon: 'chat' as const,
-                                            title: tn('repair.messages.title'),
-                                            summary: tn('repair.messages.summary'),
-                                            onOpen: () => setRoute('automaticMessages'),
-                                            testID: 'settings-automatic-messages',
-                                          },
-                                        ]
-                                      : []),
                                     ...(repairSettings.whatsAppNumber
                                       ? [
                                           {
@@ -3698,6 +3689,17 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                             summary: tn('repair.number.summary'),
                                             onOpen: () => setRoute('whatsAppNumber'),
                                             testID: 'settings-whatsapp-number',
+                                          },
+                                        ]
+                                      : []),
+                                    ...(repairSettings.messages
+                                      ? [
+                                          {
+                                            icon: 'chat' as const,
+                                            title: tn('repair.messages.title'),
+                                            summary: tn('repair.messages.summary'),
+                                            onOpen: () => setRoute('automaticMessages'),
+                                            testID: 'settings-automatic-messages',
                                           },
                                         ]
                                       : []),
@@ -3720,6 +3722,18 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                             summary: tn('repair.printSettings.summary'),
                                             onOpen: () => setRoute('printSettings'),
                                             testID: 'settings-print-settings',
+                                          },
+                                        ]
+                                      : []),
+                                    ...(props.staff?.tenantAdmin === true &&
+                                    props.repair !== undefined
+                                      ? [
+                                          {
+                                            icon: 'bill' as const,
+                                            title: tn('repair.missed.title'),
+                                            summary: tn('repair.missed.summary'),
+                                            onOpen: () => setRoute('missedRepairs'),
+                                            testID: 'settings-missed-repairs',
                                           },
                                         ]
                                       : []),

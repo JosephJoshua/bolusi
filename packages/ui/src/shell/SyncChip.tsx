@@ -21,7 +21,7 @@ export type SyncChipState = 'synced' | 'pending' | 'syncing' | 'offline' | 'atte
 
 export interface SyncChipProps {
   readonly state: SyncChipState;
-  /** Count of `local` ops — rendered in the `pending` state only (§8.1). */
+  /** Count of `local` ops — rendered in the `pending` state only (§8.1), and not as a zero. */
   readonly pendingCount?: number | undefined;
   /** A new device's first-sync progress, 0–99 — rendered in the `syncing` state only. */
   readonly progressPercent?: number | null | undefined;
@@ -194,7 +194,7 @@ export function SyncChip({
         testID={`${testID}.icon.${state}`}
       />
 
-      {state === 'pending' && pendingCount !== undefined ? (
+      {state === 'pending' && pendingCount !== undefined && pendingCount > 0 ? (
         <Text testID={`${testID}.count`} style={[styles.count, { color: tint }]}>
           {pendingCount}
         </Text>

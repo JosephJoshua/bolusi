@@ -7,7 +7,6 @@ import {
   tn,
   type PageProblem,
 } from '@bolusi/modules/repair/booking-page';
-import { Skeleton } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import {
   ArrowLeft,
@@ -26,7 +25,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { BigButton, Column } from './page-parts.js';
+import { BigButton } from './page-parts.js';
 
 /**
  * Which question is open. One press of the phone's back button goes one question back: each has its
@@ -103,19 +102,11 @@ const PROBLEM_ICON: Readonly<Record<PageProblem, LucideIcon>> = {
   other: CircleAlert,
 };
 
-export function Loading(): React.JSX.Element {
-  return (
-    <Column>
-      <div aria-busy className="flex flex-col gap-2">
-        <Skeleton className="h-7 w-52" />
-        <Skeleton className="h-5 w-40" />
-      </div>
-      <Skeleton className="h-2 w-full" />
-      {[0, 1, 2, 3].map((n) => (
-        <Skeleton key={n} className="h-14 w-full" />
-      ))}
-    </Column>
-  );
+/** Brings the first answer still missing into sight: on a small screen it may stand far above the button. */
+export function showFirstProblem(form: HTMLFormElement): void {
+  setTimeout(() => {
+    form.querySelector('[role="alert"]')?.scrollIntoView?.({ block: 'center' });
+  });
 }
 
 export function Progress({
@@ -157,16 +148,19 @@ export function QuestionNav({
   first,
   sendLabel,
   busy,
+  quiet = false,
   testId,
 }: {
   readonly first: boolean;
   /** What the last question's button sends; null on the questions before it. */
   readonly sendLabel: string | null;
   readonly busy: boolean;
+  /** Another button leads the page now. */
+  readonly quiet?: boolean;
   readonly testId: string;
 }): React.JSX.Element {
   return (
-    <div className="sticky bottom-0 -mx-4 -mb-6 mt-auto flex gap-3 border-t border-border bg-surface px-4 pb-4 pt-3">
+    <div className="sticky bottom-0 z-20 -mx-4 -mb-6 mt-auto flex gap-3 border-t bg-surface px-4 pb-4 pt-3 [border-image:linear-gradient(var(--b-border),var(--b-border))_1/1px_0_0/0_100vw]">
       {first ? null : (
         <button
           type="button"
@@ -174,7 +168,7 @@ export function QuestionNav({
           title={tn('repair.bookingPage.back')}
           disabled={busy}
           onClick={() => window.history.back()}
-          className="flex size-14 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-text transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
+          className="flex min-h-14 w-14 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-text transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
           data-testid={`${testId}-back`}
         >
           <ArrowLeft size={24} aria-hidden />
@@ -185,6 +179,7 @@ export function QuestionNav({
         label={sendLabel ?? tn('repair.bookingPage.next')}
         icon={sendLabel === null ? ArrowRight : Send}
         busy={busy}
+        quiet={quiet}
         disabled={busy}
         data-testid={`${testId}-next`}
       />
@@ -197,12 +192,15 @@ export function Choices({
   label,
   error,
   multiple = false,
+  scrolls = false,
   className,
   children,
 }: {
   readonly label: string;
   readonly error?: string | undefined;
   readonly multiple?: boolean;
+  /** The answers stand in one row that is swiped sideways on a phone. */
+  readonly scrolls?: boolean;
   readonly className: string;
   readonly children: ReactNode;
 }): React.JSX.Element {
@@ -214,7 +212,9 @@ export function Choices({
     >
       <p className="text-body font-semibold text-text">{label}</p>
       {error === undefined ? null : <Problem text={error} />}
-      <div className={className}>{children}</div>
+      <div data-scroll-x={scrolls || undefined} className={className}>
+        {children}
+      </div>
     </div>
   );
 }

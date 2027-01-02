@@ -133,7 +133,7 @@ describe('outputTestPage', () => {
     expect(await outputTestPage(runtime, printing, PC_PAPERS)).toBe('done');
     const doc = sent().document;
     expect(doc.title).toBe('HALAMAN UJI');
-    expect(doc.reference).toBe('A5');
+    expect(doc.reference).toBe('Kertas A5');
     expect(doc.header.lines).toEqual(['Jl. Trikora 12', '0812']);
     expect(doc.blocks[0]).toMatchObject({ kind: 'ruler' });
     expect(sent().paper).toEqual(PAPER_PRESETS.a5);

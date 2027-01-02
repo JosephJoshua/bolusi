@@ -134,6 +134,8 @@ export function ReceiptPrinterScreen({
             />
           )}
           <InlineAction
+            // What to check on the paper takes the whole row, with the button under it.
+            besideMax={settings.sampleProblem === null ? 0 : undefined}
             action={
               <Button
                 label={tsales('sales.receipt.testPrintShort')}

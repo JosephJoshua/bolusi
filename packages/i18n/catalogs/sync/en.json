@@ -12,12 +12,13 @@
     "attentionReassurance": "See the list below.",
     "offline": "Changes are saved on this phone and synced once you’re connected.",
     "lastSynced": "Last connected {relative}",
+    "lastSyncedOld": "Last connected {relative}. This may not be the latest data.",
     "titleSynced": "Everything is synced",
     "titleYoursSynced": "Your changes are synced",
     "titlePending": "Some changes aren’t synced yet",
     "titleSyncing": "Syncing",
     "titleOffline": "No connection",
-    "titleUnreached": "Not connected to the server",
+    "titleUnreached": "Can’t connect yet",
     "unreached": "The data may not be up to date. The app will try again.",
     "titleAttention": "Something needs a look",
     "titlePhotosPending": "Photos and videos aren’t synced yet",
@@ -26,11 +27,8 @@
     "savedHere": "Changes are saved on this phone and will be synced automatically.",
     "changesLabel": "Changes",
     "photosLabel": "Photos & videos",
-    "waitingCount": "{count} not synced yet"
-  },
-  "banner": {
-    "warning": "Last connected {relative}. This may not be the latest data.",
-    "stale": "No connection for a long time. What you see here could be far behind."
+    "waitingCount": "{count} waiting",
+    "waiting": "Something is waiting"
   },
   "rejected": {
     "banner": "{count, plural, one {# change was rejected by the server. Tap to view.} other {# changes were rejected by the server. Tap to view.}}",
@@ -43,19 +41,30 @@
     "more": "Show {count} more",
     "handled": "Mark as checked",
     "refill": "Fill in again",
-    "refillGone": "Record it again from the start."
+    "refillGone": "Record it again from the start.",
+    "pageTitle": "Some changes were refused",
+    "pageBody": "Read why, then record it again if it is still needed.",
+    "openTicket": "Open the repair"
   },
   "held": {
     "title": "Waiting for the owner ({count})",
-    "explain": "Your role or rights changed before these changes were sent. The owner decides on them in To check."
+    "explain": "Your role or rights changed, so the owner decides. Do not record it again."
   },
   "colleague": {
-    "refused": "{name}: {count, plural, one {# record was rejected} other {# records were rejected}}",
-    "unknown": "Another employee"
+    "refused": "{name}: {count} refused",
+    "unknown": "Another employee",
+    "tell": "Tell them or the owner.",
+    "title": "From other employees",
+    "left": "No longer works here. Check it for them."
   },
   "quarantine": {
-    "title": "Changes on hold",
-    "body": "Some changes from another device failed checks and are hidden. Tell the store owner."
+    "title": "Another device’s data has a problem",
+    "body": "It is not included yet. Tell the owner."
+  },
+  "halted": {
+    "title": "Changes can’t be synced",
+    "bodyPhone": "They are safe on this phone. Tell the owner.",
+    "bodyComputer": "They are safe on this computer. Tell the owner."
   },
   "action": {
     "syncNow": "Sync now"
@@ -65,33 +74,35 @@
     "progress": "History through {date} · {percent}%",
     "preparing": "Step 1 of 2 · The server is assembling the data",
     "installing": "Step 2 of 2 · Downloading and installing on this phone",
-    "banner": "Setting up store data ({percent}%). You can keep working.",
     "chip": "Setting up store data {percent}%",
     "explain": "A new phone downloads the store history. If it stops, it picks up where it left off.",
     "explainPreparing": "If the connection drops, it carries on by itself.",
     "explainInstalling": "If the connection drops, the download picks up where it left off.",
     "stalled": "The store’s data isn’t here yet",
-    "stalledHint": "This device couldn’t get the data from the server. The app will try again."
+    "stalledHint": "Check the connection. The app will try again."
   },
   "media": {
-    "failedTitle": "Photos didn’t send",
-    "failedBody": "{count, plural, one {# photo couldn’t be sent. It’s safe on this phone.} other {# photos couldn’t be sent. They’re safe on this phone.}}",
-    "retry": "Send photos again"
+    "failedTitle": "{count, plural, one {# photo couldn’t be sent} other {# photos couldn’t be sent}}",
+    "retry": "Send photos again",
+    "failedBodyPhone": "They’re safe on this phone. Try sending again.",
+    "failedBodyComputer": "They’re safe on this computer. Try sending again."
   },
   "pc": {
     "savedHere": "Changes are saved on this computer and will be synced automatically.",
     "offline": "Changes are saved on this computer and synced when it is online.",
-    "mediaFailed": "{count, plural, one {# photo couldn’t be sent. It’s safe on this computer.} other {# photos couldn’t be sent. They’re safe on this computer.}}",
     "rejectedBanner": "{count, plural, one {# change was rejected by the server.} other {# changes were rejected by the server.}}",
     "firstSyncInstalling": "Step 2 of 2 · Downloading and installing on this computer",
     "firstSyncExplain": "A new computer downloads the store history. If it stops, it picks up where it left off."
   },
   "clock": {
-    "title": "This device’s clock is wrong",
-    "fastPhone": "This phone’s clock is fast. It is really about {time}. Turn on automatic time in its settings so work can be saved while the internet is down.",
-    "slowPhone": "This phone’s clock is slow. It is really {time} or later. Turn on automatic time in its settings so work can be saved while the internet is down.",
-    "fastComputer": "This computer’s clock is fast. It is really about {time}. Turn on automatic time in its settings so work can be saved while the internet is down.",
-    "slowComputer": "This computer’s clock is slow. It is really {time} or later. Turn on automatic time in its settings so work can be saved while the internet is down."
+    "titlePhone": "This phone’s clock is wrong",
+    "titleComputer": "This computer’s clock is wrong",
+    "fastPhone": "It should be about {time}. Turn on automatic time in this phone’s settings. Without it, work can’t be saved while the internet is down.",
+    "slowPhone": "It should be past {time}. Turn on automatic time in this phone’s settings. Without it, work can’t be saved while the internet is down.",
+    "fastComputer": "It should be about {time}. Turn on automatic time in this computer’s settings. Without it, work can’t be saved while the internet is down.",
+    "slowComputer": "It should be past {time}. Turn on automatic time in this computer’s settings. Without it, work can’t be saved while the internet is down.",
+    "time": "{time}",
+    "dayTime": "{day}, {time}"
   },
   "updateNeeded": {
     "title": "Update the app",

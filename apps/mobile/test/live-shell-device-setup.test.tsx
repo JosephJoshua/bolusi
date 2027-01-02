@@ -169,8 +169,17 @@ describe('setting up a newly registered phone', () => {
       { notificationPermission: notificationPort(notifications.port) },
       true,
     );
+    expect(await waitUntil(() => screen.query('setup.notifications.allow') !== null)).toBe(true);
+    // Going on without it, the last step still offers it, until it is given.
+    fireOn(screen, 'setup.next');
+    expect(await waitUntil(() => screen.query('setup.done') !== null)).toBe(true);
+    expect(screen.query('setup.done.notifications')).toBeNull();
+    fireOn(screen, 'setup.notifications.allow');
+    expect(await waitUntil(() => screen.query('setup.done.notifications') !== null)).toBe(true);
+    expect(screen.query('setup.notifications.allow')).toBeNull();
+    fireOn(screen, 'setup.done.back');
     expect(await waitUntil(() => screen.query('setup.permissions') !== null)).toBe(true);
-    fireOn(screen, 'setup.later');
+    fireOn(screen, 'setup.permissions.back');
     expect(await waitUntil(() => screen.query('notes.list.title') !== null)).toBe(true);
     expect(await readDeviceSetupFor(fixture.app.db.db)).toBeNull();
     // The setup already showed why notifications matter: the sheet does not repeat it.
@@ -184,7 +193,7 @@ describe('setting up a newly registered phone', () => {
     fireOn(screen, 'settings-setup');
     expect(await waitUntil(() => screen.query('setup.permissions') !== null)).toBe(true);
     // Reopened from Settings, it ends back in Settings.
-    fireOn(screen, 'setup.later');
+    fireOn(screen, 'setup.permissions.back');
     expect(await waitUntil(() => screen.query('settings-screen') !== null)).toBe(true);
   });
 

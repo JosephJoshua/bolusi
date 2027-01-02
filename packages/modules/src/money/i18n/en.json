@@ -501,8 +501,8 @@
     "namePlaceholder": "E.g. QRIS BCA",
     "nameRequired": "Enter a name.",
     "nameTaken": "Another method already has this name.",
-    "allStores": "Head office method",
-    "allStoresCaption": "Other stores can use it.",
+    "allStores": "Other stores can use it",
+    "allStoresCaption": "Turn on if it belongs to the head office, not only this store.",
     "paidIntoMoves": "Its earlier records move to this account too. If the bank gave you a new QRIS or machine, add that one instead.",
     "active": "In use",
     "activeCaption": "When off, the counter can no longer pick it. Past records stay.",
@@ -512,14 +512,11 @@
     "someStores": "Pick stores",
     "storeCount": "{count} stores",
     "storeRequired": "Pick at least one store.",
-    "thisStore": "This store",
     "addAccountTitle": "Add bank account",
     "exampleEdc": "E.g. EDC Mandiri",
     "exampleTransfer": "E.g. Store BCA",
-    "addAccount": "Add bank account",
+    "addAccount": "Add account",
     "editAccountTitle": "Edit bank account",
-    "edit": "Edit",
-    "editLabel": "Edit {name}",
     "unknownTitle": "Account not chosen yet",
     "unknownHint": "Open each one and choose the account its money goes to.",
     "noBankTitle": "QRIS and EDC",
@@ -546,8 +543,8 @@
     "title": "Bank fee",
     "hint": "Bolusi records the bank’s fee every night. Ask your bank for the percentage.",
     "none": "None",
-    "micro": "Micro business {percent}%",
-    "regular": "Not micro {percent}%",
+    "micro": "{percent}% (micro business)",
+    "regular": "{percent}% (not micro)",
     "own": "Enter it",
     "percent": "Fee per payment",
     "percentInvalid": "Enter the percentage, for example 0,7. At most 10.",
@@ -557,7 +554,8 @@
     "explainedAbove": "No fee up to {free}. Above it {percent}%. Example: {fee} is kept of {amount}.",
     "summary": "Bank fee {percent}%",
     "summaryNone": "No bank fee",
-    "unset": "Bank fee not set"
+    "unset": "Bank fee not set",
+    "unsetHint": "The bank fee is not set. Until it is, the account balance and Profit and loss show more than there really is."
   },
   "refund": {
     "limit": "Your refund limit is {amount}.",
@@ -661,12 +659,13 @@
   "costLimit": {
     "title": "Store costs",
     "formTitle": "Store cost limit",
-    "summary": "{amount} per person per day",
     "label": "Limit per person per day",
-    "counted": "All drawers and bank accounts count together.",
-    "hint": "All drawers and bank accounts count together. Above this limit, an owner has to approve.",
+    "counted": "Money out of every drawer and bank account counts together.",
     "required": "Enter the store cost limit.",
-    "saved": "Store cost limit saved."
+    "saved": "Store cost limit saved.",
+    "meaning": "Up to {amount}, they go ahead. Above it, an owner must approve.",
+    "meaningNone": "An owner must approve every one first.",
+    "perDay": "Per person per day"
   },
   "cashOut": {
     "approvedTitle": "Approved, not recorded yet",
@@ -1117,7 +1116,7 @@
     "added": "{name} added.",
     "saved": "{name} saved.",
     "stopped": "{name} will not be reminded again.",
-    "line": "{amount} · on day {day}",
+    "line": "on day {day}",
     "dueOn": "Due {date}",
     "dueLabel": "Due",
     "reason": "{name} {month}",
@@ -1128,7 +1127,7 @@
     "every": "Paid every",
     "nextMonth": "Next month due",
     "missingMonth": "Pick the next month it is due.",
-    "lineEvery": "{amount} · every {every}, next {date}"
+    "lineEvery": "every {every}, next {date}"
   },
   "spend": {
     "empty": "After this, money is expected to be {amount} short {day}.",

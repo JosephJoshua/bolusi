@@ -101,6 +101,7 @@ function RemindersForm({
       help={tn('repair.reminders.help')}
       primaryLabel={tn('repair.reminders.save')}
       onPrimary={() => form.save(onClose)}
+      primaryDisabled={!dirty}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -129,6 +130,7 @@ function RemindersForm({
         <View>
           <TextInput
             label={tn('repair.late.days')}
+            suffix={tn('repair.options.daysUnit')}
             value={form.lateText}
             onChangeText={form.setLateText}
             keyboardType="number-pad"
@@ -139,11 +141,16 @@ function RemindersForm({
         </View>
       </Section>
 
-      <Section title={tn('repair.reminders.pickupTitle')} testID={`${testID}.pickup`}>
+      <Section
+        title={tn('repair.reminders.pickupTitle')}
+        note={tn('repair.reminders.pickupNote')}
+        testID={`${testID}.pickup`}
+      >
         {form.draft.pickupDays.map((text, index) => (
           <View key={index} style={index === 0 ? undefined : repairStyles.gap}>
             <TextInput
               label={tn('repair.reminders.pickupDay', { number: index + 1 })}
+              suffix={tn('repair.options.daysUnit')}
               value={text}
               onChangeText={(next) => form.setPickupDay(index, next)}
               keyboardType="number-pad"
@@ -155,6 +162,7 @@ function RemindersForm({
         <View style={repairStyles.gap}>
           <TextInput
             label={tn('repair.uncollected.days')}
+            suffix={tn('repair.options.daysUnit')}
             value={form.daysText}
             onChangeText={form.setDaysText}
             keyboardType="number-pad"
@@ -181,6 +189,7 @@ function RemindersForm({
         <View style={repairStyles.gap}>
           <TextInput
             label={tn('repair.reminders.reviewDays')}
+            suffix={tn('repair.options.daysUnit')}
             value={form.draft.reviewDays}
             onChangeText={form.setReviewDays}
             keyboardType="number-pad"

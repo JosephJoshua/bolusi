@@ -283,6 +283,26 @@ describe('the PC over the offline core', () => {
     expect(screen.queryByTestId('enrol.credentials')).toBeNull();
   });
 
+  it('reads the people list again when it could not be read', async () => {
+    core = new FakeCore(ready({ session: session({ users: null, usersError: 'UNEXPECTED' }) }));
+    renderApp();
+    const retry = await screen.findByTestId('switcher.retry');
+    const reads = (): number =>
+      core.methods().filter((method) => method === 'session.refresh').length;
+    const before = reads();
+    fireEvent.click(retry);
+    expect(reads()).toBe(before + 1);
+  });
+
+  it('says why "Masuk" waits while the password is too short', async () => {
+    core = new FakeCore(ready({ device: 'unenrolled', session: null }));
+    renderApp();
+    fireEvent.change(await screen.findByTestId('enrol.identifier'), { target: { value: 'toko' } });
+    expect(screen.queryByTestId('enrol.hint')).toBeNull();
+    fireEvent.change(screen.getByTestId('enrol.password'), { target: { value: 'rahasia' } });
+    expect(screen.getByTestId('enrol.hint').textContent).toBe('Kata sandi minimal 10 karakter.');
+  });
+
   it('says another store needs internet only until the line is back', async () => {
     const sync = (isOffline: boolean): SyncStatusInput => ({
       state: {
@@ -555,7 +575,7 @@ describe('the PC over the offline core', () => {
     renderApp();
     await screen.findByTestId('desktop.shell');
     core.session({ active: null, locked: true, lockReason: 'manual_lock', permissions: [] });
-    expect(screen.getByTestId('switcher').textContent).toContain('Pilih karyawan');
+    expect(screen.getByTestId('switcher').textContent).toContain('Pilih nama Anda');
     // They locked it themselves: nothing about a screen left alone.
     expect(screen.getByTestId('switcher').textContent).not.toContain('lama tidak digunakan');
     expect(screen.queryByTestId('switcher.back')).toBeNull();
@@ -1039,7 +1059,7 @@ describe('setting up a newly registered PC', () => {
     await openPlace('Barang');
     fireEvent.click(await screen.findByRole('button', { name: 'Belanja' }));
     const panel = await screen.findByTestId('query.pinRefused');
-    expect(panel.textContent).toContain('PIN ditolak server');
+    expect(panel.textContent).toContain('PIN Anda tidak diterima');
     expect(panel.textContent).not.toContain('Perlu internet');
     fireEvent.click(within(panel).getByRole('button', { name: 'Masuk lagi' }));
     expect(core.methods()).toEqual(expect.arrayContaining(['sync.requestManual', 'session.lock']));

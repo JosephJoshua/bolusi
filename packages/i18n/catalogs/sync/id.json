@@ -12,12 +12,13 @@
     "attentionReassurance": "Periksa daftar di bawah.",
     "offline": "Disimpan di HP ini. Akan disinkronkan saat ada internet.",
     "lastSynced": "Terakhir terhubung {relative}",
+    "lastSyncedOld": "Terakhir terhubung {relative}. Data mungkin belum terbaru.",
     "titleSynced": "Semua sudah disinkronkan",
     "titleYoursSynced": "Perubahan Anda sudah disinkronkan",
     "titlePending": "Ada yang belum disinkronkan",
     "titleSyncing": "Menyinkronkan",
     "titleOffline": "Tidak ada internet",
-    "titleUnreached": "Belum terhubung ke server",
+    "titleUnreached": "Belum bisa terhubung",
     "unreached": "Data mungkin belum terbaru. Aplikasi akan mencoba lagi.",
     "titleAttention": "Ada yang perlu diperiksa",
     "titlePhotosPending": "Foto & video belum disinkronkan",
@@ -26,11 +27,8 @@
     "savedHere": "Disimpan di HP ini dan disinkronkan otomatis.",
     "changesLabel": "Perubahan",
     "photosLabel": "Foto & video",
-    "waitingCount": "{count} belum disinkronkan"
-  },
-  "banner": {
-    "warning": "Terakhir terhubung {relative}. Data mungkin belum terbaru.",
-    "stale": "Sudah lama tidak ada internet. Data ini mungkin belum terbaru."
+    "waitingCount": "{count} menunggu",
+    "waiting": "Ada yang menunggu"
   },
   "rejected": {
     "banner": "{count} perubahan ditolak. Ketuk untuk melihat.",
@@ -43,19 +41,30 @@
     "more": "Tampilkan {count} lainnya",
     "handled": "Tandai sudah dicek",
     "refill": "Isi lagi",
-    "refillGone": "Catat ulang dari awal."
+    "refillGone": "Catat ulang dari awal.",
+    "pageTitle": "Ada perubahan yang ditolak",
+    "pageBody": "Baca alasannya, lalu catat ulang jika masih perlu.",
+    "openTicket": "Buka servisan"
   },
   "held": {
     "title": "Menunggu pemilik ({count})",
-    "explain": "Jabatan atau hak Anda berubah sebelum perubahan ini disinkronkan. Pemilik memutuskannya di Perlu dicek."
+    "explain": "Jabatan atau hak Anda berubah, jadi pemilik yang memutuskan. Jangan dicatat ulang."
   },
   "colleague": {
-    "refused": "{name}: {count} catatan ditolak",
-    "unknown": "Karyawan lain"
+    "refused": "{name}: {count} ditolak",
+    "unknown": "Karyawan lain",
+    "tell": "Beri tahu orangnya atau pemilik.",
+    "title": "Dari karyawan lain",
+    "left": "Sudah tidak bekerja di sini. Periksa catatannya."
   },
   "quarantine": {
-    "title": "Perubahan ditahan",
-    "body": "Ada data dari perangkat lain yang bermasalah. Beri tahu pemilik."
+    "title": "Data perangkat lain bermasalah",
+    "body": "Data itu belum dimasukkan. Beri tahu pemilik."
+  },
+  "halted": {
+    "title": "Perubahan tidak bisa disinkronkan",
+    "bodyPhone": "Perubahan tetap aman di HP ini. Beri tahu pemilik.",
+    "bodyComputer": "Perubahan tetap aman di komputer ini. Beri tahu pemilik."
   },
   "action": {
     "syncNow": "Sinkronkan sekarang"
@@ -65,33 +74,35 @@
     "progress": "Riwayat sampai {date} · {percent}%",
     "preparing": "Langkah 1/2 · Menyiapkan data",
     "installing": "Langkah 2/2 · Mengunduh ke HP ini",
-    "banner": "Menyiapkan data toko ({percent}%). Anda tetap bisa bekerja.",
     "chip": "Menyiapkan data toko {percent}%",
     "explain": "Mengunduh riwayat toko. Jika terputus, otomatis lanjut nanti.",
     "explainPreparing": "Jika internet putus, proses lanjut otomatis.",
     "explainInstalling": "Jika internet putus, unduhan lanjut otomatis.",
     "stalled": "Data toko belum masuk",
-    "stalledHint": "Perangkat ini belum bisa mengambil data dari server. Aplikasi akan mencoba lagi."
+    "stalledHint": "Pastikan ada internet. Aplikasi akan mencoba lagi."
   },
   "media": {
-    "failedTitle": "Foto gagal dikirim",
-    "failedBody": "{count} foto gagal dikirim. Foto tetap aman di HP ini.",
-    "retry": "Kirim ulang foto"
+    "failedTitle": "{count} foto gagal dikirim",
+    "retry": "Kirim ulang foto",
+    "failedBodyPhone": "Foto tetap aman di HP ini. Coba kirim lagi.",
+    "failedBodyComputer": "Foto tetap aman di komputer ini. Coba kirim lagi."
   },
   "pc": {
     "savedHere": "Disimpan di komputer ini dan disinkronkan otomatis.",
     "offline": "Disimpan di komputer ini. Akan disinkronkan saat ada internet.",
-    "mediaFailed": "{count} foto gagal dikirim. Foto tetap aman di komputer ini.",
     "rejectedBanner": "{count} perubahan ditolak.",
     "firstSyncInstalling": "Langkah 2/2 · Mengunduh ke komputer ini",
     "firstSyncExplain": "Mengunduh riwayat toko. Jika terputus, otomatis lanjut nanti."
   },
   "clock": {
-    "title": "Jam perangkat ini salah",
-    "fastPhone": "Jam HP ini terlalu cepat. Sekarang sebenarnya sekitar {time}. Aktifkan jam otomatis di pengaturan HP agar pekerjaan bisa disimpan saat internet mati.",
-    "slowPhone": "Jam HP ini tertinggal. Sekarang sebenarnya {time} atau lebih. Aktifkan jam otomatis di pengaturan HP agar pekerjaan bisa disimpan saat internet mati.",
-    "fastComputer": "Jam komputer ini terlalu cepat. Sekarang sebenarnya sekitar {time}. Aktifkan jam otomatis di pengaturan komputer agar pekerjaan bisa disimpan saat internet mati.",
-    "slowComputer": "Jam komputer ini tertinggal. Sekarang sebenarnya {time} atau lebih. Aktifkan jam otomatis di pengaturan komputer agar pekerjaan bisa disimpan saat internet mati."
+    "titlePhone": "Jam HP ini salah",
+    "titleComputer": "Jam komputer ini salah",
+    "fastPhone": "Seharusnya sekitar {time}. Aktifkan jam otomatis di pengaturan HP. Jika tidak, pekerjaan tidak bisa disimpan saat internet mati.",
+    "slowPhone": "Seharusnya sudah lewat {time}. Aktifkan jam otomatis di pengaturan HP. Jika tidak, pekerjaan tidak bisa disimpan saat internet mati.",
+    "fastComputer": "Seharusnya sekitar {time}. Aktifkan jam otomatis di pengaturan komputer. Jika tidak, pekerjaan tidak bisa disimpan saat internet mati.",
+    "slowComputer": "Seharusnya sudah lewat {time}. Aktifkan jam otomatis di pengaturan komputer. Jika tidak, pekerjaan tidak bisa disimpan saat internet mati.",
+    "time": "jam {time}",
+    "dayTime": "{day}, {time}"
   },
   "updateNeeded": {
     "title": "Perbarui aplikasi",

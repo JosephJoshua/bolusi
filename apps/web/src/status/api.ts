@@ -10,7 +10,7 @@ export type StatusResult =
   | { readonly kind: 'notFound' }
   | { readonly kind: 'ended' }
   /** No connection, a server fault or an answer this page cannot read: worth trying again. */
-  | { readonly kind: 'failed' };
+  | { readonly kind: 'failed'; readonly server: boolean };
 
 export async function fetchStatus(
   code: string,
@@ -27,13 +27,13 @@ export async function fetchStatus(
       } | null;
       return body?.error?.details?.reason === 'ended' ? { kind: 'ended' } : { kind: 'notFound' };
     }
-    if (!res.ok) return { kind: 'failed' };
+    if (!res.ok) return { kind: 'failed', server: true };
     const status = (await res.json()) as PublicRepairStatus;
     return typeof status.status === 'string' && Array.isArray(status.steps)
       ? { kind: 'found', status }
-      : { kind: 'failed' };
+      : { kind: 'failed', server: true };
   } catch {
-    return { kind: 'failed' };
+    return { kind: 'failed', server: false };
   }
 }
 
@@ -43,7 +43,7 @@ export type PriceAnswerResult =
   /** Answered already, or the servisan moved on: reload to see how it stands. */
   | { readonly kind: 'decided' }
   /** No connection or a server fault: nothing was recorded, worth trying again. */
-  | { readonly kind: 'failed' };
+  | { readonly kind: 'failed'; readonly server: boolean };
 
 /** Send the customer's yes or no to one waiting price change. */
 export async function answerPrice(
@@ -64,12 +64,12 @@ export async function answerPrice(
       },
     );
     if (res.status === 409 || res.status === 404) return { kind: 'decided' };
-    if (!res.ok) return { kind: 'failed' };
+    if (!res.ok) return { kind: 'failed', server: true };
     const status = (await res.json()) as PublicRepairStatus;
     return typeof status.status === 'string' && Array.isArray(status.steps)
       ? { kind: 'answered', status }
-      : { kind: 'failed' };
+      : { kind: 'failed', server: true };
   } catch {
-    return { kind: 'failed' };
+    return { kind: 'failed', server: false };
   }
 }

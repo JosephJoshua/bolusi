@@ -46,6 +46,8 @@ export interface AiLimitsView {
   readonly usedText: string;
   /** "terpakai dari Rp 500.000 · 82%". */
   readonly ofText: string;
+  /** "Rp 100.000 dari batas ini khusus untuk membaca nota dan lembar hitung." */
+  readonly scansText: string;
   /** What the level means, when it is not `ok`. */
   readonly levelText: string | null;
   /** Only what cost something. */
@@ -143,6 +145,9 @@ export function aiLimitsView(usage: AiUsageRes): AiLimitsView {
     ofText: t('auth.aiLimits.ofLimit', {
       limit: formatMoney(limitRp),
       percent: Math.floor(spent * 100),
+    }),
+    scansText: t('auth.aiLimits.hint', {
+      amount: formatMoney(Math.round(limitRp * AI_SCAN_SHARE)),
     }),
     levelText: level === 'ok' ? null : t(`auth.aiLimits.level.${level}`),
     groups: groups.filter((group) => group.rows.length > 0),

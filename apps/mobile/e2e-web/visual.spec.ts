@@ -59,7 +59,7 @@ const MATRIX: readonly Row[] = [
   { screen: 'read', state: 'stalled', testId: 'read-list.empty', text: 'Data toko belum masuk' },
 
   // Switcher — the four §5 states + the data-backed happy path + the idle lock.
-  { screen: 'switcher', state: 'loading', testId: 'switcher-screen', text: 'Pilih karyawan' },
+  { screen: 'switcher', state: 'loading', testId: 'switcher-screen', text: 'Pilih nama Anda' },
   { screen: 'switcher', state: 'empty', testId: 'switcher-empty' },
   { screen: 'switcher', state: 'error', testId: 'switcher-error' },
   { screen: 'switcher', state: 'unauthorized', testId: 'switcher-unauthorized' },
@@ -195,6 +195,12 @@ const MATRIX: readonly Row[] = [
     text: 'Foto\u00a0&\u00a0video belum disinkronkan',
   },
   { screen: 'sync-status', state: 'offline', testId: 'sync-reassurance' },
+  { screen: 'sync-status', state: 'offlineForDays', testId: 'sync-last-synced' },
+  { screen: 'sync-status', state: 'photosFailed', testId: 'sync-reassurance' },
+  { screen: 'sync-status', state: 'halted', testId: 'sync-reassurance' },
+  { screen: 'sync-status', state: 'quarantined', testId: 'sync-reassurance' },
+  { screen: 'sync-status', state: 'updateNeeded', testId: 'sync-update-check' },
+  { screen: 'sync-status', state: 'severalProblems', testId: 'sync-problem-quarantined' },
   { screen: 'sync-status', state: 'unreached', testId: 'sync-reassurance' },
   { screen: 'sync-status', state: 'stalled', testId: 'sync-counter-ops' },
   // task 144 item 5: the loop actively pushing — the fifth chip state, previously never screenshotted.
@@ -208,13 +214,13 @@ const MATRIX: readonly Row[] = [
   },
   { screen: 'sync-status', state: 'attention', testId: 'sync-rejected-section' },
   { screen: 'sync-status', state: 'clockFast', testId: 'sync-reassurance' },
-  { screen: 'sync-status', state: 'clockFastRefused', testId: 'sync-clock' },
+  { screen: 'sync-status', state: 'clockFastRefused', testId: 'sync-problem-clockWrong' },
   { screen: 'sync-status', state: 'colleagueRefused', testId: 'sync-colleague-refusals' },
   { screen: 'sync-status', state: 'colleagueAndOwnRefused', testId: 'sync-colleague-refusals' },
   {
     screen: 'sync-status',
     state: 'unrecognised',
-    testId: 'sync-unrecognised',
+    testId: 'sync-headline',
     text: 'HP ini perlu didaftarkan ulang',
   },
   // The §8.4-item-4 disclosure (task 130), probed on the sheet itself: the section is already
@@ -366,7 +372,7 @@ test('Settings lists requests from staff among the notifications', async ({ page
   await expect(page.getByTestId('settings-notifications-conflict')).toContainText(
     'Perubahan yang perlu dicek',
   );
-  await expect(page.getByText('Atur di pengaturan HP')).toHaveCount(1);
+  await expect(page.getByText('Semua notifikasi sekaligus')).toHaveCount(1);
   await check(page, 'push', 'settings-notifications');
 });
 
@@ -474,7 +480,8 @@ test('a new phone opens on its setup: permissions, paper with a test page, then 
 
   await page.getByTestId('setup.next').click();
   await expect(page.getByTestId('setup.done')).toBeVisible();
-  await expect(page.getByTestId('setup.done.paper')).toContainText('A5');
+  // Still refused: said, with the way to turn it on, instead of a tick.
+  await expect(page.getByTestId('setup.notifications.settings')).toBeVisible();
   await expect(page.getByTestId('setup.basics')).toBeVisible();
   await shoot(page, 'app-setup-done');
 

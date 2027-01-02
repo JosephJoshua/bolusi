@@ -501,8 +501,8 @@
     "namePlaceholder": "Contoh: QRIS BCA",
     "nameRequired": "Isi nama.",
     "nameTaken": "Nama ini sudah digunakan metode lain.",
-    "allStores": "Milik pusat",
-    "allStoresCaption": "Bisa digunakan toko lain.",
+    "allStores": "Bisa digunakan toko lain",
+    "allStoresCaption": "Nyalakan jika ini milik pusat, bukan milik toko ini saja.",
     "paidIntoMoves": "Catatan lama ikut pindah ke rekening ini. Jika banknya mengganti QRIS atau EDC, tambahkan yang baru.",
     "active": "Aktif",
     "activeCaption": "Jika dinonaktifkan, kasir tidak bisa memilihnya. Catatan lama tetap ada.",
@@ -512,14 +512,11 @@
     "someStores": "Pilih toko",
     "storeCount": "{count} toko",
     "storeRequired": "Pilih minimal satu toko.",
-    "thisStore": "Toko ini",
     "addAccountTitle": "Tambah rekening bank",
     "exampleEdc": "Contoh: EDC Mandiri",
     "exampleTransfer": "Contoh: BCA toko",
-    "addAccount": "Tambah rekening bank",
+    "addAccount": "Tambah rekening",
     "editAccountTitle": "Ubah rekening bank",
-    "edit": "Ubah",
-    "editLabel": "Ubah {name}",
     "unknownTitle": "Rekening belum dipilih",
     "unknownHint": "Buka satu per satu, lalu pilih uangnya masuk ke rekening mana.",
     "noBankTitle": "QRIS dan EDC",
@@ -546,8 +543,8 @@
     "title": "Biaya bank",
     "hint": "Bolusi mencatat biaya bank setiap malam. Tanyakan persennya ke bank Anda.",
     "none": "Tidak ada",
-    "micro": "Usaha mikro {percent}%",
-    "regular": "Non-mikro {percent}%",
+    "micro": "{percent}% (usaha mikro)",
+    "regular": "{percent}% (non-mikro)",
     "own": "Isi sendiri",
     "percent": "Biaya per pembayaran",
     "percentInvalid": "Isi angka persen, misalnya 0,7. Maksimal 10.",
@@ -557,7 +554,8 @@
     "explainedAbove": "Sampai {free} tidak dipotong. Di atas itu {percent}%. Contoh: {amount} dipotong {fee}.",
     "summary": "Biaya bank {percent}%",
     "summaryNone": "Tanpa biaya bank",
-    "unset": "Biaya bank belum diatur"
+    "unset": "Biaya bank belum diatur",
+    "unsetHint": "Biaya bank belum diatur. Selama itu, saldo rekening dan Untung rugi tampak lebih besar dari yang sebenarnya."
   },
   "refund": {
     "limit": "Batas pengembalian Anda {amount}.",
@@ -661,12 +659,13 @@
   "costLimit": {
     "title": "Biaya toko",
     "formTitle": "Batas biaya toko",
-    "summary": "{amount} per orang per hari",
     "label": "Batas per orang per hari",
-    "counted": "Semua laci dan rekening bank dihitung bersama.",
-    "hint": "Semua laci dan rekening bank dihitung bersama. Di atas batas ini, perlu persetujuan pemilik.",
+    "counted": "Uang keluar dari semua laci dan rekening bank dihitung bersama.",
     "required": "Isi batas biaya toko.",
-    "saved": "Batas biaya toko disimpan."
+    "saved": "Batas biaya toko disimpan.",
+    "meaning": "Sampai {amount}, bisa langsung. Lebih dari itu, perlu persetujuan pemilik.",
+    "meaningNone": "Semua perlu persetujuan pemilik.",
+    "perDay": "Per orang per hari"
   },
   "cashOut": {
     "approvedTitle": "Disetujui, belum dicatat",
@@ -1117,7 +1116,7 @@
     "added": "{name} ditambahkan.",
     "saved": "{name} disimpan.",
     "stopped": "{name} tidak diingatkan lagi.",
-    "line": "{amount} · tiap tanggal {day}",
+    "line": "tiap tanggal {day}",
     "dueOn": "Jatuh tempo {date}",
     "dueLabel": "Jatuh tempo",
     "reason": "{name} {month}",
@@ -1128,7 +1127,7 @@
     "every": "Dibayar setiap",
     "nextMonth": "Bulan bayar berikutnya",
     "missingMonth": "Pilih bulan bayar berikutnya.",
-    "lineEvery": "{amount} · tiap {every}, berikutnya {date}"
+    "lineEvery": "tiap {every}, berikutnya {date}"
   },
   "spend": {
     "empty": "Setelah ini, uang diperkirakan kurang {amount} {day}.",

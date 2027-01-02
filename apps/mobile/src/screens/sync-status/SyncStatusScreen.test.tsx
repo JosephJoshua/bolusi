@@ -176,7 +176,10 @@ describe('the header title states the actual sync state (task 126/147, design-sy
     // T-14b: pin the fixture against the model first, so this case cannot silently be testing a
     // different state than the one it is named for.
     expect(syncTitleState(input(over))).toBe(expected);
-    expect(titleOf(over)).toBe(t(SYNC_TITLE_KEY[expected]));
+    // One thing wrong is named itself, not "something needs a look".
+    expect(titleOf(over)).toBe(
+      t(expected === 'attention' ? 'sync.rejected.pageTitle' : SYNC_TITLE_KEY[expected]),
+    );
   });
 
   test('every state resolves a DISTINCT title — one hardcoded title for all of them reds here', () => {
@@ -252,8 +255,8 @@ describe('the header title states the actual sync state (task 126/147, design-sy
 // task 144 item 3 observed that nothing asserts the CHIP's rendered state — only the title — so "the
 // chip and the title are one verdict" was by-construction but unobserved. This reads the SyncChip's
 // per-state icon testID (`ui.syncChip.icon.<state>`, SyncChip.tsx) AND the title together, on the one
-// state where they deliberately diverge (ops sent, photos queued): the chip stays `synced`, the title
-// says photos-pending, and NEITHER claims "All Sent" over the pending-photos counter.
+// state where the title says more (ops sent, photos queued): the chip shows that something waits, the
+// title that it is photos, and NEITHER claims "All Sent" over the pending-photos counter.
 describe('the chip and title are witnessed together on the pending-media screen (task 147)', () => {
   /** Which SyncChip icon actually rendered — the ambient verdict, read the way task 144 asked for. */
   function renderedChip(over: Partial<SyncStatusInput>) {
@@ -262,14 +265,15 @@ describe('the chip and title are witnessed together on the pending-media screen 
     return states.filter((s) => screen.query(`ui.syncChip.icon.${s}`) !== null);
   }
 
-  test('ops sent + 3 photos queued: chip renders `synced`, title is photos-pending, never "All Sent"', () => {
+  test('ops sent + 3 photos queued: chip renders `pending`, title is photos-pending, never "All Sent"', () => {
     const over = { pendingMediaCount: 3, pendingOperationCount: 0 };
     // Pin the fixtures against the model (T-14b) so this cannot drift to a different state silently.
-    expect(syncChipState(input(over))).toBe('synced');
+    expect(syncChipState(input(over))).toBe('pending');
     expect(syncTitleState(input(over))).toBe('photosPending');
 
-    // The RENDERED chip is exactly one icon — `synced` — and no phantom sixth chip state leaked.
-    expect(renderedChip(over)).toEqual(['synced']);
+    // The RENDERED chip is exactly one icon, with no count: no change waits.
+    expect(renderedChip(over)).toEqual(['pending']);
+    expect(renderSync(over).query('ui.syncChip.count')).toBeNull();
 
     // The RENDERED title is the photos-pending key, and specifically NOT the "All Sent" key that
     // shipped over these same three pending photos. Compared as KEYS via the real catalog (not copy).
@@ -454,14 +458,12 @@ describe('a new device in its first sync', () => {
   };
   const setup = { state: state({ lastSuccessfulSyncAt: null }), loopState: 'pulling' as const };
 
-  test('shows how far setup has come, in the card, banner and header chip', () => {
+  test('shows how far setup has come, in the card, headline and header chip', () => {
     const screen = renderSync({ ...setup, firstSync });
     expect(textsIn(screen.get('sync-first-sync-progress')).join('')).toBe(
       t('sync.firstSync.progress', { date: formatDate(NOW - 40 * DAY), percent: 60 }),
     );
-    expect(textsIn(screen.get('sync-banner')).join('')).toContain(
-      t('sync.firstSync.banner', { percent: 60 }),
-    );
+    expect(titleOf({ ...setup, firstSync })).toBe(t('sync.firstSync.title'));
     expect(textsIn(screen.get('ui.syncChip.progress')).join('')).toBe('60%');
   });
 
@@ -555,7 +557,7 @@ describe('a phone the server no longer recognises', () => {
         expandedRejectedOpId={null}
       />,
     );
-    expect(textsIn(screen.get('sync-unrecognised'))).toContain(t('auth.unrecognised.title'));
+    expect(textsIn(screen.get(TITLE_NODE)).join('')).toBe(t('auth.unrecognised.title'));
     expect(screen.query('sync-now')).toBeNull();
     fire(screen.get('sync-reenroll'), 'onPress');
     expect(onReenroll).toHaveBeenCalledTimes(1);
@@ -574,7 +576,7 @@ describe('a phone the server no longer recognises', () => {
 
   test('is absent on a healthy phone', () => {
     const screen = renderSync();
-    expect(screen.query('sync-unrecognised')).toBeNull();
+    expect(textsIn(screen.get(TITLE_NODE)).join('')).not.toBe(t('auth.unrecognised.title'));
     expect(screen.query('sync-reenroll')).toBeNull();
   });
 });
@@ -601,7 +603,7 @@ describe('a change from a newer app holds the pull', () => {
   test('offers to check for the update, and says when there is none yet', async () => {
     const check = vi.fn(() => Promise.resolve('none' as const));
     const screen = renderWaiting(check);
-    expect(textsIn(screen.get('sync-update-needed'))).toContain(t('sync.updateNeeded.title'));
+    expect(textsIn(screen.get(TITLE_NODE)).join('')).toBe(t('sync.updateNeeded.title'));
     fire(screen.get('sync-update-check'), 'onPress');
     expect(screen.get('sync-update-check').props['disabled']).toBe(true);
     await settle();
@@ -628,7 +630,7 @@ describe('a change from a newer app holds the pull', () => {
 
   test('a build without over-the-air updates only explains', () => {
     const screen = renderWaiting();
-    expect(screen.query('sync-update-needed')).not.toBeNull();
+    expect(textsIn(screen.get('sync-reassurance-text')).join('')).toBe(t('sync.updateNeeded.body'));
     expect(screen.query('sync-update-check')).toBeNull();
   });
 });
@@ -686,6 +688,46 @@ describe('what leads on Status data', () => {
     expect(screen.query('sync-rejected-handled')).toBeNull();
   });
 
+  test('a newer app needed leads with the way to get it', () => {
+    const screen = render(
+      <SyncStatusScreen
+        input={input({ state: state({ lastSyncError: APP_UPDATE_REQUIRED_ERROR_CODE }) })}
+        currentUser={null}
+        onBack={vi.fn()}
+        onSyncNow={vi.fn()}
+        onOpenRejected={vi.fn()}
+        onRetryMedia={vi.fn()}
+        onOpenSwitcher={vi.fn()}
+        onReenroll={vi.fn()}
+        onCheckForUpdate={vi.fn()}
+        expandedRejectedOpId={null}
+      />,
+    );
+    expect(inBar(screen, 'sync-update-check')).toBe(true);
+  });
+
+  test('a refused change opens its servisan where the device has it', () => {
+    const onOpenTicket = vi.fn();
+    const sheet = (ticketId?: string) =>
+      render(
+        <SyncStatusScreen
+          input={input({ rejected: [{ ...REJECTED[0]!, ticketId }] })}
+          currentUser={null}
+          onBack={vi.fn()}
+          onSyncNow={vi.fn()}
+          onOpenRejected={vi.fn()}
+          onRetryMedia={vi.fn()}
+          onOpenTicket={onOpenTicket}
+          onOpenSwitcher={vi.fn()}
+          onReenroll={vi.fn()}
+          expandedRejectedOpId="op-1"
+        />,
+      );
+    fire(sheet('ticket-1').get('sync-rejected-ticket-op-1'), 'onPress');
+    expect(onOpenTicket).toHaveBeenCalledWith('ticket-1');
+    expect(sheet().query('sync-rejected-ticket-op-1')).toBeNull();
+  });
+
   test('a refused change keeps its code and the server words behind a link', () => {
     const refused = [{ ...REJECTED[0]!, rejectionCode: 'RULE_VIOLATED', rejectionReason: 'x.y' }];
     const screen = renderWith({ rejected: refused }, 'op-1');
@@ -710,8 +752,33 @@ test("a colleague's refused work is one line each, with nothing to open or mark 
     textsIn(screen.get(`sync-colleague-refusals-${id}`))
       .join('')
       .replaceAll('\u00a0', ' ');
-  expect(line('user-rina')).toBe('Rina: 4 catatan ditolak');
-  expect(line('user-gone')).toBe('Karyawan lain: 1 catatan ditolak');
+  expect(line('user-rina')).toBe('Rina: 4 ditolakBeri tahu orangnya atau pemilik.');
+  expect(line('user-gone')).toBe('Karyawan lain: 1 ditolakBeri tahu orangnya atau pemilik.');
   expect(textsIn(screen.get(TITLE_NODE)).join('')).toBe('Perubahan Anda sudah disinkronkan');
   expect(screen.query('sync-rejected-handled')).toBeNull();
+});
+
+test('"Sinkronkan sekarang" sends the photos that wait too, which go up apart from the rest', () => {
+  const onSyncNow = vi.fn();
+  const onRetryMedia = vi.fn();
+  const open = (over: Partial<SyncStatusInput>) =>
+    render(
+      <SyncStatusScreen
+        input={input(over)}
+        currentUser={{ id: 'user-1', initials: 'PO' }}
+        onBack={vi.fn()}
+        onSyncNow={onSyncNow}
+        onOpenRejected={vi.fn()}
+        onRetryMedia={onRetryMedia}
+        onOpenSwitcher={vi.fn()}
+        onReenroll={vi.fn()}
+        expandedRejectedOpId={null}
+      />,
+    );
+  fire(open({ pendingOperationCount: 2 }).get('sync-now'), 'onPress');
+  expect(onSyncNow).toHaveBeenCalledTimes(1);
+  expect(onRetryMedia).not.toHaveBeenCalled();
+  fire(open({ pendingMediaCount: 3 }).get('sync-now'), 'onPress');
+  expect(onSyncNow).toHaveBeenCalledTimes(2);
+  expect(onRetryMedia).toHaveBeenCalledTimes(1);
 });

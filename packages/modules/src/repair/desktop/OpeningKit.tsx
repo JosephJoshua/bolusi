@@ -1,5 +1,5 @@
 /**
- * "Mulai menggunakan Bolusi" on the PC's Kas › Uang saat ini: what the store owed and was owed before Bolusi,
+ * "Utang dan bon lama" on the PC's Kas › Uang saat ini: what the store owed and was owed before Bolusi,
  * one list per kind, an entry cancelled in a dialog, and the import of a sheet in a dialog (pick,
  * check, enter). The lists, the import and the cancel are shared with the phone (opening-kit.tsx).
  */
@@ -391,7 +391,8 @@ function ImportDialog({
   const saving = importer.phase === 'saving';
   return (
     <TaskDialog
-      title={importer.fileName ?? title}
+      title={tn('repair.opening.check')}
+      description={importer.fileName ?? undefined}
       runner={runner}
       dirty={false}
       discard={discard}
@@ -413,7 +414,12 @@ function ImportDialog({
     >
       <div className="flex flex-col gap-6">
         {fix.length === 0 ? null : (
-          <PlannedRows title={tn('repair.opening.group.fix')} rows={fix} testId={`${testId}.fix`} />
+          <PlannedRows
+            title={tn('repair.opening.group.fix')}
+            note={tn('repair.opening.fixHint')}
+            rows={fix}
+            testId={`${testId}.fix`}
+          />
         )}
         {renamed.length === 0 ? null : (
           <PlannedRows
@@ -464,10 +470,12 @@ function ImportDialog({
 
 function PlannedRows({
   title,
+  note,
   rows,
   testId,
 }: {
   readonly title: string;
+  readonly note?: string | undefined;
   readonly rows: readonly PlannedRow[];
   readonly testId: string;
 }): React.JSX.Element {
@@ -476,6 +484,7 @@ function PlannedRows({
       <h3 className="text-body font-semibold text-text">
         {title} ({String(rows.length)})
       </h3>
+      {note === undefined ? null : <p className="text-small text-text-muted">{note}</p>}
       <ul className="rounded-md border border-border">
         {rows.map((row) => (
           <li

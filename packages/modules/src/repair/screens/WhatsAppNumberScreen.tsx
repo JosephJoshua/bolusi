@@ -35,7 +35,7 @@ import { useRepairRuntime } from '../runtime.js';
 import {
   NUMBER_FAILURE_KEY,
   endingWords,
-  keySteps,
+  phoneKeySteps,
   linkChanges,
   mineHint,
   numberFacts,
@@ -63,10 +63,13 @@ const CHANGE_ICON: Readonly<Record<LinkChange, IconName>> = {
 export function WhatsAppNumberScreen({
   chrome,
   onClose,
+  onOpenMessages,
   testID = 'repair.number',
 }: {
   readonly chrome: RepairChrome;
   readonly onClose: () => void;
+  /** Opens "WhatsApp otomatis", which the linked number sends for. */
+  readonly onOpenMessages?: (() => void) | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const control = useWhatsAppNumber(useRepairRuntime().whatsAppNumber);
@@ -203,16 +206,20 @@ export function WhatsAppNumberScreen({
               <View style={styles.group}>
                 <Chip icon="success" tone="success" label={tn('repair.number.arrived')} />
                 <View style={styles.list}>
-                  <Step at={1} title={tn('repair.number.keyStep.open')} plain />
-                  {keySteps().map((step, at) => (
-                    <Step key={step} at={at + 2} title={step} plain />
+                  {phoneKeySteps().map((step, at) => (
+                    <Step key={step} at={at + 1} title={step} plain />
                   ))}
                 </View>
                 <KeyField control={control} testID={testID} />
               </View>
             </Section>
           ) : (
-            <Linked control={control} number={number} testID={testID} />
+            <Linked
+              control={control}
+              number={number}
+              onOpenMessages={onOpenMessages}
+              testID={testID}
+            />
           )}
           <View style={styles.end}>
             <TextButton
@@ -345,11 +352,27 @@ function Colleague({
   );
 }
 
-function Facts({ number }: { readonly number: WhatsAppNumber }): React.JSX.Element {
+function Facts({
+  number,
+  onOpenMessages,
+}: {
+  readonly number: WhatsAppNumber;
+  readonly onOpenMessages?: (() => void) | undefined;
+}): React.JSX.Element {
   return (
     <FactGrid>
-      {numberFacts(number).map(({ label, value }) => (
-        <Fact key={label} label={label} value={value} wide />
+      {numberFacts(number).map(({ key, label, value }) => (
+        <Fact
+          key={key}
+          label={label}
+          value={value}
+          wide
+          opens={
+            key !== 'sends' || onOpenMessages === undefined
+              ? undefined
+              : { label: value, onPress: onOpenMessages, testID: 'repair.number.messages' }
+          }
+        />
       ))}
     </FactGrid>
   );
@@ -504,7 +527,11 @@ function Address({
           />
         </View>
       ) : null}
-      <Section title={tn('repair.number.steps')} testID={`${testID}.steps`}>
+      <Section
+        title={tn('repair.number.steps')}
+        note={tn('repair.number.stepsNote')}
+        testID={`${testID}.steps`}
+      >
         <View style={styles.list}>
           <Step
             at={1}
@@ -600,8 +627,12 @@ function Web({ testID }: { readonly testID: string }): React.JSX.Element {
 function Linked({
   control,
   number,
+  onOpenMessages,
   testID,
-}: PartProps & { readonly number: WhatsAppNumber }): React.JSX.Element {
+}: PartProps & {
+  readonly number: WhatsAppNumber;
+  readonly onOpenMessages: (() => void) | undefined;
+}): React.JSX.Element {
   const [replacing, setReplacing] = useState(false);
   return (
     <View style={styles.linked}>
@@ -612,7 +643,7 @@ function Linked({
           testID={`${testID}.broken`}
         />
       )}
-      <Facts number={number} />
+      <Facts number={number} onOpenMessages={onOpenMessages} />
       {replacing ? (
         <>
           <KeyField control={control} testID={testID} />

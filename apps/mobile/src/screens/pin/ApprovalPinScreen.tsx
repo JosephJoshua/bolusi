@@ -535,8 +535,8 @@ function ProofStep({
   return (
     <PinEntry
       person={{ id: owner.userId, name: owner.name }}
-      prompt={t('auth.approval.setup.ownerPrompt', { name: owner.name })}
-      message={refused ?? t('auth.approval.setup.proofHint.owner')}
+      prompt={t('auth.approval.setup.ownerPrompt')}
+      message={refused ?? undefined}
       state={refused === null ? 'entry' : 'error'}
       onComplete={(pin) => onProof({ kind: 'owner', userId: owner.userId, pin })}
       padKey={`owner-${owner.userId}-${tries}`}

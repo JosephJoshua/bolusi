@@ -173,7 +173,7 @@ export function tapTarget(user: SwitcherUser): SwitcherTap {
  * empties rendered, took a press, and did nothing (task 130). D23 §3 ruled it OUT of v0 rather than
  * wiring it, because the flow behind it was unbuilt.
  *
- * **Task 168 / D27 built that flow, and the CTA is back** (`auth.switcher.reenroll`): `resolveZone`
+ * **Task 168 / D27 built that flow, and the CTA is back** (`auth.unrecognised.action`): `resolveZone`
  * gained the `reenrolling` input, and enrolment carries `replacesDeviceId` so the server revokes the
  * outgoing registration in the same transaction. The hint still reads true — asking the owner is the
  * normal path; the button is for when the owner IS the person who can no longer sign in.

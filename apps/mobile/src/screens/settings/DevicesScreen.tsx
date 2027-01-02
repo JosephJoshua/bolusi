@@ -28,6 +28,7 @@ import {
   ButtonRow,
   ConfirmSheet,
   Icon,
+  InlineAction,
   List,
   ListRow,
   TextButton,
@@ -75,10 +76,12 @@ type Item =
  */
 function itemsOf(list: DeviceList): readonly Item[] {
   const waiting = list.waiting.length > 0;
+  // This store's devices are named apart only where others stand on the page too.
+  const grouped = waiting || list.elsewhere.length > 0;
   return [
     ...(waiting ? [{ kind: 'waitingHeading' } as const] : []),
     ...list.waiting.map((row) => ({ kind: 'waiting', row }) as const),
-    ...(waiting ? [{ kind: 'activeHeading' } as const] : []),
+    ...(grouped ? [{ kind: 'activeHeading' } as const] : []),
     ...list.active.map((row) => ({ kind: 'device', row }) as const),
     ...(list.active.every((row) => row.isThis) ? [{ kind: 'alone' } as const] : []),
     ...list.elsewhere.flatMap(({ storeId, storeName, rows }) => [
@@ -210,6 +213,8 @@ export function DevicesScreen({
     );
   };
 
+  const items = loaded.kind === 'ready' ? itemsOf(loaded.list) : [];
+  const firstItem = items[0];
   const listState: ListState<Item> =
     loaded.kind === 'loading'
       ? { kind: 'loading' }
@@ -231,7 +236,7 @@ export function DevicesScreen({
               },
             },
           }
-        : { kind: 'ready', items: itemsOf(loaded.list) };
+        : { kind: 'ready', items };
 
   return (
     <AppShell
@@ -311,7 +316,7 @@ export function DevicesScreen({
           renderRow={(item) =>
             item.kind === 'waitingHeading' || item.kind === 'activeHeading' ? (
               <Text
-                style={styles.heading}
+                style={[styles.heading, item === firstItem ? styles.first : null]}
                 accessibilityRole="header"
                 testID={`devices-${item.kind}`}
               >
@@ -387,39 +392,46 @@ export function DevicesScreen({
                 }
                 primaryText={item.row.name}
                 emphasis
-                // Whose it is and when it last synced on lines of their own: joined, the pair broke
-                // mid-phrase ("Perangkat toko · / disinkronkan…").
-                secondaryText={item.row.whose}
+                // Whose it is, with the action beside that short line, then when it last synced: the
+                // name and the time keep the row's width.
                 below={
-                  item.row.when === null ? undefined : (
-                    <Text style={styles.when}>{item.row.when}</Text>
-                  )
-                }
-                trailing={
-                  item.row.mayMove ? (
-                    <TextButton
-                      label={t('auth.devices.move')}
-                      disabled={busy}
-                      onPress={() => {
-                        setNotice(null);
-                        setMoving(true);
-                      }}
-                      accessibilityLabel={t('auth.devices.moveLabel')}
-                      testID="devices-move"
-                    />
-                  ) : item.row.isThis || item.row.blocked ? undefined : (
-                    <TextButton
-                      label={t('auth.devices.block')}
-                      tone="danger"
-                      disabled={busy}
-                      onPress={() => {
-                        setNotice(null);
-                        setConfirming(item.row);
-                      }}
-                      accessibilityLabel={t('auth.devices.blockLabel', { name: item.row.fullName })}
-                      testID={`devices-block-${item.row.id}`}
-                    />
-                  )
+                  <View style={styles.facts}>
+                    <InlineAction
+                      action={
+                        item.row.mayMove ? (
+                          <TextButton
+                            label={t('auth.devices.move')}
+                            disabled={busy}
+                            onPress={() => {
+                              setNotice(null);
+                              setMoving(true);
+                            }}
+                            accessibilityLabel={t('auth.devices.moveLabel')}
+                            testID="devices-move"
+                          />
+                        ) : item.row.isThis || item.row.blocked ? null : (
+                          <TextButton
+                            label={t('auth.devices.block')}
+                            tone="danger"
+                            disabled={busy}
+                            onPress={() => {
+                              setNotice(null);
+                              setConfirming(item.row);
+                            }}
+                            accessibilityLabel={t('auth.devices.blockLabel', {
+                              name: item.row.fullName,
+                            })}
+                            testID={`devices-block-${item.row.id}`}
+                          />
+                        )
+                      }
+                    >
+                      <Text style={styles.when}>{item.row.whose}</Text>
+                    </InlineAction>
+                    {item.row.when === null ? null : (
+                      <Text style={styles.when}>{item.row.when}</Text>
+                    )}
+                  </View>
                 }
                 testID={`devices-row-${item.row.id}`}
               />
@@ -434,6 +446,8 @@ export function DevicesScreen({
 
 const styles = StyleSheet.create({
   list: { flex: 1, marginHorizontal: -space.lg },
+  // What opens the page stands close under its header.
+  first: { paddingTop: space.xs },
   heading: {
     ...type.bodyBold,
     color: color.text,
@@ -443,6 +457,7 @@ const styles = StyleSheet.create({
   },
   alone: { paddingHorizontal: space.lg, paddingVertical: space.lg, gap: space.xs },
   aloneTitle: { ...type.bodyBold, color: color.text },
+  facts: { flex: 1 },
   when: { ...type.bodySm, color: color.textMuted },
   decide: { marginTop: space.sm },
 });

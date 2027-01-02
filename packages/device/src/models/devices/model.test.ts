@@ -132,13 +132,15 @@ describe('deviceList', () => {
 describe('the block confirmation', () => {
   test('names the last sync and that unsent changes go too', () => {
     const [row] = deviceList([device({ id: 'd-a' })], context).active;
-    expect(blockConsequence(row!)).toMatch(/^Terakhir disinkronkan .+belum disinkronkan\.$/);
+    expect(blockConsequence(row!)).toMatch(
+      /termasuk yang belum disinkronkan\. Terakhir disinkronkan .+\. Tidak bisa dibatalkan\.$/,
+    );
     const [never] = deviceList(
       [device({ id: 'd-b', lastSyncAt: null, lastSeenAt: null })],
       context,
     ).active;
     expect(blockConsequence(never!)).toBe(
-      'Belum pernah disinkronkan. Saat terhubung, semua datanya dihapus.',
+      'Belum pernah disinkronkan. Saat terhubung ke internet, semua data Bolusi di perangkat ini dihapus. Tidak bisa dibatalkan.',
     );
   });
 

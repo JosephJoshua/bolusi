@@ -111,6 +111,9 @@ import {
   STAFF_MANY,
   StaffDemo,
 } from './staff-demo.js';
+import type { ApprovalPinPort } from '../screens/pin/ApprovalPinScreen.js';
+import { proofKindsFor } from '@bolusi/device/models/approval-pin/model';
+import { createDemoAiLimitControls } from '@bolusi/device/models/ai-limits/demo';
 import { AiLimitsDemo } from './ai-limits-demo.js';
 import { AssistantDemo, BerandaDemo, AheadDemo, ReportsDemo } from './assistant-demo.js';
 import {
@@ -557,6 +560,15 @@ function AppMode({
       ? createDemoDeviceControls()
       : undefined,
   );
+  // Who decides sets their approval PIN from Pengaturan; the demo takes any PIN.
+  const [approvalOpen, setApprovalOpen] = useState(false);
+  const person = PREVIEW_USERS.find((user) => user.id === current?.userId);
+  const decides = person?.roleKeys.some((role) => DECIDING_ROLES.has(role)) === true;
+  const [aiLimits] = useState(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('main')
+      ? createDemoAiLimitControls()
+      : undefined,
+  );
   // What the phone keeps for whoever signs in next (a cart held at Jual, an unfinished intake).
   const [deviceDrafts, setDeviceDrafts] = useState<Readonly<Record<string, unknown>>>({});
   const onDeviceDraftChange = useCallback(
@@ -638,9 +650,36 @@ function AppMode({
       personPhotos={personPhotos}
       personPhotoPicker={DEMO_PHOTO_PICKER}
       staff={staff}
+      aiLimits={aiLimits}
+      onOpenApprovalPin={decides ? () => setApprovalOpen(true) : undefined}
+      approval={
+        !approvalOpen || person === undefined
+          ? null
+          : {
+              mode: 'setup',
+              person,
+              port: DEMO_APPROVAL_PORT,
+              proofKinds: proofKindsFor({
+                personalDevice: false,
+                tenantAdmin: aiLimits !== undefined,
+                mayHaveOne: true,
+              }),
+              owners: [],
+              onDone: () => setApprovalOpen(false),
+            }
+      }
     />
   );
 }
+
+/** The roles whose decisions ask for the approval PIN. */
+const DECIDING_ROLES: ReadonlySet<string> = new Set(['main_owner', 'store_owner', 'manager']);
+
+const DEMO_APPROVAL_PORT: ApprovalPinPort = {
+  open: () => Promise.resolve('opened'),
+  set: () => Promise.resolve(),
+  isSet: () => Promise.resolve({ set: true }),
+};
 
 /** The other stores the demo owner may open; the last one cannot be reached, to show that case. */
 const DEMO_UNREACHABLE_STORE = 'store-biak';
@@ -883,8 +922,10 @@ function syncScreen(
         onOpenRejected={noop}
         onRetryMedia={noop}
         onMarkRejectedHandled={noop}
+        onOpenTicket={noop}
         onOpenSwitcher={noop}
         onReenroll={noop}
+        onCheckForUpdate={() => Promise.resolve('none')}
         expandedRejectedOpId={expandedRejectedOpId}
       />
     </ApproxFrame>
@@ -1487,6 +1528,36 @@ export const ENTRIES: readonly HarnessEntry[] = [
     screen: 'sync-status',
     state: 'offline',
     render: () => syncScreen('offline', SYNC_STATUS_STATES.offline()),
+  },
+  {
+    screen: 'sync-status',
+    state: 'offlineForDays',
+    render: () => syncScreen('offlineForDays', SYNC_STATUS_STATES.offlineForDays()),
+  },
+  {
+    screen: 'sync-status',
+    state: 'photosFailed',
+    render: () => syncScreen('photosFailed', SYNC_STATUS_STATES.photosFailed()),
+  },
+  {
+    screen: 'sync-status',
+    state: 'halted',
+    render: () => syncScreen('halted', SYNC_STATUS_STATES.halted()),
+  },
+  {
+    screen: 'sync-status',
+    state: 'quarantined',
+    render: () => syncScreen('quarantined', SYNC_STATUS_STATES.quarantined()),
+  },
+  {
+    screen: 'sync-status',
+    state: 'updateNeeded',
+    render: () => syncScreen('updateNeeded', SYNC_STATUS_STATES.updateNeeded()),
+  },
+  {
+    screen: 'sync-status',
+    state: 'severalProblems',
+    render: () => syncScreen('severalProblems', SYNC_STATUS_STATES.severalProblems()),
   },
   {
     screen: 'sync-status',

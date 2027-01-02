@@ -13,7 +13,7 @@ import type { AttentionLine } from './attention.js';
 /** A waiting browser as Perangkat's list shows it. */
 export interface WaitingBrowser {
   readonly id: string;
-  /** "Chrome di Windows · Rina". */
+  /** "Chrome di Windows". */
   readonly name: string;
   /** "Diminta oleh Rina · 6 menit lalu". */
   readonly detail: string;

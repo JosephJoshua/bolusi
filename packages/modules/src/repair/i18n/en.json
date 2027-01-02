@@ -628,8 +628,8 @@
     "claim": "This repair is now yours.",
     "start": "Repair started.",
     "repaired": "Ready to hand back.",
-    "printed": "Slip printed.",
-    "shared": "Slip PDF sent.",
+    "printed": "Printed.",
+    "shared": "PDF sent.",
     "downPayment": "Down payment saved.",
     "repairTypes": "Repair type saved.",
     "corrected": "Repair details saved.",
@@ -785,7 +785,8 @@
     "gradeTerms": "{grade} {count} days",
     "gradeNoWarranty": "{grade} no warranty",
     "perGrade": "Per grade",
-    "daysUnit": "days"
+    "daysUnit": "days",
+    "readyByName": "Choice"
   },
   "spec": {
     "battery": "Battery",
@@ -824,12 +825,13 @@
   "fees": {
     "title": "Cancellation fees",
     "summary": "When cancelled or beyond repair",
-    "beforeWork": "Work hasn’t started",
-    "afterWork": "Work has started",
+    "beforeWork": "Cancelled before work starts",
+    "afterWork": "Cancelled after work starts",
     "save": "Save",
     "saved": "Cancellation fees saved.",
     "hint": "Enter every fee first.",
-    "unrepairable": "Can’t be repaired (check fee)"
+    "unrepairable": "Can’t be repaired (check fee)",
+    "help": "Paid by the customer. Enter 0 if free."
   },
   "slip": {
     "intakeTitle": "REPAIR RECEIPT",
@@ -919,8 +921,8 @@
     "handover": "Repair bill",
     "reprint": "{count, plural, one {Printed once already.} other {Printed # times already.}}",
     "paper": "Paper",
-    "paperHalf": "Half form",
-    "paperFull": "Full form",
+    "paperHalf": "Punched paper, half page",
+    "paperFull": "Punched paper, full page",
     "paperA4": "A4",
     "paperA5": "A5",
     "onPaper": "{paper} paper",
@@ -938,10 +940,12 @@
     "paperSize": "{width} × {height} mm",
     "paperWidth": "Width (mm)",
     "paperHeight": "Height (mm)",
-    "paperContinuous": "Continuous paper",
+    "paperContinuous": "Punched paper",
     "paperContinuousHint": "Punched strips on both sides, for a dot-matrix printer.",
     "paperRange": "Width {minWidth}–{maxWidth} mm, height {minHeight}–{maxHeight} mm.",
-    "travel": "Travel slip"
+    "travel": "Travel slip",
+    "paperHalfIn": "Punched half-page",
+    "paperFullIn": "Punched full-page"
   },
   "downPayment": {
     "recordTitle": "Record down payment",
@@ -970,7 +974,7 @@
   "printSettings": {
     "title": "Slip and receipt details",
     "summary": "Store name, logo, terms and receipt closing text",
-    "header": "Slip and receipt header",
+    "header": "Top of slips and receipts",
     "name": "Store name",
     "nameHint": "Leave empty to use “{name}”.",
     "address": "Address",
@@ -1184,11 +1188,11 @@
     "phoneSummary": "Paper size of notes and receipts"
   },
   "uncollected": {
-    "title": "Time limits",
+    "title": "Late work and reminders",
     "summary": "When work is late, customers are reminded and asked for a review",
-    "intro": "A repaired or cancelled phone still in the store is flagged after this many days.",
-    "days": "Flag as not collected after (days)",
-    "hint": "Enter 1 to 365 days."
+    "days": "Listed as “Not collected” after",
+    "hint": "Enter 1 to 365 days.",
+    "lead": "When a repair is late, and when customers are reminded and asked for a review."
   },
   "message": {
     "notify": "Message customer",
@@ -1239,16 +1243,17 @@
     "ruler": "This line should fit whole from left to right.",
     "check": "If anything is cut off or crooked, adjust the paper and print again.",
     "print": "Print test page",
-    "sent": "Test page sent to the printer."
+    "sent": "Test page sent. If the page is blank or cut off, check the printer and paper chosen above."
   },
   "printer": {
-    "title": "Printer and paper",
+    "title": "Slip printer",
     "hintBrowser": "Slips print through the browser’s print window. For a PDF file, choose “Save as PDF”.",
     "printer": "Printer",
     "refresh": "Look for printers again",
-    "none": "No printer on this computer yet. Install it in Windows first, then look again.",
+    "none": "No printer yet. Connect the printer, then install it in Windows.",
     "loadFailed": "Couldn’t open the printer list.",
-    "gone": "{name} is no longer installed on this computer. Choose another printer."
+    "gone": "{name} is no longer installed on this computer. Choose another printer.",
+    "hint": "For repair slips, bills and other documents."
   },
   "repairType": {
     "screen": "Screen replacement",
@@ -1355,17 +1360,18 @@
     "hint": {
       "contactFirst": "Please contact the store before you come.",
       "estimate": "Expected by {date}",
-      "ready": "Please bring the slip when you collect it.",
-      "cancelled": "You can collect your phone at the store.",
+      "ready": "Bring the slip when you collect it.",
+      "cancelled": "You can collect your phone at the store. Bring the slip.",
       "returned": "Collected {date}",
       "released": "This phone was not taken back. Contact the store with any questions.",
       "lost": "We are sorry, your phone cannot be found at the store. Please contact the store to settle this.",
       "readyDue": "Bring the slip and {amount} when you collect it.",
       "priceFirst": "You can collect the phone once the price change below is settled.",
-      "estimatePast": "The estimate, {date}, has passed. Contact the store for news."
+      "estimatePast": "The estimate, {date}, has passed. Contact the store for news.",
+      "cancelledDue": "You can collect your phone at the store. Bring the slip and {amount}."
     },
     "pending": {
-      "title": "Needs your approval",
+      "title": "Do you agree to this extra cost?",
       "agree": "Agree",
       "decline": "Disagree",
       "confirmAgree": "Agree to the extra {amount}?",
@@ -1396,7 +1402,9 @@
       "due": "Left to pay",
       "overpaid": "Returned to you",
       "settled": "Paid",
-      "checkFee": "Check fee"
+      "checkFee": "Check fee",
+      "unpriced": "Not set yet",
+      "free": "Free (warranty)"
     },
     "history": "History",
     "contact": {
@@ -1416,20 +1424,23 @@
       "hint": "Contact the store if you have questions."
     },
     "error": {
-      "title": "Could not load",
-      "hint": "Check your internet connection.",
-      "retry": "Try again"
+      "title": "The page did not open",
+      "hint": "Check your internet connection, then try again.",
+      "retry": "Try again",
+      "reload": "The status was not updated. Check your internet connection, then try again.",
+      "server": "Something went wrong on our side. Try again in a moment."
     },
     "lookup": {
       "title": "Check a repair",
-      "hint": "Type the address or code under the QR code on your slip.",
-      "label": "Status code",
-      "placeholder": "For example: K7M2Q9XA4BRS",
+      "hint": "The code is on your slip, near the QR code.",
+      "label": "Code on the slip",
       "submit": "Check",
-      "invalid": "The code is 12 letters and numbers. Please check it."
+      "invalid": "The code is 12 letters and numbers. Please check it.",
+      "example": "For example: K7M2Q9XA4BRS"
     },
     "explanation": "From the technician",
-    "claim": "Warranty claim"
+    "claim": "Warranty claim",
+    "unknownRepair": "Phone repair"
   },
   "video": {
     "title": "Ownership video",
@@ -2200,18 +2211,19 @@
   "reminders": {
     "help": "Customers show under To remind on each reminder day after their phone is done, and under Ask for a review after pickup when a review link is set. Leave unused boxes empty.",
     "pickupTitle": "Phones not collected",
-    "pickupDay": "Reminder {number} (days)",
+    "pickupDay": "Reminder {number}",
     "reviewTitle": "Review after pickup",
     "reviewLink": "Review link",
     "reviewLinkPlaceholder": "https://",
     "reviewLinkHint": "For example the store’s Google Maps review link.",
-    "reviewDays": "Ask for a review after (days)",
+    "reviewDays": "Ask for a review after",
     "save": "Save",
     "saved": "Reminders saved.",
     "badDay": "Enter 1 to 365 days.",
     "badOrder": "Enter more days than the reminder before.",
     "badReviewDays": "Enter 1 to 30 days.",
-    "badLink": "Enter a link starting with https://."
+    "badLink": "Enter a link starting with https://.",
+    "pickupNote": "When the customer is told again, counted from when the phone is ready."
   },
   "release": {
     "title": "Release phone",
@@ -2227,8 +2239,8 @@
   },
   "late": {
     "title": "Late work",
-    "days": "Not finished after (days)",
-    "intro": "Work waiting for a part is not counted.",
+    "days": "Counts as late after",
+    "intro": "Counted from when the phone came in. Repairs waiting for a part are never late.",
     "hint": "Enter 1 to 60 days."
   },
   "lost": {
@@ -2269,9 +2281,9 @@
     "customers": "Customers"
   },
   "opening": {
-    "title": "Start using Bolusi",
-    "help": "Record debts, bon, deposits and kasbon from before Bolusi, so Cash, Purchasing and Pay start from the right figures. No money goes in or out of the drawer.",
-    "link": "Debts and deposits from before Bolusi",
+    "title": "Old debts and credit",
+    "help": "Record debts, customer credit, deposits and staff advances still open from before the store used Bolusi. The cash in the drawer does not change.",
+    "link": "Still open from before Bolusi",
     "section": {
       "supplier": "Owed to suppliers",
       "bon": "Customer bon",
@@ -2309,7 +2321,7 @@
     "cancelReason": "Reason",
     "cancelled": "Entry cancelled.",
     "import": "Import from Excel",
-    "pickBody": "Pick an .xlsx or .csv file with the columns of the example, one row for each debt, bon, deposit or kasbon.",
+    "pickBody": "Download the example, fill in one row per entry, then choose that file here.",
     "pick": "Pick a file",
     "example": "Download an example",
     "exampleTitle": "Before Bolusi example",
@@ -2367,8 +2379,10 @@
     "rows": "{count} rows",
     "newSuppliers": "{count} new suppliers",
     "newCustomers": "{count} new customers",
-    "noCash": "No money goes into or out of the drawer.",
-    "savedAs": "Entered for {name}, who has this number in Bolusi."
+    "noCash": "The cash in the drawer does not change.",
+    "savedAs": "Entered for {name}, who has this number in Bolusi.",
+    "check": "Check first",
+    "fixHint": "These rows are not recorded. Correct them in the file, then choose that file again. Rows already recorded are skipped."
   },
   "queue": {
     "taken": "{number} is now yours",
@@ -2497,7 +2511,7 @@
       "done": "History"
     },
     "search": "Search name or phone",
-    "none": "No bookings yet",
+    "none": "The store is closed",
     "noneHint": "Write down customers who will come, so their phone is taken in quickly.",
     "noneIn": {
       "requests": "No requests to answer",
@@ -2655,11 +2669,11 @@
   },
   "bookingPage": {
     "title": "Book a repair",
-    "intro": "Book a repair in 4 short steps. The store answers on WhatsApp.",
+    "intro": "Book a phone repair at this store. We will answer on WhatsApp.",
     "progress": "Step {step} of {total}",
     "next": "Next",
     "back": "Back",
-    "send": "Send request",
+    "send": "Send",
     "today": "Today",
     "tomorrow": "Tomorrow",
     "step": {
@@ -2705,7 +2719,7 @@
     "refused": {
       "timePassed": "That time is no longer available. Pick another.",
       "phoneInvalid": "Check your WhatsApp number again.",
-      "alreadySent": "We already have a request from this number. Wait for the store to answer on WhatsApp.",
+      "alreadySent": "We already have your request",
       "busy": "The store has many requests now. Contact the store on WhatsApp."
     },
     "failed": "The request was not sent. Check your internet connection, then try again.",
@@ -2719,20 +2733,17 @@
     "chatMessage": "Hello, I have a question about booking a phone repair.",
     "notFoundTitle": "This link is not active",
     "notFoundHint": "Ask the store for a new link.",
-    "errorTitle": "The page did not open",
-    "errorHint": "Check your internet connection, then try again.",
-    "retry": "Try again",
     "closedTitle": "The store is closed",
-    "closedHint": "This store takes no bookings in the next 14 days. Ask on WhatsApp when it opens."
+    "closedHint": "The store is closed for the next 14 days. Ask on WhatsApp when it opens."
   },
   "reportPage": {
     "title": "Report a repair without a slip",
-    "intro": "Was your phone repaired here, but you got no slip? Tell the owner.",
+    "intro": "Was your phone repaired here without a slip? Tell the owner. The staff cannot see this report.",
     "send": "Send report",
     "step": {
       "repair": "Which phone was repaired?",
-      "paid": "When, and for how much?",
-      "who": "Your WhatsApp number"
+      "paid": "When was it repaired, and for how much?",
+      "who": "Which number can the owner answer?"
     },
     "device": "Phone brand and model",
     "deviceExample": "Example: Samsung A14",
@@ -2748,7 +2759,7 @@
     "paid": "Amount paid (optional)",
     "paidHint": "Leave it empty if you do not remember.",
     "phone": "WhatsApp number",
-    "phoneHint": "Only the owner sees this report, not the store staff.",
+    "phoneHint": "Only the owner sees this number, not the store staff.",
     "photo": "Add a photo of the phone (optional)",
     "photoRemove": "Remove photo",
     "photoAlt": "Photo of your phone",
@@ -2764,7 +2775,7 @@
     "refused": {
       "phoneInvalid": "Check your WhatsApp number again.",
       "photoInvalid": "The photo could not be read. Try another.",
-      "alreadySent": "We already have your report.",
+      "alreadySent": "We already have your report",
       "busy": "Reports cannot be taken right now. Try again tomorrow."
     },
     "failed": "The report was not sent. Check your internet, then try again.",
@@ -3308,13 +3319,13 @@
       "refused": "WhatsApp refused the message"
     },
     "sends": "Send automatically",
-    "sendsHint": "Only to customers who answered Yes at intake.",
+    "sendsHint": "Only to customers who agreed to it when the phone came in.",
     "limit": "Monthly cost limit",
-    "limitHint": "Once reached, staff tell customers themselves until the month ends.",
+    "limitHint": "When it is used up, messages stop. Tell customers yourself.",
     "badLimit": "Enter {min} to {max}.",
     "what": "What is sent",
     "price": "Price changed",
-    "priceWhen": "Right away, between 08:00 and 20:00",
+    "priceWhen": "Right away",
     "ready": "Phone ready",
     "readyWhen": "2 hours after it is ready, unless already told",
     "reminder": "Phone not collected",
@@ -3336,12 +3347,13 @@
       "usedUp": "Used up, messages stopped"
     },
     "problem": "The sending number is not connected. Messages are not sent.",
-    "needsNumber": "Not active, and optional. The main owner needs to link a WhatsApp number first.",
+    "needsNumber": "Optional. To send messages by themselves, the main owner links a WhatsApp number first.",
     "needsInternet": "Turning automatic WhatsApp on needs internet.",
     "sent": "Sent",
-    "canLink": "Not active, and optional. Link a WhatsApp number first.",
+    "canLink": "Optional. To send messages by themselves, link a WhatsApp number first.",
     "link": "Link a number",
-    "whatWould": "What is sent once active"
+    "whatWould": "What is sent once active",
+    "lead": "Automatic messages about prices and phones ready to collect."
   },
   "replies": {
     "title": "Customer’s replies",
@@ -3360,14 +3372,14 @@
   },
   "number": {
     "title": "WhatsApp number",
-    "summary": "Customer chats for Tanya AI and automatic messages",
+    "summary": "For automatic messages to customers and Tanya AI",
     "begin": "Start linking",
     "phone": "Store WhatsApp number",
     "changes": "What changes once it is linked",
     "change": {
       "phone": "Phone",
-      "phoneText": "WhatsApp Business works as before. Open the app at least once a week.",
-      "pc": "PC",
+      "phoneText": "WhatsApp Business keeps working. Open it at least once a week so it stays linked.",
+      "pc": "Computer",
       "pcText": "WhatsApp for Windows can no longer be used. WhatsApp Web replaces it; you will be shown how after linking.",
       "reads": "Customer chats",
       "readsText": "Read by staff who receive customers, through Tanya AI. Groups and calls are left out.",
@@ -3376,25 +3388,26 @@
       "mySendsText": "Can be sent from your number. On a repair, only you see what the customer wrote back.",
       "myReads": "Private chats are stored too"
     },
-    "web": "Open WhatsApp on the PC again",
+    "web": "Open WhatsApp on the computer again",
     "webSteps": {
-      "open": "Open web.whatsapp.com in the PC’s browser.",
+      "open": "Open web.whatsapp.com in the computer’s browser.",
       "menu": "On the phone, open WhatsApp Business, then Linked devices.",
-      "scan": "Tap Link a device, then point the camera at the code on the PC."
+      "scan": "Tap Link a device, then point the camera at the code on the computer screen."
     },
     "steps": "Link through Dualhook",
     "step": {
-      "open": "Open Dualhook on a PC",
-      "openText": "Sign in at dualhook.com, then choose Connect WhatsApp.",
+      "open": "Open dualhook.com on a computer",
+      "openText": "Sign up or sign in, then choose Connect WhatsApp.",
       "copy": "Copy these two into Dualhook",
-      "scan": "Choose this number and scan the code",
-      "scanText": "Use WhatsApp Business on the store phone. When asked, agree to share all chats. It asks only once.",
+      "scan": "Pick this number and scan the QR code",
+      "scanText": "Scan the code on the computer screen with WhatsApp Business on the store phone, then agree to share all chats.",
       "wait": "Wait for chats to arrive",
-      "send": "Send the address and code to the PC",
-      "sendText": "On the PC, paste both into Dualhook.",
+      "send": "Send two texts to the computer",
+      "sendText": "In Dualhook, paste each in the field with the same name.",
       "waitText": "Old chats arrive by themselves after the code is scanned.",
-      "myScanText": "Use WhatsApp Business on your phone. You are asked once: share old chats? If yes, old chats are stored too. If no, only new ones.",
-      "myWaitText": "If old chats are not shared, ask someone to send one message to your number."
+      "myScanText": "Scan the code on the computer screen with WhatsApp Business on your phone. Choose whether old chats are kept too or only new ones.",
+      "myWaitText": "If old chats are not shared, ask someone to send one message to your number.",
+      "copyText": "Paste each in the field with the same name."
     },
     "openDualhook": "Open Dualhook",
     "address": "Webhook URL",
@@ -3416,7 +3429,7 @@
     "notLinked": "Not linked yet",
     "linked": "Linked",
     "broken": "Disconnected",
-    "brokenText": "This number cannot send messages. Open WhatsApp Business on the phone, then check Dualhook.",
+    "brokenText": "This number cannot send messages. Open WhatsApp Business on the phone. If it is still disconnected, check this number in Dualhook.",
     "sends": "Automatic messages",
     "sendsText": "Set in Automatic WhatsApp",
     "replaceKey": "Replace API key",
@@ -3446,15 +3459,18 @@
       "inUse": "Another store or owner has already linked this number. Unlink it there first."
     },
     "next": "Continue",
-    "webText": "WhatsApp on the PC signs out when the number is linked. Use WhatsApp Web, not WhatsApp for Windows.",
+    "webText": "WhatsApp on the computer signs out. Use WhatsApp Web, not the Windows app.",
     "showSetup": "Show the texts",
-    "sendSetup": "Send to the PC",
+    "sendSetup": "Send to the computer",
     "typed": "The number you wrote",
     "heard": "The number linked",
     "keyStep": {
       "open": "Open Dualhook",
       "menu": "Choose Connection, then Overview.",
-      "make": "Create an Outbound API key, then copy it here."
+      "make": "Create an Outbound API key, then copy it here.",
+      "openPc": "On a computer, open dualhook.com.",
+      "makeKey": "Create an Outbound API key.",
+      "bring": "On that computer, paste the API key in Bolusi: Settings, WhatsApp number. Or type it here."
     },
     "lost": "No internet. It continues by itself once connected.",
     "optional": "Optional. Staff can still tell customers themselves.",
@@ -3482,7 +3498,9 @@
     "readersStore": "Staff who receive customers",
     "readersMine": "Only you",
     "readersColleague": "Only {name}",
-    "example": "Example: 0812‑3456‑7890"
+    "example": "Example: 0812‑3456‑7890",
+    "stepsNote": "Dualhook is a paid service that links your WhatsApp to Bolusi.",
+    "lead": "For automatic messages to customers and Ask AI."
   },
   "unrepairable": {
     "title": "Can’t be repaired",

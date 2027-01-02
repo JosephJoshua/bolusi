@@ -516,7 +516,9 @@ interface CounterProps {
   /** What the person menu offers: switching to someone else, locking the screen. */
   readonly menuItems: readonly MenuItem[];
   /** The sync status in the title bar; absent in the demo, which has nothing to send. */
-  readonly sync?: ((refillOf: RefillOf) => ReactNode) | undefined;
+  readonly sync?:
+    | ((refillOf: RefillOf, openTicket: ((ticketId: string) => void) | undefined) => ReactNode)
+    | undefined;
   /** Opens the sync panel, from a servisan the server refused a change on. */
   readonly onOpenSyncStatus?: (() => void) | undefined;
   /** This PC has no connection now, for the pages that work only online to say so as they open. */
@@ -1424,6 +1426,7 @@ function CounterPages({
       access={settings}
       places={places}
       initialPage={settingsSection}
+      onOpenInTeam={(found) => go({ kind: 'team', page: found })}
       onOpenSetup={() => setPage({ kind: 'setup' })}
       onRegisterLeaveGuard={registerLeaveGuard}
       inBrowser={inBrowser}
@@ -1972,7 +1975,10 @@ function CounterPages({
             {page.kind === 'setup' ? null : (
               <EverywhereControl sources={searchSources} onOpen={records.open} />
             )}
-            {sync?.(refillOf)}
+            {sync?.(
+              refillOf,
+              showsRepair && !visiting ? (ticketId) => jump(() => openTicket(ticketId)) : undefined,
+            )}
             {practising && !showsClock ? null : (
               <PersonMenu
                 person={person}
@@ -2738,6 +2744,7 @@ function CounterPages({
             setPage({ kind: 'board' });
           }}
           onCancel={() => setPage(page.returns === true ? home : { kind: 'board' })}
+          practising={practising}
         />
       ) : !showsRepair ? (
         // At a Gudang, a page this person may not open shows their first place instead.

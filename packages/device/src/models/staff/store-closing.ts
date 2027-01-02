@@ -41,7 +41,7 @@ export function closingSteps(left: StoreClosingRes): readonly ClosingStep[] {
             hint: t(`auth.stores.closing.${key}Hint`),
           },
         ];
-  const steps = [
+  return [
     ...step('held', { count: left.held }),
     ...step('approvals', { count: left.approvals }),
     ...step('servisan', { count: left.servisan }),
@@ -56,7 +56,6 @@ export function closingSteps(left: StoreClosingRes): readonly ClosingStep[] {
     ...step('cash', { amount: formatMoney(left.cash) }),
     ...step('devices', { count: left.devices }),
   ];
-  return steps.map((one, at) => ({ ...one, title: `${String(at + 1)}. ${one.title}` }));
 }
 
 /** What closing the store changes, one short line each. */

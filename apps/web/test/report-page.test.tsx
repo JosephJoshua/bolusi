@@ -101,13 +101,15 @@ test('sent again after a failure it keeps its key; changed, it takes a new one',
   const sent = open([json(500, {}), json(500, {}), refused]);
   await fillAll();
   next();
-  await screen.findByText('Laporan gagal dikirim. Periksa internet, lalu coba lagi.');
+  await screen.findByText('Sedang ada gangguan. Coba lagi sebentar.');
   next();
   await waitFor(() => expect(sent).toHaveLength(2));
   await waitFor(() => expect(screen.getByTestId('report-next')).toHaveProperty('disabled', false));
   type('report-phone', '0812 4800 9999');
   next();
-  await screen.findByText('Laporan Anda sudah masuk.');
+  // The store has one of theirs already, so there is nothing left to send.
+  await screen.findByText('Laporan Anda sudah masuk');
+  expect(screen.queryByTestId('report-next')).toBeNull();
   expect(sent[1]!.key).toBe(sent[0]!.key);
   expect(sent[2]!.key).not.toBe(sent[0]!.key);
 });

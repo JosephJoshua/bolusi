@@ -58,7 +58,7 @@ test('Perlu dicek offers notifications, and turning them on keeps the offer away
 
 test('Pengaturan › Browser ini shows them on, and turns them off and on', async () => {
   await page.getByTestId('nav.settings').click();
-  await page.getByRole('button', { name: 'Browser ini' }).click();
+  await page.getByTestId('desktop.settings.nav.computer').click();
   const alerts = page.getByTestId('desktop.settings.push');
   await expect(alerts.getByTestId('desktop.settings.push.status')).toContainText(
     'Aktif. Ada notifikasi',

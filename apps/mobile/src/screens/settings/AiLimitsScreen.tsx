@@ -237,7 +237,7 @@ function LimitRow({
           ]}
         />
       </View>
-      <Text style={styles.hint}>{t('auth.aiLimits.hint')}</Text>
+      <Text style={styles.hint}>{view.scansText}</Text>
     </Pressable>
   );
 }

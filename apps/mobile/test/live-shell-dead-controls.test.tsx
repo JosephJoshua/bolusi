@@ -58,6 +58,7 @@ import {
   operationFromSignedCoreJcs,
   type StorageBand,
 } from '@bolusi/core';
+import { t } from '@bolusi/i18n';
 import { noblePort } from '@bolusi/test-support';
 import type {
   MediaRef,
@@ -483,7 +484,7 @@ class QuarantiningTransport {
 }
 
 describe('quarantined ops (api/01-sync §4.2) — a held-out pull batch reaches the screen', () => {
-  test('an op from an unenrolled device is quarantined and §8.4 renders the quarantine section', async () => {
+  test('an op from an unenrolled device is quarantined and §8.4 names the problem', async () => {
     const timer = virtualTimer();
     let client: SyncClient | null = null;
     const createSync: RootProps['createSync'] = (booted) => {
@@ -512,9 +513,11 @@ describe('quarantined ops (api/01-sync §4.2) — a held-out pull batch reaches 
     await signIn(screen);
     await openSyncStatus(screen);
 
-    // The section must NOT be up before the pull — otherwise a section that renders unconditionally
+    const told = (): string => textsIn(screen.get('sync-status-screen')).join(' ');
+
+    // The problem must NOT be named before the pull — otherwise one that renders unconditionally
     // would pass this test with the read wire cut. This is the denominator (T-14).
-    expect(screen.query('sync-quarantine')).toBeNull();
+    expect(told()).not.toContain(t('sync.quarantine.title'));
 
     // Drive one real cycle from the screen's own manual-sync button: push (nothing), then pull, which
     // hands over the foreign op and holds it aside.
@@ -528,10 +531,10 @@ describe('quarantined ops (api/01-sync §4.2) — a held-out pull batch reaches 
     });
     expect(held, 'the pull leg never wrote a quarantined_ops row').toBe(true);
 
-    // And the shell re-read and rendered the section: hardcoding `quarantined` to `[]` in
+    // And the shell re-read and named the problem: hardcoding `quarantined` to `[]` in
     // shell-inputs.ts turns this red.
-    const shown = await waitUntil(() => screen.query('sync-quarantine') !== null);
-    expect(shown, 'the quarantine section never reached the sync-status screen').toBe(true);
+    const shown = await waitUntil(() => told().includes(t('sync.quarantine.title')));
+    expect(shown, 'the quarantine problem never reached the sync-status screen').toBe(true);
   });
 });
 

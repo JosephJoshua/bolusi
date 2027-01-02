@@ -70,7 +70,7 @@ test('the owner signs in, and a PIN opens Beranda with nothing to set up', async
 
 test('a reload opens the same data without registering again', async () => {
   await page.reload();
-  await expect(page.getByText('Pilih karyawan')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Pilih nama Anda')).toBeVisible({ timeout: 30_000 });
   await signInWithPin(page);
 });
 
@@ -85,7 +85,7 @@ test('a second tab leaves the data to the first', async () => {
   // Once the first tab closes, the second opens the data on a reload.
   await page.close();
   await second.reload();
-  await expect(second.getByText('Pilih karyawan')).toBeVisible({ timeout: 30_000 });
+  await expect(second.getByText('Pilih nama Anda')).toBeVisible({ timeout: 30_000 });
   page = second;
 });
 

@@ -89,6 +89,9 @@ export function PrintSettings(): React.JSX.Element | null {
     <Card testId={testId}>
       <Section
         title={tn('repair.printer.title')}
+        note={tn(
+          printing.printers === undefined ? 'repair.printer.hintBrowser' : 'repair.printer.hint',
+        )}
         action={
           printing.printers === undefined || installed.length === 0 ? null : (
             <IconButton
@@ -105,9 +108,6 @@ export function PrintSettings(): React.JSX.Element | null {
         }
       >
         <div className="flex flex-col gap-4">
-          {printing.printers === undefined ? (
-            <p className="-mt-2 text-small text-text-muted">{tn('repair.printer.hintBrowser')}</p>
-          ) : null}
           {printing.printers === undefined ? null : (
             <Group label={tn('repair.printer.printer')}>
               {state.kind === 'loading' ? (
@@ -185,7 +185,11 @@ export function PrintSettings(): React.JSX.Element | null {
               >
                 {tn('repair.testPage.sent')}
               </p>
-            ) : null}
+            ) : canTest || installed.length === 0 ? null : (
+              <p className="text-small text-text-muted" data-testid={`${testId}.pickFirst`}>
+                {tn('repair.print.problem.noPrinter')}
+              </p>
+            )}
           </div>
           <PrinterProblemBanner problem={problem} onDismiss={clearProblem} />
           <ActionError errorCode={runner.errorCode} onDismiss={runner.clearError} />

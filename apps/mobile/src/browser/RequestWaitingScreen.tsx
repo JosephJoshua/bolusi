@@ -3,7 +3,18 @@
 // is apps/desktop's RequestWaitingScreen.)
 import { classifyFailure, failureKey } from '@bolusi/device/models/enrollment/model';
 import { t, type TranslationKey } from '@bolusi/i18n';
-import { AppShell, Button, color, Icon, radius, size, space, Text, type } from '@bolusi/ui';
+import {
+  AppShell,
+  Button,
+  color,
+  Icon,
+  radius,
+  size,
+  space,
+  Text,
+  TextButton,
+  type,
+} from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -61,11 +72,9 @@ export function RequestWaitingScreen({
               onPress={check}
               testID="request-check"
             />
-            <Button
+            <TextButton
               label={t('auth.web.cancelRequest')}
-              variant="secondary"
-              busy={busy === 'cancel'}
-              disabled={busy === 'check'}
+              disabled={busy !== null}
               onPress={cancel}
               testID="request-cancel"
             />
@@ -112,5 +121,5 @@ const styles = StyleSheet.create({
   storeName: { ...type.bodyBold, color: color.text },
   text: { ...type.body, color: color.textMuted, textAlign: 'center' },
   answer: { ...type.bodyBold, color: color.text, textAlign: 'center' },
-  actions: { gap: space.sm },
+  actions: { gap: space.sm, alignItems: 'stretch' },
 });

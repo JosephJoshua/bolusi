@@ -88,6 +88,16 @@ export function limitHintKey(
     : null;
 }
 
+/**
+ * What an amount does, in a line under its field as it is typed: up to it the person goes ahead,
+ * past it an owner approves first. Null while the field is empty.
+ */
+export function limitMeaning(kind: LimitKind, amount: number | null): string | null {
+  if (amount === null) return null;
+  if (amount === 0) return t('auth.limits.meaning.none');
+  return t(`auth.limits.meaning.${kind}`, { amount: formatMoney(amount) });
+}
+
 /** Each amount's label, in the order the form asks for them. */
 export const LIMIT_FIELDS = [
   { kind: 'perRecord', label: 'auth.limits.perRecord' },

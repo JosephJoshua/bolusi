@@ -66,7 +66,7 @@ test('an owner puts a code under its bank account and reads one balance for each
   await page.getByTestId('money.methodForm.paidInto').getByText('Bank BNI').click();
   await tap(page, 'money.methodForm.primary');
   await expect(bni).toContainText('EDC BNI');
-  await bni.getByText('Ubah').click();
+  await bni.getByText('Bank BNI').click();
   // A bank account is not paid into another.
   await expect(page.getByTestId('money.methodForm.paidInto')).toHaveCount(0);
   await shoot(page, 'bank');

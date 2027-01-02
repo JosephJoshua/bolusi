@@ -4,7 +4,7 @@
 // one question (take it or have it sent), and one button to send. The store's penawaran waiting
 // for them comes first, with one button: "Setuju".
 import idSalesCatalog from '@bolusi/modules/sales/i18n/id.json';
-import enSalesCatalog from '@bolusi/modules/sales/i18n/en.json';
+import { tn } from '@bolusi/modules/repair/customer-page';
 import {
   cartOnPage,
   changeCart,
@@ -25,13 +25,14 @@ import {
   type OrderStepTone,
 } from '@bolusi/modules/sales/order-page-view';
 import type { PublicOrderPage } from '@bolusi/schemas';
-import { BrandMark, Button, ButtonLink, Skeleton } from '@bolusi/ui-web';
+import { BrandMark, Button, ButtonLink } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import {
   ArrowLeft,
   Check,
   CheckCircle2,
   ChevronDown,
+  CircleAlert,
   CircleSlash,
   Clock,
   Link2Off,
@@ -43,17 +44,26 @@ import {
   Send,
   ShoppingCart,
   Store,
-  TriangleAlert,
   Truck,
-  WifiOff,
   type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { BigButton, Column, Missing, Notice, newRequestKey } from '../page-parts.js';
+import {
+  BigButton,
+  Column,
+  Failed,
+  Loading,
+  Missing,
+  Notice,
+  SentMark,
+  StoreName,
+  newRequestKey,
+} from '../page-parts.js';
 import { agreeToQuote, fetchOrderPage, sendOrder, type PageResult } from './api.js';
 
-registerSalesCatalog({ id: idSalesCatalog, en: enSalesCatalog });
+// These pages are only read in Indonesian, so the English words are not sent over mobile data.
+registerSalesCatalog({ id: idSalesCatalog, en: idSalesCatalog });
 
 type Step = 'shop' | 'cart' | 'sent';
 
@@ -149,38 +159,8 @@ export function OrderPage({
         />
       );
     case 'failed':
-      return (
-        <Missing
-          icon={WifiOff}
-          title={tsales('sales.orderPage.errorTitle')}
-          hint={tsales('sales.orderPage.errorHint')}
-          action={
-            <Button
-              variant="primary"
-              size="lg"
-              label={tsales('sales.orderPage.retry')}
-              busy={reloading}
-              onClick={() => void load()}
-            />
-          }
-        />
-      );
+      return <Failed server={result.server} busy={reloading} onRetry={() => void load()} />;
   }
-}
-
-function Loading(): React.JSX.Element {
-  return (
-    <Column>
-      <div aria-busy className="flex flex-col gap-2">
-        <Skeleton className="h-7 w-52" />
-        <Skeleton className="h-5 w-40" />
-      </div>
-      <Skeleton className="h-12 w-full" />
-      {[0, 1, 2, 3].map((n) => (
-        <Skeleton key={n} className="h-20 w-full" />
-      ))}
-    </Column>
-  );
 }
 
 /** Round + and − a thumb can hit, and the count between them that pops when it changes. */
@@ -218,13 +198,13 @@ function Stepper({
         onKeyDown={(event) => {
           if (event.key === 'Enter') event.currentTarget.blur();
         }}
-        className="w-12 animate-pop-in bg-transparent text-center text-heading font-semibold tabular-nums text-text outline-none"
+        className="h-12 w-12 animate-pop-in bg-transparent text-center text-heading font-semibold tabular-nums text-text outline-none"
       />
       <RoundButton
         icon={Plus}
         label={tsales('sales.orderPage.add', { name })}
         onClick={() => onChange(1)}
-        tone="strong"
+        tone="add"
       />
     </div>
   );
@@ -240,7 +220,8 @@ function RoundButton({
   readonly icon: LucideIcon;
   readonly label: string;
   readonly onClick: () => void;
-  readonly tone: 'strong' | 'quiet' | 'outline';
+  /** `add` and `quiet` stand in a stepper; neither is filled, so the page's one step still leads. */
+  readonly tone: 'add' | 'quiet' | 'outline';
   readonly testId?: string;
 }): React.JSX.Element {
   return (
@@ -254,7 +235,7 @@ function RoundButton({
         'flex size-12 shrink-0 items-center justify-center rounded-full',
         'transition-[transform,background-color] duration-150 ease-out active:scale-90',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-        tone === 'strong' && 'bg-primary text-on-primary hover:bg-primary-pressed',
+        tone === 'add' && 'bg-surface text-primary hover:bg-border',
         tone === 'quiet' && 'bg-surface text-text hover:bg-border',
         tone === 'outline' &&
           'border-2 border-primary bg-surface text-primary hover:bg-surface-alt',
@@ -336,10 +317,13 @@ function TotalRow({ amount, big = false }: { readonly amount: string; readonly b
 /** The store's penawaran waiting for this reseller: what it holds, until when, and "Setuju". */
 function NeedsYou({
   quote,
+  chat,
   busy,
   onAgree,
 }: {
   readonly quote: OrderQuoteView;
+  /** The store's WhatsApp, for a question before agreeing; null when it has no number. */
+  readonly chat: string | null;
   readonly busy: boolean;
   readonly onAgree: () => void;
 }): React.JSX.Element {
@@ -367,6 +351,7 @@ function NeedsYou({
           {quote.note}
         </p>
       )}
+      <p className="text-body font-semibold text-text">{tsales('sales.orderPage.agreeQuestion')}</p>
       <BigButton
         label={tsales('sales.orderPage.agree')}
         icon={Check}
@@ -375,19 +360,23 @@ function NeedsYou({
         onClick={onAgree}
         data-testid="quote-agree"
       />
+      {chat === null ? null : (
+        <ButtonLink
+          href={chat}
+          target="_blank"
+          rel="noopener noreferrer"
+          variant="text"
+          size="lg"
+          label={tsales('sales.orderPage.askFirst')}
+        />
+      )}
     </section>
   );
 }
 
 function QuoteCard({ quote }: { readonly quote: OrderQuoteView }): React.JSX.Element {
   return (
-    <li
-      data-testid="quote-card"
-      className={clsx(
-        'rounded-md border border-border bg-surface',
-        quote.step === 'cancelled' && 'opacity-70',
-      )}
-    >
+    <li data-testid="quote-card" className="rounded-md border border-border bg-surface">
       <details className="group">
         <summary className="flex cursor-pointer list-none flex-col gap-2 p-4 [&::-webkit-details-marker]:hidden">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -402,21 +391,21 @@ function QuoteCard({ quote }: { readonly quote: OrderQuoteView }): React.JSX.Ele
                 className="shrink-0 text-primary transition-transform duration-200 group-open:rotate-180"
               />
               {quote.pieces}
-              {quote.delivery === null ? null : (
-                <span className="ml-2 inline-flex items-center gap-1 text-text-muted">
-                  {quote.delivery.kind === 'pickup' ? (
-                    <Store size={16} aria-hidden />
-                  ) : (
-                    <Truck size={16} aria-hidden />
-                  )}
-                  {quote.delivery.label}
-                </span>
-              )}
             </span>
             <span className="ml-auto whitespace-nowrap text-heading font-semibold tabular-nums text-text">
               {quote.total}
             </span>
           </div>
+          {quote.delivery === null ? null : (
+            <span className="flex items-center gap-2 text-small text-text-muted">
+              {quote.delivery.kind === 'pickup' ? (
+                <Store size={16} aria-hidden />
+              ) : (
+                <Truck size={16} aria-hidden />
+              )}
+              {quote.delivery.label}
+            </span>
+          )}
         </summary>
         <div className="animate-rise-in border-t border-border px-4 pb-4 pt-3">
           <QuoteLines quote={quote} />
@@ -427,6 +416,15 @@ function QuoteCard({ quote }: { readonly quote: OrderQuoteView }): React.JSX.Ele
       </details>
     </li>
   );
+}
+
+/** Why an answer or an order did not go: too soon, a fault of ours, or `offline`, the line. */
+function failure(
+  answer: { readonly kind: 'tooFast' } | { readonly kind: 'failed'; readonly server: boolean },
+  offline: 'sales.orderPage.agreeFailed' | 'sales.orderPage.sendFailed',
+): string {
+  if (answer.kind === 'tooFast') return tsales('sales.orderPage.refusal.tooFast');
+  return answer.server ? tn('repair.customerPage.error.server') : tsales(offline);
 }
 
 interface NoticeState {
@@ -455,12 +453,33 @@ function Shop({
   const [sentNumber, setSentNumber] = useState<string | null>(null);
   const [notice, setNotice] = useState<NoticeState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [filter, setFilter] = useState<GoodsFilter>({ typed: '', group: null });
+  /** How far down the goods they were when the cart opened. */
+  const left = useRef(0);
+
+  // The cart has its own place in the phone's history, so its back button leads to the goods.
+  useEffect(() => {
+    window.history.replaceState(null, '');
+    const onMove = (event: PopStateEvent): void => {
+      setNotice(null);
+      setStep((event.state as { cart?: boolean } | null)?.cart === true ? 'cart' : 'shop');
+    };
+    window.addEventListener('popstate', onMove);
+    return () => window.removeEventListener('popstate', onMove);
+  }, []);
+  const openCart = (): void => {
+    left.current = window.scrollY;
+    setNotice(null);
+    window.history.pushState({ cart: true }, '');
+    setStep('cart');
+  };
+  const toGoods = (): void => window.history.back();
 
   useEffect(() => {
     writeKept(code, kept);
   }, [code, kept]);
   useEffect(() => {
-    window.scrollTo({ top: 0 });
+    window.scrollTo({ top: step === 'shop' ? left.current : 0 });
   }, [step]);
 
   const cart = useMemo(() => orderCartView(kept.cart, page), [kept.cart, page]);
@@ -488,14 +507,7 @@ function Shop({
       if (agreed) say('success', tsales('sales.orderPage.agreed'));
       else say('warning', tsales('sales.orderPage.refusal.decided'));
     } else {
-      say(
-        'warning',
-        tsales(
-          answer.kind === 'tooFast'
-            ? 'sales.orderPage.refusal.tooFast'
-            : 'sales.orderPage.errorHint',
-        ),
-      );
+      say('warning', failure(answer, 'sales.orderPage.agreeFailed'));
     }
   };
 
@@ -517,6 +529,7 @@ function Shop({
       setKept(EMPTY);
       setSentNumber(answer.number ?? null);
       setNotice(null);
+      left.current = 0;
       setStep('sent');
     } else if (answer.kind === 'refused') {
       setPage(answer.page);
@@ -541,14 +554,7 @@ function Shop({
         );
       }
     } else {
-      say(
-        'warning',
-        tsales(
-          answer.kind === 'tooFast'
-            ? 'sales.orderPage.refusal.tooFast'
-            : 'sales.orderPage.errorHint',
-        ),
-      );
+      say('warning', failure(answer, 'sales.orderPage.sendFailed'));
     }
     return true;
   };
@@ -556,16 +562,7 @@ function Shop({
   const chat = storeChatUrl(page);
 
   if (step === 'sent') {
-    return (
-      <Sent
-        number={sentNumber}
-        chat={chat}
-        onAgain={() => {
-          setStep('shop');
-          setSentNumber(null);
-        }}
-      />
-    );
+    return <Sent number={sentNumber} chat={chat} store={page.store.name} onAgain={toGoods} />;
   }
   if (step === 'cart') {
     return (
@@ -575,10 +572,7 @@ function Shop({
         kept={kept}
         notice={notice}
         busy={busy === 'send'}
-        onBack={() => {
-          setNotice(null);
-          setStep('shop');
-        }}
+        onBack={toGoods}
         onChange={change}
         onSet={set}
         onDelivery={(delivery) => setKept((now) => ({ ...now, delivery }))}
@@ -589,7 +583,7 @@ function Shop({
   }
   return (
     <div className="flex min-h-full flex-col">
-      <Column>
+      <Column grow>
         <header className="flex flex-col gap-1">
           <h1 className="text-title font-semibold text-text">{page.store.name}</h1>
           <p className="text-body text-text-muted">
@@ -605,32 +599,59 @@ function Shop({
           <NeedsYou
             key={quote.id}
             quote={quote}
+            chat={chat}
             busy={busy === quote.id}
             onAgree={() => void agree(quote.id)}
           />
         ))}
 
-        {quotes.others.length === 0 ? null : (
+        {quotes.open.length === 0 ? null : (
           <section data-testid="quotes" className="flex flex-col gap-3">
             <h2 className="text-heading font-semibold text-text">
               {tsales('sales.orderPage.quotesTitle')}
             </h2>
             <ul className="flex flex-col gap-3">
-              {quotes.others.map((quote) => (
+              {quotes.open.map((quote) => (
                 <QuoteCard key={quote.id} quote={quote} />
               ))}
             </ul>
           </section>
         )}
 
-        <Goods page={page} cart={kept.cart} onChange={change} onSet={set} />
+        {quotes.finished.length === 0 ? null : (
+          // Folded, so a long history never stands between the reseller and the goods.
+          <details data-testid="quotes-finished" className="group/finished">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-1 text-body font-semibold text-primary [&::-webkit-details-marker]:hidden">
+              <ChevronDown
+                size={20}
+                aria-hidden
+                className="shrink-0 transition-transform duration-200 group-open/finished:rotate-180"
+              />
+              {tsales('sales.orderPage.finished', { count: String(quotes.finished.length) })}
+            </summary>
+            <ul className="flex flex-col gap-3 pt-2">
+              {quotes.finished.map((quote) => (
+                <QuoteCard key={quote.id} quote={quote} />
+              ))}
+            </ul>
+          </details>
+        )}
+
+        <Goods
+          page={page}
+          cart={kept.cart}
+          filter={filter}
+          onFilter={setFilter}
+          onChange={change}
+          onSet={set}
+        />
 
         <footer className="mt-auto flex justify-center pt-6">
           <BrandMark variant="wordmark" size={16} />
         </footer>
       </Column>
 
-      <div className="sticky bottom-0 border-t border-border bg-surface/95 backdrop-blur">
+      <div className="sticky bottom-0 z-20 border-t border-border bg-surface/95 backdrop-blur">
         <div className="mx-auto flex w-full max-w-[520px] gap-3 px-4 py-3">
           {cart.pieces > 0 ? (
             <BigButton
@@ -639,7 +660,7 @@ function Shop({
               label={tsales('sales.orderPage.cartOpen')}
               icon={ShoppingCart}
               data-testid="cart-open"
-              onClick={() => setStep('cart')}
+              onClick={openCart}
               trailing={
                 <span className="flex flex-col items-end">
                   <span
@@ -671,20 +692,29 @@ function Shop({
   );
 }
 
+interface GoodsFilter {
+  readonly typed: string;
+  /** One group of goods, or null for all. */
+  readonly group: string | null;
+}
+
 /** The store's goods: a search, the groups as chips, and a big row per item. */
 function Goods({
   page,
   cart,
+  filter: { typed, group },
+  onFilter,
   onChange,
   onSet,
 }: {
   readonly page: PublicOrderPage;
   readonly cart: OrderCart;
+  /** Kept by the page, so it still stands after a look at the cart. */
+  readonly filter: GoodsFilter;
+  readonly onFilter: (filter: GoodsFilter) => void;
   readonly onChange: (itemId: string, by: number) => void;
   readonly onSet: (itemId: string, qty: number) => void;
 }): React.JSX.Element {
-  const [typed, setTyped] = useState('');
-  const [group, setGroup] = useState<string | null>(null);
   const groups = useMemo(() => orderGroups(page), [page]);
   const shown = useMemo(() => findGoods(page.items, typed, group), [page.items, typed, group]);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -706,14 +736,18 @@ function Goods({
             type="search"
             enterKeyHint="search"
             value={typed}
-            onChange={(event) => setTyped(event.currentTarget.value)}
+            // A search looks through all goods, whatever group was open before it.
+            onChange={(event) => onFilter({ typed: event.currentTarget.value, group: null })}
             placeholder={tsales('sales.orderPage.search')}
             aria-label={tsales('sales.orderPage.search')}
-            className="min-w-0 flex-1 bg-transparent text-heading text-text outline-none placeholder:text-text-muted"
+            className="h-full min-w-0 flex-1 bg-transparent text-heading text-text outline-none placeholder:text-text-muted"
           />
         </label>
         {groups.length < 2 ? null : (
-          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+          <div
+            data-scroll-x
+            className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] [scrollbar-width:none] after:w-4 after:shrink-0 after:content-[''] sm:flex-wrap sm:[mask-image:none] sm:after:hidden"
+          >
             {[null, ...groups].map((name) => {
               const selected = group === name;
               return (
@@ -721,7 +755,7 @@ function Goods({
                   key={name ?? ''}
                   type="button"
                   aria-pressed={selected}
-                  onClick={() => setGroup(name)}
+                  onClick={() => onFilter({ typed, group: name })}
                   className={clsx(
                     'h-11 shrink-0 rounded-full border-2 px-4 text-body font-semibold',
                     'transition-colors duration-150 ease-out',
@@ -778,15 +812,26 @@ function GoodsRow({
         '[contain-intrinsic-size:auto_84px] [content-visibility:auto]',
         'transition-[border-color,background-color] duration-200 ease-out',
         qty > 0 ? 'border-primary bg-info-bg' : 'border-border',
-        !item.available && 'opacity-60',
       )}
     >
       {/* The + stays beside the name at any width; once taken, the count opens under it. */}
       <div className="flex items-center gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="break-words text-body font-semibold text-text">{item.name}</span>
+          <span
+            className={clsx(
+              'break-words text-body font-semibold',
+              item.available ? 'text-text' : 'text-text-muted',
+            )}
+          >
+            {item.name}
+          </span>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="whitespace-nowrap text-heading font-semibold tabular-nums text-text">
+            <span
+              className={clsx(
+                'whitespace-nowrap text-heading font-semibold tabular-nums',
+                item.available ? 'text-text' : 'text-text-muted',
+              )}
+            >
               {price}
             </span>
             <Availability available={item.available} />
@@ -857,7 +902,7 @@ function CartView({
   const questionRef = useRef<HTMLFieldSetElement>(null);
   return (
     <div className="flex min-h-full animate-rise-in flex-col">
-      <Column>
+      <Column grow>
         <header className="flex items-center gap-2">
           <button
             type="button"
@@ -868,19 +913,28 @@ function CartView({
             {tsales('sales.orderPage.back')}
           </button>
         </header>
-        <h1 className="text-title font-semibold text-text">
-          {tsales('sales.orderPage.cartTitle')}
-        </h1>
-        <p className="-mt-3 text-body text-text-muted">{page.store.name}</p>
-
-        {notice === null ? null : (
-          <Notice key={notice.at} tone={notice.tone} message={notice.message} />
-        )}
+        <div className="-mt-3 flex flex-col gap-1">
+          <h1 className="text-title font-semibold text-text">
+            {tsales('sales.orderPage.cartTitle')}
+          </h1>
+          <p className="text-body text-text-muted">{page.store.name}</p>
+        </div>
 
         {cart.lines.length === 0 ? (
-          <p className="rounded-md bg-surface-alt p-4 text-body text-text-muted">
-            {tsales('sales.orderPage.cartEmpty')}
-          </p>
+          <>
+            {notice === null ? null : (
+              <Notice key={notice.at} tone={notice.tone} message={notice.message} />
+            )}
+            <p className="rounded-md bg-surface-alt p-4 text-body text-text-muted">
+              {tsales('sales.orderPage.cartEmpty')}
+            </p>
+            <BigButton
+              label={tsales('sales.orderPage.pickOther')}
+              icon={ArrowLeft}
+              onClick={onBack}
+              data-testid="cart-pick-other"
+            />
+          </>
         ) : (
           <section className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4">
             <ul className="flex flex-col divide-y divide-border">
@@ -946,7 +1000,7 @@ function CartView({
                   role="alert"
                   className="flex animate-rise-in items-center gap-2 text-body font-semibold text-danger"
                 >
-                  <TriangleAlert size={20} aria-hidden className="shrink-0" />
+                  <CircleAlert size={20} aria-hidden className="shrink-0" />
                   {tsales('sales.orderPage.deliveryMissing')}
                 </p>
               ) : null}
@@ -961,9 +1015,6 @@ function CartView({
               <span className="text-heading font-semibold text-text">
                 {tsales('sales.orderPage.note')}
               </span>
-              <span className="text-small text-text-muted">
-                {tsales('sales.orderPage.noteHint')}
-              </span>
               <textarea
                 value={kept.note}
                 maxLength={500}
@@ -977,8 +1028,12 @@ function CartView({
       </Column>
 
       {cart.lines.length === 0 ? null : (
-        <div className="sticky bottom-0 border-t border-border bg-surface/95 backdrop-blur">
-          <div className="mx-auto w-full max-w-[520px] px-4 py-3">
+        <div className="sticky bottom-0 z-20 border-t border-border bg-surface/95 backdrop-blur">
+          <div className="mx-auto flex w-full max-w-[520px] flex-col gap-3 px-4 py-3">
+            {notice === null ? null : (
+              // Right over the button that was pressed: the cart above it may be many screens long.
+              <Notice key={notice.at} tone={notice.tone} message={notice.message} />
+            )}
             <BigButton
               label={tsales('sales.orderPage.send')}
               icon={Send}
@@ -1031,7 +1086,7 @@ function DeliveryTile({
         selected
           ? 'border-primary bg-info-bg text-text'
           : warn
-            ? 'border-warning bg-surface text-text'
+            ? 'border-danger bg-surface text-text'
             : 'border-border bg-surface text-text hover:border-primary',
       )}
     >
@@ -1047,23 +1102,24 @@ function DeliveryTile({
 }
 
 function Sent({
+  store,
   number,
   chat,
   onAgain,
 }: {
+  readonly store: string;
   readonly number: string | null;
   readonly chat: string | null;
   readonly onAgain: () => void;
 }): React.JSX.Element {
   return (
     <Column>
+      <StoreName name={store} />
       <section
         data-testid="order-sent"
         className="flex flex-1 flex-col items-center justify-center gap-4 py-10 text-center"
       >
-        <span className="flex size-24 animate-stamp items-center justify-center rounded-full bg-success text-on-primary shadow-md">
-          <Check size={56} strokeWidth={3} aria-hidden />
-        </span>
+        <SentMark />
         <h1 className="animate-rise-in text-display font-semibold text-text">
           {tsales('sales.orderPage.sentTitle')}
         </h1>

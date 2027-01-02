@@ -9,7 +9,7 @@ export type PageResult =
   | { readonly kind: 'found'; readonly page: PublicOrderPage }
   | { readonly kind: 'notFound' }
   /** No connection, a server fault or an answer this page cannot read: worth trying again. */
-  | { readonly kind: 'failed' };
+  | { readonly kind: 'failed'; readonly server: boolean };
 
 export type WriteResult =
   | { readonly kind: 'done'; readonly page: PublicOrderPage; readonly number?: string }
@@ -21,7 +21,7 @@ export type WriteResult =
     }
   | { readonly kind: 'tooFast' }
   | { readonly kind: 'notFound' }
-  | { readonly kind: 'failed' };
+  | { readonly kind: 'failed'; readonly server: boolean };
 
 const base = (code: string) => `/v1/public/order/${encodeURIComponent(code)}`;
 
@@ -40,11 +40,11 @@ export async function fetchOrderPage(
       cache: 'no-store',
     });
     if (res.status === 404) return { kind: 'notFound' };
-    if (!res.ok) return { kind: 'failed' };
+    if (!res.ok) return { kind: 'failed', server: true };
     const page: unknown = await res.json();
-    return isPage(page) ? { kind: 'found', page } : { kind: 'failed' };
+    return isPage(page) ? { kind: 'found', page } : { kind: 'failed', server: true };
   } catch {
-    return { kind: 'failed' };
+    return { kind: 'failed', server: false };
   }
 }
 
@@ -73,17 +73,17 @@ async function write(url: string, body: unknown, fetcher: typeof fetch): Promise
       ) {
         return { kind: 'refused', reason, page: details.page };
       }
-      return { kind: 'failed' };
+      return { kind: 'failed', server: true };
     }
-    if (!res.ok) return { kind: 'failed' };
+    if (!res.ok) return { kind: 'failed', server: true };
     const answer = (await res.json()) as unknown;
     if (isPage(answer)) return { kind: 'done', page: answer };
     const ordered = answer as { page?: unknown; number?: unknown } | null;
     return isPage(ordered?.page) && typeof ordered.number === 'string'
       ? { kind: 'done', page: ordered.page, number: ordered.number }
-      : { kind: 'failed' };
+      : { kind: 'failed', server: true };
   } catch {
-    return { kind: 'failed' };
+    return { kind: 'failed', server: false };
   }
 }
 

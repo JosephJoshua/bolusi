@@ -55,7 +55,9 @@ describe('asked by a decision', () => {
     );
     enterPin(screen, 'approval-ask', '730264');
     await flush();
-    expect(textsIn(screen.get('approval-ask-pad.message'))).toContain('PIN salah. Coba lagi.');
+    expect(textsIn(screen.get('approval-ask-pad.message'))).toContain(
+      'PIN salah. Gunakan PIN persetujuan Anda.',
+    );
     expect(onDone).not.toHaveBeenCalled();
     enterPin(screen, 'approval-ask', '730265');
     await flush();
@@ -167,7 +169,8 @@ describe('from Settings', () => {
 
     fire(screen.get('approval-setup-other-owner'), 'onPress');
     fire(screen.get('approval-setup-owner-owner-1'), 'onPress');
-    expect(textsIn(screen.get('approval-setup-owner-pad.message'))).not.toContain(WRONG_OWNER);
+    expect(textsIn(screen.get('approval-setup-owner-person'))).toContain('Andi');
+    expect(screen.query('approval-setup-owner-pad.message')).toBeNull();
   });
 
   test('on the person’s own phone there is no proof step', async () => {

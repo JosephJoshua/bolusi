@@ -153,6 +153,7 @@ export function PriceCategoriesSurface({
                 canAddCategory(rows) ? (
                   <TextButton
                     label={tsales('sales.categories.add')}
+                    icon="add"
                     onPress={() => open(null)}
                     testID={`${testID}.add`}
                   />
@@ -188,7 +189,7 @@ export function PriceCategoriesSurface({
               </View>
             </Section>
             {setsRules && rows.length > 1 && rules.status === 'ready' && rules.data.length > 0 ? (
-              <Section title={tsales('sales.rules.section')}>
+              <Section title={tsales('sales.rules.section')} note={tsales('sales.rules.note')}>
                 <View style={styles.list}>
                   <Rows>
                     {rows

@@ -149,7 +149,7 @@ export function StaffPinsPanel({
   return (
     <SettingsPanel
       title={t('auth.pin.staff.title')}
-      lead={t('core.settings.staffPinsSummary')}
+      lead={t('core.settings.staffPinsLead')}
       testId="desktop.settings.staffPins"
     >
       {banner === null ? null : (

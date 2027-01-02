@@ -11,6 +11,7 @@ import { managesPaymentMethods } from '@bolusi/modules/money';
 import {
   CostLimitRow,
   CostLimitSurface,
+  LimitLines,
   MoneyRuntimeProvider,
   type MoneyRuntime,
 } from '@bolusi/modules/money/screens';
@@ -29,6 +30,7 @@ import {
   ConfirmSheet,
   List,
   ListRow,
+  RevealWhen,
   TextInput,
   color,
   space,
@@ -48,6 +50,7 @@ import {
   draftLimits,
   LIMIT_FIELDS,
   limitHintKey,
+  limitMeaning,
   limitProblem,
   limitRoles,
   limitsText,
@@ -222,6 +225,12 @@ export function LimitsScreen({
         {listState.kind === 'ready' ? null : costsRow}
         <List
           state={listState}
+          // The one rule behind every amount here; each form says what its own amount does.
+          header={
+            listState.kind === 'ready' ? (
+              <Text style={styles.lead}>{t('auth.limits.intro')}</Text>
+            ) : undefined
+          }
           keyExtractor={(row) => (row === 'costs' ? row : row.id)}
           renderRow={(row) =>
             row === 'costs' ? (
@@ -230,7 +239,15 @@ export function LimitsScreen({
               <ListRow
                 primaryText={roleName(row)}
                 emphasis
-                secondaryText={limitsSummary(row.limits)}
+                secondaryText={t('auth.limits.about')}
+                below={
+                  <LimitLines
+                    lines={LIMIT_FIELDS.map(({ kind, label }) => ({
+                      label: t(label),
+                      amount: row.limits[kind],
+                    }))}
+                  />
+                }
                 onPress={() => {
                   setNotice(null);
                   setOpenId(row.id);
@@ -271,13 +288,6 @@ function CostLimitPage({
   );
 }
 
-/** "Per servisan atau penjualan Rp 50.000", then the day's, each amount on a line of its own. */
-function limitsSummary(limits: LimitAmounts): string {
-  return LIMIT_FIELDS.map(({ kind, label }) => `${t(label)} ${formatMoney(limits[kind])}`).join(
-    '\n',
-  );
-}
-
 /** Typed digits as rupiah; an emptied field stays empty rather than snapping back to "Rp 0". */
 function moneyText(digits: string): string {
   return digits === '' ? '' : formatMoney(Number(digits));
@@ -296,6 +306,8 @@ function LimitsForm({
 }): React.JSX.Element {
   const [text, setText] = useState<LimitsText>(() => limitsText(role.limits));
   const [attempted, setAttempted] = useState(false);
+  // New at each refused save, so the first amount to fix comes into view above Simpan.
+  const [refused, setRefused] = useState<object | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<StaffAdminFailure | null>(null);
   const [discarding, setDiscarding] = useState(false);
@@ -308,6 +320,7 @@ function LimitsForm({
   }
 
   const draft = draftLimits(text);
+  const firstWrong = LIMIT_FIELDS.find(({ kind }) => limitProblem(kind, draft) !== null)?.kind;
   const dirty = !sameLimits(draft, role.limits);
 
   const leave = useLatestCallback(() => {
@@ -328,7 +341,10 @@ function LimitsForm({
       return;
     }
     const limits = savableLimits(draft);
-    if (limits === null) return;
+    if (limits === null) {
+      setRefused({});
+      return;
+    }
     setBusy(true);
     setFailure(null);
     void onSave(limits).then(
@@ -376,13 +392,14 @@ function LimitsForm({
       }
     >
       <View style={styles.form} testID={`limits-form-${role.key}`}>
-        <Text style={styles.intro}>{`${t('auth.limits.covers')} ${t('auth.limits.intro')}`}</Text>
+        <Text style={styles.intro}>{t('auth.limits.covers')}</Text>
         <View style={styles.fields}>
           {LIMIT_FIELDS.map((field) => {
-            const hint = limitHintKey(field.kind, draft[field.kind]);
+            const check = limitHintKey(field.kind, draft[field.kind]);
+            const hint = check === null ? limitMeaning(field.kind, draft[field.kind]) : t(check);
             const problem = attempted ? limitProblem(field.kind, draft) : null;
             return (
-              <View key={field.kind}>
+              <RevealWhen key={field.kind} token={field.kind === firstWrong ? refused : null}>
                 <TextInput
                   label={t(field.label)}
                   // Shown as money while typing ("Rp 50.000"), so there is nothing to read back.
@@ -398,10 +415,8 @@ function LimitsForm({
                   disabled={busy}
                   testID={`limits-${field.kind}`}
                 />
-                {hint === null || problem !== null ? null : (
-                  <Text style={styles.hint}>{t(hint)}</Text>
-                )}
-              </View>
+                {hint === null || problem !== null ? null : <Text style={styles.hint}>{hint}</Text>}
+              </RevealWhen>
             );
           })}
         </View>
@@ -412,6 +427,12 @@ function LimitsForm({
 
 const styles = StyleSheet.create({
   list: { flex: 1, marginHorizontal: -space.lg },
+  lead: {
+    ...type.bodySm,
+    color: color.textMuted,
+    paddingHorizontal: space.lg,
+    paddingBottom: space.sm,
+  },
   form: { paddingTop: space.md, gap: space.lg },
   intro: { ...type.body, color: color.textMuted },
   fields: { gap: space.lg },

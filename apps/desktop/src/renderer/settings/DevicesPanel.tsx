@@ -131,7 +131,7 @@ export function DevicesPanel({
   return (
     <SettingsPanel
       title={t('auth.devices.title')}
-      lead={t('auth.devices.settingsSummary')}
+      lead={t('auth.devices.lead')}
       testId="desktop.settings.devices"
     >
       {shown === null ? null : (
@@ -187,8 +187,10 @@ export function DevicesPanel({
               />
             </section>
           )}
-          {loaded.list.waiting.length === 0 ? null : (
-            <h3 className="-mb-2 text-body font-semibold text-text">{t('auth.devices.title')}</h3>
+          {loaded.list.waiting.length === 0 && loaded.list.elsewhere.length === 0 ? null : (
+            <h3 className="-mb-4 text-body font-semibold text-text">
+              {t('auth.devices.activeSection')}
+            </h3>
           )}
           <DeviceRows
             rows={loaded.list.active}

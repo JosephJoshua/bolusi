@@ -50,6 +50,7 @@ import {
   type EnrollRequest,
   type EnrollResponse,
 } from '@bolusi/core';
+import { t } from '@bolusi/i18n';
 import { mulberry32, noblePort, randomBytes as prngBytes } from '@bolusi/test-support';
 import { sql } from 'kysely';
 
@@ -278,7 +279,7 @@ test('a phone the server forgot is registered again from the sync screen, and it
 
   fire(screen.get('ui.syncChip'), 'onPress');
   await waitUntil(() => screen.query('sync-status-screen') !== null);
-  expect(screen.query('sync-unrecognised')).not.toBeNull();
+  expect(textsIn(screen.get('sync-headline'))).toContain(t('auth.unrecognised.title'));
   expect(screen.query('sync-now')).toBeNull();
 
   fireOn(screen, 'sync-reenroll');

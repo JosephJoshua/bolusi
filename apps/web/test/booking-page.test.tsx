@@ -63,7 +63,7 @@ async function fillAll(): Promise<void> {
   tap('booking-problem-battery');
   type('booking-note', 'Jatuh kemarin');
   next();
-  tap('booking-day-15/12');
+  tap('booking-day-15 Des');
   tap('booking-hour-10.00');
   next();
   type('booking-name', 'Yohana Wenda');
@@ -94,9 +94,7 @@ test('each question is answered before the next, and what was asked is sent', as
     // 15 December, 10.00 at the store.
     at: Date.UTC(2026, 11, 15, 1),
   });
-  expect(screen.getByText(/Jam yang diminta/).textContent).toMatch(
-    /Selasa, 15\/12\/2026 jam\s10\.00/,
-  );
+  expect(screen.getByText(/Jam yang diminta/).textContent).toMatch(/Selasa, 15\sDes jam\s10\.00/);
 });
 
 test('today offers only the hours still to begin', async () => {
@@ -125,8 +123,8 @@ test('an hour the store no longer has is taken off, with everything typed kept',
   next();
   await screen.findByTestId('booking-step-when');
   expect(screen.getByText('Jam itu tidak tersedia lagi. Pilih jam lain.')).toBeTruthy();
-  expect(screen.queryByTestId('booking-day-15/12')).toBeNull();
-  tap('booking-day-16/12');
+  expect(screen.queryByTestId('booking-day-15 Des')).toBeNull();
+  tap('booking-day-16 Des');
   tap('booking-hour-10.00');
   next();
   expect((screen.getByTestId('booking-name') as HTMLInputElement).value).toBe('Yohana Wenda');
@@ -150,10 +148,10 @@ test('sent again after a failure it keeps its key; changed, it takes a new one',
   render(<BookingPage code="K7M2Q9XA4BRS" fetcher={fetcher} />);
   await fillAll();
   next();
-  await screen.findByText(/Permintaan gagal dikirim/);
+  await screen.findByText('Sedang ada gangguan. Coba lagi sebentar.');
   next();
   await waitFor(() => expect(sent).toHaveLength(2));
-  await screen.findByText(/Permintaan gagal dikirim/);
+  await screen.findByText('Sedang ada gangguan. Coba lagi sebentar.');
   type('booking-name', 'Yohana W');
   next();
   await screen.findByTestId('booking-sent');
@@ -177,4 +175,15 @@ test('an hour that went by asks for another one, and a page turned off says so',
   next();
   next();
   await screen.findByText('Link ini tidak aktif');
+});
+
+test('a phone whose request the store has already is told so, with nothing left to send', async () => {
+  const { fetcher } = server([refusal('alreadySent')]);
+  render(<BookingPage code="K7M2Q9XA4BRS" fetcher={fetcher} />);
+  await fillAll();
+  next();
+  await screen.findByText('Permintaan Anda sudah masuk');
+  expect(screen.queryByTestId('booking-next')).toBeNull();
+  // The request the store holds may be for another hour than the one asked now.
+  expect(screen.queryByText(/Jam yang diminta/)).toBeNull();
 });

@@ -1,4 +1,4 @@
-// "Mulai menggunakan Bolusi" (agreed with the owner 2026-12-13): what the store already owed and was owed
+// "Utang dan bon lama" (agreed with the owner 2026-12-13): what the store already owed and was owed
 // when it started with Bolusi, the same on the phone and the PC. Four lists (a supplier's unpaid
 // notas, customers' bon and Titipan, employees' kasbon), each entry cancelled while nothing is paid
 // on it, and an import of the lot from one sheet (opening-sheet.ts). Every entry goes through the

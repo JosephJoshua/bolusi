@@ -352,7 +352,7 @@ export function demoDevicesFor(person: DemoPerson): DeviceControls | undefined {
       storeId: 's-demo',
       userId: 'u-rina',
       userName: 'Rina',
-      deviceName: 'Chrome di Windows · Rina',
+      deviceName: 'Chrome di Windows',
       requestedAt: Date.now() - 0.1 * HOUR,
     },
   ];

@@ -5,7 +5,7 @@
  * (`whatsAppNumber`), which repairs each technician does (`technicianSkills`),
  * what the slips print (`printSettings`), this phone's paper (`printPaper`, anyone who prints),
  * its Bluetooth receipt printer (`receiptPrinter`),
- * the main owner's search words (`searchWords`), and "Mulai menggunakan Bolusi" (`openingKit`, opened
+ * the main owner's search words (`searchWords`), and "Utang dan bon lama" (`openingKit`, opened
  * from Kas). Like `RepairHome` it binds the runtime provider and publishes the
  * surface's back/leave to the shell, so hardware back and a header tap go through the screen's
  * discard confirm instead of dropping edits.
@@ -25,9 +25,10 @@ import {
   WhatsAppNumberScreen,
   type RepairRuntime,
 } from '@bolusi/modules/repair/screens';
+import type { DiscardGuard } from '@bolusi/modules/screen-kit';
 import { ReceiptPrinterScreen } from '@bolusi/modules/sales/screens';
 import { SearchWordsScreen } from '@bolusi/modules/search-words/screens';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
 import { useRouteSurfaceNav } from '../../navigation/useRouteSurfaceNav.js';
@@ -66,8 +67,9 @@ export function RepairSettingsRoute({
     onRegisterSurfaceNav,
   );
 
-  // "Nomor WhatsApp" opened from the automatic messages, which it goes back to.
+  // The number and its automatic messages lead to each other: the second one goes back to the first.
   const [linking, setLinking] = useState(false);
+  const [reading, setReading] = useState(false);
   const mayLink =
     runtime.whatsAppNumber !== undefined && repairAbilities(runtime.hasPermission).linkWhatsApp;
   useEffect(() => {
@@ -78,6 +80,25 @@ export function RepairSettingsRoute({
     });
     return () => registerStepBack(null);
   }, [linking, registerStepBack]);
+  const maySetMessages = repairAbilities(runtime.hasPermission).setUncollectedDays;
+  const readingGuard = useRef<DiscardGuard | null>(null);
+  const registerReading = useCallback(
+    (guard: DiscardGuard | null): void => {
+      readingGuard.current = guard;
+      registerDiscardGuard(guard);
+    },
+    [registerDiscardGuard],
+  );
+  useEffect(() => {
+    if (!reading) return undefined;
+    registerStepBack(() => {
+      const leave = (): void => setReading(false);
+      if (readingGuard.current === null) leave();
+      else readingGuard.current(leave);
+      return true;
+    });
+    return () => registerStepBack(null);
+  }, [reading, registerStepBack]);
 
   return (
     <RepairRuntimeProvider runtime={runtime}>
@@ -117,6 +138,7 @@ export function RepairSettingsRoute({
         <WhatsAppNumberScreen
           chrome={{ syncChip, avatar: null }}
           onClose={() => setLinking(false)}
+          onOpenMessages={() => setLinking(false)}
         />
       ) : page === 'automaticMessages' ? (
         <MessagesScreen
@@ -125,8 +147,18 @@ export function RepairSettingsRoute({
           onLinkNumber={mayLink ? () => setLinking(true) : undefined}
           onRegisterDiscardGuard={registerDiscardGuard}
         />
+      ) : page === 'whatsAppNumber' && reading ? (
+        <MessagesScreen
+          chrome={{ syncChip, avatar: null }}
+          onClose={() => setReading(false)}
+          onRegisterDiscardGuard={registerReading}
+        />
       ) : page === 'whatsAppNumber' ? (
-        <WhatsAppNumberScreen chrome={{ syncChip, avatar: null }} onClose={onClose} />
+        <WhatsAppNumberScreen
+          chrome={{ syncChip, avatar: null }}
+          onClose={onClose}
+          onOpenMessages={maySetMessages ? () => setReading(true) : undefined}
+        />
       ) : page === 'technicianSkills' ? (
         <TechnicianSkillsScreen
           chrome={{ syncChip, avatar: null }}

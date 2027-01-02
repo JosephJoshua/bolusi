@@ -46,6 +46,14 @@ export function deskPapers(printing: RepairPrinting | undefined): readonly Paper
   return printing === undefined || printing.printers !== undefined ? PC_PAPERS : BROWSER_PAPERS;
 }
 
+/** What follows "Kertas" in a sentence, where the choice's own name would say it twice. */
+const PAPER_IN_SENTENCE: Readonly<Record<Exclude<PaperChoice, 'custom'>, RepairKey>> = {
+  continuous_half: 'repair.print.paperHalfIn',
+  continuous_full: 'repair.print.paperFullIn',
+  a4: 'repair.print.paperA4',
+  a5: 'repair.print.paperA5',
+};
+
 export const PAPER_KEY: Readonly<Record<PaperChoice, RepairKey>> = {
   continuous_half: 'repair.print.paperHalf',
   continuous_full: 'repair.print.paperFull',
@@ -90,11 +98,11 @@ export function customPaper(size: CustomPaperSize): PaperSettings | null {
   return zPaperSettings.safeParse(paper).success ? paper : null;
 }
 
-/** The paper's name for a caption: the preset's, or "210 × 140 mm" for a typed size. */
+/** The paper's name inside a sentence ("kertas berlubang, satu halaman"), or "210 × 140 mm". */
 export function paperLabel(paper: PaperSettings): string {
   return paper.preset === 'custom'
     ? tn('repair.print.paperSize', { width: paper.widthMm, height: paper.heightMm })
-    : tn(PAPER_KEY[paper.preset as Exclude<PaperChoice, 'custom'>]);
+    : tn(PAPER_IN_SENTENCE[paper.preset as Exclude<PaperChoice, 'custom'>]);
 }
 
 export async function readDevicePaper(

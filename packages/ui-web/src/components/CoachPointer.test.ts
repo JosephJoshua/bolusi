@@ -57,3 +57,28 @@ test("a hand on the bubble's own button does not hang over what is to be read", 
   );
   expect(read.side).not.toBe('above');
 });
+
+test('slides along a field, clear of the name over it', () => {
+  const at = { x: 620, y: 180, width: 280, height: 40 };
+  const name = { x: 620, y: 156, width: 60, height: 16 };
+  const under = { x: 0, y: 230, width: 1024, height: 290 };
+  const beside = { x: 200, y: 80, width: 400, height: 150 };
+  const small = { width: 220, height: 70 };
+  const place = bubbleBeside(at, null, small, window, true, [name, under, beside]);
+  expect(place.side).toBe('above');
+  expect(apart({ ...place, ...small }, name)).toBe(true);
+});
+
+test('stands over the name of a field with something at either end of it', () => {
+  const at = { x: 620, y: 220, width: 150, height: 40 };
+  const name = { x: 620, y: 196, width: 110, height: 16 };
+  const small = { width: 220, height: 70 };
+  const place = bubbleBeside(at, null, small, window, true, [
+    name,
+    { x: 0, y: 262, width: 1024, height: 258 },
+    { x: 200, y: 130, width: 400, height: 130 },
+    { x: 790, y: 130, width: 234, height: 130 },
+  ]);
+  expect(place.side).toBe('above');
+  expect(apart({ ...place, ...small }, name)).toBe(true);
+});

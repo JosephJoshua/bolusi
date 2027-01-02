@@ -2,7 +2,7 @@
 // the technician queue"): which phone, what is wrong, when they would like to come, and who they
 // are, one question at a time. Platform-free and in the current language, so the page only lays it
 // out. The web page loads this entry and not the whole module.
-import { formatTime } from '@bolusi/i18n';
+import { formatShortDate, formatTime } from '@bolusi/i18n';
 import {
   MAX_BOOKING_PROBLEM,
   PUBLIC_BOOKING_DAYS,
@@ -14,7 +14,6 @@ import {
 } from '@bolusi/schemas';
 
 import { storeWhatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
-import { paperDate } from '../screen-kit/paper-dates.js';
 import { HOUR_MS, pageHours } from './booking-machine.js';
 import { weekdayName } from './booking-message.js';
 import { normalizePhone, phoneInvalid } from './contact.js';
@@ -129,7 +128,7 @@ export interface BookingPageDay {
   readonly start: number;
   /** "Hari ini", "Besok", or the weekday. */
   readonly name: string;
-  /** "22/12". */
+  /** "22 Des". */
   readonly date: string;
   readonly hours: readonly { readonly at: number; readonly label: string }[];
 }
@@ -147,16 +146,16 @@ export function bookingPageDays(now: number, hours: StoreHours): BookingPageDay[
           : index === 1
             ? tn('repair.bookingPage.tomorrow')
             : weekdayName(start),
-      date: paperDate(start).slice(0, 5),
+      date: formatShortDate(start, start),
       hours: pageHours(start, now, hours).map((at) => ({ at, label: formatTime(at) })),
     };
   }).filter((day) => day.hours.length > 0);
 }
 
-/** "Selasa, 22/12/2026 jam 10.00". */
+/** "Selasa, 22 Des jam 10.00": at most weeks ahead, so the year goes without saying. */
 export function bookingPageTime(at: number): string {
   return tn('repair.booking.dayTime', {
-    day: `${weekdayName(at)}, ${paperDate(at)}`,
+    day: `${weekdayName(at)}, ${formatShortDate(at, at)}`,
     time: formatTime(at),
   });
 }

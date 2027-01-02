@@ -2,7 +2,7 @@
 // counter has been quiet for a while, or now if someone chooses to. Nothing shows while there is
 // nothing to install.
 import { t } from '@bolusi/i18n';
-import { Banner, Button, Menu } from '@bolusi/ui-web';
+import { Button, Menu } from '@bolusi/ui-web';
 import { CircleArrowUp, RotateCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -110,36 +110,40 @@ async function reloadNewest(): Promise<void> {
   window.location.reload();
 }
 
-/** Says so in the sync panel, with the way to update: a PC's own update, or a browser's reload. */
-export function UpdateNeeded({
-  updates = updatesBridge(),
-}: {
-  readonly updates?: UpdatesBridge | undefined;
-}): React.JSX.Element {
+/** The way to update, for the sync panel: a PC's own update, or a browser's reload. */
+export interface UpdateStep {
+  /** Why this app must be newer. */
+  readonly message: string;
+  /** How it goes: downloading, checked with nothing found. */
+  readonly status: string | null;
+  /** What to press, as the panel's one filled step or small beside the message; null while it downloads. */
+  readonly button: ((lead: boolean) => React.JSX.Element) | null;
+}
+
+export function useUpdateStep(updates: UpdatesBridge | undefined = updatesBridge()): UpdateStep {
   const state = useUpdateState(updates);
   const [asked, setAsked] = useState<'checking' | UpdateCheck | null>(null);
   const [reloading, setReloading] = useState(false);
+  const looks = (lead: boolean) =>
+    lead ? ({ variant: 'primary' } as const) : ({ variant: 'secondary', size: 'sm' } as const);
   if (updates === undefined) {
-    return (
-      <Banner
-        tone="warning"
-        message={t('sync.updateNeeded.webBody')}
-        action={
-          <Button
-            label={t('sync.updateNeeded.reload')}
-            variant="secondary"
-            size="sm"
-            icon={RotateCw}
-            busy={reloading}
-            onClick={() => {
-              setReloading(true);
-              void reloadNewest();
-            }}
-            data-testid="desktop.sync.reload"
-          />
-        }
-      />
-    );
+    return {
+      message: t('sync.updateNeeded.webBody'),
+      status: null,
+      button: (lead) => (
+        <Button
+          label={t('sync.updateNeeded.reload')}
+          {...looks(lead)}
+          icon={RotateCw}
+          busy={reloading}
+          onClick={() => {
+            setReloading(true);
+            void reloadNewest();
+          }}
+          data-testid="desktop.sync.reload"
+        />
+      ),
+    };
   }
   const check = (): void => {
     setAsked('checking');
@@ -147,39 +151,31 @@ export function UpdateNeeded({
   };
   const ready = state.kind === 'ready';
   const downloading = state.kind === 'downloading';
-  return (
-    <div className="flex flex-col gap-2">
-      <Banner
-        tone="warning"
-        message={t('sync.updateNeeded.body')}
-        action={
-          downloading ? undefined : (
-            <Button
-              label={t(ready ? 'core.update.install' : 'sync.updateNeeded.check')}
-              variant="secondary"
-              size="sm"
-              busy={asked === 'checking'}
-              onClick={ready ? () => void updates.install() : check}
-              data-testid="desktop.sync.update"
-            />
-          )
-        }
-      />
-      <p className="text-small text-text-muted empty:hidden" role="status">
-        {downloading
-          ? t('sync.updateNeeded.downloading')
-          : ready || asked === null || asked === 'found'
-            ? null
-            : t(
-                asked === 'checking'
-                  ? 'sync.updateNeeded.checking'
-                  : asked === 'none'
-                    ? 'sync.updateNeeded.nonePc'
-                    : 'sync.updateNeeded.failed',
-              )}
-      </p>
-    </div>
-  );
+  return {
+    message: t('sync.updateNeeded.body'),
+    status: downloading
+      ? t('sync.updateNeeded.downloading')
+      : ready || asked === null || asked === 'found'
+        ? null
+        : t(
+            asked === 'checking'
+              ? 'sync.updateNeeded.checking'
+              : asked === 'none'
+                ? 'sync.updateNeeded.nonePc'
+                : 'sync.updateNeeded.failed',
+          ),
+    button: downloading
+      ? null
+      : (lead) => (
+          <Button
+            label={t(ready ? 'core.update.install' : 'sync.updateNeeded.check')}
+            {...looks(lead)}
+            busy={asked === 'checking'}
+            onClick={ready ? () => void updates.install() : check}
+            data-testid="desktop.sync.update"
+          />
+        ),
+  };
 }
 
 /** The installed version, for Settings; null outside the desktop app. */

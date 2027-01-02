@@ -100,7 +100,7 @@ describe('printing on the counter PC', () => {
     await onBoard();
     await openPrintFor('Ester Mandowen');
     expect((await screen.findByText(/Dicetak di EPSON LX-310/)).textContent).toBe(
-      'Dicetak di EPSON LX-310, kertas Continuous setengah halaman',
+      'Dicetak di EPSON LX-310, kertas berlubang, setengah halaman',
     );
     fireEvent.click(byTestId('repair.desk.print.submit'));
     await waitFor(() => expect(screen.queryByTestId('repair.desk.print')).toBeNull());
@@ -232,7 +232,7 @@ describe('printing on the counter PC', () => {
     await onBoard();
     await openPrintFor('Ester Mandowen');
     expect((await screen.findByRole('alert')).textContent?.replaceAll('\u00a0', ' ')).toBe(
-      'Belum ada printer di komputer ini. Pasang printer di Windows dulu.',
+      'Belum ada printer. Sambungkan printer, lalu pasang di Windows.',
     );
     expect(screen.queryByTestId('repair.desk.print.printers')).toBeNull();
     expect(byTestId('repair.desk.print.submit').hasAttribute('disabled')).toBe(true);
@@ -482,7 +482,9 @@ describe('updates', () => {
     // Installing restarts the app, so the notice opens a menu rather than installing on a click.
     fireEvent.pointerDown(notice, { button: 0, pointerType: 'mouse' });
     expect(updates.install).not.toHaveBeenCalled();
-    expect(screen.getByText('Dipasang otomatis saat aplikasi ditutup.')).toBeTruthy();
+    expect(
+      screen.getByText('Dipasang saat Bolusi ditutup. Jika sekarang, Bolusi dibuka ulang.'),
+    ).toBeTruthy();
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Pasang sekarang' }));
     expect(updates.install).toHaveBeenCalledTimes(1);
     await openSettings();

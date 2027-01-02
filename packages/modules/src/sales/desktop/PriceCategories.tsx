@@ -65,7 +65,7 @@ export function PriceCategoriesSettings({
       actions={
         saved.status === 'ready' && canAddCategory(saved.data) ? (
           <Button
-            label={tsales('sales.categories.add')}
+            label={tsales('sales.categories.addTitle')}
             icon={Plus}
             variant="primary"
             onClick={() => open(null)}
@@ -107,22 +107,29 @@ export function PriceCategoriesSettings({
                         <span className="text-small text-text-muted">{categoryEffect(row)}</span>
                       )}
                     </span>
-                    <span
-                      className={
-                        row.bonLimit === 0
-                          ? 'shrink-0 text-right text-small text-text-muted'
-                          : 'tabular shrink-0 text-right text-body font-semibold text-text'
-                      }
-                      data-testid={`${testId}.row.${row.id}.bon`}
-                    >
-                      {bonLimitText(row.bonLimit)}
+                    <span className="flex shrink-0 flex-col text-right">
+                      <span
+                        className={
+                          row.bonLimit === 0
+                            ? 'text-small text-text-muted'
+                            : 'tabular text-body font-semibold text-text'
+                        }
+                        data-testid={`${testId}.row.${row.id}.bon`}
+                      >
+                        {bonLimitText(row.bonLimit)}
+                      </span>
+                      {row.bonLimit === 0 ? null : (
+                        <span className="text-small text-text-muted">
+                          {tsales('sales.categories.bon')}
+                        </span>
+                      )}
                     </span>
                   </button>
                 </li>
               ))}
             </ul>
             {setsRules && rows.length > 1 && rules.status === 'ready' && rules.data.length > 0 ? (
-              <Section title={tsales('sales.rules.section')}>
+              <Section title={tsales('sales.rules.section')} note={tsales('sales.rules.note')}>
                 <ul
                   aria-label={tsales('sales.rules.section')}
                   className="overflow-hidden rounded-md border border-border bg-surface"

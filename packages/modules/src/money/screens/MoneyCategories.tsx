@@ -108,6 +108,7 @@ export function MoneyCategoriesSurface({
           action={
             <TextButton
               label={tm('money.categories.add')}
+              icon="add"
               onPress={() => open(kind)}
               testID={`${testID}.${kind}.add`}
             />

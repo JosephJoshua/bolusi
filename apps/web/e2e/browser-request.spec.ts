@@ -88,7 +88,7 @@ test('the owner sees it in Perlu dicek and approves it on Perangkat', async () =
   await shot(ownerPage, 'request-3-perangkat');
   await asked.getByRole('button', { name: 'Setujui' }).click();
   const confirm = ownerPage.getByTestId('desktop.settings.devices.decide');
-  await expect(confirm).toContainText(`${manager.name} bisa masuk`);
+  await expect(confirm).toContainText(`${manager.name} bisa membuka Bolusi`);
   await shot(ownerPage, 'request-4-approve');
   await confirm.getByRole('button', { name: 'Setujui' }).click();
   await expect(ownerPage.getByText('sudah disetujui')).toBeVisible({ timeout: 30_000 });
@@ -97,7 +97,7 @@ test('the owner sees it in Perlu dicek and approves it on Perangkat', async () =
 
 test('the Manajer’s browser carries on to the PIN, as theirs', async () => {
   await rinaPage.getByTestId('request.check').click();
-  await expect(rinaPage.getByText('Pilih karyawan')).toBeVisible({ timeout: 30_000 });
+  await expect(rinaPage.getByText('Pilih nama Anda')).toBeVisible({ timeout: 30_000 });
   await shot(rinaPage, 'request-7-pin');
   await unlock(rinaPage, new RegExp(manager.name)).catch(async (error: unknown) => {
     await rinaPage.screenshot({ path: test.info().outputPath('rina.png') });

@@ -91,6 +91,7 @@ import { IdleLockPanel } from './IdleLockPanel.js';
 import { LimitsPanel } from './LimitsPanel.js';
 import { DEVICE_WORDS, RenameDeviceDialog, type DeviceWords } from './RenameDevice.js';
 import { RolesPanel } from './RolesPanel.js';
+import { SettingsFound, type FoundGroup } from './SettingsFound.js';
 import { ShortcutsCard } from './ShortcutsCard.js';
 import { StoresPanel } from './StoresPanel.js';
 import { StaffPanel } from './StaffPanel.js';
@@ -131,27 +132,92 @@ export type LeaveGuard = (proceed: () => void) => void;
 /** From this many pages on, the list of settings has a search above it. */
 const SEARCHED_PAGES = 12;
 
-/** What a page is also looked for by: what stands on it, where its name does not say so. */
-function alsoNamed(page: SettingsPageKey): string {
-  if (page === 'computer') return t('core.settings.printing');
-  if (page === 'account') return `${t('auth.pin.change.title')} ${t('auth.password.cardTitle')}`;
-  return '';
+/** What each page is for, in the words of its row on the phone: a page is found by these too. */
+function aboutPage(page: SettingsPageKey, access: SettingsAccess): string {
+  switch (page) {
+    case 'account':
+      return [
+        ...(access.changePin === undefined ? [] : [t('auth.pin.change.title')]),
+        ...(access.changePassword === undefined ? [] : [t('auth.password.cardTitle')]),
+        ...(access.approvalPin === undefined ? [] : [t('auth.approval.title')]),
+      ].join(', ');
+    // Each person's page gives them a new PIN, which an owner looks for by name.
+    case 'staff':
+      return `${t('auth.staff.settingsSummary')}. ${t('auth.pin.staff.title')}`;
+    case 'staffPins':
+      return t('core.settings.staffPinsSummary');
+    case 'computer':
+      return [
+        t('core.settings.printing'),
+        tsales('sales.receipt.printer'),
+        t('core.settings.language'),
+        t('core.settings.notifications'),
+        t('auth.pc.shortcuts.title'),
+      ].join(', ');
+    case 'stores':
+      return t('auth.stores.settingsSummary');
+    case 'storeHours':
+      return tn('repair.storeHours.summary');
+    case 'devices':
+      return t('auth.devices.settingsSummary');
+    case 'idleLock':
+      return t('auth.idleLock.settingsSummary');
+    case 'aiLimits':
+      return t('auth.aiLimits.settingsSummary');
+    case 'searchWords':
+      return t('platform.searchWords.summary');
+    case 'fees':
+      return tn('repair.fees.summary');
+    case 'uncollected':
+      return tn('repair.uncollected.summary');
+    case 'messages':
+      return tn('repair.messages.summary');
+    case 'whatsAppNumber':
+      return tn('repair.number.summary');
+    case 'skills':
+      return tn('repair.skills.summary');
+    case 'slip':
+      return tn('repair.printSettings.summary');
+    case 'missedRepairs':
+      return tn('repair.missed.summary');
+    case 'paymentMethods':
+      return tm('money.methods.summary');
+    case 'moneyCategories':
+      return tm('money.categories.summary');
+    case 'moneyRecurring':
+      return tm('money.recurring.summary');
+    case 'priceCategories':
+      return tsales('sales.categories.summary');
+    case 'warranties':
+      return tsales('sales.warranty.summary');
+    case 'pakets':
+      return tsales('sales.pakets.summary');
+    case 'cashRounding':
+      return tsales('sales.rounding.summary');
+    case 'limits':
+      return t('auth.limits.settingsSummary');
+    default:
+      return '';
+  }
 }
 
-/** The pages whose name, or whose group's name, holds every word typed. */
+/** The pages whose name, whose group's name or what they are for holds every word typed. */
 function findPages(
   groups: readonly SectionNavGroup<SettingsPageKey>[],
   typed: string,
-): readonly SectionNavGroup<SettingsPageKey>[] {
+  access: SettingsAccess,
+): readonly FoundGroup<SettingsPageKey>[] {
   const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return groups;
   return groups
     .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => {
-        const name = `${group.title ?? ''} ${item.label} ${alsoNamed(item.value)}`.toLowerCase();
-        return words.every((word) => name.includes(word));
-      }),
+      key: group.key,
+      title: group.title,
+      items: group.items
+        .map(({ value, label }) => ({ value, label, about: aboutPage(value, access) }))
+        .filter((item) => {
+          const name = `${group.title ?? ''} ${item.label} ${item.about}`.toLowerCase();
+          return words.every((word) => name.includes(word));
+        }),
     }))
     .filter((group) => group.items.length > 0);
 }
@@ -180,6 +246,7 @@ export function SettingsPage({
   scope = 'settings',
   trail,
   initialPage,
+  onOpenInTeam,
   onOpenSetup,
   onRegisterLeaveGuard,
   inBrowser = false,
@@ -197,6 +264,8 @@ export function SettingsPage({
   readonly places: StorePlaces;
   /** The page to open on, such as "Komputer ini" from the printer reminder. */
   readonly initialPage?: SettingsPageKey | undefined;
+  /** Opens a colleagues' page the search found: those are in Tim › Karyawan. */
+  readonly onOpenInTeam?: ((page: SettingsPageKey) => void) | undefined;
   /** Opens this PC's setup guide again. */
   readonly onOpenSetup?: (() => void) | undefined;
   /** Lets the app's own navigation ask before leaving Settings with unsaved changes. */
@@ -222,7 +291,7 @@ export function SettingsPage({
   const deviceWords = DEVICE_WORDS[inBrowser ? 'browser' : 'pc'];
   // Every label below follows a switch of this PC's language.
   const locale = getLocale();
-  const groups = useMemo((): readonly SectionNavGroup<SettingsPageKey>[] => {
+  const { groups, teamGroups } = useMemo(() => {
     const all: readonly SectionNavGroup<SettingsPageKey>[] = [
       {
         key: 'you',
@@ -259,24 +328,41 @@ export function SettingsPage({
         ],
       },
       {
+        key: 'business',
+        part: t('core.settings.business'),
+        title: t('core.settings.storesAndDevices'),
+        items: [
+          // Adding a store or a Gudang is the main owner's alone too.
+          ...(staff?.tenantAdmin === true
+            ? [{ value: 'stores' as const, label: t('auth.stores.title') }]
+            : []),
+          ...(repair.storeHours
+            ? [{ value: 'storeHours' as const, label: tn('repair.storeHours.title') }]
+            : []),
+          ...(devices === undefined
+            ? []
+            : [{ value: 'devices' as const, label: t('auth.devices.title') }]),
+          ...(staff?.tenantAdmin === true
+            ? [{ value: 'idleLock' as const, label: t('auth.idleLock.title') }]
+            : []),
+        ],
+      },
+      {
         key: 'repair',
         part: t('core.settings.business'),
         title: tn('repair.board.title'),
         items: [
-          ...(repair.storeHours
-            ? [{ value: 'storeHours' as const, label: tn('repair.storeHours.title') }]
-            : []),
           ...(repair.cancelFees
             ? [{ value: 'fees' as const, label: tn('repair.fees.title') }]
             : []),
           ...(repair.uncollected
             ? [{ value: 'uncollected' as const, label: tn('repair.uncollected.title') }]
             : []),
-          ...(repair.messages
-            ? [{ value: 'messages' as const, label: tn('repair.messages.title') }]
-            : []),
           ...(repair.whatsAppNumber
             ? [{ value: 'whatsAppNumber' as const, label: tn('repair.number.title') }]
+            : []),
+          ...(repair.messages
+            ? [{ value: 'messages' as const, label: tn('repair.messages.title') }]
             : []),
           ...(repair.skills
             ? [{ value: 'skills' as const, label: tn('repair.skills.title') }]
@@ -284,7 +370,21 @@ export function SettingsPage({
           ...(repair.printSettings
             ? [{ value: 'slip' as const, label: tn('repair.printSettings.title') }]
             : []),
+          ...(staff?.tenantAdmin === true
+            ? [{ value: 'missedRepairs' as const, label: tn('repair.missed.title') }]
+            : []),
         ],
+      },
+      {
+        key: 'intake',
+        part: t('core.settings.business'),
+        title: tn('repair.options.title'),
+        items: repair.intakeOptions
+          ? INTAKE_OPTION_LISTS.map((list) => ({
+              value: `options.${list}` as const,
+              label: tn(INTAKE_LIST_KEY[list]),
+            }))
+          : [],
       },
       {
         key: 'money',
@@ -320,34 +420,10 @@ export function SettingsPage({
         ],
       },
       {
-        key: 'intake',
+        key: 'other',
         part: t('core.settings.business'),
-        title: tn('repair.options.title'),
-        items: repair.intakeOptions
-          ? INTAKE_OPTION_LISTS.map((list) => ({
-              value: `options.${list}` as const,
-              label: tn(INTAKE_LIST_KEY[list]),
-            }))
-          : [],
-      },
-      {
-        key: 'business',
-        part: t('core.settings.business'),
-        title: t('core.settings.storesAndDevices'),
+        title: t('core.settings.other'),
         items: [
-          // Adding a store or a Gudang is the main owner's alone too.
-          ...(staff?.tenantAdmin === true
-            ? [{ value: 'stores' as const, label: t('auth.stores.title') }]
-            : []),
-          ...(devices === undefined
-            ? []
-            : [{ value: 'devices' as const, label: t('auth.devices.title') }]),
-          ...(staff?.tenantAdmin === true
-            ? [
-                { value: 'idleLock' as const, label: t('auth.idleLock.title') },
-                { value: 'missedRepairs' as const, label: tn('repair.missed.title') },
-              ]
-            : []),
           ...(words
             ? [{ value: 'searchWords' as const, label: t('platform.searchWords.title') }]
             : []),
@@ -358,20 +434,22 @@ export function SettingsPage({
       },
       {
         key: 'computer',
-        part: t('core.settings.thisDevice'),
+        part: t(deviceWords.title),
         title: null,
-        items: [{ value: 'computer', label: t(deviceWords.title) }],
+        items: [{ value: 'computer', label: t('auth.pc.settings.thisPcHolds') }],
       },
     ];
     // Tim's Karyawan holds the colleagues' pages, under no heading of their own; Pengaturan the rest.
-    return all
-      .map((group) => ({
-        ...group,
-        title: scope === 'staff' ? null : group.title,
-        part: scope === 'staff' ? undefined : group.part,
-        items: group.items.filter((item) => STAFF_PAGES.has(item.value) === (scope === 'staff')),
-      }))
-      .filter((group) => group.items.length > 0);
+    const held = (inTeam: boolean): readonly SectionNavGroup<SettingsPageKey>[] =>
+      all
+        .map((group) => ({
+          ...group,
+          title: inTeam ? null : group.title,
+          part: inTeam ? undefined : group.part,
+          items: group.items.filter((item) => STAFF_PAGES.has(item.value) === inTeam),
+        }))
+        .filter((group) => group.items.length > 0);
+    return { groups: held(scope === 'staff'), teamGroups: scope === 'staff' ? [] : held(true) };
   }, [
     scope,
     deviceWords,
@@ -430,7 +508,16 @@ export function SettingsPage({
       : [];
   const pagesCount = groups.reduce((count, group) => count + group.items.length, 0);
   const [find, setFind] = useState('');
-  const found = findPages(groups, find);
+  const searching = find.trim() !== '';
+  const found = searching ? findPages(groups, find, access) : [];
+  // A colleague's PIN, limits or jabatan is looked for here too: the search opens it in Tim.
+  const inTeam =
+    searching && onOpenInTeam !== undefined
+      ? findPages(teamGroups, find, access).map((group) => ({
+          ...group,
+          title: `${t('core.nav.team')} › ${t('auth.staff.title')}`,
+        }))
+      : [];
   const [actionsPlace, setActionsPlace] = useState<HTMLElement | null>(null);
 
   // Each section is a screen of its own: a note saved in Batas biaya AI goes when Toko opens.
@@ -484,18 +571,39 @@ export function SettingsPage({
               </div>
             )}
             <div className="pt-4">
-              {found.length === 0 ? (
-                <p className="px-3 text-body text-text-muted" data-testid="desktop.settings.none">
-                  {t('core.settings.noneFound')}
-                </p>
-              ) : (
+              {!searching ? (
                 <SectionNav
-                  groups={found}
+                  groups={groups}
                   value={current}
                   onChange={open}
                   label={t('core.settings.title')}
                   testId="desktop.settings.nav"
                 />
+              ) : found.length === 0 && inTeam.length === 0 ? (
+                <p className="px-3 text-body text-text-muted" data-testid="desktop.settings.none">
+                  {t('core.settings.noneFound')}
+                </p>
+              ) : (
+                <div className="flex flex-col gap-5">
+                  {found.length === 0 ? null : (
+                    <SettingsFound
+                      groups={found}
+                      value={current}
+                      onOpen={open}
+                      label={t('core.settings.title')}
+                      testId="desktop.settings.nav"
+                    />
+                  )}
+                  {inTeam.length === 0 || onOpenInTeam === undefined ? null : (
+                    <SettingsFound
+                      groups={inTeam}
+                      value={null}
+                      onOpen={onOpenInTeam}
+                      label={t('auth.staff.title')}
+                      testId="desktop.settings.inTeam"
+                    />
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -503,7 +611,7 @@ export function SettingsPage({
         <div className="min-w-0 flex-1 scroll-pane-6 pt-6" data-testid="desktop.settings.page">
           <div
             key={`${current}.${locale}`}
-            className={`flex min-h-full w-full ${current === 'staff' ? '' : 'max-w-5xl '}flex-col`}
+            className={`flex min-h-full w-full ${scope === 'staff' ? '' : 'max-w-5xl '}flex-col`}
           >
             <SettingsTitleShown.Provider value={scope === 'staff'}>
               <SettingsActionsPlace.Provider value={actionsPlace}>
@@ -521,6 +629,11 @@ export function SettingsPage({
                       group.items.some((item) => item.value === 'whatsAppNumber'),
                     )
                       ? () => setPage('whatsAppNumber')
+                      : undefined
+                  }
+                  onOpenMessages={
+                    groups.some((group) => group.items.some((item) => item.value === 'messages'))
+                      ? () => setPage('messages')
                       : undefined
                   }
                 />
@@ -552,9 +665,11 @@ function Page({
   onOpenSetup,
   deviceWords,
   onLinkNumber,
+  onOpenMessages,
 }: {
   readonly page: SettingsPageKey;
   readonly onLinkNumber: (() => void) | undefined;
+  readonly onOpenMessages: (() => void) | undefined;
   readonly person: CounterPerson;
   readonly access: SettingsAccess;
   readonly sales: SalesRuntime | null;
@@ -621,7 +736,7 @@ function Page({
     case 'messages':
       return <MessagesSettings onDirtyChange={onDirtyChange} onLinkNumber={onLinkNumber} />;
     case 'whatsAppNumber':
-      return <WhatsAppNumberSettings />;
+      return <WhatsAppNumberSettings onOpenMessages={onOpenMessages} />;
     case 'skills':
       return <SkillsSettings onDirtyChange={onDirtyChange} />;
     case 'slip':
@@ -716,6 +831,9 @@ function ComputerPanel({
       }
       testId="desktop.settings.computer"
     >
+      <PrintSettings />
+      <ReceiptPrintSettings />
+      <MediaSettings />
       {alerts === undefined ||
       alerts.status === 'checking' ||
       alerts.status === 'unavailable' ? null : (
@@ -729,11 +847,7 @@ function ComputerPanel({
         </Card>
       )}
       <ChatSoundSwitch />
-      <PrintSettings />
-      <ReceiptPrintSettings />
-      <MediaSettings />
       <StartWithWindows />
-      <ShortcutsCard inBrowser={words === DEVICE_WORDS.browser} />
       {onChooseLocale === undefined ? null : <LanguageSettings onChoose={onChooseLocale} />}
       <Card testId="desktop.settings.device">
         <FactGrid>
@@ -773,6 +887,8 @@ function ComputerPanel({
           )}
         </FactGrid>
       </Card>
+      {/* Only read, and the longest: last. */}
+      <ShortcutsCard inBrowser={words === DEVICE_WORDS.browser} />
       {renaming && onRename !== undefined && device !== null && device !== undefined ? (
         <RenameDeviceDialog
           current={device.deviceName}
