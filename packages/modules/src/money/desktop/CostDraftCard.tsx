@@ -118,6 +118,7 @@ function OpenCost({
             <span className="question -mb-1">{tm('money.move.category')}</span>
             {/* The owner's list runs long: cells across the card, not a row each. */}
             <ChipGrid
+              one
               label={tm('money.move.category')}
               options={move.categories.map((choice) => ({
                 value: choice.id ?? OTHER_CATEGORY,

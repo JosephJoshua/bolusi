@@ -18,6 +18,7 @@ export function PickList({
   onChange,
   label,
   searchHint,
+  inPage = false,
   testId,
 }: {
   readonly options: readonly PickOption[];
@@ -27,6 +28,11 @@ export function PickList({
   readonly label: string;
   /** The search box's hint ("Cari nama atau nomor HP"). */
   readonly searchHint: string;
+  /**
+   * On a page that scrolls by itself: every row at its full height, never a second scrollbar, and a
+   * short list settles into one line too, so what comes after it is in sight.
+   */
+  readonly inPage?: boolean | undefined;
   readonly testId: string;
 }): React.JSX.Element {
   const [text, setText] = useState('');
@@ -41,7 +47,7 @@ export function PickList({
   const line = (option: PickOption): string =>
     option.detail == null ? option.title : `${option.title} · ${option.detail}`;
 
-  if (searchable && picked !== undefined && !changing) {
+  if ((searchable || inPage) && picked !== undefined && !changing) {
     return (
       <div
         className="flex min-h-10 items-center gap-3 rounded-sm border border-border bg-surface-alt px-3 py-2"
@@ -88,7 +94,7 @@ export function PickList({
             onChange(id);
           }}
           label={label}
-          visibleRows={searchable ? LONG_LIST_ROWS : undefined}
+          visibleRows={searchable && !inPage ? LONG_LIST_ROWS : undefined}
           testId={testId}
           testIdPerOption
         />

@@ -160,6 +160,9 @@
     "exchangedSale": "Exchanged goods"
   },
   "pay": {
+    "methodRest": "The rest is paid with",
+    "amountChange": "Change the amount",
+    "amountPart": "Amount paid",
     "depositLeft": "Deposit balance: {amount}",
     "amount": "Amount",
     "unclear": "The amount is not clear. Write it in full, for example 50.000.",
@@ -196,6 +199,7 @@
       "transfer": "Transfer"
     },
     "which": {
+      "search": "Search bank name",
       "qris": "Which QRIS?",
       "edc": "Which card machine?",
       "transfer": "To which account?"

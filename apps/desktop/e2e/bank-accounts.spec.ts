@@ -122,5 +122,26 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.kas.tabs.positions').click();
     await expect(page.getByTestId('money.desk.positions.banks')).toContainText('Termasuk QRIS BRI');
     await check(`balances-${size}`);
+
+    // ── A code for nearly every bank ─────────────────────────────────────────────────────────
+    await page.evaluate(() => {
+      window.localStorage.clear();
+      window.localStorage.setItem('bolusi.demo.attention', 'manybanks=long');
+    });
+    await page.reload();
+    await toBoard(page);
+    await page.keyboard.press('Alt+2');
+    await page.getByTestId('sales.desk.sell.search').fill('tempered');
+    await page.getByTestId('sales.desk.sell.row.item-36.add').click();
+    await page.getByTestId(`${pay}.methods`).getByText('QRIS', { exact: true }).click();
+    await page.getByTestId(`${pay}.which`).scrollIntoViewIfNeeded();
+    await check(`long-which-${size}`);
+    await page.getByTestId(`${pay}.which.search`).fill('papua');
+    await page.getByTestId(`${pay}.which`).getByText('QRIS Bank Papua').click();
+    await expect(page.getByTestId(`${pay}.which.picked`)).toContainText('QRIS Bank Papua');
+    await check(`long-picked-${size}`);
+    await page.getByTestId(`${pay}.methods`).getByText('Tunai', { exact: true }).click();
+    await expect(page.getByTestId(`${pay}.tendered`)).toBeInViewport();
+    await check(`long-cash-${size}`);
   });
 }

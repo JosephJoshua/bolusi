@@ -59,6 +59,16 @@ competing hierarchy, not missing decoration.
   A row of every status change is CRUD thinking (`arrangeTicketActions`).
   Corrections to a finished record (money back on a settled bill, a part taken
   after pickup) also wait under "Lainnya".
+- **"Lainnya" is a map, not a pile** (owner, 2027-01-01: "no icons", "sorted very randomly").
+  Its moves stand in groups with a heading, each move with its picture, in one order that
+  never changes with the record's state: the work, the customer, what is written down, and
+  last, in red, the final moves. A servisan's groups and pictures are in `ticket-moves.ts` and
+  `move-icons.ts`, for the phone and the PC alike; the same picture is on the move's button.
+- **Ways to pay are picture tiles** under "Dibayar dengan", the same everywhere money is taken
+  or given (`MethodPicker`, over `PictureChoice` and `OptionGrid`). Which QRIS code, machine or
+  bank account is a second question under them, by its full name, searched when there are many.
+  Cash that pays everything asks only "Uang diterima". On the PC, options to tick show
+  a tick box (`ChipGrid`; `one` for a single answer), never a centred pill that reads as a button.
 - Status data leads with "Tandai sudah dicek" when changes were refused and with
   "Sinkronkan sekarang" only when work waits; otherwise sending is a quiet link (`syncLead`).
   Refusal and error codes are for support, behind "Lihat detail untuk laporan"
@@ -193,8 +203,8 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   screenshot of both apps) refuses `stranded-action`, `actions-split`,
   `row-misaligned`, `stacked-tabs`, `nested-scroll`, `cramped-edge`, `uneven-choice`,
   `edge-missed`, `uneven-heights`, `placeholder-cut`, `number-cut`, `amount-dropped`, `note-adrift`,
-  `title-offset`, and on phones `label-broken` and `name-squeezed`, so these come back as a failing test. It does not judge hierarchy or
-  readability: §10's fresh-eyes review does.
+  `title-offset`, `question-adrift`, and on phones `label-broken` and `name-squeezed`, so these come
+  back as a failing test. It does not judge hierarchy or readability: §10's fresh-eyes review does.
 - Group with background (`surfaceAlt` box, card) or spacing before reaching for
   borders. Dividers are hairlines. No coloured stripe down the side of a card, a banner or a
   message: a chip, an icon or a tint says what is different. Only a quoted message and the open

@@ -88,6 +88,11 @@
     "otherPhoneSet": "Other number changed",
     "shopDamageSet": "Shop damage"
   },
+  "moves": {
+    "work": "Repair work",
+    "customer": "Customer",
+    "record": "Notes and details"
+  },
   "action": {
     "assign": "Assign technician",
     "cancel": "Cancel repair",
@@ -1274,6 +1279,7 @@
     "lineNone": "{name} · no warranty"
   },
   "repairTypes": {
+    "ask": "What was repaired?",
     "none": "Not chosen yet",
     "change": "Change",
     "choose": "Choose",

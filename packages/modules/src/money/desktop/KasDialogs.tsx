@@ -3,6 +3,7 @@
 // back to a customer, an owner lowering a bill and an owner cancelling a payment. The rules are the phone's (kas.ts and the commands); only the layout differs.
 import { limitLine } from '../../approvals/copy.js';
 import { DayField } from '../../screen-kit/desktop/day-field.js';
+import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { CostMonthsField } from './CostMonthsField.js';
 import { SpendWarningNote } from './SpendWarningNote.js';
 import { useReceiveDebt, type MoneyDone } from '../receive-debt.js';
@@ -809,15 +810,13 @@ export function RefundDialog({
         <>
           <div className="flex flex-col gap-2">
             <span className="question -mb-1">{tm('money.refund.method')}</span>
-            <Segmented
+            <PickList
               label={tm('money.refund.method')}
-              options={form.methods.map((method) => ({
-                value: method.account,
-                label: method.label,
-              }))}
+              options={form.methods.map((method) => ({ id: method.account, title: method.label }))}
               value={form.account}
               onChange={form.setAccount}
               testId={`${testId}.method`}
+              searchHint={tm('money.pay.which.search')}
             />
           </div>
           <div className="grid grid-cols-2 items-start gap-3">

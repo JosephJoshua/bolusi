@@ -565,16 +565,9 @@ export function WaitForPartsDialog({
           </>
         }
       >
-        <TextArea
-          label={tn('repair.work.partsNote')}
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          autoFocus
-          data-testid="repair.desk.waitForParts.note"
-        />
         {!canPickPart || inventory === undefined ? null : (
-          <div className="mt-4 flex flex-col gap-2" data-testid="repair.desk.waitForParts.part">
-            <p className="text-small text-text-muted">{tn('repair.work.awaitedPartOptional')}</p>
+          <div className="mb-4 flex flex-col gap-2" data-testid="repair.desk.waitForParts.part">
+            <p className="question">{tn('repair.work.awaitedPartOptional')}</p>
             {part === null ? null : (
               <div className="flex items-center gap-3">
                 <p
@@ -616,6 +609,13 @@ export function WaitForPartsDialog({
             )}
           </div>
         )}
+        <TextArea
+          label={tn('repair.work.partsNote')}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          autoFocus
+          data-testid="repair.desk.waitForParts.note"
+        />
       </StepDialog>
       {leave.confirm}
     </>
@@ -688,11 +688,11 @@ export function RepairTypesDialog({
   } = useRepairTypesPick({ ticketId, current }, { onDone, onUnchanged: onClose, onSkip });
   return (
     <StepDialog
-      title={tn('repair.repairTypes.title')}
+      title={tn(skip === null ? 'repair.repairTypes.title' : 'repair.repairTypes.ask')}
       runner={runner}
       stale={stale}
       onRequestClose={onClose}
-      size="sm"
+      size="md"
       testId="repair.desk.repairTypes"
       note={hint}
       footer={
@@ -702,6 +702,7 @@ export function RepairTypesDialog({
           ) : (
             <Button
               label={tn('repair.repairTypes.skip')}
+              variant="text"
               onClick={skip}
               disabled={runner.busy || stale !== null}
               data-testid="repair.desk.repairTypes.skip"
@@ -1077,6 +1078,7 @@ export function LogCallDialog({
         onRequestClose={leave.requestClose}
         size="sm"
         testId="repair.desk.logCall"
+        note={form.complete ? undefined : tn('repair.hint.call')}
         footer={
           <>
             <CancelButton onClick={leave.requestClose} />
@@ -1283,6 +1285,7 @@ export function AddNoteDialog({
         onRequestClose={leave.requestClose}
         size="sm"
         testId="repair.desk.addNote"
+        note={form.complete ? undefined : tn('repair.hint.note')}
         footer={
           <>
             <CancelButton onClick={leave.requestClose} />
@@ -1469,18 +1472,22 @@ export function SendDeviceOutDialog({
       >
         <div className="flex flex-col gap-4">
           {form.places.length === 0 ? null : (
-            <Segmented
-              label={tn('repair.storeJob.who')}
-              options={form.places}
-              value={form.place}
-              onChange={form.setPlace}
-              testId={`${testId}.place`}
-            />
+            <div>
+              <p className="mb-1 question">{tn('repair.storeJob.who')}</p>
+              <Segmented
+                label={tn('repair.storeJob.who')}
+                options={form.places}
+                value={form.place}
+                onChange={form.setPlace}
+                testId={`${testId}.place`}
+              />
+            </div>
           )}
           {form.place === 'store' ? (
             <div className="flex flex-col gap-2">
               <p className="text-small font-semibold text-text">{tn('repair.storeJob.which')}</p>
               <ChipGrid
+                one
                 label={tn('repair.storeJob.which')}
                 options={form.shops.map(({ id, name }) => ({ value: id, label: name }))}
                 isSelected={(id) => id === form.store}
@@ -1640,6 +1647,7 @@ function OutsidePriceField({
           <p className="text-small font-semibold text-text">{tn('repair.outside.cost.title')}</p>
         ) : null}
         <ChipGrid
+          one
           label={tn('repair.outside.cost.title')}
           options={form.choices}
           isSelected={(value) => value === form.choice}
@@ -3015,8 +3023,8 @@ function HandoverStep({
         <div className="rounded-sm bg-surface-alt p-4">
           <div className="flex items-end justify-between gap-4">
             <div className="min-w-0">
-              <p className="text-small text-text-muted">{customerName}</p>
-              <p className="text-body font-semibold text-text">
+              <p className="text-body font-semibold text-text">{customerName}</p>
+              <p className="text-small text-text-muted">
                 {cancelled ? endFeeLabel(ticket) : tn('repair.price.total')}
               </p>
             </div>

@@ -88,6 +88,11 @@
     "otherPhoneSet": "Nomor lain diubah",
     "shopDamageSet": "Kerusakan oleh toko"
   },
+  "moves": {
+    "work": "Pengerjaan",
+    "customer": "Pelanggan",
+    "record": "Catatan dan data"
+  },
   "action": {
     "assign": "Pilih teknisi",
     "cancel": "Batalkan servisan",
@@ -1274,6 +1279,7 @@
     "lineNone": "{name} · tanpa garansi"
   },
   "repairTypes": {
+    "ask": "Apa yang diperbaiki?",
     "none": "Belum dipilih",
     "change": "Ubah",
     "choose": "Pilih",

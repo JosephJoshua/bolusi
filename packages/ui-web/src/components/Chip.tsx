@@ -40,6 +40,9 @@ export function Chip({
 /** The picked chip's check, which `ChipGrid` leaves room for in every cell. */
 export const CHECK_SIZE = 14;
 
+/** What a cell's tick box and the space after it take. */
+export const TICK_ROOM = 24;
+
 /** A chip's box and text; `ChipGrid` measures its labels with it. */
 export const CHIP =
   'inline-flex h-8 items-center whitespace-nowrap rounded-full border px-3 text-small';
@@ -52,6 +55,7 @@ export function ToggleChip({
   icon: Glyph,
   skipTab = false,
   fill = false,
+  ticks,
   testId,
 }: {
   readonly label: string;
@@ -63,6 +67,9 @@ export function ToggleChip({
   readonly skipTab?: boolean;
   /** Takes its cell's whole width, its label centred (`ChipGrid`). */
   readonly fill?: boolean;
+  /** One line of a checklist (`ChipGrid`): a tick box (round where only one may be picked), then
+      the words from the left. */
+  readonly ticks?: 'one' | 'several' | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   return (
@@ -74,15 +81,30 @@ export function ToggleChip({
       onClick={onToggle}
       className={clsx(
         CHIP,
-        'cursor-pointer gap-1 font-medium transition-colors',
-        fill ? 'w-full min-w-0 justify-center' : 'shrink-0',
+        'cursor-pointer font-medium transition-colors',
+        // `!`: over the chip's own pill, whichever comes first in the stylesheet.
+        ticks !== undefined ? 'h-9! gap-2 rounded-sm!' : 'gap-1',
+        fill
+          ? clsx('w-full min-w-0', ticks !== undefined ? 'justify-start' : 'justify-center')
+          : 'shrink-0',
         selected
           ? 'border-primary bg-info-bg text-info'
           : 'border-border bg-surface text-text hover:bg-surface-alt',
       )}
     >
       {/* Picked reads without colour too (design guide §9), as the phone's chip. */}
-      {selected ? (
+      {ticks !== undefined ? (
+        <span
+          aria-hidden
+          className={clsx(
+            'flex size-4 shrink-0 items-center justify-center border-2',
+            ticks === 'one' ? 'rounded-full' : 'rounded-xs',
+            selected ? 'border-primary bg-primary text-on-primary' : 'border-text-muted',
+          )}
+        >
+          {selected ? <Check size={12} strokeWidth={3} /> : null}
+        </span>
+      ) : selected ? (
         <Check size={CHECK_SIZE} aria-hidden className="shrink-0" />
       ) : Glyph === undefined ? null : (
         <Glyph size={CHECK_SIZE} aria-hidden className="shrink-0 text-text-muted" />

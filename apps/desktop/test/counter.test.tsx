@@ -850,6 +850,9 @@ describe('counter app over demo data', () => {
     // The rest is filled in once the method is picked; a counter leaves it unpaid only once an
     // owner approves.
     pick('repair.desk.handover.pay.line0');
+    // Cash for all of it asks one thing, what the customer hands over; the amount opens on request.
+    expect(screen.queryByTestId('repair.desk.handover.pay.line0.amount')).toBeNull();
+    fireEvent.click(byTestId('repair.desk.handover.pay.line0.amountChange'));
     expect(byTestId('repair.desk.handover.pay.line0.amount')).toHaveProperty('value', '15.000');
     fireEvent.click(byTestId('repair.desk.handover.payLater'));
     expect(byTestId('repair.desk.handover.asks').textContent).toBe(
@@ -980,6 +983,7 @@ describe('counter app over demo data', () => {
     await screen.findByTestId('repair.desk.handover');
     await captureHandover();
     pick('repair.desk.handover.pay.line0');
+    fireEvent.click(byTestId('repair.desk.handover.pay.line0.amountChange'));
     fireEvent.change(byTestId('repair.desk.handover.pay.line0.amount'), {
       target: { value: '5000' },
     });

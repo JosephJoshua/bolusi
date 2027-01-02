@@ -276,6 +276,7 @@ describe('Jual: paying', () => {
     await add(OPPO);
     await pickCustomer('Benny Kambu');
     await payCash();
+    press(`${CART}.pay.line0.amountChange`);
     type(`${CART}.pay.line0.amount`, '50000');
     await pressSoon(`${CART}.bon.toggle`);
     await waitFor(() => expect(at(`${CART}.bon.amount`)).toHaveProperty('value', '270.000'));
@@ -305,6 +306,7 @@ describe('Jual: paying', () => {
     await openJual();
     await add(CHARGER);
     await payCash();
+    press(`${CART}.pay.line0.amountChange`);
     const amount = `${CART}.pay.line0.amount`;
     const one = (at(amount) as HTMLInputElement).value;
     type(`${CART}.pay.line0.tendered`, '1000000');
@@ -442,9 +444,12 @@ describe('Jual: a USB scanner', () => {
     await openJual();
     await add(CHARGER);
     await payCash();
+    press(`${CART}.pay.line0.amountChange`);
     at(`${CART}.pay.line0.amount`).focus();
     scan(BATTERY);
     await waitFor(() => expect(lines()).toHaveLength(2));
+    // The code never counted as a typed amount: cash pays all of it again, its amount unsaid.
+    await pressSoon(`${CART}.pay.line0.amountChange`);
     await waitFor(() =>
       expect(at(`${CART}.pay.line0.amount`)).toHaveProperty(
         'value',

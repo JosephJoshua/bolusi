@@ -296,7 +296,7 @@ test('the same phone takes the work photos, and the customer signs on it turned 
     if (action === 'markRepaired') {
       // Taken in without a repair type, which its warranty goes by: asked for before it is finished.
       const types = pc.getByTestId('repair.desk.repairTypes');
-      await expect(types).toContainText('Jenis servisan');
+      await expect(types).toContainText('Apa yang diperbaiki?');
       await shoot(pc, {
         path: join(import.meta.dirname, 'artifacts', 'unrepairable', 'types-first.png'),
       });

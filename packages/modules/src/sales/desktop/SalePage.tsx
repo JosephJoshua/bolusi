@@ -1339,11 +1339,8 @@ function CartPane({
             ) : null}
             {paymentShown(sale) ? (
               <div className="pb-3">
-                <p className="mb-2 flex items-center justify-between text-small font-semibold text-text">
-                  {tsales('sales.checkout.payment')}
-                  <Kbd>{PAY_KEY}</Kbd>
-                </p>
                 <PaymentLines
+                  aside={<Kbd>{PAY_KEY}</Kbd>}
                   key={sale.putBacks}
                   lines={sale.payment.lines}
                   entry={sale.payment.entry}

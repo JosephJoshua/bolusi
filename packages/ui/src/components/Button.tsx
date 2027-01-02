@@ -173,7 +173,7 @@ export function Button({
           <View style={busy ? styles.hidden : null}>
             <Icon
               name={icon}
-              size={sizes.iconInline}
+              size={compact ? sizes.iconChip : sizes.iconInline}
               color={disabled ? color.textDisabled : LABEL_COLOR[variant]}
             />
           </View>

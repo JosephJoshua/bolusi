@@ -421,9 +421,35 @@ export function followDue(
   return line.amount === amount ? lines : [{ ...line, amount }];
 }
 
+/**
+ * Whether a line's amount goes unsaid: cash that pays all of what is due. One box is left, the money
+ * the customer handed over, so it cannot be typed into the wrong one.
+ */
+export function amountUnsaid(
+  lines: readonly PaymentLine[],
+  entry: PaymentEntry,
+  accounts: readonly PaymentAccountRow[],
+): boolean {
+  const [line] = lines;
+  return (
+    lines.length === 1 &&
+    line !== undefined &&
+    !stillToPick(line.account, accounts) &&
+    lineKind(pickedAccount(line.account, accounts), accounts) === 'cash' &&
+    line.amountTyped !== true &&
+    (rupiah(line.amount) ?? 0) > 0 &&
+    entry.remaining === 0 &&
+    entry.overpaid === 0
+  );
+}
+
+/** What a method is, which picks its picture. */
+export type PaymentMethodKind = ReturnType<typeof lineKind>;
+
 export interface PaymentMethod {
   /** `cash` or `account:<id>`. */
   readonly account: string;
+  readonly kind: PaymentMethodKind;
   readonly label: string;
 }
 
@@ -473,15 +499,19 @@ export function methodChoices(
   const offered = methodOffered(picked, accounts, deposit) || kindAsked(picked) !== undefined;
   const kind = offered ? lineKind(picked, accounts) : 'cash';
   const methods = [
-    ...(cash ? [{ account: CASH_ACCOUNT, label: tm('money.method.cash') }] : []),
+    ...(cash
+      ? [{ account: CASH_ACCOUNT, kind: 'cash' as const, label: tm('money.method.cash') }]
+      : []),
     ...KINDS.filter((one) => rowsOf(one).length > 0).map((one) => ({
       account: valueOf(one),
+      kind: one,
       label: tm(KIND_LABEL[one]),
     })),
     ...(depositOffered(deposit)
       ? [
           {
             account: DEPOSIT_METHOD,
+            kind: 'deposit' as const,
             label: tm('money.method.customerDeposits'),
           },
         ]
@@ -501,7 +531,11 @@ export function methodChoices(
         ? null
         : {
             label: tm(WHICH[kind]),
-            options: several.map((row) => ({ account: `account:${row.id}`, label: row.name })),
+            options: several.map((row) => ({
+              account: `account:${row.id}`,
+              kind,
+              label: row.name,
+            })),
             chosen: picked,
           },
   };

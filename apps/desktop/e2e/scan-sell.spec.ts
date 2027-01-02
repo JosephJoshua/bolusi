@@ -176,7 +176,8 @@ for (const [width, height] of [
     await cash.fill('');
     await cash.pressSequentially('120000');
     await expect(page.getByTestId('sales.desk.sell.cart.bon.amount')).toHaveValue('260.000');
-    await expect(page.getByTestId('sales.desk.sell.cart.pay.line0.amount')).toHaveValue('100.000');
+    // One box for the cash; how much of it pays is said under the total.
+    await expect(page.getByTestId('sales.desk.sell.cart.pay.line0.amount')).toHaveCount(0);
     await expect(page.getByTestId('sales.desk.sell.cart')).toContainText(
       'Dibayar sekarang Rp\u00a0100.000',
     );

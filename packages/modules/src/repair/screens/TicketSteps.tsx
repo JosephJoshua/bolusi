@@ -933,6 +933,7 @@ export function SendDeviceOutStep({
     >
       {form.places.length === 0 ? null : (
         <View style={styles.known}>
+          <Text style={styles.photoLabel}>{tn('repair.storeJob.who')}</Text>
           <SegmentedControl
             options={form.places}
             value={form.place}
@@ -1732,7 +1733,7 @@ export function RepairTypesStep({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tn('repair.repairTypes.title')}
+      title={tn(skip === null ? 'repair.repairTypes.title' : 'repair.repairTypes.ask')}
       dirty={changed}
       onBack={onCancel}
       primaryLabel={saveLabel}

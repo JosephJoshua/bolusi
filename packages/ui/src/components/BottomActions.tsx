@@ -9,7 +9,7 @@ import { cloneElement, isValidElement, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { textWidth } from '../text-width.js';
-import { border, space, type } from '../tokens.js';
+import { border, size, space, type } from '../tokens.js';
 import { useViewport } from '../viewport.js';
 import { STACK_AMOUNT_SCALE } from './Amount.js';
 
@@ -31,10 +31,15 @@ const styles = StyleSheet.create({
 
 /** A button's width around its label. */
 const AROUND = 2 * (space.lg + border.hairline);
+/** What its picture adds. */
+const PICTURE = size.iconInline + space.xs;
 
 function widthOf(button: ReactNode, textScale: number): number {
-  return isValidElement<{ label?: unknown }>(button) && typeof button.props.label === 'string'
-    ? textWidth(button.props.label, type.bodyBold, textScale) + AROUND
+  return isValidElement<{ label?: unknown; icon?: unknown }>(button) &&
+    typeof button.props.label === 'string'
+    ? textWidth(button.props.label, type.bodyBold, textScale) +
+        AROUND +
+        (button.props.icon === undefined ? 0 : PICTURE)
     : 0;
 }
 

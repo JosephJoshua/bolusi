@@ -29,7 +29,7 @@ import { Text } from '../text.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
 import { useViewport } from '../viewport.js';
 import { CountBadge } from './CountBadge.js';
-import { Icon } from './Icon.js';
+import { Icon, type IconName } from './Icon.js';
 
 /** Space between cells, across and down; wider than two cells' touch slop together. */
 const GAP = touch.gap;
@@ -60,6 +60,8 @@ export interface GridOption<V extends string> {
   readonly label: string;
   /** How many it holds, as a badge after its label. */
   readonly count?: number | undefined;
+  /** Its picture, over the label so it takes none of the row's width (a payment method). Radios only. */
+  readonly icon?: IconName | undefined;
 }
 
 /**
@@ -171,6 +173,9 @@ const styles = StyleSheet.create({
     gap: ICON_GAP,
   },
   compactCell: { minHeight: sizes.control },
+  pictureCell: { flexDirection: 'column', gap: space.xs, minHeight: touch.primary + space.sm },
+  // In a column a shrinking label would lose its height, not its width.
+  pictureLabel: { flexShrink: 0 },
   // The thicker outline takes its width from the padding on every side, so a picked cell that wraps
   // to two lines is no taller than the others and nothing below it moves.
   pickedRadio: {
@@ -313,6 +318,7 @@ export function OptionGrid<V extends string>({
               styles.cell,
               compact ? styles.compactCell : null,
               role === 'checkbox' ? styles.checkCell : null,
+              option.icon === undefined ? null : styles.pictureCell,
               role === 'radio' && selected ? styles.pickedRadio : null,
               pad !== PAD
                 ? {
@@ -342,6 +348,13 @@ export function OptionGrid<V extends string>({
                 ) : null}
               </View>
             ) : null}
+            {option.icon === undefined ? null : (
+              <Icon
+                name={option.icon}
+                size={sizes.iconInline}
+                color={selected ? color.info : color.textMuted}
+              />
+            )}
             <Text
               // A new text node for a new label: one as wide as the last ("(2)" to "(3)") would
               // report no layout, and the cells would never be measured again.
@@ -363,6 +376,7 @@ export function OptionGrid<V extends string>({
               style={[
                 labelStyle,
                 styles.cellLabel,
+                option.icon === undefined ? null : styles.pictureLabel,
                 role === 'checkbox' ? styles.checkLabel : null,
                 selected ? styles.picked : styles.unpicked,
               ]}

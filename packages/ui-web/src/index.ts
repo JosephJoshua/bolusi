@@ -141,6 +141,7 @@ export {
   type SignatureLabels,
   type SignatureStroke,
 } from './components/SignaturePad.js';
+export { PictureChoice, type PictureChoiceOption } from './components/PictureChoice.js';
 export { Segmented, type SegmentedOption } from './components/Segmented.js';
 export { SectionNav, type SectionNavGroup, type SectionNavItem } from './components/SectionNav.js';
 export {

@@ -143,6 +143,7 @@ export function PartDialog({
         <div>
           <p className="mb-1 question">{ti('inventory.form.category')}</p>
           <ChipGrid
+            one
             label={ti('inventory.form.category')}
             options={categories.map((c) => ({ value: c.id, label: c.name }))}
             isSelected={(id) => id === draft.categoryId}
