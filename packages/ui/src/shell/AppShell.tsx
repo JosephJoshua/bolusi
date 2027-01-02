@@ -3,7 +3,7 @@
  *
  * ┌──────────────────────────────┐
  * │ Header (56): [back 48] Title │  title `type.title` (roots) / `type.heading` (details)
- * │     [help][SyncChip][Avatar] │  ← sync and avatar always present, all 48 dp targets
+ * │     [help][SyncChip][Avatar] │  ← sync always, avatar on a place's top level; 48 dp targets
  * ├──────────────────────────────┤
  * │ Banner slot (§3.6, max one)  │
  * ├──────────────────────────────┤
@@ -88,8 +88,8 @@ interface AppShellBase {
   /** §8.1: always present. Supply a `<SyncChip />`. */
   readonly syncChip: ReactNode;
   /**
-   * §8.1: always present, so the phone can be handed over from any screen. Supply an
-   * `<AvatarButton />`. Apps may compose additional header-right
+   * The account menu, on a place's top level: supply an `<AvatarButton />`. A record or a step passes
+   * `null`, so its name keeps the bar; a step staff hand over in the middle of (intake) keeps it. Apps may compose additional header-right
    * chrome into this slot (the notes root fills it with `[language chip][avatar]`); the shell keeps
    * one opaque slot and forms no opinion about its contents.
    */
@@ -134,7 +134,7 @@ interface AppShellBase {
   readonly pageScroll?: PageScroll | undefined;
   /**
    * The content may grow past `size.contentMax`, up to `size.wideMax`, for a screen that lays its
-   * halves out in `Columns`. The bottom action keeps its readable width.
+   * halves out in `Columns`. The bottom action grows with it, so both stand on the same edges.
    */
   readonly wide?: boolean | undefined;
   /**
@@ -487,7 +487,7 @@ export function AppShell({
                     </Pressable>
                   )}
                   {syncChip}
-                  {onBack === undefined ? search : null}
+                  {titleVariant === 'root' && onBack === undefined ? search : null}
                   {avatar}
                 </View>
               </View>
@@ -574,7 +574,7 @@ export function AppShell({
                       testID={`${testID}.actionBar`}
                       style={[styles.actionBar, tabs === null ? null : styles.actionBarAboveTabs]}
                     >
-                      <View style={styles.column}>
+                      <View style={[styles.column, wide ? styles.columnWide : null]}>
                         <ActionSlotContext.Provider value={String(scrollKey ?? '')}>
                           {bottomAction}
                         </ActionSlotContext.Provider>

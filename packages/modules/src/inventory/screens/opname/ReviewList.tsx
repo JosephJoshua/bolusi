@@ -150,7 +150,7 @@ export function ReviewList({
       onBack={onBack}
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
-      avatar={chrome.avatar}
+      avatar={null}
       bottomAction={
         anyPicked ? (
           <BulkBar

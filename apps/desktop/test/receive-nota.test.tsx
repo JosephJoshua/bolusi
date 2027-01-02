@@ -289,6 +289,9 @@ it('asks before saving a page photographed twice, and saves a real repeat', asyn
   expect(await save()).toMatchObject({ lines: [{ itemId: 'lcd', qty: 4 }, { itemId: 'bat' }] });
 });
 
+/** A tap this soon after a question is a double tap, which does not answer it. */
+const pastDoubleTap = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 650));
+
 it('asks about a price far from the last one before the page photographed twice, each once', async () => {
   const twice = nota(['lcd samsung a14', 2, 20_000]);
   const save = open([twice, twice], ORDER, [{ itemId: 'lcd', unitCost: 200_000 }]);
@@ -300,6 +303,7 @@ it('asks about a price far from the last one before the page photographed twice,
   fireEvent.click(byTestId('purchasing.desk.receive.submit'));
   expect(screen.queryByTestId(`${NOTA}.repeatAsk.confirm`)).toBeNull();
   expect(byTestId('purchasing.desk.receive').textContent).toContain('Tekan lagi untuk menyimpan.');
+  await pastDoubleTap();
   fireEvent.click(byTestId('purchasing.desk.receive.submit'));
   fireEvent.click(byTestId(`${NOTA}.repeatAsk.confirm`));
   expect(await save()).toMatchObject({ lines: [{ itemId: 'lcd', qty: 4 }, { itemId: 'bat' }] });
@@ -456,6 +460,7 @@ it('asks once before twice the order or more is received, again after a change',
   expect(screen.queryByTestId('purchasing.desk.receive.hint')).toBeNull();
   fireEvent.click(saving());
   expect(received()).toContain('datang 44');
+  await pastDoubleTap();
   expect(await save()).toMatchObject({ lines: [{ itemId: 'lcd', qty: 44 }, { itemId: 'bat' }] });
 });
 

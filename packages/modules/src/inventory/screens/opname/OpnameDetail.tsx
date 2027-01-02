@@ -147,7 +147,7 @@ export function OpnameDetail({
       onBack={hideBack ? undefined : onBack}
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
-      avatar={chrome.avatar}
+      avatar={null}
       pageBanner={
         refused === null ? undefined : (
           <Banner variant="danger" message={refused} testID={`${testID}.refused`} />

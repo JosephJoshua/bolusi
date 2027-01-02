@@ -23,6 +23,8 @@ export const color = Object.freeze({
   surface: '#FFFFFF',
   surfaceAlt: '#F4F4F5',
   border: '#D4D4D8',
+  /** The outline of a field to fill in: 3:1 on white, so where to type is plain. */
+  fieldBorder: '#8A8A94',
   text: '#18181B',
   textMuted: '#52525B',
   /**
@@ -149,6 +151,8 @@ export const radius = Object.freeze({
 export const border = Object.freeze({
   hairline: 1,
   focus: 2,
+  /** The bar under the open section of a place. */
+  tab: 3,
   /** The ring round what a lesson points at. */
   coach: 4,
 } as const);

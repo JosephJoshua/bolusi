@@ -17,7 +17,7 @@
  */
 import { useCoachTarget, useTypedAnswer } from '../coach.js';
 import { NativeTextInput as RNTextInput, Text } from '../text.js';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useRevealOnFocus } from '../shell/keyboard.js';
@@ -45,6 +45,8 @@ export interface SearchFieldProps {
   readonly scan?: BesideAction | undefined;
   /** Fill the list from a photo ("Isi dari foto"), beside the scan; label already localized. */
   readonly photo?: BesideAction | undefined;
+  /** A 48 dp way to search without typing (scan a barcode), inside the end of the empty field. */
+  readonly trailing?: ReactNode;
   readonly testID?: string | undefined;
   /** Focus the field as it appears: a screen that is only this search. */
   readonly autoFocus?: boolean | undefined;
@@ -121,6 +123,7 @@ export function SearchField({
   autoFocus,
   onFocus,
   onSubmit,
+  trailing,
 }: SearchFieldProps): React.JSX.Element {
   const { width, textScale } = useViewport();
   const field = (
@@ -134,6 +137,7 @@ export function SearchField({
       autoFocus={autoFocus}
       onFocus={onFocus}
       onSubmit={onSubmit}
+      trailing={trailing}
     />
   );
   if (scan === undefined && photo === undefined) return field;
@@ -182,6 +186,7 @@ function Field({
   autoFocus,
   onFocus,
   onSubmit,
+  trailing,
 }: Omit<SearchFieldProps, 'scan' | 'testID'> & { readonly testID: string }): React.JSX.Element {
   const reveal = useRevealOnFocus();
   const [focused, setFocused] = useState(false);
@@ -226,7 +231,7 @@ function Field({
         />
       </View>
       {value === '' ? (
-        <View style={styles.endPad} />
+        (trailing ?? <View style={styles.endPad} />)
       ) : (
         <Pressable
           testID={`${testID}.clear`}

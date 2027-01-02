@@ -78,6 +78,7 @@ import {
   Rows,
   SearchField,
   Sheet,
+  type IconName,
   Text,
   SegmentedControl,
   SwitchRow,
@@ -998,6 +999,26 @@ function ShortRow({
  */
 export type BerandaSection = 'attention' | 'summary' | 'ahead' | ReportId;
 
+/** Each section's picture in the sheet under "Laporan". */
+const SECTION_ICON: Readonly<Record<BerandaSection, IconName>> = {
+  attention: 'attention',
+  summary: 'summary',
+  ahead: 'trend',
+  stores: 'store',
+  profit: 'report',
+  months: 'calendar',
+  balance: 'balance',
+  cashflow: 'moneyFlow',
+  accountant: 'document',
+  sales: 'sell',
+  repairs: 'repair',
+  returns: 'partFault',
+  staff: 'staff',
+  stock: 'parts',
+  money: 'paymentMethods',
+  tax: 'markup',
+};
+
 /** What waits under "Laporan" while it is not open: only Perlu dicek and Ringkasan are read daily. */
 const RARE_SECTIONS: ReadonlySet<BerandaSection> = new Set<BerandaSection>(['ahead', ...REPORTS]);
 
@@ -1069,6 +1090,7 @@ export function BerandaReportsSheet({
       moves={berandaViews(props).more.map(({ value, label }) => ({
         key: value,
         label,
+        icon: SECTION_ICON[value],
         onPress: () => props.onChange(value),
       }))}
       onClose={onClose}

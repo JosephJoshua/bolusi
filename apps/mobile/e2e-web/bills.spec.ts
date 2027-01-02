@@ -109,6 +109,8 @@ test('an owner records a bill on its own, with terms and ongkir', async ({ page 
   // A price far from the item's last one is asked about once, over the button.
   await expect(page.getByTestId('purchasing.billForm.asks').last()).toBeVisible();
   await shoot(page, 'odd-price-asked');
+  // A tap sooner after the question is a double tap, and is ignored.
+  await page.waitForTimeout(700);
   await page.getByText('Simpan tagihan', { exact: true }).last().click();
 
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(

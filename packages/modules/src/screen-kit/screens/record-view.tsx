@@ -29,6 +29,7 @@ import {
   touch,
   type,
   NameLine,
+  type IconName,
 } from '@bolusi/ui';
 import { Fragment, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -36,7 +37,13 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { wholeParts } from '../../shared/whole-parts.js';
 import type { ActionRunner } from '../action.js';
 import type { QueryState } from '../live.js';
-import type { RecordAction, RecordBlock, RecordPage, RecordRow } from '../record-page.js';
+import type {
+  RecordAction,
+  RecordActionIcon,
+  RecordBlock,
+  RecordPage,
+  RecordRow,
+} from '../record-page.js';
 import { useRecordMove } from '../use-record-move.js';
 import { ActionErrorBanner, MoreSheet, QueryView, Section, type ScreenChrome } from './views.js';
 
@@ -61,6 +68,25 @@ export interface RecordScreenProps<Move> {
   readonly overlay?: ReactNode;
   readonly testID: string;
 }
+
+/** Each move's picture, by the names the shared page gives them (the PC's: `desktop/action-icon.ts`). */
+const ACTION_ICON: Readonly<Record<RecordActionIcon, IconName>> = {
+  answer: 'reply',
+  bill: 'bill',
+  cancel: 'ban',
+  check: 'check',
+  copy: 'copy',
+  delete: 'discard',
+  edit: 'edit',
+  pay: 'money',
+  price: 'money',
+  print: 'print',
+  receive: 'unpacked',
+  return: 'partFault',
+  send: 'sendMessage',
+  travel: 'shipping',
+  undo: 'undo',
+};
 
 export function RecordScreen<Move>({
   title,
@@ -94,7 +120,7 @@ export function RecordScreen<Move>({
       onBack={hideBack ? undefined : onBack}
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
-      avatar={chrome.avatar}
+      avatar={null}
       pageBanner={
         warning === null ? undefined : (
           <Banner
@@ -129,6 +155,7 @@ export function RecordScreen<Move>({
             primary={
               <Button
                 label={primary.label}
+                icon={ACTION_ICON[primary.icon]}
                 onPress={() => move(primary.move)}
                 busy={busy}
                 disabled={busy}
@@ -156,6 +183,7 @@ export function RecordScreen<Move>({
             moves={more.map((action) => ({
               key: action.id,
               label: action.label,
+              icon: ACTION_ICON[action.icon],
               danger: action.danger,
               onPress: () => move(action.move),
             }))}

@@ -190,6 +190,10 @@ describe('Kiriman on the PC', () => {
     fireEvent.click(byTestId('inventory.desk.send.submit'));
     expect(byTestId('inventory.desk.send.hint').textContent).toContain('Benar kirim 400?');
     fireEvent.click(byTestId('inventory.desk.send.submit'));
+    // The second click of a double click does not answer.
+    expect(byTestId('inventory.desk.send.hint').textContent).toContain('Benar kirim 400?');
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    fireEvent.click(byTestId('inventory.desk.send.submit'));
     await waitFor(() => expect(screen.queryByTestId('inventory.desk.send')).toBeNull());
   });
 

@@ -76,7 +76,6 @@ export function SupplierPage({
   return (
     <FlowScreen
       chrome={chrome}
-      account
       title={standing?.supplier.name ?? tp('purchasing.supplier.listTitle')}
       dirty={false}
       onBack={onBack}

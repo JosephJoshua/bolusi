@@ -54,7 +54,7 @@ describe('AppShell on a tablet', () => {
   );
 
   test.each([false, true])(
-    'a screen laid out in columns grows to the wide width; its action stays readable (scrollable: %s)',
+    'a screen laid out in columns grows to the wide width; its action lines up with them (scrollable: %s)',
     (scrollable) => {
       const screen = render(
         <AppShell
@@ -69,7 +69,7 @@ describe('AppShell on a tablet', () => {
         </AppShell>,
       );
       expect(maxWidthAbove(screen.get('body') as never)).toBe(size.wideMax);
-      expect(maxWidthAbove(screen.get('action') as never)).toBe(size.contentMax);
+      expect(maxWidthAbove(screen.get('action') as never)).toBe(size.wideMax);
     },
   );
 

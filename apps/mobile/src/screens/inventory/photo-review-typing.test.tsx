@@ -252,7 +252,10 @@ test('Terima barang: a barcode or a number too big stays in the box and holds th
   typed('8');
   await press(screen, 'purchasing.receive.primary');
   expect(text(screen, 'purchasing.receive.asks')).toContain('dipesan 4, datang 8.');
+  await press(screen, 'purchasing.receive.primary');
+  // The second tap of a double tap does not answer.
   expect(run).not.toHaveBeenCalled();
+  await new Promise((resolve) => setTimeout(resolve, 650));
   await press(screen, 'purchasing.receive.primary');
   expect(run.mock.calls[0]![1]).toMatchObject({ lines: [{ itemId: 'lcd', qty: 8 }] });
 });

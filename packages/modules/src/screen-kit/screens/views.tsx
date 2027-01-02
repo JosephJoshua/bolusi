@@ -23,6 +23,7 @@ import {
   type,
   Text,
   useViewport,
+  type IconName,
 } from '@bolusi/ui';
 export { Section } from '@bolusi/ui';
 import { Children, useId, useState, type ReactNode } from 'react';
@@ -536,6 +537,8 @@ export interface MoreMove {
   readonly key: string;
   /** Already-localized. */
   readonly label: string;
+  /** The picture of the move, for whoever reads slowly. */
+  readonly icon?: IconName | undefined;
   /** A muted line under the label: what the move takes, such as a delivery's items. */
   readonly detail?: string | undefined;
   /** A correction or a cancel: red, and listed after the plain moves. */
@@ -570,6 +573,7 @@ export function MoreSheet({
             key={move.key}
             primaryText={move.label}
             secondaryText={move.detail}
+            icon={move.icon}
             onPress={() => {
               onClose();
               move.onPress();

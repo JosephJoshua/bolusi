@@ -694,7 +694,7 @@ describe('TextInput (§3.2)', () => {
 
   test('focus draws the 2 dp primary ring (§3.2)', () => {
     const r = render(<TextInput {...base} />);
-    expect(r.styleOf('ui.textInput.field')['borderColor']).toBe(color.border);
+    expect(r.styleOf('ui.textInput.field')['borderColor']).toBe(color.fieldBorder);
     fire(r.get('ui.textInput.field'), 'onFocus');
     expect(r.styleOf('ui.textInput.field')['borderColor']).toBe(color.primary);
     expect(r.styleOf('ui.textInput.field')['borderWidth']).toBe(border.focus);

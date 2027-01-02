@@ -9,6 +9,7 @@ import {
   SegmentedControl,
   Text,
   TextButton,
+  border,
   color,
   radius,
   size,
@@ -245,8 +246,12 @@ export function ListSearchBar({
   // The placeholder's width on one line at the person's text size, measured off screen.
   const [hintWidth, setHintWidth] = useState(0);
   const [shortWidth, setShortWidth] = useState(0);
-  const field = barWidth - actions.length * (touch.min + space.sm);
-  const fits = (width: number) => width > 0 && field >= width + FIELD_CHROME;
+  // Scanning finds what typing would: it stands in the field, and the field keeps the width.
+  const scan = actions.find((action) => action.icon === 'scan');
+  const outside = scan === undefined ? actions : actions.filter((action) => action !== scan);
+  const field = barWidth - outside.length * (touch.min + space.sm);
+  const chrome = FIELD_CHROME + (scan === undefined ? 0 : touch.min - space.lg);
+  const fits = (width: number) => width > 0 && field >= width + chrome;
   // Until the row is measured the field says "Cari", which is always one line: a longer text that
   // wrapped for a moment pushed the list down and back up, under a finger already on its way.
   const shown =
@@ -256,7 +261,7 @@ export function ListSearchBar({
         ? shortPlaceholder
         : t('core.action.search');
   const beside =
-    value === '' ? actions : actions.filter((action) => action.insteadOfTyping !== true);
+    value === '' ? outside : outside.filter((action) => action.insteadOfTyping !== true);
   const buttons = <ListActionButtons actions={beside} />;
   return (
     <View
@@ -292,6 +297,19 @@ export function ListSearchBar({
           accessibilityLabel={t('core.action.search')}
           clearLabel={clearLabel}
           onSubmit={onSubmit}
+          trailing={
+            scan === undefined ? undefined : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={scan.label}
+                onPress={scan.onPress}
+                style={({ pressed }) => [styles.scan, pressed ? styles.pressed : null]}
+                testID={scan.testID}
+              >
+                <Icon name="scan" size={size.iconInline} color={color.primary} />
+              </Pressable>
+            )
+          }
           testID={`${testID}.search`}
         />
       </View>
@@ -478,6 +496,14 @@ const styles = StyleSheet.create({
     height: touch.min,
     borderRadius: radius.full,
     backgroundColor: color.surfaceAlt,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // The field's own height holds its outline too, so the target gives that back.
+  scan: {
+    width: touch.min,
+    height: touch.min,
+    marginVertical: -border.hairline,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -205,7 +205,7 @@ export function ClaimListScreen({
       onBack={hideBack ? undefined : onBack}
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
-      avatar={chrome.avatar}
+      avatar={null}
       testID={testID}
     >
       <QueryView query={query} onBack={onBack} onRetry={() => undefined} testID={testID}>
@@ -280,7 +280,7 @@ export function ClaimGroupScreen({
       onBack={hideBack ? undefined : onBack}
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
-      avatar={chrome.avatar}
+      avatar={null}
       bottomAction={
         group !== undefined && sendsReturns(runtime) ? (
           <View>

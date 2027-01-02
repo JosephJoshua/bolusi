@@ -1,5 +1,6 @@
 /**
- * TextInput (design-system §3.2). Filled style, min height 56.
+ * TextInput (design-system §3.2). Min height 56. A field to fill in is white inside a clear outline;
+ * grey always means fixed or switched off, as on a disabled button.
  *
  * The label is ALWAYS visible above the field. Placeholder-as-label is banned by §3.2 and the
  * reason is in §0: the placeholder vanishes the moment the user types, which is fatal for a
@@ -62,7 +63,7 @@ export interface TextInputProps {
    * A value that is fixed but must stay READABLE (§3.2 read-only state; e.g. a note's title in edit
    * mode — 01 §9). Distinct from `disabled`: `disabled` greys the text (`textDisabled`, exempt from
    * the 4.5:1 floor §6.1) to say "not usable now"; `readOnly` keeps FULL-CONTRAST `color.text` to say
-   * "this is the real value, you just can't change it". Non-editable, never focuses, calmer `surface`
+   * "this is the real value, you just can't change it". Non-editable, never focuses, grey
    * fill. `disabled` wins if both are set (a control that is off is off, whatever its value).
    */
   readonly readOnly?: boolean | undefined;
@@ -393,14 +394,19 @@ export function TextInput({
             prefix === undefined ? null : { paddingLeft: space.md + prefixWidth + space.xs },
             suffix === undefined ? null : { paddingRight: space.md + suffixWidth + space.xs },
             {
-              // A non-editable field (disabled OR read-only) gets the calmer `surface` fill; an editable
-              // field sits on `surfaceAlt` so it reads as a place to type.
-              backgroundColor: notEditable ? color.surface : color.surfaceAlt,
+              // White asks to be filled in; grey (disabled or read-only) is not the person's to change.
+              backgroundColor: notEditable ? color.surfaceAlt : color.surface,
               // Error outranks focus (§3.2): a focused field with an error still reads as an error.
               // Both use `border.focus` width — only the colour distinguishes them, which is legal
               // here because the error ALSO carries an icon + message below (§6.3). A read-only field
               // never focuses (it is not editable), so it stays on the resting hairline border.
-              borderColor: hasError ? color.danger : focused ? color.primary : color.border,
+              borderColor: hasError
+                ? color.danger
+                : focused
+                  ? color.primary
+                  : notEditable
+                    ? color.surfaceAlt
+                    : color.fieldBorder,
               borderWidth: hasError || focused ? border.focus : border.hairline,
               // ONLY `disabled` greys the value (§6.1 exemption). `readOnly` keeps `color.text`, so the
               // real value is legible at full contrast rather than reading as an unfilled placeholder.

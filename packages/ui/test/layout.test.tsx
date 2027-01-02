@@ -64,7 +64,7 @@ describe('Columns', () => {
     const screen = columns();
     expect(screen.query('ui.columns.two')).not.toBeNull();
     expect(screen.styleOf('ui.columns.two')['flexDirection']).toBe('row');
-    expect(screen.styleOf('ui.columns.end')['marginTop']).toBe(-space.xl);
+    expect(screen.styleOf('ui.columns.end')['marginTop']).toBe(-space['2xl']);
   });
 
   test('follows its own box, not the window: a narrow pane on a wide tablet stacks', () => {

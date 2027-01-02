@@ -101,7 +101,7 @@ export function RequestDetail({
       onBack={hideBack ? undefined : onBack}
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
-      avatar={chrome.avatar}
+      avatar={null}
       banner={
         runner.errorCode !== null ? (
           <ActionErrorBanner

@@ -183,7 +183,9 @@ const styles = StyleSheet.create({
   },
   tab: {
     minHeight: size.header,
-    paddingVertical: space.xs,
+    // Room over the icon for its count, which otherwise crosses the dock's line.
+    paddingTop: space.sm,
+    paddingBottom: space.xs,
     paddingHorizontal: space.xs,
     alignItems: 'center',
     // Icons line up across the bar even when one label wraps to a second line at a large font.
@@ -192,7 +194,7 @@ const styles = StyleSheet.create({
   },
   pressed: { backgroundColor: color.surfaceAlt },
   // Over the icon's top right corner, out of the flow, so a count moves no tab.
-  count: { position: 'absolute', top: -space.sm, left: space.md },
+  count: { position: 'absolute', top: -space.xs, left: space.md },
   label: { ...type.caption, color: color.textMuted, textAlign: 'center' },
   labelSelected: { color: color.primary, fontWeight: '700' },
 });

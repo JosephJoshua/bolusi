@@ -1033,7 +1033,6 @@ function CustomerPage({
   return (
     <FlowScreen
       chrome={chrome}
-      account
       title={title}
       dirty={false}
       onBack={onBack}

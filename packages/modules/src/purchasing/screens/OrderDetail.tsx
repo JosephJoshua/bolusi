@@ -123,6 +123,7 @@ export function OrderDetail({
             moves={voidChoice.map((receipt) => ({
               key: receipt.id,
               label: receiptChoiceLabel(receipt),
+              icon: 'unpacked',
               detail: receiptItemsLine(receipt),
               onPress: () => onVoidReceipt(order, receipt),
             }))}

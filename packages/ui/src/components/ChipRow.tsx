@@ -9,9 +9,10 @@
  * sign that two more views sat past it; the fade says the row goes on. A chip that the row opens on
  * (`useRevealInRow`) is scrolled into sight, so a picked view past the edge is never hidden.
  */
-import { createContext, useCallback, useContext, useId, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
+  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -23,6 +24,7 @@ import {
 } from 'react-native';
 import { Defs, LinearGradient, Rect, Stop, Svg } from 'react-native-svg';
 
+import { useCoachTarget } from '../coach.js';
 import { bleedMargins, bleedPadding, useBleed } from '../layout.js';
 import { SCROLLS_SIDEWAYS } from '../text.js';
 import { color, size, space, touch } from '../tokens.js';
@@ -39,7 +41,7 @@ export interface ChipRowProps {
   readonly contentStyle?: StyleProp<ViewStyle>;
   /** What the row sits on, so the fade melts into it. */
   readonly background?: string | undefined;
-  readonly accessibilityRole?: 'radiogroup' | undefined;
+  readonly accessibilityRole?: 'radiogroup' | 'tablist' | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -293,4 +295,39 @@ export function ChipWrap({
       {children}
     </View>
   );
+}
+
+/**
+ * One option's pressable; inside a scrolling row the picked one asks to be in sight: when it is
+ * laid out, and when it becomes the picked one (a tap on a chip half under the fade).
+ */
+export function RowOption({
+  selected,
+  justPicked,
+  ...props
+}: React.ComponentProps<typeof Pressable> & {
+  readonly selected: boolean;
+  /** The row's choice has changed since it opened. */
+  readonly justPicked: boolean;
+}): React.JSX.Element {
+  const reveal = useRevealInRow();
+  const box = useRef<{ x: number; width: number } | null>(null);
+  const revealAcross = useCallback(() => {
+    if (reveal !== null && box.current !== null) reveal(box.current.x, box.current.width, true);
+  }, [reveal]);
+  const coached = useCoachTarget(props.testID, { filled: selected, revealAcross });
+  useEffect(() => {
+    if (selected && reveal !== null && box.current !== null)
+      reveal(box.current.x, box.current.width, true);
+  }, [selected, reveal]);
+  const onLayout =
+    reveal === null
+      ? undefined
+      : (event: LayoutChangeEvent) => {
+          const { x, width } = event.nativeEvent.layout;
+          const joins = box.current === null;
+          box.current = { x, width };
+          if (selected) reveal(x, width, joins && justPicked);
+        };
+  return <Pressable ref={coached} {...props} onLayout={onLayout} />;
 }

@@ -70,7 +70,7 @@ const styles = StyleSheet.create({
     minHeight: touch.primary,
     borderRadius: radius.sm,
     borderWidth: border.hairline,
-    borderColor: color.border,
+    borderColor: color.fieldBorder,
     backgroundColor: color.surface,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,

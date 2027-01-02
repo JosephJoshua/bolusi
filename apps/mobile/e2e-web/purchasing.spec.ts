@@ -193,7 +193,7 @@ test('an owner voids a delivery recorded by mistake, with a reason', async ({ pa
   await tap(page, 'purchasing.order.more.open');
   // One "Batalkan penerimaan"; with a single delivery it opens that delivery's step.
   const voidRow = page.getByTestId('purchasing.order.more.voidReceipt').first();
-  await expect(voidRow).toHaveText('Batalkan penerimaan');
+  await expect(voidRow).toContainText('Batalkan penerimaan');
   await shoot(page, 'void-receipt-more');
   await voidRow.click();
   await expect(page.getByTestId('purchasing.order.voidChoice')).toHaveCount(0);
@@ -431,6 +431,7 @@ test('a two-page nota is checked line by line beside its page', async ({ page })
   // A nota price far from the item's last one is asked about once.
   await expect(page.getByTestId('purchasing.receive.asks').last()).toBeVisible();
   await shoot(page, 'odd-price-asked');
+  await page.waitForTimeout(700);
   await page.getByTestId('purchasing.receive.primary').last().click();
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'Barang masuk ke stok.',
@@ -495,6 +496,8 @@ test('goods nobody ordered are added from their nota line or by hand, and marked
 
   await page.getByTestId('purchasing.receive.primary').last().click();
   await expect(page.getByTestId('purchasing.receive.asks').last()).toBeVisible();
+  // A tap this soon after the question is a double tap, and is ignored.
+  await page.waitForTimeout(700);
   await page.getByTestId('purchasing.receive.primary').last().click();
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'Barang masuk ke stok.',
@@ -722,6 +725,8 @@ test('a nota for goods bought on the spot fills a new order and goes straight on
 
   // Its prices are far from the last ones: asked once.
   await expect(page.getByTestId('purchasing.receive.asks').last()).toBeVisible();
+  // A tap this soon after the question is a double tap, and is ignored.
+  await page.waitForTimeout(700);
   await page.getByTestId('purchasing.receive.primary').last().click();
   // Its bill comes with the number and date printed on the page, and says so.
   await page.getByText('Catat tagihan', { exact: true }).last().click();

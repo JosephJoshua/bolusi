@@ -94,8 +94,7 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   `caption` muted.
 - Controls are sized to their importance. Chips, filters, segmented controls
   and in-content buttons are compact (36 dp drawn, 48 dp hit area via hitSlop);
-  an answer cell in a form is 44 dp, and so is a place's section button,
-  whether its row scrolls or not. So `size="compact"` is for filters, views and
+  an answer cell in a form is 44 dp. So `size="compact"` is for filters, views and
   a line's own unit, never for a form's question.
   Many long answers take `size="long"`: the same height, two to a row.
   The status filter once took a quarter of the board; filters stay one row.
@@ -160,6 +159,12 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   of radio rows when the options do not fit beside each other, or for a filter
   over a page one button that opens them (`crowded="menu"`); it never wraps
   into ragged lines (layout check `uneven-choice`).
+- On the phone a choice says what it is by its look, the same on every page: an **underlined word**
+  is where the person is (a place's sections, `SectionTabs` through `PlaceHeader.sections`), a
+  **filled pill** is a view of the list under it (`layout="scroll"`), a **tinted box** is an answer in
+  a form. Sections step their words down a size before one has to wait past the edge.
+- A field to fill in is white inside a clear outline (`color.fieldBorder`), on the phone. Grey means
+  fixed, or not usable now, for a field as for a button.
 - On the PC the views of a page's list (Semua, Belum lunas) are always underlined `Tabs`, first in
   the table's bar. `Segmented` is for a choice inside a tab, or one that is not a list's view. With
   a `more` menu, tabs that do not fit wait in it; no tab is cut in half.
@@ -182,13 +187,18 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
     bottom (`BottomActions`), not in a row of pills on the page. With no next
     step, the likeliest other move takes its place; never a lone "Lainnya"
     across the bar. Cancelling stays apart, centred at the end of the page, and
-    last and in red in "Lainnya".
+    last and in red in "Lainnya". Every move in the sheet has its picture (`MoreSheet`, `RecordView`),
+    and so has a bottom button that adds, prints or sends.
+  - Scanning sits inside the end of the search field (`ListSearchBar`, an action with the `scan` icon);
+    filter and download stay beside it, so the field keeps room for what it says.
   - A few equal actions share the full width (`ButtonRow`); a lone full-width
     outlined button inside a card is a row wasted.
   - Buttons that answer together stay on one line. A PC dialog gives its
     `footer` only buttons, a sentence as `note` and a total or a quiet move
     (Arsipkan) as `aside` (`Dialog`, `ActionRow`): the words wrap or take their
     own line, the buttons never part.
+  - A save that asks "Sudah benar? Tekan lagi" goes through `useAskOnce`, which ignores the second tap of
+    a double tap.
   - Over the bottom buttons, one line at most: what still blocks the primary,
     else the question the buttons answer. On a page longer than the screen, `AskedPart` marks
     the part that line is about: pressing the line, or the grey button, scrolls there.
@@ -232,7 +242,8 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   600 dp, medium, expanded from 840 dp), never by device type. Phones are
   locked upright; tablets turn.
 - `AppShell` keeps content and the bottom action in one centred column of at
-  most `size.contentMax`; sheets rise at the same width. Never stretch a form,
+  most `size.contentMax` (`size.wideMax` for both on a `wide` page, so the button lines up with the
+  columns over it); sheets rise at the phone column's width. Never stretch a form,
   a button or a line of text across a tablet.
 - The place tabs (Perlu dicek, Servisan, Kas, Barang) show only on a place's top level, inside its
   screen's bottom dock under the action, so a sheet covers them. A screen with
@@ -300,7 +311,7 @@ who sees them; both apps draw from it:
 A person sees only the places they work in. Absen is asked once after a person's first PIN
 of the day (not of whoever sets the attendance rules), and stays in the person menu.
 
-- A place with several sections shows them as a `SegmentedControl` under the title
+- A place with several sections shows them as underlined tabs right under the title
   on the phone (`PlaceHeader.sections`). The PC sidebar lists places; the open place
   unfolds its sections.
 - Back goes one level up the way the person came, on both apps. A record another
@@ -308,6 +319,9 @@ of the day (not of whoever sets the attendance rules), and stays in the person m
   header arrow and Android back do the same thing. On the PC, every page below a
   place has a trail in its `PageHeader` (`trail`: "Servisan › Terima HP") and a
   back arrow (`onBack`), which the mouse's back button and Alt+Left also press.
+- The person's photo, which opens their menu, and the app's search stand in the phone's header only on
+  a place's top level. A record, a step or a form shows the way back and its own name (`avatar={null}`);
+  only a task that staff hand over halfway (intake, a stock count) keeps the photo.
 - A page's header buttons stand in one order: its other actions, then "Lainnya", then the one filled
   button last, all one height (`browser-window.spec.ts` checks it).
 - A record open beside its list has its steps in one row under its name (`PaneActions`), the filled one
@@ -368,7 +382,7 @@ Every area's pages follow these, so a person who learned one page knows the next
 ## 6. Use real, modern components
 
 Prefer a proper component over a hand-made approximation. Already built:
-`SearchField`, `SegmentedControl` (full-width grid; `scroll` for a list's views; `inline` beside a label), `CheckGrid`, `TextButton`, `Timeline`
+`SearchField`, `SegmentedControl` (full-width grid; `sections` for a place's sections; `scroll` for a list's views; `inline` beside a label), `CheckGrid`, `TextButton`, `Timeline`
 (history, "Riwayat"), `PhotoStrip`, `ChipRow` (choice chips that scroll sideways; an edge with more to swipe to fades), `Sheet` (bottom sheet to show more, never a
 form), `PhotoViewer` (pinch and double-tap zoom, pager, share), `ConfirmSheet`,
 `Chip`/`StatusChip`, `FactGrid`/`Fact`, `Banner`, `EmptyState`,

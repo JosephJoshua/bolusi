@@ -35,6 +35,7 @@ import {
   type,
   useViewport,
   type ListState,
+  type IconName,
 } from '@bolusi/ui';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
@@ -123,6 +124,17 @@ export interface BookingsSurfaceProps {
   readonly testID?: string | undefined;
 }
 
+const MOVE_ICON: Readonly<Record<BookingMove, IconName>> = {
+  confirm: 'check',
+  propose: 'calendar',
+  arrive: 'receivePhone',
+  remind: 'notifications',
+  rebook: 'restart',
+  change: 'calendar',
+  ticket: 'repair',
+  resend: 'sendMessage',
+  tellMoved: 'sendMessage',
+};
 const messageLink = Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl;
 
 export function BookingsSurface({
@@ -703,12 +715,14 @@ function BookingDetailStep({
               ...moves.others.map((move) => ({
                 key: move,
                 label: bookingMoveLabel(move, booking),
+                icon: MOVE_ICON[move],
                 onPress: () => perform(move, booking),
               })),
               ...(booking.part !== null && view.part.canSet
                 ? [
                     {
                       key: 'removePart',
+                      icon: 'partFault' as const,
                       label: tn('repair.booking.part.remove'),
                       onPress: () => view.part.set(null),
                     },
@@ -718,6 +732,7 @@ function BookingDetailStep({
                 ? [
                     {
                       key: 'cancel',
+                      icon: 'ban' as const,
                       label: cancelLabel,
                       danger: true,
                       onPress: () => setCancelling(true),

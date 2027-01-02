@@ -215,6 +215,14 @@ export const ICON_GLYPHS = Object.freeze({
   closeKas: 'cash-register',
   /** Laporan: which report is open. */
   report: 'chart-box-outline',
+  /** Untung rugi and the money expected ahead: a figure over time. */
+  trend: 'chart-line',
+  /** Harta & utang: what the business owns against what it owes. */
+  balance: 'scale-balance',
+  /** Uang masuk & keluar. */
+  moneyFlow: 'swap-vertical',
+  /** A message handed to WhatsApp or the share sheet, in a menu or on a button. */
+  sendMessage: 'send-outline',
   /** QuantityStepper: one fewer. (`add` is one more.) */
   decrease: 'minus',
   /** Stock: a count of what is on the shelf. */

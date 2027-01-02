@@ -79,11 +79,6 @@ export interface OptionGridProps<V extends string> {
   readonly role: 'radio' | 'checkbox';
   readonly size?: OptionSize | undefined;
   readonly testID: string;
-  /**
-   * Drawn instead once the labels are measured and the set would not share one row: a place's
-   * sections stay one line high at a large font instead of stacking into a column of buttons.
-   */
-  readonly beyondOneRow?: (() => React.JSX.Element) | undefined;
 }
 
 /** A label as its words lay out: each word's width and the width of the space between them. */
@@ -213,7 +208,6 @@ export function OptionGrid<V extends string>({
   role,
   size = 'regular',
   testID,
-  beyondOneRow,
 }: OptionGridProps<V>): React.JSX.Element {
   const compact = size === 'compact';
   const labelStyle = size === 'regular' ? styles.label : styles.smallLabel;
@@ -285,11 +279,6 @@ export function OptionGrid<V extends string>({
   // Whole pixels: a fractional basis can push the last cell of a full row onto the next line.
   const basis = columns > 0 ? Math.floor((width - (columns - 1) * GAP) / columns) : undefined;
   const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
-
-  // Still measured from the same box, so a wider screen or a smaller font brings the row back.
-  if (beyondOneRow !== undefined && ready && columns < options.length) {
-    return <View onLayout={onLayout}>{beyondOneRow()}</View>;
-  }
 
   return (
     <View

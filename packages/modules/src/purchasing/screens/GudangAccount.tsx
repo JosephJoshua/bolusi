@@ -75,7 +75,7 @@ export function GudangAccount({
       onBack={hideBack ? undefined : onBack}
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
-      avatar={chrome.avatar}
+      avatar={null}
       bottomAction={
         account !== undefined && pays ? (
           <Button

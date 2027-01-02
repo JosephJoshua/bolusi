@@ -105,7 +105,7 @@ export function Columns({
         </BleedContext.Provider>
       </View>
       <View
-        style={two ? { flex: 1, minWidth: 0, marginTop: -space.xl } : undefined}
+        style={two ? { flex: 1, minWidth: 0, marginTop: -space['2xl'] } : undefined}
         testID={`${testID}.end`}
       >
         <BleedContext.Provider value={two ? { left: 0, right: outer.right } : outer}>

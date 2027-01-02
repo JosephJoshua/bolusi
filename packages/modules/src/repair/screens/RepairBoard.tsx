@@ -38,6 +38,7 @@ import {
   type,
   ValueText,
   CoachedPressable,
+  type IconName,
 } from '@bolusi/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -124,6 +125,23 @@ import {
 import { listDownload, readEveryPage } from '../../screen-kit/sheet.js';
 import { MoreSheet } from '../../screen-kit/screens/views.js';
 import type { ReminderStep } from '../reminders.js';
+
+/** Each list's picture in the sheet of the lists opened less often. */
+const VIEW_ICON: Readonly<Record<BoardView, IconName>> = {
+  active: 'repair',
+  mine: 'myList',
+  unassigned: 'customer',
+  late: 'clock',
+  pickup: 'handPhone',
+  remind: 'notifications',
+  uncollected: 'hold',
+  inStore: 'store',
+  outside: 'shipping',
+  missing: 'unrepairable',
+  returned: 'check',
+  review: 'helpful',
+  cancelled: 'ban',
+};
 
 const PAGE = 50;
 /** Search is ranked, so its best matches come first and one page is enough. */
@@ -684,6 +702,7 @@ export function RepairBoard({
             moves={views.more.map(({ value, label, detail }) => ({
               key: value,
               label,
+              icon: VIEW_ICON[value],
               detail,
               onPress: () => setView(value),
             }))}
