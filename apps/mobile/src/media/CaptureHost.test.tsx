@@ -29,6 +29,7 @@ const platform: CapturePlatform = {
   ensurePermission: () => Promise.resolve(true),
   renderPreview: (_publish, _facing, unavailable) => <NoCamera unavailable={unavailable} />,
   renderStill: () => <View />,
+  openStill: () => Promise.reject(new Error('not used')),
 };
 const media = { storageBand: () => 'normal' } as unknown as MediaClient;
 

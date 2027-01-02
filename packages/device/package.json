@@ -19,6 +19,7 @@
     "@bolusi/i18n": "workspace:*",
     "@bolusi/modules": "workspace:*",
     "@bolusi/schemas": "workspace:*",
+    "fflate": "catalog:",
     "kysely": "catalog:"
   },
   "peerDependencies": {

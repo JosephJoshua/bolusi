@@ -9,6 +9,7 @@ import {
   type DeviceRequest,
   type RegisteredDevice,
 } from '@bolusi/core';
+import { encodeSignaturePng } from '@bolusi/device/media/signature-png';
 import type { ProofKind } from '@bolusi/device/models/approval-pin/model';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import type { SyncStatusInput } from '@bolusi/device/models/sync-status/model';
@@ -225,9 +226,16 @@ export function demoRuntimeFor(
       return keepDemo(jpeg.bytes, jpeg.mime, 'image');
     },
     captureSignature: (request) =>
-      capture.signature(request, async (signature) =>
-        keepDemo(await signaturePng(signature), 'image/png', 'signature'),
-      ),
+      capture.signature(request, async (signed) => {
+        if (!('paper' in signed)) {
+          const kept = await keepDemo(await signaturePng(signed), 'image/png', 'signature');
+          return { ...kept, paper: null };
+        }
+        const paper = await keepDemo(signed.paper.bytes, signed.paper.mime, 'image');
+        const png = new Uint8Array(encodeSignaturePng(signed.signature));
+        const kept = await keepDemo(png, 'image/png', 'signature');
+        return { ...kept, paper: paper.mediaRef };
+      }),
     recordVideo: (request) =>
       capture.video(request, async (video) => {
         const videoRef = await demoRef(video.bytes, video.mime, 'video' as const);

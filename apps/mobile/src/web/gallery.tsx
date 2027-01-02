@@ -48,12 +48,15 @@ import { useCallback, useEffect, useMemo, useReducer, useState, type ReactNode }
 import { offeredOnVisit } from '@bolusi/modules';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
 import type { StoreVisits, VisitStore } from '@bolusi/modules/screen-kit';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { BrandIntro } from '../bootstrap/BrandIntro.js';
+import { PaperSignature } from '@bolusi/device/media/paper-signature';
 import { CaptureScreen, type CaptureScreenState } from '../media/CaptureScreen.js';
 import { ScanScreen } from '../media/ScanScreen.js';
 import { SignaturePadScreen, type SignaturePadState } from '../media/SignaturePadScreen.js';
+import { SignaturePaperScreen } from '../media/SignaturePaperScreen.js';
+import { signedPaper } from './signed-paper.js';
 import {
   initialEnrollmentState,
   needsDiscardConfirm,
@@ -832,6 +835,36 @@ function signatureScreen(state: string, kind: SignaturePadState): React.JSX.Elem
         onClear={noop}
         onSave={noop}
         onRetry={noop}
+        onBack={noop}
+        onPaper={noop}
+      />
+    </ApproxFrame>
+  );
+}
+
+/** A signature being taken from a photo of paper; `reads` off, a photo that cannot be read. */
+function SignaturePaperFrame({
+  state,
+  signed = true,
+  reads = true,
+}: {
+  readonly state: string;
+  readonly signed?: boolean;
+  readonly reads?: boolean;
+}): React.JSX.Element {
+  const [paper] = useState(() => (reads ? new PaperSignature(signedPaper(signed)) : null));
+  return (
+    <ApproxFrame screen="signature" state={state}>
+      <SignaturePaperScreen
+        title="Tanda tangan pelanggan"
+        state={paper === null ? { kind: 'failed' } : { kind: 'open', paper }}
+        renderPicture={(uri) => (
+          <Image source={{ uri }} style={styles.paperPicture} resizeMode="contain" />
+        )}
+        syncChip={slot('harness-sig-chip')}
+        avatar={slot('harness-sig-avatar')}
+        onRetake={noop}
+        onSave={noop}
         onBack={noop}
       />
     </ApproxFrame>
@@ -1807,6 +1840,21 @@ export const ENTRIES: readonly HarnessEntry[] = [
     state: 'error',
     render: () => signatureScreen('error', { kind: 'failed', code: 'SIGN_FAILED' }),
   },
+  {
+    screen: 'signature',
+    state: 'paper',
+    render: () => <SignaturePaperFrame state="paper" />,
+  },
+  {
+    screen: 'signature',
+    state: 'paperBlank',
+    render: () => <SignaturePaperFrame state="paperBlank" signed={false} />,
+  },
+  {
+    screen: 'signature',
+    state: 'paperFailed',
+    render: () => <SignaturePaperFrame state="paperFailed" reads={false} />,
+  },
 
   // App-mode — the full RootNavigator gate over the demo seed.
   {
@@ -1872,6 +1920,7 @@ export function findEntry(screen: string, state: string): HarnessEntry | undefin
 }
 
 const styles = StyleSheet.create({
+  paperPicture: { width: '100%', height: '100%' },
   frame: { flex: 1, backgroundColor: color.surface },
   body: { flex: 1 },
   label: {

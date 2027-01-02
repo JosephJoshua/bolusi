@@ -6,6 +6,8 @@ import type { ScanPlatform } from '@mobile/src/media/ScanHost.js';
 import type { VideoPlatform, VideoRecorderPort } from '@mobile/src/media/VideoHost.js';
 import { useEffect, useRef } from 'react';
 
+import { openPaperPicture } from '@desktop/renderer/paper-picture.js';
+
 import { dropBlob, keepBlob } from './blobs.js';
 
 const FILL = { width: '100%', height: '100%', flex: 1, minHeight: 0, background: '#000' } as const;
@@ -154,6 +156,7 @@ export const browserCamera: CapturePlatform = {
       }}
     />
   ),
+  openStill: openPaperPicture,
   renderStill: (uri) => <img src={uri} alt="" style={{ ...FILL, objectFit: 'contain' }} />,
 };
 

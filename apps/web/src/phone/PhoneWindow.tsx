@@ -126,7 +126,12 @@ export function PhoneWindow({ client, state, sync, scanner }: PhoneWindowProps):
     [signedIn, userId, deviceId],
   );
   const camera = useCaptureHost({ media, platform: browserCamera, identity });
-  const signature = useSignatureHost({ media, identity });
+  const signature = useSignatureHost({
+    media,
+    identity,
+    platform: browserCamera,
+    takePhoto: camera.capturePhoto,
+  });
   const video = useVideoHost({ media, platform: browserVideo, identity });
   const scan = useScanHost(scanner);
   const { capturePhoto } = camera;

@@ -1,9 +1,8 @@
 /**
  * The signature pad — 06-media-pipeline §2.3, under design-system §5's mandatory states.
  *
- * §2.1: "Signatures are captured on an in-app signature pad component rendering to PNG — never
- * imported, never photographed." So this is the only place a customer's mark can be made, and it
- * has to work first time, standing at a counter, with a finger, on a phone someone else is holding.
+ * It has to work first time, standing at a counter, with a finger, on a phone someone else is holding.
+ * A customer who signed on paper instead is photographed from here (`SignaturePaperScreen`).
  *
  * ── HOW THE INK IS DRAWN WITHOUT A CANVAS ───────────────────────────────────────────────────────
  * The pinned stack (08 §2.2) has no SVG, no Skia, no canvas, and no gesture library, and adding one
@@ -126,6 +125,8 @@ export interface SignaturePadScreenProps {
   readonly onSave: () => void;
   readonly onRetry: () => void;
   readonly onBack: () => void;
+  /** Photographs a signature made on paper; absent where there is no camera. */
+  readonly onPaper?: (() => void) | undefined;
   /** The drawing surface's size, which the PNG renderer scales strokes from (06 §2.3). */
   readonly onPadLayout?: ((pad: PadSize) => void) | undefined;
 }
@@ -143,6 +144,7 @@ export function SignaturePadScreen({
   onSave,
   onRetry,
   onBack,
+  onPaper,
   onPadLayout,
 }: SignaturePadScreenProps): React.JSX.Element {
   const hasStrokes = strokes.some((stroke) => stroke.length > 0);
@@ -179,6 +181,7 @@ export function SignaturePadScreen({
         onRetry,
         onBack,
         onClear,
+        onPaper,
         onPadLayout,
       })}
     </AppShell>
@@ -196,6 +199,7 @@ function content(
     readonly onRetry: () => void;
     readonly onBack: () => void;
     readonly onClear: () => void;
+    readonly onPaper: (() => void) | undefined;
     readonly onPadLayout: ((pad: PadSize) => void) | undefined;
   },
 ): ReactNode {
@@ -322,6 +326,19 @@ function content(
               />
             </View>
           ) : null}
+          {/* In the place of "Hapus" while nothing is drawn: who signs here needs no photo. */}
+          {!hasStrokes && state.kind === 'ready' && handlers.onPaper !== undefined ? (
+            <View style={styles.paper}>
+              <Button
+                label={t('core.signature.fromPaper')}
+                variant="secondary"
+                size="compact"
+                icon="camera"
+                onPress={handlers.onPaper}
+                testID="signature-from-paper"
+              />
+            </View>
+          ) : null}
         </View>
       );
   }
@@ -361,6 +378,7 @@ const styles = StyleSheet.create({
     transformOrigin: 'left center',
     borderRadius: radius.full,
   },
+  paper: { position: 'absolute', top: space.md, right: space.md },
   clear: { position: 'absolute', top: space.xs, right: space.xs },
   baseline: {
     position: 'absolute',

@@ -889,8 +889,13 @@ export const deviceReturnedPayloadV3 = deviceReturnedPayloadV2
   .strict();
 
 /** v4: who took the phone when it was not its customer; null when it was. */
-export const deviceReturnedPayload = deviceReturnedPayloadV3
+export const deviceReturnedPayloadV4 = deviceReturnedPayloadV3
   .extend({ collectedBy: z.string().trim().min(1).max(200).nullable() })
+  .strict();
+
+/** v5: the photo of the paper the signature was taken from; null when they signed on a screen. */
+export const deviceReturnedPayload = deviceReturnedPayloadV4
+  .extend({ signaturePaper: zMediaRef.nullable() })
   .strict();
 
 /** Why an owner took a handover back, said in their words. */
@@ -909,8 +914,13 @@ export const deviceReleasedPayloadV1 = z
   .strict();
 
 /** v2: the customer's signature when they gave the phone to the shop; null when nobody collected it. */
-export const deviceReleasedPayload = deviceReleasedPayloadV1
+export const deviceReleasedPayloadV2 = deviceReleasedPayloadV1
   .extend({ signature: zMediaRef.nullable() })
+  .strict();
+
+/** v3: the photo of the paper that signature was taken from; null when there is none. */
+export const deviceReleasedPayload = deviceReleasedPayloadV2
+  .extend({ signaturePaper: zMediaRef.nullable() })
   .strict();
 
 /** Why an owner closed a servisan as lost, and how the customer was settled, when it was. */
@@ -1481,12 +1491,13 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.repairTypes, severity: 'minor' },
   },
   [REPAIR_OP.deviceReturned]: {
-    schemaVersion: 4,
+    schemaVersion: 5,
     payload: deviceReturnedPayload,
     payloadByVersion: {
       1: deviceReturnedPayloadV1,
       2: deviceReturnedPayloadV2,
       3: deviceReturnedPayloadV3,
+      4: deviceReturnedPayloadV4,
     },
     // Before v3 the rule skips the handover checklist.
     minPushVersion: 3,
@@ -1526,9 +1537,9 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.location, severity: 'significant' },
   },
   [REPAIR_OP.deviceReleased]: {
-    schemaVersion: 2,
+    schemaVersion: 3,
     payload: deviceReleasedPayload,
-    payloadByVersion: { 1: deviceReleasedPayloadV1 },
+    payloadByVersion: { 1: deviceReleasedPayloadV1, 2: deviceReleasedPayloadV2 },
     reversal: 'Final: the phone left the store for good. The history keeps why and its photo.',
     apply: deviceReleasedApplier,
     rule: deviceReleasedRule,

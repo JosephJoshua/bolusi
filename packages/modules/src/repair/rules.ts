@@ -2719,6 +2719,8 @@ export const deviceReturnedRule: Rule = async (op, ctx) => {
   await requirePaid(op, ctx, ticket);
   // Before v3 there was no checklist to judge.
   if (op.schemaVersion >= 3) await requireHandoverChecks(db, op);
+  // Before v5 no signature came from paper, and older ones stand as they were.
+  if (op.schemaVersion >= 5) requireOwnProof(op);
 };
 
 /**
@@ -2783,14 +2785,31 @@ export const deviceReleasedRule: Rule = async (op, ctx) => {
     },
     op.type,
   );
-  const { photo, signature } = payloadOf<{ photo: MediaRef; signature?: MediaRef | null }>(op);
-  if (signature?.mediaId === photo.mediaId) {
+  requireOwnProof(op);
+};
+
+/**
+ * The photo of the phone, the signature and the photo of the paper it was signed on are each their
+ * own, and there is no signed paper without its signature.
+ */
+function requireOwnProof(op: SignedOperation): void {
+  const payload = payloadOf<{
+    photo?: MediaRef;
+    handoverPhoto?: MediaRef;
+    signature?: MediaRef | null;
+    signaturePaper?: MediaRef | null;
+  }>(op);
+  const { signature = null, signaturePaper = null } = payload;
+  const given = [payload.photo ?? payload.handoverPhoto, signature, signaturePaper].flatMap(
+    (ref) => (ref == null ? [] : [ref.mediaId]),
+  );
+  if (new Set(given).size < given.length || (signaturePaper !== null && signature === null)) {
     throw refuse('customerAgreementMismatch', {
       code: 'VALIDATION_FAILED',
-      details: { field: 'signature', issue: 'is the photo of the phone' },
+      details: { field: 'signature', issue: 'is not its own picture' },
     });
   }
-};
+}
 
 /**
  * HP hilang (owner decision 2026-12-08): an owner closes a servisan whose phone is truly gone, while

@@ -99,8 +99,13 @@ import {
   type RenderableMedia,
   type RenderableMediaRef,
 } from './remote-cache.js';
-import { captureSignature, type SignatureOutcome } from './signature.js';
-import { type PadSize, type SignatureStroke } from './signature-png.js';
+import {
+  captureSignature,
+  keepPaperSignature,
+  type SignatureCaptureDeps,
+  type SignatureOutcome,
+} from './signature.js';
+import { type PadSize, type SignatureBitmap, type SignatureStroke } from './signature-png.js';
 import { createMediaTriggers, type MediaTriggers } from './triggers.js';
 import type { AppStatePort, NetInfoPort } from '../bootstrap/triggers.js';
 import type { MediaClientTransport } from './transport.js';
@@ -207,6 +212,11 @@ export interface MediaClient {
     identity: CaptureIdentity,
     strokes: readonly SignatureStroke[],
     pad: PadSize,
+  ): Promise<SignatureOutcome>;
+  /** The same for a signature taken out of a photo of signed paper. */
+  keepPaperSignature(
+    identity: CaptureIdentity,
+    signature: SignatureBitmap,
   ): Promise<SignatureOutcome>;
   /** A picture picked from the gallery (the store logo), through the same finalization tail. */
   importImage(identity: CaptureIdentity, picked: PickedImage): ReturnType<typeof importImage>;
@@ -405,23 +415,30 @@ class MediaClientImpl implements MediaClient {
     strokes: readonly SignatureStroke[],
     pad: PadSize,
   ): Promise<SignatureOutcome> {
-    return captureSignature(
-      {
-        db: this.deps.db.db,
-        transaction: <T>(fn: () => Promise<T>) => this.deps.db.transaction(() => fn()),
-        identity,
-        files: this.deps.files,
-        writeToCache: this.deps.writeToCache,
-        moveToDocuments: this.deps.moveToDocuments,
-        location: this.deps.location,
-        clock: this.deps.clock,
-        newId: this.deps.newId,
-        freeSpaceBytes: this.deps.freeSpaceBytes,
-        onCaptured: () => this.triggers.notifyCapture(),
-      },
-      strokes,
-      pad,
-    );
+    return captureSignature(this.signatureDeps(identity), strokes, pad);
+  }
+
+  keepPaperSignature(
+    identity: CaptureIdentity,
+    signature: SignatureBitmap,
+  ): Promise<SignatureOutcome> {
+    return keepPaperSignature(this.signatureDeps(identity), signature);
+  }
+
+  private signatureDeps(identity: CaptureIdentity): SignatureCaptureDeps<ClientDatabase> {
+    return {
+      db: this.deps.db.db,
+      transaction: <T>(fn: () => Promise<T>) => this.deps.db.transaction(() => fn()),
+      identity,
+      files: this.deps.files,
+      writeToCache: this.deps.writeToCache,
+      moveToDocuments: this.deps.moveToDocuments,
+      location: this.deps.location,
+      clock: this.deps.clock,
+      newId: this.deps.newId,
+      freeSpaceBytes: this.deps.freeSpaceBytes,
+      onCaptured: () => this.triggers.notifyCapture(),
+    };
   }
 
   importImage(identity: CaptureIdentity, picked: PickedImage): ReturnType<typeof importImage> {

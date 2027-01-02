@@ -146,7 +146,7 @@ import {
 } from '@bolusi/device/media/client';
 import { createFetchMediaTransport } from '@bolusi/device/media/transport';
 import { createPhonePhotoLoader } from '@bolusi/device/media/phone-photos';
-import type { SignatureStroke, PadSize } from '@bolusi/device/media/signature-png';
+import type { PadSize, SignatureBitmap, SignatureStroke } from '@bolusi/device/media/signature-png';
 import type { DeviceInfo } from '@bolusi/device/models/settings/model';
 import type { LoginResult } from '@bolusi/device/models/enrollment/model';
 import { systemClock, workClock } from '@bolusi/device/ports/clock';
@@ -2345,6 +2345,12 @@ export function createCoreHost(deps: CoreHostDeps) {
     async 'media.captureSignature'(userId: string, strokes: SignatureStroke[], pad: PadSize) {
       const { identity, client } = captureFor(userId);
       const outcome = await client.captureSignature(identity, strokes, pad);
+      if (outcome.kind !== 'captured') return { kind: outcome.kind } as const;
+      return { kind: 'captured', mediaRef: outcome.ref } as const;
+    },
+    async 'media.keepPaperSignature'(userId: string, signature: SignatureBitmap) {
+      const { identity, client } = captureFor(userId);
+      const outcome = await client.keepPaperSignature(identity, signature);
       if (outcome.kind !== 'captured') return { kind: outcome.kind } as const;
       return { kind: 'captured', mediaRef: outcome.ref } as const;
     },

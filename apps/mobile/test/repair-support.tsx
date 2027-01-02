@@ -113,7 +113,10 @@ export function repairRuntimeFor(h: RepairHarness, userId: string): RepairRuntim
     media: {
       capturePhoto: () => Promise.resolve({ mediaRef: h.photo((shot += 1)) }),
       captureSignature: () =>
-        Promise.resolve({ mediaRef: { ...h.photo((shot += 1)), mime: 'image/png' } }),
+        Promise.resolve({
+          mediaRef: { ...h.photo((shot += 1)), mime: 'image/png' },
+          paper: null,
+        }),
       loadThumbnail: () => Promise.resolve({ kind: 'unavailable' }),
       loadModelPhoto: (photo) => Promise.resolve(`file:///phone-models/${photo.modelId}.jpg`),
     },

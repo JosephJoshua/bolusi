@@ -52,6 +52,8 @@ import {
   REPAIR_PHONE_CHECK_ENTITY,
   REPAIR_UNLISTED_PHONE_ENTITY,
   RELEASE_PHOTO_SLOT,
+  HANDOVER_PHOTO_SLOTS,
+  RELEASE_SIGNATURE_PAPER_SLOT,
   RELEASE_SIGNATURE_SLOT,
   sentOutPhotoSlot,
   REPAIR_TICKET_ENTITY,
@@ -1078,7 +1080,7 @@ async function clearHandoverPhotos(db: Db, ticketId: string, storeId: string): P
     .deleteFrom('repairTicketPhotos')
     .where('ticketId', '=', ticketId)
     .where('storeId', '=', storeId)
-    .where('slot', 'in', ['handover', 'signature'])
+    .where('slot', 'in', [...HANDOVER_PHOTO_SLOTS])
     .execute();
 }
 
@@ -1973,11 +1975,12 @@ export const deviceReturnedApplier: ProjectionApplier<RepairDatabase> = async (d
   const payload = payloadOf<{
     handoverPhoto: MediaRef;
     signature: MediaRef;
+    signaturePaper?: MediaRef | null;
     note: string;
     checklist?: readonly object[];
     collectedBy?: string | null;
   }>(op);
-  const { collectedBy = null } = payload;
+  const { collectedBy = null, signaturePaper = null } = payload;
   await changeTicket(db, op, {
     note: payload.note,
     ...(payload.checklist === undefined ? {} : { checklist: payload.checklist }),
@@ -1986,14 +1989,15 @@ export const deviceReturnedApplier: ProjectionApplier<RepairDatabase> = async (d
   const storeId = storeIdOf(op);
   const { returned, latest } = await settleHandover(db, op.entityId, storeId, op.timestamp);
   // The photo and signature are the latest handover's; one taken back has none.
-  if (!returned) await clearHandoverPhotos(db, op.entityId, storeId);
-  else if (latest === op.id) {
+  if (!returned || latest === op.id) await clearHandoverPhotos(db, op.entityId, storeId);
+  if (returned && latest === op.id) {
     await insertPhotos(
       db,
       op,
       [
         ['handover', payload.handoverPhoto],
         ['signature', payload.signature],
+        ...(signaturePaper === null ? [] : ([['signaturePaper', signaturePaper]] as const)),
       ],
       true,
     );
@@ -2025,7 +2029,13 @@ export const deviceReleasedApplier: ProjectionApplier<RepairDatabase> = async (d
     reason,
     photo,
     signature = null,
-  } = payloadOf<{ reason: string; photo: MediaRef; signature?: MediaRef | null }>(op);
+    signaturePaper = null,
+  } = payloadOf<{
+    reason: string;
+    photo: MediaRef;
+    signature?: MediaRef | null;
+    signaturePaper?: MediaRef | null;
+  }>(op);
   await recordEvent(db, op, { reason, ...(signature === null ? {} : { givenUp: true }) });
   await settleHandover(db, op.entityId, storeIdOf(op), op.timestamp);
   await insertPhotos(
@@ -2034,6 +2044,9 @@ export const deviceReleasedApplier: ProjectionApplier<RepairDatabase> = async (d
     [
       [RELEASE_PHOTO_SLOT, photo],
       ...(signature === null ? [] : ([[RELEASE_SIGNATURE_SLOT, signature]] as const)),
+      ...(signaturePaper === null
+        ? []
+        : ([[RELEASE_SIGNATURE_PAPER_SLOT, signaturePaper]] as const)),
     ],
     true,
   );

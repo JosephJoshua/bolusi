@@ -275,6 +275,7 @@ export function PhoneHandoffDialog({
   backLabel,
   onBack,
   instead,
+  also,
   onNewCode,
   onClose,
 }: {
@@ -287,6 +288,8 @@ export function PhoneHandoffDialog({
   readonly onBack: () => void;
   /** Another way to do the step, where this PC cannot do it itself; `lead` when it is the one left. */
   readonly instead: (lead: boolean) => React.ReactNode;
+  /** Another way beside it, such as a photo of signed paper. */
+  readonly also?: React.ReactNode;
   readonly onNewCode: () => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
@@ -316,7 +319,14 @@ export function PhoneHandoffDialog({
       banner={cut ? <Banner tone="warning" message={t('core.handoff.cut')} /> : undefined}
       closeLabel={t('core.action.close')}
       testId="desktop.handoff"
-      aside={offline ? undefined : other}
+      aside={
+        offline ? undefined : (
+          <>
+            {other}
+            {also}
+          </>
+        )
+      }
       footer={
         offline ? (
           <>
@@ -327,6 +337,7 @@ export function PhoneHandoffDialog({
               data-testid="desktop.handoff.retry"
             />
             {other}
+            {also}
           </>
         ) : paired ? (
           <Button

@@ -306,6 +306,12 @@ Agreed with the owner before building printing.
   and only an owner can change it.
 - **Signatures:** a signature line for the customer and the staff member on both
   slips; the handover also keeps the on-screen signature, shown on plain paper.
+- **Signed on paper (2027-01-02):** wherever a customer signs (Serah terima, and
+  giving a phone to the shop), staff may photograph a signature on paper instead
+  ("Foto dari kertas"); a PC may also pick a picture. The device finds the
+  signature and takes it off the paper by itself, offline; staff see the result
+  before saving and can move the box, turn it or take the photo again. The photo
+  of the paper stays with the servisan ("Kertas yang ditandatangani").
 - **Header and terms:** owners edit the store name, address, phone, an optional
   logo and the terms of each slip. The logo prints on plain paper and PDF, and
   on dot-matrix only when switched on. The unlock code is never printed.

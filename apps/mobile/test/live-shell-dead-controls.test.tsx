@@ -155,6 +155,7 @@ function fakeMediaClient(
       return Promise.resolve({ kind: 'captured', ref, localPath: '/docs/x.jpg', passes: 1 });
     },
     captureSignature: () => Promise.reject(new Error('not used')),
+    keepPaperSignature: () => Promise.reject(new Error('not used')),
     importImage: () => Promise.reject(new Error('not used')),
     importVideo: () => Promise.reject(new Error('not used')),
     importAudio: () => Promise.reject(new Error('not used')),
@@ -737,6 +738,7 @@ function fakeCapturePlatform(
     // that the warming-up screen never mounted the preview and a real camera never became ready.
     renderPreview: (publish) => <FakePreview publish={publish} camera={camera} />,
     renderStill: (uri) => <View testID="capture-still" accessibilityLabel={uri} />,
+    openStill: () => Promise.reject(new Error('not used')),
     ...overrides,
   };
   return Object.assign(platform, {

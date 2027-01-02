@@ -43,6 +43,7 @@ export type {
   ScanCode,
   ScanRequest,
   ScanTextRead,
+  CapturedSignature,
   SignatureCapture,
   VideoCapture,
   VideoMediaRef,

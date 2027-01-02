@@ -233,6 +233,15 @@
     "notSaved": "The photo could not be saved."
   },
   "signature": {
+    "fromPaper": "Photo of paper",
+    "paperTitle": "Photo of the signature on paper",
+    "cropHint": "Move the box if it does not fit.",
+    "cut": "Cut off. Make the box larger.",
+    "brighter": "Take it again somewhere bright.",
+    "result": "Result",
+    "turn": "Turn",
+    "noInk": "No signature found. Move the box or take the photo again.",
+    "paperFailed": "The photo could not be read.",
     "hint": "Ask the customer to sign here.",
     "clear": "Clear",
     "use": "Save signature",

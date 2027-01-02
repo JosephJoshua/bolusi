@@ -2489,6 +2489,8 @@ const zHandoverDraft = z.strictObject({
   ticketId: z.string(),
   photo: zMediaRef.nullable(),
   signature: zMediaRef.nullable(),
+  /** The photo of the paper they signed; absent when they signed on a screen. */
+  signaturePaper: zMediaRef.optional(),
   note: z.string(),
   /** Who takes the phone when not its customer; absent until someone says so. */
   collectedBy: z.string().optional(),
