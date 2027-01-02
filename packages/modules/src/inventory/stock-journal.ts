@@ -9,7 +9,7 @@
 // (`sliceOf`, so the slices add up to it). Whatever they then come back or arrive at that differs
 // from it is a difference the store's profit counts, on the day it came.
 import type { ProfitLine } from '../money/profit.js';
-import type { StockSourceKind } from './constants.js';
+import { SHOP_WORK_USE_KIND, type StockSourceKind } from './constants.js';
 import { byTime, shareOf, type CostFold, type CostMovement } from './cost.js';
 
 /**
@@ -20,7 +20,13 @@ import { byTime, shareOf, type CostFold, type CostMovement } from './cost.js';
 export type StockAccount =
   'shelf' | 'transit' | 'returns' | 'suppliers' | 'between' | 'opening' | 'unpriced' | StockLine;
 
-const STOCK_LINES = ['parts', 'goods', 'stock', 'shipped'] as const satisfies readonly ProfitLine[];
+const STOCK_LINES = [
+  'parts',
+  'supplies',
+  'goods',
+  'stock',
+  'shipped',
+] as const satisfies readonly ProfitLine[];
 export type StockLine = (typeof STOCK_LINES)[number];
 
 /** Whether the account is one of Laba rugi's lines that stock moves. */
@@ -188,7 +194,12 @@ export function stockJournal(input: {
         case 'taken':
         case 'put_back':
         case 'sold': {
-          const line = movement.kind === 'sold' ? 'goods' : 'parts';
+          const line =
+            movement.kind === 'sold'
+              ? 'goods'
+              : movement.useKind === SHOP_WORK_USE_KIND
+                ? 'supplies'
+                : 'parts';
           const kind = movement.kind === 'sold' ? 'sold' : 'used';
           if (moved === null) {
             const waiting = Math.abs(movement.qty) - (fold.pricedLater.get(id) ?? 0);

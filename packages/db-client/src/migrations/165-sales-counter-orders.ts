@@ -1,10 +1,10 @@
-// Client migration 164: "Kirim ke kasir", goods a salesperson sends to the cashier to be paid, the
+// Client migration 165: "Kirim ke kasir", goods a salesperson sends to the cashier to be paid, the
 // order a sale was made from, and who rang up a sale that counts for someone else. Mirrors server
 // migration 0245.
 import type { ClientMigration } from './types.js';
 
 export const salesCounterOrdersMigration: ClientMigration = {
-  version: 164,
+  version: 165,
   name: 'sales_counter_orders',
   statements: [
     `CREATE TABLE sales_counter_orders (

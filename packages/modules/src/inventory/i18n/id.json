@@ -62,8 +62,9 @@
     "serviceKindFixed": "Barang tidak bisa dipindah antara Jasa dan barang berstok.",
     "servicePart": "Kategori Jasa tidak bisa berisi sparepart.",
     "rusakNeedsProof": "Barang rusak perlu catatan atau foto.",
-    "moreThanTaken": "Jumlah melebihi yang diambil untuk servisan ini.",
+    "moreThanTaken": "Jumlah melebihi yang diambil.",
     "wrongUse": "Data servisan tidak cocok. Coba lagi.",
+    "takenByOther": "Hanya yang mengambil atau pemilik yang bisa mengembalikan barang ini.",
     "categoryNotFound": "Kategori ini tidak ada.",
     "categoryInvalid": "Kolom atau format nama kategori ini belum benar.",
     "optionInvalid": "Pilih kategori dengan kolom stok per pilihan, lalu isi satu nilainya.",
@@ -275,6 +276,8 @@
     "countedSame": "Dicek, cocok: {count}",
     "taken": "Diambil untuk {use}",
     "putBack": "Dikembalikan dari {use}",
+    "workTaken": "Diambil untuk kerja",
+    "workPutBack": "Dikembalikan, tidak jadi digunakan",
     "received": "Diterima dari {source}",
     "receivedPlain": "Barang diterima",
     "transferOut": "Dikirim lewat {transfer}",
@@ -344,6 +347,17 @@
     "condition": "Kondisi",
     "good": "Baik",
     "rusak": "Rusak"
+  },
+  "work": {
+    "take": "Ambil untuk kerja",
+    "takeMessage": "Tercatat atas nama Anda. Sparepart untuk servisan diambil dari halaman servisannya.",
+    "takeAction": "Ambil",
+    "taken": "Barang sudah diambil dari stok.",
+    "putBack": "Kembalikan ke stok",
+    "putBackMessage": "Kembalikan hanya yang belum digunakan.",
+    "putBackAction": "Masukkan ke stok",
+    "putBackShort": "Kembalikan",
+    "back": "Barang dikembalikan ke stok."
   },
   "done": {
     "added": "Barang ditambahkan.",

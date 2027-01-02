@@ -562,6 +562,7 @@ export interface MoneyEntries {
   relatedEntryId: string | null;
   storeId: string;
   subKind: string | null;
+  takenBy: string | null;
   tenantId: string;
   tendered: number | null;
   voidedAt: number | null;

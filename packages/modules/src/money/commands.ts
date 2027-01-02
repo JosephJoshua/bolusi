@@ -44,7 +44,7 @@ import {
   type ChargeAccount,
 } from './constants.js';
 import { zLateDay } from './late.js';
-import { zCategoryId } from './categories.js';
+import { takesForRepairs, zCategoryId } from './categories.js';
 import { feeRateSetPayload } from './bank-fees.js';
 import { zDocument, type MoneyDocument } from './documents.js';
 import {
@@ -653,6 +653,8 @@ export const moveCashInput = z
     shippingOfReturn: zUuidV7.nullable().default(null),
     /** The outside technician's repair this store cost pays (repair outside-jobs.ts). */
     outsideJob: zUuid.nullable().default(null),
+    /** The technician who took the cash for repair supplies; ignored for every other category. */
+    takenBy: zUuid.nullable().default(null),
     /** The earlier day money through a bank account moved (late.ts); null for today. */
     on: zLateDay.default(null),
     /** The bank's words of the statement line it is recorded from, in place of a receipt. */
@@ -727,6 +729,7 @@ export async function moveCashHandler(
       on: input.on,
       bankLine: input.bankLine,
       months: kind === 'expense' ? input.months : null,
+      takenBy: takesForRepairs(kind, input.category) ? input.takenBy : null,
     },
     input.entryId,
   );

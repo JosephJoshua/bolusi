@@ -1,5 +1,5 @@
 // "Kirim ke kasir": goods a salesperson sends to the cashier to be paid, the order a sale was made
-// from, and who rang up a sale that counts for someone else. Mirrors client migration 164.
+// from, and who rang up a sale that counts for someone else. Mirrors client migration 165.
 //
 // `sales.prepare` is seeded and granted to every role that sells, as selling needs it
 // (role-abilities.ts), and a preset role that holds it without selling is added to every business.

@@ -332,7 +332,7 @@ export function ServedByLine({
       disabled={sale.locked}
       accessibilityRole="button"
       accessibilityLabel={`${tsales('sales.counterOrder.servedBy')}: ${name}`}
-      style={({ pressed }) => [styles.line, pressed ? styles.pressed : null]}
+      style={({ pressed }) => [styles.line, styles.servedLine, pressed ? styles.pressed : null]}
       testID={testID}
     >
       <Icon name="staff" size={size.iconInline} color={color.textMuted} />
@@ -403,6 +403,7 @@ const styles = StyleSheet.create({
   waiting: { backgroundColor: color.infoBg, borderColor: color.infoBg },
   lineText: { ...type.bodySm, flex: 1, fontWeight: '600', color: color.text },
   lineAction: { ...type.bodySm, fontWeight: '600', color: color.primary },
+  servedLine: { marginTop: space.lg },
   served: { flex: 1 },
   servedLabel: { ...type.caption, color: color.textMuted },
   servedName: { ...type.bodySm, fontWeight: '600', color: color.text },

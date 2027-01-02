@@ -9,14 +9,19 @@ import type { Kysely } from 'kysely';
 import type { OpRuleContext } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import type { PartUseKind } from './constants.js';
+import type { PartUseKind, SHOP_WORK_USE_KIND } from './constants.js';
 
 /** What the parts are for, as the stock rules record it. */
-export interface PartUse {
+export interface AnyPartUse {
   readonly kind: PartUseKind;
   readonly id: string;
   /** How it reads in stock history: the servisan number. */
   readonly label: string;
+}
+
+/** A record of another module parts are taken for (a servisan). */
+export interface PartUse extends AnyPartUse {
+  readonly kind: keyof OutsidePartUseTargets;
 }
 
 export interface PartUseCheck {
@@ -44,3 +49,6 @@ export interface PartUseTarget {
 }
 
 export type PartUseTargets = Readonly<Record<PartUseKind, PartUseTarget>>;
+
+/** The uses other modules own; stock itself owns taking for work (shop-work.ts). */
+export type OutsidePartUseTargets = Omit<PartUseTargets, typeof SHOP_WORK_USE_KIND>;

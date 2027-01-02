@@ -68,6 +68,7 @@ import {
   categoryList,
   categoryListProblems,
   STAFF_DUES_CATEGORY,
+  takesForRepairs,
   type MoneyCategory,
 } from './categories.js';
 import type {
@@ -192,6 +193,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'recurringNotDue',
     // A cost paying an outside technician (outside-job.ts).
     'outsideJobNotFound',
+    'takerNeeded',
   ] as const,
   // The server records cash as it really moved, so only a device that sees the drawer stops a
   // move above it.
@@ -3042,19 +3044,21 @@ export function createMoneyRules(
    */
   const cashMovedRule: Rule = async (op, ctx) => {
     const { db } = ctx;
+    const payload = payloadOf<{
+      kind: CashMoveKind;
+      amount: number;
+      account: string | null;
+      drawer?: string;
+      category?: string | null;
+      receipt?: object | null;
+      outsideJob?: string | null;
+      on?: string | null;
+      bankLine?: string | null;
+      months?: CostMonths | null;
+      takenBy?: string | null;
+    }>(op);
     const { kind, amount, account, drawer, category, receipt, outsideJob, on, bankLine, months } =
-      payloadOf<{
-        kind: CashMoveKind;
-        amount: number;
-        account: string | null;
-        drawer?: string;
-        category?: string | null;
-        receipt?: object | null;
-        outsideJob?: string | null;
-        on?: string | null;
-        bankLine?: string | null;
-        months?: CostMonths | null;
-      }>(op);
+      payload;
     await requireFreshEntry(db, op);
     if (months != null && !startsInTime(months.from, recordTimes(op.timestamp, on).createdAt)) {
       throw refuse('costMonths', {
@@ -3099,6 +3103,8 @@ export function createMoneyRules(
       });
     }
     await requireCategory(db, op, kind, category ?? null);
+    // An app from before the question could not ask it: the cash is gone all the same.
+    if (op.schemaVersion >= 8) requireTaker(payload);
     await requireCashOutAllowed(ctx, op, { kind, amount, drawer: from, account });
     // A store cost shows what the money went on: a photo of its receipt, or of what was bought. One
     // the bank itself took or listed is shown by its statement, which an owner recorded it from.
@@ -3883,6 +3889,25 @@ export async function savedCategories(
   return without && (await staffDuesOn(db, tenantId))
     ? [...list, { id: STAFF_DUES_CATEGORY, name: null, active: true }]
     : list;
+}
+
+/**
+ * Supplies bought for repair work say who took the cash, so each technician's purchases can be told
+ * apart. A cost the bank itself listed has nobody to name.
+ */
+function requireTaker(move: {
+  readonly kind: string;
+  readonly category?: string | null;
+  readonly takenBy?: string | null;
+  readonly bankLine?: string | null;
+}): void {
+  if (!takesForRepairs(move.kind, move.category)) return;
+  if ((move.takenBy ?? move.bankLine ?? null) === null) {
+    throw refuse('takerNeeded', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'takenBy', issue: 'repair supplies name the technician who took the cash' },
+    });
+  }
 }
 
 /**

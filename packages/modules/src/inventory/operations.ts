@@ -43,14 +43,17 @@ import {
   MAX_UNIT_COST,
   RETURN_SINK_KINDS,
   RUSAK_CAUSES,
+  SHOP_WORK_USE_KIND,
   TAKE_BACK_SINK_KINDS,
   PART_USE_KINDS,
+  type PartUseKind,
   RECORDED_WITH_STOCK_SOURCE_KINDS,
   STOCK_PLACES,
   VOIDABLE_SOURCE_KINDS,
   STOCK_SOURCE_KINDS,
 } from './constants.js';
-import type { PartUseTargets } from './part-use.js';
+import type { OutsidePartUseTargets, PartUseTargets } from './part-use.js';
+import { shopWorkUseTarget } from './shop-work.js';
 import {
   categoryAddedRule,
   categoryEditedRule,
@@ -205,14 +208,19 @@ export const stockCountedPayload = z
   })
   .strict();
 
-export const zPartUse = z
-  .object({ kind: z.enum(PART_USE_KINDS), id: zUuidV7, label: z.string().min(1).max(60) })
+const zUseOf = <K extends readonly [PartUseKind, ...PartUseKind[]]>(kinds: K) =>
+  z.object({ kind: z.enum(kinds), id: zUuidV7, label: z.string().min(1).max(60) }).strict();
+
+/** v1: taken for a servisan only. */
+export const itemTakenPayloadV1 = z
+  .object({ itemId: zUuidV7, qty: zQty, use: zUseOf(['repair_ticket']) })
   .strict();
 
-export const itemTakenPayload = z.object({ itemId: zUuidV7, qty: zQty, use: zPartUse }).strict();
+/** v2: also taken for work (`shop_work`), which an app from before it cannot count. */
+export const itemTakenPayload = itemTakenPayloadV1.extend({ use: zUseOf(PART_USE_KINDS) }).strict();
 
 /** v1: a part back off a use; `rusak` when it came back damaged and goes to Rusak, not stock. */
-export const itemPutBackPayloadV1 = itemTakenPayload
+export const itemPutBackPayloadV1 = itemTakenPayloadV1
   .extend({ rusak: z.literal(true).optional() })
   .strict();
 
@@ -234,12 +242,28 @@ export const zRusakCause = z.enum(RUSAK_CAUSES);
  * v3: a damaged part also says why it broke (`cause`), and only a damaged one does (owner decision
  * 2026-12-16): a supplier's fault can be claimed back, the store's own cannot.
  */
-export const itemPutBackPayload = itemPutBackPayloadV2
+const damagedSaysWhy = (payload: {
+  readonly rusak?: true | undefined;
+  readonly cause?: string | undefined;
+}): boolean => (payload.rusak === true) === (payload.cause !== undefined);
+const DAMAGED_SAYS_WHY = {
+  message: 'a cause with a damaged part, and only then',
+  path: ['cause'],
+};
+
+export const itemPutBackPayloadV3 = itemPutBackPayloadV2
   .extend({ cause: zRusakCause.optional() })
   .strict()
-  .refine((payload) => (payload.rusak === true) === (payload.cause !== undefined), {
-    message: 'a cause with a damaged part, and only then',
-    path: ['cause'],
+  .refine(damagedSaysWhy, DAMAGED_SAYS_WHY);
+
+/** v4: also back off work, where it only ever comes back unused: what was used up stays used. */
+export const itemPutBackPayload = itemPutBackPayloadV2
+  .extend({ use: zUseOf(PART_USE_KINDS), cause: zRusakCause.optional() })
+  .strict()
+  .refine(damagedSaysWhy, DAMAGED_SAYS_WHY)
+  .refine((payload) => payload.use.kind !== SHOP_WORK_USE_KIND || payload.rusak !== true, {
+    message: 'taken for work comes back unused',
+    path: ['rusak'],
   });
 
 /** Parts moved between the store's stock and Rusak, and why. */
@@ -409,11 +433,12 @@ export const stockCostedPayload = stockCostedPayloadV1
  * targets the composition wires.
  */
 export function inventoryOperations(
-  targets: PartUseTargets,
+  outside: OutsidePartUseTargets,
   sources: StockSourceTargets,
   sinks: StockSinkTargets,
   consignors: ConsignorTarget,
 ): Readonly<Record<string, OperationDeclaration<InventoryDatabase>>> {
+  const targets: PartUseTargets = { ...outside, [SHOP_WORK_USE_KIND]: shopWorkUseTarget };
   return {
     [INVENTORY_OP.categoryAdded]: {
       schemaVersion: 3,
@@ -477,8 +502,9 @@ export function inventoryOperations(
       audit: { fields: [{ field: 'stockCount', after: 'counted', before: { key: 'expected' } }] },
     },
     [INVENTORY_OP.itemTaken]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: itemTakenPayload,
+      payloadByVersion: { 1: itemTakenPayloadV1 },
       reversal: 'Reversed by inventory.item_put_back for the same use.',
       apply: itemTakenApplier,
       rule: itemTakenRule(targets),
@@ -490,9 +516,14 @@ export function inventoryOperations(
       // v2: a damaged part names what was wrong; v1 could not, so none is taken again.
       // v3: and why it broke. v1 and v2 still fold, with no cause, so nothing of theirs is claimed;
       // none is taken again, so no part goes into Rusak without saying why.
-      schemaVersion: 3,
+      // v4: also off work (`shop_work`).
+      schemaVersion: 4,
       payload: itemPutBackPayload,
-      payloadByVersion: { 1: itemPutBackPayloadV1, 2: itemPutBackPayloadV2 },
+      payloadByVersion: {
+        1: itemPutBackPayloadV1,
+        2: itemPutBackPayloadV2,
+        3: itemPutBackPayloadV3,
+      },
       minPushVersion: 3,
       reversal: 'Reversed by taking the part again with inventory.item_taken.',
       apply: itemPutBackApplier,

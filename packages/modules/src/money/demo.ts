@@ -347,6 +347,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     voidedAt: null,
     voidReason: null,
     relatedEntryId: null,
+    takenBy: null,
     checkedCount: null,
     countShift: null,
     provider: null,
@@ -359,6 +360,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     amountHidden: false,
     ...fields,
     createdByName: options.nameOf?.(fields.createdBy ?? 'u-siti') ?? null,
+    takenByName: fields.takenBy == null ? null : (options.nameOf?.(fields.takenBy) ?? null),
   });
   const entry = (fields: Partial<DemoEntry> & { kind: EntryKind; amount: number }): DemoEntry =>
     entryOf({ id: `m-${String((ids += 1))}`, ...fields });
@@ -1942,6 +1944,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             receipt: (input['receipt'] as MediaRef | null | undefined) ?? null,
             aiDrafted: from !== undefined,
             relatedEntryId: (input['outsideJob'] as string | null | undefined) ?? null,
+            takenBy: (input['takenBy'] as string | null | undefined) ?? null,
             reference: (input['bankLine'] as string | null | undefined) ?? null,
             months:
               input['kind'] === 'expense'

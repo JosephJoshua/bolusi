@@ -33,6 +33,17 @@ export const zCategoryItems = z
   )
   .max(MAX_CATEGORIES);
 
+/**
+ * Supplies bought for repair work with the store's money (glue, a screwdriver): a repair cost
+ * ("Lem dan alat servis" in Laba rugi), recorded with the technician who took the cash. Always on
+ * the list, also beside one saved before it existed.
+ */
+export const REPAIR_SUPPLIES_CATEGORY = 'repair-supplies';
+
+/** Whether a move is supplies bought for repair work, which name the technician who took the cash. */
+export const takesForRepairs = (kind: string, category: string | null | undefined): boolean =>
+  kind === 'expense' && category === REPAIR_SUPPLIES_CATEGORY;
+
 /** What a business starts with: the costs and income a phone-repair counter sees most. */
 export const BUILT_IN_CATEGORIES: Readonly<Record<CategoryKind, readonly string[]>> = {
   expense: [
@@ -41,6 +52,7 @@ export const BUILT_IN_CATEGORIES: Readonly<Record<CategoryKind, readonly string[
     'internet',
     'meals',
     'transport',
+    REPAIR_SUPPLIES_CATEGORY,
     'supplies',
     'upkeep',
     'fees',
@@ -61,7 +73,13 @@ export const STAFF_DUES_CATEGORY = 'bpjs';
  * Built-ins an app from before them does not know: a list it saves over the untouched built-ins
  * comes without them, and loses no name anyone gave.
  */
-const ADDED_LATER: readonly string[] = ['rent', 'bank', 'interest', STAFF_DUES_CATEGORY];
+const ADDED_LATER: readonly string[] = [
+  'rent',
+  'bank',
+  'interest',
+  STAFF_DUES_CATEGORY,
+  REPAIR_SUPPLIES_CATEGORY,
+];
 
 export function isBuiltIn(kind: CategoryKind, id: string): boolean {
   return (
@@ -74,7 +92,12 @@ export function categoryList(
   kind: CategoryKind,
   saved: readonly MoneyCategory[] | null,
 ): readonly MoneyCategory[] {
-  return saved ?? BUILT_IN_CATEGORIES[kind].map((id) => ({ id, name: null, active: true }));
+  if (saved === null) {
+    return BUILT_IN_CATEGORIES[kind].map((id) => ({ id, name: null, active: true }));
+  }
+  return kind === 'income' || saved.some((item) => item.id === REPAIR_SUPPLIES_CATEGORY)
+    ? saved
+    : [...saved, { id: REPAIR_SUPPLIES_CATEGORY, name: null, active: true }];
 }
 
 /** Why a list cannot be saved. */

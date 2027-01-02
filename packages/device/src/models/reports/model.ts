@@ -373,6 +373,7 @@ const EXPLAINED: Partial<Record<ReportTableId, TranslationKey>> = {
   returnParts: 'auth.reports.explain.returnParts',
   returnSuppliers: 'auth.reports.explain.returnSuppliers',
   returnTechnicians: 'auth.reports.explain.returnTechnicians',
+  repairSupplies: 'auth.reports.explain.repairSupplies',
 };
 
 function explainedOf(table: ReportRes['tables'][number]): string | null {

@@ -14,7 +14,7 @@ import type { BookEntryRow } from './book-entries.js';
 import { isBankMove, OWNER_MONEY_KIND } from './bank-moves.js';
 import { bookAccountOf } from './books.js';
 import { isLateDay, recordTimes } from './late.js';
-import { categoryListProblems, type MoneyCategory } from './categories.js';
+import { categoryListProblems, takesForRepairs, type MoneyCategory } from './categories.js';
 import {
   CASH_ACCOUNT,
   FROM_BANK,
@@ -254,6 +254,9 @@ function moveCash(book: DemoBook, input: Input): void {
     !(hasCategory(kind) && book.categories[kind].some((item) => item.id === category))
   ) {
     throw refuse('categoryNotUsable');
+  }
+  if (takesForRepairs(kind, category) && (input['takenBy'] ?? input['bankLine'] ?? null) === null) {
+    throw refuse('takerNeeded');
   }
   if (
     isCashOut(kind) &&

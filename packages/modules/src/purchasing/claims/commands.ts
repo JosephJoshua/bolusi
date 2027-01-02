@@ -131,6 +131,7 @@ export async function noteReturnShippingHandler(
         recurring: null,
         shippingOfReturn: input.returnId,
         outsideJob: null,
+        takenBy: null,
         on: null,
         bankLine: null,
         months: null,

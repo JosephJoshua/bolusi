@@ -62,8 +62,9 @@
     "serviceKindFixed": "An item cannot move between Jasa and stocked goods.",
     "servicePart": "A Jasa category cannot hold spareparts.",
     "rusakNeedsProof": "A damaged item needs a note or a photo.",
-    "moreThanTaken": "That is more than this repair took.",
+    "moreThanTaken": "More than was taken.",
     "wrongUse": "The repair details don’t match. Try again.",
+    "takenByOther": "Only the person who took it or an owner can put this back.",
     "categoryNotFound": "This category doesn’t exist.",
     "categoryInvalid": "This category’s fields or name format aren’t right yet.",
     "optionInvalid": "This option is incomplete. Pick a category with a stock-per-option field and fill in one value.",
@@ -275,6 +276,8 @@
     "countedSame": "Checked, matches: {count}",
     "taken": "Taken for {use}",
     "putBack": "Put back from {use}",
+    "workTaken": "Taken for work",
+    "workPutBack": "Put back, not used",
     "received": "Received on {source}",
     "receivedPlain": "Goods received",
     "transferOut": "Sent on {transfer}",
@@ -344,6 +347,17 @@
     "condition": "Condition",
     "good": "Good",
     "rusak": "Damaged"
+  },
+  "work": {
+    "take": "Take for work",
+    "takeMessage": "Recorded under your name. Take spare parts for a repair from that repair’s page.",
+    "takeAction": "Take",
+    "taken": "Taken from stock.",
+    "putBack": "Put back in stock",
+    "putBackMessage": "Put back only what was not used.",
+    "putBackAction": "Return to stock",
+    "putBackShort": "Put back",
+    "back": "Put back in stock."
   },
   "done": {
     "added": "Item added.",

@@ -1,8 +1,8 @@
-// Migration 0245: whoever sells may send an order to the cashier, and every business gets a role
+// Migration 0246: whoever sells may send an order to the cashier, and every business gets a role
 // that sends orders and takes no money, unless it already has one by that name.
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
-import { down, up } from '../migrations/0245_sales_counter_orders.js';
+import { down, up } from '../migrations/0246_sales_counter_orders.js';
 import { seedTenant, uuid, type TenantFixture } from './helpers/fixtures.js';
 import { createTestDb, type TestDb } from './helpers/test-db.js';
 

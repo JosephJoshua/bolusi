@@ -120,6 +120,8 @@ function entry(overrides: Partial<MoneyEntryRow>): MoneyEntryRow {
     countShift: null,
     category: null,
     receipt: null,
+    takenBy: null,
+    takenByName: null,
     ...overrides,
   };
 }
@@ -1565,6 +1567,7 @@ describe('a cash-out request as a line', () => {
     drawer: 'cash',
     account: null,
     category: null,
+    takenBy: null,
     recurring: null,
     outsideJob: null,
     months: null,
@@ -1609,6 +1612,7 @@ describe('a cash-out request as a line', () => {
       drawer: 'cash',
       account: null,
       category: null,
+      takenBy: null,
       recurring: null,
       outsideJob: null,
       months: null,
