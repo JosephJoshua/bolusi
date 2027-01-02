@@ -9,6 +9,7 @@ import { Text } from '../text.js';
 import { color, radius, space, type } from '../tokens.js';
 
 import { Button } from './Button.js';
+import type { IconName } from './Icon.js';
 import { TextButton } from './TextButton.js';
 
 export interface VoicePanelProps {
@@ -29,7 +30,12 @@ export interface VoicePanelProps {
     /** It deletes what was said: red, with a bin. */
     readonly discards?: boolean | undefined;
   };
-  readonly done: { readonly label: string; readonly onPress: () => void };
+  readonly done: {
+    readonly label: string;
+    readonly onPress: () => void;
+    /** When it sends what was said. */
+    readonly icon?: IconName | undefined;
+  };
   readonly testID?: string;
 }
 
@@ -100,7 +106,13 @@ export function VoicePanel({
             </View>
           )}
           <View style={styles.action}>
-            <Button label={done.label} onPress={done.onPress} fill testID={`${testID}-done`} />
+            <Button
+              label={done.label}
+              icon={done.icon}
+              onPress={done.onPress}
+              fill
+              testID={`${testID}-done`}
+            />
           </View>
         </View>
       ) : null}

@@ -1894,7 +1894,13 @@ function SaveChart({
 }
 
 const styles = StyleSheet.create({
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  // At the bar's bare end: the last button stops where the content under it does.
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    marginRight: space.md,
+  },
   // To the shell's lines, its room inside, so what scrolls is cut at the line, not short of it.
   scroll: { flex: 1, marginVertical: -space.lg },
   // A readable column on a tablet; the phone fills it.

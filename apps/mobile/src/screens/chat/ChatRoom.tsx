@@ -1172,7 +1172,11 @@ export function ChatRoom({
                       onPress: room.voice.cancel,
                       discards: true,
                     }}
-                    done={{ label: t('auth.chat.composer.send'), onPress: room.voice.finish }}
+                    done={{
+                      label: t('auth.chat.composer.send'),
+                      icon: 'sendMessage',
+                      onPress: room.voice.finish,
+                    }}
                     testID="chat-voice"
                   />
                 ) : (
@@ -2474,11 +2478,12 @@ const styles = StyleSheet.create({
     // The buttons' own side room, taken back so their words end where the bubble does.
     marginRight: -space.sm,
   },
+  // At the bar's bare end: the last button stops where the content under it does.
   headerAction: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    paddingRight: space.sm,
+    marginRight: space.md,
   },
   composer: { gap: space.sm },
   target: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingBottom: space.sm },
