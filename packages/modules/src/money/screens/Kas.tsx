@@ -10,6 +10,7 @@ import {
   AppShell,
   Banner,
   Button,
+  ButtonRow,
   Chip,
   color,
   ConfirmSheet,
@@ -71,7 +72,7 @@ import {
   type PaymentChecksCount,
 } from '../payment-checks.js';
 import { cardsWaitingLine, useCardMachines } from '../card-settlement-form.js';
-import { MONEY_PERMISSION, type CountShift } from '../constants.js';
+import { MONEY_PERMISSION, type CountShift, type MoveDirection } from '../constants.js';
 import { drawerTasks } from '../drawer-shift.js';
 import { KasPositionsBody } from './KasPositions.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
@@ -81,7 +82,8 @@ export interface KasBoardProps {
   readonly now: () => number;
   /** Counts the drawer: opening it, closing it or handing it over. */
   readonly onCount: (shift: CountShift) => void;
-  readonly onMove: () => void;
+  /** "Uang keluar" or "Uang masuk". */
+  readonly onMove: (direction: MoveDirection) => void;
   /** `drawer` names another drawer than this phone's. */
   readonly onSettle: (count: CashCountRow, drawer?: DrawerRow) => void;
   readonly onReceive: (balance: NamedBalance) => void;
@@ -322,6 +324,30 @@ export function KasBoard({
               </View>
             )}
 
+            {/* Done many times a day, so they stand with the drawer, above whatever waits. */}
+            {may.move ? (
+              <View style={styles.moves}>
+                <ButtonRow testID={`${testID}.move`}>
+                  <Button
+                    label={tm('money.kas.moveOut')}
+                    icon="moneyOut"
+                    variant="secondary"
+                    size="compact"
+                    onPress={() => onMove('out')}
+                    testID={`${testID}.moveOut`}
+                  />
+                  <Button
+                    label={tm('money.kas.moveIn')}
+                    icon="moneyIn"
+                    variant="secondary"
+                    size="compact"
+                    onPress={() => onMove('in')}
+                    testID={`${testID}.moveIn`}
+                  />
+                </ButtonRow>
+              </View>
+            ) : null}
+
             {turnedDown.length === 0 ? null : (
               <Section title={tm('money.kas.turnedDown')} testID={`${testID}.turnedDown`}>
                 <Rows>
@@ -460,13 +486,12 @@ export function KasBoard({
               </Section>
             )}
 
-            {/* After what needs attention: moving cash, then the store's records and where its money
+            {/* After what needs attention: the store's records and where its money
                 sits. The rows read the column's own bleed, so on a tablet they stop at the gap
                 between the columns. */}
             <KasLinks
               onCards={machines.length > 0 ? onCards : undefined}
               cards={cardsWaitingLine(machines)}
-              onMove={may.move ? onMove : undefined}
               onHistory={mayRead ? onHistory : undefined}
               onPositions={mayRead ? onPositions : undefined}
               checks={onChecks === undefined ? null : toCheck}
@@ -603,6 +628,7 @@ const styles = StyleSheet.create({
   lead: { ...type.body, color: color.text },
   status: { marginBottom: space.sm },
   drawers: { marginBottom: space.md },
+  moves: { marginTop: space.md },
   // The page's other places are no part of the section over them.
   links: { marginTop: space['2xl'] },
   cashOutAnswers: {
@@ -617,13 +643,12 @@ const styles = StyleSheet.create({
 });
 
 /**
- * The board's rows that open something: moving cash first, then Cek catatan bank, Riwayat and Uang
+ * The board's rows that open something: Cek catatan bank, Riwayat and Uang
  * saat ini; Peralatan dan pinjaman and starting with Bolusi stand apart, at the end of the page.
  */
 function KasLinks({
   onCards,
   cards = '',
-  onMove,
   onHistory,
   onPositions,
   onBooks,
@@ -637,7 +662,6 @@ function KasLinks({
   readonly onCards?: (() => void) | undefined;
   /** What waits for Tutup EDC, under its name. */
   readonly cards?: string | undefined;
-  readonly onMove?: (() => void) | undefined;
   readonly onHistory?: (() => void) | undefined;
   readonly onPositions?: (() => void) | undefined;
   readonly onBooks?: (() => void) | undefined;
@@ -654,7 +678,6 @@ function KasLinks({
   const bleed = useBleed();
   if (
     onCards === undefined &&
-    onMove === undefined &&
     onHistory === undefined &&
     onPositions === undefined &&
     onBooks === undefined &&
@@ -666,15 +689,6 @@ function KasLinks({
   return (
     <View style={leading ? undefined : styles.links}>
       <Rows style={bleedMargins(bleed)}>
-        {onMove === undefined ? null : (
-          <ListRow
-            bleed={bleed}
-            primaryText={tm('money.kas.move')}
-            secondaryText={tm('money.kas.moveHint')}
-            onPress={onMove}
-            testID={`${testID}.move`}
-          />
-        )}
         {checks === null ? null : (
           <ListRow
             bleed={bleed}
@@ -863,7 +877,6 @@ export function KasVisitBoard({
         />
       ) : null}
       <KasLinks
-        onMove={undefined}
         onHistory={mayRead ? onHistory : undefined}
         onPositions={undefined}
         checks={toCheck}

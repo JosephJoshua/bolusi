@@ -414,7 +414,7 @@ test('a Kasir learns Cek HP di rak', async ({ page }) => {
 test('a Kasir learns Setor ke bank', async ({ page }) => {
   await follow(page, 'counter', 'deposit', [
     ['Tekan Kas.', 'shell-tabs.kas'],
-    ['Tekan Uang keluar/masuk.', 'money.kas.move'],
+    ['Tekan Uang keluar.', 'money.kas.moveOut'],
     ['Tulis jumlahnya: Rp\u00a01.000.000', 'money.move.amount', '1000000'],
     ['Tulis keterangan: setoran\u00a0toko', 'money.move.reason', 'setoran toko'],
     ['Pilih Setor ke bank.', 'money.move.kind.deposit'],
@@ -433,7 +433,7 @@ test('a Manajer learns Beri keputusan', async ({ page }) => {
 test('a Manajer learns Catat biaya', async ({ page }) => {
   await follow(page, 'manager', 'cost', [
     ['Tekan Kas.', 'shell-tabs.kas'],
-    ['Tekan Uang keluar/masuk.', 'money.kas.move'],
+    ['Tekan Uang keluar.', 'money.kas.moveOut'],
     ['Tulis jumlahnya: Rp\u00a050.000', 'money.move.amount', '50000'],
     ['Tulis keterangan: token\u00a0listrik', 'money.move.reason', 'token listrik'],
     ['Pilih Listrik & air.', 'money.move.category.utilities'],

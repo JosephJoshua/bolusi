@@ -4054,6 +4054,16 @@ test('every report agrees with the others on the folded journey, and each figure
     expect(figure('staff', 'staff', 'cashDifference')).toBe(line('cash'));
     expect(figure('stores', 'stores', 'cashDifference')).toBe(line('cash'));
     expect(figure('money', 'methods', 'amount')).toBe(figure('stores', 'stores', 'payments'));
+    for (const method of ['Cash', 'Qris', 'Edc', 'Transfer']) {
+      if (storeId !== undefined) break;
+      expect(figure('money', 'methodStores', `method${method}`)).toBe(
+        figure('money', 'methods', 'amount', method.toLowerCase()),
+      );
+    }
+    expect(figure('money', 'storeCash', 'cashIn')).toBe(
+      figure('money', 'methods', 'amount', 'cash'),
+    );
+    expect(figure('money', 'storeCredit', 'creditLeft')).toBe(figure('money', 'owed', 'unpaid'));
     // Neraca holds the money Arus kas ends with, and what Stok and Uang say is held and owed.
     expect(figure('balance', 'assets', 'amount', 'asset.money')).toBe(
       figure('cashflow', 'cashflow', 'amount'),
