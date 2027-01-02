@@ -3,7 +3,7 @@ import { StyleSheet, Text } from 'react-native';
 import { describe, expect, test } from 'vitest';
 
 import { AppShell } from '../src/shell/AppShell.js';
-import { size } from '../src/tokens.js';
+import { size, space } from '../src/tokens.js';
 import { widthClassOf } from '../src/viewport.js';
 import { render } from './render.js';
 
@@ -21,6 +21,9 @@ describe('widthClassOf', () => {
 });
 
 describe('AppShell on a tablet', () => {
+  /** Scrolled content carries its gutter inside the column; the button's stands outside it. */
+  const gutters = (scrollable: boolean): number => (scrollable ? 2 * space.lg : 0);
+
   /** The widest of the given node's ancestors' or own declared max widths. */
   function maxWidthAbove(
     node: { props: Record<string, unknown>; parent: unknown } | null,
@@ -46,7 +49,9 @@ describe('AppShell on a tablet', () => {
           <Text testID="body">b</Text>
         </AppShell>,
       );
-      expect(maxWidthAbove(screen.get('body') as never)).toBe(size.contentMax);
+      expect(maxWidthAbove(screen.get('body') as never)).toBe(
+        size.contentMax + gutters(scrollable),
+      );
       expect(maxWidthAbove(screen.get('action') as never)).toBe(size.contentMax);
       // The header spans the screen, as app bars do.
       expect(maxWidthAbove(screen.get('ui.appShell.title') as never)).toBeUndefined();
@@ -68,7 +73,7 @@ describe('AppShell on a tablet', () => {
           <Text testID="body">b</Text>
         </AppShell>,
       );
-      expect(maxWidthAbove(screen.get('body') as never)).toBe(size.wideMax);
+      expect(maxWidthAbove(screen.get('body') as never)).toBe(size.wideMax + gutters(scrollable));
       expect(maxWidthAbove(screen.get('action') as never)).toBe(size.wideMax);
     },
   );

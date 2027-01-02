@@ -255,6 +255,10 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: size.contentMax, alignSelf: 'center' },
   columnWide: { maxWidth: size.wideMax },
   columnFill: { flex: 1 },
+  // Scrolled content holds the gutter inside its column, so the column is that much wider and its
+  // edges still stand over the bottom button's.
+  scrolled: { maxWidth: size.contentMax + 2 * space.lg },
+  scrolledWide: { maxWidth: size.wideMax + 2 * space.lg },
 });
 
 /**
@@ -545,7 +549,11 @@ export function AppShell({
                   <View
                     ref={reveal.contentRef}
                     collapsable={false}
-                    style={[styles.contentInner, styles.column, wide ? styles.columnWide : null]}
+                    style={[
+                      styles.contentInner,
+                      styles.column,
+                      wide ? styles.scrolledWide : styles.scrolled,
+                    ]}
                     testID={`${testID}.contentInner`}
                   >
                     <RevealProvider port={reveal.port}>{children}</RevealProvider>
