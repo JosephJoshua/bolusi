@@ -169,45 +169,6 @@ describe('many items at once on the PC', () => {
     await expect(screen.findByTestId('everywhere.field', {}, { timeout: 1_000 })).rejects.toThrow();
   });
 
-  it('offers the phone catalog while a phone is typed in the sheet', async () => {
-    await renderApp(OWNER);
-    await openParts();
-    fireEvent.click(byTestId('inventory.desk.bulk'));
-    await screen.findByTestId('inventory.desk.bulk.grid');
-    fireEvent.change(byTestId('inventory.desk.bulk.category'), { target: { value: 'cat-lcd' } });
-    await waitFor(() => expect(screen.getByRole('columnheader', { name: 'HP' })).toBeTruthy());
-    sheet().focus();
-    fireEvent.keyDown(sheet(), { key: 'a' });
-    const input = byTestId('inventory.desk.bulk.grid.input');
-    fireEvent.change(input, { target: { value: 'a14' } });
-    const menu = await screen.findByTestId('inventory.desk.bulk.grid.suggestions');
-    expect(menu.textContent).toContain('Galaxy A14');
-    fireEvent.keyDown(input, { key: 'Tab' });
-    const phone = byTestId('inventory.desk.bulk.grid.cell.0.fits');
-    expect(phone.textContent).toMatch(/^Samsung Galaxy A14/);
-    // The catalog's own spelling: nothing to warn about.
-    await waitFor(() => expect(phone.getAttribute('title')).toBeNull());
-  });
-
-  it('offers the phone catalog on the price sheet too, phone by phone', async () => {
-    await renderApp(OWNER);
-    fireEvent.click(await screen.findByTestId('nav.prices'));
-    const grid = await screen.findByTestId('repair.desk.prices.grid.body');
-    const phones = await screen.findByTestId('repair.desk.prices.grid.cell.0.models');
-    fireEvent.mouseDown(phones, { button: 0 });
-    fireEvent.keyDown(grid, { key: 'a' });
-    const input = byTestId('repair.desk.prices.grid.input') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: 'Samsung Galaxy A14, a55' } });
-    const menu = await screen.findByTestId('repair.desk.prices.grid.suggestions');
-    expect(menu.textContent).toContain('Galaxy A55');
-    fireEvent.keyDown(input, { key: 'Enter' });
-    expect(input.value).toBe('Samsung Galaxy A14, Samsung Galaxy A55, ');
-    fireEvent.keyDown(input, { key: 'Enter' });
-    expect(byTestId('repair.desk.prices.grid.cell.0.models').textContent).toBe(
-      'Samsung Galaxy A14, Samsung Galaxy A55',
-    );
-  });
-
   it('pastes a sheet with headings, names each row by the format and saves them with stock', async () => {
     await renderApp(OWNER);
     await openParts();

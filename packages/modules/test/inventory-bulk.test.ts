@@ -19,10 +19,9 @@ import {
   splitList,
   type RowContext,
 } from '../src/inventory/bulk-entry.js';
-import { lookUpFit, markRepeats } from '../src/inventory/bulk-form.js';
+import { markRepeats } from '../src/inventory/bulk-form.js';
 import type { CategoryField } from '../src/inventory/categories.js';
 import type { CategoryRow } from '../src/inventory/queries.js';
-import { suggestModels } from '../src/inventory/model-options.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 beforeAll(() => {
@@ -561,37 +560,4 @@ describe('reading a row of the sheet', () => {
     expect(readRow({ name: '  ' }, ctx()).filled).toBe(false);
     expect(splitList(' a , b;; c ')).toEqual(['a', 'b', 'c']);
   });
-});
-
-test('a phone cell offers the phone typed before its look-alikes, and no comma in a name', async () => {
-  const phone = (brand: string, model: string) => ({ key: model, brand, model, caption: brand });
-  const search = () =>
-    Promise.resolve([
-      phone('Samsung', 'Galaxy A14 5G'),
-      phone('Samsung', 'Galaxy A14'),
-      phone('Samsung', 'Galaxy A15'),
-    ]);
-  const offered = async (typed: string) =>
-    (await suggestModels(search, typed)).map((option) => option.value);
-  // However staff wrote it, and never another model number.
-  for (const typed of ['a14', 'samsung a14', 'Galaxy A14']) {
-    expect(await offered(typed)).toEqual(['Samsung Galaxy A14', 'Samsung Galaxy A14 5G']);
-  }
-  // Only the phone typed is taken by Enter alone; a near one has to be picked.
-  const close = async (typed: string) =>
-    (await suggestModels(search, typed)).map((option) => option.close);
-  expect(await close('a14')).toEqual([false, true]);
-  expect(await close('samsung a')).toEqual([true, true, true]);
-  // Two makers' A5: neither is taken for the other, while it is typed or once it is read.
-  const a5 = () => Promise.resolve([phone('Oppo', 'A5'), phone('Lenovo', 'A5')]);
-  expect((await suggestModels(a5, 'a5')).map((option) => option.close)).toEqual([true, true]);
-  expect((await lookUpFit(a5, 'a5')).exact).toBeNull();
-  expect((await lookUpFit(a5, 'lenovo a5')).exact).toEqual({ brand: 'Lenovo', model: 'A5' });
-  // A comma would end the phone in its cell and make two of it.
-  const [y51] = await suggestModels(
-    () => Promise.resolve([phone('vivo', 'Y51 (2020, September)')]),
-    'y51',
-  );
-  expect(y51).toMatchObject({ value: 'vivo Y51 (2020 September)' });
-  expect(splitList(y51!.value)).toHaveLength(1);
 });

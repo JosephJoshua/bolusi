@@ -229,7 +229,7 @@ export class FuzzyIndex {
         score = Math.max(score, scoreNumbers(query, indexed, candidates[slot]!));
       }
       const exact = hasExactCode(query, indexed);
-      if (exact && indexed.doc.codesNameOthers !== true) exactCode = true;
+      if (exact) exactCode = true;
       if (score > 0) hits.push({ id: indexed.doc.id, score, rank: indexed.doc.rank, exact });
     }
     if (exactCode) hits = hits.filter((hit) => hit.exact);

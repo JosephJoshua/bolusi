@@ -201,7 +201,6 @@ const INDEX = new FuzzyIndex([
     id: `c:${m.id}`,
     text: [m.brand, plusInWords(m.name)],
     codes: m.codes === undefined ? [] : m.codes.split(','),
-    codesNameOthers: true,
     rank: m.year,
   })),
   ...LEARNED.map((entry) => ({ id: learnedRow(entry).key, text: entry, rank: 2026 })),

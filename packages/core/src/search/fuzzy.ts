@@ -369,11 +369,6 @@ export interface SearchDocument {
   readonly codes?: readonly (string | null)[];
   /** Tiebreak among equal scores, higher first (usually the creation time). */
   readonly rank: number;
-  /**
-   * Its codes may also be another record's name: "iPhone11,2" is the iPhone XS, and "a5" a Lenovo.
-   * Typed exactly, such a code finds this record without hiding the others.
-   */
-  readonly codesNameOthers?: boolean | undefined;
 }
 
 /** A query prepared once and scored against many documents. */
