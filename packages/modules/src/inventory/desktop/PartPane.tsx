@@ -16,10 +16,22 @@ import {
   StatePanel,
   Timeline,
 } from '@bolusi/ui-web';
-import { Archive, Handshake, SearchX, TriangleAlert, X } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  Barcode,
+  Handshake,
+  PackageX,
+  PencilLine,
+  SearchX,
+  TriangleAlert,
+  Truck,
+  Undo2,
+  X,
+} from 'lucide-react';
 import { useState } from 'react';
 
-import { ActionError, HistoryButton, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel, useHistoryItem } from '../../screen-kit/desktop/index.js';
 import { INVENTORY_PERMISSION, movementRecord } from '../constants.js';
 import { useArchiveItem, type RusakMove } from '../item-actions.js';
 import { ti } from '../i18n.js';
@@ -55,6 +67,7 @@ import { WaitedItemSection } from './WaitedItem.js';
 import { SendDialog } from './transfer-dialogs.js';
 import { useArchiveMessage, useSendRusak, type StockAsk } from '../elsewhere-view.js';
 import { sentNotice } from '../transfers/form.js';
+import { MoreMenu, type MoreItem } from '../../screen-kit/desktop/more-menu.js';
 import { PaneActions } from '../../screen-kit/desktop/pane-actions.js';
 
 export interface PartPaneProps {
@@ -99,6 +112,7 @@ export function PartPane({
   const canRestore = runtime.hasPermission(INVENTORY_PERMISSION.restoreRusak);
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
   const labels = useLabelsHere();
+  const historyItem = useHistoryItem('inventory.desk.part.changes');
   // Sell prices where the app wires selling too, for people who may see them.
   const sales = useOptionalSalesRuntime();
   const setsWarranty = useSetsItemWarranty();
@@ -156,7 +170,7 @@ export function PartPane({
       // Focusable so Enter on the list can move the keyboard here.
       tabIndex={-1}
       // In a short window the facts would fill the pane, so there they scroll with the rest.
-      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none [@media(max-height:700px)]:overflow-y-auto"
+      className="flex min-h-0 flex-1 flex-col focus:outline-none [@media(max-height:700px)]:overflow-y-auto"
     >
       <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
         {(row) =>
@@ -196,10 +210,6 @@ export function PartPane({
           >
             {holdLastWord(row.name)}
           </h2>
-          <HistoryButton
-            record={{ id: row.id, name: row.name }}
-            testId="inventory.desk.part.changes"
-          />
           <IconButton
             icon={X}
             label={ti('inventory.desk.closePart')}
@@ -264,20 +274,10 @@ export function PartPane({
           </div>
         )}
         <PaneActions>
-          {labels !== null && !row.archived && !row.service ? (
-            <Button
-              label={ti('inventory.label.action')}
-              onClick={() => {
-                say(null);
-                setTask('labels');
-              }}
-              disabled={runner.busy}
-              data-testid="inventory.desk.part.labels"
-            />
-          ) : null}
           {canCount && !row.archived && !row.service ? (
             <Button
               label={ti('inventory.action.count')}
+              icon={PencilLine}
               onClick={() => {
                 say(null);
                 setTask('count');
@@ -286,6 +286,11 @@ export function PartPane({
               data-testid="inventory.desk.part.count"
             />
           ) : null}
+          <MoreMenu
+            items={moreMoves(row)}
+            disabled={runner.busy}
+            testId="inventory.desk.part.more"
+          />
         </PaneActions>
         {row.service || reorder === null ? null : (
           <div
@@ -477,8 +482,6 @@ export function PartPane({
           </Section>
         )}
 
-        {row.service ? null : renderRusak(row)}
-
         {row.service ? null : (
           <Section title={ti('inventory.detail.history')} testId="inventory.desk.part.history">
             {row.movements.length === 0 ? (
@@ -499,69 +502,80 @@ export function PartPane({
             )}
           </Section>
         )}
-
-        {canManage ? (
-          // The last move on a part, centred at the end like every pane's final action.
-          <div className="flex justify-center">
-            {row.archived ? (
-              <Button
-                label={ti('inventory.action.restore')}
-                onClick={() => setArchived(row, false)}
-                disabled={runner.busy}
-                data-testid="inventory.desk.part.restore"
-              />
-            ) : (
-              <Button
-                label={ti('inventory.action.archive')}
-                variant="dangerText"
-                onClick={() => setTask('archive')}
-                disabled={runner.busy}
-                data-testid="inventory.desk.part.archive"
-              />
-            )}
-          </div>
-        ) : null}
       </>
     );
   }
 
-  /** Damaged parts kept apart: set them aside, or (owners) bring them back. */
-  function renderRusak(row: ItemDetailRow): React.JSX.Element | null {
-    const moves: RusakMove[] = [
-      ...(canCount && !row.archived && row.onHand > 0 ? (['toRusak'] as const) : []),
-      ...(canRestore && row.rusak > 0 ? (['fromRusak'] as const) : []),
+  /**
+   * The moves seldom made: setting damaged pieces apart or bringing them back, its own details, and
+   * taking it off the list, last.
+   */
+  function moreMoves(row: ItemDetailRow): readonly MoreItem[] {
+    const open = (next: Task) => (): void => {
+      say(null);
+      setTask(next);
+    };
+    const rusakMoves: RusakMove[] = row.service
+      ? []
+      : [
+          ...(canCount && !row.archived && row.onHand > 0 ? (['toRusak'] as const) : []),
+          ...(canRestore && row.rusak > 0 ? (['fromRusak'] as const) : []),
+        ];
+    const back = row.service ? null : sendRusak(row);
+    return [
+      ...(labels !== null && !row.archived && !row.service
+        ? [
+            {
+              key: 'labels',
+              label: ti('inventory.label.action'),
+              icon: Barcode,
+              onSelect: open('labels'),
+              testId: 'inventory.desk.part.labels',
+            },
+          ]
+        : []),
+      ...rusakMoves.map((move) => ({
+        key: move,
+        label: ti(`inventory.rusak.${move}.action`),
+        icon: move === 'toRusak' ? PackageX : Undo2,
+        onSelect: open(move),
+        testId: `inventory.desk.part.${move}`,
+      })),
+      ...(back === null
+        ? []
+        : [
+            {
+              key: 'sendRusak',
+              label: ti('inventory.transfer.rusak.action'),
+              icon: Truck,
+              onSelect: open({ ask: back }),
+              testId: 'inventory.desk.part.sendRusak',
+            },
+          ]),
+      ...historyItem({ id: row.id, name: row.name }),
+      ...(!canManage
+        ? []
+        : row.archived
+          ? [
+              {
+                key: 'restore',
+                label: ti('inventory.action.restore'),
+                icon: ArchiveRestore,
+                onSelect: () => setArchived(row, false),
+                testId: 'inventory.desk.part.restore',
+              },
+            ]
+          : [
+              {
+                key: 'archive',
+                label: ti('inventory.action.archive'),
+                icon: Archive,
+                tone: 'danger' as const,
+                onSelect: open('archive'),
+                testId: 'inventory.desk.part.archive',
+              },
+            ]),
     ];
-    const back = sendRusak(row);
-    if (moves.length === 0 && back === null) return null;
-    return (
-      <div className="-ml-2 flex flex-wrap gap-2" data-testid="inventory.desk.part.rusakActions">
-        {moves.map((move) => (
-          <Button
-            key={move}
-            label={ti(`inventory.rusak.${move}.action`)}
-            variant="text"
-            onClick={() => {
-              say(null);
-              setTask(move);
-            }}
-            disabled={runner.busy}
-            data-testid={`inventory.desk.part.${move}`}
-          />
-        ))}
-        {back === null ? null : (
-          <Button
-            label={ti('inventory.transfer.rusak.action')}
-            variant="text"
-            onClick={() => {
-              say(null);
-              setTask({ ask: back });
-            }}
-            disabled={runner.busy}
-            data-testid="inventory.desk.part.sendRusak"
-          />
-        )}
-      </div>
-    );
   }
 
   function renderTask(row: ItemDetailRow): React.JSX.Element | null {

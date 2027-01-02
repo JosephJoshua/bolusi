@@ -8,11 +8,30 @@ import type { QueryState } from './query-state.js';
 /** The status chip's mark, drawn from each app's own icons. */
 export type RecordChipIcon = 'pending' | 'check' | 'warning' | 'remove' | 'edit';
 
+/** What a move does, drawn from each app's own icons. */
+export type RecordActionIcon =
+  | 'answer'
+  | 'bill'
+  | 'cancel'
+  | 'check'
+  | 'copy'
+  | 'delete'
+  | 'edit'
+  | 'pay'
+  | 'price'
+  | 'print'
+  | 'receive'
+  | 'return'
+  | 'send'
+  | 'travel'
+  | 'undo';
+
 /** A move the page offers. `move` is what the app then does; the module names its own. */
 export interface RecordAction<Move> {
   /** The end of its test id, the same in both apps. */
   readonly id: string;
   readonly label: string;
+  readonly icon: RecordActionIcon;
   /** Read out instead of the label where several rows offer the same move. */
   readonly spoken?: string;
   readonly danger?: boolean;
@@ -147,7 +166,7 @@ export interface RecordPage<Move> {
   /** Sends the record to someone outside the shop. */
   readonly send: RecordAction<Move> | null;
   /** The rarer moves, behind "Lainnya". */
-  readonly more: { readonly label: string; readonly moves: readonly RecordAction<Move>[] } | null;
+  readonly more: readonly RecordAction<Move>[];
   readonly blocks: readonly RecordBlock<Move>[];
   /** Who recorded it and when; null when the facts say it. */
   readonly recorded: string | null;

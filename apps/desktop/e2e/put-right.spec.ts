@@ -88,6 +88,7 @@ for (const [width, height] of [
     await page.getByTestId('purchasing.desk.returnForm.reason').fill('Layar bergaris');
     await page.getByTestId('purchasing.desk.returnForm.submit').click();
     await check(`return-sent-${size}`);
+    await page.getByTestId('purchasing.desk.return.more').click();
     await page.getByTestId('purchasing.desk.return.cancel').click();
     await expect(page.getByTestId('purchasing.desk.cancel')).toBeVisible();
     await check(`return-cancel-${size}`);

@@ -18,6 +18,7 @@ import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 import { NOON_DEMO } from './noon.js';
 import { shoot } from './shoot.js';
 import { toBoard } from './sidebar.js';
+import { openReport } from './report-tab.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'tax-paid');
@@ -77,7 +78,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('desktop.person')).toContainText('Andi');
 
     await page.getByTestId('nav.reports').click();
-    await page.getByRole('tab', { name: 'Pajak' }).click();
+    await openReport(page, 'Pajak');
     await page.getByTestId('desktop.reports.tax.on').click();
     await page.getByTestId('desktop.reports.tax.form.personalPt').click();
     await page.getByTestId('desktop.reports.tax.save').click();
