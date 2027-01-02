@@ -421,7 +421,7 @@ test('an owner answers a cash-out in Perlu dicek itself, with its drawer, kind a
   await tap('preview.role.counter');
   await toServisan(page);
   await tap('shell-tabs.kas');
-  await tap('money.kas.move');
+  await tap('money.kas.moveOut');
   await tap('money.move.kind.expense');
   await page.getByTestId('money.move.amount.field').fill('800000');
   await page.getByTestId('money.move.reason.field').fill('Ganti kaca etalase');

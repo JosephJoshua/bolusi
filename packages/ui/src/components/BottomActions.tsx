@@ -32,7 +32,7 @@ const styles = StyleSheet.create({
 /** A button's width around its label. */
 const AROUND = 2 * (space.lg + border.hairline);
 /** What its picture adds. */
-const PICTURE = size.iconInline + space.sm;
+const PICTURE = size.iconInline + space.xs;
 
 function widthOf(button: ReactNode, textScale: number): number {
   return isValidElement<{ label?: unknown; icon?: unknown }>(button) &&

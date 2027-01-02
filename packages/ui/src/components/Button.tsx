@@ -28,8 +28,6 @@ export interface ButtonProps {
   /** Already-localized (§3 preamble: components never resolve labels). */
   readonly label: string;
   readonly onPress: () => void;
-  /** The picture of the action, before its words: the one its row in a menu carries. */
-  readonly icon?: IconName | undefined;
   readonly variant?: ButtonVariant | undefined;
   readonly disabled?: boolean | undefined;
   /**
@@ -43,6 +41,8 @@ export interface ButtonProps {
    * drawn 36 dp tall with its hit area padded to the 48 dp floor. The bottom action stays `regular`.
    */
   readonly size?: 'regular' | 'compact' | undefined;
+  /** Before the label, where a picture tells it from the button beside it. */
+  readonly icon?: IconName | undefined;
   /**
    * Grow to the height of the row it sits in, so a pair whose other label wraps to two lines keeps
    * both buttons the same height.
@@ -78,6 +78,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
+    gap: space.xs,
   },
   secondaryOutline: {
     borderWidth: border.hairline,
@@ -92,9 +93,7 @@ const styles = StyleSheet.create({
   label: {
     ...type.bodyBold,
     textAlign: 'center',
-    flexShrink: 1,
   },
-  icon: { marginRight: space.sm },
   compactLabel: { ...type.bodySm, fontWeight: '600', textAlign: 'center' },
 });
 
@@ -108,11 +107,11 @@ const wrapStyles = StyleSheet.create({
 export function Button({
   label,
   onPress,
-  icon,
   variant = 'primary',
   disabled = false,
   busy = false,
   size = 'regular',
+  icon,
   fill = false,
   accessibilityLabel,
   testID,
@@ -171,7 +170,7 @@ export function Button({
         {/* Width-stable by construction (§3.1): the label keeps its place while busy, hidden, and the
             spinner sits over it, so a button never shrinks to the spinner under the thumb. */}
         {icon === undefined ? null : (
-          <View style={[styles.icon, busy && styles.hidden]}>
+          <View style={busy ? styles.hidden : null}>
             <Icon
               name={icon}
               size={compact ? sizes.iconChip : sizes.iconInline}
