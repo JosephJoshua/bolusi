@@ -18,6 +18,7 @@ import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { navButton, openPlace, toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
+import { openReport } from './report-tab.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'sale-returned');
@@ -124,7 +125,7 @@ for (const [width, height] of [
     // ── Cek karyawan counts returns, and each figure opens its records ─────────────────────────
     await openPlace(page, 'Beranda');
     await page.getByTestId('nav.reports').click();
-    await page.getByRole('tab', { name: 'Cek karyawan' }).click();
+    await openReport(page, 'Cek karyawan');
     await page.getByTestId('desktop.reports.table.staff').waitFor();
     await check(`staff-${size}`);
     await page.getByTestId('desktop.reports.open.staff.s1.salesReturned').click();

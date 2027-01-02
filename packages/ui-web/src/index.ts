@@ -12,7 +12,7 @@ export { ActionRow, type ActionNote, type ActionRowProps } from './components/Ac
 export { Banner, type BannerTone } from './components/Banner.js';
 export { Toast, type ToastTone } from './components/Toast.js';
 export { BulkBar } from './components/BulkBar.js';
-export { LIST_PANE, listPaneGrid, SIDE_PANE } from './components/list-pane.js';
+export { LIST_PANE, listPaneGrid } from './components/list-pane.js';
 export { useBoxWidth } from './components/box-width.js';
 export { BrandMark } from './components/BrandMark.js';
 export {
@@ -144,7 +144,11 @@ export {
 export { PictureChoice, type PictureChoiceOption } from './components/PictureChoice.js';
 export { Segmented, type SegmentedOption } from './components/Segmented.js';
 export { SectionNav, type SectionNavGroup, type SectionNavItem } from './components/SectionNav.js';
-export { SettingsPanel, SettingsTitleShown } from './components/SettingsPanel.js';
+export {
+  SettingsActionsPlace,
+  SettingsPanel,
+  SettingsTitleShown,
+} from './components/SettingsPanel.js';
 export { SortableList } from './components/SortableList.js';
 export { Switch } from './components/Switch.js';
 export {

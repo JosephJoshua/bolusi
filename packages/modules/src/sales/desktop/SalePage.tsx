@@ -124,9 +124,9 @@ function useDialogScope(open: boolean): void {
   useToastScope(open ? 'sell:dialog' : null, { over: true });
 }
 
+/** The narrowest list with room for a name beside its stock and price. */
+const TIGHT_PX = 380;
 /** Header buttons show their words once the window leaves the search its room. */
-/** The narrowest list with room for a name beside its stock, price and a worded Tambah. */
-const TIGHT_PX = 440;
 const WORDS_FROM_1360 = 'max-[1359px]:[&>span]:hidden';
 
 export function SalePage({
@@ -203,8 +203,8 @@ export function SalePage({
     if (event.detail > 0) backToSearch();
   };
   const tableRef = useRef<HTMLTableElement>(null);
-  // ↓ from the search reaches the items found; ↑/↓ move between their add buttons (and a colour's
-  // own buttons), Enter adds, and ↑ past the first goes back to the search.
+  // ↓ from the search reaches the items found; ↑/↓ move between the items (and a colour's own
+  // buttons), Enter adds, and ↑ past the first goes back to the search.
   const addButtons = (): HTMLElement[] => [
     ...(tableRef.current?.querySelectorAll<HTMLElement>('tbody button:not(:disabled)') ?? []),
   ];
@@ -257,7 +257,7 @@ export function SalePage({
           label: tsales('sales.held.openCount', { count: sale.held.length }),
         };
 
-  // Half a laptop's screen: the stock goes under the name and Tambah keeps its plus, so a name is
+  // Half a laptop's screen: the stock goes under the name, so a name is
   // never squeezed to a letter a line.
   const listRef = useRef<HTMLDivElement>(null);
   const width = useBoxWidth(listRef);
@@ -390,7 +390,7 @@ export function SalePage({
                       <col />
                       {tight ? null : <col className="w-[72px]" />}
                       <col className={tight ? 'w-[104px]' : 'w-[128px]'} />
-                      <col className={tight ? 'w-[60px]' : 'w-[128px]'} />
+                      <col className="w-[40px]" />
                     </colgroup>
                     <thead>
                       <tr className="border-b border-border text-small text-text-muted">
@@ -407,7 +407,7 @@ export function SalePage({
                             ? tsales('sales.sell.price')
                             : tsales('sales.sell.buysAt', { category: sale.categoryName })}
                         </th>
-                        <th aria-label={tsales('sales.sell.addShort')} />
+                        <th aria-hidden />
                       </tr>
                     </thead>
                     <tbody>
@@ -533,12 +533,24 @@ function ProductRow({
   const count = lone ? qtyInCart(sale, product.key) : 0;
   return (
     <tr
-      className={`border-b border-border align-top ${lone ? 'cursor-pointer hover:bg-surface-alt' : ''}`}
+      className={`group relative border-b border-border align-top ${lone ? 'cursor-pointer hover:bg-surface-alt active:bg-info-bg' : ''}`}
       onClick={lone ? add : undefined}
       data-testid={row}
     >
       <td className="py-2 pl-2 pr-4">
-        <div className="break-words text-body font-semibold text-text">{product.name}</div>
+        {lone ? (
+          // The whole row adds it: the button's box covers the row, whose click adds one piece.
+          <button
+            type="button"
+            aria-label={tsales('sales.sell.add', { name: product.name })}
+            className="block min-h-6 w-full cursor-pointer break-words text-left text-body font-semibold text-text after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
+            data-testid={`${row}.add`}
+          >
+            {product.name}
+          </button>
+        ) : (
+          <div className="break-words text-body font-semibold text-text">{product.name}</div>
+        )}
         {product.fits === null && product.code === null ? null : (
           <div className="text-balance break-words text-small text-text-muted">
             {[product.code, product.fits].filter((s) => s !== null && s !== '').join(' · ')}
@@ -616,20 +628,12 @@ function ProductRow({
           formatMoney(price)
         )}
       </td>
-      <td className="px-2 py-1.5 text-right">
+      <td className="py-2 pr-2">
         {lone ? (
-          <Button
-            icon={Plus}
-            size="sm"
-            className={tight ? '[&>span]:hidden' : undefined}
-            label={tsales('sales.sell.addShort')}
-            aria-label={tsales('sales.sell.add', { name: product.name })}
-            onClick={(event) => {
-              // The row adds it too: one click, one piece.
-              event.stopPropagation();
-              add(event);
-            }}
-            data-testid={`${row}.add`}
+          <Plus
+            size={18}
+            aria-hidden
+            className="ml-auto mt-0.5 text-text-muted group-hover:text-primary group-focus-within:text-primary"
           />
         ) : null}
       </td>

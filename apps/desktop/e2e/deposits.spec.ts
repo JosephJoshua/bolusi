@@ -18,6 +18,7 @@ import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { navButton, openPlace, toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
+import { openReport } from './report-tab.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'deposits');
@@ -186,7 +187,7 @@ for (const [width, height] of [
     // ── Laporan › Neraca owes customers' deposits on a line of their own ──────────────────────
     await openPlace(page, 'Beranda');
     await page.getByTestId('nav.reports').click();
-    await page.getByRole('tab', { name: 'Harta & utang' }).click();
+    await openReport(page, 'Harta & utang');
     await expect(page.getByTestId('desktop.reports.table.debts')).toContainText(
       'Titipan pelanggan',
     );

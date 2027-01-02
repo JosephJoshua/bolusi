@@ -1,7 +1,7 @@
 // The words of the chat screens (product-scope.md, "Internal chat"), said once for the phone and
 // the PC: what a conversation is called, what its newest line reads in the list, how a line the
 // app wrote itself reads, and how a moment is told (a time today, "Kemarin", else the date).
-import { formatDate, formatDayTimeInText, formatNumber, formatTime, t } from '@bolusi/i18n';
+import { formatShortDate, formatDayTimeInText, formatNumber, formatTime, t } from '@bolusi/i18n';
 import {
   directConversationId,
   storeDayBounds,
@@ -117,12 +117,12 @@ export function eventText(
   }
 }
 
-/** A moment in the list of conversations: the time today, "Kemarin", else the date. */
+/** A moment in the list of conversations: the time today, "Kemarin", else "14 Des". */
 export function listTime(at: number, now: number): string {
   const today = storeDayBounds(now).start;
   if (at >= today) return formatTime(at);
   if (at >= today - DAY_MS) return t('auth.chat.day.yesterday');
-  return formatDate(at);
+  return formatShortDate(at, now);
 }
 
 /** The heading over a day's lines in a conversation: "Hari ini", "Kemarin", "14 Desember 2026". */

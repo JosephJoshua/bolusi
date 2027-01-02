@@ -668,7 +668,8 @@ describe('Jual: a cart from a penawaran with a DP', () => {
     await screen.findByTestId(`${CART}.quoteSaved`);
     await openPlace('Jual');
     await openQuote();
-    press(`${QUOTE}.quote.downPaymentOpen`);
+    fireEvent.pointerDown(at(`${QUOTE}.quote.more`), { button: 0 });
+    fireEvent.click(await screen.findByTestId(`${QUOTE}.quote.downPaymentOpen`));
     fireEvent.click(
       within(await screen.findByTestId(`${DEPOSIT}.pay.line0.methods`)).getByRole('radio', {
         name: 'Tunai',

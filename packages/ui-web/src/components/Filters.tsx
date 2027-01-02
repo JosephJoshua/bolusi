@@ -51,16 +51,17 @@ export function FilterPopover({
             type="button"
             data-testid={testId}
             className={clsx(
-              'inline-flex h-full cursor-pointer items-center gap-2 rounded-sm pl-3 font-semibold',
-              active ? 'pr-1 text-text' : 'pr-3 text-text-muted hover:text-text @min-[54rem]:pr-2',
+              // Closer together in a narrow toolbar (its nearest `@container`), so every filter fits.
+              'inline-flex h-full cursor-pointer items-center gap-0.5 rounded-sm pl-2 font-semibold @min-[44rem]:gap-1 @min-[44rem]:pl-3',
+              active ? 'pr-1 text-text' : 'pr-1 text-text-muted hover:text-text @min-[44rem]:pr-2',
             )}
           >
             <span>{label}</span>
             {active ? (
               <OverflowText text={summary} className="max-w-48 font-normal text-info" />
             ) : (
-              // A narrow toolbar (its nearest `@container`) drops the arrow, so every filter fits.
-              <ChevronDown size={14} aria-hidden className="hidden @min-[54rem]:block" />
+              // Always there: without it a filter reads as a button that does something.
+              <ChevronDown size={14} aria-hidden />
             )}
           </button>
         </RadixPopover.Trigger>
@@ -513,11 +514,11 @@ export function FilterToggle({
   readonly onChange: (pressed: boolean) => void;
   readonly icon?: React.ComponentType<{ size?: number; 'aria-hidden'?: boolean }> | undefined;
   /**
-   * In a narrow toolbar (its nearest `@container`), only the icon shows, with the label as its
-   * tooltip, so the label is never cut off. Needs an icon.
+   * In a narrow toolbar (its nearest `@container`), the short label stands beside the icon, and in
+   * the narrowest the icon stands alone, with the whole label as its tooltip. Needs an icon.
    */
   readonly collapse?: boolean | undefined;
-  /** With `collapse`: a word or two kept beside the icon while the toolbar has room for it; the narrowest shows the icon alone. */
+  /** With `collapse`: a word or two kept beside the icon while the toolbar has room for it. */
   readonly shortLabel?: string | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {

@@ -310,7 +310,7 @@ function TaskFrame({
 export { PageTabs, type PageTab } from './page-tabs.js';
 export { PaperStrip } from './paper-strip.js';
 export { EverywhereDialog } from './everywhere.js';
-export { HistoryButton } from './history-button.js';
+export { useHistoryItem } from './history-item.js';
 export { RecordName } from './record-name.js';
 export { SCAN_GAP_MS, SCAN_MIN_KEYS, useScanner, type Scanner } from './scanner.js';
 
