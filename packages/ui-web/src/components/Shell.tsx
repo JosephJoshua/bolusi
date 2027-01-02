@@ -463,7 +463,7 @@ export function PageHeader({
   return (
     // One line when it fits; in a narrow window (a browser zoomed in) the page's own controls and
     // its actions wrap under the title instead of covering it.
-    <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
+    <header className="page-header flex min-h-16 shrink-0 flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
       {/* As tall as the controls beside it, so the title keeps its height when they wrap under it. */}
       <div className="flex min-h-10 min-w-0 shrink-0 items-center gap-2">
         {onBack === undefined ? null : (
@@ -512,10 +512,15 @@ export function PageHeader({
       </div>
       {/* Never narrower than what it holds, or that would lie under the actions. */}
       {children === undefined ? null : (
-        <div className="flex min-w-min flex-1 basis-60 items-center">{children}</div>
+        <div data-page-tools="" className="flex min-w-min flex-1 basis-60 items-center">
+          {children}
+        </div>
       )}
       {actions === undefined ? null : (
-        <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-3 text-button-end">
+        <div
+          data-page-tools=""
+          className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-3 text-button-end"
+        >
           {actions}
         </div>
       )}

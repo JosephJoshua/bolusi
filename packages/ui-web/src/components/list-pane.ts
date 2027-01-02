@@ -13,7 +13,8 @@ export function listPaneGrid(paneOpen: boolean): string {
 /**
  * The pane itself, with its surface and its line to the list; over the list when there is no room
  * beside it. Its content keeps the page's own side padding (24 px), so there its name stands under
- * the page's title.
+ * the page's title, and the page's search and buttons, which are about the list, wait until it
+ * closes (`.page-header` in theme.css).
  */
 export const LIST_PANE =
-  'absolute inset-0 z-10 flex min-h-0 animate-pane-in flex-col border-border bg-surface @[960px]:static @[960px]:border-l';
+  'list-pane absolute inset-0 z-10 flex min-h-0 animate-pane-in flex-col border-border bg-surface @[960px]:static @[960px]:border-l';

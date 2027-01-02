@@ -121,9 +121,13 @@ for (const [width, height] of [
     await page.getByTestId('inventory.desk.part.consignment.edit').click();
     await expect(page.getByTestId('inventory.desk.consignment')).toBeVisible();
     // The supplier is found by name, and the harga setor stays in sight under it.
+    await page.getByTestId('inventory.desk.consignment.supplier.open').click();
     await page.getByTestId('inventory.desk.consignment.supplier.search').fill('abadi');
     await expect(page.getByTestId('inventory.desk.consignment.payout')).toBeInViewport();
     await check(`item-form-${size}`);
+    // Once for the open list, once for the form.
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('inventory.desk.consignment')).toHaveCount(0);
 

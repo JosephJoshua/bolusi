@@ -158,7 +158,8 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         controlClass(error !== undefined),
         'h-10',
         prefix !== undefined && 'pl-10',
-        suffix !== undefined && 'pr-9',
+        // The number stands against its unit.
+        suffix !== undefined && 'pr-9 text-right',
         inputClassName,
       )}
       // A word after the value ("hari") needs room for itself, past what a sign ("%") takes.
