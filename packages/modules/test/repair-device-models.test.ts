@@ -95,6 +95,22 @@ test('catalog models are found despite typos and by maker code, with their photo
   expect(await suggest(h, 'zzzz qqqq')).toEqual([]);
 });
 
+test("a phone's name finds it where the same letters are another phone's maker code", async () => {
+  const h = await openRepairHarness(597);
+  open.push(h);
+  await download(h, [
+    ...CATALOG,
+    { id: 1, brand: 'Apple', name: 'iPhone XS', announcedYear: 2018, modelCodes: 'iPhone11,2' },
+    { id: 2, brand: 'Apple', name: 'iPhone 11', announcedYear: 2019, modelCodes: 'iPhone12,1' },
+    { id: 3, brand: 'Micromax', name: 'Blade', announcedYear: 2015, modelCodes: 'A5' },
+    { id: 4, brand: 'Samsung', name: 'Galaxy A5', announcedYear: 2014, modelCodes: 'SM-A500F' },
+  ]);
+  for (const text of ['iphone 11', 'ip11']) {
+    expect((await suggest(h, text))[0], text).toMatchObject({ model: 'iPhone 11' });
+  }
+  expect((await suggest(h, 'a5')).map((row) => row.model)).toContain('Galaxy A5');
+});
+
 test('a model taken in once is suggested afterwards, unless the catalog already has it', async () => {
   const h = await openRepairHarness(502);
   open.push(h);
