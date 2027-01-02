@@ -4,13 +4,14 @@ import type { QueryContext, ReadonlyProjectionDb } from '@bolusi/core';
 import type { RepairDatabase } from '../repair/schema.js';
 import { readStoreHours } from '../repair/store-hours.queries.js';
 import type { PayDatabase } from './schema.js';
-import { zWorkWeek, type ScheduleSet } from './schedule.js';
+import { zDayWork, zWorkWeek, type ScheduleSet } from './schedule.js';
 import type { WorkRules } from './work-days.js';
 
 type Qctx = QueryContext<PayDatabase>;
 
+/** Every week and single day set for the store's people, oldest first. */
 export async function schedulesOf(qctx: Qctx): Promise<ScheduleSet[]> {
-  const rows = await qctx.db
+  const weeks = await qctx.db
     .selectFrom('paySchedules')
     .select(['userId', 'weekJson', 'setAt'])
     .where('tenantId', '=', qctx.tenantId)
@@ -18,11 +19,27 @@ export async function schedulesOf(qctx: Qctx): Promise<ScheduleSet[]> {
     .orderBy('setAt')
     .orderBy('id')
     .execute();
-  return rows.map((row) => ({
-    userId: row.userId,
-    from: Number(row.setAt),
-    week: zWorkWeek.parse(JSON.parse(row.weekJson)),
-  }));
+  const days = await qctx.db
+    .selectFrom('payWorkDays')
+    .select(['userId', 'day', 'workJson', 'setAt'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .orderBy('setAt')
+    .orderBy('id')
+    .execute();
+  return [
+    ...weeks.map((row) => ({
+      userId: row.userId,
+      from: Number(row.setAt),
+      week: zWorkWeek.parse(JSON.parse(row.weekJson)),
+    })),
+    ...days.map((row) => ({
+      userId: row.userId,
+      from: Number(row.setAt),
+      day: row.day,
+      work: zDayWork.parse(JSON.parse(row.workJson)),
+    })),
+  ];
 }
 
 export async function workRulesOf(qctx: Qctx): Promise<WorkRules> {

@@ -131,6 +131,15 @@ export function wasClosed(
   return weekOn(weeks, day)?.[weekdayIndex(day)] === null;
 }
 
+/** The hours of a store day, by the week in force at its end; null when the store was closed. */
+export function hoursOn(
+  record: Pick<StoreHoursRecord, 'weeks' | 'closures'>,
+  day: string,
+): OpenHours | null {
+  if (closedOn(record.closures, day)) return null;
+  return (weekOn(record.weeks, day) ?? DEFAULT_STORE_WEEK)[weekdayIndex(day)] ?? null;
+}
+
 /**
  * Whether the store is closed for the hour that starts at `at`, by the week in force then, so new
  * hours never change what an hour before them was. With `asOf`, by what was set at that moment.

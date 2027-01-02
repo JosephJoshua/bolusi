@@ -91,7 +91,16 @@ export {
   type LateTally,
   type PersonDay,
 } from './attendance-days.js';
-export { isDayOff, storeStarts, WEEKDAYS, weekNow } from './schedule.js';
+export {
+  changedDays,
+  endOf,
+  isDayOff,
+  ownStart,
+  storeStarts,
+  WEEKDAYS,
+  weekNow,
+  type WorkDay,
+} from './schedule.js';
 export { otherStartsText } from './schedule-text.js';
 export { registerPayCatalog, tpay, type PayKey } from './i18n.js';
 export { clocksNow, closesShift, inNight, shiftRange, withWorkDay } from './shifts.js';

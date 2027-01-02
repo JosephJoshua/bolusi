@@ -15,38 +15,11 @@ import {
 import type { LabelPrinter } from '@bolusi/modules/inventory/desktop';
 
 import type { PrintersBridge } from '../main/bridge.js';
+import { printHtml } from './print-page.js';
 
 /** The main process's printing calls, when the page runs inside the desktop app. */
 export function printersBridge(): PrintersBridge | undefined {
   return (window as { bolusi?: { printers?: PrintersBridge } }).bolusi?.printers;
-}
-
-/** Prints one HTML page through the system dialog; resolves once the dialog is up or done. */
-export function printHtml(html: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const frame = document.createElement('iframe');
-    frame.setAttribute('aria-hidden', 'true');
-    frame.style.cssText = 'position:fixed;width:0;height:0;border:0;';
-    frame.srcdoc = html;
-    frame.onload = () => {
-      const view = frame.contentWindow;
-      if (view === null) {
-        frame.remove();
-        reject(new Error('print frame did not load'));
-        return;
-      }
-      // The page must outlive the dialog, whether print() blocks until it closes or returns early.
-      view.addEventListener('afterprint', () => frame.remove(), { once: true });
-      try {
-        view.print();
-        resolve();
-      } catch (error) {
-        frame.remove();
-        reject(error instanceof Error ? error : new Error(String(error)));
-      }
-    };
-    document.body.append(frame);
-  });
 }
 
 /**

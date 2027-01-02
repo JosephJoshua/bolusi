@@ -35,6 +35,7 @@ import {
   leaveRecordedApplier,
   leaveVoidedApplier,
   scheduleSetApplier,
+  workDaySetApplier,
   clockCorrectedApplier,
   clockCorrectionVoidedApplier,
 } from './applier.js';
@@ -86,6 +87,7 @@ import {
   leaveRecordedRule,
   leaveVoidedRule,
   scheduleSetRule,
+  workDaySetRule,
   clockCorrectedRule,
   clockCorrectionVoidedRule,
 } from './rules.js';
@@ -98,7 +100,7 @@ import {
   zSpot,
   zStartMinutes,
 } from './attendance.js';
-import { zWorkWeek } from './schedule.js';
+import { zDayWork, zWorkWeek, zWorkWeekV1 } from './schedule.js';
 import type { PayDatabase } from './schema.js';
 import { zBpjsProgrammes, zBpjsRates, zBpjsWage } from './bpjs.js';
 import { zPtkpStatus } from './pph21.js';
@@ -359,6 +361,10 @@ export const leaveVoidedPayload = z.object({ replacedBy: zUuid.nullable() }).str
 
 /** Someone's week, Monday first (schedule.ts). */
 export const scheduleSetPayload = z.object({ week: zWorkWeek }).strict();
+const scheduleSetPayloadV1 = z.object({ week: zWorkWeekV1 }).strict();
+
+/** One store day of someone's, apart from their week. */
+export const workDaySetPayload = z.object({ day: zStoreDay, work: zDayWork }).strict();
 
 /** Whose clock, in or out, when they came or went, and why it is added. */
 export const clockCorrectedPayload = z
@@ -720,13 +726,26 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_LEAVE_ENTITY,
   },
   [PAY_OP.scheduleSet]: {
-    schemaVersion: 1,
+    // v2: a day may say when they go home.
+    schemaVersion: 2,
     payload: scheduleSetPayload,
+    payloadByVersion: { 1: scheduleSetPayloadV1 },
     reversal: 'Superseded by the next pay.schedule_set for the same person.',
     apply: scheduleSetApplier,
     rule: scheduleSetRule,
     permission: P.attendance,
     // Late is judged on Absen too, which every colleague reads.
+    read: P.clock,
+    entityType: PAY_SCHEDULE_ENTITY,
+  },
+  [PAY_OP.workDaySet]: {
+    schemaVersion: 1,
+    payload: workDaySetPayload,
+    reversal: 'Superseded by the next pay.work_day_set for the same person and day ("usual").',
+    apply: workDaySetApplier,
+    rule: workDaySetRule,
+    permission: P.attendance,
+    // Read where the week is.
     read: P.clock,
     entityType: PAY_SCHEDULE_ENTITY,
   },

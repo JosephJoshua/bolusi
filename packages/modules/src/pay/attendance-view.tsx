@@ -697,7 +697,7 @@ export function useAttendance(now: () => number) {
 }
 
 /** The store's active staff, without its owners (who hold pay.manage and are not paid in Gaji). */
-async function expectedStaff(rt: PayRuntime): Promise<readonly PayPerson[]> {
+export async function expectedStaff(rt: PayRuntime): Promise<readonly PayPerson[]> {
   return (await rt.staff()).filter(
     (person) => !rt.colleagueHasPermission(person.id, PAY_PERMISSION.manage),
   );

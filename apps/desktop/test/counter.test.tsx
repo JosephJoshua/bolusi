@@ -1018,21 +1018,10 @@ describe('counter app over demo data', () => {
     );
   });
 
+  const pageToPrint = (): Element | null => document.querySelector('body > [data-print-page]');
+
   it('prints a slip and counts it once the counter says it printed', async () => {
-    const print = vi.fn();
-    const frames: HTMLIFrameElement[] = [];
-    const append = document.body.append.bind(document.body);
-    const spy = vi.spyOn(document.body, 'append').mockImplementation((...nodes) => {
-      append(...nodes);
-      for (const node of nodes) {
-        if (node instanceof HTMLIFrameElement) {
-          frames.push(node);
-          Object.defineProperty(node, 'contentWindow', {
-            value: { print, addEventListener: () => undefined },
-          });
-        }
-      }
-    });
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     renderApp();
     await onBoard();
     await showView('pickup');
@@ -1044,7 +1033,7 @@ describe('counter app over demo data', () => {
     fireEvent.click(byTestId('repair.desk.print.submit'));
     await screen.findByTestId('repair.desk.print.ask');
     expect(print).toHaveBeenCalledTimes(1);
-    expect(frames[0]?.srcdoc).toContain('Ester Mandowen');
+    expect(pageToPrint()?.shadowRoot?.textContent).toContain('Ester Mandowen');
     fireEvent.click(screen.getByRole('button', { name: 'Sudah tercetak' }));
     await waitFor(() => expect(screen.queryByTestId('repair.desk.print')).toBeNull());
 
@@ -1052,24 +1041,13 @@ describe('counter app over demo data', () => {
     expect((await screen.findByTestId('repair.desk.print.reprint')).textContent).toContain(
       'Sudah dicetak 1 kali.',
     );
-    spy.mockRestore();
+    pageToPrint()?.remove();
+    print.mockRestore();
   });
 
   // The demo here has no printers of its own, as in a browser: office paper through the print window.
   it('prints on the paper set once in the settings of this browser', async () => {
-    const frames: HTMLIFrameElement[] = [];
-    const append = document.body.append.bind(document.body);
-    const spy = vi.spyOn(document.body, 'append').mockImplementation((...nodes) => {
-      append(...nodes);
-      for (const node of nodes) {
-        if (node instanceof HTMLIFrameElement) {
-          frames.push(node);
-          Object.defineProperty(node, 'contentWindow', {
-            value: { print: () => undefined, addEventListener: () => undefined },
-          });
-        }
-      }
-    });
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     renderApp();
     await onBoard();
     await screen.findByText('Yohanis Wenda');
@@ -1092,8 +1070,9 @@ describe('counter app over demo data', () => {
     expect(screen.queryByTestId('repair.desk.print.paper.a5')).toBeNull();
     fireEvent.click(byTestId('repair.desk.print.submit'));
     await screen.findByTestId('repair.desk.print.ask');
-    expect(frames[0]?.srcdoc).toContain('size: 148mm 210mm');
-    spy.mockRestore();
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(document.head.textContent).toContain('size: 148mm 210mm');
+    print.mockRestore();
   });
 
   it('collapses the sidebar to icons and remembers it on this PC', async () => {

@@ -102,7 +102,7 @@ import { tpay } from '../i18n.js';
 import { usePayRuntime } from '../runtime.js';
 import { monthText } from '../statement-view.js';
 import { ta } from '../../approvals/i18n.js';
-import { CorrectionDialog, SchedulesDialog } from './attendance-dialogs.js';
+import { CorrectionDialog } from './attendance-dialogs.js';
 import { PeriodStepper } from '../../screen-kit/desktop/period-stepper.js';
 
 // ── Absen ──────────────────────────────────────────────────────────────────────────────────────
@@ -355,7 +355,6 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
   const [setOpen, setSetOpen] = useState(false);
   const [leaveFor, setLeaveFor] = useState<LeaveStartWith | null>(null);
   const [correcting, setCorrecting] = useState<CorrectionStart | null>(null);
-  const [schedulesOpen, setSchedulesOpen] = useState(false);
   const [hoursOpen, setHoursOpen] = useState(false);
   const { note: notice, say: setNotice } = useDoneNote();
   const testId = 'pay.attendance.desk';
@@ -379,11 +378,6 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
       : []),
     ...(recordsLeave && setting !== null
       ? [
-          {
-            key: 'schedules',
-            label: tpay('pay.schedule.title'),
-            onSelect: () => setSchedulesOpen(true),
-          },
           {
             key: 'addClock',
             label: tpay('pay.correction.add'),
@@ -633,14 +627,6 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
           month={attendance.month}
           worked={worked}
           onClose={() => setHoursOpen(false)}
-        />
-      ) : null}
-      {schedulesOpen && setting !== null ? (
-        <SchedulesDialog
-          people={attendance.leavePeople}
-          storeStarts={starts}
-          onClose={() => setSchedulesOpen(false)}
-          onDone={setNotice}
         />
       ) : null}
       {setOpen && setting !== null ? (
@@ -1084,7 +1070,7 @@ function PersonDayDialog({
   );
 }
 
-function LeaveFact({
+export function LeaveFact({
   label,
   value,
 }: {
@@ -1171,7 +1157,7 @@ function ClockPhotoViewer({
  * "Catat cuti atau izin": whose, which kind, from which day and for how many days, and why. The same
  * form changes a record, and asks for one's own leave.
  */
-function LeaveDialog({
+export function LeaveDialog({
   now,
   start,
   people,
@@ -1325,7 +1311,7 @@ function LeaveDialog({
 // ── the owner's setting ────────────────────────────────────────────────────────────────────────
 
 /** The store's start time and spot; on the PC the spot is pasted from a map. */
-function AttendanceSettingDialog({
+export function AttendanceSettingDialog({
   current,
   hours,
   onClose,

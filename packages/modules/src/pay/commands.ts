@@ -78,7 +78,7 @@ import {
   zSpot,
   zStartMinutes,
 } from './attendance.js';
-import { zWorkWeek } from './schedule.js';
+import { zDayWork, zWorkWeek } from './schedule.js';
 import { zThrHoliday, type PayoutExtras } from './thr.js';
 import { repaymentAccountOf } from './payout.js';
 import { PAY_REFUSALS } from './rules.js';
@@ -348,20 +348,53 @@ export function voidLeaveHandler(
 
 // ── days off and forgotten clocks ──────────────────────────────────────────────────────────────
 
-export const setScheduleInput = z.object({ userId: zUserId, week: zWorkWeek }).strict();
+export const setScheduleInput = z
+  .object({
+    userId: zUserId,
+    week: zWorkWeek,
+    /** A day set apart before, which goes by the new week again. */
+    usualOn: zStoreDay.nullable().default(null),
+  })
+  .strict();
+
+const workDayOp = (
+  ctx: CommandContext,
+  { userId, day, work }: z.output<typeof setWorkDayInput>,
+): ReturnType<CommandContext['op']> =>
+  ctx.op({
+    type: PAY_OP.workDaySet,
+    entityType: PAY_SCHEDULE_ENTITY,
+    entityId: userId,
+    payload: { day, work },
+  });
 
 /** Someone's days off and start times, from now on. */
 export function setScheduleHandler(
-  input: z.output<typeof setScheduleInput>,
+  { userId, week, usualOn }: z.output<typeof setScheduleInput>,
   ctx: CommandContext,
 ): CommandHandlerResult<null> {
   const op = ctx.op({
     type: PAY_OP.scheduleSet,
     entityType: PAY_SCHEDULE_ENTITY,
-    entityId: input.userId,
-    payload: { week: input.week },
+    entityId: userId,
+    payload: { week },
   });
-  return { ops: [op], result: null };
+  return {
+    ops: usualOn === null ? [op] : [op, workDayOp(ctx, { userId, day: usualOn, work: 'usual' })],
+    result: null,
+  };
+}
+
+export const setWorkDayInput = z
+  .object({ userId: zUserId, day: zStoreDay, work: zDayWork })
+  .strict();
+
+/** One day of someone's, apart from their week. */
+export function setWorkDayHandler(
+  input: z.output<typeof setWorkDayInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return { ops: [workDayOp(ctx, input)], result: null };
 }
 
 export const correctClockInput = z

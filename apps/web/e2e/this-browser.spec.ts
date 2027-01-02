@@ -13,11 +13,11 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({ browser }) => {
   running = await startLane();
   page = await (await browser.newContext()).newPage();
-  // The browser's print window, counted instead of opened: slips print from a hidden frame.
+  // The browser's print window, counted instead of opened.
   await page.addInitScript(() => {
     window.print = () => {
-      const top = window.top as unknown as { __prints?: number };
-      top.__prints = (top.__prints ?? 0) + 1;
+      const tab = window as { __prints?: number };
+      tab.__prints = (tab.__prints ?? 0) + 1;
     };
   });
   await ownerBrowser(page, running);
@@ -49,7 +49,14 @@ test('a test page goes to the browser’s print window', async () => {
   await expect
     .poll(() => page.evaluate(() => (window as { __prints?: number }).__prints ?? 0))
     .toBe(1);
+  // On paper the tab is the page alone, whenever the browser draws it.
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('body > [data-print-page] .copy')).toBeVisible();
+  await expect(page.locator('#root')).toBeHidden();
   await shot(page, 'print-2-test-page');
+  await page.emulateMedia({ media: null });
+  await expect(page.locator('body > [data-print-page]')).toBeHidden();
+  await expect(page.locator('#root')).toBeVisible();
 });
 
 test('shelf labels print on an A4 sheet, from the first unused place', async () => {
@@ -88,13 +95,12 @@ test('shelf labels print on an A4 sheet, from the first unused place', async () 
   await expect(page.getByText('Jendela cetak dibuka.')).toBeVisible();
   const sheet = await page.evaluate(
     () =>
-      [...document.querySelectorAll('iframe')]
-        .map((frame) => frame.srcdoc)
-        .find((html) => html.includes('class="sheet"')) ?? '',
+      (document.head.textContent ?? '') +
+      (document.querySelector('body > [data-print-page]')?.shadowRoot?.innerHTML ?? ''),
   );
   expect(sheet).toContain('@page{size:A4;margin:0}');
   expect(sheet.match(/<div class="cell"><\/div>/g)).toHaveLength(6);
-  expect(sheet.match(/<use href="#l0"\/>/g)).toHaveLength(3);
+  expect(sheet.match(/<use href="#l0">/g)).toHaveLength(3);
   expect(sheet).toContain('Tempered glass');
   await shot(page, 'labels-2-printed');
 });

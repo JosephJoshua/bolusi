@@ -1,5 +1,5 @@
 /**
- * TeamHome — Tim on the phone, opened from the account menu: Absensi, Gaji, Karyawan and Riwayat
+ * TeamHome — Tim on the phone, opened from the account menu: Absensi, Jadwal, Gaji, Karyawan and Riwayat
  * perubahan as one place's sections, as the PC's sidebar shows them. Absensi and Gaji keep their own steps and publish
  * their back to the shell while one is open; Karyawan lists the colleagues' pages (Karyawan, PIN
  * karyawan, Jabatan, Batas wewenang), each opening on its own and coming back here.
@@ -12,6 +12,7 @@ import {
   PayRuntimeProvider,
   PaySurface,
   tpay,
+  WeekSurface,
   type PayRuntime,
 } from '@bolusi/modules/pay/screens';
 import type { PlaceSections } from '@bolusi/modules/repair';
@@ -77,6 +78,14 @@ export function TeamHome({
   const registerAttendanceBack = useCallback((back: (() => void) | null) => {
     setAttendanceBack(() => back);
   }, []);
+  const [weekBack, setWeekBack] = useState<(() => void) | null>(null);
+  const weekGuard = useRef<DiscardGuard | null>(null);
+  const registerWeekGuard = useCallback((guard: DiscardGuard | null) => {
+    weekGuard.current = guard;
+  }, []);
+  const registerWeekBack = useCallback((back: (() => void) | null) => {
+    setWeekBack(() => back);
+  }, []);
   const [payStep, setPayStep] = useState<PlaceStep | null>(null);
   // Riwayat perubahan's filter step, closed by back.
   const [auditFilterClose, setAuditFilterClose] = useState<(() => void) | null>(null);
@@ -96,11 +105,13 @@ export function TeamHome({
         if (current === null) proceed();
         else current(proceed);
       };
-    if (section === 'attendance' && attendanceBack !== null) {
-      const leave = guarded(attendanceGuard);
+    const stepBack =
+      section === 'attendance' ? attendanceBack : section === 'schedule' ? weekBack : null;
+    if (stepBack !== null) {
+      const leave = guarded(section === 'schedule' ? weekGuard : attendanceGuard);
       onRegisterSurfaceNav?.({
         handleBack: () => {
-          leave(attendanceBack);
+          leave(stepBack);
           return true;
         },
         requestLeave: leave,
@@ -130,10 +141,11 @@ export function TeamHome({
     }
     onRegisterSurfaceNav?.(null);
     return undefined;
-  }, [onRegisterSurfaceNav, section, attendanceBack, payStep, auditFilterClose]);
+  }, [onRegisterSurfaceNav, section, attendanceBack, weekBack, payStep, auditFilterClose]);
 
   const label: Readonly<Record<Section, string>> = {
     attendance: tpay('pay.attendance.title'),
+    schedule: tpay('pay.week.title'),
     pay: tpay('pay.place.title'),
     staff: t('auth.staff.title'),
     audit: t('auth.audit.title'),
@@ -148,7 +160,7 @@ export function TeamHome({
           layout="sections"
           testID="team.sections"
         />
-        {section === 'audit' ? null : <LearnHere page={section} />}
+        {section === 'audit' || section === 'schedule' ? null : <LearnHere page={section} />}
       </View>
     ) : undefined;
   const chrome = useMemo(() => ({ syncChip, avatar: null }), [syncChip]);
@@ -175,6 +187,19 @@ export function TeamHome({
               now={now}
               onRegisterBack={registerAttendanceBack}
               onRegisterDiscardGuard={registerAttendanceGuard}
+            />
+          </Shown>
+        </PayRuntimeProvider>
+      ) : null}
+      {shown.includes('schedule') && pay !== null ? (
+        <PayRuntimeProvider runtime={pay}>
+          <Shown when={section === 'schedule'}>
+            <WeekSurface
+              chrome={chrome}
+              place={placeAt('schedule')}
+              now={now}
+              onRegisterBack={registerWeekBack}
+              onRegisterDiscardGuard={registerWeekGuard}
             />
           </Shown>
         </PayRuntimeProvider>

@@ -59,6 +59,7 @@ export const PAY_TABLE = {
   storeAttendance: 'pay_store_attendance',
   leaves: 'pay_leaves',
   schedules: 'pay_schedules',
+  workDays: 'pay_work_days',
   clockCorrections: 'pay_clock_corrections',
 } as const;
 
@@ -112,6 +113,8 @@ export const PAY_OP = {
   leaveVoided: 'pay.leave_voided',
   /** Someone with Absensi sets a person's weekly days off and start times. */
   scheduleSet: 'pay.schedule_set',
+  /** Someone with Absensi sets one day of a person apart from their week: off, or a start time. */
+  workDaySet: 'pay.work_day_set',
   /** A clock in or out added for someone who forgot it, at the time they came or went. */
   clockCorrected: 'pay.clock_corrected',
   /** A clock added by mistake, taken away. */
