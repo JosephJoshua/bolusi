@@ -91,6 +91,7 @@ test('provisions tenant + stores + owner (argon2id verifier, no PIN) + system ac
     'cashier',
     'main_owner',
     'manager',
+    'sales',
     'staff',
     'store_owner',
     'technician',

@@ -150,10 +150,10 @@ const SPEC_TABLES = [
   'repair_unlisted_phones',
   'roles_directory',
   'sales_billings',
-  'sales_counter_orders',
   'sales_cash_rounding',
   'sales_category_bon_limits',
   'sales_checkouts',
+  'sales_counter_orders',
   'sales_customer_bon_limits',
   'sales_customer_categories',
   'sales_customer_ktp_marks',
@@ -305,12 +305,11 @@ const SPEC_INDEXES = [
   'idx_repair_tickets_number',
   'idx_repair_tickets_store_created',
   'idx_sales_billings_customer',
-  'idx_sales_counter_orders_sent',
-  'idx_sales_sales_order',
   'idx_sales_cash_rounding_store',
   'idx_sales_category_bon_limits',
   'idx_sales_checkouts_device_counter',
   'idx_sales_checkouts_number',
+  'idx_sales_counter_orders_sent',
   'idx_sales_customer_bon_limits_customer',
   'idx_sales_customer_categories_customer',
   'idx_sales_customer_ktp_marks_customer',
@@ -330,6 +329,7 @@ const SPEC_INDEXES = [
   'idx_sales_returns_sale',
   'idx_sales_sales_device_counter',
   'idx_sales_sales_number',
+  'idx_sales_sales_order',
   'idx_sales_sales_quote',
   'idx_sales_sales_store',
   'idx_sales_store_price_history_item',
@@ -610,7 +610,7 @@ describe('runner is idempotent', () => {
     expect(second.applied).toEqual([]);
 
     const rows = await driver.execute(`SELECT COUNT(*) AS c FROM migrations`);
-    expect(rows.rows).toEqual([{ c: 156 }]);
+    expect(rows.rows).toEqual([{ c: 157 }]);
     // Re-running must not re-seed the singleton either.
     const state = await driver.execute(`SELECT COUNT(*) AS c FROM sync_state`);
     expect(state.rows).toEqual([{ c: 1 }]);

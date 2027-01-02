@@ -82,7 +82,7 @@ const COPY = {
       technician: 'Teknisi',
       manager: 'Manajer',
       accountant: 'Akuntan',
-      sales: 'Staf penjualan',
+      sales: 'Penjual',
     },
   },
   en: {

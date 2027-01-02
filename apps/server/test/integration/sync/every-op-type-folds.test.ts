@@ -3099,6 +3099,31 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: customer,
       payload: orderLink(world, customer),
     },
+    // "Kirim ke kasir": an order on the cashier's list, opened there, and not bought after all.
+    {
+      type: 'sales.counter_order_sent',
+      entityType: 'sales_counter_order',
+      entityId: id(0x9fa),
+      payload: {
+        customerId: customer,
+        categoryId: id(0x900),
+        lines: [{ itemId: part, name: 'LCD Samsung A14', qty: 2, unitPrice: 400_000 }],
+        pakets: [],
+        total: 800_000,
+      },
+    },
+    {
+      type: 'sales.counter_order_taken',
+      entityType: 'sales_counter_order',
+      entityId: id(0x9fa),
+      payload: {},
+    },
+    {
+      type: 'sales.counter_order_closed',
+      entityType: 'sales_counter_order',
+      entityId: id(0x9fa),
+      payload: { why: 'cancelled' },
+    },
     // A cart emptied before it was paid, one of its items without a price.
     {
       type: 'sales.cart_emptied',

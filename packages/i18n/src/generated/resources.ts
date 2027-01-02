@@ -3682,7 +3682,7 @@ const source = {
       store_owner: { name: 'Pemilik toko' },
       staff: { name: 'Karyawan umum' },
       cashier: { name: 'Kasir' },
-      sales: { name: 'Staf penjualan' },
+      sales: { name: 'Penjual' },
       technician: { name: 'Teknisi' },
       manager: { name: 'Manajer' },
       accountant: { name: 'Akuntan' },
